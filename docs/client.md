@@ -12725,8 +12725,16 @@ maximizes it on the first frame, so whatever that frame costs used to stand on
 screen as a small white window; created hidden, it appears maximized with the
 front door in it. A browser's canvas and a phone's surface are the page's and
 the system's to show, and keep `visible` as bevy sets it. A minimised window
-draws a frame a second: Windows sends no occlusion for it but resizes it to
-nothing, which `quality::minimised` reads (`docs/perf-client.md` §"Windows").
+draws no frames: Windows sends no occlusion for it but resizes it to
+nothing, which `quality::window_minimised` reads (`docs/perf-client.md`
+§"Windows"). The hidden window is never paced as minimised or occluded
+(`quality::pace`): Windows sends a hidden window no event at all, not even
+the redraw winit asks for, so a loop paused at 0 fps before the third frame
+never woke to show it. Every Windows client from 0.2.0-beta.o1 to
+0.2.3-beta.o1 ran that way: music, a process in the Task Manager, no window
+and no taskbar button (28.11.2026;
+`standalone::tests::the_pacer_never_parks_the_window_before_it_is_shown`).
+The client logs `window shown on frame N` when it shows the window.
 
 ## Verification
 

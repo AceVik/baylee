@@ -371,6 +371,9 @@ fn show_the_window(
         // then compares every field of it against the OS window again.
         if !window.visible {
             window.visible = true;
+            // What a start check can wait for: the log's earlier lines are
+            // written whether or not a window ever appears.
+            info!("window shown on frame {}", frames.0);
         }
     }
 }
@@ -486,5 +489,58 @@ mod tests {
         }
         app.update();
         assert!(visible(&mut app), "never shown");
+    }
+
+    /// The join with the pacer (`quality::QualityPlugin`): the window waiting
+    /// for its frames is never paced as hidden. Windows sends a hidden window
+    /// no event at all, not even the redraw winit asks for, so once the pacer
+    /// paused it at 0 fps nothing woke the loop again: `show_the_window`
+    /// never reached its frame, and every 0.2.x-beta.o1 client played its
+    /// music in a process with no window on screen and none in the taskbar
+    /// (28.11.2026). The loop below is winit's as it stood there: the app
+    /// updates again only while its own wait can run out.
+    #[test]
+    fn the_pacer_never_parks_the_window_before_it_is_shown() {
+        use bevy::winit::{UpdateMode, WinitSettings};
+        use std::time::Duration;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(bevy::input::InputPlugin)
+            .add_message::<bevy::window::CursorMoved>()
+            .add_message::<bevy::window::WindowOccluded>()
+            .insert_resource(WinitSettings::game())
+            .insert_resource(crate::settings::ClientSettings::default())
+            .add_plugins(crate::quality::QualityPlugin)
+            .add_systems(Update, show_the_window);
+        app.world_mut().spawn((
+            Window {
+                visible: false,
+                ..default()
+            },
+            bevy::window::PrimaryWindow,
+        ));
+        let visible = |app: &mut App| {
+            app.world_mut()
+                .query::<&Window>()
+                .single(app.world())
+                .expect("one window")
+                .visible
+        };
+        // `Duration::MAX` is the wait winit cannot add to an instant, so it
+        // waits for an event instead (`bevy_winit`'s `redraw_requested`).
+        let sleeps_for_good = |mode: UpdateMode| matches!(mode, UpdateMode::Reactive { wait, .. } if wait == Duration::MAX);
+        let mut updates = 0;
+        while !visible(&mut app) {
+            let settings = app.world().resource::<WinitSettings>();
+            assert!(
+                !sleeps_for_good(settings.focused_mode)
+                    && !sleeps_for_good(settings.unfocused_mode),
+                "paced to sleep after {updates} updates with the window still hidden: \
+                 nothing would ever wake it"
+            );
+            assert!(updates <= FRAMES_BEFORE_SHOWN, "never shown");
+            app.update();
+            updates += 1;
+        }
     }
 }

@@ -27,7 +27,8 @@
 //! the active rate immediately on any input or game event. While visible —
 //! explicitly including when unfocused — the frame rate never drops below
 //! 30 fps. Only when minimised or completely occluded (`WindowOccluded`) does
-//! the window pause at 0 fps (`UpdateMode::reactive_low_power(Duration::MAX)`).
+//! the window pause at 0 fps (`UpdateMode::reactive_low_power(Duration::MAX)`),
+//! and never before it is first shown: nothing would wake it to be shown.
 
 use baylee_client_core::graphics::{
     AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, Pace, Showing, VSync,
@@ -437,15 +438,16 @@ fn table_motion(duel: &crate::Duel) -> TableMotion {
     }
 }
 
-/// Whether the primary window is minimised or hidden: checks OS-level
-/// `winit::Window::is_minimized` on native targets alongside `!window.visible`
-/// and `0 × 0` physical resolution (Windows resizes minimised windows to `0 × 0`
-/// without sending `WindowOccluded`).
+/// Whether the primary window is minimised: checks OS-level
+/// `winit::Window::is_minimized` on native targets alongside `0 × 0` physical
+/// resolution (Windows resizes minimised windows to `0 × 0` without sending
+/// `WindowOccluded`).
+///
+/// A window that is not visible is not minimised, and [`pace`] never parks
+/// it: the only one is the desktop window drawing the frames it will be shown
+/// with (`standalone::show_the_window`).
 fn window_minimised(entity: Entity, window: &Window) -> bool {
-    if !window.visible
-        || window.resolution.physical_width() == 0
-        || window.resolution.physical_height() == 0
-    {
+    if window.resolution.physical_width() == 0 || window.resolution.physical_height() == 0 {
         return true;
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -686,15 +688,22 @@ fn pace(
     let passive = watched_from_behind();
     let menu = phase.is_none_or(|p| *p.get() == crate::DuelPhase::Closed);
     let still = ambient_still(prefs.is_some_and(|p| p.all().reduce_motion), Some(&in_use));
-    let (is_focused, is_min, monitor_mhz) = match windows.single() {
+    let (is_focused, shown, is_min, monitor_mhz) = match windows.single() {
         Ok((entity, w, on_mon)) => (
             w.focused,
+            w.visible,
             window_minimised(entity, w),
             current_monitor_mhz(on_mon, &monitors),
         ),
-        Err(_) => (true, false, current_monitor_mhz(None, &monitors)),
+        Err(_) => (true, true, false, current_monitor_mhz(None, &monitors)),
     };
-    let hidden = !passive && (watch.hidden || is_min);
+    // A window not shown yet is drawing the frames it will be shown with
+    // (`standalone::show_the_window`), whatever the system said about it
+    // meanwhile. Windows sends a hidden window no event at all, not even the
+    // redraw winit asks for, so parked at 0 fps it never woke to be shown:
+    // from 0.2.0 to 0.2.3-beta.o1 a Windows client played its music with no
+    // window on screen and none in the taskbar (28.11.2026).
+    let hidden = !passive && shown && (watch.hidden || is_min);
     if watch.was_hidden != hidden {
         let waking_from_hidden = watch.was_hidden && !hidden;
         watch.was_hidden = hidden;
@@ -860,8 +869,63 @@ mod tests {
         assert_eq!(*app.world().resource::<Resting>(), Resting(false));
     }
 
-    /// A minimised window (`0 × 0` physical pixels or `!visible`) pauses at
-    /// 0 fps (`Duration::MAX`) and resumes at 60 fps when restored.
+    /// A window not shown yet draws at the active rate, also once the system
+    /// called it occluded, and is paced as any other once shown: hidden
+    /// before its first frames is not minimised (`standalone::show_the_window`,
+    /// whose join with this pacer `standalone::tests` holds).
+    #[test]
+    fn a_window_not_shown_yet_is_never_parked() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(bevy::input::InputPlugin)
+            .add_message::<CursorMoved>()
+            .add_message::<WindowOccluded>()
+            .insert_resource(WinitSettings::game())
+            .insert_resource(ClientSettings::default())
+            .add_plugins(QualityPlugin);
+        let win = app
+            .world_mut()
+            .spawn((
+                Window {
+                    visible: false,
+                    focused: true,
+                    ..default()
+                },
+                PrimaryWindow,
+            ))
+            .id();
+        let wait = |app: &App| match app.world().resource::<WinitSettings>().focused_mode {
+            UpdateMode::Reactive { wait, .. } => wait,
+            UpdateMode::Continuous => Duration::ZERO,
+        };
+        app.update();
+        assert_eq!(wait(&app), Duration::from_nanos(16_666_666));
+        assert_eq!(*app.world().resource::<Resting>(), Resting(false));
+
+        app.world_mut().write_message(WindowOccluded {
+            window: win,
+            occluded: true,
+        });
+        app.update();
+        assert_eq!(
+            wait(&app),
+            Duration::from_nanos(16_666_666),
+            "parked while hidden"
+        );
+
+        // Shown while the system still calls it occluded: paused as before.
+        app.world_mut()
+            .entity_mut(win)
+            .get_mut::<Window>()
+            .unwrap()
+            .visible = true;
+        app.update();
+        assert_eq!(wait(&app), Duration::MAX);
+        assert_eq!(*app.world().resource::<Resting>(), Resting(true));
+    }
+
+    /// A minimised window (`0 × 0` physical pixels) pauses at 0 fps
+    /// (`Duration::MAX`) and resumes at 60 fps when restored.
     #[test]
     fn a_minimised_window_draws_no_frames() {
         let mut app = App::new();
