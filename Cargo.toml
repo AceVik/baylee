@@ -358,6 +358,95 @@ codegen-units = 16
 debug-assertions = false
 overflow-checks = false
 
+# The crates that are only tests or developer tools, none of them shipped or
+# hosted, at opt-level 1 in `ci-release`: what they test is still built at
+# opt-level 3, and release semantics (no debug assertions, no overflow checks)
+# are the profile's and hold for them too. The card tests alone are eighteen
+# crates of test bodies, which `test-release` started compiling 31 minutes
+# into its 54-minute compile and was busy with to the end (run 46126600625,
+# 28.11.2026, from the log's start lines: an estimate, not a unit timing),
+# while the debug suite had all of them started within ten.
+[profile.ci-release.package.baylee-card-testkit]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-artifacts-1]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-artifacts-2]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-creatures-1]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-creatures-2]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-creatures-3]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-creatures-4]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-creatures-5]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-creatures-6]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-creatures-7]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-enchantments-1]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-enchantments-2]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-instants-1]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-instants-2]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-lands-1]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-lands-2]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-misc]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-sorceries]
+opt-level = 1
+
+[profile.ci-release.package.baylee-card-tests-verification]
+opt-level = 1
+
+[profile.ci-release.package.baylee-client-e2e]
+opt-level = 1
+
+[profile.ci-release.package.baylee-dev]
+opt-level = 1
+
+[profile.ci-release.package.baylee-dev-provision]
+opt-level = 1
+
+[profile.ci-release.package.baylee-tools]
+opt-level = 1
+
+[profile.ci-release.package.baylee-monitor]
+opt-level = 1
+
+[profile.ci-release.package.baylee-runner]
+opt-level = 1
+
+[profile.ci-release.package.baylee-cards-codegen]
+opt-level = 1
+
+[profile.ci-release.package.xtask]
+opt-level = 1
+
 # The trainer's self-play runner (`baylee-train`): release speed, but a panic
 # unwinds, so one game that breaks the engine is caught, kept with its record
 # as a finding, and the thousands of games around it play on. `release` aborts.
