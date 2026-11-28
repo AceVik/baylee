@@ -206,6 +206,17 @@ jobs:
         run: |
           rustup component add llvm-tools
           cargo tools pgo client ship "$RUNNER_TEMP/client-profile/client-$PACKAGE_TARGET-$CLIENT_PROFILE.profdata"
+      # What this row built from, for the release notes' section on rebuilding
+      # it: the profile's name and SHA-256 and this row's own rustc, which no
+      # other job knows (`release profile-notes`). An artifact of its own, so
+      # the row's packages stay as they are.
+      - if: inputs.source-run == '' && inputs.client-profile != '' && matrix.profiled
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-build-${{ env.PACKAGE_NAME }}
+          path: target/${{ matrix.target }}/dist/profile-build.json
+          if-no-files-found: error
+          retention-days: 3
       - if: inputs.source-run == '' && !(inputs.client-profile != '' && matrix.profiled)
         shell: bash
         env:

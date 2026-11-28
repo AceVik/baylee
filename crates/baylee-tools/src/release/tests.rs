@@ -648,3 +648,207 @@ fn a_start_without_the_line_fails_and_says_why() {
     .to_string();
     assert!(error.contains("the launcher ended first"), "{error}");
 }
+
+const RUSTC_VV: &str = "rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: aarch64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.5
+";
+const PROFILED: &str = "12a98cea80dd746671e08a0711dd8fbdc49cc7e8";
+
+/// A release's `out` with the arm Mac's profile, and the record its row wrote
+/// (`pgo client ship`) in the folder its artifact downloads to.
+fn profiled_release(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf, String) {
+    let out = dir.join("out");
+    let builds = dir.join("profile-builds");
+    let row = builds.join("profile-build-aarch64-apple-darwin");
+    fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(&row).unwrap();
+    let name = format!("client-aarch64-apple-darwin-{PROFILED}.profdata");
+    fs::write(out.join(&name), b"counts").unwrap();
+    super::profile::record(&out.join(&name), "aarch64-apple-darwin", RUSTC_VV, &row).unwrap();
+    (out, builds, name)
+}
+
+/// The section written by hand for 0.2.3-beta.o1, now from the row's record,
+/// and the profile's checksum beside it in the `sha256sum` form of every other.
+#[test]
+fn a_profiled_release_gets_the_profiles_checksum_and_the_rebuilding_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, builds, name) = profiled_release(dir.path());
+    let sha = files::digest(&out.join(&name)).unwrap();
+    let section = super::profile::notes(&out, &builds, PROFILED, "v0.2.3-beta.o1").unwrap();
+    assert_eq!(
+        section,
+        format!(
+            "## Rebuilding this release\n\n\
+             The Apple silicon client is built with profile-guided optimisation, so rebuilding it needs its profile. \
+             The profile is attached: `{name}`, SHA-256 `{sha}`. It holds only call counts from the synthetic training \
+             scenes of `cargo tools pgo client`, and no player data.\n\n\
+             - Source: commit `{PROFILED}` (tag `v0.2.3-beta.o1`).\n\
+             - Toolchain: Rust 1.100.1 (`20ddd0171 2026-11-25`) with `llvm-tools`. Another compiler version changes \
+             every symbol, and the profile then matches nothing.\n\
+             - Environment: as in `.github/workflows/client-packages.yml` (`BAYLEE_RELEASE_BUILD=1` and the two public \
+             report URLs).\n\
+             - Apple silicon: `cargo tools pgo client ship <profile>`, then `cargo tools package client \
+             target/aarch64-apple-darwin/dist …`.\n\
+             - Every other row: `cargo build-client --profile dist --target <triple>`.\n\n\
+             Bit-for-bit identical archives are not verified yet. The build stamp names the CI run, and paths, \
+             timestamps and signatures still differ (`docs/releasing.md`).\n"
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(out.join(format!("{name}.sha256"))).unwrap(),
+        format!("{sha}  {name}\n")
+    );
+}
+
+/// Only the profile a row built from goes out, and a profiled release names it.
+#[test]
+fn a_profile_the_rows_did_not_build_from_stops_the_notes() {
+    let notes = |dir: &Path, commit: &str| {
+        let (out, builds) = (dir.join("out"), dir.join("profile-builds"));
+        super::profile::notes(&out, &builds, commit, "v0.2.3-beta.o1")
+            .map_err(|why| why.to_string())
+    };
+    // Another file under the profile's name than the row built from.
+    let dir = tempfile::tempdir().unwrap();
+    let (out, _, name) = profiled_release(dir.path());
+    fs::write(out.join(&name), b"other counts").unwrap();
+    let error = notes(dir.path(), PROFILED).unwrap_err();
+    assert!(error.contains("is not the profile"), "{error}");
+    // The profile missing.
+    fs::remove_file(out.join(&name)).unwrap();
+    let error = notes(dir.path(), PROFILED).unwrap_err();
+    assert!(error.contains("the release lacks"), "{error}");
+    // A profile of another commit beside the one the row built from.
+    let dir = tempfile::tempdir().unwrap();
+    let (out, _, _) = profiled_release(dir.path());
+    fs::write(
+        out.join("client-x86_64-apple-darwin-0000000000000000000000000000000000000000.profdata"),
+        b"x",
+    )
+    .unwrap();
+    let error = notes(dir.path(), PROFILED).unwrap_err();
+    assert!(error.contains("no row built from it"), "{error}");
+    // A record of another commit than the release's.
+    let dir = tempfile::tempdir().unwrap();
+    profiled_release(dir.path());
+    let error = notes(dir.path(), &"b".repeat(40)).unwrap_err();
+    assert!(
+        error.contains("not client-aarch64-apple-darwin-bbbb"),
+        "{error}"
+    );
+    // A profiled release whose row left no record.
+    let dir = tempfile::tempdir().unwrap();
+    let (_, builds, _) = profiled_release(dir.path());
+    fs::remove_dir_all(&builds).unwrap();
+    let error = notes(dir.path(), PROFILED).unwrap_err();
+    assert!(error.contains("no row says it did"), "{error}");
+    // A release without a profile (`BAYLEE_CLIENT_PROFILE=off`) carrying one.
+    let error = notes(dir.path(), "").unwrap_err();
+    assert!(error.contains("without a profile carries one"), "{error}");
+}
+
+/// A release without a profile gets no section and publishes no profile.
+#[test]
+fn a_release_without_a_profile_gets_no_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(
+        out.join("baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip"),
+        b"zip",
+    )
+    .unwrap();
+    let section = super::profile::notes(
+        &out,
+        &dir.path().join("profile-builds"),
+        "",
+        "v0.2.3-beta.o1",
+    )
+    .unwrap();
+    assert_eq!(section, "");
+    assert_eq!(
+        super::profile::assets(&out, "out").unwrap(),
+        "out/baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip\n"
+    );
+}
+
+/// `publish` uploads what `release assets` lists: what the release's globs took
+/// before, and the client's profiles with their checksums; no manifest, no notes.
+#[test]
+fn the_assets_are_the_packages_their_checksums_signatures_and_profiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, builds, name) = profiled_release(dir.path());
+    super::profile::notes(&out, &builds, PROFILED, "v0.2.3-beta.o1").unwrap();
+    for file in [
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip",
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip.sig",
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip.sha256",
+        "baylee-client-0.2.3-beta.o1-x86_64-unknown-linux-gnu.tar.gz",
+        "Baylee-0.2.3-beta.o1-aarch64.dmg",
+        "Baylee-Setup-0.2.3-beta.o1-x64.exe",
+        "Baylee-0.2.3-beta.o1-x86_64.AppImage",
+        "baylee_0.2.3-beta.o1_amd64.deb",
+        "aarch64-apple-darwin.manifest.json",
+    ] {
+        fs::write(out.join(file), b"x").unwrap();
+    }
+    let listed = super::profile::assets(&out, "out/").unwrap();
+    let mut expected = vec![
+        "Baylee-0.2.3-beta.o1-aarch64.dmg".to_owned(),
+        "Baylee-0.2.3-beta.o1-x86_64.AppImage".to_owned(),
+        "Baylee-Setup-0.2.3-beta.o1-x64.exe".to_owned(),
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip".to_owned(),
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip.sha256".to_owned(),
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip.sig".to_owned(),
+        "baylee-client-0.2.3-beta.o1-x86_64-unknown-linux-gnu.tar.gz".to_owned(),
+        "baylee_0.2.3-beta.o1_amd64.deb".to_owned(),
+        name.clone(),
+        format!("{name}.sha256"),
+    ];
+    expected.sort();
+    let expected = expected
+        .iter()
+        .fold(String::new(), |list, file| list + "out/" + file + "\n");
+    assert_eq!(listed, expected);
+    // `publish` takes each line only if it passes its guard (release.yml).
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
+    let pattern = workflow
+        .split("[[ $asset =~ ")
+        .nth(1)
+        .and_then(|rest| rest.split(" ]]").next())
+        .expect("publish's guard");
+    let guard = regex::Regex::new(pattern).unwrap();
+    for line in listed.lines() {
+        assert!(guard.is_match(line), "{line} fails {pattern}");
+    }
+    assert!(!guard.is_match("--clobber") && !guard.is_match("/etc/passwd"));
+    assert!(!guard.is_match("out/../notes.md") && !guard.is_match("out/a/b.zip"));
+}
+
+/// The profiled row hands on the record `pgo client ship` wrote, under the name
+/// the notes job downloads (`profile-build-*` in release.yml), and adds
+/// nothing to its packages.
+#[test]
+fn the_profiled_row_hands_on_what_it_built_from() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let packages = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    assert!(
+        packages.contains("name: profile-build-${{ env.PACKAGE_NAME }}")
+            && packages.contains(&format!(
+                "path: target/${{{{ matrix.target }}}}/dist/{}",
+                super::profile::RECORD
+            )),
+        "client-packages.yml uploads no profile record"
+    );
+    let release = fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
+    assert!(
+        release.contains("pattern: profile-build-*") && release.contains("path: profile-builds")
+    );
+}

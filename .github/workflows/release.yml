@@ -2,7 +2,8 @@
 #
 # A tag `v<version>` publishes; it must name the workspace version and a
 # commit `ci` passed on, or nothing is published. `workflow_dispatch` is the dry
-# run: the same builds, uploaded as workflow artifacts, and no release.
+# run: the same builds, uploaded as workflow artifacts, the notes and the list of
+# files a tag would publish in the run's summary, and no release.
 #
 # A tag promotes the exact packages from a successful main CI run. It never
 # recompiles them. PR artifacts cannot be promoted. The reusable build workflow
@@ -15,14 +16,17 @@
 # BAYLEE_UPDATE_SIGNING_KEY, kept in the `release` environment, which only a
 # `v*` tag or `main` may enter; `sign` is the one job that enters it. Without
 # the secret a tag fails in `sign` and nothing is published; a dry run says so
-# and goes on unsigned. A dry run is dispatched from `main`: from any other
-# branch it is refused in `version`, before anything is built.
+# there and stops at `notes`, which needs the signatures. A dry run is
+# dispatched from `main`: from any other branch it is refused in `version`,
+# before anything is built.
 #
 # Beside each archive the release carries its installers (a dmg each for
 # Apple silicon and Intel, setup .exe, AppImage, .deb; `docs/releasing.md`
 # §"Installers"), promoted from the same CI run. The updater never fetches
 # them, so they get no `.sig`; their SHA-256 is beside them and in the
-# release notes.
+# release notes. So is the client's profile, with its `.sha256` and a section
+# on rebuilding the release from it (`docs/releasing.md` §"The client's
+# profile"), when the release was built from one.
 name: release
 
 on:
@@ -242,10 +246,11 @@ jobs:
           if-no-files-found: ${{ github.ref_type == 'tag' && 'error' || 'warn' }}
 
   # The release notes need `cargo tools`, which compiles, so they are written
-  # in a job that holds no write token; `publish` only uploads.
+  # in a job that holds no write token; `publish` only uploads, and only the
+  # files listed here (`assets.txt`). A dry run writes them too, and shows the
+  # notes and that list in its summary: what a tag at this commit would publish.
   notes:
     needs: [version, build, sign]
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -266,10 +271,18 @@ jobs:
         with:
           name: signatures
           path: out
+      # What each profiled row built from (`pgo client ship`), one folder an
+      # artifact; a release without the client's profile has none.
+      - if: needs.version.outputs.client-profile != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: profile-build-*
+          path: profile-builds
       - name: Check the signatures and write the notes
         shell: bash
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          CLIENT_PROFILE: ${{ needs.version.outputs.client-profile }}
         run: |
           # No archive goes out without its signature: the updater would
           # only link to it, and every player would install it by hand.
@@ -279,6 +292,10 @@ jobs:
           # The installers are not signed for the updater (it never fetches
           # them); the notes list their SHA-256, and this fails if any is missing.
           sums=$(cargo tools release installer-sums out "$VERSION")
+          # The client's profiles, each checked against the row that built from
+          # it, get their .sha256 in out/ and a section on rebuilding the
+          # release; a release without a profile gets neither.
+          rebuild=$(cargo tools release profile-notes out profile-builds "$CLIENT_PROFILE" "$GITHUB_REF_NAME")
           cat > notes.md <<EOF
           Unofficial fan content, not affiliated with Wizards of the Coast.
 
@@ -290,11 +307,22 @@ jobs:
           Every binary names its commit and CI run in its build stamp. The build number identifies the source \`ci\` run.
 
           $sums
+
+          $rebuild
           EOF
+          # Everything `publish` uploads, one path a line: the archives, the
+          # installers, their checksums and signatures, the client's profiles.
+          cargo tools release assets out > assets.txt
+          { cat notes.md; printf '\n**Assets** (%s)\n\n```\n' "$(wc -l < assets.txt)"; cat assets.txt; printf '```\n'; } >> "$GITHUB_STEP_SUMMARY"
+      # `publish` downloads this into its working directory, beside its own
+      # out/: the profiles' checksums land in out/ there as here.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
-          path: notes.md
+          path: |
+            notes.md
+            assets.txt
+            out/*.profdata.sha256
           if-no-files-found: error
 
   publish:
@@ -330,4 +358,15 @@ jobs:
           # A version with a pre-release part (`0.1.0-beta.1`) is published as a
           # pre-release, so GitHub does not offer it as the latest stable build.
           pre=; case $VERSION in *-*) pre=--prerelease ;; esac
-          gh release create "$GITHUB_REF_NAME" out/*.zip out/*.tar.gz out/*.dmg out/*.exe out/*.AppImage out/*.deb out/*.sha256 out/*.sig --verify-tag $pre --title "Baylee $VERSION" --notes-file notes.md --generate-notes
+          # What `notes` listed (`release assets`), and nothing else: a release
+          # without the client's profile has none to attach, where a glob would
+          # have passed `out/*.profdata` to gh as a file name. The list comes
+          # from a job that compiles, so each line must be a plain file name in
+          # out/: nothing gh could take for a flag, nothing from elsewhere on
+          # this runner.
+          mapfile -t assets < assets.txt
+          [ "${#assets[@]}" -gt 0 ] || { echo "::error::assets.txt lists nothing"; exit 1; }
+          for asset in "${assets[@]}"; do
+            [[ $asset =~ ^out/[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo "::error::not a file in out/: $asset"; exit 1; }
+          done
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag $pre --title "Baylee $VERSION" --notes-file notes.md --generate-notes
