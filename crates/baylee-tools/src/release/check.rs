@@ -69,7 +69,14 @@ fn output(command: &mut Command) -> Result<String> {
 }
 
 /// How long a started client has to log the folder it reads and show its window.
-const START_LIMIT: Duration = Duration::from_secs(60);
+/// A client that does both ends the wait at once; the limit only bounds a
+/// failing start. The Intel app's first start runs under Rosetta, which
+/// translates the whole binary first: on GitHub's `macos-26-arm64` image it
+/// logged its first line 60 s after it was started, and the 60 s this limit
+/// was until 28.11.2026 ran out before `assets from` (dry run 46166518195).
+/// The green main runs before took 39–76 s from the dmg check to the start.
+/// In the Tart VM an arm `dist` client showed its window 7–11 s after its start.
+const START_LIMIT: Duration = Duration::from_secs(180);
 
 /// What the client logs once its window is on screen (`standalone::show_the_window`).
 const SHOWN: &str = "window shown on frame";

@@ -492,16 +492,18 @@ Windows/Linux tools (each download pinned by version and SHA-256), `cargo tools 
 `cargo tools release check-installers --install` installs each one on the
 throwaway runner, checks it and removes it again: the dmg's app is copied to
 `/Applications` and started from there until it logs `assets from
-/Applications/Baylee.app/…` and `window shown on frame` (60 seconds; the first
-line is written before the client's loop runs, so only the second shows that a
-window appeared: the Windows clients up to `0.2.3-beta.o1` logged the first and
-showed none, and the Windows setup check does not start the client; the log is
-read once more after the limit, so a runner that stalls past it does not fail a
-client that logged both, and the launcher's whole process group is killed
-afterwards, so the client never outlives the check); the setup installs for the
-runner's user and uninstalls; the `.deb` goes in with `apt`, which proves its
-dependencies resolve. Without `--install` the check only mounts, extracts and lists,
-which also works on a Mac. The pictures (dmg background, `.ico`, Linux icon)
+/Applications/Baylee.app/…` and `window shown on frame`. The first line is
+written before the client's loop runs, so only the second shows that a window
+appeared: the Windows clients up to `0.2.3-beta.o1` logged the first and showed
+none (the Windows setup check does not start the client). The limit is three
+minutes, for the Intel app's first start under Rosetta on GitHub's image, which
+took 60 s to its first log line on 28.11.2026; the log is read once more after
+the limit, so a runner that stalls past it does not fail a client that logged
+both, and the launcher's whole process group is killed afterwards, so the
+client never outlives the check. The setup installs for the runner's user and
+uninstalls; the `.deb` goes in with `apt`, which proves its dependencies
+resolve. Without `--install` the check only mounts, extracts and lists, which
+also works on a Mac. The pictures (dmg background, `.ico`, Linux icon)
 are our own, drawn by `baylee-tools installers art` from the brand icon
 and Alegreya Sans, and committed.
 
