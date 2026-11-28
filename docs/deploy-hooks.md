@@ -209,6 +209,63 @@ deploy does not wait for running games while every one is kept:
 - `--force` keeps nothing it would not have kept: it ends what is running,
   as before.
 
+## Challenges across a deploy
+
+On a server whose publisher unit `baylee-challenges` is installed
+(`crates/baylee-ops/src/deploy/challenges.rs`, `docs/challenges.md`). A
+published Daily or Weekly names the build that certified it, and the gateway
+starts it only on an engine of exactly that build that it would also take as
+its own kind: the same protocol, variant, features, rules and AI. Until
+28.11.2026 every deploy kept the old engine and moved the publisher by hand,
+which is why the deploy timer stayed off. Now the deploy does it:
+
+- **Which builds are needed** is read from what was published: the slot files
+  (`daily-<start>.json`, `weekly-<start>.json`) in every publisher state
+  directory under `/var/lib/baylee-challenges/`, their executor and period,
+  never from the deploy history. A build is needed until a day after its last
+  period ends, as a game begun just before goes on. A slot that cannot be read,
+  and a Tower activity still running (this deploy keeps no Tower engine for
+  one), mean wait: no release passes the gate and nothing is retired. Those
+  files hold the private package; the deploy takes only the executor and the
+  period from them and prints nothing of them.
+- **The gate**, after the build and before admission is held: the new
+  StandardLoops engine's `--metadata` against the engine of every needed build
+  here (the installed one or a kept one). Where the gateway would not start a
+  needed task on it (a protocol change, a new AI generation), the release
+  waits and says until when; the timer asks again every minute from the
+  identity it probed (`state/gated`), without building again. `--force` does
+  not pass it; `baylee-deploy stage <rev> --despite-challenges` does, by hand,
+  and those tasks then cannot start. Whether to pause the old publisher ahead
+  of such a release, so its tasks run out, is the operator's call.
+- **The old engine**, still before the hold and always (the old publisher
+  goes on publishing until the switch): `baylee-engine-standard-loops` is
+  copied to `/opt/baylee/engines/standard-loops-<rev10>/`, named by its own
+  build, with `/etc/baylee/agent-retained-<rev10>.env` (that one engine, no
+  siblings, `BAYLEE_ENGINE_BUILD` its build) and the unit
+  `baylee-agent-retained-<rev10>` (the agent's own, `KillMode=process`),
+  enabled and started once the new gateway answers. Neither the Tower
+  cohort's pinned engine nor `tower-engine.conf` is touched.
+- **The new publisher**, once the new gateway answers and before the stage is
+  dropped: the `challenge` the release built (`cargo build --release --locked
+  -p baylee-train --bin challenge`, beside the rest) and a clone of the source
+  at the release, handed to `baylee`, in `/opt/baylee/challenges/<rev>/`.
+- **The switch**, then and on every later run until it holds: the publisher
+  generates a Daily as `baylee`, whose executor must be the installed engine's
+  build (else it stays on its build and is tried again in an hour). Then the
+  timer stops, `--state-dir` in `baylee-challenges.service.d/override.conf`
+  becomes `/var/lib/baylee-challenges/<rev10>` (only that word: the
+  activities, days and candidates stay the operator's), `challenges/current`
+  points at the release, and the timer starts again. A drop-in without
+  exactly one `ExecStart` naming `--state-dir` is switched by hand.
+- **Retiring**, on every run: a kept agent goes, with its env and engine
+  folder, once no published task needs its build, it was kept more than a day
+  ago, and it is neither the installed build nor the publisher's. Its state
+  directory stays with the executor's audit data.
+
+The deploy that does this is the one the previous release installed: a
+`baylee-deploy` with this section goes onto the server with the release that
+carries it, or by hand before.
+
 ## Retries and recovery
 
 Where a deploy is stands in `/opt/baylee/state/transaction` (`target`,

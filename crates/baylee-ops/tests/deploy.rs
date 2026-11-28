@@ -72,6 +72,79 @@ struct Server {
     keep: Option<Keeping>,
     /// A Tower here (`deploy/tower.rs`): its unit is installed, and how it fares.
     tower: Option<TowerCase>,
+    /// A Daily and Weekly publisher here (`deploy/challenges.rs`).
+    challenges: Option<Challenges>,
+}
+
+/// The publisher's unit is installed, a Daily certified by the outgoing
+/// build [`OUTGOING`] is published until tomorrow, and the release's engine
+/// speaks protocol 48.
+#[derive(Clone, Copy, Debug)]
+struct Challenges {
+    /// The protocol the outgoing engine speaks.
+    outgoing_protocol: u64,
+    /// A run before this one probed the release and held it back.
+    gated_before: bool,
+}
+
+/// The installed standard-loops engine's build in a challenges test.
+const OUTGOING: &str = "0.2.3-beta.o1+build.7 (12a98cea80)";
+
+/// What a standard-loops engine of `build` answers to `--metadata`.
+fn engine_metadata(protocol: u64, build: &str) -> String {
+    format!(
+        r#"{{"schema":1,"protocol":{protocol},"variant":"standard-loops","build":"{build}","features":"{}","rules":"standard-2","cards":"registry@0123456789","ai":"standard-house-3"}}"#,
+        "f".repeat(64)
+    )
+}
+
+/// The release's engine in a challenges test.
+fn new_engine_metadata() -> String {
+    engine_metadata(48, "0.2.4-beta.o1+build.8 (0123456789)")
+}
+
+/// The publisher, its published Daily and the outgoing engine, in `root`,
+/// and the release's engine as the stand-in cargo builds it.
+fn challenges_here(command: &mut std::process::Command, root: &Path, case: Challenges) {
+    command
+        .env("CHALLENGES_HERE", "1")
+        .env("NEW_ENGINE_METADATA", new_engine_metadata());
+    // The server's unit folder, where the kept agent's unit goes.
+    std::fs::create_dir_all(root.join("systemd")).unwrap();
+    // The publisher the release builds beside the rest.
+    std::fs::write(root.join("src/target/release/challenge"), b"").unwrap();
+    let engine = root.join("bin/baylee-engine-standard-loops");
+    std::fs::write(
+        &engine,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --metadata ] && echo '{}'\n",
+            engine_metadata(case.outgoing_protocol, OUTGOING)
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let start = now - now % 86_400;
+    let state = root.join("challenges-state/12a98cea80");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join(format!("daily-{start}.json")),
+        format!(
+            r#"{{"description":{{"executor":"{OUTGOING}","period":{{"kind":"daily","starts_at":{start},"ends_at":{}}}}},"package":"PRIVATE-PACKAGE"}}"#,
+            start + 86_400
+        ),
+    )
+    .unwrap();
+    if case.gated_before {
+        std::fs::write(
+            root.join("state/gated"),
+            format!("0123456789abcdef0123\n{}\n", new_engine_metadata()),
+        )
+        .unwrap();
+    }
 }
 
 /// How the Tower authority fares in a deploy (`deploy/tower.rs`).
@@ -114,6 +187,7 @@ impl Server {
             game_running: true,
             keep: None,
             tower: None,
+            challenges: None,
         }
     }
 
@@ -127,6 +201,7 @@ impl Server {
             game_running,
             keep: None,
             tower: None,
+            challenges: None,
         }
     }
 }
@@ -148,6 +223,7 @@ fn machine_stubs(stubs: &Path, feedback_installed: bool, tower: bool) {
         &format!(
             r#"[ "$1 $2" = "show baylee-agent" ] && echo "${{AGENT_ENV_FILES:-}}" && exit 0
 [ "$1 $2" = "cat baylee-tower" ] && exit {}
+[ "$1 $2" = "cat baylee-challenges" ] && {{ [ -n "${{CHALLENGES_HERE:-}}" ] && exit 0; exit 1; }}
 [ "$1 $2" = "cat baylee-feedback" ] && exit {}; exit 0"#,
             u8::from(!tower),
             u8::from(!feedback_installed)
@@ -188,13 +264,17 @@ exit {}"#,
 }
 
 /// sudo, which does nothing, or with `reads` runs the commands that read and
-/// append the settings (and stands in for the rest).
+/// append the settings (and stands in for the rest). Where the publisher is
+/// installed (`CHALLENGES_HERE`) it also reads the slots and installs into the
+/// scratch tree (`find`, `cat`, and `install` but for root-owned files).
 fn sudo_stub(stubs: &Path, reads: bool) {
     stub(
         stubs,
         "sudo",
         if reads {
             r#"[ "$1" = "${SUDO_REFUSES:-}" ] && exit 1
+[ -n "${CHALLENGES_HERE:-}" ] && case "$1" in find|cat) exec "$@" ;;
+  install) case " $* " in *" -o "*) ;; *) exec "$@" ;; esac ;; esac
 case "$1" in test|sed|grep|tee|chmod) exec "$@" ;; esac; exit 0"#
         } else {
             "exit 0"
@@ -271,6 +351,7 @@ fn stage_run(
         game_running,
         keep,
         tower,
+        challenges,
     } = server;
     let scratch = std::env::temp_dir().join(format!(
         "baylee-deploy-test-{}-{}-{feedback_installed}-{npm:?}-{trunk:?}",
@@ -333,6 +414,9 @@ fn stage_run(
     if let Some(case) = tower {
         tower_here(&mut command, &root, case);
     }
+    if let Some(case) = challenges {
+        challenges_here(&mut command, &root, case);
+    }
     let out = command
         .args(["stage", "0123456789abcdef0123"])
         .env("BAYLEE_DEPLOY_ROOT", &root)
@@ -359,6 +443,7 @@ fn stage_run(
     if let Ok(list) = std::fs::read_to_string(root.join("state/agent-engines.env")) {
         ran.push_str(&list);
     }
+    record_challenge_files(&mut ran, &root, etc.unwrap_or(&no_etc), challenges);
     let _ = std::fs::remove_dir_all(&scratch);
     (out, root, ran)
 }
@@ -560,6 +645,7 @@ fn a_failed_profile_stops_the_deploy_before_anything_is_staged() {
         game_running: false,
         keep: None,
         tower: None,
+        challenges: None,
     };
     let (out, _, ran) = stage_run(server, None, "", true);
     assert!(!out.status.success(), "stage went on:\n{ran}");
@@ -943,6 +1029,7 @@ fn a_keeping_deploy_names_the_tower_cohorts_pinned_engine() {
 fn tower_server(case: TowerCase) -> Server {
     Server {
         tower: Some(case),
+        challenges: None,
         ..Server::with_trunk(Trunk::Absent, false)
     }
 }
@@ -1071,4 +1158,152 @@ fn npm_stub(stubs: &Path, npm: Npm) {
             }
         },
     );
+}
+
+/// A server with the publisher and its published Daily, and a game running,
+/// so `finish` waits and nothing outside the scratch tree is installed.
+fn challenges_server(outgoing_protocol: u64, gated_before: bool) -> Server {
+    Server {
+        challenges: Some(Challenges {
+            outgoing_protocol,
+            gated_before,
+        }),
+        ..Server::with_feedback(false, Npm::Absent)
+    }
+}
+
+/// The hold's install, which the stand-in sudo logs and does not run.
+fn holds(ran: &str) -> Option<usize> {
+    ran.lines()
+        .position(|l| l.starts_with("sudo install -m644 -o root -g root /dev/null"))
+}
+
+/// A file the challenge steps left, as `stage_run` recorded it.
+fn left<'a>(ran: &'a str, name: &str) -> Option<&'a str> {
+    let start = ran.find(&format!("== {name}\n"))? + name.len() + 4;
+    Some(&ran[start..start + ran[start..].find("\n== end\n")?])
+}
+
+/// The outgoing engine speaks protocol 47, the release's 48: the gateway would
+/// not start the published Daily on it after the switch, so the stage waits
+/// before it holds or stages anything, says until when, and keeps the
+/// release's probed identity for the next run.
+#[test]
+fn a_release_that_would_strand_a_published_daily_waits_before_the_hold() {
+    let (out, _, ran) = stage_run(challenges_server(47, false), None, "", false);
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{said}\n{ran}");
+    assert!(
+        said.contains(&format!(
+            "waiting for 0123456789: tasks certified by {OUTGOING} are published until"
+        )),
+        "{said}"
+    );
+    assert!(
+        said.contains("protocol 47 (the release speaks 48)"),
+        "{said}"
+    );
+    assert!(!said.contains("PRIVATE-PACKAGE") && !ran.contains("PRIVATE-PACKAGE"));
+    assert_eq!(holds(&ran), None, "admission held:\n{ran}");
+    for nothing in ["staged publisher", "kept engine", "kept unit"] {
+        assert_eq!(
+            left(&ran, nothing),
+            None,
+            "{nothing} before the gate passed"
+        );
+    }
+    assert!(
+        ran.contains("cargo build --release --locked -p baylee-train --bin challenge"),
+        "{ran}"
+    );
+    assert_eq!(
+        left(&ran, "gated"),
+        Some(format!("0123456789abcdef0123\n{}\n", new_engine_metadata()).as_str())
+    );
+}
+
+/// The timer's next run asks again from the identity probed before: it says
+/// why it still waits and builds nothing (three profile-guided engines a run
+/// would be hours a day).
+#[test]
+fn a_held_back_release_is_asked_again_without_building() {
+    let (out, _, ran) = stage_run(challenges_server(47, true), None, "", false);
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{said}");
+    assert!(
+        said.contains("protocol 47 (the release speaks 48)"),
+        "{said}"
+    );
+    assert!(
+        !ran.lines().any(|l| l.starts_with("cargo ")),
+        "built again:\n{ran}"
+    );
+    assert_eq!(holds(&ran), None, "{ran}");
+    assert!(left(&ran, "gated").is_some(), "the identity is kept");
+}
+
+/// Same protocol: the release goes on, and before admission is held the
+/// outgoing engine is kept, named by its own build, with an agent of its own;
+/// the publisher the release built is staged with it.
+#[test]
+fn the_outgoing_engine_is_kept_with_an_agent_before_the_hold() {
+    let (out, root, ran) = stage_run(challenges_server(48, false), None, "", false);
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{said}\n{ran}");
+    assert!(
+        left(&ran, "kept engine").is_some_and(|engine| engine.contains(OUTGOING)),
+        "the outgoing engine itself:\n{ran}"
+    );
+    let kept = root.join("engines/standard-loops-12a98cea80/baylee-engine-standard-loops");
+    let env = left(&ran, "kept env").expect("its settings");
+    assert!(
+        env.contains(&format!("BAYLEE_ENGINE_BIN={}\n", kept.display())),
+        "{env}"
+    );
+    assert!(
+        env.contains(&format!("BAYLEE_ENGINE_BUILD=\"{OUTGOING}\"\n")),
+        "{env}"
+    );
+    let unit = left(&ran, "kept unit").expect("its unit");
+    assert!(unit.contains("agent-retained-12a98cea80.env"), "{unit}");
+    let enabled = ran
+        .lines()
+        .position(|l| l == "sudo systemctl enable baylee-agent-retained-12a98cea80")
+        .expect("the kept agent enabled");
+    assert!(
+        holds(&ran).is_some_and(|hold| enabled < hold),
+        "kept after the hold:\n{ran}"
+    );
+    assert!(left(&ran, "staged publisher").is_some(), "{ran}");
+    assert_eq!(left(&ran, "gated"), None);
+    assert!(said.contains("kept with its own agent"), "{said}");
+}
+
+/// What the challenge steps left (`deploy/challenges.rs`), added to `ran`
+/// before the scratch tree goes: `== <name>`, the file, `== end`.
+fn record_challenge_files(ran: &mut String, root: &Path, etc: &Path, here: Option<Challenges>) {
+    if here.is_none() {
+        return;
+    }
+    for (name, path) in [
+        ("gated", root.join("state/gated")),
+        (
+            "kept engine",
+            root.join("engines/standard-loops-12a98cea80/baylee-engine-standard-loops"),
+        ),
+        ("kept env", etc.join("agent-retained-12a98cea80.env")),
+        (
+            "kept unit",
+            root.join("systemd/baylee-agent-retained-12a98cea80.service"),
+        ),
+        ("staged publisher", root.join("state/staged/challenge")),
+    ] {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            ran.push_str("== ");
+            ran.push_str(name);
+            ran.push('\n');
+            ran.push_str(&text);
+            ran.push_str("\n== end\n");
+        }
+    }
 }

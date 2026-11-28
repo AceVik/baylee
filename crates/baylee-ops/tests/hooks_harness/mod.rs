@@ -230,7 +230,8 @@ exit 0"#,
             stubs,
             "systemctl",
             r#"[ "$1 $2" = "cat baylee-tower" ] && { [ -e "$CTL/tower" ] && exit 0; exit 1; }
-[ "$1 $2" = "cat baylee-feedback" ] && exit 1; exit 0"#,
+[ "$1 $2" = "cat baylee-feedback" ] && exit 1
+[ "$1 $2" = "cat baylee-challenges" ] && exit 1; exit 0"#,
         );
         stub(
             stubs,

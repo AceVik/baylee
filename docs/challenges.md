@@ -101,7 +101,11 @@ an occupied period would break fairness.
 
 Run a dedicated agent for each retained engine binary, setting `BAYLEE_ENGINE_BIN`
 to its fixed operator-installed path and `BAYLEE_ENGINE_BUILD` to its exact build
-identity. The gateway obtains the required identity from Central before claiming
+identity. On the server the deploy does this, moves the publisher to the new
+release once it proved itself, retires a kept build once no published task
+needs it, and holds back a release whose engine the published tasks could not
+start on (`docs/deploy-hooks.md` §"Challenges across a deploy"). The gateway
+obtains the required identity from Central before claiming
 an attempt and selects only an authenticated matching agent. Missing capacity
 leaves the attempt reserved with no start counted. The attached engine is checked
 again before receiving the private preset. No player selects a binary or path.

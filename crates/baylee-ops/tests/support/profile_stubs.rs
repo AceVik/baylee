@@ -3,13 +3,15 @@
 use std::path::Path;
 
 /// `cargo`: says it built, and a build given a target directory leaves the
-/// workload and the engine server there, as the real one does.
+/// workload and the engine server there, as the real one does. The engine
+/// answers `--metadata` with `NEW_ENGINE_METADATA` where a test sets it.
 pub const CARGO: &str = r#"echo built
 if [ -n "$CARGO_TARGET_DIR" ]; then
   mkdir -p "$CARGO_TARGET_DIR/release"
   printf '#!/bin/sh\necho same games\n' > "$CARGO_TARGET_DIR/release/engine_perf"
   chmod +x "$CARGO_TARGET_DIR/release/engine_perf"
-  : > "$CARGO_TARGET_DIR/release/baylee-engine-server"
+  printf '#!/bin/sh\n[ "$1" = --metadata ] && [ -n "$NEW_ENGINE_METADATA" ] && echo "$NEW_ENGINE_METADATA"\n' > "$CARGO_TARGET_DIR/release/baylee-engine-server"
+  chmod +x "$CARGO_TARGET_DIR/release/baylee-engine-server"
 fi"#;
 
 /// Writes `rustc` and the `llvm-profdata` it finds through `stub`. The tool

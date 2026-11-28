@@ -2,7 +2,8 @@
 //! from the tree it deploys, so a release also updates how the next one goes:
 //!
 //! ```text
-//! baylee-deploy stage <rev> [--force]   build <rev>, hold admission, drain
+//! baylee-deploy stage <rev> [--force] [--despite-challenges]
+//!                                       build <rev>, hold admission, drain
 //! baylee-deploy finish [--force]        swap the gateway once no game is open
 //! baylee-deploy watch                   stage the newest release tag, finish
 //! baylee-deploy status                  what is deployed, staged and running
@@ -64,6 +65,7 @@ use std::{
     process::Command,
 };
 
+mod challenges;
 mod engine;
 mod keep;
 mod maintenance;
@@ -122,6 +124,13 @@ struct Paths {
     tower_bin: PathBuf,
     tower_etc: PathBuf,
     tower_health: String,
+    /// The Daily and Weekly publishers, one folder a release, and `current`
+    /// (`challenges.rs`).
+    challenges: PathBuf,
+    /// Their state directories, one a build (`/var/lib/baylee-challenges`).
+    challenges_state: PathBuf,
+    /// Where this server's units and drop-ins are (`/etc/systemd/system`).
+    systemd: PathBuf,
 }
 
 impl Paths {
@@ -203,6 +212,17 @@ impl Paths {
             tower_health: var("BAYLEE_DEPLOY_TOWER_HEALTH")
                 .filter(|_| testing)
                 .unwrap_or_else(|| "http://127.0.0.1:28796/health".into()),
+            challenges: root.join("challenges"),
+            challenges_state: if testing {
+                root.join("challenges-state")
+            } else {
+                PathBuf::from("/var/lib/baylee-challenges")
+            },
+            systemd: if testing {
+                root.join("systemd")
+            } else {
+                PathBuf::from("/etc/systemd/system")
+            },
         }
     }
 
@@ -228,6 +248,9 @@ struct Deploy {
     p: Paths,
     /// The release tag being staged by `watch`, recorded in the transaction.
     staging_tag: Option<String>,
+    /// `stage <rev> --despite-challenges`: the challenge gate is passed by
+    /// hand (`challenges.rs`); the timer never sets it.
+    despite_challenges: bool,
 }
 
 /// `baylee-deploy <command>`; the exit status.
@@ -235,8 +258,13 @@ pub fn main(args: &[String]) -> i32 {
     let mut deploy = Deploy {
         p: Paths::from_env(),
         staging_tag: None,
+        despite_challenges: false,
     };
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if words.first() == Some(&"stage") && words.last() == Some(&"--despite-challenges") {
+        words.pop();
+        deploy.despite_challenges = true;
+    }
     let result = match words.as_slice() {
         ["stage", rev] => deploy.lock().and_then(|_held| deploy.stage(rev, false)),
         ["stage", rev, "--force"] => deploy.lock().and_then(|_held| deploy.stage(rev, true)),
@@ -253,7 +281,7 @@ pub fn main(args: &[String]) -> i32 {
         }
         _ => {
             eprintln!(
-                "usage: baylee-deploy stage <rev> [--force] | finish [--force] | watch | status"
+                "usage: baylee-deploy stage <rev> [--force] [--despite-challenges] | finish [--force] | watch | status"
             );
             Err(Stop(2))
         }
@@ -404,36 +432,32 @@ impl Deploy {
             "-e",
             "web/feedback/node_modules",
         ]))?;
-        let mut build = self.in_src(&[self.p.cargo.as_str(), "build", "--release", "--locked"]);
-        for package in [
-            "baylee-gateway",
-            "baylee-agent",
-            "baylee-catalog",
-            "baylee-feedback",
-            "baylee-seat",
-            "baylee-seathost",
-            "baylee-deploy-hooks",
-            "baylee-ops",
-        ] {
-            build.args(["-p", package]);
+        // A release the challenge gate held back is asked again from the
+        // engine identity probed then, without building it again.
+        let full = out(&mut self.in_src(&["git", "rev-parse", "HEAD"])).unwrap_or_default();
+        if self.still_gated(full.trim()) {
+            return Ok(());
         }
-        // The Tower authority where this server runs one (`tower.rs`).
-        if Self::tower_here() {
-            for package in tower::BINARIES {
-                build.args(["-p", package]);
-            }
-        }
-        run_build(&mut build)?;
+        self.build_release()?;
         let rev = out(&mut self.in_src(&["git", "rev-parse", "HEAD"]))
             .unwrap_or_default()
             .trim()
             .to_owned();
         self.profile_the_engine(&rev)?;
+        // Before anything is held: a release whose engine would not start the
+        // published Daily and Weekly waits, and says until when.
+        if !self.challenge_gate(
+            &rev,
+            &self.p.src.join("target/release").join(engine::BINARIES[1]),
+        ) {
+            return Ok(());
+        }
         if self.hooks_configured() {
             return self.stage_with_hooks(&rev, force);
         }
 
         self.catalog_prepare(&self.p.src.join("target/release/baylee-catalog"))?;
+        self.retain_outgoing()?;
         self.fresh_stage(&rev)?;
         // Before the agent stops: the wasm build is the long one, and games
         // can still start while it runs.
@@ -455,6 +479,48 @@ impl Deploy {
         self.finish(force, From::Hand)
     }
 
+    /// The release build of the checked-out tree: the servers, the deploy's
+    /// own tools, the Tower authority and the challenge publisher where this
+    /// server runs them. The engines are built from a profile after this.
+    fn build_release(&self) -> Run {
+        let mut build = self.in_src(&[self.p.cargo.as_str(), "build", "--release", "--locked"]);
+        for package in [
+            "baylee-gateway",
+            "baylee-agent",
+            "baylee-catalog",
+            "baylee-feedback",
+            "baylee-seat",
+            "baylee-seathost",
+            "baylee-deploy-hooks",
+            "baylee-ops",
+        ] {
+            build.args(["-p", package]);
+        }
+        // The Tower authority where this server runs one (`tower.rs`).
+        if Self::tower_here() {
+            for package in tower::BINARIES {
+                build.args(["-p", package]);
+            }
+        }
+        run_build(&mut build)?;
+        // The Daily and Weekly publisher where this server runs one
+        // (`challenges.rs`): a binary of its own, built alone, as `--bin`
+        // would narrow the build above to it.
+        if Self::challenges_here() {
+            run_build(&mut self.in_src(&[
+                self.p.cargo.as_str(),
+                "build",
+                "--release",
+                "--locked",
+                "-p",
+                "baylee-train",
+                "--bin",
+                "challenge",
+            ]))?;
+        }
+        Ok(())
+    }
+
     /// The staged files `finish` installs: the gateway and catalog, the
     /// dispatcher and its sudoers rule (installed once the deploy went
     /// through), and the seat bridge and agent.
@@ -473,6 +539,9 @@ impl Deploy {
             "baylee-reboot",
         ];
         copy.extend(engine::BINARIES);
+        if Self::challenges_here() && release.join("challenge").is_file() {
+            copy.push("challenge");
+        }
         if release.join("baylee-seat").is_file() {
             copy.extend(["baylee-seat", "baylee-seathost"]);
         }
@@ -713,6 +782,18 @@ impl Deploy {
                 "prepare",
                 &format!(
                     "the deploy of {} stopped at catalog preparation",
+                    short(rev)
+                ),
+            ));
+        }
+        // The outgoing engine of the published Daily and Weekly, kept before
+        // anything is held or replaced (`challenges.rs`).
+        if self.retain_outgoing().is_err() {
+            return Err(self.txn_fail(
+                &mut txn,
+                "prepare",
+                &format!(
+                    "the deploy of {} stopped: the published challenges' engine could not be kept",
                     short(rev)
                 ),
             ));
@@ -971,7 +1052,11 @@ impl Deploy {
         if keeps {
             self.prune_engines(keeping.as_deref().unwrap_or_default());
         }
+        // The new publisher goes in before the stage is dropped; it is switched
+        // to, and kept builds retired, by the reconcile after (`challenges.rs`).
+        self.install_publisher(&rev);
         self.deployed(&rev)?;
+        self.reconcile_challenges();
         let _ = fs::remove_file(&self.p.txn);
         say(&format!(
             "deployed {} with deploy hooks (games running: {}, waiting: {}{})",
@@ -1380,6 +1465,9 @@ impl Deploy {
     fn finish(&mut self, force: bool, from: From) -> Run {
         if !self.p.staged("rev").is_file() {
             say("nothing staged");
+            // Every run: the publisher on the deployed release once it
+            // proved itself, and kept builds no task needs retired.
+            self.reconcile_challenges();
             return Ok(());
         }
         if self.hooks_configured() {
@@ -1465,7 +1553,11 @@ impl Deploy {
         if keeps {
             self.prune_engines(keeping.as_deref().unwrap_or_default());
         }
+        // The new publisher goes in before the stage is dropped; it is switched
+        // to, and kept builds retired, by the reconcile after (`challenges.rs`).
+        self.install_publisher(&rev);
         self.deployed(&rev)?;
+        self.reconcile_challenges();
         say(&format!(
             "deployed {} (games running: {}, waiting: {}{})",
             short(&rev),
@@ -1538,6 +1630,11 @@ impl Deploy {
             return self.watch_with_hooks();
         }
         if let Some((_, rev)) = self.new_release()? {
+            return self.stage(&rev, false);
+        }
+        // A release the challenge gate holds back is asked again; under
+        // hooks its transaction does that (`watch_with_hooks`).
+        if let Some(rev) = self.gated_rev().filter(|_| !self.p.staged("rev").is_file()) {
             return self.stage(&rev, false);
         }
         self.finish(false, From::Hand)
