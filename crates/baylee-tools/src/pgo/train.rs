@@ -340,15 +340,41 @@ fn add_and_take_away(client: &Client) -> Result<()> {
         client.click(press(add))?;
         linger(0.5);
     }
+    // The rows drawn now, not fixed ones: the list scrolls, and since the
+    // builder fits 1280 × 720 (e5642b8a7) the scrolling above leaves its
+    // first rows out of sight, where row 3 stopped 0.2.4-beta.o1's training.
+    let (first, second) = two_rows_drawn(&client.screen()?)?;
     for edit in [
-        "Build(AddRow(3))",
-        "Build(RemoveRow(3))",
-        "Build(RemoveRow(4))",
+        format!("Build(AddRow({first}))"),
+        format!("Build(RemoveRow({first}))"),
+        format!("Build(RemoveRow({second}))"),
     ] {
         client.click(press(edit))?;
         linger(0.5);
     }
     Ok(())
+}
+
+/// The two lowest deck rows with both their buttons on screen.
+fn two_rows_drawn(screen: &Screen) -> Result<(u32, u32)> {
+    let row = |prefix: &str, press: &str| -> Option<u32> {
+        press.strip_prefix(prefix)?.strip_suffix("))")?.parse().ok()
+    };
+    let controls = screen.controls();
+    let removable: std::collections::BTreeSet<u32> = controls
+        .iter()
+        .filter_map(|control| row("Build(RemoveRow(", &control.press))
+        .collect();
+    let mut rows = controls
+        .iter()
+        .filter_map(|control| row("Build(AddRow(", &control.press))
+        .filter(|at| removable.contains(at))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter();
+    match (rows.next(), rows.next()) {
+        (Some(first), Some(second)) => Ok((first, second)),
+        _ => bail!("fewer than two deck rows with their buttons on screen"),
+    }
 }
 
 fn long_lists(client: &Client, _root: &Path) -> Result<()> {
