@@ -191,21 +191,66 @@ nothing (§"CI"). The limit is 25 GB since 29.10.2026.
 
 The first debug-test partition writes a shared cache consumed read-only by
 Clippy, `shipped-features` and validation. One writer avoids an
-immutable key being filled first by an incomplete Clippy-only build. Workspace
-crates are not added to every compiler cache, because larger duplicated caches
-would evict each other. Exact
-finished client packages instead live in the 14-day artifact store. Cache
+immutable key being filled first by an incomplete Clippy-only build. Exact
+finished client packages live in the 14-day artifact store. Cache
 eviction or compiler/profile changes can still cause cold builds. No signing
 key enters a cache, and reuse never skips Cargo's freshness checks.
 The [rust-cache inputs](https://github.com/Swatinem/rust-cache#example-usage) and
 [GitHub cache scoping](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
 describe the underlying behavior.
 
+**The workspace's own crates** (since 28.11.2026). rust-cache keeps only
+third-party crates, and its key changes only with the lockfile or the
+toolchain, so it could never hold ours: every run compiled all of them again,
+20 minutes of each debug partition and 42 to 54 of `test-release`, on a full
+cache hit (runs 46126600625 and 46137558980). The two test jobs now also keep
+`target/<profile>/build/baylee-*` and `…/xtask` (Cargo's per-unit
+directories) in a cache of their own, `ws-tests-debug-…` and
+`ws-tests-optimized-…`: one entry per main commit, written by the first
+partition of a main push or the nightly, the newest restored by every run.
+Three steps make that safe (`crates/baylee-dev/src/ci_cache.rs`):
+
+- `cargo dev ci-cache build <name> --profile <p> -- <args>` builds the suite
+  with `cargo test --no-run` and the test step's own arguments, so the test
+  step finds it fresh. After a green build it removes the units of our crates
+  this build no longer has (a version bump renames all of them) and records
+  the commit it built (`target/ci-ws/<name>`); before the build it deletes the
+  old record, so a failed build leaves none.
+- The cache is saved before any test runs, so nothing a test writes is kept.
+- `cargo dev ci-cache prepare <name>`, after the restore: a fresh checkout makes
+  every file newer than any cached build, so Cargo would rebuild everything.
+  It compares the recorded commit's tree with this one (`git diff`, by
+  content, so a merged branch of older commits is no special case) and sets
+  every tracked file both share, and every directory with no changed path
+  under it, to 2001-01-01, and what differs to now, so it builds again with
+  what is above it. Now and not the checkout's own time: what the restore
+  brings may have been compiled after this job's checkout (a nightly or a
+  main run saving meanwhile), and a changed file older than its crate's build
+  would pass for fresh. No record, a commit git cannot fetch, or a git that
+  fails date every tracked file now: a full build. A file that has to be new
+  and cannot be dated stops the job.
+
+The debug suite builds without a commit in its stamp (`BAYLEE_BUILD_STAMP=none`,
+as the local gate), so a commit is no news to the crates above `baylee-build`.
+A `ci-release` build stamps its commit, so there the game host, client,
+gateway and the other stamped crates build every time, and the engine, the
+cards and their tests do not. The repository variable `CI_WORKSPACE_CACHE=off`
+turns all of it off without a commit. Each entry's size is in the `build`
+step's last line; the entries share the repository's 35 GB with the package
+caches (about 13.5 GB) and are evicted oldest first.
+
 `ci-release` inherits release optimization (`opt-level=3`) and explicitly keeps
 debug assertions and overflow checks disabled, but disables LTO and uses 16
 codegen units. This avoids whole-program optimization for every test executable.
 It is a release-semantics regression check, not a claim to test the exact shipping
 link configuration: `dist` packages retain thin LTO and one codegen unit.
+The crates that are only tests or developer tools (the card-test crates and
+their kit, the client's e2e harness, `xtask`, `cargo dev`, `cargo tools`, the
+monitor, the Mac runner and codegen) build at opt-level 1 there since
+28.11.2026: what they test stays at opt-level 3, and the release semantics
+hold for them as for everything else. The card tests' 18 crates of test bodies
+started 31 minutes into the job's 54-minute compile at opt-level 3 and ran to
+its end (an estimate from the log's start lines, not a unit timing).
 See [Cargo profiles](https://doc.rust-lang.org/cargo/reference/profiles.html).
 
 Baseline for beta.3: CI's optimized test job took 55 minutes (actual tests: 110
@@ -237,7 +282,7 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×2, test-release, shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages ×6 |
+| main push (code or CI changed) | everything: fmt, clippy, test ×2, test-release ×2, shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages ×6 |
 | main push (docs only) | fmt, test ×2 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×2, shipped-features, validate, deny, web-feedback |
 | pull request labelled `ci:full`, or changing CI | as a main push (its packages are never promotable) |
@@ -265,7 +310,21 @@ The same job validates the exact dependency scope of the reviewed
 `timeout-minutes` of about 1.5× its measured p95. The debug suite runs in two
 nextest partitions (`--partition count:i/2`), each compiling for itself, in
 the profile `gate` since 13.11.2026 (the local gate's: hot crates at
-opt-level 1, no debug info).
+opt-level 1, no debug info); the optimized suite (`test-release`) in two as
+well since 28.11.2026. Both build from the workspace cache (§"Build reuse and
+caches").
+
+Measured before that (main pushes 25.–28.11.2026, the first attempt of 23
+runs that finished): a run took 65–91 minutes from its first job to its last
+(p50 76), and waited 0–48 minutes before its first job (p50 7) behind the run
+in progress, since a main push never cancels one; 13 more were superseded
+while they waited. So a push had its verdict after up to two hours. The long
+pole was `test-release`, 67–88 minutes: 42–54 compiling our crates on a full
+cache hit (the card tests' crates, at opt-level 3, from minute 31 on) and 32
+running 32 085 tests on four cores, the slowest alone 9 minutes
+(`every_file_decodes_whole_and_finite`). The debug partitions took 38–62 (20–26
+compiling), the package rows were all done by minute 36.
+
 The training crates are not CI's. The owner on 30.10.2026: „Der ganze train
 Bereich gehört nicht in die CI, das ist nur um lokal die Tests etc. aus zu
 führen" (on 24.10.2026 it was `baylee-train`'s tests alone). Every CI cargo
@@ -1089,18 +1148,23 @@ A release with a profile, from the top:
    GitHub's macOS image in four to five hours a row (0.2.2-beta.o1), which is
    why a release row has 360 minutes.
    The checks a row runs on its packages run there as on a CI run.
-3. The job `client-profile` fetches the profile, the one job with write access and
-   no dependency's build script in it, and passes it on as an artifact. No profile
-   for this commit fails that job, and the release stops.
-4. The rows marked `profiled` (today `aarch64-apple-darwin`) run
-   `cargo tools pgo client ship`, which stops the row when the counts did not reach
-   the build, and writes `profile-build.json` beside the binaries: the profile's
-   name and SHA-256 and the row's own `rustc -vV`. The row hands that on as the
-   artifact `profile-build-<row>`, not in its packages. The others run
-   `cargo build-client`. Packing and signing are unchanged.
+3. The job `client-profile` fetches the profiles, the one job with write access and
+   no dependency's build script in it, and passes them on as an artifact: one for
+   each target in its `PROFILED_TARGETS`, which is the set of `profile:` values in
+   `client-packages.yml` (a test in `baylee-tools` holds the two together). A
+   missing profile for this commit fails that job, and the release stops.
+4. The rows with a `profile` (today `aarch64-apple-darwin`) run
+   `cargo tools pgo client ship <profile> --target <row's target>`, which stops the
+   row when the counts did not reach the build, and writes `profile-build.json`
+   beside the binaries: the profile's name and SHA-256, the row's variant and its
+   own `rustc -vV`. The row hands that on as the artifact `profile-build-<row>`, not
+   in its packages. The others run `cargo build-client`. Packing and signing are
+   unchanged. A `-v2` row names its target's profile: the counts are the same
+   program's, and a profile applies across `-Ctarget-cpu` (the Windows run below).
 5. `notes` runs `cargo tools release profile-notes`: each profile in the release
-   must be the one its row's record names (same file name, same SHA-256), every
-   profile needs a row, and a profiled release needs a record. It writes
+   must be the one its rows' records name (same file name, same SHA-256), every
+   profile needs a row, each row one record, and a profiled release needs a record.
+   It writes
    `<profile>.sha256` beside the profile and the section "Rebuilding this release"
    (the profile and its SHA-256, the commit, the row's exact compiler, the
    commands). `cargo tools release assets` then lists what `publish` uploads, the
@@ -1124,8 +1188,13 @@ builds one. Its `notes` run all the same and write the notes and the list of
 assets into the run's summary, what a tag at that commit would publish; without
 a profile there is no section on rebuilding (tests in
 `crates/baylee-tools/src/release/tests.rs` hold its text to the 0.2.3 one).
-To profile another row: `profiled: true` on it in `client-packages.yml`, and
-its file in the `client-profile` job.
+To profile another row: train its target at the release commit
+(`cargo tools pgo client --target <triple> --publish` on a machine that runs it),
+then `profile: <triple>` on the row and on its `-v2` row in `client-packages.yml`,
+and the triple in `PROFILED_TARGETS` in `release.yml`. Only after a run of
+`train` and `ship` for that target has passed by hand: a marked row without its
+profile stops every release, and a profile has to come from the tag's commit and
+the row's exact compiler.
 
 The flags reach every crate built for the target, through `RUSTC_WRAPPER`, because a
 frame's time is in `bevy` and `wgpu` as much as in this workspace; a build script or
@@ -1150,12 +1219,24 @@ build stopped; the engine's 25 % would have let that through.
 What it gains on the Mac, before the scenes grew: `docs/perf-client.md`
 §"A client built from a profile".
 
-What the other targets need:
+What the other targets need (28.11.2026: only `aarch64-apple-darwin` ships from a
+profile; every target needs a machine that runs its client, because the scenes
+run the instrumented build):
 
-- `x86_64-apple-darwin` is cross-compiled on an arm Mac, so nothing there can run it
-  but Rosetta, which would train the wrong processor. It stays generic.
+- `x86_64-apple-darwin` (and its `-v2` row): `cargo tools pgo client --target
+  x86_64-apple-darwin` on the arm Mac builds the Intel client and trains it under
+  Rosetta 2. This used to be ruled out as training "the wrong processor", but the
+  counts are which branches and calls the program took, which Rosetta does not
+  change; what it changes is speed, so the scenes run slower and time-based ones
+  weigh a little differently, as on a slower Mac. Not run yet: the scenes' limits
+  (the harness's 10 s answer, the 45 s standstill) under Rosetta, and the time it
+  adds to a release (an instrumented and a profiled Intel build beside the arm
+  ones), are the first things to read when it is.
 - Linux needs a desktop with a GPU, and `llvm-tools`. The steps are the same; nothing
-  has been run there.
+  has been run there. bigace has the GPU (RTX 4070 Ti) but no desktop session; a
+  headless compositor or a GitHub runner with a software renderer (Mesa's lavapipe
+  under Xvfb) would have to be tried first, against the same limits, and Linux on
+  Arm has no machine at all.
 - `x86_64-pc-windows-msvc` needs a desktop with a GPU and `rustup component add
   llvm-tools`, and `BAYLEE_E2E_MONITOR` to keep the window on the screen meant for it.
   The tool reads the argument files cargo uses for a long command line there. Run on
@@ -1166,7 +1247,9 @@ What the other targets need:
   builds with: 3 525 and 77. So a profile trained without that target applies, and
   what it gains is in `docs/perf-client.md` §"On Windows". A build of the client took
   up to 15.45 GB here, close to a free runner's 16 GB; no row has run it yet, and the
-  row is not marked `profiled`. Whether
-  `profiler_builtins` and `llvm-tools` exist on `aarch64-pc-windows-msvc` is unknown.
+  row has no `profile`. The machine is bigace's Windows, which the owner boots by
+  hand, so each release would wait for that. Whether
+  `profiler_builtins` and `llvm-tools` exist on `aarch64-pc-windows-msvc` is unknown,
+  and there is no Arm Windows machine.
 - Every row until then stays a plain build; a row without a profile is not a
   failed row. Only a row that was asked for a profile stops without one.
