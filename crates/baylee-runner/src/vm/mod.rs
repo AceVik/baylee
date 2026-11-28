@@ -66,10 +66,23 @@ impl<'a> Vm<'a> {
         })
     }
 
+    /// `--no-audio`: a job has nothing to hear or say, and with Tart's audio
+    /// passed through, the VM took the host's microphone as its input. On
+    /// 28.11.2026 the host's sound server answered none of its calls (eight
+    /// 30-second timeouts) as soon as the installed client opened its sound
+    /// in `release check-installers`, and the whole VM stood for those 240 s:
+    /// its GPU, its network, its window server. Both Mac rows of the 0.2.3
+    /// release failed their start test on it.
     fn start(&mut self, log: Option<PathBuf>) -> Result<()> {
         let mut spec = Spec::new(
             "tart",
-            ["run", &self.name, "--no-graphics", "--net-softnet"],
+            [
+                "run",
+                &self.name,
+                "--no-graphics",
+                "--no-audio",
+                "--net-softnet",
+            ],
         );
         if let Some(path) = log {
             spec = spec.with_log(path);

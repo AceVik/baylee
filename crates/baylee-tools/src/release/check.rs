@@ -13,7 +13,6 @@ use crate::package::LINUX_ICON_SIZES;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs,
-    io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -69,49 +68,58 @@ fn output(command: &mut Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// How long a started client has to log the folder it reads.
+const START_LIMIT: Duration = Duration::from_secs(60);
+
 /// The launcher logs `assets from <dir>` once the client is up; that line is
 /// how a smoke test sees which folder the started client reads
 /// (`docs/client.md` §"Where a packaged desktop build finds its fonts").
+///
+/// The verdict is the whole log, read once more after the wait. On 28.11.2026
+/// the release VMs froze for 240 s while the client was starting (the host's
+/// audio, `docs/releasing.md` §"The macOS runner"): the client had logged the
+/// line, but the loop woke past its limit and failed without reading again.
+///
+/// The launcher starts in a process group of its own, and the whole group is
+/// ended: the client it starts, and their helpers, end with it even when the
+/// launcher is gone first. Ending only the launcher's children by `pgrep` left
+/// the client running after the job.
 fn started_from(program: &Path, expect: &Path) -> Result<()> {
     let log_path = std::env::temp_dir().join(format!("baylee-start-{}.log", std::process::id()));
     let log = fs::File::create(&log_path)?;
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .env("RUST_LOG", "info")
+        // Its own group is not the terminal's: a read from it would stop it.
+        .stdin(Stdio::null())
         .stdout(log.try_clone()?)
-        .stderr(log)
-        .spawn()?;
+        .stderr(log);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command.spawn()?;
     let wanted = format!("assets from {}", expect.display());
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let mut seen = false;
-    while Instant::now() < deadline {
-        let mut text = String::new();
-        fs::File::open(&log_path)?.read_to_string(&mut text)?;
-        if text.contains(&wanted) {
-            seen = true;
-            break;
-        }
-        if child.try_wait()?.is_some() {
-            break;
-        }
+    let read = || String::from_utf8_lossy(&fs::read(&log_path).unwrap_or_default()).into_owned();
+    let deadline = Instant::now() + START_LIMIT;
+    let mut ended = None;
+    while ended.is_none() && !read().contains(&wanted) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(500));
+        ended = child.try_wait()?;
     }
-    // The launcher's child is the client: end both.
-    if let Ok(children) = Command::new("pgrep")
-        .args(["-P", &child.id().to_string()])
-        .output()
-    {
-        for pid in String::from_utf8_lossy(&children.stdout).split_whitespace() {
-            let _ = Command::new("kill").arg(pid).status();
-        }
-    }
+    let _ = Command::new("kill")
+        .args(["-KILL", "--", &format!("-{}", child.id())])
+        .status();
     let _ = child.kill();
     let _ = child.wait();
-    let log = fs::read_to_string(&log_path).unwrap_or_default();
+    let log = read();
     let _ = fs::remove_file(&log_path);
-    if !seen {
+    if !log.contains(&wanted) {
         eprintln!("{log}");
+        let why = ended.map_or_else(
+            || format!("no such line in {} s", START_LIMIT.as_secs()),
+            |status| format!("the launcher ended first ({status})"),
+        );
         bail!(
-            "{} did not start a client reading {}",
+            "{} did not start a client reading {}: {why}",
             program.display(),
             expect.display()
         );

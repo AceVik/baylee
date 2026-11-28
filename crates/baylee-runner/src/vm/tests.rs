@@ -6,7 +6,11 @@ fn clone_spec(base: &str, name: &str) -> Spec {
 }
 
 fn run_spec(name: &str, log: &Path) -> Spec {
-    Spec::new("tart", ["run", name, "--no-graphics", "--net-softnet"]).with_log(log.to_path_buf())
+    Spec::new(
+        "tart",
+        ["run", name, "--no-graphics", "--no-audio", "--net-softnet"],
+    )
+    .with_log(log.to_path_buf())
 }
 
 fn exec_spec(name: &str, args: &[&str], timeout: Duration) -> Spec {
@@ -448,7 +452,10 @@ fn prepare_builds_the_image_without_a_start_runner_file() {
         output(0, ""),
     );
     operations.push_process(
-        Spec::new("tart", ["run", name, "--no-graphics", "--net-softnet"]),
+        Spec::new(
+            "tart",
+            ["run", name, "--no-graphics", "--no-audio", "--net-softnet"],
+        ),
         Box::new(MockProcess::new(status(0))),
     );
     operations.push_output(

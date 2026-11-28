@@ -389,6 +389,18 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
   cannot clean up, so `serve` first deletes stopped `baylee-vm-*` VMs and the
   label's offline registrations (29.10.2026). Softnet (`--net-softnet`) lets
   the VM reach the internet and not the home network.
+- **No sound.** The VM runs with `--no-audio` (28.11.2026). With Tart's audio
+  passed through, a VM takes the host's default input, the owner's
+  microphone, and the VM process waits on the host's sound server. In the
+  `0.2.3-beta.o1` release (run 46097931272) that server answered none of its
+  calls as soon as the installed client opened its sound: eight 30-second
+  timeouts, and for those 240 seconds the whole guest stood still (its
+  WindowServer logged `Timer delayed by 240.07s`, its GPU `Host command
+  timeout`, its network retransmits). Both Mac rows failed their start test,
+  and a re-run passed. The next client started in such a VM hung before its
+  window at 0 % CPU (in `NSApplication` init), while the guest's
+  WindowServer still logged host timeouts. Without audio the same installers
+  started in 10 to 46 seconds, four times in a row.
 - **The cargo lock.** The runner holds `with-cargo-lock.sh` while jobs are
   queued for it, so a CI build and a `cargo dev land` never share the CPU
   (under load the e2e timing tests fail): a land waits for both packages of a
@@ -480,7 +492,10 @@ Windows/Linux tools (each download pinned by version and SHA-256), `cargo tools 
 `cargo tools release check-installers --install` installs each one on the
 throwaway runner, checks it and removes it again: the dmg's app is copied to
 `/Applications` and started from there until it logs `assets from
-/Applications/Baylee.app/…`; the setup installs for the runner's user and
+/Applications/Baylee.app/…` (60 seconds; the log is read once more after the
+limit, so a runner that stalls past it does not fail a client that logged
+the line, and the launcher's whole process group is killed afterwards, so the
+client never outlives the check); the setup installs for the runner's user and
 uninstalls; the `.deb` goes in with `apt`, which proves its dependencies
 resolve. Without `--install` the check only mounts, extracts and lists,
 which also works on a Mac. The pictures (dmg background, `.ico`, Linux icon)
