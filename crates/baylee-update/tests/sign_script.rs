@@ -286,6 +286,14 @@ fn the_release_workflow_signs_before_it_publishes() {
             && publish.contains("gh release create \"$GITHUB_REF_NAME\" \"${assets[@]}\""),
         "{publish}"
     );
+    // The list comes from a job that compiles: before gh sees it, every line
+    // must be a plain file name in out/, no flag and no path from elsewhere.
+    let guard = "[[ $asset =~ ^out/[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo \"::error::not a file in out/: $asset\"; exit 1; }";
+    let guarded = publish.find(guard).expect("publish checks each asset line");
+    assert!(
+        guarded < publish.find("gh release create").unwrap(),
+        "{publish}"
+    );
     for compiles in ["cargo ", "rust-toolchain", "rust-cache", "actions/checkout"] {
         assert!(
             !publish.contains(compiles),

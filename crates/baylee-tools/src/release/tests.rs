@@ -816,6 +816,20 @@ fn the_assets_are_the_packages_their_checksums_signatures_and_profiles() {
         .iter()
         .fold(String::new(), |list, file| list + "out/" + file + "\n");
     assert_eq!(listed, expected);
+    // `publish` takes each line only if it passes its guard (release.yml).
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
+    let pattern = workflow
+        .split("[[ $asset =~ ")
+        .nth(1)
+        .and_then(|rest| rest.split(" ]]").next())
+        .expect("publish's guard");
+    let guard = regex::Regex::new(pattern).unwrap();
+    for line in listed.lines() {
+        assert!(guard.is_match(line), "{line} fails {pattern}");
+    }
+    assert!(!guard.is_match("--clobber") && !guard.is_match("/etc/passwd"));
+    assert!(!guard.is_match("out/../notes.md") && !guard.is_match("out/a/b.zip"));
 }
 
 /// The profiled row hands on the record `pgo client ship` wrote, under the name

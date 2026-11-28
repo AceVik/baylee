@@ -360,6 +360,13 @@ jobs:
           pre=; case $VERSION in *-*) pre=--prerelease ;; esac
           # What `notes` listed (`release assets`), and nothing else: a release
           # without the client's profile has none to attach, where a glob would
-          # have passed `out/*.profdata` to gh as a file name.
+          # have passed `out/*.profdata` to gh as a file name. The list comes
+          # from a job that compiles, so each line must be a plain file name in
+          # out/: nothing gh could take for a flag, nothing from elsewhere on
+          # this runner.
           mapfile -t assets < assets.txt
+          [ "${#assets[@]}" -gt 0 ] || { echo "::error::assets.txt lists nothing"; exit 1; }
+          for asset in "${assets[@]}"; do
+            [[ $asset =~ ^out/[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo "::error::not a file in out/: $asset"; exit 1; }
+          done
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag $pre --title "Baylee $VERSION" --notes-file notes.md --generate-notes
