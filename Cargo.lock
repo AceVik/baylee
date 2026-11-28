@@ -2293,6 +2293,8 @@ name = "baylee-ops"
 version = "0.2.4-beta.o1"
 dependencies = [
  "baylee-pgo",
+ "baylee-protocol",
+ "central-api",
  "getrandom 0.4.3",
  "serde_json",
  "tempfile",

@@ -505,9 +505,11 @@ impl Deploy {
         run_build(&mut build)?;
         // The Daily and Weekly publisher where this server runs one
         // (`challenges.rs`): a binary of its own, built alone, as `--bin`
-        // would narrow the build above to it.
-        if Self::challenges_here() {
-            run_build(&mut self.in_src(&[
+        // would narrow the build above to it. One that does not build stops
+        // nothing: the publisher stays on its build, and no older binary is
+        // left to be staged in its place.
+        if Self::challenges_here()
+            && run_build(&mut self.in_src(&[
                 self.p.cargo.as_str(),
                 "build",
                 "--release",
@@ -516,7 +518,11 @@ impl Deploy {
                 "baylee-train",
                 "--bin",
                 "challenge",
-            ]))?;
+            ]))
+            .is_err()
+        {
+            let _ = fs::remove_file(self.p.src.join("target/release/challenge"));
+            say("the challenge publisher did not build: the challenges stay on the running one");
         }
         Ok(())
     }

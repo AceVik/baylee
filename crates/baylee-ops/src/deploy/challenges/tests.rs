@@ -226,3 +226,39 @@ fn a_kept_agent_is_the_agent_with_one_engine_of_its_build() {
         assert!(unit.lines().any(|l| l == line), "{line} in\n{unit}");
     }
 }
+
+/// What an engine really answers to `--metadata` is what [`Engine::read`]
+/// takes, field for field.
+#[test]
+fn an_engines_real_metadata_reads_as_the_gateway_compares_it() {
+    use baylee_protocol::execution::{Identity, Variant};
+    let identity = Identity::native(Variant::StandardLoops, BUILD, "0123456789", 3);
+    let metadata = String::from_utf8(identity.to_metadata()).unwrap();
+    let engine = Engine::read(&metadata).expect("an engine's own metadata");
+    assert_eq!(engine.build, BUILD);
+    assert_eq!(u64::from(identity.protocol), engine.protocol);
+    assert_eq!(engine.variant, "standard-loops");
+    assert_eq!(engine.features, identity.features);
+    assert_eq!(engine.rules, identity.rules);
+    assert_eq!(engine.ai, identity.ai);
+}
+
+/// A slot's period as the publisher writes it (`central_api` `Period`,
+/// inside the publication's `description` beside its `executor`).
+#[test]
+fn a_real_slot_period_is_read() {
+    use central_api::challenges::{Kind, Period};
+    let start = 1_795_392_000;
+    let period = Period {
+        kind: Kind::Weekly,
+        starts_at: start,
+        ends_at: start + Kind::Weekly.seconds(),
+    };
+    let body = serde_json::json!({
+        "description": {"period": period, "executor": OLD},
+        "package": [1, 2, 3],
+    })
+    .to_string();
+    let needed = needed(&[(format!("weekly-{start}.json"), body)], start).unwrap();
+    assert_eq!(needed.get(OLD), Some(&(start + 604_800)));
+}

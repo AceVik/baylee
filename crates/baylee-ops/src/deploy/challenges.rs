@@ -786,8 +786,10 @@ impl Deploy {
             "daily",
             "--at",
             &Self::now().to_string(),
+            // Another seed each hour: a proof that failed on one candidate
+            // set does not fail on the same set again.
             "--seed",
-            "9",
+            &Self::now().to_string(),
             "--candidates",
             "4",
             "--source-dir",
@@ -843,7 +845,8 @@ impl Deploy {
 
     /// Retires each kept agent whose build no published task needs: never
     /// the installed build, never the publisher's, never one kept less than
-    /// [`GRACE`] ago, and nothing at all while the slots cannot be read.
+    /// [`GRACE`] ago, and nothing at all while the slots, the installed
+    /// engine or the publisher's drop-in cannot be read.
     fn retire(&self) {
         let units = self.retained_units();
         if units.is_empty() {
@@ -856,18 +859,27 @@ impl Deploy {
                 return;
             }
         };
-        let installed = Engine::probe(&self.p.bin.join(ENGINE)).map(|e| e.build);
-        let installed = installed.as_deref().and_then(rev10_of);
-        let publishing = out_quiet(&mut self.sudo(&["cat", &self.drop_in().display().to_string()]))
-            .and_then(|text| state_dir(&text))
-            .and_then(|dir| {
-                Path::new(&dir)
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-            });
+        let Some(installed) = Engine::probe(&self.p.bin.join(ENGINE))
+            .and_then(|engine| rev10_of(&engine.build).map(str::to_owned))
+        else {
+            say("no kept build is retired: the installed engine names no build");
+            return;
+        };
+        let Some(publishing) =
+            out_quiet(&mut self.sudo(&["cat", &self.drop_in().display().to_string()]))
+                .and_then(|text| state_dir(&text))
+                .and_then(|dir| {
+                    Path::new(&dir)
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                })
+        else {
+            say("no kept build is retired: the publisher's drop-in names no state directory");
+            return;
+        };
         let mut retired = false;
         for rev10 in units {
-            if installed == Some(rev10.as_str()) || publishing.as_deref() == Some(rev10.as_str()) {
+            if rev10 == installed || rev10 == publishing {
                 continue;
             }
             let env = self.p.etc.join(format!("agent-retained-{rev10}.env"));

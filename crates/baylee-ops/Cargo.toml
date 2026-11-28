@@ -21,6 +21,10 @@ serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# What the challenge steps read is pinned to its writers: an engine's
+# `--metadata` and a publisher's slot period (`deploy/challenges/tests.rs`).
+baylee-protocol.workspace = true
+central-api.workspace = true
 
 # Native stand-ins for operational commands in integration tests. Not shipped;
 # retain main when --all-targets builds the example as a test executable.
