@@ -700,9 +700,9 @@ fn pace(
     // A window not shown yet is drawing the frames it will be shown with
     // (`standalone::show_the_window`), whatever the system said about it
     // meanwhile. Windows sends a hidden window no event at all, not even the
-    // redraw winit asks for, so parked at 0 fps it never woke to be shown:
-    // from 0.2.0 to 0.2.3-beta.o1 a Windows client played its music with no
-    // window on screen and none in the taskbar (28.11.2026).
+    // redraw winit asks for, so parked at 0 fps it could sleep before it was
+    // shown: 0.2.3-beta.o1 on Windows played its music with no window on
+    // screen and none in the taskbar (28.11.2026; the pause since 84b743bca).
     let hidden = !passive && shown && (watch.hidden || is_min);
     if watch.was_hidden != hidden {
         let waking_from_hidden = watch.was_hidden && !hidden;

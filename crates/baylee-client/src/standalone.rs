@@ -494,11 +494,12 @@ mod tests {
     /// The join with the pacer (`quality::QualityPlugin`): the window waiting
     /// for its frames is never paced as hidden. Windows sends a hidden window
     /// no event at all, not even the redraw winit asks for, so once the pacer
-    /// paused it at 0 fps nothing woke the loop again: `show_the_window`
-    /// never reached its frame, and every 0.2.x-beta.o1 client played its
-    /// music in a process with no window on screen and none in the taskbar
-    /// (28.11.2026). The loop below is winit's as it stood there: the app
-    /// updates again only while its own wait can run out.
+    /// paused it at 0 fps the loop could sleep before `show_the_window`
+    /// reached its frame: 0.2.3-beta.o1 on Windows played its music in a
+    /// process with no window on screen and none in the taskbar (28.11.2026;
+    /// the pause came with 84b743bca, 15.11.2026). The loop below is winit's
+    /// as it stood there: the app updates again only while its own wait can
+    /// run out.
     #[test]
     fn the_pacer_never_parks_the_window_before_it_is_shown() {
         use bevy::winit::{UpdateMode, WinitSettings};
