@@ -566,3 +566,74 @@ fn a_fallback_target_is_an_archive_of_its_own_and_no_installer() {
         );
     }
 }
+
+/// A stand-in launcher: a shell script with `body`, in `dir`.
+#[cfg(unix)]
+fn launcher(dir: &Path, body: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let program = dir.join("baylee-client");
+    fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+
+/// The 0.2.3 release's start test: the client logged its line within the
+/// limit, and the loop woke only after it (there the VM stood for 240 s;
+/// here the limit, 300 ms, is shorter than one 500 ms wait). The log is read
+/// then, and the line counts; the check before 28.11.2026 failed here. The
+/// launcher's own child (the client) is ended with it, though the launcher
+/// never ends it.
+#[cfg(unix)]
+#[test]
+fn a_line_logged_before_a_stall_past_the_limit_still_counts_and_nothing_outlives_the_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("client.pid");
+    let program = launcher(
+        dir.path(),
+        &format!(
+            "sleep 300 &\necho $! > '{}'\nsleep 0.1\necho 'INFO assets from /Applications/Baylee.app/Contents/MacOS/assets'\nwait",
+            pid_file.display()
+        ),
+    );
+    super::check::started_within(
+        &program,
+        Path::new("/Applications/Baylee.app/Contents/MacOS/assets"),
+        std::time::Duration::from_millis(300),
+    )
+    .expect("the line is in the log");
+    let client = fs::read_to_string(&pid_file).unwrap().trim().to_owned();
+    let gone = (0..50).any(|_| {
+        let alive = std::process::Command::new("kill")
+            .args(["-0", &client])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if alive {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        !alive
+    });
+    assert!(gone, "the client {client} outlived the check");
+}
+
+/// Without the line the check fails and says why: no line in time, or a
+/// launcher that ended first.
+#[cfg(unix)]
+#[test]
+fn a_start_without_the_line_fails_and_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let expect = Path::new("/Applications/Baylee.app/Contents/MacOS/assets");
+    let silent = launcher(
+        dir.path(),
+        "echo 'INFO assets from /somewhere/else'\nexec sleep 300",
+    );
+    let error = super::check::started_within(&silent, expect, std::time::Duration::from_millis(1))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no such line in 1ms"), "{error}");
+    let ended = launcher(dir.path(), "exit 3");
+    let error = super::check::started_within(&ended, expect, std::time::Duration::from_secs(60))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("the launcher ended first"), "{error}");
+}

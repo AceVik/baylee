@@ -85,21 +85,28 @@ const START_LIMIT: Duration = Duration::from_secs(60);
 /// launcher is gone first. Ending only the launcher's children by `pgrep` left
 /// the client running after the job.
 fn started_from(program: &Path, expect: &Path) -> Result<()> {
-    let log_path = std::env::temp_dir().join(format!("baylee-start-{}.log", std::process::id()));
-    let log = fs::File::create(&log_path)?;
+    started_within(program, expect, START_LIMIT)
+}
+
+/// [`started_from`] with its time limit given.
+pub(super) fn started_within(program: &Path, expect: &Path, limit: Duration) -> Result<()> {
+    let log = tempfile::Builder::new()
+        .prefix("baylee-start-")
+        .suffix(".log")
+        .tempfile()?;
     let mut command = Command::new(program);
     command
         .env("RUST_LOG", "info")
         // Its own group is not the terminal's: a read from it would stop it.
         .stdin(Stdio::null())
-        .stdout(log.try_clone()?)
-        .stderr(log);
+        .stdout(log.as_file().try_clone()?)
+        .stderr(log.as_file().try_clone()?);
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn()?;
     let wanted = format!("assets from {}", expect.display());
-    let read = || String::from_utf8_lossy(&fs::read(&log_path).unwrap_or_default()).into_owned();
-    let deadline = Instant::now() + START_LIMIT;
+    let read = || String::from_utf8_lossy(&fs::read(log.path()).unwrap_or_default()).into_owned();
+    let deadline = Instant::now() + limit;
     let mut ended = None;
     while ended.is_none() && !read().contains(&wanted) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(500));
@@ -110,12 +117,12 @@ fn started_from(program: &Path, expect: &Path) -> Result<()> {
         .status();
     let _ = child.kill();
     let _ = child.wait();
-    let log = read();
-    let _ = fs::remove_file(&log_path);
-    if !log.contains(&wanted) {
-        eprintln!("{log}");
+    let text = read();
+    drop(log);
+    if !text.contains(&wanted) {
+        eprintln!("{text}");
         let why = ended.map_or_else(
-            || format!("no such line in {} s", START_LIMIT.as_secs()),
+            || format!("no such line in {limit:?}"),
             |status| format!("the launcher ended first ({status})"),
         );
         bail!(
