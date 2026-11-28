@@ -68,12 +68,18 @@ fn output(command: &mut Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// How long a started client has to log the folder it reads.
+/// How long a started client has to log the folder it reads and show its window.
 const START_LIMIT: Duration = Duration::from_secs(60);
+
+/// What the client logs once its window is on screen (`standalone::show_the_window`).
+const SHOWN: &str = "window shown on frame";
 
 /// The launcher logs `assets from <dir>` once the client is up; that line is
 /// how a smoke test sees which folder the started client reads
-/// (`docs/client.md` §"Where a packaged desktop build finds its fonts").
+/// (`docs/client.md` §"Where a packaged desktop build finds its fonts"). It is
+/// written before the client's loop runs, whether or not a window ever
+/// appears, so the check also waits for [`SHOWN`]: every Windows client up to
+/// 0.2.3-beta.o1 logged its assets and showed no window (28.11.2026).
 ///
 /// The verdict is the whole log, read once more after the wait. On 28.11.2026
 /// the release VMs froze for 240 s while the client was starting (the host's
@@ -110,10 +116,11 @@ pub(super) fn started_within(
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn()?;
     let wanted = format!("assets from {}", expect.display());
+    let started = |text: &str| text.contains(&wanted) && text.contains(SHOWN);
     let read = || String::from_utf8_lossy(&fs::read(log.path()).unwrap_or_default()).into_owned();
     let deadline = Instant::now() + limit;
     let mut ended = None;
-    while ended.is_none() && !read().contains(&wanted) && Instant::now() < deadline {
+    while ended.is_none() && !started(&read()) && Instant::now() < deadline {
         std::thread::sleep(poll);
         ended = child.try_wait()?;
     }
@@ -124,11 +131,16 @@ pub(super) fn started_within(
     let _ = child.wait();
     let text = read();
     drop(log);
-    if !text.contains(&wanted) {
+    if !started(&text) {
         eprintln!("{text}");
+        let missing = if text.contains(&wanted) {
+            format!("it showed no window (no `{SHOWN}`)")
+        } else {
+            format!("no `{wanted}`")
+        };
         let why = ended.map_or_else(
-            || format!("no such line in {limit:?}"),
-            |status| format!("the launcher ended first ({status})"),
+            || format!("{missing} in {limit:?}"),
+            |status| format!("{missing}, and the launcher ended first ({status})"),
         );
         bail!(
             "{} did not start a client reading {}: {why}",
@@ -136,7 +148,7 @@ pub(super) fn started_within(
             expect.display()
         );
     }
-    println!("started from {}", expect.display());
+    println!("started from {} and showed its window", expect.display());
     Ok(())
 }
 

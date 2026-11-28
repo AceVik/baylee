@@ -591,7 +591,7 @@ fn a_line_logged_before_a_stall_past_the_limit_still_counts_and_nothing_outlives
     let program = launcher(
         dir.path(),
         &format!(
-            "sleep 300 &\necho $! > '{}'\necho 'INFO assets from /Applications/Baylee.app/Contents/MacOS/assets'\nwait",
+            "sleep 300 &\necho $! > '{}'\necho 'INFO assets from /Applications/Baylee.app/Contents/MacOS/assets'\necho 'INFO window shown on frame 3'\nwait",
             pid_file.display()
         ),
     );
@@ -636,7 +636,28 @@ fn a_start_without_the_line_fails_and_says_why() {
     )
     .unwrap_err()
     .to_string();
-    assert!(error.contains("no such line in 1ms"), "{error}");
+    assert!(
+        error.contains("no `assets from /Applications/Baylee.app/Contents/MacOS/assets` in 1ms"),
+        "{error}"
+    );
+    // The right folder, and no window: what every Windows client up to
+    // 0.2.3-beta.o1 did. The wait outlasts the limit, as in the stall test.
+    let windowless = launcher(
+        dir.path(),
+        "echo 'INFO assets from /Applications/Baylee.app/Contents/MacOS/assets'\nexec sleep 300",
+    );
+    let error = super::check::started_within(
+        &windowless,
+        expect,
+        std::time::Duration::from_millis(300),
+        std::time::Duration::from_secs(3),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        error.contains("it showed no window (no `window shown on frame`) in 300ms"),
+        "{error}"
+    );
     let ended = launcher(dir.path(), "exit 3");
     let error = super::check::started_within(
         &ended,
