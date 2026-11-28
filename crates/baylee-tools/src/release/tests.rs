@@ -20,12 +20,14 @@ fn run() -> Value {
 fn jobs() -> Vec<Value> {
     let mut jobs: Vec<_> = REQUIRED_JOBS
         .into_iter()
-        .filter(|name| *name != "test")
+        .filter(|name| !["test", "test-release"].contains(name))
         .map(|name| json!({"name":name,"conclusion":"success"}))
         .collect();
     jobs.extend([
         json!({"name":"test (1/2)","conclusion":"success"}),
         json!({"name":"test (2/2)","conclusion":"success"}),
+        json!({"name":"test-release (1/2)","conclusion":"success"}),
+        json!({"name":"test-release (2/2)","conclusion":"success"}),
         json!({"name":"build (macos-latest)","conclusion":"skipped"}),
     ]);
     jobs
@@ -102,7 +104,7 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
         assert!(verify(&missing, &artifacts()).is_err());
     }
     for conclusion in ["skipped", "failure", "cancelled", "neutral", "timed_out"] {
-        for name in ["test-release", "test (2/2)"] {
+        for name in ["test-release (2/2)", "test (2/2)"] {
             let mut changed = jobs();
             changed.iter_mut().find(|j| j["name"] == name).unwrap()["conclusion"] =
                 json!(conclusion);
@@ -113,7 +115,8 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
         }
     }
     assert!(
-        unproven_jobs(&[json!({"name":"test-release","conclusion":"success"})]).contains(&"test")
+        unproven_jobs(&[json!({"name":"test-release (1/2)","conclusion":"success"})])
+            .contains(&"test")
     );
     let workflow = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
@@ -669,8 +672,113 @@ fn profiled_release(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf, Stri
     fs::create_dir_all(&row).unwrap();
     let name = format!("client-aarch64-apple-darwin-{PROFILED}.profdata");
     fs::write(out.join(&name), b"counts").unwrap();
-    super::profile::record(&out.join(&name), "aarch64-apple-darwin", RUSTC_VV, &row).unwrap();
+    super::profile::record(&out.join(&name), "aarch64-apple-darwin", "", RUSTC_VV, &row).unwrap();
     (out, builds, name)
+}
+
+/// A release's `out` and records with the Linux x86-64 profile, built from by
+/// the main row and its `-v2` fallback, and the arm Mac's.
+fn shared_profile_release(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf, String) {
+    let (out, builds, _) = profiled_release(dir);
+    let name = format!("client-x86_64-unknown-linux-gnu-{PROFILED}.profdata");
+    fs::write(out.join(&name), b"linux counts").unwrap();
+    for (row, variant) in [
+        ("profile-build-x86_64-unknown-linux-gnu", ""),
+        ("profile-build-x86_64-unknown-linux-gnu-v2", "v2"),
+    ] {
+        let row = builds.join(row);
+        fs::create_dir_all(&row).unwrap();
+        super::profile::record(
+            &out.join(&name),
+            "x86_64-unknown-linux-gnu",
+            variant,
+            RUSTC_VV,
+            &row,
+        )
+        .unwrap();
+    }
+    (out, builds, name)
+}
+
+/// A target's main row and its fallback build from one profile: it is
+/// attached and named once, and each row says how it is rebuilt.
+#[test]
+fn a_variant_row_builds_from_its_targets_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, builds, name) = shared_profile_release(dir.path());
+    let mac = format!("client-aarch64-apple-darwin-{PROFILED}.profdata");
+    let (mac_sha, sha) = (
+        files::digest(&out.join(&mac)).unwrap(),
+        files::digest(&out.join(&name)).unwrap(),
+    );
+    let section = super::profile::notes(&out, &builds, PROFILED, "v0.2.5-beta.o1").unwrap();
+    assert!(
+        section.contains(&format!(
+            "The Apple silicon and Linux x86-64 clients are built with profile-guided optimisation, \
+             so rebuilding them needs their profiles. The profiles are attached: `{mac}`, SHA-256 \
+             `{mac_sha}`; `{name}`, SHA-256 `{sha}`."
+        )),
+        "{section}"
+    );
+    assert!(section.contains(
+        "- Linux x86-64: `cargo tools pgo client ship <profile> --target x86_64-unknown-linux-gnu`, \
+         then `cargo tools package client target/x86_64-unknown-linux-gnu/dist …`.\n\
+         - Linux x86-64 (`-v2`): `cargo tools pgo client ship <profile> --target \
+         x86_64-unknown-linux-gnu`, with that row's `BAYLEE_TARGET_VARIANT=v2` and `-Ctarget-cpu`, \
+         then `cargo tools package client target/x86_64-unknown-linux-gnu/dist …`.\n"
+    ));
+    assert!(out.join(format!("{name}.sha256")).exists());
+    // The same row twice is still refused.
+    let again = builds.join("profile-build-x86_64-unknown-linux-gnu-v2-again");
+    fs::create_dir_all(&again).unwrap();
+    super::profile::record(
+        &out.join(&name),
+        "x86_64-unknown-linux-gnu",
+        "v2",
+        RUSTC_VV,
+        &again,
+    )
+    .unwrap();
+    let error = super::profile::notes(&out, &builds, PROFILED, "v0.2.5-beta.o1")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("two records for the Linux x86-64 (`-v2`) row"),
+        "{error}"
+    );
+}
+
+/// The release fetches the profile of every row marked for one, and only
+/// those: `client-profile`'s list in `release.yml` is the set of `profile:`
+/// values in `client-packages.yml`, and each value is the row's own target.
+#[test]
+fn the_release_fetches_exactly_the_profiles_its_rows_build_from() {
+    let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let packages = fs::read_to_string(workflows.join("client-packages.yml")).unwrap();
+    let release = fs::read_to_string(workflows.join("release.yml")).unwrap();
+    let mut marked = BTreeSet::new();
+    let mut row_target = None;
+    for line in packages.lines().map(str::trim) {
+        if let Some(target) = line.strip_prefix("target: ") {
+            row_target = Some(target.to_owned());
+        } else if let Some(profile) = line.strip_prefix("profile: ") {
+            assert_eq!(
+                row_target.as_deref(),
+                Some(profile),
+                "a row builds from its own target's profile"
+            );
+            marked.insert(profile.to_owned());
+        }
+    }
+    assert!(marked.contains("aarch64-apple-darwin"), "{marked:?}");
+    let fetched: BTreeSet<String> = release
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("PROFILED_TARGETS: "))
+        .expect("release.yml lists PROFILED_TARGETS")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(fetched, marked);
 }
 
 /// The section written by hand for 0.2.3-beta.o1, now from the row's record,
@@ -693,8 +801,8 @@ fn a_profiled_release_gets_the_profiles_checksum_and_the_rebuilding_section() {
              every symbol, and the profile then matches nothing.\n\
              - Environment: as in `.github/workflows/client-packages.yml` (`BAYLEE_RELEASE_BUILD=1` and the two public \
              report URLs).\n\
-             - Apple silicon: `cargo tools pgo client ship <profile>`, then `cargo tools package client \
-             target/aarch64-apple-darwin/dist …`.\n\
+             - Apple silicon: `cargo tools pgo client ship <profile> --target aarch64-apple-darwin`, then \
+             `cargo tools package client target/aarch64-apple-darwin/dist …`.\n\
              - Every other row: `cargo build-client --profile dist --target <triple>`.\n\n\
              Bit-for-bit identical archives are not verified yet. The build stamp names the CI run, and paths, \
              timestamps and signatures still differ (`docs/releasing.md`).\n"

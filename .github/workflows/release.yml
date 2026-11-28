@@ -147,13 +147,21 @@ jobs:
     permissions:
       contents: write
     steps:
+      # One profile for each target a row in client-packages.yml builds from
+      # (its `profile:`), and nothing else: a profile no row built from would
+      # stop `notes`. A missing one stops the release here.
       - if: needs.version.outputs.client-profile != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           COMMIT: ${{ needs.version.outputs.client-profile }}
-        run: gh release download client-profiles --pattern "client-aarch64-apple-darwin-$COMMIT.profdata" --dir client-profile
+          PROFILED_TARGETS: aarch64-apple-darwin
+        run: |
+          for target in $PROFILED_TARGETS; do
+            gh release download client-profiles --pattern "client-$target-$COMMIT.profdata" --dir client-profile
+            test -s "client-profile/client-$target-$COMMIT.profdata"
+          done
       - if: needs.version.outputs.client-profile != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

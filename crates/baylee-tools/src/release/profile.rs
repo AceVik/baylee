@@ -63,14 +63,26 @@ impl Toolchain {
 struct Build {
     schema: u32,
     target: String,
+    /// The row's variant (`v2`, the fallback for older x86-64 CPUs), empty for
+    /// the main line. A variant builds from its target's profile: the counts
+    /// are the same program's, and a profile applies across `-Ctarget-cpu`
+    /// (§"The client's profile").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    variant: String,
     profile: String,
     sha256: String,
     rustc: Toolchain,
 }
 
-/// Writes [`RECORD`] into `to`: the row built `target` from `profile` with the
-/// compiler `rustc -vV` describes.
-pub(crate) fn record(profile: &Path, target: &str, rustc_verbose: &str, to: &Path) -> Result<()> {
+/// Writes [`RECORD`] into `to`: the row built `target` (in `variant`, empty
+/// for the main line) from `profile` with the compiler `rustc -vV` describes.
+pub(crate) fn record(
+    profile: &Path,
+    target: &str,
+    variant: &str,
+    rustc_verbose: &str,
+    to: &Path,
+) -> Result<()> {
     let name = profile
         .file_name()
         .and_then(|name| name.to_str())
@@ -78,6 +90,7 @@ pub(crate) fn record(profile: &Path, target: &str, rustc_verbose: &str, to: &Pat
     let build = Build {
         schema: 1,
         target: target.to_owned(),
+        variant: variant.to_owned(),
         profile: name.to_owned(),
         sha256: digest(profile)?,
         rustc: Toolchain::parse(rustc_verbose)?,
@@ -122,7 +135,7 @@ fn records(builds: &Path) -> Result<Vec<(PathBuf, Build)>> {
             }
         }
     }
-    found.sort_by(|a, b| a.1.target.cmp(&b.1.target));
+    found.sort_by(|a, b| (&a.1.target, &a.1.variant).cmp(&(&b.1.target, &b.1.variant)));
     Ok(found)
 }
 
@@ -162,7 +175,10 @@ pub(super) fn notes(out: &Path, builds: &Path, commit: &str, tag: &str) -> Resul
         !records.is_empty(),
         "the release builds from the profile of {commit}, and no row says it did"
     );
+    // A row is its target and variant; the main line and its variant build
+    // from the one profile of their target, every other row from its own.
     let mut named = BTreeSet::new();
+    let mut rows = BTreeSet::new();
     for (path, build) in &records {
         ensure!(
             build.schema == 1,
@@ -184,10 +200,11 @@ pub(super) fn notes(out: &Path, builds: &Path, commit: &str, tag: &str) -> Resul
             build.profile
         );
         ensure!(
-            named.insert(build.profile.clone()),
-            "two rows built from {}",
-            build.profile
+            rows.insert((build.target.as_str(), build.variant.as_str())),
+            "two records for the {} row",
+            row_label(build)
         );
+        named.insert(build.profile.clone());
         let file = out.join(&build.profile);
         ensure!(
             fs::symlink_metadata(&file).is_ok_and(|meta| meta.file_type().is_file()),
@@ -214,10 +231,26 @@ pub(super) fn notes(out: &Path, builds: &Path, commit: &str, tag: &str) -> Resul
     Ok(section(&records, commit, tag))
 }
 
+/// A row as the notes call it: its target's client, and its variant.
+fn row_label(build: &Build) -> String {
+    if build.variant.is_empty() {
+        label(&build.target).to_owned()
+    } else {
+        format!("{} (`-{}`)", label(&build.target), build.variant)
+    }
+}
+
 fn section(records: &[(PathBuf, Build)], commit: &str, tag: &str) -> String {
     let builds: Vec<&Build> = records.iter().map(|(_, build)| build).collect();
-    let labels: Vec<&str> = builds.iter().map(|build| label(&build.target)).collect();
-    let files: Vec<String> = builds
+    // One profile a target, which its variant shares: each is named once.
+    let mut seen = BTreeSet::new();
+    let shared: Vec<&Build> = builds
+        .iter()
+        .copied()
+        .filter(|build| seen.insert(build.profile.as_str()))
+        .collect();
+    let labels: Vec<&str> = shared.iter().map(|build| label(&build.target)).collect();
+    let files: Vec<String> = shared
         .iter()
         .map(|build| format!("`{}`, SHA-256 `{}`", build.profile, build.sha256))
         .collect();
@@ -258,7 +291,7 @@ fn section(records: &[(PathBuf, Build)], commit: &str, tag: &str) -> String {
                 format!(
                     "Rust {} for the {} client",
                     build.rustc.named(),
-                    label(&build.target)
+                    row_label(build)
                 )
             })
             .collect();
@@ -274,11 +307,20 @@ fn section(records: &[(PathBuf, Build)], commit: &str, tag: &str) -> String {
          and the two public report URLs).\n",
     );
     for build in &builds {
+        let variant = if build.variant.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", with that row's `BAYLEE_TARGET_VARIANT={}` and `-Ctarget-cpu`",
+                build.variant
+            )
+        };
         let _ = writeln!(
             text,
-            "- {}: `cargo tools pgo client ship <profile>`, then `cargo tools package client \
-             target/{}/dist …`.",
-            label(&build.target),
+            "- {}: `cargo tools pgo client ship <profile> --target {}`{variant}, then `cargo tools \
+             package client target/{}/dist …`.",
+            row_label(build),
+            build.target,
             build.target
         );
     }

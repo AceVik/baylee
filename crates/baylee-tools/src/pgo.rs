@@ -22,7 +22,7 @@ use std::{
     process::Command,
 };
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use baylee_pgo::{ClientBuild, ClientPlan, EngineArtifact, Failure, Plan};
 
 pub fn run(root: &Path, args: &[String]) -> Result<()> {
@@ -35,9 +35,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             let artifact = EngineArtifact::named(variant).context("unknown engine variant")?;
             engine_server(root, &target, &[artifact])
         }
-        ["client"] => client(root, &target, false),
-        ["client", "--publish"] => client(root, &target, true),
-        ["client", "ship", profile] => ship(root, &target, Path::new(profile)),
+        ["client", ref rest @ ..] => client_command(root, &target, rest),
         ["compare", plain, profiled, ref rest @ ..] => {
             let rounds = rest.first().and_then(|rounds| rounds.parse().ok());
             compare::run(
@@ -60,9 +58,84 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             )
         }
         _ => bail!(
-            "usage: cargo tools pgo engine-server [all|standard|standard-loops|tower] | client [--publish | ship <profile>] | train <client> [scene] | compare <plain> <profiled> [rounds]"
+            "usage: cargo tools pgo engine-server [all|standard|standard-loops|tower] | client [--target <triple>] [--publish | ship <profile>] | train <client> [scene] | compare <plain> <profiled> [rounds]"
         ),
     }
+}
+
+/// What `client …` asks for: the target (this machine's unless named), and
+/// either the whole run, published or not, or `ship` alone.
+#[derive(Debug, PartialEq, Eq)]
+struct ClientArgs<'a> {
+    triple: Option<&'a str>,
+    publish: bool,
+    ship: Option<&'a str>,
+}
+
+fn client_args<'a>(args: &[&'a str]) -> Result<ClientArgs<'a>> {
+    let mut parsed = ClientArgs {
+        triple: None,
+        publish: false,
+        ship: None,
+    };
+    let mut args = args.iter().copied();
+    while let Some(arg) = args.next() {
+        match arg {
+            "--publish" if !parsed.publish => parsed.publish = true,
+            "--target" if parsed.triple.is_none() => {
+                parsed.triple = Some(args.next().context("--target names a triple")?);
+            }
+            "ship" if parsed.ship.is_none() => {
+                parsed.ship = Some(args.next().context("ship names a profile")?);
+            }
+            other => bail!("cargo tools pgo client: unexpected {other:?}"),
+        }
+    }
+    ensure!(
+        !(parsed.publish && parsed.ship.is_some()),
+        "ship builds from a profile, --publish uploads one it made"
+    );
+    Ok(parsed)
+}
+
+fn client_command(root: &Path, target: &Path, args: &[&str]) -> Result<()> {
+    let args = client_args(args)?;
+    let triple = match args.triple {
+        Some(triple) => triple.to_owned(),
+        None => host()?,
+    };
+    // A row builds for its own target, which on an arm Mac can be the Intel
+    // one: `ship` runs nothing it builds, the whole run does.
+    if let Some(profile) = args.ship {
+        ship(root, target, Path::new(profile), &triple)
+    } else {
+        can_run(&host()?, &triple)?;
+        client(root, target, &triple, args.publish)
+    }
+}
+
+/// Training runs the client it builds, so the target has to be one this
+/// machine runs: its own, or on an Apple silicon Mac the Intel one, through
+/// Rosetta 2. Rosetta changes how fast the instructions run and not which
+/// branches they take, and the counts are branches and calls.
+fn can_run(host: &str, triple: &str) -> Result<()> {
+    if host == triple {
+        return Ok(());
+    }
+    ensure!(
+        host == "aarch64-apple-darwin" && triple == "x86_64-apple-darwin",
+        "this {host} machine cannot run a {triple} client, so it cannot train one"
+    );
+    let rosetta = Command::new("/usr/bin/arch")
+        .args(["-x86_64", "/usr/bin/true"])
+        .status()
+        .is_ok_and(|status| status.success());
+    ensure!(
+        rosetta,
+        "an Intel client trains under Rosetta 2, which this Mac lacks \
+         (`softwareupdate --install-rosetta`)"
+    );
+    Ok(())
 }
 
 fn cargo() -> PathBuf {
@@ -101,7 +174,7 @@ fn engine_server(root: &Path, target: &Path, artifacts: &[EngineArtifact]) -> Re
     Ok(())
 }
 
-fn client_plan(root: &Path, target: &Path) -> Result<ClientPlan> {
+fn client_plan(root: &Path, target: &Path, triple: &str) -> Result<ClientPlan> {
     Ok(ClientPlan {
         cargo: cargo(),
         profdata: profdata()?,
@@ -110,12 +183,12 @@ fn client_plan(root: &Path, target: &Path) -> Result<ClientPlan> {
         work: target.join("pgo-profiles/client"),
         targets: target.join("pgo-client"),
         profile: "dist".to_owned(),
-        triple: host()?,
+        triple: triple.to_owned(),
     })
 }
 
-fn client(root: &Path, target: &Path, publish: bool) -> Result<()> {
-    let plan = client_plan(root, target)?;
+fn client(root: &Path, target: &Path, triple: &str, publish: bool) -> Result<()> {
+    let plan = client_plan(root, target, triple)?;
     let commit = if publish {
         Some(clean_commit(root)?)
     } else {
@@ -140,13 +213,16 @@ fn client(root: &Path, target: &Path, publish: bool) -> Result<()> {
 /// Beside the binaries it writes what they were built from: the profile's name
 /// and SHA-256 and this compiler (`release::profile::RECORD`), for the release
 /// notes' section on rebuilding them.
-fn ship(root: &Path, target: &Path, profile: &Path) -> Result<()> {
-    let plan = client_plan(root, target)?;
+fn ship(root: &Path, target: &Path, profile: &Path, triple: &str) -> Result<()> {
+    let plan = client_plan(root, target, triple)?;
     let built = plan.ship(profile, &target.join("pgo-client/profiled"))?;
     report(&built);
     let place = target.join(&plan.triple).join(&plan.profile);
     stand_binaries(&built.binaries, &place)?;
-    crate::release::profile::record(profile, &plan.triple, &rustc_verbose()?, &place)?;
+    // A fallback row (`-v2`) builds from its target's profile; the record
+    // says which row it was, as the row's environment names it.
+    let variant = std::env::var("BAYLEE_TARGET_VARIANT").unwrap_or_default();
+    crate::release::profile::record(profile, &plan.triple, &variant, &rustc_verbose()?, &place)?;
     println!("{}", place.display());
     Ok(())
 }
@@ -265,4 +341,62 @@ fn host() -> Result<String> {
         .find_map(|line| line.strip_prefix("host: "))
         .map(str::to_owned)
         .context("rustc names no host")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ClientArgs, can_run, client_args};
+
+    #[test]
+    fn the_client_takes_a_target_and_either_publish_or_ship() {
+        let parsed = |args: &[&'static str]| client_args(args).map_err(|why| why.to_string());
+        assert_eq!(
+            parsed(&[]),
+            Ok(ClientArgs {
+                triple: None,
+                publish: false,
+                ship: None
+            })
+        );
+        assert_eq!(
+            parsed(&["--target", "x86_64-apple-darwin", "--publish"]),
+            Ok(ClientArgs {
+                triple: Some("x86_64-apple-darwin"),
+                publish: true,
+                ship: None
+            })
+        );
+        // The release row's call, and the order it was written in before.
+        assert_eq!(
+            parsed(&["ship", "p.profdata", "--target", "x86_64-apple-darwin"]),
+            Ok(ClientArgs {
+                triple: Some("x86_64-apple-darwin"),
+                publish: false,
+                ship: Some("p.profdata")
+            })
+        );
+        assert_eq!(parsed(&["ship", "p.profdata"]).unwrap().triple, None);
+        for wrong in [
+            &["ship"][..],
+            &["--target"],
+            &["--publish", "ship", "p.profdata"],
+            &["--target", "a", "--target", "b"],
+            &["--publsh"],
+        ] {
+            assert!(parsed(wrong).is_err(), "{wrong:?}");
+        }
+    }
+
+    #[test]
+    fn only_this_machine_or_rosetta_runs_what_training_builds() {
+        assert!(can_run("x86_64-pc-windows-msvc", "x86_64-pc-windows-msvc").is_ok());
+        for (host, triple) in [
+            ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu"),
+            ("x86_64-apple-darwin", "aarch64-apple-darwin"),
+            ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"),
+        ] {
+            let error = can_run(host, triple).unwrap_err().to_string();
+            assert!(error.contains("cannot train one"), "{error}");
+        }
+    }
 }
