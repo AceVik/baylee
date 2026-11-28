@@ -1640,8 +1640,10 @@ the other.
 - **The carousel** (baylee-central `docs/ai-players.md` §7: matches
   between AIs, for calibration). While it offers and has a slot free under
   `max_games`, the runner asks Central's carousel for a match in each
-  offered format (`Ai::Carousel`), every 30 s; a seat it makes is played as
-  any match. Central decides everything else (no person waiting, its caps,
+  offered format (`Ai::Carousel`), every 30 s, the format with the fewest
+  matches started since the runner started first (however they were made),
+  so a free slot does not go to Standard nearly every time; a seat it makes
+  is played as any match. Central decides everything else (no person waiting, its caps,
   fill-in off while calibrating), and a refusal says when to ask again:
   `off` (the carousel is off for the account) in ten minutes, `offer` once
   the offers are renewed, `tomorrow` (a day's cap reached) after the next

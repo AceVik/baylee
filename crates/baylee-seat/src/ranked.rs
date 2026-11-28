@@ -199,6 +199,7 @@ pub async fn run(
         told: None,
         carousel_next: BTreeMap::new(),
         carousel_later: BTreeMap::new(),
+        started: BTreeMap::new(),
     };
     loop {
         let stopping = *stop.borrow_and_update();
@@ -261,6 +262,10 @@ struct Rounds<'a> {
     carousel_next: BTreeMap<Format, Instant>,
     /// The carousel's `later` answers in a row, per format.
     carousel_later: BTreeMap<Format, u32>,
+    /// The matches started since the runner started, per format, however
+    /// they were made (the carousel, fill-in, another AI's ask): the
+    /// carousel asks in the format with the fewest first.
+    started: BTreeMap<Format, u32>,
 }
 
 impl Rounds<'_> {
@@ -345,6 +350,8 @@ impl Rounds<'_> {
             return;
         };
         tracing::info!(r#match = %id, format = assignment.format.as_str(), "playing a match");
+        let count = self.started.entry(assignment.format).or_insert(0);
+        *count = count.saturating_add(1);
         let (player, pilot, fallback, options) = (
             self.player.clone(),
             Arc::clone(&self.pilot),
@@ -392,19 +399,20 @@ impl Rounds<'_> {
     }
 
     /// Asks Central's carousel for a match against another AI in each
-    /// offered format whose turn has come, while a slot is free under
+    /// offered format whose turn has come, the one with the fewest matches
+    /// started first ([`fewest_first`]), while a slot is free under
     /// `max_games` (baylee-central `docs/ai-players.md` §7). A seat is
     /// played as any match; a refusal says when to ask again: `off` (the
     /// carousel is off for the account) in ten minutes, `offer` once the
-    /// offers are renewed, `tomorrow` after the next midnight UTC, `later`
-    /// after a jittered wait from 30 s that doubles with each one in a row,
-    /// at most ten minutes. Central decides everything else.
+    /// offers are renewed, `tomorrow` after the next midnight UTC but at
+    /// most an hour, `later` after a jittered wait from 30 s that doubles
+    /// with each one in a row, at most ten minutes. Central decides
+    /// everything else.
     async fn carousel(&mut self, offers: &[Offer], max_games: u8) {
-        for offer in offers {
+        for format in fewest_first(offers.iter().map(|o| o.format), &self.started) {
             if self.playing.len() >= usize::from(max_games) {
                 return;
             }
-            let format = offer.format;
             if self
                 .carousel_next
                 .get(&format)
@@ -595,6 +603,21 @@ fn fetch_facts(origin: String, path: std::path::PathBuf, every: Duration) -> Abo
             tokio::time::sleep(every).await;
         }
     }))
+}
+
+/// The order the carousel is asked in: the formats with the fewest
+/// matches `started` first, ties in the order given. Highlander and
+/// Commander count as much as Standard (the owner, 28.11.2026); asked always
+/// in the offers' order, a slot that came free went to Standard nearly every
+/// time, as it did to every other runner's ask (about nine games in ten).
+fn fewest_first(
+    formats: impl IntoIterator<Item = Format>,
+    started: &BTreeMap<Format, u32>,
+) -> Vec<Format> {
+    let mut formats: Vec<Format> = formats.into_iter().collect();
+    // A stable sort: equal counts keep the offers' order.
+    formats.sort_by_key(|format| started.get(format).copied().unwrap_or(0));
+    formats
 }
 
 /// The longest the carousel waits after a day's cap is reached: an
