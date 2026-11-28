@@ -85,11 +85,16 @@ const START_LIMIT: Duration = Duration::from_secs(60);
 /// launcher is gone first. Ending only the launcher's children by `pgrep` left
 /// the client running after the job.
 fn started_from(program: &Path, expect: &Path) -> Result<()> {
-    started_within(program, expect, START_LIMIT)
+    started_within(program, expect, START_LIMIT, Duration::from_millis(500))
 }
 
-/// [`started_from`] with its time limit given.
-pub(super) fn started_within(program: &Path, expect: &Path, limit: Duration) -> Result<()> {
+/// [`started_from`] with its time limit, and the wait between two looks, given.
+pub(super) fn started_within(
+    program: &Path,
+    expect: &Path,
+    limit: Duration,
+    poll: Duration,
+) -> Result<()> {
     let log = tempfile::Builder::new()
         .prefix("baylee-start-")
         .suffix(".log")
@@ -109,7 +114,7 @@ pub(super) fn started_within(program: &Path, expect: &Path, limit: Duration) -> 
     let deadline = Instant::now() + limit;
     let mut ended = None;
     while ended.is_none() && !read().contains(&wanted) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(500));
+        std::thread::sleep(poll);
         ended = child.try_wait()?;
     }
     let _ = Command::new("kill")

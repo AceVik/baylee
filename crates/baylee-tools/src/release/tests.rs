@@ -579,10 +579,10 @@ fn launcher(dir: &Path, body: &str) -> std::path::PathBuf {
 
 /// The 0.2.3 release's start test: the client logged its line within the
 /// limit, and the loop woke only after it (there the VM stood for 240 s;
-/// here the limit, 300 ms, is shorter than one 500 ms wait). The log is read
-/// then, and the line counts; the check before 28.11.2026 failed here. The
-/// launcher's own child (the client) is ended with it, though the launcher
-/// never ends it.
+/// here one wait, 3 s, outlasts the limit, 300 ms, so a loaded machine still
+/// writes the line in time). The log is read then, and the line counts; the
+/// check before 28.11.2026 failed here. The launcher's own child (the
+/// client) is ended with it, though the launcher never ends it.
 #[cfg(unix)]
 #[test]
 fn a_line_logged_before_a_stall_past_the_limit_still_counts_and_nothing_outlives_the_check() {
@@ -591,7 +591,7 @@ fn a_line_logged_before_a_stall_past_the_limit_still_counts_and_nothing_outlives
     let program = launcher(
         dir.path(),
         &format!(
-            "sleep 300 &\necho $! > '{}'\nsleep 0.1\necho 'INFO assets from /Applications/Baylee.app/Contents/MacOS/assets'\nwait",
+            "sleep 300 &\necho $! > '{}'\necho 'INFO assets from /Applications/Baylee.app/Contents/MacOS/assets'\nwait",
             pid_file.display()
         ),
     );
@@ -599,6 +599,7 @@ fn a_line_logged_before_a_stall_past_the_limit_still_counts_and_nothing_outlives
         &program,
         Path::new("/Applications/Baylee.app/Contents/MacOS/assets"),
         std::time::Duration::from_millis(300),
+        std::time::Duration::from_secs(3),
     )
     .expect("the line is in the log");
     let client = fs::read_to_string(&pid_file).unwrap().trim().to_owned();
@@ -627,13 +628,23 @@ fn a_start_without_the_line_fails_and_says_why() {
         dir.path(),
         "echo 'INFO assets from /somewhere/else'\nexec sleep 300",
     );
-    let error = super::check::started_within(&silent, expect, std::time::Duration::from_millis(1))
-        .unwrap_err()
-        .to_string();
+    let error = super::check::started_within(
+        &silent,
+        expect,
+        std::time::Duration::from_millis(1),
+        std::time::Duration::from_millis(500),
+    )
+    .unwrap_err()
+    .to_string();
     assert!(error.contains("no such line in 1ms"), "{error}");
     let ended = launcher(dir.path(), "exit 3");
-    let error = super::check::started_within(&ended, expect, std::time::Duration::from_secs(60))
-        .unwrap_err()
-        .to_string();
+    let error = super::check::started_within(
+        &ended,
+        expect,
+        std::time::Duration::from_secs(60),
+        std::time::Duration::from_millis(500),
+    )
+    .unwrap_err()
+    .to_string();
     assert!(error.contains("the launcher ended first"), "{error}");
 }
