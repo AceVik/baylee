@@ -475,7 +475,7 @@ They stand **beside** the archives, never instead of them: the updater only
 ever downloads `baylee-client-<version>-<target>.{zip,tar.gz}`, checks its
 `.sig` and the signed root folder's name (§"Desktop launcher and
 recovery"), and an installed client updates itself from there. So the
-installers get no `.sig`; each has a `.sha256` beside it, and the publish
+installers get no `.sig`; each has a `.sha256` beside it, and the `notes`
 job writes a table of them into the release notes
 (`baylee-tools release installer-sums`, which also refuses a release missing one).
 
@@ -612,14 +612,14 @@ script runs beside the seed, and it alone enters the environment `release`,
 which admits a `v*` tag and `main` (29.10.2026); the secret belongs there, not
 at repository level, where every workflow on every branch could read it. The
 release notes are written in `notes`, which compiles `cargo tools` without
-the write token; `publish` only uploads. A secret that is not the client's
-key therefore fails the release, not every player's updater. On a tag, a
-missing secret fails the job and nothing is published; `notes` also refuses
-an archive without its `.sig`. A dry run from `main` without the secret warns
-and goes on unsigned; one dispatched from another branch is refused before
-anything is built. Only the build step sets `BAYLEE_RELEASE_BUILD=1`, which is what
-lets a client replace itself; a build made anywhere else only checks and
-links.
+the write token; `publish` only uploads, and only the files `notes` listed.
+A secret that is not the client's key therefore fails the release, not every
+player's updater. On a tag, a missing secret fails the job and nothing is
+published; `notes` also refuses an archive without its `.sig`. A dry run from
+`main` without the secret warns in `sign` and stops at `notes`, which needs the
+signatures; one dispatched from another branch is refused before anything is
+built. Only the build step sets `BAYLEE_RELEASE_BUILD=1`, which is what lets a
+client replace itself; a build made anywhere else only checks and links.
 
 `crates/baylee-update/tests/sign_script.rs` runs `release` against a test
 key and holds the workflow's wiring; `cargo run -p baylee-update --bin
@@ -1094,7 +1094,20 @@ A release with a profile, from the top:
    for this commit fails that job, and the release stops.
 4. The rows marked `profiled` (today `aarch64-apple-darwin`) run
    `cargo tools pgo client ship`, which stops the row when the counts did not reach
-   the build. The others run `cargo build-client`. Packing and signing are unchanged.
+   the build, and writes `profile-build.json` beside the binaries: the profile's
+   name and SHA-256 and the row's own `rustc -vV`. The row hands that on as the
+   artifact `profile-build-<row>`, not in its packages. The others run
+   `cargo build-client`. Packing and signing are unchanged.
+5. `notes` runs `cargo tools release profile-notes`: each profile in the release
+   must be the one its row's record names (same file name, same SHA-256), every
+   profile needs a row, and a profiled release needs a record. It writes
+   `<profile>.sha256` beside the profile and the section "Rebuilding this release"
+   (the profile and its SHA-256, the commit, the row's exact compiler, the
+   commands). `cargo tools release assets` then lists what `publish` uploads, the
+   profile and its checksum included; `publish` uploads that list and nothing else.
+   For `0.2.3-beta.o1` (28.11.2026) the asset and the section were added by hand;
+   the command writes the same section and the same `.sha256` from that profile,
+   and its list is that release's 45 assets.
 
 The repository variable `BAYLEE_CLIENT_PROFILE` set to `off` makes a tag skip
 steps 1 and 3: every row, the profiled ones too, runs `cargo build-client` in
@@ -1106,9 +1119,13 @@ friends and chat lines the long lists and the whole game seed. The scenes play
 again since the same day's fix (every scene on the M1 Max); unset it for the next
 release with a profile.
 
-A dry run (`promote-ci`) still promotes the CI run and builds no profile, and CI
-itself never builds one. To profile another row: `profiled: true` on it in
-`client-packages.yml`, and its file in the `client-profile` job.
+A dry run builds no profile, with `promote-ci` or without, and CI itself never
+builds one. Its `notes` run all the same and write the notes and the list of
+assets into the run's summary, what a tag at that commit would publish; without
+a profile there is no section on rebuilding (tests in
+`crates/baylee-tools/src/release/tests.rs` hold its text to the 0.2.3 one).
+To profile another row: `profiled: true` on it in `client-packages.yml`, and
+its file in the `client-profile` job.
 
 The flags reach every crate built for the target, through `RUSTC_WRAPPER`, because a
 frame's time is in `bevy` and `wgpu` as much as in this workspace; a build script or

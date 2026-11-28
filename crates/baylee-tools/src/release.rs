@@ -3,6 +3,8 @@
 //! `release resolve|verify-run|write|verify|installer-sums` replaces
 //! `scripts/release/ci_artifacts.py`, with the same positional arguments.
 //! `release pe-icon FILE...` replaces `scripts/release/pe_icon.py`.
+//! `release profile-notes|assets` write the client profile's part of the
+//! release notes and the list `publish` uploads (`release::profile`).
 //! API reads use the authenticated `gh` CLI; these commands never publish,
 //! tag, sign, or execute a downloaded package.
 
@@ -13,6 +15,7 @@ mod artifacts;
 mod check;
 mod pe;
 mod policy;
+pub(crate) mod profile;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +27,12 @@ Commands:
   write DIR VERSION TARGET        Write package manifest and SHA-256 sidecars
   verify DIR VERSION TARGET RUN   Verify exact package contents and provenance
   installer-sums DIR VERSION      Print all eight verified installer checksums
+  profile-notes DIR BUILDS COMMIT TAG
+                                  Check DIR's client profiles against the records of
+                                  the rows built from them (under BUILDS), write their
+                                  .sha256 and print the notes on rebuilding; an empty
+                                  COMMIT is a release without a profile
+  assets DIR                      List what a release publishes from DIR, a path a line
   pe-icon FILE...                 Verify Windows executable icon resources
   check-installers [--install] TARGET VERSION
                                   Open the installers and check what a player gets
@@ -64,6 +73,11 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             "{}",
             artifacts::installer_sums(&root.join(directory), version)?
         ),
+        ["profile-notes", directory, builds, commit, tag] => print!(
+            "{}",
+            profile::notes(&root.join(directory), &root.join(builds), commit, tag)?
+        ),
+        ["assets", directory] => print!("{}", profile::assets(&root.join(directory), directory)?),
         ["check-installers", "--install", target, version] => {
             check::run(root, true, target, version)?;
         }
@@ -75,7 +89,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|pe-icon FILE..."
+            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|assets DIR|pe-icon FILE..."
         ),
     }
     Ok(())

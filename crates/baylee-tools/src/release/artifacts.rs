@@ -68,7 +68,7 @@ pub(super) fn digest(path: &Path) -> Result<String> {
     }
     Ok(hex)
 }
-fn checksum(sha: &str, name: &str) -> String {
+pub(super) fn checksum(sha: &str, name: &str) -> String {
     format!("{sha}  {name}\n")
 }
 

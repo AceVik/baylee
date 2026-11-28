@@ -256,13 +256,36 @@ fn the_release_workflow_signs_before_it_publishes() {
     assert!(notes.contains(".sig"), "{notes}");
     assert!(!notes.contains("contents: write"), "{notes}");
     assert!(!notes.contains("GH_TOKEN"), "{notes}");
+    // The client's profile: its checksum and the section on rebuilding come
+    // from the rows' records, and the list `publish` uploads from the notes
+    // job, which also runs in a dry run and shows both there.
+    assert!(
+        notes.contains(
+            "cargo tools release profile-notes out profile-builds \"$CLIENT_PROFILE\" \"$GITHUB_REF_NAME\""
+        ),
+        "{notes}"
+    );
+    assert!(
+        notes.contains("cargo tools release assets out > assets.txt"),
+        "{notes}"
+    );
+    assert!(notes.contains("out/*.profdata.sha256"), "{notes}");
+    assert!(notes.contains("$GITHUB_STEP_SUMMARY"), "{notes}");
+    assert!(!notes.contains("if: github.ref_type == 'tag'"), "{notes}");
     let publish = job("publish");
     assert!(
         publish.contains("needs: [version, build, sign, notes]"),
         "{publish}"
     );
-    assert!(publish.contains("out/*.sig"), "{publish}");
-    assert!(publish.contains("gh release create"), "{publish}");
+    assert!(
+        publish.contains("if: github.ref_type == 'tag'"),
+        "{publish}"
+    );
+    assert!(
+        publish.contains("mapfile -t assets < assets.txt")
+            && publish.contains("gh release create \"$GITHUB_REF_NAME\" \"${assets[@]}\""),
+        "{publish}"
+    );
     for compiles in ["cargo ", "rust-toolchain", "rust-cache", "actions/checkout"] {
         assert!(
             !publish.contains(compiles),

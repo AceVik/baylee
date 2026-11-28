@@ -136,12 +136,17 @@ fn client(root: &Path, target: &Path, publish: bool) -> Result<()> {
 /// would have: `target/<triple>/dist`, which `cargo tools package client` reads.
 /// It is built in a directory of its own because a used one, a release row's
 /// warm cache, would keep code the profile never reached.
+///
+/// Beside the binaries it writes what they were built from: the profile's name
+/// and SHA-256 and this compiler (`release::profile::RECORD`), for the release
+/// notes' section on rebuilding them.
 fn ship(root: &Path, target: &Path, profile: &Path) -> Result<()> {
     let plan = client_plan(root, target)?;
     let built = plan.ship(profile, &target.join("pgo-client/profiled"))?;
     report(&built);
     let place = target.join(&plan.triple).join(&plan.profile);
     stand_binaries(&built.binaries, &place)?;
+    crate::release::profile::record(profile, &plan.triple, &rustc_verbose()?, &place)?;
     println!("{}", place.display());
     Ok(())
 }
@@ -244,13 +249,18 @@ fn report(built: &ClientBuild) {
     println!("{}", built.binaries.display());
 }
 
-/// The triple this machine builds for: the one its training can run.
-fn host() -> Result<String> {
+/// What `rustc -vV` says of the compiler the builds here use.
+fn rustc_verbose() -> Result<String> {
     let output = Command::new(rustc())
         .arg("-vV")
         .output()
         .context("asking rustc")?;
-    String::from_utf8_lossy(&output.stdout)
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The triple this machine builds for: the one its training can run.
+fn host() -> Result<String> {
+    rustc_verbose()?
         .lines()
         .find_map(|line| line.strip_prefix("host: "))
         .map(str::to_owned)
