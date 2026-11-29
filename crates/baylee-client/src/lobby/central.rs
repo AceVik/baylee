@@ -957,29 +957,38 @@ pub(super) fn receive(
             // The document names the live gateway by its first address
             // (`gateway_list::filed`); this client shows it by today's.
             state.gateways = gateway_list::renamed(restored.gateways);
-            let visible = state.visible_gateway_indices();
-            state.gateway_cursor = visible.first().copied();
-            for url in state.unasked_gateways() {
-                http::probe_gateway(url, mailbox);
-            }
-            // The gateway that asked for this sign-in is where the player
-            // was going: it joins the account's list and is entered, after
+            // The gateway that asked for this sign-in (or came with a pairing
+            // link) is where the player was going: it joins the account's list
+            // (synced back to Central by `sync_gateways`) and is entered, after
             // Central's own terms where they wait (`front::terms`).
             let bound = state
                 .central
                 .as_ref()
                 .and_then(|central| central.bound.clone());
-            if let Some(gateway) = bound {
-                if !state.gateways.contains(&gateway) {
+            let mut bound_saved = true;
+            if let Some(gateway) = &bound
+                && !state.gateways.contains(gateway)
+            {
+                if state.gateways.len() < super::links::ACCOUNT_GATEWAYS {
                     state.gateways.push(gateway.clone());
+                } else {
+                    bound_saved = false;
+                    state.lobby.tell_refusal(Phrase::LinkGatewayListFull, &[]);
                 }
-                if let Some(index) = state.gateways.iter().position(|g| g == &gateway)
-                    && state.select_gateway(index)
-                {
-                    http::probe_registration(state, mailbox);
-                    if !restored.terms_pending {
-                        admit(state, mailbox);
-                    }
+            }
+            let visible = state.visible_gateway_indices();
+            state.gateway_cursor = visible.first().copied();
+            for url in state.unasked_gateways() {
+                http::probe_gateway(url, mailbox);
+            }
+            if bound_saved
+                && let Some(gateway) = bound
+                && let Some(index) = state.gateways.iter().position(|g| g == &gateway)
+                && state.select_gateway(index)
+            {
+                http::probe_registration(state, mailbox);
+                if !restored.terms_pending {
+                    admit(state, mailbox);
                 }
             }
         }

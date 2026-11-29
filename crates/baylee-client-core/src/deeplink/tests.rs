@@ -363,7 +363,17 @@ fn no_text_upsets_the_reader() {
             ),
             Some(Link::Pair(link)) => {
                 let written = pair_text(link.handle(), link.secret());
-                assert!(text.ends_with(&written["baylee://".len()..]), "{text}");
+                let prefix = &written["baylee://".len()..];
+                if let Some(origin) = link.gateway() {
+                    assert!(text.contains(prefix), "{text}");
+                    assert_eq!(
+                        gateway_origin(origin, Origins::AlsoLoopback).as_deref(),
+                        Some(origin),
+                        "{text}"
+                    );
+                } else {
+                    assert!(text.ends_with(prefix), "{text}");
+                }
             }
             _ => {}
         }
@@ -406,5 +416,56 @@ fn an_invite_link_is_only_a_canonical_code() {
         format!("baylee://invite/{}+{}", &INVITE[..10], &INVITE[11..]),
     ] {
         assert_eq!(read(&bad, Origins::Public), None, "{bad}");
+    }
+}
+
+#[test]
+fn a_pairing_link_may_carry_a_target_gateway_origin() {
+    let (h, s) = (b64(&HANDLE), b64(&SECRET));
+    let url = format!("baylee://pair?h={h}&s={s}&origin=https%3A%2F%2Fgateway.example.org");
+    let Some(Link::Pair(link)) = read(&url, Origins::Public) else {
+        panic!("a pairing link with gateway");
+    };
+    assert_eq!(link.handle(), &HANDLE);
+    assert_eq!(link.secret(), &SECRET);
+    assert_eq!(link.gateway(), Some("https://gateway.example.org"));
+    assert_eq!(
+        link,
+        PairLink::with_gateway(HANDLE, SECRET, "https://gateway.example.org".into())
+    );
+    // Debug redacts everything even when a gateway origin is attached.
+    let printed = format!("{link:?}");
+    assert_eq!(printed, "PairLink([REDACTED])");
+    assert!(!printed.contains(&h));
+    assert!(!printed.contains(&s));
+
+    // Port + trailing slash normalization and loopback in dev builds.
+    let port_url =
+        format!("baylee://pair?h={h}&s={s}&origin=https%3A%2F%2Fplay.example.org%3A8443%2F");
+    let Some(Link::Pair(port_link)) = read(&port_url, Origins::Public) else {
+        panic!("a pairing link with port");
+    };
+    assert_eq!(port_link.gateway(), Some("https://play.example.org:8443"));
+
+    let loop_url = format!("baylee://pair?h={h}&s={s}&origin=http%3A%2F%2F127.0.0.1%3A28766");
+    assert_eq!(read(&loop_url, Origins::Public), None);
+    let Some(Link::Pair(loop_link)) = read(&loop_url, Origins::AlsoLoopback) else {
+        panic!("loopback allowed in dev builds");
+    };
+    assert_eq!(loop_link.gateway(), Some("http://127.0.0.1:28766"));
+
+    // Invalid origins, wrong order, malformed escapes, or extra parameters are rejected.
+    for bad in [
+        format!("baylee://pair?h={h}&s={s}&origin="),
+        format!("baylee://pair?h={h}&s={s}&origin=http%3A%2F%2Fnot-https.example"),
+        format!("baylee://pair?h={h}&s={s}&origin=https%3A%2F%2Fgateway.example.org%2Fpath"),
+        format!("baylee://pair?h={h}&s={s}&origin=https%3A%2F%2Fgateway.example.org&x=1"),
+        format!(
+            "baylee://pair?h={h}&s={s}&origin=https%3A%2F%2Fa.example&origin=https%3A%2F%2Fb.example"
+        ),
+        format!("baylee://pair?origin=https%3A%2F%2Fa.example&h={h}&s={s}"),
+        format!("baylee://pair?h={h}&s={s}&origin=https%3A%2F%2Fbad%ZZ.example"),
+    ] {
+        assert_eq!(read(&bad, Origins::AlsoLoopback), None, "{bad}");
     }
 }
