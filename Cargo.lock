@@ -2655,6 +2655,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "objc2-foundation 0.3.2",
+ "rustix 1.1.6",
  "semver",
  "serde",
  "serde_json",

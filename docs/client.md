@@ -11222,30 +11222,87 @@ check asked 5 ms after", where the plugin's build (the old start) came at
 and logged once the plugin is built. With automatic checks off it still
 makes no request at all.
 
-**Staging.** For a newer release it downloads the archive for its own target
+**Staging.** For a newer release it fetches the archive's `.sig` and
+`.sha256` (two short lines) and then the archive for its own target
 (`baylee_build::TARGET`, which names a fallback build's variant too, `docs/releasing.md`
 §"The fallback build")
-into its per-user state directory, checks the size, the `.sha256` (a
-sanity check against a broken download, nothing more) and then the Ed25519
+into its per-user state directory, and checks the size, the `.sha256` (a
+sanity check against a broken download, nothing more) and the Ed25519
 `.sig` against the keys compiled into the client (`sign::TRUSTED_KEYS`, a
 list so a key can be rotated). Only an archive whose signature verifies is
 unpacked (no path out of the folder, no link out of it) into `new/`, and
 the signed internal folder must name the exact offered version and target;
 only then is `staged.json` written. An unsigned archive is never
-downloaded, and a refused one is deleted; the notice then only links to the
-release page.
+downloaded, and a refused one is deleted with its part; the notice then only
+links to the release page.
+
+The signature and the checksum are computed as the bytes arrive when one
+connection fetches the archive from its first byte, and in one pass of
+1 MiB reads after it otherwise (`sign::Verifier`): the archive is no longer
+read whole into memory for the signature, as it was. `ed25519-dalek` offers its
+streaming verifier only under `hazmat` and with the plain equation, so the
+two refusals `verify_strict` adds are made before any byte is fed: a key of
+small order is never used, and a signature whose `R` is not a point or of
+small order is refused (`strict_stream_agrees_with_verify_strict` and the
+small-order forgery test hold the stream to `verify_strict`).
+
+**Downloading** (`baylee_update::download`, 29.11.2026). Until then a
+download had one connection, no retry and a 60 s budget for the whole body
+(ureq 3's `timeout_recv_body` is a total, not a silence timeout): any line
+slower than about 2.5 MB/s failed a 150 MB archive every time, and a dropped
+connection threw away what had arrived. Now:
+
+- The archive goes into `<name>.part`, sized to the whole archive at once,
+  with a record beside it (`<name>.part.json`: the release's own stable
+  download address, never the storage address it redirects to, the tag, the
+  asset, its size, `ETag`/`Last-Modified`, and how far each segment has
+  got), written every 2 s after the part's data is flushed.
+- A later attempt at the same asset (the next check, the next start, a
+  resume) continues with `Range` and `If-Range`. A `206` with the expected
+  `Content-Range` sends only what is missing; anything else (the file
+  changed, ranges not honoured) begins again from nothing, as one stream.
+- An archive of 16 MiB or more is cut into 8 MiB segments. The first request
+  asks for the first one alone: a `206` naming the listed size proves the
+  server honours ranges, and four connections (at most six) share the rest,
+  each writing at its own offsets. A `200` is the whole archive in one
+  answer and is read as one stream, with no request spent on asking first.
+  "Parallel downloads" in the settings switches this off.
+- A connection that drops, stalls (no byte for 30 s, ureq's per-read
+  timeout) or is answered `408`/`425`/`429`/`5xx` is tried again from
+  where it was, after 0.5 s doubling to at most 15 s with jitter, or as long
+  as a `Retry-After` says (at most a minute); six attempts in a row without
+  a byte, and the download fails, keeping what arrived. Reasons are a few
+  words (`HTTP 503`, `stalled: no data arrived`), never an address or a
+  header, so a storage token never reaches the log.
+- Before the first byte the volume must have room for what is missing plus
+  64 MiB, and before unpacking for what the archive unpacks to (the zip's
+  directory, the gzip trailer); a full disk is said as such.
+- A zip is unpacked in two passes: names, folders and links in order, then
+  the files, largest first, over up to four threads, each through its own
+  buffered handle.
 
 **Reporting.** The thread says how far it has got (`service::Report`):
-a check begun (with when), found (version, page, the archive's size), the
-download as it arrives, verifying, unpacking, and the check's end
-(`Report::Done(Outcome)`, as before). `progress::Meter` turns the 64 KiB
-reads into at most four readings a second, always the first and the last,
-so the readings a client sees add up to the archive; its rate is smoothed
-over a 3 s time constant and said only after 0.75 s of download, and the
-time left follows it. A client that has gone stops a download in the
-middle, leaving no part of it behind. A download that fails is said as
-such ("tried again at the next check"); the next check, or "Try again",
-downloads it anew.
+a check begun (with when), what is offered (`Stage::Offered`: version,
+release notes, size, asset, target, before anything is fetched and whether
+or not it may install), found, the download as it arrives, every retry
+(`Stage::Retrying`: attempt, of how many, the pause, why), verifying,
+unpacking, and the check's end (`Report::Done(Outcome)`). `progress::Meter`
+turns the reads into at most four readings a second, always the first and
+the last, so the readings a client sees add up to the archive; its rate is
+smoothed over a 3 s time constant and said only after 0.75 s of download,
+and the time left follows it. A reading also carries the average and peak
+rate, the time since the attempt began, how many connections are reading,
+the bytes resumed rather than fetched (`reused_bytes`) and the retries; a
+client keeps the rate's last sixteen seconds in a `progress::History` for a
+small graph.
+
+**Pause, resume, cancel.** `service::Command::Pause` stops a download at
+once (the door sets the shared `download::Control`, read between reads) and
+keeps the part; `Cancel` stops it and deletes the part. Either holds the
+thread: no automatic check starts until `Resume` or "Check for updates".
+A client that quits in the middle is a pause: the next start continues the
+download. A download that fails is said as such ("tried again at the next
+check"); the next check, or "Try again", continues it.
 
 **Installing on exit.** The public executable is a permanent launcher; the
 real client is `baylee-runtime`. On exit the updater places the verified

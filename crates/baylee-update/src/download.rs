@@ -423,7 +423,8 @@ struct Shared<'a> {
     restart: AtomicBool,
     error: Mutex<Option<io::Error>>,
     retries: AtomicU32,
-    retry: Mutex<Option<Retry>>,
+    /// Retries not yet reported, oldest first.
+    retry: Mutex<Vec<Retry>>,
     /// Connections reading now.
     reading: AtomicU8,
     /// Connection threads still running.
@@ -622,7 +623,7 @@ impl Shared<'_> {
     fn wait_to_retry(&self, attempt: u32, of: u32, why: String, after: Option<Duration>) -> bool {
         let wait = pause(self.job.tuning.backoff, attempt, after);
         self.retries.fetch_add(1, Ordering::SeqCst);
-        *lock(&self.retry) = Some(Retry {
+        lock(&self.retry).push(Retry {
             attempt,
             of,
             wait_secs: wait.as_millis().div_ceil(1000) as u64,
@@ -878,7 +879,7 @@ fn attempt(job: &mut Job<'_>, streams: usize, report: Sink<'_>) -> Result<Fetche
         restart: AtomicBool::new(false),
         error: Mutex::new(None),
         retries: AtomicU32::new(0),
-        retry: Mutex::new(None),
+        retry: Mutex::new(Vec::new()),
         reading: AtomicU8::new(0),
         alive: AtomicUsize::new(0),
     };
@@ -921,10 +922,11 @@ fn attempt(job: &mut Job<'_>, streams: usize, report: Sink<'_>) -> Result<Fetche
                 std::thread::sleep(TICK);
                 meter.set_streams(shared.reading.load(Ordering::SeqCst));
                 meter.set_retries(shared.retries.load(Ordering::SeqCst));
-                if let Some(retry) = lock(&shared.retry).take()
-                    && listening
-                {
-                    listening = report(Stage::Retrying(retry));
+                let retries: Vec<Retry> = lock(&shared.retry).drain(..).collect();
+                for retry in retries {
+                    if listening {
+                        listening = report(Stage::Retrying(retry));
+                    }
                 }
                 if let Some(reading) = meter.feed(began.elapsed(), shared.received())
                     && listening
@@ -1049,6 +1051,12 @@ fn describe(err: &ureq::Error) -> (String, bool) {
 
 /// An I/O error in a few words: its kind, never its message.
 fn io_reason(err: &io::Error) -> String {
+    if let Some(inner) = err.get_ref().and_then(|e| e.downcast_ref::<ureq::Error>()) {
+        return match inner {
+            ureq::Error::Timeout(_) => "stalled: no data arrived".into(),
+            other => describe(other).0,
+        };
+    }
     match err.kind() {
         io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => "stalled: no data arrived".into(),
         io::ErrorKind::UnexpectedEof => "the connection closed early".into(),
