@@ -27,7 +27,7 @@ mod public;
 mod replication;
 
 enum Reply {
-    Frozen(u64, Result<deck::Frozen, Error>),
+    Frozen(u64, Result<deck::Frozen, deck::FreezeError>),
     Queue(Request, Result<QueueState, Error>),
     Seat(Box<SeatReply>),
     Accepted(Result<(), Error>),
@@ -84,6 +84,9 @@ pub(crate) struct Worker {
     pub(crate) needs_deck: bool,
     pub(crate) busy: bool,
     pub(crate) error: Option<Error>,
+    /// Specific client-side ranked deck rejection reason (e.g. shape, coverage
+    /// or legality) discovered before queuing.
+    pub(crate) deck_rejection: Option<String>,
     pub(crate) board: Option<Response>,
     pub(crate) board_busy: bool,
     pub(crate) board_error: Option<Error>,
@@ -96,7 +99,12 @@ pub(crate) struct Worker {
     table: Table,
     session: Option<central::Handle>,
     inbox: Option<Inbox>,
-    selecting: Option<(u64, Format, deck::Source)>,
+    selecting: Option<(
+        u64,
+        Format,
+        deck::Source,
+        Option<Arc<baylee_client_core::cardquery::PoolFacts>>,
+    )>,
     frozen: Option<(Id, Arc<deck::Frozen>)>,
     host: Option<RankedHost>,
     consent: Option<RankedConsent>,
@@ -104,6 +112,9 @@ pub(crate) struct Worker {
     displayed_documents: Option<Arc<baylee_account::RankedHostDocuments>>,
     host_choice: Option<bool>,
     accepting: bool,
+    pending_accepted_terms: Vec<(String, String)>,
+    auto_approved_fence: Option<baylee_account::ranked::replica::Fence>,
+    auto_approved_single: bool,
     renew_at: Option<Instant>,
     intent: Option<Request>,
     next: Option<Instant>,
@@ -163,6 +174,7 @@ impl Default for Worker {
             needs_deck: false,
             busy: false,
             error: None,
+            deck_rejection: None,
             board: None,
             board_busy: false,
             board_error: None,
@@ -183,6 +195,9 @@ impl Default for Worker {
             displayed_documents: None,
             host_choice: None,
             accepting: false,
+            pending_accepted_terms: Vec::new(),
+            auto_approved_fence: None,
+            auto_approved_single: false,
             renew_at: None,
             intent: None,
             next: None,
@@ -353,13 +368,30 @@ impl Worker {
     }
 
     fn failed(&mut self, error: Error) {
-        if self.error != Some(error) || self.busy {
+        if self.error != Some(error) || self.deck_rejection.is_some() || self.busy {
             self.error = Some(error);
+            self.deck_rejection = None;
             self.busy = false;
             self.changed();
         }
         self.next = Some(Instant::now() + self.delay);
         self.delay = (self.delay * 2).min(MAX_DELAY);
+    }
+
+    fn failed_deck(&mut self, reason: String) {
+        self.error = Some(Error::Rejected);
+        self.deck_rejection = Some(reason);
+        self.busy = false;
+        self.changed();
+    }
+
+    pub(crate) fn clear_deck_rejection(&mut self) {
+        if self.deck_rejection.take().is_some() {
+            if self.error == Some(Error::Rejected) {
+                self.error = None;
+            }
+            self.changed();
+        }
     }
 
     fn submit(&mut self, operation: impl FnOnce(&mut Account) -> Reply + Send + 'static) -> bool {
@@ -441,6 +473,7 @@ impl Worker {
         if self.consent.as_ref().is_some_and(|c| !c.matches(&queue)) {
             self.consent = None;
             self.accepting = false;
+            self.auto_approved_single = false;
             self.host = None;
         }
         if self.queue != queue {
@@ -468,13 +501,16 @@ impl Worker {
             }
         };
         if self.busy
-            || (self.error.is_some() && !self.play_paused)
+            || (self.error.is_some() && !self.play_paused && self.deck_rejection.is_none())
             || self.queue != queue
             || self.needs_deck != old_needs
         {
             self.busy = false;
-            if !self.play_paused {
+            if !self.play_paused && self.deck_rejection.is_none() {
                 self.error = None;
+            }
+            if self.queue != queue {
+                self.deck_rejection = None;
             }
             self.queue = queue;
             self.changed();
@@ -505,10 +541,14 @@ impl Worker {
             self.documents = None;
             self.displayed_documents = None;
             self.host_choice = None;
+            self.pending_accepted_terms.clear();
+            self.auto_approved_fence = None;
+            self.auto_approved_single = false;
             self.recheck = false;
             self.needs_deck = false;
             self.busy = false;
             self.error = None;
+            self.deck_rejection = None;
             self.played = None;
             self.renew_at = None;
             self.preview = None;
@@ -542,6 +582,7 @@ pub(crate) fn refresh(state: &mut LobbyState) {
     let worker = &mut state.ranked_net;
     worker.session(handle);
     worker.play_paused = false;
+    worker.deck_rejection = None;
     worker.next = Some(Instant::now());
 }
 
@@ -576,11 +617,13 @@ pub(crate) fn join(state: &mut LobbyState, format: Format, id: &str, ai: AiOppon
         }
     };
     let epoch = state.gateway_epoch;
+    let facts = state.lobby.builder().pool_facts().cloned();
     let worker = &mut state.ranked_net;
     worker.busy = true;
     worker.error = None;
+    worker.deck_rejection = None;
     worker.changed();
-    worker.selecting = Some((epoch, format, source));
+    worker.selecting = Some((epoch, format, source, facts));
     worker.next = Some(Instant::now());
 }
 
@@ -697,6 +740,7 @@ pub(crate) fn poll(
     mut opening: MessageWriter<DuelCommand>,
     phase: Option<Res<State<DuelPhase>>>,
     mut scrolled: Option<ResMut<crate::lobby::Scrolled>>,
+    mut settings: Option<ResMut<crate::settings::ClientSettings>>,
     socket: Option<Res<RankedSocket>>,
 ) {
     let handle = lobby
@@ -707,7 +751,7 @@ pub(crate) fn poll(
     let closed = phase
         .as_deref()
         .is_none_or(|p| *p.get() == DuelPhase::Closed);
-    consent::sync(&mut lobby, scrolled.as_mut(), closed);
+    consent::sync(&mut lobby, scrolled.as_mut(), settings.as_deref(), closed);
     let state = lobby.bypass_change_detection();
     public::poll(&mut state.ranked_net);
     if !state.has_central_account() || state.central_terms_pending() {
@@ -734,8 +778,46 @@ pub(crate) fn poll(
     if let Some(reply) = reply {
         let notify =
             !can_play && live.is_none() && replication::new_assignment(&state.ranked_net, &reply);
+        let accepted_ok = matches!(&reply, Reply::Accepted(Ok(())));
         state.ranked_net.inbox = None;
         let play = finish(&mut state.ranked_net, epoch, reply);
+        if accepted_ok
+            && !state.ranked_net.pending_accepted_terms.is_empty()
+            && let Some(settings) = settings.as_deref_mut()
+            && let Some(account_key) = state
+                .central_handle()
+                .and_then(|h| h.public_id)
+                .map(|id| Uuid::from_bytes(id).to_string())
+        {
+            let tokens = std::mem::take(&mut state.ranked_net.pending_accepted_terms);
+            let entry = settings
+                .ranked_gateway_terms
+                .entry(account_key)
+                .or_default();
+            let mut dirty = false;
+            for (origin, token) in tokens {
+                if entry.get(&origin) != Some(&token) {
+                    entry.insert(origin, token);
+                    dirty = true;
+                }
+            }
+            if dirty {
+                settings.save();
+            }
+        }
+        if let Some(play_ref) = &play
+            && let Some(settings) = settings.as_deref_mut()
+        {
+            let key = state
+                .central_handle()
+                .and_then(|h| h.public_id)
+                .map_or_else(|| "_".to_owned(), |id| Uuid::from_bytes(id).to_string());
+            let fmt = play_ref.assignment.format.as_str().to_owned();
+            if settings.ranked_last_format.get(&key) != Some(&fmt) {
+                settings.ranked_last_format.insert(key, fmt);
+                settings.save();
+            }
+        }
         super::inline::sync_format(state);
         let worker = &mut state.ranked_net;
         if let Some(play) = play {
@@ -815,6 +897,7 @@ fn ticket(mut play: RankedPlay) -> SeatTicket {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
     if let Some(presence) = worker.table.take_presence(Instant::now()) {
         let documents = worker.documents.clone();
@@ -858,8 +941,11 @@ fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
     if worker.accepting
         && let Some(consent) = worker.consent.clone()
     {
+        let origin = host_documents::canonical_origin(consent.origin());
+        let token = host_documents::version_token(&consent.document().version);
         if worker.submit(move |account| Reply::Accepted(consent.accept(account))) {
             worker.accepting = false;
+            worker.pending_accepted_terms = vec![(origin, token)];
         }
         return;
     }
@@ -873,8 +959,9 @@ fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
         });
         return;
     }
-    if let Some((epoch, format, source)) = worker.selecting {
-        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format))) {
+    if let Some((epoch, format, source, facts)) = worker.selecting.clone() {
+        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format, facts)))
+        {
             worker.selecting = None;
         }
         return;
@@ -919,6 +1006,7 @@ fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
     });
 }
 
+#[allow(clippy::too_many_lines)]
 fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
     let now = Instant::now();
     worker.next = Some(now + POLL);
@@ -942,9 +1030,14 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
                     worker.failed(Error::Conflict);
                     return None;
                 }
-                Err(error) => {
+                Err(deck::FreezeError::Account(error)) => {
                     worker.switch = None;
                     worker.failed(error);
+                    return None;
+                }
+                Err(deck::FreezeError::InvalidDeck(reason)) => {
+                    worker.switch = None;
+                    worker.failed_deck(reason);
                     return None;
                 }
             };
@@ -1019,7 +1112,10 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
             worker.recheck = true;
             match result {
                 Ok(()) => worker.next = Some(now),
-                Err(error) => worker.failed(error),
+                Err(error) => {
+                    worker.pending_accepted_terms.clear();
+                    worker.failed(error);
+                }
             }
         }
         Reply::Seat(seat) => return finish_seat(worker, now, *seat),

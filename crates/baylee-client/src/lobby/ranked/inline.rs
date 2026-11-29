@@ -84,7 +84,6 @@ pub(super) fn owns(action: Action) -> bool {
             | Action::Cancel
             | Action::Resume
             | Action::Opponents(_)
-            | Action::PickOpponents(_)
             | Action::PeopleOnly
     )
 }
@@ -121,21 +120,11 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     if cx.state.hub != Hub::Ranked || !cx.state.has_central_account() {
         return;
     }
-    // The sheet that asks whom a search accepts is the shell's, drawn from
-    // a real change of the lobby's state.
     match action {
-        Action::PickOpponents(choice) => {
-            choice::pick(cx.state, choice);
-            return;
-        }
         Action::Join if !locked(cx.state) || cx.state.ranked_net.needs_deck => {
-            // Read for whoever is signed in now: another account's choice
-            // never searches for this one.
+            // Read for whoever is signed in now and proceed directly — no extra
+            // modal dialog.
             choice::recall(cx.state.bypass_change_detection(), cx.settings.as_deref());
-            if !choice::chosen(cx.state) {
-                choice::ask(cx.state);
-                return;
-            }
         }
         Action::Opponents(choice) => {
             choice::choose(cx.state.bypass_change_detection(), cx.settings, choice);
@@ -160,6 +149,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         Action::Deck(id) => {
             if Some(id) != state.ranked.deck_id {
                 native::clear_preview(state);
+                state.ranked_net.clear_deck_rejection();
             }
             state.ranked.deck_id = Some(id);
             state.ranked.show_decks = false;
@@ -231,9 +221,16 @@ pub(super) fn reveal_focus(
     }
 }
 
-/// What [`patch`] last painted for: the desk, the tile's line, both
-/// revisions and the account's standing.
-type PaintKey = (Option<Entity>, Option<Entity>, u64, u64, Option<OwnRank>);
+/// What [`patch`] last painted for: the desk, the tile's line, revisions,
+/// deck picker revision and the account's standing.
+type PaintKey = (
+    Option<Entity>,
+    Option<Entity>,
+    u64,
+    u64,
+    u64,
+    Option<OwnRank>,
+);
 
 #[derive(Default)]
 pub(super) struct Painted {
@@ -336,6 +333,7 @@ pub(super) fn patch(
         caption_at,
         state.ranked.revision,
         state.ranked_net.revision,
+        state.deck_picker.revision,
         own,
     );
     if painted.key == Some(key) && !state.is_changed() {

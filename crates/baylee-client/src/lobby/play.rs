@@ -571,13 +571,14 @@ fn picker(
 ) {
     let lobby = &state.lobby;
     let lang = lobby.lang();
+    let bar = super::deck_picker::toolbar(commands, kit, state, lang, None, true);
     let grid = commands
         .spawn((
             Node {
                 display: Display::Grid,
                 grid_template_columns: vec![RepeatedGridTrack::minmax(
                     GridTrackRepetition::AutoFill,
-                    MinTrackSizingFunction::Px(kit.m.scaled(240.0)),
+                    MinTrackSizingFunction::Px(kit.m.scaled(260.0)),
                     MaxTrackSizingFunction::Fraction(1.0),
                 )],
                 column_gap: px_fixed(kit.m.gap),
@@ -587,61 +588,35 @@ fn picker(
             Pickable::IGNORE,
         ))
         .id();
-    for (walked, index) in shelf::order(
+    let shown = super::deck_picker::filter_and_sort(
         lobby.decks(),
-        "",
-        shelf::Sort::LastSaved,
         lobby.staged_delete(),
-    )
-    .into_iter()
-    .enumerate()
-    {
+        None,
+        lobby.field(Field::DeckSearch),
+        &state.deck_picker,
+    );
+    for (walked, index) in shown.into_iter().enumerate() {
         let deck = &lobby.decks()[index];
         let chosen = lobby.selected() == Some(index);
-        let extra = if chosen { 1.0 } else { 0.0 };
-        let tile = commands
-            .spawn((
-                Role::Tile,
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: kit.m.px(4.0),
-                    align_items: AlignItems::Stretch,
-                    padding: UiRect::all(px_fixed((kit.m.scaled(8.0) - extra).max(0.0))),
-                    border: UiRect::all(px_fixed(if chosen { 2.0 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                BorderColor::all(if chosen {
-                    tokens::ACCENT
-                } else {
-                    tokens::BORDER
-                }),
-                parts::identity_gradient(&deck.identity),
-                surfaces::elevation_control(),
-                Press::Play(PlayPress::PickDeck(index)),
-                crate::ambience::Feel::new(Color::NONE),
-                crate::ambience::FeelShadow,
-            ))
-            .id();
-        let art = deck.art();
-        let format = shelf::format_label(lang, &deck.format);
-        let blocked = shelf::blocked_badge(lang, &deck.blocked);
-        picker_tile_body(
+        let tile = super::deck_picker::deck_tile(
             commands,
             kit,
             lang,
-            tile,
-            art.as_ref(),
-            (&deck.name, &format, blocked.as_deref()),
+            deck,
+            super::deck_picker::TileConfig {
+                selected: chosen,
+                enabled: true,
+                press: Press::Play(PlayPress::PickDeck(index)),
+                disabled_hint: None,
+                rank_badge: None,
+                extra_badge: None,
+                compact: false,
+            },
         );
         orders::item(commands, tile, &orders::PICKER, "tiles", walked);
-        commands
-            .entity(tile)
-            .insert(crate::shellkit::focus::Current(chosen));
         commands.entity(grid).add_child(tile);
     }
-    let mut sheet_body = vec![grid];
+    let mut sheet_body = vec![bar, grid];
     let house = &lobby.library().house;
     if !house.is_empty() {
         let head = parts::caption(commands, kit, Phrase::ShellHouseDecks.text(lang));

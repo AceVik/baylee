@@ -237,7 +237,13 @@ impl Account {
                 .history
                 .iter()
                 .find(|e| e.save.revision == rev)
-                .ok_or(Error::Rejected)?;
+                .ok_or_else(|| {
+                    if requested.is_some() && head.summary.revision != rev {
+                        Error::Conflict
+                    } else {
+                        Error::Rejected
+                    }
+                })?;
             account.read_revision(id, entry)
         })
     }

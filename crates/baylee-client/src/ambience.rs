@@ -432,6 +432,7 @@ impl Plugin for AmbiencePlugin {
         // The front door's unified support/funding card shimmer & liquid progress bar.
         embedded_asset!(app, "shaders/donate_aura.wesl");
         embedded_asset!(app, "shaders/chat_glass.wesl");
+        embedded_asset!(app, "shaders/ranked_aura.wesl");
         app.add_plugins(UiMaterialPlugin::<AmbienceMaterial>::default());
     }
 }

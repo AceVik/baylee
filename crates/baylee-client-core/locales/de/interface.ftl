@@ -4552,12 +4552,12 @@ RankedPreviewRecorded = Diese exakte Deckversion behält ihre gespeicherte Wertu
 RankedPreviewInherited = { $changed } von { $compared } Kopien geändert · Änderungsabzug { $loss } Elo
 
 RankedOpponents = Gegner
-RankedOpponentsPeople = Nur Menschen
+RankedOpponentsPeople = Nur gegen Menschen
 RankedOpponentsLocal = Lokale KIs
-RankedOpponentsAny = Alle KIs
+RankedOpponentsAny = Gegen Menschen und alle KIs
 RankedOpponentsPeopleHelp = Du wartest auf einen Menschen, so lange es dauert.
 RankedOpponentsLocalHelp = Kommt niemand, spielt die Haus-KI oder Baylee AI gegen dich. Deine Züge bleiben auf Baylees Servern.
-RankedOpponentsAnyHelp = Auch Sprachmodelle dürfen gegen dich spielen. Der Anbieter eines Sprachmodells erhält die Züge dieser Partie.
+RankedOpponentsAnyHelp = Findet sich kein Mensch, spielen auch KIs und Sprachmodelle gegen dich. Der Anbieter eines Sprachmodells erhält die Züge dieser Partie.
 RankedOpponentsUnset = Wähle, wer gegen dich spielen darf. Bis dahin ist nichts gewählt.
 RankedOpponentsQuestion = Wer darf gegen dich spielen?
 RankedOpponentsIntro = Findet sich eine Weile kein Mensch, kann ein KI-Spieler den anderen Platz einnehmen. KI-Spieler sind immer als KI gekennzeichnet. Du kannst das jederzeit neben der Suche ändern, auch während du suchst.

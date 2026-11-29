@@ -35,8 +35,30 @@ pub enum Opponents {
 }
 
 impl Opponents {
-    /// The three choices, in the order they are offered.
+    /// All serialized choices, kept for backward compatibility.
     pub const ALL: [Self; 3] = [Self::People, Self::Local, Self::Any];
+
+    /// The two direct choices shown on the Ranked desk: humans only, or humans
+    /// and all AIs.
+    pub const DESK: [Self; 2] = [Self::People, Self::Any];
+
+    /// Normalizes a legacy `Local` preference onto the two-choice desk model.
+    #[must_use]
+    pub const fn normalize(self) -> Self {
+        match self {
+            Self::People => Self::People,
+            Self::Local | Self::Any => Self::Any,
+        }
+    }
+
+    /// Position in [`Self::DESK`].
+    #[must_use]
+    pub const fn desk_index(self) -> usize {
+        match self {
+            Self::People => 0,
+            Self::Local | Self::Any => 1,
+        }
+    }
 
     /// What the search sends Central.
     #[must_use]
