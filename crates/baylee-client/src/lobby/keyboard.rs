@@ -541,7 +541,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
 pub(super) fn field_drawn(state: &LobbyState) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked && !state.settings.is_open() {
-        return false;
+        return state.ranked.show_decks && state.lobby.focus() == Field::DeckSearch;
     }
     let sheet = state.play.sheet.is_some() || state.play.password_for.is_some();
     let room = state.lobby.awaiting().is_some() && !state.room_away;
@@ -550,7 +550,8 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::RoomPassword => sheet,
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
-        Field::Search | Field::DeckSearch | Field::ReplaySearch => !room && !sheet,
+        Field::DeckSearch => (!room && !sheet) || state.room_deck_seat.is_some(),
+        Field::Search | Field::ReplaySearch => !room && !sheet,
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,
     }

@@ -44,16 +44,20 @@ pub(super) struct Look {
     recover: bool,
     played: Option<api::Id>,
     error: Option<baylee_account::Error>,
+    deck_rejection: Option<String>,
     pub(super) queue: QueueState,
     pub(super) deck: Option<(uuid::Uuid, String)>,
-    // Only the six visible deck labels and the next-page sentinel can affect the picker.
+    // Track visible filtered deck ids + picker QoL state so search/filter/sort repaint.
     options: Vec<(uuid::Uuid, String)>,
     picker: bool,
     deck_page: usize,
+    deck_picker_rev: u64,
+    deck_search: String,
+    deck_search_focused: bool,
     own: Option<OwnRank>,
     preview: preview::Look,
-    /// Whom the account lets fill its searches; `None` until it chooses.
-    pub(super) opponents: Option<Opponents>,
+    /// Whom the account lets fill its searches (defaults to humans only).
+    pub(super) opponents: Opponents,
     /// Whether the settled game shown was a first win against its AI.
     first_win: bool,
     /// The shown match's opponent as Central's participants name it:
@@ -117,6 +121,7 @@ pub(super) fn look(
         recover: state.ranked_net.needs_deck,
         played: state.ranked_net.played,
         error: state.ranked_net.error,
+        deck_rejection: state.ranked_net.deck_rejection.clone(),
         opponents: super::choice::shown(state, settings),
         first_win: matches!(
             state.ranked_net.shown_queue(),
@@ -129,16 +134,38 @@ pub(super) fn look(
         queue: drawn_queue(state),
         deck: selected(state).map(|(id, d)| (id, d.name.clone())),
         options: if state.ranked.show_decks {
-            choices(state)
-                .skip(state.ranked.deck_page.saturating_mul(DECK_PAGE))
-                .take(DECK_PAGE + 1)
-                .map(|(id, d)| (id, d.name.clone()))
-                .collect()
+            let fmt = effective_format(state).as_str();
+            crate::lobby::deck_picker::filter_and_sort(
+                state.lobby.decks(),
+                state.lobby.staged_delete(),
+                Some(fmt),
+                state.lobby.field(crate::lobby::Field::DeckSearch),
+                &state.deck_picker,
+            )
+            .into_iter()
+            .filter_map(|idx| {
+                let d = &state.lobby.decks()[idx];
+                uuid::Uuid::parse_str(&d.id)
+                    .ok()
+                    .map(|id| (id, d.name.clone()))
+            })
+            .collect()
         } else {
             Vec::new()
         },
         picker: state.ranked.show_decks,
         deck_page: state.ranked.deck_page,
+        deck_picker_rev: state.deck_picker.revision,
+        deck_search: if state.ranked.show_decks {
+            state
+                .lobby
+                .field(crate::lobby::Field::DeckSearch)
+                .to_owned()
+        } else {
+            String::new()
+        },
+        deck_search_focused: state.ranked.show_decks
+            && state.lobby.focus() == crate::lobby::Field::DeckSearch,
         own,
         preview: preview::look(state),
     }
@@ -149,8 +176,21 @@ pub(super) fn look(
 pub(super) struct WaitingSince {
     seconds: Option<u64>,
 }
+
+/// Dynamic search-stage caption updated as matchmaking widens over time.
+#[derive(Component)]
+pub(super) struct SearchStage {
+    stage: Option<u8>,
+}
+
+/// Animated wave bar inside the matchmaking radar banner.
 #[derive(Component)]
 pub(super) struct Pulse(u8);
+
+/// Pulsing beacon icon in the matchmaking radar header.
+#[derive(Component)]
+pub(super) struct BeaconPulse;
+
 const DECK_PAGE: usize = 6;
 
 pub(super) fn draw(
@@ -183,7 +223,7 @@ pub(super) fn draw(
         return;
     }
     error(commands, parent, kit, look);
-    if !show_status(commands, parent, kit, look) {
+    if !show_status(commands, parent, kit, state, look) {
         return;
     }
     if look.recover {
@@ -348,17 +388,38 @@ fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
             baylee_account::Error::UpdateRequired => Phrase::RankedUpdate,
             baylee_account::Error::TermsRequired => Phrase::RankedTerms,
         };
-        label(
+        let box_node = commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: kit.m.px(6.0),
+                    padding: UiRect::all(kit.m.px(10.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
+                    ..default()
+                },
+                BackgroundColor(tokens::DANGER.with_alpha(0.12)),
+                BorderColor::all(tokens::DANGER.with_alpha(0.45)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(parent).add_child(box_node);
+        let headline = parts::marked_line(
             commands,
-            parent,
             kit,
+            glyph::CLOSE,
             why.text(lang),
             kit.m.small,
             tokens::DANGER,
         );
+        commands.entity(box_node).add_child(headline);
+        if let Some(detail) = &look.deck_rejection {
+            label(commands, box_node, kit, detail, kit.m.small, tokens::INK);
+        }
         btn(
             commands,
-            parent,
+            box_node,
             kit,
             Phrase::ShellRetry.text(lang),
             Action::Refresh,
@@ -390,15 +451,19 @@ fn leave_button(commands: &mut Commands, parent: Entity, kit: Kit, busy: bool) {
     commands.entity(parent).add_child(leave);
 }
 
-fn show_status(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) -> bool {
+#[allow(clippy::too_many_lines)]
+fn show_status(
+    commands: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    state: &LobbyState,
+    look: &Look,
+) -> bool {
     let lang = kit.lang();
     match &look.queue {
         QueueState::Idle => {}
         QueueState::Waiting { format, .. } => {
-            waiting(commands, parent, kit, *format);
-            // The countdown's room stands from the first second, so its
-            // coming and going moves nothing.
-            super::aidesk::fill_in_slot(commands, parent, kit);
+            waiting(commands, parent, kit, state, *format, look);
             leave_button(commands, parent, kit, look.busy);
             super::aidesk::opponents(commands, parent, kit, look.opponents);
             if !look.recover {
@@ -406,15 +471,42 @@ fn show_status(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) -
             }
         }
         QueueState::Assigned { assignment, .. } => {
+            let banner = commands
+                .spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: kit.m.px(8.0),
+                        padding: UiRect::all(kit.m.px(14.0)),
+                        border: UiRect::all(Val::Px(1.5)),
+                        border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(tokens::CONTROL.with_alpha(0.65)),
+                    BorderColor::all(tokens::GOLD.with_alpha(0.75)),
+                    super::aura::RankedAura::found(),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(parent).add_child(banner);
             let words = if look.waiting_consent {
                 Phrase::RankedHostsWaiting.text(lang).to_owned()
             } else {
                 Phrase::RankedAssigned.fill(lang, &[format_name(assignment.format, lang)])
             };
-            label(commands, parent, kit, &words, kit.m.text, tokens::ACCENT);
+            let title = parts::marked_line(
+                commands,
+                kit,
+                glyph::TROPHY,
+                &words,
+                kit.m.head * 0.95,
+                tokens::GOLD,
+            );
+            commands.entity(banner).add_child(title);
             super::aidesk::opponent_line(
                 commands,
-                parent,
+                banner,
                 kit,
                 Phrase::RankedOpponent,
                 look.named_opponent(assignment.opponent_ai.as_ref()),
@@ -422,7 +514,7 @@ fn show_status(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) -
             if look.played == Some(assignment.match_id) && !look.busy {
                 btn(
                     commands,
-                    parent,
+                    banner,
                     kit,
                     Phrase::RankedResume.text(lang),
                     Action::Resume,
@@ -683,98 +775,363 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
     );
 }
 
-/// The search's head: what is searched for, three breathing dots and how
-/// long it has run (`aidesk::animate` writes the clock, from the start of
-/// the person's search, which a move to another choice keeps).
-fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, format: Format) {
+/// Overhauled animated matchmaking radar card: live WGSL sonar/scan aura,
+/// pulsing beacon, 5-bar animated wave equalizer, live tabular clock badge,
+/// dynamic search-widening stage, locked deck mini-strip and AI fill-in slot.
+#[allow(clippy::too_many_lines)]
+fn waiting(
+    commands: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    state: &LobbyState,
+    format: Format,
+    look: &Look,
+) {
     let lang = kit.lang();
-    let title = Phrase::RankedSearching.fill(lang, &[format_name(format, lang)]);
-    label(commands, parent, kit, &title, kit.m.text, tokens::ACCENT);
-    let row = parts::row(commands, kit, false);
-    commands.entity(parent).add_child(row);
-    for idx in 0..3 {
-        let dot = commands
+    let card = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(10.0),
+                padding: UiRect::all(kit.m.px(14.0)),
+                border: UiRect::all(Val::Px(1.5)),
+                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.62)),
+            BorderColor::all(tokens::ACCENT.with_alpha(0.65)),
+            super::aura::RankedAura::search(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(parent).add_child(card);
+
+    // Header row: pulsing beacon + format search title + tabular elapsed timer pill
+    let head = parts::row(commands, kit, false);
+    commands.entity(card).add_child(head);
+    let beacon = commands
+        .spawn((
+            BeaconPulse,
+            Node {
+                width: kit.m.px(32.0),
+                height: kit.m.px(32.0),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(Val::Px(1.5)),
+                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_PILL)),
+                ..default()
+            },
+            BackgroundColor(tokens::ACCENT.with_alpha(0.18)),
+            BorderColor::all(tokens::ACCENT.with_alpha(0.75)),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(glyph::BULLSEYE.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.text),
+            TextColor(tokens::ACCENT),
+            Pickable::IGNORE,
+        ))
+        .id();
+
+    let title_col = super::draw::column(commands, head, kit);
+    commands
+        .entity(title_col)
+        .entry::<Node>()
+        .and_modify(|mut n| {
+            n.flex_grow = 1.0;
+            n.row_gap = Val::Px(2.0);
+        });
+    let title_words = Phrase::RankedSearching.fill(lang, &[format_name(format, lang)]);
+    let title = commands
+        .spawn((
+            Text::new(title_words),
+            crate::hud::tf_bold(kit.fonts, kit.m.text),
+            TextColor(tokens::INK),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let stage = commands
+        .spawn((
+            SearchStage { stage: None },
+            Text::new(search_stage_text(lang, 0)),
+            crate::hud::tf(kit.fonts, kit.m.small),
+            TextColor(tokens::ACCENT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(title_col).add_children(&[title, stage]);
+
+    let clock_pill = commands
+        .spawn((
+            Node {
+                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(4.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_PILL)),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(5.0),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(tokens::PANEL.with_alpha(0.85)),
+            BorderColor::all(tokens::ACCENT.with_alpha(0.45)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let clock_icon = commands
+        .spawn((
+            Text::new(glyph::STOPWATCH.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.9),
+            TextColor(tokens::ACCENT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let clock = parts::line(commands, kit, "0:00", kit.m.small, tokens::INK);
+    commands
+        .entity(clock)
+        .insert((WaitingSince { seconds: None }, super::aidesk::counting(kit)));
+    commands
+        .entity(clock_pill)
+        .add_children(&[clock_icon, clock]);
+    commands.entity(head).insert_children(0, &[beacon]);
+    commands.entity(head).add_child(clock_pill);
+
+    // Animated 5-bar acoustic/radar wave equalizer
+    let wave_row = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                height: kit.m.px(22.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                column_gap: kit.m.px(6.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for idx in 0..5 {
+        let bar = commands
             .spawn((
                 Pulse(idx),
                 Node {
-                    width: kit.m.px(6.0),
-                    height: kit.m.px(6.0),
-                    border_radius: BorderRadius::all(px(4)),
+                    width: kit.m.px(5.0),
+                    height: kit.m.px(10.0),
+                    border_radius: BorderRadius::all(px(3)),
                     ..default()
                 },
                 BackgroundColor(tokens::ACCENT),
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(row).add_child(dot);
+        commands.entity(wave_row).add_child(bar);
     }
-    let clock = parts::line(commands, kit, "", kit.m.small, tokens::MUTED);
-    commands
-        .entity(clock)
-        .insert((WaitingSince { seconds: None }, super::aidesk::counting(kit)));
-    commands.entity(row).add_child(clock);
-}
+    commands.entity(card).add_child(wave_row);
 
-fn deck_picker(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState, look: &Look) {
-    let lang = kit.lang();
-    if let Some((selected, name)) = &look.deck {
-        let line = parts::caption(commands, kit, Phrase::RankedChosenDeck.text(lang));
-        commands.entity(parent).add_child(line);
-        let picker = parts::menu_button_open(
+    // Locked deck mini-strip so player sees their queued deck clearly
+    if let Some((_, deck_summary)) = selected(state) {
+        let strip = commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(8.0),
+                    padding: UiRect::axes(kit.m.px(10.0), kit.m.px(6.0)),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    ..default()
+                },
+                parts::identity_gradient(&deck_summary.identity),
+                BorderColor::all(tokens::BORDER),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let lock_icon = commands
+            .spawn((
+                Text::new(glyph::LIBRARY.to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.small),
+                TextColor(tokens::ACCENT),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let name = commands
+            .spawn((
+                Text::new(&deck_summary.name),
+                crate::hud::tf_bold(kit.fonts, kit.m.small),
+                TextColor(tokens::INK),
+                TextLayout::no_wrap(),
+                crate::buildui::ElideText::new(&deck_summary.name),
+                Node {
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    min_width: Val::Px(0.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(strip).add_children(&[lock_icon, name]);
+        if !deck_summary.identity.is_empty() {
+            let discs = parts::identity_discs(commands, kit, &deck_summary.identity);
+            commands.entity(strip).add_child(discs);
+        }
+        let opp_badge = parts::badge(
             commands,
             kit,
-            name,
-            Weight::Secondary,
+            look.opponents.title().text(lang),
+            if look.opponents.accepts_ai() {
+                tokens::GOLD
+            } else {
+                tokens::ACCENT
+            },
+        );
+        commands.entity(strip).add_child(opp_badge);
+        commands.entity(card).add_child(strip);
+    }
+
+    // The countdown's room stands from the first second, so its coming and going moves nothing.
+    super::aidesk::fill_in_slot(commands, card, kit);
+}
+
+fn search_stage_text(lang: Lang, seconds: u64) -> &'static str {
+    match (lang, seconds) {
+        (Lang::De, 0..=14) => "Suche Gegner in deiner Spielstärke…",
+        (Lang::De, 15..=44) => "Suchbereich wird erweitert…",
+        (Lang::De, _) => "Offene Gegnersuche aktiv…",
+        (Lang::En, 0..=14) => "Searching near your skill rating…",
+        (Lang::En, 15..=44) => "Widening matchmaking range…",
+        (Lang::En, _) => "Open matchmaking active…",
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn deck_picker(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState, look: &Look) {
+    let lang = kit.lang();
+    let format_key = look.format.as_str();
+    let selected_pair = selected(state);
+    if let Some((selected_id, chosen_deck)) = selected_pair {
+        let line = parts::caption(commands, kit, Phrase::RankedChosenDeck.text(lang));
+        commands.entity(parent).add_child(line);
+        let rank_badge = state
+            .ranked_net
+            .preview
+            .as_ref()
+            .filter(|(fmt, id, _)| *fmt == look.format && *id == selected_id)
+            .map(|(_, _, p)| format!("{} · {}", rank_name(p.rank, lang), p.elo));
+        let trigger = crate::lobby::deck_picker::trigger_card(
+            commands,
+            kit,
+            lang,
+            Some(chosen_deck),
+            Phrase::RankedChosenDeck.text(lang),
+            rank_badge.as_deref(),
             look.picker,
             Press::Ranked(Action::ToggleDecks),
         );
-        orders::stop(commands, picker, &super::ORDER, "deck");
-        commands.entity(parent).add_child(picker);
+        orders::stop(commands, trigger, &super::ORDER, "deck");
+        commands.entity(parent).add_child(trigger);
+
         if look.picker {
-            let decks = choices(state).collect::<Vec<_>>();
-            let page = look
-                .deck_page
-                .min(decks.len().saturating_sub(1) / DECK_PAGE);
-            for (idx, (id, d)) in decks
-                .iter()
-                .skip(page * DECK_PAGE)
-                .take(DECK_PAGE)
-                .enumerate()
-            {
-                btn(
-                    commands,
-                    parent,
-                    kit,
-                    &d.name,
-                    Action::Deck(*id),
-                    (&super::ORDER, "deck-choice", idx),
-                    id == selected,
-                );
-            }
-            if decks.len() > DECK_PAGE {
-                let row = parts::row(commands, kit, true);
-                commands.entity(parent).add_child(row);
-                if page > 0 {
-                    btn(
+            let bar = crate::lobby::deck_picker::toolbar(
+                commands,
+                kit,
+                state,
+                lang,
+                Some(format_key),
+                false,
+            );
+            commands.entity(parent).add_child(bar);
+
+            let filtered = crate::lobby::deck_picker::filter_and_sort(
+                state.lobby.decks(),
+                state.lobby.staged_delete(),
+                Some(format_key),
+                state.lobby.field(crate::lobby::Field::DeckSearch),
+                &state.deck_picker,
+            );
+            let decks: Vec<(uuid::Uuid, &DeckSummary)> = filtered
+                .into_iter()
+                .filter_map(|idx| {
+                    let d = &state.lobby.decks()[idx];
+                    uuid::Uuid::parse_str(&d.id).ok().map(|id| (id, d))
+                })
+                .collect();
+
+            if decks.is_empty() {
+                let empty_msg = if lang == Lang::De {
+                    "Keine passenden Decks für dieses Format."
+                } else {
+                    "No matching decks for this format."
+                };
+                label(commands, parent, kit, empty_msg, kit.m.small, tokens::MUTED);
+            } else {
+                let page = look
+                    .deck_page
+                    .min(decks.len().saturating_sub(1) / DECK_PAGE);
+                for (idx, (id, d)) in decks
+                    .iter()
+                    .skip(page * DECK_PAGE)
+                    .take(DECK_PAGE)
+                    .enumerate()
+                {
+                    let tile_rank = state
+                        .ranked_net
+                        .preview
+                        .as_ref()
+                        .filter(|(fmt, pid, _)| *fmt == look.format && pid == id)
+                        .map(|(_, _, p)| format!("{} · {}", rank_name(p.rank, lang), p.elo));
+                    let tile = crate::lobby::deck_picker::deck_tile(
                         commands,
-                        row,
                         kit,
-                        Phrase::ChallengePrevious.text(lang),
-                        Action::DeckPage(page - 1),
-                        (&super::ORDER, "deck-choice", DECK_PAGE),
-                        false,
+                        lang,
+                        d,
+                        crate::lobby::deck_picker::TileConfig {
+                            selected: *id == selected_id,
+                            enabled: !d.legality.illegal(),
+                            press: Press::Ranked(Action::Deck(*id)),
+                            disabled_hint: d.legality.illegal().then(|| {
+                                if lang == Lang::De {
+                                    "Deck ist für dieses Ranglisten-Format nicht legal."
+                                } else {
+                                    "Deck is not legal for this ranked format."
+                                }
+                                .to_owned()
+                            }),
+                            rank_badge: tile_rank.as_deref(),
+                            extra_badge: None,
+                            compact: true,
+                        },
                     );
+                    orders::item(commands, tile, &super::ORDER, "deck-choice", idx);
+                    commands.entity(parent).add_child(tile);
                 }
-                if (page + 1) * DECK_PAGE < decks.len() {
-                    btn(
-                        commands,
-                        row,
-                        kit,
-                        Phrase::ChallengeNext.text(lang),
-                        Action::DeckPage(page + 1),
-                        (&super::ORDER, "deck-choice", DECK_PAGE + 1),
-                        false,
-                    );
+                if decks.len() > DECK_PAGE {
+                    let row = parts::row(commands, kit, true);
+                    commands.entity(parent).add_child(row);
+                    if page > 0 {
+                        btn(
+                            commands,
+                            row,
+                            kit,
+                            Phrase::ChallengePrevious.text(lang),
+                            Action::DeckPage(page - 1),
+                            (&super::ORDER, "deck-choice", DECK_PAGE),
+                            false,
+                        );
+                    }
+                    if (page + 1) * DECK_PAGE < decks.len() {
+                        btn(
+                            commands,
+                            row,
+                            kit,
+                            Phrase::ChallengeNext.text(lang),
+                            Action::DeckPage(page + 1),
+                            (&super::ORDER, "deck-choice", DECK_PAGE + 1),
+                            false,
+                        );
+                    }
                 }
             }
         }
@@ -867,40 +1224,71 @@ fn join_button(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub(super) fn animate(
     time: Res<Time>,
     prefs: Res<crate::prefs::Prefs>,
     state: Res<LobbyState>,
-    mut clocks: Query<(&mut WaitingSince, &mut Text)>,
-    mut dots: Query<(&Pulse, &mut BackgroundColor)>,
+    mut clocks: Query<(&mut WaitingSince, &mut Text), Without<SearchStage>>,
+    mut stages: Query<(&mut SearchStage, &mut Text), Without<WaitingSince>>,
+    mut bars: Query<(&Pulse, &mut BackgroundColor, &mut Node), Without<BeaconPulse>>,
+    mut beacons: Query<(&mut BorderColor, &mut BackgroundColor), With<BeaconPulse>>,
 ) {
-    if clocks.is_empty() {
+    if clocks.is_empty() && bars.is_empty() {
         return;
     }
-    // From the start of the person's search on Central's clock: a move to
-    // another choice keeps it, and a clock that runs off Central's does not
-    // shift it.
     let now = state.ranked_net.central_now();
     let since = state.ranked_net.searching_since().unwrap_or(now);
     let seconds = u64::try_from(now.saturating_sub(since)).unwrap_or(0);
+    let lang = state.lobby.lang();
     for (mut marker, mut text) in &mut clocks {
         if marker.seconds != Some(seconds) {
             marker.seconds = Some(seconds);
-            text.0 = Phrase::RankedElapsed.fill(
-                state.lobby.lang(),
-                &[&format!("{}:{:02}", seconds / 60, seconds % 60)],
-            );
+            text.0 = format!("{}:{:02}", seconds / 60, seconds % 60);
+        }
+    }
+    let stage_id = match seconds {
+        0..=14 => 0,
+        15..=44 => 1,
+        _ => 2,
+    };
+    for (mut marker, mut text) in &mut stages {
+        if marker.stage != Some(stage_id) {
+            marker.stage = Some(stage_id);
+            search_stage_text(lang, seconds).clone_into(&mut text.0);
         }
     }
     let still = prefs.all().reduce_motion;
-    for (dot, mut color) in &mut dots {
-        let next = tokens::ACCENT.with_alpha(if still {
-            0.9
+    let t = time.elapsed_secs();
+    for (bar, mut color, mut node) in &mut bars {
+        let wave = if still {
+            0.5
         } else {
-            0.6 + 0.35 * (time.elapsed_secs() * 4.0 - f32::from(dot.0)).sin()
-        });
-        if color.0 != next {
-            color.0 = next;
+            0.5 + 0.5 * (t * 4.6 - f32::from(bar.0) * 0.65).sin()
+        };
+        let next_color = tokens::ACCENT.with_alpha(0.35 + 0.60 * wave);
+        if color.0 != next_color {
+            color.0 = next_color;
+        }
+        let next_h = Val::Px(6.0 + 14.0 * wave);
+        if node.height != next_h {
+            node.height = next_h;
+        }
+    }
+    let pulse = if still {
+        0.5
+    } else {
+        0.5 + 0.5 * (t * 3.2).sin()
+    };
+    let rim = tokens::ACCENT.with_alpha(0.45 + 0.50 * pulse);
+    let fill = tokens::ACCENT.with_alpha(0.10 + 0.16 * pulse);
+    for (mut border, mut bg) in &mut beacons {
+        let next_border = BorderColor::all(rim);
+        if *border != next_border {
+            *border = next_border;
+        }
+        if bg.0 != fill {
+            bg.0 = fill;
         }
     }
 }

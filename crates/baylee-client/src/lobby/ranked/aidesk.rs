@@ -15,33 +15,29 @@ use crate::shellkit::{controls::Live, focus::Stop};
 use baylee_client_core::aiplayers::{AiBadge, AiOpponents, FillIn, Opponents};
 use bevy::prelude::*;
 
-/// The desk's choice of whom a search accepts: a caption, the three
-/// choices as one segmented control (none filled before the person chose),
-/// and the line that says what the chosen one means.
-pub(super) fn opponents(
-    commands: &mut Commands,
-    parent: Entity,
-    kit: Kit,
-    chosen: Option<Opponents>,
-) {
+/// The desk's choice of whom a search accepts: a caption, the two direct
+/// choices ("Nur gegen Menschen" / "Gegen Menschen und alle KIs") as one
+/// segmented control with no extra modal dialog, and the line that explains
+/// what the chosen one means.
+pub(super) fn opponents(commands: &mut Commands, parent: Entity, kit: Kit, chosen: Opponents) {
     let lang = kit.lang();
+    let chosen = chosen.normalize();
     let caption = parts::caption(commands, kit, Phrase::RankedOpponents.text(lang));
     commands.entity(parent).add_child(caption);
-    let items: Vec<&str> = Opponents::ALL
+    let items: Vec<&str> = Opponents::DESK
         .iter()
         .map(|choice| choice.title().text(lang))
         .collect();
-    // Nothing is filled until the person chose: no index is `usize::MAX`.
-    let selected = chosen.map_or(usize::MAX, Opponents::index);
+    let selected = chosen.desk_index();
     let control = controls::segmented(commands, kit, &items, selected, |i| {
         (
-            Press::Ranked(Action::Opponents(Opponents::ALL[i])),
+            Press::Ranked(Action::Opponents(Opponents::DESK[i])),
             Stop::item(ORDER.name, "opponents", u8::try_from(i).unwrap_or(u8::MAX)),
         )
     });
     commands.entity(parent).add_child(control);
     // Every meaning stands in one grid cell, the chosen one seen and the
-    // others hidden but laid out, so the room is as tall as the longest in
+    // other hidden but laid out, so the room is as tall as the longest in
     // this language and text step and a change of choice moves nothing.
     let room = commands
         .spawn((
@@ -54,11 +50,8 @@ pub(super) fn opponents(
             Pickable::IGNORE,
         ))
         .id();
-    let chosen_meaning = chosen.map_or(Phrase::RankedOpponentsUnset, Opponents::meaning);
-    for meaning in [Phrase::RankedOpponentsUnset]
-        .into_iter()
-        .chain(Opponents::ALL.map(Opponents::meaning))
-    {
+    let chosen_meaning = chosen.meaning();
+    for meaning in Opponents::DESK.map(Opponents::meaning) {
         let line = parts::line(
             commands,
             kit,

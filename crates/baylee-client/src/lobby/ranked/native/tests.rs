@@ -167,40 +167,6 @@ fn declining_an_assigned_hosts_terms_only_cancels_that_reserved_match() {
     assert!(!state.terms.up());
 }
 
-/// The first search asks whom it accepts, with nothing picked, and freezes
-/// nothing until the answer is confirmed: Search answers nothing before an
-/// option is picked, every option is offered, and the picked one searches.
-fn answer_the_first_search(app: &mut App, choice: Opponents) {
-    use crate::lobby::{
-        Press, SharedPress,
-        confirm::Destructive,
-        ranked::Action,
-        tests::{press, settle},
-    };
-    {
-        let state = app.world().resource::<LobbyState>();
-        assert!(matches!(
-            state.confirmation,
-            Some(Destructive::RankedOpponents(None))
-        ));
-        assert!(state.ranked_net.selecting.is_none());
-    }
-    let search = Press::Shared(SharedPress::ConfirmDestructive);
-    let mut presses = app.world_mut().query::<&Press>();
-    assert!(
-        !presses.iter(app.world()).any(|press| *press == search),
-        "Search stays grey, and answers nothing, until a choice is picked"
-    );
-    for offered in Opponents::ALL {
-        let option = Press::Ranked(Action::PickOpponents(offered));
-        assert!(presses.iter(app.world()).any(|press| *press == option));
-    }
-    press(app, Press::Ranked(Action::PickOpponents(choice)));
-    settle(app);
-    press(app, search);
-    settle(app);
-}
-
 /// Real Bevy presses through the inline card and native queue worker. Hold the
 /// account job in flight so the test can observe the selected input and linearize
 /// its two authenticated replies without needing a window or live credentials.
@@ -249,12 +215,17 @@ fn inline_play_presses_freeze_the_chosen_deck_once_and_cancel_the_joined_ticket(
     tap(&mut app, Action::Format(Format::Highlander));
     tap(&mut app, Action::ToggleDecks);
     tap(&mut app, Action::Deck(wanted));
+    // Direct two-choice toggle on the desk — no modal dialog opens on Join.
+    tap(&mut app, Action::Opponents(Opponents::Any));
     tap(&mut app, Action::Join);
-    answer_the_first_search(&mut app, Opponents::Local);
+    assert!(
+        app.world().resource::<LobbyState>().confirmation.is_none(),
+        "ranked search must start directly with no extra opponent modal"
+    );
     let ticket = {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         let worker = &mut state.ranked_net;
-        let (from, format, selected) = worker.selecting.take().expect("real freeze request");
+        let (from, format, selected, _) = worker.selecting.take().expect("real freeze request");
         assert_eq!(
             (from, format, selected.id()),
             (epoch, Format::Highlander, wanted)
@@ -277,8 +248,8 @@ fn inline_play_presses_freeze_the_chosen_deck_once_and_cancel_the_joined_ticket(
     assert_eq!(deck, [1; 32]);
     assert_eq!(
         app.world().resource::<LobbyState>().ranked_net.ticket_ai,
-        Some((key, AiOpponents::Local)),
-        "the join carries the confirmed choice, retry after retry"
+        Some((key, AiOpponents::Any)),
+        "the join carries the selected choice, retry after retry"
     );
     tap(&mut app, Action::Back);
     tap(&mut app, Action::Open);

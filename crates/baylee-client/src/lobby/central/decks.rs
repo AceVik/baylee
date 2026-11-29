@@ -342,6 +342,37 @@ pub(in crate::lobby) fn dispatch(
 }
 
 fn summary(value: DeckSummary) -> baylee_client_core::lobby::DeckSummary {
+    let mut colors = baylee_core::color::ColorSet::EMPTY;
+    let leaders: Vec<baylee_core::deckdigest::Leader> = value
+        .commanders
+        .iter()
+        .filter_map(|name| {
+            let index = baylee_cards::decks::by_name(name)?;
+            let def = baylee_cards::by_index(index)?;
+            colors = colors.union(def.color_identity);
+            Some(baylee_core::deckdigest::Leader {
+                name: name.clone(),
+                scryfall_id: def.scryfall_id.to_owned(),
+                lang: "en".to_owned(),
+                finish: baylee_core::preset::Finish::Normal,
+                has_back_image: def.faces.len() > 1,
+                artist: String::new(),
+            })
+        })
+        .collect();
+    let identity: String = baylee_core::color::Color::ALL
+        .into_iter()
+        .filter(|c| colors.contains(*c))
+        .map(baylee_core::color::Color::symbol)
+        .collect();
+    // Surface obvious deck-shape violations on Central deck summaries immediately
+    // so Ranked / DeckPicker badges reflect them before queuing.
+    let legality = shape_legality_hint(
+        &value.format,
+        value.copies,
+        value.side_copies,
+        value.commanders.len(),
+    );
     baylee_client_core::lobby::DeckSummary {
         id: value.id.to_string(),
         name: value.name,
@@ -350,9 +381,38 @@ fn summary(value: DeckSummary) -> baylee_client_core::lobby::DeckSummary {
         sideboard: value.sideboard,
         copies: value.copies,
         side_copies: value.side_copies,
+        identity,
         commanders: value.commanders,
+        leaders,
+        legality,
         updated_at: u64::try_from(value.updated_at).unwrap_or_default(),
         ..Default::default()
+    }
+}
+
+fn shape_legality_hint(
+    format: &str,
+    copies: u32,
+    side_copies: u32,
+    commanders: usize,
+) -> baylee_client_core::lobby::DeckLegality {
+    let bad = match format {
+        "standard" => copies < 60 || side_copies > 15,
+        "highlander" => copies != 100 || side_copies > 0 || commanders > 0,
+        "commander" => {
+            let total = copies.saturating_add(u32::try_from(commanders).unwrap_or(0));
+            // Central `copies` may already include commanders; allow 99+1=100 or 100.
+            (copies != 100 && total != 100) || side_copies > 0 || commanders == 0 || commanders > 2
+        }
+        _ => false,
+    };
+    if bad {
+        baylee_client_core::lobby::DeckLegality {
+            standing: "illegal".into(),
+            problems: Vec::new(),
+        }
+    } else {
+        baylee_client_core::lobby::DeckLegality::default()
     }
 }
 

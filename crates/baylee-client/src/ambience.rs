@@ -269,6 +269,7 @@ impl Plugin for AmbiencePlugin {
         // The shell kit's primary-button light (`shellkit::sheen`).
         embedded_asset!(app, "shaders/kit_sheen.wesl");
         embedded_asset!(app, "shaders/chat_glass.wesl");
+        embedded_asset!(app, "shaders/ranked_aura.wesl");
         app.add_plugins(UiMaterialPlugin::<AmbienceMaterial>::default());
     }
 }

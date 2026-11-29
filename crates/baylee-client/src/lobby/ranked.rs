@@ -13,6 +13,7 @@ use baylee_client_core::aiplayers::Opponents;
 use bevy::prelude::*;
 
 mod aidesk;
+mod aura;
 mod board;
 mod choice;
 mod draw;
@@ -59,7 +60,6 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "format",
         "track",
         "players",
-        "league",
         "league-choice",
         "division",
         "refresh",
@@ -93,7 +93,6 @@ pub(crate) enum Action {
     Back,
     Format(Format),
     Track(Track),
-    ToggleLeagues,
     League(League),
     Division(Option<u8>),
     ToggleDecks,
@@ -110,15 +109,14 @@ pub(crate) enum Action {
     /// The desk's choice of whom a search accepts; while a search waits it
     /// moves the search (`native::switch`).
     Opponents(Opponents),
-    /// An option picked on the first search's sheet, not yet confirmed.
-    PickOpponents(Opponents),
-    /// The countdown's one click to people only: [`Self::Opponents`] with
-    /// people, a control of its own beside the segment that says the same.
+    /// The countdown's one click to humans only: [`Self::Opponents`] with
+    /// humans only, a control of its own beside the segment that says the same.
     PeopleOnly,
     /// Whom the ladder lists.
     Players(api::ai::BoardPlayers),
 }
 
+#[allow(clippy::struct_excessive_bools)]
 pub(crate) struct Ui {
     format: Format,
     queue_format: Format,
@@ -126,9 +124,11 @@ pub(crate) struct Ui {
     league: League,
     division: Option<u8>,
     deck_id: Option<uuid::Uuid>,
-    show_decks: bool,
-    deck_page: usize,
-    show_leagues: bool,
+    pub(crate) show_decks: bool,
+    pub(crate) deck_page: usize,
+    user_picked_league: bool,
+    user_picked_format: bool,
+    defaults_applied: bool,
     // Pin subsequent cursor pages to the season that produced the first page.
     season: Option<api::Season>,
     selected_season: Option<api::Id>,
@@ -137,7 +137,7 @@ pub(crate) struct Ui {
     // For Back, store the cursor used for each visited page and its ordinal offset.
     pages: Vec<(Cursor, usize)>,
     previous: Hub,
-    revision: u64,
+    pub(crate) revision: u64,
     /// Whom the signed-in account lets fill its searches, as it chose on
     /// this device; `None` until it chooses. A mirror of the settings
     /// (`ClientSettings::ranked_opponents`), read for [`Self::opponents_of`].
@@ -161,7 +161,9 @@ impl Default for Ui {
             division: None,
             deck_id: None,
             show_decks: false,
-            show_leagues: false,
+            user_picked_league: false,
+            user_picked_format: false,
+            defaults_applied: false,
             season: None,
             selected_season: None,
             browsing_seasons: false,
@@ -241,6 +243,7 @@ pub(super) fn install(app: &mut App) {
     );
     #[cfg(feature = "dev-control")]
     visual_fixture::install(app);
+    aura::install(app);
     app.add_systems(
         OnEnter(crate::DuelPhase::Finished),
         native::close_game_transport,
@@ -257,6 +260,7 @@ pub(super) fn install(app: &mut App) {
         Update,
         (
             receipt::against_ai,
+            apply_player_defaults,
             draw::patch,
             inline::patch,
             queue::animate,
@@ -269,6 +273,98 @@ pub(super) fn install(app: &mut App) {
     );
 }
 
+fn format_account_key(state: &LobbyState) -> String {
+    state
+        .central_handle()
+        .and_then(|h| h.public_id)
+        .map_or_else(
+            || "_".to_owned(),
+            |id| uuid::Uuid::from_bytes(id).to_string(),
+        )
+}
+
+fn parse_format(s: &str) -> Option<Format> {
+    match s {
+        "standard" => Some(Format::Standard),
+        "highlander" => Some(Format::Highlander),
+        "commander" => Some(Format::Commander),
+        _ => None,
+    }
+}
+
+fn recall_last_format(
+    state: &LobbyState,
+    settings: Option<&crate::settings::ClientSettings>,
+) -> Option<Format> {
+    let settings = settings?;
+    let key = format_account_key(state);
+    settings
+        .ranked_last_format
+        .get(&key)
+        .and_then(|s| parse_format(s))
+}
+
+fn remember_last_format(
+    state: &LobbyState,
+    settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
+    format: Format,
+) {
+    let Some(settings) = settings.as_mut() else {
+        return;
+    };
+    let key = format_account_key(state);
+    let value = format.as_str().to_owned();
+    if settings.ranked_last_format.get(&key) != Some(&value) {
+        settings.ranked_last_format.insert(key, value);
+        settings.save();
+    }
+}
+
+/// Applies the player's own current league and last-played format once their
+/// ranked profile is loaded, without overriding any manual selection made on
+/// the current visit.
+fn apply_player_defaults(
+    mut state: ResMut<LobbyState>,
+    book: Option<Res<super::ranked_profile::Book>>,
+    settings: Option<Res<crate::settings::ClientSettings>>,
+) {
+    if state.hub != Hub::Ranked || !state.has_central_account() || state.ranked.defaults_applied {
+        return;
+    }
+    let Some(book) = book.as_deref() else {
+        return;
+    };
+    if !book.own_loaded() {
+        return;
+    }
+    let state = state.bypass_change_detection();
+    let stored_format = recall_last_format(state, settings.as_deref());
+    let mut changed = false;
+    if !state.ranked.user_picked_format
+        && stored_format.is_none()
+        && let Some(most_played) = book.own_most_played_format()
+        && state.ranked.format != most_played
+    {
+        state.ranked.format = most_played;
+        inline::follow_format(state, most_played);
+        changed = true;
+    }
+    if !state.ranked.user_picked_league
+        && let Some(own) = book.own_player(state.ranked.format)
+        && state.ranked.league != own.rank.league
+    {
+        state.ranked.league = own.rank.league;
+        state.ranked.division = None;
+        changed = true;
+    }
+    state.ranked.defaults_applied = true;
+    if changed {
+        state.ranked.reset_pages();
+        refresh(state);
+        state.ranked.revision = state.ranked.revision.wrapping_add(1);
+    }
+}
+
 pub(super) fn refresh(state: &mut LobbyState) {
     let request = state.ranked.board_request();
     native::board(state, request);
@@ -277,13 +373,7 @@ pub(super) fn escape(state: &mut ResMut<LobbyState>) {
     if inline::escape(state.bypass_change_detection()) {
         return;
     }
-    if state.ranked.show_leagues {
-        let ui = &mut state.bypass_change_detection().ranked;
-        ui.show_leagues = false;
-        ui.revision = ui.revision.wrapping_add(1);
-    } else {
-        state.hub = state.ranked.previous;
-    }
+    state.hub = state.ranked.previous;
 }
 
 fn open(cx: Cx<'_, '_, '_, '_, '_>) {
@@ -297,6 +387,12 @@ fn open(cx: Cx<'_, '_, '_, '_, '_>) {
     cx.state.front_menu = false;
     cx.state.lobby.park_caret();
     cx.state.ranked.reset_pages();
+    cx.state.ranked.user_picked_league = false;
+    cx.state.ranked.user_picked_format = false;
+    cx.state.ranked.defaults_applied = false;
+    if let Some(last) = recall_last_format(cx.state, cx.settings.as_deref()) {
+        cx.state.ranked.format = last;
+    }
     choice::recall(cx.state, cx.settings.as_deref());
     refresh(cx.state);
     // The page's desk reads the account's decks and its queue entry as it
@@ -332,6 +428,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     // One format choice serves the ladder and the desk beside it.
     if let Action::Format(format) = action {
         inline::follow_format(state, format);
+        remember_last_format(state, cx.settings, format);
         state.ranked.revision = state.ranked.revision.wrapping_add(1);
     }
     let ui = &mut state.ranked;
@@ -339,15 +436,18 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     match action {
         Action::Format(format) if ui.format != format => {
             ui.format = format;
+            ui.user_picked_format = true;
+            if !ui.user_picked_league {
+                ui.defaults_applied = false;
+            }
             reset_pages = true;
         }
         Action::Track(track) if ui.track != track => {
             ui.track = track;
             reset_pages = true;
         }
-        Action::ToggleLeagues => ui.show_leagues = !ui.show_leagues,
         Action::League(league) => {
-            ui.show_leagues = false;
+            ui.user_picked_league = true;
             if ui.league != league {
                 ui.league = league;
                 ui.division = None;
@@ -400,26 +500,6 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
 
 pub(in crate::lobby) use inline::TileCaption;
 
-/// Whether the question that stands is whom a first search accepts.
-pub(in crate::lobby) fn asking_opponents(state: &LobbyState) -> bool {
-    matches!(
-        state.confirmation,
-        Some(super::confirm::Destructive::RankedOpponents(_))
-    )
-}
-
-/// The first search's sheet said Search: keeps the picked choice and
-/// searches with it. With nothing picked the sheet stays, and Search is grey.
-pub(in crate::lobby) fn confirm_opponents(
-    state: &mut LobbyState,
-    settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
-) {
-    if let Some(super::confirm::Destructive::RankedOpponents(Some(picked))) = state.confirmation {
-        state.confirmation = None;
-        choice::confirm(state, settings, picked);
-    }
-}
-
 fn join(state: &mut LobbyState) {
     if !state.has_central_account() || state.lobby.awaiting().is_some() || state.ranked_net.busy {
         return;
@@ -427,8 +507,7 @@ fn join(state: &mut LobbyState) {
     let format = queue::effective_format(state);
     if let Some((id, _)) = queue::selected(state) {
         native::clear_preview(state);
-        // Only a choice the person made lets an AI in; none is people only.
-        let ai = choice::current(state).map_or(api::ai::AiOpponents::None, Opponents::wire);
+        let ai = choice::current(state).wire();
         native::join(state, format, &id.to_string(), ai);
     }
 }

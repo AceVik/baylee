@@ -50,6 +50,7 @@ use crate::{DuelCommand, DuelPhase, InstalledHost};
 pub(crate) mod central;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod deck_appearance;
+pub(crate) mod deck_picker;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod ranked_profile;
 
@@ -197,6 +198,8 @@ pub struct LobbyState {
     pub(crate) transfer_asks: Vec<crate::buildui::transfer::Ask>,
     pub(crate) commander_pick: Option<bool>, // false: primary; true: compatible partner
     pub(crate) hub: Hub,
+    /// Shared search/filter/sort state for the reusable `DeckPicker` widget.
+    pub(crate) deck_picker: deck_picker::State,
     pub(crate) room_deck_seat: Option<u32>,
     /// The seat whose optional starting-position editor is expanded.
     pub(crate) room_setup_seat: Option<u8>,
@@ -620,6 +623,7 @@ impl LobbyState {
             transfer_asks: Vec::new(),
             commander_pick: None,
             hub: Hub::Play,
+            deck_picker: deck_picker::State::default(),
             room_deck_seat: None,
             room_setup_seat: None,
             room_card_edit: None,

@@ -249,7 +249,7 @@ fn ranked_desk_scrolls_and_wears_an_only_when_needed_scrollbar() {
 }
 
 #[test]
-fn escape_on_ranked_dismisses_leagues_then_returns_to_previous_hub() {
+fn direct_league_icon_buttons_are_visible_and_escape_returns_to_previous_hub() {
     use super::front_keys::press_key;
     use super::{stocked, tap_control};
     use bevy::input::keyboard::Key;
@@ -264,25 +264,26 @@ fn escape_on_ranked_dismisses_leagues_then_returns_to_previous_hub() {
     });
     assert_eq!(app.world().resource::<LobbyState>().hub, Hub::Ranked);
 
-    tap_control(&mut app, "open league picker", |p| {
-        *p == Press::Ranked(Action::ToggleLeagues)
-    });
+    // Every league is directly selectable as an icon button with no dropdown toggle.
+    let controls = presses(&mut app);
     assert!(
-        presses(&mut app).contains(&Press::Ranked(Action::League(api::League::Bronze))),
-        "league picker opened"
+        controls.contains(&Press::Ranked(Action::League(api::League::Bronze))),
+        "direct league icon buttons are visible immediately without a dropdown"
+    );
+    assert!(
+        controls.contains(&Press::Ranked(Action::League(api::League::Gold))),
+        "Gold league icon button is visible immediately"
     );
 
-    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    tap_control(&mut app, "select Bronze directly", |p| {
+        *p == Press::Ranked(Action::League(api::League::Bronze))
+    });
     assert_eq!(app.world().resource::<LobbyState>().hub, Hub::Ranked);
-    assert!(
-        !presses(&mut app).contains(&Press::Ranked(Action::League(api::League::Bronze))),
-        "first Escape closes the open league picker"
-    );
 
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     assert_eq!(
         app.world().resource::<LobbyState>().hub,
         Hub::Play,
-        "second Escape leaves Ranked back to Play like Back"
+        "Escape leaves Ranked back to Play like Back"
     );
 }

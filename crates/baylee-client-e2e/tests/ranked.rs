@@ -417,7 +417,6 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
         client.wait_until("first page restored", |s| {
             s.shows("Page 1") && s.shows("Mistral-01")
         })?;
-        client.click(press("Ranked(ToggleLeagues)"))?;
         client.click(press("Ranked(League(Unranked))"))?;
         client.wait_until("seven completed placements", |s| s.shows("7/10 placements"))?;
         capture(client, "ranked-placement")?;

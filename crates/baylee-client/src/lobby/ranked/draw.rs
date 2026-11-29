@@ -30,7 +30,7 @@ pub(super) struct Painted {
     key: Option<(Entity, u64, u64)>,
     scroll: Option<Viewport>,
     format: Option<Format>,
-    filters: Option<(Track, League, Option<u8>, bool, api::ai::BoardPlayers)>,
+    filters: Option<(Track, League, Option<u8>, api::ai::BoardPlayers)>,
     rows: Option<(Vec<api::Row>, usize, Option<Phrase>)>,
     seasons: Option<(Vec<api::Season>, bool, bool)>,
     pager: Option<Pager>,
@@ -309,8 +309,11 @@ fn board_panel(
                 width: kit.m.px(56.0),
                 height: kit.m.px(56.0),
                 flex_shrink: 0.0,
+                border_radius: BorderRadius::all(px(10)),
+                overflow: Overflow::clip(),
                 ..default()
             },
+            super::aura::RankedAura::podium(tokens::ACCENT),
             Pickable::IGNORE,
         ))
         .id();
@@ -337,7 +340,7 @@ fn board_panel(
             Node {
                 flex_direction: FlexDirection::Column,
                 overflow: Overflow::scroll_y(),
-                row_gap: kit.m.px(3.0),
+                row_gap: kit.m.px(5.0),
                 min_height: px(0),
                 ..default()
             },
@@ -474,25 +477,15 @@ fn paint_controls(commands: &mut Commands, slots: &Page, kit: Kit, ui: &Ui, pain
             );
         }
     }
-    let filter = (
-        ui.track,
-        ui.league,
+    let filter = (ui.track, ui.league, ui.division, ui.players);
+    if painted.filters.is_none_or(|(track, league, division, _)| {
+        (track, league, division) != (ui.track, ui.league, ui.division)
+    }) && let Some(mark) = crate::rank_art::RankArt::badge(
+        league_name(ui.league, Lang::En),
         ui.division,
-        ui.show_leagues,
-        ui.players,
-    );
-    if painted
-        .filters
-        .is_none_or(|(track, league, division, _, _)| {
-            (track, league, division) != (ui.track, ui.league, ui.division)
-        })
-        && let Some(mark) = crate::rank_art::RankArt::badge(
-            league_name(ui.league, Lang::En),
-            ui.division,
-            ui.track == Track::Deck,
-            None,
-        )
-    {
+        ui.track == Track::Deck,
+        None,
+    ) {
         commands.entity(slots.board.mark).insert(mark);
     }
     if painted.filters != Some(filter) {

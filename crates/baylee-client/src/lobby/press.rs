@@ -34,6 +34,8 @@ pub(crate) enum Press {
     Header(super::header::HeaderPress),
     /// The Decks screen (WP3).
     Decks(super::decks::DecksPress),
+    /// Shared reusable `DeckPicker` controls (sort, color filter, search clear).
+    DeckPicker(super::deck_picker::DeckPickerPress),
     /// The Play screen and its sheets (WP2).
     Play(super::play::PlayPress),
     /// The Replays tab.
@@ -164,11 +166,6 @@ impl SharedPress {
                     http::probe_gateway(url, mailbox);
                 }
             }
-            // Whom a first ranked search accepts (`ranked::choice`).
-            #[cfg(not(target_arch = "wasm32"))]
-            SharedPress::ConfirmDestructive if super::ranked::asking_opponents(state) => {
-                super::ranked::confirm_opponents(state, settings);
-            }
             SharedPress::ConfirmDestructive
                 if matches!(
                     state.confirmation,
@@ -247,6 +244,7 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         Press::Shared(press) => press.handle(cx),
         Press::Header(press) => press.handle(cx),
         Press::Decks(press) => press.handle(cx),
+        Press::DeckPicker(press) => press.handle(cx.state),
         Press::Play(press) => press.handle(cx),
         Press::Replays(press) => press.handle(cx),
         Press::Challenges(action) => super::challenges::press(action, cx),

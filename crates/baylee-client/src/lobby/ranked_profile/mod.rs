@@ -152,6 +152,17 @@ impl Book {
             .find(|s| s.format == format && s.track == Track::Player)
     }
 
+    /// Returns the format where the signed-in account has played the most
+    /// ranked games (career, then season), used as fallback default format.
+    pub(crate) fn own_most_played_format(&self) -> Option<Format> {
+        self.own_profile()?
+            .formats
+            .iter()
+            .filter(|s| s.track == Track::Player && (s.career.games > 0 || s.games > 0))
+            .max_by_key(|s| (s.career.games, s.games))
+            .map(|s| s.format)
+    }
+
     fn own_profile(&self) -> Option<&Profile> {
         self.known.get(self.mine.as_ref()?)?.profile.as_ref()
     }
