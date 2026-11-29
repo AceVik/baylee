@@ -131,18 +131,12 @@ pub(crate) enum DecksPress {
     Sort(Sort),
     /// The phone's search icon: the box over the tabs.
     OpenSearch,
-    /// This deck is the next game's.
-    #[allow(dead_code)]
-    Use(usize),
     /// Open the builder on it.
     Edit(usize),
     /// A copy of it, kept on the shelf.
     Duplicate(usize),
     /// Its history, in a sheet.
     History(usize),
-    /// A house deck's history, read-only (`DESIGN` §C.3, Q-C4).
-    #[allow(dead_code)]
-    HouseHistory(usize),
     /// Star or unstar it.
     Favourite(usize),
     /// Off the shelf, with an Undo.
@@ -1646,7 +1640,7 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
 
 /// The Vorlagen (house decks) shelf: tiles with artwork, commander/signature,
 /// blurb, **Ansehen** (`Preview`) and **Hinzufügen** (`Add`). No `AddAndUse`
-/// and no `HouseHistory`.
+/// and no house-deck history action.
 #[allow(clippy::too_many_lines)] // one shelf, read in order
 fn house(
     commands: &mut Commands,
@@ -3305,7 +3299,6 @@ impl DecksPress {
                 state.decks.searching = true;
                 state.lobby.focus_on(Field::DeckSearch);
             }
-            DecksPress::Use(index) => state.lobby.select_deck(index),
             DecksPress::Edit(index) => {
                 let request = state.lobby.flush_delete();
                 dispatch(state, mailbox, request);
@@ -3324,18 +3317,6 @@ impl DecksPress {
                 }
                 if let Some(id) = state.lobby.decks().get(index).map(|d| d.id.clone()) {
                     state.decks.show_all = false;
-                    let request = state.lobby.browse_deck_history(&id);
-                    dispatch(state, mailbox, request);
-                }
-            }
-            DecksPress::HouseHistory(index) => {
-                if !state.can_use_deck_history() {
-                    return;
-                }
-                let id = state.lobby.library().house.get(index).map(|d| d.id.clone());
-                if let Some(id) = id {
-                    state.decks.show_all = false;
-                    state.menu = None;
                     let request = state.lobby.browse_deck_history(&id);
                     dispatch(state, mailbox, request);
                 }

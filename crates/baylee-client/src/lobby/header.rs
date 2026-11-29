@@ -175,8 +175,8 @@ pub(super) fn offered_nav(_state: &LobbyState) -> &'static [NavTab] {
     NAV
 }
 
-/// The press of a nav pill in the full desktop order (for Central-ready callers and tests).
-#[allow(dead_code)]
+/// The press of a nav pill in the full desktop order (for tests).
+#[cfg(test)]
 pub(super) fn nav_press(tab: NavTab) -> Press {
     let at = NAV.iter().position(|t| *t == tab).unwrap_or(0);
     Press::Header(HeaderPress::Nav(u8::try_from(at).unwrap_or(0)))

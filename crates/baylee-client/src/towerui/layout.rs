@@ -82,7 +82,7 @@ pub(crate) fn frame(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity
 
 /// Attaches a full-bleed GPU-clocked crystalline rime-frost overlay inside a
 /// frozen market shelf or frame (`Pickable::IGNORE`, zero CPU churn at rest).
-#[allow(dead_code)] // Cross-module door for runshop frozen-shelf overlay.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Consumed by desktop runshop frozen-shelf overlay.
 pub(crate) fn shelf_frost(commands: &mut Commands, parent: Entity) -> Entity {
     commands
         .spawn((
