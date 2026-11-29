@@ -53,6 +53,7 @@ pub(crate) struct Opening(pub(super) f32);
 #[derive(Resource, Default)]
 pub(crate) struct MenuMemory {
     pub(super) menu: Option<ShellMenu>,
+    pub(super) front_menu: bool,
     pub(super) opening: f32,
 }
 
@@ -216,12 +217,13 @@ pub(super) fn animate(
     mut memory: ResMut<MenuMemory>,
     mut menus: Query<(&mut Opening, &mut UiTransform, &Visibility)>,
 ) {
-    if memory.menu != state.menu {
+    if memory.menu != state.menu || memory.front_menu != state.front_menu {
         memory.menu = state.menu;
+        memory.front_menu = state.front_menu;
         memory.opening = 0.0;
     }
     for (mut opening, mut transform, visible) in &mut menus {
-        if *visible == Visibility::Hidden {
+        if opening.0 < memory.opening {
             opening.0 = memory.opening;
         }
         let next = if prefs.all().reduce_motion {

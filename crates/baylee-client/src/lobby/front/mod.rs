@@ -813,6 +813,12 @@ pub(super) fn fade_front(
 #[derive(Component)]
 pub(super) struct FadedPrimary(f32);
 
+/// Marks a [`crate::shellkit::sheen::SheenMaterial`] surface currently dimmed
+/// by a panel passage so [`fade_primary_surfaces`] restores it once on arrival
+/// and never overwrites [`crate::ambience::ClickPulse`] glow surges at rest.
+#[derive(Component)]
+pub(super) struct FadedSheen;
+
 /// Primary buttons normally share a material. Clone it only when a panel
 /// fades, so its surface follows the text without fading another panel or
 /// a stationary button that happens to share the original handle.
@@ -828,7 +834,11 @@ pub(super) fn fade_primary_surfaces(
         Option<&FadedPrimary>,
     )>,
     materials: Option<ResMut<Assets<crate::ambience::AmbienceMaterial>>>,
-    sheens: Query<&MaterialNode<crate::shellkit::sheen::SheenMaterial>>,
+    sheens: Query<(
+        Entity,
+        &MaterialNode<crate::shellkit::sheen::SheenMaterial>,
+        Has<FadedSheen>,
+    )>,
     mut sheen_materials: Option<ResMut<Assets<crate::shellkit::sheen::SheenMaterial>>>,
 ) {
     let mut materials = materials;
@@ -836,7 +846,8 @@ pub(super) fn fade_primary_surfaces(
         let alpha = pose(&motion, panel.0, 0.0).alpha;
         for node in children.iter_descendants(card) {
             if let Some(sheen_materials) = sheen_materials.as_mut()
-                && let Ok(sheen) = sheens.get(node)
+                && let Ok((sheen_entity, sheen, was_faded)) = sheens.get(node)
+                && (alpha < 1.0 || was_faded)
             {
                 let want = crate::shellkit::sheen::GLOW * alpha;
                 if sheen_materials
@@ -848,6 +859,11 @@ pub(super) fn fade_primary_surfaces(
                     if alpha < 1.0 {
                         material.params.hover = 0.0;
                     }
+                }
+                if alpha < 1.0 && !was_faded {
+                    commands.entity(sheen_entity).try_insert(FadedSheen);
+                } else if alpha >= 1.0 && was_faded {
+                    commands.entity(sheen_entity).try_remove::<FadedSheen>();
                 }
             }
             let Some(materials) = materials.as_mut() else {
@@ -1175,9 +1191,20 @@ pub(super) fn gear_menu(
             },
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
             BorderColor::all(palette::DOCK_EDGE.with_alpha(0.35)),
+            BoxShadow::default(),
             crate::ambience::Feel::tinting_to(
                 Color::srgba(1.0, 1.0, 1.0, 0.04),
                 crate::shellkit::tokens::HOVER,
+            ),
+            crate::ambience::FeelBorder {
+                rest: palette::DOCK_EDGE.with_alpha(0.35),
+                hot: crate::shellkit::tokens::ACCENT.with_alpha(0.72),
+                press: crate::shellkit::tokens::ACCENT,
+            },
+            crate::ambience::ClickPulse::subtle(
+                Color::srgba(0.22, 0.52, 0.64, 0.92),
+                Color::srgb(0.74, 0.96, 1.0),
+                Color::srgba(0.30, 0.82, 0.90, 0.48),
             ),
             UiTransform::default(),
             Press::Front(FrontPress::FrontMenu),
@@ -1295,7 +1322,13 @@ pub(super) fn gear_menu(
         BorderColor::all(crate::shellkit::tokens::PRIMARY_EDGE),
         crate::shellkit::surfaces::elevation_control(),
         crate::ambience::Feel::new(crate::shellkit::tokens::PRIMARY),
+        crate::ambience::FeelBorder {
+            rest: crate::shellkit::tokens::PRIMARY_EDGE,
+            hot: crate::ambience::lighter(crate::shellkit::tokens::PRIMARY_EDGE, 0.35),
+            press: crate::ambience::lighter(crate::shellkit::tokens::PRIMARY_EDGE, -0.15),
+        },
         crate::ambience::FeelShadow,
+        crate::ambience::ClickPulse::primary(),
         crate::shellkit::sheen::Sheen,
     ));
     commands.entity(all).entry::<Node>().and_modify(|mut node| {
@@ -1663,6 +1696,11 @@ pub(crate) enum FrontPress {
     CloseDonate,
     /// Opens one of the places to give in the browser.
     OpenGiving(baylee_client_core::funding::Platform),
+    /// Copies one of the places to give to the clipboard.
+    CopyGiving(baylee_client_core::funding::Platform),
+    /// Asks Central for fresh funding figures right away.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    RefreshGiving,
     /// Swap the form between log-in and sign-up.
     ToggleRegistering,
     /// Send the sign-in form.
@@ -1775,7 +1813,17 @@ impl FrontPress {
                 scrolled.set(List::Donate, 0.0);
                 state.giving.open = true;
             }
-            FrontPress::CloseDonate => state.giving.open = false,
+            FrontPress::CloseDonate => {
+                state.giving.open = false;
+                state.giving.copied = None;
+            }
+            FrontPress::CopyGiving(platform) => {
+                state.clipboard_out = Some(platform.address().to_string());
+                state.giving.mark_copied(platform);
+            }
+            FrontPress::RefreshGiving => {
+                state.giving.request_refresh();
+            }
             FrontPress::Nothing => {}
             FrontPress::BackToSignIn => {
                 state.back_a_face();

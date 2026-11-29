@@ -492,7 +492,9 @@ fn icon_button(
                 ..default()
             },
             BackgroundColor(rest_bg),
+            BoxShadow::default(),
             crate::ambience::Feel::tinting_to(rest_bg, tokens::HOVER),
+            crate::ambience::ClickPulse::ghost(),
             tail.press,
         ))
         .id();
