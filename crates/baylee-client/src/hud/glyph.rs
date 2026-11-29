@@ -40,11 +40,9 @@ pub const ENERGY: char = '\u{f0e7}';
 pub const CARET_DOWN: char = '\u{f0d7}';
 /// Expand (resize handle).
 pub const EXPAND: char = '\u{f065}';
-/// Crown (the command zone).
-pub const COMMAND: char = '\u{f521}';
-/// Crown again, as the monarch's (CR 726): on the monarch's plate and
-/// chip, in the candle's gold (the owner, 08.10.2026). The same glyph as
-/// [`COMMAND`], which is why commander damage left it.
+/// Crown, as the monarch's (CR 726): on the monarch's plate and
+/// chip, in the candle's gold (the owner, 08.10.2026). Commander damage
+/// moved to [`COMMANDER_DAMAGE`] so the crown stays unambiguous.
 pub const CROWN: char = '\u{f521}';
 /// Chevron up: open the question's sheet from its pill.
 pub const CHEVRON_UP: char = '\u{f077}';
