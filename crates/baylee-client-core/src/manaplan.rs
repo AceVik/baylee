@@ -175,11 +175,14 @@ impl Source {
         }
     }
 
-    /// The dear mode, when this permanent has one a plan may widen into.
+    /// The dear mode, when this permanent has one a plan may widen into:
+    /// a single unit beside a single unit (so widening trades one mana for
+    /// one mana and never loses an amount), or a multi-mana dear mode when
+    /// `plain_plan` falls back to `plan_once`.
     fn widened(&self) -> Option<&Dear> {
         self.dear
             .as_ref()
-            .filter(|dear| !self.bundle && self.units() >= 1 && dear.amount >= 1)
+            .filter(|dear| !self.bundle && (self.units() == 1 || dear.amount > 1))
     }
 
     /// How many independent mana this is worth to a plan.
@@ -576,7 +579,7 @@ fn pour_choices(source: &Source) -> Vec<PourChoice> {
         choices.extend(source.colors.iter().copied().map(PourChoice::Free));
     }
     if let Some(dear) = &source.dear
-        && (dear.amount > 1 || (source.units() > 1 && dear.amount >= 1))
+        && dear.amount > 1
     {
         choices.extend(dear.colors.iter().copied().map(PourChoice::Dear));
     }
@@ -3271,5 +3274,55 @@ mod tests {
         trop.colors = vec![ManaColor::Green, ManaColor::Blue];
         let thrasios = plan(&cost("{G}{U}"), &pool, &[trop, talisman]).expect("pays {G}{U}");
         assert_eq!(thrasios.taps(), 2);
+    }
+
+    #[test]
+    fn multi_mana_source_keeps_full_amount_beside_single_mana_dear_mode() {
+        // E.g. Gaea's Cradle (3 {G}) with a 1-mana granted dear mode ({T}: any colour),
+        // alongside a 1-mana painland ({T}: {C} / {T}: {U}, 1 dmg).
+        let mut cradle = Source::fixed(ObjectId::new(20, 0), Tap::Ability(0), ManaColor::Green);
+        cradle.amount = 3;
+        cradle.dear = Some(Dear {
+            tap: Tap::Ability(0x8000_0000),
+            colors: vec![
+                ManaColor::White,
+                ManaColor::Blue,
+                ManaColor::Black,
+                ManaColor::Red,
+                ManaColor::Green,
+            ],
+            amount: 1,
+        });
+        let mut pain = Source::fixed(ObjectId::new(21, 0), Tap::Ability(0), ManaColor::Colorless);
+        pain.dear = Some(Dear {
+            tap: Tap::Ability(1),
+            colors: vec![ManaColor::Blue],
+            amount: 1,
+        });
+        let pool = ManaPoolView::default();
+
+        // Paying {2}{G}{U} must tap Cradle for its full {G}{G}{G} and widen the
+        // 1-mana painland for {U}, never dropping Cradle down to 1 mana.
+        let found = plan(&cost("{2}{G}{U}"), &pool, &[cradle.clone(), pain])
+            .expect("Cradle (3 {G}) + painland ({U}) pays {2}{G}{U}");
+        assert_eq!(
+            found.steps,
+            vec![
+                Step {
+                    source: ObjectId::new(20, 0),
+                    tap: Tap::Ability(0),
+                    color: None,
+                    second: None,
+                },
+                Step {
+                    source: ObjectId::new(21, 0),
+                    tap: Tap::Ability(1),
+                    color: None,
+                    second: None,
+                },
+            ]
+        );
+        // Cradle alone does not trade its 3-mana tap down into its 1-mana dear mode.
+        assert!(plan(&cost("{U}"), &pool, &[cradle]).is_none());
     }
 }

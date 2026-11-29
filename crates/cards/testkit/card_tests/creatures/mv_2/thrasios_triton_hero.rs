@@ -54,7 +54,7 @@ fn thrasios_puts_revealed_land_onto_battlefield_tapped_without_drawing() {
             Pending::ChooseCards { .. } => {
                 panic!("Thrasios mandatory land placement must not prompt ChooseCards");
             }
-            other => panic!("unexpected pending state during Thrasios resolution: {other:?}"),
+            _ => panic!("unexpected pending state during Thrasios resolution"),
         }
     }
 

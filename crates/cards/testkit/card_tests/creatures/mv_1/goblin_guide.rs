@@ -45,7 +45,7 @@ fn goblin_guide_puts_defending_players_revealed_land_into_their_hand_without_pro
                     "Goblin Guide trigger must not prompt ChooseCards for a mandatory land reveal"
                 );
             }
-            other => panic!("unexpected pending while resolving Goblin Guide trigger: {other:?}"),
+            _ => panic!("unexpected pending while resolving Goblin Guide trigger"),
         }
     }
 
@@ -112,7 +112,7 @@ fn goblin_guide_leaves_defending_players_nonland_on_top_of_library() {
             Pending::ChooseCards { .. } => {
                 panic!("Goblin Guide trigger must not prompt ChooseCards for a nonland reveal");
             }
-            other => panic!("unexpected pending while resolving Goblin Guide trigger: {other:?}"),
+            _ => panic!("unexpected pending while resolving Goblin Guide trigger"),
         }
     }
 

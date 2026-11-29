@@ -120,7 +120,7 @@ fn underworld_breach_offers_colored_graveyard_spell_in_payable_and_escapes_it() 
                     .expect("exile 3 cards for Escape");
             }
             Pending::Priority { .. } => break,
-            other => panic!("unexpected pending during Escape cast: {other:?}"),
+            _ => panic!("unexpected pending during Escape cast"),
         }
     }
     pass_until(&mut e, stack_is_empty);

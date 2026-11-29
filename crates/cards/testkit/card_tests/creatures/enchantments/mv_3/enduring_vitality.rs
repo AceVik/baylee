@@ -246,7 +246,7 @@ fn noncreature_enduring_vitality_sacrificed_and_reanimated_same_resolution_does_
                     )
                     .unwrap();
             }
-            other => panic!("unexpected pending during initial Bolt resolution: {other:?}"),
+            _ => panic!("unexpected pending during initial Bolt resolution"),
         }
     }
 
@@ -337,7 +337,7 @@ fn noncreature_enduring_vitality_sacrificed_and_reanimated_same_resolution_does_
                     assert!(!chose_reanimate, "reanimation choice should happen once");
                     assert!(
                         options.contains(&vitality),
-                        "Enduring Vitality is a creature card in the graveyard: {options:?}"
+                        "Enduring Vitality is a creature card in the graveyard"
                     );
                     chose_reanimate = true;
                     engine
@@ -380,7 +380,7 @@ fn noncreature_enduring_vitality_sacrificed_and_reanimated_same_resolution_does_
                     )
                     .unwrap();
             }
-            other => panic!("unexpected pending during Scavenger's Talent Level 3: {other:?}"),
+            _ => panic!("unexpected pending during Scavenger's Talent Level 3"),
         }
     }
     assert!(chose_sac && chose_reanimate, "both choices completed");

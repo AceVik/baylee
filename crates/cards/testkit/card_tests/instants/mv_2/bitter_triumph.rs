@@ -47,16 +47,14 @@ fn bitter_triumph_yes_branch_discards_a_card_and_keeps_life() {
                 ..
             } if *player == P0
         ),
-        "expected ChooseFirstCostBranch when both discard and pay 3 life are payable, got {:?}",
-        g.pending()
+        "expected ChooseFirstCostBranch when both discard and pay 3 life are payable"
     );
 
     g.apply(P0, PlayerAction::YesNo(true))
         .expect("choose first branch (discard a card)");
     assert!(
         matches!(g.pending(), Pending::ChooseCards { player, .. } if *player == P0),
-        "expected ChooseCards discard prompt on Yes branch, got {:?}",
-        g.pending()
+        "expected ChooseCards discard prompt on Yes branch"
     );
     g.apply(
         P0,
@@ -105,16 +103,14 @@ fn bitter_triumph_no_branch_pays_three_life_without_discarding() {
                 ..
             } if *player == P0
         ),
-        "expected ChooseFirstCostBranch prompt, got {:?}",
-        g.pending()
+        "expected ChooseFirstCostBranch prompt"
     );
 
     g.apply(P0, PlayerAction::YesNo(false))
         .expect("choose second branch (pay 3 life)");
     assert!(
         !matches!(g.pending(), Pending::ChooseCards { .. }),
-        "choosing pay 3 life must NOT prompt to discard a card, got {:?}",
-        g.pending()
+        "choosing pay 3 life must NOT prompt to discard a card"
     );
 
     pass_until(&mut g, stack_is_empty);
