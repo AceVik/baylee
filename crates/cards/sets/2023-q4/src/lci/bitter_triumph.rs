@@ -17,8 +17,8 @@ card!(
         mana_cost = mana!("{1}{B}"),
         types = TypeSet::INSTANT,
         mandatory_additional_costs = &[CostPart::Either(
-            &cost!(PayLife(3)),
-            &cost!(Discard(&Filter::Any))
+            &cost!(Discard(&Filter::Any)),
+            &cost!(PayLife(3))
         )],
     ),],
     abilities = &[spell!(

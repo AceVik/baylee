@@ -21,7 +21,7 @@ card!(
         name = "Deadly Precision",
         mana_cost = mana!("{B}"),
         types = TypeSet::SORCERY,
-        mandatory_additional_costs = &[CostPart::Either(&cost!(Sacrifice(&COST1)), &cost!("{4}"))],
+        mandatory_additional_costs = &[CostPart::Either(&cost!("{4}"), &cost!(Sacrifice(&COST1)))],
     ),],
     abilities = &[spell!(
         &[Effect::destroy(TargetSpec::Object(&Filter::CREATURE))],

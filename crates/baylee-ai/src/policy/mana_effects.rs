@@ -229,8 +229,11 @@ pub(crate) fn apply_triggered_mana_bonus(
                                     .extend(std::iter::repeat_n(first, usize::from(count)));
                                 source.amount = source.amount.saturating_add(count);
                             }
-                        } else {
+                        } else if !source.colors.is_empty() {
                             source.amount = source.amount.saturating_add(count);
+                        }
+                        if let Some(dear) = &mut source.dear {
+                            dear.amount = dear.amount.saturating_add(count);
                         }
                     }
                     Effect::AddManaFor {
