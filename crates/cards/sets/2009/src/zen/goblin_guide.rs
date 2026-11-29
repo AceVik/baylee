@@ -13,7 +13,7 @@ card!(
     scryfall_id = "3c0f5411-1940-410f-96ce-6f92513f753a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Goblin Guide",
         mana_cost = mana!("{R}"),

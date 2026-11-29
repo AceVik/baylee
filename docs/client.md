@@ -11734,8 +11734,11 @@ specification"; Central's half is baylee-central `docs/web-accounts.md`
 §"Pairing"; the account's side is `docs/central-login.md` §"Signing in from
 the website".
 
-**The link.** `baylee://pair?h=<handle>&s=<S>`, written exactly so: `h`
-first, then `s`, each 43 characters of URL-safe base64 without padding
+**The link.** `baylee://pair?h=<handle>&s=<S>[&origin=<origin>]`, written
+exactly so: `h` first, then `s`, each 43 characters of URL-safe base64 without
+padding, optionally followed by `&origin=<origin>` naming a target gateway
+origin (validated as for `baylee://gateway/add`) to save into the account's
+gateway list and enter once pairing completes
 that decode to 32 bytes (no bit set past the last byte), read as written
 and never percent-decoded. `S` is the page's one-time secret, a bearer for
 the two minutes the pairing may be claimed in, so the link is the one that

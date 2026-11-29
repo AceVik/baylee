@@ -2745,8 +2745,11 @@ impl Tx<'_> {
             false,
             is_spell_either_cost_part,
         )?;
-        let cost_a = crate::body::cost_literal(&mana_a, &parts_a);
-        let cost_b = crate::body::cost_literal(&mana_b, &parts_b);
+        let mut cost_a = crate::body::cost_literal(&mana_a, &parts_a);
+        let mut cost_b = crate::body::cost_literal(&mana_b, &parts_b);
+        if either_swapped_in_oracle(self.oracle, (&mana_a, &parts_a), (&mana_b, &parts_b)) {
+            std::mem::swap(&mut cost_a, &mut cost_b);
+        }
         self.body
             .mandatory_additional_costs
             .push(format!("CostPart::Either(&{cost_a}, &{cost_b})"));
@@ -6398,4 +6401,65 @@ fn is_morph_cost_part(part: &str) -> bool {
         || part.starts_with("TapN {")
         || part.starts_with("RevealFromHand(")
         || part.starts_with("PutCounterOnOther {")
+}
+
+fn either_swapped_in_oracle(
+    oracle: &str,
+    (mana_a, parts_a): (&str, &[String]),
+    (mana_b, parts_b): (&str, &[String]),
+) -> bool {
+    let lower = oracle.to_ascii_lowercase();
+    let Some((_, tail)) = lower.split_once("as an additional cost to cast this spell,") else {
+        return false;
+    };
+    let sentence = tail.split(['.', '\n']).next().unwrap_or(tail);
+    let (Some(anchor_a), Some(anchor_b)) = (
+        oracle_either_anchor(sentence, mana_a, parts_a),
+        oracle_either_anchor(sentence, mana_b, parts_b),
+    ) else {
+        return false;
+    };
+    if anchor_a == anchor_b {
+        return false;
+    }
+    match (sentence.find(&anchor_a), sentence.find(&anchor_b)) {
+        (Some(pos_a), Some(pos_b)) => pos_b < pos_a,
+        _ => false,
+    }
+}
+
+fn oracle_either_anchor(sentence: &str, mana: &str, parts: &[String]) -> Option<String> {
+    if !mana.is_empty() && parts.is_empty() {
+        return Some(format!("pay {}", mana.to_ascii_lowercase()));
+    }
+    let first = parts.first()?.as_str();
+    if first.starts_with("Discard(") {
+        Some("discard ".to_string())
+    } else if let Some(n) = first
+        .strip_prefix("PayLife(")
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        Some(format!("pay {n} life"))
+    } else if first.starts_with("Sacrifice(") {
+        Some("sacrifice ".to_string())
+    } else if first.starts_with("RevealFromHand(") {
+        Some("reveal ".to_string())
+    } else if first == "Forage" {
+        Some("forage".to_string())
+    } else if first.starts_with("ExileFromGraveyard(") {
+        Some("exile ".to_string())
+    } else if first.starts_with("TapN") || first.starts_with("TapOther(") {
+        Some("tap ".to_string())
+    } else if first.starts_with("PutCounterOnOther") {
+        Some(
+            if sentence.contains("blight ") {
+                "blight "
+            } else {
+                "put "
+            }
+            .to_string(),
+        )
+    } else {
+        None
+    }
 }

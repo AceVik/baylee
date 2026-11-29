@@ -803,7 +803,11 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             // whole sentence doing nothing rather than half of it.
             let seats = controlled_by.map(|rel| super::players_of(rel, state, you, res));
             let filters = if matches!(filter, baylee_cards_dsl::Filter::This) {
-                let this = this_to_affect(state, res)?;
+                // `PumpFilter { filter: &Filter::This }` always names the ability's
+                // source (single-target pumps use `Effect::PumpTarget`), even when
+                // the same ability also targets another object (e.g. Kogla, Drana,
+                // Fleshformer, Hoard-Smelter Dragon).
+                let this = subjects::source_to_affect(state, res)?;
                 if seats.as_ref().is_some_and(|seats| {
                     state
                         .object(this)

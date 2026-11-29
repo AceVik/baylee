@@ -122,7 +122,8 @@ pub struct Source {
     pub bonus: Vec<ManaColor>,
 }
 
-/// A permanent's priced way to make **one** mana, kept beside its free one.
+/// A permanent's priced way to make mana of one chosen colour, kept beside its
+/// free one.
 ///
 /// One tap per permanent still holds: a plan taps it once, in whichever of
 /// the two modes the pip it pays needs.
@@ -132,6 +133,8 @@ pub struct Dear {
     pub tap: Tap,
     /// What this mode may be asked for: one of them per tap.
     pub colors: Vec<ManaColor>,
+    /// How much one activation makes in that chosen colour.
+    pub amount: u8,
 }
 
 impl Source {
@@ -173,12 +176,13 @@ impl Source {
     }
 
     /// The dear mode, when this permanent has one a plan may widen into:
-    /// a single unit beside a single unit, so widening trades one mana for
-    /// one mana and never loses an amount.
+    /// a single unit beside a single unit (so widening trades one mana for
+    /// one mana and never loses an amount), or a multi-mana dear mode when
+    /// `plain_plan` falls back to `plan_once`.
     fn widened(&self) -> Option<&Dear> {
         self.dear
             .as_ref()
-            .filter(|_| !self.bundle && self.units() == 1)
+            .filter(|dear| !self.bundle && (self.units() == 1 || dear.amount > 1))
     }
 
     /// How many independent mana this is worth to a plan.
@@ -216,6 +220,7 @@ pub fn keep_one_per_permanent(sources: &mut Vec<Source>) {
                     first.dear = Some(Dear {
                         tap: source.tap,
                         colors: source.colors,
+                        amount: source.amount,
                     });
                 }
             }
@@ -558,6 +563,51 @@ pub fn with_floating(pool: &ManaPoolView, floating: &[u32; 6]) -> ManaPoolView {
     out
 }
 
+#[derive(Clone, Copy)]
+enum PourChoice {
+    AsIs,
+    Free(ManaColor),
+    Dear(ManaColor),
+}
+
+fn pour_choices(source: &Source) -> Vec<PourChoice> {
+    if source.bundle {
+        return Vec::new();
+    }
+    let mut choices = Vec::new();
+    if source.colors.len() > 1 && source.amount > 1 {
+        choices.extend(source.colors.iter().copied().map(PourChoice::Free));
+    }
+    if let Some(dear) = &source.dear
+        && dear.amount > 1
+    {
+        choices.extend(dear.colors.iter().copied().map(PourChoice::Dear));
+    }
+    if !choices.is_empty() {
+        choices.insert(0, PourChoice::AsIs);
+    }
+    choices
+}
+
+fn apply_pour_choice(orig: &Source, target: &mut Source, choice: PourChoice) {
+    match choice {
+        PourChoice::AsIs => {}
+        PourChoice::Free(color) => {
+            target.colors = vec![color];
+            target.dear = None;
+        }
+        PourChoice::Dear(color) => {
+            if let Some(dear) = &orig.dear {
+                target.tap = dear.tap;
+                target.colors = vec![color];
+                target.amount = dear.amount;
+                target.priced = true;
+                target.dear = None;
+            }
+        }
+    }
+}
+
 /// [`plan`] with no paid mana ability among its answers.
 fn plain_plan(
     cost: &ManaCost,
@@ -565,70 +615,74 @@ fn plain_plan(
     sources: &[Source],
     settle: Settle,
 ) -> Option<Plan> {
-    let pours: Vec<usize> = sources
+    let pours: Vec<(usize, Vec<PourChoice>)> = sources
         .iter()
         .enumerate()
-        .filter(|(_, s)| !s.bundle && s.colors.len() > 1 && s.amount > 1)
-        .map(|(index, _)| index)
+        .filter_map(|(index, s)| {
+            let choices = pour_choices(s);
+            (!choices.is_empty()).then_some((index, choices))
+        })
         .collect();
     if pours.is_empty() || pours.len() > MAX_POURS {
         return plan_once(cost, pool, sources, settle);
     }
-    // Every reading at once: `None` keeps a permanent's one-mana reading,
-    // `Some(c)` names the colour all of its mana is poured in.
-    let mut readings: Vec<Vec<Option<ManaColor>>> = vec![Vec::new()];
-    for &index in &pours {
+    let mut readings: Vec<Vec<PourChoice>> = vec![Vec::new()];
+    for (_, choices) in &pours {
         readings = readings
             .into_iter()
             .flat_map(|reading| {
-                std::iter::once(None)
-                    .chain(sources[index].colors.iter().copied().map(Some))
-                    .map(move |choice| {
-                        let mut next = reading.clone();
-                        next.push(choice);
-                        next
-                    })
+                choices.iter().copied().map(move |choice| {
+                    let mut next = reading.clone();
+                    next.push(choice);
+                    next
+                })
             })
             .collect();
     }
     let price = |found: &Plan| {
         let of = |id: ObjectId| sources.iter().find(|s| s.id == id);
-        (
-            found
-                .steps
-                .iter()
-                .filter(|step| of(step.source).is_some_and(|s| s.priced))
-                .count(),
-            found.taps(),
-            found
-                .steps
-                .iter()
-                .filter_map(|step| of(step.source))
-                .map(|s| u64::from(s.preserve))
-                .sum::<u64>(),
-        )
+        let priced_taps = found
+            .steps
+            .iter()
+            .filter(|step| {
+                of(step.source)
+                    .is_some_and(|s| s.priced || s.dear.as_ref().is_some_and(|d| d.tap == step.tap))
+            })
+            .count();
+        let preserve: u64 = found
+            .steps
+            .iter()
+            .filter_map(|step| of(step.source))
+            .map(|s| u64::from(s.preserve))
+            .sum();
+        (priced_taps, found.taps(), preserve)
     };
     let mut best: Option<Plan> = None;
     for reading in readings {
         let mut narrowed = sources.to_vec();
-        for (&index, choice) in pours.iter().zip(&reading) {
-            if let Some(color) = choice {
-                narrowed[index].colors = vec![*color];
-                narrowed[index].dear = None;
-            }
+        for ((index, _), &choice) in pours.iter().zip(&reading) {
+            apply_pour_choice(&sources[*index], &mut narrowed[*index], choice);
         }
         let Some(mut found) = plan_once(cost, pool, &narrowed, settle) else {
             continue;
         };
-        // The engine still asks such a permanent its colour: narrowing it
-        // here was the plan's choice, not the card's.
         for step in &mut found.steps {
-            if let Some((_, Some(color))) = pours
+            if let Some(((index, _), &choice)) = pours
                 .iter()
                 .zip(&reading)
-                .find(|(index, _)| sources[**index].id == step.source)
+                .find(|((index, _), _)| sources[*index].id == step.source)
             {
-                step.color = Some(*color);
+                match choice {
+                    PourChoice::AsIs => {}
+                    PourChoice::Free(color) => {
+                        step.color = (sources[*index].colors.len() > 1).then_some(color);
+                    }
+                    PourChoice::Dear(color) => {
+                        if let Some(dear) = &sources[*index].dear {
+                            step.color = (dear.colors.len() > 1).then_some(color);
+                        }
+                    }
+                }
             }
         }
         if best.as_ref().is_none_or(|kept| price(&found) < price(kept)) {
@@ -927,7 +981,8 @@ fn mana_ceiling(pool: &ManaPoolView, sources: &[Source]) -> u32 {
             } else {
                 usize::from(s.amount)
             };
-            free.max(s.converter.as_ref().map_or(0, Converter::mana))
+            free.max(s.dear.as_ref().map_or(0, |d| usize::from(d.amount)))
+                .max(s.converter.as_ref().map_or(0, Converter::mana))
                 .saturating_add(s.bonus.len())
         })
         .fold(0_usize, usize::saturating_add);
@@ -1237,8 +1292,9 @@ fn units(pool: &ManaPoolView, sources: &[Source], limit: usize, widen: bool) -> 
         }
     }
     for (index, source) in sources.iter().enumerate() {
+        let widened = widen.then(|| source.widened()).flatten();
         let mut colors = mask_of(&source.colors);
-        if widen && let Some(dear) = source.widened() {
+        if let Some(dear) = widened {
             colors = ColorMask(colors.0 | mask_of(&dear.colors).0);
         }
         if colors == ColorMask::NONE {
@@ -1263,7 +1319,8 @@ fn units(pool: &ManaPoolView, sources: &[Source], limit: usize, widen: bool) -> 
                 });
             }
         } else {
-            for _ in 0..source.units() {
+            let count = if widened.is_some() { 1 } else { source.units() };
+            for _ in 0..count {
                 units.push(Unit {
                     colors,
                     from: Some(index),
@@ -3157,5 +3214,115 @@ mod tests {
             Some(1),
             "only the second Swamp may pay X; the extra Forests cannot"
         );
+    }
+
+    #[test]
+    fn kinnan_boosted_talisman_widens_into_dear_colors_without_mixing_them() {
+        let mut talisman =
+            Source::fixed(ObjectId::new(10, 0), Tap::Ability(0), ManaColor::Colorless);
+        talisman.amount = 2;
+        talisman.dear = Some(Dear {
+            tap: Tap::Ability(1),
+            colors: vec![ManaColor::Green, ManaColor::Blue],
+            amount: 2,
+        });
+        let pool = ManaPoolView::default();
+
+        // Free {C}{C} mode still pays {2} without taking 1 damage.
+        let two = plan(&cost("{2}"), &pool, std::slice::from_ref(&talisman)).expect("pays {2}");
+        assert_eq!(
+            two.steps,
+            vec![Step {
+                source: ObjectId::new(10, 0),
+                tap: Tap::Ability(0),
+                color: None,
+                second: None,
+            }]
+        );
+
+        // Crop Rotation ({G}) widens to Talisman's {G}/{U} mode for Green.
+        let crop = plan(&cost("{G}"), &pool, std::slice::from_ref(&talisman)).expect("pays {G}");
+        assert_eq!(
+            crop.steps,
+            vec![Step {
+                source: ObjectId::new(10, 0),
+                tap: Tap::Ability(1),
+                color: Some(ManaColor::Green),
+                second: None,
+            }]
+        );
+
+        // Dramatic Reversal ({1}{U}) uses Talisman's boosted Dear mode ({U}{U}).
+        let reversal =
+            plan(&cost("{1}{U}"), &pool, std::slice::from_ref(&talisman)).expect("pays {1}{U}");
+        assert_eq!(
+            reversal.steps,
+            vec![Step {
+                source: ObjectId::new(10, 0),
+                tap: Tap::Ability(1),
+                color: Some(ManaColor::Blue),
+                second: None,
+            }]
+        );
+
+        // One Talisman alone cannot pay {G}{U} or {C}{G} in a single tap.
+        assert!(plan(&cost("{G}{U}"), &pool, std::slice::from_ref(&talisman)).is_none());
+        assert!(plan(&cost("{C}{G}"), &pool, std::slice::from_ref(&talisman)).is_none());
+
+        // Alongside Tropical Island ({G}/{U}), Thrasios ({G}{U}) plans cleanly.
+        let mut trop = Source::fixed(ObjectId::new(11, 0), Tap::Intrinsic, ManaColor::Green);
+        trop.colors = vec![ManaColor::Green, ManaColor::Blue];
+        let thrasios = plan(&cost("{G}{U}"), &pool, &[trop, talisman]).expect("pays {G}{U}");
+        assert_eq!(thrasios.taps(), 2);
+    }
+
+    #[test]
+    fn multi_mana_source_keeps_full_amount_beside_single_mana_dear_mode() {
+        // E.g. Gaea's Cradle (3 {G}) with a 1-mana granted dear mode ({T}: any colour),
+        // alongside a 1-mana painland ({T}: {C} / {T}: {U}, 1 dmg).
+        let mut cradle = Source::fixed(ObjectId::new(20, 0), Tap::Ability(0), ManaColor::Green);
+        cradle.amount = 3;
+        cradle.dear = Some(Dear {
+            tap: Tap::Ability(0x8000_0000),
+            colors: vec![
+                ManaColor::White,
+                ManaColor::Blue,
+                ManaColor::Black,
+                ManaColor::Red,
+                ManaColor::Green,
+            ],
+            amount: 1,
+        });
+        let mut pain = Source::fixed(ObjectId::new(21, 0), Tap::Ability(0), ManaColor::Colorless);
+        pain.dear = Some(Dear {
+            tap: Tap::Ability(1),
+            colors: vec![ManaColor::Blue],
+            amount: 1,
+        });
+        let pool = ManaPoolView::default();
+
+        // Paying {2}{G}{U} must tap Cradle for its full {G}{G}{G} and widen the
+        // 1-mana painland for {U}, never dropping Cradle down to 1 mana.
+        let found = plan(&cost("{2}{G}{U}"), &pool, &[cradle.clone(), pain])
+            .expect("Cradle (3 {G}) + painland ({U}) pays {2}{G}{U}");
+        assert_eq!(
+            found.steps,
+            vec![
+                Step {
+                    source: ObjectId::new(20, 0),
+                    tap: Tap::Ability(0),
+                    color: None,
+                    second: None,
+                },
+                Step {
+                    source: ObjectId::new(21, 0),
+                    tap: Tap::Ability(1),
+                    color: None,
+                    second: None,
+                },
+            ]
+        );
+        // Cradle alone does not trade its 3-mana tap down into its 1-mana dear mode.
+        assert!(plan(&cost("{U}"), &pool, &[cradle]).is_none());
     }
 }

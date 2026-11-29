@@ -34,7 +34,7 @@ card!(
     scryfall_id = "1a91cd9b-9a5d-4251-bd6c-41c3ebd6d991",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chandra's Phoenix",
         mana_cost = mana!("{1}{R}{R}"),

@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use baylee_cards_dsl::{
-    AbilityDef, Amount, CostPart, Effect, Filter, KeywordSet, ManaSource, PlayerRel, StepKind,
-    TargetSpec, Trigger, counters,
+    AbilityDef, Amount, CostPart, Effect, Filter, KeywordSet, PlayerRel, StepKind, TargetSpec,
+    Trigger, counters,
 };
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::{AbilityRef, Defender, ObjectId, PlayerId, SubtypeId};
@@ -3496,9 +3496,6 @@ fn is_draw_spell_card(view: &PlayerView, oid: ObjectId) -> bool {
             _ => false,
         })
 }
-
-#[allow(dead_code)]
-fn _unused_mana_source_marker(_: ManaSource) {}
 
 fn counter_kind_demand_score(
     view: &PlayerView,

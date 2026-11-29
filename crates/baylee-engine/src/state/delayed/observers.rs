@@ -82,6 +82,7 @@ mod tests {
             },
             tap_observation: None,
             departure: None,
+            damage_source_version: None,
             excess_damage: 0,
         }
     }
@@ -97,6 +98,7 @@ mod tests {
                 place: None,
             },
             tap_observation: None,
+            damage_source_version: None,
             excess_damage: 0,
             departure: Some(Box::new(Departure {
                 sacrificed: false,
@@ -141,6 +143,7 @@ mod tests {
             },
             tap_observation: None,
             departure: None,
+            damage_source_version: None,
             excess_damage: 0,
         };
         assert!(!observation.observation_fired(&[untap.clone()], you));

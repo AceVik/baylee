@@ -5779,6 +5779,42 @@ fn wave18c_cost_and_spell_keywords() {
         life_or_mana.mandatory_additional_costs,
         vec!["CostPart::Either(&cost!(PayLife(5)), &cost!(\"{2}\"))"]
     );
+    // When Forge's `AlternateAdditionalCost` lists branches opposite to Oracle
+    // (Bitter Triumph, Annihilating Glare, Deadly Precision), `CostPart::Either`
+    // follows printed Oracle order while preserving already-aligned scripts
+    // like Redirect Lightning.
+    let bitter = read(
+        "Name:Bitter Triumph\nManaCost:1 B\nTypes:Instant\n\
+         K:AlternateAdditionalCost:PayLife<3>:Discard<1/Card>\n\
+         A:SP$ Destroy | ValidTgts$ Creature,Planeswalker\n\
+         Oracle:As an additional cost to cast this spell, discard a card or pay 3 life.\\nDestroy target creature or planeswalker.",
+    );
+    assert_eq!(
+        bitter.mandatory_additional_costs,
+        vec!["CostPart::Either(&cost!(Discard(&Filter::Any)), &cost!(PayLife(3)))"]
+    );
+    let deadly = read(
+        "Name:Deadly Precision\nManaCost:B\nTypes:Sorcery\n\
+         K:AlternateAdditionalCost:Sac<1/Creature;Artifact/artifact or creature>:4\n\
+         A:SP$ Destroy | ValidTgts$ Creature\n\
+         Oracle:As an additional cost to cast this spell, pay {4} or sacrifice an artifact or creature.\\nDestroy target creature.",
+    );
+    assert!(
+        deadly.mandatory_additional_costs[0]
+            .starts_with("CostPart::Either(&cost!(\"{4}\"), &cost!(Sacrifice("),
+        "{:?}",
+        deadly.mandatory_additional_costs
+    );
+    let redirect = read(
+        "Name:Redirect Lightning\nManaCost:R\nTypes:Instant Lesson\n\
+         K:AlternateAdditionalCost:PayLife<5>:2\n\
+         A:SP$ ChangeTargets | TargetType$ SpellAbility.singleTarget | ValidTgts$ Card,Emblem\n\
+         Oracle:As an additional cost to cast this spell, pay 5 life or pay {2}.\\nChange the target of target spell or ability with a single target.",
+    );
+    assert_eq!(
+        redirect.mandatory_additional_costs,
+        vec!["CostPart::Either(&cost!(PayLife(5)), &cost!(\"{2}\"))"]
+    );
     let grave_or_mana = read(
         "Name:CryptTithe\nManaCost:W\nTypes:Instant\n\
          K:AlternateAdditionalCost:ExileFromGrave<2/Card>:1 W\n\

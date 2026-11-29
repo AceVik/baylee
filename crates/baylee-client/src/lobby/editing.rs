@@ -53,6 +53,15 @@ pub(super) fn builder_keys(
     paste: &mut Option<Paste>,
     mailbox: &super::Mailbox,
 ) {
+    // Tower card-sale confirmation stands above the card window (`SHEET + 3`),
+    // so Esc dismisses only the confirmation sheet and keys never bleed through.
+    if state.build.confirm_sell.is_some() {
+        if codes.just_pressed(KeyCode::Escape) {
+            state.build.confirm_sell = None;
+        }
+        keys.clear();
+        return;
+    }
     let picking = state.lobby.builder().picker().is_some();
     if picking {
         let searching = state

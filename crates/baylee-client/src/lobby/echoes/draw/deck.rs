@@ -78,6 +78,10 @@ fn collection(
             .find(|stack| stack.card == entry.card)
             .map_or(0, |stack| stack.copies);
         let band = row(commands, card, kit);
+        commands.entity(band).insert((
+            card::hover(entry.card, Some(&cohort.catalog), lang),
+            Pickable::default(),
+        ));
         let supply = if entry.basic_land {
             "∞".into()
         } else {

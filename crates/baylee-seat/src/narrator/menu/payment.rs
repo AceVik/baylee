@@ -327,6 +327,313 @@ pub(super) fn hybrid_others(view: &PlayerView, legal: &LegalActions, reach: &Rea
     out
 }
 
+/// Up to [`OTHERS`] alternative tap plans for a Priority cast:
+/// 1. [`hybrid_others`] for hybrid spells that read the colours of mana spent;
+/// 2. a plan prioritizing a legal source carrying a beneficial [`SpendRider`]
+///    (e.g. `SpendRider::Uncounterable` from Delighted Halfling / Cavern of Souls)
+///    when the primary plan did not use it;
+/// 3. a bounded preservation alternative when a priced/colorless source
+///    (e.g. Ancient Tomb) or another untapped source lets the player keep a
+///    needed colored source (e.g. Mountain for red spells in hand) untapped.
+#[allow(clippy::too_many_lines)]
+pub(super) fn cast_others(view: &PlayerView, legal: &LegalActions, reach: &Reach) -> Vec<Plan> {
+    if reach.face_down || reach.plan.steps.is_empty() {
+        return Vec::new();
+    }
+    let mut out = hybrid_others(view, legal, reach);
+    if out.len() >= OTHERS {
+        return out;
+    }
+    let me = baylee_client_core::decision::resource_player(view);
+    let Some(raw_pool) = view.seat(me).map(|seat| seat.mana_pool) else {
+        return out;
+    };
+    let mode = reach_mode(view, reach);
+    let spend = Spend::cast(reach.object, mode);
+    let pool = baylee_ai::spend::pool_for(&raw_pool, legal, spend);
+    let mut plain = baylee_ai::seat_mana_sources(view, legal);
+    baylee_ai::spend::repeat_counter_sources(view, &mut plain);
+    let restricted = baylee_ai::spend::restricted_sources(view, legal);
+    let sources = baylee_ai::spend::sources_for(
+        legal,
+        spend,
+        baylee_ai::spend::Mana {
+            pool: &raw_pool,
+            plain: &plain,
+            restricted: &restricted,
+        },
+        None,
+    );
+    let tap_ord = |tap: manaplan::Tap| match tap {
+        manaplan::Tap::Intrinsic => (0u8, 0u32),
+        manaplan::Tap::Ability(i) => (1u8, i),
+    };
+    let step_key = |plan: &Plan| -> Vec<(ObjectId, (u8, u32), Option<usize>)> {
+        let mut key: Vec<_> = plan
+            .steps
+            .iter()
+            .map(|s| (s.source, tap_ord(s.tap), s.color.map(ManaColor::index)))
+            .collect();
+        key.sort_unstable();
+        key
+    };
+    let mut seen_steps: Vec<_> = std::iter::once(&reach.plan)
+        .chain(&out)
+        .map(step_key)
+        .collect();
+
+    // 1. Beneficial SpendRider alternative (Delighted Halfling, Cavern of Souls, …).
+    let restricted_taps = legal.restricted_taps_for(spend);
+    let rider_candidates: Vec<Source> = restricted
+        .iter()
+        .filter(|src| {
+            matches!(src.tap, manaplan::Tap::Ability(idx)
+                if restricted_taps.contains(&(src.id, idx))
+                    && ability_has_beneficial_rider(view, src.id, idx))
+        })
+        .cloned()
+        .collect();
+    let already_uses_rider = reach.plan.steps.iter().any(|step| {
+        matches!(step.tap, manaplan::Tap::Ability(idx)
+            if restricted_taps.contains(&(step.source, idx))
+                && ability_has_beneficial_rider(view, step.source, idx))
+    });
+    if !already_uses_rider {
+        for cand in &rider_candidates {
+            if out.len() >= OTHERS {
+                break;
+            }
+            if let Some(plan) = plan_using_source(
+                cand,
+                &reach.plan.cost,
+                &pool,
+                &sources,
+                reach.plan.steps.len(),
+            ) {
+                let key = step_key(&plan);
+                if !seen_steps.contains(&key) {
+                    seen_steps.push(key);
+                    out.push(plan);
+                }
+            }
+        }
+    }
+
+    // 2. Priced / colored-mana preservation alternative (e.g. Ancient Tomb for
+    //    Sol Ring {1} so Mountain stays untapped for red spells in hand).
+    if out.len() < OTHERS {
+        let wanted = other_wanted_colors(view, legal, reach.object);
+        let first_left = left_color_supply(&reach.plan, &sources);
+        let mut seen_left = vec![first_left];
+        for cand in &sources {
+            if out.len() >= OTHERS {
+                break;
+            }
+            if reach.plan.steps.iter().any(|step| step.source == cand.id) {
+                continue;
+            }
+            let cand_is_colorless_or_priced =
+                cand.priced || cand.colors.iter().all(|c| *c == ManaColor::Colorless);
+            if !cand_is_colorless_or_priced {
+                continue;
+            }
+            let Some(plan) = plan_using_source(
+                cand,
+                &reach.plan.cost,
+                &pool,
+                &sources,
+                reach.plan.steps.len(),
+            ) else {
+                continue;
+            };
+            let alt_left = left_color_supply(&plan, &sources);
+            let preserves_useful_color = Color::ALL.into_iter().enumerate().any(|(i, color)| {
+                alt_left[i] > first_left[i]
+                    && (wanted.contains(color) || (cand.priced && first_left[i] == 0))
+            });
+            if !preserves_useful_color || seen_left.contains(&alt_left) {
+                continue;
+            }
+            let key = step_key(&plan);
+            if !seen_steps.contains(&key) {
+                seen_left.push(alt_left);
+                seen_steps.push(key);
+                out.push(plan);
+            }
+        }
+    }
+
+    out.truncate(OTHERS);
+    out
+}
+
+fn ability_has_beneficial_rider(view: &PlayerView, source: ObjectId, index: u32) -> bool {
+    let Some(card) = view.object(source).and_then(|o| o.card) else {
+        return false;
+    };
+    let Some(def) = baylee_cards::by_index(card.index) else {
+        return false;
+    };
+    let Some(ab) = def.abilities.get(index as usize) else {
+        return false;
+    };
+    let (AbilityDef::Activated { effects, .. } | AbilityDef::ActivatedConditional { effects, .. }) =
+        ab
+    else {
+        return false;
+    };
+    effects.iter().any(|e| {
+        matches!(
+            e,
+            Effect::AddMana {
+                restriction: Some(r),
+                ..
+            } if r.rider != baylee_cards_dsl::SpendRider::None
+        )
+    })
+}
+
+fn add_to_pool(pool: &mut ManaPoolView, color: ManaColor, amount: u32) {
+    let slot = match color {
+        ManaColor::White => &mut pool.white,
+        ManaColor::Blue => &mut pool.blue,
+        ManaColor::Black => &mut pool.black,
+        ManaColor::Red => &mut pool.red,
+        ManaColor::Green => &mut pool.green,
+        ManaColor::Colorless => &mut pool.colorless,
+    };
+    *slot = slot.saturating_add(amount);
+}
+
+fn cost_accepts_color(cost: &ManaCost, color: ManaColor) -> bool {
+    if cost.generic_total() > 0 {
+        return true;
+    }
+    cost.symbols().any(|sym| match (sym, color) {
+        (ManaSymbol::Colorless, ManaColor::Colorless) | (ManaSymbol::Snow, _) => true,
+        (sym, c) => sym
+            .colors()
+            .iter()
+            .any(|col| ManaColor::from_color(col) == c),
+    })
+}
+
+/// Plans `cost` forcing `cand` to be tapped first (with its primary `tap`),
+/// succeeding only if `cand` genuinely contributes to paying `cost` (requiring
+/// fewer remaining taps than `primary_taps`).
+fn plan_using_source(
+    cand: &Source,
+    cost: &ManaCost,
+    pool: &ManaPoolView,
+    sources: &[Source],
+    primary_taps: usize,
+) -> Option<Plan> {
+    if cand.colors.is_empty() || cand.amount == 0 {
+        return None;
+    }
+    let rest: Vec<Source> = sources
+        .iter()
+        .filter(|s| s.id != cand.id)
+        .cloned()
+        .collect();
+    let choices: Vec<Option<ManaColor>> = if cand.bundle || cand.colors.len() == 1 {
+        vec![None]
+    } else {
+        // Prefer colors explicitly named in `cost` first, then generic-capable colors.
+        let mut ordered: Vec<ManaColor> = cand
+            .colors
+            .iter()
+            .copied()
+            .filter(|c| cost_accepts_color(cost, *c))
+            .collect();
+        ordered.sort_by_key(|c| {
+            let named = Color::ALL
+                .into_iter()
+                .any(|col| ManaColor::from_color(col) == *c && cost.colors().contains(col));
+            u8::from(!named)
+        });
+        ordered.into_iter().map(Some).collect()
+    };
+    for chosen in choices {
+        let mut pool2 = *pool;
+        if cand.bundle {
+            for &c in &cand.colors {
+                add_to_pool(&mut pool2, c, 1);
+            }
+        } else {
+            let color = chosen.unwrap_or(cand.colors[0]);
+            if !cost_accepts_color(cost, color) {
+                continue;
+            }
+            add_to_pool(&mut pool2, color, u32::from(cand.amount));
+        }
+        let Some(rest_plan) = manaplan::plan(cost, &pool2, &rest) else {
+            continue;
+        };
+        if rest_plan.steps.len() >= primary_taps {
+            continue;
+        }
+        let mut steps = Vec::with_capacity(1 + rest_plan.steps.len());
+        steps.push(manaplan::Step {
+            source: cand.id,
+            tap: cand.tap,
+            color: chosen,
+            second: None,
+        });
+        steps.extend(rest_plan.steps);
+        return Some(Plan { steps, cost: *cost });
+    }
+    None
+}
+
+fn left_color_supply(plan: &Plan, sources: &[Source]) -> [usize; 5] {
+    let mut counts = [0usize; 5];
+    for source in sources {
+        if plan.steps.iter().any(|step| step.source == source.id) {
+            continue;
+        }
+        for (i, color) in Color::ALL.into_iter().enumerate() {
+            if makes(source, ManaColor::from_color(color)) {
+                counts[i] += 1;
+            }
+        }
+    }
+    counts
+}
+
+fn other_wanted_colors(
+    view: &PlayerView,
+    legal: &LegalActions,
+    casting: ObjectId,
+) -> baylee_core::color::ColorSet {
+    let mut wanted = baylee_core::color::ColorSet::EMPTY;
+    for card in baylee_client_core::decision::hand(view) {
+        if card.id == casting {
+            continue;
+        }
+        if let Some(cost) = crate::wake::printed_cost(card.card) {
+            wanted = wanted.union(cost.colors());
+        }
+    }
+    let me = baylee_client_core::decision::resource_player(view);
+    if let Some(seat) = view.seat(me) {
+        for cmd in &seat.commanders {
+            if cmd.object == casting {
+                continue;
+            }
+            if let Some(card) = cmd.card
+                && let Some(cost) = crate::wake::printed_cost(card)
+            {
+                wanted = wanted.union(cost.colors());
+            }
+        }
+    }
+    for &(_, _, cost) in &legal.unpaid_abilities {
+        wanted = wanted.union(cost.colors());
+    }
+    wanted
+}
+
 /// The face index a [`Reach`] casts.
 fn reach_face(reach: &Reach) -> usize {
     match reach.way {

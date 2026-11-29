@@ -1096,3 +1096,30 @@ fn signing_out_forgets_the_blocked_cards() {
     lobby.sign_out();
     assert!(lobby.builder().blocked(7).is_none());
 }
+
+/// `room_close_print` must close an open card/printing dialog in both the
+/// regular deck builder and a scoped editor (such as Tower deck refit).
+#[test]
+fn room_close_print_closes_picker_on_scoped_builder() {
+    let mut lobby = seated_lobby();
+    let mut scoped = crate::deckbuilder::DeckBuilder::new();
+    scoped.set_pool(
+        vec![crate::deckbuilder::PoolCard {
+            index: 1,
+            name: "Sol Ring".into(),
+            english_name: "Sol Ring".into(),
+            ..crate::deckbuilder::PoolCard::default()
+        }],
+        false,
+    );
+    lobby.open_scoped_builder(scoped);
+    let _ = lobby
+        .builder_mut()
+        .open_picker(0, crate::deckbuilder::Zone::Main);
+    assert!(lobby.builder().picker().is_some(), "scoped picker opened");
+    lobby.room_close_print();
+    assert!(
+        lobby.builder().picker().is_none(),
+        "room_close_print must close the scoped builder picker"
+    );
+}
