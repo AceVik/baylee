@@ -17,7 +17,10 @@ Die Messungen widersprechen der Annahme, dass die Engine das Schwere ist:
   dem Update, nicht die Engine.
 - **Der 76-Minuten-Lauf auf `main` wartet auf `test-release`** (70 bis 88 Minuten), nicht
   auf die Pakete (alle nach etwa 36 Minuten fertig). Eine getrennte Engine kürzt diesen
-  Lauf kaum; das bleibt die Arbeit des Cache-Zweigs `claude/project-thread-hikqu9`.
+  Lauf kaum; das bleibt die Arbeit des Cache-Zweigs `claude/project-thread-hikqu9`. Auch
+  in einer Release-Zeile baut die Engine neben Bevy und nicht auf dem kritischen Pfad:
+  zwei Drittel jeder Client-Zeile sind die eine Crate `baylee-client` und ihre Links
+  (Phase 0, §8 "Der Schwanz einer Client-Zeile").
 - **Der Speicher hängt am Kartenpool, nicht an der Engine.** Jedes Programm, das
   `baylee-cards-pool` linkt, belegt beim Start rund 140 MB, bevor es irgendetwas tut
   (die relozierten Zeiger der Kartentabellen, `__DATA_CONST`). Das trifft heute den
@@ -106,14 +109,16 @@ Der Fußabdruck nach dem Start ist in jedem Programm, das den Kartenpool linkt, 
 seinem `__DATA_CONST`: dyld schreibt beim Laden jeden Zeiger der statischen Kartentabellen
 (`&'static str`, `&'static [AbilityDef]` …) auf die zufällige Ladeadresse um, und jede
 dieser Seiten wird privat und schmutzig. Renderer und Bevy bringen dazu nur etwa 2,6 MB
-mit (Client gegen Seat). Dass es die Kartentabellen sind, ist aus diesem Vergleich
-geschlossen, nicht je Crate gemessen; Phase 0 zerlegt es. Der Renderer zahlt das in
+mit (Client gegen Seat). Phase 0 hat es je Crate gezählt: 136,4 der 141,5 MB des
+Renderers und 138,0 der 138,8 MB der Seat-Brücke gehören den 54 Kartensatz-Crates
+(`docs/history/client-components-phase0-2026-11-29.md` §2). Der Renderer zahlt das in
 seinen 932 bis 947 MB bei einem Duell (`docs/perf-client.md`, mit dem ausgelieferten
 System-Allokator), jeder lokale Engine-Helfer zahlt es noch einmal, die Seat-Brücke auch.
 
-Auf Linux ist das eine Hypothese: eine PIE-Datei reloziert `.data.rel.ro` beim Laden
-ebenso, also würde jeder Engine-Prozess auf netcup (einer je Partie, bis zu sechzehn je
-Agent) dieselben gut 120 MB privat belegen. Messweg in §13.
+Unter Linux ebenso (Phase 0, bigace, `gate`-Bau des Engine-Servers, PIE):
+`.data.rel.ro` 119,6 MB, 135 MB resident schon bei `--help`. Jeder Engine-Prozess auf
+netcup (einer je Partie, bis zu sechzehn je Agent) belegt also gut 120 MB privat, bevor er
+eine Partie sieht, zusammen bis etwa 1,9 GB.
 
 ### 1.4 Wie lange CI und Release brauchen
 
@@ -137,8 +142,10 @@ Veröffentlichung vergingen 8 h 25 min, ein gescheiterter erster Versuch der
 Mac-Starttests eingeschlossen. Die drei Mac-Zeilen des zweiten Versuchs liefen
 nacheinander auf dem MacBook (eine VM, 04:54 bis 10:28 UTC). Ein Drittel jeder Mac-Zeile
 ist Upload, aber die Zeit folgt nicht den Bytes: die v2-Zeile lädt nur ein Archiv und
-brauchte 36,5 Minuten, die Intel-Zeile mit Archiv und dmg 29,9. Ob es der Hausanschluss
-ist oder der Weg aus der VM, ist offen (Phase 0). Vor dem Tag
+brauchte 36,5 Minuten, die Intel-Zeile mit Archiv und dmg 29,9. Aus der VM kommen 0,26
+bis 0,54 MiB/s, auf GitHubs Runnern rund 100 MiB/s (ein Linux-Artefakt von 1,4 GiB in
+elf Sekunden): eine enge, schwankende Leitung, kein fester Aufwand je Upload. Ob der
+Hausanschluss oder das Netz der VM der Engpass ist, ist nicht getrennt gemessen. Vor dem Tag
 kommt noch das Client-Training auf dem Mac (`cargo tools pgo client --publish`, etwa
 45 Minuten), und mit dem Ausrollen von PGO auf die anderen Ziele je Release eine Sitzung
 auf bigace unter Windows, in Parallels und in einer Tart-VM.
@@ -148,13 +155,14 @@ hikqu9). Die längsten Jobs dreier grüner Läufe (46166307380, 46137558980, 461
 `test-release` 70, 75, 88; `test (2/2)` 45, 58, 43; die Paketzeilen 8 bis 35 Minuten.
 Die Pakete liegen nicht auf dem kritischen Pfad.
 
-**Was die Engine an einer Client-Zeile kostet**, ist nicht gemessen. Eine Schranke aus
-echten Zahlen: ein kalter Bau der Engine-Crates samt Kartenpool dauert auf dem Ryzen 9
-3900X mit zwölf Jobs unter drei Minuten (der profilierte Engine-Server kostet einen
-Deploy sechs Minuten für zwei kalte Bauten und den Beweis, `docs/releasing.md`
-§"Profile-guided builds"), ein Client-Bau auf derselben Maschine 38 Minuten und mehr
-(`ship` neben zwei anderen Bauten, ebenda §"The client's profile"). Auf einem Runner mit
-vier Kernen schätze ich den Anteil auf 10 bis 25 % einer Client-Zeile. Phase 0 misst ihn.
+**Was die Engine an einer Client-Zeile kostet**, zeigen die Logs von 0.2.3 (Phase 0,
+§5 der Messungen): Cargo beginnt die letzte Crate nach 11 (Linux) bzw. 19 Minuten
+(Windows); Engine, KI und die 54 Kartensätze bauen in dieser parallelen Phase neben Bevy
+und wgpu und sind fertig, wenn Bevys Kette es ist. Danach kommen noch 25 bzw. 47 Minuten,
+zwei Drittel der Zeile: die Crate `baylee-client` selbst (eine Crate mit
+`codegen-units = 1`, also ein einziger LLVM-Strang) und die Thin-LTO-Links von Runtime
+und Seat. Die Engine aus dem Abschluss des Renderers zu nehmen spart einer Client-Zeile
+also nur wenige Minuten. Der Hebel einer Client-Zeile ist die Client-Crate (§8).
 
 ### 1.5 Was sich zwischen Releases ändert
 
@@ -203,9 +211,11 @@ ohne Symbole verliert, ist je Plattform anders und erst zu prüfen:
 - **Windows**: das `.pdb` liegt neben `baylee-runtime.exe`, und dbghelp sucht es dort. Ohne
   es verliert der Bericht Datei und Zeile jedes Rahmens (die Panik-Stelle selbst bleibt,
   sie trägt `Location`).
-- **macOS**: das `.dSYM` liegt neben `Baylee.app`, nicht neben `Contents/MacOS/baylee-runtime`.
-  Ob `std` es dort findet, ist ungeprüft; wenn nicht, hat ein Mac-Bericht schon heute nur
-  Funktionsnamen, und das `.dSYM` im Update trägt nichts bei.
+- **macOS**: das `.dSYM` liegt neben `Baylee.app`, nicht neben `Contents/MacOS/baylee-runtime`,
+  und `std` sucht es nur im Ordner der Exe (Phase 0, §1 der Messungen: ein Versuchsprogramm
+  in genau dieser Anordnung hatte keine Zeile, neben der Exe schon). Ein Mac-Bericht hat
+  also schon heute für unsere Rahmen nur Funktionsnamen, und das `.dSYM` im Update trägt
+  dazu nichts bei.
 - **Linux**: die Zeilentabellen stecken in der ELF-Datei; sie herauszulösen kostet Zeilen
   in jedem Bericht.
 
@@ -415,8 +425,18 @@ Karten-Releases.
 von GitHub. Die Mac-Zeilen auf dem MacBook laden nur noch ihre Binärdateien hoch (etwa
 80 MiB statt Archiv und dmg mit rund 1 GB); Bundle, zip und dmg setzt ein kurzer Job auf
 `macos-latest` aus den Komponenten zusammen (`hdiutil`, `check-installers`), ohne zu
-kompilieren. Was das am Upload spart, hängt an dessen Ursache (§1.4): ist es die
-Datenmenge, bis zu 30 bis 39 Minuten je Mac-Zeile, sonst weniger.
+kompilieren. Beim gemessenen Durchsatz aus der VM (0,26 bis 0,54 MiB/s, §1.4) wären
+80 MiB 2,5 bis 5 Minuten statt 30 bis 39 je Mac-Zeile.
+
+**Der Schwanz einer Client-Zeile.** Zwei Drittel einer Release-Zeile vergehen, nachdem
+Cargo die letzte Crate begonnen hat (§1.4), in der einen Crate `baylee-client` und den
+Links. Das ist unabhängig von diesem Plan der größte Hebel für die Wanduhr einer
+Client-Zeile, und zwei Wege dahin stehen offen: die Crate in mehrere teilen, die parallel
+codegenerieren (Hauptmodule in eigene Crates, wie `baylee-client-core` es für die Logik
+schon ist), oder `codegen-units` 2 bis 3 für diese eine Crate, was der Eigentümer am
+30.10.2026 unter Vorbehalt einer Messung gegen die Leistungs-Grundlinie zugelassen hat
+(nie 16). Welcher Teil des Schwanzes Client und welcher Seat ist, sagt erst
+`cargo build --timings`.
 
 **Wo die Mac-Engine baut.** Ein Tag schickt die Mac-Zeilen auf das MacBook, weil GitHubs
 Mac-Image (drei Kerne, 7 GB) für einen `dist`-Client vier bis fünf Stunden brauchte. Die
@@ -459,7 +479,7 @@ nur Kartendaten); zwei Varianten wären zwei solche Dateien.
 
 | Fall | heute (0.2.3) | nach Phase 1 und 2 | nach Phase 3 |
 | --- | --- | --- | --- |
-| Client-Hotfix | 9 volle Zeilen, Mac seriell 5 h 34 min, Training auf jedem profilierten Ziel | keine Engine-Zeilen; Mac-Upload bis zu −30 bis −39 min je Zeile, falls die Datenmenge die Ursache ist, dann seriell ca. 3 h | dazu −10 bis −25 % je Bau (geschätzt), nur wenn die Seat-Brücke unverändert ist; sonst baut ihre Zeile den Kartenabschluss mit |
+| Client-Hotfix | 9 volle Zeilen, Mac seriell 5 h 34 min, Training auf jedem profilierten Ziel | keine Engine-Zeilen; Mac-Upload je Zeile von 30–39 auf 2,5–5 min (beim gemessenen Durchsatz), also seriell ca. 3,5 h | dazu wenige Minuten je Bau, nur wenn die Seat-Brücke unverändert ist (Engine und Karten liegen neben Bevy, nicht auf dem kritischen Pfad, §1.4); der große Hebel ist die Client-Crate (§8) |
 | Karten- oder Engine-Release | dasselbe | Engine-Zeilen dazu, Renderer noch voll | **keine Renderer-Zeile, kein Client-Training**; Linux- und Windows-Zeilen parallel auf GitHub in 20 bis 40 min je Variante (geschätzt: Engine-PGO kostet auf 12 Threads etwa 10 min je Variante, auf 4 Kernen drei- bis viermal so viel); die Mac-Zeilen seriell auf dem MacBook 1 bis 2 h (§8), sie bestimmen die Wanduhr |
 | Engine-PGO | nur Server und Mac arm (über Client-Szenen) | 9 von 9 Zeilen, automatisch | ebenso |
 
@@ -519,6 +539,10 @@ Jede Phase landet für sich, mit eigenem Gate und eigenem Release, und lässt da
 Archiv als Rückweg stehen.
 
 **Phase 0: messen** (ein bis zwei Tage). Ergebnis ist eine Tabelle in `docs/history/`.
+Am 29.11. erledigt: 3 für den Mac, 4, 5, 7 und 8 als Durchsatz
+(`docs/history/client-components-phase0-2026-11-29.md`); 1 aus den Release-Logs statt
+`--timings`. Offen: 2 und 6 (brauchen Release-Assets als Download), 3 für Windows und
+Linux, 1 als echtes `--timings` auf einer ruhigen Maschine.
 
 1. `cargo build --timings --profile dist` einer Linux-x86_64-Zeile: Anteil von Engine,
    Kartensätzen, KI und Bevy an der Wanduhr und an der CPU-Zeit.
@@ -622,6 +646,7 @@ Opus statt zlib-PCM (geschätzt 133 MB auf einen Bruchteil, nach Hörprobe).
   der Helfer mit `--local-engine </dev/null` endet vor jedem Fenster mit Status 1, kein
   Prozess blieb übrig.
 - Änderungen zwischen Releases: `git diff --name-only <tag>..<tag> -- crates`.
+- Phase 0: `docs/history/client-components-phase0-2026-11-29.md`.
 - Zu prüfen, nicht belegt: die Asset-Höchstzahl je Release bei GitHub, die Einzelheiten von
-  Notarisierung und Heften, ob `std` das `.dSYM` neben dem Bundle findet, Patch-Decoder in
-  sicherem Rust, alle Linux-Speicherzahlen, der Anteil der Engine an einer Client-Zeile.
+  Notarisierung und Heften, Patch-Decoder in sicherem Rust, Range-Anfragen an GitHubs
+  Asset-Server, die Zusammensetzung der Windows- und Linux-Archive.
