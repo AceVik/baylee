@@ -1,11 +1,12 @@
-//! Drawing a card on the shell's kit: its ground, title row, meter,
-//! close mark and actions.
+//! Drawing a card on the shell's kit: its ground, title row, step
+//! indicator, meter with its speed graph, folds, close mark and actions.
 
-use super::super::{Fetch, Progress, UpdateButton};
-use super::look::{Action, CLOSE, Card, Look};
+use super::super::{Fetch, Progress, Speeds, Step, UpdateButton, UpdateFold};
+use super::look::{self, Action, CLOSE, Card, Fold, Look};
 use super::{
-    CardSize, ProgressFill, ProgressLine, ProgressPercent, ROW_GAP, TOAST_BORDER, TOAST_GAP,
-    ToastActions, ToastPlacement, ToastScroll, UpdateToast, fill_width, meter,
+    CardSize, ProgressFill, ProgressLine, ProgressPercent, ProgressStats, ROW_GAP, SparkBar,
+    TOAST_BORDER, TOAST_GAP, ToastActions, ToastPlacement, ToastScroll, UpdateToast, bar_height,
+    fill_width, meter, stats_text,
 };
 use crate::hud::{UiFonts, icon_tf, palette, tf, tf_bold};
 use crate::shellkit::controls::{self, Kit, Live};
@@ -114,6 +115,7 @@ fn title_row(commands: &mut Commands, kit: Kit, look: &Look, pad: f32) -> Entity
 }
 
 /// The stage with its share, the slim bar, and the line under it.
+#[allow(clippy::too_many_lines)] // one meter widget: stage row, bar, caption
 fn meter_part(
     commands: &mut Commands,
     kit: Kit,
@@ -148,6 +150,7 @@ fn meter_part(
         .id();
     let said = match stage {
         Fetch::Downloading => Phrase::UpdateDownloading,
+        Fetch::Paused => Phrase::UpdatePaused,
         Fetch::Verifying => Phrase::UpdateVerifying,
         Fetch::Unpacking => Phrase::UpdateUnpacking,
     };
@@ -195,9 +198,18 @@ fn meter_part(
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::ACCENT),
+            BackgroundColor(if stage == Fetch::Paused {
+                tokens::GOLD
+            } else {
+                tokens::ACCENT
+            }),
             BoxShadow(vec![ShadowStyle {
-                color: tokens::ACCENT.with_alpha(0.45),
+                color: if stage == Fetch::Paused {
+                    tokens::GOLD
+                } else {
+                    tokens::ACCENT
+                }
+                .with_alpha(0.45),
                 x_offset: px_fixed(0.0),
                 y_offset: px_fixed(0.0),
                 spread_radius: px_fixed(0.0),
@@ -223,6 +235,289 @@ fn meter_part(
         .id();
     commands.entity(part).add_children(&[head, track, under]);
     part
+}
+
+/// How tall the speed graph stands.
+const GRAPH_HEIGHT: f32 = 18.0;
+/// One bar of the graph, and the air after it.
+const BAR_WIDTH: f32 = 3.0;
+const BAR_GAP: f32 = 1.0;
+
+/// The speed's graph, its bars growing from the floor, and the statistics
+/// beside it: what is redrawn in place as readings arrive
+/// (`show_progress`).
+fn graph_row(
+    commands: &mut Commands,
+    kit: Kit,
+    speeds: &Speeds,
+    stats: &str,
+    retrying: bool,
+) -> Entity {
+    let row = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(10.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let graph = commands
+        .spawn((
+            Node {
+                height: kit.m.px(GRAPH_HEIGHT),
+                flex_shrink: 0.0,
+                align_items: AlignItems::FlexEnd,
+                column_gap: kit.m.px(BAR_GAP),
+                padding: UiRect::horizontal(kit.m.px(2.0)),
+                border_radius: BorderRadius::all(px_fixed(3.0)),
+                ..default()
+            },
+            BackgroundColor(tokens::SKELETON),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let bars: Vec<Entity> = speeds
+        .bars()
+        .into_iter()
+        .enumerate()
+        .map(|(at, share)| {
+            commands
+                .spawn((
+                    SparkBar(at),
+                    Node {
+                        width: kit.m.px(BAR_WIDTH),
+                        height: bar_height(share),
+                        border_radius: BorderRadius::top(px_fixed(1.0)),
+                        ..default()
+                    },
+                    BackgroundColor(tokens::ACCENT.with_alpha(0.85)),
+                    Pickable::IGNORE,
+                ))
+                .id()
+        })
+        .collect();
+    commands.entity(graph).add_children(&bars);
+    let words = commands
+        .spawn((
+            ProgressStats,
+            Text::new(stats),
+            TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
+            Node {
+                min_width: px_fixed(0.0),
+                flex_basis: px_fixed(0.0),
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                ..default()
+            },
+            counting(kit.fonts, kit.m.small * 0.92),
+            TextColor(if retrying {
+                tokens::GOLD
+            } else {
+                tokens::MUTED
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(row).add_children(&[graph, words]);
+    row
+}
+
+/// The steps an update goes through, the one it is at named and lit, the
+/// ones behind it checked.
+fn step_row(commands: &mut Commands, kit: Kit, lang: Lang, at: Step, accent: Color) -> Entity {
+    let row = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(6.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let mut parts = Vec::new();
+    for (n, step) in Step::ALL.into_iter().enumerate() {
+        if n > 0 {
+            let done = step <= at;
+            parts.push(
+                commands
+                    .spawn((
+                        Node {
+                            height: px_fixed(2.0),
+                            min_width: kit.m.px(8.0),
+                            flex_grow: 1.0,
+                            border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                            ..default()
+                        },
+                        BackgroundColor(if done {
+                            accent.with_alpha(0.7)
+                        } else {
+                            tokens::TRACK_OFF
+                        }),
+                        Pickable::IGNORE,
+                    ))
+                    .id(),
+            );
+        }
+        let current = step == at && at != Step::Ready;
+        let done = look::step_mark(step, at).is_some();
+        let size = kit.m.small * 1.25;
+        let dot = commands
+            .spawn((
+                Node {
+                    width: px_fixed(size),
+                    height: px_fixed(size),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                    ..default()
+                },
+                BackgroundColor(if done {
+                    accent
+                } else if current {
+                    accent.with_alpha(0.22)
+                } else {
+                    Color::NONE
+                }),
+                BorderColor::all(if done || current {
+                    accent
+                } else {
+                    tokens::TRACK_OFF
+                }),
+                Pickable::IGNORE,
+            ))
+            .id();
+        if let Some(mark) = look::step_mark(step, at) {
+            let glyph = commands
+                .spawn((
+                    Text::new(mark.to_string()),
+                    icon_tf(kit.fonts, kit.m.small * 0.7),
+                    TextColor(tokens::OPAQUE),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(dot).add_child(glyph);
+        }
+        parts.push(dot);
+        if current || (step == Step::Ready && at == Step::Ready) {
+            parts.push(
+                commands
+                    .spawn((
+                        Text::new(look::step_label(step, lang)),
+                        tf_bold(kit.fonts, kit.m.small * 0.92),
+                        TextColor(accent),
+                        TextLayout::no_wrap(),
+                        Pickable::IGNORE,
+                    ))
+                    .id(),
+            );
+        }
+    }
+    commands.entity(row).add_children(&parts);
+    row
+}
+
+/// A fold's header, a full-width row with its chevron, as tall as any of
+/// the kit's controls so it is easy to hit.
+fn fold_header(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
+    let face = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_height: px_fixed(kit.m.hit.min(kit.m.control)),
+                padding: UiRect::axes(kit.m.px(8.0), px_fixed(0.0)),
+                column_gap: kit.m.px(8.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                border: UiRect::bottom(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            BorderColor::all(tokens::TRACK_OFF),
+            crate::ambience::Feel::rising_to(Color::NONE, tokens::HOVER),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let words = commands
+        .spawn((
+            Text::new(fold.label.clone()),
+            tf_bold(kit.fonts, kit.m.small),
+            TextColor(tokens::INK),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let chevron = commands
+        .spawn((
+            Text::new(look::chevron(fold.open).to_string()),
+            icon_tf(kit.fonts, kit.m.small * 0.8),
+            TextColor(tokens::MUTED),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(face).add_children(&[words, chevron]);
+    let hit = commands
+        .spawn((
+            Role::Hit,
+            fold.which,
+            bevy::picking::hover::PickingInteraction::default(),
+            Pickable::default(),
+            Node {
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_shrink: 0.0,
+                ..default()
+            },
+        ))
+        .id();
+    commands.entity(hit).add_child(face);
+    hit
+}
+
+/// A folded-out part's lines, in a panel of their own so the release notes
+/// read as a block.
+fn fold_body(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
+    let panel = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(3.0),
+                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(8.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::SKELETON),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let lines: Vec<Entity> = fold
+        .lines
+        .iter()
+        .map(|text| {
+            let ink = if fold.which == UpdateFold::Notes && !text.starts_with(['•', ' ']) {
+                tokens::INK
+            } else {
+                tokens::MUTED
+            };
+            line(commands, kit, text.clone(), ink)
+        })
+        .collect();
+    commands.entity(panel).add_children(&lines);
+    panel
 }
 
 /// The close mark at the card's top right: a hit area as large as the
@@ -379,6 +674,7 @@ fn action_row(commands: &mut Commands, kit: Kit, actions: Vec<Action>) -> Entity
     row
 }
 
+#[allow(clippy::too_many_lines)] // one card assembled top to bottom
 pub(super) fn spawn_card(commands: &mut Commands, kit: Kit, lang: Lang, card: &Card) -> Entity {
     let look = Look::of(card, lang);
     let width = kit.m.scaled(CARD_WIDTH);
@@ -445,13 +741,30 @@ pub(super) fn spawn_card(commands: &mut Commands, kit: Kit, lang: Lang, card: &C
     commands.entity(toast).add_child(body);
     let title = title_row(commands, kit, &look, pad);
     commands.entity(body).add_child(title);
+    if let Some(at) = look.step {
+        let steps = step_row(commands, kit, lang, at, look.accent);
+        commands.entity(body).add_child(steps);
+    }
     if let Some(stage) = look.fetch {
         let part = meter_part(commands, kit, lang, stage, card.progress);
         commands.entity(body).add_child(part);
     }
+    if look.graph {
+        let stats = stats_text(card.progress, card.retry, lang);
+        let graph = graph_row(commands, kit, card.speeds, &stats, card.retry.is_some());
+        commands.entity(body).add_child(graph);
+    }
     for text in &look.lines {
         let said = line(commands, kit, text.clone(), palette::MUTED);
         commands.entity(body).add_child(said);
+    }
+    for fold in &look.folds {
+        let header = fold_header(commands, kit, fold);
+        commands.entity(body).add_child(header);
+        if fold.open && !fold.lines.is_empty() {
+            let part = fold_body(commands, kit, fold);
+            commands.entity(body).add_child(part);
+        }
     }
     let close = look.close;
     if !look.actions.is_empty() {

@@ -59,13 +59,13 @@ fn clearing_the_staging_takes_downloads_and_keeps_what_recovery_reads() {
     ] {
         dir.file(name);
     }
-    clear_staging(&dir.0);
+    clear_staging(&dir.0, None);
     assert_eq!(
         dir.left(),
         ["failed.json", "journal.json", "notes.txt", "old"]
     );
     // Nothing there at all is no failure.
-    clear_staging(&dir.0.join("nowhere"));
+    clear_staging(&dir.0.join("nowhere"), None);
 }
 
 /// Packs `files` as a tar.gz and unpacks it as the version `baylee-2`.

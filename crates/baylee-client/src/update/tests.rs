@@ -260,17 +260,23 @@ fn later_puts_the_notice_away_and_release_notes_open_the_page() {
     assert_eq!(toasts(&mut app), 0);
 }
 
-/// The two toggles' settings, check first.
+/// The three toggles' settings, in order: check, install, parallel.
 fn switches(app: &mut App) -> Vec<bool> {
     let mut q = app.world_mut().query::<(&Readout, &Children)>();
     let mut toggles = Vec::new();
     for (readout, children) in q.iter(app.world()) {
+        let rank = match readout {
+            Readout::Check => 0u8,
+            Readout::Install => 1,
+            Readout::Parallel => 2,
+            Readout::Status => continue,
+        };
         for child in children {
             if let Some(motion) = app
                 .world()
                 .get::<crate::shellkit::controls::ToggleMotion>(*child)
             {
-                toggles.push((*readout == Readout::Install, motion.on));
+                toggles.push((rank, motion.on));
             }
         }
     }
@@ -298,11 +304,11 @@ fn the_switches_flip_this_devices_choice_and_tell_the_thread() {
     assert_eq!(
         *app.world().resource::<UpdatePrefs>(),
         UpdatePrefs::default(),
-        "both on by default"
+        "all on by default"
     );
     // The kit's toggles, as every other section draws a switch: no boxed
     // "on" text.
-    assert_eq!(switches(&mut app), [true, true]);
+    assert_eq!(switches(&mut app), [true, true, true]);
     assert!(!texts(&mut app).iter().any(|t| t == "on"));
 
     let check = button(&mut app, &UpdateButton::ToggleCheck);
@@ -312,12 +318,13 @@ fn the_switches_flip_this_devices_choice_and_tell_the_thread() {
         prefs,
         UpdatePrefs {
             check: false,
-            install: true
+            install: true,
+            parallel: true,
         }
     );
     assert_eq!(requests(&mut app), [UpdateRequest::Prefs(prefs)]);
     app.update();
-    assert_eq!(switches(&mut app), [false, true]);
+    assert_eq!(switches(&mut app), [false, true, true]);
 
     let install = button(&mut app, &UpdateButton::ToggleInstall);
     click(&mut app, install);
@@ -326,10 +333,26 @@ fn the_switches_flip_this_devices_choice_and_tell_the_thread() {
         prefs,
         UpdatePrefs {
             check: false,
-            install: false
+            install: false,
+            parallel: true,
         }
     );
     assert_eq!(requests(&mut app), [UpdateRequest::Prefs(prefs)]);
+
+    let parallel = button(&mut app, &UpdateButton::ToggleParallel);
+    click(&mut app, parallel);
+    let prefs = *app.world().resource::<UpdatePrefs>();
+    assert_eq!(
+        prefs,
+        UpdatePrefs {
+            check: false,
+            install: false,
+            parallel: false,
+        }
+    );
+    assert_eq!(requests(&mut app), [UpdateRequest::Prefs(prefs)]);
+    app.update();
+    assert_eq!(switches(&mut app), [false, false, false]);
 
     let now = button(&mut app, &UpdateButton::CheckNow);
     click(&mut app, now);
@@ -380,7 +403,8 @@ fn the_choice_defaults_to_on_and_reads_back() {
         off,
         UpdatePrefs {
             check: false,
-            install: true
+            install: true,
+            parallel: true,
         },
         "a missing switch is on"
     );
@@ -396,6 +420,14 @@ fn the_choice_defaults_to_on_and_reads_back() {
 pub(super) fn opened() -> std::sync::MutexGuard<'static, Vec<String>> {
     static OPENED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     OPENED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// What `copy_text` put on the clipboard in tests.
+pub(super) fn copied() -> std::sync::MutexGuard<'static, Vec<String>> {
+    static COPIED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    COPIED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
@@ -549,6 +581,7 @@ fn reading(received: u64) -> Progress {
         total: 150_000_000,
         rate: Some(3_200_000),
         left: Some((150_000_000 - received) / 3_200_000),
+        ..Progress::default()
     }
 }
 
@@ -704,6 +737,7 @@ fn a_download_stays_off_the_table_and_the_menu_follows_it() {
         version: "0.1.0-beta.9".into(),
         page: "https://example.invalid/".into(),
         reason: "connection reset".into(),
+        fault: Fault::Network,
     });
     app.update();
     assert_eq!(toasts(&mut app), 0, "no failure at a table either");
@@ -718,6 +752,7 @@ fn a_failed_download_says_why_and_tries_again_when_asked() {
         version: "0.1.0-beta.9".into(),
         page: "https://example.invalid/".into(),
         reason: "connection reset".into(),
+        fault: Fault::Network,
     });
     app.update();
     let said = texts(&mut app);
@@ -1356,4 +1391,240 @@ fn at_a_networked_table_the_restart_waits_unless_the_gateway_runs_that_release()
         .insert(gateway, runs("0.1.0-beta.3+build.5 (abcdef0123)"));
     app.update();
     assert_eq!(toasts(&mut app), 1, "it runs this one: the seat comes back");
+}
+
+/// The speed graph's bars and statistics line update in place as readings
+/// and retry notices arrive, without rebuilding the card.
+#[test]
+fn the_sparkline_and_retry_chip_update_in_place() {
+    let mut app = headless();
+    {
+        let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+        notice.shown = Some(fetching(Fetch::Downloading));
+        let mut p = reading(45_000_000);
+        p.average = Some(3_000_000);
+        p.peak = Some(4_000_000);
+        p.streams = 4;
+        p.reused = 10_000_000;
+        p.elapsed_ms = 1_000;
+        notice.speeds.record(&p);
+        notice.progress = Some(p);
+    }
+    app.update();
+    let card = marked::<UpdateToast>(&mut app);
+    let stats_entity = marked::<ProgressStats>(&mut app);
+    assert_eq!(
+        text_of(&app, stats_entity),
+        "avg 3.0 MB/s · peak 4.0 MB/s · 4 connections · resumed at 10 MB"
+    );
+    let bar_count = app
+        .world_mut()
+        .query::<&SparkBar>()
+        .iter(app.world())
+        .count();
+    assert_eq!(bar_count, Speeds::LEN);
+    // The last slot holds the one sample (100% of peak).
+    let last_bar = app
+        .world_mut()
+        .query::<(&SparkBar, &Node)>()
+        .iter(app.world())
+        .find_map(|(s, n)| (s.0 == Speeds::LEN - 1).then_some(n.height))
+        .unwrap();
+    assert_eq!(last_bar, percent(100.0));
+
+    // A retry overrides the stats line in place with a gold tint.
+    app.world_mut().resource_mut::<UpdateNotice>().retry = Some(Retrying {
+        attempt: 2,
+        of: 6,
+        wait_secs: 2,
+        why: "HTTP 503".into(),
+        at: 45_000_000,
+    });
+    app.update();
+    assert_eq!(marked::<UpdateToast>(&mut app), card, "in place");
+    assert_eq!(
+        text_of(&app, stats_entity),
+        "Connection trouble (HTTP 503) – retrying in 2 s, attempt 2 of 6"
+    );
+    assert_eq!(
+        app.world().get::<TextColor>(stats_entity).unwrap().0,
+        crate::shellkit::tokens::GOLD
+    );
+
+    // Another speed sample at half peak updates the sparkline in place.
+    {
+        let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+        notice.retry = None;
+        let mut p = reading(60_000_000);
+        p.rate = Some(1_600_000);
+        p.elapsed_ms = 2_000;
+        notice.speeds.record(&p);
+        notice.progress = Some(p);
+    }
+    app.update();
+    assert_eq!(marked::<UpdateToast>(&mut app), card, "still in place");
+    let last_bar = app
+        .world_mut()
+        .query::<(&SparkBar, &Node)>()
+        .iter(app.world())
+        .find_map(|(s, n)| (s.0 == Speeds::LEN - 1).then_some(n.height))
+        .unwrap();
+    assert_eq!(last_bar, percent(50.0));
+}
+
+/// Pause, Resume, Cancel and Remind me later emit their requests and update
+/// the card's state cleanly.
+#[test]
+fn pause_resume_cancel_and_remind_later_buttons_act() {
+    let mut app = headless();
+    {
+        let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+        notice.shown = Some(fetching(Fetch::Downloading));
+        notice.progress = Some(reading(45_000_000));
+    }
+    app.update();
+    let pause = button(&mut app, &UpdateButton::Pause);
+    click(&mut app, pause);
+    assert_eq!(requests(&mut app), [UpdateRequest::Pause]);
+    let cancel = button(&mut app, &UpdateButton::Cancel);
+    click(&mut app, cancel);
+    assert_eq!(requests(&mut app), [UpdateRequest::Cancel]);
+
+    // Paused card: bytes only, no speed/ETA, offers Resume and Cancel.
+    app.world_mut().resource_mut::<UpdateNotice>().shown = Some(fetching(Fetch::Paused));
+    app.update();
+    let line = marked::<ProgressLine>(&mut app);
+    assert_eq!(text_of(&app, line), "45 of 150 MB");
+    assert!(texts(&mut app).iter().any(|t| t == "Paused"));
+    let resume = button(&mut app, &UpdateButton::Resume);
+    click(&mut app, resume);
+    assert_eq!(requests(&mut app), [UpdateRequest::Resume]);
+    assert!(matches!(
+        app.world().resource::<UpdateNotice>().shown,
+        Some(Shown::Fetching {
+            stage: Fetch::Downloading,
+            ..
+        })
+    ));
+
+    // Ready card in the lobby offers "Remind me later" (Defer).
+    app.world_mut().resource_mut::<UpdateNotice>().shown = Some(ready());
+    app.update();
+    let defer = button(&mut app, &UpdateButton::Defer);
+    click(&mut app, defer);
+    assert_eq!(requests(&mut app), [UpdateRequest::Defer]);
+    assert!(app.world().resource::<UpdateNotice>().hidden);
+    app.update();
+    assert_eq!(toasts(&mut app), 0);
+}
+
+/// Collapsible What's new and Details folds toggle cleanly, and Copy
+/// details copies diagnostics to the clipboard on a failed card.
+#[test]
+fn folds_expand_and_copy_details_writes_to_clipboard() {
+    let mut app = headless();
+    {
+        let mut notice = app.world_mut().resource_mut::<UpdateNotice>();
+        notice.current = "0.2.4".into();
+        notice.offered = Some(Offered {
+            version: "0.2.5".into(),
+            notes: Some("## New\n- Faster parallel downloads".into()),
+            published: Some("2026-11-29T18:00:00Z".into()),
+            size: Some(150_000_000),
+            asset: Some("baylee-client-0.2.5-x86_64-unknown-linux-gnu.tar.gz".into()),
+            target: "x86_64-unknown-linux-gnu".into(),
+        });
+        notice.shown = Some(Shown::Ready {
+            version: "0.2.5".into(),
+            page: "https://github.com/AceVik/baylee/releases/tag/v0.2.5".into(),
+        });
+    }
+    app.update();
+    // Collapsed by default: headers shown, body lines hidden.
+    assert!(texts(&mut app).iter().any(|t| t == "What's new"));
+    assert!(texts(&mut app).iter().any(|t| t == "Details"));
+    assert!(
+        !texts(&mut app)
+            .iter()
+            .any(|t| t == "• Faster parallel downloads")
+    );
+
+    // Click What's new header -> notes appear.
+    let notes_fold = app
+        .world_mut()
+        .query::<(Entity, &UpdateFold)>()
+        .iter(app.world())
+        .find_map(|(e, f)| (*f == UpdateFold::Notes).then_some(e))
+        .unwrap();
+    click(&mut app, notes_fold);
+    app.update();
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|t| t == "• Faster parallel downloads")
+    );
+
+    // Click Details header -> version transition & verified badge appear.
+    let details_fold = app
+        .world_mut()
+        .query::<(Entity, &UpdateFold)>()
+        .iter(app.world())
+        .find_map(|(e, f)| (*f == UpdateFold::Details).then_some(e))
+        .unwrap();
+    click(&mut app, details_fold);
+    app.update();
+    let said = texts(&mut app);
+    assert!(
+        said.iter().any(|t| t == "Version: 0.2.4 → 0.2.5"),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .any(|t| t == "Signature verified (Ed25519 + SHA-256)"),
+        "{said:?}"
+    );
+
+    // Failed card (NoSpace) shows space message + Copy details button.
+    app.world_mut().resource_mut::<UpdateNotice>().shown = Some(Shown::Failed {
+        version: "0.2.5".into(),
+        page: "https://github.com/AceVik/baylee/releases/tag/v0.2.5".into(),
+        reason: "not enough space".into(),
+        fault: Fault::Disk {
+            need: 420_000_000,
+            free: 180_000_000,
+        },
+    });
+    app.update();
+    let said = texts(&mut app);
+    assert!(
+        said.iter()
+            .any(|t| t.contains("420 MB") && t.contains("180 MB")),
+        "{said:?}"
+    );
+    copied().clear();
+    let copy = button(&mut app, &UpdateButton::CopyDetails);
+    click(&mut app, copy);
+    app.update();
+    assert!(app.world().resource::<UpdateNotice>().copied);
+    assert!(texts(&mut app).iter().any(|t| t == "Copied"));
+    let pasted = copied().last().cloned().expect("diagnostics copied");
+    assert!(pasted.contains("Version: 0.2.4 -> 0.2.5"), "{pasted}");
+    assert!(pasted.contains("not enough space"), "{pasted}");
+    assert!(!pasted.contains("http"), "no URL in diagnostics: {pasted}");
+}
+
+/// Settings status shows "Last checked …" once a check has finished.
+#[test]
+fn settings_status_shows_last_checked_timestamp() {
+    let mut app = headless();
+    let status = app.world_mut().spawn((Text::new(""), Readout::Status)).id();
+    app.world_mut().resource_mut::<UpdateNotice>().checked = Some(std::time::SystemTime::now());
+    app.update();
+    assert_eq!(text_of(&app, status), "Last checked just now");
+    app.world_mut().resource_mut::<UpdateNotice>().asked = Some(Asked::UpToDate);
+    app.update();
+    assert_eq!(
+        text_of(&app, status),
+        "Baylee is up to date. · Last checked just now"
+    );
 }

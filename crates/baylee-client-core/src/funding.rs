@@ -8,16 +8,60 @@
 //! request for money, and the words say that donations are not
 //! tax-deductible. Only sums and counts reach this module, never a donation.
 
-use central_api::funding::Monthly;
-
 /// Central's public figures, re-exported so the client reads them on every
-/// target: `baylee-account`, which also names this type, is not built for
+/// target: `baylee-account`, which also names these types, is not built for
 /// wasm32.
-pub use central_api::funding::Funding;
+pub use central_api::funding::{Funding, Monthly};
 
 /// The monthly goal in euro cents: what the work costs a month (the owner's
 /// breakdown of 18.11.2026, the website's `Funding::GOAL`).
 pub const GOAL: u64 = 80_000;
+
+/// One transparent monthly cost-coverage milestone (never a reward tier or
+/// perk — `docs/legal.md` §"Donations").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Milestone {
+    /// Servers and hosting (€100 / month).
+    Servers,
+    /// Servers, payment fees, media and development tools (€280 / month).
+    Operations,
+    /// Full monthly operating and development goal (€800 / month).
+    Full,
+}
+
+impl Milestone {
+    /// The three cost milestones, ascending.
+    pub const ALL: [Self; 3] = [Self::Servers, Self::Operations, Self::Full];
+
+    /// Monthly threshold in euro cents.
+    #[must_use]
+    pub const fn cents(self) -> u64 {
+        match self {
+            Self::Servers => 10_000,
+            Self::Operations => 28_000,
+            Self::Full => GOAL,
+        }
+    }
+
+    /// Position along the monthly goal bar in `0.0..=1.0`.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn share(self) -> f32 {
+        (self.cents().min(GOAL) as f32) / (GOAL as f32)
+    }
+
+    /// Whether `month` euro cents already cover this cost milestone.
+    #[must_use]
+    pub const fn reached(self, month: u64) -> bool {
+        month >= self.cents()
+    }
+
+    /// Remaining euro cents needed to cover this milestone (`0` once reached).
+    #[must_use]
+    pub const fn remaining(self, month: u64) -> u64 {
+        self.cents().saturating_sub(month)
+    }
+}
 
 /// A place to give, in the order the website shows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,5 +213,22 @@ mod tests {
             assert!(platform.address().ends_with(handle));
             assert!(funding.contains(handle), "{funding}");
         }
+    }
+
+    #[test]
+    fn cost_milestones_are_ordered_and_report_remaining_euros() {
+        assert_eq!(Milestone::ALL.len(), 3);
+        assert!(Milestone::Servers.cents() < Milestone::Operations.cents());
+        assert!(Milestone::Operations.cents() < Milestone::Full.cents());
+        assert_eq!(Milestone::Full.cents(), GOAL);
+
+        assert!(!Milestone::Servers.reached(9_999));
+        assert!(Milestone::Servers.reached(10_000));
+        assert_eq!(Milestone::Servers.remaining(4_000), 6_000);
+        assert_eq!(Milestone::Servers.remaining(15_000), 0);
+
+        assert!((Milestone::Servers.share() - 0.125).abs() < 1e-6);
+        assert!((Milestone::Operations.share() - 0.35).abs() < 1e-6);
+        assert!((Milestone::Full.share() - 1.0).abs() < 1e-6);
     }
 }

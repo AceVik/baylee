@@ -79,7 +79,7 @@ pub(super) fn tables(
                 let waiting = lobby
                     .games()
                     .iter()
-                    .filter(|g| g.state == "waiting")
+                    .filter(|g| g.state == "waiting" && !model::hidden_in_lobby(g))
                     .count();
                 let fresh = if lobby.unreachable() || state.feed_down {
                     String::new()

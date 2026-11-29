@@ -335,11 +335,13 @@ UpdateTrashOld = Alte Kopie in den Papierkorb
 UpdateKeepOld = Behalten
 UpdateTrashFailed = Sie ließ sich nicht in den Papierkorb legen ({ $error }); zieh sie selbst hinein, wenn du magst.
 UpdateWhyNotVerified = Der Download ließ sich nicht als unserer bestätigen und wurde nicht installiert.
+UpdateWhyCancelled = Du hast diesen Download abgebrochen.
 UpdateWhyOther = Dieses Update lässt sich nicht automatisch installieren.
 ReleaseNotes = Versionshinweise
 UpdateRestartOffer = Starte jetzt neu und mach genau hier weiter – oder später: Es wird beim Beenden installiert.
 UpdateRestartNow = Jetzt neu starten
-UpdateLater = Später
+UpdateLater = Beim Beenden
+UpdateRemindLater = Später erinnern
 UpdateRestartFailed = Neustart nicht möglich: { $error }
 ResumeFailed = Konnte nicht dort weitermachen, wo du warst – normaler Start.
 ResumeGameDiffers = Die Partie ließ sich nicht genau so wiederherstellen und wurde nicht fortgesetzt.
@@ -373,6 +375,56 @@ UpdateUnpackingLine = Update { $version } wird entpackt…
 UpdateFailedLine = Update { $version } nicht heruntergeladen – neuer Versuch bei der nächsten Suche
 UpdateFailedWhy = Der Download ist abgebrochen ({ $error }). Baylee versucht es bei der nächsten Suche erneut.
 UpdateTryAgain = Erneut versuchen
+UpdateParallel = Parallele Downloads
+UpdateParallelWhy = Teilt große Updates auf mehrere Verbindungen für schnellere Downloads auf. Aus: eine Verbindung.
+UpdateStepDownload = Download
+UpdateStepVerify = Prüfen
+UpdateStepUnpack = Entpacken
+UpdateStepReady = Bereit
+UpdatePaused = Pausiert
+UpdatePausedLine = Update { $version } pausiert
+UpdatePause = Pause
+UpdateResume = Fortsetzen
+UpdateCancel = Abbrechen
+UpdateDownloadAgain = Herunterladen
+UpdateWhatsNew = Neuigkeiten
+UpdateDetails = Details
+UpdateCopyDetails = Details kopieren
+UpdateCopied = Kopiert
+UpdateNoSpace = Nicht genug freier Speicherplatz für dieses Update ({ $need } benötigt, { $free } frei).
+UpdateHintNetwork = Prüfe deine Verbindung; Baylee macht dort weiter, wo es aufgehört hat.
+UpdateHintServer = Der Download-Server hat einen Fehler gemeldet; ein neuer Versuch hilft meist gleich.
+UpdateStatAverage = Ø { $rate }
+UpdateStatPeak = Spitze { $rate }
+UpdateStatStreams =
+    { $count ->
+        [one] { $count } Verbindung
+       *[other] { $count } Verbindungen
+    }
+UpdateStatResumed = fortgesetzt bei { $size }
+UpdateRetrying = Verbindungsproblem ({ $why }) – neuer Versuch in { $secs } s, Versuch { $attempt } von { $of }
+UpdateTookSeconds = { $secs } s
+UpdateTookMinutes = { $mins } min { $secs } s
+UpdateAgoNow = gerade eben
+UpdateAgoMinutes = vor { $count } min
+UpdateAgoHours = vor { $count } h
+UpdateAgoDays =
+    { $count ->
+        [one] vor { $count } Tag
+       *[other] vor { $count } Tagen
+    }
+UpdateLastChecked = Zuletzt geprüft: { $when }
+UpdateDetailVersion = Version: { $from } → { $to }
+UpdateDetailTarget = Ziel: { $target }
+UpdateDetailSize = Größe: { $size }
+UpdateDetailPublished = Veröffentlicht: { $date }
+UpdateDetailVerified = Signatur bestätigt (Ed25519 + SHA-256)
+UpdateDetailTook = Übertragung: { $elapsed } · Ø { $avg } · Spitze { $peak }
+UpdateDetailRetries =
+    { $count ->
+        [one] { $count } Wiederholung
+       *[other] { $count } Wiederholungen
+    }
 SignOut = Abmelden
 DeleteAccount = Account löschen
 DeleteAccountQuestion = Den Account { $account } löschen?
@@ -2980,6 +3032,8 @@ RowCheckUpdates = Automatisch prüfen
 HelpCheckUpdates = Fragt GitHub beim Start und alle sechs Stunden; GitHub sieht deine IP-Adresse und diese Version. Aus: gar keine Anfrage
 RowInstallUpdates = Automatisch installieren
 HelpInstallUpdates = Lädt ein signiertes Update und installiert es beim Beenden
+RowParallelDownloads = Parallele Downloads
+HelpParallelDownloads = Teilt große Updates auf mehrere Verbindungen für schnellere Downloads auf
 RowCheckNow = Jetzt prüfen
 HelpCheckNow = Was die letzte Prüfung fand, und warum sich ein Update nicht selbst installiert
 RowWhatIsKept = Was gespeichert und gesendet wird
@@ -3498,6 +3552,17 @@ DonateKofiLead = Ein einmaliges Trinkgeld, ohne Account, per Karte oder PayPal.
 DonateOpen = { $platform } öffnen
 DonateNothing = Eine Spende kauft nichts, und das ist Absicht: keine Funktion, keinen Vorteil im Spiel, keinen früheren Zugang, kein Abzeichen und keinen Namen auf einer Liste. Sie ist ein Geschenk an eine Privatperson und steuerlich nicht absetzbar.
 DonatePrivacy = Bezahlt wird auf der Plattform, die du wählst. Baylee nimmt keine Zahlung an und erfährt nicht, wer gespendet hat.
+DonateCornerTagline = 100 % kostenlos · Ziel { $goal }/Monat
+DonateMilestonesTitle = Kostendeckungs-Meilensteine
+DonateMilestoneServers = Server & Hosting
+DonateMilestoneOps = Infrastruktur & Werkzeuge
+DonateMilestoneFull = Volles Monatsziel
+DonateMilestoneReached = Gedeckt
+DonateMilestoneLeft = noch { $amount }
+DonateCopyLink = Link kopieren
+DonateCopied = Kopiert
+DonateRefresh = Zahlen aktualisieren
+DonatePlatformMonth = { $amount }/Monat
 GatewayNoneSaved = Noch kein Community-Gateway gespeichert
 GatewayNoneSavedHint = Füge unten eine Gateway-Adresse hinzu, um dich zu verbinden und online zu spielen.
 CreateTemplateCommander = 40 Leben · Legendärer Kommandeur

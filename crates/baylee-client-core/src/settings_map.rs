@@ -318,6 +318,8 @@ pub enum Row {
     CheckAutomatically,
     /// Install them on its own.
     InstallAutomatically,
+    /// Share a large update download between several connections.
+    ParallelDownloads,
     /// Ask now; what was found; why it does not install.
     CheckNow,
     // Privacy & Data
@@ -652,6 +654,13 @@ pub const ROWS: &[RowDef] = &[
         P::HelpInstallUpdates,
     ),
     def(
+        Row::ParallelDownloads,
+        S::Updates,
+        D,
+        P::RowParallelDownloads,
+        P::HelpParallelDownloads,
+    ),
+    def(
         Row::CheckNow,
         S::Updates,
         D,
@@ -718,7 +727,10 @@ pub fn offered(row: Row, builds: Builds, monitors: usize) -> bool {
             !builds.web && !builds.phone
         }
         Row::Monitor => builds.desktop && monitors > 1,
-        Row::CheckAutomatically | Row::InstallAutomatically | Row::CheckNow => builds.desktop,
+        Row::CheckAutomatically
+        | Row::InstallAutomatically
+        | Row::ParallelDownloads
+        | Row::CheckNow => builds.desktop,
         // A browser caches for itself, and a phone's disk and data plan are
         // not filled behind its owner's back.
         Row::CardFill | Row::CardFillPace | Row::CardFillReach | Row::CardFillBudget => {

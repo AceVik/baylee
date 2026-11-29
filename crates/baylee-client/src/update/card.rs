@@ -30,11 +30,14 @@
 mod draw;
 mod look;
 
-use super::{Asked, Fetch, Progress, Shown, UpdateButton, UpdateNotice, UpdatePlace, words};
+use super::{
+    Asked, Fetch, Folds, Offered, Progress, Retrying, Shown, UpdateButton, UpdateNotice,
+    UpdatePlace, words,
+};
 use crate::hud::{UiFonts, palette, tf};
 use crate::settings::ClientSettings;
 use crate::shellkit::controls::Kit;
-use crate::shellkit::{InputClass, Platform, ShellMetrics, TextSize, Viewport, px_fixed};
+use crate::shellkit::{InputClass, Platform, ShellMetrics, TextSize, Viewport, px_fixed, tokens};
 use crate::ui_button::UiButton;
 use crate::{DuelPhase, lobby};
 use baylee_client_core::i18n::{Lang, Phrase};
@@ -84,6 +87,14 @@ pub(super) struct ProgressPercent;
 #[derive(Component)]
 pub(super) struct ProgressLine;
 
+/// The statistics or retry line beside the speed graph.
+#[derive(Component)]
+pub(super) struct ProgressStats;
+
+/// One bar of the speed graph, by its slot (0..`Speeds::LEN`, oldest first).
+#[derive(Component, Clone, Copy)]
+pub(super) struct SparkBar(pub(super) usize);
+
 /// The table menu's line, which follows a download's share.
 #[derive(Component)]
 pub(super) struct MenuLine;
@@ -106,6 +117,11 @@ pub(super) struct Drawn {
     place: UpdatePlace,
     /// A failed card's retry, while one is under way or after it failed.
     retrying: Option<Asked>,
+    /// What was offered (notes, target, archive size): rebuilding once
+    /// notes arrive shows "What's new".
+    offered: Option<Offered>,
+    folds: Folds,
+    copied: bool,
     lang: Lang,
     at_table: bool,
     /// The text step, the input and the big-screen step it was drawn at.
@@ -189,6 +205,9 @@ pub(super) fn show_toast(
         retrying: notice
             .asked
             .filter(|_| matches!(notice.shown, Some(Shown::Failed { .. }))),
+        offered: notice.offered.clone(),
+        folds: notice.folds,
+        copied: notice.copied,
         lang,
         at_table,
         size: (m.step, m.input, (m.scale * 8.0).round() as i32),
@@ -213,6 +232,14 @@ pub(super) fn show_toast(
         place: &want.place,
         retrying: want.retrying,
         progress: notice.progress.as_ref(),
+        reading: notice.reading(),
+        speeds: &notice.speeds,
+        retry: notice.retry.as_ref(),
+        offered: want.offered.as_ref(),
+        folds: want.folds,
+        copied: want.copied,
+        current: notice.running(),
+        at_table: want.at_table,
     };
     let toast = spawn_card(&mut commands, kit, want.lang, &card);
     if want.at_table {
@@ -239,6 +266,13 @@ pub(super) fn meter(
                 words::line(lang, p),
             )
         }),
+        Fetch::Paused => progress.map_or((0.0, String::new(), String::new()), |p| {
+            (
+                words::fill(p),
+                words::percent_text(lang, p),
+                words::bytes_of(lang, p.received, p.total),
+            )
+        }),
         Fetch::Verifying => (
             1.0,
             String::new(),
@@ -254,6 +288,33 @@ pub(super) fn meter(
     }
 }
 
+/// What stands beside the speed graph: a retry in progress takes priority,
+/// else the download's average, peak, connections and resumed offset.
+pub(super) fn stats_text(
+    progress: Option<&Progress>,
+    retry: Option<&Retrying>,
+    lang: Lang,
+) -> String {
+    if let Some(retry) = retry {
+        words::retrying(lang, retry)
+    } else if let Some(progress) = progress {
+        words::stats(lang, progress)
+    } else {
+        String::new()
+    }
+}
+
+/// One bar of the speed graph as a height, in tenths of a percent: 0 before
+/// that slot has a sample, at least 8 % once it does so a quiet line still
+/// draws a floor.
+pub(super) fn bar_height(share: u16) -> Val {
+    if share == 0 {
+        percent(0.0)
+    } else {
+        percent((f32::from(share) / 10.0).clamp(8.0, 100.0))
+    }
+}
+
 /// The bar's fill as a width, in tenths of a percent: finer than a pixel
 /// on any card, coarse enough that a reading which moves nothing writes
 /// nothing.
@@ -262,16 +323,40 @@ fn fill_width(fill: f32) -> Val {
 }
 
 /// Writes a download's reading into the drawn card: the bar's width, the
-/// share and the line under it, each only when it differs. Nothing runs
-/// unless the notice changed or a card was just drawn.
-#[allow(clippy::type_complexity)] // three disjoint parts of one card
+/// share, the line under it, the statistics / retry line and the speed
+/// graph's bars, each only when it differs. Nothing runs unless the notice
+/// changed or a card was just drawn.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)] // disjoint parts of one card
 pub(super) fn show_progress(
     notice: Res<UpdateNotice>,
     settings: Option<Res<ClientSettings>>,
     fresh: Query<(), Added<ProgressFill>>,
-    mut fills: Query<&mut Node, With<ProgressFill>>,
-    mut shares: Query<&mut Text, (With<ProgressPercent>, Without<ProgressLine>)>,
-    mut lines: Query<&mut Text, (With<ProgressLine>, Without<ProgressPercent>)>,
+    mut fills: Query<&mut Node, (With<ProgressFill>, Without<SparkBar>)>,
+    mut bars: Query<(&SparkBar, &mut Node), Without<ProgressFill>>,
+    mut shares: Query<
+        &mut Text,
+        (
+            With<ProgressPercent>,
+            Without<ProgressLine>,
+            Without<ProgressStats>,
+        ),
+    >,
+    mut lines: Query<
+        &mut Text,
+        (
+            With<ProgressLine>,
+            Without<ProgressPercent>,
+            Without<ProgressStats>,
+        ),
+    >,
+    mut stats: Query<
+        (&mut Text, &mut TextColor),
+        (
+            With<ProgressStats>,
+            Without<ProgressPercent>,
+            Without<ProgressLine>,
+        ),
+    >,
 ) {
     if fills.is_empty() || (!notice.is_changed() && fresh.is_empty()) {
         return;
@@ -295,6 +380,29 @@ pub(super) fn show_progress(
     for mut text in &mut lines {
         if text.0 != line {
             text.0.clone_from(&line);
+        }
+    }
+    let said = stats_text(notice.progress.as_ref(), notice.retry.as_ref(), lang);
+    let tint = if notice.retry.is_some() {
+        tokens::GOLD
+    } else {
+        tokens::MUTED
+    };
+    for (mut text, mut color) in &mut stats {
+        if text.0 != said {
+            text.0.clone_from(&said);
+        }
+        if color.0 != tint {
+            color.0 = tint;
+        }
+    }
+    if !bars.is_empty() {
+        let heights = notice.speeds.bars();
+        for (slot, mut node) in &mut bars {
+            let height = bar_height(heights.get(slot.0).copied().unwrap_or(0));
+            if node.height != height {
+                node.height = height;
+            }
         }
     }
 }
@@ -496,7 +604,7 @@ pub(super) fn menu_text(notice: &UpdateNotice, lang: Lang) -> String {
         (
             Some(
                 shown @ Shown::Fetching {
-                    stage: Fetch::Downloading,
+                    stage: Fetch::Downloading | Fetch::Paused,
                     ..
                 },
             ),
@@ -527,6 +635,19 @@ pub(super) fn status_text(notice: &UpdateNotice, lang: Lang) -> Option<String> {
             "{} · {}",
             shown.headline(lang),
             words::line(lang, progress)
+        )),
+        (
+            Some(
+                shown @ Shown::Fetching {
+                    stage: Fetch::Paused,
+                    ..
+                },
+            ),
+            Some(progress),
+        ) => Some(format!(
+            "{} · {}",
+            shown.headline(lang),
+            words::bytes_of(lang, progress.received, progress.total)
         )),
         (Some(shown @ (Shown::Fetching { .. } | Shown::Failed { .. })), _) => {
             Some(shown.headline(lang))

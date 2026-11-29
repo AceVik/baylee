@@ -1272,3 +1272,104 @@ fn filtered_tables_empty_state_offers_clear_filters_and_no_second_create_table()
             .starts_with("Kein Tisch passt")
     );
 }
+
+#[test]
+fn frozen_and_unwatchable_stranger_tables_are_hidden_while_mine_and_watchable_remain() {
+    let mut app = headless();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "tok".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Games(GameListing::of(vec![
+            GameSummary {
+                id: "frozen-play".into(),
+                name: "Frozen Ghost".into(),
+                state: "playing".into(),
+                spectators_allowed: false,
+                seats: vec![
+                    GameSeat {
+                        seat: 0,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                    GameSeat {
+                        seat: 1,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                ],
+                ..GameSummary::default()
+            },
+            GameSummary {
+                id: "over-table".into(),
+                name: "Ended Table".into(),
+                state: "over".into(),
+                yours: true,
+                seats: vec![GameSeat {
+                    seat: 0,
+                    taken: true,
+                    you: true,
+                    ..GameSeat::default()
+                }],
+                ..GameSummary::default()
+            },
+            GameSummary {
+                id: "live-watch".into(),
+                name: "Watchable Match".into(),
+                state: "playing".into(),
+                spectators_allowed: true,
+                seats: vec![
+                    GameSeat {
+                        seat: 0,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                    GameSeat {
+                        seat: 1,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                ],
+                ..GameSummary::default()
+            },
+            GameSummary {
+                id: "open-room".into(),
+                name: "Open Room".into(),
+                state: "waiting".into(),
+                seats: vec![
+                    GameSeat {
+                        seat: 0,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                    GameSeat {
+                        seat: 1,
+                        taken: false,
+                        ..GameSeat::default()
+                    },
+                ],
+                ..GameSummary::default()
+            },
+        ])));
+    }
+    app.update();
+    let shown = labels(&mut app);
+    assert!(
+        !shown.iter().any(|l| l.contains("Frozen Ghost")),
+        "unwatchable stranger playing table must be hidden: {shown:?}"
+    );
+    assert!(
+        !shown.iter().any(|l| l.contains("Ended Table")),
+        "over table must be hidden: {shown:?}"
+    );
+    assert!(
+        shown.iter().any(|l| l.contains("Watchable Match")),
+        "watchable playing table stays visible: {shown:?}"
+    );
+    assert!(
+        shown.iter().any(|l| l.contains("Open Room")),
+        "open waiting room stays visible: {shown:?}"
+    );
+}

@@ -415,3 +415,285 @@ impl Stub {
             .collect()
     }
 }
+
+/// [`archive`] with one more file of `pad` incompressible bytes, so the
+/// archive is large enough to be shared between connections.
+pub fn padded_archive(os: Os, version: &str, pad: usize) -> (String, Vec<u8>) {
+    let target = target(os);
+    let name = baylee_update::release::archive_name(version, target);
+    let top = format!("baylee-client-{version}-{target}");
+    let mut tree = release_tree(os, version);
+    // A simple generator: random enough that gzip cannot shrink it.
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let noise: Vec<u8> = (0..pad)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 24) as u8
+        })
+        .collect();
+    tree.insert("assets/noise.bin".into(), Node::File(noise, 0o644));
+    let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut tar = tar::Builder::new(gz);
+    for (rel, node) in &tree {
+        let path = format!("{top}/{rel}");
+        let mut header = tar::Header::new_gnu();
+        match node {
+            Node::File(bytes, mode) => {
+                header.set_size(bytes.len() as u64);
+                header.set_mode(*mode);
+                header.set_entry_type(tar::EntryType::Regular);
+                tar.append_data(&mut header, path, &bytes[..]).unwrap();
+            }
+            Node::Link(target) => {
+                header.set_entry_type(tar::EntryType::Symlink);
+                header.set_size(0);
+                tar.append_link(&mut header, path, target).unwrap();
+            }
+        }
+    }
+    (name, tar.into_inner().unwrap().finish().unwrap())
+}
+
+/// What an [`Origin`] does to the next request for a path, once.
+#[derive(Clone, Debug)]
+pub enum Fault {
+    /// Answers this status (with a `Retry-After` of so many seconds).
+    Status(u16, Option<u64>),
+    /// Sends so many bytes of the body, then closes the connection.
+    DropAfter(usize),
+    /// Sends so many bytes, then says nothing for this long.
+    StallAfter(usize, std::time::Duration),
+    /// Flips the bit of one byte of the body, at this offset into it.
+    Corrupt(usize),
+}
+
+/// A request an [`Origin`] answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// Its path.
+    pub path: String,
+    /// Its `Range` header.
+    pub range: Option<String>,
+    /// Its `If-Range` header.
+    pub if_range: Option<String>,
+    /// The status answered.
+    pub status: u16,
+}
+
+#[derive(Default)]
+struct OriginState {
+    files: BTreeMap<String, Vec<u8>>,
+    faults: BTreeMap<String, std::collections::VecDeque<Fault>>,
+    no_ranges: bool,
+    etag: Option<String>,
+    pace: std::time::Duration,
+    asked: Vec<Asked>,
+    open: usize,
+    most_open: usize,
+}
+
+/// A file server on the loopback as a release's storage behaves: `ETag`,
+/// `Accept-Ranges`, `206` with `Content-Range`, `If-Range`, one thread per
+/// connection so several can download at once, and [`Fault`]s on demand.
+pub struct Origin {
+    /// `http://127.0.0.1:<port>`.
+    pub base: String,
+    state: Arc<Mutex<OriginState>>,
+}
+
+impl Origin {
+    /// Starts one, serving until the test process ends.
+    pub fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let state = Arc::new(Mutex::new(OriginState {
+            etag: Some("\"stub-1\"".into()),
+            ..OriginState::default()
+        }));
+        let shared = state.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { continue };
+                let state = shared.clone();
+                std::thread::spawn(move || serve(stream, &state));
+            }
+        });
+        Self { base, state }
+    }
+
+    /// Serves `bytes` at `path`.
+    pub fn file(&self, path: &str, bytes: Vec<u8>) {
+        self.state.lock().unwrap().files.insert(path.into(), bytes);
+    }
+
+    /// The next request for `path` meets `fault` (in the order added).
+    pub fn fault(&self, path: &str, fault: Fault) {
+        self.state
+            .lock()
+            .unwrap()
+            .faults
+            .entry(path.into())
+            .or_default()
+            .push_back(fault);
+    }
+
+    /// Whether `Range` is honoured (it is unless said otherwise).
+    pub fn set_ranges(&self, on: bool) {
+        self.state.lock().unwrap().no_ranges = !on;
+    }
+
+    /// The `ETag` every file is served with from now on.
+    pub fn set_etag(&self, etag: &str) {
+        self.state.lock().unwrap().etag = Some(etag.into());
+    }
+
+    /// The `ETag` every file is served with.
+    pub fn etag(&self) -> String {
+        self.state.lock().unwrap().etag.clone().unwrap_or_default()
+    }
+
+    /// A pause after every 16 KiB of a body, to make a download slow.
+    pub fn set_pace(&self, pace: std::time::Duration) {
+        self.state.lock().unwrap().pace = pace;
+    }
+
+    /// Every request for `path`, in order.
+    pub fn requests_for(&self, path: &str) -> Vec<Asked> {
+        self.state
+            .lock()
+            .unwrap()
+            .asked
+            .iter()
+            .filter(|asked| asked.path == path)
+            .cloned()
+            .collect()
+    }
+
+    /// The most connections that were open at once.
+    pub fn most_at_once(&self) -> usize {
+        self.state.lock().unwrap().most_open
+    }
+}
+
+#[allow(clippy::too_many_lines)] // one request, read and answered in order
+fn serve(mut stream: std::net::TcpStream, state: &Arc<Mutex<OriginState>>) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut line = String::new();
+    if reader.read_line(&mut line).is_err() {
+        return;
+    }
+    let path = line.split_whitespace().nth(1).unwrap_or("/").to_owned();
+    let mut headers = BTreeMap::new();
+    loop {
+        let mut header = String::new();
+        if reader.read_line(&mut header).unwrap_or(0) == 0 || header.trim().is_empty() {
+            break;
+        }
+        if let Some((k, v)) = header.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_owned());
+        }
+    }
+    let (file, fault, etag, no_ranges, pace) = {
+        let mut state = state.lock().unwrap();
+        state.open += 1;
+        state.most_open = state.most_open.max(state.open);
+        let fault = state
+            .faults
+            .get_mut(&path)
+            .and_then(std::collections::VecDeque::pop_front);
+        (
+            state.files.get(&path).cloned(),
+            fault,
+            state.etag.clone(),
+            state.no_ranges,
+            state.pace,
+        )
+    };
+    let range = headers.get("range").cloned();
+    let if_range = headers.get("if-range").cloned();
+    let mut extra = String::new();
+    let (status, body) = match (&file, &fault) {
+        (None, _) => (404, b"not here".to_vec()),
+        (Some(_), Some(Fault::Status(code, after))) => {
+            if let Some(after) = after {
+                let _ = write!(extra, "Retry-After: {after}\r\n");
+            }
+            (*code, Vec::new())
+        }
+        (Some(bytes), _) => {
+            let honoured = !no_ranges
+                && if_range
+                    .as_ref()
+                    .is_none_or(|validator| Some(validator) == etag.as_ref());
+            let wanted = range
+                .as_deref()
+                .and_then(|r| r.strip_prefix("bytes="))
+                .and_then(|r| r.split_once('-'))
+                .and_then(|(a, b)| {
+                    let first: usize = a.parse().ok()?;
+                    let last: usize = if b.is_empty() {
+                        bytes.len() - 1
+                    } else {
+                        b.parse::<usize>().ok()?.min(bytes.len() - 1)
+                    };
+                    (first <= last).then_some((first, last))
+                });
+            match wanted.filter(|_| honoured) {
+                Some((first, last)) => {
+                    let _ = write!(
+                        extra,
+                        "Content-Range: bytes {first}-{last}/{}\r\n",
+                        bytes.len()
+                    );
+                    (206, bytes[first..=last].to_vec())
+                }
+                None => (200, bytes.clone()),
+            }
+        }
+    };
+    state.lock().unwrap().asked.push(Asked {
+        path: path.clone(),
+        range,
+        if_range,
+        status,
+    });
+    let mut body = body;
+    if let Some(Fault::Corrupt(at)) = fault
+        && at < body.len()
+    {
+        body[at] ^= 0x01;
+    }
+    let mut head = format!(
+        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n",
+        body.len()
+    );
+    if file.is_some() && !no_ranges {
+        head.push_str("Accept-Ranges: bytes\r\n");
+    }
+    if let Some(etag) = &etag {
+        let _ = write!(head, "ETag: {etag}\r\n");
+    }
+    head.push_str(&extra);
+    head.push_str("\r\n");
+    let _ = stream.write_all(head.as_bytes());
+    let cut = match fault {
+        Some(Fault::DropAfter(n) | Fault::StallAfter(n, _)) => n.min(body.len()),
+        _ => body.len(),
+    };
+    for chunk in body[..cut].chunks(16 * 1024) {
+        if stream.write_all(chunk).is_err() {
+            break;
+        }
+        if !pace.is_zero() {
+            std::thread::sleep(pace);
+        }
+    }
+    let _ = stream.flush();
+    if let Some(Fault::StallAfter(_, quiet)) = fault {
+        std::thread::sleep(quiet);
+    }
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+    state.lock().unwrap().open -= 1;
+}

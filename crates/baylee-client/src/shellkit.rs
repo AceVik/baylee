@@ -84,13 +84,16 @@ impl Plugin for ShellKitPlugin {
             .init_resource::<InputClass>()
             .init_resource::<KitHolds>()
             .init_resource::<avatar::Portraits>()
+            .init_resource::<surfaces::ModalAnimMemory>()
             .add_systems(PreUpdate, size::follow_the_input)
             .add_systems(Update, (face_follows_the_text_size, hold_the_keyboard))
             // After every builder of the frame and before the interface is
-            // laid out: a disc drawn this frame wears its picture on it.
+            // laid out: a disc drawn this frame wears its picture on it, and
+            // newly opened modal dialogs begin their entrance cleanly before
+            // the first layout/render pass.
             .add_systems(
                 PostUpdate,
-                avatar::wear_portraits
+                (avatar::wear_portraits, surfaces::animate_modals)
                     .before(bevy::ui::UiSystems::Prepare)
                     .before(bevy::ui::UiSystems::Content)
                     .before(bevy::ui::UiSystems::Layout)

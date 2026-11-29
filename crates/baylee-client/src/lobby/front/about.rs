@@ -125,6 +125,7 @@ pub(crate) fn about(
         Press::Front(FrontPress::About(false)),
         surface,
     );
+    commands.entity(scrim).insert(surfaces::ModalKey(0xAB07));
     commands.entity(root).add_child(scrim);
 }
 

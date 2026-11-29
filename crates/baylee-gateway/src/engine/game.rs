@@ -198,6 +198,9 @@ pub(super) async fn run_engine_socket(
             game.ready.send_replace(true);
         }
     }
+    if resumed_at.is_some() {
+        state.lobby_moved();
+    }
     tracing::info!(game_id, "engine attached");
     // Kept from its first stored piece: a game with none has nothing to
     // resume from after a restart (`keep`).

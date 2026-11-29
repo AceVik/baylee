@@ -355,12 +355,32 @@ impl TableSort {
     }
 }
 
-/// The rows shown: indices into `games` that pass `filter`, in `sort`'s
-/// order. The player's own table stands first whatever the sort.
+/// Whether a table should be hidden from the lobby's table list:
+/// - Finished (`"over"`) tables are never shown.
+/// - Tables the player does not sit at or host (`!(game.seated() || game.yours)`)
+///   that cannot be joined or watched — non-waiting or frozen-list tables that
+///   are not [`GameSummary::watchable`], such as frozen/restored games or
+///   unwatchable private tables — are filtered out.
+#[must_use]
+pub fn hidden_in_lobby(game: &GameSummary) -> bool {
+    if game.state == "over" {
+        return true;
+    }
+    if game.seated() || game.yours {
+        return false;
+    }
+    let frozen_or_started =
+        game.state != "waiting" || game.rules.list.as_ref().is_some_and(|list| list.frozen);
+    frozen_or_started && !game.watchable()
+}
+
+/// The rows shown: indices into `games` that are visible in the lobby and pass
+/// `filter`, in `sort`'s order. The player's own table stands first whatever
+/// the sort.
 #[must_use]
 pub fn table_order(games: &[GameSummary], filter: TableFilter, sort: TableSort) -> Vec<usize> {
     let mut shown: Vec<usize> = (0..games.len())
-        .filter(|i| filter.admits(&games[*i]))
+        .filter(|i| !hidden_in_lobby(&games[*i]) && filter.admits(&games[*i]))
         .collect();
     let open = |g: &GameSummary| g.seats.iter().filter(|s| s.open()).count();
     match sort {
@@ -1159,5 +1179,90 @@ mod tests {
         );
         lands.setup = draft.setup();
         assert_eq!(table_format(&lands), None);
+    }
+
+    #[test]
+    fn frozen_over_and_unwatchable_stranger_tables_are_hidden_from_lobby() {
+        use crate::lobby::{TableList, TableRules};
+        use SeatKind::Human;
+
+        let waiting = table(
+            "waiting",
+            &[(Human, true, true, ""), (Human, false, false, "")],
+            false,
+        );
+        let mut watchable = table(
+            "watchable",
+            &[(Human, true, true, ""), (Human, true, false, "")],
+            false,
+        );
+        watchable.state = "playing".into();
+        watchable.spectators_allowed = true;
+        watchable.rules = TableRules {
+            format: None,
+            list: Some(TableList {
+                frozen: true,
+                ..TableList::default()
+            }),
+        };
+
+        let mut frozen_playing = table(
+            "frozen-playing",
+            &[(Human, true, true, ""), (Human, true, false, "")],
+            false,
+        );
+        frozen_playing.state = "playing".into();
+        frozen_playing.spectators_allowed = false;
+
+        let mut frozen_rules = table(
+            "frozen-rules",
+            &[(Human, true, true, ""), (Human, false, false, "")],
+            false,
+        );
+        frozen_rules.rules = TableRules {
+            format: None,
+            list: Some(TableList {
+                frozen: true,
+                ..TableList::default()
+            }),
+        };
+
+        let mut over = table(
+            "over",
+            &[(Human, true, true, ""), (Human, true, false, "")],
+            false,
+        );
+        over.state = "over".into();
+        over.yours = true;
+
+        let mut my_playing = table(
+            "my-playing",
+            &[(Human, true, true, ""), (Human, true, false, "")],
+            false,
+        );
+        my_playing.state = "playing".into();
+        my_playing.spectators_allowed = false;
+        my_playing.seats[0].you = true;
+
+        assert!(!hidden_in_lobby(&waiting));
+        assert!(!hidden_in_lobby(&watchable));
+        assert!(hidden_in_lobby(&frozen_playing));
+        assert!(hidden_in_lobby(&frozen_rules));
+        assert!(hidden_in_lobby(&over));
+        assert!(!hidden_in_lobby(&my_playing));
+
+        let games = vec![
+            waiting,
+            watchable,
+            frozen_playing,
+            frozen_rules,
+            over,
+            my_playing,
+        ];
+        // `my_playing` leads, followed by `waiting` and `watchable`; frozen & over are absent.
+        assert_eq!(
+            table_order(&games, TableFilter::default(), TableSort::Newest),
+            vec![5, 0, 1]
+        );
     }
 }

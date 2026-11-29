@@ -1312,6 +1312,7 @@ pub(crate) fn sheet(
         commands.entity(surface).add_child(foot);
     }
     let scrim = surfaces::sheet(commands, surface);
+    commands.entity(scrim).insert(surfaces::ModalKey(0x7E21));
     let insets = surfaces::modal_insets(kit);
     commands
         .entity(scrim)

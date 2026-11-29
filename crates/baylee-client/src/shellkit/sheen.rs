@@ -149,7 +149,11 @@ pub(crate) fn dress(
 /// Writes a button's light where the pointer's warmth on it changed, or the
 /// motion preference did; never at rest.
 pub(crate) fn drive(
-    faces: Query<(Ref<Feel>, &SheenSurface)>,
+    faces: Query<(
+        Ref<Feel>,
+        &SheenSurface,
+        Option<&crate::ambience::ClickPulse>,
+    )>,
     materials: Option<ResMut<Assets<SheenMaterial>>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
 ) {
@@ -158,11 +162,16 @@ pub(crate) fn drive(
     };
     let switched = prefs.as_ref().is_some_and(Res::is_changed);
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    for (feel, surface) in &faces {
+    for (feel, surface, pulse) in &faces {
         if !feel.is_changed() && !switched {
             continue;
         }
-        let want = params(feel.warmth, still);
+        let mut want = params(feel.warmth, still);
+        if let Some(pulse) = pulse
+            && pulse.energy > 0.0
+        {
+            want.glow = GLOW + 0.28 * pulse.energy;
+        }
         // Read before written: a write uploads the block again.
         if materials.get(&surface.0).is_some_and(|m| m.params == want) {
             continue;
@@ -176,7 +185,15 @@ pub(crate) fn drive(
 /// Registers the material and its shader where there is a renderer, and
 /// the two systems everywhere (they do nothing without the material).
 pub(super) fn install(app: &mut App) {
-    app.add_systems(Update, (dress, drive.after(crate::ambience::feel)));
+    app.add_systems(
+        Update,
+        (
+            dress,
+            drive
+                .after(crate::ambience::feel)
+                .before(crate::ambience::click_pulse),
+        ),
+    );
     if !app.world().contains_resource::<AssetServer>() {
         return;
     }

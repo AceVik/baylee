@@ -496,6 +496,8 @@ pub(in crate::lobby) fn header_icon_btn(
                 press: tokens::ACCENT,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
+            crate::shellkit::sheen::Sheen,
             super::super::hint::HoverHint(hint.to_string()),
         ))
         .id();
@@ -546,6 +548,8 @@ fn header_sign_out_btn(
                 press: tokens::DANGER,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::danger(),
+            crate::shellkit::sheen::Sheen,
         ))
         .id();
     let icon = commands
@@ -845,6 +849,7 @@ pub(in crate::lobby) fn lang_dropdown(
                 press: tokens::ACCENT,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
             crate::shellkit::sheen::Sheen,
             super::super::hint::HoverHint(Phrase::Language.text(lang).to_string()),
         ))
@@ -999,12 +1004,14 @@ fn lang_menu_item(
             },
             BackgroundColor(row_bg),
             BorderColor::all(row_border),
+            BoxShadow::default(),
             crate::ambience::Feel::tinting_to(row_bg, tokens::HOVER),
             crate::ambience::FeelBorder {
                 rest: row_border,
                 hot: tokens::ACCENT.with_alpha(0.60),
                 press: tokens::ACCENT,
             },
+            crate::ambience::ClickPulse::ghost(),
         ))
         .id();
     let item_flag = flag_icon(commands, offered);
@@ -1109,6 +1116,7 @@ fn door(
                 press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
             crate::shellkit::sheen::Sheen,
         ))
         .id();
@@ -1475,6 +1483,7 @@ fn community_pill(
                 press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::accent(accent, true),
             crate::shellkit::sheen::Sheen,
             UiTransform::default(),
         ))
@@ -1654,12 +1663,16 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
                 press: tokens::ACCENT,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
             crate::shellkit::sheen::Sheen,
             bevy::picking::hover::PickingInteraction::default(),
             super::super::hint::HoverHint(hint.to_string()),
             Press::Front(FrontPress::OpenChangelog),
         ))
         .id();
+    if !phone {
+        commands.entity(row).insert(GlobalZIndex(20));
+    }
     if matches!(state.lobby.screen(), Screen::SignIn { .. }) || state.showing_gateway_hub() {
         commands.entity(row).insert(Stop::new(table, "changelog"));
     }
@@ -1764,12 +1777,16 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
                 press: tokens::ACCENT,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::accent(tokens::ACCENT, true),
             crate::shellkit::sheen::Sheen,
             bevy::picking::hover::PickingInteraction::default(),
             super::super::hint::HoverHint(Phrase::FrontAbout.text(lang).to_string()),
             Press::Front(FrontPress::About(true)),
         ))
         .id();
+    if !phone {
+        commands.entity(row).insert(GlobalZIndex(20));
+    }
     if matches!(state.lobby.screen(), Screen::SignIn { .. }) || state.showing_gateway_hub() {
         commands.entity(row).insert(Stop::new(table, "about"));
     }
@@ -1878,6 +1895,13 @@ pub(super) fn community_dialog(
         Press::Front(FrontPress::CloseCommunityDialog),
         dialog,
     );
+    let modal_key = match kind {
+        CommunityKind::WhatsApp => 0xC001,
+        CommunityKind::Discord => 0xC002,
+        CommunityKind::GitHub => 0xC003,
+        CommunityKind::Website => 0xC004,
+    };
+    commands.entity(scrim).insert(surfaces::ModalKey(modal_key));
 
     let head = glass_head(
         commands,
@@ -2120,7 +2144,18 @@ pub(super) fn glass_head(
             },
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
             BorderColor::all(tokens::BORDER),
+            BoxShadow::default(),
             crate::ambience::Feel::tinting_to(Color::srgba(1.0, 1.0, 1.0, 0.04), tokens::HOVER),
+            crate::ambience::FeelBorder {
+                rest: tokens::BORDER,
+                hot: tokens::ACCENT.with_alpha(0.72),
+                press: tokens::ACCENT,
+            },
+            crate::ambience::ClickPulse::subtle(
+                Color::srgba(0.22, 0.52, 0.64, 0.92),
+                Color::srgb(0.74, 0.96, 1.0),
+                Color::srgba(0.30, 0.82, 0.90, 0.48),
+            ),
         ))
         .id();
     let close_icon = commands
