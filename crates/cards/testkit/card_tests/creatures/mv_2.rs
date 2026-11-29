@@ -373,6 +373,7 @@ mod theorist_s_proxy;
 mod thorin_oakenshield;
 mod thornscape_familiar;
 mod thought_courier;
+mod thrasios_triton_hero;
 mod thrull_surgeon;
 mod thunderscape_familiar;
 mod tolarian_entrancer;

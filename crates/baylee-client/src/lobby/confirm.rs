@@ -464,6 +464,9 @@ pub(super) fn draw_pairing(
     if let Some(code) = code {
         kids.push(code_line(commands, fonts, metrics, code));
     }
+    if let Some(gateway) = pairing.gateway.as_deref() {
+        kids.push(note(commands, fonts, metrics, gateway));
+    }
     let mut buttons = vec![split_button(
         commands,
         fonts,

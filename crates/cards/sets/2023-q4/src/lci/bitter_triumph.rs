@@ -11,14 +11,14 @@ card!(
     oracle_id = "776341cb-d2ec-423f-9250-92dc8bd8d503",
     scryfall_id = "cfe118f0-f727-41a6-aaaf-9638fe1dad49",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bitter Triumph",
         mana_cost = mana!("{1}{B}"),
         types = TypeSet::INSTANT,
         mandatory_additional_costs = &[CostPart::Either(
-            &cost!(PayLife(3)),
-            &cost!(Discard(&Filter::Any))
+            &cost!(Discard(&Filter::Any)),
+            &cost!(PayLife(3))
         )],
     ),],
     abilities = &[spell!(

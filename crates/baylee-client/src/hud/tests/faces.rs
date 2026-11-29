@@ -299,7 +299,6 @@ fn every_mark_the_overlay_names_is_in_the_icon_face() {
         ("CHARGE", glyph::CHARGE),
         ("CARET_DOWN", glyph::CARET_DOWN),
         ("EXPAND", glyph::EXPAND),
-        ("COMMAND", glyph::COMMAND),
         ("CROWN", glyph::CROWN),
         ("CHEVRON_UP", glyph::CHEVRON_UP),
         ("CHEVRON_DOWN", glyph::CHEVRON_DOWN),

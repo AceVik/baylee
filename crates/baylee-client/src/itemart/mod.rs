@@ -28,14 +28,15 @@ pub(crate) enum Emphasis {
     Uncommon,
     Rare,
     Mythic,
-    #[allow(dead_code)] // Consumed by runshop frozen-shelf rendering.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    // Consumed by desktop runshop frozen-shelf rendering.
     Frozen,
 }
 
 impl Emphasis {
     /// Applies crystalline rime frost when the shelf is frozen, preserving
     /// affinity emphasis otherwise.
-    #[allow(dead_code)] // Cross-module door for runshop shelf offers.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Consumed by desktop runshop shelf offers.
     #[must_use]
     pub(crate) const fn frozen_if(self, frozen: bool) -> Self {
         if frozen { Self::Frozen } else { self }

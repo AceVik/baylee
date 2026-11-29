@@ -900,7 +900,6 @@ impl LobbyState {
     /// Whether Central-account features (Daily/Weekly Challenges, Tower Echoes,
     /// Central E2EE Vault) are available in this session.
     #[must_use]
-    #[allow(dead_code)]
     pub(crate) fn has_central_account(&self) -> bool {
         self.lobby.has_central_account(self.central_ready())
     }
@@ -923,7 +922,6 @@ impl LobbyState {
 
     /// Whether Tower Echoes expeditions can be entered.
     #[must_use]
-    #[allow(dead_code)]
     pub(crate) fn can_enter_tower(&self) -> bool {
         self.lobby.can_enter_tower(self.central_ready())
     }

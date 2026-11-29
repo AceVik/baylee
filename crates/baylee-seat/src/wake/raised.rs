@@ -135,7 +135,12 @@ pub(super) fn ways(
             plan,
         });
     }
-    for reach in plain.iter().filter(|reach| !reach.face_down) {
+    let pool_bases = pool_base_reaches(view, legal, plain);
+    for reach in plain
+        .iter()
+        .filter(|reach| !reach.face_down)
+        .chain(&pool_bases)
+    {
         let Some(face) = baylee_cards::by_index(reach.card.index)
             .and_then(|def| def.faces.get(usize::from(reach.card.face)))
         else {
@@ -175,6 +180,63 @@ pub(super) fn ways(
         }
     }
     out
+}
+
+/// Synthesizes base `Reach` entries for pool-payable spells in `legal.castable`
+/// so kicker, buyback, multikicker, and replicate raises needing extra land taps
+/// are still offered alongside the pool-paid base cast.
+fn pool_base_reaches(view: &PlayerView, legal: &LegalActions, plain: &[Reach]) -> Vec<Reach> {
+    let me = baylee_client_core::decision::resource_player(view);
+    let mut pool_bases = Vec::new();
+    for &id in &legal.castable {
+        if plain
+            .iter()
+            .any(|reach| reach.object == id && !reach.face_down)
+        {
+            continue;
+        }
+        let Some((card, from)) = locate(view, id) else {
+            continue;
+        };
+        if !baylee_ai::spell_can_be_cast_now(view, legal, id, card) {
+            continue;
+        }
+        let Some(mut cost) = super::base_cost(view, id, card) else {
+            continue;
+        };
+        if from == ReachFrom::CommandZone
+            && let Some(casts) = view
+                .seat(me)
+                .and_then(|seat| seat.commanders.iter().find(|c| c.object == id))
+                .map(|c| c.casts)
+        {
+            cost = cost.with_more_generic(casts.saturating_mul(2));
+        }
+        let total = baylee_ai::spell_price(
+            view,
+            id,
+            Some(card),
+            legal,
+            CastModeKind::Normal,
+            cost.with_x(0),
+        );
+        let total = baylee_ai::less_delve(view, id, card, total);
+        let synthetic = Reach {
+            object: id,
+            card,
+            from,
+            face_down: false,
+            way: None,
+            plan: Plan {
+                steps: Vec::new(),
+                cost: total,
+            },
+        };
+        if stands(legal, &synthetic) {
+            pool_bases.push(synthetic);
+        }
+    }
+    pool_bases
 }
 
 /// Optional kicker raises on top of an ordinary cast: single kicker or any

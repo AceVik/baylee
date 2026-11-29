@@ -113,6 +113,7 @@ pub(in crate::resolve) enum CapturePhase {
         since_seq: u64,
         pre_lki: Vec<(ObjectId, RememberedLki)>,
         explicit_ids: Vec<ObjectId>,
+        explicit_empty: bool,
         saved_found: Vec<DamageSourceRef>,
     },
     /// `then` is running with `SubjectContext::remembered_objects` bound;
@@ -161,12 +162,26 @@ fn push_unique(out: &mut Vec<ObjectId>, id: ObjectId) {
     }
 }
 
+/// Record that a filtered selection effect (such as `Effect::PeekAndReveal` with
+/// `max_pick > 0`) matched zero cards inside an enclosing `CaptureAffected::first`,
+/// preventing journal `Revealed` fallback from capturing unpicked cards.
+pub(super) fn note_captured_empty(res: &mut Resolution) {
+    if let Some(CaptureFrame {
+        phase: CapturePhase::RunningFirst { explicit_empty, .. },
+        ..
+    }) = res.subject.capture_frames.last_mut()
+    {
+        *explicit_empty = true;
+    }
+}
+
 fn harvest_captured(
     state: &mut GameState,
     res: &mut Resolution,
     since_seq: u64,
     pre_lki: &[(ObjectId, RememberedLki)],
     explicit_ids: &[ObjectId],
+    explicit_empty: bool,
     saved_found: Vec<DamageSourceRef>,
 ) -> Arc<[RememberedObject]> {
     state.refresh_characteristics();
@@ -182,7 +197,7 @@ fn harvest_captured(
         }
     }
 
-    if explicit_ids.is_empty() {
+    if explicit_ids.is_empty() && !explicit_empty {
         for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
             if let GameEvent::ZoneChanged { object, cause, .. } = entry.event
                 && matches!(
@@ -284,14 +299,22 @@ pub(super) fn exec_capture_affected(
                         since_seq,
                         pre_lki,
                         explicit_ids,
+                        explicit_empty,
                         saved_found,
                     },
             }) = res.subject.capture_frames.pop()
             else {
                 unreachable!()
             };
-            let captured =
-                harvest_captured(state, res, since_seq, &pre_lki, &explicit_ids, saved_found);
+            let captured = harvest_captured(
+                state,
+                res,
+                since_seq,
+                &pre_lki,
+                &explicit_ids,
+                explicit_empty,
+                saved_found,
+            );
             res.subject.remembered_objects = Some(Arc::clone(&captured));
             state.resolution_remembered = Some((res.source, captured));
             res.subject.capture_frames.push(CaptureFrame {
@@ -349,6 +372,7 @@ pub(super) fn exec_capture_affected(
             since_seq,
             pre_lki,
             explicit_ids: Vec::new(),
+            explicit_empty: false,
             saved_found,
         },
     });

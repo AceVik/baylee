@@ -159,6 +159,7 @@ fn explore_now(state: &mut GameState, res: &mut Resolution, target: TargetSpec) 
     }
     if present {
         crate::replacement::put_counters_by(state, player, creature, CounterKind::P1P1, 1);
+        state.refresh_characteristics();
     }
     let card = card?;
     res.awaiting = Some(AwaitingOp::Explore { player });
@@ -483,5 +484,87 @@ mod tests {
                     .contains(&card)
             );
         }
+    }
+
+    #[test]
+    fn explore_nonland_refreshes_projected_pt_while_arrange_is_pending() {
+        let (mut state, mut res, creature, card) = setup(TypeSet::SORCERY);
+        {
+            let obj = state.object_mut(creature).unwrap();
+            let base = std::sync::Arc::make_mut(&mut obj.base);
+            base.types = TypeSet::CREATURE;
+            base.power = Some(0);
+            base.toughness = Some(1);
+            obj.counters.add(CounterKind::P1P1, 1);
+        }
+        state.invalidate_projections();
+        state.refresh_characteristics();
+        let before = state.object(creature).unwrap().characteristics();
+        assert_eq!((before.power, before.toughness), (Some(1), Some(2)));
+
+        let super::super::Flow::Wait(Pending::Arrange { player, cards, .. }) =
+            super::super::run(&mut state, &mut res)
+        else {
+            panic!("exploring a nonland must suspend on Pending::Arrange");
+        };
+        assert_eq!(player, PlayerId::new(1));
+        assert_eq!(cards, vec![card]);
+
+        // Without any external refresh, the projected P/T must already reflect the new +1/+1 counter.
+        let obj = state.object(creature).unwrap();
+        assert_eq!(obj.counters.get(CounterKind::P1P1), 2);
+        let projected = obj.characteristics();
+        assert_eq!(
+            (projected.power, projected.toughness),
+            (Some(2), Some(3)),
+            "projected P/T must update from 1/2 to 2/3 while Pending::Arrange is active"
+        );
+    }
+
+    #[test]
+    fn explore_after_scry_replacement_refreshes_projected_pt_while_arrange_is_pending() {
+        let (mut state, mut res, creature, card) = setup(TypeSet::SORCERY);
+        {
+            let obj = state.object_mut(creature).unwrap();
+            let base = std::sync::Arc::make_mut(&mut obj.base);
+            base.types = TypeSet::CREATURE;
+            base.power = Some(0);
+            base.toughness = Some(1);
+            obj.counters.add(CounterKind::P1P1, 1);
+        }
+        state
+            .replacement_rules
+            .push(crate::state::ReplacementEntry {
+                source: creature,
+                controller: PlayerId::new(1),
+                rule: baylee_cards_dsl::ReplacementRule::ExploreScry1First,
+            });
+        state.invalidate_projections();
+        state.refresh_characteristics();
+
+        // First suspension is the replacement Scry 1 before exploring.
+        let super::super::Flow::Wait(Pending::Arrange { cards, .. }) =
+            super::super::run(&mut state, &mut res)
+        else {
+            panic!("ExploreScry1First must suspend for scry 1");
+        };
+        assert_eq!(cards, vec![card]);
+
+        // Keeping the nonland on top immediately explores it and suspends on explore Arrange.
+        let super::super::Flow::Wait(Pending::Arrange { cards, .. }) =
+            super::super::resume_arranged(&mut state, &mut res, &[vec![card], vec![]])
+        else {
+            panic!("exploring the nonland after scry must suspend on Pending::Arrange");
+        };
+        assert_eq!(cards, vec![card]);
+
+        let obj = state.object(creature).unwrap();
+        assert_eq!(obj.counters.get(CounterKind::P1P1), 2);
+        let projected = obj.characteristics();
+        assert_eq!(
+            (projected.power, projected.toughness),
+            (Some(2), Some(3)),
+            "projected P/T must update to 2/3 even when explore follows ExploreScry1First"
+        );
     }
 }

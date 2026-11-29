@@ -775,7 +775,7 @@ impl Seat {
             }
             if let Pending::Priority { legal, .. } = &request.pending
                 && legal.can_pass
-                && (waits_for_main(view, &step) || waits_for_own_stack(view, &step))
+                && (waits_for_main(view, legal, &step) || waits_for_own_stack(view, &step))
             {
                 let queue = self.queue.as_mut()?;
                 queue.windows += 1;
@@ -897,6 +897,7 @@ impl Seat {
         None
     }
 
+    #[allow(clippy::too_many_lines)]
     fn follow_hint(&mut self, request: &Request) -> Option<PlayerAction> {
         let (hint, player) = self.hint.take()?;
         if decision::resource_player(&request.view) != player {
@@ -950,15 +951,43 @@ impl Seat {
             .rules
             .map(|r| r.card)
             .or_else(|| targeting.source.card.map(|c| c.index));
-        let count = hint.objects.len() + hint.players.len();
-        let fits = card == Some(hint.card)
-            && !targeting.second
-            && (usize::try_from(*min).unwrap_or(usize::MAX)
-                ..=usize::try_from(*max).unwrap_or(usize::MAX))
-                .contains(&count)
-            && hint.objects.iter().all(|o| options.contains(o))
-            && hint.players.iter().all(|p| player_options.contains(p));
-        if !fits {
+        let mut ordered = hint.ordered.clone();
+        if ordered.is_empty() && (!hint.objects.is_empty() || !hint.players.is_empty()) {
+            ordered.extend(
+                hint.objects
+                    .iter()
+                    .copied()
+                    .map(crate::narrator::TargetHint::Object),
+            );
+            ordered.extend(
+                hint.players
+                    .iter()
+                    .copied()
+                    .map(crate::narrator::TargetHint::Player),
+            );
+        }
+        let min_n = usize::try_from(*min).unwrap_or(usize::MAX);
+        let max_n = usize::try_from(*max).unwrap_or(usize::MAX);
+        let is_legal = |t: crate::narrator::TargetHint| match t {
+            crate::narrator::TargetHint::Object(o) => options.contains(&o),
+            crate::narrator::TargetHint::Player(p) => player_options.contains(&p),
+        };
+        let multi_clause = targeting.second || card.is_some_and(card_has_multi_target_clauses);
+        let take_count = if card != Some(hint.card) {
+            None
+        } else if (min_n..=max_n).contains(&ordered.len()) && ordered.iter().all(|&t| is_legal(t)) {
+            Some(ordered.len())
+        } else if multi_clause {
+            let prefix = ordered
+                .iter()
+                .take(max_n)
+                .take_while(|&&t| is_legal(t))
+                .count();
+            (prefix >= min_n && prefix > 0 && prefix < ordered.len()).then_some(prefix)
+        } else {
+            None
+        };
+        let Some(take_count) = take_count else {
             if self.queue.is_some() {
                 self.stop(&Stop::TargetsNotLegal);
             } else {
@@ -967,12 +996,89 @@ impl Seat {
                 );
             }
             return None;
+        };
+        let mut chosen_objects = Vec::new();
+        let mut chosen_players = Vec::new();
+        for _ in 0..take_count {
+            match ordered.pop_front() {
+                Some(crate::narrator::TargetHint::Object(o)) => chosen_objects.push(o),
+                Some(crate::narrator::TargetHint::Player(p)) => chosen_players.push(p),
+                None => break,
+            }
+        }
+        if !ordered.is_empty() {
+            let rem_objects = ordered
+                .iter()
+                .filter_map(|t| match *t {
+                    crate::narrator::TargetHint::Object(o) => Some(o),
+                    crate::narrator::TargetHint::Player(_) => None,
+                })
+                .collect();
+            let rem_players = ordered
+                .iter()
+                .filter_map(|t| match *t {
+                    crate::narrator::TargetHint::Player(p) => Some(p),
+                    crate::narrator::TargetHint::Object(_) => None,
+                })
+                .collect();
+            self.hint = Some((
+                crate::narrator::Hint {
+                    card: hint.card,
+                    objects: rem_objects,
+                    players: rem_players,
+                    ordered,
+                },
+                player,
+            ));
         }
         Some(PlayerAction::ChooseTargets {
-            objects: hint.objects,
-            players: hint.players,
+            objects: chosen_objects,
+            players: chosen_players,
         })
     }
+}
+
+/// Whether `card` has any spell, mode, or ability with a second or third target
+/// clause (`second_targets` / `third_targets`), so pre-named hints can split
+/// cleanly across sequential `Pending::ChooseTargets` prompts.
+fn card_has_multi_target_clauses(card: baylee_core::ids::CardIndex) -> bool {
+    use baylee_cards_dsl::AbilityDef;
+    let Some(def) = baylee_cards::by_index(card) else {
+        return false;
+    };
+    def.abilities.iter().any(|ab| match ab {
+        AbilityDef::Spell {
+            second_targets,
+            third_targets,
+            ..
+        }
+        | AbilityDef::Activated {
+            second_targets,
+            third_targets,
+            ..
+        }
+        | AbilityDef::ActivatedConditional {
+            second_targets,
+            third_targets,
+            ..
+        }
+        | AbilityDef::Triggered {
+            second_targets,
+            third_targets,
+            ..
+        }
+        | AbilityDef::Loyalty {
+            second_targets,
+            third_targets,
+            ..
+        } => second_targets.is_some() || third_targets.is_some(),
+        AbilityDef::ModalSpell { modes, .. }
+        | AbilityDef::ModalActivated { modes, .. }
+        | AbilityDef::ModalTriggered { modes, .. } => {
+            modes.iter().any(|m| m.second_targets.is_some())
+        }
+        _ => false,
+    })
 }
 
 /// What the model's `until` did since its last answer, in one line.
@@ -1019,10 +1125,15 @@ fn held_line(held: Held, request: &Request) -> String {
 /// passes toward it, as toward an attack before combat (Argon v Astra: a
 /// land written at the mulligan woke the model in the upkeep, a creature
 /// after an attack in every combat step).
-fn waits_for_main(view: &PlayerView, step: &Step) -> bool {
+fn waits_for_main(
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    step: &Step,
+) -> bool {
     let (Step::Cast { card, .. } | Step::Play(card)) = step else {
         return false;
     };
+    let is_play = matches!(step, Step::Play(_));
     view.active == baylee_client_core::decision::resource_player(view)
         && matches!(
             view.phase,
@@ -1031,11 +1142,10 @@ fn waits_for_main(view: &PlayerView, step: &Step) -> bool {
         && view.stack.is_empty()
         && baylee_client_core::decision::hand(view).iter().any(|held| {
             (narrator::tag(held.id) == *card || held.name.eq_ignore_ascii_case(card))
-                && !baylee_client_core::timing::allows(
-                    view,
-                    held.types,
-                    crate::wake::flash(held.card),
-                )
+                && (is_play
+                    || !crate::wake::timing_allows_normal(
+                        view, legal, held.id, held.types, held.card,
+                    ))
         })
 }
 

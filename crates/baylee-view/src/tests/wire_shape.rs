@@ -485,9 +485,9 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // `ManaPayment::Variable`, and `NumberPrompt::VariableManaPayment`
     // (CR 605.3a; protocol 69 on binary frames).
     // 113: `Pending::ChooseCardName.excluded_supertypes` (CR 201.3; protocol 70
-    // on binary frames). `Pending` is no declaration of this file, so the shape
-    // read here is unchanged and the number moves by the rule of 112.
-    const RECORDED: (u32, u64) = (113, 3_136_744_088_015_566_784);
+    // on binary frames) and compatible additive `ManaPoolView::until_end_of_turn`
+    // (defaulted and omitted when zero).
+    const RECORDED: (u32, u64) = (113, 12_747_582_745_855_703_623);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

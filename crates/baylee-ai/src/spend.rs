@@ -126,6 +126,7 @@ pub fn beside(plain: &[Source], mut restricted: Vec<Source>) -> Vec<Source> {
             taken.dear = Some(Dear {
                 tap: source.tap,
                 colors: source.colors.clone(),
+                amount: source.amount,
             });
         }
         last.push(taken);

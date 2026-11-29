@@ -75,6 +75,7 @@ mod kavu_howler;
 mod kavu_mauler;
 mod keeper_of_tresserhorn;
 mod king_crab;
+mod kogla_the_titan_ape;
 mod looming_hoverguard;
 mod lu_bu_master_at_arms;
 mod lumra_bellow_of_the_woods;

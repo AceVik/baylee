@@ -132,6 +132,36 @@ fn pair(state: &mut LobbyState, mailbox: &Mailbox, link: baylee_client_core::dee
         && state.offline.is_none()
         && matches!(state.lobby.screen(), Screen::SignIn { .. });
     if !nobody {
+        // Already signed in inside the client and the link targets a gateway:
+        // preserve a clean fallback without re-pairing or dropping the target.
+        if let Some(origin) = link.gateway() {
+            let url = gateway_list::moved(origin).to_string();
+            if state.central_ready() {
+                if state.gateway_selected && state.gateway == url && state.lobby.token().is_some() {
+                    state.lobby.tell(Phrase::LinkGatewayKnown, &[&url]);
+                    return;
+                }
+                if matches!(state.lobby.screen(), Screen::SignIn { .. }) {
+                    if let Some(index) = state.gateways.iter().position(|g| g == &url) {
+                        if state.select_gateway(index) {
+                            http::probe_registration(state, mailbox);
+                            if !super::central::terms_pending(state) {
+                                super::central::admit(state, mailbox);
+                            }
+                        }
+                        return;
+                    }
+                    if state.gateways.len() >= ACCOUNT_GATEWAYS {
+                        state.lobby.tell_refusal(Phrase::LinkGatewayListFull, &[]);
+                    } else {
+                        state.confirmation = Some(confirm::Destructive::AddGateway(url));
+                    }
+                    return;
+                }
+            }
+            let _ = propose(state, url);
+            return;
+        }
         state.lobby.tell_refusal(Phrase::PairSignedIn, &[]);
         return;
     }
@@ -513,5 +543,65 @@ mod tests {
         let asked = state.ask_gateway(asked).expect("asked again");
         assert!(state.gateway_answered(asked.clone(), Probe::Older));
         assert!(state.gateways.contains(&asked));
+    }
+
+    #[test]
+    fn signed_out_a_pairing_link_with_gateway_carries_the_gateway_into_pairing() {
+        let mut app = lobby();
+        send(
+            &mut app,
+            Link::Pair(baylee_client_core::deeplink::PairLink::with_gateway(
+                [7; 32],
+                [8; 32],
+                ORIGIN.into(),
+            )),
+        );
+        assert!(state(&app).pairing_up());
+        assert_eq!(
+            state(&app).pairing().and_then(|p| p.gateway.as_deref()),
+            Some(ORIGIN)
+        );
+    }
+
+    #[test]
+    fn signed_in_at_central_a_pairing_link_with_known_gateway_selects_it_without_re_pairing() {
+        let mut app = lobby();
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            super::super::central::restored_for_test(
+                &mut state,
+                vec![gateway_list::PINNED.into(), ORIGIN.into()],
+            );
+        }
+        send(
+            &mut app,
+            Link::Pair(baylee_client_core::deeplink::PairLink::with_gateway(
+                [9; 32],
+                [10; 32],
+                ORIGIN.into(),
+            )),
+        );
+        assert!(!state(&app).pairing_up());
+        assert!(state(&app).gateway_selected);
+        assert_eq!(state(&app).gateway, ORIGIN);
+    }
+
+    #[test]
+    fn signed_in_at_central_a_pairing_link_with_new_gateway_proposes_adding_it() {
+        let mut app = lobby();
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            super::super::central::restored_for_test(&mut state, vec![gateway_list::PINNED.into()]);
+        }
+        send(
+            &mut app,
+            Link::Pair(baylee_client_core::deeplink::PairLink::with_gateway(
+                [11; 32],
+                [12; 32],
+                ORIGIN.into(),
+            )),
+        );
+        assert!(!state(&app).pairing_up());
+        assert_eq!(asking(&app), Some(ORIGIN));
     }
 }

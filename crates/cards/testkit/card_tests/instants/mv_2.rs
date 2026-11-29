@@ -27,6 +27,7 @@ mod backdraft;
 mod barrin_s_unmaking;
 mod beyeen_veil;
 mod bind;
+mod bitter_triumph;
 mod blessed_reversal;
 mod blessed_wine;
 mod blood_frenzy;
