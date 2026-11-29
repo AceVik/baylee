@@ -118,64 +118,8 @@ impl DamageWork {
         let excess_damage = self.excess_damage(state);
         let mut life_loss = LifeLossBudgets::new(self, state);
         for (part, excess) in self.parts.iter().zip(excess_damage) {
-            if part.view.amount == 0 {
-                continue;
-            }
-            match part.view.recipient {
-                DamageTarget::Player(player) => {
-                    state.record_player_damage(part.view.source, part.source_version, player);
-                    if part.keywords.contains(KeywordSet::INFECT) {
-                        if let Some(by) = state
-                            .damage_source(part.view.source, part.source_version)
-                            .map(|s| s.controller)
-                        {
-                            state.put_player_counters_by(
-                                by,
-                                player,
-                                CounterKind::Poison,
-                                part.view.amount,
-                            );
-                        } else {
-                            state.change_player_counters(
-                                player,
-                                CounterKind::Poison,
-                                i32::try_from(part.view.amount).unwrap_or(i32::MAX),
-                            );
-                        }
-                    } else {
-                        let loss = life_loss.loss(part.view.recipient, part.view.amount);
-                        if loss > 0 {
-                            state.change_life(player, -loss, Cause::Effect);
-                        }
-                    }
-                    state.record_player_damage_result(
-                        part.view.source,
-                        part.source_version,
-                        player,
-                        part.view.amount,
-                        part.view.is_combat,
-                    );
-                    if part.view.is_combat {
-                        let commanders = state
-                            .damage_source(part.view.source, part.source_version)
-                            .map_or_default(|source| state.merged_commanders(source));
-                        let tally = &mut state.players[usize::from(player.get())].commander_damage;
-                        let n = u16::try_from(part.view.amount).unwrap_or(u16::MAX);
-                        for commander in commanders {
-                            if let Some((_, total)) =
-                                tally.iter_mut().find(|(id, _)| *id == commander)
-                            {
-                                *total = total.saturating_add(n);
-                            } else {
-                                tally.push((commander, n));
-                            }
-                        }
-                    }
-                }
-                DamageTarget::Object(id) => {
-                    part.commit_object(state, id);
-                    state.journal.set_last_excess_damage(id, excess);
-                }
+            if part.view.amount > 0 {
+                part.commit_to_recipient(state, excess, &mut life_loss);
             }
         }
         for plan in self.result_plans.take().expect("damage results planned") {
@@ -312,6 +256,76 @@ fn run_prevent_then(state: &mut GameState, rider: &super::PreventThenRider) {
 }
 
 impl Part {
+    /// Applies one committed non-zero damage part to its player or permanent recipient.
+    fn commit_to_recipient(
+        &self,
+        state: &mut GameState,
+        excess: u32,
+        life_loss: &mut LifeLossBudgets,
+    ) {
+        if state
+            .object(self.view.source)
+            .is_some_and(|obj| obj.zone == crate::zone::Zone::Stack)
+        {
+            state.remember_damage_source(self.view.source);
+        }
+        match self.view.recipient {
+            DamageTarget::Player(player) => {
+                state.record_player_damage(self.view.source, self.source_version, player);
+                if self.keywords.contains(KeywordSet::INFECT) {
+                    if let Some(by) = state
+                        .damage_source(self.view.source, self.source_version)
+                        .map(|s| s.controller)
+                    {
+                        state.put_player_counters_by(
+                            by,
+                            player,
+                            CounterKind::Poison,
+                            self.view.amount,
+                        );
+                    } else {
+                        state.change_player_counters(
+                            player,
+                            CounterKind::Poison,
+                            i32::try_from(self.view.amount).unwrap_or(i32::MAX),
+                        );
+                    }
+                } else {
+                    let loss = life_loss.loss(self.view.recipient, self.view.amount);
+                    if loss > 0 {
+                        state.change_life(player, -loss, Cause::Effect);
+                    }
+                }
+                state.record_player_damage_result(
+                    self.view.source,
+                    self.source_version,
+                    player,
+                    self.view.amount,
+                    self.view.is_combat,
+                );
+                if self.view.is_combat {
+                    let commanders = state
+                        .damage_source(self.view.source, self.source_version)
+                        .map_or_default(|source| state.merged_commanders(source));
+                    let tally = &mut state.players[usize::from(player.get())].commander_damage;
+                    let n = u16::try_from(self.view.amount).unwrap_or(u16::MAX);
+                    for commander in commanders {
+                        if let Some((_, total)) = tally.iter_mut().find(|(id, _)| *id == commander)
+                        {
+                            *total = total.saturating_add(n);
+                        } else {
+                            tally.push((commander, n));
+                        }
+                    }
+                }
+            }
+            DamageTarget::Object(id) => {
+                self.commit_object(state, id);
+                state.journal.set_last_excess_damage(id, excess);
+            }
+        }
+    }
+
     fn commit_object(&self, state: &mut GameState, target: baylee_core::ids::ObjectId) {
         let n = self.view.amount;
         let counters = u16::try_from(n).unwrap_or(u16::MAX);

@@ -362,6 +362,13 @@ impl GameState {
         if let Some(tally) = self.per_turn.damage_dealt_to.get_mut(player.get() as usize) {
             *tally = tally.saturating_add(amount);
         }
+        if amount > 0
+            && self
+                .object(source)
+                .is_some_and(|o| o.zone == crate::zone::Zone::Stack)
+        {
+            self.remember_damage_source(source);
+        }
         let resolved_version = source_version.or_else(|| self.object(source).map(|o| o.version));
         self.log_damage(
             source,
