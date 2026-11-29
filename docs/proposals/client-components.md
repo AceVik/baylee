@@ -26,13 +26,14 @@ Die Messungen widersprechen der Annahme, dass die Engine das Schwere ist:
   den Pool für Deckbau und Kartentext weiter linkt.
 - **Wo die Trennung wirklich zahlt, ist die Release-Pipeline.** Heute baut jeder Tag
   neun Zeilen komplett neu (0.2.3: Linux 42 bis 47, Windows 68 bis 81, Mac 97 bis 106
-  Minuten je Zeile, die Mac-Zeilen nacheinander auf dem MacBook, 8 h 25 min vom Tag bis
-  zur Veröffentlichung). Mit Komponenten baut ein Client-Hotfix wie 0.2.3 keine Engine
+  Minuten je Zeile; die drei Mac-Zeilen nacheinander auf dem MacBook, im zweiten Versuch
+  allein 5 h 34 min). Mit Komponenten baut ein Client-Hotfix wie 0.2.3 keine Engine
   und keinen Engine-PGO-Lauf, und ein Karten- oder Engine-Release baut (ab Phase 3)
   keinen Renderer und braucht keine einzige der GPU-gebundenen Client-PGO-Sitzungen auf
-  MacBook, bigace, Parallels und Tart. Die Engine selbst bekommt auf allen neun Zeilen ein eigenes Profil,
-  automatisch und ohne Bildschirm, auf GitHubs eigenen Runnern (heute nur Mac arm, und
-  dort über die Client-Szenen).
+  MacBook, bigace, Parallels und Tart. Die Engine selbst bekommt auf allen neun Zeilen
+  ein eigenes Profil, automatisch und ohne Bildschirm: Linux und Windows auf GitHubs
+  Runnern, der Mac in der VM auf dem MacBook (heute hat nur Mac arm eines, und das über
+  die Client-Szenen).
 
 Empfohlene Reihenfolge (§11): erst messen (Phase 0), dann Medien und Symbole aus der
 Exe und ein signiertes Komponenten-Manifest mit Datei-Deltas im Updater (Phase 1, der
@@ -105,9 +106,10 @@ Der Fußabdruck nach dem Start ist in jedem Programm, das den Kartenpool linkt, 
 seinem `__DATA_CONST`: dyld schreibt beim Laden jeden Zeiger der statischen Kartentabellen
 (`&'static str`, `&'static [AbilityDef]` …) auf die zufällige Ladeadresse um, und jede
 dieser Seiten wird privat und schmutzig. Renderer und Bevy bringen dazu nur etwa 2,6 MB
-mit (Client gegen Seat). Der Renderer zahlt das in seinen 932 bis 1011 MB bei einem Duell
-(`docs/perf-client.md`, mimalloc-Tabelle), jeder lokale Engine-Helfer zahlt es noch
-einmal, die Seat-Brücke auch.
+mit (Client gegen Seat). Dass es die Kartentabellen sind, ist aus diesem Vergleich
+geschlossen, nicht je Crate gemessen; Phase 0 zerlegt es. Der Renderer zahlt das in
+seinen 932 bis 947 MB bei einem Duell (`docs/perf-client.md`, mit dem ausgelieferten
+System-Allokator), jeder lokale Engine-Helfer zahlt es noch einmal, die Seat-Brücke auch.
 
 Auf Linux ist das eine Hypothese: eine PIE-Datei reloziert `.data.rel.ro` beim Laden
 ebenso, also würde jeder Engine-Prozess auf netcup (einer je Partie, bis zu sechzehn je
@@ -130,9 +132,13 @@ Agent) dieselben gut 120 MB privat belegen. Messweg in §13.
 | `x86_64-apple-darwin-v2` (MacBook) | 98,5 | 57,7 | 36,5 |
 | `aarch64-apple-darwin` (MacBook, profiliert) | 106,3 | 61,0 (`pgo client ship`) | 38,9 |
 
-Minuten. Danach `sign` 14,7, `notes` 3,6, `publish` 2,0. Die drei Mac-Zeilen liefen
-nacheinander auf dem MacBook (eine VM, 04:54 bis 10:28 UTC), und dort geht ein gutes
-Drittel jeder Zeile in den Upload von Archiv und dmg über den Hausanschluss. Vor dem Tag
+Minuten. Danach `sign` 14,7, `notes` 3,6, `publish` 2,0. Vom Tag bis zur
+Veröffentlichung vergingen 8 h 25 min, ein gescheiterter erster Versuch der
+Mac-Starttests eingeschlossen. Die drei Mac-Zeilen des zweiten Versuchs liefen
+nacheinander auf dem MacBook (eine VM, 04:54 bis 10:28 UTC). Ein Drittel jeder Mac-Zeile
+ist Upload, aber die Zeit folgt nicht den Bytes: die v2-Zeile lädt nur ein Archiv und
+brauchte 36,5 Minuten, die Intel-Zeile mit Archiv und dmg 29,9. Ob es der Hausanschluss
+ist oder der Weg aus der VM, ist offen (Phase 0). Vor dem Tag
 kommt noch das Client-Training auf dem Mac (`cargo tools pgo client --publish`, etwa
 45 Minuten), und mit dem Ausrollen von PGO auf die anderen Ziele je Release eine Sitzung
 auf bigace unter Windows, in Parallels und in einer Tart-VM.
@@ -171,7 +177,7 @@ und die Seat-Brücke ändert sich in jedem Intervall.
 | Symbole aus dem Update (Phase 1) | | | Upload, `sign` | **−155 MiB (Mac)** | |
 | Manifest und Datei-Deltas (Phase 1) | | | | `assets/` und Seat nur bei Änderung | |
 | Engine-Helfer als eigenes Programm (Phase 2) | **ja** | teilweise | Engine-Zeilen nur bei Engine-Änderung | Engine nur bei Änderung | nein |
-| Kartenkatalog als Daten (Phase 3) | | **ja** | Renderer-Zeilen nur bei Renderer-Änderung | Karten-Releases ohne Renderer | **Renderer −140 MB** |
+| Kartenkatalog als Daten (Phase 3) | | **ja, solange die Seat-Brücke unverändert ist** | Renderer-Zeilen nur bei Renderer-Änderung | Karten-Releases ohne Renderer | **Renderer ca. −140 MB brutto** |
 | Server nimmt das CI-Artefakt (Phase 4) | **ja, auch Server** | | Deploy ohne eigenen PGO-Bau | | |
 | Relokationsfreie Kartentabellen (Phase 5) | | | | | **jeder Pool-Prozess −120 bis 140 MB** |
 | Binäre Deltas (Phase 5) | | | | Client-Exe als Patch (ungemessen) | |
@@ -264,10 +270,16 @@ Identität des Renderers. Neu:
 
 - Der lokale Link bekommt eine Revision (`LOCAL_LINK`), die wie `ENGINE_LINK` nur
   gewinnt: Felder und Nachrichten kommen dazu, keine ändert sich.
-- Der Renderer verlangt vom Helfer exakt die Identität, die **das Manifest seiner
-  Generation** für die Komponente `engine` nennt, dazu `VIEW_VERSION`, Schema und
-  KI-Generation. Die Strenge bleibt also, nur ihr Bezugspunkt wechselt vom eigenen Commit
-  zum Manifest. Ein Renderer startet nie eine Engine, die das Manifest nicht nennt.
+- Eine **neue** Partie startet der Renderer nur auf der Engine, die **das Manifest seiner
+  Generation** für die Komponente `engine` nennt, und verlangt von ihr exakt diese
+  Identität, dazu `VIEW_VERSION`, Schema und KI-Generation. Die Strenge bleibt also, nur
+  ihr Bezugspunkt wechselt vom eigenen Commit zum Manifest.
+- Eine **fortgesetzte** Partie (Record mit Identität) startet er auf der Engine, die der
+  Record nennt, wenn das Manifest einer behaltenen Generation (der aktuellen oder der
+  vorigen) sie nennt und ihre `LOCAL_LINK`-Revision und `VIEW_VERSION` die seinen sind.
+  Sonst geht es wie heute: die Engine des eigenen Manifests baut die Partie aus dem Record
+  nach, und stimmt der Hash nicht, endet sie als technische Unterbrechung.
+- Andere Engines startet er nicht.
 - Der Helfer wird wie die Seat-Brücke aus dem Ordner der eigenen Generation gestartet
   (`seatbin.rs`: neben `current_exe()`), nie über `PATH` und nie von außerhalb.
 - Mobil und im Browser gibt es keine Unterprozesse; dort bleibt der Host im Prozess
@@ -277,10 +289,10 @@ Identität des Renderers. Neu:
 **Gespeicherte Partien.** Der Kopf eines Records trägt die Ausführungs-Identität. Bleibt
 die Engine über ein Update gleich, setzt der Helfer eine laufende lokale Partie nach
 "Restart to update" bitgenau fort, was heute nur gelingt, wenn die neue Engine dieselben
-Hashes rechnet. Ändert sie sich, hält der Updater die vorige Engine-Komponente so lange,
-wie die vorige Generation steht (die wird ohnehin behalten), und der Renderer setzt die
-Partie auf der Engine fort, die sie begann: dieselbe Regel wie am Server
-(`docs/protocol.md` §"Which side checks the protocol").
+Hashes rechnet. Ändert sie sich, liegt die vorige Engine noch in der vorigen Generation
+(die der Launcher ohnehin behält), und die Partie geht nach der Regel oben auf der Engine
+weiter, die sie begann: dieselbe Regel wie am Server (`docs/protocol.md` §"Which side
+checks the protocol"), mit demselben Rückweg, wenn sich die Ansicht geändert hat.
 
 **Server.** `PROTOCOL_VERSION` wohnt in `baylee-protocol`, das im Abschluss der Engine
 liegt: ein Protokollsprung ändert den Fingerabdruck, die Engine wird neu gebaut, und
@@ -370,9 +382,10 @@ Schritte schon (instrumentieren, spielen, zusammenführen, bauen, Abdeckung aus 
 des Compilers prüfen, gegen den einfachen Bau byte für byte vergleichen). Neu ist ein Job
 `engine (<zeile>)` je Zeile in `client-packages.yml`, der nur läuft, wenn der Fingerabdruck
 neu ist, auf den Runnern, die der Workflow schon nutzt: `ubuntu-22.04`,
-`ubuntu-22.04-arm`, `windows-latest`, `windows-11-arm`, `macos-latest`; Intel-Mac auf dem
-arm-Runner unter Rosetta 2 (dieselbe Lage wie das Client-Training, das der Koordinator am
-28.11. so festgelegt hat). Jede Variante in ihrem eigenen `cargo`-Lauf mit fester Auswahl,
+`ubuntu-22.04-arm`, `windows-latest`, `windows-11-arm`; die Mac-Zeilen beim Tag in der VM
+auf dem MacBook wie die Client-Zeilen (unten, "Wo die Mac-Engine baut"), Intel-Mac dort
+unter Rosetta 2 (dieselbe Lage wie das Client-Training, das der Koordinator am 28.11. so
+festgelegt hat). Jede Variante in ihrem eigenen `cargo`-Lauf mit fester Auswahl,
 wie am Server. Das Profil stammt aus dem Commit, an dem die Engine gebaut wird, in der
 Pipeline, die diesen Commit baut; übernommen wird später das fertige Artefakt, nie ein
 Profil allein.
@@ -402,7 +415,16 @@ Karten-Releases.
 von GitHub. Die Mac-Zeilen auf dem MacBook laden nur noch ihre Binärdateien hoch (etwa
 80 MiB statt Archiv und dmg mit rund 1 GB); Bundle, zip und dmg setzt ein kurzer Job auf
 `macos-latest` aus den Komponenten zusammen (`hdiutil`, `check-installers`), ohne zu
-kompilieren.
+kompilieren. Was das am Upload spart, hängt an dessen Ursache (§1.4): ist es die
+Datenmenge, bis zu 30 bis 39 Minuten je Mac-Zeile, sonst weniger.
+
+**Wo die Mac-Engine baut.** Ein Tag schickt die Mac-Zeilen auf das MacBook, weil GitHubs
+Mac-Image (drei Kerne, 7 GB) für einen `dist`-Client vier bis fünf Stunden brauchte. Die
+Engine- und Seat-Zeilen für den Mac gehören aus demselben Grund dorthin, in dieselbe eine
+VM, also nacheinander. Geschätzt je Mac-Zeile 30 bis 40 Minuten für zwei Engine-Varianten
+mit PGO und die Seat-Brücke (der Engine-Weg kostet auf zwölf Threads etwa zehn Minuten je
+Variante), also 1,5 bis 2 Stunden für drei Mac-Zeilen, oder gut eine Stunde für zwei,
+wenn die Intel-Linien eine Engine teilen (§12, Punkt 2).
 
 **`main`.** Am kritischen Pfad ändert das wenig. Die Paketzeilen können unveränderte
 Komponenten überspringen (Runner-Minuten, keine Wanduhr). Ab Phase 3 linken die Tests des
@@ -437,15 +459,15 @@ nur Kartendaten); zwei Varianten wären zwei solche Dateien.
 
 | Fall | heute (0.2.3) | nach Phase 1 und 2 | nach Phase 3 |
 | --- | --- | --- | --- |
-| Client-Hotfix | 9 volle Zeilen, Mac seriell ca. 5 h, Training auf jedem profilierten Ziel | Mac-Zeilen je −30 bis −39 min Upload, also seriell ca. 3 h; keine Engine-Zeilen | dazu −10 bis −25 % je Bau (geschätzt) |
-| Karten- oder Engine-Release | dasselbe | Engine-Zeilen dazu, Renderer noch voll | **keine Renderer-Zeile, kein Client-Training**; Engine- und Seat-Zeilen parallel auf GitHub, ca. 1 bis 1,5 h (geschätzt aus 6 min Engine-PGO auf 12 Threads, auf 4 Kernen drei- bis viermal so lang je Variante) |
+| Client-Hotfix | 9 volle Zeilen, Mac seriell 5 h 34 min, Training auf jedem profilierten Ziel | keine Engine-Zeilen; Mac-Upload bis zu −30 bis −39 min je Zeile, falls die Datenmenge die Ursache ist, dann seriell ca. 3 h | dazu −10 bis −25 % je Bau (geschätzt), nur wenn die Seat-Brücke unverändert ist; sonst baut ihre Zeile den Kartenabschluss mit |
+| Karten- oder Engine-Release | dasselbe | Engine-Zeilen dazu, Renderer noch voll | **keine Renderer-Zeile, kein Client-Training**; Linux- und Windows-Zeilen parallel auf GitHub in 20 bis 40 min je Variante (geschätzt: Engine-PGO kostet auf 12 Threads etwa 10 min je Variante, auf 4 Kernen drei- bis viermal so viel); die Mac-Zeilen seriell auf dem MacBook 1 bis 2 h (§8), sie bestimmen die Wanduhr |
 | Engine-PGO | nur Server und Mac arm (über Client-Szenen) | 9 von 9 Zeilen, automatisch | ebenso |
 
 **Speicher:**
 
 | Prozess | heute | nach Phase 2 | nach Phase 3 | nach Phase 5 |
 | --- | ---: | ---: | ---: | ---: |
-| Renderer, Duell | 932–1011 MB | gleich | ca. −140 MB (−14 %) | gleich wie Phase 3 |
+| Renderer, Duell | 932–947 MB | gleich | ca. −140 MB brutto (−15 %), abzüglich der Kosten des Katalogs (relokationsfrei gebaut wenige MB, geschätzt) | gleich wie Phase 3 |
 | Engine-Helfer, Grundlast | 144 MB | ca. 140 MB | ebenso | ca. 10–20 MB (geschätzt) |
 | Seat-Brücke, Grundlast | 141 MB | gleich | gleich | ca. 10–20 MB (geschätzt) |
 | Engine am Server, je Partie | Linux zu messen | | | ebenso kleiner |
@@ -461,6 +483,15 @@ nur Kartendaten); zwei Varianten wären zwei solche Dateien.
   viel hineinnehmen; der Vertrag prüft Protokoll und `VIEW_VERSION` zur Laufzeit; ein
   Nachtlauf baut alle Komponenten frisch und vergleicht ihr Verhalten (`--verify`) mit den
   übernommenen.
+- **Ein `cargo`-Lauf wird mehrere.** Heute baut `cargo build-client` Client, Launcher und
+  Seat in einem Lauf mit `--workspace`, und die Features gemeinsamer Crates werden über den
+  ganzen Workspace vereinigt. Eigene Läufe je Komponente vereinigen anders: andere
+  Crate-Hashes, andere gemangelte Namen, und ein Profil, das nichts mehr trifft. Genau das
+  ist schon einmal passiert (`docs/releasing.md` §"Profile-guided builds": 95 % ohne
+  Zählwerte statt 10 %). Abwehr: jede Komponente hat eine feste Auswahl, Training und Bau
+  benutzen dieselbe, die Abdeckungsprüfung des Compilers stoppt die Zeile, und der
+  Paarungstest prüft, dass Renderer und Engine mit ihren unterschiedlich vereinigten
+  gemeinsamen Crates dieselben Bytes über den lokalen Link sprechen.
 - **Der Updater wird komplexer**, und ein Fehler dort trifft jeden Spieler. Abwehr: das
   ganze Archiv bleibt der Rückweg bei jedem Zweifel; die erste Stufe bleibt unberührt; die
   Tests aus `cargo test -p baylee-update --all-targets` laufen auf jedem Desktop-System.
@@ -498,6 +529,10 @@ Archiv als Rückweg stehen.
    `baylee-engine-server` (auf bigace, nicht in Produktion).
 5. `engine_perf` als `x86-64-v2` und `x86-64-v3` (für §12, Punkt 2).
 6. Zwei aufeinanderfolgende `dist`-Bauten der Runtime: wie groß ist ein binärer Patch?
+7. Wem `__DATA_CONST` gehört: eine Linker-Map des Renderers und der Seat-Brücke, je Crate
+   summiert. Phase 3 und 5 stehen auf der Annahme, dass es die Kartentabellen sind.
+8. Warum der Upload der Mac-Zeilen 30 bis 39 Minuten dauert: Durchsatz aus der VM gegen
+   Durchsatz vom Host, und ob es an der Datenmenge liegt.
 
 **Phase 1: Medien, Symbole, Manifest** (mittel). Fertig, wenn ein Client-Hotfix auf dem
 Mac unter 90 MiB lädt und ein Client ohne Manifest-Kenntnis wie bisher das Archiv nimmt.
