@@ -1,6 +1,6 @@
 //! The pointer: a click on a lobby control turned into an intent.
 
-use super::press::{Cx, in_lineage, in_lineage_entity};
+use super::press::{Cx, in_lineage_entity};
 use super::systems::forget_the_guest;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
@@ -158,15 +158,25 @@ impl Pressing<'_, '_> {
 
     /// The controls whose click a rebuild ate this frame: the button came up
     /// over a control drawn in place of the one pressed, which no longer
-    /// exists, with the same `Press`.
-    fn eaten(&mut self, presses: &Query<&Press>, parents: &Query<&ChildOf>) -> Vec<Entity> {
+    /// exists, with the same `Press`. Also returns any entity pressed this
+    /// frame so [`crate::ambience::ClickPulseMemory`] preserves its flare if
+    /// caret-parking rebuilds the tree before release.
+    fn eaten(
+        &mut self,
+        presses: &Query<&Press>,
+        parents: &Query<&ChildOf>,
+    ) -> (Vec<Entity>, Vec<Entity>) {
         use bevy::picking::pointer::PointerAction;
+        let mut pressed_now = Vec::new();
         for down in self.downs.read() {
             if down.button != PointerButton::Primary {
                 continue;
             }
-            *self.held = in_lineage_entity(down.entity, presses, parents)
-                .and_then(|e| presses.get(e).ok().map(|p| (e, *p)));
+            let target = in_lineage_entity(down.entity, presses, parents);
+            if let Some(e) = target {
+                pressed_now.push(e);
+            }
+            *self.held = target.and_then(|e| presses.get(e).ok().map(|p| (e, *p)));
         }
         let mut eaten = Vec::new();
         for input in self.inputs.read() {
@@ -193,7 +203,30 @@ impl Pressing<'_, '_> {
                 eaten.push(now);
             }
         }
-        eaten
+        (eaten, pressed_now)
+    }
+}
+
+/// Triggers a rebuild-safe [`crate::ambience::ClickPulseMemory`] flare for
+/// `entity` when it carries a [`crate::ambience::PulseKey`] or
+/// [`crate::shellkit::focus::Stop`].
+fn remember_click_pulse(
+    entity: Entity,
+    pulse_targets: &Query<(
+        Option<&crate::ambience::PulseKey>,
+        Option<&crate::shellkit::focus::Stop>,
+    )>,
+    pulse_memory: &mut Option<ResMut<crate::ambience::ClickPulseMemory>>,
+) {
+    let Some(mem) = pulse_memory.as_deref_mut() else {
+        return;
+    };
+    if let Ok((key, stop)) = pulse_targets.get(entity)
+        && let Some(id) = key
+            .map(|k| k.0)
+            .or_else(|| stop.map(crate::ambience::stop_pulse_key))
+    {
+        mem.trigger(id);
     }
 }
 
@@ -201,7 +234,7 @@ impl Pressing<'_, '_> {
 ///
 /// What every press passes through is here; what one press does is in its
 /// screen's handler (`FrontPress::handle`, `HubPress::handle`, …).
-#[allow(clippy::too_many_arguments)] // two pointer streams, then the usual
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // two pointer streams, then the usual
 pub(super) fn clicks(
     (mut pointer, mut pressing): (MessageReader<PointerClick>, Pressing),
     mut ends: MessageReader<PointerDragEnd>,
@@ -225,8 +258,16 @@ pub(super) fn clicks(
     motion: Res<super::front::FrontMotion>,
     entrance: Res<super::entrance::Entrance>,
     journey: Option<Res<crate::arrival::Journey>>,
-    // Shift on a pool row's `+` sends the card to the other list (§7).
-    codes: Option<Res<ButtonInput<KeyCode>>>,
+    // Shift on a pool row's `+` sends the card to the other list (§7), paired
+    // with rebuild-safe click-pulse tracking to stay within Bevy's system-param tuple cap.
+    (codes, pulse_targets, mut pulse_memory): (
+        Option<Res<ButtonInput<KeyCode>>>,
+        Query<(
+            Option<&crate::ambience::PulseKey>,
+            Option<&crate::shellkit::focus::Stop>,
+        )>,
+        Option<ResMut<crate::ambience::ClickPulseMemory>>,
+    ),
 ) {
     // A panel on its way out or in answers nothing: what is under the
     // pointer is half of a form that is going, or not yet there.
@@ -236,7 +277,12 @@ pub(super) fn clicks(
         pressing.clear();
         return;
     }
-    let eaten = pressing.eaten(&presses, &parents);
+    let (eaten, pressed_now) = pressing.eaten(&presses, &parents);
+    for pressed_entity in pressed_now {
+        if !disabled.contains(pressed_entity) {
+            remember_click_pulse(pressed_entity, &pulse_targets, &mut pulse_memory);
+        }
+    }
     // A release always fires a click, drag or no drag, so a swipe down the
     // card list would add whichever card it started on. The scroll it already
     // performed is what the gesture meant.
@@ -287,12 +333,7 @@ pub(super) fn clicks(
             }
             continue;
         }
-        // A kit control that is drawn but off keeps its press so it can take
-        // focus and say why; a click on it does nothing (§2.4).
-        if in_lineage_entity(target, &presses, &parents).is_some_and(|e| disabled.contains(e)) {
-            continue;
-        }
-        let Some(&press) = in_lineage(target, &presses, &parents) else {
+        let Some(press_entity) = in_lineage_entity(target, &presses, &parents) else {
             if state.front_menu {
                 state.front_menu = false;
             }
@@ -305,6 +346,13 @@ pub(super) fn clicks(
             if state.build.menu.is_some() {
                 state.build.menu = None;
             }
+            continue;
+        };
+        if disabled.contains(press_entity) {
+            continue;
+        }
+        remember_click_pulse(press_entity, &pulse_targets, &mut pulse_memory);
+        let Ok(&press) = presses.get(press_entity) else {
             continue;
         };
         let shift = codes
@@ -411,7 +459,11 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
             && !matches!(
                 press,
                 Press::Front(
-                    FrontPress::Donate | FrontPress::CloseDonate | FrontPress::OpenGiving(_)
+                    FrontPress::Donate
+                        | FrontPress::CloseDonate
+                        | FrontPress::OpenGiving(_)
+                        | FrontPress::CopyGiving(_)
+                        | FrontPress::RefreshGiving
                 ) | Press::Shared(SharedPress::PickerNothing)
             )
         {

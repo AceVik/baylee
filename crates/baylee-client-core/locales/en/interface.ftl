@@ -10047,6 +10047,31 @@ DonateOpen = Open { $platform }
 DonateNothing = A donation buys nothing, on purpose: no feature, no advantage in a game, no earlier access, no badge and no name on a list. It is a gift to a private person and not tax-deductible.
 # Where the money goes through.
 DonatePrivacy = Payment happens on the platform you choose. Baylee takes no payment and learns nothing about who gave.
+# The unified corner donation card's subtitle before figures arrive.
+# Arguments: goal
+DonateCornerTagline = 100% free · { $goal }/mo goal
+# Caption for the transparent cost-coverage milestones in the donation sheet.
+DonateMilestonesTitle = Cost coverage milestones
+# First cost milestone (100 EUR): servers and hosting.
+DonateMilestoneServers = Servers & hosting
+# Second cost milestone (280 EUR): servers, fees, media and tools.
+DonateMilestoneOps = Infrastructure & tools
+# Third cost milestone (800 EUR): full monthly goal.
+DonateMilestoneFull = Full monthly goal
+# Status tag when a cost milestone is already covered.
+DonateMilestoneReached = Covered
+# Status tag showing how much remains to reach a cost milestone.
+# Arguments: amount
+DonateMilestoneLeft = { $amount } left
+# Button to copy a donation platform's link to the clipboard.
+DonateCopyLink = Copy link
+# Confirmation label after copying a donation platform's link.
+DonateCopied = Copied
+# Label for refreshing live funding figures from Central.
+DonateRefresh = Refresh figures
+# Per-month badge on a donation platform card that reports a figure.
+# Arguments: amount
+DonatePlatformMonth = { $amount }/mo
 
 # The gateway list when no community gateway is saved.
 GatewayNoneSaved = No community gateways saved yet

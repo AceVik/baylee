@@ -2580,3 +2580,64 @@ fn login_in_progress_replaces_inner_form_and_buttons_with_connection_and_queue_v
         "Queued state shows estimated wait time: {queued_labels:?}"
     );
 }
+
+#[test]
+fn front_door_controls_carry_click_pulse_and_dialogs_mount_animated_modal_surfaces() {
+    let mut app = headless();
+    sized(&mut app, 1920.0);
+    app.update();
+
+    // Every front-door button using ClickPulse (Submit, Offline, Community pills,
+    // Donate card, etc.) should be present and interactive without requiring scale motion.
+    let pulses = app
+        .world_mut()
+        .query::<&crate::ambience::ClickPulse>()
+        .iter(app.world())
+        .count();
+    assert!(
+        pulses >= 5,
+        "expected front-door buttons to carry ClickPulse, found only {pulses}"
+    );
+
+    // Opening About, Community, and Donate dialogs each mount a ModalScrim + ModalKey + ModalSurface.
+    for (name, action, close) in [
+        (
+            "About",
+            Press::Front(FrontPress::About(true)),
+            Press::Front(FrontPress::About(false)),
+        ),
+        (
+            "Community",
+            Press::Front(FrontPress::OpenCommunityDialog(
+                super::super::front::CommunityKind::Discord,
+            )),
+            Press::Front(FrontPress::CloseCommunityDialog),
+        ),
+        (
+            "Donate",
+            Press::Front(FrontPress::Donate),
+            Press::Front(FrontPress::CloseDonate),
+        ),
+    ] {
+        press(&mut app, action);
+        let scrim_count = app
+            .world_mut()
+            .query_filtered::<&crate::shellkit::surfaces::ModalKey, With<crate::shellkit::surfaces::ModalScrim>>()
+            .iter(app.world())
+            .count();
+        let surface_count = app
+            .world_mut()
+            .query::<&crate::shellkit::surfaces::ModalSurface>()
+            .iter(app.world())
+            .count();
+        assert_eq!(
+            scrim_count, 1,
+            "{name} dialog should mount a keyed ModalScrim"
+        );
+        assert_eq!(
+            surface_count, 1,
+            "{name} dialog should mount an animated ModalSurface"
+        );
+        press(&mut app, close);
+    }
+}

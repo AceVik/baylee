@@ -33,6 +33,7 @@ impl Plugin for LobbyPlugin {
         crate::social::install(app);
         crate::loading::install(app);
         crate::shellkit::install(app);
+        front::donate::install(app);
         header::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         ranked_profile::install(app);
@@ -141,6 +142,7 @@ impl Plugin for LobbyPlugin {
                     (
                         source::keep_the_code,
                         front::donate::read,
+                        front::donate::tick_copied,
                         front::donate::keep_the_codes,
                         front::move_front,
                         front::progress::tick_auth_progress,
@@ -156,6 +158,7 @@ impl Plugin for LobbyPlugin {
                         front::door::beckon,
                         front::door::animate_front_logo,
                         front::donate::beat,
+                        front::donate::dress_aura,
                         front::links::animate_hyperlinks,
                         front::progress::paint_auth_progress,
                     )

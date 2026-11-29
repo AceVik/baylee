@@ -396,8 +396,17 @@ pub(crate) fn attach_live_feel(
         hot,
         press,
     };
-    commands.entity(face).insert((feel, fb));
-    if weight != Weight::Ghost {
+    let pulse = match weight {
+        Weight::Primary => crate::ambience::ClickPulse::primary(),
+        Weight::Gold => crate::ambience::ClickPulse::gold(),
+        Weight::Danger => crate::ambience::ClickPulse::danger(),
+        Weight::Secondary => crate::ambience::ClickPulse::secondary(),
+        Weight::Ghost => crate::ambience::ClickPulse::ghost(),
+    };
+    commands.entity(face).insert((feel, fb, pulse));
+    if weight == Weight::Ghost {
+        commands.entity(face).insert(BoxShadow::default());
+    } else {
         commands.entity(face).insert(crate::ambience::FeelShadow);
     }
     if matches!(weight, Weight::Primary | Weight::Gold | Weight::Danger) {

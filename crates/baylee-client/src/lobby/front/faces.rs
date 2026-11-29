@@ -399,6 +399,7 @@ fn glyph_button(
                 press: tokens::ACCENT,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
             super::super::hint::HoverHint(hint.to_string()),
         ))
         .id();

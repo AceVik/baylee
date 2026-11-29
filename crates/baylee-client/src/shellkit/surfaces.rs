@@ -12,6 +12,7 @@ use super::role::Role;
 use super::tokens::{self, RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL};
 use crate::hud::{icon_tf, tf, tf_bold};
 use bevy::prelude::*;
+use bevy::ui::{UiTransform, Val2};
 
 /// A panel on the painting, in the client's glass.
 pub fn panel(commands: &mut Commands, kit: Kit, width: Val) -> Entity {
@@ -1167,9 +1168,140 @@ pub fn dialog(
 
 /// Marks a full-viewport modal scrim backdrop (`surfaces::sheet` /
 /// `surfaces::scrim`) so background tooltips and focus previews below its
-/// [`GlobalZIndex`] cannot bleed over an active modal dialog.
+/// [`GlobalZIndex`] cannot bleed over an active modal dialog, and so modal
+/// open animations can ease the backdrop alpha smoothly.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ModalScrim;
+
+/// Optional logical identity on a [`ModalScrim`] so swapping directly between
+/// two different dialogs replays the entrance animation while rebuilding the
+/// same dialog preserves its settled state.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ModalKey(pub u64);
+
+/// Marks the dialog/sheet card animated inside a [`ModalScrim`].
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ModalSurface {
+    /// Full-bleed phone sheets glide upward without shrinking from screen edges.
+    pub phone: bool,
+}
+
+/// Remembers each active modal stack layer's entrance progress across UI tree
+/// rebuilds so scrolling, typing, or toggling state inside an open dialog never
+/// replays its open animation or flickers.
+#[derive(Resource, Default, Debug)]
+pub struct ModalAnimMemory {
+    layers: Vec<(Option<u64>, f32)>,
+}
+
+/// Starting scale for desktop modal dialog entrances (subtle glass rise).
+const MODAL_ZOOM_FROM: f32 = 0.94;
+/// Starting vertical offset in logical pixels for desktop modal entrances.
+const MODAL_RISE_PX: f32 = 12.0;
+/// Starting vertical offset in logical pixels for full-bleed phone sheets.
+const MODAL_PHONE_RISE_PX: f32 = 18.0;
+
+/// Smoothly animates newly opened modal dialogs and sheets (`ModalScrim` +
+/// `ModalSurface`) along [`crate::hud::motion::opening`], preserving settled
+/// state across rebuilds, respecting `reduce_motion`, and writing zero
+/// components at rest.
+#[allow(clippy::type_complexity)]
+pub(crate) fn animate_modals(
+    time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    mut memory: ResMut<ModalAnimMemory>,
+    mut scrims: Query<
+        (
+            Entity,
+            &GlobalZIndex,
+            Option<&ModalKey>,
+            &mut BackgroundColor,
+            &Children,
+        ),
+        With<ModalScrim>,
+    >,
+    mut surfaces: Query<(&ModalSurface, &mut UiTransform)>,
+) {
+    let mut active: Vec<(i32, Entity, Option<u64>)> = scrims
+        .iter()
+        .map(|(e, z, key, _, _)| (z.0, e, key.map(|k| k.0)))
+        .collect();
+    if active.is_empty() {
+        if !memory.layers.is_empty() {
+            memory.layers.clear();
+        }
+        return;
+    }
+    active.sort_by_key(|&(z, e, _)| (z, e));
+
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let raw_dt = time.delta_secs();
+    let dt = if raw_dt.is_finite() {
+        raw_dt.clamp(0.0, 0.1)
+    } else {
+        0.0
+    };
+
+    if memory.layers.len() > active.len() {
+        memory.layers.truncate(active.len());
+    }
+    while memory.layers.len() < active.len() {
+        let key = active[memory.layers.len()].2;
+        memory.layers.push((key, if still { 1.0 } else { 0.0 }));
+    }
+
+    for (idx, &(_, scrim_entity, key)) in active.iter().enumerate() {
+        let (stored_key, progress) = &mut memory.layers[idx];
+        if *stored_key != key {
+            *stored_key = key;
+            *progress = if still { 1.0 } else { 0.0 };
+        }
+        let was_done = *progress >= 1.0;
+        *progress = crate::hud::motion::step(*progress, crate::hud::motion::ZOOM_IN, dt, still);
+        let t = *progress;
+        let eased = if t >= 1.0 {
+            1.0
+        } else {
+            crate::hud::motion::opening(t)
+        };
+
+        let Ok((_, _, _, mut bg, children)) = scrims.get_mut(scrim_entity) else {
+            continue;
+        };
+        let want_scrim = tokens::SCRIM.with_alpha(tokens::SCRIM.alpha() * eased);
+        if !was_done || bg.0 != want_scrim {
+            bg.set_if_neq(BackgroundColor(want_scrim));
+        }
+
+        for child in children.iter() {
+            let Ok((modal, mut tf)) = surfaces.get_mut(child) else {
+                continue;
+            };
+            let want_tf = if eased >= 1.0 {
+                UiTransform::default()
+            } else if modal.phone {
+                UiTransform {
+                    translation: Val2::new(
+                        px_fixed(0.0),
+                        px_fixed(MODAL_PHONE_RISE_PX * (1.0 - eased)),
+                    ),
+                    scale: Vec2::ONE,
+                    ..default()
+                }
+            } else {
+                let s = MODAL_ZOOM_FROM + (1.0 - MODAL_ZOOM_FROM) * eased;
+                UiTransform {
+                    translation: Val2::new(px_fixed(0.0), px_fixed(MODAL_RISE_PX * (1.0 - eased))),
+                    scale: Vec2::splat(s),
+                    ..default()
+                }
+            };
+            if !was_done || *tf != want_tf {
+                tf.set_if_neq(want_tf);
+            }
+        }
+    }
+}
 
 /// Marks the bottom footer or action row of a modal dialog so floating refusal
 /// toasts (`lobby::header::toast_lane`) stand above the modal's buttons.
@@ -1185,6 +1317,7 @@ pub fn scrim(
     action: impl Bundle,
     surface: Entity,
 ) -> Entity {
+    let phone = kit.m.frame == super::Frame::Phone;
     let backdrop = commands
         .spawn((
             ModalScrim,
@@ -1205,6 +1338,7 @@ pub fn scrim(
             action,
         ))
         .id();
+    commands.entity(surface).insert(ModalSurface { phone });
     commands.entity(backdrop).add_child(surface);
     backdrop
 }
@@ -1231,12 +1365,18 @@ pub fn sheet(commands: &mut Commands, surface: Entity) -> Entity {
             GlobalZIndex(tokens::z::SHEET),
         ))
         .id();
+    commands
+        .entity(surface)
+        .insert(ModalSurface { phone: false });
     commands.entity(scrim).add_child(surface);
     commands.queue(move |world: &mut World| {
-        if let Some(insets) = world.get::<SheetInsets>(surface).copied()
-            && let Some(mut node) = world.get_mut::<Node>(scrim)
-        {
-            node.padding = insets.0;
+        if let Some(insets) = world.get::<SheetInsets>(surface).copied() {
+            if let Some(mut node) = world.get_mut::<Node>(scrim) {
+                node.padding = insets.0;
+            }
+            if let Some(mut modal) = world.get_mut::<ModalSurface>(surface) {
+                modal.phone = insets.0 == UiRect::ZERO;
+            }
         }
     });
     scrim
@@ -2248,6 +2388,128 @@ mod tests {
         assert!(
             long_row_h >= long_h,
             "list row ({long_row_h}) grows to hold wrapped subtitle ({long_h})"
+        );
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn animate_modals_eases_entrance_survives_rebuild_and_respects_reduce_motion() {
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(16),
+            ))
+            .init_resource::<ModalAnimMemory>()
+            .add_systems(Update, animate_modals);
+
+        let spawn_modal = |world: &mut World, key: u64| -> (Entity, Entity) {
+            let surface = world
+                .spawn((
+                    Node::default(),
+                    UiTransform::default(),
+                    ModalSurface { phone: false },
+                ))
+                .id();
+            let scrim = world
+                .spawn((
+                    ModalScrim,
+                    ModalKey(key),
+                    GlobalZIndex(tokens::z::SHEET),
+                    BackgroundColor(tokens::SCRIM),
+                ))
+                .add_child(surface)
+                .id();
+            (scrim, surface)
+        };
+
+        // Warm frame 0 so subsequent updates advance by ManualDuration(16ms).
+        app.update();
+
+        // Frame 1: modal opens with partial dt -> scrim fades in and surface scales up from MODAL_ZOOM_FROM.
+        let (scrim, surface) = spawn_modal(app.world_mut(), 0x1234);
+        app.update();
+        let mid_alpha = app.world().get::<BackgroundColor>(scrim).unwrap().0.alpha();
+        let mid_tf = *app.world().get::<UiTransform>(surface).unwrap();
+        assert!(
+            mid_alpha > 0.0 && mid_alpha < tokens::SCRIM.alpha(),
+            "scrim should fade in mid-entrance, got {mid_alpha}"
+        );
+        assert!(
+            mid_tf.scale.x > MODAL_ZOOM_FROM && mid_tf.scale.x < 1.0,
+            "surface should ease scale toward 1.0, got {:?}",
+            mid_tf.scale
+        );
+
+        // Settle completely (20 * 16ms = 320ms > ZOOM_IN 160ms).
+        for _ in 0..20 {
+            app.update();
+        }
+        assert_eq!(
+            *app.world().get::<UiTransform>(surface).unwrap(),
+            UiTransform::default()
+        );
+        assert_eq!(
+            app.world().get::<BackgroundColor>(scrim).unwrap().0,
+            tokens::SCRIM
+        );
+
+        // Rebuild the SAME modal (same ModalKey): settled state is preserved (no replay).
+        app.world_mut().despawn(scrim);
+        let (scrim2, surface2) = spawn_modal(app.world_mut(), 0x1234);
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(16));
+        app.update();
+        assert_eq!(
+            *app.world().get::<UiTransform>(surface2).unwrap(),
+            UiTransform::default(),
+            "rebuilding the same open modal must not replay its entrance"
+        );
+
+        // Zero ECS writes on subsequent rest frames.
+        let tick = app.world().read_change_tick();
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(16));
+        app.update();
+        let now = app.world().read_change_tick();
+        assert!(
+            !app.world()
+                .entity(surface2)
+                .get_ref::<UiTransform>()
+                .unwrap()
+                .last_changed()
+                .is_newer_than(tick, now)
+                && !app
+                    .world()
+                    .entity(scrim2)
+                    .get_ref::<BackgroundColor>()
+                    .unwrap()
+                    .last_changed()
+                    .is_newer_than(tick, now),
+            "settled modal must write zero ECS components at rest"
+        );
+
+        // Under reduce_motion, a newly opened modal lands immediately at rest.
+        app.world_mut().despawn(scrim2);
+        app.update(); // clears ModalAnimMemory
+        let mut prefs = crate::prefs::Prefs::default();
+        prefs.edit().reduce_motion = true;
+        app.insert_resource(prefs);
+        let (scrim3, surface3) = spawn_modal(app.world_mut(), 0x5678);
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(16));
+        app.update();
+        assert_eq!(
+            *app.world().get::<UiTransform>(surface3).unwrap(),
+            UiTransform::default()
+        );
+        assert_eq!(
+            app.world().get::<BackgroundColor>(scrim3).unwrap().0,
+            tokens::SCRIM
         );
     }
 }
