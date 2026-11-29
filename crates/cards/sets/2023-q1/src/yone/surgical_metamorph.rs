@@ -1,6 +1,6 @@
 //! Surgical Metamorph — {3}{U} — Artifact Creature — Phyrexian Shapeshifter
 //! Oracle: This spell costs {1} less to cast if you weren't the starting player.
-//! Oracle: You may have Surgical Metamorph enter as a copy of any permanent on the battlefield, except it's an artifact in addition to its other types.
+//! Oracle: You may have this creature enter as a copy of any permanent on the battlefield, except it's an artifact in addition to its other types.
 //! Set: YONE #6 — Alchemy: Phyrexia | Scryfall ID: 1e7aa3a6-4219-4c54-97bd-571680af9e99 | Oracle ID: 4f328996-f9dd-4c7a-9548-bc4b9d0d943f
 // IMPLEMENTED — clone-of-any-permanent + the not-starting-player cost
 // reduction (FaceDef::cost_reduction).

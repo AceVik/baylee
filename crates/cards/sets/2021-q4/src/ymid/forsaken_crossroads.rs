@@ -1,7 +1,6 @@
 //! Forsaken Crossroads — (no cost) — Land
-//! Oracle: Forsaken Crossroads enters the battlefield tapped.
-//! Oracle: As Forsaken Crossroads enters the battlefield, choose a color.
-//! Oracle: When Forsaken Crossroads enters the battlefield, scry 1. If you weren't the starting player, you may untap Forsaken Crossroads instead.
+//! Oracle: This land enters tapped. As it enters, choose a color.
+//! Oracle: When this land enters, scry 1. If you weren't the starting player, you may untap this land instead.
 //! Oracle: {T}: Add one mana of the chosen color.
 //! Set: MB2 #264 — Mystery Booster 2 | Scryfall ID: 56491238-5228-4bdd-994c-0849a59ebc2c | Oracle ID: c70598e1-30c6-4f92-a265-34a7a73bc2b8
 
