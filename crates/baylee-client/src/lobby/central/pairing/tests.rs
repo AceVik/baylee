@@ -301,6 +301,7 @@ fn lobby_pairing(stage: Stage) -> (LobbyState, mpsc::Receiver<Answer>, u64) {
         answers,
         stage,
         asked_at,
+        gateway: None,
     });
     (state, heard, id)
 }
@@ -427,4 +428,66 @@ fn a_signed_in_pairing_is_a_signed_in_account() {
         state.central.as_ref().unwrap().profile_handle.as_deref(),
         Some("Pair_Player#002a")
     );
+}
+
+/// A pairing link carrying a target gateway saves that gateway into the
+/// account's list (for `sync_gateways`) and selects it once signed in.
+#[test]
+fn a_signed_in_pairing_with_gateway_saves_and_selects_it() {
+    let origin = "https://gateway.example.org";
+    let (mut state, _heard, id) = lobby_pairing(Stage::Finishing);
+    state
+        .central
+        .as_mut()
+        .unwrap()
+        .pairing
+        .as_mut()
+        .unwrap()
+        .gateway = Some(origin.into());
+    tell(
+        &mut state,
+        id,
+        News::SignedIn(Ok(Box::new(restored())), "pairing_player".into()),
+    );
+    assert!(state.pairing().is_none());
+    assert!(state.central_ready());
+    assert!(state.gateways.contains(&origin.to_string()));
+    assert!(state.gateway_selected);
+    assert_eq!(state.gateway, origin);
+    // `saved_gateways` still holds the restored list (empty), so `sync_gateways`
+    // will persist the newly added gateway to Central on the next tick.
+    assert!(state.central.as_ref().unwrap().saved_gateways.is_empty());
+}
+
+/// If the target gateway is already in the account's saved list, pairing does
+/// not duplicate it and selects it directly.
+#[test]
+fn a_signed_in_pairing_with_existing_gateway_selects_without_duplicating() {
+    let origin = "https://gateway.example.org";
+    let (mut state, _heard, id) = lobby_pairing(Stage::Finishing);
+    state
+        .central
+        .as_mut()
+        .unwrap()
+        .pairing
+        .as_mut()
+        .unwrap()
+        .gateway = Some(origin.into());
+    let mut existing = restored();
+    existing.gateways.push(origin.into());
+    tell(
+        &mut state,
+        id,
+        News::SignedIn(Ok(Box::new(existing)), "pairing_player".into()),
+    );
+    assert_eq!(
+        state
+            .gateways
+            .iter()
+            .filter(|g| g.as_str() == origin)
+            .count(),
+        1
+    );
+    assert!(state.gateway_selected);
+    assert_eq!(state.gateway, origin);
 }

@@ -12,7 +12,7 @@
 //! | `baylee://open` | start the client, or bring it forward |
 //! | `baylee://signin` | as `open`, then Baylee Central's sign-in |
 //! | `baylee://gateway/add?origin=<origin>` | to propose a gateway |
-//! | `baylee://pair?h=<handle>&s=<secret>` | to sign in from baylee.app |
+//! | `baylee://pair?h=<handle>&s=<secret>[&origin=<origin>]` | to sign in from baylee.app (and open a gateway) |
 //! | `baylee://invite/<code>` | to take up a friend invite |
 //! | `baylee://challenge/<id>`, `baylee://tower/<id>` | to open a public task |
 //!
@@ -25,8 +25,11 @@
 //! deep-links.md` §"The link `baylee://pair`"): the page's one-time `S`, good
 //! for the two minutes a pairing may be claimed in. Both values are 32 bytes
 //! written as 43 characters of URL-safe base64 without padding, in this
-//! order and spelled exactly so: no padding, no percent-encoding, no other
-//! parameter. [`PairLink`] wipes them when dropped and never prints them.
+//! order and spelled exactly so: no padding, no percent-encoding. An optional
+//! third parameter `&origin=<origin>` names a target gateway origin (validated
+//! by [`gateway_origin`], just as `baylee://gateway/add` does) to save and
+//! select once paired; no other parameter is accepted. [`PairLink`] wipes its
+//! secrets when dropped and never prints them.
 //!
 //! The invite link carries the other secret: the single-use code of a
 //! friend invite (`docs/client.md` §"Taking up an invite from a link"),
@@ -99,6 +102,7 @@ pub const PAIR_VALUE_CHARS: usize = 43;
 pub struct PairLink {
     handle: Zeroizing<[u8; 32]>,
     secret: Zeroizing<[u8; 32]>,
+    gateway: Option<String>,
 }
 
 impl PairLink {
@@ -108,6 +112,18 @@ impl PairLink {
         Self {
             handle: Zeroizing::new(handle),
             secret: Zeroizing::new(secret),
+            gateway: None,
+        }
+    }
+
+    /// A pairing link carrying a target gateway origin to save and select
+    /// after pairing.
+    #[must_use]
+    pub fn with_gateway(handle: [u8; 32], secret: [u8; 32], gateway: String) -> Self {
+        Self {
+            handle: Zeroizing::new(handle),
+            secret: Zeroizing::new(secret),
+            gateway: Some(gateway),
         }
     }
 
@@ -121,6 +137,13 @@ impl PairLink {
     #[must_use]
     pub fn secret(&self) -> &[u8; 32] {
         &self.secret
+    }
+
+    /// The optional target gateway origin carried by the pairing link,
+    /// normalized as [`gateway_origin`] spells it.
+    #[must_use]
+    pub fn gateway(&self) -> Option<&str> {
+        self.gateway.as_deref()
     }
 }
 
@@ -190,7 +213,7 @@ pub fn read(text: &str, origins: Origins) -> Option<Link> {
             }
             gateway_origin(&value, origins).map(Link::AddGateway)
         }
-        "pair" if matches!(url.path(), "" | "/") => pair(url.query()?).map(Link::Pair),
+        "pair" if matches!(url.path(), "" | "/") => pair(url.query()?, origins).map(Link::Pair),
         "invite" if url.query().is_none() => invite(url.path()).map(Link::Invite),
         "challenge" | "tower" if url.query().is_none() => {
             let id = url.path().strip_prefix('/')?;
@@ -228,15 +251,56 @@ fn bare(url: &url::Url) -> bool {
     matches!(url.path(), "" | "/") && url.query().is_none()
 }
 
-/// A pairing link's query, read as written and never percent-decoded:
-/// exactly `h=<handle>&s=<secret>`, each value 43 characters that decode to
-/// 32 bytes as their encoder would have written them.
-fn pair(query: &str) -> Option<PairLink> {
-    let (handle, secret) = query.strip_prefix("h=")?.split_once("&s=")?;
+/// A pairing link's query: `h=<handle>&s=<secret>`, read as written and never
+/// percent-decoded (each 43 characters decoding to 32 bytes), optionally
+/// followed by `&origin=<origin>` carrying a percent-encoded gateway origin.
+fn pair(query: &str, origins: Origins) -> Option<PairLink> {
+    let (handle, rest) = query.strip_prefix("h=")?.split_once("&s=")?;
+    let (secret, gateway) = match rest.split_once("&origin=") {
+        Some((secret, raw_origin)) => {
+            if raw_origin.is_empty() || raw_origin.contains('&') {
+                return None;
+            }
+            let decoded = percent_decode_strict(raw_origin)?;
+            let origin = gateway_origin(&decoded, origins)?;
+            (secret, Some(origin))
+        }
+        None => (rest, None),
+    };
     Some(PairLink {
         handle: pair_value(handle)?,
         secret: pair_value(secret)?,
+        gateway,
     })
+}
+
+/// Strictly decodes `%XX` escape sequences into UTF-8 without turning `+` into
+/// a space or accepting incomplete/invalid escapes.
+fn percent_decode_strict(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hi = hex_nibble(*bytes.get(i + 1)?)?;
+            let lo = hex_nibble(*bytes.get(i + 2)?)?;
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
 
 /// One of a pairing link's values: 43 characters of URL-safe base64 without
