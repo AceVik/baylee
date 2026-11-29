@@ -229,21 +229,26 @@ impl GameState {
                 self.per_turn.permanent_damage.push(damage);
             }
         }
+        let resolved_source_version =
+            source_version.or_else(|| self.object(source).map(|o| o.version));
         let to_version = self.object(recipient).map(|o| o.version);
         self.log_damage(
             source,
-            source_version,
+            resolved_source_version,
             DamageTarget::Object(recipient),
             to_version,
             amount,
             is_combat,
         );
-        self.journal.record(GameEvent::DamageDealt {
-            source: Some(source),
-            target: DamageTarget::Object(recipient),
-            amount,
-            is_combat,
-        });
+        self.journal.record_damage(
+            GameEvent::DamageDealt {
+                source: Some(source),
+                target: DamageTarget::Object(recipient),
+                amount,
+                is_combat,
+            },
+            resolved_source_version,
+        );
     }
 
     /// Keeps one positive amount of damage in [`PerTurn::damage_log`] with its

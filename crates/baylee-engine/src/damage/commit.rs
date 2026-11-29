@@ -150,6 +150,7 @@ impl DamageWork {
                     }
                     state.record_player_damage_result(
                         part.view.source,
+                        part.source_version,
                         player,
                         part.view.amount,
                         part.view.is_combat,

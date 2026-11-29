@@ -878,6 +878,16 @@ pub(super) fn this(state: &GameState, res: &Resolution) -> Option<DamageSourceRe
     }
 }
 
+/// The resolving ability's own source, if that exact incarnation is still
+/// current and phased in (`CR 400.7`, `CR 702.26e`). Used by self-named
+/// effects (`PumpFilter` with `Filter::This`, `TapSelf`) that must affect
+/// the source even when the same ability also targets another object.
+pub(crate) fn source_to_affect(state: &GameState, res: &Resolution) -> Option<ObjectId> {
+    source(state, res)
+        .filter(|r| is_current(state, *r))
+        .map(|r| r.object)
+}
+
 /// Whether "this" in the resolving instruction is its object target rather
 /// than its source.
 ///

@@ -1978,6 +1978,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             (obj.characteristics().types.is_permanent(), obj.owner)
         };
+        // Preserve the resolving spell's stack incarnation (Zone::Stack,
+        // ObjectKind::Spell, active Adventure/Omen/split face, characteristics)
+        // before face-switching or finalization moves it off the stack, so
+        // triggers from this resolution see its stack LKI (`CR 603.2`, `CR 608.2n`).
+        self.state.remember_damage_source(spell);
         let ending = chosen.or_else(|| self.spell_endings(spell).first().copied());
         // Another "instead" was chosen over the adventure: the card still
         // leaves the stack, and the Adventure's characteristics stay there

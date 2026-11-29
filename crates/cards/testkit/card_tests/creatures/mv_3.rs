@@ -81,6 +81,7 @@ mod cephalid_looter;
 mod cephalid_pathmage;
 mod ceremonial_guard;
 mod chambered_nautilus;
+mod chandra_s_phoenix;
 mod charging_paladin;
 mod chieftain_en_dal;
 mod chlorophant;
