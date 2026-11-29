@@ -44,6 +44,11 @@ pub struct ManaPoolView {
     /// already included in the six plain color counts above (`CR 107.4h`).
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub snow: [u32; 6],
+    /// Mana floating per color (`ManaColor::index`) that does not empty as
+    /// steps and phases end (`ManaFlags::NO_EMPTY` / `UNTIL_END_OF_TURN`),
+    /// already included in the color counts above (`CR 500.5`).
+    #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
+    pub until_end_of_turn: [u32; 6],
 }
 
 impl ManaPoolView {
@@ -68,6 +73,17 @@ impl ManaPoolView {
             + self.snow[3] as u64
             + self.snow[4] as u64
             + self.snow[5] as u64
+    }
+
+    /// Mana floating across all colors that stays past step end (`CR 500.5`).
+    #[must_use]
+    pub const fn until_end_of_turn_total(&self) -> u64 {
+        self.until_end_of_turn[0] as u64
+            + self.until_end_of_turn[1] as u64
+            + self.until_end_of_turn[2] as u64
+            + self.until_end_of_turn[3] as u64
+            + self.until_end_of_turn[4] as u64
+            + self.until_end_of_turn[5] as u64
     }
 
     /// Just the restricted mana, whatever colour it is under.

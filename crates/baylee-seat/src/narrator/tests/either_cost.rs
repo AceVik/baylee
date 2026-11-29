@@ -90,10 +90,7 @@ fn redirect_lightning_off_the_pool_asks_the_cost_and_pays_the_two_in_the_window(
                     text.contains("pay 5 life or pay {2}"),
                     "the question names the spell's cost: {text}"
                 );
-                send(
-                    &mut session,
-                    picked(&asked, "No: pay the second cost option"),
-                );
+                send(&mut session, picked(&asked, "No: pay {2}"));
                 asked_cost = true;
             }
             Pending::ChooseTargets { options, .. } => {
@@ -134,4 +131,140 @@ fn redirect_lightning_off_the_pool_asks_the_cost_and_pays_the_two_in_the_window(
         untapped(&session, "Mountain").is_empty(),
         "all four Mountains paid: Shock's {{R}}, Redirect's {{R}} and the {{2}}"
     );
+}
+
+/// C51 / C52: `YesNoPrompt::ChooseFirstCostBranch` narrates each branch's actual
+/// concrete cost (e.g. "pay 3 life" vs "discard a card") so choosing the pay-3-life
+/// option deducts 3 life with no discard prompt and choosing the discard option
+/// asks which card to discard and leaves life unchanged.
+#[test]
+#[allow(clippy::too_many_lines)]
+fn bitter_triumph_names_both_concrete_cost_branches_and_matches_execution() {
+    for want_pay_life in [true, false] {
+        let (mut session, view, _) = position(
+            &["Swamp", "Swamp"],
+            &["Bitter Triumph", "Mountain"],
+            &["Grizzly Bears"],
+        );
+        let triumph = view
+            .hand
+            .iter()
+            .find(|c| c.name == "Bitter Triumph")
+            .expect("Bitter Triumph in hand")
+            .id;
+        let fodder = view
+            .hand
+            .iter()
+            .find(|c| c.name == "Mountain")
+            .expect("Mountain in hand")
+            .id;
+        let bears = view
+            .battlefield
+            .iter()
+            .find(|o| o.controller != ME && o.name == "Grizzly Bears")
+            .expect("their Bears")
+            .id;
+        let start_life = session.observe_view(ME).seats[0].life;
+
+        let priority = asked_with_note(&session);
+        send(
+            &mut session,
+            picked(&priority, &format!("Cast Bitter Triumph {}", tag(triumph))),
+        );
+
+        let mut saw_branch_prompt = false;
+        let mut saw_discard_prompt = false;
+        for _ in 0..8 {
+            let asked = asked_with_note(&session);
+            match asked.pending.clone() {
+                Pending::YesNo {
+                    prompt: YesNoPrompt::ChooseFirstCostBranch { index: 0 },
+                    ..
+                } => {
+                    let text = told(&asked);
+                    assert!(
+                        text.contains("pay 3 life") && text.contains("discard a card"),
+                        "branch prompt must name both concrete costs, got:
+{text}"
+                    );
+                    assert!(
+                        !text.contains("first cost option") && !text.contains("second cost option"),
+                        "branch prompt must not use opaque labels, got:
+{text}"
+                    );
+                    let wanted = if want_pay_life {
+                        "pay 3 life"
+                    } else {
+                        "discard a card"
+                    };
+                    let wake = Narrator::new(&asked.context).wake(&asked, &[], None);
+                    let opt = wake
+                        .menu
+                        .offered()
+                        .iter()
+                        .find(|o| o.text.contains(wanted))
+                        .unwrap_or_else(|| {
+                            panic!("no option containing {wanted:?}: {:?}", wake.menu.offered())
+                        });
+                    let resolved = wake
+                        .menu
+                        .resolve(&Decision {
+                            ask: Some("q12".into()),
+                            pick: vec![opt.id.clone()],
+                            ..Default::default()
+                        })
+                        .unwrap();
+                    send(&mut session, resolved.act);
+                    saw_branch_prompt = true;
+                }
+                Pending::ChooseCards { options, .. } => {
+                    assert!(options.contains(&fodder), "Mountain can be discarded");
+                    session
+                        .act_slice(
+                            ME,
+                            PlayerAction::ChooseObjects {
+                                objects: vec![fodder],
+                            },
+                            0,
+                        )
+                        .expect("discard Mountain");
+                    saw_discard_prompt = true;
+                }
+                Pending::ChooseTargets { options, .. } => {
+                    assert!(options.contains(&bears), "Bears are targetable");
+                    session
+                        .act_slice(
+                            ME,
+                            PlayerAction::ChooseTargets {
+                                objects: vec![bears],
+                                players: Vec::new(),
+                            },
+                            0,
+                        )
+                        .expect("target Bears");
+                }
+                _ => break,
+            }
+        }
+
+        assert!(saw_branch_prompt, "expected ChooseFirstCostBranch prompt");
+        let after = session.observe_view(ME);
+        assert!(
+            after.stack.iter().any(|o| o.id == triumph),
+            "Bitter Triumph should be on the stack"
+        );
+        if want_pay_life {
+            assert!(
+                !saw_discard_prompt,
+                "paying 3 life must not prompt to discard"
+            );
+            assert_eq!(after.seats[0].life, start_life - 3);
+        } else {
+            assert!(
+                saw_discard_prompt,
+                "choosing discard must prompt to discard"
+            );
+            assert_eq!(after.seats[0].life, start_life);
+        }
+    }
 }

@@ -167,11 +167,21 @@ fn pool(pool: &ManaPoolView) -> String {
         (false, false) => format!("pool {plain} (+{restricted} restricted to some spells)"),
     };
     let snow = pool.snow_total();
-    if snow > 0 {
+    let mut out = if snow > 0 {
         format!("{base} ({snow} snow)")
     } else {
         base
+    };
+    let persistent = pool.until_end_of_turn_total();
+    if persistent > 0 {
+        if persistent >= pool.total() {
+            out.push_str(" (stays until end of turn)");
+        } else {
+            let kept = symbols(&|color| u64::from(pool.until_end_of_turn[color.index()]));
+            let _ = write!(out, " ({kept} stays until end of turn)");
+        }
     }
+    out
 }
 
 /// Which zone an object is in, in words.

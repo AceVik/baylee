@@ -36,6 +36,19 @@ pub(super) fn draw(
             .map(|entry| &entry.catalog),
         lang,
     );
+    let commander_card = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: kit.m.px(10.0),
+                ..default()
+            },
+            hover.clone(),
+            Pickable::default(),
+        ))
+        .id();
     let image = crate::lobby::thumbnails::spawn_sized(
         commands,
         &hover,
@@ -45,8 +58,8 @@ pub(super) fn draw(
     );
     commands
         .entity(image)
-        .insert((surfaces::elevation_card(), hover, Pickable::default()));
-    commands.entity(choice).add_child(image);
+        .insert((surfaces::elevation_card(), Pickable::IGNORE));
+    commands.entity(commander_card).add_child(image);
     let title = controls::label(commands, kit, &name, kit.m.text, tokens::INK);
     commands
         .entity(title)
@@ -56,7 +69,8 @@ pub(super) fn draw(
         ))
         .entry::<Node>()
         .and_modify(move |mut node| node.min_height = kit.m.px(44.0));
-    commands.entity(choice).add_child(title);
+    commands.entity(commander_card).add_child(title);
+    commands.entity(choice).add_child(commander_card);
 
     let plan =
         strategy(&words::card(commander, Lang::En)).unwrap_or_else(|| fallback_strategy(commander));

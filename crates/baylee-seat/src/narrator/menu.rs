@@ -172,6 +172,15 @@ pub const fn tap(step: &manaplan::Step) -> PlayerAction {
     }
 }
 
+/// One pre-named target in a [`Hint`], preserving the exact order written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetHint {
+    /// A targeted object.
+    Object(ObjectId),
+    /// A targeted player.
+    Player(PlayerId),
+}
+
 /// Targets named ahead of the question that asks for them (`then.targets`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hint {
@@ -181,6 +190,9 @@ pub struct Hint {
     pub objects: Vec<ObjectId>,
     /// The players.
     pub players: Vec<PlayerId>,
+    /// All targets in the order named, consumed across sequential multi-clause
+    /// target prompts (`targets`, `second_targets`, `third_targets`).
+    pub ordered: std::collections::VecDeque<TargetHint>,
 }
 
 /// An answer read against its question.
@@ -609,12 +621,16 @@ impl Menu {
             card,
             objects: Vec::new(),
             players: Vec::new(),
+            ordered: std::collections::VecDeque::new(),
         };
         for target in targets {
             if let Some(p) = self.player(target) {
                 hint.players.push(p);
+                hint.ordered.push_back(TargetHint::Player(p));
             } else {
-                hint.objects.push(object(target, &self.visible).ok()?);
+                let id = object(target, &self.visible).ok()?;
+                hint.objects.push(id);
+                hint.ordered.push_back(TargetHint::Object(id));
             }
         }
         Some(hint)
@@ -926,6 +942,11 @@ fn not_a_card_here(name: &str) -> String {
     }
 }
 
+/// Sentinel index used for an intrinsic land mana ability (`ActivateManaAbility`)
+/// so plans can name it via `activate #<land>`. Never collides with printed
+/// indices or `granted_ability` (which sets the high bit).
+const INTRINSIC_MANA_SLOT: u32 = 0x4000_0000;
+
 /// The object and ability an option activates, paid now or by taps first.
 const fn activation(act: &Act) -> Option<(ObjectId, u32)> {
     match act {
@@ -941,13 +962,16 @@ const fn activation(act: &Act) -> Option<(ObjectId, u32)> {
                 },
             ..
         } => Some((*source, *ability_index)),
+        Act::Now(PlayerAction::ActivateManaAbility { source }) => {
+            Some((*source, INTRINSIC_MANA_SLOT))
+        }
         _ => None,
     }
 }
 
-/// The abilities of `source` among `options`, each once, in the order
-/// offered: the place of one here, from 1, is the number the menu prints and
-/// a plan names it by. An ability at several prices stands on several options.
+/// The abilities of `source` among `options`, each once, sorted by
+/// `ability_index` so transitions between `legal.abilities` and
+/// `legal.unpaid_abilities` never swap ability numbers mid-plan.
 fn offered_abilities(options: &[Choice], source: ObjectId) -> Vec<u32> {
     let mut abilities = Vec::new();
     for (of, index) in options.iter().filter_map(|c| activation(&c.act)) {
@@ -955,7 +979,83 @@ fn offered_abilities(options: &[Choice], source: ObjectId) -> Vec<u32> {
             abilities.push(index);
         }
     }
+    abilities.sort_unstable();
     abilities
+}
+
+/// Stable `(number, ability_index)` pairs for each offered ability of `source`.
+///
+/// Sorting by `ability_index` keeps numbering invariant when floating mana moves
+/// an ability between `legal.abilities` and `legal.unpaid_abilities`; anchoring
+/// printed activated abilities to their card's full activated-ability ordinal
+/// also prevents renumbering when one ability becomes temporarily unpayable.
+fn ability_ordinals(
+    view: &baylee_view::PlayerView,
+    options: &[Choice],
+    source: ObjectId,
+) -> Vec<(usize, u32)> {
+    let offered = offered_abilities(options, source);
+    if offered.is_empty() {
+        return Vec::new();
+    }
+    let mut all = offered.clone();
+    let card = view.object(source).and_then(|o| o.card).or_else(|| {
+        baylee_client_core::decision::known_cards(view)
+            .find(|c| c.id == source)
+            .map(|c| c.card)
+    });
+    if let Some(card) = card
+        && let Some(def) = baylee_cards::by_index(card.index)
+    {
+        let has_self_untap = def.abilities.iter().any(|ab| match ab {
+            baylee_cards_dsl::AbilityDef::Activated { effects, .. }
+            | baylee_cards_dsl::AbilityDef::ActivatedConditional { effects, .. } => effects
+                .iter()
+                .any(|e| matches!(e, baylee_cards_dsl::Effect::UntapSelf)),
+            _ => false,
+        });
+        for (idx, ab) in def.abilities.iter().enumerate() {
+            let Ok(idx) = u32::try_from(idx) else {
+                break;
+            };
+            let include = match ab {
+                baylee_cards_dsl::AbilityDef::Activated {
+                    cost, mana_ability, ..
+                }
+                | baylee_cards_dsl::AbilityDef::ActivatedConditional {
+                    cost, mana_ability, ..
+                }
+                | baylee_cards_dsl::AbilityDef::ModalActivated {
+                    cost, mana_ability, ..
+                } => {
+                    !*mana_ability
+                        || has_self_untap
+                        || cost.mana != ManaCost::ZERO
+                        || cost
+                            .parts
+                            .iter()
+                            .any(|part| *part != baylee_cards_dsl::CostPart::TapSelf)
+                }
+                baylee_cards_dsl::AbilityDef::Loyalty { .. } => true,
+                _ => false,
+            };
+            if include && !all.contains(&idx) {
+                all.push(idx);
+            }
+        }
+    }
+    all.sort_unstable();
+    all.dedup();
+    offered
+        .into_iter()
+        .map(|index| {
+            let number = all
+                .iter()
+                .position(|&candidate| candidate == index)
+                .map_or(1, |pos| pos + 1);
+            (number, index)
+        })
+        .collect()
 }
 
 /// One of `among` by its `#` handle.
@@ -1161,9 +1261,241 @@ fn kicker_option_words(
     )
 }
 
+/// Concrete narration for `YesNoPrompt::ChooseFirstCostBranch { index }`:
+/// reads the `index`-th `CostPart::Either(first, second)` on `source` so the
+/// Yes and No choices always name the exact cost each branch actually pays.
+fn choose_cost_branch_words(index: u8, source: Option<AbilityRef>) -> (String, String, String) {
+    let pair = source.and_then(|src| find_either_cost_branch(src, usize::from(index)));
+    if let Some((first, second)) = pair {
+        let first_desc = describe_cost(first);
+        let second_desc = describe_cost(second);
+        return (
+            format!(
+                "Choose how to pay the additional cost — {first_desc} instead of {second_desc}?"
+            ),
+            first_desc,
+            second_desc,
+        );
+    }
+    (
+        format!(
+            "Choose how to pay cost clause {} — pay the first cost option instead of the second?",
+            u16::from(index) + 1
+        ),
+        "pay the first cost option".into(),
+        "pay the second cost option".into(),
+    )
+}
+
+fn find_either_cost_branch(
+    source: AbilityRef,
+    index: usize,
+) -> Option<(
+    &'static baylee_cards_dsl::Cost,
+    &'static baylee_cards_dsl::Cost,
+)> {
+    use baylee_cards_dsl::{AbilityDef, CostPart};
+    let def = baylee_cards::by_index(source.card)?;
+    let pick = |parts: &[CostPart]| {
+        parts
+            .iter()
+            .filter_map(|part| match part {
+                CostPart::Either(a, b) => Some((*a, *b)),
+                _ => None,
+            })
+            .nth(index)
+    };
+    if let Some(ab) = def.abilities.get(source.index as usize) {
+        let parts = match ab {
+            AbilityDef::Activated { cost, .. }
+            | AbilityDef::ActivatedConditional { cost, .. }
+            | AbilityDef::ModalActivated { cost, .. } => Some(cost.parts),
+            _ => None,
+        };
+        if let Some(found) = parts.and_then(pick) {
+            return Some(found);
+        }
+    }
+    for face in def.faces {
+        if let Some(found) = pick(face.mandatory_additional_costs) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
+    use baylee_cards_dsl::CostPart;
+    let mut clauses: Vec<String> = Vec::new();
+    if cost.mana != ManaCost::ZERO {
+        clauses.push(format!("pay {}", cost.mana));
+    }
+    let mut i = 0;
+    while i < cost.parts.len() {
+        let part = &cost.parts[i];
+        let mut count = 1usize;
+        while i + count < cost.parts.len() && cost.parts[i + count] == *part {
+            count += 1;
+        }
+        let phrase = match part {
+            CostPart::PayLife(n) => format!("pay {} life", u32::from(*n) * count as u32),
+            CostPart::PayEnergy(n) => format!("pay {} energy", u32::from(*n) * count as u32),
+            CostPart::Discard(filter) => describe_card_cost("discard", filter, count, None),
+            CostPart::DiscardRandom => {
+                if count == 1 {
+                    "discard a card at random".into()
+                } else {
+                    format!("discard {count} cards at random")
+                }
+            }
+            CostPart::DiscardHand => "discard your hand".into(),
+            CostPart::SacrificeSelf => "sacrifice this permanent".into(),
+            CostPart::Sacrifice(filter) => describe_permanent_cost("sacrifice", filter, count),
+            CostPart::TapSelf => "tap this permanent".into(),
+            CostPart::TapOther(filter) => describe_permanent_cost("tap an untapped", filter, count),
+            CostPart::TapN { filter, count: n } => {
+                describe_permanent_cost("tap", filter, (*n as usize) * count)
+            }
+            CostPart::RevealFromHand(filter) => {
+                describe_card_cost("reveal", filter, count, Some("from your hand"))
+            }
+            CostPart::ExileFromGraveyard(filter) => {
+                describe_card_cost("exile", filter, count, Some("from your graveyard"))
+            }
+            CostPart::ExileFromHand(filter) => {
+                describe_card_cost("exile", filter, count, Some("from your hand"))
+            }
+            CostPart::ReturnToHand(filter) => {
+                let obj = describe_permanent_noun(filter, count);
+                format!("return {obj} to your hand")
+            }
+            CostPart::Forage => {
+                "forage (exile three cards from your graveyard or sacrifice a Food)".into()
+            }
+            CostPart::RemoveCounterSelf { kind, n } => {
+                let total = (*n as usize) * count;
+                let label = baylee_client_core::interaction::counter_label_counted(
+                    *kind,
+                    baylee_client_core::Lang::En,
+                    total,
+                );
+                format!("remove {label}")
+            }
+            CostPart::RemoveAnyCounter { kind, count: n, .. } => {
+                let total = usize::from(*n) * count;
+                match kind {
+                    Some(k) => {
+                        let label = baylee_client_core::interaction::counter_label_counted(
+                            *k,
+                            baylee_client_core::Lang::En,
+                            total,
+                        );
+                        format!("remove {label}")
+                    }
+                    None if total == 1 => "remove a counter".into(),
+                    None => format!("remove {total} counters"),
+                }
+            }
+            other => format!("{other:?}"),
+        };
+        clauses.push(phrase);
+        i += count;
+    }
+    if clauses.is_empty() {
+        "pay nothing".into()
+    } else {
+        clauses.join(" and ")
+    }
+}
+
+fn filter_noun(filter: &baylee_cards_dsl::Filter) -> Option<String> {
+    use baylee_cards_dsl::Filter;
+    use baylee_core::types::TypeSet;
+    match filter {
+        Filter::HasType(types) => {
+            let mut names = Vec::new();
+            for (t, name) in [
+                (TypeSet::CREATURE, "creature"),
+                (TypeSet::ARTIFACT, "artifact"),
+                (TypeSet::ENCHANTMENT, "enchantment"),
+                (TypeSet::LAND, "land"),
+                (TypeSet::PLANESWALKER, "planeswalker"),
+                (TypeSet::INSTANT, "instant"),
+                (TypeSet::SORCERY, "sorcery"),
+            ] {
+                if types.contains(t) {
+                    names.push(name);
+                }
+            }
+            (!names.is_empty()).then(|| names.join(" "))
+        }
+        Filter::HasSubtype(st) => baylee_core::generated::subtypes::name(*st).map(str::to_string),
+        Filter::And(parts) => {
+            let nouns: Vec<String> = parts.iter().filter_map(filter_noun).collect();
+            (!nouns.is_empty()).then(|| nouns.join(" "))
+        }
+        Filter::Or(parts) => {
+            let nouns: Vec<String> = parts.iter().filter_map(filter_noun).collect();
+            (!nouns.is_empty()).then(|| nouns.join(" or "))
+        }
+        _ => None,
+    }
+}
+
+fn indefinite_article(word: &str) -> &'static str {
+    match word.chars().next().map(|c| c.to_ascii_lowercase()) {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    }
+}
+
+fn describe_card_cost(
+    verb: &str,
+    filter: &baylee_cards_dsl::Filter,
+    count: usize,
+    zone: Option<&str>,
+) -> String {
+    let noun = filter_noun(filter);
+    let obj = match (count, noun) {
+        (1, None) => "a card".to_string(),
+        (n, None) => format!("{n} cards"),
+        (1, Some(kind)) => format!("{} {kind} card", indefinite_article(&kind)),
+        (n, Some(kind)) => format!("{n} {kind} cards"),
+    };
+    match zone {
+        Some(z) => format!("{verb} {obj} {z}"),
+        None => format!("{verb} {obj}"),
+    }
+}
+
+fn describe_permanent_noun(filter: &baylee_cards_dsl::Filter, count: usize) -> String {
+    let noun = filter_noun(filter).unwrap_or_else(|| "permanent".to_string());
+    if count == 1 {
+        format!("{} {noun}", indefinite_article(&noun))
+    } else {
+        format!("{count} {noun}s")
+    }
+}
+
+fn describe_permanent_cost(verb: &str, filter: &baylee_cards_dsl::Filter, count: usize) -> String {
+    if verb == "tap an untapped" && count == 1 {
+        let noun = filter_noun(filter).unwrap_or_else(|| "permanent".to_string());
+        format!("tap an untapped {noun}")
+    } else if verb == "tap an untapped" {
+        let noun = filter_noun(filter).unwrap_or_else(|| "permanent".to_string());
+        format!("tap {count} untapped {noun}s")
+    } else {
+        format!("{verb} {}", describe_permanent_noun(filter, count))
+    }
+}
+
 /// A yes/no question in words: the question, what yes does, what no does.
 #[allow(clippy::too_many_lines)] // one arm per `YesNoPrompt` variant
-fn yes_no_words(table: &Table<'_>, prompt: &YesNoPrompt) -> (String, String, String) {
+fn yes_no_words(
+    table: &Table<'_>,
+    prompt: &YesNoPrompt,
+    source: Option<AbilityRef>,
+) -> (String, String, String) {
     match prompt {
         YesNoPrompt::EnterTappedForCounters { kind, amount } => entry_counter_words(*kind, *amount),
         YesNoPrompt::SacrificeToEnter { count } => entry_sacrifice_words(*count),
@@ -1264,14 +1596,7 @@ fn yes_no_words(table: &Table<'_>, prompt: &YesNoPrompt) -> (String, String, Str
         }
         YesNoPrompt::Riot { permanent } => riot_words(table, *permanent),
         YesNoPrompt::Unleash { permanent } => unleash_words(table, *permanent),
-        YesNoPrompt::ChooseFirstCostBranch { index } => (
-            format!(
-                "Choose how to pay cost clause {} — pay the first cost option instead of the second?",
-                u16::from(*index) + 1
-            ),
-            "pay the first cost option".into(),
-            "pay the second cost option".into(),
-        ),
+        YesNoPrompt::ChooseFirstCostBranch { index } => choose_cost_branch_words(*index, source),
         YesNoPrompt::AdditionalVote => (
             "Vote an additional time?".into(),
             "vote an additional time".into(),

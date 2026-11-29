@@ -375,7 +375,10 @@ pub(super) fn keyboard(
     // The Decks and Play screens' menus and sheets (WP2, WP3): Esc closes
     // the innermost one and nothing behind it hears the key (`KEYBOARD.md`
     // §2.5); a room is never left by Esc.
-    if matches!(state.lobby.screen(), Screen::Table) && shell_layer_keys(&codes, &mut state) {
+    if matches!(state.lobby.screen(), Screen::Table)
+        && state.lobby.builder().picker().is_none()
+        && shell_layer_keys(&codes, &mut state)
+    {
         keys.clear();
         return;
     }

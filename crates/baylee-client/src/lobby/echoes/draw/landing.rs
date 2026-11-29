@@ -109,6 +109,19 @@ fn owned_run_row(commands: &mut Commands, list: Entity, kit: Kit, ui: &Ui, entry
     commands
         .entity(title_label)
         .insert(crate::hud::tf_bold(kit.fonts, kit.m.text));
+    if let Some(formation) = &entry.cards.formation {
+        let catalog = ui
+            .model
+            .cohorts()
+            .iter()
+            .find(|cohort| cohort.id == entry.cohort)
+            .or_else(|| ui.model.publication())
+            .map(|cohort| &cohort.catalog);
+        commands.entity(title_label).insert((
+            card::hover(formation.commander, catalog, lang),
+            Pickable::default(),
+        ));
+    }
     commands.entity(row_card).add_child(title_label);
     let stats_text = format!(
         "{} · {}",
@@ -226,13 +239,7 @@ fn enrollment(commands: &mut Commands, body: Entity, kit: Kit, ui: &Ui) {
             let label_text = Phrase::EchoesStarter.fill(lang, &[&(number + 1).to_string()]);
             heading(commands, choice, kit, &label_text);
             for stack in &starter.deck {
-                label(
-                    commands,
-                    choice,
-                    kit,
-                    &format!("{} × {}", stack.copies, words::card(stack.card, lang)),
-                    tokens::MUTED,
-                );
+                starter_deck_line(commands, choice, kit, cohort, *stack, lang);
             }
             let space = crate::lobby::parts::grow(commands);
             commands.entity(choice).add_child(space);
@@ -257,6 +264,34 @@ fn enrollment(commands: &mut Commands, body: Entity, kit: Kit, ui: &Ui) {
         }
     }
     no_cohorts(commands, body, kit, ui);
+}
+
+fn starter_deck_line(
+    commands: &mut Commands,
+    choice: Entity,
+    kit: Kit,
+    cohort: &api::Cohort,
+    stack: domain::cards::Stack,
+    lang: Lang,
+) {
+    let entry_row = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                ..default()
+            },
+            card::hover(stack.card, Some(&cohort.catalog), lang),
+            Pickable::default(),
+        ))
+        .id();
+    label(
+        commands,
+        entry_row,
+        kit,
+        &format!("{} × {}", stack.copies, words::card(stack.card, lang)),
+        tokens::MUTED,
+    );
+    commands.entity(choice).add_child(entry_row);
 }
 
 fn no_cohorts(commands: &mut Commands, body: Entity, kit: Kit, ui: &Ui) {

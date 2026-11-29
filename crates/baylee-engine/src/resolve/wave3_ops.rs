@@ -824,7 +824,7 @@ pub(super) fn peek_and_reveal_start(
         });
     }
     if max_pick == 0 || (reveal_all && options.is_empty()) {
-        return peek_and_reveal_finish(
+        return peek_and_reveal_finish_inner(
             state,
             res,
             lib_owner,
@@ -834,6 +834,7 @@ pub(super) fn peek_and_reveal_start(
             rest,
             if_picked,
             &[],
+            max_pick == 0,
         );
     }
     let avail = u8::try_from(options.len()).unwrap_or(u8::MAX);
@@ -843,6 +844,11 @@ pub(super) fn peek_and_reveal_start(
     } else {
         min_pick.min(max)
     };
+    if reveal_all && min == max && usize::from(min) == options.len() {
+        return peek_and_reveal_finish_inner(
+            state, res, lib_owner, top, false, picked, rest, if_picked, &options, false,
+        );
+    }
     res.awaiting = Some(AwaitingOp::PeekAndRevealOp {
         lib_owner,
         looked: top,
@@ -884,6 +890,33 @@ pub(super) fn peek_and_reveal_finish(
     rest: PeekRestDest,
     if_picked: &'static [Effect],
     chosen: &[ObjectId],
+) -> Option<Pending> {
+    peek_and_reveal_finish_inner(
+        state,
+        res,
+        lib_owner,
+        looked,
+        reveal_chosen,
+        picked,
+        rest,
+        if_picked,
+        chosen,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn peek_and_reveal_finish_inner(
+    state: &mut GameState,
+    res: &mut Resolution,
+    lib_owner: PlayerId,
+    looked: Vec<ObjectId>,
+    reveal_chosen: bool,
+    picked: PeekPickDest,
+    rest: PeekRestDest,
+    if_picked: &'static [Effect],
+    chosen: &[ObjectId],
+    capture_unpicked: bool,
 ) -> Option<Pending> {
     if reveal_chosen && !chosen.is_empty() {
         state.journal.record(GameEvent::Revealed {
@@ -935,10 +968,13 @@ pub(super) fn peek_and_reveal_finish(
     }
     if !chosen.is_empty() {
         res.subject.note_captured_ids(chosen);
-    } else if remaining.len() == looked.len()
+    } else if capture_unpicked
+        && remaining.len() == looked.len()
         && matches!(rest, PeekRestDest::StayInOrder | PeekRestDest::TopAnyOrder)
     {
         res.subject.note_captured_ids(&looked);
+    } else if !capture_unpicked {
+        super::remembered::note_captured_empty(res);
     }
     if let Some(&first) = chosen.first() {
         bind_remembered_object(state, res, first);

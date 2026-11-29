@@ -585,6 +585,7 @@ fn nothing_but_mana(view: &PlayerView, legal: &LegalActions) -> bool {
             .abilities
             .iter()
             .all(|&(object, index)| baylee_ai::only_makes_mana(view, object, index))
+        && standalone_mana_abilities(view, legal).is_empty()
 }
 
 fn standing(action: PlayerAction, why: Standing) -> Verdict {
@@ -814,7 +815,7 @@ pub fn reachable(view: &PlayerView, legal: &LegalActions) -> Vec<Reach> {
                 })
         })
         .filter(|card| !card.types.contains(TypeSet::LAND))
-        .filter(|card| baylee_client_core::timing::allows(view, card.types, flash(card.card)))
+        .filter(|card| timing_allows_normal(view, legal, card.id, card.types, card.card))
         .filter(|card| !view.stack.is_empty() || !targets_the_stack(card.card))
         .filter(|card| baylee_ai::spell_can_be_cast_now(view, legal, card.id, card.card))
         .filter_map(|card| {
@@ -897,10 +898,7 @@ fn convoke_creatures(
 /// ([`owes`]).
 #[must_use]
 pub fn reachable_abilities(view: &PlayerView, legal: &LegalActions) -> Vec<AbilityReach> {
-    if owes(view)
-        || legal.unpaid_abilities.is_empty()
-        || !baylee_ai::spend::has_mana_to_plan(view, legal)
-    {
+    if owes(view) || !baylee_ai::spend::has_mana_to_plan(view, legal) {
         return Vec::new();
     }
     let Some(pool) = view
@@ -909,7 +907,17 @@ pub fn reachable_abilities(view: &PlayerView, legal: &LegalActions) -> Vec<Abili
     else {
         return Vec::new();
     };
-    legal
+    let card_of = |source: ObjectId| {
+        view.object(source)
+            .and_then(|o| o.card)
+            .or_else(|| {
+                decision::known_cards(view)
+                    .find(|c| c.id == source)
+                    .map(|c| c.card)
+            })
+            .map(|c| c.index)
+    };
+    let mut out: Vec<AbilityReach> = legal
         .unpaid_abilities
         .iter()
         .filter_map(|&(source, ability_index, cost)| {
@@ -924,23 +932,66 @@ pub fn reachable_abilities(view: &PlayerView, legal: &LegalActions) -> Vec<Abili
                 taps_self,
             )
             .filter(|plan| !plan.steps.is_empty())?;
-            let card = view
-                .object(source)
-                .and_then(|o| o.card)
-                .or_else(|| {
-                    decision::known_cards(view)
-                        .find(|c| c.id == source)
-                        .map(|c| c.card)
-                })
-                .map(|c| c.index);
             Some(AbilityReach {
                 source,
                 ability_index,
-                card,
+                card: card_of(source),
                 plan,
             })
         })
-        .collect()
+        .collect();
+    // For mana-costed untap abilities already payable from floating mana (e.g.
+    // Basalt Monolith `{3}: Untap` with 3{C} floating, or Freed from the Real
+    // `{U}: Untap enchanted creature` with {U} floating), also plan against an
+    // empty pool when tapping the permanent that will be untapped pays the cost.
+    // Otherwise floating mana traps the loop in a pool-drain cycle (mod-4 reset).
+    if !pool.is_empty() {
+        let empty_pool = baylee_view::ManaPoolView::default();
+        for &(source, ability_index) in &legal.abilities {
+            if out
+                .iter()
+                .any(|r| r.source == source && r.ability_index == ability_index)
+            {
+                continue;
+            }
+            let Some((cost, untap_scope)) =
+                untap_ability_cost_and_scope(view, source, ability_index)
+            else {
+                continue;
+            };
+            if cost.mana == ManaCost::ZERO {
+                continue;
+            }
+            let taps_self = baylee_ai::ability_taps_its_source(view, source, ability_index);
+            if taps_self {
+                continue;
+            }
+            let Some(plan) = baylee_ai::seat_plan_for_activation(
+                &cost.mana.with_x(0),
+                &empty_pool,
+                view,
+                legal,
+                source,
+                false,
+            )
+            .filter(|plan| !plan.steps.is_empty()) else {
+                continue;
+            };
+            let taps_untappable = plan.steps.iter().any(|step| {
+                view.object(step.source)
+                    .is_some_and(|obj| untap_scope.matches(source, view, obj))
+            });
+            if taps_untappable {
+                out.push(AbilityReach {
+                    source,
+                    ability_index,
+                    card: card_of(source),
+                    plan,
+                });
+            }
+        }
+    }
+    out
 }
 
 /// Every card in `legal.unpaid_foretell` whose {2} the seat's untapped
@@ -1080,7 +1131,7 @@ fn commanders(
         .filter_map(|c| {
             let card = c.card?;
             let types = view.object(c.object).map_or(TypeSet::CREATURE, |o| o.types);
-            if !baylee_client_core::timing::allows(view, types, flash(card))
+            if !timing_allows_normal(view, legal, c.object, types, card)
                 || view.stack.is_empty() && targets_the_stack(card)
                 || !baylee_ai::spell_can_be_cast_now(view, legal, c.object, card)
             {
@@ -1116,7 +1167,7 @@ fn graveyard_and_exile(
         let Some(card) = object.card else {
             continue;
         };
-        if !baylee_client_core::timing::allows(view, object.types, flash(card))
+        if !timing_allows_normal(view, legal, object.id, object.types, card)
             || view.stack.is_empty() && targets_the_stack(card)
             || !baylee_ai::spell_can_be_cast_now(view, legal, object.id, card)
         {
@@ -1156,7 +1207,7 @@ fn graveyard_and_exile(
         let Some(card) = object.card else {
             continue;
         };
-        if !baylee_client_core::timing::allows(view, object.types, flash(card))
+        if !timing_allows_normal(view, legal, object.id, object.types, card)
             || view.stack.is_empty() && targets_the_stack(card)
             || !baylee_ai::spell_can_be_cast_now(view, legal, object.id, card)
         {
@@ -1177,6 +1228,449 @@ fn graveyard_and_exile(
         }
     }
     out
+}
+
+/// What set of permanents a particular untap effect can untap.
+#[derive(Clone, Copy, Debug)]
+enum UntapScope {
+    /// Only the source permanent itself (`Effect::UntapSelf` / `CostPart::UntapSelf`).
+    SelfOnly,
+    /// Only the permanent attached to by `source` (`Filter::AttachedToBySource`).
+    Attached,
+    /// Any controlled permanent matching `filter`.
+    Filter(&'static baylee_cards_dsl::Filter),
+    /// Any permanent controlled by the player.
+    AnyControlled,
+}
+
+impl UntapScope {
+    fn matches(
+        self,
+        untapper: ObjectId,
+        view: &PlayerView,
+        candidate: &baylee_view::PublicObject,
+    ) -> bool {
+        match self {
+            Self::SelfOnly => candidate.id == untapper,
+            Self::Attached => {
+                view.object(untapper).and_then(|u| u.attached_to) == Some(candidate.id)
+            }
+            Self::Filter(filter) => filter_plausibly_matches_permanent(filter, candidate),
+            Self::AnyControlled => true,
+        }
+    }
+}
+
+fn filter_plausibly_matches_permanent(
+    filter: &baylee_cards_dsl::Filter,
+    obj: &baylee_view::PublicObject,
+) -> bool {
+    use baylee_cards_dsl::Filter;
+    match filter {
+        Filter::HasType(types) => obj.types.intersects(*types),
+        Filter::LacksType(types) => !obj.types.intersects(*types),
+        Filter::HasSubtype(st) => obj.subtypes.contains(*st),
+        Filter::HasSupertype(st) => obj.supertypes.contains(*st),
+        Filter::HasColor(colors) => obj.colors.intersects(*colors),
+        Filter::And(parts) => parts
+            .iter()
+            .all(|p| filter_plausibly_matches_permanent(p, obj)),
+        Filter::Or(parts) => parts
+            .iter()
+            .any(|p| filter_plausibly_matches_permanent(p, obj)),
+        Filter::Not(inner) => match inner {
+            Filter::ControlledByYou | Filter::ControlledByYourTeam => false,
+            Filter::HasType(types) => !obj.types.intersects(*types),
+            Filter::HasSubtype(st) => !obj.subtypes.contains(*st),
+            Filter::HasSupertype(st) => !obj.supertypes.contains(*st),
+            Filter::HasColor(colors) => !obj.colors.intersects(*colors),
+            _ => true,
+        },
+        _ => true,
+    }
+}
+
+fn effect_untap_scope(
+    effect: &baylee_cards_dsl::Effect,
+    target_filter: Option<&'static baylee_cards_dsl::Filter>,
+) -> Option<UntapScope> {
+    use baylee_cards_dsl::{Effect, Filter};
+    match effect {
+        Effect::UntapSelf => Some(UntapScope::SelfOnly),
+        Effect::UntapAll { filter } => {
+            if matches!(filter, Filter::AttachedToBySource) {
+                Some(UntapScope::Attached)
+            } else {
+                Some(UntapScope::Filter(filter))
+            }
+        }
+        Effect::UntapChosen { filter, .. } | Effect::UntapChosenPayingEach { filter, .. } => {
+            Some(UntapScope::Filter(filter))
+        }
+        Effect::UntapTarget | Effect::UntapTargetSlot(_) => {
+            Some(target_filter.map_or(UntapScope::AnyControlled, UntapScope::Filter))
+        }
+        Effect::WithAllTargets(inner) | Effect::MayDo { effects: inner } => inner
+            .iter()
+            .find_map(|e| effect_untap_scope(e, target_filter)),
+        _ => None,
+    }
+}
+
+fn ability_target_filter(
+    ab: &baylee_cards_dsl::AbilityDef,
+) -> Option<&'static baylee_cards_dsl::Filter> {
+    use baylee_cards_dsl::{AbilityDef, TargetSpec};
+    let req = match ab {
+        AbilityDef::Spell { targets, .. }
+        | AbilityDef::Activated { targets, .. }
+        | AbilityDef::ActivatedConditional { targets, .. }
+        | AbilityDef::Loyalty { targets, .. } => (*targets)?,
+        _ => return None,
+    };
+    match req.spec {
+        TargetSpec::Object(f) => Some(f),
+        _ => None,
+    }
+}
+
+fn ability_untap_scope(ab: &baylee_cards_dsl::AbilityDef) -> Option<UntapScope> {
+    use baylee_cards_dsl::{AbilityDef, CostPart};
+    let target_filter = ability_target_filter(ab);
+    match ab {
+        AbilityDef::Activated { cost, effects, .. }
+        | AbilityDef::ActivatedConditional { cost, effects, .. } => {
+            if cost.parts.iter().any(|p| matches!(p, CostPart::UntapSelf)) {
+                return Some(UntapScope::SelfOnly);
+            }
+            effects
+                .iter()
+                .find_map(|e| effect_untap_scope(e, target_filter))
+        }
+        AbilityDef::Spell { effects, .. } | AbilityDef::Loyalty { effects, .. } => effects
+            .iter()
+            .find_map(|e| effect_untap_scope(e, target_filter)),
+        AbilityDef::ModalSpell { modes, .. } | AbilityDef::ModalActivated { modes, .. } => {
+            modes.iter().find_map(|mode| {
+                let tf = mode.targets.and_then(|req| match req.spec {
+                    baylee_cards_dsl::TargetSpec::Object(f) => Some(f),
+                    _ => None,
+                });
+                mode.effects.iter().find_map(|e| effect_untap_scope(e, tf))
+            })
+        }
+        _ => None,
+    }
+}
+
+fn untap_ability_cost_and_scope(
+    view: &PlayerView,
+    source: ObjectId,
+    ability_index: u32,
+) -> Option<(baylee_cards_dsl::Cost, UntapScope)> {
+    use baylee_cards_dsl::AbilityDef;
+    let ab = printed_ability(view, source, ability_index)?;
+    let scope = ability_untap_scope(ab)?;
+    let cost = match ab {
+        AbilityDef::Activated { cost, .. }
+        | AbilityDef::ActivatedConditional { cost, .. }
+        | AbilityDef::ModalActivated { cost, .. } => *cost,
+        _ => return None,
+    };
+    Some((cost, scope))
+}
+
+fn ability_has_linked_exile_cast(ab: &baylee_cards_dsl::AbilityDef) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Effect};
+    let (AbilityDef::Activated { effects, .. } | AbilityDef::ActivatedConditional { effects, .. }) =
+        ab
+    else {
+        return false;
+    };
+    effects
+        .iter()
+        .any(|e| matches!(e, Effect::MayCopyCastLinkedExile))
+}
+
+fn card_spell_untap_scopes(card: baylee_core::ids::CardIndex) -> Vec<UntapScope> {
+    let Some(def) = baylee_cards::by_index(card) else {
+        return Vec::new();
+    };
+    def.abilities
+        .iter()
+        .filter_map(ability_untap_scope)
+        .collect()
+}
+
+fn is_dynamic_mana_ability(view: &PlayerView, source: ObjectId, index: u32) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Amount, Effect};
+    let Some(ab) = printed_ability(view, source, index) else {
+        return false;
+    };
+    let (AbilityDef::Activated {
+        effects,
+        mana_ability: true,
+        ..
+    }
+    | AbilityDef::ActivatedConditional {
+        effects,
+        mana_ability: true,
+        ..
+    }) = ab
+    else {
+        return false;
+    };
+    effects.iter().any(|e| {
+        matches!(
+            e,
+            Effect::AddMana { amount, .. } if !matches!(amount, Amount::Fixed(_))
+        )
+    })
+}
+
+fn has_sacrifice_cost_on_board(view: &PlayerView, legal: &LegalActions) -> bool {
+    use baylee_cards_dsl::{AbilityDef, CostPart};
+    let is_sac = |parts: &[CostPart]| {
+        parts.iter().any(|p| {
+            matches!(
+                p,
+                CostPart::SacrificeSelf
+                    | CostPart::Sacrifice(_)
+                    | CostPart::SacrificeX(_)
+                    | CostPart::SacrificeAll(_)
+            )
+        })
+    };
+    let check = |source: ObjectId, index: u32| -> bool {
+        let Some(ab) = printed_ability(view, source, index) else {
+            return false;
+        };
+        match ab {
+            AbilityDef::Activated { cost, .. }
+            | AbilityDef::ActivatedConditional { cost, .. }
+            | AbilityDef::ModalActivated { cost, .. } => is_sac(cost.parts),
+            _ => false,
+        }
+    };
+    legal.abilities.iter().any(|&(s, i)| check(s, i))
+        || legal.unpaid_abilities.iter().any(|&(s, i, _)| check(s, i))
+}
+
+/// Zero-cost tap mana abilities that should be offered standalone at Priority
+/// because board/hand/stack synergies make floating mana actionable without
+/// bloating ordinary menus:
+/// - permanents with a self-untap ability (Basalt Monolith, Grim Monolith, …);
+/// - permanents targeted/affected by an available untapper on the battlefield,
+///   in hand/castable zones, imprinted on Isochron Scepter, or on the stack
+///   (Freed from the Real, Arbor Elf, Dramatic Reversal, Isochron Scepter, …);
+/// - dynamic board-count mana sources (Tolarian Academy, Gaea's Cradle) when a
+///   sacrifice ability (e.g. Black Lotus) is on the battlefield.
+///
+/// Each entry is `(source, Some(ability_index))` for `legal.abilities` or
+/// `(source, None)` for intrinsic land `legal.mana_abilities`.
+#[must_use]
+#[allow(clippy::too_many_lines)]
+pub(crate) fn standalone_mana_abilities(
+    view: &PlayerView,
+    legal: &LegalActions,
+) -> Vec<(ObjectId, Option<u32>)> {
+    if owes(view) {
+        return Vec::new();
+    }
+    let me = decision::resource_player(view);
+    // Collect active untap sources: `(untapper_id, scope)`.
+    let mut untappers: Vec<(ObjectId, UntapScope)> = Vec::new();
+    // 1. Self-untap abilities on any controlled permanent (even if currently
+    //    unpaid or already paid) and attached untappers (Freed from the Real).
+    for obj in &view.battlefield {
+        if obj.controller != me || obj.status.is_phased_out() {
+            continue;
+        }
+        let Some(card) = obj.card else {
+            continue;
+        };
+        let Some(def) = baylee_cards::by_index(card.index) else {
+            continue;
+        };
+        for ab in def.abilities {
+            if let Some(scope) = ability_untap_scope(ab) {
+                match scope {
+                    UntapScope::SelfOnly | UntapScope::Attached => {
+                        untappers.push((obj.id, scope));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    // 2. Active/reachable battlefield untappers (Arbor Elf, Kiora's Follower,
+    //    Isochron Scepter with imprinted Dramatic Reversal, etc.).
+    let active_abilities = legal
+        .abilities
+        .iter()
+        .copied()
+        .chain(legal.unpaid_abilities.iter().map(|&(s, i, _)| (s, i)));
+    for (source, index) in active_abilities {
+        let Some(ab) = printed_ability(view, source, index) else {
+            continue;
+        };
+        if let Some(scope) = ability_untap_scope(ab) {
+            untappers.push((source, scope));
+        }
+        if ability_has_linked_exile_cast(ab)
+            && let Some(scepter) = view.object(source)
+        {
+            for &linked_id in &scepter.linked_exile {
+                if let Some(exiled) = view.object(linked_id)
+                    && let Some(card) = exiled.card
+                {
+                    for scope in card_spell_untap_scopes(card.index) {
+                        untappers.push((source, scope));
+                    }
+                }
+            }
+        }
+    }
+    // 3. Untap spells in hand/castable/payable zones (Dramatic Reversal, Twiddle)
+    //    or currently on the stack controlled by `me`.
+    let mut check_untap_spell = |id: ObjectId, card: baylee_core::ids::CardIndex| {
+        for scope in card_spell_untap_scopes(card) {
+            if !matches!(scope, UntapScope::SelfOnly | UntapScope::Attached) {
+                untappers.push((id, scope));
+            }
+        }
+    };
+    for &id in legal.castable.iter().chain(&legal.payable) {
+        if let Some(card) = view.object(id).and_then(|o| o.card).or_else(|| {
+            decision::known_cards(view)
+                .find(|c| c.id == id)
+                .map(|c| c.card)
+        }) {
+            check_untap_spell(id, card.index);
+        }
+    }
+    for card in decision::hand(view) {
+        if !legal.castable_once_paid(card.id)
+            && baylee_client_core::timing::allows(view, card.types, flash(card.card))
+        {
+            check_untap_spell(card.id, card.card.index);
+        }
+    }
+    for item in &view.stack {
+        if item.controller == me
+            && let Some(card) = item.card
+        {
+            check_untap_spell(item.id, card.index);
+        }
+    }
+    let has_sac = has_sacrifice_cost_on_board(view, legal);
+
+    let matches_untapper = |obj: &baylee_view::PublicObject| -> bool {
+        untappers
+            .iter()
+            .any(|&(untapper, scope)| scope.matches(untapper, view, obj))
+    };
+
+    let mut out = Vec::new();
+    for &(source, index) in &legal.abilities {
+        if !baylee_ai::only_makes_mana(view, source, index) {
+            continue;
+        }
+        let Some(obj) = view.object(source) else {
+            continue;
+        };
+        if obj.controller != me {
+            continue;
+        }
+        let dynamic_with_sac = has_sac && is_dynamic_mana_ability(view, source, index);
+        if matches_untapper(obj) || dynamic_with_sac {
+            out.push((source, Some(index)));
+        }
+    }
+    for &source in &legal.mana_abilities {
+        let Some(obj) = view.object(source) else {
+            continue;
+        };
+        if obj.controller != me {
+            continue;
+        }
+        if matches_untapper(obj) {
+            out.push((source, None));
+        }
+    }
+    out
+}
+
+/// Whether `id` may be cast at its normal face right now, honoring both the
+/// client timing view and the engine's authoritative `legal.castable` /
+/// `legal.payable` (which evaluate filtered `Modifier::GrantFlash` like Yeva,
+/// Nature's Herald and Teferi locks). When `legal.cast_ways` lists specific
+/// modes for `id` (e.g. an Adventure instant on an otherwise sorcery-speed
+/// creature), require a `Normal` (or `Flashback`) way rather than letting a
+/// back-face instant authorize the front face.
+fn card_has_grant_flash(card: baylee_core::ids::CardIndex) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Effect, Modifier};
+    fn effect_grants_flash(effect: &Effect) -> bool {
+        match effect {
+            Effect::CreateContinuousEffect { modifier, .. } => {
+                matches!(modifier, Modifier::GrantFlash { .. })
+            }
+            Effect::WithAllTargets(inner) | Effect::MayDo { effects: inner } => {
+                inner.iter().any(effect_grants_flash)
+            }
+            _ => false,
+        }
+    }
+    let Some(def) = baylee_cards::by_index(card) else {
+        return false;
+    };
+    def.abilities.iter().any(|ab| match ab {
+        AbilityDef::Static(st) => matches!(st.modifier, Modifier::GrantFlash { .. }),
+        AbilityDef::Spell { effects, .. }
+        | AbilityDef::Activated { effects, .. }
+        | AbilityDef::ActivatedConditional { effects, .. }
+        | AbilityDef::Triggered { effects, .. }
+        | AbilityDef::Loyalty { effects, .. } => effects.iter().any(effect_grants_flash),
+        AbilityDef::ModalSpell { modes, .. }
+        | AbilityDef::ModalActivated { modes, .. }
+        | AbilityDef::ModalTriggered { modes, .. } => modes
+            .iter()
+            .any(|m| m.effects.iter().any(effect_grants_flash)),
+        _ => false,
+    })
+}
+
+fn table_has_grant_flash(view: &PlayerView) -> bool {
+    view.battlefield
+        .iter()
+        .chain(view.command.iter().flatten())
+        .chain(view.graveyards.iter().flatten())
+        .chain(view.exile.iter().flatten())
+        .filter_map(|o| o.card.map(|c| c.index))
+        .chain(decision::hand(view).iter().map(|c| c.card.index))
+        .any(card_has_grant_flash)
+}
+
+pub(crate) fn timing_allows_normal(
+    view: &PlayerView,
+    legal: &LegalActions,
+    id: ObjectId,
+    types: TypeSet,
+    card: baylee_view::CardIdentity,
+) -> bool {
+    if baylee_client_core::timing::allows(view, types, flash(card)) {
+        return true;
+    }
+    if !legal.castable_once_paid(id) || !table_has_grant_flash(view) {
+        return false;
+    }
+    let mut ways = legal
+        .cast_ways
+        .iter()
+        .filter(|(obj, _)| *obj == id)
+        .peekable();
+    ways.peek().is_none()
+        || ways.any(|(_, way)| matches!(way.kind, CastModeKind::Normal | CastModeKind::Flashback))
 }
 
 /// A card face's printed mana cost plus any mandatory additional mana floor

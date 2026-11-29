@@ -585,3 +585,265 @@ async fn a_cast_after_a_cast_waits_for_the_first_to_resolve() {
     assert_eq!(bolt.action, PlayerAction::CastSpell { card: id(50) });
     assert_eq!(provider.seen().len(), 1, "the plan cast it");
 }
+
+/// C54: Walking Ballista's ability numbering stays stable across floating mana
+/// changes so `activate #<ballista>:1` always maps to ability 0 (`{4}: +1/+1`)
+/// and never flips onto ability 1 (remove counter -> 1 damage).
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn walking_ballista_ability_numbers_stay_stable_across_floating_mana_change() {
+    let (base, provider) = stand_in().await;
+    // q12: play land #52 and queue activating Walking Ballista's {4} ability (#138:1).
+    provider.script(decides(json!({
+        "ask": "q12", "pick": ["a1"], "plan": ["activate #138:1"]
+    })));
+    let mind = mind(&base, Provider::Anthropic, |_| {});
+    let (mut view, _) = board();
+    view.battlefield.push(card(138, "Walking Ballista"));
+    // Need 4 untapped lands so `{4}` is reachable at q12.
+    view.battlefield.push(card(24, "Forest"));
+    view.battlefield.push(card(25, "Forest"));
+    let unpaid_ballista = vec![(id(138), 0, baylee_core::mana!("{4}"))];
+    // q12: ability 1 (remove counter) is in legal.abilities, ability 0 ({4}) is in unpaid_abilities.
+    let q12_legal = Pending::Priority {
+        player: ME,
+        legal: Box::new(LegalActions {
+            can_pass: true,
+            lands: vec![id(52)],
+            mana_abilities: vec![id(21), id(22), id(23), id(24), id(25)],
+            abilities: vec![(id(138), 1)],
+            unpaid_abilities: unpaid_ballista,
+            ..Default::default()
+        }),
+    };
+    let first = mind
+        .decide(ask(&view, q12_legal, 12))
+        .await
+        .expect("q12 decision");
+    assert_eq!(first.action, PlayerAction::PlayLand { card: id(52) });
+    let q12_prompt = told(&provider, 0);
+    // Ability 0 ({4}: +1/+1) must be (number 1), ability 1 (damage) must be (number 2).
+    let add_counter_line = q12_prompt
+        .lines()
+        .find(|l| l.contains("Walking Ballista #138") && l.contains("Put a +1/+1"))
+        .unwrap_or_else(|| {
+            panic!(
+                "missing +1/+1 ability line:
+{q12_prompt}"
+            )
+        });
+    let damage_line = q12_prompt
+        .lines()
+        .find(|l| l.contains("Walking Ballista #138") && l.contains("1 damage"))
+        .unwrap_or_else(|| {
+            panic!(
+                "missing damage ability line:
+{q12_prompt}"
+            )
+        });
+    assert!(
+        add_counter_line.contains("(number 1)"),
+        "expected +1/+1 to be number 1: {add_counter_line}"
+    );
+    assert!(
+        damage_line.contains("(number 2)"),
+        "expected damage to be number 2: {damage_line}"
+    );
+
+    // q13: {4} now floats so BOTH ability 0 and ability 1 are in legal.abilities.
+    view.seats[0].mana_pool.colorless = 4;
+    let q13_legal = Pending::Priority {
+        player: ME,
+        legal: Box::new(LegalActions {
+            can_pass: true,
+            abilities: vec![(id(138), 0), (id(138), 1)],
+            ..Default::default()
+        }),
+    };
+    let second = mind
+        .decide(ask(&view, q13_legal, 13))
+        .await
+        .expect("q13 planned activation");
+    assert_eq!(
+        second.action,
+        PlayerAction::ActivateAbility {
+            source: id(138),
+            ability_index: 0,
+        },
+        "activate #138:1 must still invoke ability_index 0, not 1"
+    );
+    assert_eq!(provider.seen().len(), 1, "ran from plan without re-asking");
+
+    // Also verify that if only ability 1 is offered (no mana to pay {4}),
+    // `activate #138:1` stops instead of misfiring ability 1!
+    provider.script(decides(json!({
+        "ask": "q14", "pick": ["a1"], "plan": ["activate #138:1"]
+    })));
+    provider.script(decides(json!({
+        "ask": "q15", "pick": ["p"]
+    })));
+    view.seats[0].mana_pool.colorless = 0;
+    let q14_legal = Pending::Priority {
+        player: ME,
+        legal: Box::new(LegalActions {
+            can_pass: true,
+            lands: vec![id(52)],
+            abilities: vec![(id(138), 1)],
+            ..Default::default()
+        }),
+    };
+    let _ = mind.decide(ask(&view, q14_legal, 14)).await.unwrap();
+    let q15_legal = Pending::Priority {
+        player: ME,
+        legal: Box::new(LegalActions {
+            can_pass: true,
+            abilities: vec![(id(138), 1)],
+            ..Default::default()
+        }),
+    };
+    let stopped = mind.decide(ask(&view, q15_legal, 15)).await.unwrap();
+    assert_eq!(
+        stopped.action,
+        PlayerAction::PassPriority,
+        "must stop and ask model instead of invoking ability 1 when ability 0 is unoffered"
+    );
+    assert_eq!(provider.seen().len(), 3, "model was asked when :1 vanished");
+}
+
+/// C66: Pre-named targets for a multi-clause spell (Bite Down: target creature
+/// you control, then target creature or planeswalker you don't control) are
+/// consumed in order across both sequential `Pending::ChooseTargets` prompts
+/// via both `then.targets` and a plan (`cast #80 -> #90, #48`).
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn bite_down_pre_named_targets_split_across_sequential_target_prompts() {
+    for via_plan in [false, true] {
+        let (base, provider) = stand_in().await;
+        if via_plan {
+            provider.script(decides(json!({
+                "ask": "q12", "pick": ["a1"], "plan": ["cast #80 -> #90, #48"]
+            })));
+        } else {
+            provider.script(decides(json!({
+                "ask": "q12", "pick": ["a2"], "then": {"targets": ["#90", "#48"]}
+            })));
+        }
+        let mind = mind(&base, Provider::Anthropic, |_| {});
+        let (mut view, _) = board();
+        view.hand.push(baylee_view::HandObject {
+            id: id(80),
+            card: crate::narrator::tests::identity("Bite Down"),
+            name: "Bite Down".into(),
+            mana_value: 2,
+            colors: baylee_core::color::ColorSet::of(baylee_core::color::Color::Green),
+            types: baylee_core::types::TypeSet::INSTANT,
+            commander: false,
+        });
+        view.battlefield.push(card(90, "Grizzly Bears"));
+        view.battlefield.push(card(96, "Llanowar Elves"));
+        let mut opp_creature = card(48, "Serra Angel");
+        opp_creature.controller = THEM;
+        opp_creature.owner = THEM;
+        view.battlefield.push(opp_creature);
+
+        let q12_legal = Pending::Priority {
+            player: ME,
+            legal: Box::new(LegalActions {
+                can_pass: true,
+                lands: vec![id(52)],
+                castable: vec![id(80)],
+                ..Default::default()
+            }),
+        };
+        let first = mind.decide(ask(&view, q12_legal, 12)).await.unwrap();
+        if via_plan {
+            assert_eq!(first.action, PlayerAction::PlayLand { card: id(52) });
+            // q13: plan casts Bite Down with hint [#90, #48].
+            let q13_legal = Pending::Priority {
+                player: ME,
+                legal: Box::new(LegalActions {
+                    can_pass: true,
+                    castable: vec![id(80)],
+                    ..Default::default()
+                }),
+            };
+            let cast = mind.decide(ask(&view, q13_legal, 13)).await.unwrap();
+            assert_eq!(cast.action, PlayerAction::CastSpell { card: id(80) });
+        } else {
+            assert_eq!(first.action, PlayerAction::CastSpell { card: id(80) });
+        }
+
+        // First target prompt (`targeting.second = false`): creature you control (#96, #90).
+        let mut t1_view = view.clone();
+        t1_view.targeting = Some(baylee_view::TargetingContext {
+            source: card(80, "Bite Down"),
+            text: None,
+            whole_spell: true,
+            second: false,
+            batch_count: 1,
+            side: None,
+        });
+        let t1 = mind
+            .decide(ask(
+                &t1_view,
+                Pending::ChooseTargets {
+                    player: ME,
+                    options: vec![id(96), id(90)],
+                    player_options: Vec::new(),
+                    min: 1,
+                    max: 1,
+                    reason: baylee_engine::choice::TargetPrompt::Targets,
+                },
+                14,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            t1.action,
+            PlayerAction::ChooseTargets {
+                objects: vec![id(90)],
+                players: Vec::new(),
+            },
+            "first target prompt should consume #90 (via_plan={via_plan})"
+        );
+
+        // Second target prompt (`targeting.second = true`): opponent's creature (#48).
+        let mut t2_view = view.clone();
+        t2_view.targeting = Some(baylee_view::TargetingContext {
+            source: card(80, "Bite Down"),
+            text: None,
+            whole_spell: true,
+            second: true,
+            batch_count: 1,
+            side: None,
+        });
+        let t2 = mind
+            .decide(ask(
+                &t2_view,
+                Pending::ChooseTargets {
+                    player: ME,
+                    options: vec![id(48)],
+                    player_options: Vec::new(),
+                    min: 1,
+                    max: 1,
+                    reason: baylee_engine::choice::TargetPrompt::Targets,
+                },
+                15,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            t2.action,
+            PlayerAction::ChooseTargets {
+                objects: vec![id(48)],
+                players: Vec::new(),
+            },
+            "second target prompt should consume #48 (via_plan={via_plan})"
+        );
+        assert_eq!(
+            provider.seen().len(),
+            1,
+            "both target prompts should be answered from the hint without asking the model"
+        );
+    }
+}

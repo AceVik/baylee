@@ -168,11 +168,14 @@ impl Pressing<'_, '_> {
     ) -> (Vec<Entity>, Vec<Entity>) {
         use bevy::picking::pointer::PointerAction;
         let mut pressed_now = Vec::new();
-        for down in self.downs.read() {
-            if down.button != PointerButton::Primary {
-                continue;
-            }
-            let target = in_lineage_entity(down.entity, presses, parents);
+        let raw_downs: Vec<Entity> = self
+            .downs
+            .read()
+            .filter(|down| down.button == PointerButton::Primary)
+            .map(|down| down.entity)
+            .collect();
+        for entity in deepest_entities(&raw_downs, parents) {
+            let target = in_lineage_entity(entity, presses, parents);
             if let Some(e) = target {
                 pressed_now.push(e);
             }
@@ -296,29 +299,7 @@ pub(super) fn clicks(
         .filter(|click| click.button == PointerButton::Primary)
         .map(|click| click.entity)
         .collect();
-    // If both a child control (e.g. a button inside a deck tile) and its
-    // ancestor tile received a click event in the same frame, only the most
-    // specific (deepest) entity handles the click — never propagate to the
-    // outer container.
-    let is_strict_ancestor = |ancestor: Entity, child: Entity| -> bool {
-        let mut cur = parents.get(child).ok().map(ChildOf::parent);
-        while let Some(e) = cur {
-            if e == ancestor {
-                return true;
-            }
-            cur = parents.get(e).ok().map(ChildOf::parent);
-        }
-        false
-    };
-    let clicked: Vec<Entity> = raw_clicked
-        .iter()
-        .copied()
-        .filter(|&e| {
-            !raw_clicked
-                .iter()
-                .any(|&other| other != e && is_strict_ancestor(e, other))
-        })
-        .collect();
+    let clicked = deepest_entities(&raw_clicked, &parents);
     for target in clicked.into_iter().chain(eaten) {
         // The builder's buttons first: its rows sit inside the deck builder's
         // own panel, so a `Press` above them would otherwise swallow a click
@@ -564,4 +545,28 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
 /// How far a pointer has to travel before the gesture is a scroll rather than
 /// a tap. Below it a shaky finger would still add a card; above it, a swipe
 /// down a list would.
+/// Keeps only the most specific (deepest) entities from a frame's pointer batch
+/// so a child button's press/click is never superseded by an ancestor surface.
+fn deepest_entities(entities: &[Entity], parents: &Query<&ChildOf>) -> Vec<Entity> {
+    let is_strict_ancestor = |ancestor: Entity, child: Entity| -> bool {
+        let mut cur = parents.get(child).ok().map(ChildOf::parent);
+        while let Some(e) = cur {
+            if e == ancestor {
+                return true;
+            }
+            cur = parents.get(e).ok().map(ChildOf::parent);
+        }
+        false
+    };
+    entities
+        .iter()
+        .copied()
+        .filter(|&e| {
+            !entities
+                .iter()
+                .any(|&other| other != e && is_strict_ancestor(e, other))
+        })
+        .collect()
+}
+
 const DRAG_SLOP: f32 = 8.0;

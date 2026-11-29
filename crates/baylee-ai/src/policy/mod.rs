@@ -3541,17 +3541,30 @@ fn printed_mana_offer(
         cost,
         effects,
         mana_ability: true,
+        timing,
         ..
     }
     | AbilityDef::ActivatedConditional {
         cost,
         effects,
         mana_ability: true,
+        timing,
         ..
     }) = a
     else {
         return None;
     };
+    // CR 601.2g, 605.3a: "Activate only as an instant" (`PriorityOnly`, e.g.
+    // Lion's Eye Diamond, Diamond Lion, Rhystic Cave) cannot be activated in a
+    // payment window, and `DiscardHand` discards a spell in hand before it can
+    // be cast; standalone Priority activation still works via `!only_makes_mana`.
+    if matches!(timing, baylee_cards_dsl::ActivationTiming::PriorityOnly)
+        || cost
+            .parts
+            .contains(&baylee_cards_dsl::CostPart::DiscardHand)
+    {
+        return None;
+    }
     // An ability that is one "if" (Gemstone Caverns, River of Tears): the
     // host ran the condition and says what the tap makes now.
     if let Some(branched) = baylee_cards_dsl::mana_branched(cost, effects) {
@@ -3634,12 +3647,28 @@ pub(crate) fn converters(view: &PlayerView, legal: &LegalActions) -> Vec<(Object
         )
         .filter(|&(id, _)| legal.activation_increase(id) == 0)
         .filter_map(|(id, index)| {
-            let (AbilityDef::Activated { cost, effects, .. }
-            | AbilityDef::ActivatedConditional { cost, effects, .. }) =
-                crate::activate::printed(view, id, index)?
+            let (AbilityDef::Activated {
+                cost,
+                effects,
+                timing,
+                ..
+            }
+            | AbilityDef::ActivatedConditional {
+                cost,
+                effects,
+                timing,
+                ..
+            }) = crate::activate::printed(view, id, index)?
             else {
                 return None;
             };
+            if matches!(timing, baylee_cards_dsl::ActivationTiming::PriorityOnly)
+                || cost
+                    .parts
+                    .contains(&baylee_cards_dsl::CostPart::DiscardHand)
+            {
+                return None;
+            }
             let conversion = baylee_cards_dsl::mana_conversion(cost, effects)?;
             let harm = mana_ability_harm(view, id, Some(index));
             (harm <= 0 || harm < life).then_some((

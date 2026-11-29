@@ -164,10 +164,26 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
 pub(super) fn departed_matches(
     filter: &baylee_cards_dsl::Filter,
     state: &GameState,
+    entry: Option<&crate::event::JournalEntry>,
     object: ObjectId,
     you: PlayerId,
     context: RuleContext,
 ) -> bool {
+    // Prefer the frozen pre-departure snapshot keyed by this departure's exact
+    // version (`CR 603.10a`). `GameState::move_object` clears per-ObjectId
+    // `ltb_characteristics`/`ltb_counters` on any subsequent move, so a
+    // permanent that dies and is reanimated in the same resolution (e.g.
+    // noncreature Enduring Vitality sacrificed and reanimated by Scavenger's
+    // Talent Level 3) would otherwise be read through its fresh battlefield
+    // characteristics.
+    if let Some(snapshot) = entry.and_then(|e| e.departure.as_ref()).and_then(|dep| {
+        state.source_object(baylee_core::ids::DamageSourceRef {
+            object,
+            version: dep.version,
+        })
+    }) {
+        return eval::matches_with_context(filter, state, snapshot, you, context);
+    }
     let Some(o) = state.object_or_departed(object) else {
         return false;
     };
@@ -181,6 +197,32 @@ pub(super) fn departed_matches(
         .find(|(id, _)| *id == object)
         .map_or_default(|(_, counters)| counters.clone());
     eval::matches_projected_with_context(filter, state, &as_it_was, was, you, context)
+}
+
+/// The damage source as it existed when a `GameEvent::DamageDealt` occurred
+/// (`CR 603.2`, `CR 608.2n`). A resolving instant or sorcery moves off the
+/// stack in `finalize_spell` before triggers are collected, and an ability's
+/// source may have already left the battlefield before resolution; reading its
+/// exact recorded incarnation preserves `Zone::Stack`, types, colors, and
+/// controller.
+pub(super) fn damage_source_at_event<'a>(
+    state: &'a GameState,
+    entry: Option<&crate::event::JournalEntry>,
+    batch: &[crate::event::JournalEntry],
+    source: ObjectId,
+) -> Option<&'a crate::object::GameObject> {
+    if let Some(version) = entry.and_then(|e| e.damage_source_version)
+        && let Some(snapshot) = state.damage_source(source, Some(version))
+    {
+        return Some(snapshot);
+    }
+    let current = state.object_or_departed(source)?;
+    if let Some(entry) = entry {
+        return Some(super::events::source_at_event(
+            state, current, batch, entry, false,
+        ));
+    }
+    Some(current)
 }
 
 /// CR 603.10b: abilities that trigger when a permanent phases out look back in
@@ -577,19 +619,7 @@ fn departed_cause_matches(
     you: PlayerId,
     context: RuleContext,
 ) -> bool {
-    if let Some(snapshot) = journal_entry.departure.as_ref().and_then(|dep| {
-        state.source_object(baylee_core::ids::DamageSourceRef {
-            object,
-            version: dep.version,
-        })
-    }) {
-        let mut as_it_was = snapshot.clone();
-        if let Some((_, counters)) = state.ltb_counters.iter().find(|(id, _)| *id == object) {
-            as_it_was.counters = counters.clone();
-        }
-        return eval::matches_with_context(filter, state, &as_it_was, you, context);
-    }
-    departed_matches(filter, state, object, you, context)
+    departed_matches(filter, state, Some(journal_entry), object, you, context)
 }
 
 fn event_targets_matching(
@@ -767,9 +797,9 @@ fn trigger_cause_matches(
             },
         ) => {
             *amount > 0
-                && state.object_or_departed(*dealer).is_some_and(|o| {
-                    eval::matches_damage_source_with_context(filter, state, o, you, context)
-                })
+                && damage_source_at_event(state, Some(journal_entry), &[], *dealer).is_some_and(
+                    |o| eval::matches_damage_source_with_context(filter, state, o, you, context),
+                )
         }
         (
             TriggerCause::DealtDamage(filter),
@@ -930,7 +960,10 @@ fn matches(
                 to: Zone::Graveyard,
                 ..
             },
-        ) => departed_matches(filter, state, *object, you, context),
+        ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            departed_matches(filter, state, entry, *object, you, context)
+        }
         (
             Trigger::PhasesIn(filter),
             GameEvent::PhaseChanged {
@@ -957,17 +990,15 @@ fn matches(
                 to: Zone::Graveyard,
                 ..
             },
-        ) => {
-            event_groups::index_of_event(event, batch)
-                .and_then(|index| batch.get(index))
-                .is_some_and(|entry| {
-                    entry
-                        .departure
-                        .as_ref()
-                        .is_some_and(|departure| !departure.sacrificed)
-                })
-                && departed_matches(filter, state, *object, you, context)
-        }
+        ) => event_groups::index_of_event(event, batch)
+            .and_then(|index| batch.get(index))
+            .is_some_and(|entry| {
+                entry
+                    .departure
+                    .as_ref()
+                    .is_some_and(|departure| !departure.sacrificed)
+                    && departed_matches(filter, state, Some(entry), *object, you, context)
+            }),
         (
             Trigger::OneOrMoreDealCombatDamageToPlayer(filter),
             GameEvent::DamageDealt {
@@ -985,9 +1016,12 @@ fn matches(
                 is_combat: true,
                 ..
             },
-        ) => state.object(*damage_source).is_some_and(|o| {
-            eval::matches_damage_source_with_context(filter, state, o, you, context)
-        }),
+        ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
+                eval::matches_damage_source_with_context(filter, state, o, you, context)
+            })
+        }
         // Contested War Zone: each source's own combat damage to the
         // ability's controller; the source is the event object.
         (
@@ -999,9 +1033,10 @@ fn matches(
                 amount,
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *player == you
                 && *amount > 0
-                && state.object(*damage_source).is_some_and(|o| {
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
         }
@@ -1014,8 +1049,9 @@ fn matches(
                 ..
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             state.is_opponent(*player, you)
-                && state.object(*damage_source).is_some_and(|o| {
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
         }
@@ -1031,12 +1067,17 @@ fn matches(
                 ..
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|players| players.contains(player))
-                && state.object(*damage_source).is_some_and(|object| {
-                    eval::matches_damage_source_with_context(filter, state, object, you, context)
-                })
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(
+                    |object| {
+                        eval::matches_damage_source_with_context(
+                            filter, state, object, you, context,
+                        )
+                    },
+                )
         }
         (
             Trigger::DealsDamageToOpponent(filter),
@@ -1047,9 +1088,10 @@ fn matches(
                 ..
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
                 && state.is_opponent(*player, you)
-                && state.object(*damage_source).is_some_and(|o| {
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
         }
@@ -1065,9 +1107,10 @@ fn matches(
                 ..
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
                 && (!*is_combat || first_combat_damage_by(event, batch, *damage_source))
-                && state.object(*damage_source).is_some_and(|o| {
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
         }
@@ -1258,8 +1301,9 @@ fn matches(
                 ..
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
-                && state.object(*dealer).is_some_and(|object| {
+                && damage_source_at_event(state, entry, batch, *dealer).is_some_and(|object| {
                     eval::matches_damage_source_with_context(source, state, object, you, context)
                 })
                 && state.object(*dealt).is_some_and(|object| {
@@ -1275,8 +1319,9 @@ fn matches(
                 is_combat: true,
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             *amount > 0
-                && state.object(*dealer).is_some_and(|object| {
+                && damage_source_at_event(state, entry, batch, *dealer).is_some_and(|object| {
                     eval::matches_with_context(filter, state, object, you, context)
                 })
                 && state.object(*recipient).is_some_and(|object| {
@@ -1736,8 +1781,9 @@ fn matches(
                 ..
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             first_combat_damage_by(event, batch, *damage_source)
-                && state.object(*damage_source).is_some_and(|o| {
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
         }
@@ -1750,6 +1796,7 @@ fn matches(
                 is_combat: true,
             },
         ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             let valid_target = match target {
                 crate::event::DamageTarget::Player(_) => true,
                 crate::event::DamageTarget::Object(id) => {
@@ -1761,7 +1808,7 @@ fn matches(
                 }
             };
             valid_target
-                && state.object(*damage_source).is_some_and(|o| {
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(filter, state, o, you, context)
                 })
         }
@@ -1808,30 +1855,20 @@ fn matches(
             *to != Zone::Battlefield
                 && event_groups::index_of_event(event, batch)
                     .and_then(|index| batch.get(index))
-                    .and_then(|entry| entry.departure.as_ref())
-                    .is_some_and(|departure| {
-                        departure.sacrificed
-                            && eval::players_for_source(*who, state, you, Some(source))
-                                .is_some_and(|seats| seats.contains(&departure.controller))
-                            && state
-                                .source_object(baylee_core::ids::DamageSourceRef {
-                                    object: *object,
-                                    version: departure.version,
-                                })
-                                .map_or_else(
-                                    || departed_matches(filter, state, *object, you, context),
-                                    |snapshot| {
-                                        let mut as_it_was = snapshot.clone();
-                                        if let Some((_, counters)) =
-                                            state.ltb_counters.iter().find(|(id, _)| id == object)
-                                        {
-                                            as_it_was.counters = counters.clone();
-                                        }
-                                        eval::matches_with_context(
-                                            filter, state, &as_it_was, you, context,
-                                        )
-                                    },
+                    .is_some_and(|entry| {
+                        entry.departure.as_ref().is_some_and(|departure| {
+                            departure.sacrificed
+                                && eval::players_for_source(*who, state, you, Some(source))
+                                    .is_some_and(|seats| seats.contains(&departure.controller))
+                                && departed_matches(
+                                    filter,
+                                    state,
+                                    Some(entry),
+                                    *object,
+                                    you,
+                                    context,
                                 )
+                        })
                     })
         }
         (
@@ -2023,27 +2060,14 @@ fn exploit_matches(
     if !exploiter_ok {
         return false;
     }
-    entry
-        .departure
-        .as_ref()
-        .and_then(|dep| {
-            state.source_object(baylee_core::ids::DamageSourceRef {
-                object: exploited,
-                version: dep.version,
-            })
-        })
-        .map_or_else(
-            || departed_matches(exploited_filter, state, exploited, you, context),
-            |snapshot| {
-                let mut as_it_was = snapshot.clone();
-                if let Some((_, counters)) =
-                    state.ltb_counters.iter().find(|(id, _)| *id == exploited)
-                {
-                    as_it_was.counters = counters.clone();
-                }
-                eval::matches_with_context(exploited_filter, state, &as_it_was, you, context)
-            },
-        )
+    departed_matches(
+        exploited_filter,
+        state,
+        Some(entry),
+        exploited,
+        you,
+        context,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

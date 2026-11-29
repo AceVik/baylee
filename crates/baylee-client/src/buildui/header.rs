@@ -15,8 +15,8 @@ mod save;
 use save::save_button;
 
 /// Marker component kept for test queries (`save_states`).
+#[cfg(test)]
 #[derive(Component)]
-#[allow(dead_code)]
 pub(crate) struct SaveStateNode;
 
 /// Slot inside the builder header bar that holds the deck title / rename box
