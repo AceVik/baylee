@@ -63,8 +63,8 @@ mod menu;
 mod words;
 
 pub use menu::{
-    Act, Decision, GRAMMAR, Hint, Menu, Offered, React, Resolved, Step, Stop, Stops, Until, asked,
-    tap,
+    Act, Decision, GRAMMAR, Hint, Menu, Offered, React, Resolved, Step, Stop, Stops, TargetHint,
+    Until, asked, tap,
 };
 pub use words::{KEYWORDS, color_name, step_id};
 
@@ -489,13 +489,17 @@ impl Narrator {
             faces.push(RulesFace::from(card.card));
         }
         let mut out = Vec::new();
-        // A split card is shown by both halves, whichever the object reads
-        // as: in a graveyard after Ice resolved the seat was told Fire's
-        // text alone, and Ice's never (CR 709.4; Carbon b6, attempt 58, q41).
+        // Any multi-face card (split, Adventure, Omen, Prepared, flip, MDFC,
+        // DFC) is shown by all its faces on first sight so secondary halves
+        // like Improvised Act or Stomp are never omitted (CR 709.4, 712, 715).
         let faces = faces.into_iter().flat_map(|face| {
-            let split = baylee_cards::by_index(face.card)
-                .is_some_and(baylee_cards_dsl::CardDef::is_split_spell_card);
-            let halves = if split { 0..=1 } else { face.face..=face.face };
+            let last = baylee_cards::by_index(face.card)
+                .and_then(|def| def.faces.len().checked_sub(1))
+                .and_then(|n| u8::try_from(n).ok());
+            let halves = match last {
+                Some(n) if n > 0 => 0..=n,
+                _ => face.face..=face.face,
+            };
             halves.map(move |half| RulesFace { face: half, ..face })
         });
         for face in faces {

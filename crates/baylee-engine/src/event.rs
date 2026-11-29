@@ -914,6 +914,11 @@ pub struct JournalEntry {
     /// Identity and controller of the permanent when it tapped or untapped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tap_observation: Option<TapObservation>,
+    /// Incarnation of the damage source when `GameEvent::DamageDealt` occurred,
+    /// so triggers read its LKI even after `finalize_spell` or SBA moves it
+    /// (`CR 603.2`, `CR 608.2n`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage_source_version: Option<u32>,
     /// Recipient-wide excess damage for this batch (`CR 120.10`), stored once on
     /// its first `GameEvent::DamageDealt` to this recipient. Zero otherwise.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -957,6 +962,16 @@ impl Journal {
             .unwrap_or(false)
     }
 
+    /// Attachments worn by this exact permanent immediately before it left (`CR 603.10a`).
+    pub(crate) fn departure_attachments(&self, id: ObjectId, version: u32) -> Option<&[ObjectId]> {
+        self.entries().iter().rev().find_map(|entry| {
+            let departure = entry.departure.as_ref()?;
+            (departure.version == version
+                && matches!(entry.event, GameEvent::ZoneChanged { object, .. } if object == id))
+            .then_some(departure.attachments.as_slice())
+        })
+    }
+
     /// Appends an event, returning its sequence number.
     pub fn record(&mut self, event: GameEvent) -> u64 {
         self.record_with_tap_observation(event, None)
@@ -973,6 +988,25 @@ impl Journal {
             event,
             departure: None,
             tap_observation,
+            damage_source_version: None,
+            excess_damage: 0,
+        });
+        seq
+    }
+
+    /// Appends a damage event with the source incarnation that dealt it.
+    pub(crate) fn record_damage(
+        &mut self,
+        event: GameEvent,
+        damage_source_version: Option<u32>,
+    ) -> u64 {
+        let seq = self.entries.len() as u64 + 1;
+        Arc::make_mut(&mut self.entries).push(JournalEntry {
+            seq,
+            event,
+            departure: None,
+            tap_observation: None,
+            damage_source_version,
             excess_damage: 0,
         });
         seq

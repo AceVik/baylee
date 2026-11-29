@@ -3426,7 +3426,7 @@ pub(super) fn exec_immediate(
             })
         }
         Effect::TapSelf => {
-            if let Some(id) = this_to_affect(state, res)
+            if let Some(id) = subjects::source_to_affect(state, res)
                 && state
                     .object(id)
                     .is_some_and(|o| o.zone == crate::zone::Zone::Battlefield)

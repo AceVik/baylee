@@ -1,6 +1,6 @@
 //! Resolving a planned step against the current offer.
 
-use super::super::{Act, activation, offered_abilities};
+use super::super::{Act, ability_ordinals, activation};
 use super::{
     Ask, CardIndex, Decision, Menu, ObjectId, Pending, PlayerAction, Request, Step, Stop, Table,
     asked, is_id, is_player, normal, object,
@@ -60,7 +60,7 @@ impl Menu {
                 },
                 Pending::Priority { .. },
             ) => {
-                let id = self.ability_option(source, *ability)?;
+                let id = self.ability_option(&request.view, source, *ability)?;
                 let mut decision = decision(vec![id]);
                 decision.then_targets.clone_from(targets);
                 Ok(decision)
@@ -140,7 +140,12 @@ impl Menu {
     /// The option that activates `source`'s ability: its only one offered,
     /// or the one numbered `ability`. As with a card, an ability at several
     /// prices is taken at the first of them.
-    fn ability_option(&self, source: &str, ability: Option<u32>) -> Result<String, Stop> {
+    fn ability_option(
+        &self,
+        view: &baylee_view::PlayerView,
+        source: &str,
+        ability: Option<u32>,
+    ) -> Result<String, Stop> {
         let mut sources: Vec<ObjectId> = self
             .options
             .iter()
@@ -150,19 +155,18 @@ impl Menu {
         sources.sort_unstable();
         sources.dedup();
         let id = object(source, &sources).map_err(Stop::NotOffered)?;
-        let abilities = offered_abilities(&self.options, id);
-        let index = match (ability, abilities.as_slice()) {
-            (None, [only]) => *only,
+        let ordinals = ability_ordinals(view, &self.options, id);
+        let index = match (ability, ordinals.as_slice()) {
+            (None, [(_, only)]) => *only,
             (None, _) => {
                 return Err(Stop::NotOffered(format!(
                     "{source} offers more than one ability; name it as activate {source}:<n>"
                 )));
             }
-            (Some(n), _) => abilities
+            (Some(n), _) => ordinals
                 .iter()
-                .zip(1..)
-                .find(|(_, number)| *number == n)
-                .map(|(index, _)| *index)
+                .find(|&&(number, _)| number == n as usize)
+                .map(|&(_, index)| index)
                 .ok_or_else(|| {
                     Stop::NotOffered(format!("{source} offers no ability numbered {n}"))
                 })?,

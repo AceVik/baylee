@@ -487,14 +487,20 @@ impl Builder<'_, '_> {
     /// offered, not the ability's index: a model sees no index, and a granted
     /// ability's is far beyond any number it could guess.
     fn number_abilities(&mut self) {
+        let view = self.table.view;
         let numbers: Vec<Option<usize>> = self
             .options
             .iter()
             .map(|choice| {
                 let (source, index) = activation(&choice.act)?;
-                let abilities = offered_abilities(&self.options, source);
-                let place = abilities.iter().position(|of| *of == index)?;
-                (abilities.len() > 1).then_some(place + 1)
+                let ordinals = ability_ordinals(view, &self.options, source);
+                if ordinals.len() <= 1 {
+                    return None;
+                }
+                ordinals
+                    .iter()
+                    .find(|&&(_, of)| of == index)
+                    .map(|&(number, _)| number)
             })
             .collect();
         for (choice, number) in self.options.iter_mut().zip(numbers) {
@@ -604,7 +610,7 @@ impl Builder<'_, '_> {
             self.offer(label, Act::Now(PlayerAction::CastSpell { card }), index);
         }
         for reach in reached {
-            let others = payment::hybrid_others(view, legal, &reach);
+            let others = payment::cast_others(view, legal, &reach);
             let way = reach.way.map(|way| (reach.object, way));
             let card_index = reach.card.index;
             let object = reach.object;
@@ -685,9 +691,34 @@ impl Builder<'_, '_> {
 
     fn non_mana_abilities(&mut self, legal: &LegalActions) {
         let view = self.table.view;
+        let standalone = crate::wake::standalone_mana_abilities(view, legal);
+        let reached = reachable_abilities(view, legal);
         for &(source, index) in &legal.abilities {
-            if baylee_ai::only_makes_mana(view, source, index) {
+            let is_standalone_mana = standalone.contains(&(source, Some(index)));
+            if baylee_ai::only_makes_mana(view, source, index) && !is_standalone_mana {
                 continue;
+            }
+            // When an untap ability has both a pool-paid activation and a
+            // tap-paid loop activation (e.g. Basalt Monolith `{3}: Untap` with
+            // 3{C} floating while untapped), emit the tap-paid option first so
+            // repeated `activate #id:n` plans net mana without draining pool.
+            for reach in reached
+                .iter()
+                .filter(|r| r.source == source && r.ability_index == index)
+            {
+                let label = format!(
+                    "{} ({})",
+                    self.ability_label(reach.source, reach.ability_index),
+                    self.taps(&reach.plan.steps)
+                );
+                let act = Act::Taps {
+                    steps: reach.plan.steps.clone(),
+                    then: PlayerAction::ActivateAbility {
+                        source: reach.source,
+                        ability_index: reach.ability_index,
+                    },
+                };
+                self.offer(label, act, reach.card);
             }
             let label = self.ability_label(source, index);
             let act = Act::Now(PlayerAction::ActivateAbility {
@@ -697,7 +728,21 @@ impl Builder<'_, '_> {
             let card = self.card_of(source);
             self.offer(label, act, card);
         }
-        for reach in reachable_abilities(view, legal) {
+        for (source, maybe_index) in standalone {
+            if maybe_index.is_none() {
+                let label = format!("Generate mana with {}", self.table.named(source));
+                let act = Act::Now(PlayerAction::ActivateManaAbility { source });
+                let card = self.card_of(source);
+                self.offer(label, act, card);
+            }
+        }
+        for reach in reached {
+            if legal
+                .abilities
+                .contains(&(reach.source, reach.ability_index))
+            {
+                continue;
+            }
             let label = format!(
                 "{} ({})",
                 self.ability_label(reach.source, reach.ability_index),
@@ -806,10 +851,19 @@ impl Builder<'_, '_> {
                 )),
             }
         } else if !pool.is_empty() {
-            self.line(table.for_decider(
+            let persistent = pool.until_end_of_turn_total();
+            let note = if persistent >= pool.total() {
+                "Mana is in your pool (see your seat line); this mana stays in your pool until \
+                 end of turn and does not empty at the end of this step (CR 500.5)."
+            } else if persistent > 0 {
+                "Mana is in your pool (see your seat line); ordinary unspent mana empties at the \
+                 end of this step, while mana marked as staying until end of turn remains \
+                 (CR 500.5)."
+            } else {
                 "Mana is in your pool (see your seat line); unspent mana empties at the end of \
-                 this step (CR 500.5).",
-            ));
+                 this step (CR 500.5)."
+            };
+            self.line(table.for_decider(note));
         }
         if let Some(payment) = owed {
             match payment {
@@ -1702,7 +1756,7 @@ impl Builder<'_, '_> {
     pub(super) fn yes_no(&mut self, prompt: &YesNoPrompt, source: Option<AbilityRef>) {
         let table = self.table;
         let about = source.and_then(ability_ref_sentence);
-        let (question, yes, no) = yes_no_words(table, prompt);
+        let (question, yes, no) = yes_no_words(table, prompt, source);
         self.line(format!("QUESTION: {question}"));
         let kicker = matches!(
             prompt,

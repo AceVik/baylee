@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 
 use baylee_ai::HeuristicAgent;
 use baylee_core::preset::AIProfile;
-use baylee_view::{CounterEntry, CounterKind, PlayerView, PublicObject};
+use baylee_view::{CounterEntry, CounterKind, ManaPoolView, PlayerView, PublicObject};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
 pub(in crate::session) fn world_position(view: &PlayerView, profile: AIProfile) -> u64 {
@@ -23,7 +23,7 @@ pub(in crate::session) fn world_position(view: &PlayerView, profile: AIProfile) 
                 seat.hand_count,
                 seat.library_count,
                 seat.graveyard_count,
-                &seat.mana_pool,
+                LegacyManaPool(&seat.mana_pool),
             )
         })
         .collect();
@@ -171,5 +171,26 @@ impl Serialize for LegacyCounters<'_> {
                 })
                 .chain(added),
         )
+    }
+}
+
+/// Legacy 9-field projection of `ManaPoolView` (before `until_end_of_turn` was
+/// added) so frozen world seeds stay unchanged for earlier generations.
+struct LegacyManaPool<'a>(&'a ManaPoolView);
+
+impl Serialize for LegacyManaPool<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let pool = self.0;
+        let mut fields = serializer.serialize_struct("ManaPoolView", 9)?;
+        fields.serialize_field("spending", &pool.spending)?;
+        fields.serialize_field("white", &pool.white)?;
+        fields.serialize_field("blue", &pool.blue)?;
+        fields.serialize_field("black", &pool.black)?;
+        fields.serialize_field("red", &pool.red)?;
+        fields.serialize_field("green", &pool.green)?;
+        fields.serialize_field("colorless", &pool.colorless)?;
+        fields.serialize_field("restricted", &pool.restricted)?;
+        fields.serialize_field("snow", &pool.snow)?;
+        fields.end()
     }
 }

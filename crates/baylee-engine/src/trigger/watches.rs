@@ -761,7 +761,12 @@ pub(super) fn damage_watch_triggers(
                     if recipient != card || amount == 0 {
                         continue;
                     }
-                    let Some(dealer) = state.object_or_departed(damager) else {
+                    let Some(dealer) = super::matching::damage_source_at_event(
+                        state,
+                        Some(entry),
+                        events,
+                        damager,
+                    ) else {
                         continue;
                     };
                     if eval::matches(by, state, dealer, watch.controller, base.source) {
@@ -790,7 +795,13 @@ pub(super) fn damage_watch_triggers(
                         continue;
                     };
                     if !damaged_players.contains(&damaged_player)
-                        && state.object_or_departed(damager).is_some_and(|dealer| {
+                        && super::matching::damage_source_at_event(
+                            state,
+                            Some(entry),
+                            events,
+                            damager,
+                        )
+                        .is_some_and(|dealer| {
                             eval::matches(filter, state, dealer, watch.controller, base.source)
                         })
                     {

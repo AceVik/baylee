@@ -49,7 +49,9 @@ pub(crate) use alt_grants::{
     consume_alt_cast_land_allowance, harmonize_max_power, has_alt_cast_grant,
     zone_play_grant_mana_spending,
 };
-pub(crate) use escape::{escape_grants, granted_escape_options, mana_cost_mode};
+pub(crate) use escape::{
+    escape_grants, granted_escape_options, granted_escape_options_with_diag, mana_cost_mode,
+};
 pub(crate) use face_options::{optional_flash_cost_options, ordinary_face_kind};
 pub use intrinsic::*;
 pub use lands::*;
@@ -1566,6 +1568,22 @@ fn can_cast_paying(
             }
         }
     }
+    let (escape_opts, escape_mana_short) =
+        granted_escape_options_with_diag(state, lookup, player, card, paying);
+    if !escape_opts.is_empty() {
+        return if may_begin_casting(state, player) {
+            Ok(())
+        } else {
+            Err(CastError::Forbidden)
+        };
+    }
+    if escape_mana_short {
+        best = Err(if may_begin_casting(state, player) {
+            CastError::NotEnoughMana
+        } else {
+            CastError::Forbidden
+        });
+    }
     let (alt_opts, alt_diag) = alt_cast_grant_options(state, lookup, player, card, paying);
     if !alt_opts.is_empty() {
         return Ok(());
@@ -1764,8 +1782,6 @@ pub(crate) fn can_cast_form_paying(
             })
         })
         .or_else(|| (plot_ok && permission.is_none() && !foretell_ok).then_some(SpellForm::Plot));
-    let granted_escape =
-        in_own_graveyard && !granted_escape_options(state, lookup, player, card, paying).is_empty();
     // Wrenn's emblem and Muldrotha: a permanent card cast from its owner's
     // graveyard at its own price.
     let graveyard_ok = !in_hand && graveyard_cast_permission(state, player, obj).is_some();
@@ -1805,7 +1821,6 @@ pub(crate) fn can_cast_form_paying(
         && !retrace_ok
         && !escape_ok
         && !beam_ok
-        && !granted_escape
         && !disturb_ok
         && permission.is_none();
     // A granted flashback or graveyard-alt cost cannot be combined with a second alternative cost.
@@ -1862,7 +1877,6 @@ pub(crate) fn can_cast_form_paying(
         && !escape_ok
         && !beam_ok
         && !mayhem_ok
-        && !granted_escape
         && !disturb_ok
         && !adventure_ok
         && !takeover_ok
@@ -1911,9 +1925,6 @@ pub(crate) fn can_cast_form_paying(
         || (front_forbidden && !a_back_face_allowed() && !fused_allowed)
     {
         return Err(CastError::Forbidden);
-    }
-    if granted_escape && form.is_none() {
-        return Ok(());
     }
     // Timing (CR 601.3). Read off the projected characteristics, so a
     // granted flash counts. That is the front face's timing, and when it

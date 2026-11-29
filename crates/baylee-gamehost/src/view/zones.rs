@@ -99,6 +99,13 @@ pub(super) fn mana_pool(state: &GameState, player: PlayerId) -> baylee_view::Man
         let slot = &mut restricted[mana.color.index()];
         *slot += u64::from(mana.amount);
     }
+    let mut until_end_of_turn = [0u32; 6];
+    for mana in pool.ridden().iter().chain(pool.restricted()) {
+        if mana.flags.contains(baylee_core::mana::ManaFlags::NO_EMPTY) {
+            let slot = &mut until_end_of_turn[mana.color.index()];
+            *slot = slot.saturating_add(u32::from(mana.amount));
+        }
+    }
     baylee_view::ManaPoolView {
         spending: baylee_engine::casting::mana_spending(state, player),
         white: pool.available(ManaColor::White),
@@ -109,6 +116,7 @@ pub(super) fn mana_pool(state: &GameState, player: PlayerId) -> baylee_view::Man
         colorless: pool.available(ManaColor::Colorless),
         restricted,
         snow: ManaColor::ALL.map(|c| pool.snow_available(c)),
+        until_end_of_turn,
     }
 }
 

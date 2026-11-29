@@ -1734,22 +1734,85 @@ pub fn only_makes_mana(view: &PlayerView, object: ObjectId, index: u32) -> bool 
         Some(
             baylee_cards_dsl::AbilityDef::Activated {
                 cost,
+                effects,
                 mana_ability: true,
                 ..
             }
             | baylee_cards_dsl::AbilityDef::ActivatedConditional {
                 cost,
-                mana_ability: true,
-                ..
-            }
-            | baylee_cards_dsl::AbilityDef::ModalActivated {
-                cost,
+                effects,
                 mana_ability: true,
                 ..
             },
-        ) => !policy::priced(cost) && cost.mana == baylee_core::mana::ManaCost::ZERO,
+        ) => {
+            !policy::priced(cost)
+                && cost.mana == baylee_core::mana::ManaCost::ZERO
+                && effects_only_make_mana(effects)
+        }
+        Some(baylee_cards_dsl::AbilityDef::ModalActivated {
+            cost,
+            modes,
+            mana_ability: true,
+            ..
+        }) => {
+            !policy::priced(cost)
+                && cost.mana == baylee_core::mana::ManaCost::ZERO
+                && modes.iter().all(|m| effects_only_make_mana(m.effects))
+        }
         _ => false,
     }
+}
+
+/// Whether `effects` do nothing beneficial beyond adding mana (allowing pure
+/// self-drawback riders such as painland self-damage or depletion counters,
+/// while rejecting life gain, card draw, scry, or beneficial counters).
+fn effects_only_make_mana(effects: &[baylee_cards_dsl::Effect]) -> bool {
+    use baylee_cards_dsl::{Effect, PlayerRel, TargetSpec};
+    effects.iter().all(|effect| match effect {
+        Effect::AddMana { .. }
+        | Effect::AddCombatMana { .. }
+        | Effect::Firebend(_)
+        | Effect::AddManaUnlessAnyPlayerPays { .. }
+        | Effect::AddManaFor {
+            who: PlayerRel::You,
+            ..
+        }
+        | Effect::AddManaAmountFor {
+            who: PlayerRel::You,
+            ..
+        }
+        | Effect::AddManaLikeEvent { .. }
+        | Effect::ManaForColorsAmong(_)
+        | Effect::DealDamage {
+            target: TargetSpec::Player(PlayerRel::You),
+            ..
+        }
+        | Effect::LoseLife {
+            target: PlayerRel::You,
+            ..
+        }
+        | Effect::GainLifeFor {
+            who: PlayerRel::Opponent | PlayerRel::EachOpponent,
+            ..
+        }
+        | Effect::Poison {
+            who: PlayerRel::You,
+            ..
+        }
+        | Effect::CreateContinuousEffect {
+            modifier: baylee_cards_dsl::Modifier::DoesNotUntap,
+            ..
+        }
+        | Effect::ReturnSelfDuringNextUntap => true,
+        Effect::AddCounter { kind, .. } => *kind == baylee_cards_dsl::counters::DEPLETION,
+        Effect::IfNoCountersOnSelf { then, .. } => {
+            then.iter().all(|e| matches!(e, Effect::SacrificeSelf))
+        }
+        Effect::IfCondition {
+            then, otherwise, ..
+        } => effects_only_make_mana(then) && effects_only_make_mana(otherwise),
+        _ => false,
+    })
 }
 
 /// Whether ability `index` of `source` is a mana ability (CR 605.1a), as its

@@ -815,3 +815,171 @@ fn optional_flash_cost_is_paid_only_when_the_ordinary_timing_is_closed() {
         ManaCost::parse("{5}{W}{W}")
     ));
 }
+
+#[test]
+fn kinnan_and_talisman_of_curiosity_plan_crop_rotation_dramatic_reversal_and_thrasios() {
+    use baylee_client_core::manaplan::{self, Step, Tap};
+    use baylee_core::mana::{ManaColor, ManaCost};
+    use baylee_engine::choice::LegalActions;
+
+    let mut view = base_view();
+    let kinnan = test_public_object(1, "Kinnan, Bonder Prodigy", 0, None);
+    let talisman = test_public_object(2, "Talisman of Curiosity", 0, None);
+    let mut legal = LegalActions {
+        abilities: vec![(talisman.id, 0), (talisman.id, 1)],
+        ..LegalActions::default()
+    };
+    view.battlefield = vec![kinnan, talisman.clone()];
+
+    let srcs = crate::seat_mana_sources(&view, &legal);
+    assert_eq!(srcs.len(), 1);
+
+    // 1) Crop Rotation ({G}) taps Talisman's colored Dear mode for Green.
+    let crop = manaplan::plan(&ManaCost::parse("{G}"), &view.seats[0].mana_pool, &srcs)
+        .expect("Crop Rotation ({G}) must plan with Kinnan + Talisman");
+    assert_eq!(
+        crop.steps,
+        vec![Step {
+            source: talisman.id,
+            tap: Tap::Ability(1),
+            color: Some(ManaColor::Green),
+            second: None,
+        }]
+    );
+
+    // 2) Dramatic Reversal ({1}{U}) taps Talisman alone for {U}{U} (with Kinnan's bonus),
+    // including when Phyrexian Metamorph copies Talisman of Curiosity.
+    let mut metamorph = test_public_object(3, "Phyrexian Metamorph", 0, None);
+    metamorph.rules = talisman.rules;
+    view.battlefield = vec![
+        test_public_object(1, "Kinnan, Bonder Prodigy", 0, None),
+        metamorph.clone(),
+    ];
+    legal.abilities = vec![(metamorph.id, 0), (metamorph.id, 1)];
+    let meta_srcs = crate::seat_mana_sources(&view, &legal);
+    let reversal = manaplan::plan(
+        &ManaCost::parse("{1}{U}"),
+        &view.seats[0].mana_pool,
+        &meta_srcs,
+    )
+    .expect("Dramatic Reversal ({1}{U}) must plan tapping Metamorph-Talisman for {U}{U}");
+    assert_eq!(
+        reversal.steps,
+        vec![Step {
+            source: metamorph.id,
+            tap: Tap::Ability(1),
+            color: Some(ManaColor::Blue),
+            second: None,
+        }]
+    );
+
+    // Talisman alone cannot pay two distinct colors ({G}{U}).
+    assert!(
+        manaplan::plan(
+            &ManaCost::parse("{G}{U}"),
+            &view.seats[0].mana_pool,
+            &meta_srcs,
+        )
+        .is_none()
+    );
+
+    // 3) Thrasios ({G}{U}) plans cleanly alongside Tropical Island.
+    let trop = test_public_object(4, "Tropical Island", 0, None);
+    view.battlefield = vec![
+        test_public_object(1, "Kinnan, Bonder Prodigy", 0, None),
+        trop.clone(),
+        talisman.clone(),
+    ];
+    legal.mana_abilities = vec![trop.id];
+    legal.abilities = vec![(talisman.id, 0), (talisman.id, 1)];
+    let thrasios_srcs = crate::seat_mana_sources(&view, &legal);
+    let thrasios = manaplan::plan(
+        &ManaCost::parse("{G}{U}"),
+        &view.seats[0].mana_pool,
+        &thrasios_srcs,
+    )
+    .expect("Thrasios ({G}{U}) must plan with Tropical Island + Talisman + Kinnan");
+    assert_eq!(thrasios.taps(), 2);
+}
+
+#[test]
+fn lions_eye_diamond_is_not_offered_to_pay_for_a_spell_in_hand() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::{CastModeKind, LegalActions};
+    use baylee_view::HandObject;
+
+    let mut view = base_view();
+    let led = test_public_object(10, "Lion's Eye Diamond", 0, None);
+    let lion = test_public_object(11, "Diamond Lion", 0, None);
+    let bolt_card = test_identity("Lightning Bolt");
+    let bolt_face = super::face(bolt_card).expect("Lightning Bolt face");
+    let bolt_id = super::ObjectId::new(50, 0);
+    view.battlefield = vec![led.clone(), lion.clone()];
+    view.hand = vec![HandObject {
+        id: bolt_id,
+        card: bolt_card,
+        name: "Lightning Bolt".into(),
+        mana_value: bolt_face.mana_cost.cmc(),
+        colors: baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::Red]),
+        types: bolt_face.types,
+        commander: false,
+    }];
+    let legal = LegalActions {
+        abilities: vec![(led.id, 0), (lion.id, 0)],
+        payable: vec![bolt_id],
+        ..LegalActions::default()
+    };
+
+    assert!(
+        crate::mana_sources(&view, &legal).is_empty(),
+        "LED and Diamond Lion must not be offered as payment sources"
+    );
+    assert!(
+        crate::seat_mana_sources(&view, &legal).is_empty(),
+        "seat_mana_sources must not plan tapping LED for a spell in hand"
+    );
+    assert!(
+        crate::plan_for_spell(
+            &ManaCost::parse("{R}"),
+            &view.seats[0].mana_pool,
+            &view,
+            &legal,
+            bolt_id,
+            CastModeKind::Normal,
+        )
+        .is_none(),
+        "Lightning Bolt in hand must not plan via Lion's Eye Diamond"
+    );
+    assert!(
+        crate::mana_sources_in_view_for(&view, bolt_id).0.is_empty(),
+        "mid-cast view estimate must also exclude PriorityOnly / DiscardHand mana abilities"
+    );
+    assert!(
+        !crate::only_makes_mana(&view, led.id, 0),
+        "LED remains offered standalone at Priority via !only_makes_mana"
+    );
+}
+
+#[test]
+fn only_makes_mana_is_false_for_the_great_henge_and_true_for_plain_or_pain_sources() {
+    let mut view = base_view();
+    let henge = test_public_object(1, "The Great Henge", 0, None);
+    let forest = test_public_object(2, "Forest", 0, None);
+    let mystic = test_public_object(3, "Elvish Mystic", 0, None);
+    let wastes = test_public_object(4, "Llanowar Wastes", 0, None);
+    view.battlefield = vec![
+        henge.clone(),
+        forest.clone(),
+        mystic.clone(),
+        wastes.clone(),
+    ];
+
+    assert!(
+        !crate::only_makes_mana(&view, henge.id, 1),
+        "The Great Henge's {{T}}: Add {{G}}{{G}}. You gain 2 life. has a beneficial non-mana effect"
+    );
+    assert!(crate::only_makes_mana(&view, forest.id, 0));
+    assert!(crate::only_makes_mana(&view, mystic.id, 0));
+    assert!(crate::only_makes_mana(&view, wastes.id, 0));
+    assert!(crate::only_makes_mana(&view, wastes.id, 1));
+}

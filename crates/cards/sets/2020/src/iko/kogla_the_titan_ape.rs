@@ -26,7 +26,7 @@ card!(
     scryfall_id = "3c35ca79-eb72-427a-a8ed-404b2214389a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kogla, the Titan Ape",
         mana_cost = mana!("{3}{G}{G}{G}"),
