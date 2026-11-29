@@ -123,6 +123,118 @@ pub fn verify(data: &[u8], signature_file: &[u8], keys: &[VerifyingKey]) -> Resu
         .ok_or(Refused::NotOurs)
 }
 
+/// [`verify`] and the archive's SHA-256 in one pass, fed the bytes in
+/// order as they arrive, so a 150 MB archive is neither held in memory nor
+/// read a second time.
+///
+/// The same guarantees as [`VerifyingKey::verify_strict`], which this
+/// version of `ed25519-dalek` does not offer for a stream: its streaming
+/// verifier recomputes `R` from the canonical `s` (refusing a non-canonical
+/// one when it is made) and compares it with the signature's, exactly as the
+/// strict check does, and the two extra refusals of the strict check are
+/// made here before any byte is fed. A key of small order is never used,
+/// and a signature whose `R` is not a point or of small order is refused,
+/// read as a public key is (`VerifyingKey::from_bytes` decompresses the
+/// point, `is_weak` asks for its order). `strict_stream_agrees_with_verify_strict`
+/// holds the two to each other.
+pub struct Verifier {
+    sha: sha2::Sha256,
+    /// One stream per trusted key that may have made the signature, with
+    /// that key's place in the list.
+    streams: Vec<(usize, ed25519_dalek::StreamVerifier)>,
+    /// Why no key can verify, decided before any byte.
+    refused: Option<Refused>,
+}
+
+impl Verifier {
+    /// A verifier for `signature_file` (a `.sig`'s contents) by one of
+    /// `keys`. A malformed signature is refused at [`Self::finish`], so the
+    /// checksum is still computed.
+    #[must_use]
+    pub fn new(signature_file: &[u8], keys: &[VerifyingKey]) -> Self {
+        use sha2::Digest as _;
+        let mut verifier = Self {
+            sha: sha2::Sha256::new(),
+            streams: Vec::new(),
+            refused: None,
+        };
+        let signature = match parse_signature(signature_file) {
+            Ok(signature) => signature,
+            Err(refused) => {
+                verifier.refused = Some(refused);
+                return verifier;
+            }
+        };
+        // `verify_strict`'s first refusal: `R` must be a point, and not of
+        // small order.
+        let r_is_sound = VerifyingKey::from_bytes(signature.r_bytes()).is_ok_and(|r| !r.is_weak());
+        if !r_is_sound {
+            verifier.refused = Some(Refused::NotOurs);
+            return verifier;
+        }
+        verifier.streams = keys
+            .iter()
+            .enumerate()
+            // Its second: never a key of small order.
+            .filter(|(_, key)| !key.is_weak())
+            .filter_map(|(at, key)| key.verify_stream(&signature).ok().map(|s| (at, s)))
+            .collect();
+        if verifier.streams.is_empty() {
+            verifier.refused = Some(Refused::NotOurs);
+        }
+        verifier
+    }
+
+    /// Feeds the next bytes of the archive.
+    pub fn update(&mut self, chunk: &[u8]) {
+        use sha2::Digest as _;
+        self.sha.update(chunk);
+        for (_, stream) in &mut self.streams {
+            stream.update(chunk);
+        }
+    }
+
+    /// The archive's SHA-256, and which key signed it (its place in the
+    /// list) or why none did.
+    pub fn finish(self) -> ([u8; 32], Result<usize, Refused>) {
+        use sha2::Digest as _;
+        let digest: [u8; 32] = self.sha.finalize().into();
+        if let Some(refused) = self.refused {
+            return (digest, Err(refused));
+        }
+        let signer = self
+            .streams
+            .into_iter()
+            .find_map(|(at, stream)| stream.finalize_and_verify().is_ok().then_some(at))
+            .ok_or(Refused::NotOurs);
+        (digest, signer)
+    }
+}
+
+/// [`Verifier`] over the file at `path`, read once in large blocks.
+///
+/// # Errors
+///
+/// The read's; the verdict itself is in the answer.
+pub fn verify_file(
+    path: &std::path::Path,
+    signature_file: &[u8],
+    keys: &[VerifyingKey],
+) -> std::io::Result<([u8; 32], Result<usize, Refused>)> {
+    use std::io::Read as _;
+    let mut file = std::fs::File::open(path)?;
+    let mut verifier = Verifier::new(signature_file, keys);
+    let mut buf = vec![0u8; 1024 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        verifier.update(&buf[..n]);
+    }
+    Ok(verifier.finish())
+}
+
 /// The signing key held in a seed's base64 text (the secret's format).
 ///
 /// # Errors
@@ -396,5 +508,112 @@ mod tests {
             checksum_matches("", name, &digest),
             Err(Refused::ChecksumMismatch)
         );
+    }
+
+    /// What the stream says about `data` fed in `chunk`-sized pieces.
+    fn streamed(
+        data: &[u8],
+        file: &[u8],
+        keys: &[VerifyingKey],
+        chunk: usize,
+    ) -> Result<usize, Refused> {
+        let mut verifier = Verifier::new(file, keys);
+        for piece in data.chunks(chunk.max(1)) {
+            verifier.update(piece);
+        }
+        let (digest, verdict) = verifier.finish();
+        let whole: [u8; 32] = Sha256::digest(data).into();
+        assert_eq!(digest, whole, "the checksum is the whole file's");
+        verdict
+    }
+
+    /// The streaming check says what `verify_strict` says, whatever the
+    /// pieces: for a good signature, a flipped byte, a truncation, another
+    /// key, a rotation list, a malformed file, and the two cases only the
+    /// strict check refuses.
+    #[test]
+    fn strict_stream_agrees_with_verify_strict() {
+        let data: Vec<u8> = (0..70_000u32).map(|n| (n * 31 % 251) as u8).collect();
+        let (old, new) = (key(1), key(2));
+        let both = [new.verifying_key(), old.verifying_key()];
+        let mut flipped = data.clone();
+        flipped[40_000] ^= 4;
+        let cases: Vec<(&[u8], String, Vec<VerifyingKey>)> = vec![
+            (&data, sign(&new, &data), both.to_vec()),
+            (&data, sign(&old, &data), both.to_vec()),
+            (&flipped, sign(&new, &data), both.to_vec()),
+            (&data[..data.len() - 1], sign(&new, &data), both.to_vec()),
+            (&data, sign(&key(3), &data), both.to_vec()),
+            (&data, sign(&new, &data), Vec::new()),
+            (&data, "not base64!".into(), both.to_vec()),
+            (&data, STANDARD.encode([0u8; 64]), both.to_vec()),
+        ];
+        for (at, (bytes, file, keys)) in cases.iter().enumerate() {
+            let strict = verify(bytes, file.as_bytes(), keys);
+            for chunk in [1, 7, 4096, 65_536, usize::MAX] {
+                assert_eq!(
+                    streamed(bytes, file.as_bytes(), keys, chunk),
+                    strict,
+                    "case {at}, pieces of {chunk}"
+                );
+            }
+        }
+    }
+
+    /// The forgery a lenient verifier lets through: the identity as the
+    /// key, the identity as `R` and `s = 0` "verify" any message under the
+    /// plain equation. `verify_strict` refuses both small-order points, and
+    /// so does the stream, alone or beside a real key.
+    #[test]
+    fn small_order_points_are_refused_as_the_strict_check_refuses_them() {
+        let mut identity = [0u8; 32];
+        identity[0] = 1;
+        let weak = VerifyingKey::from_bytes(&identity).unwrap();
+        assert!(weak.is_weak());
+        let mut forged = [0u8; 64];
+        forged[0] = 1;
+        let file = STANDARD.encode(forged);
+        let data = b"any archive at all";
+        // The lenient equation holds: this is a real forgery for `verify`.
+        let lenient = weak
+            .verify_stream(&Signature::from_bytes(&forged))
+            .map(|mut s| {
+                s.update(data);
+                s.finalize_and_verify().is_ok()
+            });
+        assert_eq!(lenient.ok(), Some(true), "the lenient stream accepts it");
+        assert_eq!(
+            verify(data, file.as_bytes(), &[weak]),
+            Err(Refused::NotOurs)
+        );
+        assert_eq!(
+            streamed(data, file.as_bytes(), &[weak], 5),
+            Err(Refused::NotOurs)
+        );
+        // Beside a real key, the real key's signature still verifies, and
+        // the forgery still does not.
+        let keys = [weak, key(1).verifying_key()];
+        assert_eq!(
+            streamed(data, file.as_bytes(), &keys, 5),
+            Err(Refused::NotOurs)
+        );
+        let real = sign(&key(1), data);
+        assert_eq!(streamed(data, real.as_bytes(), &keys, 5), Ok(1));
+        assert_eq!(verify(data, real.as_bytes(), &keys), Ok(1));
+    }
+
+    #[test]
+    fn a_file_verifies_in_one_pass() {
+        let dir = std::env::temp_dir().join(format!("baylee-sign-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("archive.zip");
+        let data: Vec<u8> = (0..3_000_000u32).map(|n| (n % 253) as u8).collect();
+        std::fs::write(&path, &data).unwrap();
+        let file = sign(&key(1), &data);
+        let (digest, verdict) =
+            verify_file(&path, file.as_bytes(), &[key(1).verifying_key()]).unwrap();
+        assert_eq!(verdict, Ok(0));
+        assert_eq!(digest, <[u8; 32]>::from(Sha256::digest(&data)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

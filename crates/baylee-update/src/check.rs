@@ -7,37 +7,46 @@
 //! GitHub says the limit is spent (`403`/`429` with `x-ratelimit-remaining:
 //! 0`, or a `retry-after`), no request is made before the time it names.
 //!
-//! Staging an offer ([`Checker::run`]) downloads the archive for this build's
-//! target into `<base>/.baylee-update/`, hashing it on the way; checks its
-//! `.sha256`; verifies its `.sig` against the trusted keys; and only then
-//! unpacks it, strips its versioned top folder into `new/`, and records it
-//! as staged. An archive whose signature does not verify is deleted and
-//! never unpacked.
+//! Staging an offer ([`Checker::run`]) fetches the archive's `.sig` and
+//! `.sha256` first (two short lines), then the archive for this build's
+//! target into `<base>/.baylee-update/` ([`crate::download`]: resumable,
+//! retried, over several connections where the server allows), checking its
+//! signature and checksum as the bytes arrive where it can and in one pass
+//! after it otherwise; and only once both hold does it unpack it, strip its
+//! versioned top folder into `new/`, and record it as staged. An archive
+//! whose signature does not verify is deleted and never unpacked.
 //!
 //! While it does, [`Checker::run_reporting`] says how far it has got
-//! ([`Stage`]): found, so many bytes of so many, verifying, unpacking. A
-//! [`Sink`] that answers `false` has nobody listening any more, and a
-//! download in progress stops there rather than fetching 150 MB for a
-//! client that has quit.
+//! ([`Stage`]): what was offered, found, so many bytes of so many, retrying,
+//! verifying, unpacking. A [`Sink`] that answers `false` has nobody
+//! listening any more, and a download in progress stops there rather than
+//! fetching 150 MB for a client that has quit; what arrived is kept for the
+//! next start. The player may pause or cancel a download through the
+//! [`Control`] the checker shares ([`Checker::control`]).
 
 use crate::apply::{self, Install, Staged, Unplaceable};
 use crate::archive::{self, Format};
+use crate::download::{self, Control, Failed, Job, Tuning};
 use crate::plan::NEW;
-use crate::progress::{Meter, Stage};
-use crate::release::{self, Asset, Files, Offer, Release};
+use crate::progress::Stage;
+use crate::release::{self, Files, Offer, Release};
 use crate::sign::{self, VerifyingKey};
 use semver::Version;
-use sha2::{Digest as _, Sha256};
 use std::fs;
-use std::io::{self, Read as _, Write as _};
+use std::io;
 use std::path::Path;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The releases of this repository, newest first, ten at a time.
 pub const GITHUB_RELEASES: &str = "https://api.github.com/repos/AceVik/baylee/releases?per_page=10";
 
 /// The largest `.sig` or `.sha256` read: both are one short line.
 const SMALL_FILE: u64 = 4096;
+
+/// The largest releases answer read: ten releases with their notes and,
+/// once updates come in parts, a few dozen assets each.
+const RELEASES_LIMIT: u64 = 8 * 1024 * 1024;
 
 /// Where a check's [`Stage`]s go, in order. It answers whether anybody
 /// still listens: `false`, and a download in progress stops.
@@ -69,6 +78,25 @@ pub enum Outcome {
         /// Why it is a link and not an install.
         why: Manual,
     },
+    /// The player paused the download; what arrived is kept, and the next
+    /// check (or a resume) continues it.
+    Paused {
+        /// Its version.
+        version: String,
+        /// Its release page.
+        page: String,
+        /// Bytes on disk.
+        received: u64,
+        /// Bytes in all.
+        total: u64,
+    },
+    /// The player cancelled the download; nothing of it is kept.
+    Cancelled {
+        /// Its version.
+        version: String,
+        /// Its release page.
+        page: String,
+    },
     /// The check itself failed (offline, rate limited). Said nowhere but in
     /// the log: the next check tries again.
     Unknown(String),
@@ -96,6 +124,29 @@ pub enum Manual {
     FailedBefore(String),
     /// The download or the unpacking failed.
     Download(String),
+    /// The volume has no room for the download or for unpacking it.
+    NoSpace {
+        /// Bytes needed free.
+        need: u64,
+        /// Bytes free.
+        free: u64,
+    },
+    /// The player paused or cancelled the download.
+    Interrupted(Interrupt),
+}
+
+/// How the player stopped a download.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Interrupt {
+    /// Paused: `received` of `total` bytes are kept.
+    Paused {
+        /// Bytes on disk.
+        received: u64,
+        /// Bytes in all.
+        total: u64,
+    },
+    /// Cancelled: nothing is kept.
+    Cancelled,
 }
 
 /// What the client tells a check about itself.
@@ -148,6 +199,31 @@ pub struct Checker {
     cached: Vec<Release>,
     not_before: Option<SystemTime>,
     requests: u64,
+    control: Arc<Control>,
+    tuning: Tuning,
+    parallel: bool,
+}
+
+/// One agent for every request a checker makes: its connections are kept
+/// and reused (several at once to one host, for a download shared between
+/// connections), TLS always verified, and a read that waits longer than
+/// `stall` for a byte fails the connection rather than the whole body
+/// having a deadline: a 150 MB download over a slow line may take as long
+/// as it takes, a silent one may not.
+fn agent(stall: Duration) -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig};
+    ureq::Agent::config_builder()
+        // Always verified, in a debug build too: nothing about GitHub
+        // needs a development exception, and the signature is checked
+        // anyway.
+        .tls_config(TlsConfig::builder().root_certs(RootCerts::WebPki).build())
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_per_read(Some(stall))
+        .max_idle_connections_per_host(Tuning::MAX_STREAMS + 2)
+        .build()
+        .new_agent()
 }
 
 impl Checker {
@@ -155,33 +231,50 @@ impl Checker {
     /// `Baylee/<version>`.
     #[must_use]
     pub fn new(api: impl Into<String>, version: &str) -> Self {
-        use ureq::tls::{RootCerts, TlsConfig};
-        let agent = ureq::Agent::config_builder()
-            // Always verified, in a debug build too: nothing about GitHub
-            // needs a development exception, and the signature is checked
-            // anyway.
-            .tls_config(TlsConfig::builder().root_certs(RootCerts::WebPki).build())
-            .http_status_as_error(false)
-            .timeout_connect(Some(Duration::from_secs(15)))
-            // A download of 150 MB over a slow line: no global timeout, but
-            // one on silence.
-            .timeout_recv_body(Some(Duration::from_secs(60)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .build()
-            .new_agent();
+        Self::with_control(api, version, Arc::default())
+    }
+
+    /// [`Self::new`], obeying `control` while it downloads.
+    #[must_use]
+    pub fn with_control(api: impl Into<String>, version: &str, control: Arc<Control>) -> Self {
+        let tuning = Tuning::default();
         Self {
-            agent,
+            agent: agent(tuning.stall),
             api: api.into(),
             user_agent: format!("Baylee/{version}"),
             etag: None,
             cached: Vec::new(),
             not_before: None,
             requests: 0,
+            control,
+            tuning,
+            parallel: true,
         }
     }
 
+    /// Downloads made from now on use `tuning`.
+    pub fn tune(&mut self, tuning: Tuning) {
+        if tuning.stall != self.tuning.stall {
+            self.agent = agent(tuning.stall);
+        }
+        self.tuning = tuning;
+    }
+
+    /// Whether a download may be shared between several connections (the
+    /// player's "parallel downloads" switch). On by default.
+    pub fn set_parallel(&mut self, parallel: bool) {
+        self.parallel = parallel;
+    }
+
+    /// What pauses and cancels this checker's downloads.
+    #[must_use]
+    pub fn control(&self) -> Arc<Control> {
+        Arc::clone(&self.control)
+    }
+
     /// How many requests this checker has made, every one counted: what
-    /// "no request at all" is measured by.
+    /// "no request at all" is measured by. A download shared between
+    /// connections counts as one.
     #[must_use]
     pub fn requests(&self) -> u64 {
         self.requests
@@ -237,7 +330,7 @@ impl Checker {
                 let body = response
                     .body_mut()
                     .with_config()
-                    .limit(4 * 1024 * 1024)
+                    .limit(RELEASES_LIMIT)
                     .read_to_string()
                     .map_err(|err| CheckError::Body(err.to_string()))?;
                 let releases =
@@ -280,6 +373,7 @@ impl Checker {
         let Some(offer) = release::newest(&releases, &context.current, &context.target) else {
             return Outcome::UpToDate;
         };
+        let _ = report(Stage::Offered(offer.details(&context.target)));
         let available = |why| Outcome::Available {
             version: offer.version.to_string(),
             page: offer.page.clone(),
@@ -296,6 +390,16 @@ impl Checker {
             Ok(staged) => Outcome::Staged {
                 version: staged.version,
                 page: staged.page,
+            },
+            Err(Manual::Interrupted(Interrupt::Paused { received, total })) => Outcome::Paused {
+                version: offer.version.to_string(),
+                page: offer.page.clone(),
+                received,
+                total,
+            },
+            Err(Manual::Interrupted(Interrupt::Cancelled)) => Outcome::Cancelled {
+                version: offer.version.to_string(),
+                page: offer.page.clone(),
             },
             Err(why) => available(why),
         }
@@ -321,7 +425,10 @@ impl Checker {
     ///
     /// # Errors
     ///
-    /// Why it was not staged; nothing unverified is left behind.
+    /// Why it was not staged; nothing unverified is left behind. A download
+    /// that was paused, or whose client stopped listening, leaves its part
+    /// for the next attempt; nothing in it is used before it is verified.
+    #[allow(clippy::too_many_lines)] // the whole staging, step by step
     pub fn stage_reporting(
         &mut self,
         install: &Install,
@@ -365,7 +472,9 @@ impl Checker {
             .map_err(|err| Manual::NotWritable(err.to_string()))?;
         let format = Format::of_name(&files.archive.name).ok_or(Manual::NoArchive)?;
         let stage = install.stage();
-        clear_staging(&stage);
+        // What an earlier attempt at this very archive left stays, to be
+        // resumed; everything else from before goes.
+        clear_staging(&stage, Some(&files.archive.name));
         let download = |err: &dyn std::fmt::Display| Manual::Download(err.to_string());
         let found = Stage::Found {
             version: version.clone(),
@@ -376,17 +485,60 @@ impl Checker {
             return Err(Manual::Download(NOBODY_LISTENS.into()));
         }
 
-        let archive_path = stage.join(&files.archive.name);
-        let digest = self
-            .download(
-                &files.archive.browser_download_url,
-                &archive_path,
-                files.archive.size,
-                report,
-            )
+        // The two short files first: the signature is what the archive is
+        // checked against as it arrives.
+        let sig = self
+            .small(&signature.browser_download_url)
             .map_err(|err| download(&err))?;
+        let checksum = match &files.checksum {
+            Some(checksum) => Some(
+                self.small(&checksum.browser_download_url)
+                    .map_err(|err| download(&err))?,
+            ),
+            None => None,
+        };
+
+        let archive_path = stage.join(&files.archive.name);
+        let streams = if self.parallel {
+            self.tuning.streams
+        } else {
+            1
+        };
+        self.requests += 1;
+        let fetched = download::fetch(
+            Job {
+                agent: &self.agent,
+                user_agent: &self.user_agent,
+                url: &files.archive.browser_download_url,
+                size: files.archive.size,
+                tag: &offer.tag,
+                asset: &files.archive.name,
+                to: &archive_path,
+                tuning: Tuning {
+                    streams,
+                    ..self.tuning
+                },
+                control: &self.control,
+                verifier: Some(sign::Verifier::new(&sig, keys)),
+            },
+            report,
+        )
+        .map_err(|failed| match failed {
+            Failed::Paused { received } => Manual::Interrupted(Interrupt::Paused {
+                received,
+                total: files.archive.size,
+            }),
+            Failed::Cancelled => Manual::Interrupted(Interrupt::Cancelled),
+            Failed::NobodyListens => Manual::Download(NOBODY_LISTENS.into()),
+            Failed::NoSpace { need, free } => Manual::NoSpace { need, free },
+            Failed::Io(err) => download(&err),
+        })?;
         let _ = report(Stage::Verifying);
-        self.verify(files, signature, &archive_path, &digest, keys)?;
+        let (digest, signer) = match fetched.verifier {
+            Some(verifier) => verifier.finish(),
+            None => sign::verify_file(&archive_path, &sig, keys).map_err(|err| download(&err))?,
+        };
+        self.verify(files, checksum.as_deref(), &archive_path, &digest, signer)?;
 
         let _ = report(Stage::Unpacking);
         let unpacked = stage.join("unpack");
@@ -396,6 +548,12 @@ impl Checker {
             .strip_suffix(".tar.gz")
             .or_else(|| files.archive.name.strip_suffix(".zip"))
             .ok_or(Manual::NoArchive)?;
+        // Room for what it unpacks to, said before a byte of it is written.
+        if let Ok(need) = archive::unpacked_size(&archive_path, format)
+            && let Err(Failed::NoSpace { need, free }) = download::room_for(&stage, need)
+        {
+            return Err(Manual::NoSpace { need, free });
+        }
         let result = unpack_into_new(
             &archive_path,
             format,
@@ -422,128 +580,106 @@ impl Checker {
     }
 
     /// Checks the downloaded archive at `archive`: its `.sha256` if the
-    /// release has one, then its signature against `keys`. A refused
-    /// archive is deleted.
+    /// release has one, then the signature's verdict. A refused archive is
+    /// deleted.
+    #[allow(clippy::unused_self)] // a step of staging, beside the others
     fn verify(
-        &mut self,
+        &self,
         files: &Files,
-        signature: &Asset,
+        checksum: Option<&[u8]>,
         archive: &Path,
         digest: &[u8; 32],
-        keys: &[VerifyingKey],
+        signer: Result<usize, sign::Refused>,
     ) -> Result<(), Manual> {
-        let download = |err: &dyn std::fmt::Display| Manual::Download(err.to_string());
         let refuse = |why: String| {
             let _ = fs::remove_file(archive);
             Manual::NotOurs(why)
         };
-        if let Some(checksum) = &files.checksum {
-            let text = self
-                .small(&checksum.browser_download_url)
-                .map_err(|err| download(&err))?;
-            let text = String::from_utf8_lossy(&text);
+        if let Some(text) = checksum {
+            let text = String::from_utf8_lossy(text);
             sign::checksum_matches(&text, &files.archive.name, digest)
                 .map_err(|err| refuse(err.to_string()))?;
         }
-        let sig = self
-            .small(&signature.browser_download_url)
-            .map_err(|err| download(&err))?;
-        let bytes = fs::read(archive).map_err(|err| download(&err))?;
-        sign::verify(&bytes, &sig, keys)
-            .map(|_| ())
-            .map_err(|err| refuse(err.to_string()))
+        signer.map(|_| ()).map_err(|err| refuse(err.to_string()))
     }
 
-    /// Streams `url` to `to` through a `.part` file, hashing on the way and
-    /// saying into `report` how much has arrived ([`Meter`]).
-    fn download(
-        &mut self,
-        url: &str,
-        to: &Path,
-        size: u64,
-        report: Sink<'_>,
-    ) -> io::Result<[u8; 32]> {
-        let mut response = self
-            .get(url)
-            .map_err(|err| io::Error::other(err.to_string()))?;
-        if response.status().as_u16() != 200 {
-            return Err(io::Error::other(format!(
-                "HTTP {}",
-                response.status().as_u16()
-            )));
-        }
-        let part = to.with_extension("part");
-        let mut file = fs::File::create(&part)?;
-        let mut hash = Sha256::new();
-        let mut reader = response.body_mut().as_reader().take(size + 1);
-        let mut buf = vec![0u8; 64 * 1024];
-        let mut total = 0u64;
-        let began = Instant::now();
-        let mut meter = Meter::new(size);
-        let mut say = |at: Duration, total: u64| match meter.feed(at, total) {
-            Some(reading) => report(Stage::Downloading(reading)),
-            None => true,
-        };
-        let mut listened = say(Duration::ZERO, 0);
-        while listened {
-            let n = reader.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            hash.update(&buf[..n]);
-            file.write_all(&buf[..n])?;
-            total += n as u64;
-            listened = say(began.elapsed(), total);
-        }
-        if !listened {
-            drop(file);
-            let _ = fs::remove_file(&part);
-            return Err(io::Error::other(NOBODY_LISTENS));
-        }
-        file.sync_all()?;
-        drop(file);
-        if total != size {
-            let _ = fs::remove_file(&part);
-            return Err(io::Error::other(format!(
-                "{total} bytes where the release lists {size}"
-            )));
-        }
-        fs::rename(&part, to)?;
-        Ok(hash.finalize().into())
-    }
-
+    /// A `.sig` or `.sha256`: one short line, tried again a few times
+    /// over a line that fails.
     fn small(&mut self, url: &str) -> io::Result<Vec<u8>> {
-        let mut response = self
-            .get(url)
-            .map_err(|err| io::Error::other(err.to_string()))?;
-        if response.status().as_u16() != 200 {
-            return Err(io::Error::other(format!(
-                "HTTP {}",
-                response.status().as_u16()
-            )));
+        let attempts = self.tuning.attempts.clamp(1, 3);
+        let mut attempt = 1;
+        loop {
+            let answer = match self.get(url) {
+                Ok(mut response) => match response.status().as_u16() {
+                    200 => {
+                        return response
+                            .body_mut()
+                            .with_config()
+                            .limit(SMALL_FILE)
+                            .read_to_vec()
+                            .map_err(io::Error::other);
+                    }
+                    code @ (408 | 425 | 429 | 500..=599) => format!("HTTP {code}"),
+                    code => return Err(io::Error::other(format!("HTTP {code}"))),
+                },
+                Err(CheckError::Network(_)) => "network error".to_owned(),
+                Err(err) => return Err(io::Error::other(err.to_string())),
+            };
+            if attempt >= attempts {
+                return Err(io::Error::other(answer));
+            }
+            std::thread::sleep(self.tuning.backoff.saturating_mul(attempt));
+            attempt += 1;
         }
-        response
-            .body_mut()
-            .with_config()
-            .limit(SMALL_FILE)
-            .read_to_vec()
-            .map_err(io::Error::other)
+    }
+}
+
+/// Throws away a download in progress for `install` (the player cancelled
+/// one that was paused). Waits for nothing: a download running now holds
+/// the claim, and its own cancel removes its part.
+pub fn discard_partial(install: &Install) {
+    let stage = install.stage();
+    let Ok(_claim) = apply::Claim::take(&stage) else {
+        return;
+    };
+    if let Ok(entries) = fs::read_dir(&stage) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let part = Path::new(&name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("part"));
+            if part || name.to_ascii_lowercase().ends_with(".part.json") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 }
 
 /// Removes a previous download or unpack, keeping the records `apply`
-/// reads (a journal above all).
-fn clear_staging(stage: &Path) {
+/// reads (a journal above all) and the part of `keep` (the archive being
+/// fetched now) with its record, to be resumed.
+fn clear_staging(stage: &Path, keep: Option<&str>) {
     for name in [NEW, "unpack"] {
         let _ = fs::remove_dir_all(stage.join(name));
     }
+    let kept = keep.map(|name| (format!("{name}.part"), format!("{name}.part.json")));
     if let Ok(entries) = fs::read_dir(stage) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
+            if kept
+                .as_ref()
+                .is_some_and(|(part, record)| name == *part || name == *record)
+            {
+                continue;
+            }
+            let lower = name.to_ascii_lowercase();
             if Format::of_name(&name).is_some()
                 || Path::new(&name)
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("part"))
+                || lower.ends_with(".part.json")
+                || lower.ends_with(".json.tmp")
+                || name == ".probe"
                 || name == "staged.json"
             {
                 let _ = fs::remove_file(entry.path());

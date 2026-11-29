@@ -12,8 +12,9 @@
 //! the app damaged, so a symlink entry is made a symlink.
 
 use std::fs::{self, File};
-use std::io::{self, Read as _};
+use std::io::{self, BufReader, BufWriter, Read as _, Seek as _, SeekFrom};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// The two formats `cargo tools package client` writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,8 +124,65 @@ fn set_mode(_: &Path, _: u32) -> io::Result<()> {
 const S_IFMT: u32 = 0o170_000;
 const S_IFLNK: u32 = 0o120_000;
 
+/// How much an archive is read and written at once while it is unpacked.
+const ARCHIVE_BUF: usize = 256 * 1024;
+/// The most threads a zip is unpacked on.
+const UNZIP_THREADS: usize = 4;
+
+/// How many bytes `archive` unpacks to, read off the archive without
+/// unpacking it: the zip's directory, or the gzip trailer's size (modulo
+/// 4 GiB, which a release archive is far below; never less than the
+/// archive itself).
+///
+/// # Errors
+///
+/// An archive that cannot be read.
+pub fn unpacked_size(archive: &Path, format: Format) -> io::Result<u64> {
+    match format {
+        Format::Zip => {
+            let mut zip =
+                zip::ZipArchive::new(BufReader::new(File::open(archive)?)).map_err(refused)?;
+            let mut total = 0u64;
+            for index in 0..zip.len() {
+                total = total.saturating_add(zip.by_index_raw(index).map_err(refused)?.size());
+            }
+            Ok(total)
+        }
+        Format::TarGz => {
+            let mut file = File::open(archive)?;
+            let len = file.metadata()?.len();
+            if len < 4 {
+                return Ok(len);
+            }
+            file.seek(SeekFrom::End(-4))?;
+            let mut trailer = [0u8; 4];
+            file.read_exact(&mut trailer)?;
+            Ok(u64::from(u32::from_le_bytes(trailer)).max(len))
+        }
+    }
+}
+
+/// A file of a zip to write in the second pass: its index, where it goes
+/// and its unix mode.
+struct ZipFile {
+    index: usize,
+    rel: PathBuf,
+    mode: Option<u32>,
+    size: u64,
+}
+
+fn open_zip(archive: &Path) -> io::Result<zip::ZipArchive<BufReader<File>>> {
+    zip::ZipArchive::new(BufReader::with_capacity(ARCHIVE_BUF, File::open(archive)?))
+        .map_err(refused)
+}
+
+/// Unpacks a zip in two passes. The first, in the archive's order, checks
+/// every name, makes the directories and the links; the second writes the
+/// files, the largest first, over a few threads that each read the archive
+/// through a handle of their own, so inflating is not one core's work.
 fn unpack_zip(archive: &Path, dest: &Path) -> io::Result<()> {
-    let mut zip = zip::ZipArchive::new(File::open(archive)?).map_err(refused)?;
+    let mut zip = open_zip(archive)?;
+    let mut files = Vec::new();
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index).map_err(refused)?;
         let rel: PathBuf = entry.enclosed_name().ok_or_else(|| match entry.name() {
@@ -141,10 +199,10 @@ fn unpack_zip(archive: &Path, dest: &Path) -> io::Result<()> {
             fs::create_dir_all(&out)?;
             continue;
         }
-        if let Some(parent) = out.parent() {
-            fs::create_dir_all(parent)?;
-        }
         if mode.is_some_and(|m| m & S_IFMT == S_IFLNK) {
+            if let Some(parent) = out.parent() {
+                fs::create_dir_all(parent)?;
+            }
             let mut target = String::new();
             entry.read_to_string(&mut target)?;
             let target = PathBuf::from(target);
@@ -158,18 +216,83 @@ fn unpack_zip(archive: &Path, dest: &Path) -> io::Result<()> {
             make_link(&target, &out)?;
             continue;
         }
-        let mut file = File::create(&out)?;
-        io::copy(&mut entry, &mut file)?;
-        drop(file);
-        if let Some(mode) = mode {
-            set_mode(&out, mode)?;
-        }
+        files.push(ZipFile {
+            index,
+            rel,
+            mode,
+            size: entry.size(),
+        });
+    }
+    files.sort_by_key(|file| std::cmp::Reverse(file.size));
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(UNZIP_THREADS)
+        .min(files.len());
+    if threads <= 1 {
+        return files
+            .iter()
+            .try_for_each(|file| write_zip_file(&mut zip, file, dest));
+    }
+    drop(zip);
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| -> io::Result<()> {
+                    let mut zip = open_zip(archive)?;
+                    loop {
+                        let at = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(file) = files.get(at) else {
+                            return Ok(());
+                        };
+                        if failed.load(Ordering::Relaxed) {
+                            return Ok(());
+                        }
+                        if let Err(err) = write_zip_file(&mut zip, file, dest) {
+                            failed.store(true, Ordering::Relaxed);
+                            return Err(err);
+                        }
+                    }
+                })
+            })
+            .collect();
+        workers.into_iter().try_for_each(|worker| {
+            worker
+                .join()
+                .unwrap_or_else(|_| Err(io::Error::other("an unpacking thread failed")))
+        })
+    })
+}
+
+fn write_zip_file(
+    zip: &mut zip::ZipArchive<BufReader<File>>,
+    file: &ZipFile,
+    dest: &Path,
+) -> io::Result<()> {
+    // The links are all made by now: none may be on the way.
+    no_link_on_the_way(dest, &file.rel)?;
+    let out = dest.join(&file.rel);
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut entry = zip.by_index(file.index).map_err(refused)?;
+    let mut writer = BufWriter::with_capacity(ARCHIVE_BUF, File::create(&out)?);
+    io::copy(&mut entry, &mut writer)?;
+    writer
+        .into_inner()
+        .map_err(io::IntoInnerError::into_error)?;
+    if let Some(mode) = file.mode {
+        set_mode(&out, mode)?;
     }
     Ok(())
 }
 
 fn unpack_tar_gz(archive: &Path, dest: &Path) -> io::Result<()> {
-    let gz = flate2::read::GzDecoder::new(File::open(archive)?);
+    let gz = flate2::bufread::GzDecoder::new(BufReader::with_capacity(
+        ARCHIVE_BUF,
+        File::open(archive)?,
+    ));
     let mut tar = tar::Archive::new(gz);
     tar.set_preserve_permissions(true);
     tar.set_overwrite(false);
@@ -461,5 +584,47 @@ mod tests {
             Path::new("../Resources/assets")
         ));
         assert!(!link_stays_inside(Path::new("top"), Path::new("../x")));
+    }
+
+    /// The size a release archive unpacks to is read off it, whichever
+    /// format, and a zip with many files unpacks the same over threads.
+    #[test]
+    fn the_unpacked_size_is_read_off_the_archive() {
+        let dir = scratch("size");
+        let zip_path = dir.join("a.zip");
+        {
+            let mut zip = zip::ZipWriter::new(File::create(&zip_path).unwrap());
+            let options = zip::write::SimpleFileOptions::default();
+            for n in 0..40u32 {
+                zip.start_file(format!("pkg/file-{n}.bin"), options.unix_permissions(0o644))
+                    .unwrap();
+                zip.write_all(&vec![(n % 251) as u8; 10_000 + n as usize])
+                    .unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        let expected: u64 = (0..40u64).map(|n| 10_000 + n).sum();
+        assert_eq!(unpacked_size(&zip_path, Format::Zip).unwrap(), expected);
+        let dest = dir.join("out");
+        fs::create_dir_all(&dest).unwrap();
+        unpack(&zip_path, Format::Zip, &dest).unwrap();
+        for n in 0..40u32 {
+            let bytes = fs::read(dest.join(format!("pkg/file-{n}.bin"))).unwrap();
+            assert_eq!(bytes.len(), 10_000 + n as usize);
+            assert!(bytes.iter().all(|b| *b == (n % 251) as u8));
+        }
+        let tgz = dir.join("a.tar.gz");
+        tar_gz(&tgz, |tar| {
+            tar.append_data(
+                &mut file_header(300_000, 0o644),
+                "pkg/big",
+                &vec![7u8; 300_000][..],
+            )
+            .unwrap();
+        });
+        let size = unpacked_size(&tgz, Format::TarGz).unwrap();
+        // The tar's own headers and padding on top of the file.
+        assert!((300_000..=320_000).contains(&size), "{size}");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
