@@ -13,7 +13,10 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
-ed25519-dalek.workspace = true
+# `hazmat` for `VerifyingKey::verify_stream`: the signature is checked as the
+# archive arrives, with `verify_strict`'s refusals made explicitly
+# (`sign::Verifier`).
+ed25519-dalek = { workspace = true, features = ["hazmat"] }
 flate2.workspace = true
 getrandom.workspace = true
 semver.workspace = true
@@ -24,6 +27,10 @@ tar.workspace = true
 ureq.workspace = true
 zip.workspace = true
 uuid.workspace = true
+
+# The free space on the staging volume (`download::free_space`).
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 # "Move old copy to Trash" (`relocate::SystemTrash`): NSFileManager's
 # trashItemAtURL, through the binding the client already links.
