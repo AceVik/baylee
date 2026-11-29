@@ -1,7 +1,11 @@
 //! What a card says, before it is drawn: its mark, title, lines and
-//! actions for each state of the notice.
+//! actions for each state of the notice, the step it is at, and what folds
+//! out under it.
 
-use super::super::{Asked, Fetch, Progress, Shown, UpdateButton, UpdatePlace, Why};
+use super::super::{
+    Asked, Fault, Fetch, Folds, Offered, Progress, Retrying, Shown, Speeds, Step, UpdateButton,
+    UpdateFold, UpdatePlace, Why, words,
+};
 use crate::shellkit::controls::Weight;
 use crate::shellkit::tokens;
 use baylee_client_core::i18n::{Lang, Phrase};
@@ -15,6 +19,10 @@ pub(super) const WARNING: char = '\u{f071}';
 pub(super) const INFO: char = '\u{f05a}';
 pub(super) const FOLDER: char = '\u{f07c}';
 pub(super) const CLOSE: char = '\u{f00d}';
+pub(super) const PAUSE: char = '\u{f04c}';
+pub(super) const CHECK: char = '\u{f00c}';
+pub(super) const CHEVRON_DOWN: char = '\u{f078}';
+pub(super) const CHEVRON_UP: char = '\u{f077}';
 
 /// The line under the headline: the exact folder and error where the
 /// installation's folder is read-only, the notice's own reason otherwise.
@@ -49,6 +57,17 @@ pub(super) struct Card<'a> {
     pub(super) place: &'a UpdatePlace,
     pub(super) retrying: Option<Asked>,
     pub(super) progress: Option<&'a Progress>,
+    /// The download's reading under way or, once over, its last.
+    pub(super) reading: Option<&'a Progress>,
+    pub(super) speeds: &'a Speeds,
+    pub(super) retry: Option<&'a Retrying>,
+    pub(super) offered: Option<&'a Offered>,
+    pub(super) folds: Folds,
+    pub(super) copied: bool,
+    /// The version running now.
+    pub(super) current: &'a str,
+    /// Over a table: the offer alone, nothing folded out.
+    pub(super) at_table: bool,
 }
 
 /// One action of a card.
@@ -77,15 +96,29 @@ impl Action {
     }
 }
 
+/// A part that folds out under the card's text: its header, whether it is
+/// out, and its lines.
+pub(super) struct Fold {
+    pub(super) which: UpdateFold,
+    pub(super) label: String,
+    pub(super) open: bool,
+    pub(super) lines: Vec<String>,
+}
+
 /// What a card says, before it is drawn.
 pub(super) struct Look {
     pub(super) mark: char,
     pub(super) accent: Color,
     pub(super) title: String,
+    /// The step indicator, at this step; `None`, no indicator.
+    pub(super) step: Option<Step>,
     /// While fetching: which part. The bar and its lines stand under the
     /// title.
     pub(super) fetch: Option<Fetch>,
+    /// The speed's graph and the statistics under the bar.
+    pub(super) graph: bool,
     pub(super) lines: Vec<String>,
+    pub(super) folds: Vec<Fold>,
     pub(super) actions: Vec<Action>,
     /// A close mark, which hides the card for the session.
     pub(super) close: bool,
@@ -97,11 +130,39 @@ impl Look {
             mark,
             accent: tokens::ACCENT,
             title,
+            step: None,
             fetch: None,
+            graph: false,
             lines: Vec::new(),
+            folds: Vec::new(),
             actions: Vec::new(),
             close: true,
         }
+    }
+
+    /// What's new and the details, folded as the player left them; the
+    /// notes only when the release has some.
+    fn with_folds(&mut self, card: &Card, lang: Lang, notes: bool) {
+        if card.at_table {
+            return;
+        }
+        if notes
+            && let Some(text) = card.offered.and_then(|o| o.notes.as_deref())
+            && !text.trim().is_empty()
+        {
+            self.folds.push(Fold {
+                which: UpdateFold::Notes,
+                label: Phrase::UpdateWhatsNew.text(lang).to_owned(),
+                open: card.folds.notes,
+                lines: words::notes_lines(text),
+            });
+        }
+        self.folds.push(Fold {
+            which: UpdateFold::Details,
+            label: Phrase::UpdateDetails.text(lang).to_owned(),
+            open: card.folds.details,
+            lines: details(card, lang),
+        });
     }
 
     #[allow(clippy::too_many_lines)] // one arm per state, each short
@@ -132,11 +193,47 @@ impl Look {
             Shown::Fetching { version, stage, .. } => {
                 let mark = match stage {
                     Fetch::Downloading => DOWNLOAD,
+                    Fetch::Paused => PAUSE,
                     Fetch::Verifying => SHIELD,
                     Fetch::Unpacking => BOX,
                 };
                 let mut look = Self::bare(mark, Phrase::UpdateCardTitle.fill(lang, &[version]));
+                look.step = Some(stage.step());
                 look.fetch = Some(*stage);
+                match stage {
+                    Fetch::Downloading => {
+                        look.graph = true;
+                        look.actions = vec![
+                            Action::new(
+                                Phrase::UpdatePause.text(lang),
+                                Weight::Secondary,
+                                UpdateButton::Pause,
+                            ),
+                            Action::new(
+                                Phrase::UpdateCancel.text(lang),
+                                Weight::Ghost,
+                                UpdateButton::Cancel,
+                            ),
+                        ];
+                    }
+                    Fetch::Paused => {
+                        look.accent = tokens::GOLD;
+                        look.actions = vec![
+                            Action::new(
+                                Phrase::UpdateResume.text(lang),
+                                Weight::Primary,
+                                UpdateButton::Resume,
+                            ),
+                            Action::new(
+                                Phrase::UpdateCancel.text(lang),
+                                Weight::Ghost,
+                                UpdateButton::Cancel,
+                            ),
+                        ];
+                    }
+                    Fetch::Verifying | Fetch::Unpacking => {}
+                }
+                look.with_folds(card, lang, true);
                 look
             }
             Shown::Ready { version, .. } => {
@@ -144,10 +241,8 @@ impl Look {
                 look.lines
                     .push(Phrase::UpdateRestartOffer.text(lang).to_owned());
                 look.lines.extend(card.place.failed.clone());
-                // Two actions and no third: at the card's width the release
-                // notes would wrap onto a row of their own, and they are
-                // what the "Updated to" card after the restart offers (and
-                // the table menu's line, all along).
+                // The restart first, then installing on quit; over a table
+                // nothing more, so the offer stays one short card.
                 look.actions = vec![
                     Action::new(
                         Phrase::UpdateRestartNow.text(lang),
@@ -160,7 +255,16 @@ impl Look {
                         UpdateButton::Later,
                     ),
                 ];
-                // "Later" is its way out.
+                if !card.at_table {
+                    look.step = Some(Step::Ready);
+                    look.actions.push(Action::new(
+                        Phrase::UpdateRemindLater.text(lang),
+                        Weight::Ghost,
+                        UpdateButton::Defer,
+                    ));
+                    look.with_folds(card, lang, true);
+                }
+                // "Install on quit" and "Remind me later" are its ways out.
                 look.close = false;
                 look
             }
@@ -168,25 +272,52 @@ impl Look {
                 version,
                 page,
                 reason,
+                fault,
             } => {
                 let mut look = Self::bare(WARNING, Phrase::UpdateCardTitle.fill(lang, &[version]));
                 look.accent = tokens::DANGER;
                 look.lines.push(match card.retrying {
                     Some(Asked::Checking) => Phrase::UpdateChecking.text(lang).to_owned(),
                     Some(Asked::Failed) => Phrase::UpdateCheckFailed.text(lang).to_owned(),
-                    _ => Phrase::UpdateFailedWhy.fill(lang, &[reason]),
+                    _ => match fault {
+                        Fault::Disk { need, free } => Phrase::UpdateNoSpace.fill(
+                            lang,
+                            &[&words::size(lang, *need), &words::size(lang, *free)],
+                        ),
+                        _ => Phrase::UpdateFailedWhy.fill(lang, &[reason]),
+                    },
                 });
+                match fault {
+                    Fault::Network => look
+                        .lines
+                        .push(Phrase::UpdateHintNetwork.text(lang).to_owned()),
+                    Fault::Server => look
+                        .lines
+                        .push(Phrase::UpdateHintServer.text(lang).to_owned()),
+                    Fault::Disk { .. } | Fault::Other => {}
+                }
                 look.actions = vec![
                     Action::new(
                         Phrase::UpdateTryAgain.text(lang),
                         Weight::Secondary,
                         UpdateButton::TryAgain,
                     ),
+                    Action::new(
+                        if card.copied {
+                            Phrase::UpdateCopied
+                        } else {
+                            Phrase::UpdateCopyDetails
+                        }
+                        .text(lang),
+                        Weight::Ghost,
+                        UpdateButton::CopyDetails,
+                    ),
                     Action::notes(lang, page, Weight::Ghost),
                 ];
+                look.with_folds(card, lang, false);
                 look
             }
-            Shown::Available { version, page, .. } => {
+            Shown::Available { version, page, why } => {
                 let mut look = Self::bare(INFO, Phrase::UpdateCardAvailable.fill(lang, &[version]));
                 look.lines.extend(reason_of(shown, card.place, lang));
                 let moves = offers_move(shown, card.place);
@@ -207,12 +338,20 @@ impl Look {
                         .push(Phrase::UpdateMoveWhat.text(lang).to_owned());
                     look.lines.extend(card.place.failed.clone());
                 }
-                let weight = if moves {
+                if *why == Why::Cancelled {
+                    look.actions.push(Action::new(
+                        Phrase::UpdateDownloadAgain.text(lang),
+                        Weight::Secondary,
+                        UpdateButton::Resume,
+                    ));
+                }
+                let weight = if moves || *why == Why::Cancelled {
                     Weight::Ghost
                 } else {
                     Weight::Secondary
                 };
                 look.actions.push(Action::notes(lang, page, weight));
+                look.with_folds(card, lang, true);
                 look
             }
             Shown::Updated { version, page } => {
@@ -224,4 +363,89 @@ impl Look {
             }
         }
     }
+}
+
+/// The technical details: the versions, the build, the archive, whether it
+/// was verified, how the download went.
+pub(super) fn details(card: &Card, lang: Lang) -> Vec<String> {
+    let mut lines = Vec::new();
+    let to = card
+        .shown
+        .map(Shown::version)
+        .or(card.offered.map(|o| o.version.as_str()))
+        .unwrap_or_default();
+    lines.push(Phrase::UpdateDetailVersion.fill(lang, &[card.current, to]));
+    if let Some(offered) = card.offered {
+        if !offered.target.is_empty() {
+            lines.push(Phrase::UpdateDetailTarget.fill(lang, &[&offered.target]));
+        }
+        if let Some(size) = offered.size {
+            lines.push(Phrase::UpdateDetailSize.fill(lang, &[&words::size(lang, size)]));
+        }
+        if let Some(date) = offered.published.as_deref().and_then(|at| at.get(..10)) {
+            lines.push(Phrase::UpdateDetailPublished.fill(lang, &[date]));
+        }
+    }
+    let verified = matches!(
+        card.shown,
+        Some(
+            Shown::Ready { .. }
+                | Shown::Fetching {
+                    stage: Fetch::Unpacking,
+                    ..
+                }
+        )
+    );
+    if verified {
+        lines.push(Phrase::UpdateDetailVerified.text(lang).to_owned());
+    }
+    if let Some(reading) = card.reading
+        && reading.elapsed_ms > 0
+    {
+        let unknown = "–".to_owned();
+        lines.push(
+            Phrase::UpdateDetailTook.fill(
+                lang,
+                &[
+                    &words::took(lang, reading.elapsed_ms),
+                    &reading
+                        .average
+                        .map_or_else(|| unknown.clone(), |r| words::rate(lang, r)),
+                    &reading.peak.map_or(unknown, |r| words::rate(lang, r)),
+                ],
+            ),
+        );
+        let mut more = Vec::new();
+        if reading.streams > 1 {
+            let count = usize::from(reading.streams);
+            more.push(Phrase::UpdateStatStreams.fill_count(lang, count, &[&count.to_string()]));
+        }
+        if reading.reused > 0 {
+            more.push(Phrase::UpdateStatResumed.fill(lang, &[&words::size(lang, reading.reused)]));
+        }
+        if reading.retries > 0 {
+            let count = usize::try_from(reading.retries).unwrap_or(usize::MAX);
+            more.push(Phrase::UpdateDetailRetries.fill_count(lang, count, &[&count.to_string()]));
+        }
+        if !more.is_empty() {
+            lines.push(more.join(" · "));
+        }
+    }
+    lines
+}
+
+/// The step indicator's label for `step`.
+pub(super) fn step_label(step: Step, lang: Lang) -> &'static str {
+    step.phrase().text(lang)
+}
+
+/// The fold header's chevron.
+pub(super) fn chevron(open: bool) -> char {
+    if open { CHEVRON_UP } else { CHEVRON_DOWN }
+}
+
+/// The step indicator's mark for `step` when the card is at `at`: a check
+/// once done.
+pub(super) fn step_mark(step: Step, at: Step) -> Option<char> {
+    (step < at || at == Step::Ready).then_some(CHECK)
 }

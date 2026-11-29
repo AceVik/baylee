@@ -2,7 +2,7 @@
 //! "Check for updates" and its status line, and where the app lies.
 
 use super::card::status_text;
-use super::{Asked, MoveTo, Shown, UpdateButton, UpdateNotice, UpdatePlace, UpdatePrefs};
+use super::{Asked, MoveTo, Shown, UpdateButton, UpdateNotice, UpdatePlace, UpdatePrefs, words};
 use crate::hud::{UiFonts, palette, tf};
 use crate::lobby::{self, Metrics};
 use crate::settings::ClientSettings;
@@ -134,6 +134,7 @@ pub(super) struct PlaceRow;
 pub(super) enum Readout {
     Check,
     Install,
+    Parallel,
     Status,
 }
 
@@ -142,9 +143,10 @@ pub(super) fn update_stop(action: &UpdateButton) -> crate::shellkit::focus::Stop
     let item = match action {
         UpdateButton::ToggleCheck => 0,
         UpdateButton::ToggleInstall => 1,
-        UpdateButton::CheckNow => 2,
-        UpdateButton::Move(MoveTo::Home) => 3,
-        UpdateButton::Move(MoveTo::System) => 4,
+        UpdateButton::ToggleParallel => 2,
+        UpdateButton::CheckNow => 3,
+        UpdateButton::Move(MoveTo::Home) => 4,
+        UpdateButton::Move(MoveTo::System) => 5,
         _ => 9,
     };
     crate::shellkit::focus::Stop::item(crate::settingsui::keys::SETTINGS.name, "update", item)
@@ -196,6 +198,15 @@ pub(crate) fn controls(
                 Phrase::UpdateAutoInstallWhy,
                 UpdateButton::ToggleInstall,
                 Readout::Install,
+            ),
+        ),
+        (
+            baylee_client_core::settings_map::Row::ParallelDownloads,
+            (
+                Phrase::UpdateParallel,
+                Phrase::UpdateParallelWhy,
+                UpdateButton::ToggleParallel,
+                Readout::Parallel,
             ),
         ),
     ] {
@@ -351,6 +362,7 @@ pub(super) fn show_settings(
         let on = match readout {
             Readout::Check => prefs.check,
             Readout::Install => prefs.install,
+            Readout::Parallel => prefs.parallel,
             Readout::Status => continue,
         };
         for child in children {
@@ -362,30 +374,55 @@ pub(super) fn show_settings(
         }
     }
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
+    let checked = notice.checked.map(|then| {
+        Phrase::UpdateLastChecked.fill(
+            lang,
+            &[&words::ago(lang, then, std::time::SystemTime::now())],
+        )
+    });
     for (mut text, readout) in &mut texts {
         let value = match readout {
-            Readout::Check | Readout::Install => continue,
+            Readout::Check | Readout::Install | Readout::Parallel => continue,
             // A download under way says how far, whoever asked for it; a
-            // check the player asked for comes next, then a failed download.
+            // check the player asked for comes next, then a failed download,
+            // then when the last check finished.
             Readout::Status => match notice.asked {
                 _ if matches!(notice.shown, Some(Shown::Fetching { .. })) => {
                     status_text(&notice, lang).unwrap_or_default()
                 }
                 Some(Asked::Checking) => Phrase::UpdateChecking.text(lang).to_owned(),
-                _ if matches!(notice.shown, Some(Shown::Failed { .. })) => {
-                    status_text(&notice, lang).unwrap_or_default()
-                }
-                None => String::new(),
-                Some(Asked::UpToDate) => Phrase::UpdateUpToDate.text(lang).to_owned(),
-                Some(Asked::Failed) => Phrase::UpdateCheckFailed.text(lang).to_owned(),
-                Some(Asked::Found) => notice
-                    .shown
-                    .as_ref()
-                    .map_or_default(|shown| shown.headline(lang)),
+                _ if matches!(notice.shown, Some(Shown::Failed { .. })) => with_checked(
+                    status_text(&notice, lang).unwrap_or_default(),
+                    checked.as_deref(),
+                ),
+                None => checked.clone().unwrap_or_default(),
+                Some(Asked::UpToDate) => with_checked(
+                    Phrase::UpdateUpToDate.text(lang).to_owned(),
+                    checked.as_deref(),
+                ),
+                Some(Asked::Failed) => with_checked(
+                    Phrase::UpdateCheckFailed.text(lang).to_owned(),
+                    checked.as_deref(),
+                ),
+                Some(Asked::Found) => with_checked(
+                    notice
+                        .shown
+                        .as_ref()
+                        .map_or_default(|shown| shown.headline(lang)),
+                    checked.as_deref(),
+                ),
             },
         };
         if **text != value {
             **text = value;
         }
+    }
+}
+
+fn with_checked(line: String, checked: Option<&str>) -> String {
+    match (line.is_empty(), checked) {
+        (true, Some(checked)) => checked.to_owned(),
+        (false, Some(checked)) => format!("{line} · {checked}"),
+        (_, None) => line,
     }
 }

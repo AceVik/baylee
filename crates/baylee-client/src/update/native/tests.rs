@@ -14,6 +14,7 @@ fn updater(install: &Install, allowed: bool) -> Updater {
         version: "0.1.0-beta.2".into(),
         dev: false,
         allowed: AtomicBool::new(allowed),
+        deferred: AtomicBool::new(false),
     }
 }
 
@@ -42,6 +43,7 @@ fn switching_installing_off_is_what_the_exit_obeys() {
         .write_message(UpdateRequest::Prefs(UpdatePrefs {
             check: true,
             install: false,
+            parallel: true,
         }));
     app.update();
     drop(app);
@@ -456,6 +458,21 @@ fn every_reason_is_worded() {
         (Manual::NoArchive, Why::Other),
         (Manual::FailedBefore("x".into()), Why::Other),
         (Manual::Download("x".into()), Why::Other),
+        (
+            Manual::NoSpace {
+                need: 100,
+                free: 10,
+            },
+            Why::Other,
+        ),
+        (Manual::Interrupted(Interrupt::Cancelled), Why::Cancelled),
+        (
+            Manual::Interrupted(Interrupt::Paused {
+                received: 5,
+                total: 10,
+            }),
+            Why::Other,
+        ),
     ] {
         assert_eq!(why_of(&manual), why, "{manual:?}");
     }
@@ -466,8 +483,10 @@ fn every_reason_is_worded() {
 /// stays hidden through the download's stages and comes back once it is
 /// ready.
 #[test]
+#[allow(clippy::too_many_lines)] // traces the full lifecycle offered -> ready
 fn a_download_reaches_the_card_report_by_report() {
-    use baylee_update::progress::Transfer;
+    use baylee_update::progress::{Retry, Transfer};
+    use baylee_update::release::Details;
     let mut notice = UpdateNotice::default();
     take(
         &mut notice,
@@ -479,6 +498,23 @@ fn a_download_reaches_the_card_report_by_report() {
         notice,
         UpdateNotice::default(),
         "a check begun says nothing"
+    );
+    take(
+        &mut notice,
+        Report::Stage(Stage::Offered(Details {
+            version: "0.1.0-beta.9".into(),
+            tag: "v0.1.0-beta.9".into(),
+            page: "p".into(),
+            notes: Some("- Faster downloads".into()),
+            published: Some("2026-11-29T18:00:00Z".into()),
+            size: Some(150),
+            asset: Some("baylee.tar.gz".into()),
+            target: "x86_64-unknown-linux-gnu".into(),
+        })),
+    );
+    assert_eq!(
+        notice.offered.as_ref().and_then(|o| o.notes.as_deref()),
+        Some("- Faster downloads")
     );
     take(
         &mut notice,
@@ -508,6 +544,12 @@ fn a_download_reaches_the_card_report_by_report() {
             total: 150,
             rate: Some(30),
             left: Some(3),
+            average: Some(30),
+            peak: Some(40),
+            elapsed_ms: 2_000,
+            streams: 4,
+            reused_bytes: 10,
+            retries: 0,
         })),
     );
     assert_eq!(notice.shown, shown, "a reading is not a new card");
@@ -518,8 +560,39 @@ fn a_download_reaches_the_card_report_by_report() {
             total: 150,
             rate: Some(30),
             left: Some(3),
+            average: Some(30),
+            peak: Some(40),
+            elapsed_ms: 2_000,
+            streams: 4,
+            reused: 10,
+            retries: 0,
         })
     );
+    assert_eq!(notice.speeds.len(), 1);
+    take(
+        &mut notice,
+        Report::Stage(Stage::Retrying(Retry {
+            attempt: 2,
+            of: 6,
+            wait_secs: 2,
+            why: "HTTP 503".into(),
+        })),
+    );
+    assert!(notice.retry.is_some());
+    // Bytes advancing clears the retry banner.
+    take(
+        &mut notice,
+        Report::Stage(Stage::Downloading(Transfer {
+            received: 90,
+            total: 150,
+            rate: Some(30),
+            left: Some(2),
+            elapsed_ms: 3_000,
+            ..Transfer::default()
+        })),
+    );
+    assert!(notice.retry.is_none());
+    assert_eq!(notice.speeds.len(), 2);
     take(&mut notice, Report::Stage(Stage::Verifying));
     take(&mut notice, Report::Stage(Stage::Unpacking));
     assert!(matches!(
@@ -544,6 +617,8 @@ fn a_download_reaches_the_card_report_by_report() {
     assert!(matches!(notice.shown, Some(Shown::Ready { .. })));
     assert!(!notice.hidden, "ready is news");
     assert_eq!(notice.progress, None);
+    assert!(notice.last.is_some(), "kept for details panel");
+    assert!(notice.checked.is_some(), "last checked recorded");
 }
 
 /// A download that fails is said as one, and the next check retries it
@@ -565,6 +640,7 @@ fn a_failed_download_is_said_and_retried_quietly() {
             version: "0.1.0-beta.9".into(),
             page: "p".into(),
             reason: "connection reset".into(),
+            fault: Fault::Network,
         })
     );
     // The next check retries it: the same version downloading again is
@@ -579,4 +655,88 @@ fn a_failed_download_is_said_and_retried_quietly() {
         }),
     );
     assert!(failed.hidden);
+}
+
+/// "Remind me later" (`UpdateRequest::Defer`) leaves a staged update in
+/// place and skips installing it on this exit.
+#[test]
+fn deferring_skips_install_on_exit_and_keeps_staged() {
+    let (base, install) = installed();
+    stage(&install);
+    let mut app = App::new();
+    app.add_message::<UpdateRequest>()
+        .insert_resource(updater(&install, true))
+        .add_systems(Update, forward);
+    app.world_mut().write_message(UpdateRequest::Defer);
+    app.update();
+    drop(app);
+    assert_eq!(program(&base), "old");
+    assert!(apply::staged(&install).is_some());
+    let _ = fs::remove_dir_all(base);
+}
+
+/// Paused, cancelled and out-of-space outcomes map to their face states.
+#[test]
+fn paused_cancelled_and_no_space_outcomes_reach_the_notice() {
+    let mut notice = UpdateNotice::default();
+    take(
+        &mut notice,
+        Report::Done(Outcome::Paused {
+            version: "0.2.5".into(),
+            page: "p".into(),
+            received: 40,
+            total: 100,
+        }),
+    );
+    assert_eq!(
+        notice.shown,
+        Some(Shown::Fetching {
+            version: "0.2.5".into(),
+            page: "p".into(),
+            stage: Fetch::Paused,
+        })
+    );
+    assert_eq!(
+        notice.progress.map(|p| (p.received, p.total)),
+        Some((40, 100))
+    );
+    assert!(notice.checked.is_some());
+
+    take(
+        &mut notice,
+        Report::Done(Outcome::Cancelled {
+            version: "0.2.5".into(),
+            page: "p".into(),
+        }),
+    );
+    assert_eq!(
+        notice.shown,
+        Some(Shown::Available {
+            version: "0.2.5".into(),
+            page: "p".into(),
+            why: Why::Cancelled,
+        })
+    );
+
+    take(
+        &mut notice,
+        Report::Done(Outcome::Available {
+            version: "0.2.5".into(),
+            page: "p".into(),
+            why: Manual::NoSpace {
+                need: 420,
+                free: 180,
+            },
+        }),
+    );
+    assert!(matches!(
+        notice.shown,
+        Some(Shown::Failed {
+            fault: Fault::Disk {
+                need: 420,
+                free: 180
+            },
+            ..
+        })
+    ));
 }

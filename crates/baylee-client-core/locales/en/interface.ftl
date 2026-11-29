@@ -981,6 +981,9 @@ UpdateTrashFailed = It could not be moved to the Trash ({ $error }); drag it the
 # Why: the download's signature or checksum did not verify.
 UpdateWhyNotVerified = The download could not be verified as ours, so it was not installed.
 
+# Why: the player cancelled the download.
+UpdateWhyCancelled = You cancelled this download.
+
 # Why: anything else (no archive for this system, no signature, a
 # failed download or install).
 UpdateWhyOther = This update cannot be installed automatically.
@@ -996,8 +999,11 @@ UpdateRestartOffer = Restart now and carry on right where you are – or later: 
 # The ready update's button: restart into it now.
 UpdateRestartNow = Restart to update
 
-# The ready update's other button: not now, for this session.
-UpdateLater = Later
+# The ready update's other button: hide for this session, install when quitting.
+UpdateLater = Install on quit
+
+# The ready update's third button: keep staged, skip installing on this exit.
+UpdateRemindLater = Remind me later
 
 # The restart could not be started. `$error` what the system said.
 # Arguments: error
@@ -1121,6 +1127,151 @@ UpdateFailedWhy = The download stopped ({ $error }). Baylee tries again at the n
 
 # The failed card's button: check, and download, again now.
 UpdateTryAgain = Try again
+
+# Settings: the per-device switch for parallel connections while updating.
+UpdateParallel = Parallel downloads
+
+# Under it.
+UpdateParallelWhy = Splits large updates across multiple connections for faster downloads. Off: single connection.
+
+# Step indicator: downloading the archive.
+UpdateStepDownload = Download
+
+# Step indicator: verifying checksum and signature.
+UpdateStepVerify = Verify
+
+# Step indicator: unpacking the archive.
+UpdateStepUnpack = Unpack
+
+# Step indicator: staged and ready to install.
+UpdateStepReady = Ready
+
+# Above the bar while paused.
+UpdatePaused = Paused
+
+# Table menu and settings status while paused. `$version` its version.
+# Arguments: version
+UpdatePausedLine = Update { $version } paused
+
+# Downloading card: pause the download, keeping what arrived.
+UpdatePause = Pause
+
+# Paused card: continue where the download stopped.
+UpdateResume = Resume
+
+# Downloading or paused card: stop and discard partial download.
+UpdateCancel = Cancel
+
+# Cancelled card: start downloading again.
+UpdateDownloadAgain = Download
+
+# Fold header: release notes.
+UpdateWhatsNew = What's new
+
+# Fold header: technical details.
+UpdateDetails = Details
+
+# Failed card: copy diagnostic details to clipboard.
+UpdateCopyDetails = Copy details
+
+# Failed card: confirmation once copied.
+UpdateCopied = Copied
+
+# Failed card: disk space pre-flight check refused.
+# Arguments: need, free
+UpdateNoSpace = Not enough free space to install this update ({ $need } needed, { $free } free).
+
+# Failed card hint: network issue.
+UpdateHintNetwork = Check your connection; Baylee resumes where it stopped.
+
+# Failed card hint: server error.
+UpdateHintServer = The download server returned an error; trying again shortly usually helps.
+
+# Under the speed graph: average rate.
+# Arguments: rate
+UpdateStatAverage = avg { $rate }
+
+# Under the speed graph: peak rate.
+# Arguments: rate
+UpdateStatPeak = peak { $rate }
+
+# Under the speed graph: parallel connections count.
+# Arguments: count
+UpdateStatStreams =
+    { $count ->
+        [one] { $count } connection
+       *[other] { $count } connections
+    }
+
+# Under the speed graph: resumed bytes already on disk.
+# Arguments: size
+UpdateStatResumed = resumed at { $size }
+
+# Beside the speed graph while retrying a failed connection.
+# Arguments: why, secs, attempt, of
+UpdateRetrying = Connection trouble ({ $why }) – retrying in { $secs } s, attempt { $attempt } of { $of }
+
+# Duration under a minute.
+# Arguments: secs
+UpdateTookSeconds = { $secs } s
+
+# Duration of a minute or more.
+# Arguments: mins, secs
+UpdateTookMinutes = { $mins } min { $secs } s
+
+# Relative time under a minute.
+UpdateAgoNow = just now
+
+# Relative time in minutes.
+# Arguments: count
+UpdateAgoMinutes = { $count } min ago
+
+# Relative time in hours.
+# Arguments: count
+UpdateAgoHours = { $count } h ago
+
+# Relative time in days.
+# Arguments: count
+UpdateAgoDays =
+    { $count ->
+        [one] { $count } day ago
+       *[other] { $count } days ago
+    }
+
+# Settings status: when the last update check finished.
+# Arguments: when
+UpdateLastChecked = Last checked { $when }
+
+# Details fold: version transition.
+# Arguments: from, to
+UpdateDetailVersion = Version: { $from } → { $to }
+
+# Details fold: target triple.
+# Arguments: target
+UpdateDetailTarget = Target: { $target }
+
+# Details fold: archive size.
+# Arguments: size
+UpdateDetailSize = Size: { $size }
+
+# Details fold: release publication date.
+# Arguments: date
+UpdateDetailPublished = Published: { $date }
+
+# Details fold: signature verified badge.
+UpdateDetailVerified = Signature verified (Ed25519 + SHA-256)
+
+# Details fold: transfer timing and speed summary.
+# Arguments: elapsed, avg, peak
+UpdateDetailTook = Transfer: { $elapsed } · avg { $avg } · peak { $peak }
+
+# Details fold: connection retry count.
+# Arguments: count
+UpdateDetailRetries =
+    { $count ->
+        [one] { $count } retry
+       *[other] { $count } retries
+    }
 
 # Leaves the account.
 SignOut = Sign out
@@ -8914,6 +9065,12 @@ RowInstallUpdates = Install automatically
 
 # Updates: installing.
 HelpInstallUpdates = Downloads a signed update and installs it when you quit
+
+# Updates: parallel connections while downloading.
+RowParallelDownloads = Parallel downloads
+
+# Updates: parallel downloads help.
+HelpParallelDownloads = Splits large updates across multiple connections for faster downloads
 
 # Updates: asking now.
 RowCheckNow = Check now

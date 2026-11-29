@@ -11393,57 +11393,84 @@ folder it runs from is `target/release`, not an installation. Under
 version and make it trust a test key.
 
 **The card.** `update::UpdateNotice` is what is shown, and `update::card`
-draws it on the shell's kit: one card in the lobby's bottom-left corner,
-above the front door's colophon, 336 px wide at the default text step and
-opaque, with an accent edge on its left. Its title names the version beside
-a mark in the accent; under it:
+draws it on the shell's kit: one card in the lobby's bottom-right corner,
+408 px wide at the default text step and opaque, with an accent edge on its
+left. Its title names the version beside a mark in the accent; while an
+update is staged or fetched in the lobby, a four-step indicator
+(Download → Verify → Unpack → Ready) stands under the title, followed by:
 
 - **Downloading**: a slim bar, the share beside "Downloading…" ("45%",
   German "45 %"), and "45 of 150 MB · 3.2 MB/s · about 30 s left" under it
   (SI megabytes; what has arrived rounded down, so it never reads the whole
   early; the time left in steps of 5 s, then whole minutes, then "more than
-  an hour"; `update/words.rs`).
+  an hour"; `update/words.rs`). Below the bar sits a 32-bar rolling speed
+  sparkline beside live statistics (average/peak speed, parallel connection
+  count, resumed offset) or a gold retry status line ("Connection trouble …
+  – retrying in 2 s, attempt 2 of 6"), with **Pause** and **Cancel** actions.
+- **Paused**: gold accent, the bar frozen at what arrived ("45 of 150 MB"),
+  with **Resume** and **Cancel** (keeping or discarding the `.part`).
 - **Verifying**, **unpacking**: the full bar, "Verifying…" over "150 MB
   downloaded", then "Unpacking…" over "Signature verified".
 - **Ready**: "Update X is ready", "Restart now and carry on right where you
   are – or later: it installs when you quit", **Restart to update** (the
-  screen's one primary) and **Later**.
-- **Failed**: why, in the system's words, that the next check tries again,
-  and **Try again** with the release notes.
+  screen's one primary), **Install on quit** (hides the card, still installs
+  on exit), and in the lobby **Remind me later** (`UpdateRequest::Defer`:
+  hides the card and skips installing on this exit, keeping the update
+  staged for the next start).
+- **Failed**: why, in the system's words (or disk space needed vs free for
+  `Manual::NoSpace`), a brief diagnosis hint for network or server trouble,
+  **Try again**, **Copy details** (copies plain-text version/target/archive/
+  transfer diagnostics to the clipboard without URLs or headers), and the
+  release notes link.
 - **Only a link** (installing off, a development build, a folder this user
-  cannot write, a refused signature): why, the moves where one helps
-  ("Moving the app", above), and the release notes; **Updated to X** after an
-  update, with its release notes.
+  cannot write, a refused signature, or a cancelled download): why, the
+  moves where one helps ("Moving the app", above), **Download** when
+  cancelled, and the release notes; **Updated to X** after an update, with
+  its release notes.
+
+In the lobby, collapsible **What's new** (simplified plain-text release
+notes from the release body) and **Details** (old → new version, target,
+archive size, publication date, Ed25519 + SHA-256 verified badge once past
+verification, elapsed transfer time, average/peak speed, streams, retries)
+folds stand under the card's text and scroll inside the card body while the
+actions stay pinned.
 
 Every card but the ready one has a close mark, which hides it for the
-session; "Later" does that for the ready one. It comes back only for news:
-another version, or one that has become ready (`UpdateNotice::show`), so a
-card hidden during the download stays hidden through its stages and
-returns once there is something to restart into. Nothing plays a sound,
-takes the keyboard or covers the screen. At a table no card stands but the
-ready one (§"Restarting into an update"); the table menu's line says the
-rest and follows a download's share ("Downloading update X · 45%"), and the
-settings' status line says the whole download line. The pages open only
-over `https`, or a loopback stub.
+session; **Install on quit** and **Remind me later** do that for the ready
+one. It comes back only for news: another version, or one that has become
+ready (`UpdateNotice::show`), so a card hidden during the download stays
+hidden through its stages and returns once there is something to restart
+into. Nothing plays a sound, takes the keyboard or covers the screen. At a
+table no card stands but the ready one (§"Restarting into an update"); the
+table menu's line says the rest and follows a download's share ("Downloading
+update X · 45%"), and the settings' status line says the whole download line
+or how long ago the last check finished. The pages open only over `https`,
+or a loopback stub.
 
-A reading writes only the bar's width (in tenths of a percent) and the two
-numbers, compared before writing; `UpdateNotice::progress` stands beside
+A reading writes only the bar's width (in tenths of a percent), the two
+numbers, the statistics/retry line and the sparkline bar heights, compared
+before writing; `UpdateNotice::progress`, `speeds` and `retry` stand beside
 `shown`, so the card, the table menu and its revision rebuild only when the
-stage changes, and a download relays nothing else out. The settings screen
-has "Update automatically", "Check for updates automatically" (off: no
-request at all, until "Check for updates" is pressed) and that button, kept
-per device in `update.json`.
+stage or folds change, and a download relays nothing else out. The settings
+screen has "Check for updates automatically" (off: no request at all, until
+"Check for updates" is pressed), "Update automatically", "Parallel
+downloads" (on by default; off forces a single stream), and "Check for
+updates" with the last-checked timestamp, kept per device in `update.json`.
 
 **Showing every state without a release** (`dev-control` only):
 `POST /shell {"update":{"stage":…}}` feeds the card the reports the thread
-would send, by the same path (`update/native/dev.rs`): `found`,
-`downloading` (`received`, `total`, `rate`, `left`), `verifying`,
-`unpacking`, `staged`, `failed` (`reason`), `available` (`why`: `dev`,
-`off`, `unsigned`, `folder`, `other`), `updated`, `moved` and `kept` (the
-start's own cards, set directly), and `simulate` (`size`, `ms`): a whole
-download in real time through the updater's own meter on a line whose speed
-wanders, then verifying, unpacking and ready. Point `BAYLEE_UPDATE_API` at
-a closed loopback port, and the real check makes no request off the machine.
+would send, by the same path (`update/native/dev.rs`): `offered` (`size`,
+`notes`), `found`, `downloading` (`received`, `total`, `rate`, `left`,
+`streams`, `reused`, `retries`, `sparkline`), `retrying` (`attempt`, `of`,
+`wait_secs`, `why`), `paused` (`received`, `total`), `cancelled`,
+`verifying`, `unpacking`, `staged`, `failed` (`reason`), `nospace` (`need`,
+`free`), `available` (`why`: `dev`, `off`, `unsigned`, `folder`, `cancelled`,
+`other`), `updated`, `moved` and `kept` (the start's own cards, set
+directly), and `simulate` (`size`, `ms`): a whole download in real time
+through the updater's own meter on a line whose speed wanders (filling the
+sparkline with a simulated retry around 40%), then verifying, unpacking and
+ready. Point `BAYLEE_UPDATE_API` at a closed loopback port, and the real
+check makes no request off the machine.
 
 **macOS quarantine.** Files the client writes are not quarantined: macOS
 marks a download with `com.apple.quarantine` only when the program that

@@ -25,12 +25,12 @@ mod dev;
 pub(crate) use dev::feed as dev_feed;
 
 use super::{
-    Asked, Fetch, MoveTo, Progress, Shown, UpdateNotice, UpdatePlace, UpdatePlugin, UpdatePrefs,
-    UpdateRequest, Why,
+    Asked, Fault, Fetch, MoveTo, Offered, Progress, Retrying, Shown, Speeds, UpdateNotice,
+    UpdatePlace, UpdatePlugin, UpdatePrefs, UpdateRequest, Why,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_update::apply::{self, Install, Recovery, Unplaceable};
-use baylee_update::check::{Context, GITHUB_RELEASES, Manual, Outcome};
+use baylee_update::check::{Context, GITHUB_RELEASES, Interrupt, Manual, Outcome};
 use baylee_update::launch::{self, Blocked};
 use baylee_update::plan::Os;
 use baylee_update::progress::Stage;
@@ -201,6 +201,8 @@ struct Updater {
     dev: bool,
     /// "Update automatically", as the player last set it.
     allowed: AtomicBool,
+    /// "Remind me later": keep a staged update, skip installing on this quit.
+    deferred: AtomicBool,
 }
 
 /// What the updater says before Bevy's logger exists: [`begin`] runs before
@@ -345,7 +347,8 @@ fn begun() -> Begun {
     let prefs = UpdatePrefs::load();
     // The interrupted update first: a check staging into a directory whose
     // recovery has not finished is refused.
-    let notice = on_start(&build, &mut notes);
+    let mut notice = on_start(&build, &mut notes);
+    notice.current = build.version.to_string();
     let service = start(&build, prefs, &mut notes);
     if let Some(ms) = after_start(Instant::now()) {
         notes.info(format!("updates: begun {ms} ms after the process started"));
@@ -356,6 +359,7 @@ fn begun() -> Begun {
         version: build.version.to_string(),
         dev: build.dev,
         allowed: AtomicBool::new(prefs.install),
+        deferred: AtomicBool::new(false),
     };
     Begun {
         notes,
@@ -484,6 +488,7 @@ fn settings(prefs: UpdatePrefs) -> Settings {
     Settings {
         check: prefs.check,
         install: prefs.install,
+        parallel: prefs.parallel,
     }
 }
 
@@ -493,9 +498,18 @@ fn forward(mut requests: MessageReader<UpdateRequest>, updater: Res<Updater>) {
         return;
     };
     for request in requests.read() {
-        // The exit obeys the switch even with no thread to tell.
-        if let UpdateRequest::Prefs(prefs) = request {
-            updater.allowed.store(prefs.install, Ordering::Relaxed);
+        // The exit obeys the switch and deferral even with no thread to tell.
+        match request {
+            UpdateRequest::Prefs(prefs) => {
+                updater.allowed.store(prefs.install, Ordering::Relaxed);
+            }
+            UpdateRequest::Defer => {
+                updater.deferred.store(true, Ordering::Relaxed);
+            }
+            UpdateRequest::RestartNow => {
+                updater.deferred.store(false, Ordering::Relaxed);
+            }
+            _ => {}
         }
         let Some(service) = service.as_ref() else {
             continue;
@@ -503,11 +517,15 @@ fn forward(mut requests: MessageReader<UpdateRequest>, updater: Res<Updater>) {
         service.send(match request {
             UpdateRequest::CheckNow => Command::CheckNow,
             UpdateRequest::Prefs(prefs) => Command::Settings(settings(*prefs)),
-            // `relocate` answers these; the thread has no part in them.
+            UpdateRequest::Pause => Command::Pause,
+            UpdateRequest::Resume => Command::Resume,
+            UpdateRequest::Cancel => Command::Cancel,
+            // `relocate` or the exit answers these; the thread has no part in them.
             UpdateRequest::Move(_)
             | UpdateRequest::TrashOld
             | UpdateRequest::KeepOld
-            | UpdateRequest::RestartNow => continue,
+            | UpdateRequest::RestartNow
+            | UpdateRequest::Defer => continue,
         });
     }
 }
@@ -543,22 +561,32 @@ fn receive(updater: Res<Updater>, mut notice: ResMut<UpdateNotice>, mut timed: L
 pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
     match report {
         Report::Checking { .. } => {}
+        Report::Stage(Stage::Offered(details)) => {
+            notice.offered = Some(Offered {
+                version: details.version,
+                notes: details.notes,
+                published: details.published,
+                size: details.size,
+                asset: details.asset,
+                target: details.target,
+            });
+        }
         Report::Stage(Stage::Found {
             version,
             page,
             size,
         }) => {
             info!("updates: downloading {version} ({size} bytes)");
+            notice.retry = None;
+            notice.speeds = Speeds::default();
             notice.show(Shown::Fetching {
                 version,
                 page,
                 stage: Fetch::Downloading,
             });
             notice.progress = Some(Progress {
-                received: 0,
                 total: size,
-                rate: None,
-                left: None,
+                ..Progress::default()
             });
         }
         Report::Stage(Stage::Downloading(reading)) => {
@@ -567,14 +595,47 @@ pub(crate) fn take(notice: &mut UpdateNotice, report: Report) {
                 total: reading.total,
                 rate: reading.rate,
                 left: reading.left,
+                average: reading.average,
+                peak: reading.peak,
+                elapsed_ms: reading.elapsed_ms,
+                streams: reading.streams,
+                reused: reading.reused_bytes,
+                retries: reading.retries,
             };
+            if notice
+                .retry
+                .as_ref()
+                .is_some_and(|retry| reading.received > retry.at)
+            {
+                notice.retry = None;
+            }
+            notice.speeds.record(&reading);
             if notice.progress != Some(reading) {
                 notice.progress = Some(reading);
             }
         }
-        Report::Stage(Stage::Verifying) => onto(notice, Fetch::Verifying),
-        Report::Stage(Stage::Unpacking) => onto(notice, Fetch::Unpacking),
-        Report::Done(outcome) => finish(notice, outcome),
+        Report::Stage(Stage::Retrying(retry)) => {
+            let at = notice.progress.map_or(0, |p| p.received);
+            notice.retry = Some(Retrying {
+                attempt: retry.attempt,
+                of: retry.of,
+                wait_secs: retry.wait_secs,
+                why: retry.why,
+                at,
+            });
+        }
+        Report::Stage(Stage::Verifying) => {
+            notice.retry = None;
+            onto(notice, Fetch::Verifying);
+        }
+        Report::Stage(Stage::Unpacking) => {
+            notice.retry = None;
+            onto(notice, Fetch::Unpacking);
+        }
+        Report::Done(outcome) => {
+            notice.checked = Some(std::time::SystemTime::now());
+            finish(notice, outcome);
+        }
     }
 }
 
@@ -612,16 +673,69 @@ pub(crate) fn finish(notice: &mut UpdateNotice, outcome: Outcome) {
             info!("updates: {version} is staged and installs on exit");
             Shown::Ready { version, page }
         }
+        Outcome::Paused {
+            version,
+            page,
+            received,
+            total,
+        }
+        | Outcome::Available {
+            version,
+            page,
+            why: Manual::Interrupted(Interrupt::Paused { received, total }),
+        } => {
+            info!("updates: {version} paused ({received}/{total} bytes)");
+            notice.retry = None;
+            let mut progress = notice.progress.unwrap_or_default();
+            progress.received = received;
+            progress.total = total;
+            progress.rate = None;
+            progress.left = None;
+            notice.progress = Some(progress);
+            Shown::Fetching {
+                version,
+                page,
+                stage: Fetch::Paused,
+            }
+        }
+        Outcome::Cancelled { version, page }
+        | Outcome::Available {
+            version,
+            page,
+            why: Manual::Interrupted(Interrupt::Cancelled),
+        } => {
+            info!("updates: {version} download cancelled");
+            Shown::Available {
+                version,
+                page,
+                why: Why::Cancelled,
+            }
+        }
+        Outcome::Available {
+            version,
+            page,
+            why: Manual::NoSpace { need, free },
+        } => {
+            warn!("updates: {version} needs {need} bytes free, only {free} free");
+            Shown::Failed {
+                version,
+                page,
+                reason: format!("not enough space ({free} free, {need} needed)"),
+                fault: Fault::Disk { need, free },
+            }
+        }
         Outcome::Available {
             version,
             page,
             why: Manual::Download(reason),
         } => {
             warn!("updates: {version} did not download: {reason}");
+            let fault = Fault::of_reason(&reason);
             Shown::Failed {
                 version,
                 page,
                 reason,
+                fault,
             }
         }
         Outcome::Available { version, page, why } => {
@@ -646,10 +760,13 @@ fn why_of(manual: &Manual) -> Why {
         Manual::NotWritable(_) | Manual::Unplaceable(Unplaceable::ReadOnly) => Why::Folder,
         Manual::Unplaceable(Unplaceable::Translocated) => Why::MoveApp,
         Manual::Unsigned | Manual::NotOurs(_) => Why::NotVerified,
+        Manual::Interrupted(Interrupt::Cancelled) => Why::Cancelled,
         Manual::NoArchive
         | Manual::Unplaceable(_)
         | Manual::FailedBefore(_)
-        | Manual::Download(_) => Why::Other,
+        | Manual::Download(_)
+        | Manual::NoSpace { .. }
+        | Manual::Interrupted(_) => Why::Other,
     }
 }
 
@@ -678,7 +795,8 @@ impl Drop for Updater {
         let Some(install) = &self.install else {
             return;
         };
-        let allowed = self.allowed.load(Ordering::Relaxed);
+        let allowed =
+            self.allowed.load(Ordering::Relaxed) && !self.deferred.load(Ordering::Relaxed);
         if let Some(outcome) = exit_with(install, &self.version, allowed, self.dev) {
             info!("updates: {outcome}");
         }
@@ -891,7 +1009,13 @@ fn relocate_on_request(
                 place.moved = None;
                 place.failed = None;
             }
-            UpdateRequest::CheckNow | UpdateRequest::Prefs(_) | UpdateRequest::RestartNow => {}
+            UpdateRequest::CheckNow
+            | UpdateRequest::Prefs(_)
+            | UpdateRequest::RestartNow
+            | UpdateRequest::Pause
+            | UpdateRequest::Resume
+            | UpdateRequest::Cancel
+            | UpdateRequest::Defer => {}
         }
     }
 }
