@@ -306,7 +306,7 @@ fn phase(app: &mut App, next: DuelPhase) {
 
 /// A window of a given width, so the breakpoints can be exercised without
 /// a windowing system.
-fn sized(app: &mut App, width: f32) {
+pub(in crate::lobby) fn sized(app: &mut App, width: f32) {
     let mut existing = app.world_mut().query::<&mut Window>();
     if let Some(mut window) = existing.iter_mut(app.world_mut()).next() {
         window.resolution.set(width, 900.0);
@@ -430,7 +430,7 @@ fn tap(app: &mut App, entity: Entity) {
 
 /// A pointer event aimed at one entity. The location is required and
 /// never read by anything the lobby runs.
-fn aimed<E: crate::test_pointer::Aim>(entity: Entity, event: E) -> E::Event {
+pub(in crate::lobby) fn aimed<E: crate::test_pointer::Aim>(entity: Entity, event: E) -> E::Event {
     use bevy::camera::NormalizedRenderTarget;
     use bevy::picking::pointer::{Location, PointerId};
     use bevy::window::WindowRef;
