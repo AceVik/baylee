@@ -1,4 +1,4 @@
-{"corpus":34240,"generated_at":"2026-11-29T21:27:38Z","rev":"01adf32eed2c6de0dfa40d9dd562ca20668f2b96","totals":{"absent":7438,"generated":14238,"implemented":11685,"never":116,"partial":261,"unimplemented":502},"sets":[
+{"corpus":34240,"generated_at":"2026-11-29T22:32:35Z","rev":"4429f8dc6b73c2461a05954cb34191c0b6607d62","totals":{"absent":7438,"generated":14238,"implemented":11685,"never":116,"partial":261,"unimplemented":502},"sets":[
 {"absent":0,"code":"lea","generated":0,"implemented":286,"name":"Limited Edition Alpha","never":4,"partial":0,"position":0,"released":"1993-08-05","total":290,"unimplemented":0},
 {"absent":0,"code":"leb","generated":0,"implemented":2,"name":"Limited Edition Beta","never":0,"partial":0,"position":1,"released":"1993-10-04","total":2,"unimplemented":0},
 {"absent":0,"code":"arn","generated":0,"implemented":75,"name":"Arabian Nights","never":2,"partial":0,"position":2,"released":"1993-12-17","total":77,"unimplemented":0},
