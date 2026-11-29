@@ -32,17 +32,26 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
-      # A display and a Vulkan with no GPU behind it, and room: two dist
-      # builds of the client in target directories of their own.
-      - name: Xvfb, lavapipe, disk
+      # A display and a Vulkan with no GPU behind it, winit's keyboard library
+      # for X11 (the first run panicked without libxkbcommon-x11), room for
+      # two dist builds of the client, and swap: the instrumented link peaked
+      # at 15.3 GB of the runner's 16.
+      - name: Xvfb, lavapipe, disk, swap
         shell: bash
         run: |
           apt=(sudo timeout 600 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
-          "${apt[@]}" install --no-install-recommends -y xvfb xauth mesa-vulkan-drivers vulkan-tools
+          "${apt[@]}" install --no-install-recommends -y xvfb xauth mesa-vulkan-drivers vulkan-tools libxkbcommon-x11-0
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+          sudo fallocate -l 12G /extra-swap && sudo chmod 600 /extra-swap && sudo mkswap /extra-swap && sudo swapon /extra-swap
           df -h /
           free -g
           xvfb-run -a -s "-screen 0 1920x1200x24" vulkaninfo --summary 2>&1 | head -40
+      # The instrumented arm client is past the reach of an AArch64 call
+      # (128 MB): GNU ld stopped with "relocation truncated to fit:
+      # R_AARCH64_CALL26 against __llvm_profile_instrument_memop". mold puts
+      # range thunks in; the plain release build links with ld as before.
+      - if: runner.arch == 'ARM64'
+        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
           toolchain: stable
