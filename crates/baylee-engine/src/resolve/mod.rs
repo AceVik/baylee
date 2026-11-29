@@ -2758,6 +2758,9 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             }
         }
         if let Some(flow) = order_before_continuing(state, res, pending) {
+            if matches!(flow, Flow::Wait(_)) {
+                state.refresh_characteristics();
+            }
             return flow;
         }
     }
@@ -2838,6 +2841,7 @@ pub(crate) fn resume_entries(state: &mut GameState, res: &mut Resolution) -> Flo
         debug_assert!(next.is_none(), "post-entry work owns its next decision");
         if let Some(pending) = after_entry::resume(state, res, after) {
             state.active_exiler = prev_exiler;
+            state.refresh_characteristics();
             return Flow::Wait(pending);
         }
         advance_program(res);
@@ -2848,6 +2852,7 @@ pub(crate) fn resume_entries(state: &mut GameState, res: &mut Resolution) -> Flo
     if let Some(next) = next {
         let (awaiting, pending) = *next;
         res.awaiting = Some(awaiting);
+        state.refresh_characteristics();
         Flow::Wait(pending)
     } else {
         run(state, res)

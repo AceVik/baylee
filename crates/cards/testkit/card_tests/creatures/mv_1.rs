@@ -82,6 +82,7 @@ mod goblin_cadets;
 mod goblin_cohort;
 mod goblin_digging_team;
 mod goblin_firestarter;
+mod goblin_guide;
 mod goblin_lackey;
 mod goblin_patrol;
 mod goblin_sledder;
