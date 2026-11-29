@@ -40,7 +40,7 @@ pub struct HoverCard {
 
 /// The card the pointer is over, and where the pointer was.
 #[derive(Resource, Default)]
-pub(super) struct Hovered {
+pub(in crate::lobby) struct Hovered {
     /// What to draw, or `None` when the pointer is over nothing.
     card: Option<HoverCard>,
     source: Option<Entity>,
@@ -55,6 +55,13 @@ pub(super) struct Hovered {
     /// Where the pointer last was on the row being previewed: the corner of
     /// the way to its preview.
     apex: Option<Vec2>,
+}
+
+#[cfg(test)]
+impl Hovered {
+    pub(in crate::lobby) fn card(&self) -> Option<&HoverCard> {
+        self.card.as_ref()
+    }
 }
 
 /// What the pointer is over, as the picking messages last said.
@@ -109,13 +116,19 @@ pub(super) fn hovers(
     state: Res<LobbyState>,
     ui: Option<Res<UiScale>>,
 ) {
+    let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
+        && state.hub == Hub::Decks
+        && !state.echoes.opened
+        && state.decks.tab == decks::DecksTab::House
+        && state.lobby.library().page == Some(client_core::lobby::library::Page::House)
+        && state.decks.preview.is_none();
     if state.confirmation.is_some()
+        || state.echoes.confirmation.is_some()
         || state.lobby.builder().picker().is_some()
         // A deck's history sheet previews its own diff rows; its scrim
         // keeps the pointer off whatever stands under it. On the House
         // templates tab, only the open template preview sheet previews cards.
-        || (state.lobby.library().page == Some(client_core::lobby::library::Page::House)
-            && state.decks.preview.is_none())
+        || house_tab_without_preview
     {
         overs.clear();
         outs.clear();

@@ -285,10 +285,15 @@ impl Lobby {
         true
     }
 
-    /// Closes a room-owned printing dialog without applying its draft.
+    /// Closes any open printing/card dialog without applying its draft —
+    /// whether owned by a room, the regular deck builder, or a scoped editor
+    /// (such as Tower deck refit).
     pub fn room_close_print(&mut self) {
         self.room_print_target = None;
         self.builder.close_picker();
+        if let Some(scoped) = &mut self.scoped_builder {
+            scoped.close_picker();
+        }
     }
 
     /// Adds a counter type; the server validates the engine vocabulary too.
