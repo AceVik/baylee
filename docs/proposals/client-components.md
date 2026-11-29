@@ -539,7 +539,7 @@ Jede Phase landet für sich, mit eigenem Gate und eigenem Release, und lässt da
 Archiv als Rückweg stehen.
 
 **Phase 0: messen** (ein bis zwei Tage). Ergebnis ist eine Tabelle in `docs/history/`.
-Am 29.11. erledigt: 3 für den Mac, 4, 5, 7 und 8 als Durchsatz
+Am 29.11. erledigt: 3 für den Mac, 4, 5 (ohne Profil), 7 und 8 als Durchsatz
 (`docs/history/client-components-phase0-2026-11-29.md`); 1 aus den Release-Logs statt
 `--timings`. Offen: 2 und 6 (brauchen Release-Assets als Download), 3 für Windows und
 Linux, 1 als echtes `--timings` auf einer ruhigen Maschine.
@@ -619,13 +619,17 @@ Opus statt zlib-PCM (geschätzt 133 MB auf einen Bruchteil, nach Hörprobe).
    gibt es heute schon, nur in der Exe), `baylee-engine-server` weiter nur für Linux. So
    kommt kein Netzwerk-Frontend in die Client-Pakete.
 2. **x86_64-Engine: eine `v2` für beide Linien oder `v2` und `v3`?** Eine `v3`-Engine startet
-   auf einer `v2`-CPU nicht. Empfehlung: nach Phase 0, Punkt 5 entscheiden; liegt `v3` im
-   Rauschen, eine `v2`-Engine für beide, das spart drei Engine-Zeilen.
+   auf einer `v2`-CPU nicht. Phase 0 (§6 der Messungen): `v3` liegt in drei Formen von
+   `engine_perf` zwischen −1,5 % und +0,5 %, also im Rauschen, bei byte-gleichen Partien.
+   Empfehlung: eine `v2`-Engine für beide Linien, das spart drei Engine-Zeilen.
 3. **Varianten: zwei Dateien oder eine?** Heute enthält die Exe beide. Empfehlung: zwei
    Dateien wie am Server, je mit eigenem Profil.
 4. **Symbole: nachladen, nur nach einem Absturz laden, oder gar nicht ausliefern?**
-   Empfehlung: nachladen, und Berichte mit Build-Identität, damit sie auch ohne Symbole beim
-   Spieler auflösbar sind.
+   Empfehlung nach Phase 0: auf dem Mac gar nicht mehr im Update, nur als eigenes Asset zum
+   Auflösen von Hand (der Client findet das `.dSYM` heute ohnehin nicht); unter Windows das
+   `.pdb` nach dem Update nachladen, bis ein Versuch zeigt, was dbghelp ohne es verliert;
+   unter Linux die Zeilen vorerst in der Exe. Berichte tragen die Build-Identität, damit sie
+   später aufgelöst werden können.
 5. **Was ein Release mit übernommenen Artefakten an CI verlangt** (§8).
 6. **PGO-Regel**: gilt "aus dem Commit, aus dem die Datei gebaut ist" für übernommene
    Engines?

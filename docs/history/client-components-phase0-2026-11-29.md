@@ -110,7 +110,23 @@ nehmen kürzt eine Client-Zeile nur um wenige Minuten der parallelen Phase, nich
 
 ## 6. `engine_perf` als `x86-64-v2` und `x86-64-v3`
 
-Wird nachgetragen.
+Auf bigace (Ryzen 9 3900X, Last 1,5 bis 2,7, von einer anderen Sitzung), `main`
+`2de2d7274` als `git archive` in einem eigenen Ordner, `cargo build --release -p
+baylee-perf --bin engine_perf` einmal mit `-Ctarget-cpu=x86-64-v2` und einmal mit `v3`
+(je 195 s mit acht Jobs, `nice 19`), ohne Profil. Fünf Läufe je Form, abwechselnd,
+Sekunden Wanduhr:
+
+| Form | `v2` | `v3` | Median |
+| --- | --- | --- | ---: |
+| `frames` | 1,31 1,34 1,34 1,34 1,35 | 1,30 1,32 1,32 1,33 1,33 | −1,5 % |
+| `house` | 1,30 1,30 1,34 1,34 1,34 | 1,29 1,31 1,32 1,33 1,33 | −1,5 % |
+| `decide` | 1,94 1,94 1,96 1,97 1,98 | 1,96 1,96 1,97 1,97 1,98 | +0,5 % |
+
+Beide Bauten spielen dieselben Partien (`--verify` byte für byte gleich, je Form). Der
+Unterschied liegt in der Streuung der Läufe: AVX2 und die anderen `v3`-Befehle bringen der
+Engine nichts Messbares. Eine `v2`-Engine kann beide x86_64-Linien tragen. Ein
+profilierter Bau ist nicht verglichen; dass PGO das umdreht, ist nicht zu erwarten, aber
+ungeprüft. Der Ordner auf bigace ist wieder gelöscht.
 
 ## 7. Nicht gemessen
 
