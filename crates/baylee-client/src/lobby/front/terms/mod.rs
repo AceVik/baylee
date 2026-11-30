@@ -631,7 +631,9 @@ pub(in crate::lobby) fn follow_the_session(
         state.terms_subject = Subject::Gateway;
     }
     let token = state.lobby.token();
-    if last.as_deref() == token && state.terms_stale.is_none() {
+    // The admission's terms flag can arrive before the sign-in event. Keep
+    // it until there is a session to apply it to.
+    if last.as_deref() == token && (token.is_none() || state.terms_stale.is_none()) {
         return;
     }
     // A sign-in, or a fresh admission after accepting at Central, which
