@@ -11,8 +11,9 @@
 //!    presence) marks the book stale. The lookup stays off the chat bridge:
 //!    its refusal or silence touches no chat poll, backoff or session. Tags
 //!    of a game gateway's own (a recent player, a ranking's row) are not
-//!    asked: a gateway's tags need not be Central's, and a stranger costs
-//!    Central's lookup budget.
+//!    asked: a gateway's tags need not be Central's. Before a ranked game
+//!    the assigned opponent's Central-verified tag can use the separate
+//!    stranger budget.
 //! 2. **Bytes.** For every account wearing a picture whose disc is drawn,
 //!    the worker (`fetch`) fetches the still from the picture origin
 //!    ([`picture_origin`]) or the disk cache, and decodes it bounded. A
@@ -308,6 +309,10 @@ fn ask_for_keys(
     time: Res<Time<Real>>,
     lobby: Option<Res<LobbyState>>,
     host: Option<Res<SocialHost>>,
+    table: (
+        Option<Res<State<crate::DuelPhase>>>,
+        Option<Res<crate::Duel>>,
+    ),
     mut work: ResMut<PictureWork>,
     mut portraits: ResMut<Portraits>,
     mut images: ResMut<Assets<Image>>,
@@ -331,14 +336,27 @@ fn ask_for_keys(
         .as_ref()
         .and_then(|lobby| lobby.central.as_ref())
         .and_then(|central| central.profile_handle.as_deref());
-    let near = near_handles(own, host.as_deref());
-    known_as(work, near, &mut portraits.reborrow());
-    let tags: BTreeSet<u32> = work.handles.keys().copied().collect();
+    let mut names = near_handles(own, host.as_deref());
+    let near = names.keys().copied().collect();
+    let mut strangers = BTreeSet::new();
+    if let (Some(phase), Some(duel)) = table
+        && *phase.get() == crate::DuelPhase::Opening
+    {
+        for handle in duel.central_ranked_handles() {
+            if let Some(tag) = tag_of(handle)
+                && let std::collections::btree_map::Entry::Vacant(slot) = names.entry(tag)
+            {
+                slot.insert(handle.to_owned());
+                strangers.insert(tag);
+            }
+        }
+    }
+    known_as(work, names, &mut portraits.reborrow());
     look(
         work,
         handle,
         own.and_then(tag_of),
-        &tags,
+        (&near, &strangers),
         now,
         &mut portraits.reborrow(),
     );
@@ -411,7 +429,7 @@ fn look(
     work: &mut PictureWork,
     handle: Option<crate::lobby::central::Handle>,
     me: Option<u32>,
-    near: &BTreeSet<u32>,
+    (near, strangers): (&BTreeSet<u32>, &BTreeSet<u32>),
     now: u64,
     portraits: &mut Mut<'_, Portraits>,
 ) {
@@ -440,7 +458,7 @@ fn look(
     if work.lookup.is_some() {
         return;
     }
-    if let Some(ask) = work.book.next(now, near, &BTreeSet::new()) {
+    if let Some(ask) = work.book.next(now, near, strangers) {
         work.asked = work.asked.saturating_add(1);
         match send(&handle, &ask) {
             Some(lookup) => work.lookup = Some(lookup),
