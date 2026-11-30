@@ -334,7 +334,7 @@ fn main() -> anyhow::Result<()> {
     if args.out.exists() {
         bail!("{} exists; a run is never written over", args.out.display());
     }
-    let working = Working::scan(&repo_root()).context("reading the card and combo tests")?;
+    let working = Working::for_training(&repo_root()).context("reading the training card pool")?;
     let mut decks: Vec<HouseDeck> = if args.decks_manifest.is_some() {
         Vec::new()
     } else {
@@ -579,7 +579,7 @@ fn main() -> anyhow::Result<()> {
         "commit": baylee_build::COMMIT,
         "dirty": baylee_build::DIRTY,
         "working": {
-            "rule": "Coverage::Implemented and named in the engine's test code: card_index(oracle id), an oracle-id literal or an index:: constant (baylee_train::working)",
+            "rule": "Fully read catalog cards: Coverage::Implemented or Coverage::Generated (baylee_train::working)",
             "pool": working.pool,
             "implemented": working.implemented,
             "tested": working.tested.len(),

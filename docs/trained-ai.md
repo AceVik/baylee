@@ -150,6 +150,10 @@ agy records remain supported. Model answers become BC targets only after
 technical replay/provenance validation; standing and fallback answers are not
 external-model policy targets, and none of these records are PPO behavior data.
 
+Training deck tools admit fully read Implemented and Generated cards from the
+compiled catalog. Separate deck-family holdouts and replay and action
+provenance checks still apply to teaching games.
+
 A collector pairing (`llm_collector4 collect --pairings-file`) may name
 `house:<level>` for a seat instead of a profile: the house plays it at that
 level (`baylee-seat join --mind house`), so each teacher can be measured
@@ -3188,12 +3192,11 @@ selfplay ──records──▶ convert ──columns──▶ train_value / tra
 (Session, house AI)   (replay + encode)     (PyTorch)                      (score tables)   (ort, Rust)
 ```
 
-1. **Which cards.** Only cards that work 100 % are dealt: `Coverage::Implemented`
-   *and* named in the engine's test code (`card_index("…")`, an oracle-id literal
-   or an `index::` constant; `baylee_train::working`). `xtask deck-check`
-   holds a deck to the same rule. The set's SHA-256 stamps every run; a deck with
-   a card outside it plays only with `--working-only`, which puts the deck's own
-   basics in those cards' places.
+1. **Which cards.** Training deals fully read catalog cards with
+   `Coverage::Implemented` or `Coverage::Generated` (`baylee_train::working`).
+   The set's SHA-256 stamps every run. A deck containing a card outside the
+   pool can use `--working-only` to replace it with a basic land from the deck.
+   `xtask deck-check` measures the tested pool for deck certification.
 2. **Games** (`selfplay`): every chair the house's, hosted by a `Session`, so a
    record is what a gateway keeps. Stopped by an answer cap (100k) and a wall
    cap (15 s, checked after every answer past half of it); stopped and panicked
@@ -3346,10 +3349,10 @@ interfaces are what must not move silently.
    margin sits in the budget, so the net can grow by a third later without
    missing the target.
 
-## Which cards it trains on: the verification ladder
+## Card verification levels
 
-The net can only learn a card the engine plays right, so the training pool is a
-level of `cargo run -p xtask -- verify` (`xtask/src/verify.rs`):
+`cargo run -p xtask -- verify` (`xtask/src/verify.rs`) measures evidence
+for card behavior at these levels:
 
 | Level | Evidence |
 |---|---|

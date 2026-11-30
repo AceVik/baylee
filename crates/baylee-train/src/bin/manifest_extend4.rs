@@ -409,7 +409,7 @@ fn main() -> Result<()> {
         ensure!(!args.out.exists(), "{} exists", args.out.display());
     }
     let root = repo_root();
-    let working = Working::scan(&root)?;
+    let working = Working::for_training(&root)?;
     let held = deckgen::held_out(&working, 20);
 
     // What exists: keys, splits and lists, over every manifest given.
