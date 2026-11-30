@@ -2,6 +2,34 @@ use crate::objects::CardIdentity;
 use baylee_core::ids::{ObjectId, PlayerId};
 use serde::{Deserialize, Serialize};
 
+thread_local! {
+    // A frozen native worker can still send the first version-113 layout.
+    static LEGACY_MANA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LEGACY_MANA.set(self.0);
+        }
+    }
+    let _restore = Restore(LEGACY_MANA.replace(true));
+    read()
+}
+
+fn omit_carried_mana(value: &[u32; 6]) -> bool {
+    LEGACY_MANA.get() || baylee_core::wire::left_out(value)
+}
+
+fn read_carried_mana<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<[u32; 6], D::Error> {
+    if LEGACY_MANA.get() {
+        Ok([0; 6])
+    } else {
+        <[u32; 6]>::deserialize(reader)
+    }
+}
+
 // --------------------------------------------------------------------- seats
 
 /// Mana floating in a seat's pool.
@@ -47,7 +75,11 @@ pub struct ManaPoolView {
     /// Mana floating per color (`ManaColor::index`) that does not empty as
     /// steps and phases end (`ManaFlags::NO_EMPTY` / `UNTIL_END_OF_TURN`),
     /// already included in the color counts above (`CR 500.5`).
-    #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
+    #[serde(
+        default,
+        skip_serializing_if = "omit_carried_mana",
+        deserialize_with = "read_carried_mana"
+    )]
     pub until_end_of_turn: [u32; 6],
 }
 

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{PatchError, ViewPatch, apply, diff};
 use crate::player_view::PlayerView;
+use crate::seats::with_legacy_mana;
 use baylee_core::ids::PlayerId;
 use baylee_core::wire::{self, Unreadable};
 
@@ -66,7 +67,7 @@ impl ViewFrame {
     /// The whole view these bytes hold; `None` for anything else.
     #[must_use]
     pub fn whole(bytes: &[u8]) -> Option<PlayerView> {
-        match Self::decode(bytes) {
+        match Self::decode(bytes).or_else(|_| with_legacy_mana(|| Self::decode(bytes))) {
             Ok(Self::Snapshot(view)) => Some(*view),
             _ => None,
         }
@@ -158,6 +159,8 @@ pub struct ViewReader {
     view: Option<PlayerView>,
     /// A snapshot has been asked for and has not come.
     waiting: bool,
+    // Established by the first snapshot. A patch must use its base's layout.
+    legacy_mana: Option<bool>,
 }
 
 impl ViewReader {
@@ -174,12 +177,27 @@ impl ViewReader {
         if bytes.is_empty() {
             return Ok(self.view.as_ref());
         }
-        let frame = match ViewFrame::decode(bytes) {
+        let decoded = if self.legacy_mana == Some(true) {
+            with_legacy_mana(|| ViewFrame::decode(bytes))
+        } else {
+            ViewFrame::decode(bytes).or_else(|why| {
+                if self.legacy_mana.is_none()
+                    && let Ok(frame @ ViewFrame::Snapshot(_)) =
+                        with_legacy_mana(|| ViewFrame::decode(bytes))
+                {
+                    self.legacy_mana = Some(true);
+                    return Ok(frame);
+                }
+                Err(why)
+            })
+        };
+        let frame = match decoded {
             Ok(frame) => frame,
             Err(why) => return self.lost(ViewLost::Unreadable(why)),
         };
         match frame {
             ViewFrame::Snapshot(view) => {
+                self.legacy_mana.get_or_insert(false);
                 self.waiting = false;
                 self.view = Some(*view);
             }
