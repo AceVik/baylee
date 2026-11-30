@@ -19,9 +19,9 @@ mod mac_handoff;
 mod pe;
 mod policy;
 pub(crate) mod profile;
-mod timing;
 #[cfg(test)]
 mod tests;
+mod timing;
 
 const HELP: &str = "Usage: baylee-tools release <COMMAND>
 
@@ -107,8 +107,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ),
         ["assets", directory] => print!("{}", profile::assets(&root.join(directory), directory)?),
         ["timings", repository, run] => print!("{}", timing::write(repository, run, None)?),
-        ["timings", repository, run, attempt] =>
-            print!("{}", timing::write(repository, run, Some(attempt))?),
+        ["timings", repository, run, attempt] => {
+            print!("{}", timing::write(repository, run, Some(attempt))?)
+        }
         ["check-installers", "--install", target, version] => {
             check::run(root, true, target, version)?;
         }

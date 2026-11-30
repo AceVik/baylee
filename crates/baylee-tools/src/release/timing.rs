@@ -32,9 +32,9 @@ pub(super) fn write(repository: &str, run: &str, attempt: Option<&str>) -> Resul
 fn valid_part(value: &str) -> bool {
     !value.is_empty()
         && !matches!(value, "." | "..")
-        && value.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
-        })
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
 fn report(workflow: &Value, mut jobs: Vec<Value>, attempt: u64) -> Result<String> {
@@ -66,10 +66,9 @@ fn report(workflow: &Value, mut jobs: Vec<Value>, attempt: u64) -> Result<String
             || "–".to_owned(),
             |(duration, step)| format!("{} · {}", cell(&step["name"]), elapsed(Some(duration))),
         );
-        let result = job["conclusion"].as_str().map_or_else(
-            || cell(&job["status"]),
-            |_| cell(&job["conclusion"]),
-        );
+        let result = job["conclusion"]
+            .as_str()
+            .map_or_else(|| cell(&job["status"]), |_| cell(&job["conclusion"]));
         writeln!(
             out,
             "| {} | {} | {} | {} | {} |",
@@ -85,18 +84,30 @@ fn report(workflow: &Value, mut jobs: Vec<Value>, attempt: u64) -> Result<String
 
 fn seconds(item: &Value, from: &str, to: &str) -> Option<u64> {
     let timestamp = |field: &str| OffsetDateTime::parse(item[field].as_str()?, &Rfc3339).ok();
-    (timestamp(to)? - timestamp(from)?).whole_seconds().try_into().ok()
+    (timestamp(to)? - timestamp(from)?)
+        .whole_seconds()
+        .try_into()
+        .ok()
 }
 
 fn elapsed(seconds: Option<u64>) -> String {
     seconds.map_or_else(
         || "–".to_owned(),
-        |seconds| format!("{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60),
+        |seconds| {
+            format!(
+                "{:02}:{:02}:{:02}",
+                seconds / 3600,
+                seconds / 60 % 60,
+                seconds % 60
+            )
+        },
     )
 }
 
 fn cell(value: &Value) -> String {
-    value.as_str().unwrap_or("–")
+    value
+        .as_str()
+        .unwrap_or("–")
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
