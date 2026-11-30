@@ -3773,9 +3773,10 @@ selection uses Bernoulli MAP and cardinality bounds, then requires the exact
 decoded action to pass the engine's offer check. Attacks currently require one
 defender. If other rules make the sampled subset illegal, the seat stops. Raw
 decoder round-trip and the engine's offered-answer check must also succeed.
-Only an engine-proven unique pass, mandatory mulligan keep, or sole offered
-color is accepted as a forced answer and reported separately. Other forced
-shapes, unsupported pair heads, grouped objects, runtime fallbacks, decoding
+An engine-proven unique pass, mandatory mulligan keep, sole offered color,
+or empty combat declaration with no attackers or blockers offered is accepted
+as a forced answer and reported separately. Other forced
+shapes, unsupported pair heads, unresolved groups, runtime fallbacks, decoding
 failures, and observation failures stop the seat without invoking the ranked
 runner's house fallback. The live draw heuristic is bypassed. A real ranked
 table's own disconnect/clock handling decides the resulting concession or
@@ -3785,4 +3786,14 @@ Strict pair decisions exhaustively maximize neural scores over legal blocker
 assignments only for fully represented menus with at most 16 pairs and no
 multi-block capacity. Larger or incomplete menus stop the seat. The existing
 pair sampler's game preferences and blocker repair are bypassed.
+
+For an exact-catalog E10 model, `--strict-member-head DIR` adds a second
+greedy ONNX decision inside a selected single-choice group. The directory
+contains `member-head.json` and `member-wire-head.onnx`. The adapter pins the
+graph and catalog digests and reconstructs battlefield age and entry this
+turn from this seat's answered questions since opening. Each member must be
+visible, individually offered and encode back to the selected group. The
+last maximum in menu order wins ties. The ranked receipt counts member
+decisions and ties separately. The main head's group log probability is
+cleared for the concrete action.
 
