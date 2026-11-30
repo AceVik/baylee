@@ -5,6 +5,21 @@ use crate::tests::{obj, view};
 use baylee_core::ids::{ObjectId, PlayerId};
 use proptest::prelude::*;
 
+#[test]
+fn the_frozen_113_mana_layout_reads_a_snapshot_and_subsequent_patches() {
+    let mut table = view(2);
+    let mut sender = ViewSender::default();
+    let mut reader = ViewReader::default();
+    let snapshot = with_legacy_mana(|| sender.next(&table));
+    assert_eq!(reader.read(&snapshot).unwrap(), Some(&table));
+    assert_eq!(ViewFrame::whole(&snapshot), Some(table.clone()));
+
+    table.seq += 1;
+    table.seats[0].mana_pool.green = 2;
+    let patch = with_legacy_mana(|| sender.next(&table));
+    assert_eq!(reader.read(&patch).unwrap(), Some(&table));
+}
+
 fn told(sender: &mut ViewSender, reader: &mut ViewReader, view: &PlayerView) {
     let frame = sender.next(view);
     let got = reader.read(&frame).expect("a frame reads").cloned();
