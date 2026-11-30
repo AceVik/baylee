@@ -31,7 +31,7 @@ base64.workspace = true
 flate2.workspace = true
 tar.workspace = true
 zip.workspace = true
-time = { workspace = true, features = ["formatting"] }
+time = { workspace = true, features = ["formatting", "parsing"] }
 getrandom.workspace = true
 regex.workspace = true
 libloading = "0.9.1"

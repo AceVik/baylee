@@ -141,10 +141,25 @@ release.
 
 ## Build reuse and caches
 
+Use `cargo tools release timings AceVik/baylee RUN [ATTEMPT]` to compare
+workflow attempts. It reports runner queue time separately from execution and
+names the longest step for each job. With no attempt specified it reads the
+latest attempt. Record the main CI and tag release runs independently for
+each version, then measure gateway staging and the switch on the deploy host.
+
+The successful 0.2.5 release attempt (run 46342492538, attempt 2) took
+7 h 08 min. Its Apple Silicon row waited 4 h 36 min and ran for 2 h 22 min.
+The profile-guided build step itself took 2 h. The Intel v2 row occupied the
+same runner for 2 h 38 min. From 0.2.6 the Intel Mac needs one build for both
+archive names and Mac packaging can run on GitHub's runners.
+
 Release rows prepare `baylee-engine-local` before building the renderer.
 `cargo tools release engine-prepare` hashes the target, compiler, build
 configuration, and tracked inputs. Renderer source, renderer assets and the
-workspace version label can change across a hit. A matching engine component
+workspace version label can change across a hit. The generated API documents
+and website card status are publication outputs outside the engine build.
+From 0.2.7 they also stay outside the key. Its new format requires one fresh
+component per target before later tags can reuse it. A matching engine component
 comes from a previous published release, and its archive signature and embedded
 input key must match before the executable is staged. A miss builds the engine
 in `dist`. Each tag publishes the signed engine components alongside its full

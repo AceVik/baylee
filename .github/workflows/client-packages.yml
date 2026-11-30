@@ -192,6 +192,7 @@ jobs:
       # `--target`: the Intel Mac rows cross-compile on an arm runner, where
       # the host is not the row's target.
       - if: inputs.source-run == '' && inputs.client-profile != '' && matrix.profile
+        name: Build the profile-guided renderer
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
@@ -212,6 +213,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - if: inputs.source-run == '' && !(inputs.client-profile != '' && matrix.profile)
+        name: Build the desktop programs
         shell: bash
         env:
           BAYLEE_RELEASE_BUILD: '1'
@@ -223,6 +225,7 @@ jobs:
             cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
           fi
       - if: inputs.source-run == '' && env.OFFLOAD_PACKAGING != 'true'
+        name: Check client and engine targets
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
@@ -295,7 +298,8 @@ jobs:
         with:
           name: mac-binaries-${{ matrix.triple }}
           path: ${{ runner.temp }}/mac-binaries
-      - shell: bash
+      - name: Verify the Mac handoff and check client and engine targets
+        shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.triple }}
         run: |

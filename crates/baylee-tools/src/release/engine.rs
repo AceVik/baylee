@@ -157,7 +157,7 @@ fn input_key(root: &Path, target: &str) -> Result<String> {
     let dirty = capture(git().args(["status", "--porcelain", "--untracked-files=normal"]))?;
     ensure!(dirty.is_empty(), "engine reuse needs a clean checkout");
     let mut hash = Sha256::new();
-    feed(&mut hash, b"baylee desktop dist engine v1");
+    feed(&mut hash, b"baylee desktop dist engine v2");
     feed(&mut hash, target.as_bytes());
     feed(
         &mut hash,
@@ -209,17 +209,31 @@ fn input_key(root: &Path, target: &str) -> Result<String> {
             .position(|byte| *byte == b'\t')
             .context("invalid git tree entry")?;
         let path = &entry[tab + 1..];
-        // The renderer's own code and assets cannot reach the local engine.
-        // Include manifests, all shared crates and out-of-crate inputs as well.
-        if !path.starts_with(b"crates/baylee-client/src/")
-            && !path.starts_with(b"crates/baylee-client/assets/")
-            && !matches!(path, b"Cargo.toml" | b"Cargo.lock")
-        {
+        if engine_input(path) {
             feed(&mut hash, entry);
         }
     }
     workspace_inputs(root, &mut hash)?;
     Ok(super::artifacts::hex(&hash.finalize()))
+}
+
+fn engine_input(path: &[u8]) -> bool {
+    // Keep manifests, shared crates and out-of-crate engine assets. Exclude
+    // the renderer and the generated publication outputs that change every
+    // release even when the engine's inputs stay the same.
+    !(path.starts_with(b"crates/baylee-client/src/")
+        || path.starts_with(b"crates/baylee-client/assets/")
+        || path.starts_with(b"web/site/data/sets/set-") && path.ends_with(b".json")
+        || matches!(
+            path,
+            b"Cargo.toml"
+                | b"Cargo.lock"
+                | b"docs/api/feedback.openapi.yaml"
+                | b"docs/api/gateway-admin.openapi.yaml"
+                | b"docs/api/gateway.asyncapi.yaml"
+                | b"docs/api/gateway.openapi.yaml"
+                | b"web/site/data/sets.json"
+        ))
 }
 
 fn feed(hash: &mut Sha256, bytes: &[u8]) {

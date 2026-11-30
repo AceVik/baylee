@@ -19,6 +19,7 @@ mod mac_handoff;
 mod pe;
 mod policy;
 pub(crate) mod profile;
+mod timing;
 #[cfg(test)]
 mod tests;
 
@@ -43,6 +44,7 @@ Commands:
                                   .sha256 and print the notes on rebuilding; an empty
                                   COMMIT is a release without a profile
   assets DIR                      List what a release publishes from DIR, a path a line
+  timings OWNER/REPO RUN [ATTEMPT] Show workflow, queue, job and step durations
   pe-icon FILE...                 Verify Windows executable icon resources
   check-installers [--install] TARGET VERSION
                                   Open the installers and check what a player gets
@@ -104,6 +106,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             profile::notes(&root.join(directory), &root.join(builds), commit, tag)?
         ),
         ["assets", directory] => print!("{}", profile::assets(&root.join(directory), directory)?),
+        ["timings", repository, run] => print!("{}", timing::write(repository, run, None)?),
+        ["timings", repository, run, attempt] =>
+            print!("{}", timing::write(repository, run, Some(attempt))?),
         ["check-installers", "--install", target, version] => {
             check::run(root, true, target, version)?;
         }
