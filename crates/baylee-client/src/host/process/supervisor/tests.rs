@@ -106,11 +106,12 @@ fn opening() -> Bootstrap {
     let mut preset = crate::host::tests::duel_preset();
     preset.house_rules.loop_policy = LoopPolicy::Off;
     Bootstrap {
-        contract: Contract::new(LoopPolicy::Off),
-        initial: Initial::New(serde_json::to_vec(&preset).unwrap()),
+        initial: Initial::New {
+            preset: serde_json::to_vec(&preset).unwrap(),
+            name: "fixture".into(),
+        },
         seat: PlayerId::new(0),
         names: vec!["One".into(), "Two".into()],
-        persist: false,
     }
 }
 

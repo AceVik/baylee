@@ -1,4 +1,4 @@
-//! Real headless client subprocesses: no graphics, services or user settings.
+//! Real desktop engine subprocesses: no graphics, services or user settings.
 #![cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 use baylee_cards_pool as _;
 use baylee_client::host::{DuelHost, HostMessage, process::ProcessHost};
@@ -18,7 +18,7 @@ use std::{
 };
 
 fn command() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_baylee-client"))
+    Command::new(env!("CARGO_BIN_EXE_baylee-engine-local"))
 }
 
 pub(super) fn preset(policy: LoopPolicy) -> GamePreset {

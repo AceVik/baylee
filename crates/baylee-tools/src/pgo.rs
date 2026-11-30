@@ -229,10 +229,15 @@ fn ship(root: &Path, target: &Path, profile: &Path, triple: &str) -> Result<()> 
     Ok(())
 }
 
-/// Copies what a package takes: the three binaries and their symbols.
+/// Copies what a package takes: the desktop binaries and their symbols.
 fn stand_binaries(from: &Path, to: &Path) -> Result<()> {
     fs::create_dir_all(to)?;
-    for name in ["baylee-client", "baylee-launch", "baylee-seat"] {
+    for name in [
+        "baylee-client",
+        "baylee-launch",
+        "baylee-seat",
+        "baylee-engine-local",
+    ] {
         let binary = format!("{name}{}", std::env::consts::EXE_SUFFIX);
         fs::copy(from.join(&binary), to.join(&binary))
             .with_context(|| format!("standing {binary} in {}", to.display()))?;

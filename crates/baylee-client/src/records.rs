@@ -95,19 +95,49 @@ impl LiveRecord {
     /// handed the system, and only a machine that loses power loses the
     /// last steps, which `finish` syncs.
     pub(crate) fn write(&mut self, record: &[u8]) {
-        use std::io::Write as _;
         if self.finished || self.written >= record.len() || !past_header(record) {
             return;
+        }
+        self.append(&record[self.written..]);
+    }
+
+    /// Appends one verified piece received from the desktop worker.
+    pub(crate) fn append(&mut self, bytes: &[u8]) -> bool {
+        use std::io::Write as _;
+        if self.finished || bytes.is_empty() {
+            return false;
         }
         if self.file.is_none() {
             self.file = self.open();
         }
         let Some(file) = self.file.as_mut() else {
+            return false;
+        };
+        if file
+            .write_all(&baylee_client_core::bugreport::gzip(bytes))
+            .is_err()
+        {
+            return false;
+        }
+        self.written += bytes.len();
+        true
+    }
+
+    /// Compacts a successfully appended game on the supervisor thread.
+    pub(crate) fn compact_kept(&mut self) {
+        if self.file.take().is_none() {
+            return;
+        }
+        let Some(record) = self
+            .path
+            .as_deref()
+            .and_then(|p| file::read(p).ok())
+            .and_then(|bytes| baylee_client_core::bugreport::inflate(&bytes))
+        else {
             return;
         };
-        let member = baylee_client_core::bugreport::gzip(&record[self.written..]);
-        if file.write_all(&member).is_ok() {
-            self.written = record.len();
+        if record.len() == self.written {
+            self.finish(&record);
         }
     }
 

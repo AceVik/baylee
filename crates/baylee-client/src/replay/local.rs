@@ -8,6 +8,13 @@
 use baylee_client_core::replay::Perspectives;
 use baylee_client_core::replay::library::{Entry, LocalSeat, LocalSummary};
 
+#[cfg(any(
+    test,
+    feature = "embedded-host",
+    target_arch = "wasm32",
+    target_os = "android",
+    target_os = "ios"
+))]
 pub use super::projection::project;
 use baylee_gamehost::record::Line;
 

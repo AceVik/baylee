@@ -144,7 +144,7 @@ fn real_worker_matches_synchronous_play_and_its_record_resumes() {
     );
     for _ in 0..16 {
         assert_eq!(worker.resume_point().unwrap().hash, reference.hash());
-        let Some(action) = reference.session.house_action(seat) else {
+        let Some(action) = reference.game.session().house_action(seat) else {
             break;
         };
         worker.submit(action.clone());
@@ -165,24 +165,9 @@ fn real_worker_matches_synchronous_play_and_its_record_resumes() {
     .unwrap();
     assert_eq!(resumed.hash(), point.hash);
     assert_eq!(
-        format!("{:?}", resumed.session.pending()),
-        format!("{:?}", reference.session.pending())
+        format!("{:?}", resumed.game.session().pending()),
+        format!("{:?}", reference.game.session().pending())
     );
-}
-
-#[test]
-fn polling_continues_a_budget_exhausted_house_turn() {
-    let preset = crate::host::tests::duel_preset();
-    let seat = PlayerId::new(0);
-    let mut host = LocalHost::new(&preset, seat, &["You", "House"]).unwrap();
-    // Simulate a prior pump returning at its budget before the AI's mulligan.
-    host.statics = None;
-    assert!(host.session.pump_at_most(0).is_empty());
-    assert!(host.busy());
-    let messages = host.poll();
-    assert!(!host.busy());
-    assert!(messages.iter().any(|m| matches!(m, HostMessage::Choice(_))));
-    assert!(messages.iter().any(|m| matches!(m, HostMessage::View(..))));
 }
 
 #[test]
@@ -209,7 +194,7 @@ fn sliced_background_worker_streams_live_views_while_busy_and_matches_synchronou
     let mut saw_streaming_slices = false;
     for _ in 0..24 {
         assert_eq!(worker.resume_point().unwrap().hash, reference.hash());
-        let Some(action) = reference.session.house_action(seat) else {
+        let Some(action) = reference.game.session().house_action(seat) else {
             break;
         };
         worker.submit(action.clone());
@@ -270,7 +255,7 @@ fn sliced_background_worker_streams_live_views_while_busy_and_matches_synchronou
     .unwrap();
     assert_eq!(resumed.hash(), point.hash);
     assert_eq!(
-        format!("{:?}", resumed.session.pending()),
-        format!("{:?}", reference.session.pending())
+        format!("{:?}", resumed.game.session().pending()),
+        format!("{:?}", reference.game.session().pending())
     );
 }

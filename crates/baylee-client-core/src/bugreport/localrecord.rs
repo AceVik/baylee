@@ -24,7 +24,7 @@ pub const MAX_RECORD_BYTES: usize = 4 * 1024 * 1024;
 
 /// Maximum decoded JSON Lines for a record or replay tape. This is independent
 /// of the compressed/download size: a small gzip must not exhaust client RAM.
-pub const MAX_INFLATED_BYTES: usize = 256 * 1024 * 1024;
+pub const MAX_INFLATED_BYTES: usize = baylee_core::wire::MAX_LOCAL_RECORD_BYTES;
 
 /// How many records this device keeps.
 pub const KEEP_RECORDS: usize = 20;

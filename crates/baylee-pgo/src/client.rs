@@ -103,6 +103,7 @@ impl ClientPlan {
         let client = self
             .out(&generate)
             .join(format!("baylee-client{}", env::consts::EXE_SUFFIX));
+        self.stage_engine(&self.out(&generate))?;
         train(&client, &raw)?;
         require_counts_written(&raw)?;
 
@@ -144,6 +145,7 @@ impl ClientPlan {
                 .count(),
         };
         built.require_counts_used()?;
+        self.stage_engine(&built.binaries)?;
         Ok(built)
     }
 
@@ -194,7 +196,19 @@ impl ClientPlan {
                 .args(["--features", "baylee-client/dev-control"])
                 .env_remove("BAYLEE_RELEASE_BUILD");
         } else {
-            build.arg("build-client").env("BAYLEE_RELEASE_BUILD", "1");
+            build
+                .args([
+                    "build",
+                    "--locked",
+                    "--workspace",
+                    "--bin",
+                    "baylee-client",
+                    "--bin",
+                    "baylee-launch",
+                    "--bin",
+                    "baylee-seat",
+                ])
+                .env("BAYLEE_RELEASE_BUILD", "1");
         }
         build
             .args(["--profile", &self.profile])
@@ -205,6 +219,33 @@ impl ClientPlan {
             .env(FLAGS, flags.join(&FLAG_SEPARATOR.to_string()))
             .env(PIN, PINNED_CRATE);
         output_of(&mut build, &what)
+    }
+
+    /// The renderer's scenes start the headless engine. Keep its build outside the
+    /// renderer's instrumentation and use the same engine for a full local build.
+    fn stage_engine(&self, beside: &Path) -> Result<(), Failure> {
+        let target = self.targets.join("engine");
+        run(
+            Command::new(&self.cargo)
+                .args([
+                    "build",
+                    "--locked",
+                    "--workspace",
+                    "--bin",
+                    "baylee-engine-local",
+                    "--profile",
+                    &self.profile,
+                    "--target",
+                    &self.triple,
+                ])
+                .env("CARGO_TARGET_DIR", &target)
+                .current_dir(&self.root),
+            "building the local engine",
+        )?;
+        let name = format!("baylee-engine-local{}", env::consts::EXE_SUFFIX);
+        fs::copy(self.out(&target).join(&name), beside.join(&name))
+            .map_err(|e| Failure(format!("staging the local engine: {e}")))?;
+        Ok(())
     }
 
     /// Where a target directory's binaries are.

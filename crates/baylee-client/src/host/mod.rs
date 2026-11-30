@@ -10,12 +10,17 @@
 use baylee_cards::decks::DevZone;
 use baylee_core::ids::PlayerId;
 use baylee_core::preset::GamePreset;
-use baylee_engine::choice::{Pending, PlayerAction};
-use baylee_engine::engine::{DetectLoops, LoopDetection};
-use baylee_gamehost::Session;
+#[cfg(test)]
+use baylee_engine::choice::Pending;
+use baylee_engine::choice::PlayerAction;
+#[cfg(test)]
 use baylee_protocol::v1::{self, Envelope};
-use baylee_view::{GameStatic, LogTail, PlayerView, StaticReader, ViewReader};
-
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+use baylee_view::GameStatic;
+#[cfg(test)]
+use baylee_view::LogTail;
+#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+use baylee_view::PlayerView;
 #[cfg(any(test, target_os = "android", target_os = "ios"))]
 mod background;
 
@@ -27,258 +32,35 @@ pub mod process;
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub(crate) mod snapshot;
 
-mod messages;
-pub use messages::{HostMessage, ResumePoint};
+#[cfg(test)]
+use baylee_local_link::envelopes::push_host_message;
+pub(crate) use baylee_local_link::envelopes::{
+    SeatViews, host_message, log_tail, try_merge_log_chunk,
+};
+pub use baylee_local_link::{HostMessage, ResumePoint};
 mod types;
 pub use types::{Closure, DuelHost, LinkState, RankedClocks};
+#[cfg(any(
+    test,
+    feature = "embedded-host",
+    target_arch = "wasm32",
+    target_os = "android",
+    target_os = "ios"
+))]
+mod embedded;
+#[cfg(any(
+    test,
+    feature = "embedded-host",
+    target_arch = "wasm32",
+    target_os = "android",
+    target_os = "ios"
+))]
+pub use embedded::LocalHost;
+pub use variants::{install, install_resumed};
 
-mod envelopes;
-use envelopes::push_host_message;
-pub(crate) use envelopes::{SeatViews, host_message, log_tail, try_merge_log_chunk};
-
-/// How long one house search at a table of this program may take before it
-/// is given up and the level's own answer stands: as long as an engine
-/// server gives one by default (`baylee_engine_server::foresight::WALL_MS`).
-#[cfg(not(target_arch = "wasm32"))]
-const LOCAL_WALL: std::time::Duration = std::time::Duration::from_secs(3);
-
-/// The wall guard's clock: the time since this program first asked.
-#[cfg(not(target_arch = "wasm32"))]
-fn monotonic() -> std::time::Duration {
-    static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    ORIGIN.get_or_init(std::time::Instant::now).elapsed()
+fn record_name(seed: u64) -> String {
+    baylee_client_core::bugreport::record_file_name(wall_ms(), seed)
 }
-
-/// A duel hosted inside this process.
-///
-/// Used for solo play against the house AI, for the open world's embedded
-/// duels, and for tests — a headless test can play a whole game through the
-/// same code path a networked client uses, because the messages are identical.
-pub struct LocalHost<D: LoopDetection = DetectLoops> {
-    session: Session<D>,
-    seat: PlayerId,
-    /// The opening payload, still encoded — see [`LocalHost::absorb`].
-    statics: Option<Envelope>,
-    pending_out: Vec<HostMessage>,
-    /// What this seat's frames left it.
-    views: SeatViews,
-    /// The game's record so far: the same JSON Lines a hosted game's engine
-    /// writes (#315), taken from the session after every step.
-    record: Vec<u8>,
-    /// Its file among the kept records, written step by step
-    /// (`crate::records`).
-    live: crate::records::LiveRecord,
-    /// The local seat's decklist, for the creature-type chooser's quick list.
-    deck: Vec<baylee_core::ids::CardIndex>,
-    /// The record's file name, and what each seat is called: what a restart
-    /// needs to rebuild this game ([`DuelHost::resume_point`]).
-    record_name: String,
-    names: Vec<String>,
-    /// Maximum house AI steps answered in one `poll` or `submit` slice before
-    /// yielding intermediate `HostMessage::View` updates to the UI.
-    pump_budget: usize,
-}
-
-impl<D: LoopDetection> LocalHost<D> {
-    /// Installs the local rules engine behind the renderer's non-blocking seam.
-    /// Mobile clients run it on one dedicated worker; browser builds retain
-    /// the synchronous host until a worker transport is available there.
-    /// Desktop callers use [`LocalHost::install`], whose process can be stopped.
-    ///
-    /// On the worker the house searches as at a hosted table
-    /// ([`Self::searching`]). A browser build's house does not: its host
-    /// runs on the frame's own thread, where a searched answer would hold
-    /// the page for up to a second.
-    #[must_use]
-    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
-    pub fn into_installed(self) -> crate::InstalledHost {
-        #[cfg(not(target_arch = "wasm32"))]
-        let host: Box<dyn DuelHost> = Box::new(background::BackgroundHost::new(self.searching()));
-        #[cfg(target_arch = "wasm32")]
-        let host: Box<dyn DuelHost> = Box::new(self);
-        crate::InstalledHost(host)
-    }
-
-    /// This table with the house trying its options in copies of the game
-    /// before it answers, within each level's own bound (`docs/house-ai.md`
-    /// §"Foresight at a host"): no search past `expert`'s bound, one search
-    /// at a time in this program, given up after [`LOCAL_WALL`] of wall time
-    /// for the level's own answer, and one searched answer per slice so the
-    /// table moves while the house thinks. A table built for a test plays
-    /// without it unless it asks.
-    #[cfg(not(target_arch = "wasm32"))]
-    #[must_use]
-    pub fn searching(mut self) -> Self {
-        static SEARCHES: std::sync::OnceLock<std::sync::Arc<baylee_gamehost::Searches>> =
-            std::sync::OnceLock::new();
-        let permits =
-            std::sync::Arc::clone(SEARCHES.get_or_init(|| baylee_gamehost::Searches::new(1)));
-        self.session.set_foresight(true);
-        self.session
-            .set_foresight_host(baylee_gamehost::HostForesight {
-                percent: 100,
-                ceiling: baylee_core::preset::AIProfile::EXPERT_WORK,
-                wall: Some(baylee_gamehost::WallGuard {
-                    clock: monotonic,
-                    limit: LOCAL_WALL,
-                }),
-                permits: Some(permits),
-                yields: true,
-                needs_a_person: true,
-            });
-        self
-    }
-
-    /// Sets the maximum number of house AI steps answered per slice before
-    /// streaming intermediate views.
-    #[must_use]
-    pub const fn with_pump_budget(mut self, budget: usize) -> Self {
-        self.pump_budget = if budget == 0 { 1 } else { budget };
-        self
-    }
-
-    /// Starts a game from a preset, with the local player on `seat`.
-    ///
-    /// Returns `None` when the preset does not produce a playable game — a
-    /// malformed deck, or a seat count the engine refuses.
-    #[must_use]
-    pub fn with_detection(
-        preset: &GamePreset,
-        seat: PlayerId,
-        seat_names: &[&str],
-    ) -> Option<Self> {
-        // Untimed: nothing here runs a decision clock — that is the
-        // engine-server's attach loop — so a limit would only be drawn,
-        // counted down to nought in plain sight now that the client shows
-        // every clock in full, and then never enforced.
-        let mut preset = preset.clone();
-        preset.house_rules.decision_timeout_secs = 0;
-        let mut session = Session::recorded_with_detection(&preset, baylee_build::short())?;
-        session.describe(
-            "local".to_string(),
-            seat_names.iter().map(|n| (*n).to_string()).collect(),
-        );
-        let statics = session.game_static_envelope(seat);
-        let record_name = baylee_client_core::bugreport::record_file_name(wall_ms(), preset.seed);
-        let mut host = Self {
-            session,
-            seat,
-            statics: Some(statics),
-            pending_out: Vec::new(),
-            views: SeatViews::default(),
-            record: Vec::new(),
-            live: crate::records::LiveRecord::new(&record_name),
-            deck: own_deck(&preset, seat),
-            record_name,
-            names: seat_names.iter().map(|n| (*n).to_string()).collect(),
-            pump_budget: 4096,
-        };
-        host.take_the_record();
-        Some(host)
-    }
-
-    /// The game kept as `record` (the file `record_name` among the kept
-    /// records) picked up where it stops, the local player on `seat`: what
-    /// a restart into an update comes back to (`docs/client.md`
-    /// §"Restarting into an update"). The record goes on in the same file.
-    ///
-    /// # Errors
-    /// Why the record did not rebuild the game, in words for the log.
-    pub fn resume_with_detection(
-        record: Vec<u8>,
-        record_name: &str,
-        seat: PlayerId,
-        seat_names: &[String],
-    ) -> Result<Self, String> {
-        let mut session =
-            Session::resume_with_detection(&record).map_err(|why| format!("{why:?}"))?;
-        session.describe("local".to_string(), seat_names.to_vec());
-        let preset = record
-            .split(|b| *b == b'\n')
-            .next()
-            .and_then(|header| serde_json::from_slice(header).ok())
-            .and_then(|line| match line {
-                baylee_gamehost::record::Line::Header { preset, .. } => Some(preset),
-                _ => None,
-            })
-            .ok_or("the record has no header")?;
-        if seat.get() as usize >= preset.seats.len() {
-            return Err("no such seat".to_string());
-        }
-        let statics = session.game_static_envelope(seat);
-        Ok(Self {
-            session,
-            seat,
-            statics: Some(statics),
-            pending_out: Vec::new(),
-            views: SeatViews::default(),
-            live: crate::records::LiveRecord::continuing(record_name, record.len()),
-            record,
-            deck: own_deck(&preset, seat),
-            record_name: record_name.to_string(),
-            names: seat_names.to_vec(),
-            pump_budget: 4096,
-        })
-    }
-
-    /// The engine's hash, as a record writes it.
-    #[must_use]
-    pub fn hash(&self) -> String {
-        format!("{:016x}", self.session.snapshot_hash())
-    }
-}
-
-/// The seat's decklist in `preset`.
-fn own_deck(preset: &GamePreset, seat: PlayerId) -> Vec<baylee_core::ids::CardIndex> {
-    preset
-        .seats
-        .get(seat.get() as usize)
-        .map_or_default(|spec| spec.deck.iter().map(|entry| entry.card).collect())
-}
-
-impl<D: LoopDetection> LocalHost<D> {
-    /// Takes what the session recorded since the last step and puts it on
-    /// disk at once, so a crash loses at most the step it happened in; the
-    /// moment the game is over the file is finished.
-    fn take_the_record(&mut self) {
-        let fresh = self.session.take_record();
-        if fresh.is_empty() {
-            return;
-        }
-        let ended = fresh
-            .split(|b| *b == b'\n')
-            .any(|line| line.starts_with(br#"{"kind":"end""#));
-        self.record.extend_from_slice(&fresh);
-        if ended {
-            self.live.finish(&self.record);
-        } else {
-            self.live.write(&self.record);
-        }
-    }
-
-    /// Decodes the session's envelopes for this seat.
-    ///
-    /// The local host deliberately goes through the same protobuf envelopes a
-    /// socket would carry rather than reaching into the engine: if the wire
-    /// encoding loses something, solo play loses it too, and the bug is found
-    /// at a desk instead of in a match.
-    fn absorb(&mut self, routed: Vec<(PlayerId, Envelope)>) {
-        for (player, envelope) in routed {
-            if player != self.seat {
-                continue;
-            }
-            push_host_message(&mut self.pending_out, envelope, &mut self.views);
-        }
-        // Nothing is lost between a session and this host, so a view that did
-        // not place is a bug here; a seat in a game is still owed its table.
-        if self.views.take_lost() {
-            for envelope in self.session.resume(self.seat, 0) {
-                push_host_message(&mut self.pending_out, envelope, &mut self.views);
-            }
-        }
-    }
-}
-
 /// The wall time the game log stamps its lines with (#300), through
 /// `web_time`, because `std::time::SystemTime::now` panics in a browser.
 fn wall_ms() -> u64 {
@@ -287,100 +69,6 @@ fn wall_ms() -> u64 {
         .map_or(0, |since| {
             u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
         })
-}
-
-impl<D: LoopDetection> DuelHost for LocalHost<D> {
-    fn poll(&mut self) -> Vec<HostMessage> {
-        let mut out = Vec::new();
-        let opening = self.statics.take();
-        let opens = opening.is_some();
-        if let Some(statics) = opening {
-            out.extend(host_message(statics, &mut self.views));
-        }
-        if opens || (self.pending_out.is_empty() && self.session.needs_pump()) {
-            self.session.tell_time(wall_ms());
-            let routed = self.session.pump_slice(self.pump_budget);
-            self.absorb(routed);
-        }
-        out.append(&mut self.pending_out);
-        self.take_the_record();
-        // A table of one seat is open as soon as it is dealt: nobody else is
-        // loading, and no clock runs here. Said anyway, and last, because
-        // every host that serves a seat does (#256).
-        if opens {
-            out.push(HostMessage::Curtain);
-        }
-        out
-    }
-
-    fn submit(&mut self, action: PlayerAction) {
-        self.session.tell_time(wall_ms());
-        match self.session.act_slice(self.seat, action, self.pump_budget) {
-            Ok(routed) => self.absorb(routed),
-            // A refusal must cost the seat the action and nothing else. The
-            // client drops its `Interaction` the moment it submits, so a
-            // `Failed` on its own leaves the player holding no question at
-            // all — every later key and click then does nothing, which reads
-            // exactly like a dead client. `reask` is read-only, so handing
-            // the question back cannot advance the game. It carries no log:
-            // a refusal loses no frame, and `snapshot` would tell the seat
-            // every line of the game again for each one.
-            Err(reason) => {
-                self.pending_out.push(HostMessage::Failed(reason));
-                for envelope in self.session.reask(self.seat) {
-                    push_host_message(&mut self.pending_out, envelope, &mut self.views);
-                }
-            }
-        }
-        self.take_the_record();
-    }
-
-    fn seat_setting(&mut self, setting: baylee_view::SeatSetting) {
-        self.session.tell_time(wall_ms());
-        match self.session.seat_setting(self.seat, setting) {
-            Ok(routed) => self.absorb(routed),
-            Err(reason) => self.pending_out.push(HostMessage::Failed(reason)),
-        }
-        self.take_the_record();
-    }
-
-    /// Nothing to say: this table opened on the first poll.
-    fn ready(&mut self) {}
-
-    fn own_deck(&self) -> Vec<baylee_core::ids::CardIndex> {
-        self.deck.clone()
-    }
-
-    fn seat(&self) -> PlayerId {
-        self.seat
-    }
-
-    fn local_record(&self) -> Option<&[u8]> {
-        Some(&self.record)
-    }
-
-    fn resume_point(&self) -> Option<ResumePoint> {
-        Some(ResumePoint {
-            record: self.record_name.clone(),
-            seat: self.seat,
-            names: self.names.clone(),
-            hash: self.hash(),
-        })
-    }
-
-    fn busy(&self) -> bool {
-        self.session.needs_pump()
-    }
-}
-
-/// A game left before its end is kept as far as it went: the table closed,
-/// the lobby took another, or the client is quitting. Its steps are on disk
-/// already; this compacts them into one gzip member.
-impl<D: LoopDetection> Drop for LocalHost<D> {
-    fn drop(&mut self) {
-        self.take_the_record();
-        self.live.finish(&self.record);
-    }
 }
 
 /// Builds a standalone two-seat test duel (`Allytifact` vs `Victory`) from the

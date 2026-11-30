@@ -1,5 +1,7 @@
 //! Messages and checkpoints shared by local and remote duel hosts.
-use super::{GameStatic, LogTail, Pending, PlayerId, PlayerView};
+use baylee_core::ids::PlayerId;
+use baylee_engine::choice::Pending;
+use baylee_view::{GameStatic, LogTail, PlayerView};
 
 /// Something a host tells the client.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -39,7 +41,7 @@ pub enum HostMessage {
     /// §"Replays"): what follows is the table at another moment, told from
     /// its first log line. The client forgets the view it holds and the log
     /// book, takes down the end, places the next board without a glide and
-    /// plays no cue across it. Only a [`crate::replay::ReplayHost`] sends it.
+    /// plays no cue across it. Only a the replay host sends it.
     Jump,
     /// Human preparation progress and departure relative to receipt, clock corrected.
     Preparing {

@@ -42,6 +42,7 @@ baylee-engine.workspace = true
 # (`host.rs`, `LocalHost::into_installed`). Not `simulation`, the training
 # harness, which no shipped build may hold (`cargo dev gate shipped-features`).
 baylee-gamehost = { workspace = true, features = ["foresight"] }
+baylee-local-link.workspace = true
 baylee-protocol.workspace = true
 baylee-view.workspace = true
 # The header logo's accessible name (`shellkit::header::brand_mark`); bevy_a11y
@@ -71,7 +72,12 @@ web-time.workspace = true
 webbrowser.workspace = true
 qrcodegen.workspace = true
 
+[target.'cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))'.dependencies]
+baylee-engine-local.workspace = true
+
 [dev-dependencies]
+baylee-client = { path = ".", features = ["embedded-host"] }
+baylee-engine-local.workspace = true
 baylee-tower-content.workspace = true
 # Assert wire compatibility against the exact browser SDK crypto build.
 central-crypto.workspace = true
@@ -91,6 +97,8 @@ log.workspace = true
 flate2.workspace = true
 
 [features]
+# Expose the in-process adapter to callers of the renderer library and its tests.
+embedded-host = ["dep:baylee-engine-local"]
 # The dev-control harness: a loopback HTTP server that presses keys, moves
 # the pointer, dumps the client's own state and takes screenshots, so the
 # client can be driven and read while its window is not in the foreground.
@@ -188,6 +196,7 @@ sha2.workspace = true
 # replaces itself on exit. Not in a browser, whose page is the update, nor on
 # a phone, whose store is (`docs/client.md` §"Updating").
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
+baylee-engine-local = { workspace = true, optional = true }
 baylee-update.workspace = true
 baylee-worker.workspace = true
 tokio.workspace = true

@@ -78,7 +78,7 @@ fn contained_replays_equal_native_projection_for_every_policy_and_perspective() 
                 verify: Verify::Stop,
             }
             .with_command(
-                Command::new(env!("CARGO_BIN_EXE_baylee-client")),
+                Command::new(env!("CARGO_BIN_EXE_baylee-engine-local")),
                 &progress,
                 &cancel,
             )

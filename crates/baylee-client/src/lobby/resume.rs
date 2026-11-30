@@ -307,11 +307,10 @@ fn rebuild(
     hash: &str,
 ) -> Result<crate::InstalledHost, Phrase> {
     let bytes = crate::records::read_kept(record).ok_or(Phrase::ResumeFailed)?;
-    crate::host::LocalHost::install_resumed(bytes, record, PlayerId::new(seat), names, hash)
-        .map_err(|why| {
-            warn!("resume: the record did not rebuild the game: {why}");
-            Phrase::ResumeGameDiffers
-        })
+    crate::host::install_resumed(bytes, record, PlayerId::new(seat), names, hash).map_err(|why| {
+        warn!("resume: the record did not rebuild the game: {why}");
+        Phrase::ResumeGameDiffers
+    })
 }
 
 /// The hub's tab, the settings section and the builder's deck, as they were.

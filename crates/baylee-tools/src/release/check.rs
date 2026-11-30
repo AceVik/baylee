@@ -203,7 +203,12 @@ fn mac_mounted(root: &Path, mnt: &Path, install: bool, arch: &str) -> Result<()>
     // Each program is the target's one slice: an Intel dmg holding an arm
     // build (or the reverse) would install and then refuse to start.
     let slice = if arch == "x86_64" { "x86_64" } else { "arm64" };
-    for program in ["baylee-client", "baylee-runtime", "baylee-seat"] {
+    for program in [
+        "baylee-client",
+        "baylee-runtime",
+        "baylee-seat",
+        "baylee-engine-local",
+    ] {
         need(&macos.join(program))?;
         let archs = output(Command::new("lipo").arg("-archs").arg(macos.join(program)))?;
         ensure!(
@@ -296,6 +301,7 @@ fn windows(
         "baylee-client.exe",
         "baylee-runtime.exe",
         "baylee-seat.exe",
+        "baylee-engine-local.exe",
         "baylee.ico",
         "LICENSE",
         "NOTICE",
@@ -393,6 +399,7 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
         "baylee-client",
         "baylee-runtime",
         "baylee-seat",
+        "baylee-engine-local",
         "LICENSE",
         "NOTICE",
         "README.txt",
@@ -426,6 +433,10 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
     let contents = output(Command::new("dpkg-deb").arg("--contents").arg(&deb))?;
     let has = |suffix: &str| contents.lines().any(|l| l.ends_with(suffix));
     ensure!(has("./opt/baylee/baylee-runtime"), ".deb has no runtime");
+    ensure!(
+        has("./opt/baylee/baylee-engine-local"),
+        ".deb has no local engine"
+    );
     ensure!(has("./opt/baylee/baylee-seat"), ".deb has no seat bridge");
     for n in LINUX_ICON_SIZES {
         ensure!(
@@ -451,6 +462,7 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
     for file in [
         "/opt/baylee/baylee-runtime",
         "/opt/baylee/baylee-seat",
+        "/opt/baylee/baylee-engine-local",
         "/usr/share/applications/baylee.desktop",
     ] {
         need(Path::new(file))?;

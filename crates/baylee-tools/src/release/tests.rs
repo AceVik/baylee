@@ -409,7 +409,9 @@ fn every_release_build_makes_the_seat_bridge() {
     assert!(workflow.contains(
         "PACKAGE_PROFILE: ${{ (inputs.release || inputs.client-profile != '') && 'dist' || 'package-check' }}"
     ));
-    assert!(cargo_alias(&root, "build-client").contains("--bin baylee-seat"));
+    for program in ["baylee-seat", "baylee-engine-local"] {
+        assert!(cargo_alias(&root, "build-client").contains(&format!("--bin {program}")));
+    }
 }
 
 /// `cargo check-client` checks every target of the shipped client's crates on
@@ -457,9 +459,14 @@ fn client_check_covers_every_platform_cfg() {
         found
     };
     let mut client = BTreeSet::new();
-    let mut queue: VecDeque<String> = ["baylee-client", "baylee-update", "baylee-seat"]
-        .map(str::to_owned)
-        .into();
+    let mut queue: VecDeque<String> = [
+        "baylee-client",
+        "baylee-update",
+        "baylee-seat",
+        "baylee-engine-local",
+    ]
+    .map(str::to_owned)
+    .into();
     while let Some(name) = queue.pop_front() {
         if client.insert(name.clone()) {
             queue.extend(dependencies(&name));

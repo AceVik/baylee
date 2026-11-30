@@ -1,5 +1,7 @@
 //! Owns the OS child until it is reaped, including UI cancellation and errors.
-use super::wire::{Bootstrap, FRAME_LIMIT, INITIAL_LIMIT, Input, Output, Reply};
+use super::wire::{
+    Bootstrap, Contract, FRAME_LIMIT, HELLO_LIMIT, INITIAL_LIMIT, Input, Output, Reply,
+};
 use baylee_worker::{Budget, Limits};
 use std::{
     process::{Command, Stdio},
@@ -83,7 +85,6 @@ pub(super) async fn run(
     }
     let mut command = tokio::process::Command::from(command);
     command
-        .arg("--local-engine")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -133,19 +134,26 @@ async fn exchange(
     let policy = initial.preset()?.house_rules.loop_policy;
     write(
         &mut stdin,
+        &baylee_core::wire::encode(&Contract::new(policy)),
+        HELLO_LIMIT,
+    )
+    .await?;
+    match read_limit(&mut stdout, HELLO_LIMIT).await? {
+        Output::Hello(contract) if contract.accepts(policy) => {}
+        _ => return Err("the local engine version differs from its owner".into()),
+    }
+    let record = super::record::Record::for_game(&initial.initial);
+    write(
+        &mut stdin,
         &baylee_core::wire::encode(&initial),
         INITIAL_LIMIT,
     )
     .await?;
     // Release a resumed tape before constructing and streaming its new copy.
     drop(initial);
-    match read(&mut stdout).await? {
-        Output::Hello(contract) if contract.accepts(policy) => {}
-        _ => return Err("the local engine version differs from its owner".into()),
-    }
     match target {
         Target::Game { input, output } => {
-            game(&mut stdin, &mut stdout, input, output, budget, born).await
+            game(&mut stdin, &mut stdout, input, output, record, budget, born).await
         }
         Target::Replay { progress, bytes } => {
             projection(&mut stdout, progress, bytes, budget, born).await
@@ -158,6 +166,7 @@ async fn game(
     stdout: &mut tokio::process::ChildStdout,
     mut input: mpsc::Receiver<Input>,
     output: &mpsc::Sender<Reply>,
+    mut record: Option<super::record::Record>,
     budget: &Mutex<Budget>,
     born: Instant,
 ) -> Result<(), String> {
@@ -166,6 +175,9 @@ async fn game(
             return Err("the local engine repeated its handshake".into());
         };
         mark(budget, baylee_worker::IDLE, born)?;
+        if let Some(writer) = &mut record {
+            writer.accept(&reply.record)?;
+        }
         let done = reply.done;
         output
             .send(reply)
@@ -228,11 +240,18 @@ fn mark(budget: &Mutex<Budget>, marker: u8, born: Instant) -> Result<(), String>
 }
 
 async fn read(reader: &mut tokio::process::ChildStdout) -> Result<Output, String> {
+    read_limit(reader, FRAME_LIMIT).await
+}
+
+async fn read_limit(
+    reader: &mut tokio::process::ChildStdout,
+    limit: usize,
+) -> Result<Output, String> {
     let prefix = reader
         .read_u32()
         .await
         .map_err(|_| "the local output pipe closed")?;
-    let size = baylee_worker::frame::length(prefix.to_be_bytes(), FRAME_LIMIT)
+    let size = baylee_worker::frame::length(prefix.to_be_bytes(), limit)
         .map_err(|_| "the local engine response was too large")?;
     let mut bytes = vec![0; size];
     reader

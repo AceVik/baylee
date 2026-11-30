@@ -1,14 +1,39 @@
 //! The private helper owns all local rules and AI work. Its input reader keeps
 //! observing owner death even while a rules operation does not return.
-use super::wire::{
-    Bootstrap, Contract, FRAME_LIMIT, INITIAL_LIMIT, Initial, Input, Output, RECORD_CHUNK, Reply,
-};
-use crate::host::{DuelHost, LocalHost};
+use baylee_cards_pool as _;
 use baylee_core::{preset::LoopPolicy, wire};
 use baylee_engine::engine::{DetectLoops, LoopDetection, NoLoopDetection};
+use baylee_engine_local::session::LocalGame;
+use baylee_local_link::wire::{
+    Bootstrap, Contract, FRAME_LIMIT, INITIAL_LIMIT, Initial, Input, Output, RECORD_CHUNK, Reply,
+};
+use std::io::Write as _;
 use std::{io, sync::mpsc};
 
-pub(super) fn run() -> Result<(), String> {
+fn main() -> std::process::ExitCode {
+    if std::env::args_os().len() == 1 && run().is_ok() {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    }
+}
+
+fn run() -> Result<(), String> {
+    // Refuse a mismatched executable before the owner sends a preset or kept game.
+    let hello = baylee_worker::frame::read(
+        &mut io::stdin().lock(),
+        baylee_local_link::wire::HELLO_LIMIT,
+    )
+    .map_err(|_| "the local hello is missing")?;
+    let expected: Contract = wire::decode(&hello).map_err(|_| "the local hello is invalid")?;
+    let ours = expected.matching().ok_or("incompatible local engine")?;
+    baylee_worker::frame::write(
+        &mut io::stdout().lock(),
+        &wire::encode(&Output::Hello(ours)),
+        baylee_local_link::wire::HELLO_LIMIT,
+    )
+    .map_err(|_| "the local hello failed")?;
+    io::stdout().flush().map_err(|_| "the local hello failed")?;
     let (initial_tx, initial_rx) = mpsc::sync_channel(1);
     let (input_tx, input_rx) = mpsc::sync_channel(1);
     std::thread::Builder::new()
@@ -41,17 +66,13 @@ pub(super) fn run() -> Result<(), String> {
         .recv()
         .map_err(|_| "the local owner disappeared")?;
     let preset = initial.preset()?;
-    if !initial.contract.accepts(preset.house_rules.loop_policy)
+    if !expected.accepts(preset.house_rules.loop_policy)
         || usize::from(initial.seat.get()) >= preset.seats.len()
         || initial.names.len() != preset.seats.len()
     {
         return Err("the local engine contract differs from its owner".into());
     }
     let mut stdout = io::stdout().lock();
-    write(
-        &mut stdout,
-        &Output::Hello(Contract::new(preset.house_rules.loop_policy)),
-    )?;
     if let Initial::Replay {
         record,
         header,
@@ -60,7 +81,7 @@ pub(super) fn run() -> Result<(), String> {
     {
         let header =
             serde_json::from_slice(&header).map_err(|_| "the local replay header is invalid")?;
-        crate::replay::projection::stream(
+        baylee_engine_local::replay::stream(
             &record,
             initial.names,
             header,
@@ -81,29 +102,29 @@ pub(super) fn run() -> Result<(), String> {
         let _ = input_rx.recv();
         return Ok(());
     }
-    let host = match preset.house_rules.loop_policy {
-        LoopPolicy::Off => make::<NoLoopDetection>(initial, &preset)?,
+    match preset.house_rules.loop_policy {
+        LoopPolicy::Off => play::<NoLoopDetection>(initial, &preset, &input_rx, &mut stdout),
         LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
-            make::<DetectLoops>(initial, &preset)?
+            play::<DetectLoops>(initial, &preset, &input_rx, &mut stdout)
         }
-    };
-    play(host, &input_rx, &mut stdout)
+    }
 }
 
-fn make<D: LoopDetection>(
+fn play<D: LoopDetection>(
     initial: Bootstrap,
     preset: &baylee_core::preset::GamePreset,
-) -> Result<Box<dyn DuelHost>, String> {
-    let resuming = matches!(initial.initial, Initial::Resume { .. });
+    input: &mpsc::Receiver<Input>,
+    writer: &mut impl io::Write,
+) -> Result<(), String> {
     let mut host = match initial.initial {
-        Initial::New(_) => {
+        Initial::New { name, .. } => {
             let names: Vec<_> = initial.names.iter().map(String::as_str).collect();
-            LocalHost::<D>::with_detection(preset, initial.seat, &names)
+            LocalGame::<D>::with_detection(preset, initial.seat, &names, name)
                 .ok_or("the local game setup is not playable")?
         }
         Initial::Resume { record, name, hash } => {
             let host =
-                LocalHost::<D>::resume_with_detection(record, &name, initial.seat, &initial.names)?;
+                LocalGame::<D>::resume_with_detection(record, &name, initial.seat, &initial.names)?;
             if host.hash() != hash {
                 return Err("the rebuilt game differs from the restart".into());
             }
@@ -111,30 +132,12 @@ fn make<D: LoopDetection>(
         }
         Initial::Replay { .. } => return Err("a replay cannot start a local game".into()),
     };
-    // Reconstruct and verify first, with the store still closed. In particular
-    // a wrong restart hash must not rewrite the player's existing tape on Drop.
-    if initial.persist {
-        crate::settings::open_store();
-        host.live = if resuming {
-            crate::records::LiveRecord::continuing(&host.record_name, host.record.len())
-        } else {
-            crate::records::LiveRecord::new(&host.record_name)
-        };
-        host.live.write(&host.record);
-    }
-    Ok(Box::new(host.searching()))
-}
-
-fn play(
-    mut host: Box<dyn DuelHost>,
-    input: &mpsc::Receiver<Input>,
-    writer: &mut impl io::Write,
-) -> Result<(), String> {
+    host.enable_search();
     let mut recorded = 0;
     loop {
         let messages = host.poll();
         let done = !host.busy();
-        let record = host.local_record().unwrap_or_default();
+        let record = host.record();
         // A large resumed tape is streamed in bounded pieces, never one giant
         // response allocation. Every byte is forwarded exactly once.
         for chunk in record[recorded..].chunks(RECORD_CHUNK) {
@@ -154,7 +157,7 @@ fn play(
             &Output::Progress(Reply {
                 messages,
                 record: Vec::new(),
-                resume: done.then(|| host.resume_point()).flatten(),
+                resume: done.then(|| host.resume_point()),
                 done,
             }),
         )?;

@@ -30,6 +30,9 @@ use std::cell::Cell;
 
 use serde::{Deserialize, Serialize};
 
+/// Maximum inflated bytes in a desktop game record or replay.
+pub const MAX_LOCAL_RECORD_BYTES: usize = 256 * 1024 * 1024;
+
 thread_local! {
     /// Whether [`encode`] is running on this thread.
     static WRITING_A_FRAME: Cell<bool> = const { Cell::new(false) };

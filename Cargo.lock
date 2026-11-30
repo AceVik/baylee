@@ -1866,10 +1866,13 @@ dependencies = [
  "baylee-cards-dsl",
  "baylee-cards-pool",
  "baylee-cardtext",
+ "baylee-client",
  "baylee-client-core",
  "baylee-core",
  "baylee-engine",
+ "baylee-engine-local",
  "baylee-gamehost",
+ "baylee-local-link",
  "baylee-protocol",
  "baylee-seal",
  "baylee-tower-content",
@@ -2102,6 +2105,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-engine-local"
+version = "0.2.5-beta.o1"
+dependencies = [
+ "baylee-build",
+ "baylee-cards",
+ "baylee-cards-pool",
+ "baylee-client",
+ "baylee-client-core",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-gamehost",
+ "baylee-local-link",
+ "baylee-protocol",
+ "baylee-view",
+ "baylee-worker",
+ "serde_json",
+ "sysinfo",
+ "uuid",
+ "web-time",
+]
+
+[[package]]
 name = "baylee-engine-server"
 version = "0.2.5-beta.o1"
 dependencies = [
@@ -2269,6 +2294,21 @@ dependencies = [
  "libsecret",
  "windows-native-keyring-store",
  "zeroize",
+]
+
+[[package]]
+name = "baylee-local-link"
+version = "0.2.5-beta.o1"
+dependencies = [
+ "baylee-build",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-protocol",
+ "baylee-view",
+ "prost",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

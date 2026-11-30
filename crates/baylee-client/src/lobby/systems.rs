@@ -508,7 +508,7 @@ pub(super) fn poll(
                     .map_or(Lang::En, |s| baylee_client_core::Lang::of(&s.lang));
                 let names = super::offline::seat_names(&preset, lang);
                 let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-                crate::host::LocalHost::install(&preset, PlayerId::new(0), &refs)
+                crate::host::install(&preset, PlayerId::new(0), &refs)
             }) {
             Some(host) => {
                 state.connected = true;

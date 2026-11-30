@@ -28,9 +28,6 @@ fn main() {
         if baylee_client::portraits::helper_if_asked() {
             return;
         }
-        if baylee_client::host::process::helper_if_asked() {
-            return;
-        }
         // What the updater's first check is timed from.
         baylee_client::update::native::mark_start();
         if baylee_client::update::native::helper_if_asked() {

@@ -1,5 +1,8 @@
 //! Decode seat envelopes and merge consecutive log frames.
-use super::{Envelope, HostMessage, LogTail, Pending, StaticReader, ViewReader, v1};
+use crate::HostMessage;
+use baylee_engine::choice::Pending;
+use baylee_protocol::v1::{self, Envelope};
+use baylee_view::{LogTail, StaticReader, ViewReader};
 
 /// `text`, as one short line of what can be seen.
 fn one_line(text: &str) -> String {
@@ -9,7 +12,7 @@ fn one_line(text: &str) -> String {
 /// What one seat's frames have left it. A frame may be a patch on the last
 /// view, so a host keeps this for as long as it reads the seat.
 #[derive(Debug, Default)]
-pub(crate) struct SeatViews {
+pub struct SeatViews {
     reader: ViewReader,
     statics: StaticReader,
     /// A frame could not be placed: the view held stands, and the table has
@@ -19,7 +22,7 @@ pub(crate) struct SeatViews {
 
 impl SeatViews {
     /// Whether the table has to be asked for a whole view, once.
-    pub(crate) const fn take_lost(&mut self) -> bool {
+    pub const fn take_lost(&mut self) -> bool {
         std::mem::replace(&mut self.lost, false)
     }
 }
@@ -30,7 +33,7 @@ impl SeatViews {
 /// where the bytes come from, never in what they mean. Envelopes this client
 /// has no use for (heartbeats, the handshake) decode to nothing rather than to
 /// an error — a server is allowed to say more than a renderer listens to.
-pub(crate) fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<HostMessage> {
+pub fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<HostMessage> {
     Some(match envelope.msg? {
         v1::envelope::Msg::GameStatic(msg) => {
             if msg.view_version == baylee_view::VIEW_VERSION {
@@ -39,7 +42,7 @@ pub(crate) fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<
                     // A whole payload is on its way with a whole view.
                     Ok(None) => return None,
                     Err(why) if !msg.more.is_empty() => {
-                        bevy::log::warn!("asking the table for a whole view: {why}");
+                        tracing::warn!("asking the table for a whole view: {why}");
                         views.lost = true;
                         return None;
                     }
@@ -62,7 +65,7 @@ pub(crate) fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<
             // news, and the table stays drawn as it is until it comes.
             Ok(None) => return None,
             Err(why) => {
-                bevy::log::warn!("asking the table for a whole view: {why}");
+                tracing::warn!("asking the table for a whole view: {why}");
                 views.lost = true;
                 return None;
             }
@@ -92,12 +95,12 @@ pub(crate) fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<
 /// are. Nothing is lost for good, either: the book counts the gap the next
 /// tail leaves, and the host tells the whole log again on the next snapshot
 /// or reconnect.
-pub(crate) fn log_tail(bytes: &[u8]) -> Option<LogTail> {
+pub fn log_tail(bytes: &[u8]) -> Option<LogTail> {
     if bytes.is_empty() {
         return None;
     }
     baylee_core::wire::decode(bytes)
-        .inspect_err(|e| bevy::log::warn!("unreadable game log: {e}"))
+        .inspect_err(|e| tracing::warn!("unreadable game log: {e}"))
         .ok()
 }
 
@@ -109,7 +112,7 @@ pub(crate) fn log_tail(bytes: &[u8]) -> Option<LogTail> {
 /// into several `StateDelta` frames carrying the same `seq`, the first with the
 /// view and each with the next slice of `LogTail`. Merging contiguous chunks at
 /// the host boundary keeps from rebuilding the board once per 200 log lines.
-pub(crate) fn try_merge_log_chunk(out: &mut [HostMessage], envelope: &Envelope) -> bool {
+pub fn try_merge_log_chunk(out: &mut [HostMessage], envelope: &Envelope) -> bool {
     if let Some(v1::envelope::Msg::StateDelta(delta)) = &envelope.msg
         && delta.seq != 0
         && let Some(HostMessage::View(prev_view, Some(prev_tail))) = out.last_mut()
@@ -127,11 +130,7 @@ pub(crate) fn try_merge_log_chunk(out: &mut [HostMessage], envelope: &Envelope) 
 
 /// Decodes `envelope` and appends it to `out`, merging multi-chunk log tails
 /// that repeat the same `seq` via [`try_merge_log_chunk`].
-pub(crate) fn push_host_message(
-    out: &mut Vec<HostMessage>,
-    envelope: Envelope,
-    views: &mut SeatViews,
-) {
+pub fn push_host_message(out: &mut Vec<HostMessage>, envelope: Envelope, views: &mut SeatViews) {
     if try_merge_log_chunk(out, &envelope) {
         return;
     }

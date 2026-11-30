@@ -1,7 +1,7 @@
 //! One bounded, cancellable local replay job through the shared process owner.
 use super::{
     supervisor::{self, Target},
-    wire::{Bootstrap, Contract, Initial, recorded_preset},
+    wire::{Bootstrap, Initial, recorded_preset},
 };
 use baylee_client_core::replay::{Header, Tape, Verify};
 use std::{
@@ -29,13 +29,11 @@ impl Projection {
     /// # Errors
     /// Invalid record, incompatible worker, resource limit or cancellation.
     pub fn project(self, progress: &AtomicU8, cancel: &AtomicBool) -> Result<Tape, String> {
-        let command = Command::new(
-            std::env::current_exe().map_err(|_| "the client executable is unavailable")?,
-        );
+        let command = super::engine_command()?;
         self.with_command(command, progress, cancel)
     }
 
-    /// Uses an explicitly trusted local client executable, for embedders and
+    /// Uses an explicitly trusted local engine executable, for embedders and
     /// subprocess integration tests. No path is taken from replay contents.
     ///
     /// # Errors
@@ -61,10 +59,8 @@ impl Projection {
             return Err("the local replay seat is invalid".into());
         }
         let initial = Bootstrap {
-            contract: Contract::new(preset.house_rules.loop_policy),
             seat: baylee_core::ids::PlayerId::new(self.header.seat),
             names: self.names,
-            persist: false,
             initial: Initial::Replay {
                 record: self.record,
                 header: serde_json::to_vec(&self.header)

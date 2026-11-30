@@ -1,10 +1,25 @@
 //! Choose a concrete local engine once, outside its rules and AI hot paths.
-use super::{GamePreset, LocalHost, PlayerId};
+#[cfg(any(
+    test,
+    feature = "embedded-host",
+    target_arch = "wasm32",
+    target_os = "android",
+    target_os = "ios"
+))]
+use super::LocalHost;
+use super::{GamePreset, PlayerId};
 #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
 use baylee_core::preset::LoopPolicy;
 #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
 use baylee_engine::engine::{LoopDetection, NoLoopDetection};
 
+#[cfg(any(
+    test,
+    feature = "embedded-host",
+    target_arch = "wasm32",
+    target_os = "android",
+    target_os = "ios"
+))]
 impl LocalHost {
     /// Legacy enabled-policy constructor for existing local integrations and fixtures.
     #[must_use]
@@ -24,67 +39,65 @@ impl LocalHost {
     ) -> Result<Self, String> {
         Self::resume_with_detection(record, name, seat, names)
     }
+}
 
-    /// Installs the statically typed engine requested by a new table.
-    #[must_use]
-    pub fn install(
-        preset: &GamePreset,
-        seat: PlayerId,
-        names: &[&str],
-    ) -> Option<crate::InstalledHost> {
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        {
-            super::process::ProcessHost::new(preset, seat, names)
-                .ok()
-                .map(|host| crate::InstalledHost(Box::new(host)))
-        }
-        #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
-        match preset.house_rules.loop_policy {
-            LoopPolicy::Off => LocalHost::<NoLoopDetection>::with_detection(preset, seat, names)
-                .map(LocalHost::into_installed),
-            LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
-                Self::new(preset, seat, names).map(LocalHost::into_installed)
-            }
+/// Installs the statically typed engine requested by a new table.
+#[must_use]
+pub fn install(
+    preset: &GamePreset,
+    seat: PlayerId,
+    names: &[&str],
+) -> Option<crate::InstalledHost> {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    {
+        super::process::ProcessHost::new(preset, seat, names)
+            .ok()
+            .map(|host| crate::InstalledHost(Box::new(host)))
+    }
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+    match preset.house_rules.loop_policy {
+        LoopPolicy::Off => LocalHost::<NoLoopDetection>::with_detection(preset, seat, names)
+            .map(LocalHost::into_installed),
+        LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
+            LocalHost::new(preset, seat, names).map(LocalHost::into_installed)
         }
     }
+}
 
-    /// Selects the recorded variant and starts its worker, which checks the
-    /// restart hash before publishing any game state. Desktop reconstruction
-    /// is asynchronous and failures arrive as a technical closure.
-    ///
-    /// # Errors
-    /// A malformed record, unsupported variant or state that differs from the restart.
-    pub fn install_resumed(
-        record: Vec<u8>,
-        name: &str,
-        seat: PlayerId,
-        names: &[String],
-        hash: &str,
-    ) -> Result<crate::InstalledHost, String> {
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        {
-            let command = std::process::Command::new(
-                std::env::current_exe().map_err(|_| "the client executable is unavailable")?,
-            );
-            super::process::ProcessHost::resume(command, record, name, seat, names, hash)
-                .map(|host| crate::InstalledHost(Box::new(host)))
-        }
-        #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
-        {
-            let first = record
-                .split(|byte| *byte == b'\n')
-                .next()
-                .ok_or("the record has no header")?;
-            let baylee_gamehost::record::Line::Header { preset, .. } =
-                serde_json::from_slice(first).map_err(|_| "the record header is invalid")?
-            else {
-                return Err("the record has no header".into());
-            };
-            match preset.house_rules.loop_policy {
-                LoopPolicy::Off => resume::<NoLoopDetection>(record, name, seat, names, hash),
-                LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
-                    resume::<super::DetectLoops>(record, name, seat, names, hash)
-                }
+/// Selects the recorded variant and starts its worker, which checks the
+/// restart hash before publishing any game state. Desktop reconstruction
+/// is asynchronous and failures arrive as a technical closure.
+///
+/// # Errors
+/// A malformed record, unsupported variant or state that differs from the restart.
+pub fn install_resumed(
+    record: Vec<u8>,
+    name: &str,
+    seat: PlayerId,
+    names: &[String],
+    hash: &str,
+) -> Result<crate::InstalledHost, String> {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    {
+        let command = super::process::engine_command()?;
+        super::process::ProcessHost::resume(command, record, name, seat, names, hash)
+            .map(|host| crate::InstalledHost(Box::new(host)))
+    }
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+    {
+        let first = record
+            .split(|byte| *byte == b'\n')
+            .next()
+            .ok_or("the record has no header")?;
+        let baylee_gamehost::record::Line::Header { preset, .. } =
+            serde_json::from_slice(first).map_err(|_| "the record header is invalid")?
+        else {
+            return Err("the record has no header".into());
+        };
+        match preset.house_rules.loop_policy {
+            LoopPolicy::Off => resume::<NoLoopDetection>(record, name, seat, names, hash),
+            LoopPolicy::RunOnceThenBreak | LoopPolicy::CompRulesDraw => {
+                resume::<baylee_engine::engine::DetectLoops>(record, name, seat, names, hash)
             }
         }
     }
@@ -141,7 +154,7 @@ mod tests {
             // No unrelated house search: exercise the renderer's actual worker boundary.
             preset.seats[1].controller = SeatController::Open;
             let seat = PlayerId::new(0);
-            let mut host = LocalHost::install(&preset, seat, &["You", "Guest"]).unwrap();
+            let mut host = install(&preset, seat, &["You", "Guest"]).unwrap();
             assert!(
                 settled(&mut *host.0)
                     .iter()
@@ -153,7 +166,7 @@ mod tests {
             let record = host.0.local_record().unwrap().to_vec();
             drop(host);
             assert!(
-                LocalHost::install_resumed(
+                install_resumed(
                     record.clone(),
                     &point.record,
                     seat,
@@ -163,8 +176,7 @@ mod tests {
                 .is_err()
             );
             let mut resumed =
-                LocalHost::install_resumed(record, &point.record, seat, &point.names, &point.hash)
-                    .unwrap();
+                install_resumed(record, &point.record, seat, &point.names, &point.hash).unwrap();
             settled(&mut *resumed.0);
             assert_eq!(resumed.0.resume_point().unwrap().hash, point.hash);
             resumed.0.submit(PlayerAction::Concede);

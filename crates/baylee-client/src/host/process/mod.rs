@@ -1,7 +1,6 @@
 //! Killable desktop local games over inherited private pipes. The renderer
 //! never waits for rules work, I/O, process exit or replay reconstruction.
-//! The child is this installed client executable in headless helper mode;
-//! neither a server nor a player supplies an executable name.
+//! The child is the headless engine shipped beside the renderer.
 use super::{DuelHost, GamePreset, HostMessage, PlayerId, ResumePoint};
 use baylee_core::ids::CardIndex;
 use std::{
@@ -12,27 +11,21 @@ use std::{
     },
 };
 use tokio::sync::{mpsc, oneshot};
-use wire::{Bootstrap, Contract, Initial, Input, Reply};
+use wire::{Bootstrap, Initial, Input, Reply};
 
-mod child;
 pub mod projection;
+mod record;
 mod supervisor;
-mod wire;
+use baylee_local_link::wire;
 
-/// Runs the private helper before opening any window, network service or
-/// updater. Invalid invocations never fall through into the GUI.
-#[must_use]
-pub fn helper_if_asked() -> bool {
-    let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some(std::ffi::OsStr::new("--local-engine")) {
-        return false;
-    }
-    if args.next().is_some() || child::run().is_err() {
-        // The owner reports a fixed technical interruption. No tape, cards,
-        // private pipe contents or settings path enter stdout or diagnostics.
-        std::process::exit(1);
-    }
-    true
+/// Resolves the worker solely within this installation or update generation.
+pub(super) fn engine_command() -> Result<Command, String> {
+    let exe = std::env::current_exe().map_err(|_| "the client executable is unavailable")?;
+    let folder = exe.parent().ok_or("the client directory is unavailable")?;
+    Ok(Command::new(folder.join(format!(
+        "baylee-engine-local{}",
+        std::env::consts::EXE_SUFFIX
+    ))))
 }
 
 /// Non-blocking renderer adapter for one owned desktop engine process.
@@ -56,13 +49,11 @@ impl ProcessHost {
     /// # Errors
     /// The local executable cannot be located or the worker cannot be scheduled.
     pub fn new(preset: &GamePreset, seat: PlayerId, names: &[&str]) -> Result<Self, String> {
-        let command = Command::new(
-            std::env::current_exe().map_err(|_| "the client executable is unavailable")?,
-        );
+        let command = engine_command()?;
         Self::launch(command, preset, seat, names)
     }
 
-    /// Embeds a trusted, locally chosen client executable. This is a local
+    /// Embeds a trusted, locally chosen engine executable. This is a local
     /// application integration seam, never a path received over the network.
     /// The helper must prove its exact contract before publishing any state.
     ///
@@ -75,9 +66,11 @@ impl ProcessHost {
         seat: PlayerId,
         names: &[&str],
     ) -> Result<Self, String> {
-        let initial = Initial::New(
-            serde_json::to_vec(preset).map_err(|_| "the local setup could not be encoded")?,
-        );
+        let initial = Initial::New {
+            preset: serde_json::to_vec(preset)
+                .map_err(|_| "the local setup could not be encoded")?,
+            name: super::record_name(preset.seed),
+        };
         Self::start(
             command,
             preset,
@@ -131,11 +124,9 @@ impl ProcessHost {
             return Err("the local seat configuration is invalid".into());
         }
         let initial = Bootstrap {
-            contract: Contract::new(preset.house_rules.loop_policy),
             initial,
             seat,
             names,
-            persist: crate::settings::store_is_open(),
         };
         let (inputs, input) = mpsc::channel(8);
         let (output, replies) = mpsc::channel(1);
@@ -148,7 +139,7 @@ impl ProcessHost {
             stop: Some(stop),
             pid,
             seat,
-            deck: super::own_deck(preset, seat),
+            deck: baylee_local_link::own_deck(preset, seat),
             record: Vec::new(),
             resume: None,
             outstanding: 1,
