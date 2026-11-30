@@ -501,10 +501,17 @@ fn a_baylee_account_reads_the_chat_note_and_deletes_only_its_data_here() {
 /// Baylee Central's own terms come first when the sign-in says they wait:
 /// the sheet names Central, carries no chat note, and offers accept and
 /// later only (Central deletes no account yet, M1).
+#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn central_terms_come_first_and_offer_no_deletion() {
     let mut app = headless();
     app.insert_resource(crate::settings::ClientSettings::default());
+    let (handle, _jobs) = super::super::central::Handle::queued_for_test();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        super::super::central::enable(&mut state);
+        state.central.as_mut().expect("Central on").handle = Some(handle);
+    }
     post(&mut app, Reply::Terms(TermsReply::CentralStale));
     post(
         &mut app,
