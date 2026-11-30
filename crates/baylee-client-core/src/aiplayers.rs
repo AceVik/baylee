@@ -260,6 +260,19 @@ pub const fn kind_name(kind: AiKind) -> Phrase {
     }
 }
 
+/// An AI's public name omits its protocol discriminator. The full value
+/// remains the identity used to look up that profile and its records.
+#[must_use]
+pub fn display_name(handle: &str) -> &str {
+    handle.rsplit_once('#').map_or(handle, |(name, tag)| {
+        if (4..=8).contains(&tag.len()) && tag.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            name
+        } else {
+            handle
+        }
+    })
+}
+
 /// A badge's label as it may be drawn: hidden characters dropped, at most
 /// Central's [`LABEL_CHARS`], surrounding space trimmed; an empty one is the
 /// kind's own name, so an AI is never drawn nameless.

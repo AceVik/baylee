@@ -2016,7 +2016,12 @@ fn target_seat_name(duel: &Duel, lang: Lang, seat: baylee_core::ids::PlayerId) -
         .as_ref()
         .and_then(|s| s.seats.iter().find(|s| s.player == seat))
         .map_or(SeatRole::Present, SeatRole::of);
-    crate::hud::seatbar::called(lang, duel.reader(), duel.display_statics(), seat, role)
+    let called = crate::hud::seatbar::called(lang, duel.reader(), duel.display_statics(), seat, role);
+    if duel.ai_badge(seat).is_some() {
+        baylee_client_core::aiplayers::display_name(&called).to_owned()
+    } else {
+        called
+    }
 }
 
 /// Whether a target list is long enough to page, or filtered already: the

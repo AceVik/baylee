@@ -145,7 +145,8 @@ impl Details<'_> {
                 .or_else(|| known.and_then(|opponent| opponent.ai.as_ref()))
                 .or_else(|| self.socket.and_then(|socket| socket.opponent_ai.as_ref()))
             {
-                seat.role.clone_from(&ai.label);
+                seat.ai = Some(ai.kind);
+                seat.role = baylee_client_core::aiplayers::label(ai, lang);
             }
         }
         let standing = self.book.and_then(|book| {

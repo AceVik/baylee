@@ -20,7 +20,7 @@ fn ranked_profile_refresh_and_close_accept_the_pressed_sheet_controls() {
     };
     app.world_mut().resource_mut::<Page>().open("Laurel#1234");
     app.world_mut().resource_mut::<Page>().refresh = false;
-    sheet_body(&mut app.world_mut().commands(), kit, "Laurel#1234");
+    sheet_body(&mut app.world_mut().commands(), kit, "Laurel#1234", None);
     app.world_mut().flush();
     let mut controls = app.world_mut().query::<(Entity, &Action)>();
     let refresh = controls

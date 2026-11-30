@@ -109,6 +109,7 @@ pub(crate) fn hover_profile_preview(row: &api::Row, lang: Lang) -> String {
         .or(row.name.as_deref())
         .unwrap_or_else(|| Phrase::RankedUnnamed.text(lang));
 
+    let name = row.ai.as_ref().map_or(name, |_| aiplayers::display_name(name));
     let rank = rank_name(standing.rank, lang);
     let elo = Phrase::RankedElo.fill(lang, &[&standing.elo.to_string()]);
     let mut lines = vec![format!("{name}  ·  {rank} ({elo})")];
@@ -423,7 +424,7 @@ pub(super) fn board_row(
                 align_items: AlignItems::Center,
                 overflow: Overflow::clip(),
                 border: UiRect {
-                    left: px_fixed(if medal.is_some() { 3.0 } else { 1.0 }),
+                    left: px_fixed(3.0),
                     top: px_fixed(1.0),
                     right: px_fixed(1.0),
                     bottom: px_fixed(1.0),
@@ -537,8 +538,12 @@ fn identity(commands: &mut Commands, band: Entity, kit: Kit, row: &api::Row, i: 
 
     let profile = if let Some(h) = handle {
         if standing.track == Track::Player {
-            let portrait =
-                crate::shellkit::avatar::disc(commands, kit.fonts, &h, kit.m.scale * 34.0);
+            let size = kit.m.scale * 34.0;
+            let portrait = if let Some(badge) = &row.ai {
+                crate::aibadge::disc(commands, kit, badge, size)
+            } else {
+                crate::shellkit::avatar::disc(commands, kit.fonts, &h, size)
+            };
             commands
                 .entity(portrait)
                 .insert(crate::lobby::ranked_profile::BoardPortrait);
@@ -828,7 +833,8 @@ mod tests {
             }),
         };
         let preview = hover_profile_preview(&row, Lang::De);
-        assert!(preview.contains("Haus-KI#1234"));
+        assert!(preview.contains("Haus-KI  ·"));
+        assert!(!preview.contains("#1234"));
         assert!(preview.contains("70\u{a0}%"));
         assert!(preview.contains("60\u{a0}%"));
         assert!(preview.contains("Haus-KI · Expert"));

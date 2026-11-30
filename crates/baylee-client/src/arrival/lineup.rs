@@ -34,6 +34,7 @@ struct Seat {
     handle: String,
     own: bool,
     local_ai: bool,
+    ai: Option<baylee_client_core::aiplayers::AiKind>,
     role: String,
     player: Award,
     deck: String,
@@ -254,6 +255,7 @@ fn seat(
         },
         own,
         local_ai: ai,
+        ai: ai.then_some(baylee_client_core::aiplayers::AiKind::House),
         role,
         player: Award::default(),
         deck: chair.filter(|chair| !chair.deck.is_empty()).map_or_else(
@@ -392,7 +394,29 @@ fn card(
         ))
         .id();
     let size = if compact { 34.0 } else { 53.0 };
-    let disc = avatar::disc(commands, fonts, &seat.handle, size);
+    let disc = if let Some(kind) = seat.ai {
+        let tint = crate::aibadge::ink(kind);
+        commands.spawn((
+            Node {
+                width: px(size), height: px(size), flex_shrink: 0.0,
+                justify_content: JustifyContent::Center, align_items: AlignItems::Center,
+                border: UiRect::all(px(1.0)), border_radius: BorderRadius::all(px(size / 2.0)),
+                ..default()
+            },
+            BackgroundColor(tint.with_alpha(0.13)),
+            BorderColor::all(tint.with_alpha(0.65)),
+            Pickable::IGNORE,
+        )).with_children(|disc| {
+            disc.spawn((
+                Text::new(crate::aibadge::glyph(kind).to_string()),
+                crate::hud::icon_tf(fonts, size * 0.40),
+                TextColor(tint),
+                Pickable::IGNORE,
+            ));
+        }).id()
+    } else {
+        avatar::disc(commands, fonts, &seat.handle, size)
+    };
     commands.entity(disc).insert(Portrait);
     if let Some(frame) = seat.player.frame {
         commands.entity(disc).with_children(|disc| {
@@ -457,7 +481,7 @@ fn card(
         ))
         .with_children(|text| {
             text.spawn((
-                Text::new(&seat.handle),
+                Text::new(seat.ai.map_or(seat.handle.as_str(), |_| baylee_client_core::aiplayers::display_name(&seat.handle))),
                 tf_bold(fonts, if compact { 13.0 } else { 17.0 }),
                 TextColor(palette::INK),
                 TextLayout::no_wrap(),
