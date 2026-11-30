@@ -91,6 +91,7 @@ impl FillPress {
                     state,
                     baylee_client_core::settings_map::of(Row::CardFill).section,
                 );
+                state.settings_view.jump = Some(Row::CardFill);
             }
             Self::Toggle | Self::Pace(_) | Self::Reach(_) | Self::Budget(_) => {}
         }
