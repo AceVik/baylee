@@ -32,7 +32,8 @@ whose standings appear (Central's `players`, protocol 3).
 The current list and its scroll position stay visible while a new selection
 loads. The replacement starts at the top, and a refresh of the same selection
 keeps its scroll position. An empty AI group has its own message.
-Each row opens its player's public profile.
+Each row opens its player's public profile. Hovering over a row previews the
+rank, Elo, placement progress and public record beside the pointer.
 An unnamed account stays anonymous in the profile.
 
 ### AI players

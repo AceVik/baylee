@@ -1,6 +1,6 @@
 // Animated shader surface for Ranked matchmaking search and leaderboard podium
 // highlights:
-//   mode 0 = Matchmaking radar (expanding sonar pulses + sweeping search arc)
+//   mode 0 = Matchmaking (firelight, rising embers and two diffuse ribbons)
 //   mode 1 = Match found flare (converging radiant halo + edge shimmer)
 //   mode 2 = Leaderboard podium / crest metallic shimmer
 //
@@ -15,7 +15,7 @@ struct RankedAuraParams {
     accent: vec4<f32>,
     /// Secondary rim/flare colour (linear RGB; alpha unused).
     secondary: vec4<f32>,
-    /// 0.0 = radar search, 1.0 = match found, 2.0 = podium shimmer.
+    /// 0.0 = matchmaking firelight, 1.0 = match found, 2.0 = podium shimmer.
     mode: f32,
     /// Overall intensity multiplier (0.0..1.5).
     intensity: f32,
@@ -29,7 +29,41 @@ struct RankedAuraParams {
 @group(1) @binding(0) var<uniform> params: RankedAuraParams;
 
 const PI: f32 = 3.14159265;
-const TAU: f32 = 6.28318530;
+
+// Each column has a single ember with its own height, speed and life.
+// The two layers use offset columns so their points do not rise in rows.
+fn embers(uv: vec2<f32>, size: vec2<f32>, t: f32, layer: f32) -> f32 {
+    let columns = 7.0 + layer * 3.0;
+    let drift = sin(uv.y * 8.0 + layer * 3.1 + t * 0.3) * 0.035;
+    let across = (uv.x + drift) * columns + layer * 0.5;
+    let seed = fract((floor(across) + layer * 17.0 + 1.0) * 0.618034);
+    let age = fract(seed * 1.71 + t * (0.075 + seed * 0.04));
+    let y = 0.91 - age * (0.68 + seed * 0.13);
+    let side = across - floor(across) - 0.25 - seed * 0.5;
+    let pixel = vec2<f32>(side * size.x / columns, (uv.y - y) * size.y);
+    let radius = length(pixel);
+    let life = smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.53, 1.0, age));
+    let core = 1.0 - smoothstep(0.65, 1.65, radius);
+    let glow = 1.0 - smoothstep(1.0, 5.2, radius);
+    return (core * 0.38 + glow * 0.12) * life;
+}
+
+fn firelight(uv: vec2<f32>, size: vec2<f32>, t: f32, edge: f32) -> vec2<f32> {
+    let breath = 0.5 + 0.5 * sin(t * 0.8);
+    let focus = vec2<f32>(0.50 + 0.07 * sin(t * 0.47), 1.04);
+    let hearth = 1.0 - smoothstep(0.0, 0.96, length((uv - focus) * vec2<f32>(1.16, 1.02)));
+    let envelope = sin(PI * uv.x);
+    let sweep = sin(uv.x * PI * 1.55 + t * 0.36);
+    let ribbon_y = 0.77 - envelope * 0.24 + sweep * 0.09;
+    let sash = 1.0 - smoothstep(0.0, 0.12, abs(uv.y - ribbon_y));
+    let thread_y = 0.80 - envelope * 0.19 - sweep * 0.10;
+    let thread = 1.0 - smoothstep(0.004, 0.046, abs(uv.y - thread_y));
+    let vapor = (sash * 0.095 + thread * 0.065) * envelope;
+    let sparks = embers(uv, size, t, 0.0) + embers(uv, size, t, 1.0);
+    let rim = edge * edge * (0.055 + 0.035 * breath);
+    let wash = hearth * hearth * (0.20 + 0.05 * breath);
+    return vec2<f32>(wash + vapor + rim + sparks, vapor * 3.0 + sparks * 3.0);
+}
 
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
@@ -51,30 +85,9 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     var alpha = 0.0;
 
     if params.mode < 0.5 {
-        // Mode 0: Matchmaking radar — concentric sonar rings + rotating scan arc
-        let centered = vec2<f32>((in.uv.x - 0.5) * aspect, in.uv.y - 0.5);
-        let dist = length(centered);
-        let max_r = max(0.55, aspect * 0.45);
-        let norm_r = dist / max_r;
-
-        // Two staggered expanding sonar rings
-        let r1 = fract(t * 0.42);
-        let r2 = fract(t * 0.42 + 0.5);
-        let ring1 = exp(-pow((norm_r - r1) / 0.055, 2.0)) * (1.0 - r1);
-        let ring2 = exp(-pow((norm_r - r2) / 0.055, 2.0)) * (1.0 - r2);
-
-        // Rotating radar sweep beam
-        let angle = atan2(centered.y, centered.x);
-        let beam = fract((angle - t * 1.35) / TAU);
-        let sweep = pow(1.0 - beam, 6.0) * smoothstep(1.05, 0.12, norm_r) * params.motion;
-
-        // Soft top-to-bottom atmospheric wash + subtle animated border pulse
-        let breath = 0.5 + 0.5 * sin(t * 2.4);
-        let wash = (1.0 - in.uv.y) * 0.08 + edge * edge * (0.10 + 0.08 * breath);
-        let energy = (ring1 + ring2) * 0.24 + sweep * 0.16;
-
-        rgb = mix(params.accent.rgb, params.secondary.rgb, clamp(sweep + ring1 * 0.6, 0.0, 1.0));
-        alpha = (wash + energy) * params.intensity;
+        let light = firelight(in.uv, size, t, edge);
+        rgb = mix(params.accent.rgb, params.secondary.rgb, clamp(light.y, 0.0, 1.0));
+        alpha = light.x * params.intensity;
     } else if params.mode < 1.5 {
         // Mode 1: Match Found — radiant converging halo & luminous sheen
         let centered = vec2<f32>((in.uv.x - 0.5) * aspect, in.uv.y - 0.5);
@@ -89,8 +102,8 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     } else {
         // Mode 2: Leaderboard podium & crest metallic shimmer
         let u = in.uv.x * aspect + (1.0 - in.uv.y) * 0.35;
-        let phase = fract(t * 0.26) * (aspect + 2.2) - 1.1;
-        let shimmer = exp(-pow((u - phase) / 0.36, 2.0)) * params.motion;
+        let phase = fract(t * 0.14) * (aspect + 2.2) - 1.1;
+        let shimmer = exp(-pow((u - phase) / 0.43, 2.0)) * params.motion;
         let left_glow = exp(-in.uv.x * 5.0) * (0.12 + 0.08 * params.boost);
         let top_glow = (1.0 - in.uv.y) * (1.0 - in.uv.y) * 0.07;
         let rim = edge * edge * (0.08 + 0.12 * params.boost);

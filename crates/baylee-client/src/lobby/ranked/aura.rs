@@ -13,7 +13,7 @@ use bevy::shader::ShaderRef;
 /// Visual mode rendered by `shaders/ranked_aura.wesl`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AuraMode {
-    /// Active matchmaking search radar (expanding sonar rings + scan arc).
+    /// Active matchmaking search with firelight and embers.
     Search,
     /// Match found celebration halo & sheen.
     Found,
@@ -44,7 +44,7 @@ impl RankedAura {
     pub(super) const fn search() -> Self {
         Self {
             mode: AuraMode::Search,
-            accent: tokens::ACCENT,
+            accent: Color::srgb(0.76, 0.32, 0.16),
             secondary: tokens::GOLD,
             intensity: 1.0,
         }

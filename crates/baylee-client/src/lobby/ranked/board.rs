@@ -235,6 +235,7 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
     commands.entity(p).add_child(league_strip);
     for (i, league) in LEAGUES.into_iter().enumerate() {
         let active = league == ui.league;
+        let unranked = league == League::Unranked;
         let tint = league_tint(league);
         let name = league_name(league, lang);
         let rest_bg = if active {
@@ -251,9 +252,10 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
             .spawn((
                 Role::Button,
                 Node {
-                    width: kit.m.px(40.0),
+                    width: kit.m.px(if unranked { 112.0 } else { 40.0 }),
                     height: kit.m.px(40.0),
                     flex_shrink: 0.0,
+                    column_gap: kit.m.px(5.0),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border: UiRect::all(px_fixed(1.0)),
@@ -309,6 +311,9 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
         }
         commands.entity(button).add_child(emblem);
 
+        if unranked {
+            label(commands, button, kit, name, kit.m.small, tokens::INK);
+        }
         commands.entity(league_strip).add_child(button);
     }
 
@@ -437,6 +442,7 @@ pub(super) fn board_row(
             FeelShadow,
             Sheen,
             HoverHint(hover_profile_preview(row, lang)),
+            super::StandingPreview::new(row, position, kit.m, lang),
             Pickable::default(),
         ))
         .id();

@@ -4479,6 +4479,7 @@ RankedTitle = Ranglistenspiel
 RankedModeEntry = Spiele im 1-gegen-1 um Spieler- und Deck-Elo.
 RankedBoard = Bestenlisten
 RankedStandings = Rangliste
+RankedStandingOpenProfile = Zum vollständigen Profil klicken
 RankedBoardLoading = Wird aktualisiert …
 RankedLeagueSelection = Liga: { $league }
 RankedQueue = Ranglistengegner finden
