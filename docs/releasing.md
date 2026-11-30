@@ -94,6 +94,13 @@ installed `0.2.0-beta.o1` is offered each of them.
 
 ## Cutting one
 
+Before a gateway rollout that changes positional game views, check the
+opening snapshot against the live Ranked runners, including `baylee-seat`
+and `seat4`. Update the runners to builds that can read the new view and
+drain their existing matches during rollout. Test a real Ranked seat from
+the opening through the first decision on the gateway before publishing
+the client release.
+
 1. On `main`, bump `version` in `[workspace.package]`, rewrite the API
    documents (`cargo dev api`: they name the version, and the gate's `api`
    step refuses stale ones) and measure the card status
