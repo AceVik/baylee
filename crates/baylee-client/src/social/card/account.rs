@@ -101,30 +101,7 @@ impl Summary {
                 commands.entity(tile).add_children(&[value, caption]);
                 commands.entity(metrics).add_child(tile);
             }
-            let track = commands
-                .spawn((
-                    Node {
-                        height: zpx(5.0),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BackgroundColor(tokens::TRACK_OFF),
-                ))
-                .id();
-            #[allow(clippy::cast_precision_loss)] // The percentage is in 0..=100.
-            let width = Val::Percent(rate as f32);
-            let fill = commands
-                .spawn((
-                    Node {
-                        width,
-                        height: Val::Percent(100.0),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BackgroundColor(tokens::GOLD),
-                ))
-                .id();
-            commands.entity(track).add_child(fill);
+            let track = win_rate_track(commands, rate);
             commands.entity(panel).add_children(&[metrics, track]);
         } else {
             let empty = label(
@@ -144,6 +121,33 @@ impl Summary {
         commands.entity(panel).add_child(hint);
         panel
     }
+}
+
+fn win_rate_track(commands: &mut Commands, rate: u32) -> Entity {
+    #[allow(clippy::cast_precision_loss)] // The percentage is in 0..=100.
+    let width = Val::Percent(rate as f32);
+    let fill = commands
+        .spawn((
+            Node {
+                width,
+                height: Val::Percent(100.0),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(tokens::GOLD),
+        ))
+        .id();
+    commands
+        .spawn((
+            Node {
+                height: zpx(5.0),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(tokens::TRACK_OFF),
+        ))
+        .add_child(fill)
+        .id()
 }
 
 fn label(
