@@ -1,4 +1,4 @@
-//! Exports the current tested working-card vocabulary for offline deck ingestion.
+//! Exports the current fully read training vocabulary for offline deck ingestion.
 //! Only public card identities and implementation evidence leave the process.
 
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).
@@ -27,7 +27,7 @@ struct Args {
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     anyhow::ensure!(!args.out.exists(), "output exists");
-    let working = Working::scan(&repo_root())?;
+    let working = Working::for_training(&repo_root())?;
     let held = deckgen::held_out(&working, 20);
     let cards: Vec<_> = working
         .cards
@@ -84,7 +84,7 @@ fn main() -> anyhow::Result<()> {
             "working_pool_hash": working.hash(), "cards": cards,
             "existing_decks": existing_decks,
             "manifest_rejected": manifest_rejected,
-            "rule": "Coverage::Implemented and named by an engine test; see working.rs"
+            "rule": "Coverage::Implemented or Coverage::Generated; see working.rs"
         }))?,
     )?;
     Ok(())
