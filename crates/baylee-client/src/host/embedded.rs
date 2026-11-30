@@ -13,7 +13,7 @@ impl<D: LoopDetection> LocalHost<D> {
     /// Installs the local rules engine behind the renderer's non-blocking seam.
     /// Mobile clients run it on one dedicated worker; browser builds retain
     /// the synchronous host until a worker transport is available there.
-    /// Desktop callers use [`LocalHost::install`], whose process can be stopped.
+    /// Desktop callers use [`super::install`], whose process can be stopped.
     ///
     /// On the worker the house searches as at a hosted table
     /// ([`Self::searching`]). A browser build's house does not: its host

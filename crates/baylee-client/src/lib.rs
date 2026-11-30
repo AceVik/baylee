@@ -158,6 +158,13 @@ use baylee_view::{GameStatic, PlayerView};
 use bevy::prelude::*;
 use host::{DuelHost, HostMessage, LinkState};
 
+#[cfg(any(
+    test,
+    feature = "embedded-host",
+    target_arch = "wasm32",
+    target_os = "android",
+    target_os = "ios"
+))]
 pub use host::LocalHost;
 pub use lobby::{LobbyPlugin, LobbyState};
 pub use net::{NetworkHost, SeatTicket};

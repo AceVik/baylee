@@ -66,6 +66,7 @@ baylee-cards-index = { path = "crates/baylee-cards-index" }
 baylee-ai = { path = "crates/baylee-ai" }
 baylee-driver = { path = "crates/baylee-driver" }
 baylee-engine-local = { path = "crates/baylee-engine-local" }
+baylee-local-host = { path = "crates/baylee-local-host" }
 baylee-local-link = { path = "crates/baylee-local-link" }
 baylee-gamehost = { path = "crates/baylee-gamehost" }
 baylee-engine-server = { path = "crates/baylee-engine-server" }

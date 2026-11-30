@@ -1,7 +1,6 @@
 //! Real desktop engine subprocesses: no graphics, services or user settings.
 #![cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 use baylee_cards_pool as _;
-use baylee_client::host::{DuelHost, HostMessage, process::ProcessHost};
 use baylee_core::{
     card_metadata::{DeckChoices, RulesMetadata},
     ids::{PlayerId, PrintRef},
@@ -11,6 +10,8 @@ use baylee_core::{
     },
 };
 use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_local_host::ProcessHost;
+use baylee_local_link::HostMessage;
 use std::{
     ops::{Deref, DerefMut},
     process::Command,
@@ -126,7 +127,6 @@ fn settled(host: &mut ProcessHost) -> Vec<HostMessage> {
 
 #[test]
 fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() {
-    assert!(!baylee_client::settings::store_is_open());
     let seat = PlayerId::new(0);
     for policy in [
         LoopPolicy::Off,
@@ -134,7 +134,15 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
         LoopPolicy::CompRulesDraw,
     ] {
         let mut host = Owned(Some(
-            ProcessHost::launch(command(), &preset(policy), seat, &["You", "Guest"]).unwrap(),
+            ProcessHost::launch(
+                command(),
+                &preset(policy),
+                seat,
+                &["You", "Guest"],
+                "fixture".into(),
+                None,
+            )
+            .unwrap(),
         ));
         let opening = settled(&mut host);
         assert!(
@@ -145,7 +153,7 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
         host.submit(PlayerAction::MulliganKeep);
         settled(&mut host);
         let point = host.resume_point().unwrap();
-        let record = host.local_record().unwrap().to_vec();
+        let record = host.record().to_vec();
         drop(host);
 
         // A Tower pack must never silently resume through this ordinary
@@ -169,7 +177,8 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
                     &point.record,
                     seat,
                     &point.names,
-                    &point.hash
+                    &point.hash,
+                    None
                 )
                 .is_err()
             );
@@ -183,6 +192,7 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
                 seat,
                 &point.names,
                 "wrong hash",
+                None,
             )
             .unwrap(),
         ));
@@ -209,6 +219,7 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
                 seat,
                 &point.names,
                 &point.hash,
+                None,
             )
             .unwrap(),
         ));
@@ -220,7 +231,7 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
             "{messages:?}"
         );
         assert_eq!(resumed.resume_point().unwrap().hash, point.hash);
-        assert_eq!(resumed.local_record().unwrap(), record);
+        assert_eq!(resumed.record(), record);
         resumed.submit(PlayerAction::Concede);
         let ended = settled(&mut resumed);
         assert!(
@@ -229,7 +240,7 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
             ),
             "{ended:?}"
         );
-        assert!(resumed.local_record().unwrap().starts_with(&record));
+        assert!(resumed.record().starts_with(&record));
     }
 }
 
@@ -258,6 +269,7 @@ fn a_saved_game_from_the_025_release_resumes_and_appends_in_both_engine_modes() 
                 PlayerId::new(0),
                 &names,
                 HASH,
+                None,
             )
             .unwrap(),
         ));
@@ -267,7 +279,7 @@ fn a_saved_game_from_the_025_release_resumes_and_appends_in_both_engine_modes() 
             "{name}: {messages:?}"
         );
         assert_eq!(host.resume_point().unwrap().hash, HASH, "{name}");
-        assert_eq!(host.local_record().unwrap(), tape, "{name}");
+        assert_eq!(host.record(), tape, "{name}");
 
         host.submit(PlayerAction::Concede);
         let ended = settled(&mut host);
@@ -277,7 +289,7 @@ fn a_saved_game_from_the_025_release_resumes_and_appends_in_both_engine_modes() 
             ),
             "{name}: {ended:?}"
         );
-        let record = host.local_record().unwrap();
+        let record = host.record();
         let appended = record.strip_prefix(tape).unwrap();
         let inputs: Vec<serde_json::Value> = serde_json::Deserializer::from_slice(appended)
             .into_iter()
@@ -299,6 +311,8 @@ fn excess_local_commands_close_technically_and_never_create_a_winner() {
             &preset(LoopPolicy::Off),
             PlayerId::new(0),
             &["You", "Guest"],
+            "fixture".into(),
+            None,
         )
         .unwrap(),
     ));

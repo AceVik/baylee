@@ -197,6 +197,7 @@ sha2.workspace = true
 # a phone, whose store is (`docs/client.md` §"Updating").
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
 baylee-engine-local = { workspace = true, optional = true }
+baylee-local-host.workspace = true
 baylee-update.workspace = true
 baylee-worker.workspace = true
 tokio.workspace = true

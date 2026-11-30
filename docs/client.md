@@ -4057,7 +4057,7 @@ the switch moves rather than whenever something next redraws them.
 The renderer never touches a socket. It talks to a `DuelHost`:
 
 - `LocalHost` is the synchronous local rules adapter and goes through the same
-  protobuf envelopes a socket would carry. Desktop `LocalHost::install` hosts it
+  protobuf envelopes a socket would carry. Desktop `host::install` hosts it
   in an owned headless client process, through `host::process::ProcessHost`;
 - `NetworkHost` (`src/net.rs`) is a websocket to the gateway's
   `/games/{id}/ws`, drained into the same `HostMessage` stream.
@@ -4076,16 +4076,17 @@ New ordinary and practice tables disable automatic loop detection. The Create
 table sheet's Adjust section offers Off, break once (house rule), or draw on a
 mandatory endless loop, with localized explanations and keyboard stops. The
 setting follows the same room configuration and readiness rules online and
-offline. `LocalHost::install` selects the static policy once; restart and local
+offline. The local engine selects the static policy once; restart and local
 replay select the policy in the record. A desktop restart is reconstructed in
 its worker; its hash is checked before any state is published or kept file is
 opened for writing. Legacy fixtures and certified challenge presets retain
 their explicit policy.
 
-Desktop games run the currently installed executable with only `--local-engine`,
-before graphics, update helpers or services start. Private inherited pipes carry
-bounded frames; an exact build/variant/rules/AI/view contract is checked before
-the renderer sees a snapshot. Presets and tapes retain JSON; view messages use
+Desktop games start `baylee-engine-local` (with the `.exe` suffix on Windows)
+from the renderer's installation or active update generation. The client and
+engine check the build, variant, rules, AI, protocol and view in a bounded
+handshake before transmitting a preset or saved game over their private pipes.
+A missing or incompatible engine interrupts local play. Presets and tapes retain JSON; view messages use
 the existing positional wire codec. Resume input is bounded by the existing
 256 MiB tape limit plus 1 MiB metadata, ordinary messages by 16 MiB, and record
 prefixes stream in 1 MiB pieces. The renderer's accumulated record shares that
@@ -4097,8 +4098,9 @@ The parent measures startup, unresponsive work and resident memory through
 `baylee-worker`, outside the rules kernel. Thinking and renderer backpressure
 are idle, not engine work. Dropping the host cancels without blocking a frame;
 the supervisor kills and reaps its own child. A separate child input reader
-observes owner-pipe EOF even if rules work hangs. Accepted record prefixes are
-written as before; forced exit can leave multiple complete gzip members, which
+observes owner-pipe EOF even if rules work hangs. The parent supervisor appends
+new record chunks to the kept file and skips the verified prefix on resume.
+Only the parent opens the settings store. Forced exit can leave multiple complete gzip members, which
 the existing record reader accepts. This is process containment, not a sandbox
 or a hard OS memory reservation. Local replay jobs use the same owned subprocess
 and budgets, streaming bounded tape lines without opening the settings store.

@@ -325,3 +325,33 @@ impl<D: LoopDetection> LocalGame<D> {
         self.session.needs_pump()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_cards_pool as _;
+    use baylee_core::preset::{AIProfile, SeatController};
+
+    #[test]
+    fn polling_continues_a_budget_exhausted_house_turn() {
+        let mut preset = baylee_local_link::wire::recorded_preset(include_bytes!(
+            "../tests/fixtures/0.2.5-beta.o1/loops.ndjson"
+        ))
+        .unwrap();
+        preset.seats[1].controller = SeatController::Ai(AIProfile::EXPERT);
+        let mut host = LocalGame::<DetectLoops>::with_detection(
+            &preset,
+            PlayerId::new(0),
+            &["You", "House"],
+            "fixture".into(),
+        )
+        .unwrap();
+        host.statics = None;
+        assert!(host.session.pump_at_most(0).is_empty());
+        assert!(host.busy());
+        let messages = host.poll();
+        assert!(!host.busy());
+        assert!(messages.iter().any(|m| matches!(m, HostMessage::Choice(_))));
+        assert!(messages.iter().any(|m| matches!(m, HostMessage::View(..))));
+    }
+}

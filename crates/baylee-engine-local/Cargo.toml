@@ -28,7 +28,7 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
-baylee-client = { workspace = true, features = ["embedded-host"] }
+baylee-local-host.workspace = true
 baylee-cards.workspace = true
 sysinfo.workspace = true
 uuid.workspace = true

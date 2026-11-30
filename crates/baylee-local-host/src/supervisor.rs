@@ -21,6 +21,7 @@ pub(super) fn spawn(
     initial: Bootstrap,
     input: mpsc::Receiver<Input>,
     output: mpsc::Sender<Reply>,
+    record: Option<super::RecordSink>,
     stop: oneshot::Receiver<()>,
     pid: Arc<AtomicU32>,
 ) -> Result<(), String> {
@@ -37,6 +38,7 @@ pub(super) fn spawn(
                     Target::Game {
                         input,
                         output: &output,
+                        record,
                     },
                     stop,
                     &pid,
@@ -45,12 +47,12 @@ pub(super) fn spawn(
                 Err(_) => Err("the local supervisor could not start".into()),
             };
             if let Err(reason) = result {
-                bevy::log::warn!("local engine interrupted: {reason}");
+                tracing::warn!("local engine interrupted: {reason}");
                 // The child is reaped. If a previous frame fills the queue,
                 // dropping this last sender makes the renderer observe the same
                 // interruption after that frame, without parking another thread.
                 let _ = output.try_send(Reply {
-                    messages: vec![super::super::HostMessage::Interrupted],
+                    messages: vec![baylee_local_link::HostMessage::Interrupted],
                     record: Vec::new(),
                     resume: None,
                     done: true,
@@ -65,6 +67,7 @@ pub(super) enum Target<'a> {
     Game {
         input: mpsc::Receiver<Input>,
         output: &'a mpsc::Sender<Reply>,
+        record: Option<super::RecordSink>,
     },
     Replay {
         progress: &'a AtomicU8,
@@ -142,7 +145,6 @@ async fn exchange(
         Output::Hello(contract) if contract.accepts(policy) => {}
         _ => return Err("the local engine version differs from its owner".into()),
     }
-    let record = super::record::Record::for_game(&initial.initial);
     write(
         &mut stdin,
         &baylee_core::wire::encode(&initial),
@@ -152,9 +154,11 @@ async fn exchange(
     // Release a resumed tape before constructing and streaming its new copy.
     drop(initial);
     match target {
-        Target::Game { input, output } => {
-            game(&mut stdin, &mut stdout, input, output, record, budget, born).await
-        }
+        Target::Game {
+            input,
+            output,
+            record,
+        } => game(&mut stdin, &mut stdout, input, output, record, budget, born).await,
         Target::Replay { progress, bytes } => {
             projection(&mut stdout, progress, bytes, budget, born).await
         }
@@ -166,7 +170,7 @@ async fn game(
     stdout: &mut tokio::process::ChildStdout,
     mut input: mpsc::Receiver<Input>,
     output: &mpsc::Sender<Reply>,
-    mut record: Option<super::record::Record>,
+    mut record: Option<super::RecordSink>,
     budget: &Mutex<Budget>,
     born: Instant,
 ) -> Result<(), String> {
@@ -176,7 +180,7 @@ async fn game(
         };
         mark(budget, baylee_worker::IDLE, born)?;
         if let Some(writer) = &mut record {
-            writer.accept(&reply.record)?;
+            writer(&reply.record)?;
         }
         let done = reply.done;
         output

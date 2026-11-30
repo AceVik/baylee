@@ -1,6 +1,6 @@
 use super::*;
-use crate::host::process::wire::{Contract, Initial};
 use baylee_core::{ids::PlayerId, preset::LoopPolicy};
+use baylee_local_link::wire::{Contract, Initial};
 use std::path::PathBuf;
 
 struct Fixture(PathBuf);
@@ -46,19 +46,14 @@ impl Drop for Fixture {
 #[test]
 fn cancelling_projection_stops_and_reaps_an_unresponsive_rules_process() {
     use super::super::projection::Projection;
-    use crate::host::DuelHost as _;
     use baylee_client_core::replay::{Header, Source, TapePerspective, Verify};
     use std::sync::atomic::AtomicBool;
     let fixture = Fixture::new();
-    let mut host = crate::host::LocalHost::new(
-        &crate::host::tests::duel_preset(),
-        PlayerId::new(0),
-        &["One", "Two"],
-    )
-    .unwrap();
-    host.poll();
     let request = Projection {
-        record: host.local_record().unwrap().to_vec(),
+        record: include_bytes!(
+            "../../../baylee-engine-local/tests/fixtures/0.2.5-beta.o1/loops.ndjson"
+        )
+        .to_vec(),
         names: vec!["One".into(), "Two".into()],
         header: Header {
             tape: baylee_client_core::replay::TAPE_VERSION,
@@ -103,7 +98,10 @@ fn cancelling_projection_stops_and_reaps_an_unresponsive_rules_process() {
 }
 
 fn opening() -> Bootstrap {
-    let mut preset = crate::host::tests::duel_preset();
+    let mut preset = baylee_local_link::wire::recorded_preset(include_bytes!(
+        "../../../baylee-engine-local/tests/fixtures/0.2.5-beta.o1/standard.ndjson"
+    ))
+    .unwrap();
     preset.house_rules.loop_policy = LoopPolicy::Off;
     Bootstrap {
         initial: Initial::New {

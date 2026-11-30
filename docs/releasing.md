@@ -135,8 +135,8 @@ release.
 ## Build reuse and caches
 
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
-links the three shipped binaries (`baylee-client`, `baylee-launch`,
-`baylee-seat`: `cargo build-client`) on each of the six shipping
+builds the four desktop programs (`baylee-client`, `baylee-launch`,
+`baylee-engine-local`, and `baylee-seat`, selected by `cargo build-client`) on each of the six shipping
 targets, with `--workspace` as the selection so their dependencies' features
 unify exactly as a whole-workspace build would, checks every target of the
 client crates that carry a platform `cfg` (`cargo check-client`), and uploads
@@ -708,12 +708,11 @@ older builds update by hand once.
 
 ## Desktop launcher and recovery
 
-`cargo tools package client` requires the Bevy client, `baylee-launch` and
-`baylee-seat` in its input directory. The main CI package workflow builds all
-three with the dist profile (`cargo build-client`).
-On macOS both live in `Baylee.app/Contents/MacOS`; `CFBundleExecutable`
-continues to name `baylee-client`, now the launcher. The runtime is signed
-before the enclosing bundle. Automatic updates never alter this original
+`cargo tools package client` requires the renderer, launcher, local engine and
+seat bridge in its input directory. Main CI builds them in `package-check` and
+a tag uses `dist`. On macOS all four live in `Baylee.app/Contents/MacOS`; `CFBundleExecutable`
+names the launcher `baylee-client`. The runtime, local engine and seat bridge are
+signed before the enclosing bundle. Automatic updates never alter this original
 bundle, its resource seal, or the normal launch executable.
 
 The launcher stores each user's state under `$XDG_STATE_HOME/baylee` (or
@@ -1111,7 +1110,8 @@ release build. The harness plays the scenes of
 `crates/baylee-tools/src/pgo/train.rs` (lobby and settings, the deck builder on a list
 of 500 cards, 500 friends and 450 chat lines, whole games with spells, attacks,
 blocks and questions, a stack of 80, the chat's tabs, a replay, a full board).
-The local command merges the counts, builds the three shipping binaries with
+The scenes start the separately built local engine beside the instrumented renderer.
+The local command merges the renderer counts, builds the client, launcher and seat with
 the profile, checks the compiler's coverage and prints the output directory.
 Offline the shipped client has no social session, so the friends and
 chat lines stand in the harness's own (`docs/client.md` §"Large data for a scene").
@@ -1121,7 +1121,7 @@ on 27.11.2026, with other agents' test clients and builds holding the load near
 40 to 60, that held the first frames past the harness's ten seconds and the first
 scene stopped before it began. Warming took 111 s then; a quiet Mac is faster.
 `cargo tools pgo client ship <profile>` is that last step alone: it builds in
-`target/pgo-client/profiled`, emptied first, and stands the three binaries and their
+`target/pgo-client/profiled`, emptied first, and stages the binaries, local engine and renderer
 symbols in `target/<triple>/dist`, where `cargo tools package client` reads them.
 
 A release with a profile, from the top:

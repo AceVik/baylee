@@ -34,9 +34,7 @@ pub(crate) mod snapshot;
 
 #[cfg(test)]
 use baylee_local_link::envelopes::push_host_message;
-pub(crate) use baylee_local_link::envelopes::{
-    SeatViews, host_message, log_tail, try_merge_log_chunk,
-};
+pub(crate) use baylee_local_link::envelopes::{SeatViews, host_message, try_merge_log_chunk};
 pub use baylee_local_link::{HostMessage, ResumePoint};
 mod types;
 pub use types::{Closure, DuelHost, LinkState, RankedClocks};

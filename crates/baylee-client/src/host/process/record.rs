@@ -1,6 +1,6 @@
 //! The renderer owns its files. The supervisor appends each worker chunk off the UI thread.
-use super::wire::Initial;
 use crate::records::LiveRecord;
+use baylee_local_host::RecordSink;
 
 /// Persists new bytes only. The worker echoes a validated resume prefix to the UI,
 /// while that prefix is already present in the kept file.
@@ -13,26 +13,22 @@ pub(super) struct Record {
 }
 
 impl Record {
-    pub(super) fn for_game(initial: &Initial) -> Option<Self> {
+    pub(super) fn open(name: &str, prefix: Option<usize>) -> Option<RecordSink> {
         if !crate::settings::store_is_open() {
             return None;
         }
-        let (writer, skip, opening) = match initial {
-            Initial::New { name, .. } => (LiveRecord::new(name), 0, Some(Vec::new())),
-            Initial::Resume { name, record, .. } => (
-                LiveRecord::continuing(name, record.len()),
-                record.len(),
-                None,
-            ),
-            Initial::Replay { .. } => return None,
+        let (writer, skip, opening) = match prefix {
+            None => (LiveRecord::new(name), 0, Some(Vec::new())),
+            Some(written) => (LiveRecord::continuing(name, written), written, None),
         };
-        Some(Self {
+        let mut record = Self {
             writer,
             skip,
             opening,
             received: 0,
             failed: false,
-        })
+        };
+        Some(Box::new(move |chunk| record.accept(chunk)))
     }
 
     pub(super) fn accept(&mut self, chunk: &[u8]) -> Result<(), String> {
@@ -49,10 +45,10 @@ impl Record {
         }
         if let Some(header) = &mut self.opening {
             header.extend_from_slice(bytes);
-            if !header
+            if header
                 .iter()
                 .position(|b| *b == b'\n')
-                .is_some_and(|end| end + 1 < header.len())
+                .is_none_or(|end| end + 1 >= header.len())
             {
                 return Ok(());
             }
