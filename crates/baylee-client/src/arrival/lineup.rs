@@ -130,7 +130,62 @@ pub(super) fn sync(
         }
     };
 
-    let mut seats = if let Some(statics) = statics {
+    let mut seats = seats(
+        &duel,
+        statics,
+        handover,
+        room,
+        lang,
+        #[cfg(not(target_arch = "wasm32"))]
+        &enrich,
+    );
+    seats.sort_by_key(|seat| !seat.own);
+    visible.set_if_neq(if seats.is_empty() {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    });
+    let compact = canvas.y < 590.0 || canvas.x < 710.0;
+    let columns = ((canvas.x * 0.94 / if compact { 168.0 } else { 246.0 }) as usize)
+        .clamp(1, if canvas.y < 460.0 { 7 } else { 4 });
+    let next = Painted {
+        seats,
+        columns,
+        compact,
+    };
+    if *painted != next {
+        node.top = percent(if compact { 15 } else { 13 });
+        node.row_gap = px(if compact { 5.0 } else { 12.0 });
+        commands.entity(root).despawn_children();
+        draw(
+            &mut commands,
+            root,
+            &fonts,
+            &next,
+            lang,
+            &journey,
+            duel.ready_sent,
+        );
+        *painted = next;
+    }
+    for (state, mut label, mut color) in &mut readiness {
+        let (word, tint) = ready(state, &journey, duel.ready_sent, lang);
+        if label.0 != word {
+            word.clone_into(&mut label.0);
+        }
+        color.set_if_neq(TextColor(tint));
+    }
+}
+
+fn seats(
+    duel: &Duel,
+    statics: Option<&baylee_view::GameStatic>,
+    handover: Option<&baylee_client_core::lobby::SeatHandover>,
+    room: Option<&GameSummary>,
+    lang: Lang,
+    #[cfg(not(target_arch = "wasm32"))] enrich: &ranked::Details<'_>,
+) -> Vec<Seat> {
+    if let Some(statics) = statics {
         statics
             .seats
             .iter()
@@ -187,42 +242,6 @@ pub(super) fn sync(
         {
             Vec::new()
         }
-    };
-    seats.sort_by_key(|seat| !seat.own);
-    visible.set_if_neq(if seats.is_empty() {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    });
-    let compact = canvas.y < 590.0 || canvas.x < 710.0;
-    let columns = ((canvas.x * 0.94 / if compact { 168.0 } else { 246.0 }) as usize)
-        .clamp(1, if canvas.y < 460.0 { 7 } else { 4 });
-    let next = Painted {
-        seats,
-        columns,
-        compact,
-    };
-    if *painted != next {
-        node.top = percent(if compact { 15 } else { 13 });
-        node.row_gap = px(if compact { 5.0 } else { 12.0 });
-        commands.entity(root).despawn_children();
-        draw(
-            &mut commands,
-            root,
-            &fonts,
-            &next,
-            lang,
-            &journey,
-            duel.ready_sent,
-        );
-        *painted = next;
-    }
-    for (state, mut label, mut color) in &mut readiness {
-        let (word, tint) = ready(state, &journey, duel.ready_sent, lang);
-        if label.0 != word {
-            word.clone_into(&mut label.0);
-        }
-        color.set_if_neq(TextColor(tint));
     }
 }
 
@@ -393,55 +412,7 @@ fn card(
             Pickable::IGNORE,
         ))
         .id();
-    let size = if compact { 34.0 } else { 53.0 };
-    let disc = if let Some(kind) = seat.ai {
-        let tint = crate::aibadge::ink(kind);
-        commands.spawn((
-            Node {
-                width: px(size), height: px(size), flex_shrink: 0.0,
-                justify_content: JustifyContent::Center, align_items: AlignItems::Center,
-                border: UiRect::all(px(1.0)), border_radius: BorderRadius::all(px(size / 2.0)),
-                ..default()
-            },
-            BackgroundColor(tint.with_alpha(0.13)),
-            BorderColor::all(tint.with_alpha(0.65)),
-            Pickable::IGNORE,
-        )).with_children(|disc| {
-            disc.spawn((
-                Text::new(crate::aibadge::glyph(kind).to_string()),
-                crate::hud::icon_tf(fonts, size * 0.40),
-                TextColor(tint),
-                Pickable::IGNORE,
-            ));
-        }).id()
-    } else {
-        avatar::disc(commands, fonts, &seat.handle, size)
-    };
-    commands.entity(disc).insert(Portrait);
-    if let Some(frame) = seat.player.frame {
-        commands.entity(disc).with_children(|disc| {
-            disc.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: percent(100),
-                    height: percent(100),
-                    ..default()
-                },
-                frame,
-                ZIndex(1),
-                Pickable::IGNORE,
-            ));
-        });
-        commands.queue(move |world: &mut World| {
-            if let Some(avatar) = world.get::<avatar::Avatar>(disc) {
-                world
-                    .entity_mut(avatar.plate)
-                    .insert(bevy::ui::UiTransform::from_scale(Vec2::splat(
-                        frame.portrait_scale(),
-                    )));
-            }
-        });
-    }
+    let disc = portrait(commands, fonts, seat, compact);
     let state = Readiness {
         own: seat.own,
         local_ai: seat.local_ai,
@@ -481,7 +452,9 @@ fn card(
         ))
         .with_children(|text| {
             text.spawn((
-                Text::new(seat.ai.map_or(seat.handle.as_str(), |_| baylee_client_core::aiplayers::display_name(&seat.handle))),
+                Text::new(seat.ai.map_or(seat.handle.as_str(), |_| {
+                    baylee_client_core::aiplayers::display_name(&seat.handle)
+                })),
                 tf_bold(fonts, if compact { 13.0 } else { 17.0 }),
                 TextColor(palette::INK),
                 TextLayout::no_wrap(),
@@ -506,53 +479,123 @@ fn card(
         }
     });
     commands.entity(card).add_child(main).with_children(|card| {
-        card.spawn((
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: px(5.0),
-                border: UiRect::top(px(1.0)),
-                padding: UiRect::top(px(if compact { 2.0 } else { 4.0 })),
-                ..default()
-            },
-            BorderColor::all(rim.with_alpha(0.30)),
-            Pickable::IGNORE,
-        ))
-        .with_children(|bar| {
-            if let Some(art) = seat.deck_award.badge {
-                badge(bar, art, if compact { 16.0 } else { 23.0 });
-            }
-            bar.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    flex_direction: FlexDirection::Column,
-                    min_width: px(0),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|text| {
-                label(
-                    text,
-                    &seat.deck,
-                    fonts,
-                    if compact { 10.0 } else { 13.0 },
-                    palette::INK,
-                );
-                if !seat.deck_award.label.is_empty() {
-                    label(
-                        text,
-                        &seat.deck_award.label,
-                        fonts,
-                        if compact { 9.0 } else { 11.0 },
-                        accent,
-                    );
-                }
-            });
-        })
-        .add_child(status);
+        deck_line(card, fonts, seat, compact, accent, rim).add_child(status);
     });
     card
+}
+
+fn portrait(commands: &mut Commands, fonts: &UiFonts, seat: &Seat, compact: bool) -> Entity {
+    let size = if compact { 34.0 } else { 53.0 };
+    let disc = if let Some(kind) = seat.ai {
+        let tint = crate::aibadge::ink(kind);
+        commands
+            .spawn((
+                Node {
+                    width: px(size),
+                    height: px(size),
+                    flex_shrink: 0.0,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1.0)),
+                    border_radius: BorderRadius::all(px(size / 2.0)),
+                    ..default()
+                },
+                BackgroundColor(tint.with_alpha(0.13)),
+                BorderColor::all(tint.with_alpha(0.65)),
+                Pickable::IGNORE,
+            ))
+            .with_children(|disc| {
+                disc.spawn((
+                    Text::new(crate::aibadge::glyph(kind).to_string()),
+                    crate::hud::icon_tf(fonts, size * 0.40),
+                    TextColor(tint),
+                    Pickable::IGNORE,
+                ));
+            })
+            .id()
+    } else {
+        avatar::disc(commands, fonts, &seat.handle, size)
+    };
+    commands.entity(disc).insert(Portrait);
+    if let Some(frame) = seat.player.frame {
+        commands.entity(disc).with_children(|disc| {
+            disc.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                frame,
+                ZIndex(1),
+                Pickable::IGNORE,
+            ));
+        });
+        commands.queue(move |world: &mut World| {
+            if let Some(avatar) = world.get::<avatar::Avatar>(disc) {
+                world
+                    .entity_mut(avatar.plate)
+                    .insert(bevy::ui::UiTransform::from_scale(Vec2::splat(
+                        frame.portrait_scale(),
+                    )));
+            }
+        });
+    }
+    disc
+}
+
+fn deck_line<'a>(
+    card: &'a mut ChildSpawnerCommands,
+    fonts: &UiFonts,
+    seat: &Seat,
+    compact: bool,
+    accent: Color,
+    rim: Color,
+) -> EntityCommands<'a> {
+    card.spawn((
+        Node {
+            align_items: AlignItems::Center,
+            column_gap: px(5.0),
+            border: UiRect::top(px(1.0)),
+            padding: UiRect::top(px(if compact { 2.0 } else { 4.0 })),
+            ..default()
+        },
+        BorderColor::all(rim.with_alpha(0.30)),
+        Pickable::IGNORE,
+    ))
+    .with_children(|bar| {
+        if let Some(art) = seat.deck_award.badge {
+            badge(bar, art, if compact { 16.0 } else { 23.0 });
+        }
+        bar.spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_direction: FlexDirection::Column,
+                min_width: px(0),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|text| {
+            label(
+                text,
+                &seat.deck,
+                fonts,
+                if compact { 10.0 } else { 13.0 },
+                palette::INK,
+            );
+            if !seat.deck_award.label.is_empty() {
+                label(
+                    text,
+                    &seat.deck_award.label,
+                    fonts,
+                    if compact { 9.0 } else { 11.0 },
+                    accent,
+                );
+            }
+        });
+    })
 }
 
 fn badge(parent: &mut ChildSpawnerCommands, art: RankArt, size: f32) {

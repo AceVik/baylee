@@ -634,6 +634,13 @@ fn speed_chart(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
             .id();
         commands.entity(bars).add_child(bar);
     }
+    let legend = speed_legend(commands, kit, lang);
+    commands.entity(area).add_children(&[label, bars, legend]);
+    area
+}
+
+fn speed_legend(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
+    let m = kit.m;
     let legend = commands
         .spawn((
             Node {
@@ -663,8 +670,7 @@ fn speed_chart(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
         false,
     );
     commands.entity(legend).add_children(&[start, peak, now]);
-    commands.entity(area).add_children(&[label, bars, legend]);
-    area
+    legend
 }
 
 fn storage(commands: &mut Commands, kit: Kit) -> Entity {

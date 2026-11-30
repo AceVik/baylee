@@ -3531,6 +3531,7 @@ CardFillTileActive = Aktive Zeit
 CardFillTileMissing = Fehlende Bilder
 CardFillPanelTitle = Kartenbilder
 CardFillSpeedChart = Downloadtempo der letzten 24 Sekunden
+# Arguments: value
 CardFillChartPeak = Spitze { $value }
 CardFillChartNow = Jetzt
 CardFillPanelActions = Klick auf das Downloadsymbol für Optionen

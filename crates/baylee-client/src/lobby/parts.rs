@@ -323,7 +323,11 @@ pub(super) fn place_cell(
             Text::new(metal.map_or_else(String::new, |_| crate::hud::glyph::MEDAL.to_string())),
             icon_tf(kit.fonts, size * 0.9),
             TextColor(metal.unwrap_or(Color::NONE)),
-            Node { width: px(size), flex_shrink: 0.0, ..default() },
+            Node {
+                width: px(size),
+                flex_shrink: 0.0,
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();

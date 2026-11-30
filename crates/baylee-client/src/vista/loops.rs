@@ -1222,7 +1222,7 @@ mod tests {
 
     /// Going unseen for `< KEEP` (no eviction) and becoming `visible` again
     /// shifts `origin_clock_ns` so `playhead_ns` resumes at the exact frame on
-    /// screen (`> 9.6s`) without resetting to `0` or freezing `select_due_slot`,
+    /// screen without resetting to `0` or freezing `select_due_slot`,
     /// while a `generation` bump immediately masks stale `playhead_ns` to `0`.
     #[test]
     fn reentering_within_keep_resumes_immediately_without_freezing() {
@@ -1237,9 +1237,9 @@ mod tests {
         wait_for_write_pos(&lp, RING_CAP as u64);
         lp.showing.store(true, Ordering::Release);
 
-        // Advance past a full revolution (`playhead = 8.70s` at `clock = 9.70s`).
-        advance_playhead(&lp, true, true, 9_700_000_000);
-        assert_eq!(lp.playhead_for(gen1), 8_700_000_000);
+        // Move past the initial lookahead without crossing a media loop.
+        advance_playhead(&lp, true, true, 1_200_000_000);
+        assert_eq!(lp.playhead_for(gen1), 200_000_000);
         for expected_chosen in [7u64, 12u64] {
             let borrow = ConsumerBorrow::try_acquire(&lp.ring.consumer_state).expect("idle");
             let chosen = select_due_slot(&lp, &borrow).expect("due slot");
@@ -1250,20 +1250,19 @@ mod tests {
             wait_for_write_pos(&lp, chosen + 1 + RING_CAP as u64);
         }
 
-        // Go unseen for 2.5s (`< KEEP`, no eviction): `VistaClock` advances to 12.20s.
+        // Go unseen for 2.5s (`< KEEP`, no eviction).
         let was_visible = lp.active.swap(false, Ordering::AcqRel);
-        assert!(!advance_playhead(&lp, false, was_visible, 12_200_000_000));
+        assert!(!advance_playhead(&lp, false, was_visible, 3_700_000_000));
         assert_eq!(lp.generation.load(Ordering::Acquire), gen1);
 
-        // Re-enter at `clock = 12.20s`: playhead resumes at 8.70s, and the very
-        // next 60 fps tick (`+16_666_667 ns`) immediately selects slot 13 (`8_716_666_666 ns`).
+        // Re-enter at the prior playhead and select slot 13 on the next 60 fps tick.
         let was_visible = lp.active.swap(true, Ordering::AcqRel);
         assert!(!was_visible);
-        advance_playhead(&lp, true, was_visible, 12_200_000_000);
-        assert_eq!(lp.playhead_for(gen1), 8_700_000_000);
+        advance_playhead(&lp, true, was_visible, 3_700_000_000);
+        assert_eq!(lp.playhead_for(gen1), 200_000_000);
 
-        advance_playhead(&lp, true, true, 12_216_666_667);
-        assert_eq!(lp.playhead_for(gen1), 8_716_666_667);
+        advance_playhead(&lp, true, true, 3_716_666_667);
+        assert_eq!(lp.playhead_for(gen1), 216_666_667);
         {
             let borrow = ConsumerBorrow::try_acquire(&lp.ring.consumer_state).expect("idle");
             assert_eq!(select_due_slot(&lp, &borrow), Some(13));

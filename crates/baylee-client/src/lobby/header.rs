@@ -17,6 +17,9 @@ use crate::shellkit::{Frame as ShellFrame, ShellMetrics, px_fixed, tokens};
 use client_core::lobby::strips::{self, Strip};
 use std::fmt::Write as _;
 
+#[derive(Component)]
+struct OfflineQuit;
+
 /// A header popover that is open.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum HeaderMenu {
@@ -355,6 +358,10 @@ fn sync_retained_nav(commands: &mut Commands, now: Option<usize>, table: &'stati
                 *stop = target_stop;
             }
         }
+        let mut quit = world.query_filtered::<&mut crate::shellkit::focus::Stop, With<OfflineQuit>>();
+        for mut stop in quit.iter_mut(world) {
+            stop.set_if_neq(crate::shellkit::focus::Stop::new(table, "quit"));
+        }
         let donate_stop = crate::shellkit::focus::Stop::new(table, "donate");
         let mut support = world.query_filtered::<&mut crate::shellkit::focus::Stop, With<super::front::donate::NavSupport>>();
         for mut stop in support.iter_mut(world) {
@@ -673,6 +680,7 @@ pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ve
             (
                 Press::Header(HeaderPress::Quit),
                 crate::shellkit::focus::Stop::new(brand_table(state), "quit"),
+                OfflineQuit,
             ),
         );
         tools.push(quit);

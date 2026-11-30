@@ -883,13 +883,16 @@ fn spawn_identity(
         ))
         .id();
     let kind = ai.map(|badge| badge.kind);
-    let first = plate_first_line(
-        commands, fonts, &plate, seat, view, called, role, kind, ink,
-    );
+    let first = plate_first_line(commands, fonts, &plate, seat, view, called, role, kind, ink);
     #[cfg(not(target_arch = "wasm32"))]
     if ai.is_none() {
         super::portrait(
-            commands, (first, identity), fonts, statics, seat.player, LINE_1 - 2.0,
+            commands,
+            (first, identity),
+            fonts,
+            statics,
+            seat.player,
+            LINE_1 - 2.0,
         );
     }
     commands.entity(column).add_child(first);

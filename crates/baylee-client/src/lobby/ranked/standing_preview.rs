@@ -128,7 +128,9 @@ impl StandingPreview {
             crate::aibadge::named(commands, words, kit, &handle, kit.m.text, badge, false);
         } else {
             let title = parts::line(commands, kit, &handle, kit.m.text, tokens::INK);
-            commands.entity(title).insert(crate::hud::tf_bold(kit.fonts, kit.m.text));
+            commands
+                .entity(title)
+                .insert(crate::hud::tf_bold(kit.fonts, kit.m.text));
             commands.entity(words).add_child(title);
         }
         let track = match standing.track {
@@ -192,9 +194,12 @@ fn preview_stats(
     }
     let season = WldSummary::from_standing(standing);
     let stats = parts::row(commands, kit, false);
-    commands.entity(stats).entry::<Node>().and_modify(|mut node| {
-        node.align_items = AlignItems::Stretch;
-    });
+    commands
+        .entity(stats)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.align_items = AlignItems::Stretch;
+        });
     commands.entity(panel).add_child(stats);
     for (icon, value, phrase) in [
         (

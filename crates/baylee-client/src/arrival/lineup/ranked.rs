@@ -16,12 +16,14 @@ pub(super) type Sources<'w, 's> = (
     Local<'s, DeckRead>,
 );
 
+struct DeckPreviewReply(Option<DeckPreview>);
+
 /// One optional Central read for the exact local deck. It can arrive under the
 /// curtain or after it and never participates in readiness.
 #[derive(Default)]
 pub(in crate::arrival) struct DeckRead {
     bound: Option<(Id, Handle)>,
-    pending: Option<Arc<Mutex<Option<Option<DeckPreview>>>>>,
+    pending: Option<Arc<Mutex<Option<DeckPreviewReply>>>>,
     rating: Option<DeckPreview>,
     tried: bool,
     retry_at: f64,
@@ -60,18 +62,19 @@ impl DeckRead {
             self.rating = Some(rating);
             return;
         }
-        if let Some(pending) = &self.pending {
-            if let Some(rating) = pending.try_lock().ok().and_then(|mut slot| slot.take()) {
-                self.rating = rating;
-                self.pending = None;
-            }
+        if let Some(pending) = &self.pending
+            && let Some(DeckPreviewReply(rating)) =
+                pending.try_lock().ok().and_then(|mut slot| slot.take())
+        {
+            self.rating = rating;
+            self.pending = None;
         }
         if self.tried || now < self.retry_at {
             return;
         }
         let format = socket.format;
         let pool = deck.pool.clone();
-        let pending: Arc<Mutex<Option<Option<DeckPreview>>>> = Arc::default();
+        let pending: Arc<Mutex<Option<DeckPreviewReply>>> = Arc::default();
         let inbox = pending.clone();
         if owner.submit(move |account| {
             let result = account
@@ -79,7 +82,7 @@ impl DeckRead {
                 .ok()
                 .filter(|preview| preview.format == format);
             if let Ok(mut slot) = inbox.lock() {
-                *slot = Some(result);
+                *slot = Some(DeckPreviewReply(result));
             }
         }) {
             self.pending = Some(pending);

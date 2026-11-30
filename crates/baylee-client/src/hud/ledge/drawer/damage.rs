@@ -337,7 +337,7 @@ fn presets(
                 &word.fill(lang, &[&value.to_string()]),
                 12.,
                 palette::DOCK_INK,
-            )
+            );
         });
     }
 }

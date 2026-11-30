@@ -109,7 +109,10 @@ pub(crate) fn hover_profile_preview(row: &api::Row, lang: Lang) -> String {
         .or(row.name.as_deref())
         .unwrap_or_else(|| Phrase::RankedUnnamed.text(lang));
 
-    let name = row.ai.as_ref().map_or(name, |_| aiplayers::display_name(name));
+    let name = row
+        .ai
+        .as_ref()
+        .map_or(name, |_| aiplayers::display_name(name));
     let rank = rank_name(standing.rank, lang);
     let elo = Phrase::RankedElo.fill(lang, &[&standing.elo.to_string()]);
     let mut lines = vec![format!("{name}  ·  {rank} ({elo})")];
