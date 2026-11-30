@@ -32,12 +32,12 @@ pub(crate) fn install(app: &mut App) {
                 doors_by_key
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
+                feed_candidates,
                 typing
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
                 let_go_on_a_press_elsewhere,
                 link_a_right_pressed_card,
-                feed_candidates,
                 age_the_hint,
                 copy_out,
             )
@@ -503,10 +503,11 @@ fn link_a_right_pressed_card(
 }
 
 /// What `#` offers: at a table the seat's own view (`refs::candidates`) and
-/// the cards its log named; elsewhere the compiled pool. Refreshed when the
-/// view changes, never per frame.
+/// the cards its log named; elsewhere the compiled pool. Refresh just before
+/// the composer can parse input, so ordinary game updates never build the pool.
 fn feed_candidates(
     mut host: ResMut<SocialHost>,
+    ui: Res<ChatUi>,
     duel: Option<Res<Duel>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
@@ -515,6 +516,9 @@ fn feed_candidates(
 ) {
     if !host.active() {
         *fed = None;
+        return;
+    }
+    if !ui.typing || ui.field != Field::Composer {
         return;
     }
     let at_table = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
