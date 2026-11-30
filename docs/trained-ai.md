@@ -3767,15 +3767,22 @@ Encoder 10 is accepted by the current live wire contract; encoders 8 and 9
 still need additional wire context. This is a contract, not a guarantee that
 an export built against an older catalog will load.
 
-This first strict implementation accepts neural single-choice answers only
-when the selected candidate does not stand for multiple game objects. Raw
+This strict implementation accepts neural scalar, subset and single-choice
+answers when selected candidates do not stand for multiple game objects. Subset
+selection uses Bernoulli MAP and cardinality bounds, then requires the exact
+decoded action to pass the engine's offer check. Attacks currently require one
+defender. If other rules make the sampled subset illegal, the seat stops. Raw
 decoder round-trip and the engine's offered-answer check must also succeed.
 Only an engine-proven unique pass, mandatory mulligan keep, or sole offered
 color is accepted as a forced answer and reported separately. Other forced
-shapes, multi-selection heads, grouped objects, runtime fallbacks, decoding
+shapes, unsupported pair heads, grouped objects, runtime fallbacks, decoding
 failures, and observation failures stop the seat without invoking the ranked
 runner's house fallback. The live draw heuristic is bypassed. A real ranked
 table's own disconnect/clock handling decides the resulting concession or
 table closure; this pilot cannot guarantee a completed game. This deliberately
 limited coverage is not a claim that strict raw can play arbitrary decks.
+Strict pair decisions exhaustively maximize neural scores over legal blocker
+assignments only for fully represented menus with at most 16 pairs and no
+multi-block capacity. Larger or incomplete menus stop the seat. The existing
+pair sampler's game preferences and blocker repair are bypassed.
 
