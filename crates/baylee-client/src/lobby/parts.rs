@@ -317,26 +317,26 @@ pub(super) fn place_cell(
             Pickable::IGNORE,
         ))
         .id();
-    if let Some(metal) = medal(place) {
-        let mark = commands
-            .spawn((
-                Text::new(crate::hud::glyph::MEDAL.to_string()),
-                icon_tf(kit.fonts, size * 0.9),
-                TextColor(metal),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(cell).add_child(mark);
-    }
+    let metal = medal(place);
+    let mark = commands
+        .spawn((
+            Text::new(metal.map_or_else(String::new, |_| crate::hud::glyph::MEDAL.to_string())),
+            icon_tf(kit.fonts, size * 0.9),
+            TextColor(metal.unwrap_or(Color::NONE)),
+            Node { width: px(size), flex_shrink: 0.0, ..default() },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(cell).add_child(mark);
     let number = commands
         .spawn((
             Text::new(place.to_string()),
-            if medal(place).is_some() {
+            if metal.is_some() {
                 tf_bold(kit.fonts, size)
             } else {
                 tf(kit.fonts, size)
             },
-            TextColor(medal(place).unwrap_or(ink)),
+            TextColor(metal.unwrap_or(ink)),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))

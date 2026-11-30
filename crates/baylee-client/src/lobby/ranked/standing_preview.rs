@@ -124,11 +124,13 @@ impl StandingPreview {
                     .map_or_else(|| name.to_owned(), |tag| format!("{name}#{tag:04x}"))
             },
         );
-        let title = parts::line(commands, kit, &handle, kit.m.text, tokens::INK);
-        commands
-            .entity(title)
-            .insert(crate::hud::tf_bold(kit.fonts, kit.m.text));
-        commands.entity(words).add_child(title);
+        if let Some(badge) = &self.row.ai {
+            crate::aibadge::named(commands, words, kit, &handle, kit.m.text, badge, false);
+        } else {
+            let title = parts::line(commands, kit, &handle, kit.m.text, tokens::INK);
+            commands.entity(title).insert(crate::hud::tf_bold(kit.fonts, kit.m.text));
+            commands.entity(words).add_child(title);
+        }
         let track = match standing.track {
             Track::Player => Phrase::RankedPlayers,
             Track::Deck => Phrase::RankedDecks,
@@ -190,6 +192,9 @@ fn preview_stats(
     }
     let season = WldSummary::from_standing(standing);
     let stats = parts::row(commands, kit, false);
+    commands.entity(stats).entry::<Node>().and_modify(|mut node| {
+        node.align_items = AlignItems::Stretch;
+    });
     commands.entity(panel).add_child(stats);
     for (icon, value, phrase) in [
         (

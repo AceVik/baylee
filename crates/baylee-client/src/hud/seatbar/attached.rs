@@ -809,12 +809,15 @@ fn spawn_identity(
     };
     let size = plate_size(plate.lines());
     let called = super::called(lang, reader, statics, seat.player, role);
+    let called = ai.map_or(called.as_str(), |_| {
+        baylee_client_core::aiplayers::display_name(&called)
+    });
     let identity = frame(commands, root, seat.player, Panel::Identity);
     commands.entity(identity).insert((
         PlateTab {
             player: seat.player,
         },
-        crate::hud::Hint(plate_hint(&plate, lang, &called, ai)),
+        crate::hud::Hint(plate_hint(&plate, lang, called, ai)),
         crate::hud::HintSeat(seat.player),
         // The plate is the one thing here the pointer may land on.
         Pickable::default(),
@@ -881,17 +884,14 @@ fn spawn_identity(
         .id();
     let kind = ai.map(|badge| badge.kind);
     let first = plate_first_line(
-        commands, fonts, &plate, seat, view, &called, role, kind, ink,
+        commands, fonts, &plate, seat, view, called, role, kind, ink,
     );
     #[cfg(not(target_arch = "wasm32"))]
-    super::portrait(
-        commands,
-        (first, identity),
-        fonts,
-        statics,
-        seat.player,
-        LINE_1 - 2.0,
-    );
+    if ai.is_none() {
+        super::portrait(
+            commands, (first, identity), fonts, statics, seat.player, LINE_1 - 2.0,
+        );
+    }
     commands.entity(column).add_child(first);
     if !lost {
         let second = plate_details(commands, fonts, &plate, ink, soft);

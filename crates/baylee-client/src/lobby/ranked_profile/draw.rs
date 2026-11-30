@@ -22,7 +22,12 @@ pub(super) struct HeaderBadge;
 
 #[derive(Default)]
 pub(super) struct Paint {
-    shell: Option<(String, Lang, ShellMetrics)>,
+    shell: Option<(
+        String,
+        Lang,
+        ShellMetrics,
+        Option<baylee_client_core::aiplayers::AiKind>,
+    )>,
     version: Option<(u64, bool, Collection)>,
     /// The owner's record against AIs it was drawn with.
     against: Option<baylee_client_core::aiplayers::Record>,
@@ -101,7 +106,7 @@ pub(super) fn draw(
     // name in the head, filled when its profile says so.
     if let Some(slot) = slot {
         commands.entity(slot).despawn_children();
-        if let Some(badge) = entry.and_then(|e| e.profile.as_ref()?.ai.as_ref()) {
+        if let Some(badge) = ai {
             let chip = crate::aibadge::pill(&mut commands, kit, badge, kit.m.small, true);
             commands.entity(slot).add_child(chip);
         }
@@ -136,7 +141,12 @@ pub(super) fn draw(
     last.version = Some((version, own, private.cloned().unwrap_or_default()));
 }
 
-fn sheet_body(commands: &mut Commands, kit: Kit, handle: &str) -> (Entity, Entity) {
+fn sheet_body(
+    commands: &mut Commands,
+    kit: Kit,
+    handle: &str,
+    ai: Option<&baylee_client_core::aiplayers::AiBadge>,
+) -> (Entity, Entity) {
     let lang = kit.lang();
     let body = commands
         .spawn((

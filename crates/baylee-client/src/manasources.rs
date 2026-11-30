@@ -1146,7 +1146,7 @@ mod tests {
         let interaction = Interaction::new(
             Pending::Priority {
                 player: seat,
-                legal,
+                legal: Box::new(legal),
             },
             seat,
         );
