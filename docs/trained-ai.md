@@ -3758,3 +3758,24 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
 - The scaling measurement and the student's latency on `acenb`.
 - Regenerating data once the house AI's lethal-first fix lands: the policy
   imitates the house, so it learns whatever the house does.
+# Ranked strict raw pilot
+
+`seat4 ranked --strict-raw-policy` opts into a fail-closed raw policy; the
+ordinary ranked pilot retains its measured policy and existing handover.
+The model's card-structure catalog must exactly match the compiled engine.
+Encoder 10 is accepted by the current live wire contract; encoders 8 and 9
+still need additional wire context. This is a contract, not a guarantee that
+an export built against an older catalog will load.
+
+This first strict implementation accepts neural single-choice answers only
+when the selected candidate does not stand for multiple game objects. Raw
+decoder round-trip and the engine's offered-answer check must also succeed.
+Only an engine-proven unique pass, mandatory mulligan keep, or sole offered
+color is accepted as a forced answer and reported separately. Other forced
+shapes, multi-selection heads, grouped objects, runtime fallbacks, decoding
+failures, and observation failures stop the seat without invoking the ranked
+runner's house fallback. The live draw heuristic is bypassed. A real ranked
+table's own disconnect/clock handling decides the resulting concession or
+table closure; this pilot cannot guarantee a completed game. This deliberately
+limited coverage is not a claim that strict raw can play arbitrary decks.
+

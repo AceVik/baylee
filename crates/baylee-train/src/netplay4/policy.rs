@@ -109,6 +109,15 @@ impl NetPlayer4 {
             embeddings,
             ..
         } = outputs;
+        if self.policy_mode == PolicyMode4::Raw {
+            anyhow::ensure!(
+                value.is_finite()
+                    && scalar_pred.is_finite()
+                    && cand_logits.iter().all(|v| v.is_finite())
+                    && pair_logits.iter().all(|v| v.is_finite()),
+                "raw policy inference returned non-finite outputs"
+            );
+        }
         if let Some(menu) = &mut self.payable_menu {
             menu.weigh(&mut cand_logits, cands);
         }

@@ -73,6 +73,19 @@ pub trait Brain4 {
         pending: &Pending,
         teams: &[Option<u8>],
     ) -> anyhow::Result<LiveAnswer4>;
+
+    /// Answer without live heuristics. Brains must opt in explicitly.
+    ///
+    /// # Errors
+    /// Fails if a pure policy answer is unavailable.
+    fn answer_strict_raw(
+        &mut self,
+        _view: &PlayerView,
+        _pending: &Pending,
+        _teams: &[Option<u8>],
+    ) -> anyhow::Result<LiveAnswer4> {
+        anyhow::bail!("brain does not support strict raw answers")
+    }
 }
 
 pub(super) fn validate_wire_encoder(encoder: u32) -> anyhow::Result<()> {
@@ -136,6 +149,44 @@ impl Brain4 for NetPlayer4 {
             pending,
             teams,
         ))
+    }
+
+    fn answer_strict_raw(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+    ) -> anyhow::Result<LiveAnswer4> {
+        self.validate_live_contract()?;
+        anyhow::ensure!(
+            self.policy_mode() == crate::netplay4::PolicyMode4::Raw,
+            "strict raw requires the raw policy"
+        );
+        let answer = self.act_detailed(view, pending, teams);
+        anyhow::ensure!(
+            self.last_fallback().is_none(),
+            "strict raw policy fell back"
+        );
+        if answer.provenance.source == SourceKind4::Net {
+            let (_, candidates) = self.policy_encoding(view, pending, teams);
+            anyhow::ensure!(
+                candidates.head == crate::features4::HeadKind4::SingleChoice,
+                "strict raw currently supports only single-choice neural actions"
+            );
+            let candidate = candidates
+                .candidates
+                .get(usize::from(answer.target.single_idx))
+                .ok_or_else(|| anyhow::anyhow!("strict raw selected an absent candidate"))?;
+            anyhow::ensure!(
+                candidate.group_object_ids.len() <= 1,
+                "strict raw cannot choose an individual object from an equivalence group"
+            );
+        }
+        Ok(LiveAnswer4 {
+            action: answer.action,
+            provenance: answer.provenance,
+            draw: None,
+        })
     }
 }
 

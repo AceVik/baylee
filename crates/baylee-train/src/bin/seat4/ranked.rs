@@ -84,6 +84,7 @@ pub struct NetPilot {
     profile: String,
     /// How its card catalog binds to this build's.
     catalog: CatalogPolicy4,
+    strict_raw: bool,
     /// This build's cards it does not read as it was trained.
     unread: compat::Unread,
     /// Why it cannot take a game, once a load failed.
@@ -167,7 +168,11 @@ impl NetPilot {
     ///
     /// # Errors
     /// A label Central would not take, or a model that does not load.
-    pub fn new(model: &Path, net_label: &str) -> anyhow::Result<Self> {
+    /// Construct a pilot with optional fail-closed raw policy.
+    ///
+    /// # Errors
+    /// Rejects an incompatible catalog or model.
+    pub fn new(model: &Path, net_label: &str, strict_raw: bool) -> anyhow::Result<Self> {
         let profile = profile_for(net_label)?;
         let selected = super::model_selection::Selected::fixed(model)?;
         let compared = compat::compare(&selected.model).context("compare the model's catalog")?;
@@ -180,11 +185,15 @@ impl NetPilot {
         };
         let unread = compat::Unread::of(&compared);
         drop(compared);
+        ensure!(
+            !strict_raw || catalog == CatalogPolicy4::Exact,
+            "strict raw requires the exact compiled card catalog"
+        );
         let engine = Engine::from_env(&selected.model, catalog)
             .context("open the net where BAYLEE_EP says")?;
         let first = match &engine {
-            Engine::Cpu => load(&selected.model, catalog),
-            Engine::Driver { net, .. } => shared(net, catalog),
+            Engine::Cpu => load(&selected.model, catalog, strict_raw),
+            Engine::Driver { net, .. } => shared(net, catalog, strict_raw),
         };
         drop(first.context("load the net")?);
         Ok(Self {
@@ -193,6 +202,7 @@ impl NetPilot {
             sha256: selected.model_sha256,
             profile,
             catalog,
+            strict_raw,
             unread,
             broken: Mutex::new(None),
             engine,
@@ -202,6 +212,14 @@ impl NetPilot {
     /// What the runner's start log says of the net.
     #[must_use]
     pub fn told(&self) -> String {
+        if self.strict_raw {
+            return format!(
+                "seat4 {}: net {} (net.pt {}) strict raw greedy, exact catalog; failures abort without runner house fallback",
+                baylee_build::short(),
+                self.label,
+                &self.sha256[..12.min(self.sha256.len())]
+            );
+        }
         let reads = match self.catalog {
             CatalogPolicy4::Exact => "this build's own catalog".to_owned(),
             CatalogPolicy4::Superset => format!(
@@ -266,6 +284,7 @@ impl NetPilot {
             "rule_groups": baylee_train_ops::measured::RULE_GROUPS,
             "catalog": self.catalog,
             "engine": self.engine.name(),
+            "strict_raw": self.strict_raw,
             "flown": flown,
             "turns": core.turn(),
             "rule_refs_left_out": rule_refs_left_out,
@@ -275,22 +294,28 @@ impl NetPilot {
     }
 }
 
-/// What Baylee AI plays at, its catalog bound by `catalog`.
-fn measured(catalog: CatalogPolicy4) -> super::Policy {
+/// What Baylee AI plays at, its catalog bound by `catalog`; with
+/// `strict_raw`, the raw net alone.
+fn measured(catalog: CatalogPolicy4, strict_raw: bool) -> super::Policy {
     super::Policy {
         catalog,
+        raw: strict_raw,
         ..super::Policy::measured()
     }
 }
 
 /// The measured net in `model` on CPU sessions of its own.
-fn load(model: &Path, catalog: CatalogPolicy4) -> anyhow::Result<NetPlayer4> {
-    super::load_brain(&measured(catalog), model)
+fn load(model: &Path, catalog: CatalogPolicy4, strict_raw: bool) -> anyhow::Result<NetPlayer4> {
+    super::load_brain(&measured(catalog, strict_raw), model)
 }
 
 /// A measured player on the process's shared `net`.
-fn shared(net: &Arc<BatchedNet4>, catalog: CatalogPolicy4) -> anyhow::Result<NetPlayer4> {
-    super::configure_brain(&measured(catalog), NetPlayer4::shared(net))
+fn shared(
+    net: &Arc<BatchedNet4>,
+    catalog: CatalogPolicy4,
+    strict_raw: bool,
+) -> anyhow::Result<NetPlayer4> {
+    super::configure_brain(&measured(catalog, strict_raw), NetPlayer4::shared(net))
 }
 
 impl Pilot for NetPilot {
@@ -319,13 +344,13 @@ impl Pilot for NetPilot {
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
             let match_id = uuid::Uuid::from_bytes(seat.link.assignment().match_id);
-            let catalog = self.catalog;
+            let (catalog, strict_raw) = (self.catalog, self.strict_raw);
             let loaded = match &self.engine {
                 Engine::Cpu => {
                     let model = self.model.clone();
-                    tokio::task::spawn_blocking(move || load(&model, catalog)).await
+                    tokio::task::spawn_blocking(move || load(&model, catalog, strict_raw)).await
                 }
-                Engine::Driver { net, .. } => Ok(shared(net, catalog)),
+                Engine::Driver { net, .. } => Ok(shared(net, catalog, strict_raw)),
             };
             let Ok(Ok(brain)) = loaded else {
                 let why = "the net's model could not be loaded";
@@ -333,7 +358,7 @@ impl Pilot for NetPilot {
                 seat.transcript.write_value(
                     &serde_json::json!({ "net": { "model": self.label, "failure": why } }),
                 );
-                return Ok(Piloted::HandOver(why.to_owned()));
+                return failure(strict_raw, why.to_owned());
             };
             let me = PlayerId::new(seat.link.assignment().seat);
             let deck = seat.deck.bridge.list.clone();
@@ -347,6 +372,9 @@ impl Pilot for NetPilot {
                 );
             }
             let mut core = LiveSeat4::new(brain, deck, me);
+            if strict_raw {
+                core.require_strict_raw();
+            }
             core.require_opening();
             let pace = flight::Pace {
                 min_think: seat.play.min_think,
@@ -371,10 +399,17 @@ impl Pilot for NetPilot {
                 Flown::Ended | Flown::Closed => {
                     Piloted::Played(Box::new(played(&core, me, seat.link.dials())))
                 }
-                Flown::HandOver(why) => Piloted::HandOver(why),
+                Flown::HandOver(why) => return failure(strict_raw, why),
             })
         })
     }
+}
+
+fn failure(strict_raw: bool, why: String) -> anyhow::Result<Piloted> {
+    if strict_raw {
+        anyhow::bail!("strict raw ranked seat stopped without house handover: {why}");
+    }
+    Ok(Piloted::HandOver(why))
 }
 
 /// The runner's account of a game the net played to its end.
@@ -431,6 +466,9 @@ struct Args {
     /// name goes into every match's record.
     #[arg(long, default_value = "baylee")]
     net_label: String,
+    /// Use only the raw net and proven unique rule actions; abort on failures.
+    #[arg(long)]
+    strict_raw_policy: bool,
 }
 
 /// `seat4 ranked …`: the net loaded and checked first, then the ranked
@@ -439,7 +477,7 @@ struct Args {
 pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(std::env::args_os().skip(1));
     // The net plays where `BAYLEE_EP` says (`Engine::from_env`).
-    let pilot = NetPilot::new(&args.model, &args.net_label)?;
+    let pilot = NetPilot::new(&args.model, &args.net_label, args.strict_raw_policy)?;
     eprintln!("{}", pilot.told());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
