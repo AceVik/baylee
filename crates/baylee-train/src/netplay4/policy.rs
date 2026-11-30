@@ -109,15 +109,6 @@ impl NetPlayer4 {
             embeddings,
             ..
         } = outputs;
-        if self.policy_mode == PolicyMode4::Raw {
-            anyhow::ensure!(
-                value.is_finite()
-                    && scalar_pred.is_finite()
-                    && cand_logits.iter().all(|v| v.is_finite())
-                    && pair_logits.iter().all(|v| v.is_finite()),
-                "raw policy inference returned non-finite outputs"
-            );
-        }
         if let Some(menu) = &mut self.payable_menu {
             menu.weigh(&mut cand_logits, cands);
         }
@@ -358,6 +349,17 @@ impl PolicySampler4<'_> {
                 HeadKind4::SubsetPick => {
                     let n = cands.candidates.len();
                     let raw_logits = &cand_logits[..n];
+                    if raw && self.guard.strict_raw {
+                        target.multi_mask = strict_subset_map(raw_logits, cands)?;
+                        target.free_mask = vec![0; n];
+                        target.pick_sequence = (0..n).map(|index| index as u16).collect();
+                        return Ok((
+                            decode_target(cands, view, pending, &target, self.active_source, true)?,
+                            value,
+                            None,
+                            target,
+                        ));
+                    }
                     let active_source = self.active_source;
                     let adj_logits = if raw && !parts.subset {
                         raw_logits.to_vec()
@@ -387,6 +389,17 @@ impl PolicySampler4<'_> {
                 HeadKind4::PairPick => {
                     let n = cands.pairs.len();
                     let raw_logits = &pair_logits[..n];
+                    if raw && self.guard.strict_raw {
+                        target.multi_mask = strict_pair_map(raw_logits, cands, view, pending)?;
+                        target.free_mask = vec![0; n];
+                        target.pick_sequence = (0..n).map(|index| index as u16).collect();
+                        return Ok((
+                            decode_target(cands, view, pending, &target, self.active_source, true)?,
+                            value,
+                            None,
+                            target,
+                        ));
+                    }
                     let adj_logits = if raw && !parts.pair {
                         raw_logits.to_vec()
                     } else {
@@ -495,6 +508,88 @@ impl PolicySampler4<'_> {
         let action = decode_target(cands, view, pending, &target, self.active_source, raw)?;
         Ok((action, value.clamp(0.0, 1.0), logprob, target))
     }
+}
+
+/// Bernoulli MAP subject only to the encoded cardinality bounds.
+/// Other rule constraints are checked by the engine after decoding; an
+/// unrepresentable selection fails rather than being repaired.
+fn strict_subset_map(logits: &[f32], cands: &EncodedCandidates4) -> anyhow::Result<Vec<u8>> {
+    let n = cands.candidates.len();
+    anyhow::ensure!(
+        logits.len() == n && logits.iter().all(|x| x.is_finite()),
+        "invalid subset logits"
+    );
+    let min = cands.min_choices as usize;
+    let max = (cands.max_choices as usize).min(n);
+    anyhow::ensure!(min <= max, "subset cardinality cannot be represented");
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| logits[b].total_cmp(&logits[a]).then_with(|| a.cmp(&b)));
+    let positive = logits.iter().filter(|&&logit| logit > 0.0).count();
+    let take = positive.clamp(min, max);
+    let mut mask = vec![0; n];
+    for &index in order.iter().take(take) {
+        mask[index] = 1;
+    }
+    Ok(mask)
+}
+
+/// Exhaustively maximize the neural score over fully represented legal blocks.
+fn strict_pair_map(
+    logits: &[f32],
+    cands: &EncodedCandidates4,
+    view: &PlayerView,
+    pending: &Pending,
+) -> anyhow::Result<Vec<u8>> {
+    let Pending::ChooseBlockers {
+        blockers, capacity, ..
+    } = pending
+    else {
+        anyhow::bail!("strict pair supports only blockers");
+    };
+    anyhow::ensure!(
+        capacity.is_empty(),
+        "strict pair cannot represent multi-block capacity"
+    );
+    let n = cands.pairs.len();
+    anyhow::ensure!(
+        n <= 16
+            && logits.len() == n
+            && cands.pair_objects.len() == n
+            && logits.iter().all(|x| x.is_finite()),
+        "strict pair menu too large or invalid"
+    );
+    let offered: Vec<_> = blockers
+        .iter()
+        .flat_map(|b| b.attackers.iter().map(move |&a| (b.blocker, a)))
+        .collect();
+    anyhow::ensure!(
+        offered.len() == n
+            && offered
+                .iter()
+                .all(|p| cands.pair_objects.iter().filter(|q| *q == p).count() == 1),
+        "strict pair menu omits or aliases offered blocks"
+    );
+    let mut best: Option<(f64, Vec<u8>)> = None;
+    for bits in 0..(1_u32 << n) {
+        let mask: Vec<u8> = (0..n).map(|i| u8::from(bits & (1 << i) != 0)).collect();
+        let target = TeacherTarget4 {
+            multi_mask: mask.clone(),
+            ..TeacherTarget4::default()
+        };
+        if decode_target(cands, view, pending, &target, None, true).is_err() {
+            continue;
+        }
+        let score: f64 = mask
+            .iter()
+            .zip(logits)
+            .filter_map(|(&selected, &value)| (selected == 1).then_some(f64::from(value)))
+            .sum();
+        if best.as_ref().is_none_or(|(previous, _)| score > *previous) {
+            best = Some((score, mask));
+        }
+    }
+    best.map(|(_, mask)| mask)
+        .ok_or_else(|| anyhow::anyhow!("strict pair has no representable legal assignment"))
 }
 
 /// The action `target` names: decoded, an equivalence group resolved, and

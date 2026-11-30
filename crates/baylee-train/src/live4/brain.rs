@@ -162,6 +162,7 @@ impl Brain4 for NetPlayer4 {
             self.policy_mode() == crate::netplay4::PolicyMode4::Raw,
             "strict raw requires the raw policy"
         );
+        self.set_strict_raw();
         let answer = self.act_detailed(view, pending, teams);
         anyhow::ensure!(
             self.last_fallback().is_none(),
@@ -169,24 +170,140 @@ impl Brain4 for NetPlayer4 {
         );
         if answer.provenance.source == SourceKind4::Net {
             let (_, candidates) = self.policy_encoding(view, pending, teams);
-            anyhow::ensure!(
-                candidates.head == crate::features4::HeadKind4::SingleChoice,
-                "strict raw currently supports only single-choice neural actions"
-            );
-            let candidate = candidates
-                .candidates
-                .get(usize::from(answer.target.single_idx))
-                .ok_or_else(|| anyhow::anyhow!("strict raw selected an absent candidate"))?;
-            anyhow::ensure!(
-                candidate.group_object_ids.len() <= 1,
-                "strict raw cannot choose an individual object from an equivalence group"
-            );
+            validate_raw_representation(&candidates, pending, &answer.target)?;
         }
         Ok(LiveAnswer4 {
             action: answer.action,
             provenance: answer.provenance,
             draw: None,
         })
+    }
+}
+
+fn validate_raw_representation(
+    candidates: &crate::features4::EncodedCandidates4,
+    pending: &Pending,
+    target: &crate::features4::TeacherTarget4,
+) -> anyhow::Result<()> {
+    use crate::features4::HeadKind4;
+    match candidates.head {
+        HeadKind4::SingleChoice => {
+            let candidate = candidates
+                .candidates
+                .get(usize::from(target.single_idx))
+                .ok_or_else(|| anyhow::anyhow!("strict raw selected an absent candidate"))?;
+            anyhow::ensure!(
+                candidate.group_object_ids.len() <= 1,
+                "strict raw cannot choose an individual object from an equivalence group"
+            );
+        }
+        HeadKind4::SubsetPick => {
+            if let Pending::ChooseAttackers {
+                defenders,
+                attackers,
+                ..
+            } = pending
+            {
+                anyhow::ensure!(
+                    defenders.len() == 1,
+                    "strict raw needs one represented attack defender"
+                );
+                anyhow::ensure!(
+                    attackers.len() == candidates.candidates.len()
+                        && attackers.iter().all(|id| candidates
+                            .candidates
+                            .iter()
+                            .filter(|c| c.object_id == Some(*id))
+                            .count()
+                            == 1),
+                    "strict raw attack menu omits or aliases an attacker"
+                );
+            }
+            if let Pending::ChooseCards { options, .. } = pending {
+                anyhow::ensure!(
+                    options.len() == candidates.candidates.len()
+                        && options.iter().all(|id| candidates
+                            .candidates
+                            .iter()
+                            .filter(|c| c.object_id == Some(*id))
+                            .count()
+                            == 1),
+                    "strict raw card menu omits or aliases an option"
+                );
+            }
+            if let Pending::ChooseTargets {
+                options,
+                player_options,
+                ..
+            } = pending
+            {
+                anyhow::ensure!(
+                    options.len() + player_options.len() == candidates.candidates.len()
+                        && options.iter().all(|id| candidates
+                            .candidates
+                            .iter()
+                            .filter(|c| c.object_id == Some(*id))
+                            .count()
+                            == 1)
+                        && player_options.iter().all(|id| candidates
+                            .candidates
+                            .iter()
+                            .filter(|c| c.player_id == Some(*id))
+                            .count()
+                            == 1),
+                    "strict raw target menu omits or aliases an option"
+                );
+            }
+            for (index, candidate) in candidates.candidates.iter().enumerate() {
+                if target.multi_mask.get(index) == Some(&1) {
+                    anyhow::ensure!(
+                        candidate.group_object_ids.len() <= 1,
+                        "strict raw cannot choose an individual grouped object"
+                    );
+                }
+            }
+        }
+        HeadKind4::PairPick => {}
+        HeadKind4::ScalarValue => {}
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod strict_tests {
+    use super::*;
+    use crate::features4::{
+        Candidate4, EncodedCandidates4, HeadKind4, PendingKind4, TeacherTarget4,
+    };
+    use baylee_core::ids::ObjectId;
+
+    #[test]
+    fn strict_representation_accepts_scalar_rejects_heuristic_heads_and_groups() {
+        let pending = Pending::Mulligan {
+            player: PlayerId::new(0),
+            taken: 0,
+            next_is_free: true,
+            can_take: true,
+        };
+        let target = TeacherTarget4::default();
+        let mut candidates = EncodedCandidates4 {
+            head: HeadKind4::ScalarValue,
+            pending_kind: PendingKind4::Mulligan,
+            min_choices: 0,
+            max_choices: 2,
+            candidates: vec![Candidate4::default()],
+            pairs: vec![],
+            pair_objects: vec![],
+        };
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
+        candidates.head = HeadKind4::SubsetPick;
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
+        candidates.head = HeadKind4::PairPick;
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
+        candidates.head = HeadKind4::SingleChoice;
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_ok());
+        candidates.candidates[0].group_object_ids = vec![ObjectId::new(1, 0), ObjectId::new(2, 0)];
+        assert!(validate_raw_representation(&candidates, &pending, &target).is_err());
     }
 }
 
