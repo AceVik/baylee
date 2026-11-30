@@ -302,6 +302,14 @@ fn failure(strict_raw: bool, why: String) -> anyhow::Result<Piloted> {
     Ok(Piloted::HandOver(why))
 }
 
+fn validate_member_head(path: Option<&Path>) -> anyhow::Result<()> {
+    ensure!(
+        path.is_none(),
+        "strict member head is not enabled: live seat history and replay member features have not been proven equivalent"
+    );
+    Ok(())
+}
+
 /// The runner's account of a game the net played to its end.
 fn played<B: Brain4>(core: &LiveSeat4<B>, me: PlayerId, dials: u32) -> Played {
     let report = core.report();
@@ -359,6 +367,9 @@ struct Args {
     /// Use only the raw net and proven unique rule actions; abort on failures.
     #[arg(long)]
     strict_raw_policy: bool,
+    /// Experimental member head; currently fail-closed until live history parity is verified.
+    #[arg(long, requires = "strict_raw_policy")]
+    strict_member_head: Option<PathBuf>,
 }
 
 /// `seat4 ranked …`: the net loaded and checked first, then the ranked
@@ -371,6 +382,7 @@ pub fn main() -> anyhow::Result<()> {
         std::env::var("BAYLEE_EP").as_deref() != Ok("cuda"),
         "seat4 uses CPU inference; unset BAYLEE_EP or set it to cpu"
     );
+    validate_member_head(args.strict_member_head.as_deref())?;
     let pilot = NetPilot::new(&args.model, &args.net_label, args.strict_raw_policy)?;
     eprintln!("{}", pilot.told());
     let runtime = tokio::runtime::Builder::new_multi_thread()

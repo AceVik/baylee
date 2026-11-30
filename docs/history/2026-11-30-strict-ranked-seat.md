@@ -41,3 +41,28 @@ Replace `fit-sparse` with `control-sparse` for the control split. This is a
 feature-derived count; a new full replay is required to measure grouping over
 all original inputs. The targeted strict library tests passed offline on CPU;
 no live deployment or benchmark game was run.
+
+## Group-member follow-up
+
+Encoder 10 groups these objects into a shared entity and SingleChoice
+candidate. Calling the same unmodified network again cannot identify a group
+member: its per-member representations have already been collapsed. A
+separate experimental member head was trained on 338 fit and 105 control
+LLM decisions recovered from 61 and 16 exact replayed games. Every member
+action was checked against the engine offer and encoded back to the same group.
+Its own-view features include first-observed battlefield age, plus common E10
+context, without an object-ID input. Fit top-1 was 42.16% versus 34.84%
+uniform; control was 31.43% versus 30.86% uniform. These small-sample results
+do not establish useful strength. Three fit decisions and no control decisions
+had an exact maximum-score tie. CPU ONNX and PyTorch outputs differed by at
+most 2.39e-7 for the checked example, and a permutation check passed.
+
+The predeclared local source, numeric samples, report, and experimental model
+are under `/mnt/xdata/baylee/v6t-ranked-strategie-20261130/member-data/`.
+E10 grouping and seat-knowledge source files are identical between the
+replayed `12a98cea80` build and this branch's original base, but the replay
+reconstructs views at input boundaries while the live adapter consumes wire
+view frames. Equivalent full age history and catalog binding have not been
+established. Consequently `--strict-member-head` deliberately fails before
+starting Ranked; it does not load or run this head. Group choices remain
+fail-closed. Do not treat the ONNX parity check as a live seat qualification.

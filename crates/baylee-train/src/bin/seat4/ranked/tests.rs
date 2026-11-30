@@ -31,6 +31,13 @@ fn strict_failure_never_requests_house_handover() {
     ));
 }
 
+#[test]
+fn experimental_member_head_fails_closed_before_ranked_start() {
+    assert!(validate_member_head(None).is_ok());
+    let error = validate_member_head(Some(Path::new("member-head.onnx"))).unwrap_err();
+    assert!(error.to_string().contains("history"));
+}
+
 /// A brain that keeps its hand, passes (as a forced answer, with
 /// `forced_passes`), names the first colour offered and fails its
 /// observation number `fail_at` (counting from one).
