@@ -15,6 +15,7 @@ mod artifacts;
 mod check;
 mod engine;
 mod legacy;
+mod mac_handoff;
 mod pe;
 mod policy;
 pub(crate) mod profile;
@@ -34,6 +35,8 @@ Commands:
   engine-prepare TARGET           Prepare the dist engine and print its key for the release build
   engine-component TARGET DIR     Pack the prepared engine for reuse by later releases
   check-engine TARGET VERSION     Start the renderer and sibling engine from the package tree
+  mac-handoff pack TARGET         Archive the four Mac programs and their symbols
+  mac-handoff stage TARGET FILE   Restore those build inputs for the hosted packager
   profile-notes DIR BUILDS COMMIT TAG
                                   Check DIR's client profiles against the records of
                                   the rows built from them (under BUILDS), write their
@@ -57,6 +60,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["--help" | "-h"] => println!("{HELP}"),
         ["engine-prepare", target] => engine::prepare(root, target)?,
         ["check-engine", target, version] => engine::check_pair(root, target, version)?,
+        ["mac-handoff", "pack", target] => mac_handoff::pack(root, target)?,
+        ["mac-handoff", "stage", target, archive] => {
+            mac_handoff::stage(root, target, &root.join(archive))?
+        }
         ["engine-component", target, directory] => {
             engine::component(root, target, &root.join(directory))?
         }

@@ -10,7 +10,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-const KEY: &str = "BAYLEE_RELEASE_ENGINE_KEY";
+pub(super) const KEY: &str = "BAYLEE_RELEASE_ENGINE_KEY";
 const PACKAGE: &str = "baylee-engine-local";
 const MANIFEST: &str = "engine.json";
 const MAX_ENGINE: u64 = 512 * 1024 * 1024;
@@ -101,10 +101,23 @@ pub(super) fn component(root: &Path, target: &str, out: &Path) -> Result<()> {
         env::var(KEY).as_deref() == Ok(inputs.as_str()),
         "engine inputs changed during the build"
     );
-    let component = Component {
-        target,
-        inputs: &inputs,
-    };
+    component_from_prepared(root, target, out, &inputs)
+}
+
+pub(super) fn component_from_prepared(
+    root: &Path,
+    target: &str,
+    out: &Path,
+    inputs: &str,
+) -> Result<()> {
+    ensure!(
+        inputs.len() == 64
+            && inputs
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "invalid engine input key"
+    );
+    let component = Component { target, inputs };
     let mut engine = fs::File::open(dist(root, target).join(component.program()))?;
     fs::create_dir_all(out)?;
     let archive = fs::File::create(out.join(component.name()))?;
@@ -123,7 +136,7 @@ fn pack(component: &Component<'_>, file: fs::File, engine: &mut impl Read) -> Re
     Ok(())
 }
 
-fn dist(root: &Path, target: &str) -> PathBuf {
+pub(super) fn dist(root: &Path, target: &str) -> PathBuf {
     let cargo_target =
         env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), |dir| root.join(dir));
     cargo_target.join(target).join("dist")
