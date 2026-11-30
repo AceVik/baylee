@@ -224,7 +224,7 @@ fn api_teachers_are_bound_to_their_requested_identity() -> Result<()> {
     assert!(identity::verify(&request, &spoofed, &evidence(&bound)?).is_err());
     Ok(())
 }
-/// `JetBrains`' Junie teaches at any effort; agy and Codex only at low.
+/// Junie accepts any effort, and the original CLI profiles require low.
 #[test]
 fn a_junie_teacher_takes_any_effort_and_the_first_clis_only_low() {
     let junie = json!({"kind":"llm_cli","provider":"junie","model":"junie-lite","effort":"medium"});
@@ -239,6 +239,25 @@ fn a_junie_teacher_takes_any_effort_and_the_first_clis_only_low() {
         &json!({"kind":"llm_cli","provider":"agy","model":"gpt-6.1-terra","effort":"low"}),
         "gpt-6.1-terra"
     ));
+}
+
+#[test]
+fn hydrogen_medium_requires_its_exact_provider_effort_and_pinned_request() -> Result<()> {
+    let model = identity::HYDROGEN_MEDIUM;
+    let mind = json!({"kind":"llm_cli","provider":"agy","model":model,"effort":"medium"});
+    assert!(identity::teacher(&mind, model));
+    for (field, value) in [("provider", "codex"), ("effort", "low"), ("effort", "high")] {
+        let mut wrong = mind.clone();
+        wrong[field] = json!(value);
+        assert!(!identity::teacher(&wrong, model));
+    }
+    let request = json!({"models":[model,model]});
+    let row = |seat| json!({"kind":"declared_mind","seat":seat,"mind":mind});
+    let rows = [row(0), row(1)];
+    assert!(identity::verify(&request, &rows, &BTreeMap::new()).is_err());
+    let pin = json!({"requested_models":[model,model],"requested_minds":[mind,mind]});
+    let artifacts = BTreeMap::from([("input_receipt".to_owned(), serde_json::to_vec(&pin)?)]);
+    identity::verify(&request, &rows, &artifacts)
 }
 #[test]
 fn earliest_admitted_selection_and_existing_output_are_explicit() -> Result<()> {
