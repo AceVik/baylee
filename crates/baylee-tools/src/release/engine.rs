@@ -399,11 +399,11 @@ mod tests;
 fn capture(command: &mut Command) -> Result<Vec<u8>> {
     let output = command
         .output()
-        .with_context(|| format!("Running {:?}", command.get_program()))?;
+        .with_context(|| format!("Running {}", Path::new(command.get_program()).display()))?;
     ensure!(
         output.status.success(),
-        "{:?} failed: {}",
-        command.get_program(),
+        "{} failed: {}",
+        Path::new(command.get_program()).display(),
         String::from_utf8_lossy(&output.stderr)
     );
     Ok(output.stdout)
