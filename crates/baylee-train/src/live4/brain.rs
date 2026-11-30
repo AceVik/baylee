@@ -86,6 +86,23 @@ pub trait Brain4 {
     ) -> anyhow::Result<LiveAnswer4> {
         anyhow::bail!("brain does not support strict raw answers")
     }
+    /// Refines a strict group decision with the seat's separately bound head.
+    ///
+    /// # Errors
+    /// Fails when this brain does not implement grouped decisions.
+    fn answer_with_member(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+        member: Option<&mut super::MemberHead4>,
+    ) -> anyhow::Result<LiveAnswer4> {
+        anyhow::ensure!(
+            member.is_none(),
+            "brain cannot resolve strict grouped choices"
+        );
+        self.answer_strict_raw(view, pending, teams)
+    }
 }
 
 pub(super) fn validate_wire_encoder(encoder: u32) -> anyhow::Result<()> {
@@ -157,21 +174,49 @@ impl Brain4 for NetPlayer4 {
         pending: &Pending,
         teams: &[Option<u8>],
     ) -> anyhow::Result<LiveAnswer4> {
+        self.answer_with_member(view, pending, teams, None)
+    }
+    fn answer_with_member(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+        member: Option<&mut super::MemberHead4>,
+    ) -> anyhow::Result<LiveAnswer4> {
         self.validate_live_contract()?;
         anyhow::ensure!(
             self.policy_mode() == crate::netplay4::PolicyMode4::Raw,
             "strict raw requires the raw policy"
         );
         self.set_strict_raw();
-        let answer = self.act_detailed(view, pending, teams);
+        let mut decision = self.decide(view, pending, teams, false);
+        let answer = &mut decision.answer;
         anyhow::ensure!(
             self.last_fallback().is_none(),
             "strict raw policy fell back"
         );
         if answer.provenance.source == SourceKind4::Net {
             let (_, candidates) = self.policy_encoding(view, pending, teams);
-            validate_raw_representation(&candidates, pending, &answer.target)?;
+            let selected_group = candidates.head == crate::features4::HeadKind4::SingleChoice
+                && candidates
+                    .candidates
+                    .get(usize::from(answer.target.single_idx))
+                    .is_some_and(|c| c.group_object_ids.len() > 1);
+            if selected_group && let Some(head) = member {
+                anyhow::ensure!(
+                    answer.provenance.temperature <= 1e-4,
+                    "member head requires greedy selection"
+                );
+                answer.action = head.choose(view, pending, &candidates, &answer.target)?;
+                // The main head's likelihood is for the group, not this concrete action.
+                answer.provenance.has_logprob = false;
+                answer.provenance.behavior_logprob = 0.0;
+            } else {
+                validate_raw_representation(&candidates, pending, &answer.target)?;
+            }
         }
+        self.conclude(view, &decision, &decision.answer.action);
+        let answer = decision.answer;
         Ok(LiveAnswer4 {
             action: answer.action,
             provenance: answer.provenance,
