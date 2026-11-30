@@ -66,3 +66,25 @@ view frames. Equivalent full age history and catalog binding have not been
 established. Consequently `--strict-member-head` deliberately fails before
 starting Ranked; it does not load or run this head. Group choices remain
 fail-closed. Do not treat the ONNX parity check as a live seat qualification.
+
+## Verification on acenb
+
+The subsequent host replay used the original engine commit `12a98cea80` and
+fed its serialized envelopes into each seat's real `TableMemory` from
+opening. All 338 FIT choices (1,114 members) and 105 control choices (407
+members) reproduced both features and group ordering exactly. Of 27,920
+recorded inputs, 27,914 matched an outstanding socket question. The six
+remaining inputs were terminal concessions. The evidence covers these 77
+archive records and the regenerated host stream. Original wire captures were
+unavailable.
+
+The optional E10 strict seat now binds the audited ONNX member head before
+opening. In a teacher-forced prefix from archival record SHA-256
+`d60fc01c6079b2eec4452ee180840f5c6cf2241cc0824618725867663404eb00`,
+the trained K2 deliberation model selected a group of two at input 91.
+Seat 1's member head chose an individually offered action with no tie.
+The original engine accepted it and reached state hash `f9e53a6ce6c0d558`.
+The action differed from the teacher's. The prefix contained 22 earlier
+differences between seat proposals and the actions actually replayed.
+The test ended on acceptance. The local receipts, model bindings and audit
+sources are in `/home/ace/baylee-training/member-tablememory-acenb-01`.

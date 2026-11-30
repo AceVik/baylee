@@ -34,7 +34,7 @@ impl NetPlayer4 {
     /// answer: notes an announced spell or ability the way
     /// [`Self::act_detailed`] notes its own answer, for the target and
     /// number questions that follow it.
-    pub(super) fn conclude(
+    pub(crate) fn conclude(
         &mut self,
         view: &PlayerView,
         decision: &RootDecision4,
@@ -62,7 +62,7 @@ impl NetPlayer4 {
     /// [`Self::act_detailed`] up to noting its answer ([`Self::conclude`]),
     /// with the policy's ranking of the legal answers when `rank` asks for
     /// it and the answer is the policy's own single choice.
-    pub(super) fn decide(
+    pub(crate) fn decide(
         &mut self,
         view: &PlayerView,
         pending: &Pending,
