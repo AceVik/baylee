@@ -11,9 +11,8 @@ pub(super) use paper::BookPlugin;
 /// The hub leaves this strip of sky free at the bottom for the unified footer pills.
 pub(super) const CLOUD_FOOTER: f32 = 44.0;
 
+use super::LobbyState;
 use super::press::Cx;
-use super::{LobbyState, Screen};
-use crate::shellkit::controls::Kit;
 use crate::shellkit::focus::{Stop, TabOrder};
 use bevy::prelude::*;
 
@@ -65,7 +64,14 @@ impl MemorialPress {
         if self == Self::Nothing {
             return;
         }
-        let album = &mut cx.state.memorial;
+        let album = if matches!(
+            self,
+            Self::Open | Self::Close | Self::PhotoOpen | Self::PhotoClose
+        ) {
+            &mut cx.state.memorial
+        } else {
+            &mut cx.state.bypass_change_detection().memorial
+        };
         match self {
             Self::Open => {
                 album.open = true;
@@ -103,27 +109,6 @@ impl MemorialPress {
             }
             Self::Chapter(_) | Self::Nothing => {}
         }
-    }
-}
-
-/// Build the cloud alongside the screen, then its modal above it.
-pub(super) fn draw(
-    commands: &mut Commands,
-    root: Entity,
-    state: &LobbyState,
-    kit: Kit,
-    assets: Option<&AssetServer>,
-    art: Option<&CloudArt>,
-    scrolled: &super::Scrolled,
-) {
-    if state.settings_open()
-        || state.terms.up()
-        || !matches!(state.lobby.screen(), Screen::SignIn { .. } | Screen::Table)
-    {
-        return;
-    }
-    if state.memorial.open {
-        album::draw(commands, root, state, kit, assets, art, scrolled);
     }
 }
 
@@ -261,7 +246,10 @@ pub(super) fn chapter_focus(
         KeyCode::SuperRight,
     ]) && state.memorial.chapter != usize::from(stop.item)
     {
-        state.memorial.select(usize::from(stop.item));
+        state
+            .bypass_change_detection()
+            .memorial
+            .select(usize::from(stop.item));
         scrolled.set(super::List::Memorial, 0.0);
     }
 }

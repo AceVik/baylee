@@ -1,5 +1,5 @@
-//! Unified scrollable gallery + story viewport, `OnlyWhenNeeded` scrollbar, and keyboard reading.
-use super::{ALBUM_ORDER, photos, style};
+//! The story's reading pane, stacked with the album on small screens.
+use super::{ALBUM_ORDER, style};
 use crate::lobby::{List, LobbyState, Scrollable, Scrolled, scrollbars};
 use crate::shellkit::{
     Frame, controls::Kit, focus::Stop, metrics::px_fixed, role::Role, surfaces, tokens,
@@ -43,7 +43,7 @@ pub(super) fn serif(
     node.id()
 }
 
-fn story_card(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+pub(super) fn story_card(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
     let lang = state.lobby.lang();
     let compact = matches!(kit.m.frame, Frame::Phone | Frame::Compact);
     let (title, body) = memorial::STORY[state.memorial.chapter.min(memorial::CHAPTERS - 1)];
@@ -85,16 +85,20 @@ fn story_card(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
     well
 }
 
+pub(super) struct Page {
+    pub(super) band: Entity,
+    pub(super) reading: Entity,
+    pub(super) story: Entity,
+}
+
 pub(super) fn draw(
     commands: &mut Commands,
     state: &LobbyState,
     kit: Kit,
-    assets: Option<&AssetServer>,
     scrolled: &Scrolled,
-) -> Entity {
-    let lang = state.lobby.lang();
+    gallery: Option<Entity>,
+) -> Page {
     let compact = matches!(kit.m.frame, Frame::Phone | Frame::Compact);
-    let (title, _) = memorial::STORY[state.memorial.chapter.min(memorial::CHAPTERS - 1)];
 
     let reading = commands
         .spawn((
@@ -123,19 +127,14 @@ pub(super) fn draw(
             },
         ))
         .id();
-    let mut access = accesskit::Node::new(accesskit::Role::Document);
-    access.set_label(title.text(lang));
-    commands.entity(reading).insert((
-        bevy::a11y::AccessibilityNode(access),
-        Name::new(Phrase::MemorialRead.text(lang).to_owned()),
-    ));
+    describe(commands, reading, state);
 
-    let showcase = photos::showcase(commands, state, kit, assets);
-    let divider = style::divider_ornament(commands, kit);
+    if let Some(showcase) = gallery {
+        let divider = style::divider_ornament(commands, kit);
+        commands.entity(reading).add_children(&[showcase, divider]);
+    }
     let story = story_card(commands, state, kit);
-    commands
-        .entity(reading)
-        .add_children(&[showcase, divider, story]);
+    commands.entity(reading).add_child(story);
 
     let band = scrollbars::band_when_needed(commands, reading, !compact);
     commands
@@ -148,9 +147,23 @@ pub(super) fn draw(
             node.min_height = px_fixed(0.0);
             node.height = Val::Percent(100.0);
         });
-    band
+    Page {
+        band,
+        reading,
+        story,
+    }
 }
 
+pub(super) fn describe(commands: &mut Commands, reading: Entity, state: &LobbyState) {
+    let lang = state.lobby.lang();
+    let (title, _) = memorial::STORY[state.memorial.chapter.min(memorial::CHAPTERS - 1)];
+    let mut access = accesskit::Node::new(accesskit::Role::Document);
+    access.set_label(title.text(lang));
+    commands.entity(reading).insert((
+        bevy::a11y::AccessibilityNode(access),
+        Name::new(Phrase::MemorialRead.text(lang).to_owned()),
+    ));
+}
 pub(in crate::lobby::memorial) fn reading_keys(
     keys: Res<ButtonInput<KeyCode>>,
     state: Res<LobbyState>,

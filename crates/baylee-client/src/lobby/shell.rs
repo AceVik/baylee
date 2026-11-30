@@ -742,18 +742,6 @@ pub(super) fn ui(
         );
         commands.entity(root).add_child(dialog);
     }
-    super::memorial::draw(
-        &mut commands,
-        root,
-        &state,
-        kit,
-        assets.as_deref(),
-        cloud.as_deref(),
-        &scrolled_to,
-    );
-    if state.memorial.open {
-        *builder_drawn = None;
-    }
     super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
     #[cfg(not(target_arch = "wasm32"))]
     super::confirm::draw_pairing(&mut commands, root, &state, &fonts, metrics);

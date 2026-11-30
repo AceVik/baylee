@@ -27,7 +27,6 @@ pub(super) const PHOTOS: [(&str, f32); baylee_client_core::memorial::PHOTOS] = [
 
 fn photo_frame(
     c: &mut Commands,
-    state: &LobbyState,
     kit: Kit,
     assets: Option<&AssetServer>,
     open_hint: &str,
@@ -99,8 +98,9 @@ fn photo_frame(
             Pickable::IGNORE,
         ))
         .id();
-    super::super::preview::attach(c, photo, state.memorial.photo, assets.is_some());
-    super::super::motion::attach(c, photo, true);
+    if assets.is_some() {
+        c.entity(photo).insert(super::super::preview::Photo);
+    }
 
     let zoom_badge = c
         .spawn((
@@ -139,15 +139,17 @@ pub(super) fn showcase(
     state: &LobbyState,
     kit: Kit,
     assets: Option<&AssetServer>,
+    alongside: bool,
 ) -> Entity {
     let lang = state.lobby.lang();
     let box_col = c
         .spawn((
             Node {
-                width: Val::Percent(100.0),
+                width: Val::Percent(if alongside { 42.0 } else { 100.0 }),
                 max_width: kit.m.px(480.0),
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Column,
+                align_self: AlignSelf::Center,
                 row_gap: kit.m.px(10.0),
                 align_items: AlignItems::Center,
                 ..default()
@@ -157,9 +159,17 @@ pub(super) fn showcase(
         .id();
 
     let open_hint = Phrase::MemorialPhotoOpen.text(lang);
-    let frame = photo_frame(c, state, kit, assets, open_hint);
+    let label = c
+        .spawn((
+            Text::new(Phrase::MemorialPhotos.text(lang)),
+            crate::hud::tf_bold(kit.fonts, kit.m.small),
+            TextColor(style::BRASS_LIGHT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let frame = photo_frame(c, kit, assets, open_hint);
     let nav = navigation(c, state, kit, true);
-    c.entity(box_col).add_children(&[frame, nav]);
+    c.entity(box_col).add_children(&[label, frame, nav]);
     box_col
 }
 
@@ -199,17 +209,8 @@ pub(super) fn navigation(c: &mut Commands, state: &LobbyState, kit: Kit, stretch
             Stop::new(ALBUM_ORDER.name, "previous"),
         ),
     );
-    let counter_text = if compact {
-        format!("{:02} / {:02}", state.memorial.photo + 1, PHOTOS.len())
-    } else {
-        format!(
-            "{} · {:02} / {:02}",
-            Phrase::MemorialPhotos.text(lang),
-            state.memorial.photo + 1,
-            PHOTOS.len()
-        )
-    };
-    let count = style::pill_counter(c, kit, &counter_text);
+    let (count, number) = style::counter(c, kit, &count_text(state.memorial.photo));
+    c.entity(number).insert(Count);
     let next_word = Phrase::MemorialNext.text(lang);
     let next = style::step_button(
         c,
@@ -228,4 +229,11 @@ pub(super) fn navigation(c: &mut Commands, state: &LobbyState, kit: Kit, stretch
     );
     c.entity(row).add_children(&[prev, count, next]);
     row
+}
+
+#[derive(Component)]
+pub(super) struct Count;
+
+pub(super) fn count_text(photo: usize) -> String {
+    format!("{:02} / {:02}", photo + 1, PHOTOS.len())
 }

@@ -191,7 +191,10 @@ fn a_modal_rebuild_rebinds_the_focus_ring_in_the_same_frame() {
         .turn(true);
     app.update();
     let focused = app.world().resource::<InputFocus>().get().unwrap();
-    assert_ne!(focused, next);
+    assert_eq!(
+        focused, next,
+        "a photo turn keeps focus on the same control"
+    );
     assert_eq!(app.world().get::<Stop>(focused), Some(&stop));
     assert_eq!(app.world().resource::<FocusReport>().stop, Some(stop));
     assert_ne!(
@@ -306,7 +309,7 @@ fn memorial_uses_shellkit_dialog_elevation_symmetric_bars_and_disabled_tooltips(
 }
 
 #[test]
-fn memorial_layout_is_symmetric_and_shows_scrollbar_on_smaller_screens() {
+fn memorial_places_the_gallery_beside_the_story_when_there_is_room() {
     use crate::lobby::scrollbars::OnlyWhenNeeded;
     use bevy::ui_widgets::Scrollbar;
 
@@ -352,23 +355,30 @@ fn memorial_layout_is_symmetric_and_shows_scrollbar_on_smaller_screens() {
         8
     );
 
-    // Both the matted photo frame and the story live inside the single
-    // scrollable `Reading` viewport so compact/720p screens scroll everything.
-    let viewport = reading(&mut app);
-    let photo = press_target(&mut app, Press::Memorial(M::PhotoOpen));
-    let mut cursor = Some(photo);
-    let mut inside_reading = false;
-    while let Some(e) = cursor {
-        if e == viewport {
-            inside_reading = true;
-            break;
+    let gallery_scrolls = |app: &mut App| {
+        let viewport = reading(app);
+        let photo = press_target(app, Press::Memorial(M::PhotoOpen));
+        let mut cursor = Some(photo);
+        while let Some(entity) = cursor {
+            if entity == viewport {
+                return true;
+            }
+            cursor = app.world().get::<ChildOf>(entity).map(ChildOf::parent);
         }
-        cursor = app.world().get::<ChildOf>(e).map(ChildOf::parent);
-    }
+        false
+    };
     assert!(
-        inside_reading,
-        "photo showcase must sit inside the scrollable Reading body"
+        !gallery_scrolls(&mut app),
+        "the desktop gallery stays in view"
     );
+
+    sized(&mut app, 900.0);
+    app.update();
+    assert!(
+        gallery_scrolls(&mut app),
+        "narrow windows stack the gallery above the story"
+    );
+    let viewport = reading(&mut app);
 
     // Verify `OnlyWhenNeeded` scrollbar switches to `Display::Flex` when the
     // viewport overflows on smaller screens, and hides (`Display::None`) when it fits.
