@@ -26,7 +26,6 @@
 //! other seats or the room's players ([`gather`], `refs`), and a finished
 //! reference previews its card.
 
-use crate::ui_button::UiButton;
 use std::sync::{Arc, Mutex};
 
 use baylee_client_core::bugreport::{
