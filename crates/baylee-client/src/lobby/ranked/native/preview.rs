@@ -17,6 +17,12 @@ struct Query {
 
 type Inbox = Arc<Mutex<Option<(Query, Result<(u64, DeckPreview), Error>)>>>;
 
+pub(super) fn for_frozen(worker: &Worker, frozen: &deck::Frozen) -> Option<DeckPreview> {
+    let (format, _, preview) = worker.preview?;
+    (format == frozen.deck.format && worker.preview_jobs.shown == Some(frozen.version))
+        .then_some(preview)
+}
+
 #[derive(Default)]
 pub(super) struct Jobs {
     generation: u64,

@@ -5181,6 +5181,32 @@ ArrivalPortal = The portal opens
 # Arguments: count, total
 ArrivalPlayers = Waiting for the table  ·  { $count } / { $total } ready
 
+# Time until the synchronized portal departure.
+# Arguments: seconds
+ArrivalCountdown = Table ready · Entering in { $seconds } s
+
+ArrivalPreparing = Preparing
+
+ArrivalSeatReady = Ready
+
+ArrivalSeatAi = AI player
+
+# Public team number.
+# Arguments: number
+ArrivalTeam = Team { $number }
+
+ArrivalPrivateDeck = Deck details private
+
+ArrivalDeckUndisclosed = Deck details unavailable
+
+ArrivalDeckRating = Deck rating estimate
+
+ArrivalWaiting = At the table
+
+# Second line of the card when a format has a confirmed player rating.
+# Arguments: rank, elo
+ArrivalStanding = { $rank } · { $elo } Elo
+
 # Required fonts and local assets.
 ArrivalWorld = Awakening the world
 

@@ -139,17 +139,25 @@ pub(super) fn connect(
     if play.fence != authority.fence {
         return Err(Error::Conflict);
     }
+    let frozen = worker
+        .frozen
+        .as_ref()
+        .map(|(_, frozen)| frozen)
+        .filter(|frozen| frozen.digest == play.assignment.deck);
     let marker = RankedSocket {
         generation: authority.fence.generation,
-        look: worker
-            .frozen
-            .as_ref()
-            .and_then(|(_, frozen)| (frozen.digest == play.assignment.deck).then_some(frozen.look)),
+        look: frozen.map(|deck| deck.look),
         match_id: authority.fence.match_id,
         game_id: *play.seat.game_id.as_bytes(),
         protected: authority.phase != Phase::Single,
         seat: play.assignment.seat,
         opponent_ai: play.assignment.opponent_ai.clone(),
+        format: play.assignment.format,
+        arrival_deck: frozen.map(|deck| super::ArrivalDeck {
+            name: deck.name.clone(),
+            rating: super::preview::for_frozen(worker, deck),
+            pool: deck.rating_pool.clone(),
+        }),
     };
     if previous_protection.is_some_and(|was| was != marker.protected) {
         return Err(Error::Conflict);

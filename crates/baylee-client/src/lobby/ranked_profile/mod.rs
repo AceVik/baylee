@@ -152,6 +152,16 @@ impl Book {
             .find(|s| s.format == format && s.track == Track::Player)
     }
 
+    pub(crate) fn arrival_player(&self, handle: &str, format: Option<Format>) -> Option<&Standing> {
+        let profile = self.known.get(handle)?.profile.as_ref()?;
+        profile
+            .formats
+            .iter()
+            .filter(|standing| standing.track == Track::Player)
+            .filter(|standing| format.is_none_or(|format| standing.format == format))
+            .max_by_key(|standing| (standing.rank.league, standing.elo))
+    }
+
     /// Returns the format where the signed-in account has played the most
     /// ranked games (career, then season), used as fallback default format.
     pub(crate) fn own_most_played_format(&self) -> Option<Format> {
@@ -592,7 +602,7 @@ type FramedDiscs<'w, 's> = Query<
         Option<&'static PortraitKey>,
         Option<&'static Worn>,
     ),
-    NeedsProfile,
+    (NeedsProfile, Without<crate::arrival::lineup::Portrait>),
 >;
 
 fn wear_frames(

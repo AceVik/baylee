@@ -4,6 +4,9 @@ use baylee_client_core::aiplayers::Opponents;
 
 fn frozen() -> deck::Frozen {
     deck::Frozen {
+        name: "Test deck".into(),
+        version: (Uuid::now_v7(), 1),
+        rating_pool: Arc::from([]),
         look: baylee_account::advent::Equipment::default(),
         deck: RankedDeck {
             format: Format::Standard,
