@@ -4898,7 +4898,8 @@ in the binary), decoded by `baylee-avif` on parked NEON
 tile-parallel threads per loop into an 8-slot lock-free SPSC ring and uploaded
 via reusable staging buffers as three 8-bit planes into three `R8` textures that
 `vista.wesl` turns into colour. A loop plays by the scene's own clock, not by
-the renderer's frames, so it runs at its exact `1.0×` speed at 30, 60 or 120 fps
+the renderer's frames, so the world runs at `1.0×` and the lobby tavern
+at `0.5×` at 30, 60 or 120 fps
 and decodes nothing under `reduce_motion`, at ambient `Low`, or when the window
 is minimized or occluded. Menus run up to `MENU_ACTIVE_FPS` = 120 (capped to the
 monitor's refresh rate when known) for `MENU_SMOOTH_SECS` = 3 s after input,
