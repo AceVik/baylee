@@ -1095,8 +1095,9 @@ choice; `prepare_llm_bc4 --provider-audits <dir>` (one `<attempt>.json` each)
 freezes the audit and the provider transcripts beside the collector's
 artifacts. The conversion then weights an Astra label only where the audit
 calls it direct, the menu left a choice, and the encoded target decodes to
-exactly the executed action. Astra may play Astra or Terra (Codex, effort
-low); in a mixed game `--llm-bc-focal-model <model>` publishes the complete
+exactly the executed action. Astra may play Astra at low or medium effort, or
+Terra at low effort. An Astra-medium game binds both seats to medium effort.
+In a mixed game `--llm-bc-focal-model <model>` publishes the complete
 history of that model's one seat and records it in `meta.json`. The first
 four games of this kind gave 107 direct labels in 4,182 frames.
 
