@@ -3,7 +3,7 @@
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
 
-use super::super::front::{FrontCard, FrontShade, Panel};
+use super::super::front::{CommunityKind, FrontCard, FrontShade, Panel};
 
 #[test]
 fn gateway_probe_keeps_the_community_buttons_alive() {

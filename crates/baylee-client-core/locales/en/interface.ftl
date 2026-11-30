@@ -10088,6 +10088,8 @@ CardFillTileActive = Active time
 CardFillTileMissing = Unavailable pictures
 CardFillPanelTitle = Card pictures
 CardFillSpeedChart = Download speed over the last 24 seconds
+CardFillChartPeak = Peak { $value }
+CardFillChartNow = Now
 CardFillPanelActions = Click the download icon for controls
 
 # The card download popover: the estimated time left.

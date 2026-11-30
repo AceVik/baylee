@@ -634,7 +634,36 @@ fn speed_chart(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
             .id();
         commands.entity(bars).add_child(bar);
     }
-    commands.entity(area).add_children(&[label, bars]);
+    let legend = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: m.px(8.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let start = panel_label(commands, kit, "−24 s", tokens::MUTED, false);
+    let peak = popover_readout_text(
+        commands,
+        kit,
+        Readout::PeakSpeed,
+        tokens::ACCENT,
+        m.small * 0.9,
+        true,
+    );
+    let now = panel_label(
+        commands,
+        kit,
+        Phrase::CardFillChartNow.text(lang),
+        tokens::MUTED,
+        false,
+    );
+    commands.entity(legend).add_children(&[start, peak, now]);
+    commands.entity(area).add_children(&[label, bars, legend]);
     area
 }
 
