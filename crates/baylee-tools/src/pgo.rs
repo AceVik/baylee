@@ -219,10 +219,7 @@ fn ship(root: &Path, target: &Path, profile: &Path, triple: &str) -> Result<()> 
     report(&built);
     let place = target.join(&plan.triple).join(&plan.profile);
     stand_binaries(&built.binaries, &place)?;
-    // A fallback row (`-v2`) builds from its target's profile; the record
-    // says which row it was, as the row's environment names it.
-    let variant = std::env::var("BAYLEE_TARGET_VARIANT").unwrap_or_default();
-    crate::release::profile::record(profile, &plan.triple, &variant, &rustc_verbose()?, &place)?;
+    crate::release::profile::record(profile, &plan.triple, "", &rustc_verbose()?, &place)?;
     println!("{}", place.display());
     Ok(())
 }
