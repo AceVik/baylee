@@ -2439,6 +2439,11 @@ ShellMyDecks = Meine Decks
 ShellHouseDecks = Vorlagen
 ShellDeckDeleted = Deck gelöscht
 ShellCopyHandle = Mein Handle kopieren
+ShellDeckRecord = Deckstatistik
+ShellProfileGames = Partien
+ShellProfileStreak = Beste Serie
+ShellProfileNoGames = Noch keine Partien erfasst
+ShellProfileActions = Klick auf deinen Handle für Kontoaktionen
 ShellTextSize = Textgröße
 ShellTextSizeHelp = Strg/Cmd + und − ändern sie überall außerhalb eines Spiels.
 ShellMasterVolume = Gesamtlautstärke
@@ -3483,10 +3488,14 @@ BuildHandSummary =
         [one] Nichtland
        *[other] Nichtländer
     }
-CardFillTileCards = Karten geladen
+CardFillTileCards = Bilder im Cache
 CardFillTileSpeed = Geschwindigkeit
-CardFillTileDownloaded = Heruntergeladen
-CardFillTileTotal = Gesamtgröße (gesch.)
+CardFillTileDownloaded = In diesem Lauf geladen
+CardFillTileActive = Aktive Zeit
+CardFillTileMissing = Fehlende Bilder
+CardFillPanelTitle = Kartenbilder
+CardFillSpeedChart = Downloadtempo der letzten 24 Sekunden
+CardFillPanelActions = Klick auf das Downloadsymbol für Optionen
 CardFillTileRemaining = Restzeit (gesch.)
 PlayFormatHighlander = Highlander
 DecksAllFormats = Alle Formate

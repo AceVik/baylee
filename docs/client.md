@@ -2916,8 +2916,13 @@ reason, a bar, cards done of this round's, bytes, time at work, the current spee
 and the cache's size against its budget (`lobby::card_fill`, written in place
 twice a second, like the update card, and not read during a game); then Pause,
 Resume or Try again, *Empty the cache* (two presses), and the three choices.
-While pictures are on their way the header carries a small mark with the share,
-which says how far on hover and opens the block.
+The header shows the download share and keeps the control available when the
+player pauses a download or there is a recoverable stop. Hover shows the current
+round, cached and unavailable pictures, speed with its recent history,
+estimated time remaining, active time, downloaded bytes and cache usage.
+Clicking opens the same readings with Pause, Resume or Try again and a shortcut
+to the network settings. The panel keeps its own UI tree while the readings
+and lobby update.
 
 
 Board cards are fetched `small` (146×204); only the focused card is fetched
@@ -4804,7 +4809,7 @@ seated strip use the same subtly translucent animated surface, with no opaque
 backing behind it. The lobby adds Play · Decks · Replays. The right end
 carries the gateway pill (its reach
 dot, `/info`'s name, and `GET /lobby/stats`'s tables and players, or the
-listing's waiting tables until it answers), the quick-settings gear, the
+listing's waiting tables until it answers), the gear that opens Settings, the
 bell, and the account pill (`GET /me`'s handle; offline, no account: the
 gateway pill's menu is the way back to the gateways). `/me` and the stats
 are side questions off the lobby's one-request chain (`http::ask_aside`,

@@ -34,6 +34,8 @@ use crate::hud::{UiFonts, motion, tf, tf_bold};
 use crate::shellkit::avatar::{self, PersonLink};
 use crate::shellkit::{surfaces, tokens};
 
+mod account;
+
 /// How long the pointer rests on a name before its card opens.
 const DWELL: f32 = 0.32;
 
@@ -75,6 +77,7 @@ struct Subject {
     handle: String,
     guest: bool,
     row: bool,
+    account: bool,
 }
 
 /// The name the pointer is on, and the card that stands.
@@ -205,18 +208,19 @@ pub(crate) fn install(app: &mut App) {
 /// The person an entity names, at or up to six parents above it.
 fn subject_of(
     mut entity: Entity,
-    links: &Query<&PersonLink>,
+    links: &Query<(&PersonLink, Option<&crate::shellkit::header::HeaderTrigger>)>,
     names: &Query<&ChatName>,
     parents: &Query<&ChildOf>,
 ) -> Option<(Entity, Subject)> {
     for _ in 0..6 {
-        if let Ok(link) = links.get(entity) {
+        if let Ok((link, trigger)) = links.get(entity) {
             return Some((
                 entity,
                 Subject {
                     handle: link.handle.clone(),
                     guest: link.guest,
                     row: link.row,
+                    account: trigger == Some(&crate::shellkit::header::HeaderTrigger::Account),
                 },
             ));
         }
@@ -227,6 +231,7 @@ fn subject_of(
                     handle: name.handle.clone(),
                     guest: name.guest,
                     row: false,
+                    account: false,
                 },
             ));
         }
@@ -241,7 +246,7 @@ fn hovers(
     time: Res<Time>,
     mut overs: MessageReader<PointerOver>,
     mut outs: MessageReader<PointerOut>,
-    links: Query<&PersonLink>,
+    links: Query<(&PersonLink, Option<&crate::shellkit::header::HeaderTrigger>)>,
     names: Query<&ChatName>,
     parents: Query<&ChildOf>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
@@ -498,7 +503,10 @@ fn stand(
         } else {
             z(18.0) + z(22.0) * said.facts.len() as f32
         };
-    let width = z(WIDTH).min(canvas.x - 2.0 * EDGE).max(120.0);
+    let height = height + said.account.as_ref().map_or(0.0, account::Summary::height);
+    let width = z(if said.account.is_some() { 344.0 } else { WIDTH })
+        .min(canvas.x - 2.0 * EDGE)
+        .max(120.0);
     let at = standing(canvas, Vec2::new(width, height), anchor);
     let t = if handed || still { 1.0 } else { 0.0 };
     build(
@@ -519,6 +527,7 @@ struct Said {
     card: PersonCard,
     presence: Option<(Shown, String)>,
     facts: Vec<String>,
+    account: Option<account::Summary>,
 }
 
 /// What the card about `subject` says at `now`.
@@ -534,6 +543,7 @@ fn said(
     facts.extend(card.relation_words(lang, now));
     facts.extend(card.played_words(lang, now));
     if card.relation == Relation::Me
+        && !subject.account
         && let Some(prefs) = prefs
     {
         let (games, wins) =
@@ -555,10 +565,14 @@ fn said(
             super::drawer::place_words(presence.status, presence.place.as_ref(), lang),
         )
     });
+    let account = subject
+        .account
+        .then(|| account::Summary::new(lang, prefs.filter(|_| card.relation == Relation::Me)));
     Said {
         card,
         presence,
         facts,
+        account,
     }
 }
 
@@ -600,6 +614,7 @@ fn build(
         card,
         presence,
         facts,
+        account,
     } = &said;
     let tint = baylee_client_core::avatar::monogram(&card.handle).tint;
     let (_, tint_ink, _) = avatar::palette(tint);
@@ -864,6 +879,10 @@ fn build(
         }
         commands.entity(panel).add_child(list);
     }
+    if let Some(summary) = account {
+        let details = summary.draw(commands, fonts);
+        commands.entity(panel).add_child(details);
+    }
     // A card must never eat the click meant for what is under it.
     commands
         .entity(panel)
@@ -889,6 +908,7 @@ mod tests {
             handle: handle.into(),
             guest: false,
             row: false,
+            account: false,
         }
     }
 

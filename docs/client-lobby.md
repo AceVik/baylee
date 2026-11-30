@@ -330,7 +330,10 @@ Those three collections use the owner's existing authenticated account worker.
 
 Avatar discs and social hover cards share a bounded memory cache keyed by full
 Central handle. The highest confirmed player standing across formats supplies
-the portrait frame. Each public reply must match the complete name and tag.
+the portrait frame. The account hover card adds the player's recorded deck
+games, win rate and best streak. Clicking the handle opens account actions,
+including copying the full handle and opening the profile or Tower medals
+when they are available. Each public reply must match the complete name and tag.
 Only one background public read runs at a time, and a confirmed match receipt
 refreshes the owner's record. Account changes detach the previous mailboxes.
 An unavailable read preserves the last confirmed record, while a rejected

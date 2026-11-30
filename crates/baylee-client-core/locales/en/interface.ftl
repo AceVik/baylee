@@ -7256,6 +7256,11 @@ ShellDeckDeleted = Deck deleted
 
 # The account popover.
 ShellCopyHandle = Copy my handle
+ShellDeckRecord = Deck record
+ShellProfileGames = Games
+ShellProfileStreak = Best streak
+ShellProfileNoGames = No games recorded yet
+ShellProfileActions = Click your handle for account actions
 
 # The text-size row (Display & Interface).
 ShellTextSize = Text size
@@ -10010,16 +10015,20 @@ BuildHandSummary =
     }
 
 # The card download popover: the number of cards downloaded.
-CardFillTileCards = Cards downloaded
+CardFillTileCards = Pictures cached
 
 # The card download popover: the download speed.
 CardFillTileSpeed = Speed
 
 # The card download popover: the size downloaded.
-CardFillTileDownloaded = Downloaded
+CardFillTileDownloaded = Downloaded this run
 
 # The card download popover: the estimated total size.
-CardFillTileTotal = Total size (est.)
+CardFillTileActive = Active time
+CardFillTileMissing = Unavailable pictures
+CardFillPanelTitle = Card pictures
+CardFillSpeedChart = Download speed over the last 24 seconds
+CardFillPanelActions = Click the download icon for controls
 
 # The card download popover: the estimated time left.
 CardFillTileRemaining = Remaining (est.)

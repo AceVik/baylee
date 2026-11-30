@@ -586,13 +586,7 @@ pub(super) fn ui(
     // account's, not the gateway's, and coming back has to land exactly where
     // the player left — including halfway through a deck.
     if state.settings.is_open() {
-        super::header::draw(
-            &mut commands,
-            root,
-            &state,
-            kit,
-            retained_header.as_ref(),
-        );
+        super::header::draw(&mut commands, root, &state, kit, retained_header.as_ref());
         let (_, _, in_use, trial, monitors) = &kit_inputs;
         let settings = kit_inputs.1.as_deref();
         let view = crate::settingsui::View {
@@ -649,13 +643,7 @@ pub(super) fn ui(
                 ScrollPosition(Vec2::new(0.0, scrolled_to.get(List::Table))),
             ));
             if state.central_ready() {
-                super::header::draw(
-                    &mut commands,
-                    root,
-                    &state,
-                    kit,
-                    retained_header.as_ref(),
-                );
+                super::header::draw(&mut commands, root, &state, kit, retained_header.as_ref());
             }
             let music_on = kit_inputs.1.as_deref().is_none_or(|s| s.music.gain() > 0.0);
             super::front::front_door(
@@ -677,13 +665,7 @@ pub(super) fn ui(
                 Scrollable(List::Table),
                 ScrollPosition(Vec2::new(0.0, scrolled_to.get(List::Table))),
             ));
-            super::header::draw(
-                &mut commands,
-                root,
-                &state,
-                kit,
-                retained_header.as_ref(),
-            );
+            super::header::draw(&mut commands, root, &state, kit, retained_header.as_ref());
             let music_on = kit_inputs.1.as_deref().is_none_or(|s| s.music.gain() > 0.0);
             super::front::front_door(
                 &mut commands,
@@ -722,13 +704,7 @@ pub(super) fn ui(
         Screen::Build => {
             // The builder keeps its own header; the seated strip stands
             // above it.
-            super::header::draw(
-                &mut commands,
-                root,
-                &state,
-                kit,
-                retained_header.as_ref(),
-            );
+            super::header::draw(&mut commands, root, &state, kit, retained_header.as_ref());
             *builder_drawn = Some(crate::buildui::builder(
                 &mut commands,
                 root,
