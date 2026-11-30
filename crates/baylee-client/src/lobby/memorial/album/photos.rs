@@ -232,7 +232,7 @@ pub(super) fn navigation(c: &mut Commands, state: &LobbyState, kit: Kit, stretch
 }
 
 #[derive(Component)]
-pub(super) struct Count;
+pub(in crate::lobby::memorial) struct Count;
 
 pub(super) fn count_text(photo: usize) -> String {
     format!("{:02} / {:02}", photo + 1, PHOTOS.len())
