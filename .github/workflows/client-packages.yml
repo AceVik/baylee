@@ -102,6 +102,7 @@ jobs:
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       PACKAGE_NAME: ${{ matrix.target }}
+      OFFLOAD_PACKAGING: ${{ matrix.mac && inputs.release && github.ref_type == 'tag' && vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.source-run == '' }}
       # The profile the client is built in. A release (a tag: it comes with the
       # client's profile) ships `dist`, thin LTO at one codegen unit, and the
       # Mac arm client profile-guided on top. A main push's packages are never
@@ -221,73 +222,37 @@ jobs:
           else
             cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
           fi
-      - if: inputs.source-run == ''
+      - if: inputs.source-run == '' && env.OFFLOAD_PACKAGING != 'true'
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo check-client --target "$PACKAGE_TARGET"
-      - if: inputs.source-run == '' && inputs.release
+      - if: inputs.source-run == '' && inputs.release && env.OFFLOAD_PACKAGING != 'true'
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo tools release engine-component "$PACKAGE_TARGET" target/engine-component
-      - if: inputs.source-run == ''
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: |
-          archive=$(cargo tools package client "target/$PACKAGE_TARGET/$PACKAGE_PROFILE" "$PACKAGE_NAME" "$PACKAGE_VERSION")
-          mkdir -p out
-          cp "$archive" out/
-      # The installers wrap the tree `package client` just packed: a dmg, an
-      # Inno Setup installer, an AppImage and a .deb (docs/releasing.md
-      # §"Installers"). They are promoted with the archive, never rebuilt.
-      # The x86_64 client starts in `release check-installers` on an arm runner:
-      # that needs Rosetta 2, which an image may lack. `arch -x86_64` fails
-      # without it.
-      - if: inputs.source-run == '' && matrix.target == 'x86_64-apple-darwin'
-        shell: bash
-        run: |
-          if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
-            sudo softwareupdate --install-rosetta --agree-to-license
-          fi
-          /usr/bin/arch -x86_64 /usr/bin/true
-      - if: inputs.source-run == ''
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo tools release check-engine "$PACKAGE_TARGET" "$PACKAGE_VERSION"
-      - if: inputs.source-run == ''
+      - if: inputs.source-run == '' && env.OFFLOAD_PACKAGING != 'true'
+        uses: ./.github/actions/package-client
+        with:
+          target: ${{ matrix.target }}
+          version: ${{ steps.version.outputs.value }}
+          profile: ${{ env.PACKAGE_PROFILE }}
+      - if: env.OFFLOAD_PACKAGING == 'true'
+        name: Send the Mac programs and symbols to a hosted packager
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo tools installers tools "$RUNNER_TEMP/installer-tools" "$PACKAGE_TARGET" >> "$GITHUB_ENV"
-      - if: inputs.source-run == ''
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: |
-          cargo tools package installers "$PACKAGE_TARGET" "$PACKAGE_VERSION" | while read -r installer; do
-            cp "$installer" out/
-          done
-      - if: inputs.source-run == ''
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-        run: cargo tools release write out "$PACKAGE_VERSION" "$PACKAGE_NAME"
-      # What a player gets: on this throwaway runner each installer is
-      # installed (the dmg's app copied to /Applications and started from
-      # there), checked and removed again.
-      - if: inputs.source-run == ''
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo tools release check-installers --install "$PACKAGE_TARGET" "$PACKAGE_VERSION"
-      - if: inputs.source-run == '' && inputs.release
+        run: cargo tools release mac-handoff pack "$PACKAGE_TARGET"
+      - if: env.OFFLOAD_PACKAGING == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-binaries-${{ matrix.target }}
+          path: target/mac-binaries.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - if: inputs.source-run == '' && inputs.release && env.OFFLOAD_PACKAGING != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-engine-component-${{ env.PACKAGE_NAME }}
@@ -296,11 +261,63 @@ jobs:
           overwrite: true
           compression-level: 0
           retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: env.OFFLOAD_PACKAGING != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-${{ env.PACKAGE_NAME }}
           path: out/*
           if-no-files-found: error
           overwrite: true
+          compression-level: 0
+          retention-days: 14
+
+  package-mac:
+    name: Package the compiled Mac programs (${{ matrix.triple }})
+    if: inputs.release && github.ref_type == 'tag' && vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.source-run == ''
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        triple: [aarch64-apple-darwin, x86_64-apple-darwin]
+    env:
+      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+          targets: ${{ matrix.triple }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-binaries-${{ matrix.triple }}
+          path: ${{ runner.temp }}/mac-binaries
+      - shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.triple }}
+        run: |
+          cargo tools release mac-handoff stage "$PACKAGE_TARGET" "$RUNNER_TEMP/mac-binaries/mac-binaries.tar.gz"
+          cargo check-client --target "$PACKAGE_TARGET"
+      - uses: ./.github/actions/package-client
+        with:
+          target: ${{ matrix.triple }}
+          version: ${{ inputs.version }}
+          profile: dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-engine-component-${{ matrix.triple }}
+          path: target/engine-component/*.zip
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-${{ matrix.triple }}
+          path: out/*
+          if-no-files-found: error
           compression-level: 0
           retention-days: 14

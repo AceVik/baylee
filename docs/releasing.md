@@ -145,6 +145,11 @@ installers. Both executables carry the same engine input key for the local pipe
 handshake. Before uploading packages, `release check-engine` checks the built
 pair in both playing modes from the packaged directory.
 
+Self-hosted Mac release rows send the four compiled programs and any dSYM in
+one archive per architecture. The hosted Mac jobs check the source commit,
+run and target, then create and check the app, ZIP, DMG and standalone engine
+component. The Tart VM can finish after sending the compile outputs.
+
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
 builds the four desktop programs (`baylee-client`, `baylee-launch`,
 `baylee-engine-local`, and `baylee-seat`, selected by `cargo build-client`) on each of the six shipping
