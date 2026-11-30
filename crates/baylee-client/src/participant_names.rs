@@ -105,6 +105,23 @@ impl Duel {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn central_ranked_handles(&self) -> impl Iterator<Item = &str> {
+        self.participant_names
+            .source
+            .as_ref()
+            .filter(|roster| {
+                !self.watching
+                    && self.replay.is_none()
+                    && self
+                        .statics
+                        .as_ref()
+                        .is_some_and(|raw| raw.game_id == roster.game)
+            })
+            .into_iter()
+            .flat_map(|roster| roster.handles.iter().filter_map(Option::as_deref))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn participant_labels(&mut self, source: Option<Roster>) {
         let names = &mut self.participant_names;
         if names.source == source {
@@ -175,6 +192,10 @@ mod tests {
         let raw = duel.statics.as_ref().unwrap();
         assert_eq!(raw.seat_name(player), "Seat 0");
         assert!(!serde_json::to_string(raw).unwrap().contains("Laurel"));
+        assert_eq!(
+            duel.central_ranked_handles().collect::<Vec<_>>(),
+            ["Laurel#1234"]
+        );
         // A reconnect can resend GameStatic with refreshed card/away information.
         let mut refreshed = roster(&game);
         refreshed.seats[1].away = true;
@@ -185,6 +206,7 @@ mod tests {
         assert_eq!(shown.seat_name(player), "Laurel#1234");
         duel.watching = true;
         assert_eq!(duel.display_statics().unwrap().seat_name(player), "Seat 0");
+        assert_eq!(duel.central_ranked_handles().count(), 0);
         duel.watching = false;
         duel.statics = Some(roster(&uuid::Uuid::now_v7().to_string()));
         assert_eq!(duel.display_statics().unwrap().seat_name(player), "Seat 0");

@@ -10849,8 +10849,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
     or session. A refusal (a Central whose native listener does not answer
     the request, as before its M6) is quiet for 30 minutes; no answer backs
     off from 30 s to 10 minutes. A game gateway's tags (a recent player, a
-    ranking's row) are not asked: they need not be Central's, and a stranger
-    spends Central's lookup budget, which "find or add" shares. A disc wears
+    ranking's row) are not asked: they need not be Central's. The assigned
+    opponent in a ranked curtain can use the stranger budget when Central
+    verifies their handle. That budget is shared with "find or add". A disc wears
     a picture only under the whole handle Central knows the account by: a
     gateway keeps its own accounts' tags, which may equal a Central
     account's, and such a stranger keeps the monogram it already shares
