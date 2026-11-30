@@ -250,7 +250,12 @@ impl DeckBuilder {
     /// Whether the gateway's table should be asked for now, which is once a
     /// session: the shell keeps its own copy by version between sessions.
     pub const fn ask_pool_facts(&mut self) -> bool {
-        !std::mem::replace(&mut self.pool_facts_asked, true)
+        if self.pool_facts_asked {
+            return false;
+        }
+        self.pool_facts_asked = true;
+        self.pool_facts_pending = true;
+        true
     }
 
     /// Whether the gateway's table has been asked for this session.
@@ -259,9 +264,21 @@ impl DeckBuilder {
         self.pool_facts_asked
     }
 
+    /// Whether a consumer should wait for the in-flight catalog read.
+    #[must_use]
+    pub const fn pool_facts_pending(&self) -> bool {
+        self.pool_facts_pending
+    }
+
+    /// A gateway answered without a usable catalog.
+    pub const fn pool_facts_unavailable(&mut self) {
+        self.pool_facts_pending = false;
+    }
+
     /// Takes the gateway's table (`GET /pool/facts`) and rebuilds the results,
     /// because a filter that said nothing a moment ago may now say something.
     pub fn set_pool_facts(&mut self, facts: std::sync::Arc<crate::cardquery::PoolFacts>) {
+        self.pool_facts_pending = false;
         self.pool_facts = Some(facts);
         self.pool_revision = self.pool_revision.wrapping_add(1);
         self.refilter();

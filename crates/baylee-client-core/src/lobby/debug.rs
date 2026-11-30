@@ -96,6 +96,7 @@ impl fmt::Debug for LobbyEvent {
             Self::Pool { .. } => "Pool",
             Self::BlockedCards(_) => "BlockedCards",
             Self::PoolFacts(_) => "PoolFacts",
+            Self::PoolFactsUnavailable => "PoolFactsUnavailable",
             Self::Printings { .. } => "Printings",
             Self::DeckLoaded { .. } => "DeckLoaded",
             Self::Banlists(_) => "Banlists",

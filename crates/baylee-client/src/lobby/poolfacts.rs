@@ -110,18 +110,22 @@ pub(super) fn ask(state: &mut LobbyState, mailbox: &Mailbox) {
     let box_ = Arc::clone(&mailbox.0);
     let epoch = state.gateway_epoch;
     crate::transport::fetch(request, move |answer| {
-        let reply = match read(&answer, kept.as_deref()) {
+        let reading = read(&answer, kept.as_deref());
+        let expired = matches!(reading, Reading::Expired);
+        let reply = match reading {
             Reading::Table(table, keep) => {
                 if let Some(text) = keep {
                     crate::settings::store::write_named(&document, &text);
                 }
                 Reply::Event(LobbyEvent::PoolFacts(Arc::new(table)))
             }
-            Reading::Expired => Reply::Expired,
-            Reading::Nothing => return,
+            Reading::Expired | Reading::Nothing => Reply::Event(LobbyEvent::PoolFactsUnavailable),
         };
         if let Ok(mut box_) = box_.lock() {
             box_.push(Reply::Remote(epoch, Box::new(reply)));
+            if expired {
+                box_.push(Reply::Remote(epoch, Box::new(Reply::Expired)));
+            }
         }
     });
 }
