@@ -49,7 +49,7 @@ jobs:
     # GitHub's image (docs/releasing.md §"The macOS runner").
     runs-on: ${{ inputs.source-run != '' && 'ubuntu-24.04' || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.os }}
     # A build's p95 ×1.5 (06.–08.10.2026, before the build was narrowed to the
-    # three shipped binaries). A promotion verifies and copies in 2–3 minutes,
+    # shipped desktop programs). A promotion verifies and copies in 2–3 minutes,
     # so 15 is its bound, not a build's. Those bounds are `package-check`'s: a
     # release builds `dist` cold (no release writes a cache), which took the
     # Windows arm row past its 60 minutes (0.2.0-beta.o1, 27.11.2026: 48 of
@@ -163,9 +163,8 @@ jobs:
           shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}
           cache-on-failure: true
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      # The three binaries the package ships, the client, its launcher and the
-      # seat bridge (`baylee-seat`, which seats a language model), and nothing
-      # else (`cargo build-client`, `.cargo/config.toml`). This was
+      # `cargo build-client` builds the renderer, launcher, local engine and
+      # seat bridge shipped in each package (`.cargo/config.toml`). This was
       # `--workspace --bins`: fifteen binaries, each thin-LTO'd at one codegen
       # unit, so on the three-core Mac the workspace crates were compiled two
       # minutes in and the next 48 went to linking servers, trainers and xtask

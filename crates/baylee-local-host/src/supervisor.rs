@@ -87,6 +87,12 @@ pub(super) async fn run(
         return Ok(());
     }
     let mut command = tokio::process::Command::from(command);
+    #[cfg(windows)]
+    {
+        // The window belongs to the renderer. The engine uses only its pipes.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -1,7 +1,7 @@
 //! The records of games this client hosted itself, kept on disk (#315).
 //!
-//! A game against the house runs here (`host::LocalHost`), so no gateway
-//! keeps its record. The client keeps the last few itself, gzipped, in
+//! The local engine sends the renderer each step of a game against the house.
+//! The client keeps the last few games itself, gzipped, in
 //! `records/` beside its settings, bounded by
 //! `bugreport::retention` (count and weight). They stay on this machine:
 //! a record leaves it only with a report the player ticked it for, and
@@ -13,7 +13,7 @@
 //! `LocalHost`'s `Drop` — which a release build never runs on a panic
 //! (`panic = "abort"`), so the one game a crash report most needed was the
 //! one that was lost. Now each step's lines are appended as one gzip member
-//! ([`LiveRecord::write`]), the way the engine sends a hosted game's record
+//! (`LiveRecord::append`), the way the engine sends a hosted game's record
 //! in pieces: members one after another are one gzip stream, so a file a
 //! crash left behind reads as the record up to the step it died in. At the
 //! end the file is rewritten as one member ([`LiveRecord::finish`]), which
@@ -94,6 +94,12 @@ impl LiveRecord {
     /// No `fsync` per step: a process that dies keeps what its `write`
     /// handed the system, and only a machine that loses power loses the
     /// last steps, which `finish` syncs.
+    #[cfg(any(
+        test,
+        feature = "embedded-host",
+        target_os = "android",
+        target_os = "ios"
+    ))]
     pub(crate) fn write(&mut self, record: &[u8]) {
         if self.finished || self.written >= record.len() || !past_header(record) {
             return;
@@ -136,7 +142,7 @@ impl LiveRecord {
         else {
             return;
         };
-        if record.len() == self.written {
+        if record.len() == self.written && record.ends_with(b"\n") {
             self.finish(&record);
         }
     }
