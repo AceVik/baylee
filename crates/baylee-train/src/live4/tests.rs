@@ -160,6 +160,44 @@ fn curtain() -> Vec<u8> {
 }
 
 #[test]
+fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
+    let choice = Pending::ChooseColor {
+        player: ME,
+        options: vec![ManaColor::Red, ManaColor::Green],
+    };
+    let unique = Pending::ChooseColor {
+        player: ME,
+        options: vec![ManaColor::Red],
+    };
+    let mut answer = LiveAnswer4 {
+        action: PlayerAction::ChooseColor(ManaColor::Red),
+        provenance: StepProvenance4 {
+            source: SourceKind4::Net,
+            ..StepProvenance4::default()
+        },
+        draw: None,
+    };
+    assert!(validate_strict_raw(&choice, &answer).is_ok());
+    answer.provenance.source = SourceKind4::House;
+    assert!(validate_strict_raw(&choice, &answer).is_err());
+    answer.provenance.source = SourceKind4::Forced;
+    assert!(validate_strict_raw(&choice, &answer).is_err());
+    assert!(validate_strict_raw(&unique, &answer).is_ok());
+}
+
+#[test]
+fn strict_raw_default_brain_fails_closed_without_action() {
+    let (mut seat, _) = adapter();
+    seat.require_strict_raw();
+    seat.hear(&table()).unwrap();
+    seat.hear(&view(1, 20)).unwrap();
+    seat.hear(&curtain()).unwrap();
+    assert!(seat.hear(&question(1)).is_err());
+    assert!(seat.finished());
+    assert_eq!(seat.report().answers, 0);
+}
+
+#[test]
 fn observes_passive_changes_deduplicates_resends_and_never_resets_on_statics() {
     let (mut seat, calls) = adapter();
     assert!(seat.hear(&table()).unwrap().is_empty());

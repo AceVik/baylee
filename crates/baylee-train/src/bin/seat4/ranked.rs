@@ -75,6 +75,7 @@ pub struct NetPilot {
     profile: String,
     /// How its card catalog binds to this build's.
     catalog: CatalogPolicy4,
+    strict_raw: bool,
     /// This build's cards it does not read as it was trained.
     unread: compat::Unread,
     /// Why it cannot take a game, once a load failed.
@@ -89,7 +90,11 @@ impl NetPilot {
     ///
     /// # Errors
     /// A label Central would not take, or a model that does not load.
-    pub fn new(model: &Path, net_label: &str) -> anyhow::Result<Self> {
+    /// Construct a pilot with optional fail-closed raw policy.
+    ///
+    /// # Errors
+    /// Rejects an incompatible catalog or model.
+    pub fn new(model: &Path, net_label: &str, strict_raw: bool) -> anyhow::Result<Self> {
         let profile = profile_for(net_label)?;
         let selected = super::model_selection::Selected::fixed(model)?;
         let compared = compat::compare(&selected.model).context("compare the model's catalog")?;
@@ -102,13 +107,18 @@ impl NetPilot {
         };
         let unread = compat::Unread::of(&compared);
         drop(compared);
-        drop(load(&selected.model, catalog).context("load the net")?);
+        ensure!(
+            !strict_raw || catalog == CatalogPolicy4::Exact,
+            "strict raw requires the exact compiled card catalog"
+        );
+        drop(load(&selected.model, catalog, strict_raw).context("load the net")?);
         Ok(Self {
             model: selected.model,
             label: selected.label,
             sha256: selected.model_sha256,
             profile,
             catalog,
+            strict_raw,
             unread,
             broken: Mutex::new(None),
         })
@@ -117,6 +127,14 @@ impl NetPilot {
     /// What the runner's start log says of the net.
     #[must_use]
     pub fn told(&self) -> String {
+        if self.strict_raw {
+            return format!(
+                "seat4 {}: net {} (net.pt {}) strict raw greedy, exact catalog; failures abort without runner house fallback",
+                baylee_build::short(),
+                self.label,
+                &self.sha256[..12.min(self.sha256.len())]
+            );
+        }
         let reads = match self.catalog {
             CatalogPolicy4::Exact => "this build's own catalog".to_owned(),
             CatalogPolicy4::Superset => format!(
@@ -173,6 +191,7 @@ impl NetPilot {
             "thinking_steps": baylee_train_ops::measured::THINKING_STEPS,
             "rule_groups": baylee_train_ops::measured::RULE_GROUPS,
             "catalog": self.catalog,
+            "strict_raw": self.strict_raw,
             "flown": flown,
             "turns": core.turn(),
             "rule_refs_left_out": rule_refs_left_out,
@@ -183,10 +202,11 @@ impl NetPilot {
 }
 
 /// The measured net in `model`, its catalog bound by `catalog`.
-fn load(model: &Path, catalog: CatalogPolicy4) -> anyhow::Result<NetPlayer4> {
+fn load(model: &Path, catalog: CatalogPolicy4, strict_raw: bool) -> anyhow::Result<NetPlayer4> {
     super::load_brain(
         &super::Policy {
             catalog,
+            raw: strict_raw,
             ..super::Policy::measured()
         },
         model,
@@ -219,15 +239,16 @@ impl Pilot for NetPilot {
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
             let match_id = uuid::Uuid::from_bytes(seat.link.assignment().match_id);
-            let (model, catalog) = (self.model.clone(), self.catalog);
-            let loaded = tokio::task::spawn_blocking(move || load(&model, catalog)).await;
+            let (model, catalog, strict_raw) = (self.model.clone(), self.catalog, self.strict_raw);
+            let loaded =
+                tokio::task::spawn_blocking(move || load(&model, catalog, strict_raw)).await;
             let Ok(Ok(brain)) = loaded else {
                 let why = "the net's model could not be loaded";
                 self.break_with(why);
                 seat.transcript.write_value(
                     &serde_json::json!({ "net": { "model": self.label, "failure": why } }),
                 );
-                return Ok(Piloted::HandOver(why.to_owned()));
+                return failure(strict_raw, why.to_owned());
             };
             let me = PlayerId::new(seat.link.assignment().seat);
             let deck = seat.deck.bridge.list.clone();
@@ -241,6 +262,9 @@ impl Pilot for NetPilot {
                 );
             }
             let mut core = LiveSeat4::new(brain, deck, me);
+            if strict_raw {
+                core.require_strict_raw();
+            }
             core.require_opening();
             let pace = flight::Pace {
                 min_think: seat.play.min_think,
@@ -265,10 +289,17 @@ impl Pilot for NetPilot {
                 Flown::Ended | Flown::Closed => {
                     Piloted::Played(Box::new(played(&core, me, seat.link.dials())))
                 }
-                Flown::HandOver(why) => Piloted::HandOver(why),
+                Flown::HandOver(why) => return failure(strict_raw, why),
             })
         })
     }
+}
+
+fn failure(strict_raw: bool, why: String) -> anyhow::Result<Piloted> {
+    if strict_raw {
+        anyhow::bail!("strict raw ranked seat stopped without house handover: {why}");
+    }
+    Ok(Piloted::HandOver(why))
 }
 
 /// The runner's account of a game the net played to its end.
@@ -325,6 +356,9 @@ struct Args {
     /// name goes into every match's record.
     #[arg(long, default_value = "baylee")]
     net_label: String,
+    /// Use only the raw net and proven unique rule actions; abort on failures.
+    #[arg(long)]
+    strict_raw_policy: bool,
 }
 
 /// `seat4 ranked …`: the net loaded and checked first, then the ranked
@@ -337,7 +371,7 @@ pub fn main() -> anyhow::Result<()> {
         std::env::var("BAYLEE_EP").as_deref() != Ok("cuda"),
         "seat4 uses CPU inference; unset BAYLEE_EP or set it to cpu"
     );
-    let pilot = NetPilot::new(&args.model, &args.net_label)?;
+    let pilot = NetPilot::new(&args.model, &args.net_label, args.strict_raw_policy)?;
     eprintln!("{}", pilot.told());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

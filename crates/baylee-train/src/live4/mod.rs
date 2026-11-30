@@ -173,12 +173,41 @@ pub struct LiveSeat4<B = NetPlayer4> {
     opening: bool,
     /// [`Self::paced`].
     paced: bool,
+    strict_raw: bool,
     /// [`Self::last_by`].
     last_by: By4,
     /// [`Self::last_asked`].
     last_asked: Option<Asked4>,
     result: Option<GameResult>,
     report: LiveReport4,
+}
+
+fn validate_strict_raw(pending: &Pending, answer: &LiveAnswer4) -> anyhow::Result<()> {
+    let unique = match (pending, &answer.action) {
+        (Pending::Priority { legal, .. }, PlayerAction::PassPriority) => {
+            legal.nothing_but_passing()
+        }
+        (
+            Pending::Mulligan {
+                can_take: false, ..
+            },
+            PlayerAction::MulliganKeep,
+        ) => true,
+        (Pending::ChooseColor { options, .. }, PlayerAction::ChooseColor(color)) => {
+            options.len() == 1 && options[0] == *color
+        }
+        _ => false,
+    };
+    ensure!(
+        answer.draw.is_none(),
+        "strict raw rejects the live draw heuristic"
+    );
+    ensure!(
+        matches!(answer.provenance.source, SourceKind4::Net)
+            || (answer.provenance.source == SourceKind4::Forced && unique),
+        "strict raw rejects a non-policy or unproven forced answer"
+    );
+    Ok(())
 }
 
 impl<B: Brain4> LiveSeat4<B> {
@@ -203,6 +232,7 @@ impl<B: Brain4> LiveSeat4<B> {
             done: false,
             opening: false,
             paced: false,
+            strict_raw: false,
             last_by: By4::Policy,
             last_asked: None,
             result: None,
@@ -211,6 +241,11 @@ impl<B: Brain4> LiveSeat4<B> {
                 ..LiveReport4::default()
             },
         }
+    }
+
+    /// Fail closed unless the raw net answered or the engine offer proves a unique action.
+    pub fn require_strict_raw(&mut self) {
+        self.strict_raw = true;
     }
 
     /// Consumes one protobuf frame and returns authorized outgoing envelopes.
@@ -470,13 +505,20 @@ impl<B: Brain4> LiveSeat4<B> {
                 "the seat's first question was not the game's opening; recurrent memory cannot start mid-game"
             );
             let view = policy_view(view, self.brain.retains_live_context());
-            let answer = self
-                .brain
-                .answer(view.as_ref(), &question.pending, &self.teams)?;
+            let answer = if self.strict_raw {
+                self.brain
+                    .answer_strict_raw(view.as_ref(), &question.pending, &self.teams)?
+            } else {
+                self.brain
+                    .answer(view.as_ref(), &question.pending, &self.teams)?
+            };
             ensure!(
                 question.pending.answer_fault(&answer.action).is_none(),
                 "brain returned an invalid offered answer"
             );
+            if self.strict_raw {
+                validate_strict_raw(&question.pending, &answer)?;
+            }
             ensure!(
                 answer.provenance.source != SourceKind4::External,
                 "external actions cannot be attributed to a live neural brain"
