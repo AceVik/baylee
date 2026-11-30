@@ -99,12 +99,7 @@ pub(crate) struct Worker {
     table: Table,
     session: Option<central::Handle>,
     inbox: Option<Inbox>,
-    selecting: Option<(
-        u64,
-        Format,
-        deck::Source,
-        Option<Arc<baylee_client_core::cardquery::PoolFacts>>,
-    )>,
+    selecting: Option<(u64, Format, deck::Source)>,
     frozen: Option<(Id, Arc<deck::Frozen>)>,
     host: Option<RankedHost>,
     consent: Option<RankedConsent>,
@@ -610,13 +605,12 @@ pub(crate) fn join(state: &mut LobbyState, format: Format, id: &str, ai: AiOppon
         }
     };
     let epoch = state.gateway_epoch;
-    let facts = state.lobby.builder().pool_facts().cloned();
     let worker = &mut state.ranked_net;
     worker.busy = true;
     worker.error = None;
     worker.deck_rejection = None;
     worker.changed();
-    worker.selecting = Some((epoch, format, source, facts));
+    worker.selecting = Some((epoch, format, source));
     worker.next = Some(Instant::now());
 }
 
@@ -877,7 +871,11 @@ pub(crate) fn poll(
     {
         return;
     }
-    dispatch(worker, can_play, socket.is_some());
+    let builder = state.lobby.builder();
+    if worker.selecting.is_some() && builder.pool_facts_pending() {
+        return;
+    }
+    dispatch(worker, can_play, socket.is_some(), builder.pool_facts());
 }
 
 fn ticket(mut play: RankedPlay) -> SeatTicket {
@@ -891,7 +889,12 @@ fn ticket(mut play: RankedPlay) -> SeatTicket {
 }
 
 #[allow(clippy::too_many_lines)]
-fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
+fn dispatch(
+    worker: &mut Worker,
+    can_play: bool,
+    playing: bool,
+    facts: Option<&Arc<baylee_client_core::cardquery::PoolFacts>>,
+) {
     if let Some(presence) = worker.table.take_presence(Instant::now()) {
         let documents = worker.documents.clone();
         worker.submit(move |account| {
@@ -952,7 +955,8 @@ fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
         });
         return;
     }
-    if let Some((epoch, format, source, facts)) = worker.selecting.clone() {
+    if let Some((epoch, format, source)) = worker.selecting {
+        let facts = facts.cloned();
         if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format, facts)))
         {
             worker.selecting = None;

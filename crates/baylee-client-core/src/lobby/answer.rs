@@ -171,6 +171,10 @@ impl Lobby {
                 self.builder.set_pool_facts(facts);
                 None
             }
+            LobbyEvent::PoolFactsUnavailable => {
+                self.builder.pool_facts_unavailable();
+                None
+            }
             LobbyEvent::Printings {
                 card,
                 printings,

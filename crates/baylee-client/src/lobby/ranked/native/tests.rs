@@ -258,7 +258,7 @@ fn inline_play_presses_freeze_the_chosen_deck_once_and_cancel_the_joined_ticket(
     let ticket = {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         let worker = &mut state.ranked_net;
-        let (from, format, selected, _) = worker.selecting.take().expect("real freeze request");
+        let (from, format, selected) = worker.selecting.take().expect("real freeze request");
         assert_eq!(
             (from, format, selected.id()),
             (epoch, Format::Highlander, wanted)

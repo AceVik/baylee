@@ -100,6 +100,7 @@ pub(super) fn owns(action: Action) -> bool {
 pub(super) fn opened(state: &mut LobbyState, mailbox: &Mailbox) {
     follow_format(state, state.ranked.format);
     if state.has_central_account() && state.central_handle().is_some_and(|h| h.is_active()) {
+        crate::lobby::poolfacts::ask(state, mailbox);
         crate::lobby::dispatch(state, mailbox, Some(LobbyRequest::ListDecks));
         native::refresh(state);
     }

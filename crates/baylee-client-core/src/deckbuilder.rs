@@ -1055,6 +1055,8 @@ pub struct DeckBuilder {
     /// Whether the table has been asked for this session. See
     /// [`Self::ask_pool_facts`].
     pool_facts_asked: bool,
+    /// A catalog read is in flight for this gateway session.
+    pool_facts_pending: bool,
     /// The format the deck is held to, by Scryfall's key; empty until one is
     /// chosen, and [`Self::format`] then reads it off the leaders.
     format: String,
