@@ -196,10 +196,11 @@ const DECK_PAGE: usize = 6;
 pub(super) fn draw(
     commands: &mut Commands,
     parent: Entity,
+    footer: Entity,
     kit: Kit,
     state: &LobbyState,
     look: &Look,
-) {
+) -> bool {
     let lang = kit.lang();
     let title = parts::marked_line(
         commands,
@@ -220,11 +221,11 @@ pub(super) fn draw(
             kit.m.text,
             tokens::MUTED,
         );
-        return;
+        return false;
     }
     error(commands, parent, kit, look);
     if !show_status(commands, parent, kit, state, look) {
-        return;
+        return false;
     }
     if look.recover {
         label(
@@ -241,7 +242,9 @@ pub(super) fn draw(
         preview::draw(commands, parent, kit, &look.preview);
         super::aidesk::opponents(commands, parent, kit, look.opponents);
     }
-    join_button(commands, parent, kit, look);
+    let has_action = join_button(commands, parent, footer, kit, look);
+    placement_help(commands, parent, kit, look);
+    has_action
 }
 
 /// The account's standing in the format: its badge, rank and Elo, the
@@ -1138,7 +1141,13 @@ fn deck_picker(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyS
     }
 }
 
-fn join_button(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
+fn join_button(
+    commands: &mut Commands,
+    parent: Entity,
+    footer: Entity,
+    kit: Kit,
+    look: &Look,
+) -> bool {
     let lang = kit.lang();
     if look.deck.is_none() && !look.held {
         // No deck to play yet: the desk says so in its middle and leads to
@@ -1162,6 +1171,7 @@ fn join_button(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
             Some(to_decks),
         );
         commands.entity(parent).add_child(empty);
+        false
     } else {
         let reason = if look.held {
             Some(Phrase::ChallengeLeaveTable)
@@ -1188,18 +1198,23 @@ fn join_button(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
         if reason.is_none() {
             orders::stop(commands, join, &super::ORDER, "queue");
         }
-        commands.entity(parent).add_child(join);
+        commands.entity(footer).add_child(join);
         if let Some(r) = reason {
             label(
                 commands,
-                parent,
+                footer,
                 kit,
                 r.text(lang),
                 kit.m.small,
                 tokens::MUTED,
             );
         }
+        true
     }
+}
+
+fn placement_help(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
+    let lang = kit.lang();
     label(
         commands,
         parent,
