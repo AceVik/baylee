@@ -460,7 +460,11 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         if state.header_menu.is_some()
             && !matches!(
                 *press,
-                Press::Header(_) | Press::Shared(SharedPress::PickerNothing)
+                Press::Header(_)
+                    | Press::Shared(SharedPress::PickerNothing)
+                    | Press::Settings(SettingsPress::Fill(
+                        super::card_fill::FillPress::Pause | super::card_fill::FillPress::TryAgain
+                    ))
             )
         {
             state.header_menu = None;

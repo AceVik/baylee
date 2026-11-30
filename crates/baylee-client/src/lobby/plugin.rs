@@ -405,10 +405,14 @@ impl Plugin for LobbyPlugin {
                 Update,
                 (
                     card_fill::steer.after(art_follows_the_session),
+                    card_fill::stand_panel
+                        .after(card_fill::show_mark)
+                        .before(card_fill::show),
                     (
                         card_fill::read,
                         card_fill::show.after(card_fill::read).after(ui),
                         card_fill::show_mark.after(card_fill::read).after(ui),
+                        card_fill::update_panel.after(card_fill::stand_panel),
                     )
                         .run_if(in_state(DuelPhase::Closed)),
                 ),

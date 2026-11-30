@@ -370,8 +370,7 @@ fn cancelling_empty_cache_disarms_without_leaving_the_section() {
     );
 }
 
-/// The header's mark stands only while pictures are on their way, says how
-/// far, and opens the block.
+/// The mark goes quiet during a match and opens the download controls.
 #[test]
 fn the_mark_stands_while_pictures_are_on_their_way() {
     let mut app = headless();
@@ -406,6 +405,41 @@ fn the_mark_stands_while_pictures_are_on_their_way() {
     app.update();
     press(&mut app, Press::Header(HeaderPress::CardFill));
     app.update();
+    let panel_title = |app: &mut App| {
+        let mut text = app.world_mut().query::<(Entity, &Text)>();
+        text.iter(app.world())
+            .find_map(|(entity, text)| {
+                (text.0 == Phrase::CardFillPanelTitle.text(Lang::En)).then_some(entity)
+            })
+            .expect("the download panel is open")
+    };
+    let title = panel_title(&mut app);
+    press(&mut app, fill_press(FillPress::Pause));
+    board(
+        &mut app,
+        Progress {
+            status: Status::Paused(Why::Player),
+            ..running()
+        },
+    );
+    app.update();
+    assert_eq!(shown(&mut app), Display::Flex, "paused by the player");
+    assert_eq!(
+        panel_title(&mut app),
+        title,
+        "status and lobby changes keep the panel"
+    );
+    let mut controls = app.world_mut().query::<(&Press, &Node)>();
+    assert_eq!(
+        controls
+            .iter(app.world())
+            .filter(|(press, node)| {
+                **press == fill_press(FillPress::Pause) && node.display == Display::Flex
+            })
+            .count(),
+        1,
+        "the open panel switches from Pause to Resume"
+    );
     press(&mut app, fill_press(FillPress::Show));
     let state = app.world().resource::<LobbyState>();
     assert!(state.settings.is_open());

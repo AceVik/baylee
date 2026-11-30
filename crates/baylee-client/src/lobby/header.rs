@@ -75,6 +75,8 @@ pub(crate) enum HeaderPress {
     TowerBadges,
     #[cfg(not(target_arch = "wasm32"))]
     PlayerProfile,
+    /// Copy the signed-in player's public handle, including its discriminator.
+    CopyHandle,
     /// The account menu: quit / close the client.
     Quit,
 }
@@ -263,8 +265,25 @@ pub(crate) fn handle(state: &LobbyState) -> Option<String> {
         .or_else(|| Some("\u{2026}".to_string()))
 }
 
-/// Draws the header (where the screen wears one), the strips and an open
-/// popover at the top of `root`.
+/// The public identity, excluding the placeholder drawn while it loads.
+fn copyable_handle(state: &LobbyState) -> Option<&str> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(handle) = state
+        .central
+        .as_ref()
+        .and_then(|c| c.profile_handle.as_deref())
+        && !handle.is_empty()
+    {
+        return Some(handle);
+    }
+    state
+        .lobby
+        .me()
+        .map(|me| me.handle.as_str())
+        .filter(|h| !h.is_empty())
+}
+
+/// Draws the header, its strips and its transient menus.
 pub(super) fn draw(
     commands: &mut Commands,
     root: Entity,
@@ -285,8 +304,11 @@ pub(super) fn draw(
     strips(commands, root, state, kit, seated);
     // The builder wears a header of its own (`buildui::header`) with the
     // same tools, bell and account, and their popovers are these.
-    if let Some(menu) = state.header_menu.filter(|_| wears_header(state) || builder) {
-        let popover = popover(commands, state, kit, menu);
+    if let Some(menu) = state
+        .header_menu
+        .filter(|menu| *menu != HeaderMenu::CardFill && (wears_header(state) || builder))
+    {
+        let popover = popover(commands, state, kit, menu, true);
         commands.entity(root).add_child(popover);
     }
 }
@@ -1133,7 +1155,13 @@ fn language_popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> En
 /// An open header popover, centered under its trigger button with a
 /// speech-bubble pointer (`Sprechblasen-Nippel`) and full-screen click-catcher.
 #[allow(clippy::too_many_lines)]
-fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMenu) -> Entity {
+pub(super) fn popover(
+    commands: &mut Commands,
+    state: &LobbyState,
+    kit: Kit,
+    menu: HeaderMenu,
+    interactive: bool,
+) -> Entity {
     let lang = state.lobby.lang();
     let trigger = match menu {
         HeaderMenu::Gateway => kit_header::HeaderTrigger::Gateway,
@@ -1172,12 +1200,16 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
         HeaderMenu::Gateway => gateway_popover(commands, state, kit),
         HeaderMenu::Language => language_popover(commands, state, kit),
         HeaderMenu::CardFill => {
-            let body = super::card_fill::popover(commands, state, kit);
+            let body = super::card_fill::popover(commands, lang, kit, interactive);
             let card = commands
                 .spawn((
                     crate::shellkit::role::Role::Opaque,
                     Node {
-                        width: kit.m.px(320.0),
+                        width: px_fixed(if kit.m.frame == ShellFrame::Phone {
+                            282.0
+                        } else {
+                            368.0
+                        }),
                         flex_direction: FlexDirection::Column,
                         padding: UiRect::all(px_fixed(kit.m.pad)),
                         border: UiRect::all(px_fixed(1.0)),
@@ -1213,6 +1245,14 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
                     keys: None,
                     destructive: false,
                     action: Press::Header(HeaderPress::TowerBadges),
+                });
+            }
+            if copyable_handle(state).is_some() {
+                items.push(MenuItem {
+                    text: Phrase::ShellCopyHandle.text(lang),
+                    keys: None,
+                    destructive: false,
+                    action: Press::Header(HeaderPress::CopyHandle),
                 });
             }
             items.extend([
@@ -1271,21 +1311,28 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
             Pickable::IGNORE,
         ))
         .id();
-    let veil = commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: px_fixed(-4000.0),
-                right: px_fixed(-4000.0),
-                top: px_fixed(-4000.0),
-                bottom: px_fixed(-4000.0),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            GlobalZIndex(tokens::z::POPOVER - 2),
-            Press::Header(HeaderPress::CloseMenu),
-        ))
-        .id();
+    if interactive {
+        let veil = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px_fixed(-4000.0),
+                    right: px_fixed(-4000.0),
+                    top: px_fixed(-4000.0),
+                    bottom: px_fixed(-4000.0),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                GlobalZIndex(tokens::z::POPOVER - 2),
+                Press::Header(HeaderPress::CloseMenu),
+            ))
+            .id();
+        commands.entity(root).add_child(veil);
+    } else {
+        commands
+            .entity(surface)
+            .insert_recursive::<Children>(Pickable::IGNORE);
+    }
     let nipple = spawn_popover_nipple(commands);
     commands.entity(surface).insert_children(0, &[nipple]);
     let holder = commands
@@ -1295,6 +1342,7 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
                 position_type: PositionType::Absolute,
                 top: px_fixed(kit.m.header + 8.0),
                 right: px_fixed(kit.m.body),
+                max_width: percent(100),
                 ..default()
             },
             UiTransform::default(),
@@ -1304,7 +1352,7 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
         ))
         .id();
     commands.entity(holder).add_child(surface);
-    commands.entity(root).add_children(&[veil, holder]);
+    commands.entity(root).add_child(holder);
     root
 }
 

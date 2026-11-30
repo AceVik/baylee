@@ -52,6 +52,12 @@ impl HeaderPress {
                 }
             }
             HeaderPress::TowerBadges => open_tower_badges(cx),
+            HeaderPress::CopyHandle => {
+                if let Some(handle) = copyable_handle(cx.state) {
+                    cx.state.clipboard_out = Some(handle.to_owned());
+                }
+                cx.state.header_menu = None;
+            }
             #[cfg(not(target_arch = "wasm32"))]
             HeaderPress::PlayerProfile => {
                 cx.state.header_menu = None;
