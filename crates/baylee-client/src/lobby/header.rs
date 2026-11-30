@@ -270,7 +270,6 @@ pub(super) fn draw(
     root: Entity,
     state: &LobbyState,
     kit: Kit,
-    metrics: Metrics,
     retained: Option<&crate::shellkit::retain::Kept>,
 ) {
     let seated = seated(state);
@@ -283,19 +282,6 @@ pub(super) fn draw(
         }
     }
     let builder = matches!(state.lobby.screen(), Screen::Build);
-    if state.front_menu && (wears_header(state) || builder) {
-        let has_lang_pill =
-            wears_header(state) && matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
-        let menu = super::front::gear_menu(
-            commands,
-            state,
-            kit.fonts,
-            metrics,
-            metrics.pad,
-            !has_lang_pill,
-        );
-        commands.entity(root).add_child(menu);
-    }
     strips(commands, root, state, kit, seated);
     // The builder wears a header of its own (`buildui::header`) with the
     // same tools, bell and account, and their popovers are these.
@@ -601,7 +587,7 @@ fn header_lang_pill(commands: &mut Commands, state: &LobbyState, kit: Kit) -> En
     )
 }
 
-/// The quick settings and social tools shared by the lobby and builder.
+/// The settings and social tools shared by the lobby and builder.
 pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entity> {
     let lang = state.lobby.lang();
     let gear_face = commands
@@ -636,7 +622,7 @@ pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ve
         kit,
         gear_face,
         (
-            Press::Front(FrontPress::FrontMenu),
+            Press::Settings(SettingsPress::OpenSettings),
             kit_header::HeaderTrigger::Gear,
             hint::HoverHint(Phrase::Settings.text(lang).to_string()),
         ),
