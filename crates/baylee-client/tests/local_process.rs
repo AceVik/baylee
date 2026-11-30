@@ -234,6 +234,64 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
 }
 
 #[test]
+fn a_saved_game_from_the_025_release_resumes_and_appends_in_both_engine_modes() {
+    // Captured from the shipped Linux -v2 runtime (build 25, 1503cbd057).
+    // Both sessions kept their opening hand. The original runtime resumed
+    // each at this hash before the fixtures were added.
+    const HASH: &str = "a07dfb4344f53e9f";
+    let names = ["You".to_owned(), "Guest".to_owned()];
+    for (name, tape) in [
+        (
+            "standard",
+            &include_bytes!("fixtures/0.2.5-beta.o1/standard.ndjson")[..],
+        ),
+        (
+            "loops",
+            &include_bytes!("fixtures/0.2.5-beta.o1/loops.ndjson")[..],
+        ),
+    ] {
+        let mut host = Owned(Some(
+            ProcessHost::resume(
+                command(),
+                tape.to_vec(),
+                name,
+                PlayerId::new(0),
+                &names,
+                HASH,
+            )
+            .unwrap(),
+        ));
+        let messages = settled(&mut host);
+        assert!(
+            messages.iter().any(|m| matches!(m, HostMessage::View(..))),
+            "{name}: {messages:?}"
+        );
+        assert_eq!(host.resume_point().unwrap().hash, HASH, "{name}");
+        assert_eq!(host.local_record().unwrap(), tape, "{name}");
+
+        host.submit(PlayerAction::Concede);
+        let ended = settled(&mut host);
+        assert!(
+            ended.iter().any(
+                |m| matches!(m, HostMessage::Choice(p) if matches!(**p, Pending::GameOver(_)))
+            ),
+            "{name}: {ended:?}"
+        );
+        let record = host.local_record().unwrap();
+        let appended = record.strip_prefix(tape).unwrap();
+        let inputs: Vec<serde_json::Value> = serde_json::Deserializer::from_slice(appended)
+            .into_iter()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(
+            inputs.iter().any(|line| line["action"] == "Concede"),
+            "{name}"
+        );
+        assert!(inputs.iter().all(|line| line["kind"] != "header"), "{name}");
+    }
+}
+
+#[test]
 fn excess_local_commands_close_technically_and_never_create_a_winner() {
     let mut host = Owned(Some(
         ProcessHost::launch(
