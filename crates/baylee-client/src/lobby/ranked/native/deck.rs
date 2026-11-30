@@ -7,9 +7,12 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 pub(super) struct Frozen {
+    pub(super) name: String,
+    pub(super) version: (Uuid, u64),
     pub(super) look: baylee_account::advent::Equipment,
     pub(super) deck: RankedDeck,
     pub(super) digest: [u8; 32],
+    pub(super) rating_pool: Arc<[baylee_account::ranked::PoolEntry]>,
 }
 
 pub(super) enum FreezeError {
@@ -94,6 +97,7 @@ pub(super) struct Source {
 }
 
 pub(super) struct Snapshot {
+    name: String,
     pub(super) look: baylee_account::advent::Equipment,
     pub(super) revision: u64,
     pub(super) deck: RankedDeck,
@@ -133,9 +137,15 @@ impl Source {
         validate_ranked_deck(format, &snapshot.registration.deck, facts.as_deref())
             .map_err(FreezeError::InvalidDeck)?;
         Ok(Frozen {
+            name: snapshot.name,
+            version: (self.id, snapshot.revision),
             look: snapshot.look,
             deck: snapshot.deck,
             digest: snapshot.registration.digest,
+            rating_pool: baylee_cards::ranked::rating_pool(&snapshot.registration)
+                .into_iter()
+                .map(|(card, copies)| baylee_account::ranked::PoolEntry { card, copies })
+                .collect(),
         })
     }
 
@@ -169,6 +179,7 @@ impl Source {
         let [cards, sideboard, commanders] =
             baylee_cards::ranked::playable_rows(&registration.deck).map_err(|_| Error::Rejected)?;
         Ok(Snapshot {
+            name: draft.name,
             look: draft.look,
             revision: snapshot.revision,
             deck: RankedDeck {

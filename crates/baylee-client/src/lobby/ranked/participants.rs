@@ -201,6 +201,8 @@ mod tests {
             protected: true,
             seat,
             opponent_ai,
+            format: baylee_account::ranked::Format::Standard,
+            arrival_deck: None,
         }
     }
 

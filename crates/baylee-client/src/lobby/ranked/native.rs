@@ -59,6 +59,15 @@ pub(crate) struct RankedSocket {
     /// Central's list of participants confirms it.
     pub(crate) seat: u8,
     pub(crate) opponent_ai: Option<baylee_account::ranked::ai::AiBadge>,
+    pub(crate) format: Format,
+    pub(crate) arrival_deck: Option<ArrivalDeck>,
+}
+
+/// The local player's own frozen deck only. Other seats never receive it.
+pub(crate) struct ArrivalDeck {
+    pub(crate) name: String,
+    pub(crate) rating: Option<baylee_account::ranked::DeckPreview>,
+    pub(crate) pool: Arc<[baylee_account::ranked::PoolEntry]>,
 }
 
 pub(crate) fn close_game_transport(mut commands: Commands, live: Option<Res<RankedSocket>>) {
@@ -309,7 +318,11 @@ impl Worker {
     /// The opponent of the match the desk shows, once Central named it.
     pub(super) fn opponent(&self) -> Option<&Opponent> {
         let (shown, _) = self.shown_match()?;
-        self.opponent.as_ref().filter(|o| o.match_id == shown)
+        self.opponent_in(shown)
+    }
+
+    pub(crate) fn opponent_in(&self, match_id: Id) -> Option<&Opponent> {
+        self.opponent.as_ref().filter(|o| o.match_id == match_id)
     }
 
     /// The rendering fixture names its match's opponent (`visual_fixture`).

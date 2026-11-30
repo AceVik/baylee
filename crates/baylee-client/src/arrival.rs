@@ -28,6 +28,8 @@ use bevy::{
 
 use crate::{Duel, DuelCommand, DuelPhase, InstalledHost, hud::UiFonts};
 
+pub(crate) mod lineup;
+
 const FLIGHT: f64 = baylee_protocol::TABLE_ENTRANCE_MS as f64 / 1000.0;
 const INK: Color = Color::srgb(0.82, 0.77, 0.65);
 
@@ -202,7 +204,7 @@ pub(crate) fn install(app: &mut App) {
         .add_systems(Update, cancel)
         .add_systems(
             PostUpdate,
-            (cover_requests, paint)
+            (cover_requests, paint, lineup::sync)
                 .chain()
                 .before(bevy::ui::UiSystems::Prepare),
         )
@@ -497,6 +499,7 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
                 MaterialNode(materials.add(PassageMaterial { params: default() })),
                 Pickable::IGNORE,
             ));
+            lineup::mount(root);
             root.spawn((
                 Words(4),
                 Text::new("B A Y L E E"),
@@ -650,7 +653,7 @@ fn paint(
     } else {
         Phrase::ArrivalLogin
     };
-    let status = status(&journey, progress, lang);
+    let status = status(&journey, now, lang);
     for (word, mut text, mut font, mut color, mut word_vis) in &mut words {
         let value = match word.0 {
             0 => title.text(lang),
@@ -696,14 +699,17 @@ fn paint(
     }
 }
 
-fn status(journey: &Journey, progress: f32, lang: Lang) -> String {
+fn status(journey: &Journey, now: f64, lang: Lang) -> String {
     if let Some(error) = &journey.error {
         return error.text(lang);
     }
-    if progress > 0.0 {
+    if journey.progress(now) > 0.0 {
         return Phrase::ArrivalPortal.text(lang).into();
     }
     let table = journey.destination == Destination::Table;
+    if table && let Some(departure) = journey.departure.filter(|at| *at > now) {
+        return Phrase::ArrivalCountdown.fill(lang, &[&(departure - now).ceil().to_string()]);
+    }
     if journey.milestone == 3 && table && journey.total > 0 {
         return Phrase::ArrivalPlayers.fill(
             lang,

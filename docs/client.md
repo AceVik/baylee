@@ -12886,6 +12886,15 @@ a fade over the same synchronized interval. Text is in the regular EN/DE phrase
 catalogue. A preparation failure offers return to the lobby; Escape works
 throughout preparation. The ordinary short-request veil remains debounced.
 
+The table cover introduces the whole seated roster. Your seat stands centred
+above the other seats, which fill centred rows sized for the window. It uses
+the table's public seat roster, Central's public player standings and portraits
+when available, and deck names published by the waiting room. At a ranked
+table the frozen deck name and exact-pool rating preview belong to their owner
+alone. Portraits, ratings and deck information can settle while the cover is
+up. None is required for entry. Own render readiness and the confirmed total
+are shown separately, with the shared departure countdown once scheduled.
+
 The `dev-control` `/state` response includes `loading` with destination,
 milestone, ready/total, monotonic departure, progress and error, allowing
 screenshots to be matched to actual preparation rather than a guessed delay.
