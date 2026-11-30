@@ -18,6 +18,7 @@ use bevy::prelude::*;
 pub(super) struct Desk {
     metrics: ShellMetrics,
     queue: Entity,
+    footer: Entity,
 }
 
 /// The Play tile's line under its title. [`patch`] rewrites it as the queue
@@ -34,9 +35,15 @@ pub(super) fn desk(commands: &mut Commands, root: Entity, content: Entity, kit: 
         n.width = percent(100);
         n.flex_shrink = 0.0;
     });
+    let footer = draw::column(commands, root, kit);
+    commands.entity(footer).entry::<Node>().and_modify(|mut n| {
+        n.flex_shrink = 0.0;
+        n.display = Display::None;
+    });
     commands.entity(root).insert(Desk {
         metrics: kit.m,
         queue,
+        footer,
     });
 }
 
@@ -384,7 +391,18 @@ pub(super) fn patch(
     let view = queue::look(&state, own, settings.as_deref());
     if painted.queue.as_ref() != Some(&view) {
         commands.entity(desk.queue).despawn_children();
-        queue::draw(&mut commands, desk.queue, kit, &state, &view);
+        commands.entity(desk.footer).despawn_children();
+        let has_action = queue::draw(&mut commands, desk.queue, desk.footer, kit, &state, &view);
+        commands
+            .entity(desk.footer)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.display = if has_action {
+                    Display::Flex
+                } else {
+                    Display::None
+                };
+            });
         painted.queue = Some(view);
     }
 }
