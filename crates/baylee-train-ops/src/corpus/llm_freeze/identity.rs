@@ -2,6 +2,9 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+/// The AGY teacher that must prove its medium-effort identity with a pinned request.
+pub const HYDROGEN_MEDIUM: &str = "gemini-4-hydrogen-medium";
+
 /// Bind an independent provider audit to the ordered, admitted Codex seats.
 /// The original single-model evidence remains valid for Astra self-play.
 ///
@@ -62,13 +65,12 @@ pub fn verify_provider_audit_identity(
 
 /// Whether `mind`, as a game's request asked for it or its record declares
 /// it, is a teacher whose games may become LLM-BC data for `model`: the
-/// first corpus's CLIs at effort low (Codex for Terra, agy for every other
-/// model), `JetBrains`' Junie, or a model behind an API, Anthropic's or an
-/// OpenAI-compatible one; the last two at whatever effort their profile
-/// set. None declares a house level.
+/// original low-effort CLI profiles, AGY Hydrogen medium, `JetBrains` Junie,
+/// or an Anthropic or OpenAI-compatible API mind. None declares a house level.
 #[must_use]
 pub fn teacher(mind: &Value, model: &str) -> bool {
     let cli = || match mind["provider"].as_str() {
+        Some("agy") if model == HYDROGEN_MEDIUM => mind["effort"] == "medium",
         Some(tool @ ("agy" | "codex")) => {
             let expected = if matches!(model, "gpt-6.1-terra" | "gpt-6.2-astra") {
                 "codex"
@@ -109,15 +111,19 @@ pub(super) fn verify(
     let non_agy = records
         .iter()
         .any(|r| r["kind"] == "declared_mind" && r["mind"]["provider"] != "agy");
-    let terra = models.iter().any(|m| m == "gpt-6.1-terra");
+    let requires_receipt = models.iter().any(|m| {
+        ["gpt-6.1-terra", "gpt-6.2-astra", HYDROGEN_MEDIUM]
+            .iter()
+            .any(|model| m == *model)
+    }) || non_agy;
     ensure!(
-        !(terra || non_agy) || bound.is_some(),
-        "Codex Terra and API teachers require the requested identity receipt"
+        !requires_receipt || bound.is_some(),
+        "This teacher requires the requested identity receipt"
     );
     let Some(bound) = bound else {
         return Ok(());
     };
-    if bound.get("requested_minds").is_none() && !non_agy && !terra {
+    if bound.get("requested_minds").is_none() && !requires_receipt {
         return Ok(());
     }
     ensure!(
