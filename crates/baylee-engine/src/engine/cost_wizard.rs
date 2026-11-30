@@ -54,7 +54,7 @@ use baylee_core::types::TypeSet;
 /// reader that used to relax when the old one answered `false` now asks
 /// [`options`] instead, which is a question about the board rather than
 /// about the engine's own limits.
-pub(crate) const fn needs_an_answer(part: &CostPart) -> bool {
+pub const fn needs_an_answer(part: &CostPart) -> bool {
     matches!(
         part,
         CostPart::Sacrifice(_)

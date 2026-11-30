@@ -6416,6 +6416,11 @@ and other cost choices remain ordinary player questions after the run ends.
 Cancelling the armed action spends nothing. Pure mana abilities retain their
 immediate interaction.
 
+An activation that makes mana by asking which object pays for it stays on
+the ability sheet. Use that activation to make the mana, then settle the
+payment with what floats. Automatic mana plans and pips carry colour
+choices only, so they leave that object choice to the player.
+
 ### Which way to cast it is asked before anything is tapped
 
 `Engine::cast_options` counts a spell's ways against the mana that is

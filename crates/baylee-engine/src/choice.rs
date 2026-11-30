@@ -24,6 +24,7 @@ mod damage;
 mod granted;
 mod mana;
 mod prompts;
+pub use crate::engine::cost_wizard::needs_an_answer as cost_part_needs_choice;
 pub use arrange::{
     ArrangePile, ArrangePlace, ArrangePrompt, arrangement_fault, default_arrangement,
 };
