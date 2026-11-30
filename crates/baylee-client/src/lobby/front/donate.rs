@@ -422,7 +422,7 @@ fn figures_summary(state: &LobbyState) -> Option<(u64, u64)> {
 pub(in crate::lobby) struct NavSupport;
 
 #[derive(Component)]
-struct NavProgress;
+pub(in crate::lobby) struct NavProgress;
 
 pub(in crate::lobby) fn nav_button(
     commands: &mut Commands,
