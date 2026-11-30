@@ -4892,9 +4892,9 @@ curled-up Baylee sleeps on a separate cloud with garden birds, pigeons and flowe
 Both wordmark and icon include her. Asset provenance, exact generation calls
 and photo mapping are in `art/baylee/README.md`.
 
-Each scene moves (`vista::loops`, updated 18.11.2026): the world and the
-tavern are AVIF image sequences of our own (3840 × 2160, 60 fps, 29.44 MiB and
-13.00 MiB, embedded in the binary), decoded by `baylee-avif` on parked NEON
+Each scene moves (`vista::loops`, updated 30.11.2026): the world and the
+tavern are owner-supplied AVIF image sequences (3840 × 2160, 60 fps, embedded
+in the binary), decoded by `baylee-avif` on parked NEON
 tile-parallel threads per loop into an 8-slot lock-free SPSC ring and uploaded
 via reusable staging buffers as three 8-bit planes into three `R8` textures that
 `vista.wesl` turns into colour. A loop plays by the scene's own clock, not by
@@ -4915,7 +4915,7 @@ players do not have (`docs/perf-client.md` has both measurements).
 `vista.rs` retains two full-screen `UiMaterial` surfaces for front/interior.
 `shaders/vista.wesl` fits the world with cover coordinates and supplies slow
 cloud haze, warm sun rays and a dark mask following the
-form. The lobby uses the same world at slightly quieter exposure. The pointer
+form. The lobby shows the tavern. The pointer
 never moves the login's backdrop (owner, 18.11.2026): `vista::paint` writes a
 zero lean (`view.xy`) for `Vista::Front`; the tavern (`Interior`) and the wait
 still lean with the low-passed `Gaze` by about a thousandth of the picture. The existing
