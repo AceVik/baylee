@@ -61,7 +61,7 @@ fn zip(input: BufReader<File>, output: BufWriter<File>, source: &str, legacy: &s
     let mut writer = zip::ZipWriter::new(output);
     for index in 0..archive.len() {
         let entry = archive.by_index(index)?;
-        let name = renamed(entry.name(), source, legacy)?;
+        let name = renamed(entry.name()?.as_ref(), source, legacy)?;
         // Copies compressed bytes and external attributes, including Mach-O
         // executable modes and the signed bundle's relative assets symlink.
         writer.raw_copy_file_rename(entry, name)?;
