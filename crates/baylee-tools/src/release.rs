@@ -62,10 +62,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["check-engine", target, version] => engine::check_pair(root, target, version)?,
         ["mac-handoff", "pack", target] => mac_handoff::pack(root, target)?,
         ["mac-handoff", "stage", target, archive] => {
-            mac_handoff::stage(root, target, &root.join(archive))?
+            mac_handoff::stage(root, target, &root.join(archive))?;
         }
         ["engine-component", target, directory] => {
-            engine::component(root, target, &root.join(directory))?
+            engine::component(root, target, &root.join(directory))?;
         }
         ["resolve"] => println!(
             "{}",
