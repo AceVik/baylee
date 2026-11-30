@@ -55,6 +55,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "withdraw",
         "baylee",
         "donate",
+        "quit",
     ],
     modal: false,
 };
