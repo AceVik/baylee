@@ -2,8 +2,7 @@
 use super::board::{board_row, filters};
 use super::{
     Action, Format, Kit, Lang, League, List, Live, LobbyState, Metrics, ORDER, Phrase, Press,
-    Scrolled, Track, Ui, Weight, api, board, controls, format_name, league_name, orders, parts,
-    tokens,
+    Scrolled, Track, Ui, Weight, api, board, controls, format_name, orders, parts, tokens,
 };
 use crate::hud::glyph;
 use crate::lobby::{Scrollable, scrollbars};
@@ -20,7 +19,7 @@ pub(super) struct Page {
 
 struct Board {
     filters: Entity,
-    mark: Entity,
+    loading: Entity,
     list: Entity,
     pager: Entity,
 }
@@ -34,6 +33,7 @@ pub(super) struct Painted {
     rows: Option<(Vec<api::Row>, usize, Option<Phrase>)>,
     seasons: Option<(Vec<api::Season>, bool, bool)>,
     pager: Option<Pager>,
+    busy: Option<bool>,
     /// The title the page wears: Ranked play for an account that can queue,
     /// Leaderboards for a guest reading the ladder.
     title: Option<Phrase>,
@@ -45,6 +45,7 @@ struct Viewport {
     track: Track,
     league: League,
     division: Option<u8>,
+    players: api::ai::BoardPlayers,
     season: Option<api::Id>,
     page: usize,
     season_page: Option<usize>,
@@ -184,6 +185,12 @@ fn masthead(commands: &mut Commands, page: Entity, kit: Kit) -> (Entity, Entity)
     let grow = parts::grow(commands);
     let formats = parts::row(commands, kit, true);
     commands
+        .entity(formats)
+        .entry::<Node>()
+        .and_modify(|mut n| {
+            n.justify_content = JustifyContent::Center;
+        });
+    commands
         .entity(top)
         .add_children(&[back, lockup, grow, formats]);
     (title, formats)
@@ -225,7 +232,7 @@ fn desk_and_board(
         if compact {
             percent(100)
         } else {
-            kit.m.px(400.0)
+            kit.m.px(420.0)
         },
     );
     commands
@@ -298,31 +305,24 @@ fn board_panel(
             }
         });
     commands.entity(content).add_child(board);
-    let head = parts::row(commands, kit, false);
-    commands
-        .entity(head)
-        .entry::<Node>()
-        .and_modify(|mut n| n.align_items = AlignItems::FlexStart);
-    let mark = commands
-        .spawn((
-            Node {
-                width: kit.m.px(56.0),
-                height: kit.m.px(56.0),
-                flex_shrink: 0.0,
-                border_radius: BorderRadius::all(px(10)),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            super::aura::RankedAura::podium(tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head).add_child(mark);
-    let filters = column(commands, head, kit);
-    commands
-        .entity(filters)
-        .entry::<Node>()
-        .and_modify(|mut n| n.flex_grow = 1.0);
+    let head = parts::row(commands, kit, true);
+    let title = parts::marked_line(
+        commands,
+        kit,
+        glyph::TROPHY,
+        Phrase::RankedStandings.text(kit.lang()),
+        kit.m.head,
+        tokens::INK,
+    );
+    let space = parts::grow(commands);
+    let loading = parts::line(
+        commands,
+        kit,
+        Phrase::RankedBoardLoading.text(kit.lang()),
+        kit.m.small,
+        tokens::MUTED,
+    );
+    commands.entity(loading).insert(Visibility::Hidden);
     let refresh = controls::button_compact(
         commands,
         kit,
@@ -333,8 +333,11 @@ fn board_panel(
         Press::Ranked(Action::Refresh),
     );
     orders::stop(commands, refresh, &ORDER, "refresh");
-    commands.entity(head).add_child(refresh);
+    commands
+        .entity(head)
+        .add_children(&[title, space, loading, refresh]);
     commands.entity(board).add_child(head);
+    let filters = column(commands, board, kit);
     let list = commands
         .spawn((
             Node {
@@ -355,7 +358,7 @@ fn board_panel(
     commands.entity(board).add_child(pager);
     Board {
         filters,
-        mark,
+        loading,
         list,
         pager,
     }
@@ -408,6 +411,7 @@ pub(super) fn patch(
     fonts: Option<Res<crate::hud::UiFonts>>,
     pages: Query<(Entity, &Page)>,
     mut positions: Query<&mut ScrollPosition>,
+    mut scrolled: ResMut<Scrolled>,
     mut painted: Local<Painted>,
 ) {
     let (Ok((page, slots)), Some(fonts)) = (pages.single(), fonts.as_deref()) else {
@@ -433,15 +437,17 @@ pub(super) fn patch(
         track: ui.track,
         league: ui.league,
         division: ui.division,
+        players: ui.players,
         season: ui.selected_season,
         page: ui.pages.len(),
         season_page: ui.browsing_seasons.then_some(ui.season_pages.len()),
     };
-    if painted.scroll.as_ref() != Some(&viewport) {
+    if !net.board_busy && painted.scroll.as_ref() != Some(&viewport) {
         if painted.scroll.is_some()
             && let Ok(mut scroller) = positions.get_mut(slots.board.list)
         {
             scroller.y = 0.0;
+            scrolled.set(List::Ranked, 0.0);
         }
         painted.scroll = Some(viewport);
     }
@@ -478,16 +484,6 @@ fn paint_controls(commands: &mut Commands, slots: &Page, kit: Kit, ui: &Ui, pain
         }
     }
     let filter = (ui.track, ui.league, ui.division, ui.players);
-    if painted.filters.is_none_or(|(track, league, division, _)| {
-        (track, league, division) != (ui.track, ui.league, ui.division)
-    }) && let Some(mark) = crate::rank_art::RankArt::badge(
-        league_name(ui.league, Lang::En),
-        ui.division,
-        ui.track == Track::Deck,
-        None,
-    ) {
-        commands.entity(slots.board.mark).insert(mark);
-    }
     if painted.filters != Some(filter) {
         painted.filters = Some(filter);
         commands.entity(slots.board.filters).despawn_children();
@@ -505,6 +501,19 @@ fn paint_board(
     let net = &state.ranked_net;
     let ui = &state.ranked;
     let lang = kit.lang();
+    if painted.busy != Some(net.board_busy) {
+        painted.busy = Some(net.board_busy);
+        commands.entity(board.loading).insert(if net.board_busy {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    // Keep the complete view in place, including its empty state and pager,
+    // even when several filters change before a reply comes back.
+    if net.board_busy && (painted.rows.is_some() || painted.seasons.is_some()) {
+        return;
+    }
     let (season, entries, next) = match &net.board {
         Some(api::Response::Board {
             season,
