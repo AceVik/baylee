@@ -655,8 +655,12 @@ impl NetworkHost {
         match &envelope.msg {
             Some(v1::envelope::Msg::Curtain(_)) => self.clock_open = false,
             Some(v1::envelope::Msg::ClockProbe(probe)) => {
+                let calibrated = self.clock.ready();
                 self.clock
                     .sample(probe.client_time_ms, now, probe.server_time_ms);
+                if !calibrated && self.clock.ready() {
+                    bevy::log::debug!("table clock synchronized");
+                }
             }
             Some(v1::envelope::Msg::TableLoading(status)) => {
                 out.push(HostMessage::Preparing {
@@ -865,6 +869,7 @@ impl DuelHost for NetworkHost {
             });
         }
         if self.pending_ready && self.clock.ready() {
+            bevy::log::debug!(seat = self.seat.get(), "sending table readiness");
             self.pending_ready = false;
             self.outbox.push(Envelope {
                 msg: Some(v1::envelope::Msg::SeatReady(v1::SeatReady {})),
@@ -905,6 +910,7 @@ impl DuelHost for NetworkHost {
 
     fn ready(&mut self) {
         self.pending_ready = !self.ticket.watch;
+        bevy::log::debug!(seat = self.seat.get(), "opening table prepared");
     }
 
     fn seat(&self) -> PlayerId {
