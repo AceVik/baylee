@@ -987,7 +987,7 @@ mod tests {
         assert!(search("privatsphaere", Lang::De, Builds::DESKTOP).contains(&Row::ChatPrivacy));
         // The browser and the phone draw it too: it needs no desktop mechanism.
         for builds in [Builds::WEB, Builds::PHONE] {
-            assert!(search("chat", Lang::En, builds, 1).contains(&Row::ChatPrivacy));
+            assert!(search("chat", Lang::En, builds).contains(&Row::ChatPrivacy));
         }
     }
 }
