@@ -2,6 +2,67 @@ use super::*;
 use baylee_core::preset::AIProfile;
 use baylee_engine::choice::{AttackerBound, BlockOption, NumberPrompt};
 
+#[test]
+fn strict_subset_map_uses_logits_and_only_cardinality_constraints() {
+    let mut cands = EncodedCandidates4 {
+        head: HeadKind4::SubsetPick,
+        pending_kind: PendingKind4::ChooseCards,
+        min_choices: 0,
+        max_choices: 3,
+        candidates: vec![crate::features4::Candidate4::default(); 3],
+        pairs: vec![],
+        pair_objects: vec![],
+    };
+    assert_eq!(
+        strict_subset_map(&[-0.2, 0.1, 2.0], &cands).unwrap(),
+        vec![0, 1, 1]
+    );
+    cands.max_choices = 1;
+    assert_eq!(
+        strict_subset_map(&[-0.2, 0.1, 2.0], &cands).unwrap(),
+        vec![0, 0, 1]
+    );
+    cands.min_choices = 2;
+    cands.max_choices = 3;
+    assert_eq!(
+        strict_subset_map(&[-0.2, -1.0, 2.0], &cands).unwrap(),
+        vec![1, 0, 1]
+    );
+    assert!(strict_subset_map(&[f32::NAN, 0.1, 2.0], &cands).is_err());
+}
+
+#[test]
+fn strict_pair_map_maximizes_legal_score_and_rejects_missing_options() {
+    let view = view();
+    let blocker = ObjectId::new(111, 0);
+    let attackers = [ObjectId::new(112, 0), ObjectId::new(113, 0)];
+    let pending = Pending::ChooseBlockers {
+        player: view.seat,
+        attacker: PlayerId::new(1),
+        blockers: vec![BlockOption {
+            blocker,
+            attackers: attackers.to_vec(),
+        }],
+        capacity: vec![],
+        obeying: vec![],
+        demands: vec![],
+        bounds: vec![],
+    };
+    let mut candidates = menu(&view, &pending);
+    assert_eq!(candidates.pairs.len(), 2);
+    assert_eq!(
+        strict_pair_map(&[1.0, 2.0], &candidates, &view, &pending).unwrap(),
+        vec![0, 1]
+    );
+    assert_eq!(
+        strict_pair_map(&[-1.0, -2.0], &candidates, &view, &pending).unwrap(),
+        vec![0, 0]
+    );
+    candidates.pairs.pop();
+    candidates.pair_objects.pop();
+    assert!(strict_pair_map(&[1.0], &candidates, &view, &pending).is_err());
+}
+
 fn view() -> PlayerView {
     let deck = crate::housedeck::HouseDeck::named("victory").unwrap();
     let mut preset = crate::selfplay::table_for(12, &[&deck, &deck], &[AIProfile::STEADY; 2], &[]);
