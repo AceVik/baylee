@@ -39,6 +39,7 @@ build-servers = "build --locked --workspace --bin baylee-gateway --bin baylee-ag
 # would resolve 18–20 of the client's dependencies with fewer features
 # (`subtle`, `rand`, `tracing/log`, ...) and change the shipped binary.
 build-client = "build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-seat --bin baylee-engine-local"
+build-client-front = "build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-seat"
 # Every target (tests included) of the shipped client's crates that carry a
 # platform `cfg`; their other dependencies are platform-neutral and checked as
 # libraries. `client_check_covers_every_platform_cfg` in baylee-tools keeps

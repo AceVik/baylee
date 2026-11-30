@@ -220,24 +220,33 @@ fn client(root: &Path, target: &Path, triple: &str, publish: bool) -> Result<()>
 /// notes' section on rebuilding them.
 fn ship(root: &Path, target: &Path, profile: &Path, triple: &str) -> Result<()> {
     let plan = client_plan(root, target, triple)?;
-    let built = plan.ship(profile, &target.join("pgo-client/profiled"))?;
-    report(&built);
     let place = target.join(&plan.triple).join(&plan.profile);
-    stand_binaries(&built.binaries, &place)?;
+    let profiled = target.join("pgo-client/profiled");
+    let prepared_engine = std::env::var_os("BAYLEE_RELEASE_ENGINE_KEY").is_some();
+    let built = if prepared_engine {
+        let engine = place.join(format!(
+            "baylee-engine-local{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+        ensure!(engine.is_file(), "the release engine has not been prepared");
+        plan.ship_renderer(profile, &profiled)?
+    } else {
+        plan.ship(profile, &profiled)?
+    };
+    report(&built);
+    stand_binaries(&built.binaries, &place, !prepared_engine)?;
     crate::release::profile::record(profile, &plan.triple, "", &rustc_verbose()?, &place)?;
     println!("{}", place.display());
     Ok(())
 }
 
 /// Copies what a package takes: the desktop binaries and their symbols.
-fn stand_binaries(from: &Path, to: &Path) -> Result<()> {
+fn stand_binaries(from: &Path, to: &Path, copy_engine: bool) -> Result<()> {
     fs::create_dir_all(to)?;
-    for name in [
-        "baylee-client",
-        "baylee-launch",
-        "baylee-seat",
-        "baylee-engine-local",
-    ] {
+    for name in ["baylee-client", "baylee-launch", "baylee-seat"]
+        .into_iter()
+        .chain(copy_engine.then_some("baylee-engine-local"))
+    {
         let binary = format!("{name}{}", std::env::consts::EXE_SUFFIX);
         fs::copy(from.join(&binary), to.join(&binary))
             .with_context(|| format!("standing {binary} in {}", to.display()))?;

@@ -23,6 +23,13 @@ fn main() {
     // else, so it returns before the client opens anything.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     {
+        if std::env::args_os().skip(1).eq(["--check-local-engine"]) {
+            if let Err(error) = baylee_local_host::check_engine() {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+            return;
+        }
         // A moving profile picture is decoded by this executable started
         // again as a child (`portraits::helper`); it opens nothing else.
         if baylee_client::portraits::helper_if_asked() {
