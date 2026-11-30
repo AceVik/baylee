@@ -1103,6 +1103,7 @@ pub(super) fn front_door(
     cloud: Option<&super::memorial::CloudArt>,
     music_on: bool,
     height: f32,
+    kept_community: Option<&crate::shellkit::retain::Kept>,
 ) {
     let phone = kit.m.frame == Frame::Phone;
     let full = door::full_colophon(kit, height);
@@ -1151,7 +1152,14 @@ pub(super) fn front_door(
     let logo_width = logo_width(kit.m, height, full);
     let brand = door::front_logo(commands, state, logo, logo_width);
     let stage = stage(commands, state, cast, kit, scrolled_to, music_on);
-    let community = door::community_row(commands, state, kit, full);
+    let community = |commands: &mut Commands, parent| {
+        if let Some(kept) = kept_community {
+            kept.attach(commands, parent);
+        } else {
+            let row = door::community_row(commands, state, kit, height);
+            commands.entity(parent).add_child(row);
+        }
+    };
     let version = door::version_line(commands, state, kit);
     let info = door::info_line(commands, state, kit);
     let in_lobby = state.central_ready();
@@ -1184,14 +1192,9 @@ pub(super) fn front_door(
             .id();
         if in_lobby {
             commands.entity(brand).despawn();
-            commands
-                .entity(left)
-                .add_children(&[community, version, info]);
         } else {
-            let controls = door::header_controls(commands, state, kit, music_on, false);
-            commands
-                .entity(left)
-                .add_children(&[brand, controls, community, version, info]);
+            let controls = door::header_controls(commands, state, kit, music_on);
+            commands.entity(left).add_children(&[brand, controls]);
         }
         commands
             .entity(stage)
@@ -1203,6 +1206,8 @@ pub(super) fn front_door(
             });
         commands.entity(panes).add_children(&[left, stage]);
         commands.entity(page).add_child(panes);
+        community(commands, left);
+        commands.entity(left).add_children(&[version, info]);
     } else {
         // Flexible top and bottom spacers position the front-door stack (logo,
         // tagline, sign-in card, and the four community pills) ~116 px below
@@ -1257,14 +1262,12 @@ pub(super) fn front_door(
             .id();
         if in_lobby {
             commands.entity(brand).despawn();
-            commands
-                .entity(composition)
-                .add_children(&[stage, community]);
+            commands.entity(composition).add_child(stage);
         } else {
             let tagline = door::tagline(commands, state, kit);
             commands
                 .entity(composition)
-                .add_children(&[brand, tagline, stage, community]);
+                .add_children(&[brand, tagline, stage]);
             let top_right = door::top_right_controls(commands, state, kit, music_on);
             commands.entity(root).add_child(top_right);
             if donate::showing(state) {
@@ -1275,6 +1278,7 @@ pub(super) fn front_door(
         commands
             .entity(page)
             .add_children(&[top_spacer, composition, bottom_spacer]);
+        community(commands, composition);
         commands.entity(root).add_children(&[version, info]);
     }
     let colophon = if full {
@@ -1327,15 +1331,12 @@ pub(super) fn front_door(
         commands.entity(root).add_child(veil);
     }
     door::community_dialog(commands, root, state, kit);
-    donate::sheet(commands, root, state, kit, scrolled_to);
 }
 
 /// A control of the front door: the saved gateways, the account form,
 /// guests, offline play and the source link.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum FrontPress {
-    #[cfg(not(target_arch = "wasm32"))]
-    CentralSignOut,
     /// Past Central's sign-in to the device's own gateways, no account needed.
     WithoutAccount,
     /// From the device's own gateways back to Central's sign-in.
@@ -1428,11 +1429,6 @@ impl FrontPress {
             settings,
         } = cx;
         match self {
-            #[cfg(not(target_arch = "wasm32"))]
-            FrontPress::CentralSignOut => {
-                super::central::logout(state, prefs);
-                super::central::enable(state);
-            }
             FrontPress::WithoutAccount => {
                 #[cfg(not(target_arch = "wasm32"))]
                 super::central::without_account(state);
@@ -1472,6 +1468,7 @@ impl FrontPress {
             FrontPress::Donate => {
                 state.front_menu = false;
                 state.community_dialog = None;
+                state.header_menu = None;
                 scrolled.set(List::Donate, 0.0);
                 state.giving.open = true;
             }
@@ -1849,6 +1846,7 @@ mod tests {
                 None,
                 false,
                 720.0,
+                None,
             );
             app.world_mut().flush();
             for _ in 0..4 {

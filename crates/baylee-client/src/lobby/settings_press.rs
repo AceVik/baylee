@@ -91,6 +91,8 @@ pub(crate) enum SettingsPress {
     Ambient(baylee_client_core::graphics::Effects),
     /// Audio: silent behind other windows.
     MuteUnfocused,
+    /// Audio: silence all playback on this device.
+    MuteAudio,
     /// Audio: the priority cue's own switch (D22).
     PriorityCue,
     /// Graphics: the ring's lean (D20).
@@ -227,6 +229,10 @@ impl SettingsPress {
                 graphics(state, settings, |g| g.backdrop = backdrop)
             }
             SettingsPress::Ambient(effects) => graphics(state, settings, |g| g.effects = effects),
+            SettingsPress::MuteAudio => device(settings, |s| {
+                s.audio.muted = !s.audio.muted;
+                true
+            }),
             SettingsPress::MuteUnfocused => device(settings, |s| {
                 s.audio.mute_in_background = !s.audio.mute_in_background;
                 true
@@ -331,7 +337,6 @@ impl SettingsPress {
                     section,
                     signed_in,
                     crate::settingsui::builds(),
-                    1,
                 ) {
                     state.confirmation =
                         Some(super::confirm::Destructive::ResetSettingsSection(section));
@@ -528,6 +533,7 @@ impl SettingsPress {
             | SettingsPress::ShowFrameRate
             | SettingsPress::Backdrop(_)
             | SettingsPress::Ambient(_)
+            | SettingsPress::MuteAudio
             | SettingsPress::MuteUnfocused
             | SettingsPress::PriorityCue
             | SettingsPress::PickMusicSamples(_)

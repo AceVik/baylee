@@ -54,6 +54,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "cohort-page",
         "withdraw",
         "baylee",
+        "donate",
     ],
     modal: false,
 };

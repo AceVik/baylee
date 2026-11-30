@@ -6,6 +6,37 @@ use super::*;
 use super::super::front::{FrontCard, FrontShade, Panel};
 
 #[test]
+fn gateway_probe_keeps_the_community_buttons_alive() {
+    let mut app = headless();
+    sized(&mut app, 1440.0);
+    to_gateway_face(&mut app);
+    app.update();
+    let discord = Press::Front(FrontPress::OpenCommunityDialog(CommunityKind::Discord));
+    let button = |app: &mut App| {
+        let world = app.world_mut();
+        world
+            .query::<(Entity, &Press)>()
+            .iter(world)
+            .find_map(|(entity, press)| (*press == discord).then_some(entity))
+            .expect("Discord control")
+    };
+    let before = button(&mut app);
+    let before_root = roots(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let gateway = state.gateway.clone();
+        state.probes.insert(gateway, Probe::Silent);
+    }
+    app.update();
+    assert_ne!(
+        before_root,
+        roots(&mut app),
+        "the gateway page was repainted"
+    );
+    assert_eq!(before, button(&mut app));
+}
+
+#[test]
 fn the_sign_in_screen_builds_with_its_controls() {
     let mut app = headless();
     // A desktop window tall enough for the full colophon (WP1).

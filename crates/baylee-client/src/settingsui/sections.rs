@@ -81,13 +81,14 @@ fn index<T: PartialEq>(all: &[T], now: &T) -> Option<usize> {
 
 /// Whether the map draws `row` in this build.
 fn drawn(view: &View, row: Row) -> bool {
-    settings_map::offered(row, view.builds, view.monitors)
+    settings_map::offered(row, view.builds)
 }
 
 /// Graphics: the device's rows, then the account's three under a rule.
 #[allow(clippy::too_many_lines)] // one section, row after row as the map lists them
 pub(crate) fn graphics(out: &mut Out, view: &View) {
     let lang = out.lang;
+    out.caption_rule(Phrase::SettingsWindowAndQuality.text(lang));
     let g = view.graphics;
     // The preset, with Custom shown (never pressed) once a knob differs.
     let mut names = labels(
@@ -151,14 +152,6 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
             out.commands.entity(out.column).add_child(line);
         }
     }
-    if drawn(view, Row::Monitor) {
-        let names: Vec<String> = (1..=view.monitors).map(|n| n.to_string()).collect();
-        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let control = out.seg("monitor", &refs, Some(0), |_| {
-            Press::Shared(SharedPress::PickerNothing)
-        });
-        out.row(Row::Monitor, control);
-    }
     let control = if view.builds.phone {
         out.words(Phrase::AntiAliasingLocked.text(lang), true)
     } else {
@@ -171,6 +164,7 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         )
     };
     out.row(Row::AntiAliasing, control);
+    out.caption_rule(Phrase::SettingsFramePacing.text(lang));
     if drawn(view, Row::VSync) {
         let names = [
             Phrase::SwitchOn.text(lang),
@@ -218,6 +212,7 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         Press::Settings(SettingsPress::ShowFrameRate),
     );
     out.row(Row::ShowFrameRate, control);
+    out.caption_rule(Phrase::SettingsGameAtmosphere.text(lang));
     let names = labels(
         lang,
         &[
@@ -255,6 +250,7 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         index(&RingLean::ALL, &table.lean),
         |i| Press::Settings(SettingsPress::TableLean(RingLean::ALL[i])),
     );
+    out.caption_rule(Phrase::SettingsTableCamera.text(lang));
     out.row(Row::TableLean, control);
     let names = labels(
         lang,
@@ -403,6 +399,7 @@ fn percent(volume: f32) -> u8 {
 /// Audio: one loudness per cue, one rule (S4-4).
 pub(crate) fn audio(out: &mut Out, view: &View) {
     let lang = out.lang;
+    out.caption_rule(Phrase::SettingsOutput.text(lang));
     let (master, effects, music, mute) = view.settings.map_or((1.0, 1.0, 0.5, false), |s| {
         (
             s.audio.master(),
@@ -412,11 +409,14 @@ pub(crate) fn audio(out: &mut Out, view: &View) {
         )
     });
     let priority = view.settings.is_none_or(|s| s.audio.priority_cue);
+    let control = out.toggle(
+        "mute-audio",
+        view.settings.is_some_and(|s| s.audio.muted),
+        Press::Settings(SettingsPress::MuteAudio),
+    );
+    out.row(Row::MuteAudio, control);
     let control = out.slider("master", percent(master), Volume::Master);
     out.row(Row::Master, control);
-    let control = out.slider("music", percent(music), Volume::Music);
-    out.row(Row::Music, control);
-    music_selection(out, view);
     let control = out.slider("effects", percent(effects), Volume::Effects);
     out.row(Row::Effects, control);
     let control = out.toggle(
@@ -431,6 +431,10 @@ pub(crate) fn audio(out: &mut Out, view: &View) {
         Press::Settings(SettingsPress::PriorityCue),
     );
     out.row(Row::PriorityCue, control);
+    out.caption_rule(Phrase::SettingsSoundtrack.text(lang));
+    let control = out.slider("music", percent(music), Volume::Music);
+    out.row(Row::Music, control);
+    music_selection(out, view);
     out.caption_rule(Phrase::SettingsAccountRule.text(lang));
     let names = labels(
         lang,
@@ -538,13 +542,6 @@ pub(crate) fn account(out: &mut Out, view: &View) {
     let shown = out.words(&handle, false);
     let both = out.wrap(&[shown, copy]);
     out.row(Row::Handle, both);
-    let sign_out = out.button(
-        "sign-out",
-        Phrase::RowSignOut.text(lang),
-        Weight::Secondary,
-        Press::Header(crate::lobby::HeaderPress::SignOut),
-    );
-    out.row(Row::SignOut, sign_out);
     let delete = out.button(
         "delete-account",
         Phrase::DeleteAccount.text(lang),
@@ -606,8 +603,11 @@ pub(crate) fn network(out: &mut Out, view: &View) {
 /// crash reports, the report form.
 pub(crate) fn privacy(out: &mut Out, view: &View) {
     let lang = out.lang;
-    let empty = out.commands.spawn((Node::default(), Pickable::IGNORE)).id();
-    out.row(Row::WhatIsKept, empty);
+    let overview = out.words(Phrase::HelpWhatIsKept.text(lang), true);
+    out.commands
+        .entity(overview)
+        .insert(super::rows::RowMark(Row::WhatIsKept));
+    out.commands.entity(out.column).add_child(overview);
     let consent = view.settings.map_or_default(|s| s.reports.clone());
     let mut lines = Vec::new();
     for (i, category) in Category::ALL.into_iter().enumerate() {
@@ -676,8 +676,10 @@ pub(crate) fn models(out: &mut Out, view: &View) {
         out.commands.entity(out.column).add_child(line);
         return;
     }
-    let empty = out.commands.spawn((Node::default(), Pickable::IGNORE)).id();
-    out.row(Row::Profiles, empty);
+    let profiles = out.caption_rule(Phrase::RowProfiles.text(lang));
+    out.commands
+        .entity(profiles)
+        .insert(super::rows::RowMark(Row::Profiles));
     crate::seatpanel::draw(
         out.commands,
         out.column,

@@ -355,6 +355,13 @@ fn sync_retained_nav(commands: &mut Commands, now: Option<usize>, table: &'stati
                 *stop = target_stop;
             }
         }
+        let donate_stop = crate::shellkit::focus::Stop::new(table, "donate");
+        let mut support = world.query_filtered::<&mut crate::shellkit::focus::Stop, With<super::front::donate::NavSupport>>();
+        for mut stop in support.iter_mut(world) {
+            if stop.table != super::front::keys::GATEWAY.name && *stop != donate_stop {
+                *stop = donate_stop;
+            }
+        }
         let mut faces = world.query::<(
             &controls::NavPillFace,
             &mut BackgroundColor,
@@ -421,7 +428,7 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
     let gateway = Phrase::ChallengeConnection.text(lobby.lang());
     let counts = "";
     format!(
-        "{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
         lobby.offline(),
         state.central_without_gateway(),
         state.feed_down,
@@ -439,7 +446,8 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
         kit.m.text,
         kit.m.header,
         kit.m.hit,
-        kit.german
+        kit.german,
+        state.showing_gateway_hub()
     )
 }
 
@@ -473,6 +481,11 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
             bar_tools.push(header_lang_pill(commands, state, kit));
         }
         bar_tools.extend(tools(commands, state, kit));
+        if !state.showing_gateway_hub() && super::front::donate::available(state) {
+            let support =
+                super::front::donate::nav_button(commands, state, kit, brand_table(state), false);
+            bar_tools.insert(0, support);
+        }
         let nav_labels = offered_nav(state)
             .iter()
             .map(|tab| match tab {
@@ -1208,8 +1221,9 @@ pub(super) fn popover(
                         width: px_fixed(if kit.m.frame == ShellFrame::Phone {
                             282.0
                         } else {
-                            368.0
+                            522.0
                         }),
+                        max_width: percent(100),
                         flex_direction: FlexDirection::Column,
                         padding: UiRect::all(px_fixed(kit.m.pad)),
                         border: UiRect::all(px_fixed(1.0)),
@@ -1283,18 +1297,22 @@ pub(super) fn popover(
                     action: Press::Header(HeaderPress::SwitchGateway),
                 });
             }
-            items.push(MenuItem {
-                text: Phrase::ShellSignOut.text(lang),
-                keys: None,
-                destructive: true,
-                action: Press::Header(HeaderPress::SignOut),
-            });
-            items.push(MenuItem {
-                text: Phrase::ShellQuit.text(lang),
-                keys: None,
-                destructive: true,
-                action: Press::Header(HeaderPress::Quit),
-            });
+            if state.central_ready() || state.can_play_online() {
+                items.push(MenuItem {
+                    text: Phrase::ShellSignOut.text(lang),
+                    keys: None,
+                    destructive: true,
+                    action: Press::Header(HeaderPress::SignOut),
+                });
+            }
+            if cfg!(not(target_arch = "wasm32")) {
+                items.push(MenuItem {
+                    text: Phrase::ShellQuit.text(lang),
+                    keys: None,
+                    destructive: true,
+                    action: Press::Header(HeaderPress::Quit),
+                });
+            }
             surfaces::menu(commands, kit, items)
         }
     };
@@ -1499,10 +1517,14 @@ impl LobbyState {
     /// (or address), the address, its version with the verdict.
     pub(crate) fn gateway_facts(&self, lang: Lang) -> String {
         let words = super::gateway::row_words(&self.gateway, self.probes.get(&self.gateway), lang);
-        let verdict = words.warning.map_or_else(
-            || Phrase::FrontCompatible.text(lang).to_string(),
-            |w| w.explain(lang),
-        );
+        let verdict = match self.probes.get(&self.gateway) {
+            None => Phrase::SettingsConnectionUnchecked.text(lang).to_string(),
+            Some(Probe::Asking) => Phrase::SettingsConnectionChecking.text(lang).to_string(),
+            Some(_) => words.warning.map_or_else(
+                || Phrase::FrontCompatible.text(lang).to_string(),
+                |w| w.explain(lang),
+            ),
+        };
         let mut said = words.title.clone();
         if let Some(address) = &words.address {
             said.push_str(" \u{b7} ");
@@ -1526,7 +1548,8 @@ impl LobbyState {
             Some(Probe::Known(info)) => format!("answering, {}", info.version),
             Some(Probe::Older) => "answering, older than /info".to_string(),
             Some(Probe::Silent) => "not answering".to_string(),
-            Some(Probe::Asking) | None => "not asked".to_string(),
+            Some(Probe::Asking) => "checking".to_string(),
+            None => "not checked".to_string(),
         };
         format!(
             "gateway {} ({reach}); feed {}; session {}; client {}",
@@ -1535,13 +1558,21 @@ impl LobbyState {
             } else {
                 &self.gateway
             },
-            if self.feed_down { "down" } else { "up" },
+            if self.feed_down {
+                "down"
+            } else if self.can_play_online() {
+                "up"
+            } else {
+                "not connected"
+            },
             if self.lobby.offline() {
                 "offline"
             } else if self.lobby.guest() {
                 "guest"
             } else if self.lobby.token().is_some() {
-                "account"
+                "gateway account"
+            } else if self.central_ready() {
+                "Central account"
             } else {
                 "none"
             },

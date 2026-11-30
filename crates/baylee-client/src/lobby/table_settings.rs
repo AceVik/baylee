@@ -255,7 +255,7 @@ pub(crate) fn draw(
             GlobalZIndex(ROOT_Z),
         ))
         .id();
-    let (_, _, in_use, trial, monitors) = &kit_inputs;
+    let (_, _, in_use, trial) = &kit_inputs;
     let view = crate::settingsui::View {
         state: &state,
         prefs: prefs.all(),
@@ -264,7 +264,6 @@ pub(crate) fn draw(
         trial: trial
             .as_deref()
             .and_then(|t| t.previous.map(|_| t.seconds())),
-        monitors: monitors.iter().count(),
         builds: crate::settingsui::builds(),
         metrics,
         scroll: scrolled.get(List::Settings),

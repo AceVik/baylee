@@ -35,7 +35,6 @@ use super::super::{LobbyState, Mailbox, Press, Scrolled};
 // one-line colophon).
 
 const GATEWAY_STOPS: &[&str] = &[
-    "central-sign-out",
     "central",
     "gateway-search",
     "gateway-clear",
@@ -54,6 +53,7 @@ const GATEWAY_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "offline",
     "about",
     "baylee",
@@ -82,6 +82,7 @@ const SIGN_IN_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "about",
     "baylee",
     "whatsapp",
@@ -106,6 +107,7 @@ const CREATE_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "offline",
     "about",
     "baylee",
@@ -126,6 +128,7 @@ const GUEST_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "offline",
     "about",
     "baylee",
@@ -150,6 +153,7 @@ const NEW_PASSWORD_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "offline",
     "about",
     "baylee",

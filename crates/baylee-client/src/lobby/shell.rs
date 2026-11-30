@@ -256,12 +256,11 @@ pub(super) fn teardown(
 
 /// What the kit and the settings screen read beside the lobby (one
 /// parameter, under Bevy's sixteen).
-pub(super) type KitInputs<'w, 's> = (
+pub(super) type KitInputs<'w> = (
     Res<'w, crate::shellkit::InputClass>,
     Option<Res<'w, crate::settings::ClientSettings>>,
     Option<Res<'w, crate::quality::InUse>>,
     Option<Res<'w, crate::quality::DisplayTrial>>,
-    Query<'w, 's, (), With<bevy::window::Monitor>>,
 );
 
 /// What the lobby's tree was last built for, on the kit's side: the size
@@ -317,6 +316,16 @@ type LobbyRoots<'w, 's> = (
             Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiRenderTargetInfo>>,
         ),
     >,
+    Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static super::front::door::CommunityRow,
+            Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiTargetCamera>>,
+            Option<&'static bevy::app::Inherited<bevy::ui::ComputedUiRenderTargetInfo>>,
+        ),
+    >,
 );
 
 /// Rebuilds the node tree when the lobby changed, or when the window crossed
@@ -347,7 +356,7 @@ pub(super) fn ui(
     // The shell's header and strips are measured by the kit: the text step
     // and the input class (WP0b-3).
     // And the settings screen's graphics rows (WP5): what is in force,
-    // the display mode's trial, how many monitors there are.
+    // and the display mode's trial.
     kit_inputs: KitInputs,
     // The frame drawn, and what the history sheet over the builder was
     // drawn from (see below).
@@ -356,7 +365,7 @@ pub(super) fn ui(
     mut builder_drawn: Local<Option<crate::buildui::Retained>>,
     mut rebuilds: ResMut<UiRebuilds>,
 ) {
-    let (root, headers, desks) = roots;
+    let (root, headers, desks, community_rows) = roots;
     let (width, height) = windows.iter().next().map_or((1280.0, 800.0), |w| {
         crate::hud::scale::desktop_dimensions(w, ui.as_deref())
     });
@@ -528,6 +537,23 @@ pub(super) fn ui(
         let _ = desks;
         None
     };
+    // Gateway probes repaint the cards. The buttons retain their hover
+    // and inherited camera while the surrounding page is redrawn.
+    let uses_door = !state.settings.is_open()
+        && match state.lobby.screen() {
+            Screen::SignIn { .. } if !state.central_ready() => {
+                cfg!(target_arch = "wasm32") || state.hub != Hub::Ranked
+            }
+            Screen::SignIn { .. } | Screen::Table => state.showing_gateway_hub(),
+            _ => false,
+        };
+    let kept_community = uses_door
+        .then(|| super::front::door::CommunityRow::identity(&state, kit, height))
+        .and_then(|key| community_rows.iter().find(|(_, old, ..)| **old == key))
+        .map(|(entity, _, camera, target)| {
+            commands.entity(entity).try_remove::<ChildOf>();
+            crate::shellkit::retain::Kept::of(entity, camera, target)
+        });
     for entity in &root {
         commands.entity(entity).try_despawn();
     }
@@ -587,7 +613,7 @@ pub(super) fn ui(
     // the player left — including halfway through a deck.
     if state.settings.is_open() {
         super::header::draw(&mut commands, root, &state, kit, retained_header.as_ref());
-        let (_, _, in_use, trial, monitors) = &kit_inputs;
+        let (_, _, in_use, trial) = &kit_inputs;
         let settings = kit_inputs.1.as_deref();
         let view = crate::settingsui::View {
             state: &state,
@@ -597,7 +623,6 @@ pub(super) fn ui(
             trial: trial
                 .as_deref()
                 .and_then(|t| t.previous.map(|_| t.seconds())),
-            monitors: monitors.iter().count(),
             builds: crate::settingsui::builds(),
             metrics,
             scroll: scrolled_to.get(List::Settings),
@@ -605,6 +630,7 @@ pub(super) fn ui(
             nav_scroll: scrolled_to.get(List::SettingsNav),
         };
         crate::settingsui::screen(&mut commands, root, &view, kit);
+        super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
         // Reset this section asks here, over the settings.
         super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
         super::confirm::draw_deletion(&mut commands, root, &state, &fonts, metrics);
@@ -657,6 +683,7 @@ pub(super) fn ui(
                 cloud.as_deref(),
                 music_on,
                 height,
+                kept_community.as_ref(),
             );
             super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
         }
@@ -678,6 +705,7 @@ pub(super) fn ui(
                 cloud.as_deref(),
                 music_on,
                 height,
+                kept_community.as_ref(),
             );
             super::front::door::about(&mut commands, root, &state, kit, &scrolled_to);
         }
@@ -742,6 +770,7 @@ pub(super) fn ui(
         );
         commands.entity(root).add_child(dialog);
     }
+    super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
     super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
     #[cfg(not(target_arch = "wasm32"))]
     super::confirm::draw_pairing(&mut commands, root, &state, &fonts, metrics);
