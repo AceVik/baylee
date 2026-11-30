@@ -1677,21 +1677,24 @@ mod tests {
         assert!(jobs.try_recv().is_ok(), "accepted, the gateway is entered");
 
         state.lobby.apply(LobbyEvent::LoggedIn {
-            token: "test-session".to_owned().into(),
+            token: "test-session".to_owned(),
             username: Some("Test".to_owned()),
         });
         require_terms(&mut state);
         world.insert_resource(mailbox);
-        world.init_resource::<super::Scrolled>();
+        world.init_resource::<crate::lobby::Scrolled>();
         world
-            .run_system_once(super::front::terms::follow_the_session)
+            .run_system_once(crate::lobby::front::terms::follow_the_session)
             .unwrap();
         let state = world.resource::<LobbyState>();
         assert!(
             state.lobby.token().is_some(),
             "the gateway bearer is still valid"
         );
-        assert_eq!(state.terms_subject, super::front::terms::Subject::Central);
+        assert_eq!(
+            state.terms_subject,
+            crate::lobby::front::terms::Subject::Central
+        );
         assert!(state.terms.up());
         assert!(
             jobs.try_recv().is_ok(),
