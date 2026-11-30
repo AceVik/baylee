@@ -219,7 +219,7 @@ fn input_key(root: &Path, target: &str) -> Result<String> {
         }
     }
     workspace_inputs(root, &mut hash)?;
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(super::artifacts::hex(&hash.finalize()))
 }
 
 fn feed(hash: &mut Sha256, bytes: &[u8]) {

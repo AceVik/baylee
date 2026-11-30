@@ -49,7 +49,6 @@ pub(super) fn names(version: &str, target: &str) -> Result<Names> {
 }
 
 pub(super) fn digest(path: &Path) -> Result<String> {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut file = fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 65_536].into_boxed_slice();
@@ -60,12 +59,17 @@ pub(super) fn digest(path: &Path) -> Result<String> {
         }
         hash.update(&buffer[..read]);
     }
-    let mut hex = String::with_capacity(64);
-    for byte in hash.finalize() {
+    Ok(hex(&hash.finalize()))
+}
+
+pub(super) fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
         hex.push(char::from(HEX[usize::from(byte >> 4)]));
         hex.push(char::from(HEX[usize::from(byte & 0x0f)]));
     }
-    Ok(hex)
+    hex
 }
 pub(super) fn checksum(sha: &str, name: &str) -> String {
     format!("{sha}  {name}\n")
