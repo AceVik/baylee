@@ -979,15 +979,15 @@ fn copy(
 mod tests {
     use super::*;
 
-    /// The shipped files are 3840 × 2160 (16:9 4K), exact 60/1 fps (`510` &
-    /// `750` samples, zero ms truncation), 8-bit limited-range BT.709,
+    /// The shipped files are 3840 × 2160 (16:9 4K), exact 60/1 fps (`350` &
+    /// `510` samples, zero ms truncation), 8-bit limited-range BT.709,
     /// opaque, and repeat cleanly with 256-byte row-aligned plane strides and
     /// real-time ARM64 NEON decoding.
     #[test]
     fn the_shipped_loops_are_what_the_shader_converts() {
         for (name, bytes, expected_samples, expected_ns) in [
-            ("world", WORLD, 510usize, 8_500_000_000u64),
-            ("tavern", TAVERN, 750usize, 12_500_000_000u64),
+            ("world", WORLD, 350usize, 5_833_333_333u64),
+            ("tavern", TAVERN, 510usize, 8_500_000_000u64),
         ] {
             let sequence = Sequence::read(bytes, &Bounds::SHIPPED_LOOP)
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -1066,9 +1066,12 @@ mod tests {
             for (i, sample_60) in at_60.iter().enumerate() {
                 assert_eq!(*sample_60, at_120[i * 2], "{name} 60 vs 120 at step {i}");
             }
-            // At exactly t = 15.0s: 900 frames elapsed at 60 fps (`pass 1, sample 390`
-            // for the 510-frame world; `pass 1, sample 150` for the 750-frame tavern).
-            let expected_15s = if name == "world" { (1, 390) } else { (1, 150) };
+            // At exactly t = 15.0s, 900 frames have elapsed at 60 fps.
+            let frames = u64::try_from(seq.colour.samples.len()).expect("bounded");
+            let expected_15s = (
+                900 / frames,
+                usize::try_from(900 % frames).expect("bounded"),
+            );
             assert_eq!(at_120.last().unwrap().1, expected_15s, "{name} 1.0x at 15s");
         }
     }
@@ -1225,7 +1228,7 @@ mod tests {
         wait_for_write_pos(&lp, RING_CAP as u64);
         lp.showing.store(true, Ordering::Release);
 
-        // Advance past 1 full 8.50s revolution (`playhead = 8.70s` at `clock = 9.70s`).
+        // Advance past a full revolution (`playhead = 8.70s` at `clock = 9.70s`).
         advance_playhead(&lp, true, true, 9_700_000_000);
         assert_eq!(lp.playhead_for(gen1), 8_700_000_000);
         for expected_chosen in [7u64, 12u64] {
