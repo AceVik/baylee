@@ -5,7 +5,8 @@
 //! the steps a deploy runs. `client` builds the client from a profile made here,
 //! on this machine's screen and GPU ([`train`]), and stops without a binary when
 //! a step fails or the profile did not reach what ships. Both print where the
-//! binaries are.
+//! binaries are. For a release, `client --publish` uploads the training profile
+//! and `client ship` builds and checks the binaries on the release runner.
 //!
 //! `LLVM_PROFDATA` names the tool where the toolchain has no `llvm-tools`.
 
@@ -64,7 +65,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
 }
 
 /// What `client …` asks for: the target (this machine's unless named), and
-/// either the whole run, published or not, or `ship` alone.
+/// the whole local build, publication of a profile, or shipping from one.
 #[derive(Debug, PartialEq, Eq)]
 struct ClientArgs<'a> {
     triple: Option<&'a str>,
@@ -189,18 +190,22 @@ fn client_plan(root: &Path, target: &Path, triple: &str) -> Result<ClientPlan> {
 
 fn client(root: &Path, target: &Path, triple: &str, publish: bool) -> Result<()> {
     let plan = client_plan(root, target, triple)?;
-    let commit = if publish {
-        Some(clean_commit(root)?)
-    } else {
-        None
-    };
-    let built = plan.build(|client, raw| {
+    let train = |client: &Path, raw: &Path| {
         train::scenes(root, client, raw, &plan.work.join("scenes"), None)
             .map_err(|why| Failure(format!("the training: {why:#}")))
-    })?;
-    report(&built);
-    if let Some(commit) = commit {
-        upload(&plan, &built.profile, &commit)?;
+    };
+    if publish {
+        let commit = clean_commit(root)?;
+        let profile = plan.train(train)?;
+        let (functions, own_functions) = plan.profile_counts(&profile)?;
+        println!("trained {functions} functions, including {own_functions} in the client crate");
+        ensure!(
+            clean_commit(root)? == commit,
+            "the checkout changed during training"
+        );
+        upload(&plan, &profile, &commit)?;
+    } else {
+        report(&plan.build(train)?);
     }
     Ok(())
 }
@@ -268,6 +273,12 @@ fn clean_commit(root: &Path) -> Result<String> {
             .current_dir(root)
             .output()
             .context("asking git")?;
+        ensure!(
+            output.status.success(),
+            "git {} failed: {}",
+            args[0],
+            output.status
+        );
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     };
     if !git(&["status", "--porcelain", "--untracked-files=no"])?.is_empty() {

@@ -93,11 +93,11 @@ impl ClientPlan {
         train: impl FnOnce(&Path, &Path) -> Result<(), Failure>,
     ) -> Result<PathBuf, Failure> {
         let raw = self.work.join("raw");
-        let _ = fs::remove_dir_all(&raw);
-        let _ = fs::remove_dir_all(&self.targets);
+        let generate = self.targets.join("generate");
+        clear_directory(&raw)?;
+        clear_directory(&generate)?;
         fs::create_dir_all(&raw).map_err(|e| Failure(format!("{}: {e}", raw.display())))?;
 
-        let generate = self.targets.join("generate");
         let flag = format!("-Cprofile-generate={}", raw.display());
         self.cargo(&generate, &[&flag], true)?;
         let client = self
@@ -128,15 +128,8 @@ impl ClientPlan {
     pub fn ship(&self, merged: &Path, target: &Path) -> Result<ClientBuild, Failure> {
         // Cargo cannot see the flag: in a used directory it would keep the code
         // and replay the report of the build before.
-        let _ = fs::remove_dir_all(target);
-        let functions = functions_in(&self.profdata, merged)?;
-        if functions < FEWEST_CLIENT_FUNCTIONS {
-            return Err(Failure(format!(
-                "the training reached {functions} functions, and {FEWEST_CLIENT_FUNCTIONS} is \
-                 the fewest a client's run touches"
-            )));
-        }
-        let own_functions = own_functions_in(&self.profdata, merged)?;
+        let (functions, own_functions) = self.profile_counts(merged)?;
+        clear_directory(target)?;
         let flag = format!("-Cprofile-use={}", merged.display());
         let report = self.cargo(target, &[&flag, REPORT_UNMATCHED], false)?;
         let built = ClientBuild {
@@ -154,24 +147,63 @@ impl ClientPlan {
         Ok(built)
     }
 
-    /// Builds what `cargo build-client` selects, in `target`.
+    /// Reads the total and client-crate function counts from a merged profile.
+    ///
+    /// # Errors
+    /// [`Failure`] if LLVM cannot read the profile or training missed the client.
+    pub fn profile_counts(&self, merged: &Path) -> Result<(usize, usize), Failure> {
+        let output = Command::new(&self.profdata)
+            .args(["show", "--all-functions"])
+            .arg(merged)
+            .output()
+            .map_err(|e| Failure(format!("reading the profile: {e}")))?;
+        if !output.status.success() {
+            return Err(Failure(format!("reading the profile: {}", output.status)));
+        }
+        let shown = String::from_utf8_lossy(&output.stdout);
+        let functions: usize = shown
+            .lines()
+            .find_map(|line| line.strip_prefix("Total functions: "))
+            .and_then(|count| count.trim().parse().ok())
+            .ok_or_else(|| Failure("the profile names no function count".into()))?;
+        if functions < FEWEST_CLIENT_FUNCTIONS {
+            return Err(Failure(format!(
+                "the training reached {functions} functions, and {FEWEST_CLIENT_FUNCTIONS} is \
+                 the fewest a client's run touches"
+            )));
+        }
+        let own_functions = shown
+            .lines()
+            .filter(|line| line.contains(OWN_CRATE) && line.trim_end().ends_with(':'))
+            .count();
+        if own_functions == 0 {
+            return Err(Failure(
+                "the profile contains no baylee_client functions".into(),
+            ));
+        }
+        Ok((functions, own_functions))
+    }
+
+    /// The scenes run the client. Only a shipping build links the launcher and seat.
     fn cargo(&self, target: &Path, flags: &[&str], harness: bool) -> Result<String, Failure> {
         let what = format!("building in {}", target.display());
         let mut build = Command::new(&self.cargo);
+        if harness {
+            build
+                .args(["build", "--locked", "--workspace", "--bin", "baylee-client"])
+                .args(["--features", "baylee-client/dev-control"])
+                .env_remove("BAYLEE_RELEASE_BUILD");
+        } else {
+            build.arg("build-client").env("BAYLEE_RELEASE_BUILD", "1");
+        }
         build
-            .args(["build-client", "--profile", &self.profile])
+            .args(["--profile", &self.profile])
             .args(["--target", &self.triple])
             .current_dir(&self.root)
             .env("CARGO_TARGET_DIR", target)
             .env("RUSTC_WRAPPER", &self.wrapper)
             .env(FLAGS, flags.join(&FLAG_SEPARATOR.to_string()))
             .env(PIN, PINNED_CRATE);
-        if harness {
-            build.args(["--features", "baylee-client/dev-control"]);
-        } else {
-            // What ships; the training must not look for updates.
-            build.env("BAYLEE_RELEASE_BUILD", "1");
-        }
         output_of(&mut build, &what)
     }
 
@@ -218,36 +250,12 @@ fn require_counts_written(raw: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The functions a merged profile holds.
-fn functions_in(profdata: &Path, merged: &Path) -> Result<usize, Failure> {
-    let shown = shown_by(profdata, merged, &[])?;
-    shown
-        .lines()
-        .find_map(|line| line.strip_prefix("Total functions: "))
-        .and_then(|count| count.trim().parse().ok())
-        .ok_or_else(|| Failure(format!("the profile names no function count: {shown}")))
-}
-
-/// The functions of the client's own crate a merged profile holds.
-fn own_functions_in(profdata: &Path, merged: &Path) -> Result<usize, Failure> {
-    let shown = shown_by(profdata, merged, &["--all-functions"])?;
-    Ok(shown
-        .lines()
-        .filter(|line| line.contains(OWN_CRATE) && line.trim_end().ends_with(':'))
-        .count())
-}
-
-fn shown_by(profdata: &Path, merged: &Path, flags: &[&str]) -> Result<String, Failure> {
-    let output = Command::new(profdata)
-        .arg("show")
-        .args(flags)
-        .arg(merged)
-        .output()
-        .map_err(|e| Failure(format!("reading the profile: {e}")))?;
-    if !output.status.success() {
-        return Err(Failure(format!("reading the profile: {}", output.status)));
+fn clear_directory(path: &Path) -> Result<(), Failure> {
+    match fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Failure(format!("clearing {}: {error}", path.display()))),
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(test)]

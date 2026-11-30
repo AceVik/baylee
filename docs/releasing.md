@@ -1104,14 +1104,16 @@ back to another engine. No real deployment is part of the local tests.
 The owner decided on 7.11.2026 that the client is built from a profile too, with
 the weight on where it stutters. The engine's games say nothing about rendering, so
 it has steps of its own (`baylee_pgo::ClientPlan`), and it needs a machine with a
-screen and a GPU: `cargo tools pgo client` on a real Mac, one command, about 45
-minutes under load. It builds what `cargo build-client` selects for this machine's
-target, instrumented and with the harness; plays the scenes of
+screen and a GPU. For a full local build, run `cargo tools pgo client` on a real
+Mac. Training builds only the instrumented `baylee-client` binary with the harness.
+Cargo selects the workspace so dependencies have the same features as in the
+release build. The harness plays the scenes of
 `crates/baylee-tools/src/pgo/train.rs` (lobby and settings, the deck builder on a list
 of 500 cards, 500 friends and 450 chat lines, whole games with spells, attacks,
-blocks and questions, a stack of 80, the chat's tabs, a replay, a full board); merges
-the counts; and builds what ships from them, without the harness. It prints where the
-binaries are. Offline the shipped client has no social session, so the friends and
+blocks and questions, a stack of 80, the chat's tabs, a replay, a full board).
+The local command merges the counts, builds the three shipping binaries with
+the profile, checks the compiler's coverage and prints the output directory.
+Offline the shipped client has no social session, so the friends and
 chat lines stand in the harness's own (`docs/client.md` §"Large data for a scene").
 Before the scenes it starts the fresh build once without one and waits until it
 draws steadily (`warm_up`): a new binary's first window compiles its shaders, and
@@ -1125,11 +1127,12 @@ symbols in `target/<triple>/dist`, where `cargo tools package client` reads them
 A release with a profile, from the top:
 
 1. On a real Mac, at the commit the tag will name, with no changes in the checkout:
-   `cargo tools pgo client --publish`. It trains, proves the build, and uploads the
-   profile to the draft release `client-profiles` as
+   `cargo tools pgo client --publish`. It trains the client, checks that the merged
+   profile meets the minimum function count and contains the client's own functions,
+   and uploads the profile to the draft release `client-profiles` as
    `client-aarch64-apple-darwin-<commit>.profdata` (about 100 MB; `gh` must be signed
-   in with write access). A draft, because the site and the updater read the
-   published list.
+   in with write access). The release runner builds the shipping binaries and
+   checks their coverage in step 4.
 2. Tag that commit. `release.yml` still requires the green CI run, but a tag no
    longer promotes it: no CI run has the profile, so `source-run` stays empty and
    **every row builds fresh** in `dist`: Linux and Windows in 33–78 minutes,
