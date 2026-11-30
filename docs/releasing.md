@@ -152,6 +152,9 @@ The successful 0.2.5 release attempt (run 46342492538, attempt 2) took
 The profile-guided build step itself took 2 h. The Intel v2 row occupied the
 same runner for 2 h 38 min. From 0.2.6 the Intel Mac needs one build for both
 archive names and Mac packaging can run on GitHub's runners.
+The 0.2.5 release tag reached the gateway at 04:11 CET on 30 November 2026.
+Staging reached the admission hold after 1 h 43 min. Existing games then took
+6 h 14 min to drain, and the final hook completed 6 s after the switch began.
 
 Release rows prepare `baylee-engine-local` before building the renderer.
 `cargo tools release engine-prepare` hashes the target, compiler, build
