@@ -339,6 +339,13 @@ pub(in crate::lobby) fn popover(
         m.small * 0.94,
         true,
     );
+    commands.entity(pct).insert((
+        TextLayout::new(Justify::Center, LineBreak::NoWrap),
+        Node {
+            min_width: m.px(40.0),
+            ..default()
+        },
+    ));
     commands.entity(badge).add_child(pct);
     commands.entity(head).add_children(&[left_col, badge]);
 
