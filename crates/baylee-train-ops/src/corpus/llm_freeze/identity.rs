@@ -23,16 +23,24 @@ pub fn verify_provider_audit_identity(
             audit["schema_version"] == 1
                 && audit["model"] == format!("codex:{ASTRA}")
                 && audit["effort"] == "low"
-                && *requested_models == json!([ASTRA, ASTRA]),
+                && *requested_models == json!([ASTRA, ASTRA])
+                && input_receipt
+                    .and_then(|receipt| receipt["requested_minds"].as_array())
+                    .is_none_or(|minds| minds.len() == 2
+                        && minds
+                            .iter()
+                            .all(|mind| { mind["effort"] == "low" && teacher(mind, ASTRA) })),
             "Invalid original Astra provider audit identity"
         );
         return Ok(());
     }
+    let astra_medium = *requested_models == json!([ASTRA, ASTRA]);
     ensure!(
         audit["schema_version"] == 2
             && audit["audit_contract"] == "codex_direct_executed_v2"
-            && [json!([ASTRA, TERRA]), json!([TERRA, ASTRA])].contains(requested_models),
-        "Invalid mixed Codex provider audit contract or model pair"
+            && (astra_medium
+                || [json!([ASTRA, TERRA]), json!([TERRA, ASTRA])].contains(requested_models)),
+        "Invalid Codex provider audit contract or model pair"
     );
     let input_receipt = input_receipt.context("Mixed Codex audit needs a pinned input receipt")?;
     let expected = input_receipt["requested_minds"]
@@ -47,6 +55,7 @@ pub fn verify_provider_audit_identity(
         input_receipt["requested_models"] == *requested_models,
         "Mixed Codex audit request and receipt disagree"
     );
+    let effort = if astra_medium { "medium" } else { "low" };
     for (seat, (audited, expected)) in audited.iter().zip(expected).enumerate() {
         let model = requested_models[seat]
             .as_str()
@@ -56,6 +65,7 @@ pub fn verify_provider_audit_identity(
                 && audited["mind"] == *expected
                 && expected["kind"] == "llm_cli"
                 && expected["provider"] == "codex"
+                && expected["effort"] == effort
                 && teacher(expected, model),
             "Mixed Codex provider audit identity mismatch on seat {seat}"
         );
@@ -65,12 +75,16 @@ pub fn verify_provider_audit_identity(
 
 /// Whether `mind`, as a game's request asked for it or its record declares
 /// it, is a teacher whose games may become LLM-BC data for `model`: the
-/// original low-effort CLI profiles, AGY Hydrogen medium, `JetBrains` Junie,
+/// original low-effort CLI profiles, Codex Astra and AGY Hydrogen at medium,
+/// `JetBrains` Junie,
 /// or an Anthropic or OpenAI-compatible API mind. None declares a house level.
 #[must_use]
 pub fn teacher(mind: &Value, model: &str) -> bool {
     let cli = || match mind["provider"].as_str() {
         Some("agy") if model == HYDROGEN_MEDIUM => mind["effort"] == "medium",
+        Some("codex") if model == "gpt-6.2-astra" => {
+            matches!(mind["effort"].as_str(), Some("low" | "medium"))
+        }
         Some(tool @ ("agy" | "codex")) => {
             let expected = if matches!(model, "gpt-6.1-terra" | "gpt-6.2-astra") {
                 "codex"
