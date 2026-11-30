@@ -591,7 +591,6 @@ pub(super) fn ui(
             root,
             &state,
             kit,
-            metrics,
             retained_header.as_ref(),
         );
         let (_, _, in_use, trial, monitors) = &kit_inputs;
@@ -655,7 +654,6 @@ pub(super) fn ui(
                     root,
                     &state,
                     kit,
-                    metrics,
                     retained_header.as_ref(),
                 );
             }
@@ -684,7 +682,6 @@ pub(super) fn ui(
                 root,
                 &state,
                 kit,
-                metrics,
                 retained_header.as_ref(),
             );
             let music_on = kit_inputs.1.as_deref().is_none_or(|s| s.music.gain() > 0.0);
@@ -730,7 +727,6 @@ pub(super) fn ui(
                 root,
                 &state,
                 kit,
-                metrics,
                 retained_header.as_ref(),
             );
             *builder_drawn = Some(crate::buildui::builder(

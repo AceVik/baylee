@@ -425,7 +425,7 @@ fn narrow_desktop_with_large_german_text_wraps_without_losing_actions() {
 fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
     use crate::buildui::{Env, Layout};
     use crate::lobby::{
-        BuildPress, FrontPress, HeaderPress, LibraryPress, LobbyState, Press, Scrolled,
+        BuildPress, HeaderPress, LibraryPress, LobbyState, Press, Scrolled, SettingsPress,
     };
 
     let (mut app, fonts) = layout_app();
@@ -509,7 +509,7 @@ fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
                 Press::Library(LibraryPress::BrowseHistory),
                 Press::Build(BuildPress::ToggleHeaderMenu),
                 Press::Build(BuildPress::SaveDeck),
-                Press::Front(FrontPress::FrontMenu),
+                Press::Settings(SettingsPress::OpenSettings),
                 Press::Header(HeaderPress::Friends),
                 Press::Header(HeaderPress::Bell),
                 Press::Header(HeaderPress::Account),

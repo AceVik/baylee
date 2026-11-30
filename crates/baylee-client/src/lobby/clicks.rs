@@ -440,7 +440,7 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         {
             return;
         }
-        // Anything pressed but the menu's own controls closes the gear menu,
+        // Anything pressed but the menu's own controls closes the language picker,
         // the veil around it included.
         if state.front_menu
             && !matches!(

@@ -109,7 +109,7 @@ pub struct HeaderActions<N, G, B, A, R> {
 pub enum HeaderTrigger {
     /// The language selector pill.
     Language,
-    /// The quick-settings gear button.
+    /// The settings gear button.
     Gear,
     /// The notifications bell button.
     Bell,

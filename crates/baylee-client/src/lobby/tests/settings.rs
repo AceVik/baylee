@@ -15,7 +15,6 @@ fn a_key_can_be_rebound_from_the_settings_screen() {
     sized(&mut app, 1400.0);
     app.update();
 
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
     press(&mut app, Press::Settings(SettingsPress::OpenSettings));
     press(
         &mut app,
@@ -79,7 +78,6 @@ fn arming_a_row_can_be_backed_out_of_or_used_to_unbind() {
     stocked(&mut app);
     sized(&mut app, 1400.0);
     app.update();
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
     press(&mut app, Press::Settings(SettingsPress::OpenSettings));
     press(
         &mut app,
@@ -139,7 +137,6 @@ fn the_settings_screen_offers_every_switch_and_both_rails() {
     stocked(&mut app);
     sized(&mut app, 1400.0);
     app.update();
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
     press(&mut app, Press::Settings(SettingsPress::OpenSettings));
     press(
         &mut app,
@@ -336,26 +333,33 @@ fn the_table_angle_the_visit_camera_and_the_priority_sound_are_settings() {
     );
 }
 
-/// Audio lives behind settings, leaving the header for navigation.
 #[test]
-fn music_controls_live_in_quick_settings_and_full_settings() {
-    let mut app = headless();
-    app.insert_resource(crate::settings::ClientSettings::default());
-    stocked(&mut app);
-    sized(&mut app, 1400.0);
-    app.update();
-    assert!(!labels(&mut app).iter().any(|l| l == "50 %"));
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
-    assert!(labels(&mut app).iter().any(|l| l == "50 %"));
-    assert!(labels(&mut app).iter().any(|l| l == "Music"));
-    press(&mut app, Press::Settings(SettingsPress::OpenSettings));
-    press(
-        &mut app,
-        Press::Settings(SettingsPress::Section(
-            baylee_client_core::settings_map::Section::Audio,
-        )),
-    );
-    assert!(labels(&mut app).iter().any(|l| l == "50 %"));
+fn the_header_gear_opens_settings_directly() {
+    use crate::shellkit::header::HeaderTrigger;
+
+    for width in [900.0, 1400.0] {
+        let mut app = headless();
+        app.insert_resource(crate::settings::ClientSettings::default());
+        stocked(&mut app);
+        sized(&mut app, width);
+        settle(&mut app);
+
+        let action = app
+            .world_mut()
+            .query::<(&HeaderTrigger, &Press)>()
+            .iter(app.world())
+            .find_map(|(trigger, action)| (*trigger == HeaderTrigger::Gear).then_some(*action))
+            .expect("settings gear");
+        press(&mut app, action);
+        assert!(app.world().resource::<LobbyState>().settings_open());
+        press(
+            &mut app,
+            Press::Settings(SettingsPress::Section(
+                baylee_client_core::settings_map::Section::Audio,
+            )),
+        );
+        assert!(labels(&mut app).iter().any(|label| label == "50 %"));
+    }
 }
 
 #[test]
@@ -365,7 +369,6 @@ fn settings_scroll_by_wheel_and_swipe_and_keep_the_offset_after_an_edit() {
         stocked(&mut app);
         sized(&mut app, width);
         app.update();
-        press(&mut app, Press::Front(FrontPress::FrontMenu));
         press(&mut app, Press::Settings(SettingsPress::OpenSettings));
         press(
             &mut app,
@@ -485,7 +488,6 @@ fn the_seat_panel_is_typed_into_and_saved_from_the_settings_screen() {
     stocked(&mut app);
     sized(&mut app, 1400.0);
     app.update();
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
     press(&mut app, Press::Settings(SettingsPress::OpenSettings));
     press(
         &mut app,
@@ -580,7 +582,6 @@ fn a_key_typed_into_its_box_is_only_ever_drawn_as_dots() {
     stocked(&mut app);
     sized(&mut app, 1400.0);
     app.update();
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
     press(&mut app, Press::Settings(SettingsPress::OpenSettings));
     press(
         &mut app,
@@ -684,7 +685,6 @@ fn credential_store_error_hides_the_asking_status_line() {
     stocked(&mut app);
     sized(&mut app, 1400.0);
     app.update();
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
     press(&mut app, Press::Settings(SettingsPress::OpenSettings));
     press(
         &mut app,
@@ -748,7 +748,6 @@ fn a_profile_is_edited_on_its_sheet_with_advanced_behind_a_disclosure() {
     stocked(&mut app);
     sized(&mut app, 1400.0);
     app.update();
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
     press(&mut app, Press::Settings(SettingsPress::OpenSettings));
     press(
         &mut app,
@@ -858,7 +857,6 @@ pub(super) fn settings_at(section: baylee_client_core::settings_map::Section) ->
     stocked(&mut app);
     sized(&mut app, 1400.0);
     app.update();
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
     press(&mut app, Press::Settings(SettingsPress::OpenSettings));
     press(&mut app, Press::Settings(SettingsPress::Section(section)));
     app
@@ -1540,50 +1538,5 @@ fn settings_search_jump_scrolls_target_row_into_view() {
     assert!(
         (after - 120.0).abs() < 1.0,
         "jump must not fight later scrolling, got {after}"
-    );
-}
-
-#[test]
-fn quick_settings_omits_language_when_header_pill_is_shown_and_never_draws_double_icon() {
-    let mut app = headless();
-    stocked(&mut app);
-    sized(&mut app, 1400.0);
-    settle(&mut app);
-
-    // On Wide frames the header carries the dedicated Language pill beside the gear.
-    assert!(
-        presses(&mut app).contains(&Press::Header(HeaderPress::Language)),
-        "wide header shows the language pill"
-    );
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
-    settle(&mut app);
-    let wide_presses = presses(&mut app);
-    assert!(
-        !wide_presses
-            .iter()
-            .any(|p| matches!(p, Press::Shared(SharedPress::PickLang(_)))),
-        "Quick settings must not repeat language buttons beside the header language pill"
-    );
-
-    // Close Quick settings and resize to Narrow, where the header hides its language pill.
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
-    sized(&mut app, 900.0);
-    settle(&mut app);
-    assert!(
-        !presses(&mut app).contains(&Press::Header(HeaderPress::Language)),
-        "narrow header omits the language pill"
-    );
-    press(&mut app, Press::Front(FrontPress::FrontMenu));
-    settle(&mut app);
-    let narrow_presses = presses(&mut app);
-    for offered in Lang::ALL {
-        assert!(
-            narrow_presses.contains(&Press::Shared(SharedPress::PickLang(offered))),
-            "Quick settings keeps {offered:?} when no header language pill stands beside it"
-        );
-    }
-    assert!(
-        !labels(&mut app).iter().any(|t| t == "\u{f1ab}"),
-        "language buttons must not prepend the redundant fa-language glyph beside their flag"
     );
 }
