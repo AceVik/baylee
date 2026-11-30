@@ -4934,10 +4934,11 @@ Measured cloud geometry survives shell rebuilds.
 
 Click/Enter opens a parchment remembrance book: the family's approved story,
 37 paragraphs in eight chapters, in German and English. Faustina italic ink
-sits over stationary paper fibres. The reading column has a real scrollbar;
-chapter controls and Close remain visible at XL text size. Ten photographs turn
-independently of the chapter and preserve its scroll position, including a
-scrollbar drag. Preview-only shaders crop around per-photo anchors, round the
+sits over stationary paper fibres. On wide screens the scrolling chapter
+stands to the left of a fixed gallery. Narrow screens stack the gallery above
+the chapter in one scrollable viewport. Chapter controls and Close remain
+visible at XL text size. The ten photographs preserve the reading position,
+including a scrollbar drag. Preview-only shaders crop around per-photo anchors, round the
 corners and add a subtle vignette. Selecting the preview opens its uncropped,
 full-resolution photograph. Zoom is bounded from fit to 400%, with bounded drag,
 wheel, explicit buttons and Fit. Full copies are loaded on demand and contain no
@@ -4952,10 +4953,10 @@ the modal; sign-in fields cannot reclaim it. The family-approved chapter-six
 wording says the tumour grew larger and wept increasingly, without rupture imagery.
 
 A finite leaf animation retains its origin, old scroll and progress through
-rebuilds and rapid reversals. Surface/photo slides and elevation shadows clarify
-the layers; controls never scale on hover or click. Reduced motion immediately
-settles the leaf and slides. Cached fitted photo geometry is applied before
-layout to avoid a one-frame miniature during zoom. The approved cloud decorates
+rapid reversals. The modal, photo frame and reading viewport stay mounted while
+turning pages. Each image stays visible until its replacement loads, and the
+lightbox fits the incoming image before layout. Reduced motion immediately
+settles the paper and the modal entrance. The approved cloud decorates
 the book header without inheriting hover from behind the modal.
 
 `VistaArt` keeps the world, cloud and title logo resident for the startup curtain.

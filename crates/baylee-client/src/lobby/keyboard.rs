@@ -78,19 +78,19 @@ pub(super) fn keyboard(
         } else if state.memorial.viewing
             && codes.any_just_pressed([KeyCode::Equal, KeyCode::NumpadAdd])
         {
-            state.memorial.magnify(true);
+            state.bypass_change_detection().memorial.magnify(true);
         } else if state.memorial.viewing
             && codes.any_just_pressed([KeyCode::Minus, KeyCode::NumpadSubtract])
         {
-            state.memorial.magnify(false);
+            state.bypass_change_detection().memorial.magnify(false);
         } else if state.memorial.viewing && codes.just_pressed(KeyCode::Digit0) {
-            state.memorial.zoom = 0;
+            state.bypass_change_detection().memorial.zoom = 0;
         } else if codes.just_pressed(KeyCode::ArrowRight) {
             if !state.memorial.viewing
                 && (codes.pressed(KeyCode::AltLeft) || codes.pressed(KeyCode::AltRight))
             {
                 let before = state.memorial.chapter;
-                state.memorial.read(true);
+                state.bypass_change_detection().memorial.read(true);
                 if state.memorial.chapter != before {
                     scrolled.set(List::Memorial, 0.0);
                 }
@@ -99,14 +99,14 @@ pub(super) fn keyboard(
                 .and_then(|e| stops.get(e).ok())
                 .is_some_and(|(_, s)| s.table == memorial::ALBUM_ORDER.name && s.id == "chapters")
             {
-                state.memorial.turn(true);
+                state.bypass_change_detection().memorial.turn(true);
             }
         } else if codes.just_pressed(KeyCode::ArrowLeft) {
             if !state.memorial.viewing
                 && (codes.pressed(KeyCode::AltLeft) || codes.pressed(KeyCode::AltRight))
             {
                 let before = state.memorial.chapter;
-                state.memorial.read(false);
+                state.bypass_change_detection().memorial.read(false);
                 if state.memorial.chapter != before {
                     scrolled.set(List::Memorial, 0.0);
                 }
@@ -115,7 +115,7 @@ pub(super) fn keyboard(
                 .and_then(|e| stops.get(e).ok())
                 .is_some_and(|(_, s)| s.table == memorial::ALBUM_ORDER.name && s.id == "chapters")
             {
-                state.memorial.turn(false);
+                state.bypass_change_detection().memorial.turn(false);
             }
         }
         return;

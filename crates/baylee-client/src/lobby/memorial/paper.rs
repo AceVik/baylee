@@ -50,6 +50,8 @@ impl Plugin for BookPlugin {
                         .after(super::chapter_focus)
                         .before(crate::lobby::shell::ui),
                     super::album::viewer_input,
+                    super::album::sync.after(crate::lobby::shell::ui),
+                    super::album::show_photo.after(super::album::sync),
                 ),
             )
             .add_systems(
