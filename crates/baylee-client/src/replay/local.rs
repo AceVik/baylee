@@ -16,7 +16,7 @@ use baylee_client_core::replay::library::{Entry, LocalSeat, LocalSummary};
     target_os = "ios"
 ))]
 pub use super::projection::project;
-use baylee_gamehost::record::Line;
+use baylee_record::Line;
 
 /// The folder the kept records live in (`crate::records`).
 const FOLDER: &str = "records";
@@ -77,11 +77,11 @@ pub fn preset(record: &[u8]) -> Option<baylee_core::preset::GamePreset> {
 }
 
 /// What the list shows of a record, read without playing it
-/// (`baylee_gamehost::replay::summary`), in the list's words.
+/// (`baylee_record::summary`), in the list's words.
 #[must_use]
 pub fn summary(record: &[u8]) -> Option<LocalSummary> {
-    use baylee_gamehost::replay::Controller;
-    let read = baylee_gamehost::replay::summary(record).ok()?;
+    use baylee_record::Controller;
+    let read = baylee_record::summary(record).ok()?;
     // Whether the record carries the public table's digest: its header
     // does from the release that wrote it on (`record::seen`).
     let checked = record

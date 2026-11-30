@@ -128,7 +128,7 @@ images come from Scryfall, as in every client.
 
 The signed Advent scenario uses an owned PostgreSQL 18, a loopback Central and
 gateway, a synthetic account and an invented campaign. Build the client with
-`cargo build -p baylee-client --features dev-control`, then run
+`cargo build -p baylee-client -p baylee-engine-local --features baylee-client/dev-control`, then run
 `cargo dev central client --advent --monitor builtin` on the Mac. The
 driver visits the calendar, asks for a hint, retries a losing line, wins,
 collects and equips the reward on one of two private decks. It checks the

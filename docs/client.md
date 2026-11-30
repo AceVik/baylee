@@ -4056,9 +4056,9 @@ the switch moves rather than whenever something next redraws them.
 
 The renderer never touches a socket. It talks to a `DuelHost`:
 
-- `LocalHost` is the synchronous local rules adapter and goes through the same
-  protobuf envelopes a socket would carry. Desktop `host::install` hosts it
-  in an owned headless client process, through `host::process::ProcessHost`;
+- Desktop `host::install` starts the bundled `baylee-engine-local` through
+  `host::process::ProcessHost`. The local session produces the same protobuf
+  seat envelopes as a hosted table. The embedded adapter serves mobile and browser builds.
 - `NetworkHost` (`src/net.rs`) is a websocket to the gateway's
   `/games/{id}/ws`, drained into the same `HostMessage` stream.
 

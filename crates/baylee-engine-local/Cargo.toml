@@ -14,7 +14,7 @@ baylee-build.workspace = true
 baylee-cards-pool.workspace = true
 baylee-core.workspace = true
 baylee-engine.workspace = true
-baylee-gamehost = {workspace = true, features = ["foresight"]}
+baylee-gamehost = { workspace = true, features = ["foresight"] }
 baylee-local-link.workspace = true
 baylee-client-core.workspace = true
 baylee-protocol.workspace = true

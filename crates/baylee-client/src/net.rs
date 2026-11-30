@@ -3,8 +3,8 @@
 //! # Why this is a host and not a client
 //!
 //! The renderer already talks to a [`DuelHost`] rather than to a game: solo
-//! play installs [`LocalHost`](crate::LocalHost), which runs an engine in this
-//! process. Playing against a person changes exactly one thing — where the
+//! play installs the local adapter, which starts the bundled engine on desktop.
+//! Playing against a person changes exactly one thing — where the
 //! envelopes come from — so this module is a second [`DuelHost`] and nothing
 //! above it changes. Both hosts decode the same protobuf envelopes with the
 //! same function, which is what makes solo play a real test of the wire

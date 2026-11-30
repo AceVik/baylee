@@ -391,53 +391,17 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
         .current_dir(tmp.path())
         .stdout(Stdio::null()))?;
     let root = tmp.path().join("squashfs-root");
-    ensure!(
-        link_target(&root.join("AppRun")) == "opt/baylee/baylee-client",
-        "AppRun is not the launcher"
-    );
-    for file in [
-        "baylee-client",
-        "baylee-runtime",
-        "baylee-seat",
-        "baylee-engine-local",
-        "LICENSE",
-        "NOTICE",
-        "README.txt",
-        "assets/fonts/AlegreyaSans-Regular.ttf",
-    ] {
-        need(&root.join("opt/baylee").join(file))?;
-    }
-    need(&root.join("baylee.desktop"))?;
-    need(&root.join("baylee.png"))?;
-    for n in LINUX_ICON_SIZES {
-        need(&root.join(format!("usr/share/icons/hicolor/{n}x{n}/apps/baylee.png")))?;
-    }
-    // A Wayland dock pairs the window (app_id `baylee`, window_icon.rs) with
-    // the entry of that name; X11 by WM_CLASS.
-    let entry = fs::read_to_string(root.join("baylee.desktop"))?;
-    ensure!(
-        entry.lines().any(|l| l == "StartupWMClass=baylee"),
-        "the AppImage's desktop entry names no WM class"
-    );
-    // The `baylee:` scheme, for a desktop that integrates the image: the
-    // link reaches the launcher as its argument.
-    ensure!(
-        entry
-            .lines()
-            .any(|l| l == "MimeType=x-scheme-handler/baylee;")
-            && entry.lines().any(|l| l == "Exec=baylee-client %u"),
-        "the AppImage's desktop entry claims no baylee: links"
-    );
+    appimage_layout(&root)?;
     println!("AppImage: layout ok");
     output(Command::new("dpkg-deb").arg("--info").arg(&deb))?;
     let contents = output(Command::new("dpkg-deb").arg("--contents").arg(&deb))?;
     let has = |suffix: &str| contents.lines().any(|l| l.ends_with(suffix));
-    ensure!(has("./opt/baylee/baylee-runtime"), ".deb has no runtime");
-    ensure!(
-        has("./opt/baylee/baylee-engine-local"),
-        ".deb has no local engine"
-    );
-    ensure!(has("./opt/baylee/baylee-seat"), ".deb has no seat bridge");
+    for program in ["baylee-runtime", "baylee-engine-local", "baylee-seat"] {
+        ensure!(
+            has(&format!("./opt/baylee/{program}")),
+            ".deb has no {program}"
+        );
+    }
     for n in LINUX_ICON_SIZES {
         ensure!(
             has(&format!(
@@ -487,5 +451,46 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
         "removing the package left /opt/baylee"
     );
     println!(".deb: installed and removed");
+    Ok(())
+}
+
+fn appimage_layout(root: &Path) -> Result<()> {
+    ensure!(
+        link_target(&root.join("AppRun")) == "opt/baylee/baylee-client",
+        "AppRun is not the launcher"
+    );
+    for file in [
+        "baylee-client",
+        "baylee-runtime",
+        "baylee-seat",
+        "baylee-engine-local",
+        "LICENSE",
+        "NOTICE",
+        "README.txt",
+        "assets/fonts/AlegreyaSans-Regular.ttf",
+    ] {
+        need(&root.join("opt/baylee").join(file))?;
+    }
+    need(&root.join("baylee.desktop"))?;
+    need(&root.join("baylee.png"))?;
+    for n in LINUX_ICON_SIZES {
+        need(&root.join(format!("usr/share/icons/hicolor/{n}x{n}/apps/baylee.png")))?;
+    }
+    // A Wayland dock pairs the window (app_id `baylee`, window_icon.rs) with
+    // the entry of that name; X11 by WM_CLASS.
+    let entry = fs::read_to_string(root.join("baylee.desktop"))?;
+    ensure!(
+        entry.lines().any(|l| l == "StartupWMClass=baylee"),
+        "the AppImage's desktop entry names no WM class"
+    );
+    // The `baylee:` scheme, for a desktop that integrates the image: the
+    // link reaches the launcher as its argument.
+    ensure!(
+        entry
+            .lines()
+            .any(|l| l == "MimeType=x-scheme-handler/baylee;")
+            && entry.lines().any(|l| l == "Exec=baylee-client %u"),
+        "the AppImage's desktop entry claims no baylee: links"
+    );
     Ok(())
 }

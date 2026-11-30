@@ -60,7 +60,6 @@ impl<D: LoopDetection> LocalGame<D> {
     /// table moves while the house thinks. A table built for a test plays
     /// without it unless it asks.
     #[cfg(not(target_arch = "wasm32"))]
-    #[must_use]
     pub fn enable_search(&mut self) {
         static SEARCHES: std::sync::OnceLock<std::sync::Arc<baylee_gamehost::Searches>> =
             std::sync::OnceLock::new();
@@ -83,7 +82,6 @@ impl<D: LoopDetection> LocalGame<D> {
 
     /// Sets the maximum number of house AI steps answered per slice before
     /// streaming intermediate views.
-    #[must_use]
     pub const fn set_pump_budget(&mut self, budget: usize) {
         self.pump_budget = if budget == 0 { 1 } else { budget };
     }
@@ -163,7 +161,7 @@ impl<D: LoopDetection> LocalGame<D> {
             pending_out: Vec::new(),
             views: SeatViews::default(),
             record,
-            deck: own_deck(&preset, seat),
+            deck: baylee_local_link::own_deck(&preset, seat),
             record_name: record_name.to_string(),
             names: seat_names.to_vec(),
             pump_budget: 4096,

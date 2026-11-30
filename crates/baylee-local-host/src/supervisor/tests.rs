@@ -156,6 +156,7 @@ async fn case(fixture: &Fixture, mode: &str) -> Result<(), String> {
         Target::Game {
             input,
             output: &output,
+            record: None,
         },
         stopped,
         &pid,

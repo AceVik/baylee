@@ -125,6 +125,32 @@ fn settled(host: &mut ProcessHost) -> Vec<HostMessage> {
     }
 }
 
+fn reject_tower_record(record: &[u8], seat: PlayerId, point: &baylee_local_link::ResumePoint) {
+    let end = record.iter().position(|byte| *byte == b'\n').unwrap();
+    let mut header: serde_json::Value = serde_json::from_slice(&record[..end]).unwrap();
+    let tower = baylee_protocol::execution::Identity::native(
+        baylee_protocol::execution::Variant::Tower,
+        baylee_build::short(),
+        baylee_build::COMMIT,
+        19,
+    );
+    header["execution"] = serde_json::to_value(tower).unwrap();
+    let mut changed = serde_json::to_vec(&header).unwrap();
+    changed.extend_from_slice(&record[end..]);
+    assert!(
+        ProcessHost::resume(
+            command(),
+            changed,
+            &point.record,
+            seat,
+            &point.names,
+            &point.hash,
+            None
+        )
+        .is_err()
+    );
+}
+
 #[test]
 fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() {
     let seat = PlayerId::new(0);
@@ -156,32 +182,8 @@ fn concrete_local_variants_play_resume_and_reap_without_opening_user_settings() 
         let record = host.record().to_vec();
         drop(host);
 
-        // A Tower pack must never silently resume through this ordinary
-        // desktop adapter just because both disable loop detection.
         if policy == LoopPolicy::Off {
-            let end = record.iter().position(|byte| *byte == b'\n').unwrap();
-            let mut header: serde_json::Value = serde_json::from_slice(&record[..end]).unwrap();
-            let tower = baylee_protocol::execution::Identity::native(
-                baylee_protocol::execution::Variant::Tower,
-                baylee_build::short(),
-                baylee_build::COMMIT,
-                19,
-            );
-            header["execution"] = serde_json::to_value(tower).unwrap();
-            let mut changed = serde_json::to_vec(&header).unwrap();
-            changed.extend_from_slice(&record[end..]);
-            assert!(
-                ProcessHost::resume(
-                    command(),
-                    changed,
-                    &point.record,
-                    seat,
-                    &point.names,
-                    &point.hash,
-                    None
-                )
-                .is_err()
-            );
+            reject_tower_record(&record, seat, &point);
         }
 
         let mut invalid = Owned(Some(

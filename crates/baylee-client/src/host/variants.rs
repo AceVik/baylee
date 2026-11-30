@@ -89,7 +89,7 @@ pub fn install_resumed(
             .split(|byte| *byte == b'\n')
             .next()
             .ok_or("the record has no header")?;
-        let baylee_gamehost::record::Line::Header { preset, .. } =
+        let baylee_record::Line::Header { preset, .. } =
             serde_json::from_slice(first).map_err(|_| "the record header is invalid")?
         else {
             return Err("the record has no header".into());

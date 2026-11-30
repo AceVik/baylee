@@ -38,10 +38,8 @@ baylee-cardtext.workspace = true
 baylee-client-core.workspace = true
 baylee-core.workspace = true
 baylee-engine.workspace = true
-# `foresight`: an offline table's house searches within its levels' bounds
-# (`host.rs`, `LocalHost::into_installed`). Not `simulation`, the training
-# harness, which no shipped build may hold (`cargo dev gate shipped-features`).
-baylee-gamehost = { workspace = true, features = ["foresight"] }
+# Reads list metadata without hosting or reconstructing the game.
+baylee-record.workspace = true
 baylee-local-link.workspace = true
 baylee-protocol.workspace = true
 baylee-view.workspace = true
@@ -76,6 +74,7 @@ qrcodegen.workspace = true
 baylee-engine-local.workspace = true
 
 [dev-dependencies]
+baylee-gamehost.workspace = true
 baylee-client = { path = ".", features = ["embedded-host"] }
 baylee-engine-local.workspace = true
 baylee-tower-content.workspace = true

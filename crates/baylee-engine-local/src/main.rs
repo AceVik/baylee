@@ -7,7 +7,6 @@ use baylee_engine_local::session::LocalGame;
 use baylee_local_link::wire::{
     Bootstrap, Contract, FRAME_LIMIT, INITIAL_LIMIT, Initial, Input, Output, RECORD_CHUNK, Reply,
 };
-use std::io::Write as _;
 use std::{io, sync::mpsc};
 
 fn main() -> std::process::ExitCode {
@@ -33,7 +32,6 @@ fn run() -> Result<(), String> {
         baylee_local_link::wire::HELLO_LIMIT,
     )
     .map_err(|_| "the local hello failed")?;
-    io::stdout().flush().map_err(|_| "the local hello failed")?;
     let (initial_tx, initial_rx) = mpsc::sync_channel(1);
     let (input_tx, input_rx) = mpsc::sync_channel(1);
     std::thread::Builder::new()

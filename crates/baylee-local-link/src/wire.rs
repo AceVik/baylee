@@ -123,15 +123,6 @@ impl Bootstrap {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum RecordLine {
-    Header {
-        preset: Box<baylee_core::preset::GamePreset>,
-        execution: Option<Identity>,
-    },
-}
-
 /// Reads the bounded first line to select the engine mode. The engine validates the full record.
 ///
 /// # Errors
@@ -145,8 +136,12 @@ pub fn recorded_preset(record: &[u8]) -> Result<baylee_core::preset::GamePreset,
     if first.len() > 2 * 1024 * 1024 {
         return Err("the local record header is too large".into());
     }
-    let RecordLine::Header { preset, execution } =
-        serde_json::from_slice(first).map_err(|_| "the local record header is invalid")?;
+    let baylee_record::Line::Header {
+        preset, execution, ..
+    } = serde_json::from_slice(first).map_err(|_| "the local record header is invalid")?
+    else {
+        return Err("the record has no header".into());
+    };
     let expected = Contract::new(preset.house_rules.loop_policy)
         .execution
         .variant;

@@ -1875,6 +1875,7 @@ dependencies = [
  "baylee-local-host",
  "baylee-local-link",
  "baylee-protocol",
+ "baylee-record",
  "baylee-seal",
  "baylee-tower-content",
  "baylee-update",
@@ -2208,6 +2209,7 @@ dependencies = [
  "baylee-core",
  "baylee-engine",
  "baylee-protocol",
+ "baylee-record",
  "baylee-view",
  "serde",
  "serde_json",
@@ -2323,6 +2325,7 @@ dependencies = [
  "baylee-core",
  "baylee-engine",
  "baylee-protocol",
+ "baylee-record",
  "baylee-view",
  "prost",
  "serde",
@@ -2397,6 +2400,19 @@ dependencies = [
  "serde_json",
  "sha2 0.11.2",
  "unicode-normalization",
+]
+
+[[package]]
+name = "baylee-record"
+version = "0.2.5-beta.o1"
+dependencies = [
+ "baylee-cards",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-protocol",
+ "baylee-view",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
