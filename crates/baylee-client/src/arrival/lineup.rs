@@ -479,7 +479,7 @@ fn card(
         }
     });
     commands.entity(card).add_child(main).with_children(|card| {
-        deck_line(card, fonts, seat, compact, accent, rim).add_child(status);
+        deck_line(card, fonts, seat, compact, accent, rim, status);
     });
     card
 }
@@ -544,14 +544,15 @@ fn portrait(commands: &mut Commands, fonts: &UiFonts, seat: &Seat, compact: bool
     disc
 }
 
-fn deck_line<'a>(
-    card: &'a mut ChildSpawnerCommands,
+fn deck_line(
+    card: &mut ChildSpawnerCommands,
     fonts: &UiFonts,
     seat: &Seat,
     compact: bool,
     accent: Color,
     rim: Color,
-) -> EntityCommands<'a> {
+    status: Entity,
+) {
     card.spawn((
         Node {
             align_items: AlignItems::Center,
@@ -596,6 +597,7 @@ fn deck_line<'a>(
             }
         });
     })
+    .add_child(status);
 }
 
 fn badge(parent: &mut ChildSpawnerCommands, art: RankArt, size: f32) {
