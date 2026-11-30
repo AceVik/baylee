@@ -210,6 +210,13 @@ pub(super) fn draw(
         kit.m.head,
         tokens::INK,
     );
+    let heading_height = kit.m.hit;
+    commands
+        .entity(title)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.min_height = px(heading_height);
+        });
     commands.entity(parent).add_child(title);
     own_rank(commands, parent, kit, look);
     if !look.eligible {

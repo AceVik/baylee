@@ -11192,6 +11192,7 @@ RankedModeEntry = Play a 1v1 match for player and deck Elo.
 RankedBoard = Leaderboards
 RankedStandings = Standings
 RankedBoardLoading = Updating…
+# Arguments: league
 RankedLeagueSelection = League: { $league }
 RankedQueue = Find a ranked opponent
 RankedPlayers = Players
