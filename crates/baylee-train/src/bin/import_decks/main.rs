@@ -182,7 +182,7 @@ use strategy::{classify_deck_strategy, color_string};
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     let root = repo_root();
-    let working = Working::scan(&root).context("scanning Working card pool")?;
+    let working = Working::for_training(&root).context("reading the training card pool")?;
     let held_out_set = deckgen::held_out(&working, 20);
 
     let train_safe_working: Vec<CardIndex> = working
