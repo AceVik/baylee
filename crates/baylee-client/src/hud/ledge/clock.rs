@@ -15,9 +15,13 @@ pub(super) fn clock_placement(
     shown: bool,
     armed: bool,
     answers: &[(Says, String)],
-) -> (Clock, Option<PromptAction>) {
+) -> (Clock, Option<Says>) {
     if !shown {
         return (Clock::None, None);
+    }
+    let cancel = Says::Command(super::MenuAction::CancelCast);
+    if !armed && answers.iter().any(|(says, _)| *says == cancel) {
+        return (Clock::InButton, Some(cancel));
     }
     let clocked = duel
         .interaction
@@ -30,11 +34,8 @@ pub(super) fn clock_placement(
                 .is_none_or(baylee_client_core::arrange::Arrangement::is_as_offered)
         })
         .and_then(|i| baylee_client_core::ledge::clock_answer(i.pending()))
-        .filter(|button| {
-            answers
-                .iter()
-                .any(|(says, _)| *says == Says::Answer(*button))
-        });
+        .map(Says::Answer)
+        .filter(|button| answers.iter().any(|(says, _)| says == button));
     match clocked {
         Some(_) => (Clock::InButton, clocked),
         None => (Clock::Beside, None),
@@ -225,7 +226,7 @@ mod tests {
         let answers = [(Says::Answer(PromptAction::Confirm), String::new())];
         assert_eq!(
             clock_placement(&duel, true, false, &answers),
-            (Clock::InButton, Some(PromptAction::Confirm))
+            (Clock::InButton, Some(Says::Answer(PromptAction::Confirm)))
         );
         assert!(duel.interaction.as_mut().unwrap().rearrange(&[b, a]));
         assert_eq!(

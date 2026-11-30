@@ -45,6 +45,7 @@ use baylee_engine::choice::Pending;
 
 mod attack;
 mod block;
+mod damage;
 
 /// Combat's two named lists, the attack and the block declaration; at most
 /// one of them reads anything for a question.
@@ -176,6 +177,7 @@ pub struct DrawerRevision {
     lines: Vec<Line>,
     /// The value of the number being chosen, when one is.
     number: Option<u32>,
+    damage: Option<damage::Share>,
     /// What has been typed into the creature-type filter, when it is open.
     /// `Some("")` is an open and empty box, which is not the same as no box.
     ///
@@ -254,6 +256,7 @@ impl DrawerRevision {
         self.head.is_none()
             && self.lines.is_empty()
             && self.number.is_none()
+            && self.damage.is_none()
             && self.filter.is_none()
             // Rows are drawn even when the list is empty *if* a filter is
             // open — see the filter's own comment — but an empty list with no
@@ -525,8 +528,11 @@ fn fill_panel(
         crate::hud::add_child_if_alive(commands, panel, written);
     }
 
-    if let Some(value) = revision.number {
-        let row = stepper(commands, fonts, value);
+    if let Some(share) = &revision.damage {
+        let body = damage::body(commands, fonts, lang, share, revision.decision_id);
+        crate::hud::add_child_if_alive(commands, panel, body);
+    } else if let Some(value) = revision.number {
+        let row = stepper(commands, fonts, value, revision.decision_id);
         crate::hud::add_child_if_alive(commands, panel, row);
     }
 
@@ -1086,6 +1092,9 @@ fn reading(
         .as_ref()
         .filter(|_| !waiting)
         .and_then(|i| i.edits_number().then(|| i.number()));
+    let damage = (!waiting && !elsewhere)
+        .then(|| damage::Share::read(duel, lang, texts))
+        .flatten();
 
     // Drawn whether or not anything matches: a filter with no rows under it
     // is exactly when a player needs to see what they typed.
@@ -1173,6 +1182,7 @@ fn reading(
             .and_then(baylee_client_core::Interaction::decision_id),
         lines,
         number,
+        damage,
         filter,
         rows,
         seat_filters,
@@ -1271,7 +1281,12 @@ fn combat_lines(
 }
 
 /// The number, with an arrow either side of it.
-fn stepper(commands: &mut Commands, fonts: &UiFonts, value: u32) -> Entity {
+fn stepper(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    value: u32,
+    decision_id: Option<baylee_client_core::interaction::DecisionId>,
+) -> Entity {
     let row = commands
         .spawn((
             Node {
@@ -1283,7 +1298,7 @@ fn stepper(commands: &mut Commands, fonts: &UiFonts, value: u32) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    let minus = arrow(commands, fonts, -1, "\u{2212}");
+    let minus = arrow(commands, fonts, -1, "\u{2212}", decision_id);
     let shown = commands
         .spawn((
             Text::new(value.to_string()),
@@ -1292,7 +1307,7 @@ fn stepper(commands: &mut Commands, fonts: &UiFonts, value: u32) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    let plus = arrow(commands, fonts, 1, "+");
+    let plus = arrow(commands, fonts, 1, "+", decision_id);
     commands.entity(row).add_children(&[minus, shown, plus]);
     row
 }
@@ -1302,12 +1317,18 @@ fn stepper(commands: &mut Commands, fonts: &UiFonts, value: u32) -> Entity {
 /// It was brass on parchment, which is the slip's register and the wrong one
 /// here: a button on this panel is a button on the shelf, and two registers
 /// on one piece of furniture is what §3 is written to stop.
-fn arrow(commands: &mut Commands, fonts: &UiFonts, delta: i32, glyph: &str) -> Entity {
+fn arrow(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    delta: i32,
+    glyph: &str,
+    decision_id: Option<baylee_client_core::interaction::DecisionId>,
+) -> Entity {
     let (fill, edge, ink) = PANEL_KEY;
     commands
         .spawn((
             PromptButton {
-                decision_id: None,
+                decision_id,
                 action: PromptAction::Step(delta),
             },
             Node {

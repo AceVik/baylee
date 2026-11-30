@@ -261,6 +261,20 @@ pub fn pointer(
                     step_number(&mut duel, delta);
                     None
                 }
+                PromptAction::DamageAmount(value) => {
+                    if let Some(interaction) = duel.interaction.as_mut()
+                        && matches!(
+                            interaction.pending(),
+                            baylee_engine::choice::Pending::ChooseNumber {
+                                reason: baylee_engine::choice::NumberPrompt::CombatDamage { .. },
+                                ..
+                            }
+                        )
+                    {
+                        interaction.set_number(value);
+                    }
+                    None
+                }
             };
             if let Some(action) = action {
                 duel.submit(action);

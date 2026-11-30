@@ -164,7 +164,14 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             if current.is_none_or(|active| active.what != clock.what || active.seq != clock.seq) {
                 return Vec::new();
             }
-            return self.forfeit_ranked(clock.seat);
+            let explicit = clock.what == Deadline::Decide
+                && self
+                    .session
+                    .as_ref()
+                    .is_some_and(|session| session.explicit_timeout_for(clock.seat).is_some());
+            if !explicit {
+                return self.forfeit_ranked(clock.seat);
+            }
         }
         let budget = self.pump_budget;
         let Some(session) = self.session.as_mut() else {

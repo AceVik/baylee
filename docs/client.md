@@ -6957,13 +6957,14 @@ same (`Phrase::MultikickerHowOften`), and its top is capped at what the seat's
 own mana pays as an X's is (`Duel::cap_x`, `manaplan::greatest_repeat`): the
 engine leaves it open, up to its ceiling of 50, while a land is untapped.
 
-A share of a trampler's damage adds what the number decides, while the rest can
-still go past the blockers: "– 3 is lethal here. Once every blocker has lethal,
-the rest tramples over to what it attacks." (`Phrase::CombatDamageTrample`, after
-either share line). "Assign the rest automatically" takes that lethal from the
-question and not from the view, inside the question's `min` and `max`, so it plays
-what a game that does not ask plays (`CombatAuto`, `docs/protocol.md` §"What a
-number counts").
+The damage sheet names the source and current recipient, the share's position,
+and how much damage is still available. Minimum, lethal and all set the
+displayed number within the bounds of the question. Confirm sends the selected
+number. When trample still applies, the sheet identifies the player,
+planeswalker or battle it attacks. On the final blocker it previews the exact
+overflow for the chosen amount. "Assign the rest automatically" takes lethal
+from the question when supplied and respects its bounds (`CombatAuto`,
+`docs/protocol.md` §"What a number counts").
 
 A resolved spell two "instead"s want asks where it goes (`docs/protocol.md`,
 "Where a resolved spell goes"): "Where does the spell go?" over one row per

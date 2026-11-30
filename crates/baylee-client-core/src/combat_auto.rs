@@ -1,5 +1,4 @@
 //! Finish the remaining shares of one explicitly approved damage division.
-use crate::board::keyword_bits;
 use crate::decision::resource_player;
 use baylee_core::ids::ObjectId;
 use baylee_engine::choice::{NumberPrompt, Pending, PlayerAction};
@@ -77,23 +76,13 @@ impl CombatAuto {
         else {
             return None;
         };
-        let target = view.object(recipient)?;
-        let touch = view
-            .object(self.source)
-            .is_some_and(|o| o.keywords & keyword_bits::DEATHTOUCH != 0);
-        let lethal = match (told, touch) {
-            (Some(told), _) => told,
-            (None, true) => 1,
-            (None, false) => {
-                u32::try_from(i32::from(target.toughness.unwrap_or(0)) - i32::from(target.damage))
-                    .unwrap_or(0)
-            }
-        };
-        let amount = if target.controller == resource_player(view) {
-            max
-        } else {
-            lethal.clamp(min, max)
-        };
+        let amount = view.automatic_combat_share(
+            resource_player(view),
+            self.source,
+            recipient,
+            min..=max,
+            told,
+        )?;
         self.sent_at = Some(view.seq);
         self.next = self.next.saturating_add(1);
         Some(PlayerAction::ChooseNumber(amount))
@@ -103,6 +92,7 @@ impl CombatAuto {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::keyword_bits;
     use crate::test_support::{ViewBuilder, token};
 
     fn pending(index: u8, left: u32) -> Pending {

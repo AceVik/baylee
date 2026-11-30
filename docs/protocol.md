@@ -1538,6 +1538,13 @@ asked a moment ago. It is anchored to a count of questions and not to a
 timestamp for the reason that counter exists at all: it counts *questions
 asked* rather than frames sent, so an opponent's priority hold cannot wind it.
 
+An expired decision clock cancels a cancellable cast or automatically
+assigns the rest of the current creature's combat damage. The session
+finishes consecutive shares of that division only, keeping each accepted
+answer in its record. Ranked uses these two actions for their respective
+questions. Its other decision and disconnect deadlines use the ranked
+forfeit policy.
+
 ### Every seat is asked its mulligan at once (view version 32)
 
 Before turn 1 every seat owes its own `Mulligan`, and later its own
