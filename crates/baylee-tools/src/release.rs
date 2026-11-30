@@ -108,7 +108,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["assets", directory] => print!("{}", profile::assets(&root.join(directory), directory)?),
         ["timings", repository, run] => print!("{}", timing::write(repository, run, None)?),
         ["timings", repository, run, attempt] => {
-            print!("{}", timing::write(repository, run, Some(attempt))?)
+            print!("{}", timing::write(repository, run, Some(attempt))?);
         }
         ["check-installers", "--install", target, version] => {
             check::run(root, true, target, version)?;
