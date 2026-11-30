@@ -413,21 +413,7 @@ fn card(
         ))
         .id();
     let disc = portrait(commands, fonts, seat, compact);
-    let state = Readiness {
-        own: seat.own,
-        local_ai: seat.local_ai,
-    };
-    let (word, tint) = ready(&state, journey, local_ready, lang);
-    let status = commands
-        .spawn((
-            state,
-            Text::new(word),
-            tf(fonts, if compact { 9.0 } else { 11.0 }),
-            TextColor(tint),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let status = readiness_label(commands, fonts, seat, compact, lang, journey, local_ready);
     let main = commands
         .spawn((
             Node {
@@ -482,6 +468,32 @@ fn card(
         deck_line(card, fonts, seat, compact, accent, rim, status);
     });
     card
+}
+
+fn readiness_label(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    seat: &Seat,
+    compact: bool,
+    lang: Lang,
+    journey: &Journey,
+    local_ready: bool,
+) -> Entity {
+    let state = Readiness {
+        own: seat.own,
+        local_ai: seat.local_ai,
+    };
+    let (word, tint) = ready(&state, journey, local_ready, lang);
+    commands
+        .spawn((
+            state,
+            Text::new(word),
+            tf(fonts, if compact { 9.0 } else { 11.0 }),
+            TextColor(tint),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id()
 }
 
 fn portrait(commands: &mut Commands, fonts: &UiFonts, seat: &Seat, compact: bool) -> Entity {
