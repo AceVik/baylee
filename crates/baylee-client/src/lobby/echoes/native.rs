@@ -747,6 +747,9 @@ fn socket_updates(state: &mut ResMut<'_, LobbyState>, showing: bool) {
             }
         }
         if let Some(done) = updates.finished {
+            if done.failure == Some(Error::TermsRequired) {
+                super::super::central::require_terms(state);
+            }
             if done.failure.is_none() && done.work.play().is_some() {
                 admit(state, done);
             } else if let Ok(mut inbox) = state.echoes.worker.inbox.lock() {

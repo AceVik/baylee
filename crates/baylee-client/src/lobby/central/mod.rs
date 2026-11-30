@@ -1046,6 +1046,13 @@ fn admission_answered(
     epoch: u64,
     mailbox: &Mailbox,
 ) {
+    if admission
+        .as_ref()
+        .is_err_and(|turned| turned.error == Error::TermsRequired)
+    {
+        post_terms_required(mailbox, epoch);
+        return;
+    }
     let stale = admission.as_ref().ok().and_then(|value| value.terms_stale);
     let renewal = admission
         .as_ref()
@@ -1077,6 +1084,13 @@ fn admission_answered(
                 Box::new(Reply::Terms(super::front::terms::TermsReply::CentralBound)),
             ));
         }
+    }
+}
+
+fn post_terms_required(mailbox: &Mailbox, epoch: u64) {
+    if let Ok(mut messages) = mailbox.0.lock() {
+        let terms = super::front::terms::TermsReply::CentralStale;
+        messages.push(Reply::Remote(epoch, Box::new(Reply::Terms(terms))));
     }
 }
 
@@ -1140,7 +1154,12 @@ pub(super) fn refresh_gateway(state: &LobbyState, mailbox: &Mailbox) {
             Err(Error::Rejected) => match account.admit_saying(&gateway) {
                 // Central or the gateway said no: only a failure to ask leaves
                 // the session standing.
-                Err(turned) if !matches!(turned.error, Error::Unavailable | Error::Busy) => {
+                Err(turned)
+                    if !matches!(
+                        turned.error,
+                        Error::Unavailable | Error::Busy | Error::TermsRequired
+                    ) =>
+                {
                     if let Ok(mut messages) = target.0.lock() {
                         let gone = Box::new(session_gone(lang, &turned));
                         messages.push(Reply::Remote(epoch, gone));
@@ -1150,12 +1169,7 @@ pub(super) fn refresh_gateway(state: &LobbyState, mailbox: &Mailbox) {
             },
             // Central put new terms in force: it gives out no token until they
             // are accepted, and the session must not just run out on the player.
-            Err(Error::TermsRequired) => {
-                if let Ok(mut messages) = target.0.lock() {
-                    let terms = super::front::terms::TermsReply::CentralStale;
-                    messages.push(Reply::Remote(epoch, Box::new(Reply::Terms(terms))));
-                }
-            }
+            Err(Error::TermsRequired) => post_terms_required(&target, epoch),
             Err(_) => {}
         }
     }));
@@ -1283,6 +1297,16 @@ pub(super) fn terms_pending(state: &LobbyState) -> bool {
         .central
         .as_ref()
         .is_some_and(|central| central.terms_pending)
+}
+
+/// Central refused a signed-in account operation until its current terms are accepted.
+pub(super) fn require_terms(state: &mut LobbyState) {
+    if let Some(central) = &mut state.central
+        && central.handle.is_some()
+    {
+        central.admitting = false;
+        central.terms_pending = true;
+    }
 }
 
 /// Central's own terms accepted (and a move that waited for them done):
@@ -1767,7 +1791,6 @@ mod tests {
             Error::Unavailable,
             Error::Conflict,
             Error::Busy,
-            Error::TermsRequired,
         ] {
             let mailbox = Mailbox::default();
             admission_answered(Err(error.into()), Lang::En, 7, &mailbox);
@@ -1781,6 +1804,18 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    #[test]
+    fn a_central_terms_refusal_during_admission_reopens_the_account_sheet() {
+        let mailbox = Mailbox::default();
+        admission_answered(Err(Error::TermsRequired.into()), Lang::En, 7, &mailbox);
+        let replies = std::mem::take(&mut *mailbox.0.lock().unwrap());
+        assert!(matches!(
+            replies.as_slice(),
+            [Reply::Remote(7, reply)]
+                if matches!(**reply, Reply::Terms(super::super::front::terms::TermsReply::CentralStale))
+        ));
     }
 
     #[test]

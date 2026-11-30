@@ -1,4 +1,4 @@
-use super::{Account, Error};
+use super::{Account, Error, gateway_refusal};
 use crate::TowerHttp;
 use baylee_tower_api::{Host, Location, Phase, Request, Response};
 use uuid::Uuid;
@@ -72,15 +72,6 @@ impl Account {
             admission,
             seat,
         })
-    }
-}
-
-fn gateway_refusal(error: Error) -> Error {
-    // A remote gateway cannot demand a Central terms/sign-out flow. Only Central
-    // (or its introspected Tower scope) can identify that account requirement.
-    match error {
-        Error::TermsRequired => Error::Rejected,
-        other => other,
     }
 }
 
