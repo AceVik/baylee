@@ -38,6 +38,24 @@ fn provider_audit_identity_binds_mixed_codex_models_to_their_own_seats() {
     }
 }
 
+#[test]
+fn astra_medium_audit_requires_two_exact_medium_seats_and_a_receipt() {
+    let models = json!(["gpt-6.2-astra", "gpt-6.2-astra"]);
+    let mind =
+        json!({"kind":"llm_cli","provider":"codex","model":"gpt-6.2-astra","effort":"medium"});
+    let mut receipt = json!({"requested_models":models,"requested_minds":[mind,mind]});
+    let mut audit = json!({"schema_version":2,"audit_contract":"codex_direct_executed_v2",
+        "seats":[{"seat":0,"mind":mind},{"seat":1,"mind":mind}]});
+    assert!(verify_provider_audit_identity(&audit, &models, Some(&receipt)).is_ok());
+    assert!(verify_provider_audit_identity(&audit, &models, None).is_err());
+    let low = json!({"schema_version":1,"audit_contract":"astra_direct_executed_v1",
+        "model":"codex:gpt-6.2-astra","effort":"low"});
+    assert!(verify_provider_audit_identity(&low, &models, Some(&receipt)).is_err());
+    audit["seats"][1]["mind"]["effort"] = json!("low");
+    receipt["requested_minds"][1]["effort"] = json!("low");
+    assert!(verify_provider_audit_identity(&audit, &models, Some(&receipt)).is_err());
+}
+
 fn fixture(root: &Path, seed: u64, mtime: u32) -> Result<(Selected, Vec<u8>)> {
     let attempt = root.join("attempts/attempt-000000003");
     std::fs::create_dir_all(&attempt)?;
