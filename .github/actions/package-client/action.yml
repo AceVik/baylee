@@ -7,7 +7,7 @@ inputs:
   version:
     description: Version printed on the packages
     required: true
-  profile:
+  cargo-profile:
     description: Cargo profile whose four executables are staged
     required: true
 runs:
@@ -17,7 +17,7 @@ runs:
       env:
         PACKAGE_VERSION: ${{ inputs.version }}
         PACKAGE_TARGET: ${{ inputs.target }}
-        PACKAGE_PROFILE: ${{ inputs.profile }}
+        PACKAGE_PROFILE: ${{ inputs.cargo-profile }}
       run: |
         archive=$(cargo tools package client "target/$PACKAGE_TARGET/$PACKAGE_PROFILE" "$PACKAGE_TARGET" "$PACKAGE_VERSION")
         mkdir -p out

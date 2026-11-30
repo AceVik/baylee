@@ -237,7 +237,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           version: ${{ steps.version.outputs.value }}
-          profile: ${{ env.PACKAGE_PROFILE }}
+          cargo-profile: ${{ env.PACKAGE_PROFILE }}
       - if: env.OFFLOAD_PACKAGING == 'true'
         name: Send the Mac programs and symbols to a hosted packager
         shell: bash
@@ -305,7 +305,7 @@ jobs:
         with:
           target: ${{ matrix.triple }}
           version: ${{ inputs.version }}
-          profile: dist
+          cargo-profile: dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-engine-component-${{ matrix.triple }}
