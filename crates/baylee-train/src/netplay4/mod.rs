@@ -780,6 +780,11 @@ impl NetPlayer4 {
         self.policy_mode
     }
 
+    /// Select the fail-closed ranked raw decoder and subset sampler.
+    pub fn set_strict_raw(&mut self) {
+        self.choice_guard.strict_raw = true;
+    }
+
     /// Updates the sampling temperature `tau` in place.
     pub fn set_temperature(&mut self, tau: f32) {
         self.temperature = tau.max(0.0);
