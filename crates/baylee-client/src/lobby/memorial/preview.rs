@@ -17,9 +17,11 @@ impl UiMaterial for PreviewMaterial {
     }
 }
 #[derive(Resource, Default)]
-struct Previews {
-    images: Option<[Handle<Image>; PHOTOS]>,
-    materials: [Option<Handle<PreviewMaterial>>; PHOTOS],
+struct Previews(Option<[Preview; PHOTOS]>);
+
+struct Preview {
+    image: Handle<Image>,
+    material: Handle<PreviewMaterial>,
 }
 #[derive(Component)]
 pub(super) struct Photo;
@@ -61,28 +63,27 @@ fn show(
         return;
     };
     let photo = state.memorial.photo;
-    if previews.images.is_none() {
-        previews.images = Some(std::array::from_fn(|i| {
-            server.load(format!("memorial/baylee-{}.jpg", i + 1))
+    if previews.0.is_none() {
+        previews.0 = Some(std::array::from_fn(|i| {
+            let image = server.load(format!("memorial/baylee-{}.jpg", i + 1));
+            let (x, y) = FOCAL[i];
+            let material = materials.add(PreviewMaterial {
+                focal: Vec4::new(x, y, 12.0, 0.15),
+                photo: image.clone(),
+            });
+            Preview { image, material }
         }));
     }
-    let Some(images) = previews.images.as_ref() else {
+    let Some(ready) = previews.0.as_ref() else {
         return;
     };
-    let image = images[photo].clone();
-    if !server.is_loaded_with_dependencies(image.id()) {
+    let preview = &ready[photo];
+    if !server.is_loaded_with_dependencies(preview.image.id()) {
         return;
     }
-    let material = previews.materials[photo].clone().unwrap_or_else(|| {
-        let (x, y) = FOCAL[photo];
-        let material = materials.add(PreviewMaterial {
-            focal: Vec4::new(x, y, 12.0, 0.15),
-            photo: image,
-        });
-        previews.materials[photo] = Some(material.clone());
-        material
-    });
-    if current.is_none_or(|current| current.0 != material) {
-        commands.entity(entity).try_insert(MaterialNode(material));
+    if current.is_none_or(|current| current.0 != preview.material) {
+        commands
+            .entity(entity)
+            .try_insert(MaterialNode(preview.material.clone()));
     }
 }
