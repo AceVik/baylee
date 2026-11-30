@@ -272,7 +272,7 @@ fn the_countdown_stands_in_the_button_the_clock_presses() {
     });
     assert_eq!(
         placed(&priority, true, false),
-        (Clock::InButton, Some(PromptAction::Confirm)),
+        (Clock::InButton, Some(Says::Answer(PromptAction::Confirm))),
         "at priority the clock passes, and the Pass button says so"
     );
     for (pending, button) in [
@@ -298,10 +298,26 @@ fn the_countdown_stands_in_the_button_the_clock_presses() {
             PromptAction::DeclareNothing,
         ),
         (yes_no(YesNoPrompt::Kicker), PromptAction::No),
+        (
+            Pending::ChooseNumber {
+                player: me,
+                min: 0,
+                max: 3,
+                reason: baylee_engine::choice::NumberPrompt::CombatDamage {
+                    source: ObjectId::new(3, 0),
+                    recipient: ObjectId::new(4, 0),
+                    index: 0,
+                    of: 2,
+                    left: 3,
+                    lethal: None,
+                },
+            },
+            PromptAction::AutoDamage,
+        ),
     ] {
         assert_eq!(
             placed(&asked(pending.clone()), true, false),
-            (Clock::InButton, Some(button)),
+            (Clock::InButton, Some(Says::Answer(button))),
             "{pending:?}"
         );
     }
@@ -324,6 +340,11 @@ fn the_countdown_stands_in_the_button_the_clock_presses() {
     }
     // An armed deed takes the row away, and no clock means no cell.
     assert_eq!(placed(&priority, true, true), (Clock::Beside, None));
+    let cancel = Says::Command(crate::hud::MenuAction::CancelCast);
+    assert_eq!(
+        clock_placement(&priority, true, false, &[(cancel, "Cancel cast".into())]),
+        (Clock::InButton, Some(cancel))
+    );
     assert_eq!(placed(&priority, false, false), (Clock::None, None));
     // Another seat's question puts no answers on this shelf.
     let theirs = asked(Pending::Priority {

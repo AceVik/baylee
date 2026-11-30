@@ -2012,6 +2012,27 @@ NoMaxHandSize = No maximum hand size
 
 # Finish only the current creature's remaining damage division.
 AutoCombatDamage = Assign the rest automatically
+CombatShareTitle = Assign combat damage
+CombatShareRecipient = Creature receiving damage
+CombatShareConfirm = Assign this damage
+# Arguments: current, total
+CombatShareProgress = Recipient { $current } of { $total }
+# Arguments: amount
+CombatSharePool = { $amount } damage available
+# Arguments: amount
+CombatShareRemaining = { $amount } damage left after this
+# Arguments: amount
+CombatShareMinimum = Minimum · { $amount }
+# Arguments: amount
+CombatShareLethal = Lethal · { $amount }
+# Arguments: amount
+CombatShareAll = All · { $amount }
+# Arguments: target
+CombatShareTrampleTarget = Trample → { $target }
+# Arguments: amount
+CombatShareTrampleExact = { $amount } damage reaches this target
+CombatShareTramplePending = Excess goes through after all blockers have lethal damage
+CombatShareTrampleBlocked = This assignment prevents damage from trampling through
 
 # No
 ActAnswerNo = No

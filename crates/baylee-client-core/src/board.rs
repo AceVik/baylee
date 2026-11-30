@@ -53,7 +53,7 @@ pub mod keyword_bits {
     /// Double strike.
     pub const DOUBLE_STRIKE: u128 = 1 << 2;
     /// Deathtouch.
-    pub const DEATHTOUCH: u128 = 1 << 3;
+    pub const DEATHTOUCH: u128 = baylee_view::DEATHTOUCH_BIT;
     /// Haste.
     pub const HASTE: u128 = 1 << 4;
     /// Hexproof.

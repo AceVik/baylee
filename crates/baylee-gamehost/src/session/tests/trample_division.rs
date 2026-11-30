@@ -108,8 +108,8 @@ fn finish_combat(session: &mut Session) -> (i32, usize) {
     )
 }
 
-/// The clock asks the house, and that is an answer the question takes, and
-/// the game it plays is the one a table without the question plays.
+/// One elapsed countdown finishes the current assignment, including the
+/// final blocker that sends the remainder through to the defender.
 #[test]
 fn the_clock_plays_what_a_game_without_the_question_plays() {
     let mut plain = table();
@@ -119,19 +119,14 @@ fn the_clock_plays_what_a_game_without_the_question_plays() {
     assert_eq!(played.state().players[1].life, 18, "6 less 2 and 2");
 
     let mut session = at_the_question(&table());
-    for _ in 0..2 {
-        if !is_the_question(session.pending()) {
-            break;
-        }
-        let at = session.asked_at(ME).expect("the seat is asked");
-        let answer = session.timeout_action(ME).expect("an answer to write down");
-        assert!(session.pending().answer_fault(&answer).is_none());
-        session
-            .answer_by_clock(ME, at)
-            .expect("the seat is asked")
-            .expect("the clock's answer stands");
-        session.pump();
-    }
+    let at = session.asked_at(ME).expect("the seat is asked");
+    let answer = session.timeout_action(ME).expect("an answer to write down");
+    assert!(session.pending().answer_fault(&answer).is_none());
+    session
+        .answer_by_clock(ME, at)
+        .expect("the seat is asked")
+        .expect("the clock's answer stands");
+    assert!(!is_the_question(session.pending()));
     assert_eq!(finish_combat(&mut session), (18, 2));
 }
 

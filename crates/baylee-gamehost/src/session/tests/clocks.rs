@@ -88,6 +88,54 @@ fn a_clock_answer_does_not_fear_a_teammate() {
     );
 }
 
+#[test]
+fn timing_out_during_a_cast_puts_the_spell_back() {
+    let me = PlayerId::new(0);
+    let bolt = baylee_cards::decks::by_name("Lightning Bolt").expect("in the pool");
+    let entry = |card| DeckEntry {
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+        card,
+        print: PrintRef::new(0),
+    };
+    let mut preset = test_preset();
+    preset.house_rules.starting_player = Some(0);
+    preset.seats[0].starting_hand = Some(vec![entry(bolt)]);
+    preset.seats[0].starting_battlefield =
+        vec![entry(baylee_cards::decks::by_name("Mountain").unwrap())];
+    let mut session = Session::new(&preset).unwrap();
+    session.pump();
+    let mut asked = false;
+    for _ in 0..40 {
+        let seat = session.awaiting_seat().unwrap();
+        if seat == me
+            && session.state().turn.step == baylee_engine::turn::Step::Main
+            && matches!(session.pending(), Pending::Priority { .. })
+        {
+            asked = true;
+            break;
+        }
+        let action = if matches!(session.pending(), Pending::Mulligan { .. }) {
+            PlayerAction::MulliganKeep
+        } else {
+            PlayerAction::PassPriority
+        };
+        session.act(seat, action).unwrap();
+    }
+    assert!(asked, "first main phase");
+    let hand = baylee_engine::zone::ZoneLocation::Hand(me);
+    let card = session.state().zones.list(hand)[0];
+    session.act(me, PlayerAction::CastSpell { card }).unwrap();
+    assert_eq!(
+        session.explicit_timeout_for(me),
+        Some(PlayerAction::CancelCast)
+    );
+    clock_answers(&mut session, me).unwrap().unwrap();
+    assert_eq!(session.explicit_timeout_for(me), None);
+    assert!(session.state().zones.list(hand).contains(&card));
+    assert!(session.state().zones.stack_is_empty());
+}
+
 /// A seat that runs out of time at priority passes, with a spell it
 /// could cast in hand and the land to cast it (#258). Before, the house
 /// played the seat in full and cast the spell for it, which a player

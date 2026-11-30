@@ -49,7 +49,7 @@ mod statics_stream;
 mod status;
 mod turn;
 
-pub use combat::{AttackerView, BlockerView, CombatView};
+pub use combat::{AttackerView, BlockerView, CombatView, DEATHTOUCH_BIT};
 pub use counters::{CounterEntry, CounterKind};
 pub use game_static::{Finish, GameStatic, PrintEntry, SeatIdentity};
 pub use log::{

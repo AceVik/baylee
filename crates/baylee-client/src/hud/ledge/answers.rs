@@ -369,6 +369,14 @@ pub(super) fn confirmation_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
         } else {
             Phrase::ChangeTarget
         }
+    } else if matches!(
+        interaction.pending(),
+        Pending::ChooseNumber {
+            reason: baylee_engine::choice::NumberPrompt::CombatDamage { .. },
+            ..
+        }
+    ) {
+        Phrase::CombatShareConfirm
     } else {
         Phrase::ConfirmOk
     };

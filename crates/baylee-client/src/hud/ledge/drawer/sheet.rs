@@ -146,6 +146,29 @@ pub(super) fn head_of(duel: &Duel, lang: Lang, texts: &crate::cardtext::CardText
     }
     let view = duel.view.as_ref()?;
     let interaction = duel.interaction.as_ref()?;
+    if let Pending::ChooseNumber {
+        reason: baylee_engine::choice::NumberPrompt::CombatDamage { source, .. },
+        ..
+    } = *interaction.pending()
+    {
+        let creature = view.object(source);
+        return Some(Head {
+            title: Phrase::CombatShareTitle.text(lang).into(),
+            detail: creature
+                .map(|creature| crate::face::name_of(creature, view, texts))
+                .into_iter()
+                .collect(),
+            source: creature.map(|creature| Source {
+                object: source,
+                art: baylee_client_core::board::art_of(
+                    creature,
+                    ArtSize::Small,
+                    crate::cardart::registry(),
+                ),
+            }),
+            folded: duel.decision_fold.is_folded(duel.decision_seq()),
+        });
+    }
     let mut title = super::shelf_headline(duel, lang, texts)?;
     // A cast sent before its mana is still being cast: one sentence says
     // the spell, the question and that the payment follows, rather than a
