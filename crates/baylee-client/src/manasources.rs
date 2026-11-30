@@ -14,7 +14,7 @@ use std::borrow::Cow;
 
 use baylee_client_core::manaplan::{Source, Tap, basic_land_color};
 use baylee_core::mana::{ManaColor, ManaCost};
-use baylee_engine::choice::{CastModeKind, LegalActions, Spend};
+use baylee_engine::choice::{CastModeKind, LegalActions, Spend, cost_part_needs_choice};
 use baylee_view::PlayerView;
 
 use baylee_cards_dsl::{AbilityDef, Cost, CostPart, Effect};
@@ -657,6 +657,12 @@ fn read_mana_ability_with_restrictions<T>(
     else {
         return None;
     };
+    // A plan and a mana pip carry colour choices only. Activating a source
+    // such as Urza still belongs in the ability sheet, where the normal
+    // activation can ask which permanent to tap.
+    if cost.parts.iter().any(cost_part_needs_choice) {
+        return None;
+    }
     // The single-clause reader and bundles are disjoint: `mana_written`
     // refuses a second AddMana, and `mana_bundle` requires multiple. Ask the
     // common question first, avoiding a bundle Vec that a plain land would
@@ -869,17 +875,19 @@ pub fn offers(
                         mana_ability: true,
                         ..
                     },
-                ) => baylee_cards_dsl::mana_offer(cost, effects)
-                    .and_then(|(source, amount)| {
-                        Some((
-                            produced_colors(view, object, index, source)?,
-                            amount.is_some(),
-                        ))
-                    })
-                    .or_else(|| {
-                        baylee_cards_dsl::mana_branched(cost, effects)?;
-                        Some((host_colors(view, object, index)?.to_vec(), true))
-                    }),
+                ) if !cost.parts.iter().any(cost_part_needs_choice) => {
+                    baylee_cards_dsl::mana_offer(cost, effects)
+                        .and_then(|(source, amount)| {
+                            Some((
+                                produced_colors(view, object, index, source)?,
+                                amount.is_some(),
+                            ))
+                        })
+                        .or_else(|| {
+                            baylee_cards_dsl::mana_branched(cost, effects)?;
+                            Some((host_colors(view, object, index)?.to_vec(), true))
+                        })
+                }
                 _ => None,
             },
         };
@@ -1117,6 +1125,42 @@ mod tests {
     use baylee_engine::choice::{GRANTED_ABILITY, RestrictedTaps};
 
     mod borrowed;
+
+    #[test]
+    fn urzas_mana_is_an_ordinary_activation_with_an_object_choice() {
+        use baylee_client_core::{Lang, interaction::Interaction};
+        use baylee_core::ids::PlayerId;
+        use baylee_engine::choice::{Pending, PlayerAction};
+
+        let urza = card(1, 0, "Urza, Lord High Artificer");
+        let id = urza.id;
+        let view = ViewBuilder::new(2).with_battlefield(0, [urza]).build();
+        let legal = LegalActions {
+            abilities: vec![(id, 1)],
+            ..Default::default()
+        };
+        assert!(sources(&view, &legal).is_empty());
+        assert!(offers(&view, &legal, id).is_empty());
+
+        let seat = PlayerId::new(0);
+        let interaction = Interaction::new(
+            Pending::Priority {
+                player: seat,
+                legal,
+            },
+            seat,
+        );
+        let options = crate::abilities::options_for(Lang::En, &view, &interaction, id, None);
+        assert_eq!(options.len(), 1);
+        assert!(options[0].mana && options[0].pour.is_none());
+        assert_eq!(
+            options[0].action,
+            PlayerAction::ActivateAbility {
+                source: id,
+                ability_index: 1
+            },
+        );
+    }
 
     #[test]
     fn intrinsic_mana_reads_hacked_land_colors_from_the_host() {
