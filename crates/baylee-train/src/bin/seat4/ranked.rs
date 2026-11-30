@@ -76,6 +76,7 @@ pub struct NetPilot {
     /// How its card catalog binds to this build's.
     catalog: CatalogPolicy4,
     strict_raw: bool,
+    member_head: Option<PathBuf>,
     /// This build's cards it does not read as it was trained.
     unread: compat::Unread,
     /// Why it cannot take a game, once a load failed.
@@ -94,7 +95,16 @@ impl NetPilot {
     ///
     /// # Errors
     /// Rejects an incompatible catalog or model.
-    pub fn new(model: &Path, net_label: &str, strict_raw: bool) -> anyhow::Result<Self> {
+    pub fn new(
+        model: &Path,
+        net_label: &str,
+        strict_raw: bool,
+        member_head: Option<PathBuf>,
+    ) -> anyhow::Result<Self> {
+        ensure!(
+            strict_raw || member_head.is_none(),
+            "member head requires strict raw policy"
+        );
         let profile = profile_for(net_label)?;
         let selected = super::model_selection::Selected::fixed(model)?;
         let compared = compat::compare(&selected.model).context("compare the model's catalog")?;
@@ -111,7 +121,17 @@ impl NetPilot {
             !strict_raw || catalog == CatalogPolicy4::Exact,
             "strict raw requires the exact compiled card catalog"
         );
-        drop(load(&selected.model, catalog, strict_raw).context("load the net")?);
+        drop(
+            load(
+                &selected.model,
+                catalog,
+                strict_raw,
+                member_head.as_deref(),
+                DeckList::default(),
+                PlayerId::new(0),
+            )
+            .context("load the net")?,
+        );
         Ok(Self {
             model: selected.model,
             label: selected.label,
@@ -119,6 +139,7 @@ impl NetPilot {
             profile,
             catalog,
             strict_raw,
+            member_head,
             unread,
             broken: Mutex::new(None),
         })
@@ -192,6 +213,10 @@ impl NetPilot {
             "rule_groups": baylee_train_ops::measured::RULE_GROUPS,
             "catalog": self.catalog,
             "strict_raw": self.strict_raw,
+            "member_head":core.member_counts().map(|(choices,ties)| serde_json::json!({
+                "onnx_sha256":baylee_train::live4::MEMBER_GRAPH_SHA256,
+                "choices":choices,"top_score_ties":ties,"tie_break":"last_maximum_in_menu_order"
+            })),
             "flown": flown,
             "turns": core.turn(),
             "rule_refs_left_out": rule_refs_left_out,
@@ -202,15 +227,31 @@ impl NetPilot {
 }
 
 /// The measured net in `model`, its catalog bound by `catalog`.
-fn load(model: &Path, catalog: CatalogPolicy4, strict_raw: bool) -> anyhow::Result<NetPlayer4> {
-    super::load_brain(
+fn load(
+    model: &Path,
+    catalog: CatalogPolicy4,
+    strict_raw: bool,
+    member_head: Option<&Path>,
+    deck: DeckList,
+    seat: PlayerId,
+) -> anyhow::Result<LiveSeat4<NetPlayer4>> {
+    let brain = super::load_brain(
         &super::Policy {
             catalog,
             raw: strict_raw,
             ..super::Policy::measured()
         },
         model,
-    )
+    )?;
+    let mut core = LiveSeat4::new(brain, deck, seat);
+    core.require_opening();
+    if strict_raw {
+        core.require_strict_raw();
+    }
+    if let Some(path) = member_head {
+        core.enable_strict_member_head(path)?;
+    }
+    Ok(core)
 }
 
 impl Pilot for NetPilot {
@@ -240,9 +281,22 @@ impl Pilot for NetPilot {
         Box::pin(async move {
             let match_id = uuid::Uuid::from_bytes(seat.link.assignment().match_id);
             let (model, catalog, strict_raw) = (self.model.clone(), self.catalog, self.strict_raw);
-            let loaded =
-                tokio::task::spawn_blocking(move || load(&model, catalog, strict_raw)).await;
-            let Ok(Ok(brain)) = loaded else {
+            let member_head = self.member_head.clone();
+            let me = PlayerId::new(seat.link.assignment().seat);
+            let deck = seat.deck.bridge.list.clone();
+            let own_unread = self.unread_in(&deck);
+            let loaded = tokio::task::spawn_blocking(move || {
+                load(
+                    &model,
+                    catalog,
+                    strict_raw,
+                    member_head.as_deref(),
+                    deck,
+                    me,
+                )
+            })
+            .await;
+            let Ok(Ok(mut core)) = loaded else {
                 let why = "the net's model could not be loaded";
                 self.break_with(why);
                 seat.transcript.write_value(
@@ -250,9 +304,6 @@ impl Pilot for NetPilot {
                 );
                 return failure(strict_raw, why.to_owned());
             };
-            let me = PlayerId::new(seat.link.assignment().seat);
-            let deck = seat.deck.bridge.list.clone();
-            let own_unread = self.unread_in(&deck);
             if !own_unread.is_empty() {
                 eprintln!(
                     "match {match_id}: {} cards of the deck are read by their summary alone, \
@@ -261,11 +312,6 @@ impl Pilot for NetPilot {
                     own_unread.join(", ")
                 );
             }
-            let mut core = LiveSeat4::new(brain, deck, me);
-            if strict_raw {
-                core.require_strict_raw();
-            }
-            core.require_opening();
             let pace = flight::Pace {
                 min_think: seat.play.min_think,
                 room_check: seat.play.room_check,
@@ -300,14 +346,6 @@ fn failure(strict_raw: bool, why: String) -> anyhow::Result<Piloted> {
         anyhow::bail!("strict raw ranked seat stopped without house handover: {why}");
     }
     Ok(Piloted::HandOver(why))
-}
-
-fn validate_member_head(path: Option<&Path>) -> anyhow::Result<()> {
-    ensure!(
-        path.is_none(),
-        "strict member head is not enabled: live seat history and replay member features have not been proven equivalent"
-    );
-    Ok(())
 }
 
 /// The runner's account of a game the net played to its end.
@@ -367,7 +405,7 @@ struct Args {
     /// Use only the raw net and proven unique rule actions; abort on failures.
     #[arg(long)]
     strict_raw_policy: bool,
-    /// Experimental member head; currently fail-closed until live history parity is verified.
+    /// Directory containing the catalog-bound E10 member manifest and graph.
     #[arg(long, requires = "strict_raw_policy")]
     strict_member_head: Option<PathBuf>,
 }
@@ -382,8 +420,12 @@ pub fn main() -> anyhow::Result<()> {
         std::env::var("BAYLEE_EP").as_deref() != Ok("cuda"),
         "seat4 uses CPU inference; unset BAYLEE_EP or set it to cpu"
     );
-    validate_member_head(args.strict_member_head.as_deref())?;
-    let pilot = NetPilot::new(&args.model, &args.net_label, args.strict_raw_policy)?;
+    let pilot = NetPilot::new(
+        &args.model,
+        &args.net_label,
+        args.strict_raw_policy,
+        args.strict_member_head,
+    )?;
     eprintln!("{}", pilot.told());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

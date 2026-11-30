@@ -3,9 +3,11 @@
 mod audit;
 mod brain;
 mod draw;
+mod member;
 pub use audit::LiveDecision4;
 pub use brain::{Brain4, LiveAnswer4};
 pub use draw::DrawDecision4;
+pub use member::{MEMBER_GRAPH_SHA256, MemberHead4};
 
 use crate::features4::{SourceKind4, board_observation_hash, board_observation_sha256};
 use crate::netplay4::NetPlayer4;
@@ -174,6 +176,7 @@ pub struct LiveSeat4<B = NetPlayer4> {
     /// [`Self::paced`].
     paced: bool,
     strict_raw: bool,
+    member_head: Option<MemberHead4>,
     /// [`Self::last_by`].
     last_by: By4,
     /// [`Self::last_asked`].
@@ -196,6 +199,14 @@ fn validate_strict_raw(pending: &Pending, answer: &LiveAnswer4) -> anyhow::Resul
         (Pending::ChooseColor { options, .. }, PlayerAction::ChooseColor(color)) => {
             options.len() == 1 && options[0] == *color
         }
+        (
+            Pending::ChooseAttackers { attackers, .. },
+            PlayerAction::DeclareAttackers { attackers: chosen },
+        ) => attackers.is_empty() && chosen.is_empty(),
+        (
+            Pending::ChooseBlockers { blockers, .. },
+            PlayerAction::DeclareBlockers { blockers: chosen },
+        ) => blockers.is_empty() && chosen.is_empty(),
         _ => false,
     };
     ensure!(
@@ -210,7 +221,41 @@ fn validate_strict_raw(pending: &Pending, answer: &LiveAnswer4) -> anyhow::Resul
     Ok(())
 }
 
+impl LiveSeat4<NetPlayer4> {
+    /// Binds the audited member graph before the opening of a strict E10 seat.
+    ///
+    /// # Errors
+    /// Rejects a running seat, incompatible catalog, model, or graph.
+    pub fn enable_strict_member_head(&mut self, directory: &std::path::Path) -> anyhow::Result<()> {
+        ensure!(
+            self.game_id.is_none() && !self.done,
+            "member head must start at the opening"
+        );
+        let binding = self
+            .brain
+            .catalog_binding()
+            .context("missing bound catalog")?;
+        ensure!(
+            self.brain.model_identity().encoder_version == 10
+                && self.brain.policy_mode() == crate::netplay4::PolicyMode4::Raw
+                && binding.policy == crate::netplay4::CatalogPolicy4::Exact
+                && binding.identical,
+            "member head requires an exact raw E10 model"
+        );
+        self.member_head = Some(MemberHead4::load(directory, &binding.catalog_sha256)?);
+        self.require_opening();
+        self.require_strict_raw();
+        Ok(())
+    }
+}
+
 impl<B: Brain4> LiveSeat4<B> {
+    /// Member decisions and maximum-score ties since this seat opened.
+    pub fn member_counts(&self) -> Option<(u64, u64)> {
+        self.member_head
+            .as_ref()
+            .map(|head| (head.choices, head.ties))
+    }
     /// Binds the brain to a known chair and that chair's own deck.
     #[must_use]
     pub fn new(brain: B, deck: DeckList, seat: PlayerId) -> Self {
@@ -233,6 +278,7 @@ impl<B: Brain4> LiveSeat4<B> {
             opening: false,
             paced: false,
             strict_raw: false,
+            member_head: None,
             last_by: By4::Policy,
             last_asked: None,
             result: None,
@@ -378,6 +424,9 @@ impl<B: Brain4> LiveSeat4<B> {
                         "invalid live roster"
                     );
                     self.brain.initialize(self.seat, &self.deck, &teams)?;
+                    if let Some(head) = &mut self.member_head {
+                        head.initialize(self.seat, &self.deck, teams.len());
+                    }
                     let initial = crate::features4::SeatKnowledge4::from_deck_list(
                         self.seat,
                         teams.len(),
@@ -438,6 +487,14 @@ impl<B: Brain4> LiveSeat4<B> {
                     }
                     ensure!(seq != *last, "same question sequence changed its content");
                 }
+                if self.member_head.is_some()
+                    && let Some(waiting) = &self.waiting
+                {
+                    ensure!(
+                        waiting.seq == seq && waiting.raw == raw,
+                        "member history lost a waiting question"
+                    );
+                }
                 self.waiting = Some(Question { seq, raw, pending });
             }
             Heard::Curtain => {
@@ -492,6 +549,10 @@ impl<B: Brain4> LiveSeat4<B> {
                 return Ok(outgoing);
             }
             if view.seq > question.seq {
+                ensure!(
+                    self.member_head.is_none(),
+                    "member question missed its own view"
+                );
                 self.report.duplicate_questions += 1;
                 return Ok(outgoing);
             }
@@ -506,8 +567,15 @@ impl<B: Brain4> LiveSeat4<B> {
             );
             let view = policy_view(view, self.brain.retains_live_context());
             let answer = if self.strict_raw {
-                self.brain
-                    .answer_strict_raw(view.as_ref(), &question.pending, &self.teams)?
+                if let Some(head) = &mut self.member_head {
+                    head.observe_question(view.as_ref())?;
+                }
+                self.brain.answer_with_member(
+                    view.as_ref(),
+                    &question.pending,
+                    &self.teams,
+                    self.member_head.as_mut(),
+                )?
             } else {
                 self.brain
                     .answer(view.as_ref(), &question.pending, &self.teams)?

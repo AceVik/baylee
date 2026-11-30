@@ -183,6 +183,21 @@ fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
     answer.provenance.source = SourceKind4::Forced;
     assert!(validate_strict_raw(&choice, &answer).is_err());
     assert!(validate_strict_raw(&unique, &answer).is_ok());
+    let mut combat = Pending::ChooseAttackers {
+        player: ME,
+        attackers: vec![],
+        defenders: vec![],
+        required: vec![],
+        alone: vec![],
+        minimum_required: None,
+        limits: vec![],
+    };
+    answer.action = PlayerAction::DeclareAttackers { attackers: vec![] };
+    assert!(validate_strict_raw(&combat, &answer).is_ok());
+    if let Pending::ChooseAttackers { attackers, .. } = &mut combat {
+        attackers.push(baylee_core::ids::ObjectId::new(1, 0));
+    }
+    assert!(validate_strict_raw(&combat, &answer).is_err());
 }
 
 #[test]
