@@ -340,11 +340,6 @@ fn the_countdown_stands_in_the_button_the_clock_presses() {
     }
     // An armed deed takes the row away, and no clock means no cell.
     assert_eq!(placed(&priority, true, true), (Clock::Beside, None));
-    let cancel = Says::Command(crate::hud::MenuAction::CancelCast);
-    assert_eq!(
-        clock_placement(&priority, true, false, &[(cancel, "Cancel cast".into())]),
-        (Clock::InButton, Some(cancel))
-    );
     assert_eq!(placed(&priority, false, false), (Clock::None, None));
     // Another seat's question puts no answers on this shelf.
     let theirs = asked(Pending::Priority {
@@ -355,6 +350,28 @@ fn the_countdown_stands_in_the_button_the_clock_presses() {
     assert_eq!(
         clock_placement(&theirs, true, false, &answers),
         (Clock::Beside, None)
+    );
+}
+
+#[test]
+fn the_cast_countdown_stands_in_cancel_cast() {
+    use baylee_core::ids::PlayerId;
+    use baylee_engine::choice::{LegalActions, Pending};
+    let player = PlayerId::new(0);
+    let duel = Duel {
+        interaction: Some(baylee_client_core::interaction::Interaction::new(
+            Pending::Priority {
+                player,
+                legal: Box::new(LegalActions::default()),
+            },
+            player,
+        )),
+        ..Duel::default()
+    };
+    let cancel = Says::Command(crate::hud::MenuAction::CancelCast);
+    assert_eq!(
+        clock_placement(&duel, true, false, &[(cancel, "Cancel cast".into())]),
+        (Clock::InButton, Some(cancel))
     );
 }
 
