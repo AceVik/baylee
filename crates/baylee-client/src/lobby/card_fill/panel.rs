@@ -98,14 +98,15 @@ pub(in crate::lobby) fn stand_panel(
 }
 
 #[derive(Component)]
-struct Action(FillButtons);
+pub(in crate::lobby) struct Action(FillButtons);
 
 #[derive(Component)]
-struct SpeedSample(usize);
+pub(in crate::lobby) struct SpeedSample(usize);
 
 #[derive(Component)]
-struct StorageMeter;
+pub(in crate::lobby) struct StorageMeter;
 
+#[allow(clippy::type_complexity)] // Update all three kinds of chart and action nodes together.
 pub(in crate::lobby) fn update_panel(
     board: Res<FillBoard>,
     fresh: Query<(), Added<SpeedSample>>,

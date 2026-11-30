@@ -86,12 +86,6 @@ const SHADE: f32 = 0.45;
 /// A panel's corner radius, all four corners: the kit's.
 pub(super) const CARD_RADIUS: f32 = crate::shellkit::tokens::RADIUS_PANEL;
 
-/// The room above a panel's first row.
-const HEADER_TOP: f32 = 6.0;
-
-/// A panel's first row: its title, and the gear.
-const HEADER_HEIGHT: f32 = 36.0;
-
 /// The notice the Fan Content Policy asks of fan content, word for word.
 ///
 /// Not a `Phrase`: it is quoted, not written, and a translation of it would
@@ -1066,34 +1060,6 @@ pub(crate) fn impressum_link(state: &LobbyState) -> Option<(String, String)> {
         Some(Probe::Known(info)) => baylee_client_core::lobby::gateway_info::impressum_link(info),
         _ => None,
     }
-}
-
-/// Two controls sharing a row in equal halves.
-fn halves(commands: &mut Commands, metrics: Metrics, controls: &[Entity]) -> Entity {
-    let halves = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                align_items: AlignItems::Center,
-                column_gap: px(metrics.gap * 1.5),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    for &control in controls {
-        commands
-            .entity(control)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.flex_basis = px_fixed(0.0);
-                node.flex_grow = 1.0;
-                node.min_width = px_fixed(0.0);
-                node.justify_content = JustifyContent::Center;
-            });
-        commands.entity(halves).add_child(control);
-    }
-    halves
 }
 
 /// Aspect ratio of the shipped `brand/baylee-logo.png` emblem.
