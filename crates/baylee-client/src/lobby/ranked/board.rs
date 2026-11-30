@@ -224,6 +224,7 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
                 flex_direction: FlexDirection::Row,
                 flex_wrap: FlexWrap::Wrap,
                 align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 column_gap: kit.m.px(5.0),
                 row_gap: kit.m.px(5.0),
                 ..default()
@@ -250,17 +251,12 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
             .spawn((
                 Role::Button,
                 Node {
-                    height: kit.m.px(34.0),
-                    min_width: kit.m.px(34.0),
-                    padding: if active {
-                        UiRect::axes(kit.m.px(8.0), kit.m.px(3.0))
-                    } else {
-                        UiRect::all(kit.m.px(3.0))
-                    },
-                    column_gap: kit.m.px(5.0),
+                    width: kit.m.px(40.0),
+                    height: kit.m.px(40.0),
+                    flex_shrink: 0.0,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    border: UiRect::all(px_fixed(if active { 1.5 } else { 1.0 })),
+                    border: UiRect::all(px_fixed(1.0)),
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                     overflow: Overflow::clip(),
                     ..default()
@@ -313,29 +309,35 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
         }
         commands.entity(button).add_child(emblem);
 
-        if active {
-            let text = commands
-                .spawn((
-                    Text::new(name),
-                    tf_bold(kit.fonts, kit.m.small),
-                    TextColor(tokens::INK),
-                    TextLayout::no_wrap(),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands.entity(button).add_child(text);
-        }
         commands.entity(league_strip).add_child(button);
     }
 
-    // Row 3: Divisions (when league has divisions)
+    // Reserve the division controls' height in every league.
+    let row = parts::row(commands, kit, true);
+    commands
+        .entity(row)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.min_height = px(kit.m.hit);
+        });
+    commands.entity(p).add_child(row);
+    label(
+        commands,
+        row,
+        kit,
+        &Phrase::RankedLeagueSelection.fill(lang, &[league_name(ui.league, lang)]),
+        kit.m.small,
+        tokens::INK,
+    );
+    let space = parts::grow(commands);
+    commands.entity(row).add_child(space);
     let count = divisions(ui.league);
     if count > 0 {
-        let row = parts::row(commands, kit, true);
-        commands.entity(p).add_child(row);
+        let divisions = parts::row(commands, kit, true);
+        commands.entity(row).add_child(divisions);
         btn(
             commands,
-            row,
+            divisions,
             kit,
             Phrase::RankedAllDivisions.text(lang),
             Action::Division(None),
@@ -345,7 +347,7 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
         for (i, div) in (1..=count).rev().enumerate() {
             btn(
                 commands,
-                row,
+                divisions,
                 kit,
                 numeral(div),
                 Action::Division(Some(div)),

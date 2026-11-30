@@ -470,12 +470,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         }
         Action::Players(players) if ui.players != players => {
             ui.players = players;
-            // A new group starts at its first page, but the rows stand where
-            // they are until the group's own arrive, and so does the list's
-            // scroll: no skeleton flashes between two full lists.
-            ui.reset_pages();
-            let request = ui.board_request();
-            native::board_keeping(state, request);
+            reset_pages = true;
         }
         Action::Page(forward) => {
             if state.ranked_net.board_busy
@@ -483,7 +478,6 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
             {
                 return;
             }
-            cx.scrolled.set(List::Ranked, 0.0);
             let request = ui.board_request();
             native::board(state, request);
         }
@@ -491,7 +485,6 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     }
     if reset_pages {
         state.ranked.reset_pages();
-        cx.scrolled.set(List::Ranked, 0.0);
         let request = state.ranked.board_request();
         native::board(state, request);
     }

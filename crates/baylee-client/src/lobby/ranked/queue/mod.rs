@@ -466,7 +466,7 @@ fn show_status(
     match &look.queue {
         QueueState::Idle => {}
         QueueState::Waiting { format, .. } => {
-            waiting(commands, parent, kit, state, *format, look);
+            waiting(commands, parent, kit, state, *format);
             leave_button(commands, parent, kit, look.busy);
             super::aidesk::opponents(commands, parent, kit, look.opponents);
             if !look.recover {
@@ -782,14 +782,7 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
 /// pulsing beacon, 5-bar animated wave equalizer, live tabular clock badge,
 /// dynamic search-widening stage, locked deck mini-strip and AI fill-in slot.
 #[allow(clippy::too_many_lines)]
-fn waiting(
-    commands: &mut Commands,
-    parent: Entity,
-    kit: Kit,
-    state: &LobbyState,
-    format: Format,
-    look: &Look,
-) {
+fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState, format: Format) {
     let lang = kit.lang();
     let card = commands
         .spawn((
@@ -980,17 +973,6 @@ fn waiting(
             let discs = parts::identity_discs(commands, kit, &deck_summary.identity);
             commands.entity(strip).add_child(discs);
         }
-        let opp_badge = parts::badge(
-            commands,
-            kit,
-            look.opponents.title().text(lang),
-            if look.opponents.accepts_ai() {
-                tokens::GOLD
-            } else {
-                tokens::ACCENT
-            },
-        );
-        commands.entity(strip).add_child(opp_badge);
         commands.entity(card).add_child(strip);
     }
 

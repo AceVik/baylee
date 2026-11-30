@@ -6,26 +6,10 @@ use std::sync::{Arc, Mutex};
 pub(super) type Inbox = Arc<Mutex<Option<Result<Response, Error>>>>;
 
 pub(super) fn request(worker: &mut Worker, request: Request) {
-    read(worker, request, false);
-}
-
-/// The same read, but the board on screen stays until the new one arrives:
-/// a change of whom the ladder lists swaps one full list for another
-/// instead of passing through the skeleton.
-pub(super) fn request_keeping(worker: &mut Worker, request: Request) {
-    read(worker, request, true);
-}
-
-fn read(worker: &mut Worker, request: Request, keep: bool) {
     if !matches!(request, Request::Board { .. } | Request::Seasons { .. }) {
         return;
     }
-    if worker.read_shown.as_ref() != Some(&request) {
-        if !keep {
-            worker.board = None;
-        }
-        worker.read_shown = Some(request.clone());
-    }
+    // Keep the last complete response until the new filter has a result.
     worker.read_wanted = Some(request);
     worker.discard_read = worker.reading.is_some();
     worker.board_busy = true;
@@ -42,7 +26,7 @@ pub(super) fn poll(worker: &mut Worker) {
             worker.board_busy = false;
             match done {
                 Ok(response) => worker.board = Some(response),
-                Err(error) => worker.board_error = Some(error),
+                Err(error) => unavailable(worker, error),
             }
             worker.changed();
         }
@@ -63,9 +47,14 @@ pub(super) fn poll(worker: &mut Worker) {
         {
             worker.reading = Some(inbox);
         } else {
-            worker.board_error = Some(Error::Unavailable);
-            worker.board_busy = false;
+            unavailable(worker, Error::Unavailable);
             worker.changed();
         }
     }
+}
+
+fn unavailable(worker: &mut Worker, error: Error) {
+    worker.board = None;
+    worker.board_error = Some(error);
+    worker.board_busy = false;
 }

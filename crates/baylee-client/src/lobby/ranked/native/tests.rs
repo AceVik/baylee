@@ -33,6 +33,39 @@ fn assigned(key: Id) -> QueueState {
 }
 
 #[test]
+fn switching_league_and_division_keeps_the_last_board_while_loading() {
+    let previous = Response::Board {
+        season: baylee_account::ranked::Season {
+            id: [1; 16],
+            name: "Season".into(),
+            starts: 1,
+            ends: None,
+        },
+        entries: Vec::new(),
+        next: None,
+    };
+    let mut worker = Worker {
+        board: Some(previous.clone()),
+        ..Worker::default()
+    };
+    let filter = |division| Request::Board {
+        season: None,
+        format: Format::Standard,
+        track: baylee_account::ranked::Track::Player,
+        league: baylee_account::ranked::League::Gold,
+        division,
+        after: None,
+        players: baylee_account::ranked::ai::BoardPlayers::Everyone,
+    };
+    public::request(&mut worker, filter(None));
+    public::request(&mut worker, filter(Some(2)));
+
+    assert!(worker.board_busy);
+    assert_eq!(worker.board, Some(previous));
+    assert_eq!(worker.read_wanted, Some(filter(Some(2))));
+}
+
+#[test]
 fn queue_keeps_its_operation_and_deck_after_an_ambiguous_reply() {
     let mut w = Worker::default();
     finish(&mut w, 7, Reply::Frozen(7, Ok(frozen())));

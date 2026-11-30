@@ -122,7 +122,6 @@ pub(crate) struct Worker {
     play_paused: bool,
     recheck: bool,
     read_wanted: Option<Request>,
-    read_shown: Option<Request>,
     reading: Option<public::Inbox>,
     discard_read: bool,
     /// Whom the next ticket this worker mints accepts, as the person chose.
@@ -205,7 +204,6 @@ impl Default for Worker {
             play_paused: false,
             recheck: false,
             read_wanted: None,
-            read_shown: None,
             reading: None,
             discard_read: false,
             ai: AiOpponents::None,
@@ -570,11 +568,6 @@ impl Worker {
 
 pub(crate) fn board(state: &mut LobbyState, request: Request) {
     public::request(&mut state.ranked_net, request);
-}
-
-/// [`board`], keeping the rows on screen until the new ones arrive.
-pub(crate) fn board_keeping(state: &mut LobbyState, request: Request) {
-    public::request_keeping(&mut state.ranked_net, request);
 }
 
 pub(crate) fn refresh(state: &mut LobbyState) {
@@ -1169,6 +1162,7 @@ fn finish_seat(worker: &mut Worker, now: Instant, seat: SeatReply) -> Option<Ran
             None
         }
         Err(error) => {
+            bevy::log::debug!(?error, "ranked seat acquisition failed");
             worker.recheck = true;
             worker.play_paused =
                 !matches!(error, Error::Unavailable | Error::Busy | Error::Conflict);

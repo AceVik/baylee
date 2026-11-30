@@ -25,15 +25,14 @@ shell kit's empty state, and the pager offers its arrows only when there is a
 second page. Guests can read it immediately. One format choice, in the page's head,
 serves the ladder and the desk (the queue keeps its own while an entry waits
 or is seated). Standard, Highlander and Commander each
-have separate player and deck standings. The league menu offers the
-divisions that exist in that league. The season button also lists past seasons.
-The list keeps its scroll position during a refresh and starts at the top
-after a league, division, season or page change. Whom it lists is a segmented
-control of its own row under the track, Everyone, People or AIs (Central's
-`players`, protocol 3): switching it keeps the rows on screen until the
-group's own arrive (`native::board_keeping`, no skeleton between two full
-lists) and leaves the scroll where it was, and an empty AI group says so in
-its own words. Each row opens its player's public profile.
+have separate player and deck standings. The league badges share one size,
+and the selected league and its available divisions have their own line.
+The season button also lists past seasons. Everyone, People or AIs selects
+whose standings appear (Central's `players`, protocol 3).
+The current list and its scroll position stay visible while a new selection
+loads. The replacement starts at the top, and a refresh of the same selection
+keeps its scroll position. An empty AI group has its own message.
+Each row opens its player's public profile.
 An unnamed account stays anonymous in the profile.
 
 ### AI players
