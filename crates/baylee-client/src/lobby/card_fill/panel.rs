@@ -36,7 +36,7 @@ pub(in crate::lobby) fn stand_panel(
     let clicked = menu == Some(header::HeaderMenu::CardFill);
     let now = time.elapsed_secs_f64();
     let allowed = *phase.get() == DuelPhase::Closed
-        && (header::wears_header(&state) || state.lobby.screen() == Screen::Build);
+        && (header::wears_header(&state) || matches!(state.lobby.screen(), Screen::Build));
     let hover_allowed = allowed
         && menu.is_none()
         && !state.front_menu
