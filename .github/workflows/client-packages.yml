@@ -37,7 +37,7 @@ env:
   BAYLEE_REPORT_PUBLIC_URL: ${{ vars.BAYLEE_REPORT_PUBLIC_URL }}
 jobs:
   package:
-    name: package (${{ matrix.target }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }})
+    name: package (${{ matrix.target }})
     # A promotion runs on Linux. The macOS rows build on the owner's Mac, each
     # in a throwaway Tart VM, in two cases. While the repository variable
     # `MACOS_RUNNER` is `self-hosted`: a push to main or a dispatch (which only
@@ -77,7 +77,7 @@ jobs:
           # starts cold: 21.10.2026 (Central pin) aarch64 needed 87 of 105
           # minutes and the x86_64 cross build ran past them.
           # `profile`: the target whose client profile a release row builds
-          # from, always the row's own (a `-v2` row shares its target's).
+          # from, always the row's own.
           # `release.yml` fetches exactly these (`PROFILED_TARGETS`; a test in
           # baylee-tools holds the two lists together). Mark a row only once
           # its target has been trained and shipped by hand: a marked row
@@ -97,33 +97,11 @@ jobs:
             target: x86_64-apple-darwin
             mac: true
             timeout: 150
-          # The fallback for x86-64 CPUs below the main line, which cannot start it: an
-          # archive and nothing else, under a name of its own, which is what its updater
-          # asks for (docs/releasing.md §"The fallback build").
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            variant: v2
-            cpu: x86-64-v2
-            timeout: 50
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            variant: v2
-            cpu: x86-64-v2
-            timeout: 80
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            mac: true
-            variant: v2
-            cpu: x86-64-v2
-            timeout: 150
     env:
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu || 'x86-64-v3' }}
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu || 'x86-64-v3' }}
-      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu || 'x86-64-v3' }}
-      # What a package goes by: its target, and for a fallback its variant. The build
-      # stamps the same name (`baylee_build::TARGET`), and `target/<triple>` stays.
-      BAYLEE_TARGET_VARIANT: ${{ matrix.variant }}
-      PACKAGE_NAME: ${{ matrix.target }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
+      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
+      PACKAGE_NAME: ${{ matrix.target }}
       # The profile the client is built in. A release (a tag: it comes with the
       # client's profile) ships `dist`, thin LTO at one codegen unit, and the
       # Mac arm client profile-guided on top. A main push's packages are never
@@ -232,7 +210,7 @@ jobs:
           BAYLEE_RELEASE_BUILD: '1'
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
-      - if: inputs.source-run == '' && !matrix.variant
+      - if: inputs.source-run == ''
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
@@ -252,19 +230,19 @@ jobs:
       # The x86_64 client starts in `release check-installers` on an arm runner:
       # that needs Rosetta 2, which an image may lack. `arch -x86_64` fails
       # without it.
-      - if: inputs.source-run == '' && matrix.target == 'x86_64-apple-darwin' && !matrix.variant
+      - if: inputs.source-run == '' && matrix.target == 'x86_64-apple-darwin'
         shell: bash
         run: |
           if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
             sudo softwareupdate --install-rosetta --agree-to-license
           fi
           /usr/bin/arch -x86_64 /usr/bin/true
-      - if: inputs.source-run == '' && !matrix.variant
+      - if: inputs.source-run == ''
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo tools installers tools "$RUNNER_TEMP/installer-tools" "$PACKAGE_TARGET" >> "$GITHUB_ENV"
-      - if: inputs.source-run == '' && !matrix.variant
+      - if: inputs.source-run == ''
         shell: bash
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.value }}
@@ -281,7 +259,7 @@ jobs:
       # What a player gets: on this throwaway runner each installer is
       # installed (the dmg's app copied to /Applications and started from
       # there), checked and removed again.
-      - if: inputs.source-run == '' && !matrix.variant
+      - if: inputs.source-run == ''
         shell: bash
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.value }}

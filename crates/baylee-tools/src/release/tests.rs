@@ -547,26 +547,24 @@ fn deny_and_audit_ignore_the_same_advisories() {
     assert_eq!(ids(audit_line), deny_ids);
 }
 
-/// A fallback build ships as an archive with its own name, and nothing that
-/// could be mistaken for the main line's.
+/// Every x86 build uses v2 and the canonical updater target on every desktop.
 #[test]
-fn a_fallback_target_is_an_archive_of_its_own_and_no_installer() {
-    for (target, extension) in [
-        ("x86_64-unknown-linux-gnu-v2", "tar.gz"),
-        ("x86_64-pc-windows-msvc-v2", "zip"),
-        ("x86_64-apple-darwin-v2", "zip"),
-    ] {
-        let names = files::names(VERSION, target).unwrap();
-        assert_eq!(
-            names.archive,
-            format!("baylee-client-{VERSION}-{target}.{extension}")
-        );
-        assert!(names.installers.is_empty(), "{target}");
-        let main_line = target.strip_suffix("-v2").unwrap();
-        assert_ne!(
-            names.archive,
-            files::names(VERSION, main_line).unwrap().archive
-        );
+fn all_desktop_rows_build_once_and_x86_uses_v2() {
+    let workflow = include_str!("../../../../.github/workflows/client-packages.yml");
+    let rows: Vec<_> = workflow
+        .lines()
+        .filter_map(|line| line.strip_prefix("            target: "))
+        .collect();
+    assert_eq!(rows.len(), TARGETS.len());
+    assert!(!workflow.contains("BAYLEE_TARGET_VARIANT"));
+    for (target, _) in TARGETS {
+        assert!(rows.contains(&target), "{target}");
+        if target.starts_with("x86_64-") {
+            let triple = target.to_ascii_uppercase().replace('-', "_");
+            assert!(workflow.contains(&format!(
+                "CARGO_TARGET_{triple}_RUSTFLAGS: -Ctarget-cpu=x86-64-v2\n"
+            )));
+        }
     }
 }
 

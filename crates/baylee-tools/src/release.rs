@@ -13,6 +13,7 @@ use std::{env, path::Path};
 
 mod artifacts;
 mod check;
+mod legacy;
 mod pe;
 mod policy;
 pub(crate) mod profile;
@@ -26,6 +27,8 @@ Commands:
   verify-run ID                   Check CI identity, jobs and six artifacts
   write DIR VERSION TARGET        Write package manifest and SHA-256 sidecars
   verify DIR VERSION TARGET RUN   Verify exact package contents and provenance
+  legacy-archives DIR OUT VERSION RUN
+                                  Rewrap verified x86 packages for pre-0.2.6 updaters
   installer-sums DIR VERSION      Print all eight verified installer checksums
   profile-notes DIR BUILDS COMMIT TAG
                                   Check DIR's client profiles against the records of
@@ -73,6 +76,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             "{}",
             artifacts::installer_sums(&root.join(directory), version)?
         ),
+        ["legacy-archives", directory, out, version, run] => legacy::write(
+            &root.join(directory),
+            &root.join(out),
+            version,
+            run,
+            &policy::Identity::environment()?,
+        )?,
         ["profile-notes", directory, builds, commit, tag] => print!(
             "{}",
             profile::notes(&root.join(directory), &root.join(builds), commit, tag)?

@@ -25,11 +25,9 @@ same tree in the same CI job.
 A release's binaries are built with `--profile dist` (`Cargo.toml`), which is
 `release` plus line tables and no strip, so a crash report keeps file and line.
 Fat LTO was measured and does not fit: it needs 17 GB at link time, and a free
-runner has at most 16 GB. On x86_64 the target CPU is `x86-64-v3` (owner,
-7.11.2026: AVX2 may be assumed, a step above what Windows 11 24H2 needs). Nothing
-checks for it: a CPU below it cannot start the client and is told nothing, and
-that goes for a player the updater brings to such a build too. Such a player takes
-the fallback by hand (§"The fallback build").
+runner has at most 16 GB. From 0.2.6 all x86_64 desktop packages target
+`x86-64-v2` (owner, 30.11.2026). Each of the six OS/architecture pairs
+builds the client, launcher and seat once.
 
 The builds are **not code-signed**. Signing and notarisation cost money, so
 that is the owner's decision. Until then macOS and Windows warn on first
@@ -37,27 +35,18 @@ start, and each `README.txt` explains how to get past the warning.
 
 ## The fallback build
 
-`x86-64-v3` is the main line. For a CPU that cannot start it the release also carries a
-fallback built for `x86-64-v2`, on Linux, Windows and Intel Macs (owner, 7.11.2026).
-It is meant for the player who has no newer CPU, and that player finds it: it is an
-archive and nothing else, no setup, dmg, AppImage or `.deb`, and nothing detects the
-CPU or points the way but the site.
+Through 0.2.5 the primary x86_64 desktop rows used v3 and the fallback rows
+used v2. A fallback updater asks for a target ending in `-v2` and verifies
+the same suffix on the signed archive's inner folder. Renaming just the file
+would fail that check.
 
-A fallback is a row of `client-packages.yml` with a `variant` and a `cpu`. Its package
-name is the target with the variant after it, `x86_64-pc-windows-msvc-v2`, and
-`BAYLEE_TARGET_VARIANT` stamps the same name into the build as `baylee_build::TARGET`,
-while the target triple and `target/<triple>/dist` stay as they are. Everything else
-follows from that one name: the archive `baylee-client-<version>-<package name>`, its
-artifact, and what the updater asks for.
-
-So a fallback client never takes the main line's archive, which would not start on its
-CPU. It looks for its own name and finds nothing else, a release without its archive
-offers it the page and no file, and the folder inside the signed archive has to carry
-the same name, so an authentic main line archive relabelled as the fallback's is
-refused like any other relabelled archive. No check was added or loosened for this.
-
-These rows do not start what they build: `release check-installers` has nothing to
-install there. A fallback row builds no profile either (§"The client's profile").
+From 0.2.6 the six builds stamp the plain target triple. Before signing,
+`cargo tools release legacy-archives` on hosted Linux verifies the three x86
+package manifests and copies each archive under its historical `-v2` name,
+changing its top folder too. The executables and Mac bundle seal are identical.
+The release signs both archive names. Retain both in each release supporting
+direct updates from 0.2.5, including skipped releases. After that upgrade,
+the runtime asks for the plain target on both old lines.
 
 ## Version numbers
 
@@ -799,9 +788,8 @@ variable and its record, the attempts file, and where a generation keeps its
 launcher. A package from before the first stage goes on using its own logic, and
 a player gets this by installing a new package by hand once.
 
-The release lines are fixed at compile time: a v2 package and every generation it
-installs are v2 builds, launcher included, and a v3 package and its generations
-are v3. Nothing reads the CPU (§"The fallback build").
+The updater's target is fixed at compile time. Both historical x86 target
+names can install the common v2 build (§"The fallback build").
 
 Permanent OS file locks serialize mutations. An admission lock and shared
 lifetime leases in both launcher and client prevent simultaneous launches,
@@ -1159,8 +1147,7 @@ A release with a profile, from the top:
    beside the binaries: the profile's name and SHA-256, the row's variant and its
    own `rustc -vV`. The row hands that on as the artifact `profile-build-<row>`, not
    in its packages. The others run `cargo build-client`. Packing and signing are
-   unchanged. A `-v2` row names its target's profile: the counts are the same
-   program's, and a profile applies across `-Ctarget-cpu` (the Windows run below).
+   unchanged. Compatibility archives carry the same already-built binaries.
 5. `notes` runs `cargo tools release profile-notes`: each profile in the release
    must be the one its rows' records name (same file name, same SHA-256), every
    profile needs a row, each row one record, and a profiled release needs a record.
@@ -1190,7 +1177,7 @@ a profile there is no section on rebuilding (tests in
 `crates/baylee-tools/src/release/tests.rs` hold its text to the 0.2.3 one).
 To profile another row: train its target at the release commit
 (`cargo tools pgo client --target <triple> --publish` on a machine that runs it),
-then `profile: <triple>` on the row and on its `-v2` row in `client-packages.yml`,
+then `profile: <triple>` on the row in `client-packages.yml`,
 and the triple in `PROFILED_TARGETS` in `release.yml`. Only after a run of
 `train` and `ship` for that target has passed by hand: a marked row without its
 profile stops every release, and a profile has to come from the tag's commit and
@@ -1223,7 +1210,7 @@ What the other targets need (28.11.2026: only `aarch64-apple-darwin` ships from 
 profile; every target needs a machine that runs its client, because the scenes
 run the instrumented build):
 
-- `x86_64-apple-darwin` (and its `-v2` row): `cargo tools pgo client --target
+- `x86_64-apple-darwin`: `cargo tools pgo client --target
   x86_64-apple-darwin` on the arm Mac builds the Intel client and trains it under
   Rosetta 2. This used to be ruled out as training "the wrong processor", but the
   counts are which branches and calls the program took, which Rosetta does not
