@@ -141,7 +141,8 @@ inference, with no refusal or fallback. Its tiny model and intentionally capped
 game establish integration only; no gameplay benefit is established. See the
 [dated verification report](history/llm-collector-recovery-2026-10-28.md).
 
-Executed LLM BC records may also come from `codex:gpt-6.1-terra` at low effort.
+Executed LLM BC records may also come from `codex:gpt-6.1-terra` at low effort
+and `agy:gemini-4-hydrogen-medium` at medium effort.
 These require a pinned `input_receipt` binding the requested models and exact
 declared minds to the technical admission receipt. The converter checks this
 binding independently; changing a provider/model label is insufficient. Legacy
