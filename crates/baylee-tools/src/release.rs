@@ -13,6 +13,7 @@ use std::{env, path::Path};
 
 mod artifacts;
 mod check;
+mod engine;
 mod legacy;
 mod pe;
 mod policy;
@@ -30,6 +31,9 @@ Commands:
   legacy-archives DIR OUT VERSION RUN
                                   Rewrap verified x86 packages for pre-0.2.6 updaters
   installer-sums DIR VERSION      Print all eight verified installer checksums
+  engine-prepare TARGET           Prepare the dist engine and print its key for the release build
+  engine-component TARGET DIR     Pack the prepared engine for reuse by later releases
+  check-engine TARGET VERSION     Start the renderer and sibling engine from the package tree
   profile-notes DIR BUILDS COMMIT TAG
                                   Check DIR's client profiles against the records of
                                   the rows built from them (under BUILDS), write their
@@ -51,6 +55,11 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let words: Vec<_> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["--help" | "-h"] => println!("{HELP}"),
+        ["engine-prepare", target] => engine::prepare(root, target)?,
+        ["check-engine", target, version] => engine::check_pair(root, target, version)?,
+        ["engine-component", target, directory] => {
+            engine::component(root, target, &root.join(directory))?
+        }
         ["resolve"] => println!(
             "{}",
             policy::resolve(&policy::Identity::environment()?, &mut policy::gh)?

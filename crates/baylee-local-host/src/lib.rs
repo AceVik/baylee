@@ -31,6 +31,22 @@ pub fn engine_command() -> Result<Command, String> {
     ))))
 }
 
+/// Checks the installed renderer's engine using both local protocol variants.
+///
+/// # Errors
+/// The sibling is missing, failed to answer, or has a different contract.
+pub fn check_engine() -> Result<(), String> {
+    use baylee_core::preset::LoopPolicy;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| "the local supervisor could not start")?
+        .block_on(async {
+            supervisor::check(LoopPolicy::Off).await?;
+            supervisor::check(LoopPolicy::CompRulesDraw).await
+        })
+}
+
 /// Receives bounded record chunks on the supervisor thread.
 pub type RecordSink = Box<dyn FnMut(&[u8]) -> Result<(), String> + Send>;
 

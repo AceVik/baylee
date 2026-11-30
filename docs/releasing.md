@@ -134,6 +134,17 @@ release.
 
 ## Build reuse and caches
 
+Release rows prepare `baylee-engine-local` before building the renderer.
+`cargo tools release engine-prepare` hashes the target, compiler, build
+configuration, and tracked inputs. Renderer source, renderer assets and the
+workspace version label can change across a hit. A matching engine component
+comes from a previous published release, and its archive signature and embedded
+input key must match before the executable is staged. A miss builds the engine
+in `dist`. Each tag publishes the signed engine components alongside its full
+installers. Both executables carry the same engine input key for the local pipe
+handshake. Before uploading packages, `release check-engine` checks the built
+pair in both playing modes from the packaged directory.
+
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
 builds the four desktop programs (`baylee-client`, `baylee-launch`,
 `baylee-engine-local`, and `baylee-seat`, selected by `cargo build-client`) on each of the six shipping

@@ -176,6 +176,13 @@ jobs:
       # §"The client's profile"), and stops here without one: nothing builds a
       # plain client in its place, unless the release switched the profile off
       # (`BAYLEE_CLIENT_PROFILE`), when no row receives one.
+      - if: inputs.source-run == '' && inputs.release
+        name: Prepare the independently built local engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: cargo tools release engine-prepare "$PACKAGE_TARGET" >> "$GITHUB_ENV"
       - if: inputs.source-run == '' && inputs.client-profile != '' && matrix.profile
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -208,12 +215,22 @@ jobs:
         env:
           BAYLEE_RELEASE_BUILD: '1'
           PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
+        run: |
+          if [[ -n "${BAYLEE_RELEASE_ENGINE_KEY:-}" ]]; then
+            cargo build-client-front --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
+          else
+            cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
+          fi
       - if: inputs.source-run == ''
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo check-client --target "$PACKAGE_TARGET"
+      - if: inputs.source-run == '' && inputs.release
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: cargo tools release engine-component "$PACKAGE_TARGET" target/engine-component
       - if: inputs.source-run == ''
         shell: bash
         env:
@@ -236,6 +253,12 @@ jobs:
             sudo softwareupdate --install-rosetta --agree-to-license
           fi
           /usr/bin/arch -x86_64 /usr/bin/true
+      - if: inputs.source-run == ''
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: cargo tools release check-engine "$PACKAGE_TARGET" "$PACKAGE_VERSION"
       - if: inputs.source-run == ''
         shell: bash
         env:
@@ -264,6 +287,15 @@ jobs:
           PACKAGE_VERSION: ${{ steps.version.outputs.value }}
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo tools release check-installers --install "$PACKAGE_TARGET" "$PACKAGE_VERSION"
+      - if: inputs.source-run == '' && inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-engine-component-${{ env.PACKAGE_NAME }}
+          path: target/engine-component/*.zip
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-${{ env.PACKAGE_NAME }}

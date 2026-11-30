@@ -17,6 +17,7 @@ baylee-cards-codegen.workspace = true
 # holds nothing of the client.
 baylee-client-e2e.workspace = true
 baylee-pgo.workspace = true
+baylee-update.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true
@@ -45,3 +46,4 @@ proc-macro2.workspace = true
 qrcodegen.workspace = true
 
 tempfile.workspace = true
+toml = "1.2"

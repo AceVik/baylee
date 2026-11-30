@@ -127,6 +127,16 @@ impl ClientPlan {
     /// [`Failure`] when the build fails, when the profile holds too little, and
     /// when its counts did not reach the build.
     pub fn ship(&self, merged: &Path, target: &Path) -> Result<ClientBuild, Failure> {
+        let built = self.ship_renderer(merged, target)?;
+        self.stage_engine(&built.binaries)?;
+        Ok(built)
+    }
+
+    /// Builds the shipping executables other than the independently prepared engine.
+    ///
+    /// # Errors
+    /// Compilation fails, or the profile lacks coverage.
+    pub fn ship_renderer(&self, merged: &Path, target: &Path) -> Result<ClientBuild, Failure> {
         // Cargo cannot see the flag: in a used directory it would keep the code
         // and replay the report of the build before.
         let (functions, own_functions) = self.profile_counts(merged)?;
@@ -145,7 +155,6 @@ impl ClientPlan {
                 .count(),
         };
         built.require_counts_used()?;
-        self.stage_engine(&built.binaries)?;
         Ok(built)
     }
 

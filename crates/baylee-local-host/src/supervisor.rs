@@ -2,6 +2,7 @@
 use super::wire::{
     Bootstrap, Contract, FRAME_LIMIT, HELLO_LIMIT, INITIAL_LIMIT, Input, Output, Reply,
 };
+use baylee_core::preset::LoopPolicy;
 use baylee_worker::{Budget, Limits};
 use std::{
     process::{Command, Stdio},
@@ -86,23 +87,7 @@ pub(super) async fn run(
     if !matches!(stop.try_recv(), Err(oneshot::error::TryRecvError::Empty)) {
         return Ok(());
     }
-    let mut command = tokio::process::Command::from(command);
-    #[cfg(windows)]
-    {
-        // The window belongs to the renderer. The engine uses only its pipes.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .env_remove("BAYLEE_SEAT_TOKEN")
-        .env_remove("BAYLEE_AGENT_TOKEN")
-        .kill_on_drop(true);
-    let mut child = command
-        .spawn()
-        .map_err(|_| "the local engine could not start")?;
+    let mut child = start(command)?;
     let child_pid = child
         .id()
         .ok_or("the local child has no process identity")?;
@@ -129,6 +114,47 @@ pub(super) async fn run(
     result
 }
 
+fn start(command: Command) -> Result<tokio::process::Child, String> {
+    let mut command = tokio::process::Command::from(command);
+    #[cfg(windows)]
+    {
+        // The window belongs to the renderer. The engine uses only its pipes.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .env_remove("BAYLEE_SEAT_TOKEN")
+        .env_remove("BAYLEE_AGENT_TOKEN")
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|_| "the local engine could not start".into())
+}
+
+pub(super) async fn check(policy: LoopPolicy) -> Result<(), String> {
+    let mut child = start(super::engine_command()?)?;
+    let result = async {
+        let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err("the local pipes are missing".into());
+        };
+        tokio::time::timeout(
+            Duration::from_secs(15),
+            agree(&mut stdin, &mut stdout, policy),
+        )
+        .await
+        .map_err(|_| "the local engine did not answer")?
+    }
+    .await;
+    let _ = child.start_kill();
+    child
+        .wait()
+        .await
+        .map_err(|_| "the local engine could not be reaped")?;
+    result
+}
+
 async fn exchange(
     stdin: Option<tokio::process::ChildStdin>,
     stdout: Option<tokio::process::ChildStdout>,
@@ -140,17 +166,12 @@ async fn exchange(
     let (Some(mut stdin), Some(mut stdout)) = (stdin, stdout) else {
         return Err("the local pipes are missing".into());
     };
-    let policy = initial.preset()?.house_rules.loop_policy;
-    write(
+    agree(
         &mut stdin,
-        &baylee_core::wire::encode(&Contract::new(policy)),
-        HELLO_LIMIT,
+        &mut stdout,
+        initial.preset()?.house_rules.loop_policy,
     )
     .await?;
-    match read_limit(&mut stdout, HELLO_LIMIT).await? {
-        Output::Hello(contract) if contract.accepts(policy) => {}
-        _ => return Err("the local engine version differs from its owner".into()),
-    }
     write(
         &mut stdin,
         &baylee_core::wire::encode(&initial),
@@ -168,6 +189,23 @@ async fn exchange(
         Target::Replay { progress, bytes } => {
             projection(&mut stdout, progress, bytes, budget, born).await
         }
+    }
+}
+
+async fn agree(
+    stdin: &mut tokio::process::ChildStdin,
+    stdout: &mut tokio::process::ChildStdout,
+    policy: LoopPolicy,
+) -> Result<(), String> {
+    write(
+        stdin,
+        &baylee_core::wire::encode(&Contract::new(policy)),
+        HELLO_LIMIT,
+    )
+    .await?;
+    match read_limit(stdout, HELLO_LIMIT).await? {
+        Output::Hello(contract) if contract.accepts(policy) => Ok(()),
+        _ => Err("the local engine version differs from its owner".into()),
     }
 }
 
