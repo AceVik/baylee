@@ -1675,6 +1675,28 @@ mod tests {
         assert!(!terms_pending(&state));
         readmit(&mut state, &mailbox);
         assert!(jobs.try_recv().is_ok(), "accepted, the gateway is entered");
+
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "test-session".to_owned().into(),
+            username: Some("Test".to_owned()),
+        });
+        require_terms(&mut state);
+        world.insert_resource(mailbox);
+        world.init_resource::<super::Scrolled>();
+        world
+            .run_system_once(super::front::terms::follow_the_session)
+            .unwrap();
+        let state = world.resource::<LobbyState>();
+        assert!(
+            state.lobby.token().is_some(),
+            "the gateway bearer is still valid"
+        );
+        assert_eq!(state.terms_subject, super::front::terms::Subject::Central);
+        assert!(state.terms.up());
+        assert!(
+            jobs.try_recv().is_ok(),
+            "the current Central terms are fetched"
+        );
     }
 
     /// An account's list from before the live gateway's move (or sealed by

@@ -4513,7 +4513,9 @@ sign-in. A gateway account's migration waits for them the same way
 acceptance). A Central sign-in's `"central_terms_stale": true` shows Baylee
 Central's own terms first (fetched and accepted through the account worker,
 `Account::central_terms`, `accept_terms`), then admits again, which brings
-the gateway's own answer. The sheet renders the Markdown subset (`#`/`##`,
+the gateway's own answer. When Central requires a new acceptance during
+admission or renewal, its sheet opens even while the previous gateway token
+is still valid. The sheet renders the Markdown subset (`#`/`##`,
 paragraphs, `**bold**`, `*italic*`, `-`/`1.` lists, `---`, a link as its
 text and address; anything else is text, no HTML is interpreted); under a
 gateway's terms, inside the text that must be read to its end, it adds the
