@@ -123,7 +123,9 @@
 //! and a draw. So [`audible`] now fills a frame greedily by [`rank`] and
 //! drops what will not fit, instead of assuming everything always did.
 
-use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings, Volume};
+use bevy::audio::{
+    AudioPlayer, AudioSink, AudioSinkPlayback, AudioSource, PlaybackSettings, Volume,
+};
 use bevy::prelude::*;
 
 use crate::Duel;
@@ -1757,9 +1759,30 @@ fn sound(commands: &mut Commands, voices: &mut Voices, beat: Beat, level: Loudne
     }
     if let Some(handle) = handle {
         commands.spawn((
+            EffectPlayback,
             AudioPlayer::new(handle),
             PlaybackSettings::DESPAWN.with_volume(Volume::Linear(level.gain() * mix)),
         ));
+    }
+}
+
+/// A playing cue with its own fixed level, separate from the music mixer.
+#[derive(Component)]
+pub(crate) struct EffectPlayback;
+
+pub(crate) fn silence_effects(
+    settings: Option<Res<crate::settings::ClientSettings>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    mut playing: Query<&mut AudioSink, With<EffectPlayback>>,
+) {
+    let silent =
+        settings.is_some_and(|s| s.audio.master_gain(crate::quality::focused(&windows)) <= 0.0);
+    for mut sink in &mut playing {
+        match (silent, sink.is_muted()) {
+            (true, false) => sink.mute(),
+            (false, true) => sink.unmute(),
+            _ => {}
+        }
     }
 }
 #[cfg(test)]

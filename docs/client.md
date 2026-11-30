@@ -9857,14 +9857,15 @@ What decides is pure and tested in client-core: `settings_map` names the
 ten sections, every row with its section, its storage (`Scope`: this
 device, your account, this machine — the tag drawn beside it) and the
 builds it is drawn on (`Builds`: no Updates in a browser or on a phone,
-no VSync, frame limits or display mode in a browser, Monitor only with
-two), and the search over the rows' words in either language
+no VSync, frame limits or display mode in a browser), and the search over the rows' words in either language
 (umlauts folded). A row without a mechanism is not drawn (principle 5):
 there is no Interface slider, because no lobby cue exists.
 
 The screen is a sidebar (Wide, Vast; 180 px on a phone, which keeps the
 list and three rows in view at 844 × 390) or a chip row (Narrow, Compact)
-of sections with the search at its top, and a panel: title, scope badge,
+of sections with the search at its top. The sidebar separates play and
+appearance from account and services. Each section has an icon and a
+panel with its title, scope badge,
 **Reset this section** (Graphics, Audio, Display, Controls, Gameplay; asks in the confirmation modal first, and stays disabled when no row in the section is editable),
 the rows in a scroll, and the save line. It is readable before sign-in;
 the account's rows then say "sign in to change". The nav is one stop
@@ -9880,6 +9881,11 @@ and *Custom* is derived, never stored. Display mode changes run a 15-s
 trial (`quality::DisplayTrial`): Keep, or the old mode comes back. The
 backdrop's share scales the painting behind the panels (Plain draws
 none). A settings file from before the backdrop takes its preset's.
+**Mute all audio** is a persistent device switch. It silences playing
+music and sound effects while preserving their levels. A background-only
+mute and the turn cue keep their own controls. The desktop login's power
+button and the gateway and lobby account menus can quit Baylee, and an
+active account can sign out through the same account menu.
 *Frame rate at rest* (Bildrate in Ruhe, 30 · 60; Low and Medium 30, High
 and Ultra 60) is what a table eases to two seconds after the last input
 and the last thing the game did; at or above the frame limit it does not

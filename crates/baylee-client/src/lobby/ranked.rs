@@ -70,6 +70,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "season-choice",
         "pager",
         "baylee",
+        "donate",
     ],
     modal: false,
 };

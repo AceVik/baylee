@@ -32,11 +32,11 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "display-mode",
         "keep",
         "revert",
-        "monitor",
         "anti-aliasing",
         "vsync",
         "frame-limit",
         "background-limit",
+        "rest-limit",
         "show-frame-rate",
         "backdrop",
         "ambient",
@@ -44,13 +44,14 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "hold-still",
         "sky",
         // Audio
+        "mute-audio",
         "master",
-        "music",
-        "music-theme",
-        "music-samples",
         "effects",
         "mute-unfocused",
         "priority-cue",
+        "music",
+        "music-theme",
+        "music-samples",
         "table-sounds",
         // Display & Interface
         "language",
@@ -73,7 +74,6 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "ability",
         // Account
         "copy-handle",
-        "sign-out",
         "delete-account",
         // Network & Gateway
         "impressum",
@@ -457,6 +457,6 @@ mod tests {
         seen.dedup();
         assert_eq!(seen.len(), SETTINGS.stops.len(), "a stop twice");
         assert!(ROWS.len() > 30);
-        assert!(rows_of(Section::Graphics, Builds::DESKTOP, 1).count() > 8);
+        assert!(rows_of(Section::Graphics, Builds::DESKTOP).count() > 8);
     }
 }

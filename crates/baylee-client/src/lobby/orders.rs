@@ -35,6 +35,7 @@ pub(crate) const PLAY: TabOrder = TabOrder {
         "tables",
         "pager",
         "baylee",
+        "donate",
     ],
     modal: false,
 };
@@ -54,6 +55,7 @@ pub(crate) const DECKS: TabOrder = TabOrder {
         "migrate-close",
         "tiles",
         "baylee",
+        "donate",
     ],
     modal: false,
 };
@@ -84,6 +86,7 @@ pub(crate) const CHALLENGES: TabOrder = TabOrder {
         "pager",
         "multiplayer",
         "baylee",
+        "donate",
     ],
     modal: false,
 };
@@ -110,6 +113,7 @@ pub(crate) const ROOM: TabOrder = TabOrder {
         "board",
         "counter",
         "baylee",
+        "donate",
     ],
     modal: false,
 };

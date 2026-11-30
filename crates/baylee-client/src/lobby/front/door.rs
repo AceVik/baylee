@@ -13,7 +13,7 @@
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::super::*;
 use super::keys;
-use super::{FAN_CONTENT_NOTICE, FrontPress, source_address};
+use super::{FAN_CONTENT_NOTICE, FrontPress, donate, source_address};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::{Current, Stop};
 use crate::shellkit::metrics::px_fixed;
@@ -513,74 +513,6 @@ pub(in crate::lobby) fn header_icon_btn(
     controls::hit(commands, kit, face, action)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn header_sign_out_btn(
-    commands: &mut Commands,
-    state: &LobbyState,
-    kit: Kit,
-    table: &'static str,
-) -> Entity {
-    let lang = state.lobby.lang();
-    let h = px_fixed(kit.m.control * 0.78);
-    let bg = Color::srgba(0.20, 0.09, 0.12, 0.72);
-    let hot = Color::srgba(0.29, 0.12, 0.16, 0.90);
-    let border = tokens::DANGER.with_alpha(0.45);
-    let face = commands
-        .spawn((
-            Role::Button,
-            Node {
-                min_height: h,
-                padding: UiRect::axes(kit.m.px(10.0), px_fixed(0.0)),
-                column_gap: kit.m.px(6.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(bg),
-            BorderColor::all(border),
-            surfaces::elevation_control(),
-            crate::ambience::Feel::tinting_to(bg, hot),
-            crate::ambience::FeelBorder {
-                rest: border,
-                hot: tokens::DANGER.with_alpha(0.80),
-                press: tokens::DANGER,
-            },
-            crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::danger(),
-            crate::shellkit::sheen::Sheen,
-        ))
-        .id();
-    let icon = commands
-        .spawn((
-            Text::new("\u{f2f5}"),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.84),
-            TextColor(tokens::DANGER),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let words = commands
-        .spawn((
-            Text::new(Phrase::CentralSignOut.text(lang)),
-            crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(face).add_children(&[icon, words]);
-    controls::hit(
-        commands,
-        kit,
-        face,
-        (
-            Press::Front(FrontPress::CentralSignOut),
-            Stop::new(table, "central-sign-out"),
-        ),
-    )
-}
-
 /// Top-right utility cluster anchored to the top-right corner of the window
 /// on the Login screen (`!state.central_ready()`).
 pub(super) fn top_right_controls(
@@ -603,7 +535,7 @@ pub(super) fn top_right_controls(
             Pickable::IGNORE,
         ))
         .id();
-    let cluster = header_controls(commands, state, kit, music_on, false);
+    let cluster = header_controls(commands, state, kit, music_on);
     // The public ladder, readable without an account, stands with the
     // corner's other tools rather than among the community's links.
     #[cfg(not(target_arch = "wasm32"))]
@@ -627,13 +559,12 @@ pub(super) fn top_right_controls(
 }
 
 /// Top-right utility cluster: Music toggle, Language Dropdown (with flag icon
-/// + animated popover), Settings icon button, and optional `Abmelden` button.
+/// + animated popover), Settings and the application quit button.
 pub(super) fn header_controls(
     commands: &mut Commands,
     state: &LobbyState,
     kit: Kit,
     music_on: bool,
-    show_logout: bool,
 ) -> Entity {
     let lang = state.lobby.lang();
     let table = keys::table_of(state).name;
@@ -684,12 +615,20 @@ pub(super) fn header_controls(
         .entity(cluster)
         .add_children(&[music, lang_btn, settings]);
     #[cfg(not(target_arch = "wasm32"))]
-    if show_logout && state.central_ready() {
-        let logout = header_sign_out_btn(commands, state, kit, table);
-        commands.entity(cluster).add_child(logout);
+    {
+        let quit = header_icon_btn(
+            commands,
+            kit,
+            '\u{f011}',
+            false,
+            Phrase::ShellQuit.text(lang),
+            (
+                Press::Header(crate::lobby::HeaderPress::Quit),
+                Stop::new(table, "quit"),
+            ),
+        );
+        commands.entity(cluster).add_child(quit);
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = show_logout;
     cluster
 }
 
@@ -1336,19 +1275,50 @@ pub(super) fn full(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ent
 /// notice in two lines at 1920 px.
 const COLOPHON_MEASURE: f32 = 760.0;
 
-/// Community links below the front-door card open a QR-code dialog. The
-/// adjacent leaderboard button opens public standings inside the client.
+/// The community group's appearance and keyboard scope. Gateway probes
+/// never change these.
+#[derive(Component, PartialEq)]
+pub(in crate::lobby) struct CommunityRow {
+    metrics: crate::shellkit::ShellMetrics,
+    lang: Lang,
+    table: &'static str,
+    full_colophon: bool,
+    has_source: bool,
+    gateway_support: bool,
+}
+
+impl CommunityRow {
+    pub(in crate::lobby) fn identity(state: &LobbyState, kit: Kit, height: f32) -> Self {
+        Self {
+            metrics: kit.m,
+            lang: kit.lang(),
+            table: keys::table_of(state).name,
+            full_colophon: full_colophon(kit, height),
+            has_source: state.source_code.is_some(),
+            gateway_support: state.showing_gateway_hub() && donate::available(state),
+        }
+    }
+}
+
+/// Community links below the front-door card open a QR-code dialog.
 pub(super) fn community_row(
     commands: &mut Commands,
     state: &LobbyState,
     kit: Kit,
-    full_colophon: bool,
+    height: f32,
 ) -> Entity {
     use super::CommunityKind;
-    let lang = state.lobby.lang();
-    let table = keys::table_of(state).name;
+    let key = CommunityRow::identity(state, kit, height);
+    let (lang, table, full_colophon, has_source, gateway_support) = (
+        key.lang,
+        key.table,
+        key.full_colophon,
+        key.has_source,
+        key.gateway_support,
+    );
     let row = commands
         .spawn((
+            key,
             Node {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -1399,7 +1369,7 @@ pub(super) fn community_row(
         });
     commands.entity(row).add_children(&[whatsapp, discord]);
 
-    if state.source_code.is_some() {
+    if has_source {
         let github_stop = if full_colophon { "source" } else { "github" };
         let github = community_pill(
             commands,
@@ -1433,6 +1403,10 @@ pub(super) fn community_row(
         ),
     );
     commands.entity(row).add_child(website);
+    if gateway_support {
+        let support = donate::nav_button(commands, state, kit, table, true);
+        commands.entity(row).add_child(support);
+    }
     row
 }
 

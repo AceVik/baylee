@@ -188,7 +188,7 @@ fn popover_readout_text(
         .id()
 }
 
-fn metric_tile(
+fn metric_line(
     commands: &mut Commands,
     kit: Kit,
     icon_glyph: char,
@@ -196,20 +196,16 @@ fn metric_tile(
     readout: Readout,
 ) -> Entity {
     let m = kit.m;
-    let tile = commands
+    let line = commands
         .spawn((
             Node {
-                flex_grow: 1.0,
-                flex_basis: Val::Percent(46.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(3.0),
-                padding: UiRect::axes(m.px(10.0), m.px(8.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                width: percent(100),
+                min_height: m.px(19.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: m.px(8.0),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.62)),
-            BorderColor::all(tokens::BORDER),
             Pickable::IGNORE,
         ))
         .id();
@@ -226,8 +222,13 @@ fn metric_tile(
     let icon = commands
         .spawn((
             Text::new(icon_glyph.to_string()),
-            crate::hud::icon_tf(kit.fonts, m.small * 0.82),
-            TextColor(tokens::MUTED),
+            crate::hud::icon_tf(kit.fonts, m.small * 0.90),
+            TextColor(tokens::ACCENT.with_alpha(0.85)),
+            Node {
+                width: m.px(14.0),
+                flex_shrink: 0.0,
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();
@@ -241,8 +242,8 @@ fn metric_tile(
         .id();
     commands.entity(label_row).add_children(&[icon, cap]);
     let val = popover_readout_text(commands, kit, readout, tokens::INK, m.small * 0.98, true);
-    commands.entity(tile).add_children(&[label_row, val]);
-    tile
+    commands.entity(line).add_children(&[label_row, val]);
+    line
 }
 
 /// Rich dropdown popover opened when clicking the header's cache-warmup indicator.
@@ -379,54 +380,71 @@ pub(in crate::lobby) fn popover(
         .id();
     commands.entity(track).add_child(filled);
 
-    let grid = commands
+    let center = commands
         .spawn((
             Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: m.px(6.0),
-                row_gap: m.px(6.0),
+                width: percent(100),
+                flex_direction: if kit.m.frame == crate::shellkit::Frame::Phone {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
+                column_gap: m.px(15.0),
+                row_gap: m.px(7.0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    let t_cards = metric_tile(
+    let facts = commands
+        .spawn((
+            Node {
+                flex_basis: m.px(187.0),
+                flex_grow: 1.0,
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(2.0),
+                min_width: px(0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let t_cards = metric_line(
         commands,
         kit,
         crate::hud::glyph::LIBRARY,
         Phrase::CardFillTileCards.text(lang),
         Readout::CountPair,
     );
-    let t_speed = metric_tile(
+    let t_speed = metric_line(
         commands,
         kit,
         crate::hud::glyph::ENERGY,
         Phrase::CardFillTileSpeed.text(lang),
         Readout::Speed,
     );
-    let t_done = metric_tile(
+    let t_done = metric_line(
         commands,
         kit,
         crate::hud::glyph::DOWNLOAD,
         Phrase::CardFillTileDownloaded.text(lang),
         Readout::DownloadedSize,
     );
-    let t_active = metric_tile(
+    let t_active = metric_line(
         commands,
         kit,
         crate::hud::glyph::CLOCK,
         Phrase::CardFillTileActive.text(lang),
         Readout::ActiveTime,
     );
-    let t_left = metric_tile(
+    let t_left = metric_line(
         commands,
         kit,
         crate::hud::glyph::CLOCK,
         Phrase::CardFillTileRemaining.text(lang),
         Readout::RemainingTime,
     );
-    let t_missing = metric_tile(
+    let t_missing = metric_line(
         commands,
         kit,
         crate::hud::glyph::ZONES,
@@ -434,14 +452,15 @@ pub(in crate::lobby) fn popover(
         Readout::Missing,
     );
     commands
-        .entity(grid)
+        .entity(facts)
         .add_children(&[t_cards, t_speed, t_left, t_done, t_active, t_missing]);
 
     let chart = speed_chart(commands, kit, lang);
     let storage = storage(commands, kit);
+    commands.entity(center).add_children(&[chart, facts]);
     commands
         .entity(root)
-        .add_children(&[head, track, grid, chart, storage]);
+        .add_children(&[head, track, center, storage]);
     let footer = if interactive {
         actions(commands, kit, lang)
     } else {
@@ -544,6 +563,9 @@ fn speed_chart(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
     let area = commands
         .spawn((
             Node {
+                flex_grow: 2.0,
+                flex_basis: px(0),
+                min_width: px(0),
                 flex_direction: FlexDirection::Column,
                 row_gap: m.px(4.0),
                 ..default()
@@ -561,17 +583,36 @@ fn speed_chart(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
     let bars = commands
         .spawn((
             Node {
-                height: m.px(30.0),
-                padding: UiRect::all(m.px(3.0)),
+                height: m.px(80.0),
+                padding: UiRect::all(m.px(5.0)),
                 column_gap: px_fixed(2.0),
                 align_items: AlignItems::End,
+                border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::TRACK_OFF),
+            BackgroundColor(tokens::TRACK_OFF.with_alpha(0.62)),
+            BorderColor::all(tokens::BORDER),
             Pickable::IGNORE,
         ))
         .id();
+    for level in [25.0, 50.0, 75.0] {
+        let guide = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: percent(level),
+                    left: m.px(5.0),
+                    right: m.px(5.0),
+                    height: px(1),
+                    ..default()
+                },
+                BackgroundColor(tokens::MUTED.with_alpha(0.16)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(bars).add_child(guide);
+    }
     for index in 0..SAMPLES {
         let bar = commands
             .spawn((
@@ -586,7 +627,7 @@ fn speed_chart(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
                 BackgroundColor(tokens::ACCENT.with_alpha(if index + 1 == SAMPLES {
                     1.0
                 } else {
-                    0.55
+                    0.25 + 0.60 * f32::from(u16::try_from(index).unwrap_or_default()) / 24.0
                 })),
                 Pickable::IGNORE,
             ))

@@ -375,7 +375,10 @@ pub(super) fn add_present_systems(app: &mut App) {
     // arrive whenever the last is done: the lobby is open by then.
     app.add_systems(
         Update,
-        sound::collect_the_voices.run_if(resource_exists::<sound::Voicing>),
+        (
+            sound::collect_the_voices.run_if(resource_exists::<sound::Voicing>),
+            sound::silence_effects,
+        ),
     );
 }
 

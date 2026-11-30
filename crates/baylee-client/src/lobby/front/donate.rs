@@ -24,6 +24,7 @@ use super::super::*;
 use super::FrontPress;
 use crate::ambience::{ClickPulse, Feel, FeelBorder, FeelShadow};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
+use crate::shellkit::focus::Stop;
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
 use crate::shellkit::{surfaces, tokens};
@@ -341,7 +342,7 @@ pub(in crate::lobby) fn read(time: Res<Time>, mut state: ResMut<LobbyState>) {
                 state.giving.funding = Some(funding);
             }
         }
-        if cfg!(test) || state.giving.reading.is_some() || !showing(&state) {
+        if cfg!(test) || state.giving.reading.is_some() || !available(&state) {
             return;
         }
         let now = time.elapsed_secs_f64();
@@ -379,6 +380,10 @@ pub(super) fn showing(state: &LobbyState) -> bool {
     !state.lobby.offline() && !state.central_ready()
 }
 
+pub(in crate::lobby) fn available(state: &LobbyState) -> bool {
+    !state.lobby.offline() && !cfg!(target_arch = "wasm32")
+}
+
 /// Makes the three QR codes once the sheet is up, before it is drawn.
 pub(in crate::lobby) fn keep_the_codes(
     mut state: ResMut<LobbyState>,
@@ -411,6 +416,114 @@ pub(in crate::lobby) fn keep_the_codes(
 /// covered amount in euro cents and the supporter count.
 fn figures_summary(state: &LobbyState) -> Option<(u64, u64)> {
     state.giving.funding.as_ref().and_then(funding::covered)
+}
+
+#[derive(Component)]
+pub(in crate::lobby) struct NavSupport;
+
+#[derive(Component)]
+struct NavProgress;
+
+pub(in crate::lobby) fn nav_button(
+    commands: &mut Commands,
+    state: &LobbyState,
+    kit: Kit,
+    table: &'static str,
+    show_text: bool,
+) -> Entity {
+    let m = kit.m;
+    let face = commands
+        .spawn((
+            Role::Button,
+            Node {
+                min_width: m.px(33.0),
+                min_height: m.px(30.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                row_gap: m.px(3.0),
+                padding: UiRect::axes(m.px(7.0), m.px(4.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(m.px(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(ROSE.with_alpha(0.10)),
+            BorderColor::all(ROSE.with_alpha(0.29)),
+            Feel::tinting_to(ROSE.with_alpha(0.10), ROSE.with_alpha(0.24)),
+        ))
+        .id();
+    let line = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: m.px(6.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let heart = commands
+        .spawn((
+            Heartbeat,
+            Text::new("\u{f004}"),
+            crate::hud::icon_tf(kit.fonts, m.small),
+            TextColor(ROSE),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(line).add_child(heart);
+    if show_text {
+        let label = controls::label(
+            commands,
+            kit,
+            Phrase::DonateNav.text(kit.lang()),
+            m.small,
+            tokens::INK,
+        );
+        commands.entity(line).add_child(label);
+    }
+    let track = commands
+        .spawn((
+            Node {
+                width: m.px(21.0),
+                height: m.px(2.0),
+                overflow: Overflow::clip(),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(ROSE.with_alpha(0.20)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let fill = commands
+        .spawn((
+            NavProgress,
+            Node {
+                height: percent(100),
+                width: nav_width(state),
+                ..default()
+            },
+            BackgroundColor(ROSE),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(track).add_child(fill);
+    commands.entity(face).add_children(&[line, track]);
+    controls::hit(
+        commands,
+        kit,
+        face,
+        (
+            NavSupport,
+            Stop::new(table, "donate"),
+            Press::Front(FrontPress::Donate),
+            super::super::hint::HoverHint(Phrase::DonateNav.text(kit.lang()).to_string()),
+        ),
+    )
+}
+
+fn nav_width(state: &LobbyState) -> Val {
+    percent(100.0 * figures_summary(state).map_or(0.0, |(month, _)| funding::share(month)))
 }
 
 /// The unified Support/Funding card at the top left: one cohesive clickable
@@ -712,8 +825,18 @@ pub(in crate::lobby) struct Heartbeat;
 pub(in crate::lobby) fn beat(
     time: Res<Time>,
     prefs: Res<crate::prefs::Prefs>,
+    state: Res<LobbyState>,
     mut hearts: Query<&mut TextColor, With<Heartbeat>>,
+    mut progress: Query<&mut Node, With<NavProgress>>,
 ) {
+    if state.is_changed() {
+        let width = nav_width(&state);
+        for mut fill in &mut progress {
+            if fill.width != width {
+                fill.width = width;
+            }
+        }
+    }
     let still = prefs.all().reduce_motion;
     for mut ink in &mut hearts {
         let next = if still {
@@ -733,7 +856,7 @@ pub(in crate::lobby) fn beat(
 /// milestones, what a month costs, the three places with QR codes, open and
 /// copy-link actions, and what a gift is and is not.
 #[allow(clippy::too_many_lines)]
-pub(super) fn sheet(
+pub(in crate::lobby) fn sheet(
     commands: &mut Commands,
     root: Entity,
     state: &LobbyState,
@@ -767,9 +890,10 @@ pub(super) fn sheet(
         Press::Front(FrontPress::CloseDonate),
         dialog,
     );
-    commands
-        .entity(scrim)
-        .insert(surfaces::ModalKey(0x0000_D04A));
+    commands.entity(scrim).insert((
+        surfaces::ModalKey(0x0000_D04A),
+        BackgroundColor(Color::srgb(0.035, 0.043, 0.069)),
+    ));
 
     let head_wrap = commands
         .spawn((

@@ -912,6 +912,8 @@ EffectsVolume = Game sounds
 
 # Silence while another window has the focus.
 MuteInBackground = Silent in the background
+MuteAllAudio = Mute all audio
+HelpMuteAllAudio = Silence music and sound effects while keeping their volume levels
 
 # A newer release is downloaded, verified and waiting. `$version` its version.
 # Arguments: version
@@ -8641,7 +8643,18 @@ BuildPaneDeck = Deck
 BuildNoCatalog = This gateway has no card search — the pool shows the compiled cards only
 
 # The settings section: graphics.
-SectionGraphics = Graphics
+SectionGraphics = Graphics & performance
+SectionGraphicsShort = Graphics
+SettingsPersonalGroup = Play and appearance
+SettingsServiceGroup = Account and services
+SettingsWindowAndQuality = Window and image quality
+SettingsFramePacing = Frame rates
+SettingsTableCamera = Table and camera
+SettingsGameAtmosphere = Atmosphere
+SettingsOutput = Sound output
+SettingsSoundtrack = Soundtrack
+SettingsConnectionUnchecked = Not checked yet
+SettingsConnectionChecking = Checking reachability…
 
 # The settings section: sound.
 SectionAudio = Audio
@@ -8659,7 +8672,7 @@ SectionGameplay = Gameplay
 SectionAccount = Account
 
 # The settings section: the gateway.
-SectionNetwork = Network & Gateway
+SectionNetwork = Gateway & downloads
 
 # The settings section: the language-model seat.
 SectionLanguageModels = Language models
@@ -10211,6 +10224,7 @@ DonateButton = Support Baylee
 DonateCovered = { $have } of { $goal } a month
 # The donation sheet's title.
 DonateTitle = Keep Baylee in development
+DonateNav = Support Baylee
 # The donation sheet's lead.
 DonateLead = Baylee is free and stays free: no paywall, no paid features, no ads. It is built in spare time, and it still costs money every month. If you like it, you can help carry that.
 # The monthly goal's caption.

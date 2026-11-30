@@ -714,6 +714,7 @@ fn sounds(
             h
         };
         commands.spawn((
+            crate::sound::EffectPlayback,
             bevy::audio::AudioPlayer::new(handle),
             bevy::audio::PlaybackSettings::DESPAWN
                 .with_volume(bevy::audio::Volume::Linear(level.gain() * mix)),

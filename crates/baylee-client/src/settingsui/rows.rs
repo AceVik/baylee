@@ -251,7 +251,7 @@ impl Out<'_, '_, '_> {
 
     /// A rule across the panel with a caption on it (Graphics' account
     /// rows, M4-3).
-    pub(crate) fn caption_rule(&mut self, text: &str) {
+    pub(crate) fn caption_rule(&mut self, text: &str) -> Entity {
         let line = self
             .commands
             .spawn((
@@ -299,6 +299,7 @@ impl Out<'_, '_, '_> {
             .entity(line)
             .add_children(&[left, words, right]);
         self.commands.entity(self.column).add_child(line);
+        line
     }
 
     /// A wrapping run of controls under a block.
