@@ -66,6 +66,8 @@ pub(crate) enum TermsReply {
     /// for them failed: signed out of Central, as a failed sign-in is.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     MigrationFailed,
+    /// An asynchronous answer belongs to the subject for which it was requested.
+    ForSheet(Subject, Box<TermsReply>),
     /// `GET /terms`, to a question asked in `asked`.
     Doc {
         /// The language the text was asked in (not the one it came in: a
@@ -194,6 +196,10 @@ fn post(mailbox: &Mailbox, reply: TermsReply) {
     }
 }
 
+fn for_sheet(subject: Subject, reply: TermsReply) -> Reply {
+    Reply::Terms(TermsReply::ForSheet(subject, Box::new(reply)))
+}
+
 /// Asks for the text the sheet shows: Central's own through the account
 /// worker, else the gateway's `GET /terms`.
 fn ask_for(state: &LobbyState, lang: Lang, mailbox: &Mailbox) {
@@ -224,7 +230,10 @@ fn fetch_central(state: &LobbyState, lang: Lang, mailbox: &Mailbox) {
             _ => TermsReply::FetchFailed,
         };
         if let Ok(mut box_) = target.0.lock() {
-            box_.push(Reply::Remote(epoch, Box::new(Reply::Terms(reply))));
+            box_.push(Reply::Remote(
+                epoch,
+                Box::new(for_sheet(Subject::Central, reply)),
+            ));
         }
     });
     if !asked {
@@ -334,6 +343,7 @@ fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
         digest,
     };
     let central = matches!(subject, baylee_account::terms::TermsSubject::Central);
+    let sheet = state.terms_subject;
     let epoch = state.gateway_epoch;
     let target = mailbox.clone();
     let version = version.to_string();
@@ -352,7 +362,7 @@ fn accept_at_central(state: &LobbyState, version: &str, mailbox: &Mailbox) {
         };
         if let Ok(mut box_) = target.0.lock() {
             for reply in replies {
-                box_.push(Reply::Remote(epoch, Box::new(Reply::Terms(reply))));
+                box_.push(Reply::Remote(epoch, Box::new(for_sheet(sheet, reply))));
             }
         }
     });
@@ -404,23 +414,10 @@ fn migration_failed(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {
 #[cfg(target_arch = "wasm32")]
 fn migration_failed(_state: &mut LobbyState, _prefs: &mut crate::prefs::Prefs) {}
 
-/// Central's own terms wait before any gateway session (the sign-in found
-/// them unaccepted): later ends that Central sign-in, the one session there
-/// is.
-#[cfg(not(target_arch = "wasm32"))]
-fn central_first(state: &LobbyState) -> bool {
-    super::super::central::terms_pending(state) && state.lobby.token().is_none()
-}
-
-#[cfg(target_arch = "wasm32")]
-const fn central_first(_state: &LobbyState) -> bool {
-    false
-}
-
 /// A gateway's sheet comes up on the gateway's word, so its *Later* leaves that
 /// gateway and no more: a session at Central is not a gateway's to end.
 fn later_leaves_the_gateway(state: &LobbyState) -> bool {
-    !central_first(state) && state.terms_subject == Subject::Gateway && state.central_ready()
+    state.terms_subject == Subject::Gateway && state.central_ready()
 }
 
 /// `GET /terms?lang=` (public), in the interface's language.
@@ -441,7 +438,10 @@ fn fetch(gateway: &str, lang: Lang, epoch: u64, mailbox: &Mailbox) {
             _ => TermsReply::FetchFailed,
         };
         if let Ok(mut box_) = box_.lock() {
-            box_.push(Reply::Remote(epoch, Box::new(Reply::Terms(reply))));
+            box_.push(Reply::Remote(
+                epoch,
+                Box::new(for_sheet(Subject::Gateway, reply)),
+            ));
         }
     });
 }
@@ -462,15 +462,21 @@ fn accept(gateway: &str, token: &str, version: &str, epoch: u64, lang: Lang, mai
     let version = version.to_string();
     crate::transport::fetch(request, move |answer| {
         let reply = match answer {
-            Ok(response) if response.ok => Reply::Terms(TermsReply::Accepted(version)),
-            Ok(response) if response.status == 401 => Reply::Expired,
-            Ok(response) if response.status == 409 => Reply::Terms(TermsReply::Changed),
-            Ok(response) => {
-                Reply::Terms(TermsReply::SendFailed(http::gateway_error(lang, &response)))
+            Ok(response) if response.ok => {
+                for_sheet(Subject::Gateway, TermsReply::Accepted(version))
             }
-            Err(err) => Reply::Terms(TermsReply::SendFailed(
-                Phrase::GatewayNoAnswer.fill(lang, &[&err]),
-            )),
+            Ok(response) if response.status == 401 => Reply::Expired,
+            Ok(response) if response.status == 409 => {
+                for_sheet(Subject::Gateway, TermsReply::Changed)
+            }
+            Ok(response) => for_sheet(
+                Subject::Gateway,
+                TermsReply::SendFailed(http::gateway_error(lang, &response)),
+            ),
+            Err(err) => for_sheet(
+                Subject::Gateway,
+                TermsReply::SendFailed(Phrase::GatewayNoAnswer.fill(lang, &[&err])),
+            ),
         };
         if let Ok(mut box_) = box_.lock() {
             box_.push(Reply::Remote(epoch, Box::new(reply)));
@@ -498,7 +504,7 @@ pub(in crate::lobby) fn perform(
             ask_for(state, lang, mailbox);
         }
         Ask::Accept(version) => send_acceptance(state, &version, mailbox),
-        Ask::SignOut if central_first(state) => {
+        Ask::SignOut if state.terms_subject == Subject::Central => {
             state.terms_subject = Subject::Gateway;
             #[cfg(not(target_arch = "wasm32"))]
             super::super::central::logout(state, prefs);
@@ -521,6 +527,11 @@ pub(in crate::lobby) fn receive(
     mailbox: &Mailbox,
     settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
 ) {
+    let reply = match reply {
+        TermsReply::ForSheet(subject, reply) if subject == state.terms_subject => *reply,
+        TermsReply::ForSheet(_, _) => return,
+        reply => reply,
+    };
     if state.terms_subject == Subject::Ranked {
         match &reply {
             TermsReply::Doc { .. }
@@ -535,11 +546,12 @@ pub(in crate::lobby) fn receive(
         }
     }
     match reply {
+        TermsReply::ForSheet(_, _) => {}
         TermsReply::Stale(stale) => state.terms_stale = Some(stale),
         TermsReply::CentralBound => state.lobby.set_central_bound(true),
         TermsReply::CentralStale => {
-            state.terms_subject = Subject::Central;
-            state.terms_stale = Some(true);
+            #[cfg(not(target_arch = "wasm32"))]
+            super::super::central::require_terms(state);
         }
         TermsReply::Readmit => {
             state.terms_subject = Subject::Gateway;
@@ -592,39 +604,42 @@ pub(in crate::lobby) fn follow_the_session(
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
     mut last: Local<Option<String>>,
 ) {
-    if state.terms_subject == Subject::Ranked {
-        if central_first(&state) || state.terms_stale == Some(true) {
+    // Central's own terms also take precedence after a document change
+    // during a gateway session. A still-valid gateway token can outlive it.
+    if state.central_terms_pending() {
+        if state.terms_subject != Subject::Central || !state.terms.up() {
             state.terms.close();
-            state.terms_subject = Subject::Gateway;
-        } else {
-            return;
+            state.terms_subject = Subject::Central;
+            let lang = state.lobby.lang();
+            let ask = state.terms.ask(lang);
+            perform(
+                ask,
+                &mut state,
+                &mut prefs,
+                &mut scrolled,
+                &mailbox,
+                &mut settings,
+            );
         }
-    }
-    // Central's own terms, found unaccepted at its sign-in, stand before any
-    // gateway session: their sheet goes up with no token yet, and the
-    // admission follows their acceptance (`central::readmit`).
-    if central_first(&state) && !state.terms.up() {
-        state.terms_subject = Subject::Central;
-        let lang = state.lobby.lang();
-        let ask = state.terms.ask(lang);
-        perform(
-            ask,
-            &mut state,
-            &mut prefs,
-            &mut scrolled,
-            &mailbox,
-            &mut settings,
-        );
         return;
     }
-    let token = state.lobby.token().map(str::to_string);
-    if *last == token {
+    if state.terms_subject == Subject::Ranked {
+        if state.terms_stale != Some(true) {
+            return;
+        }
+        state.terms.close();
+        state.terms_subject = Subject::Gateway;
+    }
+    let token = state.lobby.token();
+    if last.as_deref() == token && state.terms_stale.is_none() {
         return;
     }
     // A sign-in, or a fresh admission after accepting at Central, which
     // brings its own answer about the terms.
     let signed_in = token.is_some() && (last.is_none() || state.terms_stale.is_some());
-    *last = token;
+    if last.as_deref() != token {
+        *last = token.map(str::to_owned);
+    }
     if !signed_in {
         if state.terms.up() {
             state.terms.close();
@@ -646,7 +661,7 @@ pub(in crate::lobby) fn follow_the_session(
     let here = settings
         .as_ref()
         .and_then(|s| s.terms.get(&gateway).cloned());
-    if must_ask(stale, current.as_deref(), here.as_deref()) {
+    if must_ask(stale, current.as_deref(), here.as_deref()) && !state.terms.up() {
         let lang = state.lobby.lang();
         let ask = state.terms.ask(lang);
         perform(

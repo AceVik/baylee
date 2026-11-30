@@ -1,5 +1,5 @@
 //! Global participation follows the Central account, independently of its current gate.
-use super::{Account, Error};
+use super::{Account, Error, gateway_refusal};
 use central_api::challenges::{Request, Response};
 
 impl Account {
@@ -26,8 +26,12 @@ impl Account {
             return Err(Error::Conflict);
         }
         let (source, ticket) = self.gateway_token(&attempt.host)?;
-        let admission = source.admit(&ticket).map_err(|turned| turned.error)?;
-        let seat = source.challenge_play(&admission.token, id)?;
+        let admission = source
+            .admit(&ticket)
+            .map_err(|turned| gateway_refusal(turned.error))?;
+        let seat = source
+            .challenge_play(&admission.token, id)
+            .map_err(gateway_refusal)?;
         if attempt.game.is_some_and(|game| {
             uuid::Uuid::parse_str(&seat.game_id).ok() != Some(uuid::Uuid::from_bytes(game))
         }) {
