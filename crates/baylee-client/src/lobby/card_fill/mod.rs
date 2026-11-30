@@ -240,6 +240,8 @@ pub(crate) enum Readout {
     CountPair,
     /// Current download speed (`1,2 MB/s`).
     Speed,
+    /// Highest recorded download speed in the chart window.
+    PeakSpeed,
     /// Downloaded size so far (`1,1 GB`).
     DownloadedSize,
     /// Time spent actively downloading.
@@ -253,8 +255,9 @@ pub(crate) enum Readout {
 }
 
 impl Readout {
-    fn said(self, lang: Lang, progress: &Progress) -> String {
+    fn said(self, lang: Lang, board: &FillBoard) -> String {
         use baylee_client_core::sizewords::{rate, size};
+        let progress = &board.progress;
         match self {
             Self::Status => words::status(lang, progress.status),
             Self::Percent if progress.pictures_total > 0 => words::percent_text(lang, progress),
@@ -279,6 +282,15 @@ impl Readout {
             Self::Speed => progress
                 .speed
                 .map_or_else(|| "—".to_owned(), |s| rate(lang, s)),
+            Self::PeakSpeed => board
+                .speeds
+                .iter()
+                .copied()
+                .max()
+                .filter(|&peak| peak > 0)
+                .map_or_else(String::new, |peak| {
+                    Phrase::CardFillChartPeak.fill(lang, &[&rate(lang, peak)])
+                }),
             Self::DownloadedSize => size(lang, progress.bytes),
             Self::ActiveTime => words::span(lang, progress.elapsed),
             Self::Missing => words::grouped(lang, progress.missing),
@@ -329,7 +341,7 @@ pub(super) fn show(
     }
     *drawn = Some(lang);
     for (readout, mut text) in &mut texts {
-        let said = readout.said(lang, &board.progress);
+        let said = readout.said(lang, &board);
         if text.0 != said {
             text.0 = said;
         }
