@@ -1,6 +1,6 @@
-//! Which cards work: the owner's rule for what the trained AI may learn from.
+//! Card test evidence and the card pool for training.
 //!
-//! A card works when two things hold:
+//! The tested pool requires two things:
 //!
 //! - its definition says `Coverage::Implemented`, codegen's (or an author's)
 //!   claim that every clause of its text was read, and
@@ -8,10 +8,9 @@
 //!   (`card_index("<oracle id>")`, or a row of an oracle-id table) or its
 //!   ledger constant (`index::MOX_OPAL`).
 //!
-//! The first alone is a claim; the second is somebody having played the card
-//! and checked what it did. A net trained on a card that only claims to work
-//! learns the engine's bug as a rule of the game, so a game that dealt any
-//! other card is not training data.
+//! Training uses the entire fully read catalog, including Generated cards.
+//! The separately recorded test evidence still supports deck certification
+//! and the other callers that require the tested pool.
 //!
 //! Test code is `crates/baylee-engine/src/**`: every file named `*_tests.rs`,
 //! everything under `card_tests/` and `combo_tests/`, every file a
@@ -115,6 +114,20 @@ pub struct Working {
 }
 
 impl Working {
+    /// Reads test evidence and admits every fully read card to the training pool.
+    ///
+    /// # Errors
+    /// When a source directory cannot be read.
+    pub fn for_training(root: &Path) -> io::Result<Self> {
+        let mut working = Self::scan(root)?;
+        working.cards.extend(
+            baylee_cards::all()
+                .filter(|card| card.is_fully_read())
+                .map(|card| card.index),
+        );
+        Ok(working)
+    }
+
     /// Reads the engine's test code under `root` and cuts the pool.
     ///
     /// # Errors
@@ -441,6 +454,19 @@ mod tests {
                 "no card is named by {how}, so that reader finds nothing"
             );
         }
+    }
+
+    #[test]
+    fn training_pool_admits_generated_and_excludes_incomplete_cards() {
+        let pool = Working::for_training(&repo_root()).unwrap();
+        let mut generated = 0;
+        for card in baylee_cards::all() {
+            assert_eq!(pool.check(card.index).is_ok(), card.is_fully_read());
+            if card.is_fully_read() && !card.is_implemented() {
+                generated += 1;
+            }
+        }
+        assert!(generated > 0);
     }
 
     /// Each half of the rule refuses on its own: a card that is implemented
