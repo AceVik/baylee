@@ -23,6 +23,8 @@ mod participants;
 mod preview;
 mod queue;
 mod receipt;
+mod standing_preview;
+pub(super) use standing_preview::StandingPreview;
 #[cfg(feature = "dev-control")]
 pub(crate) mod visual_fixture;
 pub(super) use draw::draw;
@@ -255,6 +257,12 @@ pub(super) fn install(app: &mut App) {
         inline::reveal_focus
             .after(bevy::ui::UiSystems::Layout)
             .run_if(in_state(crate::DuelPhase::Closed)),
+    );
+    app.add_systems(
+        PostUpdate,
+        standing_preview::place
+            .after(bevy::ui::UiSystems::Layout)
+            .before(bevy::ui::UiSystems::PostLayout),
     );
     app.add_systems(
         Update,

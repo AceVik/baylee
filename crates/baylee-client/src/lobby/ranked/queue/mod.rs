@@ -183,14 +183,6 @@ pub(super) struct SearchStage {
     stage: Option<u8>,
 }
 
-/// Animated wave bar inside the matchmaking radar banner.
-#[derive(Component)]
-pub(super) struct Pulse(u8);
-
-/// Pulsing beacon icon in the matchmaking radar header.
-#[derive(Component)]
-pub(super) struct BeaconPulse;
-
 const DECK_PAGE: usize = 6;
 
 pub(super) fn draw(
@@ -785,9 +777,7 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
     );
 }
 
-/// Overhauled animated matchmaking radar card: live WGSL sonar/scan aura,
-/// pulsing beacon, 5-bar animated wave equalizer, live tabular clock badge,
-/// dynamic search-widening stage, locked deck mini-strip and AI fill-in slot.
+/// Search status and elapsed time over the firelit matchmaking surface.
 #[allow(clippy::too_many_lines)]
 fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState, format: Format) {
     let lang = kit.lang();
@@ -803,38 +793,36 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.62)),
-            BorderColor::all(tokens::ACCENT.with_alpha(0.65)),
+            BackgroundColor(tokens::PANEL.with_alpha(0.97)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.55)),
             super::aura::RankedAura::search(),
             Pickable::IGNORE,
         ))
         .id();
     commands.entity(parent).add_child(card);
 
-    // Header row: pulsing beacon + format search title + tabular elapsed timer pill
     let head = parts::row(commands, kit, false);
     commands.entity(card).add_child(head);
-    let beacon = commands
+    let crest = commands
         .spawn((
-            BeaconPulse,
             Node {
-                width: kit.m.px(32.0),
-                height: kit.m.px(32.0),
+                width: kit.m.px(36.0),
+                height: kit.m.px(36.0),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(Val::Px(1.5)),
-                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_PILL)),
+                border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::ACCENT.with_alpha(0.18)),
-            BorderColor::all(tokens::ACCENT.with_alpha(0.75)),
+            BackgroundColor(tokens::GOLD.with_alpha(0.11)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.64)),
             Pickable::IGNORE,
         ))
         .with_child((
-            Text::new(glyph::BULLSEYE.to_string()),
+            Text::new(glyph::HOURGLASS.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.text),
-            TextColor(tokens::ACCENT),
+            TextColor(tokens::GOLD),
             Pickable::IGNORE,
         ))
         .id();
@@ -861,7 +849,7 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
             SearchStage { stage: None },
             Text::new(search_stage_text(lang, 0)),
             crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::ACCENT),
+            TextColor(tokens::GOLD),
             Pickable::IGNORE,
         ))
         .id();
@@ -879,7 +867,7 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
                 ..default()
             },
             BackgroundColor(tokens::PANEL.with_alpha(0.85)),
-            BorderColor::all(tokens::ACCENT.with_alpha(0.45)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.42)),
             Pickable::IGNORE,
         ))
         .id();
@@ -887,7 +875,7 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
         .spawn((
             Text::new(glyph::STOPWATCH.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.9),
-            TextColor(tokens::ACCENT),
+            TextColor(tokens::GOLD),
             Pickable::IGNORE,
         ))
         .id();
@@ -898,40 +886,8 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
     commands
         .entity(clock_pill)
         .add_children(&[clock_icon, clock]);
-    commands.entity(head).insert_children(0, &[beacon]);
+    commands.entity(head).insert_children(0, &[crest]);
     commands.entity(head).add_child(clock_pill);
-
-    // Animated 5-bar acoustic/radar wave equalizer
-    let wave_row = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                height: kit.m.px(22.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                column_gap: kit.m.px(6.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    for idx in 0..5 {
-        let bar = commands
-            .spawn((
-                Pulse(idx),
-                Node {
-                    width: kit.m.px(5.0),
-                    height: kit.m.px(10.0),
-                    border_radius: BorderRadius::all(px(3)),
-                    ..default()
-                },
-                BackgroundColor(tokens::ACCENT),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(wave_row).add_child(bar);
-    }
-    commands.entity(card).add_child(wave_row);
 
     // Locked deck mini-strip so player sees their queued deck clearly
     if let Some((_, deck_summary)) = selected(state) {
@@ -1230,15 +1186,11 @@ fn placement_help(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look
 
 #[allow(clippy::type_complexity)]
 pub(super) fn animate(
-    time: Res<Time>,
-    prefs: Res<crate::prefs::Prefs>,
     state: Res<LobbyState>,
     mut clocks: Query<(&mut WaitingSince, &mut Text), Without<SearchStage>>,
     mut stages: Query<(&mut SearchStage, &mut Text), Without<WaitingSince>>,
-    mut bars: Query<(&Pulse, &mut BackgroundColor, &mut Node), Without<BeaconPulse>>,
-    mut beacons: Query<(&mut BorderColor, &mut BackgroundColor), With<BeaconPulse>>,
 ) {
-    if clocks.is_empty() && bars.is_empty() {
+    if clocks.is_empty() {
         return;
     }
     let now = state.ranked_net.central_now();
@@ -1260,39 +1212,6 @@ pub(super) fn animate(
         if marker.stage != Some(stage_id) {
             marker.stage = Some(stage_id);
             search_stage_text(lang, seconds).clone_into(&mut text.0);
-        }
-    }
-    let still = prefs.all().reduce_motion;
-    let t = time.elapsed_secs();
-    for (bar, mut color, mut node) in &mut bars {
-        let wave = if still {
-            0.5
-        } else {
-            0.5 + 0.5 * (t * 4.6 - f32::from(bar.0) * 0.65).sin()
-        };
-        let next_color = tokens::ACCENT.with_alpha(0.35 + 0.60 * wave);
-        if color.0 != next_color {
-            color.0 = next_color;
-        }
-        let next_h = Val::Px(6.0 + 14.0 * wave);
-        if node.height != next_h {
-            node.height = next_h;
-        }
-    }
-    let pulse = if still {
-        0.5
-    } else {
-        0.5 + 0.5 * (t * 3.2).sin()
-    };
-    let rim = tokens::ACCENT.with_alpha(0.45 + 0.50 * pulse);
-    let fill = tokens::ACCENT.with_alpha(0.10 + 0.16 * pulse);
-    for (mut border, mut bg) in &mut beacons {
-        let next_border = BorderColor::all(rim);
-        if *border != next_border {
-            *border = next_border;
-        }
-        if bg.0 != fill {
-            bg.0 = fill;
         }
     }
 }
