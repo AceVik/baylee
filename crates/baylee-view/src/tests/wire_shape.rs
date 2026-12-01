@@ -488,7 +488,9 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // on binary frames) and `ManaPoolView::until_end_of_turn`. The explicit
     // serde hooks retain the current layout and read the earlier version-113
     // layout when a seat is hosted by a frozen worker.
-    const RECORDED: (u32, u64) = (113, 8_588_473_410_273_876_308);
+    // 114: `ManaPoolView::until_end_of_combat` so combat-scoped mana (e.g.
+    // firebending, CR 702.189a) is distinguished from turn-scoped mana.
+    const RECORDED: (u32, u64) = (114, 8_097_177_858_438_752_373);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

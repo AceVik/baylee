@@ -1470,23 +1470,30 @@ pub fn plan_for_spell(
         });
     }
     let restricted = policy::seat_restricted_sources(view, legal);
-    spend::plan_for(
-        baylee_engine::choice::Spend::cast(spell, way),
-        cost,
-        spend::Mana {
-            pool,
-            plain: &plain,
-            restricted: &restricted,
-        },
-        legal,
-        // A Phyrexian symbol the mana cannot pay is paid with 2 life where
-        // the seat has it (CR 107.4f, 119.4), as the engine takes it, and
-        // never its last: Dismember at 20 life beside a Mountain was never
-        // offered.
-        view.seat(baylee_client_core::decision::resource_player(view))
-            .map(|seat| seat.life.saturating_sub(1)),
-        None,
-    )
+    let spend = baylee_engine::choice::Spend::cast(spell, way);
+    let life = view
+        .seat(baylee_client_core::decision::resource_player(view))
+        .map(|seat| seat.life.saturating_sub(1));
+    let run = |plain_slice: &[baylee_client_core::manaplan::Source],
+               restricted_slice: &[baylee_client_core::manaplan::Source]| {
+        spend::plan_for(
+            spend,
+            cost,
+            spend::Mana {
+                pool,
+                plain: plain_slice,
+                restricted: restricted_slice,
+            },
+            legal,
+            life,
+            None,
+        )
+    };
+    if let Some(guard) = spend::CostGuard::for_spell(view, spell, way) {
+        guard.plan_with(view, &plain, &restricted, run)
+    } else {
+        run(&plain, &restricted)
+    }
 }
 
 fn spell_x_colors(
@@ -1564,6 +1571,42 @@ pub fn seat_plan_for_activation(
     source: ObjectId,
     taps_self: bool,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    seat_plan_for_activation_inner(cost, pool, view, legal, source, None, taps_self)
+}
+
+/// [`seat_plan_for_activation`] with `ability_index` so permanent-consuming
+/// or permanent-tapping non-mana costs on the ability (e.g. sacrificing an
+/// artifact) are preserved by the mana plan (CR 602.2b).
+#[must_use]
+pub fn seat_plan_for_ability(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    source: ObjectId,
+    ability_index: u32,
+    taps_self: bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    seat_plan_for_activation_inner(
+        cost,
+        pool,
+        view,
+        legal,
+        source,
+        Some(ability_index),
+        taps_self,
+    )
+}
+
+fn seat_plan_for_activation_inner(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    source: ObjectId,
+    ability_index: Option<u32>,
+    taps_self: bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
     let mut pool = *pool;
     pool.spending = view
         .object(source)
@@ -1571,23 +1614,36 @@ pub fn seat_plan_for_activation(
     let spend = baylee_engine::choice::Spend::Activate(source);
     let mut all = policy::seat_sources_keeping(view, legal, &[]);
     spend::repeat_counter_sources(view, &mut all);
-    let others: Vec<baylee_client_core::manaplan::Source> =
-        all.iter().filter(|s| s.id != source).cloned().collect();
     let restricted = policy::seat_restricted_sources(view, legal);
-    let mana = |plain| spend::Mana {
-        pool: &pool,
-        plain,
-        restricted: &restricted,
-    };
     let keep = spend::keepers(view, legal, Some(source));
-    spend::plan_keeping(spend, cost, mana(&others), legal, None, Some(source), &keep).or_else(
-        || {
-            if taps_self {
-                return None;
-            }
-            spend::plan_keeping(spend, cost, mana(&all), legal, None, None, &keep)
-        },
-    )
+    let run = |all_slice: &[baylee_client_core::manaplan::Source],
+               restricted_slice: &[baylee_client_core::manaplan::Source]| {
+        let others: Vec<baylee_client_core::manaplan::Source> = all_slice
+            .iter()
+            .filter(|s| s.id != source)
+            .cloned()
+            .collect();
+        let mana = |plain| spend::Mana {
+            pool: &pool,
+            plain,
+            restricted: restricted_slice,
+        };
+        spend::plan_keeping(spend, cost, mana(&others), legal, None, Some(source), &keep).or_else(
+            || {
+                if taps_self {
+                    return None;
+                }
+                spend::plan_keeping(spend, cost, mana(all_slice), legal, None, None, &keep)
+            },
+        )
+    };
+    if let Some(index) = ability_index
+        && let Some(guard) = spend::CostGuard::for_ability(view, source, index)
+    {
+        guard.plan_with(view, &all, &restricted, run)
+    } else {
+        run(&all, &restricted)
+    }
 }
 
 /// Every card of `legal.unpaid_suspend` whose suspend cost the seat's

@@ -133,6 +133,7 @@ pub(super) fn ways(
             face_down: false,
             way: Some(Way::Mode(desc.kind)),
             plan,
+            delve: 0,
         });
     }
     let pool_bases = pool_base_reaches(view, legal, plain);
@@ -220,7 +221,10 @@ fn pool_base_reaches(view: &PlayerView, legal: &LegalActions, plain: &[Reach]) -
             CastModeKind::Normal,
             cost.with_x(0),
         );
-        let total = baylee_ai::less_delve(view, id, card, total);
+        let after_delve = baylee_ai::less_delve(view, id, card, total);
+        let delve = total
+            .generic_total()
+            .saturating_sub(after_delve.generic_total());
         let synthetic = Reach {
             object: id,
             card,
@@ -229,8 +233,9 @@ fn pool_base_reaches(view: &PlayerView, legal: &LegalActions, plain: &[Reach]) -
             way: None,
             plan: Plan {
                 steps: Vec::new(),
-                cost: total,
+                cost: after_delve,
             },
+            delve,
         };
         if stands(legal, &synthetic) {
             pool_bases.push(synthetic);

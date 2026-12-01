@@ -76,15 +76,24 @@ pub struct ManaPoolView {
     /// already included in the six plain color counts above (`CR 107.4h`).
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub snow: [u32; 6],
-    /// Mana floating per color (`ManaColor::index`) that does not empty as
-    /// steps and phases end (`ManaFlags::NO_EMPTY` / `UNTIL_END_OF_TURN`),
-    /// already included in the color counts above (`CR 500.5`).
+    /// Mana floating per color (`ManaColor::index`) that stays until end of
+    /// turn (`ManaFlags::NO_EMPTY` without `UNTIL_END_OF_COMBAT`), already
+    /// included in the color counts above (`CR 500.5`).
     #[serde(
         default,
         skip_serializing_if = "omit_carried_mana",
         deserialize_with = "read_carried_mana"
     )]
     pub until_end_of_turn: [u32; 6],
+    /// Mana floating per color (`ManaColor::index`) that stays until end of
+    /// combat (`ManaFlags::UNTIL_END_OF_COMBAT`, e.g. firebending CR 702.189a),
+    /// already included in the color counts above (`CR 500.5`).
+    #[serde(
+        default,
+        skip_serializing_if = "omit_carried_mana",
+        deserialize_with = "read_carried_mana"
+    )]
+    pub until_end_of_combat: [u32; 6],
 }
 
 impl ManaPoolView {
@@ -111,7 +120,7 @@ impl ManaPoolView {
             + self.snow[5] as u64
     }
 
-    /// Mana floating across all colors that stays past step end (`CR 500.5`).
+    /// Mana floating across all colors that stays until end of turn (`CR 500.5`).
     #[must_use]
     pub const fn until_end_of_turn_total(&self) -> u64 {
         self.until_end_of_turn[0] as u64
@@ -120,6 +129,18 @@ impl ManaPoolView {
             + self.until_end_of_turn[3] as u64
             + self.until_end_of_turn[4] as u64
             + self.until_end_of_turn[5] as u64
+    }
+
+    /// Mana floating across all colors that stays until end of combat
+    /// (`CR 500.5`, `CR 702.189a`).
+    #[must_use]
+    pub const fn until_end_of_combat_total(&self) -> u64 {
+        self.until_end_of_combat[0] as u64
+            + self.until_end_of_combat[1] as u64
+            + self.until_end_of_combat[2] as u64
+            + self.until_end_of_combat[3] as u64
+            + self.until_end_of_combat[4] as u64
+            + self.until_end_of_combat[5] as u64
     }
 
     /// Just the restricted mana, whatever colour it is under.

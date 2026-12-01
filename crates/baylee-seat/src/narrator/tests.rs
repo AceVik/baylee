@@ -2380,6 +2380,7 @@ mod hybrid_colors;
 mod land_triggers;
 mod llm_triage_027;
 mod log_cap;
+mod mana_bugs_027;
 mod naming;
 mod owed;
 mod pay_life;
