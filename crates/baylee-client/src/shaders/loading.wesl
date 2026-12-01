@@ -53,17 +53,37 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     c += vec3<f32>(0.025, 0.07, 0.105) * exp(-length(q - vec2<f32>(0.32, -0.12)) * 5.0);
     c += gold * exp(-abs(r - 0.155) * 48.0) * (0.075 + 0.035 * ranked);
     c += vec3<f32>(0.10, 0.052, 0.15) * (0.5 + 0.5 * sin(a * 3.0 + r * 25.0 - t * 0.08)) * exp(-r * 6.0) * 0.35;
-    // Ranked tournament backdrop: delicate horizontal arena axis & outer frame hairline.
+    // Pre-table ornamental outer gold border frame (uniform aspect-corrected inset on all 4 sides)
+    // plus subtle ranked arena axis connecting the flanking wings through the astrolabe.
+    let table_screen = smoothstep(0.25, 0.75, p.state.y);
+    let sp = (in.uv - vec2<f32>(0.5, 0.5)) * vec2<f32>(aspect, 1.0);
+    let half_ext = vec2<f32>(0.5 * aspect, 0.5);
+    let frame_inset = 0.022;
+    if (table_screen > 0.01) {
+        let outer_ext = half_ext - vec2<f32>(frame_inset, frame_inset);
+        let inner_ext = outer_ext - vec2<f32>(0.0055, 0.0055);
+        let outer_q = abs(sp) - outer_ext;
+        let inner_q = abs(sp) - inner_ext;
+        let outer_d = max(outer_q.x, outer_q.y);
+        let inner_d = max(inner_q.x, inner_q.y);
+        let frame_strength = mix(0.55, 1.0, ranked) * table_screen * (1.0 - smoothstep(0.0, 0.28, flight));
+        let outer_line = line(outer_d, 0.00062, aa * 0.85);
+        let inner_line = line(inner_d, 0.00038, aa * 0.85);
+        // Subtle corner diamond clasps & gilded L-accents on all four corners.
+        let corner_c = outer_ext - vec2<f32>(0.00275, 0.00275);
+        let corner_p = abs(sp) - corner_c;
+        let corner_dia = abs(corner_p.x) + abs(corner_p.y);
+        let corner_gem = (1.0 - smoothstep(0.0044, 0.0044 + aa, corner_dia)) * 0.42;
+        let corner_arm = (1.0 - smoothstep(0.026, 0.036, max(abs(corner_p.x), abs(corner_p.y)))) * outer_line * 0.36;
+        c += gold * (outer_line * 0.24 + inner_line * 0.11 + corner_arm) * frame_strength;
+        c += light * corner_gem * frame_strength;
+    }
     if (ranked > 0.01) {
-        let axis_fade = smoothstep(0.18, 0.36, abs(q.x)) * (1.0 - smoothstep(0.65, 0.88, abs(q.x) / max(aspect * 0.5, 0.5)));
+        let axis_limit = max(0.5 * aspect - frame_inset - 0.035, 0.25);
+        let axis_fade = smoothstep(0.18, 0.34, abs(q.x)) * (1.0 - smoothstep(axis_limit * 0.72, axis_limit, abs(q.x)));
         let axis_line = line(q.y, 0.0005, aa) * axis_fade;
         let axis_glow = exp(-abs(q.y) * 95.0) * axis_fade * 0.045;
-        c += gold * axis_line * 0.26 * ranked + league_col * axis_glow * ranked;
-        let edge_x = abs(in.uv.x - 0.5);
-        let edge_y = abs(in.uv.y - 0.5);
-        let frame_d = max(edge_x - 0.478, edge_y - 0.465);
-        let frame_line = line(frame_d, 0.0006, aa * 0.8);
-        c += gold * frame_line * 0.24 * ranked;
+        c += gold * axis_line * 0.24 * ranked + league_col * axis_glow * ranked;
     }
     // Dark inset and a beveled brass carrier give the fine engraving depth.
     let carrier = 1.0 - smoothstep(0.0022, 0.0030, abs(r - 0.154));
