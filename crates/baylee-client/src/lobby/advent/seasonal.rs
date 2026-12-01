@@ -1,11 +1,12 @@
-//! Borderless 3:2 Winter Tavern calendar mosaic, interactive hinged doors,
-//! hover/opening animations, and unmistakable opened-door doorways.
+//! Borderless 3:2 Fantasy Winter Sanctum calendar mosaic, embedded painterly
+//! backdrop, ambient snow & golden magic motes, carved dark-oak & wrought-brass
+//! hinged doors, and unmistakable opened-door doorways.
 use super::{
     Action, Book, Screen, api,
-    draw::{ORDER, label},
+    draw::{ORDER, inline_icon_size, label, row_line_height},
 };
 use crate::{
-    shellkit::{controls::Kit, focus::Stop, px_fixed, tokens},
+    shellkit::{Frame, controls::Kit, focus::Stop, px_fixed, surfaces, tokens},
     ui_button::UiButton,
 };
 use baylee_client_core::Phrase;
@@ -16,16 +17,40 @@ use bevy::{
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
-    ui::{Pressed, UiTransform, Val2},
+    text::LineHeight,
+    ui::{Pressed, UiTransform, Val2, widget::NodeImageMode},
     window::{CursorIcon, PrimaryWindow, SystemCursorIcon},
 };
+
+pub(super) const CALENDAR_BORDER: f32 = 1.0;
+pub(super) const CALENDAR_OUTER_RADIUS: f32 = tokens::RADIUS_PANEL;
+pub(super) const DOOR_OUTER_RADIUS: f32 = 8.0;
+pub(super) const PLAQUE_BORDER: f32 = 1.0;
+pub(super) const PLAQUE_OUTER_RADIUS: f32 = 9.0;
+
+#[must_use]
+pub(super) fn inner_radius(outer: f32, border: f32) -> f32 {
+    (outer - border).max(0.0)
+}
 
 #[derive(Component)]
 pub(super) struct ButtonGlow;
 
+/// Marker on the 3:2 calendar mosaic container so `attach_ambience` binds the
+/// ambient falling-snow & golden magic-mote shader cleanly over the painting.
+#[derive(Component)]
+pub(super) struct BackdropAmbience;
+
+/// Embedded default painterly Fantasy Winter Sanctum 3:2 backdrop used whenever
+/// Central does not supply a custom hero artwork (and in offline `dev-control`).
+#[derive(Resource, Clone)]
+pub(super) struct DefaultBackdrop(pub(super) Handle<Image>);
+
 pub(super) fn plaque(commands: &mut Commands, kit: Kit) -> Entity {
     let mut access = accesskit::Node::new(accesskit::Role::Button);
     access.set_label(Phrase::AdventCalendar.text(kit.lang()));
+    let small_nom = surfaces::whole_pixels(kit.m.small);
+    let head_nom = surfaces::whole_pixels(kit.m.head);
     let button = commands
         .spawn((
             Action::Open,
@@ -42,19 +67,20 @@ pub(super) fn plaque(commands: &mut Commands, kit: Kit) -> Entity {
                 row_gap: kit.m.px(2.),
                 padding: UiRect::axes(kit.m.px(56.), kit.m.px(6.)),
                 overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(kit.m.px(9.)),
-                border: UiRect::all(kit.m.px(1.)),
+                border_radius: BorderRadius::all(px_fixed(PLAQUE_OUTER_RADIUS)),
+                border: UiRect::all(px_fixed(PLAQUE_BORDER)),
                 ..default()
             },
-            BorderColor::all(Color::srgb(0.77, 0.59, 0.32)),
-            BackgroundColor(Color::srgb(0.033, 0.17, 0.18)),
+            BorderColor::all(Color::srgb(0.84, 0.62, 0.28)),
+            BackgroundColor(Color::srgb(0.085, 0.048, 0.026)),
         ))
         .id();
     let tavern = commands
         .spawn((
             Text::new(Phrase::AdventTavern.text(kit.lang())),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(Color::srgb(0.94, 0.79, 0.55)),
+            crate::hud::tf(kit.fonts, small_nom),
+            LineHeight::Px(row_line_height(small_nom)),
+            TextColor(Color::srgb(0.95, 0.80, 0.54)),
             TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
@@ -62,8 +88,9 @@ pub(super) fn plaque(commands: &mut Commands, kit: Kit) -> Entity {
     let event = commands
         .spawn((
             Text::new(Phrase::AdventName.text(kit.lang())),
-            crate::hud::tf_bold(kit.fonts, kit.m.head),
-            TextColor(Color::srgb(1., 0.96, 0.84)),
+            crate::hud::tf_bold(kit.fonts, head_nom),
+            LineHeight::Px(row_line_height(head_nom)),
+            TextColor(Color::srgb(1., 0.95, 0.82)),
             TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
@@ -76,6 +103,12 @@ pub(super) fn plaque(commands: &mut Commands, kit: Kit) -> Entity {
 struct Glow {
     button: Entity,
 }
+
+/// Child overlay holding `light.wesl` Mode 1 (drifting snow + warm golden motes)
+/// over the Winter Sanctum painting inside the rounded calendar frame.
+#[derive(Component)]
+struct AmbienceSurface;
+
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
 struct Light {
     #[uniform(0)]
@@ -160,16 +193,28 @@ pub(super) fn install(app: &mut App) {
     }
     embedded_asset!(app, "light.wesl");
     embedded_asset!(app, "door.wesl");
-    app.add_plugins((
-        UiMaterialPlugin::<Light>::default(),
-        UiMaterialPlugin::<DoorMaterial>::default(),
-    ))
-    .add_systems(
-        Update,
-        (attach, animate, attach_doors, sync_door_materials)
-            .chain()
-            .after(super::DrawSet),
-    );
+    embedded_asset!(app, "winter_sanctum.jpg");
+    let backdrop = app
+        .world()
+        .resource::<AssetServer>()
+        .load("embedded://baylee_client/lobby/advent/winter_sanctum.jpg");
+    app.insert_resource(DefaultBackdrop(backdrop))
+        .add_plugins((
+            UiMaterialPlugin::<Light>::default(),
+            UiMaterialPlugin::<DoorMaterial>::default(),
+        ))
+        .add_systems(
+            Update,
+            (
+                attach,
+                attach_ambience,
+                animate,
+                attach_doors,
+                sync_door_materials,
+            )
+                .chain()
+                .after(super::DrawSet),
+        );
 }
 
 fn door_state_code(state: api::DoorState) -> f32 {
@@ -401,26 +446,26 @@ fn sync_door_halo(tile: &DoorTile, active: bool, shadow: &mut BoxShadow) {
     let o = ease_out_cubic(tile.open_progress);
     let h = smoothstep(tile.hover);
     let base_alpha = match tile.state {
-        api::DoorState::Open if tile.special => 0.32,
-        api::DoorState::Open => 0.20,
-        api::DoorState::Solved => 0.28,
+        api::DoorState::Open if tile.special => 0.34,
+        api::DoorState::Open => 0.22,
+        api::DoorState::Solved => 0.30,
         api::DoorState::Claimed => 0.16,
         _ => 0.0,
     };
-    let glow_alpha = (base_alpha + h * 0.42 + o * 0.56).clamp(0.0, 0.96);
+    let glow_alpha = (base_alpha + h * 0.44 + o * 0.56).clamp(0.0, 0.96);
     let halo_color = if o > 0.05 {
-        Color::srgba(1.0, 0.88, 0.52, glow_alpha)
+        Color::srgba(1.0, 0.86, 0.46, glow_alpha)
     } else if tile.state == api::DoorState::Open {
-        Color::srgba(0.98, 0.76, 0.34, glow_alpha)
+        Color::srgba(0.98, 0.72, 0.28, glow_alpha)
     } else {
-        Color::srgba(0.95, 0.68, 0.28, glow_alpha)
+        Color::srgba(0.94, 0.64, 0.22, glow_alpha)
     };
     let next_shadow = ShadowStyle {
         color: halo_color,
         x_offset: px_fixed(0.0),
         y_offset: px_fixed(if o > 0.05 { 0.0 } else { 2.0 }),
-        spread_radius: px_fixed(0.5 + h * 1.5 + o * 4.5),
-        blur_radius: px_fixed(10.0 + h * 12.0 + o * 22.0),
+        spread_radius: px_fixed(0.5 + h * 1.5 + o * 5.0),
+        blur_radius: px_fixed(10.0 + h * 13.0 + o * 24.0),
     };
     if shadow.0.len() != 1 || shadow.0[0] != next_shadow {
         shadow.0 = vec![next_shadow];
@@ -482,6 +527,7 @@ fn attach_doors(
                     right: px_fixed(0.0),
                     top: px_fixed(0.0),
                     bottom: px_fixed(0.0),
+                    border_radius: BorderRadius::all(px_fixed(DOOR_OUTER_RADIUS)),
                     ..default()
                 },
                 MaterialNode(assets.add(DoorMaterial {
@@ -522,6 +568,7 @@ fn attach(
     buttons: Query<Entity, Added<ButtonGlow>>,
     mut assets: ResMut<Assets<Light>>,
 ) {
+    let inner_r = inner_radius(PLAQUE_OUTER_RADIUS, PLAQUE_BORDER);
     for button in &buttons {
         let e = commands
             .spawn((
@@ -532,6 +579,7 @@ fn attach(
                     right: px_fixed(0.0),
                     top: px_fixed(0.0),
                     bottom: px_fixed(0.0),
+                    border_radius: BorderRadius::all(px_fixed(inner_r)),
                     ..default()
                 },
                 MaterialNode(assets.add(Light { params: Vec4::ZERO })),
@@ -542,33 +590,94 @@ fn attach(
     }
 }
 
+fn attach_ambience(
+    mut commands: Commands,
+    time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    mosaics: Query<(Entity, &Node), Added<BackdropAmbience>>,
+    mut assets: ResMut<Assets<Light>>,
+) {
+    let motion = prefs.as_deref().is_none_or(|p| !p.all().reduce_motion);
+    let now = if motion {
+        time.elapsed_secs().rem_euclid(120.0)
+    } else {
+        0.0
+    };
+    for (mosaic, node) in &mosaics {
+        let surface = commands
+            .spawn((
+                AmbienceSurface,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px_fixed(0.0),
+                    right: px_fixed(0.0),
+                    top: px_fixed(0.0),
+                    bottom: px_fixed(0.0),
+                    border_radius: node.border_radius,
+                    ..default()
+                },
+                ZIndex(1),
+                MaterialNode(assets.add(Light {
+                    params: Vec4::new(now, f32::from(motion), 0.0, 2.0),
+                })),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(mosaic).insert_child(0, surface);
+    }
+}
+
 fn animate(
     book: Res<Book>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     interactions: Query<(&Hovered, Has<Pressed>)>,
     glows: Query<(&Glow, &MaterialNode<Light>)>,
+    ambiences: Query<&MaterialNode<Light>, With<AmbienceSurface>>,
     mut assets: ResMut<Assets<Light>>,
 ) {
-    let motion = book.unsolved() && prefs.as_deref().is_none_or(|p| !p.all().reduce_motion);
+    let allow_motion = prefs.as_deref().is_none_or(|p| !p.all().reduce_motion);
+    let plaque_motion = book.unsolved() && allow_motion;
     for (g, material) in &glows {
         let hover = match interactions.get(g.button) {
             Ok((_, true)) => 1.,
             Ok((h, false)) if h.0 => 0.55,
             _ => 0.,
         };
-        let t = if motion {
+        let t = if plaque_motion {
             time.elapsed_secs().rem_euclid(48.)
         } else {
             0.
         };
-        let params = Vec4::new(t, f32::from(motion), hover, f32::from(book.unsolved()));
+        let params = Vec4::new(
+            t,
+            f32::from(plaque_motion),
+            hover,
+            f32::from(book.unsolved()),
+        );
         if assets
             .get(material.id())
             .is_some_and(|m| m.params != params)
             && let Some(mut m) = assets.get_mut(material.id())
         {
             m.params = params;
+        }
+    }
+
+    let amb_t = if allow_motion {
+        time.elapsed_secs().rem_euclid(120.0)
+    } else {
+        0.0
+    };
+    let opening_boost = book.opening.map_or(0.0, super::OpeningDoor::progress);
+    let amb_params = Vec4::new(amb_t, f32::from(allow_motion), opening_boost, 2.0);
+    for material in &ambiences {
+        if assets
+            .get(material.id())
+            .is_some_and(|m| m.params != amb_params)
+            && let Some(mut m) = assets.get_mut(material.id())
+        {
+            m.params = amb_params;
         }
     }
 }
@@ -615,30 +724,46 @@ fn place(index: usize) -> Place {
     }
 }
 
-pub(super) fn mosaic(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book) {
+pub(super) fn mosaic(
+    commands: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    book: &Book,
+    default_backdrop: Option<&DefaultBackdrop>,
+) {
     let Some(c) = &book.calendar else { return };
+    let inner_r = if kit.m.frame == Frame::Phone {
+        0.0
+    } else {
+        inner_radius(CALENDAR_OUTER_RADIUS, CALENDAR_BORDER)
+    };
     let mosaic = commands
         .spawn((
+            BackdropAmbience,
             Node {
                 width: percent(100),
                 height: percent(100),
                 flex_shrink: 0.,
+                border_radius: BorderRadius::all(px_fixed(inner_r)),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.06, 0.11, 0.15)),
+            BackgroundColor(Color::srgb(0.06, 0.036, 0.022)),
             Name::new("Advent winter tavern"),
         ))
         .id();
     commands.entity(parent).add_child(mosaic);
-    if let Some(image) = c
+    let hero_image = c
         .hero
         .as_ref()
         .and_then(|meta| book.scoped_image(&api::AssetScope::Calendar { year: c.year }, meta))
-    {
-        commands
-            .entity(mosaic)
-            .insert(ImageNode::new(image.clone()));
+        .or_else(|| default_backdrop.map(|backdrop| &backdrop.0));
+    if let Some(image) = hero_image {
+        commands.entity(mosaic).insert(ImageNode {
+            image: image.clone(),
+            image_mode: NodeImageMode::Stretch,
+            ..default()
+        });
     }
     for (i, n) in NUMBERS.into_iter().chain([24]).enumerate() {
         let Some(door) = book.door(n) else { continue };
@@ -684,10 +809,11 @@ fn floating_error_banner(commands: &mut Commands, mosaic: Entity, kit: Kit, mess
                 padding: UiRect::axes(kit.m.px(14.0), kit.m.px(7.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.04, 0.07, 0.11, 0.92)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.55)),
+            BackgroundColor(Color::srgba(0.095, 0.056, 0.030, 0.95)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.62)),
         ))
         .id();
     label(commands, pill, kit, message, tokens::INK);
@@ -706,9 +832,9 @@ fn floating_error_banner(commands: &mut Commands, mosaic: Entity, kit: Kit, mess
 
 fn fallback_door_bg(state: api::DoorState) -> Color {
     match state {
-        api::DoorState::Open => Color::srgba(0.11, 0.08, 0.04, 0.62),
-        api::DoorState::Solved | api::DoorState::Claimed => Color::srgba(0.12, 0.06, 0.025, 0.88),
-        api::DoorState::Locked | api::DoorState::Expired => Color::srgba(0.055, 0.042, 0.032, 0.20),
+        api::DoorState::Open => Color::srgba(0.11, 0.064, 0.032, 0.86),
+        api::DoorState::Solved | api::DoorState::Claimed => Color::srgba(0.12, 0.058, 0.022, 0.92),
+        api::DoorState::Locked | api::DoorState::Expired => Color::srgba(0.065, 0.038, 0.022, 0.28),
     }
 }
 
@@ -749,7 +875,8 @@ fn tile(
                 top: percent(p.y),
                 width: percent(p.w),
                 height: percent(p.h),
-                border_radius: BorderRadius::all(px_fixed(6.0)),
+                border_radius: BorderRadius::all(px_fixed(DOOR_OUTER_RADIUS)),
+                overflow: Overflow::clip(),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 ..default()
@@ -801,32 +928,43 @@ fn closed_number_plate(
 ) -> Entity {
     let n = door.door;
     let is_open = door.state == api::DoorState::Open;
+    let nominal = surfaces::whole_pixels(if n == 24 { kit.m.head } else { kit.m.text });
+    let line_h = row_line_height(nominal);
     let plate = commands
         .spawn((
             DoorPlate,
             UiTransform::default(),
             Node {
+                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 flex_shrink: 0.0,
-                column_gap: kit.m.px(4.),
-                padding: UiRect::axes(kit.m.px(7.), kit.m.px(2.5)),
-                border: UiRect::all(px_fixed(if is_open { 1.0 } else { 0.0 })),
-                border_radius: BorderRadius::all(px_fixed(5.0)),
+                column_gap: kit.m.px(4.5),
+                padding: UiRect::axes(kit.m.px(7.5), kit.m.px(2.5)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(6.0)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(if is_open {
-                Color::srgba(0.06, 0.14, 0.11, 0.92)
+                if special {
+                    Color::srgba(0.16, 0.068, 0.032, 0.94)
+                } else {
+                    Color::srgba(0.11, 0.062, 0.032, 0.94)
+                }
             } else {
-                Color::srgba(0.06, 0.04, 0.025, 0.74)
+                Color::srgba(0.072, 0.044, 0.026, 0.80)
             }),
             BorderColor::all(if is_open {
                 if special {
-                    tokens::GOLD.with_alpha(0.90)
+                    tokens::GOLD.with_alpha(0.92)
                 } else {
-                    tokens::GOLD.with_alpha(0.65)
+                    tokens::GOLD.with_alpha(0.74)
                 }
+            } else if special {
+                Color::srgba(0.78, 0.56, 0.24, 0.46)
             } else {
-                Color::NONE
+                Color::srgba(0.62, 0.46, 0.24, 0.30)
             }),
             Pickable::IGNORE,
         ))
@@ -834,15 +972,14 @@ fn closed_number_plate(
     let text = commands
         .spawn((
             Text::new(n.to_string()),
-            crate::hud::tf_bold(kit.fonts, if n == 24 { kit.m.head } else { kit.m.text }),
-            TextColor(if special || is_open {
-                if special {
-                    tokens::GOLD
-                } else {
-                    Color::srgb(1.0, 0.96, 0.86)
-                }
+            crate::hud::tf_bold(kit.fonts, nominal),
+            LineHeight::Px(line_h),
+            TextColor(if special {
+                tokens::GOLD
+            } else if is_open {
+                Color::srgb(1.0, 0.95, 0.84)
             } else {
-                tokens::INK.with_alpha(0.84)
+                Color::srgba(0.94, 0.88, 0.78, 0.86)
             }),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
@@ -853,8 +990,10 @@ fn closed_number_plate(
         let icon = commands
             .spawn((
                 Text::new(crate::lobby::parts::STAR.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
+                crate::hud::icon_tf(kit.fonts, inline_icon_size(nominal)),
+                LineHeight::Px(line_h),
                 TextColor(tokens::GOLD),
+                TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
             .id();
@@ -891,7 +1030,7 @@ fn opened_niche(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                row_gap: kit.m.px(if n == 24 { 8.0 } else { 3.0 }),
+                row_gap: kit.m.px(if n == 24 { 8.0 } else { 3.5 }),
                 padding: UiRect {
                     left: percent(22.0),
                     right: percent(6.0),
@@ -917,25 +1056,30 @@ fn opened_crest(
     is_solved: bool,
     special: bool,
 ) -> Entity {
+    let nominal = surfaces::whole_pixels(if n == 24 { kit.m.head } else { kit.m.small });
+    let icon_px = inline_icon_size(nominal);
+    let line_h = row_line_height(nominal);
     let crest = commands
         .spawn((
             Node {
+                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 column_gap: kit.m.px(4.5),
                 padding: UiRect::axes(
-                    kit.m.px(if n == 24 { 10.0 } else { 6.5 }),
-                    kit.m.px(if n == 24 { 5.0 } else { 3.0 }),
+                    kit.m.px(if n == 24 { 10.0 } else { 7.0 }),
+                    kit.m.px(if n == 24 { 4.0 } else { 2.5 }),
                 ),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.14, 0.08, 0.03, 0.78)),
+            BackgroundColor(Color::srgba(0.13, 0.072, 0.028, 0.88)),
             BorderColor::all(if is_solved || special {
-                tokens::GOLD.with_alpha(0.88)
+                tokens::GOLD.with_alpha(0.90)
             } else {
-                tokens::GOLD.with_alpha(0.62)
+                tokens::GOLD.with_alpha(0.66)
             }),
             Pickable::IGNORE,
         ))
@@ -943,34 +1087,24 @@ fn opened_crest(
     let reward_icon = commands
         .spawn((
             Text::new(reward_glyph.to_string()),
-            crate::hud::icon_tf(
-                kit.fonts,
-                if n == 24 {
-                    kit.m.head * 0.90
-                } else {
-                    kit.m.small * 0.95
-                },
-            ),
+            crate::hud::icon_tf(kit.fonts, icon_px),
+            LineHeight::Px(line_h),
             TextColor(tokens::GOLD),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
     let check_icon = commands
         .spawn((
             Text::new(crate::hud::glyph::CHECK.to_string()),
-            crate::hud::icon_tf(
-                kit.fonts,
-                if n == 24 {
-                    kit.m.text * 0.85
-                } else {
-                    kit.m.small * 0.78
-                },
-            ),
+            crate::hud::icon_tf(kit.fonts, (icon_px * 0.90).round()),
+            LineHeight::Px(line_h),
             TextColor(if special || is_solved {
                 Color::srgb(1.0, 0.90, 0.56)
             } else {
                 Color::srgb(0.46, 0.92, 0.68)
             }),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
@@ -981,27 +1115,34 @@ fn opened_crest(
 }
 
 fn opened_number_pill(commands: &mut Commands, kit: Kit, n: u8, special: bool) -> Entity {
+    let nominal = surfaces::whole_pixels(if n == 24 { kit.m.text } else { kit.m.small });
+    let line_h = row_line_height(nominal);
     let num_pill = commands
         .spawn((
             Node {
+                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                padding: UiRect::axes(kit.m.px(5.0), kit.m.px(1.0)),
-                border_radius: BorderRadius::all(px_fixed(4.0)),
+                padding: UiRect::axes(kit.m.px(6.5), kit.m.px(1.5)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.03, 0.015, 0.68)),
+            BackgroundColor(Color::srgba(0.08, 0.046, 0.022, 0.82)),
+            BorderColor::all(Color::srgba(0.80, 0.58, 0.24, 0.44)),
             Pickable::IGNORE,
         ))
         .id();
     let num_text = commands
         .spawn((
             Text::new(n.to_string()),
-            crate::hud::tf_bold(kit.fonts, if n == 24 { kit.m.text } else { kit.m.small }),
+            crate::hud::tf_bold(kit.fonts, nominal),
+            LineHeight::Px(line_h),
             TextColor(if special {
                 tokens::GOLD
             } else {
-                Color::srgb(0.98, 0.91, 0.76)
+                Color::srgb(0.98, 0.92, 0.78)
             }),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
@@ -1010,6 +1151,7 @@ fn opened_number_pill(commands: &mut Commands, kit: Kit, n: u8, special: bool) -
     commands.entity(num_pill).add_child(num_text);
     num_pill
 }
+
 fn state_label(state: api::DoorState) -> Phrase {
     match state {
         api::DoorState::Locked => Phrase::AdventLocked,
@@ -1022,22 +1164,38 @@ fn state_label(state: api::DoorState) -> Phrase {
 
 #[cfg(test)]
 mod tests {
-    use super::{NUMBERS, place};
+    use super::{CALENDAR_BORDER, CALENDAR_OUTER_RADIUS, NUMBERS, inner_radius, place};
 
     #[test]
     fn the_advent_door_shader_accepts_the_native_ui_vertex_input() {
-        let prelude = "struct UiVertexOutput { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32> };";
+        let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, @location(1) border_widths: vec4<f32>, @location(2) border_radius_x: vec4<f32>, @location(3) border_radius_y: vec4<f32>, @location(4) @interpolate(flat) size: vec2<f32>, @builtin(position) position: vec4<f32> };";
         crate::cardmat::tests::check_wgsl(include_str!("light.wesl"), prelude);
         crate::cardmat::tests::check_wgsl(include_str!("door.wesl"), prelude);
     }
 
     #[test]
     fn door_shader_uses_no_fract_sin_hash() {
-        let src = include_str!("door.wesl");
+        for (name, src) in [
+            ("door.wesl", include_str!("door.wesl")),
+            ("light.wesl", include_str!("light.wesl")),
+        ] {
+            assert!(
+                !src.contains("fract(sin("),
+                "{name} must not use fract(sin(...)) hashing"
+            );
+        }
+    }
+
+    #[test]
+    fn inner_radius_is_concentric_and_clamped_at_zero() {
         assert!(
-            !src.contains("fract(sin("),
-            "door.wesl must not use fract(sin(...)) hashing"
+            (inner_radius(CALENDAR_OUTER_RADIUS, CALENDAR_BORDER)
+                - (CALENDAR_OUTER_RADIUS - CALENDAR_BORDER).max(0.0))
+            .abs()
+                < f32::EPSILON
         );
+        assert!(inner_radius(0.0, 2.0).abs() < f32::EPSILON);
+        assert!((inner_radius(8.0, 5.0) - 3.0).abs() < f32::EPSILON);
     }
 
     #[test]
