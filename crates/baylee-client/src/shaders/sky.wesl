@@ -344,7 +344,7 @@ fn ranked_sky(base: vec3<f32>, uv: vec2<f32>, p: vec2<f32>, tier: f32, day: f32,
     let tint = ranked_sky_tint(tier);
     let accent = ranked_sky_secondary(tier);
     let corner = smoothstep(0.28, 0.92, length((uv - 0.5) * vec2<f32>(1.28, 1.05)));
-    let day_scale = mix(1.0, 0.48, day);
+    let day_scale = mix(1.0, select(0.55, 0.78, idx >= 7 && idx != 11), day);
 
     // Base intensity climbs steadily from Paper (0) to Champion (10); Unranked (11) stays quiet.
     var strength = 0.032;
@@ -362,6 +362,10 @@ fn ranked_sky(base: vec3<f32>, uv: vec2<f32>, p: vec2<f32>, tier: f32, day: f32,
 
     let wave = 0.5 + 0.5 * sin(uv.x * 5.0 - uv.y * 3.0 + t * 0.24);
     var col = base + tint * (strength * (0.72 + 0.28 * wave)) * corner * day_scale;
+    if (idx >= 5 && idx != 11) {
+        let grade_w = select(0.14, select(0.24, 0.34, idx >= 9), idx >= 7) * corner * mix(0.65, 0.50, day);
+        col = mix(col, mix(col, tint * 0.85, 0.65), grade_w);
+    }
 
     // Sweeping prestige arena aurora ribbons for Gold (5) .. Champion (10).
     if (idx >= 5 && idx != 11) {
@@ -441,26 +445,26 @@ fn advent_winter_sky(
     let hearth_band = smoothstep(0.42, 0.98, uv.y);
     sky += vec3<f32>(0.68, 0.34, 0.10) * hearth_band * (0.18 + 0.22 * side_open) * advent;
 
-    // Cozy soft warm golden cottage-window / holiday-light bokeh orbs along the lower flanks.
-    let bokeh_uv = p * 7.5;
+    // Cozy soft warm golden cottage-window / holiday-light bokeh orbs along the visible outer flanks & horizon.
+    let bokeh_uv = p * 8.2;
     let bc = vec2<i32>(floor(bokeh_uv));
     let bs = hash_cell(bc + vec2<i32>(31, 67));
-    if (bs > 0.64 && uv.y > 0.42) {
+    if (bs > 0.56 && (uv.y > 0.16 || side_open > 0.3)) {
         let bpos = vec2<f32>(
             0.2 + 0.6 * hash_cell(bc + vec2<i32>(19, 43)),
             0.2 + 0.6 * hash_cell(bc + vec2<i32>(59, 23)),
         );
         let bd = distance(fract(bokeh_uv), bpos);
-        let b_rad = mix(0.14, 0.30, hash_cell(bc + vec2<i32>(71, 13)));
-        let orb = (1.0 - smoothstep(b_rad * 0.25, b_rad, bd));
-        let warm_pulse = 0.75 + 0.25 * sin(t * (1.1 + bs * 1.4) + bs * TAU);
+        let b_rad = mix(0.15, 0.32, hash_cell(bc + vec2<i32>(71, 13)));
+        let orb = 1.0 - smoothstep(b_rad * 0.20, b_rad, bd);
+        let warm_pulse = 0.74 + 0.26 * sin(t * (1.1 + bs * 1.4) + bs * TAU);
         let orb_col = mix(
-            vec3<f32>(1.00, 0.74, 0.30),
-            vec3<f32>(0.96, 0.36, 0.24),
-            step(0.88, bs),
+            vec3<f32>(1.00, 0.76, 0.32),
+            vec3<f32>(0.96, 0.34, 0.24),
+            step(0.86, bs),
         );
-        let horizon_fade = smoothstep(0.42, 0.82, uv.y) * (0.55 + 0.45 * side_open);
-        sky += orb_col * orb * warm_pulse * horizon_fade * (0.28 + 0.08 * finale) * advent;
+        let flank_fade = smoothstep(0.12, 0.58, uv.y) * (0.45 + 0.55 * side_open);
+        sky += orb_col * orb * warm_pulse * flank_fade * (0.36 + 0.10 * finale) * advent;
     }
 
     // Crisp twinkling Christmas star (4-point starflare) in the visible upper-left winter sky.

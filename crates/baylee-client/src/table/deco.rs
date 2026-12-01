@@ -234,13 +234,13 @@ pub(crate) fn corner_rail_anchors(span: Vec2) -> [(Vec2, f32); 4] {
     let half = span * 0.5;
     let corner = tabletop::table_corner(span);
     let r_mid = (corner - tabletop::RAIL_WIDTH * 0.5).max(0.25);
-    let cx = (half.x - corner + r_mid * 0.848).max(1.0);
-    let cy = (half.y - corner + r_mid * 0.530).max(1.0);
+    let cx = (half.x - corner + r_mid * 0.927).max(1.0);
+    let cy = (half.y - corner + r_mid * 0.375).max(1.0);
     let signs = [(-1.0_f32, 1.0_f32), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)];
     signs.map(|(sx, sy)| {
         let pos = Vec2::new(sx * cx, sy * cy);
         // World inward direction in XZ: `(-pos.x, pos.y)` because `to_world` negates Y into Z.
-        let inward = Vec2::new(-sx * 0.848, sy * 0.530);
+        let inward = Vec2::new(-sx * 0.927, sy * 0.375);
         let yaw = inward.x.atan2(inward.y);
         (pos, yaw)
     })
@@ -263,15 +263,15 @@ pub(crate) fn midfield_rail_anchors(span: Vec2) -> [(Vec2, f32); 2] {
 pub(crate) fn advent_tree_anchors(span: Vec2) -> [(Vec2, f32, bool); 4] {
     let half = span * 0.5;
     let corner = tabletop::table_corner(span);
-    let upper_x = half.x + 1.15;
-    let upper_y = (half.y - corner - 1.35).max(2.0);
-    let lower_x = half.x + 1.25;
-    let lower_y = -(half.y - corner - 2.65).max(1.5);
+    let tall_x = half.x + 1.10;
+    let tall_y = (half.y - corner - 2.25).max(2.6);
+    let mate_x = half.x + 1.55;
+    let mate_y = (half.y - corner - 4.45).max(1.4);
     [
-        (Vec2::new(-upper_x, upper_y), 0.35, true),
-        (Vec2::new(upper_x, upper_y), -0.35, true),
-        (Vec2::new(-lower_x, lower_y), 0.95, false),
-        (Vec2::new(lower_x, lower_y), -0.95, false),
+        (Vec2::new(-tall_x, tall_y), 0.28, true),
+        (Vec2::new(tall_x, tall_y), -0.28, true),
+        (Vec2::new(-mate_x, mate_y), 0.58, false),
+        (Vec2::new(mate_x, mate_y), -0.58, false),
     ]
 }
 
@@ -845,8 +845,8 @@ pub(crate) fn build_ranked_corner_mesh(tier: u8) -> Mesh {
             b.add_tapered_box(
                 Vec2::ZERO,
                 0.0,
-                0.055,
-                Vec2::new(0.36, 0.22),
+                0.070,
+                Vec2::new(0.44, 0.25),
                 0.88,
                 0.0,
                 pal.metal,
@@ -854,23 +854,23 @@ pub(crate) fn build_ranked_corner_mesh(tier: u8) -> Mesh {
             );
             b.add_tapered_box(
                 Vec2::new(0.0, 0.03),
-                0.055,
-                0.085,
-                Vec2::new(0.22, 0.14),
+                0.070,
+                0.105,
+                Vec2::new(0.27, 0.16),
                 0.85,
                 0.0,
                 pal.gem,
                 Finish::Matte,
             );
-            b.add_bauble(Vec3::new(0.0, 0.09, 0.02), 0.04, pal.dark, Finish::Matte);
+            b.add_bauble(Vec3::new(0.0, 0.115, 0.02), 0.048, pal.dark, Finish::Matte);
         }
         // Tier 1 (Wood): carved oak/walnut corner timber cap + 3 domed brass pins.
         1 => {
             b.add_tapered_box(
                 Vec2::ZERO,
                 0.0,
-                0.10,
-                Vec2::new(0.42, 0.25),
+                0.115,
+                Vec2::new(0.50, 0.28),
                 0.82,
                 0.0,
                 pal.dark,
@@ -878,21 +878,21 @@ pub(crate) fn build_ranked_corner_mesh(tier: u8) -> Mesh {
             );
             b.add_tapered_box(
                 Vec2::ZERO,
-                0.10,
-                0.145,
-                Vec2::new(0.32, 0.18),
+                0.115,
+                0.175,
+                Vec2::new(0.38, 0.21),
                 0.84,
                 0.0,
                 pal.metal,
                 Finish::Matte,
             );
             let brass = Finish::Metal {
-                spec_power: 20.0,
-                spec_gain: 0.55,
+                spec_power: 22.0,
+                spec_gain: 0.65,
             };
-            b.add_bauble(Vec3::new(0.0, 0.16, 0.0), 0.062, pal.gem, brass);
-            b.add_bauble(Vec3::new(-0.24, 0.11, -0.02), 0.042, pal.gem, brass);
-            b.add_bauble(Vec3::new(0.24, 0.11, -0.02), 0.042, pal.gem, brass);
+            b.add_bauble(Vec3::new(0.0, 0.195, 0.0), 0.078, pal.gem, brass);
+            b.add_bauble(Vec3::new(-0.29, 0.13, -0.02), 0.055, pal.gem, brass);
+            b.add_bauble(Vec3::new(0.29, 0.13, -0.02), 0.055, pal.gem, brass);
         }
         // Tier 2 (Iron): forged dark-iron corner armor plate + 5 raised steel rivets.
         2 => {
@@ -929,15 +929,15 @@ pub(crate) fn build_ranked_corner_mesh(tier: u8) -> Mesh {
             b.add_tapered_box(
                 Vec2::ZERO,
                 0.11,
-                0.17,
-                Vec2::new(0.26, 0.18),
+                0.21,
+                Vec2::new(0.30, 0.20),
                 0.72,
                 0.0,
                 pal.metal,
                 metal_finish,
             );
             for (rx, ry, rz) in [
-                (0.0, 0.18, 0.0),
+                (0.0, 0.23, 0.0),
                 (-0.36, 0.105, -0.04),
                 (0.36, 0.105, -0.04),
                 (-0.18, 0.12, 0.08),
@@ -1803,7 +1803,7 @@ pub(crate) fn build_christmas_tree_mesh(
         0.88 * s,
         0.68 * s,
         14,
-        [0.84, 0.90, 0.96],
+        [0.46, 0.56, 0.70],
         Finish::Matte,
         true,
     );

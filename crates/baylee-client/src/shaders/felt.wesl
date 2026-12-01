@@ -1284,9 +1284,9 @@ fn ranked_rail(
         let grain_warp = vnoise(vec2<f32>(along * 0.8, across * 5.0) + 7.2) * 0.35;
         let ring = sin((across * 16.0 + grain_warp * 12.0) * 1.35) * 0.5 + 0.5;
         let streak = vnoise(vec2<f32>(along * 3.2, across * 24.0) + 21.4);
-        let walnut_dark = vec3<f32>(0.155, 0.085, 0.042);
-        let oak_warm = vec3<f32>(0.370, 0.220, 0.110);
-        let timber = mix(walnut_dark, oak_warm, clamp(turn * 0.68 + ring * 0.22 + streak * 0.16, 0.0, 1.0));
+        let walnut_dark = vec3<f32>(0.175, 0.095, 0.046);
+        let oak_warm = vec3<f32>(0.440, 0.265, 0.132);
+        let timber = mix(walnut_dark, oak_warm, clamp(turn * 0.68 + ring * 0.26 + streak * 0.18, 0.0, 1.0));
         var col = mix(base, timber, 0.74);
         // Carved timber routing groove + subtle brass pin nails along rail.
         let route = 1.0 - smoothstep(0.03, 0.08, abs(across - 0.50));
@@ -1826,9 +1826,9 @@ fn apron_lit(table: vec2<f32>, drop: f32, faces: f32) -> vec3<f32> {
 // Rich midnight-spruce velvet baize, crimson-mahogany & burnished-gold rail,
 // delicate frost/snowflake corner filigree, and warm synced candlelight pools
 // (ZERO Voronoi swamp veins).
-const ADVENT_VELVET_DEEP: vec3<f32> = vec3<f32>(0.012, 0.044, 0.034);
-const ADVENT_VELVET_MID: vec3<f32> = vec3<f32>(0.022, 0.082, 0.058);
-const ADVENT_VELVET_WARM: vec3<f32> = vec3<f32>(0.036, 0.114, 0.078);
+const ADVENT_VELVET_DEEP: vec3<f32> = vec3<f32>(0.014, 0.058, 0.044);
+const ADVENT_VELVET_MID: vec3<f32> = vec3<f32>(0.028, 0.108, 0.074);
+const ADVENT_VELVET_WARM: vec3<f32> = vec3<f32>(0.044, 0.145, 0.098);
 const ADVENT_CRIMSON_DARK: vec3<f32> = vec3<f32>(0.215, 0.022, 0.032);
 const ADVENT_CRIMSON_LIP: vec3<f32> = vec3<f32>(0.425, 0.048, 0.060);
 const ADVENT_GOLD: vec3<f32> = vec3<f32>(0.96, 0.78, 0.36);
@@ -1926,7 +1926,7 @@ fn advent_felt_colour(
     if (length(corner_local) < 1.1 && inset > 0.54) {
         let flake = snowflake_motif(corner_local, 0.54, pixel);
         let flake_col = mix(ADVENT_FROST * 0.78, ADVENT_GOLD * 0.95, 1.0 - smoothstep(0.0, 0.24, length(corner_local)));
-        velvet = mix(velvet, flake_col, flake * 0.34);
+        velvet = mix(velvet, flake_col, flake * 0.54);
     }
 
     return mix(base, velvet, strength);
@@ -2000,9 +2000,9 @@ fn advent_atmosphere(
     strength: f32,
 ) -> vec3<f32> {
     let r_mid = max(params.corner - params.rail * 0.5, 0.25);
-    // Match `table/deco.rs` candle cluster anchors (corner arcs at ~32 deg + midfield shoulders).
-    let cx = max(half.x - params.corner + r_mid * 0.848, 1.0);
-    let cy = max(half.y - params.corner + r_mid * 0.530, 1.0);
+    // Match `table/deco.rs` candle cluster anchors (corner arcs at ~22 deg + midfield shoulders).
+    let cx = max(half.x - params.corner + r_mid * 0.927, 1.0);
+    let cy = max(half.y - params.corner + r_mid * 0.375, 1.0);
     let mx = max(half.x - params.rail * 0.5, 1.0);
 
     let c0 = distance(table, vec2<f32>(cx, cy));
