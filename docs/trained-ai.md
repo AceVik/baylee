@@ -3526,6 +3526,8 @@ It is what every number since is measured with, at K=2, and what `seat4` plays b
 paired measurement.
 It wins 571 and 579 of 1024, +7.2 pp [+5.4, +9.0], and on 1024 new deals 576 against 512, +6.2 pp [+3.9, +8.6]. Numbers are for that one runtime.
 
+For a numbers-only evaluation, `--opponent-tactics-rules LIST` sets the historical tactical neural opponent's rule groups. `--tactics-rules` selects the groups for the seat under test. The collection contract records the opponent's list. The flag conflicts with `--mirror-tactics`, which applies one list to both seats.
+
 ### Reactive play, deck by deck
 
 Which decks an `eval4` deal seats is `baylee_train::deals4`, for the evaluator, its research ledger and `--write-deals` alike: deal `d`

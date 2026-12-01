@@ -35,6 +35,7 @@ pub(super) struct Contract {
     /// `--opponent-legacy-v3`: the opponent has no v4 identity.
     pub opponent_legacy_v3: bool,
     pub mirror_tactics: bool,
+    pub opponent_tactics_rules: Option<String>,
 }
 
 /// Whether a historical opponent on another encoder reads the same views as
@@ -73,6 +74,17 @@ impl Contract {
                     && !args.tactics_rules.is_empty(),
                 "--mirror-tactics requires two tactical v4/v5 nets and explicit --tactics-rules"
             );
+        }
+        if let Some(rules) = &args.opponent_tactics_rules {
+            ensure!(
+                args.collection_purpose == Purpose::Evaluation
+                    && args.opponent_role == OpponentRole::Historical
+                    && !args.opponent_legacy_v3
+                    && (opponent_mode == Some(PolicyMode4::Tactical)
+                        || (opponent_mode.is_none() && !args.raw_policy)),
+                "--opponent-tactics-rules requires a tactical v4/v5 historical opponent"
+            );
+            baylee_train::netplay4::TacticRules4::parse(rules)?;
         }
         let opponent_identity = opponent_path
             .as_deref()
@@ -151,6 +163,7 @@ impl Contract {
             opponent_mode,
             opponent_legacy_v3: args.opponent_legacy_v3,
             mirror_tactics: args.mirror_tactics,
+            opponent_tactics_rules: args.opponent_tactics_rules.clone(),
         })
     }
 
@@ -171,6 +184,9 @@ impl Contract {
             "seat_rng_rule":"independent_policy_seed_xor_physical_seat_v1"});
         if self.mirror_tactics {
             metadata["mirror_tactics"] = json!(true);
+        }
+        if let Some(rules) = &self.opponent_tactics_rules {
+            metadata["opponent_tactics_rules"] = json!(rules);
         }
         metadata
     }
