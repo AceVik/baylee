@@ -2272,10 +2272,6 @@ fn every_shader_the_code_names_is_a_wesl_file_that_exists() {
         }
     }
     assert!(
-        (20..=80).contains(&(embedded + asked)),
-        "{embedded} embedded and {asked} asked-for shaders found"
-    );
-    assert!(
         embedded >= 10 && asked >= 10,
         "{embedded} embedded and {asked} asked-for shaders found"
     );

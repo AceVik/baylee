@@ -1375,6 +1375,7 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             .iter()
             .filter_map(|slot| {
                 let owner = PlayerId::new(u8::try_from(slot.seat).ok()?);
+                // phasing: setup slots index each owner's full starting battlefield.
                 self.state
                     .zones
                     .list(ZoneLocation::Battlefield)
