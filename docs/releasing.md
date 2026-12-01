@@ -162,6 +162,15 @@ On the same Apple Silicon development Mac, the local 0.2.6 candidate
 and 25 min running 32,805 tests. These are local gate times, measured alongside
 the profile training build.
 
+The 0.2.6-beta.o1 main push (run 46566156319) passed in 1 h 22 min 36 s.
+The optimized test partitions spent 53 min 38 s and 55 min 25 s building
+their suites. All six package checks finished within 41 min of the push.
+The tagged package build then caught a release-only manifest parse failure
+in `engine-prepare`. The regression test now opens both real Cargo documents
+before the package workflow. On the 0.2.6-beta.o2 candidate, local
+`engine-prepare` took 13 min 38 s on a cache miss on Apple Silicon, and
+`engine-component` packed the resulting engine with the same input key.
+
 The native Central integration job reached its 20-minute limit during the
 gateway scenarios. On the 0.2.6 candidate it spent about 6 minutes compiling
 the gateway and its fixture before those scenarios. The job now restores a
