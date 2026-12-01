@@ -12,14 +12,7 @@
 //! release's own asset digests (`gh release view <tag> -R <repo> --json assets`).
 use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
-use std::{
-    fmt::Write as _,
-    fs,
-    io::Read,
-    path::{Path, PathBuf},
-    process::Command,
-    time::Duration,
-};
+use std::{fmt::Write as _, fs, io::Read, path::Path, process::Command, time::Duration};
 
 const INNO_SETUP: &str =
     "https://github.com/jrsoftware/issrc/releases/download/is-7_1_0/innosetup-7.1.0-x64.exe";
@@ -112,17 +105,22 @@ pub fn fetch(dir: &Path, target: &str) -> Result<()> {
     Ok(())
 }
 
-/// Downloads a pinned file; a checksum that differs is fatal and the file
-/// is not kept. A connection that fails, before or during the body, is tried
-/// three times.
-fn download(url: &str, sha256: &str, to: &PathBuf) -> Result<()> {
+/// Downloads a pinned file with up to three attempts. A mismatched response
+/// is discarded and the next request asks caches to revalidate it.
+fn download(url: &str, sha256: &str, to: &Path) -> Result<()> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(300)))
         .build()
         .into();
     let mut last: Option<anyhow::Error> = None;
-    for _ in 0..3 {
-        match agent.get(url).call() {
+    for attempt in 0..3 {
+        let request = agent.get(url);
+        let request = if attempt == 0 {
+            request
+        } else {
+            request.header("Cache-Control", "no-cache")
+        };
+        match request.call() {
             Ok(mut response) => {
                 let mut bytes = Vec::new();
                 if let Err(error) = response.body_mut().as_reader().read_to_end(&mut bytes) {
@@ -135,7 +133,10 @@ fn download(url: &str, sha256: &str, to: &PathBuf) -> Result<()> {
                         let _ = write!(s, "{b:02x}");
                         s
                     });
-                ensure!(got == sha256, "{url}: sha256 {got}, expected {sha256}");
+                if got != sha256 {
+                    last = Some(anyhow::anyhow!("sha256 {got}, expected {sha256}"));
+                    continue;
+                }
                 fs::write(to, &bytes)?;
                 return Ok(());
             }
@@ -160,4 +161,65 @@ fn executable(path: &Path) -> Result<()> {
 #[allow(clippy::unnecessary_wraps)]
 fn executable(_path: &Path) -> Result<()> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::{BufRead, BufReader, ErrorKind, Write as _},
+        net::{Ipv4Addr, TcpListener},
+        thread,
+        time::Instant,
+    };
+
+    #[test]
+    fn a_bad_asset_is_discarded_and_the_verified_retry_is_saved() {
+        const PIN: &str = "8d2bef6593d65229cb26baaa22d4094142f0d1b43660400d37223ea4f6c662a0";
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://{}/runtime", listener.local_addr().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("runtime");
+        let output = destination.clone();
+        let good = "pinned runtime";
+        let peer = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(8);
+            for (attempt, body) in ["wrong asset", good].into_iter().enumerate() {
+                let mut stream = loop {
+                    match listener.accept() {
+                        Ok((stream, _)) => break stream,
+                        Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                            assert!(Instant::now() < deadline, "no download request");
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                        Err(error) => panic!("accepting the download request: {error}"),
+                    }
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let headers = BufReader::new(&stream)
+                    .lines()
+                    .map(|line| line.unwrap().to_ascii_lowercase())
+                    .take_while(|line| !line.is_empty())
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    headers.iter().any(|line| line == "cache-control: no-cache"),
+                    attempt > 0
+                );
+                assert!(!output.exists());
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let result = download(&url, PIN, &destination);
+        peer.join().unwrap();
+        result.unwrap();
+        assert_eq!(fs::read_to_string(destination).unwrap(), good);
+    }
 }
