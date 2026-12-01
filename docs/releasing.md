@@ -162,6 +162,12 @@ On the same Apple Silicon development Mac, the local 0.2.6 candidate
 and 25 min running 32,805 tests. These are local gate times, measured alongside
 the profile training build.
 
+The native Central integration job reached its 20-minute limit during the
+gateway scenarios. On the 0.2.6 candidate it spent about 6 minutes compiling
+the gateway and its fixture before those scenarios. The job now restores a
+main-owned Rust cache and budgets for the fixture's existing 35-minute bound,
+including on a cold runner.
+
 Release rows prepare `baylee-engine-local` before building the renderer.
 `cargo tools release engine-prepare` hashes the target, compiler, build
 configuration, and tracked inputs. Renderer source, renderer assets and the
