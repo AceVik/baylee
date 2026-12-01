@@ -1179,7 +1179,8 @@ paths:
         waiting room at once, and every running casual game it sits in is told the
         player left: the house takes the chair if another player is at the
         table, and the game ends if none is. `204` whether or not there was
-        anything to leave. Ranked games use their own game connection for departure.
+        anything to leave. Ranked games use their own game connection for departure,
+        and solo Tower runs stay paused for rejoin unless conceded inside the duel.
       operationId: depart
       tags:
       - Lobby
