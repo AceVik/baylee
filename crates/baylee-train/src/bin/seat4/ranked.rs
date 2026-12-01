@@ -235,14 +235,15 @@ fn load(
     deck: DeckList,
     seat: PlayerId,
 ) -> anyhow::Result<LiveSeat4<NetPlayer4>> {
-    let brain = super::load_brain(
-        &super::Policy {
-            catalog,
-            raw: strict_raw,
-            ..super::Policy::measured()
-        },
-        model,
-    )?;
+    let mut policy = super::Policy {
+        catalog,
+        raw: strict_raw,
+        ..super::Policy::measured()
+    };
+    if strict_raw {
+        policy.tactics_rules.clear();
+    }
+    let brain = super::load_brain(&policy, model)?;
     let mut core = LiveSeat4::new(brain, deck, seat);
     core.require_opening();
     if strict_raw {

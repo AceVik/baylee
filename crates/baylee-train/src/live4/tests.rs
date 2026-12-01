@@ -198,6 +198,23 @@ fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
         attackers.push(baylee_core::ids::ObjectId::new(1, 0));
     }
     assert!(validate_strict_raw(&combat, &answer, &[]).is_err());
+    let target = baylee_core::ids::ObjectId::new(2, 0);
+    let mut targeting = Pending::ChooseTargets {
+        player: ME,
+        options: vec![target],
+        player_options: vec![],
+        min: 1,
+        max: 1,
+        reason: baylee_engine::choice::TargetPrompt::Targets,
+    };
+    answer.action = PlayerAction::ChooseObjects {
+        objects: vec![target],
+    };
+    assert!(validate_strict_raw(&targeting, &answer, &[]).is_ok());
+    if let Pending::ChooseTargets { min, .. } = &mut targeting {
+        *min = 0;
+    }
+    assert!(validate_strict_raw(&targeting, &answer, &[]).is_err());
 }
 
 #[test]
