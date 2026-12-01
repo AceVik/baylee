@@ -4487,6 +4487,12 @@ LeaveTableCost = The house plays on for you.
 # Under it in a game this client hosts offline: it ends with it.
 LeaveTableCostOffline = This game ends.
 
+# Under it in a Tower Mode duel: leaving pauses the table without conceding.
+LeaveTableCostTower = The duel pauses. You can return anytime.
+
+# The lobby’s note after a player stepped away from an active Tower duel.
+LeftTowerTable = Tower duel paused — you can return to the table anytime.
+
 # The game log panel's title (#262). Not a `Log…` phrase: those are the
 # book's own sentences, which `gamelog` writes; these are the panel's.
 GameLogTitle = Game log
@@ -10867,6 +10873,16 @@ EchoesShopReady = Prepare your next duel
 EchoesVerifying = Your duel is being verified. Gold and the next shop appear after confirmation.
 EchoesQuarantined = This duel is paused for technical recovery. No defeat or income has been assigned.
 EchoesQuarantinedChoice = You may wait for the recovery, or retire the expedition: it then ends here, without a result.
+EchoesReturnToTable = Return to table
+EchoesDuelPausedTitle = Active Tower duel paused
+EchoesDuelPausedBody = Your Tower table is still running and waiting for you. Return to the table to continue playing, or concede from the in-duel menu. The merchant reopens once the duel ends.
+EchoesVerifyingTitle = Verifying duel result
+EchoesQuarantinedTitle = Recovering Tower duel
+EchoesPhasePlayingShort = Duel paused
+EchoesPhaseVerifyingShort = Verifying result
+EchoesPhaseQuarantinedShort = Recovering duel
+EchoesShopLockedInDuel = Locked while a Tower duel is active — return to the table to continue.
+EchoesRetireInDuelTip = Duel in progress — return to the table and concede from the in-duel menu.
 EchoesInterrupted = This expedition was closed after a technical interruption. No duel outcome was invented.
 EchoesWon = Victory
 EchoesLost = Defeat

@@ -1163,3 +1163,53 @@ fn the_end_of_a_replay_has_no_consent() {
         [EndPress::WatchAgain, EndPress::WatchFrom, EndPress::Leave]
     );
 }
+
+/// Leaving an active Tower Mode table must NOT send `POST /lobby/depart` (which
+/// abandons casual tables/challenges) and must note cleanly that the Tower duel
+/// is paused so the player can return from the merchant view.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn leaving_a_tower_duel_does_not_depart_gateway_and_notes_paused_table() {
+    let (base, heard) = listening_gateway();
+    let run_id = uuid::Uuid::now_v7();
+    let game_id = uuid::Uuid::now_v7();
+    let mut app = headless();
+    stocked(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.gateway = base;
+        state.echoes.playing = Some((run_id, game_id));
+        state.lobby.enter_challenge(SeatHandover {
+            game_id: game_id.to_string(),
+            seat: 0,
+            seat_token: "st".to_string(),
+            local: false,
+        });
+        state.connected = true;
+    }
+    app.insert_resource(crate::Duel {
+        departing: true,
+        ..crate::Duel::default()
+    });
+    phase(&mut app, DuelPhase::Playing);
+    phase(&mut app, DuelPhase::Closed);
+
+    assert!(
+        waits_for(&heard, "GET /decks"),
+        "the lobby refreshed decks so the test gateway witnessed all outgoing requests"
+    );
+    let told = heard.lines();
+    heard.let_go();
+    assert!(
+        !told.iter().any(|(l, _)| l.contains("/lobby/depart")),
+        "leaving a Tower duel must never send POST /lobby/depart: {told:?}"
+    );
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(
+        state.lobby.status(),
+        Phrase::LeftTowerTable.text(Lang::En),
+        "polite paused-table note replaces casual leave text"
+    );
+    assert!(state.echoes.opened, "returns to Tower view");
+    assert_eq!(state.hub, Hub::Challenges);
+}

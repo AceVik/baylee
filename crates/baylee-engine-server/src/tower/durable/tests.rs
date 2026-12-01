@@ -222,3 +222,88 @@ fn exhausted_native_record_budget_emits_no_hand_result_or_false_ack() {
     assert_eq!(gate.prefix(), Prefix::default());
     assert!(gate.batch().is_none());
 }
+
+#[test]
+fn seat_detached_with_left_true_pauses_tower_table_without_finishing_and_allows_rejoin() {
+    let (package, catalog) = fixture();
+    let digest = package.digest(&catalog).unwrap();
+    let mut table = Table::new(
+        "durable-leave-test".into(),
+        &package,
+        &catalog,
+        7,
+        MAX_RECORD_BYTES,
+        ["Player".into(), "Echo".into()],
+    )
+    .unwrap();
+    let mut record = Vec::new();
+    commit(&mut table, &mut record, digest);
+    let attach = Envelope {
+        msg: Some(v1::envelope::Msg::SeatAttached(v1::SeatAttached {
+            seat: 0,
+            resync: false,
+        })),
+    };
+    table.handle(attach.clone(), &[]).unwrap();
+    commit(&mut table, &mut record, digest);
+    table
+        .handle(seat(v1::envelope::Msg::SeatReady(v1::SeatReady {})), &[])
+        .unwrap();
+    commit(&mut table, &mut record, digest);
+    table.tell_time(table.entrance_deadline().unwrap()).unwrap();
+    table.finish_entrance().unwrap();
+    commit(&mut table, &mut record, digest);
+    while table.needs_pump() {
+        table.pump(&[]).unwrap();
+        commit(&mut table, &mut record, digest);
+    }
+    assert!(!table.finished());
+
+    // Even if a legacy gateway/client sends SeatDetached { left: true }, the
+    // Tower table pauses cleanly instead of closing without a rules GameOver.
+    let detached = Envelope {
+        msg: Some(v1::envelope::Msg::SeatDetached(v1::SeatDetached {
+            seat: 0,
+            left: true,
+        })),
+    };
+    let frames = table.handle(detached, &[]).unwrap();
+    assert!(
+        !table.finished(),
+        "leaving a Tower table must never mark the durable table finished/sealable"
+    );
+    assert!(
+        !frames.iter().any(|env| matches!(
+            env.msg,
+            Some(v1::envelope::Msg::GameEnded(_) | v1::envelope::Msg::GameClosed(_))
+        )),
+        "leaving must not emit GameEnded/GameClosed"
+    );
+    commit(&mut table, &mut record, digest);
+
+    // Rejoining re-attaches seat 0 and explicit Concede still finishes & verifies cleanly.
+    let mut rejoined = table.handle(attach, &[]).unwrap();
+    rejoined.extend(commit(&mut table, &mut record, digest));
+    assert!(
+        !rejoined.is_empty(),
+        "re-attaching seat 0 must deliver a catch-up snapshot"
+    );
+
+    play(&mut table, &PlayerAction::Concede);
+    commit(&mut table, &mut record, digest);
+    assert!(table.finished(), "explicit Concede finishes the Tower duel");
+    let settled = crate::tower::verification::verify_record(
+        &package,
+        &catalog,
+        Binding {
+            package: digest,
+            fence: 7,
+            prefix: table.acknowledged(),
+        },
+        std::io::Cursor::new(&record),
+        baylee_gamehost::session::tower::ReplayBudget::default(),
+        Instant::now() + Duration::from_secs(30),
+    )
+    .expect("rejoined and conceded Tower duel verifies cleanly");
+    assert_eq!(settled.outcome, Outcome::Defeat);
+}

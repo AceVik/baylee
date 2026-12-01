@@ -66,11 +66,17 @@ impl Table {
         session.tell_views_whole();
         let ended = matches!(session.pending(), Pending::GameOver(_));
         let waits_for = session.human_seats().into_iter().collect();
+        let lost = session
+            .lost_seats()
+            .iter()
+            .map(|seat| seat.seat.get())
+            .collect();
         let driver = Driver {
             session: Some(session),
             game_id: game,
             now,
             ended,
+            lost,
             record_seq: u32::try_from(binding.prefix.chunks).map_err(|_| Refusal::Invalid)?,
             record_sent_at: now,
             curtain: (!ended).then_some(crate::Barrier {

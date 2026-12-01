@@ -173,7 +173,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// Seals the log as far as it had been sent when the line was written,
     /// so what follows folds into a repeat only where it folded live. A
     /// line from before the record noted it leaves the log as it is.
-    fn seal_as_recorded(&mut self, sealed: Option<u32>) {
+    pub(super) fn seal_as_recorded(&mut self, sealed: Option<u32>) {
         if let Some(sealed) = sealed {
             self.log.seal(sealed as usize);
         }

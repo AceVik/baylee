@@ -122,9 +122,8 @@ fn personal(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, board: &ap
                 || board.best.is_some()
                 || board.listing.listed),
     );
-    label(
+    let note = surfaces::prose(
         commands,
-        privacy,
         kit,
         if board.listing.listed {
             Phrase::EchoesRankingPublic
@@ -132,8 +131,18 @@ fn personal(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, board: &ap
             Phrase::EchoesRankingPrivate
         }
         .text(lang),
-        tokens::MUTED,
+        true,
     );
+    commands
+        .entity(note)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.flex_grow = 1.0;
+            n.flex_shrink = 1.0;
+            n.flex_basis = kit.m.px(220.0);
+            n.min_width = px_fixed(0.0);
+        });
+    commands.entity(privacy).add_child(note);
 }
 
 fn score(commands: &mut Commands, root: Entity, kit: Kit, entry: &Standing) {
@@ -184,6 +193,26 @@ fn score(commands: &mut Commands, root: Entity, kit: Kit, entry: &Standing) {
         .and_modify(move |mut n| n.min_width = kit.m.px(40.0));
     commands.entity(band).add_child(rank_label);
 
+    standing_identity(commands, band, kit, entry);
+    let score_label = controls::label(
+        commands,
+        kit,
+        &Phrase::EchoesRankingScore
+            .fill(lang, &[&entry.wins.to_string(), &entry.defeats.to_string()]),
+        kit.m.small,
+        tokens::INK,
+    );
+    commands
+        .entity(score_label)
+        .entry::<Node>()
+        .and_modify(|mut n| {
+            n.flex_shrink = 0.0;
+        });
+    commands.entity(band).add_child(score_label);
+}
+
+fn standing_identity(commands: &mut Commands, band: Entity, kit: Kit, entry: &Standing) {
+    let lang = kit.lang();
     let handle = entry
         .name
         .as_ref()
@@ -219,15 +248,13 @@ fn score(commands: &mut Commands, root: Entity, kit: Kit, entry: &Standing) {
             .entity(name_label)
             .insert(crate::hud::tf_bold(kit.fonts, kit.m.text));
     }
+    commands
+        .entity(name_label)
+        .entry::<Node>()
+        .and_modify(|mut n| {
+            n.flex_grow = 1.0;
+            n.flex_shrink = 1.0;
+            n.min_width = px_fixed(0.0);
+        });
     commands.entity(band).add_child(name_label);
-    let spacer = crate::lobby::parts::grow(commands);
-    commands.entity(band).add_child(spacer);
-    label(
-        commands,
-        band,
-        kit,
-        &Phrase::EchoesRankingScore
-            .fill(lang, &[&entry.wins.to_string(), &entry.defeats.to_string()]),
-        tokens::INK,
-    );
 }

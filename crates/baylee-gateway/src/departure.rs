@@ -83,7 +83,8 @@ pub(crate) fn leave_waiting_rooms(state: &Shared, account_id: &str) -> usize {
 /// waiting room at once, and every running casual game it sits in is told the
 /// player left: the house takes the chair if another player is at the
 /// table, and the game ends if none is. `204` whether or not there was
-/// anything to leave. Ranked games use their own game connection for departure.
+/// anything to leave. Ranked games use their own game connection for departure,
+/// and solo Tower runs stay paused for rejoin unless conceded inside the duel.
 /// @tag Lobby
 /// @security bearer
 /// @insert `SessionRefusals`
@@ -94,20 +95,9 @@ pub(crate) async fn depart(
 ) -> Result<StatusCode, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
     leave_waiting_rooms(&state, &account_id);
-    let links: Vec<(crate::lobby::EngineLink, usize)> = {
+    let links = {
         let lobby = state.lobby.lock();
-        lobby
-            .running()
-            .filter(|game| game.ranked.is_none())
-            .filter_map(|game| {
-                let link = game.engine.clone()?;
-                let seat = game
-                    .seats
-                    .iter()
-                    .find(|s| s.account_id.as_deref() == Some(account_id.as_str()))?;
-                Some((link, seat.seat))
-            })
-            .collect()
+        depart_links(&lobby, &account_id)
     };
     for (link, seat) in links {
         routes::to_engine(
@@ -119,4 +109,86 @@ pub(crate) async fn depart(
         );
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn depart_links(
+    lobby: &crate::lobby::Lobby,
+    account_id: &str,
+) -> Vec<(crate::lobby::EngineLink, usize)> {
+    lobby
+        .running()
+        .filter(|game| game.ranked.is_none() && !game.is_tower())
+        .filter_map(|game| {
+            let link = game.engine.clone()?;
+            let seat = game
+                .seats
+                .iter()
+                .find(|s| s.account_id.as_deref() == Some(account_id))?;
+            Some((link, seat.seat))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lobby::{Lobby, LobbyGame, LobbySeat, LobbyState};
+    use baylee_protocol::execution::{Identity, Variant};
+
+    fn running_game(
+        id: &str,
+        account: &str,
+        tower: bool,
+    ) -> (
+        LobbyGame,
+        tokio::sync::mpsc::UnboundedReceiver<v1::Envelope>,
+    ) {
+        let mut seat = LobbySeat::open(0);
+        seat.account_id = Some(account.to_owned());
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut game = LobbyGame {
+            state: LobbyState::Playing,
+            seats: vec![seat, LobbySeat::open(1)],
+            engine: Some(tx),
+            ..LobbyGame::blank(id.to_owned(), 1)
+        };
+        if tower {
+            game.execution = Some(Identity::native(
+                Variant::Tower,
+                baylee_build::short(),
+                baylee_build::COMMIT,
+                1,
+            ));
+        }
+        (game, rx)
+    }
+
+    #[test]
+    fn depart_links_skips_tower_games_while_detaching_casual_games() {
+        let mut lobby = Lobby::default();
+        let (casual, mut casual_rx) = running_game("casual-1", "acct-1", false);
+        let (tower, mut tower_rx) = running_game("tower-1", "acct-1", true);
+        lobby.games.insert("casual-1".into(), casual);
+        lobby.games.insert("tower-1".into(), tower);
+
+        let links = depart_links(&lobby, "acct-1");
+        assert_eq!(links.len(), 1, "only the casual game should be detached");
+        for (link, seat) in links {
+            routes::to_engine(
+                &link,
+                v1::envelope::Msg::SeatDetached(v1::SeatDetached {
+                    seat: seat as u32,
+                    left: true,
+                }),
+            );
+        }
+        assert!(
+            casual_rx.try_recv().is_ok(),
+            "casual table receives SeatDetached"
+        );
+        assert!(
+            tower_rx.try_recv().is_err(),
+            "Tower table must stay paused and never receive SeatDetached {{ left: true }}"
+        );
+    }
 }

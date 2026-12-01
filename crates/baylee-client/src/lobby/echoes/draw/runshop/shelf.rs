@@ -33,6 +33,9 @@ pub(super) fn draw(
     commands.entity(top).add_child(spacer);
 
     let frozen = run.shop.frozen;
+    let locked_in_duel =
+        matches!(run.phase, api::Phase::Reserved | api::Phase::Playing) && !ui.settling(run);
+    let freeze_available = can(ui, &Command::Freeze { frozen: !frozen });
     icon_control(
         commands,
         top,
@@ -52,10 +55,16 @@ pub(super) fn draw(
         }
         .text(lang),
         Action::Freeze,
-        can(ui, &Command::Freeze { frozen: !frozen }),
-        None,
+        freeze_available,
+        (!freeze_available && locked_in_duel).then(|| Phrase::EchoesShopLockedInDuel.text(lang)),
     );
     actions(commands, top, kit, ui, run);
+
+    if run.phase == api::Phase::Shop && run.shop.mythic_choice {
+        mythic_banner(commands, root, kit, ui, run);
+    } else if !matches!(run.phase, api::Phase::Shop | api::Phase::Reward) {
+        duel_status_banner(commands, root, kit, ui, run);
+    }
 
     let market = spawn_market_canvas(commands, root, kit, run, frozen);
     for offer in &run.shop.offers {
@@ -105,13 +114,13 @@ fn spawn_market_canvas(
                 width: percent(100),
                 min_height: kit.m.px(298.0),
                 flex_grow: 1.0,
-                row_gap: kit.m.px(16.0),
-                column_gap: kit.m.px(16.0),
+                row_gap: kit.m.px(14.0),
+                column_gap: kit.m.px(12.0),
                 padding: UiRect {
-                    left: kit.m.px(28.0),
-                    right: kit.m.px(28.0),
-                    top: kit.m.px(22.0),
-                    bottom: kit.m.px(18.0),
+                    left: kit.m.px(18.0),
+                    right: kit.m.px(18.0),
+                    top: kit.m.px(20.0),
+                    bottom: kit.m.px(16.0),
                 },
                 border: UiRect::all(px_fixed(1.5)),
                 border_radius: BorderRadius::all(kit.m.px(12.0)),
@@ -262,8 +271,15 @@ fn offer_tile(
     } else {
         let hint = matches!(offer.goods, Goods::Relic(_))
             .then(|| Phrase::EchoesRunEquipmentHint.text(lang));
-        let unavailable_reason = (!can_buy && offer_price > run.economy.gold)
-            .then(|| Phrase::EchoesNotEnoughGold.text(lang));
+        let locked_in_duel =
+            matches!(run.phase, api::Phase::Reserved | api::Phase::Playing) && !ui.settling(run);
+        let unavailable_reason = if !can_buy && locked_in_duel {
+            Some(Phrase::EchoesShopLockedInDuel.text(lang))
+        } else if !can_buy && offer_price > run.economy.gold {
+            Some(Phrase::EchoesNotEnoughGold.text(lang))
+        } else {
+            None
+        };
         let item = object(
             commands,
             stand,
@@ -429,10 +445,18 @@ fn footer(
     reroll_button(commands, footer, kit, ui, run);
 }
 
-fn reroll_copy(run: &api::Run, lang: Lang) -> (String, String, Option<&'static str>) {
+fn reroll_copy(
+    run: &api::Run,
+    settling: bool,
+    lang: Lang,
+) -> (String, String, Option<&'static str>) {
+    let locked_in_duel =
+        matches!(run.phase, api::Phase::Reserved | api::Phase::Playing) && !settling;
     if let Some(price) = run.shop.reroll_price() {
         let tip = Phrase::EchoesRefreshPrice.fill(lang, &[&price.to_string()]);
-        let reason = if run.shop.frozen {
+        let reason = if locked_in_duel {
+            Some(Phrase::EchoesShopLockedInDuel.text(lang))
+        } else if run.shop.frozen {
             Some(Phrase::EchoesShelfFrozen.text(lang))
         } else if price > run.economy.gold {
             Some(Phrase::EchoesNotEnoughGold.text(lang))
@@ -441,7 +465,9 @@ fn reroll_copy(run: &api::Run, lang: Lang) -> (String, String, Option<&'static s
         };
         (price.to_string(), tip, reason)
     } else {
-        let reason = if run.shop.frozen {
+        let reason = if locked_in_duel {
+            Phrase::EchoesShopLockedInDuel.text(lang)
+        } else if run.shop.frozen {
             Phrase::EchoesShelfFrozen.text(lang)
         } else {
             Phrase::EchoesRefreshSpent.text(lang)
@@ -457,7 +483,7 @@ fn reroll_button(commands: &mut Commands, footer: Entity, kit: Kit, ui: &Ui, run
         && !ui.holding()
         && !ui.model.uncertain()
         && ui.confirmation.is_none();
-    let (badge, tooltip, disabled_reason) = reroll_copy(run, lang);
+    let (badge, tooltip, disabled_reason) = reroll_copy(run, ui.settling(run), lang);
     let (rest_bg, rest_rim, rest_ink) = IconTone::Gold.colors();
     let ground = if available {
         rest_bg
@@ -569,63 +595,41 @@ fn offer_emphasis(run: &api::Run, goods: Goods) -> Emphasis {
 
 fn actions(commands: &mut Commands, top: Entity, kit: Kit, ui: &Ui, run: &api::Run) {
     let lang = kit.lang();
+    if run.phase != api::Phase::Shop {
+        return;
+    }
     let cta = Cta { top, kit, ui };
-    if run.phase == api::Phase::Shop {
-        if ui.model.hosts().is_empty() {
-            cta.spawn(
-                commands,
-                words::GLYPH_DUEL,
-                Phrase::EchoesPlay.text(lang),
-                Action::Resume,
-                false,
-                Some(Phrase::EchoesNoHost.text(lang)),
-            );
-        }
-        let deck_clean = ui.choices.deck_unchanged(Some(run));
-        for host in ui.model.hosts() {
-            let title = if ui.model.hosts().len() == 1 {
-                Phrase::EchoesPlay.text(lang).to_owned()
-            } else {
-                Phrase::EchoesPlayAt.fill(lang, &[&host.name])
-            };
-            cta.spawn(
-                commands,
-                words::GLYPH_DUEL,
-                &title,
-                Action::Play(host.id),
-                deck_clean,
-                (!deck_clean).then(|| Phrase::EchoesUnsaved.text(lang)),
-            );
-        }
-        if run.shop.mythic_choice {
-            mythic_choice(commands, &cta, run);
-        }
-    } else if ui.settling(run) {
-        // Back from a duel with a verdict: no table to resume, the result
-        // is on its way.
-        let status = controls::label(
-            commands,
-            kit,
-            Phrase::EchoesVerifying.text(lang),
-            kit.m.text,
-            tokens::MUTED,
-        );
-        commands.entity(top).add_child(status);
-    } else if matches!(run.phase, api::Phase::Reserved | api::Phase::Playing) {
+    if ui.model.hosts().is_empty() {
         cta.spawn(
             commands,
-            glyph::ARROW_RIGHT,
-            Phrase::TowerResume.text(lang),
+            words::GLYPH_DUEL,
+            Phrase::EchoesPlay.text(lang),
+            Weight::Gold,
             Action::Resume,
-            true,
-            None,
+            false,
+            Some(Phrase::EchoesNoHost.text(lang)),
         );
-    } else if matches!(run.phase, api::Phase::Verifying | api::Phase::Quarantined) {
-        held(commands, &cta, run);
+    }
+    let deck_clean = ui.choices.deck_unchanged(Some(run));
+    for host in ui.model.hosts() {
+        let title = if ui.model.hosts().len() == 1 {
+            Phrase::EchoesPlay.text(lang).to_owned()
+        } else {
+            Phrase::EchoesPlayAt.fill(lang, &[&host.name])
+        };
+        cta.spawn(
+            commands,
+            words::GLYPH_DUEL,
+            &title,
+            Weight::Gold,
+            Action::Play(host.id),
+            deck_clean,
+            (!deck_clean).then(|| Phrase::EchoesUnsaved.text(lang)),
+        );
     }
 }
 
-/// One gold call to action in the shelf's top row.
+/// One action button placed into a shelf toolbar or status banner.
 struct Cta<'a, 'k> {
     top: Entity,
     kit: Kit<'k>,
@@ -633,11 +637,13 @@ struct Cta<'a, 'k> {
 }
 
 impl Cta<'_, '_> {
+    #[allow(clippy::too_many_arguments)]
     fn spawn(
         &self,
         commands: &mut Commands,
         icon: char,
         title: &str,
+        weight: Weight,
         action: Action,
         enabled: bool,
         reason: Option<&str>,
@@ -652,7 +658,7 @@ impl Cta<'_, '_> {
             self.kit,
             Some(icon),
             title,
-            Weight::Gold,
+            weight,
             if enabled && !blocked {
                 Live::Yes
             } else {
@@ -667,18 +673,48 @@ impl Cta<'_, '_> {
     }
 }
 
-/// Stage seven's one guaranteed crafting offer: it replaces one of the shelf's
-/// last two places, until the first other shop action closes it.
-fn mythic_choice(commands: &mut Commands, cta: &Cta<'_, '_>, run: &api::Run) {
-    let lang = cta.kit.lang();
+/// Stage seven's one guaranteed crafting offer, placed in its own wrapping strip
+/// below the shelf toolbar so long German button labels never crowd the header.
+fn mythic_banner(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run: &api::Run) {
+    let lang = kit.lang();
+    let strip = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(10.0),
+                row_gap: kit.m.px(8.0),
+                padding: UiRect::axes(kit.m.px(12.0), kit.m.px(8.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(kit.m.px(10.0)),
+                ..default()
+            },
+            BackgroundColor(tokens::SELECTED),
+            BorderColor::all(tokens::GOLD.with_alpha(0.45)),
+            surfaces::elevation_subcard(),
+            Pickable::IGNORE,
+            ChildOf(root),
+        ))
+        .id();
     let offer = controls::label(
         commands,
-        cta.kit,
+        kit,
         Phrase::EchoesMythicOffer.text(lang),
-        cta.kit.m.text,
+        kit.m.small,
         tokens::GOLD,
     );
-    commands.entity(cta.top).add_child(offer);
+    commands
+        .entity(offer)
+        .insert(crate::hud::tf_bold(kit.fonts, kit.m.small));
+    commands.entity(strip).add_child(offer);
+    let spacer = crate::lobby::parts::grow(commands);
+    commands.entity(strip).add_child(spacer);
+    let cta = Cta {
+        top: strip,
+        kit,
+        ui,
+    };
     for slot in mythic_slots(domain::v2::shop::slots(run.shop.generator)) {
         let command = Command::ChooseMythic {
             slot,
@@ -688,37 +724,228 @@ fn mythic_choice(commands: &mut Commands, cta: &Cta<'_, '_>, run: &api::Run) {
             commands,
             words::icon(Action::Mythic(slot)),
             &Phrase::EchoesReplaceOffer.fill(lang, &[&(u16::from(slot) + 1).to_string()]),
+            Weight::Gold,
             Action::Mythic(slot),
-            can(cta.ui, &command),
+            can(ui, &command),
             None,
         );
     }
 }
 
-/// No shop while the duel is checked or held for recovery: say so, and offer
-/// the one thing the player may do about a held duel.
-fn held(commands: &mut Commands, cta: &Cta<'_, '_>, run: &api::Run) {
-    let lang = cta.kit.lang();
-    let quarantined = run.phase == api::Phase::Quarantined;
-    let text = if quarantined {
-        format!(
-            "{} {}",
-            words::phase(run.phase).text(lang),
-            Phrase::EchoesQuarantinedChoice.text(lang)
-        )
-    } else {
-        words::phase(run.phase).text(lang).to_owned()
+/// Dedicated full-width status banner when a duel is paused/active, verifying,
+/// or recovering — kept out of the top toolbar row so multi-line localized copy
+/// never squishes, overlaps, or clips, and paired with a clear rejoin action.
+fn duel_status_banner(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run: &api::Run) {
+    let lang = kit.lang();
+    let settling_or_verifying = ui.settling(run) || run.phase == api::Phase::Verifying;
+    let paused_duel =
+        !settling_or_verifying && matches!(run.phase, api::Phase::Reserved | api::Phase::Playing);
+    let quarantined = !settling_or_verifying && run.phase == api::Phase::Quarantined;
+    if !settling_or_verifying && !paused_duel && !quarantined {
+        return;
+    }
+
+    let (bg, border, icon, tint, title, body) =
+        banner_theme(run.phase, paused_duel, settling_or_verifying, lang);
+
+    let banner = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: kit.m.px(14.0),
+                row_gap: kit.m.px(10.0),
+                padding: UiRect::axes(kit.m.px(14.0), kit.m.px(12.0)),
+                border: UiRect::all(px_fixed(1.5)),
+                border_radius: BorderRadius::all(kit.m.px(10.0)),
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(border),
+            surfaces::elevation_subcard(),
+            Pickable::IGNORE,
+            ChildOf(root),
+        ))
+        .id();
+
+    let copy = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_basis: kit.m.px(260.0),
+                min_width: px_fixed(0.0),
+                row_gap: kit.m.px(4.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(banner),
+        ))
+        .id();
+
+    let head = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(7.0),
+                min_width: px_fixed(0.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(copy),
+        ))
+        .id();
+    commands.spawn((
+        Text::new(icon.to_string()),
+        crate::hud::icon_tf(kit.fonts, kit.m.small),
+        TextColor(tint),
+        Pickable::IGNORE,
+        ChildOf(head),
+    ));
+    let heading_node = surfaces::prose(commands, kit, title, false);
+    commands.entity(heading_node).insert((
+        crate::hud::tf_bold(kit.fonts, kit.m.text),
+        TextColor(tint),
+        Node {
+            flex_shrink: 1.0,
+            min_width: px_fixed(0.0),
+            ..default()
+        },
+        TextLayout {
+            linebreak: LineBreak::WordOrCharacter,
+            ..default()
+        },
+    ));
+    commands.entity(head).add_child(heading_node);
+
+    widgets::paragraph(
+        commands,
+        copy,
+        kit,
+        &body,
+        if paused_duel {
+            tokens::INK
+        } else {
+            tokens::MUTED
+        },
+    );
+
+    if paused_duel || quarantined {
+        banner_buttons(commands, banner, kit, ui, run.phase, paused_duel);
+    }
+}
+
+fn banner_buttons(
+    commands: &mut Commands,
+    banner: Entity,
+    kit: Kit,
+    ui: &Ui,
+    phase: api::Phase,
+    paused_duel: bool,
+) {
+    let lang = kit.lang();
+    let buttons = commands
+        .spawn((
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::End,
+                column_gap: kit.m.px(8.0),
+                row_gap: kit.m.px(6.0),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(banner),
+        ))
+        .id();
+    let cta = Cta {
+        top: buttons,
+        kit,
+        ui,
     };
-    let status = controls::label(commands, cta.kit, &text, cta.kit.m.text, tokens::MUTED);
-    commands.entity(cta.top).add_child(status);
-    if quarantined {
+    if paused_duel {
+        cta.spawn(
+            commands,
+            glyph::ARROW_RIGHT,
+            Phrase::EchoesReturnToTable.text(lang),
+            Weight::Gold,
+            Action::Resume,
+            true,
+            None,
+        );
+        if phase != api::Phase::Playing && can(ui, &Command::Abandon {}) {
+            cta.spawn(
+                commands,
+                words::GLYPH_FLAG,
+                Phrase::TowerRetire.text(lang),
+                Weight::Ghost,
+                Action::Abandon,
+                true,
+                None,
+            );
+        }
+    } else {
+        cta.spawn(
+            commands,
+            glyph::REFRESH,
+            Phrase::Refresh.text(lang),
+            Weight::Secondary,
+            Action::Refresh,
+            true,
+            None,
+        );
         cta.spawn(
             commands,
             words::GLYPH_FLAG,
             Phrase::TowerRetire.text(lang),
+            Weight::Danger,
             Action::Abandon,
-            can(cta.ui, &Command::Abandon {}),
+            can(ui, &Command::Abandon {}),
             None,
         );
+    }
+}
+
+fn banner_theme(
+    phase: api::Phase,
+    paused_duel: bool,
+    settling_or_verifying: bool,
+    lang: Lang,
+) -> (Color, Color, char, Color, &'static str, String) {
+    if paused_duel {
+        (
+            tokens::SELECTED,
+            tokens::GOLD.with_alpha(0.72),
+            words::GLYPH_DUEL,
+            tokens::GOLD,
+            Phrase::EchoesDuelPausedTitle.text(lang),
+            Phrase::EchoesDuelPausedBody.text(lang).to_owned(),
+        )
+    } else if settling_or_verifying {
+        (
+            tokens::CONTROL.with_alpha(0.88),
+            tokens::ACCENT.with_alpha(0.52),
+            glyph::CLOCK,
+            tokens::ACCENT,
+            Phrase::EchoesVerifyingTitle.text(lang),
+            Phrase::EchoesVerifying.text(lang).to_owned(),
+        )
+    } else {
+        (
+            tokens::CONTROL.with_alpha(0.90),
+            tokens::GOLD.with_alpha(0.48),
+            glyph::INFO,
+            tokens::GOLD,
+            Phrase::EchoesQuarantinedTitle.text(lang),
+            format!(
+                "{} {}",
+                words::phase(phase).text(lang),
+                Phrase::EchoesQuarantinedChoice.text(lang)
+            ),
+        )
     }
 }

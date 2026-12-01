@@ -479,6 +479,14 @@ impl LobbyGame {
         self.kept == Kept::Restored
     }
 
+    /// Whether this table is a solo native Tower execution.
+    #[must_use]
+    pub(crate) fn is_tower(&self) -> bool {
+        self.execution
+            .as_ref()
+            .is_some_and(|identity| identity.variant == baylee_protocol::execution::Variant::Tower)
+    }
+
     /// Whether this game belongs in public lobby listings ([`Lobby::page`] and
     /// [`Lobby::tables`]).
     ///
@@ -492,9 +500,7 @@ impl LobbyGame {
             && self.ranked.is_none()
             && self.challenge.is_none()
             && !self.restored()
-            && !self.execution.as_ref().is_some_and(|identity| {
-                identity.variant == baylee_protocol::execution::Variant::Tower
-            })
+            && !self.is_tower()
     }
 
     /// The protocol this table speaks to its seats and spectators: that of the

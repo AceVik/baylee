@@ -179,6 +179,11 @@ impl Ui {
     /// build cannot ask and keeps the tile as it was.
     /// What Central said about its Tower, for a test that needs the tile.
     #[cfg(test)]
+    pub(crate) fn seat_for_test(&mut self, run: Uuid, game: Uuid) {
+        self.playing = Some((run, game));
+    }
+
+    #[cfg(test)]
     pub(crate) fn tower_answered(&mut self, live: bool) {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -226,7 +231,7 @@ pub(super) fn install(app: &mut App) {
     let _ = app;
 }
 
-pub(super) fn current(state: &LobbyState) -> bool {
+pub(crate) fn current(state: &LobbyState) -> bool {
     matches!(state.lobby.screen(), Screen::Seated(seat)
         if state.echoes.playing.is_some_and(|(_, game)| game.to_string() == seat.game_id))
 }
