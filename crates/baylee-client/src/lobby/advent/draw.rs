@@ -20,8 +20,8 @@ use bevy::prelude::*;
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "advent",
     stops: &[
-        "close", "calendar", "gallery", "door", "move", "hint", "reset", "submit", "claim", "item",
-        "deck", "prev", "next", "retry",
+        "close", "calendar", "gallery", "door", "play", "move", "hint", "reset", "submit", "claim",
+        "item", "deck", "prev", "next", "retry",
     ],
     modal: true,
 };
@@ -187,6 +187,7 @@ pub(super) fn entries(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn actions(
     mut book: ResMut<Book>,
     mut clicks: Clicks<Action>,
@@ -195,6 +196,7 @@ pub(super) fn actions(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     appearance: Option<Res<crate::lobby::deck_appearance::Page>>,
     mut equip: MessageWriter<crate::lobby::deck_appearance::EquipReward>,
+    mut advent_cmds: MessageWriter<crate::advent_duel::AdventCommand>,
 ) {
     let b = book.bypass_change_detection();
     if appearance.is_some_and(|p| p.holds_keys()) {
@@ -229,6 +231,17 @@ pub(super) fn actions(
                 b.load_owned(id);
             }
             Action::Door(n) => b.open_door(n),
+            Action::PlayDoor { door, .. } => {
+                let already_claimed = b
+                    .door(door)
+                    .is_some_and(|d| d.state == api::DoorState::Claimed);
+                let year = if b.year() > 0 { b.year() } else { 2026 };
+                advent_cmds.write(crate::advent_duel::AdventCommand::Launch {
+                    year,
+                    door,
+                    already_claimed,
+                });
+            }
             Action::Deck => {
                 if let Screen::Item(item) = b.screen
                     && b.inventory.iter().any(|r| r.id == item)
@@ -251,11 +264,7 @@ pub(super) fn actions(
                 b.inventory_page = next;
             }
             Action::Retry => b.retry(),
-            Action::Hint(_)
-            | Action::Reset
-            | Action::Choose(_)
-            | Action::Submit
-            | Action::Claim => super::puzzle::act(b, action),
+            Action::Claim => super::puzzle::act(b, action),
         }
         b.touch();
     }
@@ -531,15 +540,13 @@ fn section_tabs(commands: &mut Commands, kit: Kit, released: bool, in_gallery: b
 /// what a button does (a gift to open, a bulb for a hint, arrows to turn).
 fn icon(action: Action) -> Option<char> {
     match action {
+        Action::PlayDoor { replay: false, .. } => Some(crate::hud::glyph::PLAY),
+        Action::PlayDoor { replay: true, .. } => Some('\u{f2ea}'),
         Action::Claim => Some('\u{f06b}'),
         Action::Deck => Some(crate::hud::glyph::LIBRARY),
-        Action::Submit => Some(crate::hud::glyph::CHECK),
-        Action::Reset => Some('\u{f2ea}'),
-        Action::Hint(_) => Some('\u{f0eb}'),
         Action::Retry => Some(crate::hud::glyph::REFRESH),
         Action::Prev => Some(crate::hud::glyph::ARROW_LEFT),
         Action::Next => Some(crate::hud::glyph::ARROW_RIGHT),
-        Action::Choose(_) => Some(crate::hud::glyph::ENERGY),
         _ => None,
     }
 }
@@ -553,9 +560,7 @@ pub(super) fn button(
     index: u8,
 ) -> Entity {
     let weight = match action {
-        Action::Claim | Action::Deck => Weight::Gold,
-        Action::Submit => Weight::Primary,
-        Action::Reset | Action::Hint(_) => Weight::Ghost,
+        Action::PlayDoor { replay: false, .. } | Action::Claim | Action::Deck => Weight::Gold,
         _ => Weight::Secondary,
     };
     let press = (action, Stop::item(ORDER.name, stop, index));
@@ -853,6 +858,19 @@ fn item_view(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book, id:
             "deck",
             0,
         );
+        if let api::collection::Source::Advent { door, .. } = reward.source
+            && (1..=24).contains(&door)
+        {
+            tile_action(
+                commands,
+                actions,
+                kit,
+                Phrase::AdventPlayAgain.text(lang),
+                Action::PlayDoor { door, replay: true },
+                "play",
+                door,
+            );
+        }
         if image.is_none() && book.image_error(id).is_some() {
             tile_action(
                 commands,

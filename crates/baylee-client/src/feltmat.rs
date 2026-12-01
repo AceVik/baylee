@@ -154,6 +154,12 @@ impl TableTheme {
             Self::Ranked { tier } => Vec4::new(2.0, 1.0, f32::from(tier), 0.0),
         }
     }
+
+    /// Whether the festive Advent puzzle table Easter egg is active.
+    #[must_use]
+    pub const fn is_advent(self) -> bool {
+        matches!(self, Self::Advent { .. })
+    }
 }
 
 /// Active visual theme for the currently open 3D table.
@@ -619,6 +625,18 @@ mod pattern_tests {
             },
         );
         assert_eq!(replay_seed, Some(s0.surface_seed()));
+    }
+
+    #[test]
+    fn table_theme_uniform_keeps_standard_zero_and_distinguishes_modes() {
+        assert_eq!(TableTheme::Standard.to_uniform(), Vec4::ZERO);
+        assert!(!TableTheme::Standard.is_advent());
+        let advent = TableTheme::Advent { door: 24 };
+        assert!(advent.is_advent());
+        assert_eq!(advent.to_uniform(), Vec4::new(1.0, 1.0, 24.0, 0.0));
+        let ranked = TableTheme::Ranked { tier: 7 };
+        assert!(!ranked.is_advent());
+        assert_eq!(ranked.to_uniform(), Vec4::new(2.0, 1.0, 7.0, 0.0));
     }
 }
 

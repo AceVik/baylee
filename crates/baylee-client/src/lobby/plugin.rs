@@ -50,6 +50,8 @@ impl Plugin for LobbyPlugin {
         app.add_systems(Update, http::submitted::worn::renew.after(poll));
         #[cfg(not(target_arch = "wasm32"))]
         advent_table::install(app);
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::advent_duel::install(app);
         echoes::install(app);
         install_builder(app);
         // A `baylee:` link the lobby follows once it can (`links`): after

@@ -1435,6 +1435,132 @@ fn apron_lit(table: vec2<f32>, drop: f32, faces: f32) -> vec3<f32> {
     return under_sky(under_lamp(apron, table));
 }
 
+
+// ---- Advent festive table Easter egg (active only when theme.x == 1) ----
+const ADVENT_PINE_DEEP: vec3<f32> = vec3<f32>(0.012, 0.088, 0.054);
+const ADVENT_PINE_RICH: vec3<f32> = vec3<f32>(0.032, 0.190, 0.112);
+const ADVENT_PINE_FROST: vec3<f32> = vec3<f32>(0.095, 0.305, 0.200);
+const ADVENT_CRIMSON_DARK: vec3<f32> = vec3<f32>(0.225, 0.022, 0.038);
+const ADVENT_CRIMSON_LIP: vec3<f32> = vec3<f32>(0.440, 0.048, 0.064);
+const ADVENT_GOLD: vec3<f32> = vec3<f32>(0.97, 0.80, 0.38);
+const ADVENT_CANDLE: vec3<f32> = vec3<f32>(1.00, 0.62, 0.22);
+const ADVENT_SNOW: vec3<f32> = vec3<f32>(0.92, 0.97, 1.00);
+
+fn advent_strength() -> f32 {
+    if (params.theme.x > 0.5 && params.theme.x < 1.5) {
+        return clamp(params.theme.y, 0.0, 1.0);
+    }
+    return 0.0;
+}
+
+/// Shifts the smoked glass cloth into rich Nordmann winter-pine evergreen with
+/// warm crimson-gold edge trim, preserving the carved channels and card contrast.
+fn advent_felt_colour(
+    base: vec3<f32>,
+    veins: Veins,
+    table: vec2<f32>,
+    inset: f32,
+    pixel: f32,
+    strength: f32,
+) -> vec3<f32> {
+    let luma = dot(base, vec3<f32>(0.299, 0.587, 0.114));
+    let weave = 0.94 + 0.06 * vnoise(table * 2.6 + vec2<f32>(7.3, 3.1));
+    var pine = mix(ADVENT_PINE_DEEP, ADVENT_PINE_RICH, clamp(luma * 3.4, 0.0, 1.0)) * weave;
+    // Frost-emerald glint in water channels and warm antique gold in lava channels.
+    pine += ADVENT_PINE_FROST * veins.water * 0.20;
+    pine += ADVENT_GOLD * veins.lava * 0.24;
+    // Rich crimson velvet inner border ribbon just inside the gilded rail.
+    let ribbon = smoothstep(0.0, 0.08, inset) * (1.0 - smoothstep(0.42, 0.84, inset));
+    pine = mix(pine, ADVENT_CRIMSON_LIP * 0.92, ribbon * 0.72);
+    // Warm burnished-gold border accent along the crest of the cloth roll.
+    let crest_trim = hairline(inset - 0.50, 0.016, pixel);
+    pine = mix(pine, ADVENT_GOLD, crest_trim * 0.55);
+    return mix(base, pine, strength);
+}
+
+/// Shifts the padded rail into mulled-wine crimson-mahogany with burnished gold trim.
+fn advent_rail_colour(
+    base: vec3<f32>,
+    table: vec2<f32>,
+    turn: f32,
+    outer: f32,
+    inset: f32,
+    pixel: f32,
+    strength: f32,
+) -> vec3<f32> {
+    let hide = vnoise(table * vec2<f32>(1.8, 72.0) + 41.3);
+    var rail = mix(ADVENT_CRIMSON_DARK, ADVENT_CRIMSON_LIP, turn * 0.80)
+        + vec3<f32>((hide - 0.5) * 0.016);
+    let bevel = hairline(-outer - 0.09, 0.020, pixel);
+    let inner_bevel = hairline(inset + 0.07, 0.015, pixel);
+    rail += ADVENT_GOLD * (bevel * 0.58 + inner_bevel * 0.38);
+    return mix(base, rail, strength);
+}
+
+/// Emitted warm Advent candlelight pooling from the table corners plus delicate
+/// twinkling gold fairy-lights and drifting winter snow/starlight motes on the felt.
+fn advent_atmosphere(
+    table: vec2<f32>,
+    half: vec2<f32>,
+    inset: f32,
+    t: f32,
+    strength: f32,
+) -> vec3<f32> {
+    let corner_at = max(half - vec2<f32>(1.15, 0.95), vec2<f32>(1.0, 1.0));
+    let c0 = distance(table, vec2<f32>(corner_at.x, corner_at.y));
+    let c1 = distance(table, vec2<f32>(-corner_at.x, corner_at.y));
+    let c2 = distance(table, vec2<f32>(corner_at.x, -corner_at.y));
+    let c3 = distance(table, vec2<f32>(-corner_at.x, -corner_at.y));
+    let f0 = 0.86 + 0.14 * sin(t * 2.6 + 0.4) * cos(t * 1.7 + 1.1);
+    let f1 = 0.86 + 0.14 * sin(t * 2.3 + 2.1) * cos(t * 1.9 + 0.3);
+    let f2 = 0.86 + 0.14 * sin(t * 2.8 + 4.0) * cos(t * 1.5 + 2.7);
+    let f3 = 0.86 + 0.14 * sin(t * 2.4 + 5.3) * cos(t * 2.0 + 3.9);
+    let candles = exp(-c0 * 0.42) * f0
+        + exp(-c1 * 0.42) * f1
+        + exp(-c2 * 0.42) * f2
+        + exp(-c3 * 0.42) * f3;
+    // Soft hearth rim warmth right at the gilded inner border without washing out the evergreen felt.
+    let rim_glow = exp(-max(inset, 0.0) * 1.55) * (0.90 + 0.10 * sin(t * 1.4));
+    var emit = to_linear(ADVENT_CANDLE) * (candles * 0.055 + rim_glow * 0.016);
+
+    if (inset > 0.05) {
+        // Crisp twinkling champagne-gold fairy sparkles along the outer evergreen border.
+        let border_band = 1.0 - smoothstep(0.4, 4.6, inset);
+        let fairy_uv = table * 0.95;
+        let f_cell = vec2<i32>(floor(fairy_uv));
+        let f_seed = hash_cell(f_cell);
+        if (f_seed > 0.72 && border_band > 0.01) {
+            let f_pos = vec2<f32>(
+                hash_cell(f_cell + vec2<i32>(17, 31)),
+                hash_cell(f_cell + vec2<i32>(43, 11)),
+            );
+            let d = distance(fract(fairy_uv), f_pos);
+            let twinkle = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * (1.4 + f_seed * 1.6) + f_seed * TAU), 2.0);
+            let spark = (1.0 - smoothstep(0.010, 0.072, d)) * twinkle * border_band;
+            let warm_or_frost = mix(to_linear(ADVENT_GOLD), to_linear(ADVENT_SNOW), step(0.86, f_seed));
+            emit += warm_or_frost * spark * 0.24;
+        }
+
+        // Delicate drifting winter snow/starlight pinpoints deep under the smoked glass.
+        let drift = vec2<f32>(sin(t * 0.14) * 0.35 + t * 0.055, -t * 0.09);
+        let snow_uv = table * 0.68 + drift;
+        let s_cell = vec2<i32>(floor(snow_uv));
+        let s_seed = hash_cell(s_cell + vec2<i32>(97, 53));
+        if (s_seed > 0.78) {
+            let s_pos = vec2<f32>(
+                hash_cell(s_cell + vec2<i32>(19, 71)),
+                hash_cell(s_cell + vec2<i32>(61, 29)),
+            );
+            let d = distance(fract(snow_uv), s_pos);
+            let glow_dot = 1.0 - smoothstep(0.008, 0.058, d);
+            let breathe = 0.55 + 0.45 * sin(t * 1.1 + s_seed * TAU);
+            let quiet_center = mix(0.40, 1.0, border_band);
+            emit += to_linear(ADVENT_SNOW) * glow_dot * breathe * quiet_center * 0.075;
+        }
+    }
+    return emit * strength;
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Table space out of the world position, rather than the mesh's own uv.
@@ -1478,6 +1604,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let pixel = max(length(footprint), 0.001);
     let half = params.span * 0.5;
 
+    let advent = advent_strength();
+
     // The apron: the wall of the slab. Told apart by its normal, which is the
     // only face that does not point up.
     if (in.world_normal.y < 0.5) {
@@ -1485,7 +1613,12 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // A little brighter on the near side, which is the one edge of a
         // table anybody ever sees at this camera.
         let faces = clamp(in.world_normal.z * 0.5 + 0.5, 0.0, 1.0);
-        return vec4<f32>(apron_lit(table, drop, faces), 1.0);
+        var wall_lit = apron_lit(table, drop, faces);
+        if (advent > 0.001) {
+            let warm_wall = to_linear(ADVENT_CRIMSON_DARK * (0.45 + 0.35 * faces) * (1.0 - drop * 0.55));
+            wall_lit = mix(wall_lit, warm_wall, advent * 0.72);
+        }
+        return vec4<f32>(wall_lit, 1.0);
     }
 
     // One field decides the whole top. `outer` is the mesh's own boundary
@@ -1514,6 +1647,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let band = (table.y + table.x * 0.28 + 2.5) * 0.23;
         let sheen = exp(-band * band) + 0.9 * pow(1.0 - clamp(to_eye.y, 0.0, 1.0), 1.5);
         colour = glass_at(veins, cut_slope, slant, pixel, sheen) + vec3<f32>(crest * ROLL_LIGHT);
+        if (advent > 0.001) {
+            colour = advent_felt_colour(colour, veins, table, inset, pixel, advent);
+        }
         // A hair of the lamp spills off the rail onto the cloth beside it,
         // and no further. Without it the rail reads as a sticker.
         lamp_here = crest * 0.35;
@@ -1547,6 +1683,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
                 params.theme.z,
                 globals.time * params.motion,
             );
+        } else if (advent > 0.001) {
+            colour = advent_rail_colour(colour, table, turn, outer, inset, pixel, advent);
         }
         lamp_here = 0.20 + 0.45 * turn;
     }
@@ -1554,7 +1692,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Twin engraved circuits frame the playfield, outside the cards. Their
     // colour stays in place while a slow change in luminosity reveals depth.
     // Ranked games replace these with machined league filigree, corner brackets
-    // and midfield escutcheons; Standard (`theme.x <= 0.5`) stays untouched.
+    // and midfield escutcheons; Advent gilds them in winter gold & crimson;
+    // Standard (`theme.x <= 0.5`) stays untouched.
     if (params.theme.x > 1.5 && params.theme.x < 2.5) {
         colour = ranked_filigree(
             colour,
@@ -1573,9 +1712,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let glint = 0.70 + 0.30 * sin(around * TAU * 2.0 - globals.time * params.motion * 0.22);
         let section = fract(around * 60.0);
         let etch = smoothstep(0.10, 0.20, section) * (1.0 - smoothstep(0.65, 0.75, section));
-        colour = mix(colour, ENGRAVING, outer_circuit * 0.28);
-        colour = mix(colour, jewel, circuit * glint * 0.55);
-        colour += ENGRAVING * etch * hairline(inset - 0.255, 0.035, pixel) * 0.13;
+        let trim_col = select(ENGRAVING, ADVENT_GOLD, advent > 0.001);
+        let jewel_col = select(jewel, mix(ADVENT_GOLD, ADVENT_CRIMSON_LIP * 2.2, 0.35 + 0.35 * sin(around * TAU * 8.0)), advent > 0.001);
+        colour = mix(colour, trim_col, outer_circuit * select(0.28, 0.58, advent > 0.001));
+        colour = mix(colour, jewel_col, circuit * glint * select(0.55, 0.80, advent > 0.001));
+        colour += trim_col * etch * hairline(inset - 0.255, 0.035, pixel) * select(0.13, 0.24, advent > 0.001);
     }
 
     // The dial is drawn in its own units: the table point over its scale
@@ -1665,5 +1806,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         lit = mix(lit, lit * 0.18, bed);
         lit = mix(lit, to_linear(GILT) * 0.5, hairline(dial_r - DIAL_R, 0.012, dial_px));
     }
-    return vec4<f32>(lit + glow, 1.0);
+    var festive = vec3<f32>(0.0);
+    if (advent > 0.001) {
+        let t_adv = mix(STILL_AT, globals.time, params.motion);
+        festive = advent_atmosphere(table, half, inset, t_adv, advent);
+    }
+    return vec4<f32>(lit + glow + festive, 1.0);
 }

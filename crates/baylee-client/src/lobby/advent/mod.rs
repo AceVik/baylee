@@ -5,7 +5,7 @@ use baylee_account::{
     advent::{
         self as api, AssetMeta, AssetScope, DoorState, Id,
         collection::Item,
-        puzzle::{Line, Move, Puzzle},
+        puzzle::{Line, Puzzle},
     },
 };
 use bevy::prelude::*;
@@ -66,12 +66,9 @@ enum Action {
     Close,
     Calendar,
     Door(u8),
+    PlayDoor { door: u8, replay: bool },
     Gallery,
     Item(Id),
-    Choose(Move),
-    Hint(u8),
-    Reset,
-    Submit,
     Claim,
     Deck,
     Prev,
@@ -159,7 +156,7 @@ impl Book {
     pub(crate) fn inventory(&self) -> &[Item] {
         &self.inventory
     }
-    pub(super) fn inventory_revision(&self) -> u64 {
+    pub(crate) fn inventory_revision(&self) -> u64 {
         self.inventory_revision
     }
     pub(crate) fn inventory_loaded(&self) -> bool {
@@ -190,6 +187,35 @@ impl Book {
     }
     pub(super) fn touch(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+    }
+    pub(crate) fn close_for_duel(&mut self) {
+        if self.screen != Screen::Closed {
+            self.screen = Screen::Closed;
+            self.touch();
+        }
+    }
+    pub(crate) fn reopen_after_duel(&mut self, target: crate::advent_duel::ReturnTarget) {
+        use crate::advent_duel::ReturnTarget;
+        match target {
+            ReturnTarget::Calendar if self.released() => {
+                self.screen = Screen::Calendar;
+                self.load_hero();
+            }
+            ReturnTarget::Calendar => {
+                self.screen = Screen::Closed;
+            }
+            ReturnTarget::Gallery => {
+                self.screen = Screen::Gallery;
+                self.inventory_page = 0;
+                self.request_inventory();
+            }
+            ReturnTarget::Item(id) => {
+                self.screen = Screen::Item(id);
+                self.load_owned(id);
+                self.request_inventory();
+            }
+        }
+        self.touch();
     }
     fn push(&mut self, request: api::Request) {
         if self.work.len() < 12 {
@@ -271,7 +297,8 @@ pub(super) fn install(app: &mut App) {
         .add_message::<DecodeCasual>()
         .add_message::<ForgetMatch>()
         .add_message::<RefreshInventory>()
-        .add_message::<ShowReward>();
+        .add_message::<ShowReward>()
+        .add_message::<crate::advent_duel::AdventCommand>();
     seasonal::install(app);
     app.add_systems(Update, (tick, assets::poll).chain().after(super::poll));
     app.add_systems(

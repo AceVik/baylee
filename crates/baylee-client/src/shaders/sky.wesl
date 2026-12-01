@@ -298,6 +298,38 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // and Advent (`0.5 < theme.x < 1.5`) skip this branch completely.
     if (params.theme.x > 1.5 && params.theme.x < 2.5) {
         sky = ranked_sky(sky, uv, params.theme.z, params.day, globals.time * params.motion);
+    } else if (params.theme.x > 0.5 && params.theme.x < 1.5 && params.theme.y > 0.001) {
+        // Festive winter-night Advent sky accent (emerald-gold northern lights +
+        // gentle falling snow motes around the table perimeter).
+        let advent = clamp(params.theme.y, 0.0, 1.0);
+        // Emerald-pine and warm gold northern aurora ribbons across the corners.
+        let wave = p.y + 0.055 * sin(p.x * 3.8 + t * 0.11) + 0.022 * cos(p.x * 9.5 - t * 0.14);
+        let ribbon_a = exp(-pow((wave - 0.19) * 12.5, 2.0));
+        let shimmer = 0.65 + 0.35 * sin(p.x * 26.0 + t * 0.22);
+        let aurora_col = mix(vec3<f32>(0.08, 0.34, 0.22), vec3<f32>(0.78, 0.56, 0.22), uv.x * 0.65);
+        sky += aurora_col * ribbon_a * shimmer * 0.42 * advent;
+        // Subtle warm tavern hearth glow along the lower horizon.
+        sky += vec3<f32>(0.42, 0.17, 0.06) * smoothstep(0.55, 1.0, uv.y) * 0.22 * advent;
+        // Two gentle layers of drifting winter snow in screen space (integer lattice).
+        let fall1 = p * 22.0 + vec2<f32>(sin(t * 0.35 + p.y * 4.0) * 0.32 - t * 0.18, -t * 0.55);
+        let c1 = vec2<i32>(floor(fall1));
+        let s1 = hash_cell(c1 + vec2<i32>(13, 29));
+        if (s1 > 0.78) {
+            let off1 = vec2<f32>(hash_cell(c1 + vec2<i32>(7, 41)), hash_cell(c1 + vec2<i32>(53, 19)));
+            let d1 = distance(fract(fall1), off1);
+            let flake1 = 1.0 - smoothstep(0.02, 0.11, d1);
+            sky += vec3<f32>(0.92, 0.96, 1.0) * flake1 * 0.52 * advent;
+        }
+        let fall2 = p * 40.0 + vec2<f32>(cos(t * 0.28 + p.y * 5.0) * 0.25 - t * 0.10, -t * 0.34);
+        let c2 = vec2<i32>(floor(fall2));
+        let s2 = hash_cell(c2 + vec2<i32>(71, 89));
+        if (s2 > 0.80) {
+            let off2 = vec2<f32>(hash_cell(c2 + vec2<i32>(37, 11)), hash_cell(c2 + vec2<i32>(23, 67)));
+            let d2 = distance(fract(fall2), off2);
+            let flake2 = 1.0 - smoothstep(0.02, 0.13, d2);
+            let tint2 = mix(vec3<f32>(0.88, 0.94, 1.0), vec3<f32>(1.0, 0.88, 0.56), step(0.93, s2));
+            sky += tint2 * flake2 * 0.36 * advent;
+        }
     }
 
     // Lens-like framing, not a post-process: the table and the artwork keep

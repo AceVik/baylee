@@ -156,9 +156,9 @@ pub fn hang_sky(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SkyMaterial>>,
     prefs: Res<crate::prefs::Prefs>,
+    theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
     cameras: Query<Entity, With<crate::table::TableCamera>>,
     hung: Query<(), With<Sky>>,
-    theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
 ) {
     if !hung.is_empty() {
         return;
@@ -171,10 +171,21 @@ pub fn hang_sky(
     // `WIDEST` sideways.
     let half = SKY_DISTANCE * (crate::table::FOV * 0.5).tan();
     let quad = meshes.add(Rectangle::new(half * 2.0 * WIDEST, half * 2.0));
+    let active_theme = theme
+        .as_deref()
+        .map_or(crate::feltmat::TableTheme::Standard, |t| t.0);
     // The hour it actually is, at the setting the player actually keeps —
     // the same call `sync_sky` makes every frame, made once here so the first
-    // frame is already right.
-    let start = baylee_client_core::sky::phase(prefs.all().sky, local_hour());
+    // frame is already right. Advent puzzle tables open directly under a
+    // cozy winter starlight night with zero frame-1 flash.
+    let start = if active_theme.is_advent() {
+        SkyPhase {
+            day: 0.0,
+            glow: 0.22,
+        }
+    } else {
+        baylee_client_core::sky::phase(prefs.all().sky, local_hour())
+    };
     let sky = commands
         .spawn((
             Sky { shown: start },
@@ -185,7 +196,7 @@ pub fn hang_sky(
                     glow: start.glow,
                     motion: crate::cardmat::MOVING,
                     budget: 1.0,
-                    theme: theme.as_deref().map_or(Vec4::ZERO, |t| t.0.to_uniform()),
+                    theme: active_theme.to_uniform(),
                 },
             })),
             // The camera looks down its own −z, so the sky stands there,
@@ -266,11 +277,22 @@ pub fn sync_sky(
         return;
     };
     let settings = prefs.all();
-    let (want, fade_rate) = sky_target(
-        settings.sky,
-        duel.view.as_ref().and_then(|view| view.day_night),
-        local_hour(),
-    );
+    let active_theme = theme
+        .as_deref()
+        .map_or(crate::feltmat::TableTheme::Standard, |t| t.0);
+    let theme_uniform = active_theme.to_uniform();
+    let designation = duel.view.as_ref().and_then(|view| view.day_night);
+    let (want, fade_rate) = if active_theme.is_advent() && designation.is_none() {
+        (
+            SkyPhase {
+                day: 0.0,
+                glow: 0.22,
+            },
+            RULES_FADE_RATE,
+        )
+    } else {
+        sky_target(settings.sky, designation, local_hour())
+    };
     let motion = if crate::quality::ambient_still(settings.reduce_motion, quality.as_deref()) {
         crate::cardmat::STILL
     } else {
@@ -311,12 +333,11 @@ pub fn sync_sky(
         return;
     };
     let budget = settings.atmosphere.budget();
-    let want_theme = theme.as_deref().map_or(Vec4::ZERO, |t| t.0.to_uniform());
     let still = (next.day - sky.shown.day).abs() <= f32::EPSILON
         && (next.glow - sky.shown.glow).abs() <= f32::EPSILON
         && (material.params.motion - motion).abs() <= f32::EPSILON
         && (material.params.budget - budget).abs() <= f32::EPSILON
-        && (material.params.theme - want_theme).abs().max_element() <= 1e-4;
+        && (material.params.theme - theme_uniform).abs().max_element() <= 1e-4;
     if still {
         return;
     }
@@ -325,7 +346,7 @@ pub fn sync_sky(
     material.params.glow = next.glow;
     material.params.motion = motion;
     material.params.budget = budget;
-    material.params.theme = want_theme;
+    material.params.theme = theme_uniform;
 }
 
 /// The player's own local hour, with its minutes as a fraction.
