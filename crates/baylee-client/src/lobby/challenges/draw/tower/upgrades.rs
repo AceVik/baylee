@@ -16,11 +16,20 @@ pub(super) fn draw(commands: &mut Commands, body: Entity, kit: Kit, lang: Lang, 
         tokens::MUTED,
     );
     confirmation(commands, section, kit, lang, model);
+    let choice_cols = if kit.m.frame == crate::shellkit::Frame::Phone {
+        1
+    } else {
+        3
+    };
     let choices = row(commands, section, kit);
     commands
         .entity(choices)
         .entry::<Node>()
-        .and_modify(|mut n| n.align_items = AlignItems::Stretch);
+        .and_modify(move |mut n| {
+            n.display = Display::Grid;
+            n.grid_template_columns = vec![RepeatedGridTrack::flex(choice_cols, 1.0)];
+            n.align_items = AlignItems::Stretch;
+        });
     let counts = run.progress.counts();
     for track in Track::ALL {
         let Some(offer) =

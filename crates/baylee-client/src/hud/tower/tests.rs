@@ -478,3 +478,41 @@ fn tower_drawer_steps_left_of_open_stack_panel_and_restores_when_stack_empties()
         );
     }
 }
+
+#[test]
+fn tower_drawer_max_height_keeps_top_clearance_at_720p() {
+    let fonts = UiFonts::default();
+    let canvas = Vec2::new(1280.0, 720.0);
+    let kit = Kit {
+        fonts: &fonts,
+        german: true,
+        m: shellkit::ShellMetrics::of(
+            shellkit::Viewport::desktop(canvas.x, canvas.y),
+            shellkit::TextSize::M,
+        ),
+    };
+    let duel = fixture();
+    let mut world = World::new();
+    draw::draw(&mut world.commands(), kit, &duel, canvas, Lang::De, 0.0);
+    world.flush();
+
+    let root_node = world
+        .query_filtered::<&Node, (With<Root>, Without<MenuButton>)>()
+        .single(&world)
+        .expect("tower drawer root");
+    let Val::Px(bottom) = root_node.bottom else {
+        panic!("expected fixed bottom offset, got {:?}", root_node.bottom);
+    };
+    let shell_node = world
+        .query_filtered::<&Node, With<shellkit::Role>>()
+        .iter(&world)
+        .find(|node| matches!(node.max_height, Val::Px(_)))
+        .expect("tower drawer shell");
+    let Val::Px(max_h) = shell_node.max_height else {
+        panic!("expected fixed max_height");
+    };
+    assert!(
+        bottom + max_h <= canvas.y - 15.0,
+        "drawer top must stay inside 720p viewport: bottom={bottom}, max_h={max_h}"
+    );
+}

@@ -65,15 +65,14 @@ pub(super) fn draw(
     } else {
         16.0
     };
+    let bottom = super::super::hand::HAND_ZONE_H - super::super::hand::LEDGE_H + 56.0;
     let root = commands
         .spawn((
             Root,
             Node {
                 position_type: PositionType::Absolute,
                 right: px_fixed(right),
-                bottom: px_fixed(
-                    super::super::hand::HAND_ZONE_H - super::super::hand::LEDGE_H + 56.0,
-                ),
+                bottom: px_fixed(bottom),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::End,
                 row_gap: kit.m.px(8.0),
@@ -90,7 +89,7 @@ pub(super) fn draw(
             Node {
                 width: kit.m.px(464.0),
                 max_width: px_fixed((canvas.x - right - 16.0).max(280.0)),
-                max_height: px_fixed((canvas.y - 104.0).max(240.0)),
+                max_height: px_fixed((canvas.y - bottom - 16.0).max(200.0)),
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(radius),
@@ -220,6 +219,9 @@ fn title(commands: &mut Commands, parent: Entity, kit: Kit, lang: Lang) {
             Node {
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(8.0),
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: px_fixed(0.0),
                 ..default()
             },
             ChildOf(row),
@@ -280,6 +282,8 @@ fn section_head(
             Node {
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(7.0),
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
                 min_width: px_fixed(0.0),
                 ..default()
             },
@@ -306,6 +310,7 @@ fn section_head(
                 padding: UiRect::axes(kit.m.px(7.0), px_fixed(1.5)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                flex_shrink: 0.0,
                 ..default()
             },
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.045)),

@@ -54,6 +54,7 @@ fn owned_run_row(commands: &mut Commands, list: Entity, kit: Kit, ui: &Ui, entry
             | api::Phase::Reserved
             | api::Phase::Playing
             | api::Phase::Verifying
+            | api::Phase::Quarantined
     );
     let wins = entry
         .history
@@ -94,43 +95,37 @@ fn owned_run_row(commands: &mut Commands, list: Entity, kit: Kit, ui: &Ui, entry
         .formation
         .as_ref()
         .map(|f| words::card(f.commander, lang));
-    let status = words::phase(entry.phase).text(lang);
+    let status = if ui.settling(entry) {
+        Phrase::EchoesPhaseVerifyingShort.text(lang)
+    } else {
+        words::phase_short(entry.phase).text(lang)
+    };
     let title_str = commander_name.map_or_else(
         || status.to_owned(),
         |commander| format!("{commander} · {status}"),
     );
-    let title_label = controls::label(
-        commands,
-        kit,
-        &title_str,
-        kit.m.text,
-        if active { tokens::GOLD } else { tokens::INK },
-    );
-    commands
-        .entity(title_label)
-        .insert(crate::hud::tf_bold(kit.fonts, kit.m.text));
-    if let Some(formation) = &entry.cards.formation {
-        let catalog = ui
-            .model
-            .cohorts()
-            .iter()
-            .find(|cohort| cohort.id == entry.cohort)
-            .or_else(|| ui.model.publication())
-            .map(|cohort| &cohort.catalog);
-        commands.entity(title_label).insert((
-            card::hover(formation.commander, catalog, lang),
-            Pickable::default(),
-        ));
-    }
-    commands.entity(row_card).add_child(title_label);
+    let info = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_basis: kit.m.px(220.0),
+                min_width: px_fixed(0.0),
+                row_gap: kit.m.px(3.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(row_card),
+        ))
+        .id();
+    owned_run_title(commands, info, kit, ui, entry, &title_str, active);
     let stats_text = format!(
         "{} · {}",
         Phrase::EchoesStage.fill(lang, &[&entry.shop.stage.to_string()]),
         Phrase::EchoesRankingScore.fill(lang, &[&wins.to_string(), &defeats.to_string()])
     );
-    label(commands, row_card, kit, &stats_text, tokens::MUTED);
-    let spacer = crate::lobby::parts::grow(commands);
-    commands.entity(row_card).add_child(spacer);
+    label(commands, info, kit, &stats_text, tokens::MUTED);
     owned_run_open_button(commands, row_card, kit, ui, entry, active);
 }
 
@@ -143,7 +138,19 @@ fn owned_run_open_button(
     active: bool,
 ) {
     let lang = kit.lang();
-    let cta = if active {
+    let paused_duel =
+        matches!(entry.phase, api::Phase::Reserved | api::Phase::Playing) && !ui.settling(entry);
+    let direct_resume = paused_duel
+        && ui.model.run().is_some_and(|current| current.id == entry.id)
+        && !ui.model.uncertain();
+    let action = if direct_resume {
+        Action::Resume
+    } else {
+        Action::Read(Read::Run(entry.id))
+    };
+    let cta = if paused_duel {
+        Phrase::EchoesReturnToTable.text(lang)
+    } else if active {
         Phrase::EchoesReturnShop.text(lang)
     } else {
         Phrase::EchoesInspect.text(lang)
@@ -162,16 +169,18 @@ fn owned_run_open_button(
         } else {
             Weight::Secondary
         },
-        if !ui.holding() && ui.choices.deck_unchanged(ui.model.run()) {
+        if !(ui.holding() || (direct_resume && ui.model.busy()))
+            && ui.choices.deck_unchanged(ui.model.run())
+        {
             Live::Yes
         } else {
             Live::No(Phrase::EchoesUnavailable.text(lang))
         },
-        Press::Echoes(Action::Read(Read::Run(entry.id))),
+        Press::Echoes(action),
     );
     commands
         .entity(open_btn)
-        .insert(super::keys::stop(Action::Read(Read::Run(entry.id)), ui));
+        .insert(super::keys::stop(action, ui));
     commands.entity(row_card).add_child(open_btn);
 }
 
@@ -360,4 +369,44 @@ fn enrollment_footer(commands: &mut Commands, body: Entity, kit: Kit, ui: &Ui) {
         Action::Withdraw,
         !ui.model.uncertain(),
     );
+}
+
+fn owned_run_title(
+    commands: &mut Commands,
+    info: Entity,
+    kit: Kit,
+    ui: &Ui,
+    entry: &api::Run,
+    title_str: &str,
+    active: bool,
+) {
+    let lang = kit.lang();
+    let title_label = surfaces::prose(commands, kit, title_str, false);
+    commands.entity(title_label).insert((
+        crate::hud::tf_bold(kit.fonts, kit.m.text),
+        TextColor(if active { tokens::GOLD } else { tokens::INK }),
+        Node {
+            width: percent(100),
+            min_width: px_fixed(0.0),
+            ..default()
+        },
+        TextLayout {
+            linebreak: LineBreak::WordOrCharacter,
+            ..default()
+        },
+    ));
+    if let Some(formation) = &entry.cards.formation {
+        let catalog = ui
+            .model
+            .cohorts()
+            .iter()
+            .find(|cohort| cohort.id == entry.cohort)
+            .or_else(|| ui.model.publication())
+            .map(|cohort| &cohort.catalog);
+        commands.entity(title_label).insert((
+            card::hover(formation.commander, catalog, lang),
+            Pickable::default(),
+        ));
+    }
+    commands.entity(info).add_child(title_label);
 }

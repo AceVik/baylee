@@ -1007,14 +1007,19 @@ pub(super) fn came_back(
     // A player who left the table from its menu (report 33) says so before
     // the seat is forgotten, while the session that sat there is still
     // the lobby's.
+    let tower_duel = super::echoes::current(&state);
     let departed = duel.as_deref().is_some_and(|duel| duel.departing);
-    if departed {
+    // Stepping away from an active Tower duel pauses the seat so the player can
+    // return to the table from the merchant view; never send POST /lobby/depart,
+    // which is for abandoning casual rooms/challenges.
+    if departed && !tower_duel {
         let departing = state.lobby.depart();
         dispatch(&mut state, &mailbox, departing);
     }
     let watched = matches!(state.lobby.screen(), Screen::Seated(h) if h.watching());
     match ended_as(duel.as_deref()).filter(|_| !watched) {
         _ if watched => state.lobby.stand_up(Phrase::StoppedWatching, &[]),
+        None if tower_duel => state.lobby.stand_up(Phrase::LeftTowerTable, &[]),
         None if departed => state.lobby.stand_up(Phrase::LeftTheTable, &[]),
         Some((result, seat, team, own)) => {
             // Play's Recent games (this session), before the seat goes.

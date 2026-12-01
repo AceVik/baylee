@@ -47,11 +47,20 @@ pub(super) fn draw(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui) {
             tokens::DANGER,
         );
     }
+    let track_cols = if kit.m.frame == crate::shellkit::Frame::Phone {
+        1
+    } else {
+        3
+    };
     let gallery = row(commands, section, kit);
     commands
         .entity(gallery)
         .entry::<Node>()
-        .and_modify(|mut n| n.align_items = AlignItems::Stretch);
+        .and_modify(move |mut n| {
+            n.display = Display::Grid;
+            n.grid_template_columns = vec![RepeatedGridTrack::flex(track_cols, 1.0)];
+            n.align_items = AlignItems::Stretch;
+        });
     for kind in KINDS {
         let progress = ui.collection.progress.map(|p| {
             p.badges()
@@ -144,11 +153,20 @@ fn preview(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui) {
         BadgeKind::Unbroken => Phrase::EchoesEarnUnbroken,
     };
     widgets::paragraph(commands, surface, kit, goal.text(lang), tokens::INK);
+    let tier_cols = if kit.m.frame == crate::shellkit::Frame::Phone {
+        2
+    } else {
+        5
+    };
     let gallery = row(commands, surface, kit);
     commands
         .entity(gallery)
         .entry::<Node>()
-        .and_modify(|mut n| n.align_items = AlignItems::Stretch);
+        .and_modify(move |mut n| {
+            n.display = Display::Grid;
+            n.grid_template_columns = vec![RepeatedGridTrack::flex(tier_cols, 1.0)];
+            n.align_items = AlignItems::Stretch;
+        });
     let count = ui.collection.progress.map(|p| match kind {
         BadgeKind::Victories => p.victories,
         BadgeKind::Ascents => p.clears,
@@ -266,11 +284,13 @@ fn meter(commands: &mut Commands, root: Entity, kit: Kit, badge: Badge) {
             Node {
                 width: percent(88),
                 height: kit.m.px(6.0),
+                border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(kit.m.px(4.0)),
                 overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(tokens::OPAQUE.with_alpha(0.75)),
+            BorderColor::all(tokens::BORDER.with_alpha(0.45)),
             Pickable::IGNORE,
         ))
         .id();

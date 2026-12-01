@@ -207,6 +207,8 @@ pub struct MenuRevision {
     arrangement: Option<baylee_client_core::tableview::Arrangement>,
     /// Whether this client hosts the game (a house game).
     house: bool,
+    /// Whether this table is a Tower Mode duel (leaving pauses for rejoin).
+    tower: bool,
     /// Whether a lobby stands behind the table to draw the settings over
     /// it: a client seated straight into its game has none.
     settings: bool,
@@ -365,6 +367,8 @@ pub fn sync_menu(
         house: host
             .as_deref()
             .is_some_and(|h| h.0.link() == crate::host::LinkState::Local),
+        tower: lobby.as_deref().is_some_and(crate::lobby::echoes::current)
+            || crate::hud::tower::available(&duel),
         settings: lobby.is_some(),
         watching: duel.watching,
         replay: duel.replay.is_some(),
@@ -500,7 +504,9 @@ pub fn sync_menu(
         // stands on the burger and grows upward, and a line that came with
         // the arming slid the row out from under the pointer about to press
         // it again (found on the live check).
-        let cost = if next.house {
+        let cost = if next.tower {
+            Phrase::LeaveTableCostTower
+        } else if next.house {
             Phrase::LeaveTableCostOffline
         } else {
             Phrase::LeaveTableCost

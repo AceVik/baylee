@@ -660,3 +660,176 @@ fn following_a_run_back_from_its_finished_duel_never_locates_a_table() {
     playing(&mut ui, api::Phase::Shop);
     assert_eq!(ui.settling, None, "the result is read");
 }
+
+fn opened_with_phase(phase: api::Phase) -> (Ui, api::Run) {
+    let mut ui = opened();
+    let mut run = ui.model.run().unwrap().clone();
+    run.phase = phase;
+    run.revision += 1;
+    let work = ui.model.read(Uuid::now_v7(), Read::Run(run.id)).unwrap();
+    ui.model.receive(
+        &work,
+        Some(api::Response::Run {
+            run: Box::new(run.clone()),
+        }),
+        None,
+    );
+    (ui, run)
+}
+
+fn draw_shelf(ui: &Ui, run: &api::Run, german: bool) -> World {
+    let mut world = World::new();
+    let fonts = crate::hud::UiFonts::default();
+    let kit = test_kit(&fonts, german);
+    let mut commands = world.commands();
+    let root = commands.spawn(Node::default()).id();
+    shelf::draw(
+        &mut commands,
+        root,
+        kit,
+        ui,
+        run,
+        ui.model.publication().unwrap(),
+    );
+    world.flush();
+    world
+}
+
+#[test]
+fn paused_and_quarantined_tower_banners_render_clean_copy_and_rejoin_in_both_languages() {
+    for german in [false, true] {
+        let lang = if german { Lang::De } else { Lang::En };
+        for (phase, expect_abandon) in [(api::Phase::Playing, false), (api::Phase::Reserved, true)]
+        {
+            let (ui, run) = opened_with_phase(phase);
+            let mut world = draw_shelf(&ui, &run, german);
+            let texts: Vec<String> = world
+                .query::<&Text>()
+                .iter(&world)
+                .map(|t| t.0.clone())
+                .collect();
+            for phrase in [
+                Phrase::EchoesDuelPausedTitle,
+                Phrase::EchoesDuelPausedBody,
+                Phrase::EchoesReturnToTable,
+            ] {
+                assert!(
+                    texts.iter().any(|t| t.contains(phrase.text(lang))),
+                    "{lang:?} {phase:?} missing {phrase:?}: {texts:?}"
+                );
+            }
+            let live_resume = world
+                .query::<(&Press, Option<&controls::Disabled>)>()
+                .iter(&world)
+                .any(|(press, disabled)| {
+                    matches!(press, Press::Echoes(Action::Resume)) && disabled.is_none()
+                });
+            assert!(
+                live_resume,
+                "{lang:?} {phase:?} must expose a live Action::Resume button"
+            );
+            let abandons = world
+                .query::<&Press>()
+                .iter(&world)
+                .filter(|press| matches!(press, Press::Echoes(Action::Abandon)))
+                .count();
+            assert_eq!(abandons, usize::from(expect_abandon), "{lang:?} {phase:?}");
+        }
+
+        // Quarantined recovery banner offers both Refresh and Retire cleanly.
+        let (ui, run) = opened_with_phase(api::Phase::Quarantined);
+        let mut world = draw_shelf(&ui, &run, german);
+        let texts: Vec<String> = world
+            .query::<&Text>()
+            .iter(&world)
+            .map(|t| t.0.clone())
+            .collect();
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.contains(Phrase::EchoesQuarantinedTitle.text(lang))),
+            "{lang:?} quarantined banner title"
+        );
+        assert!(
+            world
+                .query::<&Press>()
+                .iter(&world)
+                .any(|press| matches!(press, Press::Echoes(Action::Refresh))),
+            "{lang:?} quarantined banner offers Refresh"
+        );
+    }
+}
+
+#[test]
+fn echoes_modals_attach_distinct_modal_keys_to_avoid_rebuild_flicker() {
+    use std::collections::HashSet;
+
+    let mut keys = HashSet::new();
+    let fonts = crate::hud::UiFonts::default();
+    let kit = test_kit(&fonts, true);
+
+    // 1. Confirmation modal
+    {
+        let mut ui = opened();
+        ui.confirmation = Some(Confirmation::Withdrawal);
+        let mut world = World::new();
+        let mut commands = world.commands();
+        let root = commands.spawn(Node::default()).id();
+        super::super::widgets::confirmation(&mut commands, root, kit, &ui);
+        world.flush();
+        let key = world
+            .query_filtered::<&surfaces::ModalKey, With<surfaces::ModalScrim>>()
+            .single(&world)
+            .expect("confirmation modal must have ModalKey")
+            .0;
+        assert!(keys.insert(key));
+    }
+
+    // 2. Card preview modal
+    {
+        let ui = opened();
+        let card = ui.model.publication().unwrap().catalog.cards[0].card;
+        let mut world = World::new();
+        let mut commands = world.commands();
+        let root = commands.spawn(Node::default()).id();
+        super::super::card::preview(&mut commands, root, kit, &ui, card);
+        world.flush();
+        let key = world
+            .query_filtered::<&surfaces::ModalKey, With<surfaces::ModalScrim>>()
+            .single(&world)
+            .expect("card preview modal must have ModalKey")
+            .0;
+        assert!(keys.insert(key));
+    }
+
+    // 3. Reward modal
+    {
+        let ui = opened();
+        let mut run = ui.model.run().unwrap().clone();
+        let cards: Vec<_> = ui
+            .model
+            .publication()
+            .unwrap()
+            .catalog
+            .cards
+            .iter()
+            .take(3)
+            .map(|entry| entry.card)
+            .collect();
+        run.phase = api::Phase::Reward;
+        run.reward = Some(api::Reward { take: 1, cards });
+        let mut world = World::new();
+        let mut commands = world.commands();
+        let root = commands.spawn(Node::default()).id();
+        super::super::reward::draw(&mut commands, root, kit, &ui, &run, &Scrolled::default());
+        world.flush();
+        let key = world
+            .query_filtered::<&surfaces::ModalKey, With<surfaces::ModalScrim>>()
+            .single(&world)
+            .expect("reward modal must have ModalKey")
+            .0;
+        assert!(keys.insert(key));
+    }
+
+    assert_eq!(keys.len(), 3);
+}

@@ -714,6 +714,7 @@ fn resume_active(ui: &mut Ui) {
                     | api::Phase::Reserved
                     | api::Phase::Playing
                     | api::Phase::Verifying
+                    | api::Phase::Quarantined
             )
         })
         .map(|run| run.id)
