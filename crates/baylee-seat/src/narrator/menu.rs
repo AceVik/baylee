@@ -1159,6 +1159,7 @@ struct Builder<'t, 'a> {
     request: &'t Request,
     style: Style,
     prior: PriorCast<'t>,
+    free_mulligans: Option<u8>,
     text: String,
     options: Vec<Choice>,
     ask: Ask,
@@ -1172,12 +1173,14 @@ pub(super) fn question<'t>(
     request: &'t Request,
     style: Style,
     prior: PriorCast<'t>,
+    free_mulligans: Option<u8>,
 ) -> (String, Menu) {
     let mut q = Builder {
         table,
         request,
         style,
         prior,
+        free_mulligans,
         text: String::new(),
         options: Vec::new(),
         ask: Ask::Pick,

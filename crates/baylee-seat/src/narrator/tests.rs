@@ -2378,6 +2378,7 @@ mod event_object;
 mod foretell;
 mod hybrid_colors;
 mod land_triggers;
+mod llm_triage_027;
 mod log_cap;
 mod naming;
 mod owed;

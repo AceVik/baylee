@@ -34,6 +34,9 @@ impl EffectPlay {
         self.control
             .map(|(controller, player, _)| (controller, player))
     }
+    pub(super) fn controlled_card(&self) -> Option<ObjectId> {
+        self.control.map(|(_, _, card)| card)
+    }
     pub(super) fn commanded_card(&self) -> Option<ObjectId> {
         self.control.map(|(_, _, card)| card).or(self.offered)
     }

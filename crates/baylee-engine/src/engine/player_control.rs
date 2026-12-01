@@ -507,6 +507,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             })
     }
 
+    /// True only when casting the card under another player's control (`Word of Command`),
+    /// where the controller must be offered the victim's mana sources unless the cost is `{0}`.
+    pub(super) fn controlled_commanded_card(&self, card: ObjectId) -> bool {
+        self.effect_plays
+            .last()
+            .is_some_and(|frame| frame.controlled_card() == Some(card))
+    }
+
     pub(super) fn remember_controlled_spell(
         &mut self,
         card: ObjectId,
