@@ -55,7 +55,11 @@ fn report(workflow: &Value, mut jobs: Vec<Value>, attempt: u64) -> Result<String
     )?;
     for job in &jobs {
         let duration = seconds(job, "started_at", "completed_at");
-        let queue = seconds(job, "created_at", "started_at");
+        // GitHub fills started_at with created_at while the job is queued.
+        let queue = match job["status"].as_str() {
+            Some("in_progress" | "completed") => seconds(job, "created_at", "started_at"),
+            _ => None,
+        };
         let slowest = job["steps"]
             .as_array()
             .into_iter()
@@ -115,4 +119,28 @@ fn cell(value: &Value) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::report;
+    use serde_json::json;
+
+    #[test]
+    fn a_queued_job_has_no_measured_queue_time_until_it_starts() {
+        let workflow = json!({"name": "release", "status": "in_progress"});
+        let mut job = json!({
+            "name": "Intel Mac",
+            "status": "queued",
+            "created_at": "2026-12-01T07:10:15Z",
+            "started_at": "2026-12-01T07:10:15Z",
+        });
+        let queued = report(&workflow, vec![job.clone()], 1).unwrap();
+        assert!(queued.contains("| Intel Mac | queued | – | – | – |"));
+
+        job["status"] = json!("in_progress");
+        job["started_at"] = json!("2026-12-01T08:13:52Z");
+        let started = report(&workflow, vec![job], 1).unwrap();
+        assert!(started.contains("| Intel Mac | in_progress | 01:03:37 | – | – |"));
+    }
 }
