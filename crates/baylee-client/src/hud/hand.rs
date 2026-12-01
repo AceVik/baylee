@@ -688,7 +688,15 @@ pub(super) fn preview_anchor(
         if crate::itemart::identity::run_source(cmd).is_some() {
             return None;
         }
-        return Some((cmd.card.map(|c| ImageKey::of(c, ArtSize::Normal)), at));
+        return Some((
+            baylee_client_core::board::art_in(
+                cmd,
+                ArtSize::Normal,
+                crate::cardart::registry(),
+                view,
+            ),
+            at,
+        ));
     }
     // Everything the zone browser lists and no arm above reaches: a graveyard
     // card that is not the top one, anything in an exile pile, and the cards
@@ -708,7 +716,15 @@ pub(super) fn preview_anchor(
         {
             return None;
         }
-        return Some((object.card.map(|c| ImageKey::of(c, ArtSize::Normal)), at));
+        return Some((
+            baylee_client_core::board::art_in(
+                object,
+                ArtSize::Normal,
+                crate::cardart::registry(),
+                view,
+            ),
+            at,
+        ));
     }
     None
 }

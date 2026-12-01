@@ -20,6 +20,8 @@ pub mod decks;
 /// What the lobby's deck list says about a deck: copies, colours,
 /// commanders (#254).
 pub mod digest;
+/// Printed emblem cards worn by card-created emblems (CR 114).
+pub mod emblems;
 /// Deck shapes: size, copy limits, leaders and colour identity.
 pub mod formats;
 /// Generated: which printed sentence each ability came from.

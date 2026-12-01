@@ -1483,6 +1483,8 @@ pub enum Wears {
     Card(CardIndex, u8),
     /// A token the registry defines, by the id its art is keyed on.
     Token(u16),
+    /// A rules emblem (CR 114), keyed by the source card that created it.
+    Emblem(CardIndex),
 }
 
 impl Wears {
@@ -1492,8 +1494,33 @@ impl Wears {
         match self {
             Self::Card(index, face) => ImageKey::card(index, face, size),
             Self::Token(id) => ImageKey::token(id, size),
+            Self::Emblem(index) => ImageKey::emblem(index, size),
         }
     }
+}
+
+/// Whether an object is a rules emblem (CR 114): cardless, not a registry
+/// token or Tower run supply, not a commander, not a dungeon, not a stack
+/// ability, and not a face-down permanent.
+#[must_use]
+pub fn is_emblem(object: &PublicObject) -> bool {
+    object.card.is_none()
+        && object.token.is_none()
+        && !object.commander
+        && object.types.is_empty()
+        && object.stack_item.is_none()
+        && !object.status.is_face_down()
+}
+
+/// Every rules emblem currently in `player`'s command zone, in creation order.
+#[must_use]
+pub fn emblems_of(view: &PlayerView, player: PlayerId) -> Vec<&PublicObject> {
+    view.command
+        .get(player.get() as usize)
+        .map_or_default(Vec::as_slice)
+        .iter()
+        .filter(|object| is_emblem(object))
+        .collect()
 }
 
 /// A lookup from an object's projected body to what it wears.
@@ -1618,6 +1645,12 @@ impl Registry<'_> {
 /// and is the only thing it was ever going to be drawn from.
 #[must_use]
 pub fn worn(obj: &PublicObject, reg: Registry<'_>) -> Option<Wears> {
+    if is_emblem(obj) {
+        return match (reg.named)(&obj.name) {
+            Some(Wears::Card(index, _)) => Some(Wears::Emblem(index)),
+            _ => None,
+        };
+    }
     let card = || match reg.card_face {
         Some(card_face) => card_face(obj),
         None => (reg.named)(&obj.name),
@@ -1835,14 +1868,16 @@ fn zone_piles_with_registry(
             // place with nothing on it and is still drawn, because a place
             // that came and went as cards moved through it would make the
             // table rearrange itself mid-game. A seat playing no commander
-            // has no command zone to draw at all unless a dungeon or emblem
+            // has no command zone to draw at all unless a dungeon or card
             // occupies it, and one playing a single commander has one slot
-            // rather than two.
+            // rather than two. Emblems are drawn on their own strip centered
+            // above the seat's battlefield rather than on the command pile.
             PileKind::Command => {
                 !commanders.is_empty()
-                    || command_objects
-                        .iter()
-                        .any(|object| !reg.auxiliary.is_some_and(|auxiliary| auxiliary(object)))
+                    || command_objects.iter().any(|object| {
+                        !is_emblem(object)
+                            && !reg.auxiliary.is_some_and(|auxiliary| auxiliary(object))
+                    })
             }
             PileKind::Command2 => second.is_some(),
             // And a waiting place only while something waits on it. It
@@ -1861,7 +1896,10 @@ fn zone_piles_with_registry(
                         .get(i)
                         .map_or_default(Vec::as_slice)
                         .iter()
-                        .filter(|object| !reg.auxiliary.is_some_and(|auxiliary| auxiliary(object)))
+                        .filter(|object| {
+                            !is_emblem(object)
+                                && !reg.auxiliary.is_some_and(|auxiliary| auxiliary(object))
+                        })
                         .filter(|o| (Some(o.id) == second) == (kind == PileKind::Command2))
                         .collect()
                 });

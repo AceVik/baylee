@@ -325,6 +325,12 @@ pub struct BarRevision {
     /// The step the table's pace shows ([`super::StepPace`]), which the
     /// bars draw rather than the view's.
     shown: Option<baylee_client_core::phasepace::Shown>,
+    /// Texture-arrival epoch while any seat controls at least one emblem, so
+    /// newly arrived emblem artwork replaces the placeholder thumbnail.
+    emblem_textures: u64,
+    /// Card-text revision while any seat controls at least one emblem, so
+    /// localized emblem names refresh when catalog text arrives.
+    emblem_texts: u64,
 }
 
 /// Measures every seat's shelf through the rig the camera was set from.
@@ -458,7 +464,7 @@ pub fn stretch_step_tiles(
 }
 
 /// Builds every seat's bar, when what is written on one changes.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn sync_seat_bars(
     mut commands: Commands,
     duel: Res<Duel>,
@@ -471,6 +477,9 @@ pub fn sync_seat_bars(
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
     pace: Option<Res<super::StepPace>>,
+    mut textures: Option<ResMut<crate::textures::CardTextures>>,
+    assets: Option<Res<AssetServer>>,
+    texts: Option<Res<crate::cardtext::CardTexts>>,
 ) {
     let lang = Lang::of(&settings.lang);
     let orders = prefs.orders().clone();
@@ -478,6 +487,10 @@ pub fn sync_seat_bars(
         return;
     };
     let designated = view.day_night.is_some();
+    let any_emblems = view
+        .seats
+        .iter()
+        .any(|s| !baylee_client_core::board::emblems_of(view, s.player).is_empty());
     let densities: Vec<(PlayerId, Density)> = shelves
         .0
         .iter()
@@ -508,6 +521,16 @@ pub fn sync_seat_bars(
         lang: Some(lang),
         step: Some(settings.text_size),
         shown: pace.as_ref().and_then(|p| p.0.shown()),
+        emblem_textures: if any_emblems {
+            textures.as_ref().map_or(0, |t| t.epoch())
+        } else {
+            0
+        },
+        emblem_texts: if any_emblems {
+            texts.as_ref().map_or(0, |t| t.generation())
+        } else {
+            0
+        },
     };
     if *revision == fresh && !existing.is_empty() {
         return;
@@ -561,6 +584,11 @@ pub fn sync_seat_bars(
         // At overview scale retain the tiny legacy marks; focusing a seat
         // restores the complete, battlefield-attached furniture.
         if shelf.density != Density::Mark {
+            let mut emblem_art = attached::EmblemArt {
+                textures: textures.as_deref_mut(),
+                assets: assets.as_deref(),
+                texts: texts.as_deref(),
+            };
             attached::spawn(
                 &mut commands,
                 root,
@@ -573,6 +601,7 @@ pub fn sync_seat_bars(
                 duel.ai_badge(seat.player),
                 &orders,
                 &fonts,
+                &mut emblem_art,
             );
             continue;
         }

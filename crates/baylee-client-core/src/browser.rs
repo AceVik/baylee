@@ -256,6 +256,9 @@ pub struct Names<'a> {
     /// The ban lists the lobby holds, for `list:`, which reads the card a row
     /// names as those keys do. `None` offline.
     pub lists: Option<&'a crate::cardquery::ListShelf>,
+    /// Optional compiled card/token/emblem registry so rows for emblems,
+    /// copies, and stack abilities sourced from them resolve artwork cleanly.
+    pub registry: Option<crate::board::Registry<'a>>,
 }
 
 /// The answer a caller with no card text in reach has: none at all.
@@ -282,6 +285,7 @@ impl Names<'_> {
             hand: &|_| None,
             facts: None,
             lists: None,
+            registry: None,
         }
     }
 
@@ -1084,6 +1088,7 @@ impl Browser {
 
     /// Closes the panel, keeping the tab and filter for the next time.
     pub fn close(&mut self) {
+        let was_choice = self.open == Opening::ForChoice;
         self.open = Opening::Shut;
         self.typing = false;
         // The lock belongs to the question, and the question is over. Kept
@@ -1091,6 +1096,9 @@ impl Browser {
         // a zone chosen by something that has already been answered.
         if std::mem::take(&mut self.named_for_choice) && self.sort == SortKey::Name {
             self.sort = SortKey::Place;
+        }
+        if was_choice || self.locked.is_some() {
+            self.tabs.clear();
         }
         self.locked = None;
     }
@@ -1669,13 +1677,10 @@ impl Browser {
                 out.push(BrowseRow {
                     id: object.id,
                     name: shown,
-                    // Same fallback as the board's: a token has no printing
-                    // but does have a picture, and the row beside its badge
-                    // is the one place a player reads a token as a card.
-                    art: object
-                        .card
-                        .map(|c| ImageKey::of(c, ArtSize::Small))
-                        .or_else(|| object.token.map(|t| ImageKey::token(t, ArtSize::Small))),
+                    // Resolve art for cards, tokens, emblems, copies, and stack
+                    // abilities (which carry no card of their own and borrow
+                    // their token/source/rules card's picture, report 01a23111).
+                    art: row_art(object, view, names.registry),
                     zone,
                     standing: RowStanding {
                         selectable,
@@ -1944,6 +1949,61 @@ fn shows(query: &Query, object: &PublicObject, shown: &str, surface: Surface<'_>
         card: object.card.map(|card| card.index.get()),
     };
     crate::cardquery::matches(query, &facts, surface).shown()
+}
+
+/// Resolves the thumbnail artwork key for one row in the zone browser.
+///
+/// Stack abilities carry `card: None` and borrow their picture from their
+/// captured token, their live source object (with the ability's face override),
+/// or their `rules` card fallback if the source has already left the table
+/// (report 01a23111). Emblems, copies, and ordinary permanents/cards route
+/// through `board::art_in` when the compiled registry is supplied.
+fn row_art(
+    object: &PublicObject,
+    view: &PlayerView,
+    registry: Option<crate::board::Registry<'_>>,
+) -> Option<ImageKey> {
+    let direct = |obj: &PublicObject| {
+        registry.map_or_else(
+            || {
+                obj.card
+                    .map(|c| ImageKey::of(c, ArtSize::Small))
+                    .or_else(|| obj.token.map(|t| ImageKey::token(t, ArtSize::Small)))
+            },
+            |reg| crate::board::art_in(obj, ArtSize::Small, reg, view),
+        )
+    };
+    if let Some(baylee_view::StackItem::Ability {
+        source,
+        text,
+        rules,
+        token,
+        ..
+    }) = object.stack_item
+    {
+        return token
+            .map(|t| ImageKey::token(t.token, ArtSize::Small))
+            .or_else(|| {
+                view.object(source).and_then(|s| {
+                    let key = direct(s)?;
+                    let own = s.card.zip(rules).is_some_and(|(c, r)| c.index == r.card);
+                    Some(
+                        text.filter(|_| own)
+                            .zip(rules)
+                            .map_or(key, |(t, r)| ImageKey {
+                                face: crate::images::Face::of_card(r.card, t.face),
+                                ..key
+                            }),
+                    )
+                })
+            })
+            .or_else(|| {
+                rules.map(|r| {
+                    ImageKey::card(r.card, text.map_or(r.face, |t| t.face), ArtSize::Small)
+                })
+            });
+    }
+    direct(object)
 }
 
 /// The objects one zone holds, in the order the view lists them.

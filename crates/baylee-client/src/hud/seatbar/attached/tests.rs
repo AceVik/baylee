@@ -36,6 +36,7 @@ fn plates_over(view: &PlayerView) -> App {
             None,
             &PhaseOrders::default(),
             &fonts,
+            &mut EmblemArt::default(),
         );
     }
     queue.apply(app.world_mut());
@@ -747,6 +748,7 @@ fn the_plate_holds_its_widest_lines() {
         None,
         &PhaseOrders::default(),
         &fonts,
+        &mut EmblemArt::default(),
     );
     app.world_mut().flush();
     let world = app.world_mut();
@@ -892,6 +894,157 @@ fn clipping_a_plate_that_is_already_right_writes_nothing() {
                 !world.entity(e).get_ref::<Node>().unwrap().is_changed(),
                 "turned {radians}: a second pass wrote a node that was right"
             );
+        }
+    }
+}
+
+fn venser_emblem(id: u32, seat: u8) -> baylee_view::PublicObject {
+    let mut obj = baylee_client_core::test_support::token(id, seat, "Venser, the Sojourner", 0, 0);
+    obj.token = None;
+    obj.types = baylee_core::types::TypeSet::EMPTY;
+    obj.power = None;
+    obj.toughness = None;
+    obj.status = baylee_view::ObjectStatus::from_bits(0);
+    obj
+}
+
+/// Report 01a23115: emblems spawn in a centered strip matching the nameplate's
+/// size (`HEADER_W` × `HEADER_H` for one emblem), with each badge carrying a
+/// hover `ChoicePreview` and every descendant `Pickable::IGNORE`. Identical
+/// emblems stack with a `×N` multiplier.
+#[test]
+fn emblem_strip_spawns_with_nameplate_size_and_hover_preview() {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    let e1 = venser_emblem(303, 0);
+    let e2 = venser_emblem(304, 0);
+    view.command[0] = vec![e1, e2];
+
+    let mut app = plates_over(&view);
+    let world = app.world_mut();
+    let strips: Vec<(PlayerId, Panel)> = world
+        .query_filtered::<(&SeatBar, &Panel), With<EmblemStrip>>()
+        .iter(world)
+        .map(|(s, p)| (s.player, *p))
+        .collect();
+    assert_eq!(strips.len(), 1, "only seat 0 has emblems");
+    assert_eq!(strips[0].0, PlayerId::new(0));
+    match strips[0].1 {
+        Panel::Emblems { width, height } => {
+            assert!((width - HEADER_W).abs() < 0.01);
+            assert!((height - HEADER_H).abs() < 0.01);
+        }
+        other => panic!("expected Panel::Emblems, got {other:?}"),
+    }
+
+    let badges: Vec<(Entity, ObjectId)> = world
+        .query_filtered::<(Entity, &crate::hud::ChoicePreview), With<EmblemBadge>>()
+        .iter(world)
+        .map(|(e, p)| (e, p.object))
+        .collect();
+    assert_eq!(
+        badges.len(),
+        1,
+        "two identical emblems stack into one badge"
+    );
+    assert_eq!(badges[0].1, ObjectId::new(303, 0));
+
+    // Every child under the badge is pointer-transparent so hovering anywhere
+    // on the badge triggers the full emblem hover preview.
+    let badge_entity = badges[0].0;
+    let mut stack: Vec<Entity> = world
+        .entity(badge_entity)
+        .get::<Children>()
+        .map_or_default(|c| c.iter().collect());
+    while let Some(e) = stack.pop() {
+        assert_eq!(
+            world.entity(e).get::<Pickable>(),
+            Some(&Pickable::IGNORE),
+            "emblem badge descendant {e:?} must not swallow pointer hover"
+        );
+        if let Some(children) = world.entity(e).get::<Children>() {
+            stack.extend(children.iter());
+        }
+    }
+
+    let said = words(&mut app);
+    assert!(
+        said.iter().any(|t| t == "Venser, the Sojourner \u{00d7}2"),
+        "expected stacked emblem heading, got {said:?}"
+    );
+    assert!(
+        said.iter().any(|t| t == "Emblem"),
+        "expected Emblem subtitle, got {said:?}"
+    );
+}
+
+/// Report 01a23115: the emblem strip sits centered horizontally above the
+/// player's battlefield at the exact same distance (`BAND_AIR`), height, and
+/// row as the nameplate, and never overlaps the nameplate or phase bar.
+#[test]
+fn emblem_strip_is_centered_flush_with_battlefield_and_clear_of_plate_and_steps() {
+    use crate::table::{CameraRig, Canvas};
+    use baylee_client_core::layout::TableLayout;
+    for window in [Vec2::new(1708.0, 1032.0), Vec2::new(1280.0, 800.0)] {
+        let canvas = Canvas::hud(window);
+        let hand_top = window.y - crate::hud::HAND_ZONE_H;
+        let seats = [PlayerId::new(0), PlayerId::new(1)];
+        let layout = TableLayout::new(&seats, canvas.aspect(), None);
+        let lens = crate::table::Lens::new(CameraRig::home(&layout, canvas), window);
+        let duel = Duel {
+            layout: Some(layout.clone()),
+            ..Duel::default()
+        };
+        let panel = Panel::Emblems {
+            width: HEADER_W,
+            height: HEADER_H,
+        };
+        for player in seats {
+            let slot = layout.shown(player).expect("seat on felt");
+            let edge = mat_edge(slot, &lens).expect("mat edge");
+            let corners = lens.corners(slot.ledge_corners()).expect("corners");
+            let (e_at, e_tilt, e_scale) =
+                pose(&duel, Some(&lens), player, panel, 1.0).expect("emblem strip drawn");
+            let e_quad = drawn_quad(e_at, panel.size(), e_tilt, e_scale);
+
+            // Flush with the battlefield at BAND_AIR — same row as the nameplate.
+            let gap = e_quad
+                .iter()
+                .map(|p| (*p - edge.left).dot(edge.away))
+                .fold(f32::INFINITY, f32::min);
+            assert!(
+                (gap - BAND_AIR).abs() <= 1.5,
+                "{window}, {player:?}: emblem strip stands {gap:.1} px off battlefield edge"
+            );
+
+            // Never overlaps the nameplate or the phase bar.
+            let (p_at, p_tilt, p_scale) =
+                plate_on(&layout, &lens, player, |_| 2, (1.0, hand_top)).expect("plate");
+            let p_quad = drawn_quad(p_at, plate_size(2), p_tilt, p_scale);
+            assert!(
+                !overlaps(&e_quad, &p_quad),
+                "{window}, {player:?}: emblem strip overlaps nameplate"
+            );
+            let (s_at, s_tilt, s_scale, _) = steps_on(slot, &lens, corners).expect("steps");
+            let s_quad = drawn_quad(s_at, Panel::Phases.size(), s_tilt, s_scale);
+            assert!(
+                !overlaps(&e_quad, &s_quad),
+                "{window}, {player:?}: emblem strip overlaps phase bar"
+            );
+
+            // On a wide desktop window, sits horizontally centered on the mat edge.
+            if window.x >= 1600.0 {
+                let e_mid = e_at + panel.size() * 0.5;
+                let edge_mid = edge.left.midpoint(edge.right);
+                let horiz_off = (e_mid - edge_mid).dot(edge.along).abs();
+                assert!(
+                    horiz_off <= 1.5,
+                    "{window}, {player:?}: emblem strip off-center by {horiz_off:.1} px"
+                );
+                assert!(
+                    (e_scale - p_scale).abs() < 1e-3,
+                    "{window}, {player:?}: emblem scale {e_scale} differs from plate scale {p_scale}"
+                );
+            }
         }
     }
 }

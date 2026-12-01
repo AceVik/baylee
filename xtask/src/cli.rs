@@ -196,6 +196,11 @@ pub(crate) enum Cmd {
         /// A local `AllDeckFiles.tar.gz` to read instead of the cached one.
         #[arg(long)]
         archive: Option<PathBuf>,
+        /// A local JSON array of Scryfall token card records (e.g. from
+        /// `/cards/search?q=layout:token`), used as an additional or standalone
+        /// source of printed token metadata (UUID/set/number only).
+        #[arg(long)]
+        scryfall: Option<PathBuf>,
         /// Rewrite `crates/cards/src/tokens/printing_rows.rs`; without it
         /// only report and say whether the table would change.
         #[arg(long)]

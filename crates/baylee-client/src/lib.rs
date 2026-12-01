@@ -1680,7 +1680,17 @@ fn flush_outbox(host: Option<ResMut<InstalledHost>>, mut duel: ResMut<Duel>) {
         host.0.submit(action);
     }
     // The answer has been sent; the next choice replaces this one.
+    let duel = &mut *duel;
     duel.interaction = None;
+    // A choice-owned zone browser (e.g. ordering triggers on the stack) must
+    // close as soon as its answer is sent, rather than remaining stranded and
+    // un-dismissible while an opponent holds priority (report 01a23111).
+    if let Some(view) = duel.view.as_ref()
+        && duel.browser.for_choice()
+        && view.looking_at.is_empty()
+    {
+        duel.browser.follow(view, None);
+    }
 }
 
 /// What the answer being built proposes for each permanent it names: the
@@ -1765,8 +1775,9 @@ impl Tear {
     }
 }
 
-/// Give back only a genuinely unused strip: consumables, emblems and dungeons
-/// need the same reserved place as designated commanders.
+/// Give back only a genuinely unused strip: consumables and dungeons
+/// need the same reserved place as designated commanders, while rules emblems
+/// stand on their own strip centered above the battlefield.
 fn reclaim_unused_command_space(layout: &mut TableLayout, view: &PlayerView) {
     for slot in &mut layout.slots {
         if view
@@ -1776,7 +1787,7 @@ fn reclaim_unused_command_space(layout: &mut TableLayout, view: &PlayerView) {
             && view
                 .command
                 .get(slot.player.get() as usize)
-                .is_none_or(Vec::is_empty)
+                .is_none_or(|objects| objects.iter().all(baylee_client_core::board::is_emblem))
         {
             slot.reclaim_command_strip();
         }

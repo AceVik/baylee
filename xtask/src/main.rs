@@ -167,9 +167,11 @@ fn main() -> anyhow::Result<()> {
             precons::import(&root, archive.as_deref(), refresh)
         }
         Cmd::DecksStatus { check } => precons::status(&root, check),
-        Cmd::TokenPictures { archive, write } => {
-            token_pictures::run(&root, archive.as_deref(), write)
-        }
+        Cmd::TokenPictures {
+            archive,
+            scryfall,
+            write,
+        } => token_pictures::run(&root, archive.as_deref(), scryfall.as_deref(), write),
         Cmd::PoolDump { out } => pool_dump(&out),
         Cmd::TranscodeReport {
             scripts,

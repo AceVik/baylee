@@ -134,26 +134,41 @@ fn a_command_slot_says_its_commanders_tax() {
     assert_eq!(tax(PileKind::Library), None);
     assert_eq!(tax(PileKind::Exile), None);
 
-    let emblem = token(3, 0, "Emblem", 0, 0);
-    let bare = ViewBuilder::new(2).with_command(0, vec![emblem]).build();
+    let mut dungeon = token(3, 0, "Lost Mine of Phandelver", 0, 0);
+    dungeon.types = TypeSet::DUNGEON;
+    let bare = ViewBuilder::new(2).with_command(0, vec![dungeon]).build();
     let slot = zone_piles(&bare, PlayerId::new(0))
         .into_iter()
         .find(|p| p.kind == PileKind::Command)
-        .expect("an emblem's slot is drawn");
+        .expect("a dungeon's slot is drawn");
     assert_eq!(slot.tax, None, "no commander, no tax");
 }
 
-/// An emblem belongs to the first slot. It is in the command zone and
-/// it is not a commander, so it goes where a seat with one commander
-/// already looks.
+/// Rules emblems live in the command zone (CR 114), but are rendered on
+/// their own dedicated strip above the player's battlefield rather than
+/// stacked inside the command-zone pile.
 #[test]
-fn what_is_not_a_commander_lies_on_the_first_slot() {
+fn emblems_stay_out_of_the_command_pile_and_appear_in_emblems_of() {
     let first = printed(1, 0, "Sidar Kondo", 11);
     let second = printed(2, 0, "Tana", 12);
-    let emblem = token(3, 0, "Emblem", 0, 0);
+    let mut emblem = token(3, 0, "Venser, the Sojourner", 0, 0);
+    emblem.types = TypeSet::EMPTY;
+    emblem.power = None;
+    emblem.toughness = None;
+
+    let bare = ViewBuilder::new(2)
+        .with_command(0, vec![emblem.clone()])
+        .build();
+    assert!(
+        !slots(&bare).contains(&PileKind::Command),
+        "a seat with only an emblem has no command-zone card pile"
+    );
+    assert_eq!(emblems_of(&bare, PlayerId::new(0)).len(), 1);
+    assert_eq!(emblems_of(&bare, PlayerId::new(0))[0].id, emblem.id);
+
     let view = ViewBuilder::new(2)
         .with_commanders(0, &[&first, &second])
-        .with_command(0, vec![first.clone(), emblem, second.clone()])
+        .with_command(0, vec![first.clone(), emblem.clone(), second.clone()])
         .build();
     let piles = zone_piles(&view, PlayerId::new(0));
     let count = |kind| {
@@ -163,8 +178,13 @@ fn what_is_not_a_commander_lies_on_the_first_slot() {
             .expect("the slot is drawn")
             .count
     };
-    assert_eq!(count(PileKind::Command), 2, "the commander and the emblem");
+    assert_eq!(
+        count(PileKind::Command),
+        1,
+        "only the commander stays in the command pile; the emblem moves above the battlefield"
+    );
     assert_eq!(count(PileKind::Command2), 1);
+    assert_eq!(emblems_of(&view, PlayerId::new(0)).len(), 1);
 }
 
 #[test]

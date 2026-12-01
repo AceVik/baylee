@@ -158,6 +158,9 @@ struct SelectedTarget {
     object: ObjectId,
     name: String,
     art: Option<baylee_client_core::images::ImageKey>,
+    art_ready: bool,
+    colors: baylee_core::color::ColorSet,
+    pt: Option<(i16, i16)>,
 }
 
 /// What the drawer is drawing, so it is not drawn again for nothing.
@@ -326,6 +329,11 @@ pub fn sync_drawer(
     };
     let lang = Lang::of(&settings.lang);
     let mut next = reading(&duel, lang, &texts, &layout);
+    for target in &mut next.selected_targets {
+        target.art_ready = target
+            .art
+            .is_some_and(|key| textures.as_ref().is_some_and(|t| t.has_arrived(key)));
+    }
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
         naming.syntax_open = raw_syntax && naming.panel.is_none();
@@ -449,11 +457,10 @@ pub fn sync_drawer(
         .map(|target| {
             let key = target.art?;
             let statics = duel.display_statics()?;
-            Some(
-                textures
-                    .as_deref_mut()?
-                    .get(key, statics, assets.as_deref()?),
-            )
+            let handle = textures
+                .as_deref_mut()?
+                .get(key, statics, assets.as_deref()?);
+            target.art_ready.then_some(handle)
         })
         .collect();
     match asked {
@@ -688,10 +695,24 @@ fn selected_targets(
                 Node {
                     width: px(46),
                     height: px(46.0 * 88.0 / 63.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(3)),
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(palette::DOCK_GROUND),
+                BackgroundColor(if picture.is_some() {
+                    palette::DOCK_GROUND
+                } else {
+                    crate::face::table_color(target.colors)
+                }),
+                BorderColor::all(if picture.is_some() {
+                    Color::NONE
+                } else {
+                    palette::DIALOG_LINE
+                }),
                 Pickable::IGNORE,
             ))
             .id();
@@ -708,6 +729,29 @@ fn selected_targets(
                 ))
                 .id();
             commands.entity(slot).add_child(art);
+        } else {
+            // Fallback mini card-face when a token has no printed artwork or
+            // its texture is still downloading (report 01a230fd).
+            let badge = if let Some((p, t)) = target.pt {
+                commands
+                    .spawn((
+                        Text::new(format!("{p}/{t}")),
+                        tf_bold(fonts, 12.0),
+                        TextColor(palette::DOCK_INK),
+                        Pickable::IGNORE,
+                    ))
+                    .id()
+            } else {
+                commands
+                    .spawn((
+                        Text::new(glyph::DIAMOND.to_string()),
+                        icon_tf(fonts, 15.0),
+                        TextColor(palette::CANDLE),
+                        Pickable::IGNORE,
+                    ))
+                    .id()
+            };
+            commands.entity(slot).add_child(badge);
         }
         let name = commands
             .spawn((
@@ -1173,7 +1217,7 @@ fn reading(
     let selected_targets = if waiting || elsewhere {
         Vec::new()
     } else {
-        selected_target_cards(duel, texts)
+        selected_target_cards(duel, lang, texts)
     };
     DrawerRevision {
         decision_id: duel
@@ -2069,7 +2113,11 @@ fn target_filters(duel: &Duel, lang: Lang) -> Vec<crate::choices::ChoiceOption> 
 }
 
 /// Every selected object, not only those on the visible target page.
-fn selected_target_cards(duel: &Duel, texts: &crate::cardtext::CardTexts) -> Vec<SelectedTarget> {
+fn selected_target_cards(
+    duel: &Duel,
+    lang: Lang,
+    texts: &crate::cardtext::CardTexts,
+) -> Vec<SelectedTarget> {
     use baylee_client_core::images::ArtSize;
     let Some((i, view)) = duel.interaction.as_ref().zip(duel.view.as_ref()) else {
         return Vec::new();
@@ -2082,13 +2130,16 @@ fn selected_target_cards(duel: &Duel, texts: &crate::cardtext::CardTexts) -> Vec
             let object = view.object(id)?;
             Some(SelectedTarget {
                 object: id,
-                name: crate::face::name_of(object, view, texts),
+                name: crate::face::name_in(object, view, texts, lang),
                 art: baylee_client_core::board::art_in(
                     object,
                     ArtSize::Small,
                     crate::cardart::registry(),
                     view,
                 ),
+                art_ready: false,
+                colors: object.colors,
+                pt: object.power.zip(object.toughness),
             })
         })
         .collect()
@@ -2147,7 +2198,7 @@ fn target_reading(
             |o| {
                 format!(
                     "{} — {}",
-                    crate::face::name_of(o, view, texts),
+                    crate::face::name_in(o, view, texts, lang),
                     target_seat_name(duel, lang, o.controller)
                 )
             },
@@ -2554,10 +2605,14 @@ mod targeting_tests {
             crate::choices::preview_object(&duel, rows[0].index),
             Some(ObjectId::new(18, 0))
         );
-        assert!(selected_target_cards(&duel, &crate::cardtext::CardTexts::default()).is_empty());
+        assert!(
+            selected_target_cards(&duel, Lang::En, &crate::cardtext::CardTexts::default())
+                .is_empty()
+        );
 
         crate::input::pick_choice(&mut duel, 0);
-        let selected = selected_target_cards(&duel, &crate::cardtext::CardTexts::default());
+        let selected =
+            selected_target_cards(&duel, Lang::En, &crate::cardtext::CardTexts::default());
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].object, ObjectId::new(18, 0));
         assert_eq!(selected[0].name, "Bear");
@@ -2774,5 +2829,100 @@ mod targeting_tests {
                 .last_changed()
                 .is_newer_than(tick, now);
         assert!(!zoom_changed, "`zoom_the_drawer` must stay quiet at rest");
+    }
+
+    /// Report 01a230fd: in German (`Lang::De`), target chooser options and
+    /// `Ausgewählt:` localize Soldier & Treasure tokens (`Soldat`, `Schatz`)
+    /// and resolve Soldier Artifact token artwork (`SOLDIER_ARTIFACT_1_1`),
+    /// while rendering a non-blank fallback badge whenever artwork is absent.
+    #[test]
+    fn target_chooser_localizes_tokens_in_german_and_never_draws_blank_selected_box() {
+        let soldier_id =
+            baylee_cards::tokens::token_id(&baylee_cards::generated_tokens::SOLDIER_ARTIFACT_1_1);
+        let treasure_id = baylee_cards::tokens::token_id(&baylee_cards::tokens::TREASURE);
+
+        let mut soldier = baylee_client_core::test_support::token(240, 1, "Soldier", 1, 1);
+        soldier.token = Some(soldier_id);
+        soldier.status = baylee_view::ObjectStatus::TOKEN;
+
+        let mut treasure = baylee_client_core::test_support::token(241, 0, "Treasure", 0, 0);
+        treasure.token = Some(treasure_id);
+        treasure.types = baylee_core::types::TypeSet::ARTIFACT;
+        treasure.power = None;
+        treasure.toughness = None;
+        treasure.status = baylee_view::ObjectStatus::TOKEN;
+
+        let view = baylee_client_core::test_support::ViewBuilder::new(2)
+            .with_battlefield(0, vec![treasure])
+            .with_battlefield(1, vec![soldier])
+            .build();
+        let mut duel = Duel {
+            view: Some(view),
+            interaction: Some(baylee_client_core::Interaction::new(
+                Pending::ChooseTargets {
+                    player: PlayerId::new(0),
+                    options: vec![ObjectId::new(240, 0), ObjectId::new(241, 0)],
+                    player_options: vec![],
+                    min: 0,
+                    max: 1,
+                    reason: baylee_engine::choice::TargetPrompt::Targets,
+                },
+                PlayerId::new(0),
+            )),
+            ..default()
+        };
+
+        let texts = crate::cardtext::CardTexts::default();
+        let mut lines = Vec::new();
+        let mut rows = Vec::new();
+        target_reading(&duel, Lang::De, &texts, false, &mut lines, &mut rows);
+        assert!(
+            rows.iter().any(|r| r.label.starts_with("Soldat —")),
+            "expected German Soldier label in {rows:?}"
+        );
+        assert!(
+            rows.iter().any(|r| r.label.starts_with("Schatz —")),
+            "expected German Treasure label in {rows:?}"
+        );
+
+        // Selecting the Soldier populates `selected_targets` with localized
+        // name, token art key, and 1/1 stats for non-blank fallback rendering.
+        crate::input::pick_choice(&mut duel, 0);
+        let chosen = selected_target_cards(&duel, Lang::De, &texts);
+        assert_eq!(chosen.len(), 1);
+        assert_eq!(chosen[0].name, "Soldat");
+        assert_eq!(
+            chosen[0].art,
+            Some(baylee_client_core::images::ImageKey::token(
+                soldier_id,
+                baylee_client_core::images::ArtSize::Small,
+            ))
+        );
+        assert_eq!(chosen[0].pt, Some((1, 1)));
+
+        // Rendering the `Ausgewählt:` strip with `None` picture renders the
+        // `1/1` fallback badge inside the card slot instead of an empty box.
+        let mut app = App::new();
+        let fonts = UiFonts::default();
+        let mut queue = bevy::ecs::world::CommandQueue::default();
+        {
+            let mut commands = Commands::new(&mut queue, app.world());
+            let _ = selected_targets(&mut commands, &fonts, Lang::De, &chosen, &[None]);
+        }
+        queue.apply(app.world_mut());
+        let labels: Vec<String> = app
+            .world_mut()
+            .query::<&Text>()
+            .iter(app.world())
+            .map(|t| t.0.clone())
+            .collect();
+        assert!(
+            labels.iter().any(|t| t == "Soldat"),
+            "selected target label must be localized: {labels:?}"
+        );
+        assert!(
+            labels.iter().any(|t| t == "1/1"),
+            "fallback slot must show P/T instead of a blank box: {labels:?}"
+        );
     }
 }

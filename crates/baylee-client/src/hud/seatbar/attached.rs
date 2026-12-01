@@ -82,6 +82,16 @@ pub enum Panel {
     Phases,
     /// One numeral inside the central compass.
     Turn,
+    /// Rules emblems owned by this seat, centered horizontally along its
+    /// battlefield rim on the same horizontal row, height, and scale as
+    /// [`Self::Identity`].
+    Emblems {
+        /// Logical width of the emblem plaque before scaling.
+        width: f32,
+        /// Logical height of the emblem plaque before scaling (matches
+        /// [`HEADER_H`], the nameplate height).
+        height: f32,
+    },
 }
 
 impl Panel {
@@ -90,9 +100,20 @@ impl Panel {
             Self::Identity => Vec2::new(HEADER_W, HEADER_H),
             Self::Turn => Vec2::new(TURN_CELL * 3.0, TURN_EM * 1.2),
             Self::Phases => Vec2::new(TRACK_H, TRACK_W),
+            Self::Emblems { width, height } => Vec2::new(width, height),
         }
     }
 }
+
+/// Marker on a seat's centered emblem strip along its battlefield rim (the
+/// owning seat is carried by the sibling [`SeatBar`] component).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct EmblemStrip;
+
+/// Marker on one emblem entry inside an [`EmblemStrip`] (the representative
+/// emblem object id is carried by the sibling [`crate::hud::ChoicePreview`]).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct EmblemBadge;
 
 /// How a node of a seat's plate clips while the plate reads level.
 ///
@@ -113,10 +134,11 @@ fn clips_true(tilt: f32) -> bool {
     tilt.sin().abs() < 0.02
 }
 
-/// [`TurnedClip`]: every plate node clips as it was built while its plate
-/// reads level, and not at all while it is turned.
+/// [`TurnedClip`]: every plate or emblem-strip node clips as it was built
+/// while its strip reads level, and not at all while it is turned.
+#[allow(clippy::type_complexity)] // plate and emblem strip share the exact same turned-clip rule
 pub(crate) fn clip_only_level(
-    plates: Query<(Entity, &UiTransform), With<PlateTab>>,
+    plates: Query<(Entity, &UiTransform), Or<(With<PlateTab>, With<EmblemStrip>)>>,
     children: Query<&Children>,
     mut nodes: Query<(&mut Node, &TurnedClip)>,
 ) {
@@ -257,10 +279,106 @@ fn pose_facing(
         return plate_on(layout, lens, player, |p| plate_lines(duel, p), (step, top))
             .map(|(at, tilt, scale)| (at, tilt, scale, false));
     }
+    if let Panel::Emblems { width, height } = panel {
+        let top = hand_top(duel, lens);
+        return emblems_on(
+            duel,
+            layout,
+            lens,
+            player,
+            Vec2::new(width, height),
+            (step, top),
+        )
+        .map(|(at, tilt, scale)| (at, tilt, scale, false));
+    }
     let corners = lens.corners(slot.ledge_corners())?;
     let (at, tilt, scale, mat_above) = steps_on(slot, lens, corners)?;
     (!under_the_hand(at, panel.size(), tilt, scale, hand_top(duel, lens)))
         .then_some((at, tilt, scale, mat_above))
+}
+
+/// Where a seat's emblem strip stands: centered horizontally above its
+/// battlefield along the exact same [`MatEdge`], at [`BAND_AIR`] off the rim
+/// and at the same height and scale as [`Panel::Identity`]. When a narrow
+/// window brings the nameplate (plus active clock) or phase bar near centre,
+/// the strip clamps into the free gap between them so nothing overlaps.
+pub(crate) fn emblems_on(
+    duel: &Duel,
+    layout: &baylee_client_core::layout::TableLayout,
+    lens: &crate::table::Lens,
+    player: PlayerId,
+    size: Vec2,
+    (step, hand_top): (f32, f32),
+) -> Option<(Vec2, f32, f32)> {
+    let slot = layout.shown(player)?;
+    let corners = lens.corners(slot.ledge_corners())?;
+    let (_, _, band_scale) = pose_on(corners, Panel::Identity);
+    let mut scale = band_scale * step;
+    let edge = mat_edge(slot, lens)?;
+    let tilt = upright(edge.along.y.atan2(edge.along.x));
+    let edge_len = edge.left.distance(edge.right);
+    if edge_len <= 1.0 {
+        return None;
+    }
+
+    // Reserve room for the seat's own nameplate (and active decision clock,
+    // if ticking) on the `edge.left` side, and its phase bar on the
+    // `edge.right` side.
+    let gap = 12.0 * scale;
+    let mut left_bound = 0.0f32;
+    if let Some((plate_at, plate_tilt, plate_scale)) = plate_on(
+        layout,
+        lens,
+        player,
+        |p| plate_lines(duel, p),
+        (step, hand_top),
+    ) {
+        let quad = drawn_quad(
+            plate_at,
+            plate_size(plate_lines(duel, player)),
+            plate_tilt,
+            plate_scale,
+        );
+        let far = quad
+            .iter()
+            .map(|p| (*p - edge.left).dot(edge.along))
+            .fold(0.0f32, f32::max);
+        let clock_extra = if duel.seat_clocks.label(player).is_some() {
+            100.0 * plate_scale
+        } else {
+            0.0
+        };
+        left_bound = (far + clock_extra + gap).max(0.0);
+    }
+
+    let mut right_bound = edge_len;
+    if let Some((steps_at, steps_tilt, steps_scale, _)) = steps_on(slot, lens, corners) {
+        let quad = drawn_quad(steps_at, Panel::Phases.size(), steps_tilt, steps_scale);
+        let near = quad
+            .iter()
+            .map(|p| (*p - edge.left).dot(edge.along))
+            .fold(edge_len, f32::min);
+        right_bound = (near - gap).min(edge_len);
+    }
+
+    let avail = (right_bound - left_bound).max(0.0);
+    if avail > 1.0 && size.x * scale > avail {
+        scale *= avail / (size.x * scale);
+    }
+    let half = size * scale * 0.5;
+    let center_d = edge_len * 0.5;
+    let min_d = left_bound + half.x;
+    let max_d = right_bound - half.x;
+    let d = if min_d <= max_d {
+        center_d.clamp(min_d, max_d)
+    } else if avail > 1.0 {
+        f32::midpoint(left_bound, right_bound)
+    } else {
+        center_d
+    };
+    let middle = edge.left + edge.along * d + edge.away * (half.y + BAND_AIR);
+    let at = middle - size * 0.5;
+    (!under_the_hand(at, size, tilt, scale, hand_top)).then_some((at, tilt, scale))
 }
 
 /// Where the hand zone's top edge stands in the lens's window: the zone's
@@ -612,7 +730,7 @@ pub(crate) fn pose_on(corners: [Vec2; 4], panel: Panel) -> (Vec2, f32, f32) {
         .min(1.0);
     let middle = match panel {
         Panel::Identity => left + axis * (HEADER_W * scale * 0.5 + BAND_GAP * scale),
-        Panel::Turn => left.midpoint(right),
+        Panel::Turn | Panel::Emblems { .. } => left.midpoint(right),
         Panel::Phases => right - axis * (TRACK_H * scale * 0.5 + BAND_GAP * scale),
     };
     (
@@ -753,6 +871,21 @@ fn frame(commands: &mut Commands, root: Entity, player: PlayerId, panel: Panel) 
     entity
 }
 
+/// Optional resources used to draw emblem thumbnails and localized names on
+/// [`EmblemStrip`]; `Default` leaves them absent for headless tests without
+/// texture or text stores.
+#[derive(Default)]
+pub(super) struct EmblemArt<'a> {
+    pub(super) textures: Option<&'a mut crate::textures::CardTextures>,
+    pub(super) assets: Option<&'a AssetServer>,
+    pub(super) texts: Option<&'a crate::cardtext::CardTexts>,
+}
+
+/// Width of each badge when a seat controls two or more distinct emblems.
+const EMBLEM_SLOT_W: f32 = 188.0;
+/// Gap between emblem badges inside one [`EmblemStrip`].
+const EMBLEM_GAP: f32 = 6.0;
+
 #[allow(clippy::too_many_arguments)] // reuses the existing typed seat cells
 pub(super) fn spawn(
     commands: &mut Commands,
@@ -766,11 +899,272 @@ pub(super) fn spawn(
     ai: Option<&baylee_client_core::aiplayers::AiBadge>,
     orders: &PhaseOrders,
     fonts: &UiFonts,
+    emblem_art: &mut EmblemArt<'_>,
 ) {
     spawn_identity(
         commands, root, lang, reader, view, statics, seat, role, ai, fonts,
     );
+    spawn_emblems(commands, root, lang, view, statics, seat, fonts, emblem_art);
     spawn_phases(commands, root, lang, view, seat, orders, fonts);
+}
+
+/// A seat's centered emblem strip: sits horizontally centered above its
+/// battlefield on the exact same row, height ([`HEADER_H`]), and scale as the
+/// nameplate ([`Panel::Identity`]). One emblem uses the nameplate's exact
+/// width ([`HEADER_W`]); multiple distinct emblems share a compact horizontal
+/// strip, and identical emblems stack with a `×N` multiplier.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one flat UI build for the emblem strip
+fn spawn_emblems(
+    commands: &mut Commands,
+    root: Entity,
+    lang: Lang,
+    view: &PlayerView,
+    statics: Option<&GameStatic>,
+    seat: &SeatView,
+    fonts: &UiFonts,
+    emblem_art: &mut EmblemArt<'_>,
+) {
+    let emblems = baylee_client_core::board::emblems_of(view, seat.player);
+    if emblems.is_empty() {
+        return;
+    }
+
+    // Group identical emblems (same source name) in first-seen order so two
+    // copies of the same emblem display cleanly as "×2" instead of duplicating.
+    let mut groups: Vec<(&baylee_view::PublicObject, usize)> = Vec::new();
+    for emblem in emblems {
+        if let Some((_, count)) = groups
+            .iter_mut()
+            .find(|(rep, _)| rep.name == emblem.name && rep.rules == emblem.rules)
+        {
+            *count += 1;
+        } else {
+            groups.push((emblem, 1));
+        }
+    }
+
+    #[allow(clippy::cast_precision_loss)] // a handful of emblems per seat
+    let width = if groups.len() == 1 {
+        HEADER_W
+    } else {
+        groups.len() as f32 * EMBLEM_SLOT_W + (groups.len() - 1) as f32 * EMBLEM_GAP
+    };
+    let strip = frame(
+        commands,
+        root,
+        seat.player,
+        Panel::Emblems {
+            width,
+            height: HEADER_H,
+        },
+    );
+    commands.entity(strip).insert((
+        EmblemStrip,
+        Node {
+            display: Display::None,
+            position_type: PositionType::Absolute,
+            width: px(width),
+            height: px(HEADER_H),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Stretch,
+            column_gap: px(EMBLEM_GAP),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+        BorderColor::all(Color::NONE),
+        Pickable::IGNORE,
+    ));
+
+    for (emblem, count) in groups {
+        let art = baylee_client_core::board::art_in(
+            emblem,
+            baylee_client_core::images::ArtSize::Small,
+            crate::cardart::registry(),
+            view,
+        );
+        let title = emblem_art.texts.map_or_else(
+            || emblem.name.to_string(),
+            |t| crate::face::name_in(emblem, view, t, lang),
+        );
+        let heading = if count > 1 {
+            format!("{title} \u{00d7}{count}")
+        } else {
+            title
+        };
+
+        let badge = commands
+            .spawn((
+                EmblemBadge,
+                crate::hud::ChoicePreview { object: emblem.id },
+                Pickable::default(),
+                bevy::picking::hover::PickingInteraction::default(),
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_width: px(0),
+                    height: px(HEADER_H),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Stretch,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(5)),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                TurnedClip(Overflow::clip()),
+                BackgroundColor(PLATE_GROUND),
+                BorderColor::all(PLATE_RIM),
+                palette::elevation_plate(),
+            ))
+            .id();
+
+        let spine = commands
+            .spawn((
+                Node {
+                    width: px(PLATE_SPINE),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(palette::CANDLE),
+                Pickable::IGNORE,
+            ))
+            .id();
+
+        let content = commands
+            .spawn((
+                Node {
+                    flex_grow: 1.0,
+                    min_width: px(0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    padding: UiRect::axes(px(8), px(5)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+
+        let thumb = commands
+            .spawn((
+                Node {
+                    width: px(34),
+                    height: px(45),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::all(px(3)),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                TurnedClip(Overflow::clip()),
+                BackgroundColor(Color::srgba(0.14, 0.12, 0.08, 0.95)),
+                BorderColor::all(palette::CANDLE.with_alpha(0.55)),
+                Pickable::IGNORE,
+            ))
+            .id();
+
+        let mut drew_art = false;
+        if let (Some(key), Some(statics), Some(textures), Some(assets)) = (
+            art,
+            statics,
+            emblem_art.textures.as_deref_mut(),
+            emblem_art.assets,
+        ) {
+            let handle = textures.get(key, statics, assets);
+            if textures.has_arrived(key) {
+                let image = commands
+                    .spawn((
+                        ImageNode::new(handle),
+                        Node {
+                            width: percent(100),
+                            height: percent(100),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .id();
+                commands.entity(thumb).add_child(image);
+                drew_art = true;
+            }
+        }
+        if !drew_art {
+            let placeholder = commands
+                .spawn((
+                    Text::new(glyph::MEDAL.to_string()),
+                    icon_tf(fonts, 16.0),
+                    TextColor(palette::CANDLE),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(thumb).add_child(placeholder);
+        }
+
+        let labels = commands
+            .spawn((
+                Node {
+                    flex_grow: 1.0,
+                    min_width: px(0),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::Center,
+                    row_gap: px(LINE_GAP),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+
+        let name_node = commands
+            .spawn((
+                Text::new(heading),
+                tf_bold(fonts, 13.0),
+                TextColor(palette::DIALOG_INK),
+                TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
+                Node {
+                    flex_shrink: 1.0,
+                    min_width: px(0),
+                    overflow: Overflow::clip_x(),
+                    ..default()
+                },
+                TurnedClip(Overflow::clip_x()),
+                Pickable::IGNORE,
+            ))
+            .id();
+
+        let sub_row = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: px(4),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let medal = commands
+            .spawn((
+                Text::new(glyph::MEDAL.to_string()),
+                icon_tf(fonts, 10.0),
+                TextColor(palette::CANDLE),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let sub_text = commands
+            .spawn((
+                Text::new("Emblem"),
+                tf(fonts, 11.0),
+                TextColor(palette::LEDGE_SOFT),
+                TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(sub_row).add_children(&[medal, sub_text]);
+        commands.entity(labels).add_children(&[name_node, sub_row]);
+        commands.entity(content).add_children(&[thumb, labels]);
+        commands.entity(badge).add_children(&[spine, content]);
+        commands.entity(strip).add_child(badge);
+    }
 }
 
 /// The plate's hint: what it says, and an AI player's badge read out.

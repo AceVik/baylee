@@ -535,6 +535,22 @@ fn source_label(
         .zip(names.texts)
         .and_then(|(face, texts)| texts.face(face.card, face.face));
     let name = baylee_client_core::card_face::shown_name(&projected.name, text.as_ref());
+    let localized;
+    let name = if text.is_none() && projected.token.is_some() {
+        localized = baylee_client_core::type_names::token_name(name, lang);
+        localized.as_str()
+    } else if text.is_none()
+        && projected.card.is_none()
+        && projected.rules.is_none()
+        && let Some((index, face)) = crate::cardart::wearing(name)
+        && let Some(card_text) = names.texts.and_then(|t| t.face(index, face))
+        && !card_text.name.is_empty()
+    {
+        localized = card_text.name;
+        localized.as_str()
+    } else {
+        name
+    };
     let mut label = compact_source_label(lang, projected, name, statics);
     let context = source_stack_context(lang, projected, names, statics);
     if !context.is_empty() {
@@ -599,12 +615,25 @@ pub(crate) fn target_label(
         .zip(names.texts)
         .and_then(|(face, texts)| texts.face(face.card, face.face));
     let name = baylee_client_core::card_face::shown_name(&projected.name, text.as_ref());
-    let name = if projected.card.is_none() && projected.rules.is_none() && projected.token.is_none()
-    {
+    let localized;
+    let name = if text.is_none() && projected.token.is_some() {
+        localized = baylee_client_core::type_names::token_name(name, lang);
+        localized.as_str()
+    } else if projected.card.is_none() && projected.rules.is_none() && projected.token.is_none() {
         match name {
             "Unknown source" => Phrase::SourceUnknown.text(lang),
             "Face-down" => Phrase::SourceFaceDown.text(lang),
-            other => other,
+            other => {
+                if let Some((index, face)) = crate::cardart::wearing(other)
+                    && let Some(card_text) = names.texts.and_then(|t| t.face(index, face))
+                    && !card_text.name.is_empty()
+                {
+                    localized = card_text.name;
+                    localized.as_str()
+                } else {
+                    other
+                }
+            }
         }
     } else {
         name

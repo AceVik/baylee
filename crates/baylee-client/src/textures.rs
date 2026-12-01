@@ -10,7 +10,7 @@
 //! turns its answers into handle drops.
 
 use baylee_client_core::board::art_in;
-use baylee_client_core::images::{ArtSize, ImageKey, TextureBudget, resolve};
+use baylee_client_core::images::{ArtSize, ImageKey, TextureBudget};
 use baylee_view::GameStatic;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::Image;
@@ -199,8 +199,7 @@ impl CardTextures {
                 .iter()
                 .all(|h| settled(ImageKey::of(h.card, ArtSize::Small)))
             && view.command.iter().flatten().all(|o| {
-                o.card
-                    .is_none_or(|c| settled(ImageKey::of(c, ArtSize::Small)))
+                art_in(o, ArtSize::Small, crate::cardart::registry(), view).is_none_or(settled)
             })
             && view.battlefield.iter().all(|o| {
                 art_in(o, ArtSize::Small, crate::cardart::registry(), view).is_none_or(settled)
@@ -419,7 +418,15 @@ impl CardTextures {
         let request = self
             .tower_prints
             .and_then(|policy| policy.request(statics, key))
-            .or_else(|| resolve(statics, key, crate::tokenart::of, crate::cardart::of));
+            .or_else(|| {
+                baylee_client_core::images::resolve_with_emblems(
+                    statics,
+                    key,
+                    crate::tokenart::of,
+                    crate::cardart::of,
+                    crate::cardart::emblem_of,
+                )
+            });
         let Some(request) = request else {
             // An unresolvable printing never even becomes a request, so no
             // load state will ever report it — which is why it has to be
@@ -646,8 +653,8 @@ pub fn drive_preloads(
         }
         for cmds in &view.command {
             for o in cmds {
-                if let Some(c) = o.card {
-                    want(ImageKey::of(c, ArtSize::Small));
+                if let Some(key) = art_in(o, ArtSize::Small, crate::cardart::registry(), view) {
+                    want(key);
                 }
             }
         }
@@ -685,8 +692,8 @@ pub fn drive_preloads(
         }
         if let Some(cmds) = view.command.get(view.seat.get() as usize) {
             for o in cmds {
-                if let Some(c) = o.card {
-                    want(ImageKey::of(c, ArtSize::Normal));
+                if let Some(key) = art_in(o, ArtSize::Normal, crate::cardart::registry(), view) {
+                    want(key);
                 }
             }
         }
