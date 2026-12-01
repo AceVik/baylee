@@ -59,7 +59,7 @@ impl Library {
         }
         self.errors.push_back((scope, error));
     }
-    #[cfg(test)]
+    #[cfg(any(test, feature = "dev-control"))]
     pub(super) fn insert_ready_for_test(
         &mut self,
         scope: AssetScope,

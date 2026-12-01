@@ -1,14 +1,10 @@
 use super::{
-    Action, Book, Screen, api,
-    draw::{ORDER, action_row, label, tile_action},
+    Action, Book, Screen, api, collection,
+    draw::{action_row, back_to_calendar, kind_glyph, kind_phrase, label, tile_action},
 };
 use crate::{
     advent_duel::{difficulty_phrase, pick_text, puzzle_meta},
-    shellkit::{
-        controls::{self, Kit, Live, Weight},
-        focus::Stop,
-        px_fixed, surfaces, tokens,
-    },
+    shellkit::{controls::Kit, px_fixed, surfaces, tokens},
 };
 use baylee_client_core::Phrase;
 use bevy::prelude::*;
@@ -61,20 +57,6 @@ fn door_badge(cmd: &mut Commands, kit: Kit, door: u8) -> Entity {
         kit,
         &Phrase::AdventDoor.fill(lang, &[&door.to_string()]),
         tokens::GOLD,
-    )
-}
-
-fn back_to_calendar(cmd: &mut Commands, kit: Kit) -> Entity {
-    let lang = kit.lang();
-    controls::button_with_icon(
-        cmd,
-        kit,
-        crate::hud::glyph::ARROW_LEFT,
-        Phrase::AdventDoors.text(lang),
-        Weight::Ghost,
-        Live::Yes,
-        None,
-        (Action::Calendar, Stop::new(ORDER.name, "calendar")),
     )
 }
 
@@ -283,6 +265,10 @@ fn door_intro_card(
 
     if state == api::DoorState::Solved {
         label(cmd, card, kit, Phrase::AdventWon.text(lang), tokens::INK);
+    } else if state == api::DoorState::Claimed
+        && let Some(item) = b.door_reward(door)
+    {
+        reward_summary_strip(cmd, card, kit, item);
     }
 
     let actions = action_row(cmd, card, kit);
@@ -323,4 +309,56 @@ fn door_intro_card(
         }
         api::DoorState::Locked | api::DoorState::Expired => {}
     }
+}
+
+/// Compact inline reward highlight inside an opened/claimed door card so the
+/// player sees what they earned right next to View reward / Play again.
+fn reward_summary_strip(
+    cmd: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    item: &api::collection::Item,
+) {
+    let lang = kit.lang();
+    let strip = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(8.),
+                row_gap: kit.m.px(4.),
+                padding: UiRect::axes(kit.m.px(10.), kit.m.px(7.)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.14, 0.09, 0.03, 0.52)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.38)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let icon = cmd
+        .spawn((
+            Text::new(kind_glyph(item.kind).to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.small),
+            TextColor(tokens::GOLD),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let title = cmd
+        .spawn((
+            Text::new(collection::title(item, lang)),
+            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            TextColor(tokens::INK),
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let kind =
+        crate::lobby::parts::badge(cmd, kit, kind_phrase(item.kind).text(lang), tokens::GOLD);
+    cmd.entity(strip).add_children(&[icon, title, kind]);
+    cmd.entity(parent).add_child(strip);
 }
