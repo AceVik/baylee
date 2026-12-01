@@ -250,9 +250,10 @@ pub(super) fn hero(
     // a chair — not on a phone, where the header's pill is the way (S4-3).
     let playing = matches!(strips::strip(lobby), Some(Strip::Playing { .. }));
     if !phone && playing {
-        let back = controls::button(
+        let back = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::PLAY,
             Phrase::ShellReturnToGame.text(lang),
             Weight::Gold,
             Live::Yes,
@@ -281,9 +282,10 @@ pub(super) fn hero(
         (None, Some(_)) if lobby.busy() => Live::No(Phrase::VeilTalking.text(lang)),
         (None, Some(_)) => Live::Yes,
     };
-    let house = controls::button(
+    let house = controls::button_with_icon(
         commands,
         kit,
+        crate::hud::glyph::PLAY,
         Phrase::PlayTheHouse.text(lang),
         Weight::Primary,
         house_live,
@@ -326,15 +328,23 @@ pub(super) fn hero(
     } else {
         Live::Yes
     };
-    let create = controls::button(
+    let create = controls::button_with_icon(
         commands,
         kit,
-        Phrase::CreateTable.text(lang),
+        crate::hud::glyph::PLUS,
+        Phrase::CreateTableShort.text(lang),
         Weight::Secondary,
         create_live,
         Some("c"),
         Press::Play(PlayPress::CreateTable),
     );
+    if matches!(create_live, Live::Yes) {
+        commands
+            .entity(create)
+            .insert(super::super::hint::HoverHint(
+                Phrase::CreateTable.text(lang).to_string(),
+            ));
+    }
     orders::stop(commands, create, &orders::PLAY, "create");
     commands.entity(buttons).add_children(&[pair, create]);
     let _ = metrics;

@@ -865,14 +865,19 @@ fn replay_filter_pill(
     press: Press,
 ) -> Entity {
     let bg = if active {
-        tokens::ACCENT.with_alpha(0.20)
+        tokens::SELECTED
     } else {
-        tokens::CONTROL.with_alpha(0.55)
+        tokens::CONTROL.with_alpha(0.76)
+    };
+    let hot_bg = if active {
+        Color::srgba(0.15, 0.28, 0.39, 0.96)
+    } else {
+        Color::srgba(0.12, 0.22, 0.31, 0.92)
     };
     let border = if active {
-        tokens::ACCENT
+        tokens::ACCENT.with_alpha(0.82)
     } else {
-        tokens::BORDER
+        Color::srgba(0.46, 0.62, 0.74, 0.44)
     };
     let ink = if active { tokens::INK } else { tokens::MUTED };
     let pill = commands
@@ -886,20 +891,30 @@ fn replay_filter_pill(
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 flex_shrink: 0.0,
                 ..default()
             },
             BackgroundColor(bg),
+            controls::button_surface_gradient(
+                if active {
+                    Weight::Primary
+                } else {
+                    Weight::Secondary
+                },
+                false,
+            ),
             BorderColor::all(border),
             surfaces::elevation_control(),
             UiTransform::default(),
-            crate::ambience::Feel::rising_to(bg, tokens::HOVER),
+            crate::ambience::Feel::tinting_to(bg, hot_bg),
             crate::ambience::FeelBorder {
                 rest: border,
-                hot: tokens::PRIMARY_EDGE,
-                press: tokens::ACCENT,
+                hot: tokens::ACCENT.with_alpha(0.88),
+                press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
             Pickable::IGNORE,
         ))
         .id();
@@ -908,6 +923,7 @@ fn replay_filter_pill(
             Text::new(icon.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.94),
             TextColor(if active { tokens::ACCENT } else { ink }),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
