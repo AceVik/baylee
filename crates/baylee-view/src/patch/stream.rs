@@ -206,7 +206,12 @@ impl ViewReader {
                 let Some(held) = &self.view else {
                     return self.lost(ViewLost::NoBase);
                 };
-                match apply(held, &patch) {
+                let applied = if self.legacy_mana == Some(true) {
+                    with_legacy_mana(|| apply(held, &patch))
+                } else {
+                    apply(held, &patch)
+                };
+                match applied {
                     Ok(view) => self.view = Some(view),
                     Err(why) => return self.lost(ViewLost::Patch(why)),
                 }
@@ -219,6 +224,12 @@ impl ViewReader {
     #[must_use]
     pub const fn view(&self) -> Option<&PlayerView> {
         self.view.as_ref()
+    }
+
+    /// Whether a frame was lost and the reader is waiting for a fresh snapshot.
+    #[must_use]
+    pub const fn is_waiting(&self) -> bool {
+        self.waiting
     }
 
     fn lost(&mut self, why: ViewLost) -> Result<Option<&PlayerView>, ViewLost> {

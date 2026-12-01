@@ -326,6 +326,66 @@ fn a_frame_that_will_not_place_asks_for_a_whole_view_once() {
     assert_eq!(*got, view);
 }
 
+/// While `SeatViews` is waiting for a snapshot after an unapplied `StateDelta`,
+/// incoming `ChoiceRequest` frames must not be forwarded against the stale view
+/// (otherwise client autopilot evaluates a green main phase against a stale red
+/// upkeep/draw step and skips the player's main phase). Once the recovery
+/// snapshot arrives, the choice behind it is delivered normally.
+#[test]
+fn choice_request_is_suppressed_while_waiting_for_a_whole_view() {
+    use baylee_engine::choice::{LegalActions, Pending};
+    use baylee_view::{Phase, Step};
+
+    let mut sender = baylee_view::ViewSender::default();
+    let mut views = SeatViews::default();
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    view.phase = Phase::Beginning;
+    view.step = Step::Upkeep;
+    host_message(told(&mut sender, &view), &mut views).expect("initial upkeep snapshot");
+
+    // Lose one intermediate patch so the next patch (entering Main 1) fails to apply.
+    view.seq += 1;
+    let _lost = told(&mut sender, &view);
+    view.seq += 1;
+    view.phase = Phase::FirstMain;
+    view.step = Step::Main;
+    assert!(host_message(told(&mut sender, &view), &mut views).is_none());
+    assert!(
+        views.take_lost(),
+        "the table must be asked for a whole view"
+    );
+
+    let choice = |seq| Envelope {
+        msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+            game_id: "g".to_string(),
+            seq,
+            pending: baylee_core::wire::encode(&Pending::Priority {
+                player: PlayerId::new(0),
+                legal: Box::new(LegalActions::default()),
+            }),
+            context: Vec::new(),
+        })),
+    };
+    assert!(
+        host_message(choice(view.seq), &mut views).is_none(),
+        "choice must wait for the fresh view instead of firing against stale Upkeep"
+    );
+
+    sender.forget();
+    let Some(HostMessage::View(got, None)) = host_message(told(&mut sender, &view), &mut views)
+    else {
+        panic!("recovery snapshot restores the view stream");
+    };
+    assert_eq!(got.phase, Phase::FirstMain);
+    assert!(
+        matches!(
+            host_message(choice(view.seq), &mut views),
+            Some(HostMessage::Choice(_))
+        ),
+        "choice delivered once the snapshot restores view sync"
+    );
+}
+
 #[test]
 fn split_log_frames_sharing_a_seq_fold_into_one_view_message() {
     use baylee_view::{LogEntry, LogEvent};

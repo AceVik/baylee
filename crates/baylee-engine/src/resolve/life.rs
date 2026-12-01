@@ -1456,13 +1456,13 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
         Effect::DealDamageToTargetController { amount } => res
             .targets
             .first()
-            .and_then(|id| state.object(*id))
-            .map_or_default(|obj| {
+            .and_then(|id| state.last_known_controller(*id))
+            .map_or_default(|controller| {
                 vec![assignment(
                     state,
                     res,
                     res.source,
-                    DamageTarget::Player(obj.controller),
+                    DamageTarget::Player(controller),
                     amount2(&amount, state, you, res),
                 )]
             }),
