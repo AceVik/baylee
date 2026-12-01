@@ -134,7 +134,25 @@ impl NetPlayer4 {
             };
         }
 
-        if let Some(answer) = fallback::unsupported_choice_answer(pending, self.temperature) {
+        let strict_trigger_order = self.encoder_version == 10 && self.choice_guard.strict_raw;
+        if strict_trigger_order
+            && let Some(action) = super::trigger_order::forced(pending, &view.trigger_order)
+        {
+            self.coverage.record(p_kind, SourceKind4::Forced);
+            return only(Answer4 {
+                action,
+                value: 0.5,
+                provenance: StepProvenance4 {
+                    source: SourceKind4::Forced,
+                    ..StepProvenance4::default()
+                },
+                target: TeacherTarget4::default(),
+            });
+        }
+        if !(strict_trigger_order
+            && super::trigger_order::supports_neural(pending, &view.trigger_order))
+            && let Some(answer) = fallback::unsupported_choice_answer(pending, self.temperature)
+        {
             self.last_fallback = Some(FallbackDiagnostic4::new(
                 FallbackReason4::UnsupportedChoice,
                 p_kind,
@@ -169,7 +187,14 @@ impl NetPlayer4 {
 
         // 1. Check if forced (<= 1 legal choice)
         let is_forced = match cands.head {
-            HeadKind4::SingleChoice => cands.candidates.len() <= 1,
+            HeadKind4::SingleChoice => {
+                cands.candidates.len() <= 1
+                    && !(strict_trigger_order
+                        && cands
+                            .candidates
+                            .first()
+                            .is_some_and(|candidate| candidate.group_object_ids.len() > 1))
+            }
             HeadKind4::SubsetPick => cands.candidates.is_empty(),
             HeadKind4::PairPick => cands.pairs.is_empty(),
             HeadKind4::ScalarValue => cands.max_choices <= cands.min_choices,

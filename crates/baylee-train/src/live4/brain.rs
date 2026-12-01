@@ -196,18 +196,22 @@ impl Brain4 for NetPlayer4 {
             "strict raw policy fell back"
         );
         if answer.provenance.source == SourceKind4::Net {
-            let (_, candidates) = self.policy_encoding(view, pending, teams);
+            let (state, candidates) = self.policy_encoding(view, pending, teams);
             let selected_group = candidates.head == crate::features4::HeadKind4::SingleChoice
                 && candidates
                     .candidates
                     .get(usize::from(answer.target.single_idx))
                     .is_some_and(|c| c.group_object_ids.len() > 1);
-            if selected_group && let Some(head) = member {
+            if selected_group {
                 anyhow::ensure!(
                     answer.provenance.temperature <= 1e-4,
                     "member head requires greedy selection"
                 );
-                answer.action = head.choose(view, pending, &candidates, &answer.target)?;
+                answer.action = if let Some(head) = member {
+                    head.choose(view, pending, &candidates, &answer.target)?
+                } else {
+                    self.select_strict_member(state, &candidates, view, pending, &answer.target)?
+                };
                 // The main head's likelihood is for the group, not this concrete action.
                 answer.provenance.has_logprob = false;
                 answer.provenance.behavior_logprob = 0.0;

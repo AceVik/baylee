@@ -7,9 +7,8 @@ use baylee_view::PlayerView;
 use ort::{session::Session, value::Tensor};
 use std::path::Path;
 
-use crate::features4::{
-    EncodedCandidates4, SeatKnowledge4, TeacherTarget4, encode_executed_action4,
-};
+use crate::features4::{EncodedCandidates4, SeatKnowledge4, TeacherTarget4};
+use crate::netplay4::member_choice::legal_members;
 
 /// SHA-256 of the member graph admitted by the replay audit.
 pub const MEMBER_GRAPH_SHA256: &str =
@@ -86,47 +85,14 @@ impl MemberHead4 {
         cands: &EncodedCandidates4,
         target: &TeacherTarget4,
     ) -> anyhow::Result<PlayerAction> {
-        let group = cands
-            .candidates
-            .get(usize::from(target.single_idx))
-            .context("member group missing")?;
-        ensure!(
-            group.group_object_ids.len() > 1,
-            "member selection needs a group"
-        );
+        let members = legal_members(view, pending, cands, target)?;
         let knowledge = self
             .knowledge
             .as_ref()
             .context("member history is not initialized")?;
         let mut rows = Vec::new();
         let mut actions = Vec::new();
-        for &id in &group.group_object_ids {
-            ensure!(
-                view.battlefield.iter().any(|object| object.id == id),
-                "member is not visible"
-            );
-            let mut action = group.action.clone().context("group action missing")?;
-            match &mut action {
-                PlayerAction::ActivateManaAbility { source }
-                | PlayerAction::ActivateAbility { source, .. } => *source = id,
-                PlayerAction::ChooseObjects { objects } if objects.len() == 1 => objects[0] = id,
-                PlayerAction::ChooseTargets { objects, players }
-                    if objects.len() == 1 && players.is_empty() =>
-                {
-                    objects[0] = id
-                }
-                _ => anyhow::bail!("unsupported grouped member action"),
-            }
-            ensure!(
-                pending.answer_fault(&action).is_none(),
-                "member action is not offered"
-            );
-            ensure!(
-                encode_executed_action4(cands, pending, &action)
-                    .is_some_and(|encoded| encoded.single_idx == target.single_idx),
-                "member action does not round-trip to group"
-            );
-            ensure!(!actions.contains(&action), "duplicate group member action");
+        for (id, action) in members {
             rows.extend([
                 knowledge.permanent_age_turns(id) as f32 / 30.0,
                 f32::from(u8::from(knowledge.entered_battlefield_this_turn(id))),
