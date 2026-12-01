@@ -90,6 +90,10 @@ pub struct HouseRules {
     /// Absent preserves ordinary presets and historical record bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule_pack: Option<super::RulePackSetup>,
+    /// Optional tactical-puzzle scenario overrides. Omitted on ordinary, ranked,
+    /// and Tower presets so wire bytes and replay hashes remain identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scenario: Option<super::ScenarioSetup>,
 }
 
 /// Seconds a seat has to answer one question unless the table says
@@ -125,6 +129,7 @@ impl Default for HouseRules {
             opening: Vec::new(),
             supplies: Vec::new(),
             rule_pack: None,
+            scenario: None,
         }
     }
 }

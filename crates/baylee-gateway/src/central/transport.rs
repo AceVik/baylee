@@ -44,6 +44,7 @@ const BUSY_WAITS: [Duration; 3] = [
 /// One trusted Central endpoint, and the connections kept open to it.
 pub(super) struct Transport {
     client: Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
+    origin: String,
     url: String,
 }
 
@@ -65,6 +66,7 @@ impl Transport {
                 .pool_timer(TokioTimer::new())
                 .pool_idle_timeout(IDLE)
                 .build(connector),
+            origin: endpoint.origin().to_owned(),
             url: endpoint.native_url(),
         }
     }
@@ -147,5 +149,100 @@ impl Transport {
             .map_err(|_| Error::Unavailable)?
             .to_bytes();
         central_api::decode(&Zeroizing::new(bytes.to_vec())).map_err(|_| Error::Unavailable)
+    }
+
+    /// Sends one authenticated JSON POST to a direct Central route under `path`
+    /// (e.g. `/v1/advent/complete`), retrying `429 Busy` like [`Self::exchange`].
+    ///
+    /// # Errors
+    /// Same status mapping as [`Self::exchange`].
+    pub(super) async fn post_json<Req, Resp>(
+        &self,
+        path: &str,
+        request: &Req,
+        bearer: &Token,
+        accept_framing: bool,
+    ) -> Result<Resp, Error>
+    where
+        Req: serde::Serialize,
+        Resp: serde::de::DeserializeOwned,
+    {
+        let encoded = serde_json::to_vec(request).map_err(|_| Error::Unavailable)?;
+        let body = Bytes::from_owner(Zeroizing::new(encoded));
+        let bearer = HeaderValue::from_str(bearer.bearer().as_str())
+            .map(|mut value| {
+                value.set_sensitive(true);
+                value
+            })
+            .map_err(|_| Error::Unavailable)?;
+        let url = format!("{}{}", self.origin, path);
+        for wait in BUSY_WAITS {
+            match self
+                .attempt_json(&url, body.clone(), &bearer, accept_framing)
+                .await
+            {
+                Err(Error::Busy) => tokio::time::sleep(wait).await,
+                answer => return answer,
+            }
+        }
+        self.attempt_json(&url, body, &bearer, accept_framing).await
+    }
+
+    async fn attempt_json<Resp: serde::de::DeserializeOwned>(
+        &self,
+        url: &str,
+        body: Bytes,
+        bearer: &HeaderValue,
+        accept_framing: bool,
+    ) -> Result<Resp, Error> {
+        tokio::time::timeout(
+            ONE_ATTEMPT,
+            self.send_json(url, body, bearer, accept_framing),
+        )
+        .await
+        .unwrap_or(Err(Error::Unavailable))
+    }
+
+    async fn send_json<Resp: serde::de::DeserializeOwned>(
+        &self,
+        url: &str,
+        body: Bytes,
+        bearer: &HeaderValue,
+        accept_framing: bool,
+    ) -> Result<Resp, Error> {
+        let mut builder = hyper::Request::post(url)
+            .header(CONTENT_TYPE, "application/json")
+            .header(central_api::PROTOCOL_HEADER, central_api::PROTOCOL_VERSION)
+            .header(AUTHORIZATION, bearer.clone());
+        if accept_framing {
+            builder = builder.header(central_api::advent::framing::CAPABILITY_HEADER, "1");
+        }
+        let request = builder
+            .body(Full::new(body))
+            .map_err(|_| Error::Unavailable)?;
+        let response = self
+            .client
+            .request(request)
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        let (parts, body) = response.into_parts();
+        match parts.status.as_u16() {
+            200 => {}
+            401 => return Err(Error::Rejected),
+            403 => return Err(Error::TermsRequired),
+            409 => return Err(Error::Conflict),
+            429 => return Err(Error::Busy),
+            central_api::UPDATE_REQUIRED_STATUS => return Err(Error::UpdateRequired),
+            _ => return Err(Error::Unavailable),
+        }
+        if parts.headers.get(CONTENT_TYPE).map(HeaderValue::as_bytes) != Some(b"application/json") {
+            return Err(Error::Unavailable);
+        }
+        let bytes = Limited::new(body, central_api::MAX_WIRE_BYTES)
+            .collect()
+            .await
+            .map_err(|_| Error::Unavailable)?
+            .to_bytes();
+        serde_json::from_slice(&bytes).map_err(|_| Error::Unavailable)
     }
 }

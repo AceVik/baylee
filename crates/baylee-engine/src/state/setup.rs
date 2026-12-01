@@ -188,11 +188,17 @@ impl GameState {
             // Only a chair with nothing to set up is genuinely unoccupied,
             // which is the case `GamePreset::validate` allows an empty deck
             // for.
+            let has_starting_graveyard = preset.house_rules.scenario.as_ref().is_some_and(|s| {
+                s.starting_graveyards
+                    .iter()
+                    .any(|g| g.seat == i && !g.cards.is_empty())
+            });
             let unoccupied = seat.deck.is_empty()
                 && seat.starting_battlefield.is_empty()
                 && seat.starting_hand.is_none()
                 && seat.emblems.is_empty()
-                && seat.commanders.is_empty();
+                && seat.commanders.is_empty()
+                && !has_starting_graveyard;
             if unoccupied {
                 continue;
             }
@@ -236,6 +242,19 @@ impl GameState {
                         Cause::Setup,
                     )
                     .expect("freshly created object");
+                if preset.house_rules.scenario.as_ref().is_some_and(|s| {
+                    s.starting_tapped
+                        .contains(&baylee_core::preset::BattlefieldSlot {
+                            seat: i,
+                            permanent: position,
+                        })
+                }) {
+                    state
+                        .object_mut(id)
+                        .expect("freshly created object")
+                        .status
+                        .insert(crate::object::Status::TAPPED);
+                }
                 for placement in &preset.house_rules.starting_counters {
                     if placement.seat == i && placement.permanent == position {
                         for counter in &placement.counters {
@@ -251,18 +270,54 @@ impl GameState {
                     }
                 }
             }
-            for &entry in &seat.deck {
-                let id = state.create_card(player, entry, lookup, &rules)?;
-                state
-                    .move_object(
-                        id,
-                        ZoneLocation::Library(player),
-                        ZonePosition::Top,
-                        Cause::Setup,
-                    )
-                    .expect("freshly created object");
+            if let Some(scenario) = &preset.house_rules.scenario {
+                for gy in &scenario.starting_graveyards {
+                    if gy.seat == i {
+                        for &entry in &gy.cards {
+                            let id = state.create_card(player, entry, lookup, &rules)?;
+                            state
+                                .move_object(
+                                    id,
+                                    ZoneLocation::Graveyard(player),
+                                    ZonePosition::Top,
+                                    Cause::Setup,
+                                )
+                                .expect("freshly created object");
+                        }
+                    }
+                }
             }
-            state.shuffle_library(player);
+            let ordered_library = preset
+                .house_rules
+                .scenario
+                .as_ref()
+                .is_some_and(|s| s.ordered_libraries);
+            if ordered_library {
+                for &entry in seat.deck.iter().rev() {
+                    let id = state.create_card(player, entry, lookup, &rules)?;
+                    state
+                        .move_object(
+                            id,
+                            ZoneLocation::Library(player),
+                            ZonePosition::Top,
+                            Cause::Setup,
+                        )
+                        .expect("freshly created object");
+                }
+            } else {
+                for &entry in &seat.deck {
+                    let id = state.create_card(player, entry, lookup, &rules)?;
+                    state
+                        .move_object(
+                            id,
+                            ZoneLocation::Library(player),
+                            ZonePosition::Top,
+                            Cause::Setup,
+                        )
+                        .expect("freshly created object");
+                }
+                state.shuffle_library(player);
+            }
             // The sideboard is created but never shuffled in. These cards are
             // outside the game (CR 400.11a) until a wish reaches them; folding
             // them into the library would silently make every deck bigger

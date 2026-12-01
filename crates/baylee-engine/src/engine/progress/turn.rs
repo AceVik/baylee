@@ -249,6 +249,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// every skip they control; only then does it begin. Returns `true`
     /// when a question was asked.
     pub(crate) fn begin_next_turn(&mut self, after: PlayerId) -> bool {
+        if let Some(limit) = self.house_rules.scenario.as_ref().and_then(|s| s.max_turns)
+            && self.state.turn.number >= limit
+            && !self.state.players[0].has_lost()
+        {
+            crate::sba::eliminate_player(
+                &mut self.state,
+                PlayerId::new(0),
+                crate::event::LossReason::Effect,
+            );
+            if let Some(result) = self.game_result() {
+                self.end_game(result);
+                return true;
+            }
+        }
         self.cleanup = Cleanup::Ended { after };
         let next = self
             .state

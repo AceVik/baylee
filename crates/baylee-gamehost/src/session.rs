@@ -515,14 +515,23 @@ fn by_clock<S, T>(
     Some(answer(session, action))
 }
 
-fn own_prints(spec: &baylee_core::preset::SeatSpec, len: usize) -> Vec<bool> {
-    let mut shown = vec![false; len];
+fn own_prints(preset: &GamePreset, seat: usize, spec: &baylee_core::preset::SeatSpec) -> Vec<bool> {
+    let mut shown = vec![false; preset.prints.len()];
     let entries = spec
         .deck
         .iter()
         .chain(&spec.sideboard)
         .chain(spec.starting_hand.iter().flatten())
-        .chain(&spec.starting_battlefield);
+        .chain(&spec.starting_battlefield)
+        .chain(
+            preset
+                .house_rules
+                .scenario
+                .iter()
+                .flat_map(|s| &s.starting_graveyards)
+                .filter(|g| g.seat == seat)
+                .flat_map(|g| &g.cards),
+        );
     for entry in entries {
         if let Some(slot) = shown.get_mut(entry.print.get() as usize) {
             *slot = true;

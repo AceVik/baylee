@@ -48,6 +48,8 @@ baylee-catalog.workspace = true
 baylee-core.workspace = true
 baylee-challenges.workspace = true
 baylee-db.workspace = true
+baylee-engine.workspace = true
+baylee-gamehost.workspace = true
 baylee-protocol.workspace = true
 # Chat (`social/`): checks a device statement and a reported message, never
 # opens one it carries.
@@ -109,16 +111,12 @@ central-identity.workspace = true
 central-migration.workspace = true
 central-policy.workspace = true
 central-postgres.workspace = true
-# The gateway no longer links the rules kernel — that is the point of the
-# engine plane. Its tests still have to prove the two ends agree, so they link
-# what the engine reads with, and drive a real engine over the real link.
-baylee-engine.workspace = true
+# End-to-end tests drive a real engine server over the real link.
 baylee-engine-server.workspace = true
 baylee-feedback.workspace = true
 # A report as the client builds it and seals it (`bugreport`), sent through
 # the gateway to the service; and the record it arrives with, replayed.
 baylee-client-core.workspace = true
-baylee-gamehost.workspace = true
 baylee-view.workspace = true
 # A seat bridge (a mind at a table, as an ordinary socket player), for the
 # test that two of them play a whole game through this gateway. Its lobby
