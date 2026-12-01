@@ -24,13 +24,21 @@ struct Board {
     pager: Entity,
 }
 
+type PaintedRows = (
+    Vec<api::Row>,
+    usize,
+    Option<Phrase>,
+    Option<api::Id>,
+    Option<String>,
+);
+
 #[derive(Default)]
 pub(super) struct Painted {
     key: Option<(Entity, u64, u64)>,
     scroll: Option<Viewport>,
     format: Option<Format>,
     filters: Option<(Track, League, Option<u8>, api::ai::BoardPlayers)>,
-    rows: Option<(Vec<api::Row>, usize, Option<Phrase>)>,
+    rows: Option<PaintedRows>,
     seasons: Option<(Vec<api::Season>, bool, bool)>,
     pager: Option<Pager>,
     busy: Option<bool>,
@@ -134,7 +142,7 @@ fn page_root(commands: &mut Commands, root: Entity, kit: Kit, compact: bool) -> 
         commands
             .entity(page)
             .insert((ScrollPosition::default(), surfaces::SheetScroller));
-        let band = scrollbars::band_stable(commands, page, true);
+        let band = scrollbars::band_slim_stable(commands, page, true);
         commands
             .entity(band)
             .entry::<Node>()
@@ -244,6 +252,12 @@ fn desk_and_board(
             n.row_gap = kit.m.space(1);
             if !compact {
                 n.overflow = Overflow::clip();
+                n.padding = UiRect {
+                    left: crate::shellkit::px_fixed(kit.m.pad),
+                    top: crate::shellkit::px_fixed(kit.m.pad),
+                    bottom: crate::shellkit::px_fixed(kit.m.pad),
+                    right: crate::shellkit::px_fixed(4.0),
+                };
             }
         });
     commands.entity(desk).insert(Pickable::default());
@@ -258,6 +272,7 @@ fn desk_and_board(
                     overflow: Overflow::scroll_y(),
                     row_gap: kit.m.space(1),
                     min_height: px(0),
+                    padding: UiRect::right(crate::shellkit::px_fixed((kit.m.pad - 8.0).max(0.0))),
                     ..default()
                 },
                 surfaces::SheetScroller,
@@ -267,45 +282,25 @@ fn desk_and_board(
                 Pickable::default(),
             ))
             .id();
-        scrollbars::attach_when_needed(commands, desk, scroller, false);
+        scrollbars::attach_slim_when_needed(commands, desk, scroller, false);
         scroller
     };
     super::inline::desk(commands, desk, content, kit);
     band
 }
 
-fn board_panel(
-    commands: &mut Commands,
-    content: Entity,
-    kit: Kit,
-    metrics: Metrics,
-    compact: bool,
-    scrolled: &Scrolled,
-) -> Board {
-    let board = surfaces::panel(
-        commands,
-        kit,
-        if compact { percent(100) } else { Val::Auto },
-    );
+fn pad_right(commands: &mut Commands, entity: Entity, right: Val) {
     commands
-        .entity(board)
+        .entity(entity)
         .entry::<Node>()
         .and_modify(move |mut n| {
-            n.flex_grow = 1.0;
-            n.min_height = px(0);
-            n.min_width = px(0);
-            n.row_gap = kit.m.space(2);
-            if compact {
-                n.flex_shrink = 0.0;
-                n.height = Val::Vh(66.0);
-                n.min_height = kit.m.px(320.0);
-            } else {
-                // Beside the desk, the ladder takes the rest of the line.
-                n.flex_basis = px(0);
-            }
+            n.padding = UiRect::right(right);
         });
-    commands.entity(content).add_child(board);
+}
+
+fn board_header(commands: &mut Commands, board: Entity, kit: Kit, right_inset: Val) -> Entity {
     let head = parts::row(commands, kit, true);
+    pad_right(commands, head, right_inset);
     let title = parts::marked_line(
         commands,
         kit,
@@ -337,7 +332,50 @@ fn board_panel(
         .entity(head)
         .add_children(&[title, space, loading, refresh]);
     commands.entity(board).add_child(head);
+    loading
+}
+
+fn board_panel(
+    commands: &mut Commands,
+    content: Entity,
+    kit: Kit,
+    metrics: Metrics,
+    compact: bool,
+    scrolled: &Scrolled,
+) -> Board {
+    let board = surfaces::panel(
+        commands,
+        kit,
+        if compact { percent(100) } else { Val::Auto },
+    );
+    let right_inset = crate::shellkit::px_fixed((kit.m.pad - 4.0).max(0.0));
+    commands
+        .entity(board)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.flex_grow = 1.0;
+            n.min_height = px(0);
+            n.min_width = px(0);
+            n.row_gap = kit.m.space(2);
+            n.padding = UiRect {
+                left: crate::shellkit::px_fixed(kit.m.pad),
+                top: crate::shellkit::px_fixed(kit.m.pad),
+                bottom: crate::shellkit::px_fixed(kit.m.pad),
+                right: crate::shellkit::px_fixed(4.0),
+            };
+            if compact {
+                n.flex_shrink = 0.0;
+                n.height = Val::Vh(66.0);
+                n.min_height = kit.m.px(320.0);
+            } else {
+                // Beside the desk, the ladder takes the rest of the line.
+                n.flex_basis = px(0);
+            }
+        });
+    commands.entity(content).add_child(board);
+    let loading = board_header(commands, board, kit, right_inset);
     let filters = column(commands, board, kit);
+    pad_right(commands, filters, right_inset);
     let list = commands
         .spawn((
             Node {
@@ -353,8 +391,9 @@ fn board_panel(
             Pickable::default(),
         ))
         .id();
-    scrollbars::attach_stable(commands, board, list, metrics);
+    scrollbars::attach_slim_stable(commands, board, list, metrics);
     let pager = parts::row(commands, kit, true);
+    pad_right(commands, pager, right_inset);
     commands.entity(board).add_child(pager);
     Board {
         filters,
@@ -405,9 +444,11 @@ pub(super) fn label(
     let line = parts::line(commands, kit, text, size, ink);
     commands.entity(parent).add_child(line);
 }
+#[allow(clippy::too_many_arguments)]
 pub(super) fn patch(
     mut commands: Commands,
     state: Res<LobbyState>,
+    book: Option<Res<crate::lobby::ranked_profile::Book>>,
     fonts: Option<Res<crate::hud::UiFonts>>,
     pages: Query<(Entity, &Page)>,
     mut positions: Query<&mut ScrollPosition>,
@@ -419,8 +460,9 @@ pub(super) fn patch(
     };
     let net = &state.ranked_net;
     let ui = &state.ranked;
+    let book_changed = book.as_ref().is_some_and(Res::is_changed);
     let key = (page, ui.revision, net.revision);
-    if painted.key == Some(key) && !state.is_changed() {
+    if painted.key == Some(key) && !state.is_changed() && !book_changed {
         return;
     }
     if painted.key.is_none_or(|k| k.0 != page) {
@@ -463,7 +505,14 @@ pub(super) fn patch(
             .insert(Text::new(title.text(kit.lang())));
     }
     paint_controls(&mut commands, slots, kit, ui, &mut painted);
-    paint_board(&mut commands, &slots.board, kit, &state, &mut painted);
+    paint_board(
+        &mut commands,
+        &slots.board,
+        kit,
+        &state,
+        book.as_deref(),
+        &mut painted,
+    );
 }
 
 fn paint_controls(commands: &mut Commands, slots: &Page, kit: Kit, ui: &Ui, painted: &mut Painted) {
@@ -491,11 +540,41 @@ fn paint_controls(commands: &mut Commands, slots: &Page, kit: Kit, ui: &Ui, pain
     }
 }
 
+fn own_identity(
+    state: &LobbyState,
+    book: Option<&crate::lobby::ranked_profile::Book>,
+) -> (Option<api::Id>, Option<String>) {
+    if !state.has_central_account() {
+        return (None, None);
+    }
+    let own_id = book
+        .and_then(crate::lobby::ranked_profile::Book::own_account_id)
+        .or_else(|| state.central_handle().and_then(|h| h.public_id));
+    let own_handle = state
+        .central
+        .as_ref()
+        .and_then(|c| c.profile_handle.clone());
+    (own_id, own_handle)
+}
+
+fn is_own_row(row: &api::Row, own_id: Option<api::Id>, own_handle: Option<&str>) -> bool {
+    if let Some(id) = own_id.filter(|id| *id != [0; 16]) {
+        return row.account == id;
+    }
+    if let Some(target) = own_handle
+        && let (Some(name), Some(tag)) = (&row.name, row.tag)
+    {
+        return format!("{name}#{tag:04x}").eq_ignore_ascii_case(target);
+    }
+    false
+}
+
 fn paint_board(
     commands: &mut Commands,
     board: &Board,
     kit: Kit,
     state: &LobbyState,
+    book: Option<&crate::lobby::ranked_profile::Book>,
     painted: &mut Painted,
 ) {
     let net = &state.ranked_net;
@@ -552,18 +631,25 @@ fn paint_board(
             painted.seasons = Some((items.to_vec(), net.board_busy, failed));
         }
         painted.rows = None;
-    } else if !painted
-        .rows
-        .as_ref()
-        .is_some_and(|(r, o, n)| r.as_slice() == entries && *o == offset && *n == notice)
-    {
-        commands.entity(board.list).despawn_children();
-        paint_notice(commands, board.list, kit, notice);
-        for (i, row) in entries.iter().enumerate() {
-            board_row(commands, board.list, kit, row, offset + i + 1, i);
+    } else {
+        let (own_id, own_handle) = own_identity(state, book);
+        let up_to_date = painted.rows.as_ref().is_some_and(|(r, o, n, id, h)| {
+            r.as_slice() == entries
+                && *o == offset
+                && *n == notice
+                && *id == own_id
+                && *h == own_handle
+        });
+        if !up_to_date {
+            commands.entity(board.list).despawn_children();
+            paint_notice(commands, board.list, kit, notice);
+            for (i, row) in entries.iter().enumerate() {
+                let is_self = is_own_row(row, own_id, own_handle.as_deref());
+                board_row(commands, board.list, kit, row, offset + i + 1, i, is_self);
+            }
+            painted.rows = Some((entries.to_vec(), offset, notice, own_id, own_handle));
+            painted.seasons = None;
         }
-        painted.rows = Some((entries.to_vec(), offset, notice));
-        painted.seasons = None;
     }
     let pager = if ui.browsing_seasons {
         Pager {
@@ -688,4 +774,42 @@ fn paint_notice(commands: &mut Commands, list: Entity, kit: Kit, notice: Option<
         ),
         None => {}
     }
+}
+
+/// Scrolls the Ranked leaderboard list once after layout so the signed-in
+/// player's resolved row is immediately visible in the viewport.
+pub(super) fn scroll_self_into_view(
+    mut state: ResMut<LobbyState>,
+    pages: Query<&Page>,
+    self_rows: Query<(&ComputedNode, &UiGlobalTransform), With<super::board::SelfBoardRow>>,
+    mut lists: Query<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition)>,
+    mut scrolled: ResMut<Scrolled>,
+) {
+    if state.hub != super::Hub::Ranked || !state.ranked.scroll_to_self {
+        return;
+    }
+    let Ok(page) = pages.single() else {
+        return;
+    };
+    let Some((row_node, row_at)) = self_rows.iter().next() else {
+        return;
+    };
+    let Ok((view_node, view_at, mut scroll)) = lists.get_mut(page.board.list) else {
+        return;
+    };
+    if row_node.size().y <= 0.0 || view_node.size().y <= 0.0 {
+        return;
+    }
+    let inv = view_node.inverse_scale_factor();
+    let row_top = (row_at.translation.y - row_node.size().y * 0.5) * inv;
+    let row_bottom = (row_at.translation.y + row_node.size().y * 0.5) * inv;
+    let view_top = (view_at.translation.y - view_node.size().y * 0.5) * inv;
+    let view_bottom = (view_at.translation.y + view_node.size().y * 0.5) * inv;
+    if row_top < view_top || row_bottom > view_bottom {
+        let max_scroll = ((view_node.content_size().y - view_node.size().y) * inv).max(0.0);
+        let delta = (row_at.translation.y - view_at.translation.y) * inv;
+        scroll.y = (scroll.y + delta).clamp(0.0, max_scroll);
+        scrolled.set(List::Ranked, scroll.y);
+    }
+    state.bypass_change_detection().ranked.scroll_to_self = false;
 }

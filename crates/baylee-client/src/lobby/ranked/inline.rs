@@ -35,11 +35,21 @@ pub(super) fn desk(commands: &mut Commands, root: Entity, content: Entity, kit: 
         n.width = percent(100);
         n.flex_shrink = 0.0;
     });
+    let compact = !matches!(
+        kit.m.frame,
+        crate::shellkit::Frame::Wide | crate::shellkit::Frame::Vast
+    );
     let footer = draw::column(commands, root, kit);
-    commands.entity(footer).entry::<Node>().and_modify(|mut n| {
-        n.flex_shrink = 0.0;
-        n.display = Display::None;
-    });
+    commands
+        .entity(footer)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.flex_shrink = 0.0;
+            n.display = Display::None;
+            if !compact {
+                n.padding = UiRect::right(crate::shellkit::px_fixed((kit.m.pad - 4.0).max(0.0)));
+            }
+        });
     commands.entity(root).insert(Desk {
         metrics: kit.m,
         queue,

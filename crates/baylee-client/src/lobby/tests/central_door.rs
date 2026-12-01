@@ -1213,3 +1213,149 @@ fn a_central_session_that_expires_leaves_the_keys_on_the_list() {
     assert!(!state.lobby.gateway_chosen());
     assert_eq!(state.lobby.focus(), Field::Gateway);
 }
+
+#[test]
+fn gateway_hub_shows_donate_corner_below_nav_and_not_in_community_row() {
+    use super::super::front::donate::NavSupport;
+    use super::super::front::door::{CommunityRow, Corner, CornerTile};
+    use crate::shellkit::role::Role;
+    use baylee_client_core::lobby::gateway_info::GatewayInfo;
+
+    let mut app = headless();
+    sized(&mut app, 1440.0);
+    let (handle, _jobs) = super::super::central::Handle::queued_for_test();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let urls = vec!["https://compat.example".to_string()];
+        super::super::central::restored_for_test(&mut state, urls);
+        let central = state.central.as_mut().expect("Central on");
+        central.handle = Some(handle);
+        central.profile_handle = Some("AceVik#0007".to_string());
+        state.probes.insert(
+            "https://compat.example".into(),
+            Probe::Known(GatewayInfo {
+                name: Some("Alpha Hall".to_string()),
+                version: "0.1.0".to_string(),
+                protocol_version: baylee_protocol::PROTOCOL_VERSION,
+                view_version: baylee_view::VIEW_VERSION,
+                ..GatewayInfo::default()
+            }),
+        );
+    }
+    settle(&mut app);
+    assert!(app.world().resource::<LobbyState>().showing_gateway_hub());
+
+    // Exact same Login corner card stands top-left directly below the nav bar.
+    let tiles: Vec<(Entity, CornerTile, Node)> = app
+        .world_mut()
+        .query::<(Entity, &CornerTile, &Node)>()
+        .iter(app.world())
+        .map(|(e, t, n)| (e, *t, n.clone()))
+        .collect();
+    assert_eq!(tiles.len(), 1);
+    assert_eq!(tiles[0].1.corner, Corner::Left);
+    assert_eq!(tiles[0].1.press, FrontPress::Donate);
+    assert_eq!(tiles[0].2.position_type, PositionType::Absolute);
+    assert_eq!(tiles[0].2.top, Val::Px(14.0));
+    assert_eq!(tiles[0].2.left, Val::Px(16.0));
+
+    // Parent of the corner card is the body below Role::Header, never Role::Header itself.
+    let corner_parent = app
+        .world()
+        .get::<ChildOf>(tiles[0].0)
+        .expect("corner mounted under body")
+        .parent();
+    assert_ne!(app.world().get::<Role>(corner_parent), Some(&Role::Header));
+
+    // CommunityRow below the Gateway Hub card no longer contains Donate.
+    let community = app
+        .world_mut()
+        .query_filtered::<Entity, With<CommunityRow>>()
+        .single(app.world())
+        .expect("community row");
+    let has_support_in_community = app
+        .world_mut()
+        .query::<(Entity, &Press)>()
+        .iter(app.world())
+        .any(|(e, p)| {
+            if *p != Press::Front(FrontPress::Donate) {
+                return false;
+            }
+            let mut cur = e;
+            while let Some(parent) = app.world().get::<ChildOf>(cur) {
+                if parent.parent() == community {
+                    return true;
+                }
+                cur = parent.parent();
+            }
+            false
+        });
+    assert!(
+        !has_support_in_community,
+        "Donate must not appear inside CommunityRow on Gateway Hub"
+    );
+
+    // Header bar itself has no NavSupport while on Gateway Hub (corner card represents it).
+    assert!(
+        app.world_mut()
+            .query_filtered::<Entity, With<NavSupport>>()
+            .iter(app.world())
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
+fn main_lobby_header_places_donate_immediately_left_of_account() {
+    use super::super::central;
+    use super::super::front::donate::NavSupport;
+    use crate::shellkit::header::HeaderTrigger;
+    use crate::shellkit::role::Role;
+
+    let mut app = headless();
+    sized(&mut app, 1440.0);
+    stocked(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        central::enable(&mut state);
+        if let Some(account) = state.central.as_mut() {
+            account.profile_handle = Some("AceVik#0007".to_string());
+        }
+    }
+    settle(&mut app);
+    assert!(!app.world().resource::<LobbyState>().showing_gateway_hub());
+
+    let bar = app
+        .world_mut()
+        .query::<(Entity, &Role)>()
+        .iter(app.world())
+        .find(|(_, role)| **role == Role::Header)
+        .map(|(e, _)| e)
+        .expect("header bar");
+    let children: Vec<Entity> = app
+        .world()
+        .get::<Children>(bar)
+        .expect("header children")
+        .iter()
+        .collect();
+
+    let bell_idx = children
+        .iter()
+        .position(|&e| app.world().get::<HeaderTrigger>(e) == Some(&HeaderTrigger::Bell))
+        .expect("bell trigger in header");
+    let donate_idx = children
+        .iter()
+        .position(|&e| app.world().get::<NavSupport>(e).is_some())
+        .expect("donate NavSupport in main lobby header");
+    let account_idx = children
+        .iter()
+        .position(|&e| app.world().get::<HeaderTrigger>(e) == Some(&HeaderTrigger::Account))
+        .expect("account trigger in header");
+
+    assert!(bell_idx < donate_idx, "Donate sits after Bell");
+    assert_eq!(
+        donate_idx + 1,
+        account_idx,
+        "Donate sits immediately to the left of the Account/Profile pill"
+    );
+}

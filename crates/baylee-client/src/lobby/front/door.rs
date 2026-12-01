@@ -13,7 +13,7 @@
 #[allow(clippy::wildcard_imports)] // the lobby widget vocabulary
 use super::super::*;
 use super::keys;
-use super::{FAN_CONTENT_NOTICE, FrontPress, donate, source_address};
+use super::{FAN_CONTENT_NOTICE, FrontPress, source_address};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::{Current, Stop};
 use crate::shellkit::metrics::px_fixed;
@@ -1284,7 +1284,6 @@ pub(in crate::lobby) struct CommunityRow {
     table: &'static str,
     full_colophon: bool,
     has_source: bool,
-    gateway_support: bool,
 }
 
 impl CommunityRow {
@@ -1295,7 +1294,6 @@ impl CommunityRow {
             table: keys::table_of(state).name,
             full_colophon: full_colophon(kit, height),
             has_source: state.source_code.is_some(),
-            gateway_support: state.showing_gateway_hub() && donate::available(state),
         }
     }
 }
@@ -1309,13 +1307,8 @@ pub(super) fn community_row(
 ) -> Entity {
     use super::CommunityKind;
     let key = CommunityRow::identity(state, kit, height);
-    let (lang, table, full_colophon, has_source, gateway_support) = (
-        key.lang,
-        key.table,
-        key.full_colophon,
-        key.has_source,
-        key.gateway_support,
-    );
+    let (lang, table, full_colophon, has_source) =
+        (key.lang, key.table, key.full_colophon, key.has_source);
     let row = commands
         .spawn((
             key,
@@ -1403,10 +1396,6 @@ pub(super) fn community_row(
         ),
     );
     commands.entity(row).add_child(website);
-    if gateway_support {
-        let support = donate::nav_button(commands, state, kit, table, true);
-        commands.entity(row).add_child(support);
-    }
     row
 }
 

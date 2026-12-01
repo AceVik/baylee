@@ -375,9 +375,10 @@ pub(in crate::lobby) fn read(time: Res<Time>, mut state: ResMut<LobbyState>) {
     let _ = (time, state);
 }
 
-/// Whether the corner card stands: the sign-in screen, where the top left is free.
+/// Whether the corner card stands: the sign-in screen or the Gateway Hub,
+/// where the top-left corner directly underneath the navigation bar is free.
 pub(super) fn showing(state: &LobbyState) -> bool {
-    !state.lobby.offline() && !state.central_ready()
+    available(state) && (!state.central_ready() || state.showing_gateway_hub())
 }
 
 pub(in crate::lobby) fn available(state: &LobbyState) -> bool {
@@ -436,19 +437,20 @@ pub(in crate::lobby) fn nav_button(
         .spawn((
             Role::Button,
             Node {
-                min_width: m.px(33.0),
-                min_height: m.px(30.0),
+                min_width: m.px(36.0),
+                min_height: m.px(34.0),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 row_gap: m.px(3.0),
-                padding: UiRect::axes(m.px(7.0), m.px(4.0)),
+                padding: UiRect::axes(m.px(9.0), m.px(4.0)),
                 border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(m.px(tokens::RADIUS_CONTROL)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
             },
             BackgroundColor(ROSE.with_alpha(0.10)),
             BorderColor::all(ROSE.with_alpha(0.29)),
+            UiTransform::default(),
             Feel::tinting_to(ROSE.with_alpha(0.10), ROSE.with_alpha(0.24)),
         ))
         .id();
@@ -485,7 +487,7 @@ pub(in crate::lobby) fn nav_button(
     let track = commands
         .spawn((
             Node {
-                width: m.px(21.0),
+                width: m.px(18.0),
                 height: m.px(2.0),
                 overflow: Overflow::clip(),
                 border_radius: BorderRadius::MAX,

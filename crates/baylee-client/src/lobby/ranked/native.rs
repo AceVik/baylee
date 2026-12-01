@@ -23,7 +23,7 @@ mod deck;
 mod host_documents;
 mod preview;
 pub(crate) use preview::{clear_preview, matches_deck, preview};
-mod public;
+pub(crate) mod public;
 mod replication;
 
 enum Reply {
@@ -99,6 +99,7 @@ pub(crate) struct Worker {
     pub(crate) board: Option<Response>,
     pub(crate) board_busy: bool,
     pub(crate) board_error: Option<Error>,
+    pub(crate) board_resolved: Option<public::ResolvedBoard>,
     pub(crate) preview: Option<(Format, Uuid, baylee_account::ranked::DeckPreview)>,
     pub(crate) preview_busy: bool,
     pub(crate) preview_error: Option<Error>,
@@ -125,8 +126,9 @@ pub(crate) struct Worker {
     delay: Duration,
     play_paused: bool,
     recheck: bool,
-    read_wanted: Option<Request>,
+    read_wanted: Option<public::BoardJob>,
     reading: Option<public::Inbox>,
+    read_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     discard_read: bool,
     /// Whom the next ticket this worker mints accepts, as the person chose.
     pub(crate) ai: AiOpponents,
@@ -181,6 +183,7 @@ impl Default for Worker {
             board: None,
             board_busy: false,
             board_error: None,
+            board_resolved: None,
             preview: None,
             preview_busy: false,
             preview_error: None,
@@ -209,6 +212,7 @@ impl Default for Worker {
             recheck: false,
             read_wanted: None,
             reading: None,
+            read_cancel: None,
             discard_read: false,
             ai: AiOpponents::None,
             ticket_ai: None,
@@ -582,6 +586,41 @@ impl Worker {
 
 pub(crate) fn board(state: &mut LobbyState, request: Request) {
     public::request(&mut state.ranked_net, request);
+}
+
+pub(crate) fn board_highest_populated(
+    state: &mut LobbyState,
+    season: Option<Id>,
+    format: Format,
+    track: baylee_account::ranked::Track,
+    players: baylee_account::ranked::ai::BoardPlayers,
+) {
+    public::request_highest_populated(&mut state.ranked_net, season, format, track, players);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn board_find_self(
+    state: &mut LobbyState,
+    season: Option<Id>,
+    format: Format,
+    track: baylee_account::ranked::Track,
+    league: baylee_account::ranked::League,
+    division: Option<u8>,
+    players: baylee_account::ranked::ai::BoardPlayers,
+    account: Id,
+    deck: Option<[u8; 32]>,
+) {
+    public::request_find_self(
+        &mut state.ranked_net,
+        season,
+        format,
+        track,
+        league,
+        division,
+        players,
+        account,
+        deck,
+    );
 }
 
 pub(crate) fn refresh(state: &mut LobbyState) {

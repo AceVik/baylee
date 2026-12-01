@@ -1,5 +1,5 @@
 //! Regression coverage for retained public standings and validated result notifications.
-use super::{headless, presses, settle, sized};
+use super::{headless, press, presses, settle, sized};
 use crate::shellkit::focus::Stop;
 use crate::{
     lobby::ranked_profile::OpenProfile,
@@ -285,5 +285,201 @@ fn direct_league_icon_buttons_are_visible_and_escape_returns_to_previous_hub() {
         app.world().resource::<LobbyState>().hub,
         Hub::Play,
         "Escape leaves Ranked back to Play like Back"
+    );
+}
+
+#[test]
+fn ranked_leaderboard_omits_unranked_tab_and_wears_slim_scrollbar() {
+    use super::stocked;
+    use crate::lobby::{List, Scrollable, scrollbars};
+    use bevy::ui_widgets::Scrollbar;
+
+    let mut app = headless();
+    sized(&mut app, 1440.0);
+    stocked(&mut app);
+    settle(&mut app);
+
+    press(&mut app, Press::Ranked(Action::Open));
+    settle(&mut app);
+    let controls = presses(&mut app);
+    assert!(
+        !controls.contains(&Press::Ranked(Action::League(api::League::Unranked))),
+        "League::Unranked must not appear as a selectable leaderboard tab"
+    );
+    for placed in api::League::PLACED {
+        assert!(
+            controls.contains(&Press::Ranked(Action::League(placed))),
+            "{placed:?} league tab missing"
+        );
+    }
+
+    let board_scroller = app
+        .world_mut()
+        .query::<(Entity, &Scrollable)>()
+        .iter(app.world())
+        .find(|(_, s)| s.0 == List::Ranked)
+        .map(|(e, _)| e)
+        .expect("Ranked board owns a Scrollable(List::Ranked) viewport");
+    let bar_width = app
+        .world_mut()
+        .query::<(&Scrollbar, &Node)>()
+        .iter(app.world())
+        .find(|(bar, _)| bar.target == board_scroller)
+        .map(|(_, node)| node.width)
+        .expect("Ranked board has a scrollbar targeting its scroller");
+    assert_eq!(bar_width, Val::Px(scrollbars::slim_width(false)));
+    assert!(scrollbars::slim_width(false) < scrollbars::bar_width(false));
+}
+
+#[test]
+fn ranked_leaderboard_highlights_signed_in_players_own_row_with_you_badge() {
+    use crate::lobby::central;
+    use crate::lobby::ranked::aura::RankedAura;
+    use crate::lobby::ranked::board::SelfBoardRow;
+    use baylee_client_core::i18n::{Lang, Phrase};
+
+    let mut app = headless();
+    sized(&mut app, 1440.0);
+    let (mut handle, _jobs) = central::Handle::queued_for_test();
+    handle.public_id = Some([12; 16]);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        central::enable(&mut state);
+        if let Some(account) = state.central.as_mut() {
+            account.handle = Some(handle);
+            account.profile_handle = Some("Player 12#12".into());
+        }
+        state.lobby.set_lang(Lang::De);
+        state.hub = Hub::Ranked;
+        state.ranked_net.board = Some(standings());
+    }
+    settle(&mut app);
+
+    let self_rows: Vec<(Entity, bool)> = app
+        .world_mut()
+        .query_filtered::<(Entity, Has<RankedAura>), With<SelfBoardRow>>()
+        .iter(app.world())
+        .collect();
+    assert_eq!(
+        self_rows.len(),
+        1,
+        "exactly one row should be marked as self"
+    );
+    assert!(self_rows[0].1, "self row should wear RankedAura");
+    let self_entity = self_rows[0].0;
+
+    let has_du_badge = app
+        .world_mut()
+        .query::<(Entity, &Text)>()
+        .iter(app.world())
+        .any(|(e, t)| {
+            if t.0 != Phrase::You.text(Lang::De) {
+                return false;
+            }
+            let mut cur = e;
+            while let Some(parent) = app.world().get::<ChildOf>(cur) {
+                if parent.parent() == self_entity {
+                    return true;
+                }
+                cur = parent.parent();
+            }
+            false
+        });
+    assert!(has_du_badge, "self row must display the You/Du badge");
+}
+
+#[test]
+fn ranked_smart_init_resolves_self_or_highest_populated_and_respects_manual_pick() {
+    use crate::lobby::central;
+    use crate::lobby::ranked_profile::{Book, Profile};
+
+    // Case 1: Signed-in Ranked player (async book load: initially unloaded -> highest probe,
+    // then Book loads Gold II -> FindSelf + ResolvedBoard lands on Gold II + SelfBoardRow).
+    let mut app = headless();
+    sized(&mut app, 1440.0);
+    super::stocked(&mut app);
+    let (mut handle, _jobs) = central::Handle::queued_for_test();
+    let self_id = [42; 16];
+    handle.public_id = Some(self_id);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        central::enable(&mut state);
+        if let Some(account) = state.central.as_mut() {
+            account.handle = Some(handle);
+            account.profile_handle = Some("Hero#0042".into());
+        }
+    }
+    settle(&mut app);
+    press(&mut app, Press::Ranked(Action::Open));
+    app.update();
+    assert_eq!(
+        app.world().resource::<LobbyState>().ranked.league,
+        api::League::Champion,
+        "before Book resolves, Ranked initializes cleanly on Champion while probing top populated"
+    );
+
+    // Populate Book asynchronously with Gold II standing.
+    let season = api::Season {
+        id: [7; 16],
+        name: "Solstice".into(),
+        starts: 1,
+        ends: None,
+    };
+    let own_standing = api::Standing {
+        format: api::Format::Standard,
+        track: api::Track::Player,
+        deck: None,
+        elo: 1620,
+        games: 12,
+        wins: 8,
+        losses: 4,
+        draws: 0,
+        placement_games: 10,
+        career: api::Record::default(),
+        rank: api::Rank {
+            league: api::League::Gold,
+            division: Some(2),
+            champion_place: None,
+        },
+    };
+    app.world_mut().resource_mut::<Book>().seed_own_for_test(
+        "Hero#0042",
+        Profile {
+            account: self_id,
+            season: season.clone(),
+            formats: vec![own_standing],
+            awards: Vec::new(),
+            ai: None,
+        },
+    );
+    app.update();
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.ranked.league, api::League::Gold);
+        assert_eq!(state.ranked.division, Some(2));
+    }
+
+    // Manual league selection overrides any late ResolvedBoard landing.
+    press(&mut app, Press::Ranked(Action::League(api::League::Bronze)));
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.ranked_net.board_resolved =
+            Some(crate::lobby::ranked::native::public::ResolvedBoard {
+                season: None,
+                format: api::Format::Standard,
+                track: api::Track::Player,
+                players: api::ai::BoardPlayers::Everyone,
+                league: api::League::Gold,
+                division: Some(2),
+                pages: Vec::new(),
+                found_self: true,
+                response_season: Some(season),
+            });
+    }
+    app.update();
+    assert_eq!(
+        app.world().resource::<LobbyState>().ranked.league,
+        api::League::Bronze,
+        "manual tab click must never be clobbered by late smart resolution"
     );
 }

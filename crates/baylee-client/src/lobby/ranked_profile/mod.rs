@@ -146,10 +146,18 @@ pub(crate) struct Book {
 
 impl Book {
     pub(crate) fn own_player(&self, format: Format) -> Option<&Standing> {
+        self.own_standing(format, Track::Player)
+    }
+
+    pub(crate) fn own_standing(&self, format: Format, track: Track) -> Option<&Standing> {
         self.own_profile()?
             .formats
             .iter()
-            .find(|s| s.format == format && s.track == Track::Player)
+            .find(|s| s.format == format && s.track == track)
+    }
+
+    pub(crate) fn own_account_id(&self) -> Option<Id> {
+        self.own_profile().map(|p| p.account)
     }
 
     pub(crate) fn arrival_player(&self, handle: &str, format: Option<Format>) -> Option<&Standing> {
@@ -227,6 +235,22 @@ impl Book {
 
     pub(crate) fn own_loaded(&self) -> bool {
         self.own_profile().is_some()
+    }
+
+    #[cfg(any(test, feature = "dev-control"))]
+    pub(crate) fn seed_own_for_test(&mut self, key: impl Into<String>, profile: Profile) {
+        let key = key.into();
+        self.mine = Some(key.clone());
+        self.known.insert(
+            key,
+            Entry {
+                profile: Some(profile),
+                retry_at: f64::INFINITY,
+                failed: false,
+                version: 1,
+            },
+        );
+        self.revision = self.revision.wrapping_add(1);
     }
 }
 

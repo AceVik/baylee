@@ -65,7 +65,10 @@ fn switching_league_and_division_keeps_the_last_board_while_loading() {
 
     assert!(worker.board_busy);
     assert_eq!(worker.board, Some(previous));
-    assert_eq!(worker.read_wanted, Some(filter(Some(2))));
+    assert_eq!(
+        worker.read_wanted,
+        Some(public::BoardJob::Direct(filter(Some(2))))
+    );
 }
 
 #[test]
@@ -626,4 +629,247 @@ fn desk_follows_the_pages_format_once_a_search_ends_or_is_left() {
         super::super::queue::selected(state).map(|(id, _)| id),
         Some(highlander)
     );
+}
+
+fn sample_season() -> baylee_account::ranked::Season {
+    baylee_account::ranked::Season {
+        id: [9; 16],
+        name: "Spring".into(),
+        starts: 1,
+        ends: None,
+    }
+}
+
+fn sample_row(
+    account: [u8; 16],
+    league: baylee_account::ranked::League,
+    deck: Option<[u8; 32]>,
+) -> baylee_account::ranked::Row {
+    baylee_account::ranked::Row {
+        account,
+        name: Some("Player".into()),
+        tag: Some(1),
+        standing: baylee_account::ranked::Standing {
+            format: Format::Standard,
+            track: baylee_account::ranked::Track::Player,
+            deck,
+            elo: 1500,
+            games: 10,
+            wins: 6,
+            losses: 4,
+            draws: 0,
+            placement_games: 10,
+            career: baylee_account::ranked::Record::default(),
+            rank: baylee_account::ranked::Rank {
+                league,
+                division: Some(2),
+                champion_place: None,
+            },
+        },
+        ai: None,
+    }
+}
+
+#[test]
+fn resolve_highest_populated_scans_from_champion_down_to_first_nonempty_league() {
+    use baylee_account::ranked::{League, Track, ai::BoardPlayers};
+    let mut probed = Vec::new();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let outcome = public::resolve_highest_populated(
+        None,
+        Format::Standard,
+        Track::Player,
+        BoardPlayers::Everyone,
+        &cancel,
+        |req| {
+            let Request::Board { league, .. } = req else {
+                panic!("unexpected request");
+            };
+            probed.push(league);
+            let entries = if league == League::Silver {
+                vec![sample_row([1; 16], League::Silver, None)]
+            } else {
+                Vec::new()
+            };
+            Ok(Response::Board {
+                season: sample_season(),
+                entries,
+                next: None,
+            })
+        },
+    )
+    .expect("resolve_highest_populated succeeds");
+
+    assert_eq!(
+        probed,
+        vec![
+            League::Champion,
+            League::Grandmaster,
+            League::Master,
+            League::Diamond,
+            League::Platinum,
+            League::Gold,
+            League::Silver,
+        ]
+    );
+    let resolved = outcome.resolved.expect("resolved metadata");
+    assert_eq!(resolved.league, League::Silver);
+    assert_eq!(resolved.division, None);
+    assert!(!resolved.found_self);
+}
+
+#[test]
+fn resolve_highest_populated_falls_back_to_champion_when_empty_and_respects_cancel() {
+    use baylee_account::ranked::{League, Track, ai::BoardPlayers};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let empty_outcome = public::resolve_highest_populated(
+        None,
+        Format::Standard,
+        Track::Player,
+        BoardPlayers::Everyone,
+        &cancel,
+        |_| {
+            Ok(Response::Board {
+                season: sample_season(),
+                entries: Vec::new(),
+                next: None,
+            })
+        },
+    )
+    .expect("empty ladder resolves to Champion");
+    assert_eq!(
+        empty_outcome.resolved.expect("resolved").league,
+        League::Champion
+    );
+
+    cancel.store(true, std::sync::atomic::Ordering::Release);
+    let err = public::resolve_highest_populated(
+        None,
+        Format::Standard,
+        Track::Player,
+        BoardPlayers::Everyone,
+        &cancel,
+        |_| panic!("cancelled job must not fetch"),
+    )
+    .unwrap_err();
+    assert_eq!(err, Error::Busy);
+}
+
+#[test]
+fn resolve_find_self_walks_pages_and_builds_cursor_trail() {
+    use baylee_account::ranked::{Cursor, League, Track, ai::BoardPlayers};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let cursor_page2 = Cursor {
+        elo: 1500,
+        account: [2; 16],
+        deck: None,
+    };
+    let self_id = [42; 16];
+    let outcome = public::resolve_find_self(
+        None,
+        Format::Standard,
+        Track::Player,
+        League::Gold,
+        Some(2),
+        BoardPlayers::Everyone,
+        self_id,
+        None,
+        &cancel,
+        |req| {
+            let Request::Board { after, .. } = req else {
+                panic!("unexpected request");
+            };
+            if after.is_none() {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![
+                        sample_row([1; 16], League::Gold, None),
+                        sample_row([2; 16], League::Gold, None),
+                    ],
+                    next: Some(cursor_page2),
+                })
+            } else {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![sample_row(self_id, League::Gold, None)],
+                    next: None,
+                })
+            }
+        },
+    )
+    .expect("resolve_find_self succeeds");
+    let resolved = outcome.resolved.expect("resolved metadata");
+    assert!(resolved.found_self);
+    assert_eq!(resolved.league, League::Gold);
+    assert_eq!(resolved.division, Some(2));
+    assert_eq!(resolved.pages, vec![(cursor_page2, 2)]);
+}
+
+#[test]
+fn resolve_find_self_matches_deck_digest_and_falls_back_on_miss() {
+    use baylee_account::ranked::{Cursor, League, Track, ai::BoardPlayers};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let cursor_page2 = Cursor {
+        elo: 1500,
+        account: [2; 16],
+        deck: None,
+    };
+    let self_id = [42; 16];
+    let target_deck = [88; 32];
+    let deck_outcome = public::resolve_find_self(
+        None,
+        Format::Standard,
+        Track::Deck,
+        League::Platinum,
+        Some(1),
+        BoardPlayers::Everyone,
+        self_id,
+        Some(target_deck),
+        &cancel,
+        |req| {
+            let Request::Board { after, .. } = req else {
+                panic!("unexpected request");
+            };
+            if after.is_none() {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![sample_row(self_id, League::Platinum, Some([11; 32]))],
+                    next: Some(cursor_page2),
+                })
+            } else {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![sample_row(self_id, League::Platinum, Some(target_deck))],
+                    next: None,
+                })
+            }
+        },
+    )
+    .expect("deck match resolves");
+    let deck_resolved = deck_outcome.resolved.expect("resolved");
+    assert!(deck_resolved.found_self);
+    assert_eq!(deck_resolved.pages, vec![(cursor_page2, 1)]);
+
+    let miss_outcome = public::resolve_find_self(
+        None,
+        Format::Standard,
+        Track::Player,
+        League::Gold,
+        Some(2),
+        BoardPlayers::Everyone,
+        self_id,
+        None,
+        &cancel,
+        |_| {
+            Ok(Response::Board {
+                season: sample_season(),
+                entries: vec![sample_row([5; 16], League::Gold, None)],
+                next: None,
+            })
+        },
+    )
+    .expect("miss falls back to page 1");
+    let miss_resolved = miss_outcome.resolved.expect("resolved");
+    assert!(!miss_resolved.found_self);
+    assert!(miss_resolved.pages.is_empty());
 }

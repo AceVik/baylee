@@ -13,8 +13,8 @@ use baylee_client_core::aiplayers::Opponents;
 use bevy::prelude::*;
 
 mod aidesk;
-mod aura;
-mod board;
+pub(crate) mod aura;
+pub(crate) mod board;
 mod choice;
 mod draw;
 mod inline;
@@ -76,20 +76,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
     modal: false,
 };
 
-const LEAGUES: [League; 12] = [
-    League::Unranked,
-    League::Paper,
-    League::Wood,
-    League::Iron,
-    League::Bronze,
-    League::Silver,
-    League::Gold,
-    League::Platinum,
-    League::Diamond,
-    League::Master,
-    League::Grandmaster,
-    League::Champion,
-];
+const LEAGUES: [League; 11] = League::PLACED;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -125,14 +112,17 @@ pub(crate) struct Ui {
     format: Format,
     queue_format: Format,
     track: Track,
-    league: League,
-    division: Option<u8>,
+    pub(crate) league: League,
+    pub(crate) division: Option<u8>,
     deck_id: Option<uuid::Uuid>,
     pub(crate) show_decks: bool,
     pub(crate) deck_page: usize,
     user_picked_league: bool,
     user_picked_format: bool,
     defaults_applied: bool,
+    smart_init_pending: bool,
+    smart_unranked_started: bool,
+    scroll_to_self: bool,
     // Pin subsequent cursor pages to the season that produced the first page.
     season: Option<api::Season>,
     selected_season: Option<api::Id>,
@@ -168,6 +158,9 @@ impl Default for Ui {
             user_picked_league: false,
             user_picked_format: false,
             defaults_applied: false,
+            smart_init_pending: false,
+            smart_unranked_started: false,
+            scroll_to_self: false,
             season: None,
             selected_season: None,
             browsing_seasons: false,
@@ -185,6 +178,21 @@ impl Default for Ui {
 }
 
 impl Ui {
+    fn requeue_smart_init(&mut self) {
+        if !self.user_picked_league {
+            self.defaults_applied = false;
+            self.smart_init_pending = true;
+            self.smart_unranked_started = false;
+        }
+    }
+
+    fn lock_manual_board(&mut self) {
+        self.user_picked_league = true;
+        self.defaults_applied = true;
+        self.smart_init_pending = false;
+        self.scroll_to_self = false;
+    }
+
     fn board_request(&self) -> api::Request {
         if self.browsing_seasons {
             return api::Request::Seasons {
@@ -262,7 +270,7 @@ pub(super) fn install(app: &mut App) {
     );
     app.add_systems(
         PostUpdate,
-        standing_preview::place
+        (standing_preview::place, draw::scroll_self_into_view)
             .after(bevy::ui::UiSystems::Layout)
             .before(bevy::ui::UiSystems::PostLayout),
     );
@@ -270,6 +278,7 @@ pub(super) fn install(app: &mut App) {
         Update,
         (
             receipt::against_ai,
+            sync_resolved_board,
             apply_player_defaults,
             draw::patch,
             inline::patch,
@@ -330,26 +339,100 @@ fn remember_last_format(
     }
 }
 
-/// Applies the player's own current league and last-played format once their
-/// ranked profile is loaded, without overriding any manual selection made on
-/// the current visit.
+/// Applies resolved smart board selection (highest populated league for
+/// unranked/guest visitors, or the ranked player's exact league/division/page)
+/// unless the user has manually changed tabs in the meantime.
+fn sync_resolved_board(mut state: ResMut<LobbyState>) {
+    let Some(res) = state
+        .bypass_change_detection()
+        .ranked_net
+        .board_resolved
+        .take()
+    else {
+        return;
+    };
+    let state = state.bypass_change_detection();
+    if state.ranked.user_picked_league || state.ranked.browsing_seasons {
+        return;
+    }
+    if res.season != state.ranked.selected_season
+        || res.format != state.ranked.format
+        || res.track != state.ranked.track
+        || res.players != state.ranked.players
+    {
+        return;
+    }
+    state.ranked.league = res.league;
+    state.ranked.division = res.division;
+    state.ranked.pages = res.pages;
+    if let Some(season) = res.response_season {
+        state.ranked.season = Some(season);
+    }
+    state.ranked.scroll_to_self = res.found_self;
+    state.ranked.revision = state.ranked.revision.wrapping_add(1);
+}
+
+/// Applies smart leaderboard defaults when Ranked opens or format/track/players
+/// change without overriding any manual league/division/page selection.
+#[allow(clippy::too_many_lines)]
 fn apply_player_defaults(
     mut state: ResMut<LobbyState>,
     book: Option<Res<super::ranked_profile::Book>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
 ) {
-    if state.hub != Hub::Ranked || !state.has_central_account() || state.ranked.defaults_applied {
+    if state.hub != Hub::Ranked || state.ranked.defaults_applied {
         return;
     }
-    let Some(book) = book.as_deref() else {
-        return;
-    };
-    if !book.own_loaded() {
+    // Preserve tests or callers that populate `ranked_net.board` directly without `Action::Open`.
+    if !state.ranked.smart_init_pending
+        && (!state.has_central_account() || state.ranked_net.board.is_some())
+    {
         return;
     }
     let state = state.bypass_change_detection();
+    if state.ranked.user_picked_league {
+        state.ranked.defaults_applied = true;
+        state.ranked.smart_init_pending = false;
+        return;
+    }
+    if !state.has_central_account() || book.is_none() {
+        state.ranked.league = League::Champion;
+        state.ranked.division = None;
+        state.ranked.reset_pages();
+        state.ranked.defaults_applied = true;
+        state.ranked.smart_init_pending = false;
+        state.ranked.smart_unranked_started = true;
+        native::board_highest_populated(
+            state,
+            state.ranked.selected_season,
+            state.ranked.format,
+            state.ranked.track,
+            state.ranked.players,
+        );
+        state.ranked.revision = state.ranked.revision.wrapping_add(1);
+        return;
+    }
+    let book = book.as_deref().expect("checked is_some above");
+    if !book.own_loaded() {
+        if !state.ranked.smart_unranked_started {
+            state.ranked.league = League::Champion;
+            state.ranked.division = None;
+            state.ranked.reset_pages();
+            // Keep `smart_init_pending = true` so we jump to the signed-in player's
+            // own league/division/page once `book.own_loaded()` becomes true.
+            state.ranked.smart_unranked_started = true;
+            native::board_highest_populated(
+                state,
+                state.ranked.selected_season,
+                state.ranked.format,
+                state.ranked.track,
+                state.ranked.players,
+            );
+            state.ranked.revision = state.ranked.revision.wrapping_add(1);
+        }
+        return;
+    }
     let stored_format = recall_last_format(state, settings.as_deref());
-    let mut changed = false;
     if !state.ranked.user_picked_format
         && stored_format.is_none()
         && let Some(most_played) = book.own_most_played_format()
@@ -357,20 +440,52 @@ fn apply_player_defaults(
     {
         state.ranked.format = most_played;
         inline::follow_format(state, most_played);
-        changed = true;
+        state.ranked.smart_unranked_started = false;
     }
-    if !state.ranked.user_picked_league
-        && let Some(own) = book.own_player(state.ranked.format)
-        && state.ranked.league != own.rank.league
+    let own_standing = book.own_standing(state.ranked.format, state.ranked.track);
+    let own_account = book
+        .own_account_id()
+        .or_else(|| state.central_handle().and_then(|h| h.public_id));
+    if let (Some(own), Some(account)) = (own_standing, own_account)
+        && own.rank.league != League::Unranked
     {
         state.ranked.league = own.rank.league;
-        state.ranked.division = None;
-        changed = true;
+        state.ranked.division = own.rank.division;
+        state.ranked.reset_pages();
+        state.ranked.defaults_applied = true;
+        state.ranked.smart_init_pending = false;
+        state.ranked.smart_unranked_started = false;
+        let deck = (state.ranked.track == Track::Deck)
+            .then_some(own.deck)
+            .flatten();
+        native::board_find_self(
+            state,
+            state.ranked.selected_season,
+            state.ranked.format,
+            state.ranked.track,
+            own.rank.league,
+            own.rank.division,
+            state.ranked.players,
+            account,
+            deck,
+        );
+        state.ranked.revision = state.ranked.revision.wrapping_add(1);
+        return;
     }
     state.ranked.defaults_applied = true;
-    if changed {
+    state.ranked.smart_init_pending = false;
+    if !state.ranked.smart_unranked_started {
+        state.ranked.league = League::Champion;
+        state.ranked.division = None;
         state.ranked.reset_pages();
-        refresh(state);
+        state.ranked.smart_unranked_started = true;
+        native::board_highest_populated(
+            state,
+            state.ranked.selected_season,
+            state.ranked.format,
+            state.ranked.track,
+            state.ranked.players,
+        );
         state.ranked.revision = state.ranked.revision.wrapping_add(1);
     }
 }
@@ -397,17 +512,38 @@ fn open(cx: Cx<'_, '_, '_, '_, '_>) {
     cx.state.front_menu = false;
     cx.state.lobby.park_caret();
     cx.state.ranked.reset_pages();
+    cx.state.ranked.league = League::Champion;
+    cx.state.ranked.division = None;
     cx.state.ranked.user_picked_league = false;
     cx.state.ranked.user_picked_format = false;
     cx.state.ranked.defaults_applied = false;
+    cx.state.ranked.smart_init_pending = true;
+    cx.state.ranked.smart_unranked_started = false;
+    cx.state.ranked.scroll_to_self = false;
+    cx.state.ranked_net.board = None;
+    cx.state.ranked_net.board_error = None;
+    cx.state.ranked_net.board_resolved = None;
     if let Some(last) = recall_last_format(cx.state, cx.settings.as_deref()) {
         cx.state.ranked.format = last;
     }
     choice::recall(cx.state, cx.settings.as_deref());
-    refresh(cx.state);
     // The page's desk reads the account's decks and its queue entry as it
     // opens, as the Play tile's desk did when it unfolded.
     inline::opened(cx.state, cx.mailbox);
+}
+
+fn toggle_seasons(state: &mut LobbyState) {
+    let ui = &mut state.ranked;
+    ui.browsing_seasons = !ui.browsing_seasons;
+    ui.season_pages.clear();
+    ui.scroll_to_self = false;
+    if ui.browsing_seasons || ui.user_picked_league {
+        ui.smart_init_pending = false;
+        let request = ui.board_request();
+        native::board(state, request);
+    } else {
+        ui.requeue_smart_init();
+    }
 }
 
 pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
@@ -447,17 +583,18 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         Action::Format(format) if ui.format != format => {
             ui.format = format;
             ui.user_picked_format = true;
-            if !ui.user_picked_league {
-                ui.defaults_applied = false;
-            }
+            ui.scroll_to_self = false;
+            ui.requeue_smart_init();
             reset_pages = true;
         }
         Action::Track(track) if ui.track != track => {
             ui.track = track;
+            ui.scroll_to_self = false;
+            ui.requeue_smart_init();
             reset_pages = true;
         }
         Action::League(league) => {
-            ui.user_picked_league = true;
+            ui.lock_manual_board();
             if ui.league != league {
                 ui.league = league;
                 ui.division = None;
@@ -465,21 +602,21 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
             }
         }
         Action::Division(division) if ui.division != division => {
+            ui.lock_manual_board();
             ui.division = division;
             reset_pages = true;
         }
-        Action::Seasons => {
-            ui.browsing_seasons = !ui.browsing_seasons;
-            ui.season_pages.clear();
-            let request = ui.board_request();
-            native::board(state, request);
-        }
+        Action::Seasons => toggle_seasons(state),
         Action::Season(id) => {
             ui.selected_season = id;
+            ui.scroll_to_self = false;
+            ui.requeue_smart_init();
             reset_pages = true;
         }
         Action::Players(players) if ui.players != players => {
             ui.players = players;
+            ui.scroll_to_self = false;
+            ui.requeue_smart_init();
             reset_pages = true;
         }
         Action::Page(forward) => {
@@ -488,6 +625,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
             {
                 return;
             }
+            ui.lock_manual_board();
             let request = ui.board_request();
             native::board(state, request);
         }
@@ -495,8 +633,10 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     }
     if reset_pages {
         state.ranked.reset_pages();
-        let request = state.ranked.board_request();
-        native::board(state, request);
+        if !state.ranked.smart_init_pending {
+            let request = state.ranked.board_request();
+            native::board(state, request);
+        }
     }
     state.ranked.revision = state.ranked.revision.wrapping_add(1);
 }

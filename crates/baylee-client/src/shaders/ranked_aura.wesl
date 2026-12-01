@@ -1,8 +1,9 @@
-// Animated shader surface for Ranked matchmaking search and leaderboard podium
-// highlights:
+// Animated shader surface for Ranked matchmaking search, queue CTA and
+// leaderboard podium highlights:
 //   mode 0 = Matchmaking (firelight, rising embers and two diffuse ribbons)
 //   mode 1 = Match found flare (converging radiant halo + edge shimmer)
 //   mode 2 = Leaderboard podium / crest metallic shimmer
+//   mode 3 = Ornate Queue CTA ("Gegner suchen") ember/gold shimmer & filigree glow
 //
 // Uniforms only; respects `motion == 0.0` (reduce_motion) by holding a clean
 // static glow with zero time animation.
@@ -15,7 +16,7 @@ struct RankedAuraParams {
     accent: vec4<f32>,
     /// Secondary rim/flare colour (linear RGB; alpha unused).
     secondary: vec4<f32>,
-    /// 0.0 = matchmaking firelight, 1.0 = match found, 2.0 = podium shimmer.
+    /// 0.0 = matchmaking firelight, 1.0 = match found, 2.0 = podium, 3.0 = queue CTA.
     mode: f32,
     /// Overall intensity multiplier (0.0..1.5).
     intensity: f32,
@@ -99,7 +100,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         let band = exp(-pow((u - scan) / 0.28, 2.0)) * (0.16 + 0.08 * params.motion);
         rgb = mix(params.accent.rgb, params.secondary.rgb, clamp(halo * 2.0 + band, 0.0, 1.0));
         alpha = (halo + band + edge * edge * (0.18 + 0.10 * pulse)) * params.intensity;
-    } else {
+    } else if params.mode < 2.5 {
         // Mode 2: Leaderboard podium & crest metallic shimmer
         let u = in.uv.x * aspect + (1.0 - in.uv.y) * 0.35;
         let phase = fract(t * 0.14) * (aspect + 2.2) - 1.1;
@@ -109,7 +110,36 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         let rim = edge * edge * (0.08 + 0.12 * params.boost);
         rgb = mix(params.accent.rgb, params.secondary.rgb, clamp(shimmer * 0.8 + params.boost * 0.4, 0.0, 1.0));
         alpha = (left_glow + top_glow + rim + shimmer * (0.09 + 0.07 * params.boost)) * params.intensity;
+    } else {
+        // Mode 3: Ornate Queue CTA ("Gegner suchen") — ember hearth, gold metallic
+        // shimmer band, corner jewel flare, and subtle flanking sparks.
+        let breath = 0.5 + 0.5 * sin(t * 1.15);
+        let hearth = exp(-length((in.uv - vec2<f32>(0.50, 0.96)) * vec2<f32>(1.15, 1.35)) * 2.1);
+        let hearth_glow = hearth * (0.20 + 0.08 * breath + 0.14 * params.boost);
+
+        let u = in.uv.x * aspect + (1.0 - in.uv.y) * 0.42;
+        var shimmer = exp(-pow((in.uv.x - 0.50) * aspect / 0.65, 2.0)) * (0.10 + 0.08 * params.boost);
+        if params.motion > 0.5 {
+            let phase = fract(t * 0.24) * (aspect + 2.4) - 1.2;
+            let band = exp(-pow((u - phase) / 0.34, 2.0));
+            shimmer = band * (0.18 + 0.16 * params.boost) + shimmer * 0.45;
+        }
+
+        let flank = smoothstep(0.18, 0.52, abs(in.uv.x - 0.5) * 2.0);
+        let sparks = (embers(in.uv, size, t * 0.9, 0.0) + embers(in.uv, size, t * 0.85, 1.0) * 0.65)
+            * (0.45 + 0.55 * flank);
+
+        let top_crown = (1.0 - smoothstep(0.0, 0.24, in.uv.y)) * (0.13 + 0.12 * params.boost);
+        let rim = edge * edge * (0.22 + 0.16 * params.boost + 0.05 * breath);
+        let corner_uv = abs(in.uv - vec2<f32>(0.5, 0.5)) * 2.0;
+        let corner_flare = pow(clamp(corner_uv.x * corner_uv.y, 0.0, 1.0), 4.0)
+            * (0.24 + 0.20 * params.boost);
+
+        let gold_mix = clamp(shimmer * 2.4 + rim * 1.3 + corner_flare * 1.4 + sparks * 2.2, 0.0, 1.0);
+        rgb = mix(params.accent.rgb, params.secondary.rgb, gold_mix);
+        alpha = (hearth_glow + shimmer + sparks + top_crown + rim + corner_flare) * params.intensity;
     }
 
-    return vec4<f32>(rgb, clamp(alpha * inside, 0.0, 0.65));
+    let max_alpha = select(0.65, 0.86, params.mode >= 2.5);
+    return vec4<f32>(rgb, clamp(alpha * inside, 0.0, max_alpha));
 }

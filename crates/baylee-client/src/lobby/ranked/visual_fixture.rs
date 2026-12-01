@@ -29,9 +29,67 @@ fn fixture_session(state: &LobbyState) -> bool {
 
 pub(super) fn install(app: &mut App) {
     if enabled() {
-        app.add_systems(PostUpdate, challenges)
-            .add_systems(Update, seat_an_ai);
+        app.add_systems(PostUpdate, challenges).add_systems(
+            Update,
+            (
+                seat_an_ai,
+                dev_own_profile.before(super::apply_player_defaults),
+            ),
+        );
     }
+}
+
+fn dev_own_profile(
+    state: Res<LobbyState>,
+    mut book: ResMut<crate::lobby::ranked_profile::Book>,
+    mut requested: Local<bool>,
+    mut pending: Local<
+        Option<
+            std::sync::Mutex<
+                std::sync::mpsc::Receiver<Option<crate::lobby::ranked_profile::Profile>>,
+            >,
+        >,
+    >,
+) {
+    if !fixture_session(&state)
+        || book.own_loaded()
+        || std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_none()
+    {
+        return;
+    }
+    let received = pending
+        .as_ref()
+        .and_then(|rx| rx.lock().ok().and_then(|guard| guard.try_recv().ok()));
+    if let Some(maybe_profile) = received {
+        *pending = None;
+        if let Some(profile) = maybe_profile {
+            book.seed_own_for_test("Laurel#0001", profile);
+        }
+        return;
+    }
+    if *requested {
+        return;
+    }
+    *requested = true;
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    *pending = Some(std::sync::Mutex::new(rx));
+    let _ = std::thread::Builder::new()
+        .name("dev-fixture-profile".into())
+        .spawn(move || {
+            let profile = crate::lobby::central::endpoint()
+                .and_then(|ep| {
+                    baylee_account::ranked_read(
+                        &ep,
+                        api::Request::Profile {
+                            target: api::ProfileTarget::Handle("Laurel#0001".to_owned()),
+                            season: None,
+                        },
+                    )
+                })
+                .ok()
+                .and_then(|res| crate::lobby::ranked_profile::Profile::accept("Laurel#0001", res));
+            let _ = tx.send(profile);
+        });
 }
 
 /// A second after the fill-in time, the fixture seats an AI as Central would:
