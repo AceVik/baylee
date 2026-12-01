@@ -259,6 +259,9 @@ struct Args {
     /// Apply the same `--tactics-rules` to both nets in a numbers-only evaluation.
     #[arg(long, requires_all = ["opponent_model", "numbers_only"])]
     mirror_tactics: bool,
+    /// Set the historical neural opponent's rule groups for a numbers-only evaluation.
+    #[arg(long, requires_all = ["opponent_model", "numbers_only", "no_baseline"], conflicts_with = "mirror_tactics")]
+    opponent_tactics_rules: Option<String>,
     /// Use the live ranked duel settings for this two-net measurement.
     #[arg(long, value_parser = ["standard", "highlander", "commander"],
         requires_all = ["opponent_model", "numbers_only", "no_baseline"])]

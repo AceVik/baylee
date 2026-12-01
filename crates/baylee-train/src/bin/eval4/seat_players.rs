@@ -41,7 +41,7 @@ impl SeatPlayers {
             contract.learner_identity.as_ref(),
             shared.learner.as_ref(),
         )?;
-        let opponent = contract
+        let mut opponent = contract
             .opponent_path
             .as_deref()
             .map(|path| {
@@ -60,6 +60,15 @@ impl SeatPlayers {
                 )
             })
             .transpose()?;
+        if let Some(rules) = &contract.opponent_tactics_rules {
+            let rules = baylee_train::netplay4::TacticRules4::parse(rules)?;
+            ensure!(
+                opponent
+                    .as_mut()
+                    .is_some_and(|opponent| opponent.set_tactic_rules(rules)),
+                "opponent did not accept its tactics rules"
+            );
+        }
         Ok(Self {
             learner,
             opponent,
