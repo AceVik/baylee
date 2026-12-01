@@ -228,7 +228,8 @@ fn feed(hash: &mut Sha256, bytes: &[u8]) {
 }
 
 fn workspace_inputs(root: &Path, hash: &mut Sha256) -> Result<()> {
-    let mut manifest: toml::Value = fs::read_to_string(root.join("Cargo.toml"))?.parse()?;
+    let mut manifest: toml::Table = toml::from_str(&fs::read_to_string(root.join("Cargo.toml"))?)
+        .context("reading workspace Cargo.toml")?;
     let package = manifest
         .get_mut("workspace")
         .and_then(|v| v.get_mut("package"))
@@ -239,7 +240,8 @@ fn workspace_inputs(root: &Path, hash: &mut Sha256) -> Result<()> {
         .insert("version".into(), stable.clone())
         .context("Cargo workspace version")?;
     feed(hash, toml::to_string(&manifest)?.as_bytes());
-    let mut lock: toml::Value = fs::read_to_string(root.join("Cargo.lock"))?.parse()?;
+    let mut lock: toml::Table = toml::from_str(&fs::read_to_string(root.join("Cargo.lock"))?)
+        .context("reading workspace Cargo.lock")?;
     let locked = lock
         .get_mut("package")
         .and_then(toml::Value::as_array_mut)

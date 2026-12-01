@@ -1,6 +1,12 @@
 use super::*;
 
 #[test]
+fn release_engine_inputs_read_the_workspace_manifests() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    workspace_inputs(&root, &mut Sha256::new()).unwrap();
+}
+
+#[test]
 fn a_signed_worker_can_be_reused_only_for_its_recorded_inputs() {
     use baylee_update::sign::{SigningKey, sign};
     let temp = tempfile::tempdir().unwrap();

@@ -218,8 +218,6 @@ fn lobby_and_settings(client: &Client, _root: &Path) -> Result<()> {
     }
     client.click(press("Header(Nav(0))"))?;
     linger(1.5);
-    client.click(press("Front(FrontMenu)"))?;
-    linger(0.8);
     client.click(press("Settings(OpenSettings)"))?;
     client.wait_until("the settings", |s| {
         s.control("Settings(CloseSettings)").is_some()
