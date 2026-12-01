@@ -210,10 +210,50 @@ struct PlateScale {
 }
 
 impl PlateScale {
+    fn wide_full() -> Self {
+        let (row1_h, row2_h, row3_h, row_gap) = (25.0, 21.0, 18.0, 4.0);
+        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 72.0
+        let deck_h = 56.0;
+        Self {
+            pad_x: 18.0,
+            pad_y: 13.0,
+            col_gap: 15.0,
+            top_bar_h: 2.5,
+            border_w: 1.5,
+            row1_h,
+            row2_h,
+            row3_h,
+            row_gap,
+            header_h,
+            sep_h: 14.0,
+            gem_sz: 9.0,
+            deck_inset: 12.0,
+            deck_pad_x: 16.0,
+            deck_pad_top: 5.0,
+            deck_pad_bot: 12.0,
+            deck_col_gap: 13.0,
+            deck_h,
+            deck_art_w: (deck_h * 1.38).round(), // 77.0
+            show_deck_row3: true,
+            name_sz: 20.0,
+            name_icon_sz: 15.0,
+            rank_sz: 15.5,
+            elo_sz: 13.0,
+            stat_sz: 12.5,
+            stat_icon_sz: 11.5,
+            stat_gap: 12.0,
+            deck_name_sz: 15.0,
+            deck_rank_sz: 13.0,
+            deck_elo_sz: 11.5,
+            deck_stat_sz: 11.5,
+            deck_stat_icon_sz: 10.5,
+        }
+    }
+
     fn full() -> Self {
-        let (row1_h, row2_h, row3_h, row_gap) = (26.0, 21.0, 19.0, 4.0);
-        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 74.0
-        let deck_h = 54.0;
+        let (row1_h, row2_h, row3_h, row_gap) = (23.0, 20.0, 17.0, 4.0);
+        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 68.0
+        let deck_h = 52.0;
         Self {
             pad_x: 16.0,
             pad_y: 12.0,
@@ -225,25 +265,25 @@ impl PlateScale {
             row3_h,
             row_gap,
             header_h,
-            sep_h: 12.0,
-            gem_sz: 8.0,
+            sep_h: 13.0,
+            gem_sz: 8.5,
             deck_inset: 11.0,
             deck_pad_x: 14.0,
             deck_pad_top: 5.0,
             deck_pad_bot: 11.0,
             deck_col_gap: 11.0,
             deck_h,
-            deck_art_w: (deck_h * 1.37).round(), // 74.0
+            deck_art_w: (deck_h * 1.38).round(), // 72.0
             show_deck_row3: true,
-            name_sz: 18.5,
-            name_icon_sz: 14.0,
-            rank_sz: 14.5,
+            name_sz: 19.0,
+            name_icon_sz: 14.5,
+            rank_sz: 15.0,
             elo_sz: 12.5,
-            stat_sz: 12.0,
-            stat_icon_sz: 11.0,
-            stat_gap: 10.0,
+            stat_sz: 12.5,
+            stat_icon_sz: 11.5,
+            stat_gap: 11.5,
             deck_name_sz: 14.0,
-            deck_rank_sz: 12.0,
+            deck_rank_sz: 12.5,
             deck_elo_sz: 11.0,
             deck_stat_sz: 11.0,
             deck_stat_icon_sz: 10.0,
@@ -251,12 +291,12 @@ impl PlateScale {
     }
 
     fn medium() -> Self {
-        let (row1_h, row2_h, row3_h, row_gap) = (21.0, 17.0, 16.0, 3.0);
-        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 60.0
+        let (row1_h, row2_h, row3_h, row_gap) = (20.0, 17.0, 15.0, 3.0);
+        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 58.0
         let deck_h = 42.0;
         Self {
             pad_x: 13.0,
-            pad_y: 8.0,
+            pad_y: 7.5,
             col_gap: 10.0,
             top_bar_h: 2.0,
             border_w: 1.4,
@@ -266,14 +306,14 @@ impl PlateScale {
             row_gap,
             header_h,
             sep_h: 10.0,
-            gem_sz: 7.0,
+            gem_sz: 7.5,
             deck_inset: 9.0,
             deck_pad_x: 11.0,
-            deck_pad_top: 4.0,
-            deck_pad_bot: 7.0,
+            deck_pad_top: 3.5,
+            deck_pad_bot: 6.5,
             deck_col_gap: 9.0,
             deck_h,
-            deck_art_w: (deck_h * 1.37).round(), // 58.0
+            deck_art_w: (deck_h * 1.38).round(), // 58.0
             show_deck_row3: true,
             name_sz: 15.5,
             name_icon_sz: 12.0,
@@ -281,11 +321,11 @@ impl PlateScale {
             elo_sz: 11.0,
             stat_sz: 10.5,
             stat_icon_sz: 9.5,
-            stat_gap: 8.0,
+            stat_gap: 9.0,
             deck_name_sz: 12.0,
             deck_rank_sz: 10.5,
-            deck_elo_sz: 10.0,
-            deck_stat_sz: 10.0,
+            deck_elo_sz: 9.5,
+            deck_stat_sz: 9.8,
             deck_stat_icon_sz: 9.0,
         }
     }
@@ -293,10 +333,11 @@ impl PlateScale {
     fn compact() -> Self {
         let (row1_h, row2_h, row3_h, row_gap) = (17.0, 14.0, 13.0, 2.0);
         let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 48.0
-        let deck_h = 27.0;
+        // 32px guarantees full 2-row deck typography (11.5px + 10.0px) with ZERO descender clipping!
+        let deck_h = 32.0;
         Self {
             pad_x: 10.0,
-            pad_y: 5.0,
+            pad_y: 4.0,
             col_gap: 8.0,
             top_bar_h: 2.0,
             border_w: 1.2,
@@ -309,28 +350,34 @@ impl PlateScale {
             gem_sz: 6.0,
             deck_inset: 7.0,
             deck_pad_x: 9.0,
-            deck_pad_top: 3.0,
-            deck_pad_bot: 5.0,
+            deck_pad_top: 2.0,
+            deck_pad_bot: 4.0,
             deck_col_gap: 8.0,
             deck_h,
-            deck_art_w: (deck_h * 1.37).round(), // 37.0
+            deck_art_w: (deck_h * 1.38).round(), // 44.0
             show_deck_row3: false,
-            name_sz: 13.0,
-            name_icon_sz: 10.5,
+            name_sz: 13.5,
+            name_icon_sz: 11.0,
             rank_sz: 11.0,
-            elo_sz: 10.0,
+            elo_sz: 9.8,
             stat_sz: 9.5,
             stat_icon_sz: 8.5,
-            stat_gap: 6.0,
-            deck_name_sz: 11.0,
+            stat_gap: 7.0,
+            deck_name_sz: 11.2,
             deck_rank_sz: 10.0,
-            deck_elo_sz: 9.5,
+            deck_elo_sz: 9.2,
             deck_stat_sz: 9.0,
             deck_stat_icon_sz: 8.5,
         }
     }
 
-    fn for_slot_height(slot_h: f32) -> Self {
+    fn for_slot(slot_h: f32, canvas_w: f32) -> Self {
+        if canvas_w >= 1700.0 {
+            let wide = Self::wide_full();
+            if slot_h >= wide.total_height() {
+                return wide;
+            }
+        }
         let full = Self::full();
         if slot_h >= full.total_height() {
             return full;
@@ -447,7 +494,7 @@ fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
         let rows = count.max(1);
         #[expect(clippy::cast_precision_loss, reason = "rows is 1..=8")]
         let slot_h = (band_h - gap * (rows - 1) as f32) / rows as f32;
-        let scale = PlateScale::for_slot_height(slot_h);
+        let scale = PlateScale::for_slot(slot_h, w);
         let card_h = scale.total_height().min(slot_h.max(90.0));
         #[expect(clippy::cast_precision_loss, reason = "rows is 1..=8")]
         let total_h = card_h * rows as f32 + gap * (rows - 1) as f32;
@@ -480,8 +527,8 @@ fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
 
     // Balanced symmetrical wing sizing: equal breathing room between the outer
     // gold border hairline and the central astrolabe keep-out circle!
-    let min_wing_pad = (w * 0.018).clamp(20.0, 38.0);
-    let max_card_w = if count == 2 { 476.0 } else { 440.0 };
+    let min_wing_pad = (w * 0.018).clamp(20.0, 42.0);
+    let max_card_w = if count == 2 { 536.0 } else { 484.0 };
     let card_w = (wing_zone_w - 2.0 * min_wing_pad)
         .floor()
         .clamp(280.0, max_card_w);
@@ -490,7 +537,7 @@ fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
 
     // 1. 1v1 Versus: symmetric left/right flanking centered on the astrolabe's horizontal axis.
     if count == 2 {
-        let scale = PlateScale::for_slot_height(band_h);
+        let scale = PlateScale::for_slot(band_h, w);
         let card_h = scale.total_height();
         let top = (cy - card_h * 0.5)
             .clamp(safe_top, (safe_bottom - card_h).max(safe_top))
@@ -539,14 +586,14 @@ fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
         let max_side = left_indices.len().max(right_indices.len()).max(1);
         let team_hdr_h = if max_side >= 4 { 20.0 } else { 26.0 };
         let row_gap = match max_side {
-            0..=2 => 16.0,
+            0..=2 => 18.0,
             3 => 10.0,
-            _ => 6.0,
+            _ => 4.0,
         };
         let wing_avail_h = (band_h - team_hdr_h - 4.0).max(100.0);
         #[expect(clippy::cast_precision_loss, reason = "max_side is 1..=7")]
         let slot_h = (wing_avail_h - row_gap * (max_side - 1) as f32) / max_side as f32;
-        let scale = PlateScale::for_slot_height(slot_h);
+        let scale = PlateScale::for_slot(slot_h, w);
         let card_h = scale.total_height();
 
         let place_wing = |indices: &[usize], x: f32| -> (Vec<SeatPlacement>, f32, f32) {
@@ -621,13 +668,13 @@ fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
     let right_n = count - left_n;
     let max_arc = left_n.max(right_n).max(1);
     let row_gap = match max_arc {
-        0..=2 => 18.0,
-        3 => 10.0,
-        _ => 6.0,
+        0..=2 => 26.0,
+        3 => 12.0,
+        _ => 7.0,
     };
     #[expect(clippy::cast_precision_loss, reason = "max_arc is 1..=4")]
     let slot_h = (band_h - row_gap * (max_arc - 1) as f32) / max_arc as f32;
-    let scale = PlateScale::for_slot_height(slot_h);
+    let scale = PlateScale::for_slot(slot_h, w);
     let card_h = scale.total_height();
 
     // Compute orbital inward curve that hugs the circular astrolabe contour while
@@ -689,7 +736,7 @@ fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
         scale,
         placements,
         team_headers: Vec::new(),
-        vs_top_px: None,
+        vs_top_px: Some(vs_y.round()),
         safe_top,
         safe_bottom,
         gold_inner_x,
@@ -1709,10 +1756,15 @@ fn draw_layout(
         commands.entity(root).add_child(assembly);
     }
 
-    // Floating `V S` crest anchored cleanly below `loading.wesl`'s milestone lights.
+    // Floating center crest anchored cleanly below `loading.wesl`'s milestone lights:
+    // `V S` for 1v1 & Two-Team matchups, `F F A` for Free-For-All orbital tables!
     if let Some(vs_top) = plan.vs_top_px {
         let ranked = seats.first().is_some_and(|s| s.is_ranked);
-        let crest = spawn_versus_crest(commands, fonts, ranked, vs_top);
+        let label = match plan.mode {
+            LayoutMode::OrbitalFfa => "F F A",
+            _ => "V S",
+        };
+        let crest = spawn_center_crest(commands, fonts, label, ranked, vs_top);
         commands.entity(root).add_child(crest);
     }
 }
@@ -1812,9 +1864,10 @@ fn spawn_team_wing_rail(commands: &mut Commands, hdr: TeamWingHeader) -> Entity 
         .id()
 }
 
-fn spawn_versus_crest(
+fn spawn_center_crest(
     commands: &mut Commands,
     fonts: &UiFonts,
+    label: &str,
     ranked: bool,
     vs_top_px: f32,
 ) -> Entity {
@@ -1852,7 +1905,7 @@ fn spawn_versus_crest(
             ))
             .with_children(|pill| {
                 pill.spawn((
-                    Text::new("V S"),
+                    Text::new(label),
                     TextFont {
                         font: fonts.serif.clone().into(),
                         font_size: 13.5.into(),
@@ -2132,7 +2185,7 @@ fn spawn_player_three_rows(
                     height: Val::Px(s.row2_h),
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
+                    column_gap: Val::Px(7.0),
                     overflow: Overflow::clip(),
                     ..default()
                 },
@@ -2165,7 +2218,7 @@ fn spawn_player_three_rows(
                     },
                     Text::new("·"),
                     tf(fonts, s.elo_sz),
-                    TextColor(palette::MUTED.with_alpha(0.55)),
+                    TextColor(palette::MUTED.with_alpha(0.50)),
                     TextLayout::no_wrap(),
                     Pickable::IGNORE,
                 ));
@@ -2184,7 +2237,7 @@ fn spawn_player_three_rows(
                     },
                     Text::new(seat.player_elo.clone()),
                     tf(fonts, s.elo_sz),
-                    TextColor(palette::INK.with_alpha(0.68)),
+                    TextColor(palette::INK.with_alpha(0.64)),
                     TextLayout::no_wrap(),
                     Pickable::IGNORE,
                 ));
@@ -2328,8 +2381,9 @@ fn spawn_icon_record_row(
         });
 }
 
-/// Richly ornamented filigree separator + gilded hanging suspension clasps at
-/// the top of the Hanging Deck Sub-Plate.
+/// Richly ornamented double-stepped filigree separator + riveted gilded
+/// suspension clasps at the top of the Hanging Deck Sub-Plate.
+#[allow(clippy::too_many_lines)]
 fn spawn_ornate_separator(
     commands: &mut Commands,
     seat_idx: usize,
@@ -2338,7 +2392,7 @@ fn spawn_ornate_separator(
     s: PlateScale,
 ) -> Entity {
     let diamond_rot = UiTransform::from_rotation(Rot2::radians(std::f32::consts::FRAC_PI_4));
-    let pip_sz = (s.gem_sz * 0.48).max(3.0);
+    let pip_sz = (s.gem_sz * 0.46).max(3.0);
 
     commands
         .spawn((
@@ -2348,71 +2402,123 @@ fn spawn_ornate_separator(
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                padding: UiRect::horizontal(Val::Px(14.0)),
-                column_gap: Val::Px(6.0),
+                padding: UiRect::horizontal(Val::Px(18.0)),
+                column_gap: Val::Px(7.0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .with_children(|bar| {
+            // Left & right sculpted brass suspension clasps hooking onto the Player Plate rim.
             for is_left in [true, false] {
+                let clasp_h = (s.sep_h * 0.78).clamp(5.0, 10.0);
                 let mut clasp_node = Node {
                     position_type: PositionType::Absolute,
                     top: Val::Px(0.0),
-                    width: Val::Px(3.0),
-                    height: Val::Px((s.sep_h * 0.65).clamp(4.0, 8.0)),
+                    width: Val::Px(4.5),
+                    height: Val::Px(clasp_h),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::FlexEnd,
+                    padding: UiRect::bottom(Val::Px(1.5)),
+                    border: UiRect {
+                        left: Val::Px(0.8),
+                        right: Val::Px(0.8),
+                        bottom: Val::Px(0.8),
+                        top: Val::Px(0.0),
+                    },
                     border_radius: BorderRadius {
                         top_left: Val::Px(0.0).into(),
                         top_right: Val::Px(0.0).into(),
-                        bottom_left: Val::Px(2.0).into(),
-                        bottom_right: Val::Px(2.0).into(),
+                        bottom_left: Val::Px(2.5).into(),
+                        bottom_right: Val::Px(2.5).into(),
                     },
                     ..default()
                 };
                 if is_left {
-                    clasp_node.left = Val::Px(10.0);
+                    clasp_node.left = Val::Px(9.0);
                 } else {
-                    clasp_node.right = Val::Px(10.0);
+                    clasp_node.right = Val::Px(9.0);
                 }
                 bar.spawn((
                     clasp_node,
-                    BackgroundColor(GOLD_ACCENT.with_alpha(0.75)),
+                    BackgroundColor(Color::srgba(0.16, 0.14, 0.12, 0.96)),
+                    BorderColor::all(GOLD_ACCENT.with_alpha(0.85)),
                     Pickable::IGNORE,
-                ));
+                ))
+                .with_children(|pin| {
+                    pin.spawn((
+                        Node {
+                            width: Val::Px(2.0),
+                            height: Val::Px(2.0),
+                            border_radius: BorderRadius::all(Val::Px(1.0)),
+                            ..default()
+                        },
+                        BackgroundColor(GOLD_ACCENT),
+                        Pickable::IGNORE,
+                    ));
+                });
             }
 
             spawn_filigree_wing(bar, seat_idx, accent, pip_sz, diamond_rot, true);
 
-            // Central ornate diamond jewel flourish.
+            // Central sculpted diamond jewel flourish with double filigree halo.
             bar.spawn((
                 Node {
-                    width: Val::Px(s.gem_sz),
-                    height: Val::Px(s.gem_sz),
+                    width: Val::Px(s.gem_sz + 3.0),
+                    height: Val::Px(s.gem_sz + 3.0),
                     flex_shrink: 0.0,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    border: UiRect::all(Val::Px(1.2)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.05, 0.06, 0.12, 0.98)),
-                BorderColor::all(GOLD_ACCENT.with_alpha(0.88)),
-                diamond_rot,
                 Pickable::IGNORE,
             ))
-            .with_children(|bezel| {
-                bezel.spawn((
-                    SeatSlot {
-                        seat: seat_idx,
-                        field: SlotField::SeparatorGem,
-                    },
+            .with_children(|center| {
+                // Soft outer jewel halo diamond
+                center.spawn((
                     Node {
-                        width: Val::Px((s.gem_sz * 0.46).max(2.5)),
-                        height: Val::Px((s.gem_sz * 0.46).max(2.5)),
+                        position_type: PositionType::Absolute,
+                        width: Val::Px(s.gem_sz + 4.0),
+                        height: Val::Px(s.gem_sz + 4.0),
+                        border: UiRect::all(Val::Px(0.8)),
                         ..default()
                     },
-                    BackgroundColor(gem),
+                    BackgroundColor(gem.with_alpha(0.14)),
+                    BorderColor::all(accent.with_alpha(0.45)),
+                    diamond_rot,
                     Pickable::IGNORE,
                 ));
+                // Sculpted golden bezel + luminous tier gem core
+                center
+                    .spawn((
+                        Node {
+                            width: Val::Px(s.gem_sz),
+                            height: Val::Px(s.gem_sz),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            border: UiRect::all(Val::Px(1.2)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.05, 0.06, 0.12, 0.98)),
+                        BorderColor::all(GOLD_ACCENT.with_alpha(0.94)),
+                        diamond_rot,
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|bezel| {
+                        bezel.spawn((
+                            SeatSlot {
+                                seat: seat_idx,
+                                field: SlotField::SeparatorGem,
+                            },
+                            Node {
+                                width: Val::Px((s.gem_sz * 0.50).max(2.5)),
+                                height: Val::Px((s.gem_sz * 0.50).max(2.5)),
+                                ..default()
+                            },
+                            BackgroundColor(gem),
+                            Pickable::IGNORE,
+                        ));
+                    });
             });
 
             spawn_filigree_wing(bar, seat_idx, accent, pip_sz, diamond_rot, false);
@@ -2431,7 +2537,7 @@ fn spawn_filigree_wing(
     bar.spawn((
         Node {
             flex_grow: 1.0,
-            height: Val::Px(3.0),
+            height: Val::Px(5.0),
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: Val::Px(5.0),
@@ -2450,7 +2556,7 @@ fn spawn_filigree_wing(
                 height: Val::Px(1.0),
                 ..default()
             },
-            BackgroundColor(accent.with_alpha(0.45)),
+            BackgroundColor(accent.with_alpha(0.46)),
             Pickable::IGNORE,
         );
         let pip = (
@@ -2460,26 +2566,39 @@ fn spawn_filigree_wing(
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(GOLD_ACCENT.with_alpha(0.72)),
+            BackgroundColor(GOLD_ACCENT.with_alpha(0.84)),
             diamond_rot,
             Pickable::IGNORE,
         );
-        let inner = (
+        let mid_bar = (
             Node {
-                width: Val::Px(14.0),
-                height: Val::Px(1.5),
+                width: Val::Px(18.0),
+                height: Val::Px(1.6),
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(accent.with_alpha(0.78)),
+            BackgroundColor(GOLD_ACCENT.with_alpha(0.72)),
+            Pickable::IGNORE,
+        );
+        let inner_dot = (
+            Node {
+                width: Val::Px((pip_sz * 0.65).max(2.0)),
+                height: Val::Px((pip_sz * 0.65).max(2.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(accent.with_alpha(0.92)),
+            diamond_rot,
             Pickable::IGNORE,
         );
         if left_side {
             wing.spawn(outer);
             wing.spawn(pip);
-            wing.spawn(inner);
+            wing.spawn(mid_bar);
+            wing.spawn(inner_dot);
         } else {
-            wing.spawn(inner);
+            wing.spawn(inner_dot);
+            wing.spawn(mid_bar);
             wing.spawn(pip);
             wing.spawn(outer);
         }
@@ -2922,10 +3041,10 @@ fn spawn_borderless_glow_emblem(
         ))
         .id();
 
-    // Borderless seasonal RankArt painting (4% optical bleed compensates for the
-    // ~4% transparent canvas margin around the painted crown & division clasp so
-    // visible top/bottom ink aligns flush with the left Avatar & 3 text rows).
-    let art_pad = -(size * 0.03);
+    // Borderless seasonal RankArt painting (5% optical bleed compensates for the
+    // ~5% transparent canvas margin around the painted crown & division clasp so
+    // visible top/bottom ink aligns flush with the left Avatar/Deck Art & text rows).
+    let art_pad = -(size * 0.05);
     let mut art_node = commands.spawn((
         SeatSlot {
             seat: seat_idx,
@@ -3078,6 +3197,7 @@ mod tests {
     #[test]
     fn avatar_three_rows_and_emblem_share_exact_combined_height() {
         for s in [
+            PlateScale::wide_full(),
             PlateScale::full(),
             PlateScale::medium(),
             PlateScale::compact(),
@@ -3089,6 +3209,11 @@ mod tests {
                 s.header_h
             );
             assert!(s.deck_inset >= 6.0 && s.deck_inset <= 14.0);
+            assert!(
+                s.deck_h >= 32.0,
+                "compact deck height {} must prevent 2-line descender clipping",
+                s.deck_h
+            );
         }
     }
 

@@ -96,17 +96,17 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     }
 
     let intensity = max(params.metal.w, 0.35);
-    let rim_boost = clamp(near_a - core_a * 0.35, 0.0, 1.0);
-    let glow_raw = (near_a * 0.56 + mid_a * 0.48 + far_a * 0.26 + rim_boost * 0.34)
+    let rim_boost = clamp(near_a - core_a * 0.30, 0.0, 1.0);
+    let glow_raw = (near_a * 0.62 + mid_a * 0.52 + far_a * 0.28 + rim_boost * 0.44)
         * breath
         * intensity
         * quad_fade;
-    let glow_a = clamp(glow_raw, 0.0, 0.92);
-    let drop_a = clamp(shadow_a * 0.78 * quad_fade, 0.0, 0.78);
+    let glow_a = clamp(glow_raw, 0.0, 0.94);
+    let drop_a = clamp(shadow_a * 0.84 * quad_fade, 0.0, 0.84);
 
     // Rich metallic + jewel contour luminescence with subtle crystalline highlights.
-    let base_glow = mix(params.metal.rgb, params.gem.rgb, 0.38 + 0.44 * wave);
-    let bright_rim = mix(base_glow, vec3<f32>(1.0, 0.97, 0.90), 0.22 * rim_boost + 0.28 * glint);
+    let base_glow = mix(params.metal.rgb, params.gem.rgb, 0.36 + 0.48 * wave);
+    let bright_rim = mix(base_glow, vec3<f32>(1.0, 0.98, 0.92), 0.28 * rim_boost + 0.32 * glint);
     let shadow_col = vec3<f32>(0.006, 0.008, 0.018);
 
     // Composite luminous glow over dark drop-shadow in straight-alpha output.
