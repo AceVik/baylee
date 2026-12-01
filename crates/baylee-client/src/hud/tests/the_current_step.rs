@@ -211,3 +211,114 @@ fn a_dead_step_is_not_gilded_and_stillness_cuts() {
     assert!(gold(&app, &upkeep).abs() < 1e-6, "the light stayed");
     assert!(gold(&app, &untap).abs() < 1e-6, "a dead step was gilded");
 }
+
+/// Non-priority active steps (`Untap`, `Cleanup`), inactive seats' mirror
+/// under-ticks, and active-seat caption/name ink ease smoothly across steps
+/// and turn handoffs, and write zero components once settled.
+#[test]
+fn step_ticks_and_active_seat_ink_ease_smoothly_and_settle_silently() {
+    let mut app = harness();
+    let p0 = PlayerId::new(0);
+    let p1 = PlayerId::new(1);
+
+    let p0_untap = app
+        .world_mut()
+        .spawn((
+            StepTick {
+                player: p0,
+                row: RailRow::Untap,
+                live: false,
+            },
+            BackgroundColor(Color::NONE),
+        ))
+        .id();
+    let p1_untap = app
+        .world_mut()
+        .spawn((
+            StepTick {
+                player: p1,
+                row: RailRow::Untap,
+                live: false,
+            },
+            BackgroundColor(Color::NONE),
+        ))
+        .id();
+    let p0_name = app
+        .world_mut()
+        .spawn((
+            seatbar::attached::SeatNameInk {
+                player: p0,
+                rest: palette::ACTIVE,
+            },
+            TextColor(palette::CANDLE),
+        ))
+        .id();
+    let p1_name = app
+        .world_mut()
+        .spawn((
+            seatbar::attached::SeatNameInk {
+                player: p1,
+                rest: palette::DIALOG_INK,
+            },
+            TextColor(palette::DIALOG_INK),
+        ))
+        .id();
+
+    let alpha = |app: &App, e: Entity| {
+        app.world()
+            .entity(e)
+            .get::<BackgroundColor>()
+            .unwrap()
+            .0
+            .alpha()
+    };
+    show(&mut app, at(p0, Phase::Beginning, Step::Untap));
+    frame(&mut app);
+    let (p0_a1, p1_a1) = (alpha(&app, p0_untap), alpha(&app, p1_untap));
+    assert!(
+        p0_a1 > 0.0 && p0_a1 < 1.0,
+        "active Untap tick cut to {p0_a1}"
+    );
+    assert!(
+        p1_a1 > 0.0 && p1_a1 < 0.5,
+        "mirror Untap tick cut to {p1_a1}"
+    );
+
+    for _ in 0..200 {
+        frame(&mut app);
+    }
+    let (p0_settled, p1_settled) = (alpha(&app, p0_untap), alpha(&app, p1_untap));
+    assert!(
+        (p0_settled - 1.0).abs() < 1e-4,
+        "gold tick settled to {p0_settled}"
+    );
+    assert!(
+        (p1_settled - 0.5).abs() < 1e-4,
+        "brass mirror tick settled to {p1_settled}"
+    );
+
+    // Hand turn from p0 to p1: name ink glides smoothly rather than cutting.
+    show(&mut app, at(p1, Phase::FirstMain, Step::Main));
+    frame(&mut app);
+    let p0_mid = app.world().entity(p0_name).get::<TextColor>().unwrap().0;
+    let p1_mid = app.world().entity(p1_name).get::<TextColor>().unwrap().0;
+    assert_ne!(p0_mid, palette::CANDLE, "p0 name began leaving CANDLE");
+    assert_ne!(p0_mid, palette::ACTIVE, "p0 name eased rather than cutting");
+    assert_ne!(
+        p1_mid,
+        palette::DIALOG_INK,
+        "p1 name began rising toward CANDLE"
+    );
+    assert_ne!(p1_mid, palette::CANDLE, "p1 name eased rather than cutting");
+
+    for _ in 0..200 {
+        frame(&mut app);
+    }
+    frame(&mut app);
+    frame(&mut app);
+    assert_eq!(
+        app.world().resource::<Written>().0,
+        0,
+        "settled ticks and active seat ink must write nothing"
+    );
+}

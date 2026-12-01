@@ -357,6 +357,14 @@ pub struct StepPace(pub baylee_client_core::phasepace::PhasePace);
 #[derive(Resource, Default, Debug)]
 pub struct StepLights {
     lit: std::collections::BTreeMap<(baylee_core::ids::PlayerId, RailRow), f32>,
+    /// Smooth under-tick brightness (0..1) for the active seat's non-priority
+    /// steps (`Untap`, `Cleanup`), eased alongside `lit`.
+    gold_tick: std::collections::BTreeMap<(baylee_core::ids::PlayerId, RailRow), f32>,
+    /// Smooth under-tick brightness (0..1) for inactive seats' mirror step.
+    brass_tick: std::collections::BTreeMap<(baylee_core::ids::PlayerId, RailRow), f32>,
+    /// Smooth active-seat highlight (0..1) easing caption and name ink across
+    /// turn handoffs without tearing down the seat bars.
+    active_seat: std::collections::BTreeMap<baylee_core::ids::PlayerId, f32>,
 }
 
 /// A step tile that wears the step light: its seat and step, and the frame
@@ -384,6 +392,19 @@ pub struct StepInk {
     pub key: (baylee_core::ids::PlayerId, RailRow),
     /// What it wears with no light on it.
     pub rest: Color,
+}
+
+/// The under-tick beneath a step tile, eased smoothly for non-priority active
+/// steps (`Untap`, `Cleanup`) and inactive seats' mirror step so stepping
+/// through a turn never needs to despawn and respawn the tiles.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct StepTick {
+    /// The bar's seat.
+    pub player: baylee_core::ids::PlayerId,
+    /// The tile's step.
+    pub row: RailRow,
+    /// Whether this step grants priority (non-live tiles use gold when active).
+    pub live: bool,
 }
 
 /// The block that says whether it is day or night, and which designation it
@@ -1834,6 +1855,11 @@ pub struct OverlayTree<'w, 's> {
     /// and opened, and so on while the pointer rested: the reveal flickered
     /// and the preview with it (owner, 12.10.2026).
     pub(crate) reveal: Query<'w, 's, Entity, With<revealed::RevealSheet>>,
+    /// The retained hand zone, rebuilt only when hand cards, playability,
+    /// selection, grouping, width, or perspective actually change — never on
+    /// pointer hover moves or unrelated phase ticks.
+    pub(crate) hand: Query<'w, 's, Entity, With<HandScroll>>,
+    pub(crate) hand_key: Local<'s, Option<hand::HandZoneKey>>,
     /// The drawer's **panel**, as a box rather than as an entity — and the one
     /// field here that is not about surviving the sweep.
     ///

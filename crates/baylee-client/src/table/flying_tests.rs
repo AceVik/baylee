@@ -33,6 +33,7 @@ fn card(slot: u32, flying: bool) -> Placement {
         covered: false,
         room: baylee_client_core::cardplate::PlateRoom::OPEN,
         tucked: false,
+        row_shift: None,
         shown: true,
         rung: 0.0,
     }

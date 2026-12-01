@@ -300,8 +300,15 @@ pub(in crate::hud) fn role_of(duel: &Duel, player: PlayerId) -> SeatRole {
 #[derive(Resource, Default, PartialEq)]
 pub struct BarRevision {
     roster: u64,
-    /// The snapshot the seats, life and counts came from.
-    seq: Option<u64>,
+    /// The viewing seat (or `None` for spectators), which changes "You (Name)".
+    reader: Option<PlayerId>,
+    /// Structural layout of every seat's attached bar; ordinary phase steps,
+    /// life updates, and zone count changes leave this equal and update in place.
+    seats: Vec<SeatStructure>,
+    /// Digit count of the displayed turn numeral (9 -> 10 adds a cell).
+    turn_digits: usize,
+    /// Snapshot sequence — populated only while any shelf uses legacy `Density::Mark`.
+    mark_seq: Option<u64>,
     /// The standing orders, which decide every tile's frame.
     orders: Option<PhaseOrders>,
     /// Which seat the camera is framing — the bar's name cell is where a
@@ -322,15 +329,65 @@ pub struct BarRevision {
     lang: Option<Lang>,
     /// The text step, which the plates are drawn at.
     step: Option<crate::shellkit::TextSize>,
-    /// The step the table's pace shows ([`super::StepPace`]), which the
-    /// bars draw rather than the view's.
-    shown: Option<baylee_client_core::phasepace::Shown>,
+    /// The paced step — populated only while any shelf uses legacy `Density::Mark`.
+    mark_shown: Option<baylee_client_core::phasepace::Shown>,
     /// Texture-arrival epoch while any seat controls at least one emblem, so
     /// newly arrived emblem artwork replaces the placeholder thumbnail.
     emblem_textures: u64,
     /// Card-text revision while any seat controls at least one emblem, so
     /// localized emblem names refresh when catalog text arrives.
     emblem_texts: u64,
+}
+
+/// Structural fingerprint of one seat's attached desktop panels.
+///
+/// Only changes that alter the entity tree itself (lost state, monarch/initiative
+/// marks, unlimited hand size, rare counter details, floating mana line, or
+/// emblem strip) trigger a `SeatBarRoot` rebuild; step ticks, turn handoffs,
+/// life totals, and base zone counts update in place.
+#[derive(PartialEq)]
+struct SeatStructure {
+    player: PlayerId,
+    /// Packed structural bits: viewer | lost | monarch | initiative | unlimited hand.
+    flags: u8,
+    extra_details: Vec<baylee_client_core::seatplate::Detail>,
+    pool: Vec<baylee_client_core::manapool::Floating>,
+    emblems: Vec<(baylee_view::SharedName, Option<baylee_view::RulesFace>)>,
+}
+
+impl SeatStructure {
+    fn of(view: &PlayerView, player: PlayerId) -> Option<Self> {
+        let plate = baylee_client_core::seatplate::SeatPlate::of(view, player)?;
+        let mut unlimited_hand = false;
+        let mut extra_details = Vec::new();
+        for detail in plate.details {
+            match detail {
+                baylee_client_core::seatplate::Detail::Hand { unlimited, .. } => {
+                    unlimited_hand = unlimited;
+                }
+                baylee_client_core::seatplate::Detail::Library(_)
+                | baylee_client_core::seatplate::Detail::Graveyard(_)
+                | baylee_client_core::seatplate::Detail::Exile(_) => {}
+                other => extra_details.push(other),
+            }
+        }
+        let flags = u8::from(player == view.seat)
+            | (u8::from(plate.lost) << 1)
+            | (u8::from(plate.monarch) << 2)
+            | (u8::from(plate.initiative) << 3)
+            | (u8::from(unlimited_hand) << 4);
+        let emblems = baylee_client_core::board::emblems_of(view, player)
+            .into_iter()
+            .map(|e| (e.name.clone(), e.rules))
+            .collect();
+        Some(Self {
+            player,
+            flags,
+            extra_details,
+            pool: plate.pool,
+            emblems,
+        })
+    }
 }
 
 /// Measures every seat's shelf through the rig the camera was set from.
@@ -480,6 +537,7 @@ pub fn sync_seat_bars(
     mut textures: Option<ResMut<crate::textures::CardTextures>>,
     assets: Option<Res<AssetServer>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
+    mut live: attached::SeatBarLive,
 ) {
     let lang = Lang::of(&settings.lang);
     let orders = prefs.orders().clone();
@@ -496,9 +554,23 @@ pub fn sync_seat_bars(
         .iter()
         .map(|(player, shelf)| (*player, shelf.density))
         .collect();
+    let any_mark = densities.iter().any(|(_, d)| *d == Density::Mark);
+    let seq = duel.board.as_ref().map(|b| b.seq);
+    let shown = pace.as_ref().and_then(|p| p.0.shown());
+    let paced = pace.as_ref().and_then(|p| super::rail::paced(view, p));
+    let paced_view = paced.as_ref().unwrap_or(view);
+    let seats: Vec<SeatStructure> = view
+        .seats
+        .iter()
+        .filter_map(|seat| SeatStructure::of(view, seat.player))
+        .collect();
+    let turn_digits = paced_view.turn.to_string().len();
     let fresh = BarRevision {
         roster: duel.roster_revision(),
-        seq: duel.board.as_ref().map(|b| b.seq),
+        reader: duel.reader(),
+        seats,
+        turn_digits,
+        mark_seq: any_mark.then_some(seq).flatten(),
         orders: Some(orders.clone()),
         focus: duel.visiting,
         densities,
@@ -520,7 +592,7 @@ pub fn sync_seat_bars(
         designated,
         lang: Some(lang),
         step: Some(settings.text_size),
-        shown: pace.as_ref().and_then(|p| p.0.shown()),
+        mark_shown: any_mark.then_some(shown).flatten(),
         emblem_textures: if any_emblems {
             textures.as_ref().map_or(0, |t| t.epoch())
         } else {
@@ -532,15 +604,26 @@ pub fn sync_seat_bars(
             0
         },
     };
+    let live_key = attached::LiveBarKey {
+        seq,
+        shown,
+        lang: Some(lang),
+        roster: duel.roster_revision(),
+        reader: duel.reader(),
+    };
     if *revision == fresh && !existing.is_empty() {
+        if !any_mark && *live.last != live_key {
+            *live.last = live_key;
+            attached::update_in_place(&duel, paced_view, lang, &mut live);
+        }
         return;
     }
     *revision = fresh;
+    *live.last = live_key;
     // Built in the step, turn and active seat the table's pace shows, so
     // the tiles, their caption and the turn's marks walk the turn at a pace
     // a person can follow (owner, 29.10.2026).
-    let paced = pace.as_ref().and_then(|p| super::rail::paced(view, p));
-    let view = paced.as_ref().unwrap_or(view);
+    let view = paced_view;
 
     for entity in &existing {
         commands.entity(entity).try_despawn();
@@ -1705,31 +1788,37 @@ fn spawn_tile(
 
     // Every turn passes through untap and cleanup, so "the game is in a step
     // no stop can be arranged in" happens twice a turn and is not an edge
-    // case. It is marked with an under-tick rather than a frame, because the
-    // tile is still dead: the game being somewhere does not make it a
-    // control.
-    if state.now && (!state.live || !state.gold) {
-        let tick = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(0),
-                    right: px(0),
-                    bottom: px(-HALO_OUT),
-                    height: px(2),
-                    border_radius: BorderRadius::all(px(1)),
-                    ..default()
-                },
-                BackgroundColor(if state.gold {
-                    palette::ACTIVE
-                } else {
-                    palette::BRASS.with_alpha(0.5)
-                }),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(tile).add_child(tick);
-    }
+    // case. Always spawn the under-tick with `StepTick` so `glow_the_steps`
+    // fades both dead-step gold ticks and inactive seats' brass mirror ticks
+    // smoothly in place without rebuilding the bar on every step.
+    let initial_tick = if state.now && !state.live && state.gold {
+        palette::ACTIVE
+    } else if state.now && !state.gold {
+        palette::BRASS.with_alpha(0.5)
+    } else {
+        Color::NONE
+    };
+    let tick = commands
+        .spawn((
+            super::StepTick {
+                player: state.player,
+                row: state.row,
+                live: state.live,
+            },
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                right: px(0),
+                bottom: px(-HALO_OUT),
+                height: px(2),
+                border_radius: BorderRadius::all(px(1)),
+                ..default()
+            },
+            BackgroundColor(initial_tick),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(tile).add_child(tick);
     tile
 }
 

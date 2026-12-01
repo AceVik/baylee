@@ -345,6 +345,12 @@ impl Placing {
         self.frames = Self::FRAMES;
     }
 
+    /// Whether a replay jump is currently snapping poses into place.
+    #[must_use]
+    pub(crate) const fn active(self) -> bool {
+        self.frames > 0
+    }
+
     /// Whether this frame places, counting it.
     fn spend(&mut self) -> bool {
         if self.frames == 0 {
