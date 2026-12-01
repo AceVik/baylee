@@ -51,16 +51,71 @@ fn strict_pair_map_maximizes_legal_score_and_rejects_missing_options() {
     let mut candidates = menu(&view, &pending);
     assert_eq!(candidates.pairs.len(), 2);
     assert_eq!(
-        strict_pair_map(&[1.0, 2.0], &candidates, &view, &pending).unwrap(),
+        strict_pair_map(&[1.0, 2.0], &candidates, &pending).unwrap(),
         vec![0, 1]
     );
     assert_eq!(
-        strict_pair_map(&[-1.0, -2.0], &candidates, &view, &pending).unwrap(),
+        strict_pair_map(&[-1.0, -2.0], &candidates, &pending).unwrap(),
         vec![0, 0]
     );
     candidates.pairs.pop();
     candidates.pair_objects.pop();
-    assert!(strict_pair_map(&[1.0], &candidates, &view, &pending).is_err());
+    assert!(strict_pair_map(&[1.0], &candidates, &pending).is_err());
+}
+
+#[test]
+fn strict_pair_map_solves_large_independent_blocker_menus() {
+    let view = view();
+    let attackers = [
+        ObjectId::new(110, 0),
+        ObjectId::new(111, 0),
+        ObjectId::new(112, 0),
+    ];
+    let blockers: Vec<_> = (120..130)
+        .map(|id| BlockOption {
+            blocker: ObjectId::new(id, 0),
+            attackers: attackers.to_vec(),
+        })
+        .collect();
+    let double = blockers[0].blocker;
+    let pending = Pending::ChooseBlockers {
+        player: view.seat,
+        attacker: PlayerId::new(1),
+        capacity: vec![baylee_engine::choice::BlockCapacity {
+            blocker: double,
+            most: Some(2),
+        }],
+        blockers,
+        obeying: vec![],
+        demands: vec![],
+        bounds: vec![],
+    };
+    let choices = menu(&view, &pending);
+    assert_eq!(choices.pairs.len(), 30);
+    let logits: Vec<_> = choices
+        .pair_objects
+        .iter()
+        .map(|&(_, attacker)| {
+            if attacker == attackers[1] {
+                3.0
+            } else if attacker == attackers[2] {
+                2.0
+            } else {
+                1.0
+            }
+        })
+        .collect();
+    let selected = strict_pair_map(&logits, &choices, &pending).unwrap();
+    for (&(blocker, attacker), &bit) in choices.pair_objects.iter().zip(&selected) {
+        let wanted = attacker == attackers[1] || (blocker == double && attacker == attackers[2]);
+        assert_eq!(bit, u8::from(wanted));
+    }
+    let PlayerAction::DeclareBlockers { blockers } =
+        strict_block_action(&choices, &pending, &selected).unwrap()
+    else {
+        panic!("blocker declaration");
+    };
+    assert_eq!(blockers.len(), 11);
 }
 
 #[test]

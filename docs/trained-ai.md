@@ -3775,7 +3775,7 @@ decoded action to pass the engine's offer check. Attacks currently require one
 defender. If other rules make the sampled subset illegal, the seat stops. Raw
 decoder round-trip and the engine's offered-answer check must also succeed.
 An engine-proven unique pass, mandatory mulligan keep, sole offered color or number,
-or empty combat declaration with no attackers or blockers offered is accepted
+mandatory sole target, or empty combat declaration with no attackers or blockers offered is accepted
 as a forced answer and reported separately. Other forced
 shapes, unsupported pair heads, unresolved groups, runtime fallbacks, decoding
 failures, and observation failures stop the seat without invoking the ranked
@@ -3783,10 +3783,13 @@ runner's house fallback. The live draw heuristic is bypassed. A real ranked
 table's own disconnect/clock handling decides the resulting concession or
 table closure; this pilot cannot guarantee a completed game. This deliberately
 limited coverage is not a claim that strict raw can play arbitrary decks.
-Strict pair decisions exhaustively maximize neural scores over legal blocker
-assignments only for fully represented menus with at most 16 pairs and no
-multi-block capacity. Larger or incomplete menus stop the seat. The existing
-pair sampler's game preferences and blocker repair are bypassed.
+Strict pair decisions maximize neural scores over fully represented legal
+blocker assignments. With only per-blocker capacities, each blocker is solved
+independently, including large menus and multi-block capacities. With
+attacker-count bounds or block requirements, the exact enumeration accepts
+menus of up to 16 pairs. A larger coupled menu or incomplete representation
+stops the seat. The existing pair sampler's game preferences and blocker
+repair are bypassed.
 
 At an E10 trigger-order question, a complete seat-visible menu supplies the
 trigger identities. Triggers in one engine-proven equivalence class have a
