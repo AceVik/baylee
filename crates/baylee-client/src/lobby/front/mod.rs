@@ -1141,7 +1141,7 @@ pub(super) fn front_door(
     // A page taller than the window scrolls, and a bar overlaid at its right
     // edge says so (owner, 09.10.2026) without ever shifting the centred column
     // sideways when a banner appears.
-    super::scrollbars::attach_overlay(
+    let (host, _) = super::scrollbars::attach_overlay_host(
         commands,
         root,
         page,
@@ -1277,7 +1277,7 @@ pub(super) fn front_door(
         }
         if donate::showing(state) {
             let corner = donate::corner(commands, state, kit);
-            commands.entity(root).add_child(corner);
+            commands.entity(host).add_child(corner);
         }
         commands
             .entity(page)

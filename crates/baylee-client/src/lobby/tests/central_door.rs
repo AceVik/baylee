@@ -1214,6 +1214,16 @@ fn a_central_session_that_expires_leaves_the_keys_on_the_list() {
     assert_eq!(state.lobby.focus(), Field::Gateway);
 }
 
+fn descends_from(world: &World, mut cur: Entity, ancestor: Entity) -> bool {
+    while let Some(parent) = world.get::<ChildOf>(cur) {
+        if parent.parent() == ancestor {
+            return true;
+        }
+        cur = parent.parent();
+    }
+    false
+}
+
 #[test]
 fn gateway_hub_shows_donate_corner_below_nav_and_not_in_community_row() {
     use super::super::front::donate::NavSupport;
@@ -1259,13 +1269,36 @@ fn gateway_hub_shows_donate_corner_below_nav_and_not_in_community_row() {
     assert_eq!(tiles[0].2.top, Val::Px(14.0));
     assert_eq!(tiles[0].2.left, Val::Px(16.0));
 
-    // Parent of the corner card is the body below Role::Header, never Role::Header itself.
+    // Corner card sits inside the overlay host right below Role::Header (never overlapping it).
     let corner_parent = app
         .world()
         .get::<ChildOf>(tiles[0].0)
-        .expect("corner mounted under body")
+        .expect("corner mounted under body host")
         .parent();
     assert_ne!(app.world().get::<Role>(corner_parent), Some(&Role::Header));
+    let root = app
+        .world()
+        .get::<ChildOf>(corner_parent)
+        .expect("host sits under screen root")
+        .parent();
+    let root_kids: Vec<Entity> = app
+        .world()
+        .get::<Children>(root)
+        .expect("root children")
+        .iter()
+        .collect();
+    let header_pos = root_kids
+        .iter()
+        .position(|&e| app.world().get::<Role>(e) == Some(&Role::Header))
+        .expect("Role::Header on Gateway Hub");
+    let host_pos = root_kids
+        .iter()
+        .position(|&e| e == corner_parent)
+        .expect("host under root");
+    assert!(
+        header_pos < host_pos,
+        "corner host must follow RetainedHeader in the flex column so top:14 sits below nav bar"
+    );
 
     // CommunityRow below the Gateway Hub card no longer contains Donate.
     let community = app
@@ -1278,17 +1311,7 @@ fn gateway_hub_shows_donate_corner_below_nav_and_not_in_community_row() {
         .query::<(Entity, &Press)>()
         .iter(app.world())
         .any(|(e, p)| {
-            if *p != Press::Front(FrontPress::Donate) {
-                return false;
-            }
-            let mut cur = e;
-            while let Some(parent) = app.world().get::<ChildOf>(cur) {
-                if parent.parent() == community {
-                    return true;
-                }
-                cur = parent.parent();
-            }
-            false
+            *p == Press::Front(FrontPress::Donate) && descends_from(app.world(), e, community)
         });
     assert!(
         !has_support_in_community,

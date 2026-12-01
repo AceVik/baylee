@@ -113,20 +113,10 @@ pub(crate) fn attach_when_needed(
     bar
 }
 
-/// Puts `list` at full width in `parent` with an [`OnlyWhenNeeded`] scrollbar
-/// overlaid at its right edge so showing the bar never shifts centred content
-/// sideways.
-pub(crate) fn attach_overlay(
-    commands: &mut Commands,
-    parent: Entity,
-    list: Entity,
-    wide: bool,
-) -> Entity {
-    attach_overlay_host(commands, parent, list, wide).1
-}
-
-/// Like [`attach_overlay`], returning `(host, bar)` so callers can pin
-/// non-scrolling corner overlays inside `host` directly below any header.
+/// Puts `list` at full width in a flex-growing host under `parent` with an
+/// [`OnlyWhenNeeded`] scrollbar overlaid at its right edge, returning
+/// `(host, bar)` so callers can pin non-scrolling corner overlays inside `host`
+/// directly below any header.
 pub(crate) fn attach_overlay_host(
     commands: &mut Commands,
     parent: Entity,

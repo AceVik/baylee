@@ -1234,8 +1234,8 @@ fn ornate_join_cta(
             Role::Button,
             Node {
                 width: Val::Percent(100.0),
-                min_height: kit.m.px(56.0),
-                padding: UiRect::axes(kit.m.px(12.0), kit.m.px(9.0)),
+                min_height: kit.m.px(48.0),
+                padding: UiRect::axes(kit.m.px(12.0), kit.m.px(6.0)),
                 column_gap: kit.m.px(11.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
