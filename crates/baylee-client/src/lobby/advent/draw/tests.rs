@@ -1,7 +1,20 @@
-use super::{Action, Book, NavStrip, Root, Screen, Scroller, SheetSurface, render};
+use super::{
+    Action, Book, CalendarCloseButton, Root, Screen, Scroller, SheetSurface, actions, render,
+};
 use crate::{
-    lobby::LobbyState,
-    shellkit::surfaces::{ModalKey, ModalScrim},
+    advent_duel::AdventCommand,
+    lobby::{
+        LobbyState,
+        advent::seasonal::{DoorTile, OpenedNiche, advance_opening, animate_doors},
+        deck_appearance::EquipReward,
+    },
+    prefs::Prefs,
+    shellkit::{
+        focus::Activated,
+        role::Role,
+        surfaces::{ModalKey, ModalScrim},
+    },
+    ui_button::testing,
 };
 use baylee_account::{
     advent::{
@@ -13,8 +26,13 @@ use baylee_account::{
     ranked::League,
 };
 use baylee_client_core::Lang;
-use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowResolution};
+use bevy::{
+    picking::pointer::PointerId,
+    prelude::*,
+    ui::UiTransform,
+    window::{PrimaryWindow, WindowResolution},
+};
+use std::time::Duration;
 
 const DAY: i64 = 86400;
 const OPEN: i64 = 1_796_083_200;
@@ -160,6 +178,37 @@ fn advent_layout_app(w: f32, h: f32, lang: Lang, book: Book) -> App {
     app
 }
 
+fn advent_interactive_app(book: Book, reduce_motion: bool) -> App {
+    let mut app = testing::app();
+    let (_, fonts) = crate::face::tests::layout_app();
+    let mut lobby = LobbyState::default();
+    lobby.lobby.set_lang(Lang::De);
+    let mut prefs = Prefs::default();
+    prefs.edit().reduce_motion = reduce_motion;
+    app.insert_resource(fonts)
+        .insert_resource(lobby)
+        .insert_resource(book)
+        .insert_resource(prefs)
+        .init_resource::<Time>()
+        .add_message::<Activated>()
+        .add_message::<EquipReward>()
+        .add_message::<AdventCommand>()
+        .add_systems(
+            Update,
+            (actions, advance_opening, render, animate_doors).chain(),
+        );
+    if let Ok(mut win) = app
+        .world_mut()
+        .query_filtered::<&mut Window, With<PrimaryWindow>>()
+        .single_mut(app.world_mut())
+    {
+        win.resolution = WindowResolution::new(1440, 900).with_scale_factor_override(1.0);
+    }
+    app.update();
+    app.update();
+    app
+}
+
 fn rect_of(world: &World, entity: Entity) -> Rect {
     let cn = world.get::<ComputedNode>(entity).expect("laid out");
     let gt = world
@@ -170,7 +219,8 @@ fn rect_of(world: &World, entity: Entity) -> Rect {
 }
 
 #[test]
-fn calendar_sheet_fits_without_scroll_or_dead_void_across_desktop_resolutions() {
+#[allow(clippy::too_many_lines)]
+fn calendar_dialog_is_borderless_full_bleed_with_zero_tab_bar_across_desktop_resolutions() {
     for (w, h) in [(1280.0, 720.0), (1440.0, 900.0), (1920.0, 1080.0)] {
         for lang in [Lang::De, Lang::En] {
             let mut book = Book::default();
@@ -186,6 +236,21 @@ fn calendar_sheet_fits_without_scroll_or_dead_void_across_desktop_resolutions() 
                 .expect("advent root with ModalKey");
             assert!(rect_of(world, root).width() > 0.0);
 
+            // Zero Kalender / Meine Sammlung tab bar on the Advent calendar dialog.
+            let tab_count = world
+                .query::<&Role>()
+                .iter(world)
+                .filter(|r| **r == Role::Tab)
+                .count();
+            assert_eq!(tab_count, 0, "{w}x{h} {lang:?}: tab strip must be removed");
+            assert!(
+                world
+                    .query::<&Action>()
+                    .iter(world)
+                    .all(|a| !matches!(a, Action::Gallery)),
+                "{w}x{h} {lang:?}: Meine Sammlung tab action must not appear on calendar"
+            );
+
             let surface = world
                 .query_filtered::<Entity, With<SheetSurface>>()
                 .single(world)
@@ -199,21 +264,8 @@ fn calendar_sheet_fits_without_scroll_or_dead_void_across_desktop_resolutions() 
                 "{w}x{h} {lang:?}: sheet {sheet_rect:?} exceeded viewport"
             );
 
-            // Scroller must not overflow vertically (no clipped bottom door row at 720p).
-            let scroller = world
-                .query_filtered::<&ComputedNode, With<Scroller>>()
-                .single(world)
-                .expect("scroller");
-            let inv = scroller.inverse_scale_factor();
-            let view_h = scroller.size().y * inv;
-            let content_h = scroller.content_size().y * inv;
-            assert!(
-                content_h <= view_h + 1.5,
-                "{w}x{h} {lang:?}: calendar overflows vertically (content {content_h:.1} > view {view_h:.1})"
-            );
-
-            // Mosaic preserves 3:2 aspect ratio, fills body width without side void,
-            // and sheet height hugs mosaic without excessive bottom dead void.
+            // Mosaic preserves exact 3:2 aspect ratio and fills 100% of SheetSurface edge-to-edge
+            // (only the 2px outer border separates sheet_rect and mosaic_rect — zero inner gutters!).
             let mosaic_entity = world
                 .query::<(Entity, &Name)>()
                 .iter(world)
@@ -225,18 +277,54 @@ fn calendar_sheet_fits_without_scroll_or_dead_void_across_desktop_resolutions() 
                 ((mosaic_rect.width() / mosaic_rect.height()) - 1.5).abs() < 0.02,
                 "{w}x{h}: mosaic lost 3:2 ratio: {mosaic_rect:?}"
             );
-            let side_slack = (sheet_rect.width() - mosaic_rect.width() - 42.0).abs();
+            let horizontal_chrome = (sheet_rect.width() - mosaic_rect.width()).abs();
+            let vertical_chrome = (sheet_rect.height() - mosaic_rect.height()).abs();
             assert!(
-                side_slack < 6.0,
-                "{w}x{h}: wasted horizontal slack {side_slack:.1}px (sheet {}, mosaic {})",
-                sheet_rect.width(),
-                mosaic_rect.width()
+                horizontal_chrome <= 3.5,
+                "{w}x{h}: borderless calendar must have zero side gutters (got {horizontal_chrome:.1}px)"
             );
-            let vertical_chrome = sheet_rect.height() - mosaic_rect.height();
             assert!(
-                vertical_chrome < 175.0,
-                "{w}x{h}: excessive dead vertical void inside calendar sheet ({vertical_chrome:.1}px chrome)"
+                vertical_chrome <= 3.5,
+                "{w}x{h}: borderless calendar must have zero top/bottom gutters (got {vertical_chrome:.1}px)"
             );
+
+            // Floating close button stays inside viewport and does not overlap Door 1.
+            let close_entity = world
+                .query_filtered::<Entity, With<CalendarCloseButton>>()
+                .single(world)
+                .expect("floating close button");
+            let close_rect = rect_of(world, close_entity);
+            assert!(
+                close_rect.min.x >= 0.0
+                    && close_rect.max.x <= w + 0.5
+                    && close_rect.min.y >= 0.0
+                    && close_rect.max.y <= h + 0.5,
+                "{w}x{h}: floating close button {close_rect:?} clipped viewport"
+            );
+            let door1_entity = world
+                .query::<(Entity, &DoorTile)>()
+                .iter(world)
+                .find(|(_, tile)| tile.door == 1)
+                .expect("door 1")
+                .0;
+            let door1_rect = rect_of(world, door1_entity);
+            assert!(
+                close_rect.intersect(door1_rect).is_empty(),
+                "{w}x{h}: floating close button {close_rect:?} overlaps door 1 {door1_rect:?}"
+            );
+
+            // Solved (2) and Claimed (3) doors render explicit OpenedNiche doorways.
+            let opened_doors: Vec<u8> = world
+                .query::<&OpenedNiche>()
+                .iter(world)
+                .map(|n| n.door)
+                .collect();
+            assert_eq!(
+                opened_doors.len(),
+                2,
+                "doors 2 and 3 must render OpenedNiche"
+            );
+            assert!(opened_doors.contains(&2) && opened_doors.contains(&3));
 
             // Every door number 1..=24 is plain "{n}" (no tofu U+2713 in text font)
             // and Solved/Claimed doors carry icon_tf glyph::CHECK.
@@ -290,7 +378,7 @@ fn resizing_window_updates_calendar_mosaic_and_keeps_sheet_inside_viewport() {
     };
 
     let (_, mosaic_1080) = measure_mosaic(&mut app);
-    assert!(mosaic_1080.width() > 950.0);
+    assert!(mosaic_1080.width() > 1100.0);
 
     // Resize down to 1280x720: mosaic & sheet must shrink cleanly to stay inside 720p.
     {
@@ -309,13 +397,221 @@ fn resizing_window_updates_calendar_mosaic_and_keeps_sheet_inside_viewport() {
     }
     let (sheet_720, mosaic_720) = measure_mosaic(&mut app);
     assert!(
-        mosaic_720.width() < mosaic_1080.width() - 200.0,
+        mosaic_720.width() < mosaic_1080.width() - 250.0,
         "mosaic did not resize on window height shrink: 1080={mosaic_1080:?} 720={mosaic_720:?}"
     );
     assert!(
         sheet_720.max.y <= 720.5,
         "resized sheet overflowed 720p viewport: {sheet_720:?}"
     );
+}
+
+#[test]
+fn hover_easing_and_hinged_door_opening_animation_launch_puzzle_smoothly() {
+    let mut book = Book::default();
+    book.accept(Request::CurrentCalendar {}, Ok(sample_calendar()));
+    book.screen = Screen::Calendar;
+    let mut app = advent_interactive_app(book, false);
+
+    let door1 = app
+        .world_mut()
+        .query::<(Entity, &DoorTile)>()
+        .iter(app.world())
+        .find(|(_, t)| t.door == 1)
+        .expect("door 1")
+        .0;
+    let plate1 = app.world().get::<DoorTile>(door1).unwrap().plate.unwrap();
+
+    // 1. Real picking hover smoothly eases DoorTile.hover, lifts UiTransform, and elevates ZIndex.
+    for _ in 0..8 {
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(20));
+        testing::frame(&mut app, PointerId::Mouse, Some(door1), &[]);
+    }
+    let hovered_tile = *app.world().get::<DoorTile>(door1).unwrap();
+    let hovered_tf = *app.world().get::<UiTransform>(door1).unwrap();
+    assert!(
+        hovered_tile.hover > 0.75,
+        "hover should ease toward 1.0, got {}",
+        hovered_tile.hover
+    );
+    assert!(
+        hovered_tf.scale.x > 1.02,
+        "hovered open door should subtly scale up, got {:?}",
+        hovered_tf.scale
+    );
+    assert_eq!(*app.world().get::<ZIndex>(door1).unwrap(), ZIndex(8));
+
+    // 2. Clicking an Open door starts the opening animation without rebuilding the calendar DOM.
+    let revision_before = app.world().resource::<Book>().revision;
+    testing::click(&mut app, door1);
+    assert_eq!(
+        app.world().resource::<Book>().revision,
+        revision_before,
+        "starting door opening must not trigger full calendar DOM rebuild"
+    );
+    assert_eq!(
+        app.world().resource::<Book>().opening.map(|o| o.door),
+        Some(1)
+    );
+
+    // Mid-animation (~0.30s): open_progress is midway, plate hides past 24%, no launch yet.
+    for _ in 0..10 {
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(30));
+        app.update();
+    }
+    let mid_tile = *app.world().get::<DoorTile>(door1).unwrap();
+    assert!(
+        mid_tile.open_progress > 0.52 && mid_tile.open_progress < 1.0,
+        "expected mid-swing progress, got {}",
+        mid_tile.open_progress
+    );
+    assert_eq!(
+        *app.world().get::<Visibility>(plate1).unwrap(),
+        Visibility::Hidden,
+        "number plate hides cleanly early in the door swing"
+    );
+    assert!(
+        app.world().resource::<Messages<AdventCommand>>().is_empty(),
+        "must not launch before door swing completes"
+    );
+
+    // Finish animation (~0.25s more): clears opening state and emits AdventCommand::Launch.
+    let mut reader = app
+        .world()
+        .resource::<Messages<AdventCommand>>()
+        .get_cursor();
+    let mut launched = false;
+    for _ in 0..8 {
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(35));
+        app.update();
+        if reader
+            .read(app.world().resource::<Messages<AdventCommand>>())
+            .any(|cmd| {
+                matches!(
+                    cmd,
+                    AdventCommand::Launch {
+                        year: 2026,
+                        door: 1,
+                        already_claimed: false
+                    }
+                )
+            })
+        {
+            launched = true;
+            break;
+        }
+    }
+    assert!(app.world().resource::<Book>().opening.is_none());
+    assert!(
+        launched,
+        "expected AdventCommand::Launch for door 1 when opening animation finishes"
+    );
+}
+
+#[test]
+fn reduce_motion_and_reclick_skip_opening_animation_and_opened_door_opens_detail() {
+    // 1. reduce_motion = true launches immediately on first click and keeps hover stationary.
+    let mut book = Book::default();
+    book.accept(Request::CurrentCalendar {}, Ok(sample_calendar()));
+    book.screen = Screen::Calendar;
+    let mut app = advent_interactive_app(book, true);
+
+    let door1 = app
+        .world_mut()
+        .query::<(Entity, &DoorTile)>()
+        .iter(app.world())
+        .find(|(_, t)| t.door == 1)
+        .expect("door 1")
+        .0;
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_millis(32));
+    testing::frame(&mut app, PointerId::Mouse, Some(door1), &[]);
+    assert_eq!(
+        app.world().get::<UiTransform>(door1).unwrap().scale,
+        Vec2::ONE,
+        "reduce_motion must keep door transform stationary on hover"
+    );
+
+    testing::click(&mut app, door1);
+    assert!(app.world().resource::<Book>().opening.is_none());
+    let mut reader = app
+        .world()
+        .resource::<Messages<AdventCommand>>()
+        .get_cursor();
+    let cmds: Vec<_> = reader
+        .read(app.world().resource::<Messages<AdventCommand>>())
+        .collect();
+    assert!(cmds.iter().any(|cmd| matches!(
+        cmd,
+        AdventCommand::Launch {
+            door: 1,
+            already_claimed: false,
+            ..
+        }
+    )));
+
+    // 2. Clicking an already-opening door mid-animation skips immediately to AdventCommand::Launch.
+    let mut book_skip = Book::default();
+    book_skip.accept(Request::CurrentCalendar {}, Ok(sample_calendar()));
+    book_skip.screen = Screen::Calendar;
+    let mut app_skip = advent_interactive_app(book_skip, false);
+    let skip_door1 = app_skip
+        .world_mut()
+        .query::<(Entity, &DoorTile)>()
+        .iter(app_skip.world())
+        .find(|(_, t)| t.door == 1)
+        .expect("door 1")
+        .0;
+    testing::click(&mut app_skip, skip_door1);
+    assert_eq!(
+        app_skip.world().resource::<Book>().opening.map(|o| o.door),
+        Some(1)
+    );
+    app_skip
+        .world_mut()
+        .resource_mut::<Time>()
+        .advance_by(Duration::from_millis(40));
+    app_skip.update();
+    testing::click(&mut app_skip, skip_door1);
+    assert!(app_skip.world().resource::<Book>().opening.is_none());
+    let mut skip_reader = app_skip
+        .world()
+        .resource::<Messages<AdventCommand>>()
+        .get_cursor();
+    let skip_cmds: Vec<_> = skip_reader
+        .read(app_skip.world().resource::<Messages<AdventCommand>>())
+        .collect();
+    assert!(skip_cmds.iter().any(|cmd| matches!(
+        cmd,
+        AdventCommand::Launch {
+            door: 1,
+            already_claimed: false,
+            ..
+        }
+    )));
+
+    // 3. Clicking an already-opened (Claimed) door opens Screen::Door(3) directly for reward/replay.
+    let mut book2 = Book::default();
+    book2.accept(Request::CurrentCalendar {}, Ok(sample_calendar()));
+    book2.screen = Screen::Calendar;
+    let mut app2 = advent_interactive_app(book2, false);
+    let door3 = app2
+        .world_mut()
+        .query::<(Entity, &DoorTile)>()
+        .iter(app2.world())
+        .find(|(_, t)| t.door == 3)
+        .expect("door 3")
+        .0;
+    testing::click(&mut app2, door3);
+    assert_eq!(app2.world().resource::<Book>().screen, Screen::Door(3));
+    assert!(app2.world().resource::<Book>().opening.is_none());
 }
 
 #[test]
@@ -358,6 +654,11 @@ fn puzzle_screen_hugs_content_without_stretched_buttons_or_german_clipping() {
             .single(world)
             .unwrap();
         let sheet_rect = rect_of(world, surface);
+
+        assert!(
+            world.query::<&Role>().iter(world).all(|r| *r != Role::Tab),
+            "door view must not show Kalender / Meine Sammlung tab strip"
+        );
 
         // Every visible Text node must stay inside the sheet horizontal bounds.
         for (text, cn, gt) in world
@@ -433,6 +734,48 @@ fn solved_puzzle_hugs_content_and_keeps_claim_button_natural_width() {
     );
 }
 
+#[test]
+fn claimed_door_card_shows_reward_summary_and_replay_actions_without_tab_bar() {
+    let mut book = Book::default();
+    book.accept(Request::CurrentCalendar {}, Ok(sample_calendar()));
+    let reward = sample_item(
+        3,
+        "Kaminfeuer-Spielmatte",
+        "Hearthfire Playmat",
+        Kind::Playmat,
+        Source::Advent {
+            year: 2026,
+            door: 3,
+        },
+    );
+    book.accept(
+        Request::Collection { after: None },
+        Ok(Response::Collection {
+            items: vec![reward],
+            next: None,
+        }),
+    );
+    book.screen = Screen::Door(3);
+    let mut app = advent_layout_app(1440.0, 900.0, Lang::De, book);
+    let world = app.world_mut();
+    assert!(world.query::<&Role>().iter(world).all(|r| *r != Role::Tab));
+    let texts: Vec<String> = world
+        .query::<&Text>()
+        .iter(world)
+        .map(|t| t.0.clone())
+        .collect();
+    assert!(texts.iter().any(|t| t == "Kaminfeuer-Spielmatte"));
+    assert!(texts.iter().any(|t| t == "Belohnung ansehen"));
+    assert!(texts.iter().any(|t| t == "Nochmal spielen"));
+    assert!(
+        world
+            .query::<&Action>()
+            .iter(world)
+            .any(|a| matches!(a, Action::Calendar)),
+        "claimed door view should offer a back-to-calendar button"
+    );
+}
+
 fn sample_gallery_items() -> Vec<Item> {
     (1..=9)
         .map(|n| {
@@ -488,7 +831,8 @@ fn gallery_grid_keeps_three_equal_columns_centered_pagination_and_no_duplicate_t
                 .unwrap();
             let sheet_rect = rect_of(world, surface);
 
-            // Duplicate "Meine Sammlung" heading removed: appears only once (in NavStrip tab).
+            // Zero tab bar, and "Meine Sammlung" appears exactly once (sheet header).
+            assert!(world.query::<&Role>().iter(world).all(|r| *r != Role::Tab));
             let gallery_labels = world
                 .query::<&Text>()
                 .iter(world)
@@ -496,7 +840,7 @@ fn gallery_grid_keeps_three_equal_columns_centered_pagination_and_no_duplicate_t
                 .count();
             assert_eq!(
                 gallery_labels, 1,
-                "Meine Sammlung should appear once (tab), not duplicated inside body"
+                "Meine Sammlung should appear once (sheet header), not duplicated"
             );
 
             // First 3 tiles sit on one horizontal row with equal widths.
@@ -564,7 +908,7 @@ fn gallery_grid_keeps_three_equal_columns_centered_pagination_and_no_duplicate_t
 }
 
 #[test]
-fn off_season_gallery_hides_redundant_nav_and_hugs_content() {
+fn off_season_gallery_hugs_content_without_tab_bar() {
     let items = sample_gallery_items();
     let mut book = Book::default();
     book.accept(
@@ -577,11 +921,7 @@ fn off_season_gallery_hides_redundant_nav_and_hugs_content() {
     book.screen = Screen::Gallery;
     let mut app = advent_layout_app(1920.0, 1080.0, Lang::De, book);
     let world = app.world_mut();
-    let nav = world
-        .query_filtered::<&Node, With<NavStrip>>()
-        .single(world)
-        .unwrap();
-    assert_eq!(nav.display, Display::None);
+    assert!(world.query::<&Role>().iter(world).all(|r| *r != Role::Tab));
     let surface = world
         .query_filtered::<Entity, With<SheetSurface>>()
         .single(world)

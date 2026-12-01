@@ -9,13 +9,14 @@ use crate::{
         controls::{self, Kit, Live, Weight},
         focus::{Activated, Stop, TabOrder},
         px_fixed,
+        role::Role,
         surfaces::{self, SheetHeader, SheetWidth},
         tokens,
     },
-    ui_button::Clicks,
+    ui_button::{Clicks, UiButton},
 };
 use baylee_client_core::{Lang, Phrase};
-use bevy::prelude::*;
+use bevy::{prelude::*, ui::UiTransform};
 
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "advent",
@@ -36,7 +37,7 @@ pub(super) struct Scroller;
 #[derive(Component)]
 pub(super) struct SheetSurface;
 #[derive(Component)]
-pub(super) struct NavStrip;
+pub(super) struct CalendarCloseButton;
 #[derive(Component)]
 pub(super) struct Entry {
     parent: Entity,
@@ -52,49 +53,42 @@ pub(super) struct LayoutBox {
     pub(super) key: (u16, u16),
 }
 
-/// Computes responsive sheet & 3:2 calendar mosaic dimensions from actual viewport
-/// and shell metrics so the calendar fits without vertical overflow/clipping or
-/// wasted dead margins across 1280×720, 1440×900, 1920×1080 and scaled text sizes,
-/// while puzzle, gallery, and item screens stay at a balanced reading width.
-pub(super) fn layout_box(
-    w: f32,
-    h: f32,
-    m: ShellMetrics,
-    show_nav: bool,
-    screen: Screen,
-) -> LayoutBox {
+/// Computes responsive modal & borderless 3:2 calendar dimensions from actual
+/// viewport and shell metrics so the calendar fills 100% of its dialog body
+/// edge-to-edge without inner padding, scroll overflow, or dead gutters across
+/// 1280x720, 1440x900, and 1920x1080, while door/reward/gallery views stay at
+/// a balanced reading width.
+pub(super) fn layout_box(w: f32, h: f32, m: ShellMetrics, screen: Screen) -> LayoutBox {
     let phone = m.frame == Frame::Phone;
     let (insets_h, insets_v) = if phone {
         (0.0, 0.0)
     } else {
         (m.body * 2.0, m.header + m.gap + m.body)
     };
-    let head_h = m.scaled(14.0) * 2.0 + m.scaled(34.0).max(m.head * 1.25) + 1.0;
-    let nav_h = if show_nav { m.control + 1.0 } else { 0.0 };
-    let content_pad = m.pad * 2.0;
     let border = 2.0;
-    let safety = 10.0;
-    let avail_h =
-        (h - insets_v - head_h - nav_h - content_pad - border - safety).max(m.scaled(190.0));
     let max_sheet_w = (w - insets_h).max(m.scaled(300.0));
-    let cap_w = match screen {
-        Screen::Calendar => m.scaled(1120.0),
-        Screen::Gallery => m.scaled(860.0),
-        Screen::Door(_) | Screen::Item(_) | Screen::Closed => m.scaled(780.0),
-    }
-    .min(max_sheet_w);
-    let avail_inner_w = (cap_w - content_pad - border).max(m.scaled(240.0));
-    let mosaic_width = (avail_h * 1.5).min(avail_inner_w);
-    let sheet_width = if phone {
-        None
-    } else if screen == Screen::Calendar {
-        Some(
-            (mosaic_width + content_pad + border)
-                .max(m.scaled(680.0))
-                .min(cap_w),
-        )
-    } else {
-        Some(cap_w)
+    let (sheet_width, mosaic_width) = match screen {
+        Screen::Calendar => {
+            // Clearance for the floating corner close medallion + outer drop shadow.
+            let safety_v = if phone { 0.0 } else { 18.0 };
+            let safety_h = if phone { 0.0 } else { 24.0 };
+            let avail_h = (h - insets_v - border - safety_v).max(m.scaled(220.0));
+            let cap_w = m
+                .scaled(1320.0)
+                .min((w - insets_h - safety_h).max(m.scaled(300.0)));
+            let avail_inner_w = (cap_w - border).max(m.scaled(240.0));
+            let mosaic_w = (avail_h * 1.5).min(avail_inner_w);
+            let sheet_w = if phone { None } else { Some(mosaic_w + border) };
+            (sheet_w, mosaic_w)
+        }
+        Screen::Gallery => {
+            let cap = m.scaled(860.0).min(max_sheet_w);
+            (if phone { None } else { Some(cap) }, cap)
+        }
+        Screen::Door(_) | Screen::Item(_) | Screen::Closed => {
+            let cap = m.scaled(780.0).min(max_sheet_w);
+            (if phone { None } else { Some(cap) }, cap)
+        }
     };
     let quant = |v: f32| ((v / 4.0).round().max(0.0) as u16).saturating_mul(4);
     LayoutBox {
@@ -150,6 +144,7 @@ pub(in crate::lobby) fn entry(commands: &mut Commands, parent: Entity, kit: Kit)
     commands.entity(holder).add_child(e);
     commands.entity(parent).add_child(holder);
 }
+
 pub(super) fn entries(
     mut commands: Commands,
     book: Res<Book>,
@@ -194,6 +189,7 @@ pub(super) fn actions(
     mut activated: MessageReader<Activated>,
     controls: Query<&Action>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
     appearance: Option<Res<crate::lobby::deck_appearance::Page>>,
     mut equip: MessageWriter<crate::lobby::deck_appearance::EquipReward>,
     mut advent_cmds: MessageWriter<crate::advent_duel::AdventCommand>,
@@ -216,22 +212,34 @@ pub(super) fn actions(
         b.error = None;
         match action {
             Action::Open | Action::Calendar if b.released() => {
+                b.cancel_opening();
                 b.screen = Screen::Calendar;
                 b.load_hero();
             }
             Action::Open | Action::Calendar => continue,
-            Action::Close => b.screen = Screen::Closed,
+            Action::Close => {
+                b.cancel_opening();
+                b.screen = Screen::Closed;
+            }
             Action::Gallery => {
+                b.cancel_opening();
                 b.screen = Screen::Gallery;
                 b.inventory_page = 0;
                 b.request_inventory();
             }
             Action::Item(id) => {
+                b.cancel_opening();
                 b.screen = Screen::Item(id);
                 b.load_owned(id);
             }
-            Action::Door(n) => b.open_door(n),
+            Action::Door(n) => {
+                let reduce_motion = prefs.as_deref().is_some_and(|p| p.all().reduce_motion);
+                if !handle_door_click(b, n, reduce_motion, &mut advent_cmds) {
+                    continue;
+                }
+            }
             Action::PlayDoor { door, .. } => {
+                b.cancel_opening();
                 let already_claimed = b
                     .door(door)
                     .is_some_and(|d| d.state == api::DoorState::Claimed);
@@ -269,6 +277,7 @@ pub(super) fn actions(
         b.touch();
     }
     if b.visible() && keys.is_some_and(|k| k.just_pressed(KeyCode::Escape)) {
+        b.cancel_opening();
         b.screen = Screen::Closed;
         b.just_closed = true;
         b.touch();
@@ -278,13 +287,51 @@ pub(super) fn actions(
     }
 }
 
+fn handle_door_click(
+    b: &mut Book,
+    door: u8,
+    reduce_motion: bool,
+    advent_cmds: &mut MessageWriter<crate::advent_duel::AdventCommand>,
+) -> bool {
+    let Some(state) = b.door(door).map(|d| d.state) else {
+        return false;
+    };
+    match state {
+        api::DoorState::Open => {
+            if reduce_motion || b.opening.is_some_and(|op| op.door == door) {
+                b.cancel_opening();
+                let year = if b.year() > 0 { b.year() } else { 2026 };
+                advent_cmds.write(crate::advent_duel::AdventCommand::Launch {
+                    year,
+                    door,
+                    already_claimed: false,
+                });
+                true
+            } else if b.opening.is_none() {
+                b.begin_opening(door, false);
+                // Keep the live calendar DOM intact so the door swings open seamlessly.
+                false
+            } else {
+                false
+            }
+        }
+        api::DoorState::Solved | api::DoorState::Claimed if b.opening.is_none() => {
+            b.open_door(door);
+            true
+        }
+        api::DoorState::Solved
+        | api::DoorState::Claimed
+        | api::DoorState::Locked
+        | api::DoorState::Expired => false,
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 struct ShellKey {
     lang: Lang,
     metrics: ShellMetrics,
-    calendar: bool,
+    borderless: bool,
     seasonal_title: bool,
-    show_nav: bool,
     layout: (u16, u16),
 }
 
@@ -293,8 +340,8 @@ pub(super) struct Paint {
     shell: Option<ShellKey>,
     body: Option<(Screen, u64)>,
     screen: Option<Screen>,
-    navigation: Option<(Entity, Option<bool>)>,
 }
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render(
     mut commands: Commands,
@@ -302,7 +349,7 @@ pub(super) fn render(
     lobby: Res<super::LobbyState>,
     fonts: Res<UiFonts>,
     settings: Option<Res<crate::settings::ClientSettings>>,
-    windows: Query<&Window>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     input: Option<Res<InputClass>>,
     mut paint: Local<Paint>,
     roots: Query<Entity, With<Root>>,
@@ -317,7 +364,6 @@ pub(super) fn render(
             }
             paint.body = None;
             paint.screen = None;
-            paint.navigation = None;
         }
         return;
     }
@@ -338,21 +384,21 @@ pub(super) fn render(
     };
     let cd = (book.screen, book.revision);
     let calendar = book.released();
+    let borderless = book.screen == Screen::Calendar;
     let seasonal_title = calendar
         && match book.screen {
+            Screen::Gallery => false,
             Screen::Item(id) => book.inventory.iter().any(|item| {
                 item.id == id && matches!(item.source, api::collection::Source::Advent { .. })
             }),
             _ => true,
         };
-    let show_nav = calendar || matches!(book.screen, Screen::Item(_));
-    let layout = layout_box(w, h, metrics, show_nav, book.screen);
+    let layout = layout_box(w, h, metrics, book.screen);
     let shell = ShellKey {
         lang,
         metrics,
-        calendar,
+        borderless,
         seasonal_title,
-        show_nav,
         layout: layout.key,
     };
     if paint.shell == Some(shell) && paint.body == Some(cd) {
@@ -373,35 +419,29 @@ pub(super) fn render(
         for root in &roots {
             commands.entity(root).try_despawn();
         }
-        let (body, navigation) = sheet(&mut commands, kit, seasonal_title, show_nav, layout);
-        paint.navigation = Some((navigation, None));
+        let body = if borderless {
+            calendar_shell(&mut commands, kit, layout)
+        } else {
+            detail_shell(&mut commands, kit, seasonal_title, layout)
+        };
         paint.shell = Some(shell);
         body
     };
-    let in_gallery = matches!(book.screen, Screen::Item(_) | Screen::Gallery);
-    if show_nav
-        && let Some((navigation, selected)) = paint.navigation.as_mut()
-        && *selected != Some(in_gallery)
-    {
-        commands.entity(*navigation).despawn_children();
-        let tabs = section_tabs(&mut commands, kit, book.released(), in_gallery);
-        commands.entity(*navigation).add_child(tabs);
-        *selected = Some(in_gallery);
-    }
-    render_screen(&mut commands, body, kit, &book, layout.mosaic_width);
+    render_screen(&mut commands, body, kit, &book);
     paint.body = Some(cd);
     paint.screen = Some(book.screen);
 }
 
-fn render_screen(commands: &mut Commands, body: Entity, kit: Kit, book: &Book, mosaic_width: f32) {
+fn render_screen(commands: &mut Commands, body: Entity, kit: Kit, book: &Book) {
     match book.screen {
-        Screen::Calendar => super::seasonal::mosaic(commands, body, kit, book, mosaic_width),
+        Screen::Calendar => super::seasonal::mosaic(commands, body, kit, book),
         Screen::Door(n) => super::puzzle::draw(commands, body, kit, book, n),
         Screen::Gallery | Screen::Item(_) => gallery(commands, body, kit, book),
         Screen::Closed => {}
     }
-    if book.error.is_some()
-        || matches!(book.screen, Screen::Gallery) && book.inventory_error.is_some()
+    if book.screen != Screen::Calendar
+        && (book.error.is_some()
+            || matches!(book.screen, Screen::Gallery) && book.inventory_error.is_some())
     {
         let lang = kit.lang();
         label(
@@ -424,13 +464,244 @@ fn render_screen(commands: &mut Commands, body: Entity, kit: Kit, book: &Book, m
     }
 }
 
-fn sheet(
+/// Borderless full-bleed calendar modal: the 3:2 Winter Tavern artwork and all
+/// 24 doors occupy 100% of the dialog body edge-to-edge with zero inner padding,
+/// zero gutters, and zero tab bar; a compact floating close medallion perches on
+/// the top-right corner clear of Door 1.
+fn calendar_shell(commands: &mut Commands, kit: Kit, layout: LayoutBox) -> Entity {
+    let phone = kit.m.frame == Frame::Phone;
+    let body = commands
+        .spawn((
+            Body,
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::ZERO,
+                margin: UiRect::ZERO,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+
+    let surface = commands
+        .spawn((
+            SheetSurface,
+            Role::Opaque,
+            Pickable::default(),
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::ZERO,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(if phone {
+                    0.0
+                } else {
+                    tokens::RADIUS_PANEL
+                })),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.05, 0.09, 0.13)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.58)),
+        ))
+        .id();
+    if !phone {
+        commands.entity(surface).insert(surfaces::sheet_shadow());
+    }
+    commands.entity(surface).add_child(body);
+
+    // Unclipped stage wrapper sized identically to `SheetSurface` so the floating
+    // close medallion & engraved title plaque perch cleanly along the outer gold rim
+    // without pushing the calendar artwork inward or overlapping Door #1.
+    let stage = commands
+        .spawn((
+            Node {
+                width: layout.sheet_width.map_or(percent(100), px_fixed),
+                height: if phone {
+                    Val::Auto
+                } else {
+                    px_fixed(layout.mosaic_width / 1.5 + 2.0)
+                },
+                aspect_ratio: phone.then_some(1.5),
+                max_width: percent(100),
+                max_height: percent(100),
+                flex_shrink: 0.0,
+                overflow: Overflow::visible(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(stage).add_child(surface);
+
+    if !phone {
+        let crest = floating_title_crest(commands, kit);
+        commands.entity(stage).add_child(crest);
+    }
+
+    let close = floating_close_button(commands, kit, phone);
+    commands.entity(stage).add_child(close);
+
+    let root = surfaces::scrim(
+        commands,
+        kit,
+        crate::social::window::G_PANEL + 86,
+        (),
+        stage,
+    );
+    commands.entity(root).insert((
+        Root,
+        surfaces::ModalKey(MODAL_KEY),
+        DespawnOnExit(crate::DuelPhase::Closed),
+    ));
+    body
+}
+
+fn floating_title_crest(commands: &mut Commands, kit: Kit) -> Entity {
+    let bar = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px_fixed(-14.0),
+                left: px_fixed(0.0),
+                right: px_fixed(0.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            ZIndex(24),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let pill = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(6.0),
+                padding: UiRect::axes(kit.m.px(13.0), kit.m.px(3.5)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.05, 0.08, 0.13, 0.94)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.68)),
+            BoxShadow(vec![ShadowStyle {
+                color: Color::srgba(0.0, 0.0, 0.0, 0.52),
+                x_offset: px_fixed(0.0),
+                y_offset: px_fixed(3.0),
+                spread_radius: px_fixed(0.0),
+                blur_radius: px_fixed(10.0),
+            }]),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let star = commands
+        .spawn((
+            Text::new(crate::lobby::parts::STAR.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.85),
+            TextColor(tokens::GOLD),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let title = commands
+        .spawn((
+            Text::new(Phrase::AdventCalendar.text(kit.lang())),
+            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.small)),
+            TextColor(Color::srgb(0.99, 0.94, 0.82)),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(pill).add_children(&[star, title]);
+    commands.entity(bar).add_child(pill);
+    bar
+}
+
+fn floating_close_button(commands: &mut Commands, kit: Kit, phone: bool) -> Entity {
+    let rest_bg = Color::srgba(0.05, 0.08, 0.13, 0.94);
+    let hot_bg = Color::srgba(0.24, 0.16, 0.07, 0.96);
+    let rest_rim = tokens::GOLD.with_alpha(0.76);
+    let mut access = accesskit::Node::new(accesskit::Role::Button);
+    access.set_label(Phrase::ShellClose.text(kit.lang()));
+    let size = kit.m.px(34.0);
+    let button = commands
+        .spawn((
+            (
+                CalendarCloseButton,
+                UiButton,
+                Role::Button,
+                Action::Close,
+                Stop::new(ORDER.name, "close"),
+                bevy::a11y::AccessibilityNode(access),
+                Name::new("Close Advent calendar"),
+            ),
+            Node {
+                position_type: PositionType::Absolute,
+                top: if phone {
+                    kit.m.px(8.0)
+                } else {
+                    px_fixed(-14.0)
+                },
+                right: if phone {
+                    kit.m.px(8.0)
+                } else {
+                    px_fixed(-14.0)
+                },
+                width: size,
+                height: size,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.5)),
+                border_radius: BorderRadius::all(percent(50)),
+                ..default()
+            },
+            ZIndex(30),
+            BackgroundColor(rest_bg),
+            BorderColor::all(rest_rim),
+            BoxShadow(vec![ShadowStyle {
+                color: Color::srgba(0.0, 0.0, 0.0, 0.56),
+                x_offset: px_fixed(0.0),
+                y_offset: px_fixed(3.0),
+                spread_radius: px_fixed(0.5),
+                blur_radius: px_fixed(10.0),
+            }]),
+            UiTransform::default(),
+            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
+            crate::ambience::FeelBorder {
+                rest: rest_rim,
+                hot: Color::srgb(1.0, 0.88, 0.55),
+                press: tokens::GOLD,
+            },
+            crate::ambience::ClickPulse::subtle(
+                Color::srgba(0.36, 0.24, 0.09, 0.96),
+                Color::srgb(1.0, 0.92, 0.68),
+                tokens::GOLD.with_alpha(0.55),
+            ),
+        ))
+        .id();
+    let glyph = commands
+        .spawn((
+            Text::new(crate::hud::glyph::CLOSE.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.small),
+            TextColor(Color::srgb(0.99, 0.95, 0.86)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(button).add_child(glyph);
+    button
+}
+
+/// Content-hugging reading sheet for opened door details, reward inspection,
+/// and off-season collection browsing (without any Kalender/Meine Sammlung tab strip).
+fn detail_shell(
     commands: &mut Commands,
     kit: Kit,
-    released: bool,
-    show_nav: bool,
+    seasonal_title: bool,
     layout: LayoutBox,
-) -> (Entity, Entity) {
+) -> Entity {
     let lang = kit.lang();
     let body = commands
         .spawn((
@@ -443,34 +714,12 @@ fn sheet(
             },
         ))
         .id();
-    let navigation = commands
-        .spawn((
-            NavStrip,
-            Node {
-                display: if show_nav {
-                    Display::Flex
-                } else {
-                    Display::None
-                },
-                width: percent(100),
-                padding: UiRect::axes(px_fixed(kit.m.pad), px_fixed(0.0)),
-                justify_content: JustifyContent::FlexStart,
-                align_items: AlignItems::Center,
-                flex_shrink: 0.0,
-                border: UiRect::bottom(px_fixed(1.0)),
-                ..default()
-            },
-            BackgroundColor(tokens::PANEL.with_alpha(0.32)),
-            BorderColor::all(tokens::BORDER),
-            Pickable::IGNORE,
-        ))
-        .id();
     let sheet = surfaces::sheet_box_headed_listed(
         commands,
         kit,
         SheetWidth::Large,
         SheetHeader::new(
-            if released {
+            if seasonal_title {
                 Phrase::AdventCalendar
             } else {
                 Phrase::AdventGallery
@@ -492,7 +741,6 @@ fn sheet(
                 node.width = px_fixed(width);
             });
     }
-    commands.entity(sheet).insert_child(1, navigation);
     let root = surfaces::scrim(
         commands,
         kit,
@@ -505,35 +753,21 @@ fn sheet(
         surfaces::ModalKey(MODAL_KEY),
         DespawnOnExit(crate::DuelPhase::Closed),
     ));
-    (body, navigation)
+    body
 }
 
-fn section_tabs(commands: &mut Commands, kit: Kit, released: bool, in_gallery: bool) -> Entity {
-    let lang = kit.lang();
-    let tabs = [
-        (Phrase::AdventDoors.text(lang), None),
-        (Phrase::AdventGallery.text(lang), None),
-    ];
-    let start = usize::from(!released);
-    let selected = usize::from(in_gallery).saturating_sub(start);
-    let bar = controls::tabs(commands, kit, &tabs[start..], selected, move |index| {
-        let (action, stop) = if index + start == 0 {
-            (Action::Calendar, "calendar")
-        } else {
-            (Action::Gallery, "gallery")
-        };
-        (
-            action,
-            Stop::new(ORDER.name, stop),
-            crate::shellkit::focus::Current(index == selected),
-        )
-    });
-    // The surrounding NavStrip carries the full-width hairline divider.
-    commands
-        .entity(bar)
-        .entry::<Node>()
-        .and_modify(|mut node| node.border = UiRect::ZERO);
-    bar
+/// Ghost back-link button returning directly to the borderless calendar mosaic.
+pub(super) fn back_to_calendar(commands: &mut Commands, kit: Kit) -> Entity {
+    controls::button_with_icon(
+        commands,
+        kit,
+        crate::hud::glyph::ARROW_LEFT,
+        Phrase::AdventDoors.text(kit.lang()),
+        Weight::Ghost,
+        Live::Yes,
+        None,
+        (Action::Calendar, Stop::new(ORDER.name, "calendar")),
+    )
 }
 
 /// The glyph before an action's words: the kit's way to say at a glance
@@ -630,6 +864,22 @@ pub(super) fn gallery(commands: &mut Commands, parent: Entity, kit: Kit, book: &
         item_view(commands, parent, kit, book, id);
         return;
     }
+    if book.released() {
+        let top = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    justify_content: JustifyContent::FlexEnd,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let back = back_to_calendar(commands, kit);
+        commands.entity(top).add_child(back);
+        commands.entity(parent).add_child(top);
+    }
     if book.inventory.is_empty() {
         if book.inventory_loaded {
             // Nothing earned yet: the kit's empty state, under the star.
@@ -686,7 +936,7 @@ pub(super) fn gallery(commands: &mut Commands, parent: Entity, kit: Kit, book: &
     );
 }
 
-fn kind_phrase(kind: api::Kind) -> Phrase {
+pub(super) fn kind_phrase(kind: api::Kind) -> Phrase {
     match kind {
         api::Kind::Sleeve => Phrase::DeckAppearanceSleeve,
         api::Kind::Playmat => Phrase::DeckAppearanceMat,
@@ -818,6 +1068,56 @@ fn item_art_box(
     art
 }
 
+fn item_actions(
+    commands: &mut Commands,
+    container: Entity,
+    kit: Kit,
+    book: &Book,
+    reward: &api::collection::Item,
+    id: api::Id,
+    image_loaded: bool,
+) {
+    let lang = kit.lang();
+    let actions = action_row(commands, container, kit);
+    tile_action(
+        commands,
+        actions,
+        kit,
+        Phrase::AdventApplyDeck.text(lang),
+        Action::Deck,
+        "deck",
+        0,
+    );
+    if let api::collection::Source::Advent { door, .. } = reward.source
+        && (1..=24).contains(&door)
+    {
+        tile_action(
+            commands,
+            actions,
+            kit,
+            Phrase::AdventPlayAgain.text(lang),
+            Action::PlayDoor { door, replay: true },
+            "play",
+            door,
+        );
+    }
+    if book.released() {
+        let back = back_to_calendar(commands, kit);
+        commands.entity(actions).add_child(back);
+    }
+    if !image_loaded && book.image_error(id).is_some() {
+        tile_action(
+            commands,
+            actions,
+            kit,
+            Phrase::AdventRetry.text(lang),
+            Action::Retry,
+            "retry",
+            0,
+        );
+    }
+}
+
 fn item_view(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book, id: api::Id) {
     let lang = kit.lang();
     let Some(reward) = book.inventory.iter().find(|r| r.id == id) else {
@@ -848,40 +1148,7 @@ fn item_view(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book, id:
         }
     };
     let add_actions = |commands: &mut Commands, container: Entity| {
-        let actions = action_row(commands, container, kit);
-        tile_action(
-            commands,
-            actions,
-            kit,
-            Phrase::AdventApplyDeck.text(lang),
-            Action::Deck,
-            "deck",
-            0,
-        );
-        if let api::collection::Source::Advent { door, .. } = reward.source
-            && (1..=24).contains(&door)
-        {
-            tile_action(
-                commands,
-                actions,
-                kit,
-                Phrase::AdventPlayAgain.text(lang),
-                Action::PlayDoor { door, replay: true },
-                "play",
-                door,
-            );
-        }
-        if image.is_none() && book.image_error(id).is_some() {
-            tile_action(
-                commands,
-                actions,
-                kit,
-                Phrase::AdventRetry.text(lang),
-                Action::Retry,
-                "retry",
-                0,
-            );
-        }
+        item_actions(commands, container, kit, book, reward, id, image.is_some());
     };
 
     if side_by_side {
@@ -1010,7 +1277,7 @@ pub(super) fn pages(commands: &mut Commands, parent: Entity, kit: Kit, page: usi
 
 /// The glyph a kind of reward wears where its picture is not at hand: the
 /// layered sleeve, the square mat.
-fn kind_glyph(kind: api::Kind) -> char {
+pub(super) fn kind_glyph(kind: api::Kind) -> char {
     match kind {
         api::Kind::Sleeve => crate::hud::glyph::LIBRARY,
         api::Kind::Playmat => '\u{f0c8}',

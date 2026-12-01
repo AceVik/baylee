@@ -39,6 +39,7 @@ impl Book {
             (Request::CurrentCalendar {}, Response::NoCalendar {}) => {
                 let changed = self.calendar.take().is_some();
                 self.refresh = Instant::now() + Duration::from_secs(3600);
+                self.opening = None;
                 if matches!(self.screen, Screen::Calendar | Screen::Door(_)) {
                     self.screen = Screen::Closed;
                 }
@@ -185,6 +186,7 @@ impl Book {
             }
         }
         if !self.released() && matches!(self.screen, Screen::Calendar | Screen::Door(_)) {
+            self.opening = None;
             self.screen = Screen::Closed;
         }
         self.load_hero();
@@ -333,6 +335,7 @@ impl Book {
         if matches!(state, api::DoorState::Locked | api::DoorState::Expired) {
             return;
         }
+        self.opening = None;
         self.screen = Screen::Door(door);
         self.work
             .retain(|job| !matches!(job, api::Request::Puzzle { .. } | api::Request::Hint { .. }));

@@ -126,13 +126,16 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
         .then_some((f32::from(width), f32::from(height)))
 }
 
-/// `/advent {"action":"launch","door":1}` (or `"hint"`, `"restart"`, `"leave"`, `"victory"`):
-/// drives the local Advent 3D table and HUD during `dev-control` verification.
+/// `/advent {"action":"calendar"}` or `{"action":"launch","door":1}` (or `"hint"`, `"restart"`,
+/// `"leave"`, `"victory"`): drives the offline Advent calendar dialog, 3D table, and HUD during
+/// `dev-control` verification.
 #[cfg(not(target_arch = "wasm32"))]
 fn stage_advent(
     mut control: ResMut<DevControl>,
     mut out: MessageWriter<crate::advent_duel::AdventCommand>,
     mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
+    mut book: Option<ResMut<crate::lobby::advent::Book>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut next: Option<ResMut<NextState<crate::DuelPhase>>>,
 ) {
     #[derive(serde::Deserialize)]
@@ -155,6 +158,15 @@ fn stage_advent(
     for job in std::mem::take(&mut control.advent_jobs) {
         let answer = match serde_json::from_str::<Ask>(&job.body) {
             Ok(ask) => match ask.action.as_str() {
+                "calendar" => {
+                    if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
+                    {
+                        book.seed_dev_calendar(images);
+                        r#"{"ok":true,"screen":"calendar"}"#.to_string()
+                    } else {
+                        r#"{"error":"advent book unavailable"}"#.to_string()
+                    }
+                }
                 "launch" => {
                     out.write(crate::advent_duel::AdventCommand::Launch {
                         year: ask.year,
