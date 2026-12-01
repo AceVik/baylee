@@ -18,6 +18,7 @@ pub(super) struct SeatPlayers {
     teams: Vec<Option<u8>>,
     last_was_learner: bool,
     search_opponent: bool,
+    mirror_tactics: bool,
     coverage: CoverageMatrix4,
     /// `--distill-labels`: both seats' steps in the order the table took them.
     distill_steps: Option<Vec<baylee_train::netplay4::distill::DistillStep4>>,
@@ -66,6 +67,7 @@ impl SeatPlayers {
             teams: vec![None, None],
             last_was_learner: true,
             search_opponent: contract.opponent_role == super::collector::OpponentRole::SelfPlay,
+            mirror_tactics: contract.mirror_tactics,
             coverage: CoverageMatrix4::default(),
             distill_steps: None,
         })
@@ -166,7 +168,7 @@ impl EvaluationPlayer for SeatPlayers {
     }
     fn set_tactic_rules(&mut self, rules: baylee_train::netplay4::TacticRules4) -> bool {
         let ok = self.learner.set_tactic_rules(rules);
-        if self.search_opponent
+        if (self.search_opponent || self.mirror_tactics)
             && let Some(opponent) = &mut self.opponent
         {
             opponent.set_tactic_rules(rules);
@@ -472,6 +474,7 @@ mod tests {
             teams: vec![None, None],
             last_was_learner: true,
             search_opponent: false,
+            mirror_tactics: false,
             coverage: CoverageMatrix4::default(),
             distill_steps: None,
         };
