@@ -531,4 +531,49 @@ mod tests {
             "an activation's own source pays nothing restricted toward it"
         );
     }
+
+    /// A9: Pillar of the Paruns + Treasure: free restricted sources that may
+    /// pay for the spell (`clean_all`) are preferred ahead of `priced` /
+    /// sacrifice sources like Treasure.
+    #[test]
+    fn plan_for_prefers_free_restricted_source_over_priced_source() {
+        let journey = Spend::Cast(o(50), CastModeKind::Normal);
+        let plain_forest = source(1, 0, &[ManaColor::Green], 1);
+        let mut treasure = source(2, 0, &ANY, 1);
+        treasure.priced = true;
+        let pillar = source(3, 0, &ANY, 1);
+        let plain = [plain_forest, treasure];
+        let restricted = [pillar];
+        let pool = ManaPoolView::default();
+        let mana = Mana {
+            pool: &pool,
+            plain: &plain,
+            restricted: &restricted,
+        };
+        let legal = LegalActions {
+            restricted_taps: vec![RestrictedTaps {
+                taps: vec![(o(3), 0)],
+                spends: vec![journey],
+            }],
+            ..LegalActions::default()
+        };
+        let plan = plan_for(
+            journey,
+            &ManaCost::parse("{B}{G}"),
+            mana,
+            &legal,
+            None,
+            None,
+        )
+        .expect("Forest + Pillar of the Paruns pay {B}{G}");
+        let tapped: Vec<ObjectId> = plan.steps.iter().map(|s| s.source).collect();
+        assert!(
+            tapped.contains(&o(1)) && tapped.contains(&o(3)),
+            "expected Forest + Pillar of the Paruns: {tapped:?}"
+        );
+        assert!(
+            !tapped.contains(&o(2)),
+            "must not sacrifice priced Treasure when free restricted source pays: {tapped:?}"
+        );
+    }
 }
