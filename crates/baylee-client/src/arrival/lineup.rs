@@ -1,10 +1,11 @@
 //! The people and decks the viewer is already entitled to see at this table.
 
 use super::{Destination, Journey};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::rank_art::RankArt;
 use crate::{
     Duel,
     hud::{UiFonts, palette, tf, tf_bold},
-    rank_art::RankArt,
     shellkit::avatar,
 };
 use baylee_client_core::{
@@ -44,7 +45,9 @@ struct Seat {
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Award {
     label: String,
+    #[cfg(not(target_arch = "wasm32"))]
     badge: Option<RankArt>,
+    #[cfg(not(target_arch = "wasm32"))]
     frame: Option<RankArt>,
 }
 
@@ -191,7 +194,7 @@ fn seats(
             .iter()
             .map(|identity| {
                 let id = u32::from(identity.player.get());
-                let mut seat = seat(
+                let seat = seat(
                     &identity.display_name,
                     !duel.watching && duel.replay.is_none() && statics.your_seat == identity.player,
                     identity.is_ai,
@@ -199,6 +202,8 @@ fn seats(
                     room.and_then(|room| listed_seat(room, id)),
                     lang,
                 );
+                #[cfg(not(target_arch = "wasm32"))]
+                let mut seat = seat;
                 #[cfg(not(target_arch = "wasm32"))]
                 if duel.replay.is_none() {
                     enrich.seat(
@@ -216,7 +221,7 @@ fn seats(
             .iter()
             .filter(|chair| chair.taken || chair.kind == SeatKind::Ai)
             .map(|chair| {
-                let mut seat = seat(
+                let seat = seat(
                     chair
                         .player
                         .as_deref()
@@ -228,6 +233,8 @@ fn seats(
                     Some(chair),
                     lang,
                 );
+                #[cfg(not(target_arch = "wasm32"))]
+                let mut seat = seat;
                 #[cfg(not(target_arch = "wasm32"))]
                 enrich.seat(&mut seat, Some(chair), None, lang);
                 seat
@@ -460,6 +467,7 @@ fn card(
                 if seat.own { accent } else { palette::MUTED },
             );
         });
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(art) = seat.player.badge {
             badge(row, art, if compact { 21.0 } else { 32.0 });
         }
@@ -529,6 +537,7 @@ fn portrait(commands: &mut Commands, fonts: &UiFonts, seat: &Seat, compact: bool
         avatar::disc(commands, fonts, &seat.handle, size)
     };
     commands.entity(disc).insert(Portrait);
+    #[cfg(not(target_arch = "wasm32"))]
     if let Some(frame) = seat.player.frame {
         commands.entity(disc).with_children(|disc| {
             disc.spawn((
@@ -577,6 +586,7 @@ fn deck_line(
         Pickable::IGNORE,
     ))
     .with_children(|bar| {
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(art) = seat.deck_award.badge {
             badge(bar, art, if compact { 16.0 } else { 23.0 });
         }
@@ -612,6 +622,7 @@ fn deck_line(
     .add_child(status);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn badge(parent: &mut ChildSpawnerCommands, art: RankArt, size: f32) {
     parent.spawn((
         Node {

@@ -518,7 +518,11 @@ pub(super) fn ui(
         commands.entity(entity).try_remove::<ChildOf>();
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let retained_ranked = (state.hub == Hub::Ranked
+    let is_ranked = state.hub == Hub::Ranked;
+    #[cfg(target_arch = "wasm32")]
+    let is_ranked = false;
+    #[cfg(not(target_arch = "wasm32"))]
+    let retained_ranked = (is_ranked
         && !state.settings.is_open()
         && (state.lobby.awaiting().is_none() || state.room_away)
         && matches!(state.lobby.screen(), Screen::SignIn { .. } | Screen::Table))
@@ -541,9 +545,7 @@ pub(super) fn ui(
     // and inherited camera while the surrounding page is redrawn.
     let uses_door = !state.settings.is_open()
         && match state.lobby.screen() {
-            Screen::SignIn { .. } if !state.central_ready() => {
-                cfg!(target_arch = "wasm32") || state.hub != Hub::Ranked
-            }
+            Screen::SignIn { .. } if !state.central_ready() => !is_ranked,
             Screen::SignIn { .. } | Screen::Table => state.showing_gateway_hub(),
             _ => false,
         };
