@@ -815,6 +815,7 @@ mod tests {
     use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn tables_header_places_create_button_right_of_search_with_short_label_and_tooltip() {
         for (lang, expected_short, expected_hint) in [
             (Lang::En, "Table", "Create table"),

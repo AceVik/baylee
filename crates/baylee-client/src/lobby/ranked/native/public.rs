@@ -488,6 +488,8 @@ fn resolve_find_self_with_flag(
     Ok(query.outcome(response, Vec::new(), false, explicit_jump, response_season))
 }
 
+type LastBoardPage = (Response, Vec<(Cursor, usize)>, Option<Season>);
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_jump_to_last(
     season: Option<Id>,
@@ -511,7 +513,7 @@ pub(super) fn resolve_jump_to_last(
     let mut trail = known;
     let mut after = trail.last().map(|(cursor, _)| *cursor);
     let mut offset = trail.last().map_or(0, |(_, off)| *off);
-    let mut last_ok: Option<(Response, Vec<(Cursor, usize)>, Option<Season>)> = None;
+    let mut last_ok: Option<LastBoardPage> = None;
 
     for step in 0..MAX_SELF_PAGES {
         if cancel.load(Ordering::Acquire) {

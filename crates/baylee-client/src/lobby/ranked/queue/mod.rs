@@ -620,62 +620,74 @@ fn figures_strip(
             Phrase::RankedStatCareer.text(lang),
         ),
     ] {
-        let cell = commands
-            .spawn((
-                Node {
-                    flex_grow: 1.0,
-                    flex_basis: px_fixed(0.0),
-                    min_width: px_fixed(0.0),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    row_gap: px_fixed(1.5),
-                    padding: UiRect::axes(kit.m.px(4.0), kit.m.px(3.5)),
-                    border_radius: BorderRadius::all(px_fixed(6.0)),
-                    ..default()
-                },
-                BackgroundColor(tokens::CONTROL.with_alpha(0.35)),
+        spawn_figure_cell(commands, strip, kit, icon, value, value_ink, caption);
+    }
+}
+
+fn spawn_figure_cell(
+    commands: &mut Commands,
+    strip: Entity,
+    kit: Kit,
+    icon: char,
+    value: String,
+    value_ink: Color,
+    caption: &str,
+) {
+    let cell = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: px_fixed(1.5),
+                padding: UiRect::axes(kit.m.px(4.0), kit.m.px(3.5)),
+                border_radius: BorderRadius::all(px_fixed(6.0)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.35)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let val_row = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(5.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|r| {
+            r.spawn((
+                Text::new(icon.to_string()),
+                icon_tf(kit.fonts, kit.m.small * 0.80),
+                TextColor(value_ink.with_alpha(0.85)),
                 Pickable::IGNORE,
-            ))
-            .id();
-        let val_row = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: kit.m.px(5.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|r| {
-                r.spawn((
-                    Text::new(icon.to_string()),
-                    icon_tf(kit.fonts, kit.m.small * 0.80),
-                    TextColor(value_ink.with_alpha(0.85)),
-                    Pickable::IGNORE,
-                ));
-                r.spawn((
-                    Text::new(value),
-                    tf_bold(kit.fonts, kit.m.small * 0.96),
-                    TextColor(value_ink),
-                    TextLayout::no_wrap(),
-                    Pickable::IGNORE,
-                ));
-            })
-            .id();
-        let cap = commands
-            .spawn((
-                Text::new(caption),
-                tf(kit.fonts, kit.m.small * 0.78),
-                TextColor(tokens::MUTED),
+            ));
+            r.spawn((
+                Text::new(value),
+                tf_bold(kit.fonts, kit.m.small * 0.96),
+                TextColor(value_ink),
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(cell).add_children(&[val_row, cap]);
-        commands.entity(strip).add_child(cell);
-    }
+            ));
+        })
+        .id();
+    let cap = commands
+        .spawn((
+            Text::new(caption),
+            tf(kit.fonts, kit.m.small * 0.78),
+            TextColor(tokens::MUTED),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(cell).add_children(&[val_row, cap]);
+    commands.entity(strip).add_child(cell);
 }
 
 fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {

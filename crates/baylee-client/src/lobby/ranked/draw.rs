@@ -901,6 +901,21 @@ fn paint_board(
         }
     }
 
+    let pager = build_pager(state, book, lang, next);
+    if painted.pager.as_ref() != Some(&pager) {
+        paint_pager(commands, board.pager, kit, &pager);
+        painted.pager = Some(pager);
+    }
+}
+
+fn build_pager(
+    state: &LobbyState,
+    book: Option<&crate::lobby::ranked_profile::Book>,
+    lang: Lang,
+    next: bool,
+) -> Pager {
+    let net = &state.ranked_net;
+    let ui = &state.ranked;
     let self_rank = if state.has_central_account() {
         book.and_then(|b| b.own_standing(ui.format, ui.track))
             .filter(|standing| standing.rank.league != League::Unranked)
@@ -908,8 +923,7 @@ fn paint_board(
     } else {
         None
     };
-
-    let pager = if ui.browsing_seasons {
+    if ui.browsing_seasons {
         let page = ui.season_pages.len() + 1;
         let has_next = matches!(
             net.board,
@@ -939,10 +953,6 @@ fn paint_board(
             browsing_seasons: false,
             self_rank,
         }
-    };
-    if painted.pager.as_ref() != Some(&pager) {
-        paint_pager(commands, board.pager, kit, &pager);
-        painted.pager = Some(pager);
     }
 }
 
@@ -959,7 +969,7 @@ fn tabular_small(kit: Kit, bold: bool) -> TextFont {
     font
 }
 
-/// Compact, rich QoL pagination bar without any Season dropdown UI:
+/// Compact, rich `QoL` pagination bar without any Season dropdown UI:
 /// - Left: compact `Seite X / Y` (or `X / Y+`) status indicator
 /// - Center: First (`«`), Prev (`‹`), direct numbered page buttons around current, Next (`›`), Last (`»`)
 /// - Right: `"Zu mir"` (`glyph::BULLSEYE` + tooltip) quick-jump button when ranked

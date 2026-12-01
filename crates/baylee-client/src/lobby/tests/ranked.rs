@@ -588,6 +588,7 @@ fn ranked_header_and_single_row_league_division_bar_omit_text_reload_and_league_
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn ranked_scroll_edges_fade_cleanly_for_top_middle_bottom_and_fitting_lists() {
     use crate::lobby::ranked::draw::ScrollEdge;
     use crate::lobby::{List, Scrollable};
@@ -713,6 +714,7 @@ fn ranked_scroll_edges_fade_cleanly_for_top_middle_bottom_and_fitting_lists() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn ranked_pagination_omits_season_dropdown_and_offers_qol_page_jumps_and_jump_to_self() {
     use crate::lobby::central;
     use crate::lobby::ranked_profile::{Book, Profile};
@@ -841,10 +843,13 @@ fn ranked_pagination_omits_season_dropdown_and_offers_qol_page_jumps_and_jump_to
     // Jumping directly to page 2 uses the discovered cursor trail.
     press(&mut app, Press::Ranked(Action::JumpPage(2)));
     assert_eq!(app.world().resource::<LobbyState>().ranked.pages.len(), 1);
-    app.world_mut()
-        .resource_mut::<LobbyState>()
-        .ranked_net
-        .board_busy = false;
+    {
+        let mut st = app.world_mut().resource_mut::<LobbyState>();
+        st.ranked_net.board_busy = false;
+        st.ranked_net.revision = st.ranked_net.revision.wrapping_add(1);
+    }
+    // Repaint the pager for page 2 so First («) and Page 1 are both enabled.
+    settle(&mut app);
 
     // Jumping back to page 1 clears active page trail while retaining known_cursors.
     press(&mut app, Press::Ranked(Action::JumpPage(1)));
@@ -857,10 +862,12 @@ fn ranked_pagination_omits_season_dropdown_and_offers_qol_page_jumps_and_jump_to
             .len(),
         1
     );
-    app.world_mut()
-        .resource_mut::<LobbyState>()
-        .ranked_net
-        .board_busy = false;
+    {
+        let mut st = app.world_mut().resource_mut::<LobbyState>();
+        st.ranked_net.board_busy = false;
+        st.ranked_net.revision = st.ranked_net.revision.wrapping_add(1);
+    }
+    settle(&mut app);
 
     // Clicking "Zu mir" navigates directly back to Gold II.
     press(&mut app, Press::Ranked(Action::JumpToSelf));
@@ -871,6 +878,7 @@ fn ranked_pagination_omits_season_dropdown_and_offers_qol_page_jumps_and_jump_to
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn ranked_desk_renders_single_human_only_switch_and_league_adaptive_cta_shader() {
     use crate::lobby::central;
     use crate::lobby::ranked::aidesk::HumanOnlySwitch;

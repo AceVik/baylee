@@ -91,7 +91,52 @@ pub(super) fn opponents(commands: &mut Commands, parent: Entity, kit: Kit, chose
         ))
         .id();
 
-    // Compact sculpted pill switch track + sliding thumb knob.
+    let track = spawn_switch_track(commands, human_only);
+
+    let title = commands
+        .spawn((
+            Text::new(Phrase::RankedHumanOnly.text(lang)),
+            tf_bold(kit.fonts, kit.m.small * 0.94),
+            TextColor(if human_only {
+                tokens::INK
+            } else {
+                tokens::INK.with_alpha(0.82)
+            }),
+            TextLayout::no_wrap(),
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: Val::Px(0.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+
+    let info_icon = commands
+        .spawn((
+            Text::new(if human_only {
+                glyph::PERSON.to_string()
+            } else {
+                glyph::HOUSE.to_string()
+            }),
+            icon_tf(kit.fonts, kit.m.small * 0.86),
+            TextColor(if human_only {
+                tokens::ACCENT
+            } else {
+                tokens::MUTED
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+
+    commands
+        .entity(row)
+        .add_children(&[track, title, info_icon]);
+    commands.entity(parent).add_child(row);
+}
+
+fn spawn_switch_track(commands: &mut Commands, human_only: bool) -> Entity {
     let track_w = 34.0_f32;
     let track_h = 19.0_f32;
     let knob_d = 13.0_f32;
@@ -152,48 +197,7 @@ pub(super) fn opponents(commands: &mut Commands, parent: Entity, kit: Kit, chose
         ))
         .id();
     commands.entity(track).add_child(knob);
-
-    let title = commands
-        .spawn((
-            Text::new(Phrase::RankedHumanOnly.text(lang)),
-            tf_bold(kit.fonts, kit.m.small * 0.94),
-            TextColor(if human_only {
-                tokens::INK
-            } else {
-                tokens::INK.with_alpha(0.82)
-            }),
-            TextLayout::no_wrap(),
-            Node {
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: Val::Px(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-
-    let info_icon = commands
-        .spawn((
-            Text::new(if human_only {
-                glyph::PERSON.to_string()
-            } else {
-                glyph::HOUSE.to_string()
-            }),
-            icon_tf(kit.fonts, kit.m.small * 0.86),
-            TextColor(if human_only {
-                tokens::ACCENT
-            } else {
-                tokens::MUTED
-            }),
-            Pickable::IGNORE,
-        ))
-        .id();
-
-    commands
-        .entity(row)
-        .add_children(&[track, title, info_icon]);
-    commands.entity(parent).add_child(row);
+    track
 }
 
 /// The fill-in countdown's room on a waiting search: the robot, "AI
