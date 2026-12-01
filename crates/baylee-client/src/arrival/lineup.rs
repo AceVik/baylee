@@ -170,9 +170,13 @@ pub(super) struct Painted {
 /// Exact deterministic heights & typography for a Player Plate + Ornate
 /// Separator + Hanging Deck Sub-Plate assembly.
 ///
-/// Invariant: `row1_h + row2_h + row3_h + 2.0 * row_gap == header_h`, so the
-/// left Avatar (`header_h`), center 3-row text stack (`header_h`), and right
-/// borderless Rank Emblem (`header_h`) share exact top & bottom horizontal edges.
+/// Invariants:
+/// - `row1_h + row2_h + row3_h + 2.0 * row_gap == header_h`, so the left Avatar
+///   (`header_h`), center 3-row text stack (`header_h`), and right borderless
+///   Rank Emblem (`header_h`) share exact top & bottom horizontal edges.
+/// - `deck_rows_height() == deck_h`, so the left Deck Artwork, center deck text
+///   stack, and right borderless Deck Rank Emblem share exact top & bottom edges
+///   with zero vertical clipping across every scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PlateScale {
     pad_x: f32,
@@ -192,6 +196,10 @@ struct PlateScale {
     deck_pad_top: f32,
     deck_pad_bot: f32,
     deck_col_gap: f32,
+    deck_row1_h: f32,
+    deck_row2_h: f32,
+    deck_row3_h: f32,
+    deck_row_gap: f32,
     deck_h: f32,
     deck_art_w: f32,
     show_deck_row3: bool,
@@ -211,9 +219,10 @@ struct PlateScale {
 
 impl PlateScale {
     fn wide_full() -> Self {
-        let (row1_h, row2_h, row3_h, row_gap) = (25.0, 21.0, 18.0, 4.0);
+        let (row1_h, row2_h, row3_h, row_gap) = (27.0, 21.0, 18.0, 3.0);
         let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 72.0
-        let deck_h = 56.0;
+        let (deck_row1_h, deck_row2_h, deck_row3_h, deck_row_gap) = (22.0, 19.0, 17.0, 3.0);
+        let deck_h = deck_row1_h + deck_row2_h + deck_row3_h + 2.0 * deck_row_gap; // 64.0
         Self {
             pad_x: 18.0,
             pad_y: 13.0,
@@ -229,11 +238,15 @@ impl PlateScale {
             gem_sz: 9.0,
             deck_inset: 12.0,
             deck_pad_x: 16.0,
-            deck_pad_top: 5.0,
-            deck_pad_bot: 12.0,
+            deck_pad_top: 4.5,
+            deck_pad_bot: 10.5,
             deck_col_gap: 13.0,
+            deck_row1_h,
+            deck_row2_h,
+            deck_row3_h,
+            deck_row_gap,
             deck_h,
-            deck_art_w: (deck_h * 1.38).round(), // 77.0
+            deck_art_w: (deck_h * 1.38).round(), // 88.0
             show_deck_row3: true,
             name_sz: 20.0,
             name_icon_sz: 15.0,
@@ -251,12 +264,13 @@ impl PlateScale {
     }
 
     fn full() -> Self {
-        let (row1_h, row2_h, row3_h, row_gap) = (23.0, 20.0, 17.0, 4.0);
+        let (row1_h, row2_h, row3_h, row_gap) = (25.0, 20.0, 17.0, 3.0);
         let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 68.0
-        let deck_h = 52.0;
+        let (deck_row1_h, deck_row2_h, deck_row3_h, deck_row_gap) = (20.0, 18.0, 16.0, 3.0);
+        let deck_h = deck_row1_h + deck_row2_h + deck_row3_h + 2.0 * deck_row_gap; // 60.0
         Self {
             pad_x: 16.0,
-            pad_y: 12.0,
+            pad_y: 11.0,
             col_gap: 13.0,
             top_bar_h: 2.5,
             border_w: 1.5,
@@ -269,18 +283,22 @@ impl PlateScale {
             gem_sz: 8.5,
             deck_inset: 11.0,
             deck_pad_x: 14.0,
-            deck_pad_top: 5.0,
-            deck_pad_bot: 11.0,
+            deck_pad_top: 4.5,
+            deck_pad_bot: 9.5,
             deck_col_gap: 11.0,
+            deck_row1_h,
+            deck_row2_h,
+            deck_row3_h,
+            deck_row_gap,
             deck_h,
-            deck_art_w: (deck_h * 1.38).round(), // 72.0
+            deck_art_w: (deck_h * 1.38).round(), // 83.0
             show_deck_row3: true,
-            name_sz: 19.0,
-            name_icon_sz: 14.5,
-            rank_sz: 15.0,
+            name_sz: 18.5,
+            name_icon_sz: 14.0,
+            rank_sz: 14.5,
             elo_sz: 12.5,
-            stat_sz: 12.5,
-            stat_icon_sz: 11.5,
+            stat_sz: 12.0,
+            stat_icon_sz: 11.0,
             stat_gap: 11.5,
             deck_name_sz: 14.0,
             deck_rank_sz: 12.5,
@@ -291,12 +309,13 @@ impl PlateScale {
     }
 
     fn medium() -> Self {
-        let (row1_h, row2_h, row3_h, row_gap) = (20.0, 17.0, 15.0, 3.0);
-        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 58.0
-        let deck_h = 42.0;
+        let (row1_h, row2_h, row3_h, row_gap) = (20.0, 17.0, 14.0, 2.0);
+        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 55.0
+        let (deck_row1_h, deck_row2_h, deck_row3_h, deck_row_gap) = (16.0, 15.0, 14.0, 2.0);
+        let deck_h = deck_row1_h + deck_row2_h + deck_row3_h + 2.0 * deck_row_gap; // 49.0
         Self {
             pad_x: 13.0,
-            pad_y: 7.5,
+            pad_y: 6.0,
             col_gap: 10.0,
             top_bar_h: 2.0,
             border_w: 1.4,
@@ -305,36 +324,40 @@ impl PlateScale {
             row3_h,
             row_gap,
             header_h,
-            sep_h: 10.0,
-            gem_sz: 7.5,
+            sep_h: 9.0,
+            gem_sz: 7.0,
             deck_inset: 9.0,
             deck_pad_x: 11.0,
-            deck_pad_top: 3.5,
-            deck_pad_bot: 6.5,
+            deck_pad_top: 3.0,
+            deck_pad_bot: 5.5,
             deck_col_gap: 9.0,
+            deck_row1_h,
+            deck_row2_h,
+            deck_row3_h,
+            deck_row_gap,
             deck_h,
-            deck_art_w: (deck_h * 1.38).round(), // 58.0
+            deck_art_w: (deck_h * 1.38).round(), // 68.0
             show_deck_row3: true,
-            name_sz: 15.5,
-            name_icon_sz: 12.0,
-            rank_sz: 12.5,
-            elo_sz: 11.0,
-            stat_sz: 10.5,
-            stat_icon_sz: 9.5,
-            stat_gap: 9.0,
-            deck_name_sz: 12.0,
+            name_sz: 14.5,
+            name_icon_sz: 11.5,
+            rank_sz: 12.0,
+            elo_sz: 10.5,
+            stat_sz: 10.0,
+            stat_icon_sz: 9.0,
+            stat_gap: 8.5,
+            deck_name_sz: 11.5,
             deck_rank_sz: 10.5,
             deck_elo_sz: 9.5,
-            deck_stat_sz: 9.8,
-            deck_stat_icon_sz: 9.0,
+            deck_stat_sz: 9.5,
+            deck_stat_icon_sz: 8.5,
         }
     }
 
     fn compact() -> Self {
-        let (row1_h, row2_h, row3_h, row_gap) = (17.0, 14.0, 13.0, 2.0);
-        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 48.0
-        // 32px guarantees full 2-row deck typography (11.5px + 10.0px) with ZERO descender clipping!
-        let deck_h = 32.0;
+        let (row1_h, row2_h, row3_h, row_gap) = (18.0, 15.0, 13.0, 1.5);
+        let header_h = row1_h + row2_h + row3_h + 2.0 * row_gap; // 49.0
+        let (deck_row1_h, deck_row2_h, deck_row3_h, deck_row_gap) = (17.0, 14.0, 0.0, 1.0);
+        let deck_h = deck_row1_h + deck_row2_h + deck_row_gap; // 32.0
         Self {
             pad_x: 10.0,
             pad_y: 4.0,
@@ -353,11 +376,15 @@ impl PlateScale {
             deck_pad_top: 2.0,
             deck_pad_bot: 4.0,
             deck_col_gap: 8.0,
+            deck_row1_h,
+            deck_row2_h,
+            deck_row3_h,
+            deck_row_gap,
             deck_h,
             deck_art_w: (deck_h * 1.38).round(), // 44.0
             show_deck_row3: false,
-            name_sz: 13.5,
-            name_icon_sz: 11.0,
+            name_sz: 13.0,
+            name_icon_sz: 10.5,
             rank_sz: 11.0,
             elo_sz: 9.8,
             stat_sz: 9.5,
@@ -368,6 +395,15 @@ impl PlateScale {
             deck_elo_sz: 9.2,
             deck_stat_sz: 9.0,
             deck_stat_icon_sz: 8.5,
+        }
+    }
+
+    #[cfg(test)]
+    fn deck_rows_height(self) -> f32 {
+        if self.show_deck_row3 {
+            self.deck_row1_h + self.deck_row2_h + self.deck_row3_h + 2.0 * self.deck_row_gap
+        } else {
+            self.deck_row1_h + self.deck_row2_h + self.deck_row_gap
         }
     }
 
@@ -588,6 +624,7 @@ fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
         let row_gap = match max_side {
             0..=2 => 18.0,
             3 => 10.0,
+            _ if band_h >= 580.0 => 6.0,
             _ => 4.0,
         };
         let wing_avail_h = (band_h - team_hdr_h - 4.0).max(100.0);
@@ -670,6 +707,7 @@ fn compute_layout(canvas: Vec2, seats: &[Seat]) -> LayoutPlan {
     let row_gap = match max_arc {
         0..=2 => 26.0,
         3 => 12.0,
+        _ if band_h >= 580.0 => 10.0,
         _ => 7.0,
     };
     #[expect(clippy::cast_precision_loss, reason = "max_arc is 1..=4")]
@@ -1957,6 +1995,7 @@ fn spawn_seat_assembly(
         .id();
 
     // --- 1. Upper Player Plate ---
+    let bottom_corner = (s.deck_inset - 1.0).clamp(5.0, 9.0);
     let player_plate = commands
         .spawn((
             SeatSlot {
@@ -1972,8 +2011,8 @@ fn spawn_seat_assembly(
                 border_radius: BorderRadius {
                     top_left: Val::Px(12.0).into(),
                     top_right: Val::Px(12.0).into(),
-                    bottom_left: Val::Px(9.0).into(),
-                    bottom_right: Val::Px(9.0).into(),
+                    bottom_left: Val::Px(bottom_corner).into(),
+                    bottom_right: Val::Px(bottom_corner).into(),
                 },
                 ..default()
             },
@@ -2131,7 +2170,7 @@ fn spawn_player_three_rows(
                 height: Val::Px(s.header_h),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::SpaceBetween,
-                overflow: Overflow::clip(),
+                overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
@@ -2145,7 +2184,7 @@ fn spawn_player_three_rows(
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(6.0),
-                    overflow: Overflow::clip(),
+                    overflow: Overflow::clip_x(),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -2186,7 +2225,7 @@ fn spawn_player_three_rows(
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(7.0),
-                    overflow: Overflow::clip(),
+                    overflow: Overflow::clip_x(),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -2250,7 +2289,7 @@ fn spawn_player_three_rows(
                     height: Val::Px(s.row3_h),
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
-                    overflow: Overflow::clip(),
+                    overflow: Overflow::clip_x(),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -2340,7 +2379,7 @@ fn spawn_icon_record_row(
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(gap),
-                overflow: Overflow::clip(),
+                overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
@@ -2657,41 +2696,55 @@ fn spawn_deck_content_row(
                 height: Val::Px(s.deck_h),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::SpaceBetween,
-                overflow: Overflow::clip(),
+                overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .with_children(|col| {
-            // Deck Name
-            col.spawn((
-                SeatSlot {
-                    seat: seat_idx,
-                    field: SlotField::DeckName,
-                },
-                Text::new(seat.deck_name.clone()),
-                if seat.deck_private {
-                    tf_italic(fonts, s.deck_name_sz)
-                } else {
-                    tf_bold(fonts, s.deck_name_sz)
-                },
-                TextColor(if seat.deck_private {
-                    palette::INK.with_alpha(0.72)
-                } else {
-                    palette::INK
-                }),
-                TextLayout::no_wrap(),
-                Pickable::IGNORE,
-            ));
-
-            // Deck Current-Season Rank + subtle Elo
+            // Row 1: Deck Name (explicit height matching deck_h invariant)
             col.spawn((
                 Node {
                     width: Val::Percent(100.0),
+                    height: Val::Px(s.deck_row1_h),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    overflow: Overflow::clip_x(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|name_row| {
+                name_row.spawn((
+                    SeatSlot {
+                        seat: seat_idx,
+                        field: SlotField::DeckName,
+                    },
+                    Text::new(seat.deck_name.clone()),
+                    if seat.deck_private {
+                        tf_italic(fonts, s.deck_name_sz)
+                    } else {
+                        tf_bold(fonts, s.deck_name_sz)
+                    },
+                    TextColor(if seat.deck_private {
+                        palette::INK.with_alpha(0.72)
+                    } else {
+                        palette::INK
+                    }),
+                    TextLayout::no_wrap(),
+                    Pickable::IGNORE,
+                ));
+            });
+
+            // Row 2: Deck Current-Season Rank + subtle Elo
+            col.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(s.deck_row2_h),
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(5.0),
-                    overflow: Overflow::clip(),
+                    overflow: Overflow::clip_x(),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -2748,14 +2801,15 @@ fn spawn_deck_content_row(
                 ));
             });
 
-            // Optional Row 3: Deck Current-Season Record with icons (shown on Full & Medium plates)
+            // Optional Row 3: Deck Current-Season Record with icons (shown on WideFull, Full & Medium)
             if s.show_deck_row3 {
                 col.spawn((
                     Node {
                         width: Val::Percent(100.0),
+                        height: Val::Px(s.deck_row3_h),
                         flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
-                        overflow: Overflow::clip(),
+                        overflow: Overflow::clip_x(),
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -3208,6 +3262,31 @@ mod tests {
                 "3 text rows ({combined}) must match Avatar & Emblem height ({})",
                 s.header_h
             );
+            let deck_combined = s.deck_rows_height();
+            assert!(
+                (deck_combined - s.deck_h).abs() < 0.01,
+                "deck text rows ({deck_combined}) must match Deck Art & Emblem height ({})",
+                s.deck_h
+            );
+            // Guarantee generous >= 1.32x line-height ratio on every row so Bevy
+            // CosmicText ascenders/descenders and FontAwesome icons never clip.
+            assert!(s.row1_h >= s.name_sz * 1.32, "row1 clip risk: {s:?}");
+            assert!(s.row2_h >= s.rank_sz * 1.32, "row2 clip risk: {s:?}");
+            assert!(s.row3_h >= s.stat_sz * 1.32, "row3 clip risk: {s:?}");
+            assert!(
+                s.deck_row1_h >= s.deck_name_sz * 1.32,
+                "deck_row1 clip risk: {s:?}"
+            );
+            assert!(
+                s.deck_row2_h >= s.deck_rank_sz * 1.32,
+                "deck_row2 clip risk: {s:?}"
+            );
+            if s.show_deck_row3 {
+                assert!(
+                    s.deck_row3_h >= s.deck_stat_sz * 1.32,
+                    "deck_row3 clip risk: {s:?}"
+                );
+            }
             assert!(s.deck_inset >= 6.0 && s.deck_inset <= 14.0);
             assert!(
                 s.deck_h >= 32.0,
