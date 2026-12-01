@@ -458,7 +458,6 @@ fn main() -> anyhow::Result<()> {
     let opp_profile = parse_profile(&args.against)?;
     let base_profile = parse_profile(&args.baseline)?;
 
-    let working = Working::scan(&repo_root())?;
     let shape = match args.shape.as_str() {
         "constructed" | "limited" | "all" => Shape::Constructed,
         "highlander" => Shape::Highlander,
@@ -466,13 +465,15 @@ fn main() -> anyhow::Result<()> {
         other => bail!("unknown shape {other}"),
     };
 
-    let held = deckgen::held_out(&working, 20);
-    let empty_held = BTreeSet::new();
-    let pool = if args.held_out_cards {
-        // Include all working cards (including the held-out 5%) and seed from the held-out region
-        deckgen::pool_for_working(&working, &empty_held)
-    } else {
-        deckgen::pool_for_working(&working, &held)
+    let generation_pool = || -> anyhow::Result<_> {
+        let working = Working::scan(&repo_root())?;
+        let held = deckgen::held_out(&working, 20);
+        let pool = if args.held_out_cards {
+            deckgen::pool_for_working(&working, &BTreeSet::new())
+        } else {
+            deckgen::pool_for_working(&working, &held)
+        };
+        Ok((working, held, pool))
     };
 
     let tactician_setup = {
@@ -525,6 +526,7 @@ fn main() -> anyhow::Result<()> {
 
     let (decks, manifest_accepted_deck_count, manifest_skipped_decks) =
         if use_expanded_training_variance {
+            let (working, held, pool) = generation_pool()?;
             load_expanded_training_decks(
                 args.decks_manifest.as_ref(),
                 &args.deck_split,
@@ -560,30 +562,27 @@ fn main() -> anyhow::Result<()> {
                 );
             }
             let manifest_accepted_deck_count = decks.len();
-            let mut attempt = 0_u64;
-            let target_decks = if manifest_only {
-                decks.len()
-            } else {
-                decks.len() + args.generated.max(args.seats * 2)
-            };
-            while decks.len() < target_decks && attempt < 2000 {
-                let arch = Archetype::ALL[decks.len() % Archetype::ALL.len()];
-                let s = seed_base.wrapping_mul(1_000_003).wrapping_add(attempt);
-                attempt += 1;
-                let Ok(g) = deckgen::generate(&pool, shape, arch, s) else {
-                    continue;
-                };
-                if args.held_out_cards {
-                    // Require at least 1 held-out card in the generated deck
-                    let has_held = g.main.iter().chain(&g.leaders).any(|c| held.contains(c));
-                    if !has_held {
+            if !manifest_only {
+                let (_, held, pool) = generation_pool()?;
+                let mut attempt = 0_u64;
+                let target_decks = decks.len() + args.generated.max(args.seats * 2);
+                while decks.len() < target_decks && attempt < 2000 {
+                    let arch = Archetype::ALL[decks.len() % Archetype::ALL.len()];
+                    let s = seed_base.wrapping_mul(1_000_003).wrapping_add(attempt);
+                    attempt += 1;
+                    let Ok(g) = deckgen::generate(&pool, shape, arch, s) else {
+                        continue;
+                    };
+                    if args.held_out_cards
+                        && !g.main.iter().chain(&g.leaders).any(|c| held.contains(c))
+                    {
                         continue;
                     }
+                    decks.push(HouseDeck {
+                        key: format!("eval-d{:03}", decks.len()),
+                        deck: g.loaded(),
+                    });
                 }
-                decks.push(HouseDeck {
-                    key: format!("eval-d{:03}", decks.len()),
-                    deck: g.loaded(),
-                });
             }
             (decks, manifest_accepted_deck_count, manifest_skipped_decks)
         };
