@@ -328,6 +328,35 @@ mod memory_reset_tests {
         let args = parse(&["--decision-trace", "--record-out", "r", "--search", "2,2,4"]).unwrap();
         assert!(refusal(&args).is_some());
     }
+
+    #[test]
+    fn opponent_rules_require_an_independent_tactical_opponent() {
+        let flags = [
+            "--opponent-model",
+            "unused",
+            "--numbers-only",
+            "--no-baseline",
+            "--opponent-tactics-rules",
+            "aim",
+        ];
+        let mut mirrored = flags.to_vec();
+        mirrored.extend(["--mirror-tactics", "--tactics-rules", "aim"]);
+        assert!(parse(&mirrored).is_err());
+
+        let mut raw = flags.to_vec();
+        raw.extend(["--opponent-policy", "raw"]);
+        let error = collector::Contract::new(&parse(&raw).unwrap(), None)
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("tactical v4/v5"));
+
+        let mut unknown = flags;
+        unknown[5] = "unknown";
+        let error = collector::Contract::new(&parse(&unknown).unwrap(), None)
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("no rule group unknown"));
+    }
 }
 
 #[cfg(test)]
@@ -414,14 +443,18 @@ mod exploration_tests {
             assert!(on_policy(extra).is_err(), "{why}");
         }
         for epsilon in ["0", "1", "1.5", "NaN"] {
-            let args = on_policy(&["--explore-rules", "mass", "--explore-epsilon", epsilon]).unwrap();
+            let args =
+                on_policy(&["--explore-rules", "mass", "--explore-epsilon", epsilon]).unwrap();
             assert!(setup(&args).is_err(), "ε {epsilon}");
         }
         let args = on_policy(&["--explore-rules", "nope", "--explore-epsilon", "0.2"]).unwrap();
         assert!(setup(&args).is_err(), "an unknown group");
         let mut args = on_policy(&["--explore-rules", "mass", "--explore-epsilon", "0.2"]).unwrap();
         args.collection_purpose = collector::Purpose::Evaluation;
-        assert!(setup(&args).is_err(), "an evaluation plays what it measures");
+        assert!(
+            setup(&args).is_err(),
+            "an evaluation plays what it measures"
+        );
         let args = on_policy(&[
             "--explore-rules",
             "mass",
@@ -431,6 +464,12 @@ mod exploration_tests {
             "mass",
         ])
         .unwrap();
-        assert!(exploration_setup(&args, &collector::Contract::new(&args, Some(&identity())).unwrap()).is_err());
+        assert!(
+            exploration_setup(
+                &args,
+                &collector::Contract::new(&args, Some(&identity())).unwrap()
+            )
+            .is_err()
+        );
     }
 }
