@@ -307,7 +307,12 @@ pub(crate) fn spawn_finish(
     texts: Option<Res<crate::cardtext::CardTexts>>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
+    #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<crate::advent_duel::AdventDuel>>,
 ) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if advent.is_some_and(|a| a.is_active()) {
+        return;
+    }
     let (Some(result), Some(fonts)) = (duel.ending(), fonts) else {
         return;
     };

@@ -11502,6 +11502,34 @@ AdventChoose = Your decision · { $mana } mana
 # Arguments: number
 AdventHint = Free hint { $number }
 AdventReset = Restart puzzle
+# Arguments: door
+AdventStartDoor = Start door { $door }
+AdventPlayAgain = Play again
+AdventRestartTable = Restart
+AdventBackCalendar = Calendar
+# Arguments: shown, total
+AdventHintToggle = Hint { $shown } / { $total }
+AdventHintShort = Hint
+AdventHideHints = Hide hints
+# Arguments: door
+AdventDoorTitle = Door { $door }
+# Arguments: turns
+AdventTurnLimit = Turn limit: { $turns }
+AdventDifficultyBeginner = Beginner
+AdventDifficultyKeywords = Keywords
+AdventDifficultySynergy = Synergy
+AdventDifficultyMaster = Master
+# Arguments: door
+AdventVictoryTitle = Door { $door } solved!
+AdventDefeatTitle = Not quite yet!
+AdventDefeatBody = Try a different line — you can restart the puzzle right away or reveal a hint.
+AdventSubmittingReward = Unlocking your reward…
+AdventRewardUnlocked = New reward unlocked!
+AdventRewardAlreadyClaimed = This door is already collected — thanks for replaying!
+AdventRewardOffline = Puzzle solved locally! Connect to the official gateway to unlock your collection reward.
+AdventRewardVerifyFailed = The gateway couldn’t verify this solution. Feel free to try again.
+AdventOpenCollection = View in My collection
+AdventLaunchFailed = The local puzzle couldn’t be started.
 
 ## A friend invite from a link (docs/client.md §"Taking up an invite from a link")
 

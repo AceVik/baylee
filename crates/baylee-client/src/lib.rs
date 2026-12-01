@@ -40,6 +40,8 @@
 use baylee_cards_pool as _;
 
 pub mod abilities;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod advent_duel;
 mod aibadge;
 pub mod ambience;
 #[cfg(target_os = "macos")]
@@ -1169,7 +1171,7 @@ fn collect_projection(
 }
 
 /// Drains the host and keeps the client's state current.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn poll_host(
     host: Option<ResMut<InstalledHost>>,
     mut duel: ResMut<Duel>,
@@ -1180,6 +1182,7 @@ fn poll_host(
     mut journey: Option<ResMut<arrival::Journey>>,
     time: Option<Res<Time<Real>>>,
     mut placing: Option<ResMut<table::Placing>>,
+    #[cfg(not(target_arch = "wasm32"))] mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
 ) {
     let Some(mut host) = host else {
         return;
@@ -1219,6 +1222,10 @@ fn poll_host(
                 }
                 if let Some(journey) = journey.as_mut() {
                     journey.changed_scene();
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(advent) = advent.as_deref_mut() {
+                    advent.on_accepted();
                 }
                 duel.receive_view(*view);
                 rebuild_board(&mut duel);
@@ -1271,6 +1278,10 @@ fn poll_host(
                 }
             }
             HostMessage::Choice(pending) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(advent) = advent.as_deref_mut() {
+                    advent.on_accepted();
+                }
                 if matches!(*pending, Pending::GameOver(_)) {
                     next.set(DuelPhase::Finished);
                     reports.write(DuelReport::Finished);
@@ -1278,6 +1289,10 @@ fn poll_host(
                 duel.receive_choice(*pending);
             }
             HostMessage::Failed(reason) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(advent) = advent.as_deref_mut() {
+                    advent.on_refused();
+                }
                 // Gated the way the prompt bar's refusal line is: a game that
                 // has ended keeps none of the things that answer a question,
                 // and a refusal chiming over the end screen would be the
@@ -1655,7 +1670,11 @@ fn link_note(schedule: &Retry, table: Window, here: Option<bool>) -> LinkNote {
 }
 
 /// Sends everything the player has queued.
-fn flush_outbox(host: Option<ResMut<InstalledHost>>, mut duel: ResMut<Duel>) {
+fn flush_outbox(
+    host: Option<ResMut<InstalledHost>>,
+    mut duel: ResMut<Duel>,
+    #[cfg(not(target_arch = "wasm32"))] mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
+) {
     let Some(mut host) = host else {
         return;
     };
@@ -1677,6 +1696,10 @@ fn flush_outbox(host: Option<ResMut<InstalledHost>>, mut duel: ResMut<Duel>) {
         return;
     }
     for action in std::mem::take(&mut duel.outbox) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(advent) = advent.as_deref_mut() {
+            advent.record_submitted(&action);
+        }
         host.0.submit(action);
     }
     // The answer has been sent; the next choice replaces this one.

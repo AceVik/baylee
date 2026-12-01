@@ -1910,6 +1910,8 @@ mod card;
 #[derive(Component)]
 pub struct DetachedHud;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod advent;
 pub(crate) mod chosen_type;
 pub(crate) mod controlbanner;
 mod finish;

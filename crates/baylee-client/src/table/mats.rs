@@ -387,10 +387,12 @@ pub(super) fn slab_mesh(span: Vec2) -> Mesh {
 /// every frame would be four meshes and four materials of pure garbage per
 /// frame for a table nobody is looking at that hard.
 #[allow(clippy::too_many_lines)] // one seat's ground, glow and piles in one pass
+#[allow(clippy::too_many_arguments)]
 pub fn sync_zones(
     mut commands: Commands,
     duel: Res<Duel>,
     prefs: Res<crate::prefs::Prefs>,
+    active_theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
     mut index: ResMut<SceneIndex>,
     mut meshes: ResMut<Assets<Mesh>>,
     (mut mats, mut materials): (
@@ -418,7 +420,15 @@ pub fn sync_zones(
         };
         seen.insert(pod.player);
         let mood = Mood::of(pod);
-        let accent = seat_accent(slot);
+        let accent = if active_theme.as_deref().is_some_and(|t| t.0.is_advent()) {
+            if slot.is_local {
+                Color::srgb(0.86, 0.69, 0.34)
+            } else {
+                Color::srgb(0.76, 0.23, 0.27)
+            }
+        } else {
+            seat_accent(slot)
+        };
         // Cut to the pod's own size and drawn at its scale (`lying_flat`),
         // so the mat's bands are the duel's on a side mat too.
         let size = slot.reach() * 2.0 + Vec2::splat(ZONE_MARGIN * 2.0);

@@ -43,6 +43,7 @@ pub(crate) struct DuelExit;
 /// player with no way out of a finished table is the one outcome worth a
 /// fallback.
 #[allow(clippy::too_many_lines)] // one row of ways, and the consent over it
+#[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_leave_button(
     mut commands: Commands,
     mut state: ResMut<LobbyState>,
@@ -50,7 +51,12 @@ pub(super) fn spawn_leave_button(
     placed: Query<Entity, With<DuelExit>>,
     exits: Query<Entity, With<crate::hud::FinishExits>>,
     parents: Query<&ChildOf>,
+    #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<crate::advent_duel::AdventDuel>>,
 ) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if advent.is_some_and(|a| a.is_active()) {
+        return;
+    }
     let Some(fonts) = fonts else {
         return;
     };

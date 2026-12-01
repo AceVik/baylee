@@ -4722,6 +4722,34 @@ AdventChoose = Deine Entscheidung · { $mana } Mana
 # Arguments: number
 AdventHint = Kostenloser Hinweis { $number }
 AdventReset = Rätsel neu beginnen
+# Arguments: door
+AdventStartDoor = Türchen { $door } starten
+AdventPlayAgain = Nochmal spielen
+AdventRestartTable = Neu starten
+AdventBackCalendar = Kalender
+# Arguments: shown, total
+AdventHintToggle = Hinweis { $shown } / { $total }
+AdventHintShort = Hinweis
+AdventHideHints = Hinweise ausblenden
+# Arguments: door
+AdventDoorTitle = Türchen { $door }
+# Arguments: turns
+AdventTurnLimit = Zuglimit: { $turns }
+AdventDifficultyBeginner = Einstieg
+AdventDifficultyKeywords = Kampf-Stichwörter
+AdventDifficultySynergy = Synergie
+AdventDifficultyMaster = Meister
+# Arguments: door
+AdventVictoryTitle = Türchen { $door } gelöst!
+AdventDefeatTitle = Noch nicht ganz!
+AdventDefeatBody = Versuche eine andere Zugfolge — du kannst das Rätsel jederzeit neu starten oder einen Hinweis öffnen.
+AdventSubmittingReward = Belohnung wird freigeschaltet …
+AdventRewardUnlocked = Neue Belohnung freigeschaltet!
+AdventRewardAlreadyClaimed = Dieses Türchen ist bereits eingesammelt — danke fürs erneute Spielen!
+AdventRewardOffline = Rätsel lokal gelöst! Verbinde dich mit dem offiziellen Gateway, um deine Sammelbelohnung freizuschalten.
+AdventRewardVerifyFailed = Das Gateway konnte diese Lösung nicht bestätigen. Versuch es gern noch einmal.
+AdventOpenCollection = In Meine Sammlung ansehen
+AdventLaunchFailed = Das lokale Rätsel konnte nicht gestartet werden.
 InviteLinkTitle = { $player } möchte mit dir befreundet sein
 InviteLinkBody = Als Freunde seht ihr, wann der andere da ist, und könnt chatten und zusammen spielen. Nimm nur an, wenn du weißt, von wem der Link ist.
 InviteLinkNote = Der Gruß dazu

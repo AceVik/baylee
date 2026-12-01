@@ -2,48 +2,27 @@ use super::{Book, Screen, api};
 use api::{Door, DoorState, Request, Response};
 
 #[test]
-fn advent_puzzle_screen_contains_the_players_real_life_moves_and_hint_numbers_in_both_languages() {
-    use crate::{hud::UiFonts, lobby::advent::puzzle, shellkit::controls::Kit};
-    use api::puzzle::{Goal, Phase, Puzzle, Step, Unit};
+fn advent_door_intro_card_shows_real_engine_puzzle_and_replay_in_both_languages() {
+    use crate::{
+        advent_duel::{AdventCommand, puzzle_meta},
+        hud::UiFonts,
+        lobby::advent::{Action, puzzle},
+        shellkit::controls::Kit,
+    };
     use bevy::{ecs::system::RunSystemOnce, prelude::*};
-    let unit = Unit {
-        power: 2,
-        toughness: 2,
-        keywords: vec![],
-        tapped: false,
-    };
-    let encounter = Puzzle {
-        goal: Goal::Defeat,
-        life: [17, 2],
-        mana: 3,
-        units: [vec![unit], vec![]],
-        hand: vec![],
-        steps: vec![Step {
-            new_turn: None,
-            draw: None,
-            phase: Phase::Attack { guards: [None; 3] },
-        }],
-    };
-    for german in [true, false] {
+
+    let meta = puzzle_meta(1).expect("door 1 catalog meta");
+    for (state, german) in [
+        (DoorState::Open, true),
+        (DoorState::Open, false),
+        (DoorState::Claimed, true),
+        (DoorState::Claimed, false),
+    ] {
         let mut app = App::new();
         let mut book = Book::default();
-        book.accept(
-            Request::CurrentCalendar {},
-            Ok(canonical(OPEN, DoorState::Open)),
-        );
+        book.accept(Request::CurrentCalendar {}, Ok(canonical(OPEN, state)));
         book.screen = Screen::Door(1);
-        book.accept(
-            Request::Puzzle {
-                year: 2026,
-                door: 1,
-            },
-            Ok(Response::Puzzle {
-                year: 2026,
-                door: 1,
-                puzzle: encounter.clone(),
-            }),
-        );
-        app.insert_resource(book);
+        app.insert_resource(book).add_message::<AdventCommand>();
         app.world_mut()
             .run_system_once(move |mut cmd: Commands, book: Res<Book>| {
                 let root = cmd.spawn(Node::default()).id();
@@ -60,28 +39,34 @@ fn advent_puzzle_screen_contains_the_players_real_life_moves_and_hint_numbers_in
         let texts = world
             .query::<&Text>()
             .iter(world)
-            .map(|t| &*t.0)
+            .map(|t| t.0.clone())
             .collect::<Vec<_>>();
-        let expected = if german {
-            [
-                "Tür 1",
-                "Du · 17 Leben",
-                "Angriff mit A",
-                "Deine Entscheidung · 3 Mana",
-                "Kostenloser Hinweis 1",
-            ]
-        } else {
-            [
-                "Door 1",
-                "You · 17 life",
-                "Attack with A",
-                "Your decision · 3 mana",
-                "Free hint 1",
-            ]
+        let expected_cta = match (state, german) {
+            (DoorState::Open, true) => "Türchen 1 starten",
+            (DoorState::Open, false) => "Start door 1",
+            (_, true) => "Nochmal spielen",
+            (_, false) => "Play again",
         };
-        for line in expected {
-            assert!(texts.contains(&line), "{line:?} absent from {texts:?}");
+        let expected_title = meta.title.pick(german);
+        let expected_goal = meta.goal.pick(german);
+        for line in [
+            if german { "Tür 1" } else { "Door 1" },
+            expected_title,
+            expected_goal,
+            expected_cta,
+        ] {
+            assert!(
+                texts.iter().any(|t| t == line),
+                "{line:?} absent from {texts:?}"
+            );
         }
+        assert!(
+            world
+                .query::<&Action>()
+                .iter(world)
+                .any(|a| matches!(a, Action::PlayDoor { door: 1, .. })),
+            "PlayDoor action missing for {state:?}"
+        );
         assert!(
             texts.iter().all(|s| !s.contains('{') && !s.contains('}')),
             "{texts:?}"
@@ -111,6 +96,7 @@ fn physical_clicks_open_the_full_width_plaque_and_its_shell_controls() {
     app.insert_resource(book)
         .add_message::<Activated>()
         .add_message::<EquipReward>()
+        .add_message::<crate::advent_duel::AdventCommand>()
         .add_systems(Update, draw::actions);
     let (plaque, gallery) = app
         .world_mut()
