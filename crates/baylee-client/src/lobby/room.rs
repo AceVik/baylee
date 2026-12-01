@@ -686,12 +686,26 @@ fn seat_card(
             .hosted
             .as_ref()
             .is_some_and(client_core::lobby::hosted::HostedChair::standing);
+    let identity = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(10.0),
+                width: kit.m.px(if phone { 156.0 } else { 212.0 }),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     let who = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                width: kit.m.px(if phone { 120.0 } else { 170.0 }),
-                flex_shrink: 0.0,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: px(0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -759,7 +773,7 @@ fn seat_card(
             ));
             let portrait =
                 crate::shellkit::avatar::disc(commands, kit.fonts, &handle, kit.m.scaled(32.0));
-            commands.entity(line).add_child(portrait);
+            commands.entity(identity).add_child(portrait);
         }
         commands.entity(title).insert((
             Pickable::default(),
@@ -776,7 +790,8 @@ fn seat_card(
         }
         commands.entity(who).add_child(l);
     }
-    commands.entity(line).add_child(who);
+    commands.entity(identity).add_child(who);
+    commands.entity(line).add_child(identity);
 
     if empty {
         // An open chair: the host may give it to the house or a model.

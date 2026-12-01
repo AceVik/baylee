@@ -625,14 +625,15 @@ fn spawn_replay_kpi_card(
         .spawn((
             Node {
                 flex_grow: 1.0,
-                flex_basis: kit.m.px(195.0),
-                min_width: kit.m.px(175.0),
+                flex_basis: kit.m.px(230.0),
+                min_width: kit.m.px(220.0),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(12.0),
                 padding: UiRect::axes(kit.m.px(14.0), kit.m.px(10.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
@@ -676,6 +677,7 @@ fn spawn_replay_kpi_card(
                 flex_shrink: 1.0,
                 min_width: px(0),
                 row_gap: kit.m.px(2.0),
+                overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
@@ -1169,9 +1171,21 @@ pub(super) fn draw(
         Some(Phrase::FilterClear.text(lang)),
     );
     commands.entity(hunt).add_child(field);
+    let view_modes = [ReplaysView::Detailed, ReplaysView::Compact];
+    let active_v = view_modes.iter().position(|&v| v == ui.view).unwrap_or(0);
+    let view_seg = controls::segmented_icons(
+        commands,
+        kit,
+        &[
+            ('\u{f009}', Phrase::ReplaysViewDetailed.text(lang)),
+            ('\u{f03a}', Phrase::DecksViewCompact.text(lang)),
+        ],
+        active_v,
+        |i| Press::Replays(ReplaysPress::SetView(view_modes[i])),
+    );
     commands
         .entity(head)
-        .add_children(&[title, count_badge, gap, hunt]);
+        .add_children(&[title, count_badge, gap, hunt, view_seg]);
     commands.entity(panel).add_child(head);
 
     // ---- 2. Analytics & KPI Dashboard Strip
@@ -1262,21 +1276,9 @@ pub(super) fn draw(
         ui.sort != ReplaysSort::Newest,
         Press::Replays(ReplaysPress::CycleSort),
     );
-    let view_modes = [ReplaysView::Detailed, ReplaysView::Compact];
-    let active_v = view_modes.iter().position(|&v| v == ui.view).unwrap_or(0);
-    let view_seg = controls::segmented_icons(
-        commands,
-        kit,
-        &[
-            ('\u{f009}', Phrase::ReplaysViewDetailed.text(lang)),
-            ('\u{f03a}', Phrase::DecksViewCompact.text(lang)),
-        ],
-        active_v,
-        |i| Press::Replays(ReplaysPress::SetView(view_modes[i])),
-    );
     commands
         .entity(bar)
-        .add_children(&[players_pill, sort_pill, view_seg]);
+        .add_children(&[players_pill, sort_pill]);
     commands.entity(panel).add_child(bar);
 
     // ---- 4. Scrollable Replay List

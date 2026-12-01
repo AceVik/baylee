@@ -168,52 +168,29 @@ pub(super) fn head(commands: &mut Commands, holder: Entity, env: &Env) {
 
     if env.layout == Layout::Columns {
         if stats_shown(env) {
-            let said = Phrase::DeckMakeup.fill(
-                lang,
-                &[
-                    &counts.lands.to_string(),
-                    &counts.creatures.to_string(),
-                    &counts.spells.to_string(),
-                ],
-            );
-            let makeup = commands
-                .spawn((
-                    Text::new(said),
-                    tf(kit.fonts, m.small),
-                    TextColor(tokens::MUTED),
-                    TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary),
-                    Node {
-                        min_width: px_fixed(0.0),
-                        max_width: Val::Percent(100.0),
-                        // Its own width beside the tabs, or a line of its own below
-                        // them when the row is too narrow; never squeezed thin.
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let tabs_line = commands
-                .spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        flex_wrap: FlexWrap::Wrap,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::SpaceBetween,
-                        column_gap: m.px(8.0),
-                        row_gap: m.px(4.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands.entity(tabs_line).add_children(&[tabs, makeup]);
+            // Keep the tab row the exact same single-line height as Main/Side
+            // so switching to Stats never shifts the tabs or panel header; the
+            // deck makeup summary sits full-width at the top of the Stats body.
+            let spacer = spring(commands);
+            let tabs_line = line(commands, kit, &[tabs, spacer]);
+            commands
+                .entity(tabs_line)
+                .entry::<Node>()
+                .and_modify(move |mut node| {
+                    node.min_height = m.px(30.0);
+                });
             commands.entity(holder).add_child(tabs_line);
             return;
         }
         let mut row = vec![tabs, spring(commands)];
         row.extend(grouping_controls(commands, env));
         let tabs_line = line(commands, kit, &row);
+        commands
+            .entity(tabs_line)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.min_height = m.px(30.0);
+            });
         commands.entity(holder).add_child(tabs_line);
         return;
     }

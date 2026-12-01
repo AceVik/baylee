@@ -256,8 +256,14 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
             .spawn((
                 Role::Button,
                 Node {
-                    width: kit.m.px(if unranked { 112.0 } else { 40.0 }),
+                    width: if unranked { Val::Auto } else { kit.m.px(40.0) },
+                    min_width: kit.m.px(if unranked { 112.0 } else { 40.0 }),
                     height: kit.m.px(40.0),
+                    padding: if unranked {
+                        UiRect::horizontal(kit.m.px(10.0))
+                    } else {
+                        UiRect::ZERO
+                    },
                     flex_shrink: 0.0,
                     column_gap: kit.m.px(5.0),
                     align_items: AlignItems::Center,

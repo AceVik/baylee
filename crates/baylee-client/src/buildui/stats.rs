@@ -11,7 +11,7 @@ use crate::shellkit::surfaces;
 use baylee_client_core::deckbuilder::{Rarity, STAT_GROUPS};
 
 /// The tallest a curve bar gets, before the text step.
-const CURVE_HEIGHT: f32 = 104.0;
+const CURVE_HEIGHT: f32 = 82.0;
 
 /// Wraps a statistics section in a styled elevated card.
 fn stat_card(commands: &mut Commands, kit: Kit, children: &[Entity]) -> Entity {
@@ -21,8 +21,8 @@ fn stat_card(commands: &mut Commands, kit: Kit, children: &[Entity]) -> Entity {
             Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: m.px(8.0),
-                padding: UiRect::all(m.px(12.0)),
+                row_gap: m.px(6.0),
+                padding: UiRect::all(m.px(10.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 flex_shrink: 0.0,
@@ -56,8 +56,8 @@ fn kpi_tile(
                 flex_basis: Val::Percent(45.0),
                 min_width: m.px(160.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: m.px(3.0),
-                padding: UiRect::axes(m.px(10.0), m.px(8.0)),
+                row_gap: m.px(2.0),
+                padding: UiRect::axes(m.px(10.0), m.px(6.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),
@@ -135,7 +135,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: m.px(10.0),
+                row_gap: m.px(8.0),
                 flex_shrink: 0.0,
                 padding: UiRect::bottom(m.px(8.0)),
                 ..default()
@@ -155,6 +155,32 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
         commands.entity(column).add_child(said);
         return column;
     }
+
+    // Full-width deck makeup line at the top of Stats (kept out of the tab
+    // strip so switching tabs never changes the header height).
+    let makeup_text = Phrase::DeckMakeup.fill(
+        lang,
+        &[
+            &counts.lands.to_string(),
+            &counts.creatures.to_string(),
+            &counts.spells.to_string(),
+        ],
+    );
+    let makeup = commands
+        .spawn((
+            Text::new(makeup_text),
+            tf(kit.fonts, m.small),
+            TextColor(tokens::MUTED),
+            TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary),
+            Node {
+                width: Val::Percent(100.0),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(column).add_child(makeup);
 
     // ---- Compute detailed deck statistics from main deck entries
     let mut nonland_count = 0_u32;

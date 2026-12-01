@@ -16,8 +16,11 @@ pub(super) fn hero(
     let lang = lobby.lang();
     let phone = kit.m.frame == ShellFrame::Phone;
     let strip_hero = !phone && !matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
+    // Offline play has no contacts drawer competing for the sidebar's width, so
+    // place artwork and deck details side by side instead of leaving a void.
     let stack_deck = !phone
         && !strip_hero
+        && !lobby.offline()
         && crate::shellkit::Platform::current() == crate::shellkit::Platform::Desktop;
     let mut anchors = HeroAnchors::default();
     let panel = commands
@@ -84,7 +87,13 @@ pub(super) fn hero(
                 Pickable::IGNORE,
             ))
             .id();
-        let art_width = if phone || strip_hero { 78.0 } else { 164.0 };
+        let art_width = if phone || strip_hero {
+            78.0
+        } else if stack_deck {
+            164.0
+        } else {
+            136.0
+        };
         if let Some(art) = deck.art() {
             let picture = parts::art_with_credit(commands, kit, lang, &art, art_width);
             commands.entity(line).add_child(picture);

@@ -639,6 +639,15 @@ fn type_keys(
 
 // ------------------------------------------------------------------ drawing
 
+/// Localized label for a ready-made language-model adapter preset.
+const fn preset_label(preset: Preset, lang: Lang) -> &'static str {
+    match (lang, preset) {
+        (Lang::De, Preset::DeepSeekAnthropic) => "DeepSeek (Anthropic-Protokoll)",
+        (Lang::De, Preset::LmStudio) => "LM Studio (dieser Rechner)",
+        _ => preset.label(),
+    }
+}
+
 /// Whether the variable named `name` is set, and not blank, in this
 /// program's environment — as the bridge's own reading of it
 /// (`baylee-seat`'s `Secret::new`) takes it. Its value is never kept.
@@ -1060,7 +1069,7 @@ impl Drawn<'_, '_, '_> {
             .iter()
             .map(|preset| {
                 (
-                    preset.label(),
+                    preset_label(*preset, lang),
                     Press::Settings(SettingsPress::Seat(Act::AddPreset(*preset))),
                     false,
                 )
@@ -1498,15 +1507,26 @@ impl Drawn<'_, '_, '_> {
         }
     }
 
-    /// The caps across games.
+    /// The caps across games (arranged in a balanced 2×2 grid on desktop).
     fn caps(&mut self, parent: Entity) {
         let lang = self.lang;
+        let phone = self.metrics.frame == crate::lobby::Frame::Compact;
         self.caption(parent, Phrase::SeatCaps.text(lang));
         self.line(parent, Phrase::SeatCapsAbout.text(lang), palette::MUTED);
         let cells = self.cells(parent);
         for cap in CapField::ALL {
             let label = baylee_client_core::llmseat::panel::cap_label(cap).text(lang);
-            self.field(cells, Spot::Cap(cap), label);
+            let cell = self.field(cells, Spot::Cap(cap), label);
+            if !phone {
+                self.commands
+                    .entity(cell)
+                    .entry::<Node>()
+                    .and_modify(|mut n| {
+                        n.width = Val::Auto;
+                        n.flex_basis = percent(46);
+                        n.min_width = px(220);
+                    });
+            }
         }
     }
 

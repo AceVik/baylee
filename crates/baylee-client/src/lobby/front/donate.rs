@@ -807,7 +807,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
                 align_items: AlignItems::Stretch,
                 ..default()
             },
-            GlobalZIndex(20),
+            GlobalZIndex(tokens::z::PAGE + 1),
             Pickable::IGNORE,
         ))
         .id();
@@ -925,8 +925,8 @@ pub(in crate::lobby) fn sheet(
                 flex_shrink: 1.0,
                 flex_grow: 1.0,
                 min_height: px_fixed(0.0),
-                padding: UiRect::axes(kit.m.px(22.0), kit.m.px(14.0)),
-                row_gap: kit.m.px(12.0),
+                padding: UiRect::axes(kit.m.px(22.0), kit.m.px(10.0)),
+                row_gap: kit.m.px(9.0),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -1576,8 +1576,8 @@ fn ways(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
                     min_width: Val::Px(190.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: kit.m.px(7.0),
-                    padding: UiRect::all(kit.m.px(12.0)),
+                    row_gap: kit.m.px(5.0),
+                    padding: UiRect::all(kit.m.px(10.0)),
                     border: UiRect::all(px_fixed(1.0)),
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                     ..default()
@@ -1662,7 +1662,7 @@ fn ways(commands: &mut Commands, dialog: Entity, state: &LobbyState, kit: Kit) {
         let grow = crate::lobby::parts::grow(commands);
         commands.entity(card).add_children(&[head, words, grow]);
         if let Some((_, code)) = state.giving.codes.iter().find(|(p, _)| *p == platform) {
-            let qr = super::door::qr_sized(commands, code, kit.m.px(84.0));
+            let qr = super::door::qr_sized(commands, code, kit.m.px(72.0));
             commands.entity(card).add_child(qr);
         }
         let open = controls::button_with_icon(
@@ -1777,8 +1777,8 @@ fn inset(commands: &mut Commands, kit: Kit) -> Entity {
             Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(7.0),
-                padding: UiRect::all(kit.m.px(12.0)),
+                row_gap: kit.m.px(5.0),
+                padding: UiRect::all(kit.m.px(10.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()

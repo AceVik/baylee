@@ -77,7 +77,7 @@ fn sidebar_width(kit: Kit) -> Val {
         // A phone's is narrow on purpose, but its longest word has to fit
         // at the largest step (German "Sprachmodelle" at XL).
         Frame::Phone => px_fixed(180.0 * kit.m.factor.max(1.0)),
-        _ => kit.m.px(260.0),
+        _ => kit.m.px(284.0),
     }
 }
 

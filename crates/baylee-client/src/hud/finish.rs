@@ -326,8 +326,7 @@ pub(crate) fn spawn_finish(
     let seat = statics.map_or(PlayerId::new(0), |statics| statics.your_seat);
     let team = duel.my_team();
     let lang = Lang::of(&settings.lang);
-    let (width, height) = crate::hud::scale::window_space(&windows, ui.as_deref())
-        .map_or((1280.0, 720.0), |w| (w.x, w.y));
+    let _ = (&windows, &ui);
 
     let root = spawn_finish_root(&mut commands);
 
@@ -335,8 +334,9 @@ pub(crate) fn spawn_finish(
         .spawn((
             FinishSheet,
             Node {
-                width: px(SHEET_W.min(width - SHEET_AIR)),
-                max_height: px(height - SHEET_AIR),
+                width: percent(100),
+                max_width: px(SHEET_W),
+                max_height: percent(100),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 padding: UiRect {
@@ -428,6 +428,12 @@ fn spawn_finish_root(commands: &mut Commands) -> Entity {
                 right: px(0),
                 top: px(0),
                 bottom: px(0),
+                padding: UiRect::new(
+                    px(SHEET_AIR / 2.0),
+                    px(SHEET_AIR / 2.0),
+                    px(52.0),
+                    px(SHEET_AIR / 2.0),
+                ),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 ..default()
@@ -1455,5 +1461,34 @@ mod tests {
         let (sheet_z, sheet_parent) = (sheet_z.0, sheet_parent.parent());
         assert_eq!(parent, sheet_parent);
         assert!(sheet_z > shield_z);
+    }
+
+    #[test]
+    fn finish_root_clears_top_banner_and_sizes_sheet_responsively() {
+        let mut app = app_at(ended(
+            GameResult {
+                winner: Some(Victor::Player(PlayerId::new(0))),
+                reason: EndReason::LastPlayerStanding,
+            },
+            None,
+        ));
+        let root_node = app
+            .world_mut()
+            .query_filtered::<&Node, With<FinishRoot>>()
+            .single(app.world())
+            .expect("one finish root");
+        assert!(
+            matches!(root_node.padding.top, Val::Px(top) if top >= TOP_CLEAR),
+            "FinishRoot top padding must clear the replay/spectator banner: {:?}",
+            root_node.padding
+        );
+        let sheet_node = app
+            .world_mut()
+            .query_filtered::<&Node, With<FinishSheet>>()
+            .single(app.world())
+            .expect("one finish sheet");
+        assert_eq!(sheet_node.width, percent(100));
+        assert_eq!(sheet_node.max_width, px(SHEET_W));
+        assert_eq!(sheet_node.max_height, percent(100));
     }
 }
