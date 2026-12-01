@@ -202,7 +202,10 @@ impl ClientPlan {
         if harness {
             build
                 .args(["build", "--locked", "--workspace", "--bin", "baylee-client"])
-                .args(["--features", "baylee-client/dev-control"])
+                // Select the feature on the workspace members that declare it.
+                // Cargo can resolve the namespaced feature on the Android
+                // wrapper without enabling it on this native binary.
+                .args(["--features", "dev-control"])
                 .env_remove("BAYLEE_RELEASE_BUILD");
         } else {
             build
