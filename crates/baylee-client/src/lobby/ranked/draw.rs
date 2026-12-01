@@ -241,7 +241,7 @@ fn desk_and_board(
         .and_modify(move |mut n| {
             n.flex_shrink = 0.0;
             n.min_height = px(0);
-            n.row_gap = kit.m.space(2);
+            n.row_gap = kit.m.space(1);
             if !compact {
                 n.overflow = Overflow::clip();
             }
@@ -256,7 +256,7 @@ fn desk_and_board(
                 Node {
                     flex_direction: FlexDirection::Column,
                     overflow: Overflow::scroll_y(),
-                    row_gap: kit.m.space(2),
+                    row_gap: kit.m.space(1),
                     min_height: px(0),
                     ..default()
                 },

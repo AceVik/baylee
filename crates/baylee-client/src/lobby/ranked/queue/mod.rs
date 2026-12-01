@@ -268,8 +268,8 @@ fn own_rank(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     let badge = commands
         .spawn((
             Node {
-                width: kit.m.px(56.0),
-                height: kit.m.px(56.0),
+                width: kit.m.px(48.0),
+                height: kit.m.px(48.0),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -356,6 +356,7 @@ fn figures_row(
     commands.entity(row).entry::<Node>().and_modify(|mut n| {
         n.width = Val::Percent(100.0);
         n.flex_wrap = FlexWrap::NoWrap;
+        n.align_items = AlignItems::Stretch;
     });
     commands.entity(parent).add_child(row);
     let rate = record
@@ -683,8 +684,8 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
             Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.space(1),
-                padding: UiRect::all(kit.m.space(2)),
+                row_gap: kit.m.px(5.0),
+                padding: UiRect::all(kit.m.px(10.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 ..default()

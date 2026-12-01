@@ -1734,6 +1734,12 @@ pub struct CardMotion<'w> {
 /// stands at bevy's sixteen-parameter ceiling and a seventeenth fails at
 /// every `.before()` that names it rather than where it is written.
 ///
+/// Retained replay bar and sheet nodes when mounted inside [`HudRoot`].
+pub(crate) type ReplayParts = Or<(
+    With<ledge::replay_bar::ReplayBar>,
+    With<ledge::replay_bar::ReplaySheet>,
+)>;
+
 /// The set exists because a rebuild is no longer a clean sweep.
 /// [`HudRevision`] counts the hover, so the tree is torn down whenever the
 /// pointer moves; [`ledge::LedgeShelf`] is the one node that must not be, and
@@ -1807,6 +1813,9 @@ pub struct OverlayTree<'w, 's> {
     /// rebuilt, which a sweep on every pointer move would undo.
     pub(crate) log: Query<'w, 's, Entity, With<ledge::log::LogPanel>>,
     pub(crate) ai_log: Query<'w, 's, Entity, With<ledge::ai_log::AiLogPanel>>,
+    /// The replay transport bar and its sheets/picker when mounted on `HudRoot`,
+    /// governed by [`ledge::replay_bar::ReplayBarRevision`] instead of hover rebuilds.
+    pub(crate) replay: Query<'w, 's, Entity, ReplayParts>,
     /// The standing hover preview's nodes, which a rebuild does not sweep
     /// blindly: it replaces them with the new preview's, or hands them over
     /// to their leaving ([`overlay::leave`]) when the pointer has left.

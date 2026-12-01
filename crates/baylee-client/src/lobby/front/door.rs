@@ -531,7 +531,7 @@ pub(super) fn top_right_controls(
                 justify_content: JustifyContent::FlexEnd,
                 ..default()
             },
-            GlobalZIndex(20),
+            GlobalZIndex(tokens::z::PAGE + 1),
             Pickable::IGNORE,
         ))
         .id();
@@ -1645,7 +1645,9 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
         ))
         .id();
     if !phone {
-        commands.entity(row).insert(GlobalZIndex(20));
+        commands
+            .entity(row)
+            .insert(GlobalZIndex(tokens::z::PAGE + 1));
     }
     if matches!(state.lobby.screen(), Screen::SignIn { .. }) || state.showing_gateway_hub() {
         commands.entity(row).insert(Stop::new(table, "changelog"));
@@ -1759,7 +1761,9 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
         ))
         .id();
     if !phone {
-        commands.entity(row).insert(GlobalZIndex(20));
+        commands
+            .entity(row)
+            .insert(GlobalZIndex(tokens::z::PAGE + 1));
     }
     if matches!(state.lobby.screen(), Screen::SignIn { .. }) || state.showing_gateway_hub() {
         commands.entity(row).insert(Stop::new(table, "about"));

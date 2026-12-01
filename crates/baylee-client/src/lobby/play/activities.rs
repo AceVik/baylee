@@ -11,7 +11,7 @@ pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
         kit,
         Some(glyph::TROPHY),
         Phrase::RankedBoard.text(kit.lang()),
-        Weight::Ghost,
+        Weight::Secondary,
         Live::Yes,
         Press::Ranked(super::super::ranked::Action::Open),
     );

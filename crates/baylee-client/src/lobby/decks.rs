@@ -469,7 +469,7 @@ fn grid(commands: &mut Commands, kit: Kit, view: DecksView) -> Entity {
             .id();
     }
     let track_width = match view {
-        DecksView::Compact => 236.0,
+        DecksView::Compact => 256.0,
         DecksView::Gallery | DecksView::List => TILE_WIDTH,
     };
     let vast = kit.m.frame == ShellFrame::Vast;
@@ -2433,7 +2433,7 @@ fn tile_compact(
             Pickable::IGNORE,
         ))
         .id();
-    let art = tile_art(commands, kit, lang, look, 58.0);
+    let art = tile_art(commands, kit, lang, look, 50.0);
     if let Some((picture, _)) = art {
         commands.entity(head).add_child(picture);
     }
@@ -2463,17 +2463,6 @@ fn tile_compact(
         let discs = parts::identity_discs(commands, kit, look.identity);
         commands.entity(words).add_child(discs);
     }
-    let meta = parts::line(
-        commands,
-        kit,
-        &shortened(&look.meta, 32),
-        kit.m.small * 0.94,
-        tokens::MUTED,
-    );
-    commands.entity(words).add_child(meta);
-    if let Some(stat_lbl) = stats_label(commands, kit, look, 28, kit.m.small * 0.90) {
-        commands.entity(words).add_child(stat_lbl);
-    }
     commands.entity(head).add_child(words);
     let tools = commands
         .spawn((
@@ -2493,8 +2482,19 @@ fn tile_compact(
     commands.entity(tools).add_child(more);
     commands.entity(head).add_child(tools);
     commands.entity(card).add_child(head);
-    // The credit is a line of the card, under the picture and the words: a
-    // 58-px thumbnail holds no artist's name.
+    // Keep metadata and art credit full-width below the header so narrow
+    // columns beside the thumbnail never wrap them into tall multi-line slits.
+    let meta = parts::line(
+        commands,
+        kit,
+        &shortened(&look.meta, 40),
+        kit.m.small * 0.92,
+        tokens::MUTED,
+    );
+    commands.entity(card).add_child(meta);
+    if let Some(stat_lbl) = stats_label(commands, kit, look, 36, kit.m.small * 0.88) {
+        commands.entity(card).add_child(stat_lbl);
+    }
     if let Some((_, credit)) = art {
         commands.entity(card).add_child(credit);
     }

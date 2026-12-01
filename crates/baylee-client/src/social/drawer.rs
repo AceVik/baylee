@@ -2002,6 +2002,13 @@ fn sync_drawer(
                     BackgroundColor(Color::NONE),
                 ))
                 .id();
+            let member_count = group.members.len();
+            let members_text = match (lang, member_count) {
+                (Lang::De, 1) => "1 Mitglied".to_owned(),
+                (Lang::De, n) => format!("{n} Mitglieder"),
+                (Lang::En, 1) => "1 member".to_owned(),
+                (Lang::En, n) => format!("{n} members"),
+            };
             let text_col = commands
                 .spawn((
                     Node {
@@ -2020,7 +2027,7 @@ fn sync_drawer(
                             Pickable::IGNORE,
                         ),
                         (
-                            Text::new(format!("{} members", group.members.len())),
+                            Text::new(members_text),
                             tf(&fonts, z(10.5)),
                             TextColor(tokens::MUTED),
                             Pickable::IGNORE,

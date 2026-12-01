@@ -367,6 +367,7 @@ pub(super) fn stat(
                 min_width: px_fixed(0.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 row_gap: kit.m.px(2.0),
                 padding: UiRect::axes(kit.m.space(1), kit.m.space(1)),
                 border: UiRect::all(px_fixed(1.0)),

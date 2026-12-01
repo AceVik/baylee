@@ -281,6 +281,7 @@ pub fn sync_overlay(
                 && !tree.menu.contains(*child)
                 && !tree.log.contains(*child)
                 && !tree.ai_log.contains(*child)
+                && !tree.replay.contains(*child)
                 && !tree.reveal.contains(*child)
             {
                 commands.entity(*child).try_despawn();

@@ -16,7 +16,7 @@ pub(crate) fn stepper(
             Role::Stepper,
             Node {
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(4.0),
+                column_gap: kit.m.px(2.0),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -27,7 +27,7 @@ pub(crate) fn stepper(
     let shown = commands
         .spawn((
             Node {
-                min_width: kit.m.px(32.0),
+                min_width: kit.m.px(24.0),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,

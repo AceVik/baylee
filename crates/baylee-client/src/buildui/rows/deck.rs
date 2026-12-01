@@ -55,16 +55,63 @@ pub(crate) fn deck_row(
     };
     let r_dot =
         super::pool::rarity_dot(commands, kit, deck.entry_rarity(entry), state.lobby.lang());
+    // Stack the optional printing badge directly under the card name instead of
+    // competing with it horizontally, so long German names stay readable and
+    // print marks never collapse to an illegible `...`.
+    let chosen = print_mark(&entry.print);
+    let show_print = !chosen.is_empty() && deck.limited().is_none();
     let name = cell(commands, kit, &card.name, m.text, ink, false);
-    commands.entity(name).insert(Node {
-        min_width: m.px(92.0),
-        flex_shrink: 1.0,
-        flex_grow: 2.0,
-        flex_basis: px_fixed(0.0),
-        overflow: Overflow::clip_x(),
-        ..default()
-    });
-    let mut kids = vec![thumb, r_dot, name];
+    let title_block = if show_print {
+        commands.entity(name).insert(Node {
+            width: Val::Percent(100.0),
+            min_width: px_fixed(0.0),
+            overflow: Overflow::clip_x(),
+            ..default()
+        });
+        let mark = cell(
+            commands,
+            kit,
+            &chosen,
+            m.small * 0.85,
+            tokens::ACCENT,
+            false,
+        );
+        commands.entity(mark).insert(Node {
+            width: Val::Percent(100.0),
+            min_width: px_fixed(0.0),
+            overflow: Overflow::clip_x(),
+            ..default()
+        });
+        let col = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::Center,
+                    row_gap: px_fixed(0.0),
+                    min_width: m.px(92.0),
+                    flex_shrink: 1.0,
+                    flex_grow: 2.0,
+                    flex_basis: px_fixed(0.0),
+                    overflow: Overflow::clip_x(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(col).add_children(&[name, mark]);
+        col
+    } else {
+        commands.entity(name).insert(Node {
+            min_width: m.px(92.0),
+            flex_shrink: 1.0,
+            flex_grow: 2.0,
+            flex_basis: px_fixed(0.0),
+            overflow: Overflow::clip_x(),
+            ..default()
+        });
+        name
+    };
+    let mut kids = vec![thumb, r_dot, title_block];
     if is_deck_fav || is_global_fav {
         let star = commands
             .spawn((
@@ -93,20 +140,6 @@ pub(crate) fn deck_row(
             kit,
             word.text(state.lobby.lang()),
         ));
-    }
-    // A row that names a printing shows it, or two lines of one card would
-    // read as a fault in the list.
-    let chosen = print_mark(&entry.print);
-    if !chosen.is_empty() && deck.limited().is_none() {
-        let mark = cell(commands, kit, &chosen, m.small * 0.9, tokens::ACCENT, false);
-        commands.entity(mark).insert(Node {
-            max_width: m.px(88.0),
-            min_width: px_fixed(0.0),
-            flex_shrink: 4.0,
-            overflow: Overflow::clip_x(),
-            ..default()
-        });
-        kids.push(mark);
     }
     if let Some(cost) =
         crate::manaui::spawn_cost_or_text(commands, kit.fonts, &card.mana_cost, m.small * 1.15)
