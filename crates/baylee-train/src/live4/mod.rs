@@ -185,7 +185,11 @@ pub struct LiveSeat4<B = NetPlayer4> {
     report: LiveReport4,
 }
 
-fn validate_strict_raw(pending: &Pending, answer: &LiveAnswer4) -> anyhow::Result<()> {
+fn validate_strict_raw(
+    pending: &Pending,
+    answer: &LiveAnswer4,
+    triggers: &[baylee_view::OrderedTrigger],
+) -> anyhow::Result<()> {
     let unique = match (pending, &answer.action) {
         (Pending::Priority { legal, .. }, PlayerAction::PassPriority) => {
             legal.nothing_but_passing()
@@ -199,6 +203,9 @@ fn validate_strict_raw(pending: &Pending, answer: &LiveAnswer4) -> anyhow::Resul
         (Pending::ChooseColor { options, .. }, PlayerAction::ChooseColor(color)) => {
             options.len() == 1 && options[0] == *color
         }
+        (Pending::ChooseNumber { min, max, .. }, PlayerAction::ChooseNumber(value)) => {
+            min == max && min == value
+        }
         (
             Pending::ChooseAttackers { attackers, .. },
             PlayerAction::DeclareAttackers { attackers: chosen },
@@ -207,6 +214,10 @@ fn validate_strict_raw(pending: &Pending, answer: &LiveAnswer4) -> anyhow::Resul
             Pending::ChooseBlockers { blockers, .. },
             PlayerAction::DeclareBlockers { blockers: chosen },
         ) => blockers.is_empty() && chosen.is_empty(),
+        (Pending::Arrange { .. }, PlayerAction::Arrange { .. }) => {
+            crate::netplay4::trigger_order::forced(pending, triggers).as_ref()
+                == Some(&answer.action)
+        }
         _ => false,
     };
     ensure!(
@@ -585,7 +596,7 @@ impl<B: Brain4> LiveSeat4<B> {
                 "brain returned an invalid offered answer"
             );
             if self.strict_raw {
-                validate_strict_raw(&question.pending, &answer)?;
+                validate_strict_raw(&question.pending, &answer, &view.trigger_order)?;
             }
             ensure!(
                 answer.provenance.source != SourceKind4::External,

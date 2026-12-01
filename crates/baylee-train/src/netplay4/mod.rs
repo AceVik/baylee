@@ -52,6 +52,8 @@ mod inference;
 use inference::StepRow;
 mod live_init;
 mod lockstep;
+#[cfg(feature = "live-seat")]
+pub(crate) mod member_choice;
 mod memory;
 #[cfg(test)]
 mod memory_tests;
@@ -79,6 +81,7 @@ mod tactics;
 mod thinking;
 #[cfg(test)]
 mod thinking_tests;
+pub(crate) mod trigger_order;
 pub use crate::features4::{sample_pairs_constrained, sample_subset_constrained};
 use fallback::fallback_action;
 pub use tactics::guard::{ChoiceGuard4, GuardArm, TacticalParts};

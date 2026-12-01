@@ -26,11 +26,18 @@ impl NetPlayer4 {
             } else {
                 encode_state7(view, Some(pending), knowledge, teams)
             };
-            let candidates = if self.encoder_version == 10 {
+            let mut candidates = if self.encoder_version == 10 {
                 crate::features10::encode_candidates10(&state, view, pending)
             } else {
                 encode_candidates7_grouped(&state, view, pending)
             };
+            if self.encoder_version == 10
+                && self.choice_guard.strict_raw
+                && let Some(orderings) =
+                    super::trigger_order::candidates(&state, pending, &view.trigger_order)
+            {
+                candidates.candidates = orderings;
+            }
             (state, candidates)
         } else {
             let state = encode_state4(view, Some(pending), knowledge, teams);
