@@ -80,6 +80,7 @@ struct DecisionLogs<'a> {
     value: Option<&'a Mutex<BufWriter<File>>>,
     trace: Option<&'a Mutex<BufWriter<File>>>,
     offline_deadline: bool,
+    ranked_format: Option<baylee_core::preset::FormatId>,
 }
 
 /// One line of `--decision-trace` ([`baylee_train_ops::divergence::TraceLine`]):
@@ -159,7 +160,21 @@ fn play_one_table(
     logs: DecisionLogs<'_>,
     mut teacher: Option<&mut house_teacher::GameTeacher<'_>>,
 ) -> anyhow::Result<TableOutcome> {
-    let preset = table_for(seed, decks, profiles, teams_u8);
+    let mut preset = table_for(seed, decks, profiles, teams_u8);
+    if let Some(format) = logs.ranked_format {
+        use baylee_core::preset::{FormatId, HouseRules, SeatController};
+        preset.format = format;
+        preset.house_rules = HouseRules::ranked();
+        let starting_life = if format == FormatId::Commander {
+            40
+        } else {
+            20
+        };
+        for seat in &mut preset.seats {
+            seat.controller = SeatController::Open;
+            seat.starting_life = Some(starting_life);
+        }
+    }
     let n_seats = decks.len();
     if let Some(n) = net.as_deref_mut() {
         n.configure_seats(focal_seat, teams)?;

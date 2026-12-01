@@ -186,6 +186,25 @@ fn main() -> anyhow::Result<()> {
         bail!(refusal);
     }
     let collection = collector::Contract::new(&args, model_identity.as_ref())?;
+    let ranked_format = args
+        .ranked_duel_format
+        .as_deref()
+        .map(|format| -> anyhow::Result<_> {
+            use baylee_core::preset::FormatId;
+            anyhow::ensure!(
+                collection.purpose == collector::Purpose::Evaluation
+                    && args.seats == 2
+                    && args.teams.is_empty(),
+                "--ranked-duel-format is for a two-seat evaluation"
+            );
+            Ok(match format {
+                "standard" => FormatId::Freeform,
+                "highlander" => FormatId::Highlander,
+                "commander" => FormatId::Commander,
+                _ => anyhow::bail!("unknown ranked duel format {format}"),
+            })
+        })
+        .transpose()?;
     if let Some(refusal) = search_refusal(&args, &collection, model_identity.as_ref()) {
         bail!(refusal);
     }
@@ -754,6 +773,9 @@ fn main() -> anyhow::Result<()> {
             // reproduces what the seat under test read.
             run["memory_reset"] = json!(memory_reset);
         }
+        if let Some(format) = &args.ranked_duel_format {
+            run["ranked_duel_format"] = json!(format);
+        }
         if let Some((_, contract)) = &exploration {
             // Only exploring runs name it: their records are exploration
             // records, outcomes their only labels.
@@ -1150,7 +1172,7 @@ fn main() -> anyhow::Result<()> {
                         Some(collection.learner_identity.as_ref().context("research learner")?.encoder_version)
                     } else {None},
                     game_search.as_mut(),
-                    DecisionLogs { value: value_log.as_deref(), trace: decision_trace.as_deref(), offline_deadline: cpu_deadline_seat.is_some() },
+                    DecisionLogs { value: value_log.as_deref(), trace: decision_trace.as_deref(), offline_deadline: cpu_deadline_seat.is_some(), ranked_format },
                     game_teacher.as_mut(),
                 )?;
                 // The learner's mixture stream this game: its seed and draws.
@@ -1584,6 +1606,9 @@ fn main() -> anyhow::Result<()> {
     if memory_reset != baylee_train::netplay4::MemoryReset4::Off {
         // Only runs that forget name it, as run.json does: pairing reads it.
         summary["memory_reset"] = json!(memory_reset);
+    }
+    if let Some(format) = &args.ranked_duel_format {
+        summary["ranked_duel_format"] = json!(format);
     }
     summary["tactician"] = tactician_setup.as_ref().map_or(Value::Null, |setup| {
         json!({"setup": setup.metadata(), "decisions": st.tactician,

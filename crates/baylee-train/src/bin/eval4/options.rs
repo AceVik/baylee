@@ -256,6 +256,13 @@ struct Args {
     /// of the seat under test's. Only for evaluation.
     #[arg(long, requires = "opponent_model")]
     opponent_policy: Option<String>,
+    /// Apply the same `--tactics-rules` to both nets in a numbers-only evaluation.
+    #[arg(long, requires_all = ["opponent_model", "numbers_only"])]
+    mirror_tactics: bool,
+    /// Use the live ranked duel settings for this two-net measurement.
+    #[arg(long, value_parser = ["standard", "highlander", "commander"],
+        requires_all = ["opponent_model", "numbers_only", "no_baseline"])]
+    ranked_duel_format: Option<String>,
     /// `--opponent-model` is an archived v3 net (`--legacy-v3`'s player), for
     /// numbers only: it lives on its own sessions.
     #[arg(long, requires = "opponent_model")]
