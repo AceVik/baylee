@@ -509,7 +509,11 @@ fn join(state: &mut LobbyState) {
     }
     let format = queue::effective_format(state);
     if let Some((id, _)) = queue::selected(state) {
-        native::clear_preview(state);
+        // Keep a matching deck preview warm so `ArrivalDeck.rating` is already
+        // staged on frame 1 of the pre-table loading screen (zero async pop-in).
+        if !native::matches_deck(state, format, id) {
+            native::clear_preview(state);
+        }
         let ai = choice::current(state).wire();
         native::join(state, format, &id.to_string(), ai);
     }

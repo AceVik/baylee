@@ -33,6 +33,8 @@ pub struct Slab {
     pub(super) motion: f32,
     /// Whether the channels were last drawn flat (`FeltParams::flat`).
     pub(super) flat: f32,
+    /// Shared table theme uniform (`FeltParams::theme`).
+    pub(super) theme: Vec4,
 }
 
 /// A card's corner radius.

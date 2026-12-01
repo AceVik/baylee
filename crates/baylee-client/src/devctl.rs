@@ -144,6 +144,7 @@ fn stage_reveals(mut control: ResMut<DevControl>, duel: Option<ResMut<Duel>>) {
 
 /// `/seed`: large data for a fixed scenario (`seed.rs`); `/images`: what the
 /// image assets hold (`images.rs`).
+#[allow(clippy::too_many_arguments)]
 fn seed_the_scenario(
     mut control: ResMut<DevControl>,
     host: Option<ResMut<crate::social::SocialHost>>,
@@ -151,6 +152,9 @@ fn seed_the_scenario(
     duel: Option<ResMut<Duel>>,
     images: Res<Assets<Image>>,
     mut pictures: Option<ResMut<seed::Pictures>>,
+    mut theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
+    mut journey: Option<ResMut<crate::arrival::Journey>>,
+    #[cfg(not(target_arch = "wasm32"))] mut dev_preview: Option<ResMut<crate::arrival::DevPreview>>,
 ) {
     if control.seed_jobs.is_empty() {
         return;
@@ -160,6 +164,13 @@ fn seed_the_scenario(
         let answer = if job.path == "/images" {
             images::answer(&images)
         } else {
+            seed::apply_visual_overrides(
+                &job.body,
+                theme.as_deref_mut(),
+                journey.as_deref_mut(),
+                #[cfg(not(target_arch = "wasm32"))]
+                dev_preview.as_deref_mut(),
+            );
             seed::answer(
                 &job.body,
                 host.as_deref_mut(),

@@ -13,6 +13,13 @@ mod promotion;
 pub(crate) use catalog::embed as embed_art;
 pub(crate) use promotion::Promotion;
 
+/// `PostUpdate` set that attaches `MaterialNode` to newly spawned `RankArt`
+/// entities. Systems that spawn `RankArt` in `PostUpdate` (such as
+/// `arrival::lineup::sync`) order `.before(Dress)` so badges render on frame 1
+/// without a single-frame blank pop-in.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Dress;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Surface {
     Helmet,
@@ -113,6 +120,30 @@ impl RankArt {
         } else {
             catalog::STYLES[usize::from(self.tier)].divisions + 1 - self.division
         }
+    }
+
+    /// Official sRGB metallic accent for tier `0..=11` (`catalog::STYLES`).
+    #[must_use]
+    pub(crate) fn tier_metal(tier: u8) -> Color {
+        let style = catalog::STYLES
+            .get(usize::from(tier))
+            .unwrap_or(&catalog::STYLES[usize::from(catalog::UNRANKED)]);
+        Color::srgb_u8(style.metal[0], style.metal[1], style.metal[2])
+    }
+
+    /// Official sRGB jewel accent for tier `0..=11` (`catalog::STYLES`).
+    #[must_use]
+    pub(crate) fn tier_gem(tier: u8) -> Color {
+        let style = catalog::STYLES
+            .get(usize::from(tier))
+            .unwrap_or(&catalog::STYLES[usize::from(catalog::UNRANKED)]);
+        Color::srgb_u8(style.gem[0], style.gem[1], style.gem[2])
+    }
+
+    /// Preloads the embedded PNG backing this rank emblem/frame into Bevy's
+    /// asset server ahead of reveal so it renders on frame 1 with zero pop-in.
+    pub(crate) fn warm(self, server: &AssetServer) -> Option<Handle<Image>> {
+        (self.tier != catalog::UNRANKED).then(|| server.load(self.path()))
     }
 }
 
@@ -232,6 +263,7 @@ pub(crate) fn install(app: &mut App) {
         PostUpdate,
         (dress, ApplyDeferred)
             .chain()
+            .in_set(Dress)
             .before(bevy::ui::UiSystems::Prepare)
             .before(bevy::ui::UiSystems::Content)
             .before(bevy::ui::UiSystems::Layout)

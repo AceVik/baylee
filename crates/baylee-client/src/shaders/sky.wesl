@@ -37,8 +37,10 @@ struct SkyParams {
     glow: f32,
     /// The clock everything moves on: 1 normally, 0 for reduce-motion.
     motion: f32,
-    /// Padding to the 16-byte boundary a uniform needs.
+    /// Atmosphere density budget (`0.0`..=`1.0`).
     budget: f32,
+    /// Shared table theme uniform (`ActiveTableTheme` / `TableTheme::to_uniform`).
+    theme: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: SkyParams;
@@ -291,10 +293,41 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let distant = mix(vec3<f32>(0.036, 0.065, 0.082), vec3<f32>(0.39, 0.52, 0.54), params.day);
         sky = mix(sky, distant * (1.0 - z * 0.16), silhouette * (0.48 + z * 0.15));
     }
+    // Ranked arena sky accent: subtle league-tinted prestige glow along the
+    // visible corners behind the racetrack table; Standard (`theme.x <= 0.5`)
+    // and Advent (`0.5 < theme.x < 1.5`) skip this branch completely.
+    if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+        sky = ranked_sky(sky, uv, params.theme.z, params.day, globals.time * params.motion);
+    }
+
     // Lens-like framing, not a post-process: the table and the artwork keep
     // their own exposure. Both daytime and night retain readable shadows.
     let vignette = smoothstep(0.30, 0.85, length((uv - 0.5) * vec2<f32>(0.85, 1.0)));
     sky *= 1.0 - vignette * mix(0.30, 0.12, params.day);
 
     return vec4<f32>(to_linear(sky), 1.0);
+}
+
+fn ranked_sky_tint(tier: f32) -> vec3<f32> {
+    let idx = i32(floor(tier + 0.5));
+    if (idx == 0) { return vec3<f32>(0.76, 0.68, 0.54); }
+    if (idx == 1) { return vec3<f32>(0.72, 0.48, 0.28); }
+    if (idx == 2) { return vec3<f32>(0.58, 0.68, 0.76); }
+    if (idx == 3) { return vec3<f32>(0.76, 0.50, 0.32); }
+    if (idx == 4) { return vec3<f32>(0.68, 0.80, 0.90); }
+    if (idx == 5) { return vec3<f32>(0.92, 0.72, 0.34); }
+    if (idx == 6) { return vec3<f32>(0.48, 0.86, 0.78); }
+    if (idx == 7) { return vec3<f32>(0.42, 0.74, 0.98); }
+    if (idx == 8) { return vec3<f32>(0.74, 0.50, 0.95); }
+    if (idx == 9) { return vec3<f32>(0.92, 0.36, 0.44); }
+    if (idx == 10) { return vec3<f32>(0.96, 0.84, 0.56); }
+    return vec3<f32>(0.84, 0.67, 0.38);
+}
+
+fn ranked_sky(base: vec3<f32>, uv: vec2<f32>, tier: f32, day: f32, t: f32) -> vec3<f32> {
+    let tint = ranked_sky_tint(tier);
+    let corner = smoothstep(0.32, 0.92, length((uv - 0.5) * vec2<f32>(1.25, 1.05)));
+    let wave = 0.5 + 0.5 * sin(uv.x * 5.0 - uv.y * 3.0 + t * 0.22);
+    let shimmer = (0.045 + 0.025 * wave) * corner * mix(1.0, 0.45, day);
+    return base + tint * shimmer;
 }

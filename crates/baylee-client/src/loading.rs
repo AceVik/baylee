@@ -94,6 +94,11 @@ impl Loading {
 #[derive(Component)]
 struct Veil;
 
+/// The veil's single line of text, mutated in place when the wait changes
+/// its words so the veil and pulsing dots never flash or reset mid-wait.
+#[derive(Component)]
+struct VeilLabel;
+
 /// One of the dots, and where in the cycle it sits.
 #[derive(Component)]
 struct Pulse {
@@ -146,7 +151,8 @@ fn raise(
     loading: Res<Loading>,
     fonts: Option<Res<UiFonts>>,
     veil: Query<Entity, With<Veil>>,
-    scene: Option<ResMut<Assets<VistaMaterial>>>,
+    mut labels: Query<&mut Text, With<VeilLabel>>,
+    mut scene: Option<ResMut<Assets<VistaMaterial>>>,
     assets: Option<Res<AssetServer>>,
     mut shown: Local<Option<String>>,
     mut asked: Local<f32>,
@@ -174,6 +180,19 @@ fn raise(
     if shown.as_deref() == want && want.is_some() != veil.is_empty() {
         return;
     }
+    // In-place text update when the veil is already up: changing the message
+    // ("One moment" -> "Taking your seat") must never tear down the veil,
+    // restart the Vista shader surface, or reset the pulsing dots.
+    if let Some(next_what) = want
+        && !veil.is_empty()
+        && let Ok(mut label) = labels.single_mut()
+    {
+        if label.0 != next_what {
+            next_what.clone_into(&mut label.0);
+        }
+        *shown = Some(next_what.to_owned());
+        return;
+    }
     for entity in &veil {
         commands.entity(entity).try_despawn();
     }
@@ -185,8 +204,30 @@ fn raise(
         }
         return;
     };
+    // Wait until the UI body font has actually finished loading so the veil
+    // never flashes in Bevy's fallback font before reflowing.
+    if let Some(assets) = assets.as_deref()
+        && !assets.is_loaded_with_dependencies(fonts.text.id())
+    {
+        return;
+    }
     *shown = Some(what.clone());
+    spawn_veil(
+        &mut commands,
+        what,
+        &fonts,
+        scene.as_deref_mut(),
+        assets.as_deref(),
+    );
+}
 
+fn spawn_veil(
+    commands: &mut Commands,
+    what: String,
+    fonts: &UiFonts,
+    scene: Option<&mut Assets<VistaMaterial>>,
+    assets: Option<&AssetServer>,
+) {
     let root = commands
         .spawn((
             Veil,
@@ -211,8 +252,8 @@ fn raise(
         .id();
     // The wait's own scene (#295): the front door's passage held open. It
     // dims what is behind it by itself, so the plain veil gives way to it.
-    if let Some(mut scene) = scene {
-        let surface = vista::surface(&mut commands, &mut scene, Vista::Wait, assets.as_deref());
+    if let Some(scene) = scene {
+        let surface = vista::surface(commands, scene, Vista::Wait, assets);
         commands
             .entity(root)
             .insert(BackgroundColor(Color::NONE))
@@ -239,8 +280,9 @@ fn raise(
         .id();
     let label = commands
         .spawn((
+            VeilLabel,
             Text::new(what),
-            tf(&fonts, 20.0),
+            tf(fonts, 20.0),
             TextColor(palette::INK),
             Pickable::IGNORE,
         ))
@@ -397,12 +439,35 @@ mod tests {
         app.world_mut().resource_mut::<Loading>().show("One moment");
         tick(&mut app, 300);
         assert_eq!(veils(&mut app), 1);
+        let original = app
+            .world_mut()
+            .query_filtered::<Entity, With<Veil>>()
+            .iter(app.world())
+            .next()
+            .unwrap();
 
         app.world_mut()
             .resource_mut::<Loading>()
             .show("Taking your seat");
         tick(&mut app, 16);
         assert_eq!(veils(&mut app), 1, "the same wait, in different words");
+        let after = app
+            .world_mut()
+            .query_filtered::<Entity, With<Veil>>()
+            .iter(app.world())
+            .next()
+            .unwrap();
+        assert_eq!(
+            original, after,
+            "changing wait text updates VeilLabel in place without rebuilding Veil"
+        );
+        let text = app
+            .world_mut()
+            .query_filtered::<&Text, With<VeilLabel>>()
+            .iter(app.world())
+            .next()
+            .unwrap();
+        assert_eq!(text.0, "Taking your seat");
     }
 
     #[test]

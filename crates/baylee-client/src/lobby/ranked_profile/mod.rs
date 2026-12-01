@@ -13,10 +13,10 @@ use std::sync::{Mutex, mpsc};
 mod awards;
 mod draw;
 mod model;
+pub(crate) use model::Profile;
 #[cfg(test)]
 mod tests;
 use awards::Collection;
-use model::Profile;
 pub(crate) use model::valid_handle;
 
 pub(crate) const ORDER: TabOrder = TabOrder {
@@ -160,6 +160,54 @@ impl Book {
             .filter(|standing| standing.track == Track::Player)
             .filter(|standing| format.is_none_or(|format| standing.format == format))
             .max_by_key(|standing| (standing.rank.league, standing.elo))
+    }
+
+    pub(crate) fn arrival_profile(&self, handle: &str) -> Option<&model::Profile> {
+        self.known.get(handle)?.profile.as_ref()
+    }
+
+    pub(crate) fn own_profile_ref(&self) -> Option<&model::Profile> {
+        self.own_profile()
+    }
+
+    /// Top earned private trophy medals (Challenges, Tower, Echoes) for the
+    /// signed-in viewer, ordered highest tier first.
+    pub(crate) fn own_top_medals(
+        &self,
+        limit: usize,
+    ) -> Vec<(
+        baylee_client_core::i18n::Phrase,
+        baylee_client_core::i18n::Phrase,
+    )> {
+        let mut medals: Vec<awards::Medal> = self
+            .private
+            .groups
+            .iter()
+            .flatten()
+            .flatten()
+            .copied()
+            .collect();
+        let tier_rank = |tier: baylee_client_core::challenges::api::Tier| -> u8 {
+            use baylee_client_core::challenges::api::Tier;
+            match tier {
+                Tier::Bronze => 1,
+                Tier::Silver => 2,
+                Tier::Gold => 3,
+                Tier::Platinum => 4,
+                Tier::Obsidian => 5,
+            }
+        };
+        medals.sort_by_key(|m| {
+            (
+                std::cmp::Reverse(tier_rank(m.tier)),
+                std::cmp::Reverse(m.count),
+            )
+        });
+        medals
+            .into_iter()
+            .take(limit)
+            .map(|m| (m.title(), m.material()))
+            .collect()
     }
 
     /// Returns the format where the signed-in account has played the most
@@ -353,9 +401,7 @@ fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &
         page.refresh = false;
     }
     receive(book, now);
-    if page.handle.is_some()
-        && page.handle == book.mine
-        && !state.central_terms_pending()
+    if !state.central_terms_pending()
         && (book
             .reading
             .as_ref()
@@ -377,11 +423,27 @@ fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &
         !(is_owner(h) && state.central_terms_pending())
             && book.known.get(h).is_none_or(|e| now >= e.retry_at)
     };
+    let ranked_opponent = state.ranked_net.active_opponent_handle();
+    let room_handles = state
+        .lobby
+        .table()
+        .and_then(|hand| {
+            state
+                .lobby
+                .games()
+                .iter()
+                .find(|room| room.id == hand.game_id)
+        })
+        .into_iter()
+        .flat_map(|room| room.seats.iter())
+        .filter_map(|seat| seat.player.as_deref());
     let priority = page
         .handle
         .iter()
         .chain(book.mine.iter())
         .map(String::as_str)
+        .chain(ranked_opponent)
+        .chain(room_handles)
         .find(|h| {
             due(h) && (is_owner(h) || model::valid_handle(h) || model::account_id(h).is_some())
         });
