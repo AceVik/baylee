@@ -461,12 +461,13 @@ pub fn sync_scene(
         // What the strip and the plate say. The plate shows only where the
         // print cannot say it (`Corner::shows_plate`): a card showing its
         // text face has no printed box, and one showing its art has, unless
-        // the next card of the row lies over it. The chip goes with it.
+        // the next card of the row lies over it. The counter chip on the strip
+        // stays visible whenever the permanent carries ±1/±1 counters (CR
+        // 122.1a), even on a noncreature that has no P/T plate.
         let print = !show_face && placement.art.is_some();
         let corner = placement.corner;
         let plated = corner.shows_plate(print, placement.covered);
-        let strip =
-            cardrail::Strip::new(placement.marks, plated.then_some(corner), placement.crests);
+        let strip = cardrail::Strip::new(placement.marks, Some(corner), placement.crests);
         sync_strip(
             &mut commands,
             &mut index,

@@ -357,3 +357,175 @@ fn inspirit_combat_trigger_needs_a_charge_counter_and_outlives_it() {
         "the trigger resolved although the Vessel lost its counter"
     );
 }
+
+/// CR 122.1a: +1/+1 counters placed on a noncreature artifact (Library of Leng
+/// via Inspirit, Flagship Vessel's 1+ combat trigger) stay on the permanent
+/// across turns and state-based actions, and apply once it becomes a creature.
+#[test]
+fn inspirit_plus_one_counters_persist_on_noncreature_artifact_and_apply_when_animated() {
+    let p0 = PlayerId::new(0);
+    let library_of_leng = card_index("867def48-4be8-4056-bcf1-d6b00450b9a3");
+    let ensoul_artifact = card_index("02628058-c9d8-4265-afd1-3fb697ec89f7");
+    let mut engine = Duel::new(51, island())
+        .battlefield(
+            0,
+            &[
+                inspirit_flagship_vessel(),
+                library_of_leng,
+                island(),
+                island(),
+            ],
+        )
+        .hand(0, &[ensoul_artifact])
+        .start();
+    keep_mulligans(&mut engine);
+    assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
+
+    let vessel = on_battlefield(&engine, p0, inspirit_flagship_vessel()).expect("the Vessel");
+    let leng = on_battlefield(&engine, p0, library_of_leng).expect("Library of Leng");
+    let state = engine
+        .dev_state_mut(p0)
+        .expect("the harness may set boards up");
+    baylee_engine::replacement::put_counters(state, vessel, CounterKind::Charge, 1);
+
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCastMode { .. })
+    });
+    let Pending::ChooseCastMode { options, .. } = engine.pending().clone() else {
+        unreachable!("standing on the mode question")
+    };
+    let plus_one = options
+        .iter()
+        .position(|o| matches!(o.kind, CastModeKind::Mode(0)))
+        .expect("+1/+1 counter mode is offered");
+    engine
+        .apply(p0, PlayerAction::ChooseMode(plus_one))
+        .unwrap();
+    engine
+        .apply(
+            p0,
+            PlayerAction::ChooseTargets {
+                objects: vec![leng],
+                players: vec![],
+            },
+        )
+        .unwrap();
+    pass_until(&mut engine, stack_is_empty);
+
+    assert_eq!(
+        engine
+            .state()
+            .object(leng)
+            .map(|o| o.counters.get(CounterKind::P1P1)),
+        Some(1),
+        "noncreature Library of Leng keeps its +1/+1 counter (CR 122.1a)"
+    );
+    assert!(
+        !engine
+            .state()
+            .object(leng)
+            .expect("Library of Leng")
+            .characteristics()
+            .types
+            .contains(TypeSet::CREATURE),
+        "Library of Leng is still not a creature"
+    );
+
+    // Survives end of turn, opponent's turn, and SBAs.
+    assert!(walk_to_own_main(&mut engine, p0), "p0's next main");
+    assert_eq!(
+        engine
+            .state()
+            .object(leng)
+            .map(|o| o.counters.get(CounterKind::P1P1)),
+        Some(1),
+        "+1/+1 counter persists across turns on a noncreature artifact"
+    );
+
+    // Animating Library of Leng with Ensoul Artifact (5/5) includes the stored +1/+1 counter -> 6/6.
+    cast_from_hand(&mut engine, p0, ensoul_artifact);
+    engine
+        .apply(
+            p0,
+            PlayerAction::ChooseTargets {
+                objects: vec![leng],
+                players: vec![],
+            },
+        )
+        .unwrap();
+    pass_until(&mut engine, stack_is_empty);
+
+    let chars = engine
+        .state()
+        .object(leng)
+        .expect("Library of Leng")
+        .characteristics();
+    assert!(chars.types.contains(TypeSet::CREATURE), "now animated");
+    assert_eq!(
+        (chars.power, chars.toughness),
+        (Some(6), Some(6)),
+        "base 5/5 from Ensoul Artifact plus the persisted +1/+1 counter"
+    );
+}
+
+/// CR 707.2, CR 707.9, CR 614.12: Spark Double copying a stationed (8+ charge
+/// counters) Inspirit, Flagship Vessel copies only its copiable values — no
+/// charge counters and no Layer 4 static animation — so it enters as a
+/// noncreature Artifact — Spacecraft and does NOT receive a +1/+1 counter.
+#[test]
+fn spark_double_copying_stationed_inspirit_enters_without_charge_or_plus_one_counters() {
+    let p0 = PlayerId::new(0);
+    let mut engine = Duel::new(51, island())
+        .battlefield(
+            0,
+            &[
+                inspirit_flagship_vessel(),
+                island(),
+                island(),
+                island(),
+                island(),
+            ],
+        )
+        .hand(0, &[spark_double()])
+        .start();
+    keep_mulligans(&mut engine);
+    let vessel = on_battlefield(&engine, p0, inspirit_flagship_vessel()).expect("the Vessel");
+    let state = engine
+        .dev_state_mut(p0)
+        .expect("the harness may set boards up");
+    baylee_engine::replacement::put_counters(state, vessel, CounterKind::Charge, 8);
+    assert!(walk_to_own_main(&mut engine, p0), "p0 reaches its own main");
+
+    let original_chars = engine
+        .state()
+        .object(vessel)
+        .expect("original Vessel")
+        .characteristics();
+    assert!(
+        original_chars.types.contains(TypeSet::CREATURE),
+        "stationed original is a 5/5 artifact creature, so Spark Double can legally copy it"
+    );
+
+    let copy = spark_double_copying(&mut engine, p0, vessel);
+    let copy_obj = engine.state().object(copy).expect("the Spark Double copy");
+    let copy_chars = copy_obj.characteristics();
+    assert_eq!(
+        copy_obj.counters.get(CounterKind::Charge),
+        0,
+        "copy effects never copy counters (CR 707.2)"
+    );
+    assert_eq!(
+        copy_obj.counters.get(CounterKind::P1P1),
+        0,
+        "enters as a noncreature Spacecraft, so Spark Double adds no +1/+1 counter (CR 614.12)"
+    );
+    assert!(
+        copy_chars.types.contains(TypeSet::ARTIFACT)
+            && !copy_chars.types.contains(TypeSet::CREATURE),
+        "copy enters as a noncreature artifact"
+    );
+    assert!(
+        !copy_chars.supertypes.contains(SupertypeSet::LEGENDARY),
+        "Spark Double's copy exception removes Legendary"
+    );
+}

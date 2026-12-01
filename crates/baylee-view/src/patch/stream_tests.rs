@@ -13,11 +13,82 @@ fn the_frozen_113_mana_layout_reads_a_snapshot_and_subsequent_patches() {
     let snapshot = with_legacy_mana(|| sender.next(&table));
     assert_eq!(reader.read(&snapshot).unwrap(), Some(&table));
     assert_eq!(ViewFrame::whole(&snapshot), Some(table.clone()));
+    assert!(!reader.is_waiting());
+
+    // A phase-only patch (no seat edits) still verifies the whole-view digest.
+    table.seq += 1;
+    table.phase = crate::turn::Phase::FirstMain;
+    table.step = crate::turn::Step::Main;
+    let phase_patch = with_legacy_mana(|| sender.next(&table));
+    assert_eq!(reader.read(&phase_patch).unwrap(), Some(&table));
+    assert!(!reader.is_waiting());
 
     table.seq += 1;
     table.seats[0].mana_pool.green = 2;
     let patch = with_legacy_mana(|| sender.next(&table));
     assert_eq!(reader.read(&patch).unwrap(), Some(&table));
+    assert!(!reader.is_waiting());
+}
+
+/// A frozen version-113 worker was compiled before `ManaPoolView::until_end_of_turn`
+/// existed, so its `digest` never saw or skipped that field. Under `with_legacy_mana`,
+/// hashing `ManaPoolView` must match that 9-field struct bit-for-bit, and must differ
+/// from the current-layout digest so `ViewReader::read` cannot silently pass on a
+/// mismatched layout.
+#[test]
+fn frozen_113_digest_matches_struct_without_carried_mana_fields() {
+    use crate::patch::digest::{digest, fingerprint};
+    use crate::seats::ManaPoolView;
+
+    #[derive(serde::Serialize)]
+    struct Frozen113ManaPoolView {
+        spending: baylee_core::mana::ManaSpending,
+        white: u32,
+        blue: u32,
+        black: u32,
+        red: u32,
+        green: u32,
+        colorless: u32,
+        restricted: [u64; 6],
+        #[serde(skip_serializing_if = "baylee_core::wire::left_out")]
+        snow: [u32; 6],
+    }
+
+    for snow in [[0; 6], [0, 1, 0, 0, 2, 0]] {
+        let modern = ManaPoolView {
+            green: 2,
+            snow,
+            ..ManaPoolView::default()
+        };
+        let frozen = Frozen113ManaPoolView {
+            spending: modern.spending,
+            white: modern.white,
+            blue: modern.blue,
+            black: modern.black,
+            red: modern.red,
+            green: modern.green,
+            colorless: modern.colorless,
+            restricted: modern.restricted,
+            snow: modern.snow,
+        };
+        assert_eq!(
+            with_legacy_mana(|| fingerprint(&modern)),
+            fingerprint(&frozen),
+            "legacy digest must match the pre-carried-mana struct bit-for-bit"
+        );
+        assert_ne!(
+            fingerprint(&modern),
+            fingerprint(&frozen),
+            "current layout shifts `written` for carried-mana fields"
+        );
+    }
+
+    let table = view(2);
+    assert_ne!(
+        with_legacy_mana(|| digest(&table)),
+        digest(&table),
+        "ViewReader must run patch verification inside with_legacy_mana on legacy streams"
+    );
 }
 
 fn told(sender: &mut ViewSender, reader: &mut ViewReader, view: &PlayerView) {

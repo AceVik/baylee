@@ -71,6 +71,13 @@ pub fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<HostMes
             }
         },
         v1::envelope::Msg::ChoiceRequest(req) => {
+            // While waiting for a snapshot after a lost view frame, the held
+            // view is stale; forwarding the new question would let client
+            // autopilot evaluate a green phase against an outdated red step.
+            // The requested snapshot carries the standing choice behind it.
+            if views.reader.is_waiting() {
+                return None;
+            }
             match baylee_core::wire::decode::<Pending>(&req.pending) {
                 Ok(pending) => HostMessage::Choice(Box::new(pending)),
                 Err(e) => HostMessage::Failed(format!("unreadable choice: {e}")),

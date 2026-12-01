@@ -7,6 +7,10 @@ thread_local! {
     static LEGACY_MANA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
+    LEGACY_MANA.get() && matches!(key, "until_end_of_turn" | "until_end_of_combat")
+}
+
 pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {
     struct Restore(bool);
     impl Drop for Restore {
