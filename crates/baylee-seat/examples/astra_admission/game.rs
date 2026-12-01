@@ -240,7 +240,10 @@ impl PublicTape {
                     if let Some(Msg::StateDelta(delta)) = envelope.msg {
                         let native = baylee_view::ViewFrame::whole(&delta.view_frame);
                         exact &= self.views.get(&moment.input).is_some_and(|frame| {
-                            native.is_some_and(|native| frame["json"] == json!(native))
+                            native.is_some_and(|native| {
+                                serde_json::to_value(native)
+                                    .is_ok_and(|value| frame["json"] == value)
+                            })
                         });
                         exact &= observed.insert(moment.input);
                     }
