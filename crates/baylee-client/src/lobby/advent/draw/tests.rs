@@ -456,7 +456,7 @@ fn hover_easing_and_hinged_door_opening_animation_launch_puzzle_smoothly() {
         Some(1)
     );
 
-    // Mid-animation (~0.30s): open_progress is midway, plate hides past 52%, no launch yet.
+    // Mid-animation (~0.30s): open_progress is midway, plate hides past 24%, no launch yet.
     for _ in 0..10 {
         app.world_mut()
             .resource_mut::<Time>()
@@ -472,7 +472,7 @@ fn hover_easing_and_hinged_door_opening_animation_launch_puzzle_smoothly() {
     assert_eq!(
         *app.world().get::<Visibility>(plate1).unwrap(),
         Visibility::Hidden,
-        "number plate hides once door swings past 52%"
+        "number plate hides cleanly early in the door swing"
     );
     assert!(
         app.world().resource::<Messages<AdventCommand>>().is_empty(),

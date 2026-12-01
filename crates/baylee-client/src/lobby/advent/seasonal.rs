@@ -433,7 +433,7 @@ fn sync_door_plate(
     plate_tf: &mut UiTransform,
     plate_vis: &mut Visibility,
 ) {
-    if tile.open_progress >= 0.52 {
+    if tile.open_progress >= 0.24 {
         if *plate_vis != Visibility::Hidden {
             *plate_vis = Visibility::Hidden;
         }
@@ -445,8 +445,8 @@ fn sync_door_plate(
     let (sx, tx) = if reduce_motion {
         (1.0, 0.0)
     } else if tile.open_progress > 0.0 {
-        let f = ease_out_cubic((tile.open_progress / 0.52).clamp(0.0, 1.0));
-        ((1.0 - f * 0.82).max(0.15), -34.0 * f)
+        let f = ease_out_cubic((tile.open_progress / 0.24).clamp(0.0, 1.0));
+        ((1.0 - f * 0.32).max(0.68), -18.0 * f)
     } else {
         let h = smoothstep(tile.hover);
         (1.0 - h * 0.06, -4.5 * h)

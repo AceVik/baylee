@@ -50,7 +50,10 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // Aspect-corrected coordinates centered at (0, 0), height = 1.0, width = aspect.
     let centered = (in.uv - vec2<f32>(0.5)) * vec2<f32>(aspect, 1.0);
     let half_ext = vec2<f32>(aspect * 0.5, 0.5);
-    let corner_r = min(0.085, min(half_ext.x, half_ext.y) * 0.35);
+    // Normalize corner radius & frame thickness for tall Door 24 (aspect < 0.85) so all 24 doors
+    // share the exact same crisp architectural border width in screen pixels.
+    let tall_scale = select(1.0, 0.40, aspect < 0.85);
+    let corner_r = min(0.085 * tall_scale, min(half_ext.x, half_ext.y) * 0.30);
     let outer_d = rounded_box_sdf(centered, half_ext, corner_r);
     let outer_mask = 1.0 - smoothstep(-aa, aa, outer_d);
     if outer_mask <= 0.001 {
@@ -80,7 +83,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     );
 
     // Outer architectural frame thickness (narrower on locked doors, gilded on open/special).
-    let frame_w = select(0.056, 0.068, special > 0.5 || is_open);
+    let frame_w = select(0.052, 0.066, special > 0.5 || is_open) * tall_scale;
     let inner_half = max(half_ext - vec2<f32>(frame_w), vec2<f32>(0.05));
     let inner_r = max(corner_r - frame_w * 0.5, 0.015);
     let inner_d = rounded_box_sdf(centered, inner_half, inner_r);
@@ -240,18 +243,28 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let body_col = mix(interior_col, leaf_col, leaf_mask);
     let body_alpha = mix(opened_interior_alpha, closed_leaf_alpha, leaf_mask);
 
-    // --- 4. ORNATE GOLDEN DOOR FRAME & SHIMMER ---
-    var frame_col = mix(
-        vec3<f32>(0.54, 0.38, 0.17),
+    // --- 4. SCULPTED METALLIC GOLD DOOR FRAME & SHIMMER ---
+    // Cross-sectional ridge profile across the frame width gives real chamfered gold depth.
+    let frame_t = clamp(-outer_d / max(frame_w, 0.001), 0.0, 1.0);
+    let ridge = sin(frame_t * 3.1415926);
+    let top_light = clamp(0.68 + 0.32 * (1.0 - in.uv.y), 0.0, 1.0);
+    let bronze_dark = vec3<f32>(0.28, 0.17, 0.06);
+    let base_gold = mix(
+        vec3<f32>(0.52, 0.34, 0.13),
         gold_warm,
-        clamp(0.45 + special * 0.45 + select(0.0, 0.35, is_open), 0.0, 1.0),
+        clamp(0.42 + special * 0.42 + select(0.0, 0.28, is_open), 0.0, 1.0),
     );
+    var frame_col = mix(bronze_dark, base_gold, 0.38 + 0.62 * ridge) * top_light;
     let frame_shimmer = select(
-        shimmer_wave * (0.35 + special * 0.35) + hover * (0.55 + 0.45 * hover_sweep),
-        shimmer_wave * 0.25 + hover * (0.55 + 0.40 * hover_sweep) + solved_boost,
+        shimmer_wave * (0.35 + special * 0.35) + hover * (0.45 + 0.42 * hover_sweep),
+        shimmer_wave * 0.22 + hover * (0.42 + 0.38 * hover_sweep) + solved_boost * 0.75,
         is_opened,
     );
-    frame_col = mix(frame_col, gold_bright, clamp(frame_shimmer + press * 0.35 + opening_burst * 0.65, 0.0, 1.0));
+    frame_col = mix(
+        frame_col,
+        gold_bright,
+        clamp((frame_shimmer + press * 0.30 + opening_burst * 0.60) * (0.55 + 0.45 * ridge), 0.0, 0.92),
+    );
 
     // Inner hairline accent separating jamb from opening.
     let inner_rim = 1.0 - smoothstep(0.0, aa * 2.4, abs(inner_d));
