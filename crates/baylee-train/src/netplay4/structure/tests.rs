@@ -81,7 +81,7 @@ fn an_old_export_can_play_through_reserved_token_abilities() {
         tokens::PHYREXIAN_TOKEN_ID,
     ];
     let current = catalog(&[]).unwrap();
-    let mut previous = current.clone();
+    let mut previous = exported(&[]);
     previous.roots.retain(|key, _| {
         !reserved
             .iter()
@@ -95,7 +95,7 @@ fn an_old_export_can_play_through_reserved_token_abilities() {
     let row = vec![refs(&[&token, &transform])];
     assert_eq!(pack(&row, 1, &roots).unwrap(), (1, vec![0, 0], 2));
 
-    let updated = bound(current.clone(), &current, CatalogPolicy4::Exact).unwrap();
+    let updated = bound(exported(&[]), &current, CatalogPolicy4::Exact).unwrap();
     let (width, packed, left_out) = pack(&row, 1, &updated).unwrap();
     assert_eq!((width, left_out), (2, 0));
     assert_eq!(packed[2], i64::from(current.roots[&transform]));
