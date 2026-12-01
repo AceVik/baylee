@@ -1,4 +1,4 @@
-use super::{Honour, Lang, Phrase, RankArt, Seat};
+use super::{Lang, Phrase, RankArt, SeasonStats, Seat};
 use crate::feltmat::ranked_tier_index;
 use crate::lobby::{
     LobbyState,
@@ -7,7 +7,7 @@ use crate::lobby::{
     ranked_profile::{Book, Profile},
 };
 use baylee_account::ranked::{
-    AwardKind, DeckPreview, Format, Id, League, PreviewSource, Rank, Record, Standing, Track,
+    DeckPreview, Format, Id, League, PreviewSource, Rank, Standing, Track,
 };
 use baylee_client_core::{aiplayers::AiBadge, lobby::GameSeat};
 use bevy::prelude::*;
@@ -159,7 +159,6 @@ impl Details<'_> {
                 .or_else(|| self.socket.and_then(|socket| socket.opponent_ai.as_ref()))
             {
                 seat.ai = Some(ai.kind);
-                seat.identity_badge = baylee_client_core::aiplayers::label(ai, lang);
             }
         }
 
@@ -180,8 +179,15 @@ impl Details<'_> {
         });
 
         apply_player_standing(seat, standing, rank_format.is_none(), lang);
-        apply_player_awards(seat, profile, self.book, lang);
-        apply_deck_section(seat, self.socket, self.deck, profile, format, lang);
+        apply_deck_section(
+            seat,
+            self.socket,
+            self.deck,
+            profile,
+            self.lobby,
+            format,
+            lang,
+        );
     }
 }
 
@@ -223,69 +229,12 @@ fn apply_player_standing(
         };
         seat.player_elo = Phrase::RankedElo.fill(lang, &[&s.elo.to_string()]);
     }
-    let season = Record {
+    seat.season_stats = (s.games > 0).then_some(SeasonStats {
         games: s.games,
         wins: s.wins,
         losses: s.losses,
         draws: s.draws,
-    };
-    seat.season_record = format_record(Phrase::ProfileSeason, season, lang);
-    seat.career_record = format_record(Phrase::ProfileCareer, s.career, lang);
-}
-
-fn apply_player_awards(
-    seat: &mut Seat,
-    profile: Option<&Profile>,
-    book: Option<&Book>,
-    lang: Lang,
-) {
-    seat.player_awards.clear();
-    if let Some(p) = profile {
-        let mut honours: Vec<_> = p
-            .awards
-            .iter()
-            .filter(|a| a.track == Track::Player)
-            .collect();
-        honours.sort_by_key(|a| {
-            (
-                std::cmp::Reverse(a.rank.league),
-                a.rank.division,
-                a.rank.champion_place,
-                a.kind != AwardKind::SeasonFinish,
-                a.format,
-            )
-        });
-        for award in honours {
-            if seat.player_awards.len() >= 3 {
-                break;
-            }
-            let kind_text = match award.kind {
-                AwardKind::Peak => Phrase::ProfilePeak.text(lang),
-                AwardKind::SeasonFinish => Phrase::ProfileSeasonFinish.text(lang),
-            };
-            let label = format!("{} · {kind_text}", rank_name(award.rank, lang));
-            if seat.player_awards.iter().any(|h| h.label == label) {
-                continue;
-            }
-            seat.player_awards.push(Honour {
-                label,
-                badge: badge(award.rank, false),
-                gold: award.kind == AwardKind::SeasonFinish || award.rank.league >= League::Gold,
-            });
-        }
-    }
-    if seat.own
-        && seat.player_awards.len() < 3
-        && let Some(book) = book
-    {
-        for (title, material) in book.own_top_medals(3 - seat.player_awards.len()) {
-            seat.player_awards.push(Honour {
-                label: format!("{} · {}", title.text(lang), material.text(lang)),
-                badge: None,
-                gold: true,
-            });
-        }
-    }
+    });
 }
 
 fn apply_deck_section(
@@ -293,10 +242,10 @@ fn apply_deck_section(
     socket: Option<&RankedSocket>,
     deck_preview: Option<DeckPreview>,
     profile: Option<&Profile>,
+    lobby: Option<&LobbyState>,
     format: Option<Format>,
     lang: Lang,
 ) {
-    seat.deck_awards.clear();
     let best_deck = profile.and_then(|p| {
         p.formats
             .iter()
@@ -315,130 +264,128 @@ fn apply_deck_section(
             seat.deck_private = false;
             if let Some(preview) = deck_preview {
                 seat.deck_badge = badge(preview.rank, true);
+                seat.deck_tier_index = Some(ranked_tier_index(preview.rank.league));
                 if preview.rank.league == League::Unranked {
                     seat.deck_rank = if preview.placement_games > 0 {
                         Phrase::RankedPlacements.fill(lang, &[&preview.placement_games.to_string()])
                     } else {
                         Phrase::RankedUnranked.text(lang).into()
                     };
+                    seat.deck_elo.clear();
                 } else {
-                    seat.deck_rank = standing_label(preview.rank, preview.elo, lang);
+                    seat.deck_rank = rank_name(preview.rank, lang);
+                    seat.deck_elo = Phrase::RankedElo.fill(lang, &[&preview.elo.to_string()]);
                 }
-                seat.deck_record = if preview.source == PreviewSource::Recorded {
-                    best_deck
-                        .map(|d| {
-                            format_record(
-                                Phrase::ProfileSeason,
-                                Record {
-                                    games: d.games,
-                                    wins: d.wins,
-                                    losses: d.losses,
-                                    draws: d.draws,
-                                },
-                                lang,
-                            )
-                        })
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| format_name(preview.format, lang).into())
+                if preview.source == PreviewSource::Recorded
+                    && let Some(d) = best_deck
+                    && d.games > 0
+                {
+                    seat.deck_stats = Some(SeasonStats {
+                        games: d.games,
+                        wins: d.wins,
+                        losses: d.losses,
+                        draws: d.draws,
+                    });
+                    seat.deck_subtitle.clear();
                 } else {
-                    Phrase::ArrivalDeckRating.text(lang).into()
-                };
+                    seat.deck_stats = None;
+                    seat.deck_subtitle = if preview.source == PreviewSource::Recorded {
+                        format_name(preview.format, lang).into()
+                    } else {
+                        Phrase::ArrivalDeckRating.text(lang).into()
+                    };
+                }
             } else if let Some(d) = best_deck {
                 apply_deck_standing(seat, d, lang);
             } else {
                 seat.deck_rank = format_name(socket.format, lang).into();
+                seat.deck_elo.clear();
             }
         } else {
             seat.deck_name = Phrase::ArrivalPrivateDeck.text(lang).into();
             seat.deck_private = true;
+            seat.deck_art_path = None;
             if let Some(d) = best_deck {
                 apply_deck_standing(seat, d, lang);
             } else {
                 seat.deck_rank = format_name(socket.format, lang).into();
+                seat.deck_elo.clear();
             }
         }
     } else if let Some(d) = best_deck {
         apply_deck_standing(seat, d, lang);
     } else if let Some(format) = format {
         seat.deck_rank = format_name(format, lang).into();
+        seat.deck_elo.clear();
     }
 
-    if let Some(p) = profile {
-        let mut deck_honours: Vec<_> = p.awards.iter().filter(|a| a.track == Track::Deck).collect();
-        deck_honours.sort_by_key(|a| {
-            (
-                format.is_some_and(|f| a.format != f),
-                std::cmp::Reverse(a.rank.league),
-                a.rank.division,
-                a.rank.champion_place,
-                a.kind != AwardKind::SeasonFinish,
-            )
-        });
-        for award in deck_honours {
-            if seat.deck_awards.len() >= 2 {
-                break;
-            }
-            let kind_text = match award.kind {
-                AwardKind::Peak => Phrase::ProfilePeak.text(lang),
-                AwardKind::SeasonFinish => Phrase::ProfileSeasonFinish.text(lang),
-            };
-            let label = format!("{} · {kind_text}", rank_name(award.rank, lang));
-            if seat.deck_awards.iter().any(|h| h.label == label) {
-                continue;
-            }
-            seat.deck_awards.push(Honour {
-                label,
-                badge: badge(award.rank, true),
-                gold: award.kind == AwardKind::SeasonFinish || award.rank.league >= League::Gold,
-            });
-        }
+    // Resolve featured/commander card artwork for non-private local decks when available.
+    resolve_local_deck_art(seat, lobby);
+}
+
+fn resolve_local_deck_art(seat: &mut Seat, lobby: Option<&LobbyState>) {
+    if seat.deck_private || seat.deck_art_path.is_some() {
+        return;
+    }
+    let Some(lobby) = lobby else {
+        return;
+    };
+    let matched = if seat.own {
+        lobby
+            .lobby
+            .played_deck()
+            .or_else(|| lobby.lobby.next_deck())
+            .filter(|d| seat.deck_name.is_empty() || d.name == seat.deck_name)
+            .or_else(|| {
+                lobby
+                    .lobby
+                    .decks()
+                    .iter()
+                    .find(|d| d.name == seat.deck_name)
+            })
+            .or_else(|| {
+                lobby
+                    .lobby
+                    .played_deck()
+                    .or_else(|| lobby.lobby.next_deck())
+            })
+    } else {
+        lobby
+            .lobby
+            .decks()
+            .iter()
+            .find(|d| !seat.deck_name.is_empty() && d.name == seat.deck_name)
+    };
+    if let Some(art) = matched.and_then(baylee_client_core::lobby::DeckSummary::art) {
+        seat.deck_art_path = Some(art.url);
     }
 }
 
 fn apply_deck_standing(seat: &mut Seat, d: &Standing, lang: Lang) {
     seat.deck_badge = badge(d.rank, true);
-    seat.deck_rank = if d.rank.league == League::Unranked {
-        if d.placement_games > 0 {
+    seat.deck_tier_index = Some(ranked_tier_index(d.rank.league));
+    if d.rank.league == League::Unranked {
+        seat.deck_rank = if d.placement_games > 0 {
             Phrase::RankedPlacements.fill(lang, &[&d.placement_games.to_string()])
         } else {
             format_name(d.format, lang).into()
-        }
+        };
+        seat.deck_elo.clear();
     } else {
-        standing_label(d.rank, d.elo, lang)
-    };
-    let season = Record {
+        seat.deck_rank = rank_name(d.rank, lang);
+        seat.deck_elo = Phrase::RankedElo.fill(lang, &[&d.elo.to_string()]);
+    }
+    seat.deck_stats = (d.games > 0).then_some(SeasonStats {
         games: d.games,
         wins: d.wins,
         losses: d.losses,
         draws: d.draws,
-    };
-    seat.deck_record = format_record(Phrase::ProfileDeck, season, lang);
-}
-
-fn format_record(period: Phrase, r: Record, lang: Lang) -> String {
-    if r.games == 0 {
-        return String::new();
-    }
-    let rate = (100 * u64::from(r.wins) + u64::from(r.games) / 2) / u64::from(r.games);
-    let wl = if r.draws > 0 {
-        Phrase::RankedRecord.fill(
-            lang,
-            &[
-                &r.wins.to_string(),
-                &r.losses.to_string(),
-                &r.draws.to_string(),
-            ],
-        )
-    } else if lang == Lang::De {
-        format!("{} S · {} N", r.wins, r.losses)
+    });
+    if seat.deck_stats.is_none() {
+        seat.deck_subtitle = format_name(d.format, lang).into();
     } else {
-        format!("{} W · {} L", r.wins, r.losses)
-    };
-    format!("{} · {wl} · {rate}%", period.text(lang))
-}
-
-fn standing_label(rank: Rank, elo: i32, lang: Lang) -> String {
-    Phrase::ArrivalStanding.fill(lang, &[&rank_name(rank, lang), &elo.to_string()])
+        seat.deck_subtitle.clear();
+    }
 }
 
 pub(super) fn badge(rank: Rank, deck: bool) -> Option<RankArt> {
@@ -461,285 +408,294 @@ pub(super) fn warm_seat_art(seats: &[Seat], server: &AssetServer) {
         if let Some(art) = seat.deck_badge {
             let _ = art.warm(server);
         }
-        for honour in seat.player_awards.iter().chain(&seat.deck_awards) {
-            if let Some(art) = honour.badge {
-                let _ = art.warm(server);
-            }
-        }
     }
 }
 
 #[cfg(feature = "dev-control")]
 #[allow(clippy::too_many_lines)]
 pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) -> Vec<Seat> {
+    use super::super::DevPreviewMode;
     use baylee_client_core::aiplayers::AiKind;
-    let rank = |league, division, champion_place| Rank {
-        league,
-        division,
-        champion_place,
-    };
-    let fmt = format_name(Format::Standard, lang).to_owned();
-    let peak = Phrase::ProfilePeak.text(lang);
-    let finish = Phrase::ProfileSeasonFinish.text(lang);
 
-    let p1_rank = rank(League::Diamond, Some(2), None);
-    let p1_deck_rank = rank(League::Platinum, Some(1), None);
-    let p2_rank = rank(League::Master, None, None);
-    let p2_deck_rank = rank(League::Diamond, Some(1), None);
-
-    let p1 = Seat {
-        handle: "Viktor#4201".into(),
-        own: true,
-        local_ai: false,
-        ai: None,
-        identity_badge: format!(
-            "{} · {}",
-            Phrase::You.text(lang),
-            Phrase::ProfilePlayer.text(lang)
-        ),
-        is_ranked: matches!(mode, super::super::DevPreviewMode::Ranked1v1),
-        format_label: fmt.clone(),
-        tier_index: Some(ranked_tier_index(p1_rank.league)),
-        player_rank: rank_name(p1_rank, lang),
-        player_elo: Phrase::RankedElo.fill(lang, &["1942"]),
-        season_record: format_record(
-            Phrase::ProfileSeason,
-            Record {
-                games: 48,
-                wins: 31,
-                losses: 16,
-                draws: 1,
-            },
-            lang,
-        ),
-        career_record: format_record(
-            Phrase::ProfileCareer,
-            Record {
-                games: 312,
-                wins: 189,
-                losses: 120,
-                draws: 3,
-            },
-            lang,
-        ),
-        player_awards: vec![
-            Honour {
-                label: format!(
-                    "{} · {finish}",
-                    rank_name(rank(League::Master, None, None), lang)
-                ),
-                badge: badge(rank(League::Master, None, None), false),
-                gold: true,
-            },
-            Honour {
-                label: format!(
-                    "{} · {peak}",
-                    rank_name(rank(League::Diamond, Some(1), None), lang)
-                ),
-                badge: badge(rank(League::Diamond, Some(1), None), false),
-                gold: true,
-            },
-            Honour {
-                label: format!(
-                    "{} · {}",
-                    Phrase::TowerSummit.text(lang),
-                    Phrase::ChallengeGold.text(lang)
-                ),
-                badge: None,
-                gold: true,
-            },
-        ],
-        deck_name: "Azorius Tempo Control".into(),
-        deck_private: false,
-        deck_rank: standing_label(p1_deck_rank, 1875, lang),
-        deck_record: format_record(
-            Phrase::ProfileSeason,
-            Record {
-                games: 28,
-                wins: 19,
-                losses: 9,
-                draws: 0,
-            },
-            lang,
-        ),
-        deck_awards: vec![
-            Honour {
-                label: format!("{} · {finish}", rank_name(p1_deck_rank, lang)),
-                badge: badge(p1_deck_rank, true),
-                gold: true,
-            },
-            Honour {
-                label: format!(
-                    "{} · {peak}",
-                    rank_name(rank(League::Gold, Some(1), None), lang)
-                ),
-                badge: badge(rank(League::Gold, Some(1), None), true),
-                gold: false,
-            },
-        ],
-        player_badge: badge(p1_rank, false),
-        player_frame: RankArt::frame(
-            league_name(p1_rank.league, Lang::En),
-            p1_rank.division,
-            None,
-        ),
-        deck_badge: badge(p1_deck_rank, true),
-    };
-
-    let p2 = Seat {
-        handle: "Klara#8819".into(),
-        own: false,
-        local_ai: false,
-        ai: None,
-        identity_badge: Phrase::ProfilePlayer.text(lang).into(),
-        is_ranked: matches!(mode, super::super::DevPreviewMode::Ranked1v1),
-        format_label: fmt.clone(),
-        tier_index: Some(ranked_tier_index(p2_rank.league)),
-        player_rank: rank_name(p2_rank, lang),
-        player_elo: Phrase::RankedElo.fill(lang, &["2118"]),
-        season_record: format_record(
-            Phrase::ProfileSeason,
-            Record {
-                games: 64,
-                wins: 43,
-                losses: 21,
-                draws: 0,
-            },
-            lang,
-        ),
-        career_record: format_record(
-            Phrase::ProfileCareer,
-            Record {
-                games: 540,
-                wins: 346,
-                losses: 190,
-                draws: 4,
-            },
-            lang,
-        ),
-        player_awards: vec![
-            Honour {
-                label: format!(
-                    "{} · {finish}",
-                    rank_name(rank(League::Champion, None, Some(3)), lang)
-                ),
-                badge: badge(rank(League::Champion, None, Some(3)), false),
-                gold: true,
-            },
-            Honour {
-                label: format!(
-                    "{} · {peak}",
-                    rank_name(rank(League::Grandmaster, None, None), lang)
-                ),
-                badge: badge(rank(League::Grandmaster, None, None), false),
-                gold: true,
-            },
-        ],
-        deck_name: Phrase::ArrivalPrivateDeck.text(lang).into(),
-        deck_private: true,
-        deck_rank: standing_label(p2_deck_rank, 2034, lang),
-        deck_record: format_record(
-            Phrase::ProfileDeck,
-            Record {
-                games: 35,
-                wins: 25,
-                losses: 10,
-                draws: 0,
-            },
-            lang,
-        ),
-        deck_awards: vec![Honour {
-            label: format!("{} · {finish}", rank_name(p2_deck_rank, lang)),
-            badge: badge(p2_deck_rank, true),
-            gold: true,
-        }],
-        player_badge: badge(p2_rank, false),
-        player_frame: RankArt::frame(league_name(p2_rank.league, Lang::En), None, None),
-        deck_badge: badge(p2_deck_rank, true),
-    };
-
-    if matches!(mode, super::super::DevPreviewMode::Ranked1v1) {
-        return vec![p1, p2];
+    struct Fixture<'a> {
+        handle: &'a str,
+        own: bool,
+        ai: Option<AiKind>,
+        team: Option<u8>,
+        p_league: League,
+        p_div: Option<u8>,
+        p_place: Option<u8>,
+        p_elo: u32,
+        p_record: (u32, u32, u32),
+        deck_name: &'a str,
+        deck_private: bool,
+        deck_art: Option<&'a str>,
+        d_league: League,
+        d_div: Option<u8>,
+        d_elo: u32,
+        d_record: (u32, u32, u32),
     }
 
-    let cmd = format_name(Format::Commander, lang).to_owned();
-    let gold_r = rank(League::Gold, Some(2), None);
-    let silver_r = rank(League::Silver, Some(1), None);
-    let p3 = Seat {
-        handle: "Haus-KI · Taktiker".into(),
-        own: false,
-        local_ai: true,
-        ai: Some(AiKind::House),
-        identity_badge: Phrase::ArrivalSeatAi.text(lang).into(),
-        is_ranked: false,
-        format_label: cmd.clone(),
-        tier_index: Some(ranked_tier_index(gold_r.league)),
-        player_rank: rank_name(gold_r, lang),
-        player_elo: Phrase::RankedElo.fill(lang, &["1685"]),
-        season_record: format_record(
-            Phrase::ProfileSeason,
-            Record {
-                games: 22,
-                wins: 13,
-                losses: 9,
-                draws: 0,
+    let is_ranked = matches!(
+        mode,
+        DevPreviewMode::Ranked1v1
+            | DevPreviewMode::Teams4
+            | DevPreviewMode::Teams6
+            | DevPreviewMode::Teams8
+    );
+    let fmt = format_name(
+        if matches!(mode, DevPreviewMode::Ranked1v1) {
+            Format::Standard
+        } else {
+            Format::Commander
+        },
+        lang,
+    )
+    .to_owned();
+
+    let build = |f: Fixture<'_>| -> Seat {
+        let p_rank = Rank {
+            league: f.p_league,
+            division: f.p_div,
+            champion_place: f.p_place,
+        };
+        let d_rank = Rank {
+            league: f.d_league,
+            division: f.d_div,
+            champion_place: None,
+        };
+        let (pw, pl, pd) = f.p_record;
+        let (dw, dl, dd) = f.d_record;
+        Seat {
+            handle: f.handle.into(),
+            own: f.own,
+            ai: f.ai,
+            team: f.team,
+            is_ranked,
+            format_label: fmt.clone(),
+            tier_index: Some(ranked_tier_index(p_rank.league)),
+            player_rank: rank_name(p_rank, lang),
+            player_elo: Phrase::RankedElo.fill(lang, &[&f.p_elo.to_string()]),
+            season_stats: Some(SeasonStats {
+                games: pw + pl + pd,
+                wins: pw,
+                losses: pl,
+                draws: pd,
+            }),
+            deck_name: if f.deck_private {
+                Phrase::ArrivalPrivateDeck.text(lang).into()
+            } else {
+                f.deck_name.into()
             },
-            lang,
-        ),
-        career_record: String::new(),
-        player_awards: vec![Honour {
-            label: format!("{} · {peak}", rank_name(gold_r, lang)),
-            badge: badge(gold_r, false),
-            gold: true,
-        }],
-        deck_name: "Allytifact".into(),
-        deck_private: false,
-        deck_rank: cmd.clone(),
-        deck_record: String::new(),
-        deck_awards: Vec::new(),
-        player_badge: badge(gold_r, false),
-        player_frame: RankArt::frame(league_name(gold_r.league, Lang::En), gold_r.division, None),
-        deck_badge: None,
+            deck_private: f.deck_private,
+            deck_art_path: (!f.deck_private)
+                .then(|| f.deck_art.map(str::to_owned))
+                .flatten(),
+            deck_tier_index: Some(ranked_tier_index(d_rank.league)),
+            deck_rank: rank_name(d_rank, lang),
+            deck_elo: Phrase::RankedElo.fill(lang, &[&f.d_elo.to_string()]),
+            deck_stats: Some(SeasonStats {
+                games: dw + dl + dd,
+                wins: dw,
+                losses: dl,
+                draws: dd,
+            }),
+            deck_subtitle: String::new(),
+            player_badge: badge(p_rank, false),
+            player_frame: RankArt::frame(
+                league_name(p_rank.league, Lang::En),
+                p_rank.division,
+                p_rank.champion_place.map(u32::from),
+            ),
+            deck_badge: badge(d_rank, true),
+        }
     };
-    let p4 = Seat {
-        handle: "Lukas#1904".into(),
-        own: false,
-        local_ai: false,
-        ai: None,
-        identity_badge: Phrase::ProfilePlayer.text(lang).into(),
-        is_ranked: false,
-        format_label: cmd.clone(),
-        tier_index: Some(ranked_tier_index(silver_r.league)),
-        player_rank: rank_name(silver_r, lang),
-        player_elo: Phrase::RankedElo.fill(lang, &["1490"]),
-        season_record: format_record(
-            Phrase::ProfileSeason,
-            Record {
-                games: 15,
-                wins: 8,
-                losses: 7,
-                draws: 0,
-            },
-            lang,
-        ),
-        career_record: String::new(),
-        player_awards: vec![Honour {
-            label: format!("{} · {finish}", rank_name(silver_r, lang)),
-            badge: badge(silver_r, false),
-            gold: false,
-        }],
-        deck_name: "Selesnya Tokens".into(),
-        deck_private: false,
-        deck_rank: cmd,
-        deck_record: String::new(),
-        deck_awards: Vec::new(),
-        player_badge: badge(silver_r, false),
-        player_frame: RankArt::frame(
-            league_name(silver_r.league, Lang::En),
-            silver_r.division,
-            None,
-        ),
-        deck_badge: None,
-    };
-    vec![p1, p2, p3, p4]
+
+    let roster = [
+        Fixture {
+            handle: "Viktor#4201",
+            own: true,
+            ai: None,
+            team: None,
+            p_league: League::Diamond,
+            p_div: Some(2),
+            p_place: None,
+            p_elo: 1942,
+            p_record: (31, 16, 1),
+            deck_name: "Azorius Tempo Control",
+            deck_private: false,
+            deck_art: Some("tower/scenes/daily.png"),
+            d_league: League::Platinum,
+            d_div: Some(1),
+            d_elo: 1875,
+            d_record: (19, 9, 0),
+        },
+        Fixture {
+            handle: "Klara#8819",
+            own: false,
+            ai: None,
+            team: None,
+            p_league: League::Master,
+            p_div: None,
+            p_place: None,
+            p_elo: 2118,
+            p_record: (43, 21, 0),
+            deck_name: "",
+            deck_private: true,
+            deck_art: None,
+            d_league: League::Diamond,
+            d_div: Some(1),
+            d_elo: 2034,
+            d_record: (25, 10, 0),
+        },
+        Fixture {
+            handle: "Haus-KI · Taktiker",
+            own: false,
+            ai: Some(AiKind::House),
+            team: None,
+            p_league: League::Gold,
+            p_div: Some(2),
+            p_place: None,
+            p_elo: 1685,
+            p_record: (18, 11, 1),
+            deck_name: "Allytifact",
+            deck_private: false,
+            deck_art: Some("tower/scenes/tower.png"),
+            d_league: League::Gold,
+            d_div: Some(3),
+            d_elo: 1620,
+            d_record: (12, 7, 1),
+        },
+        Fixture {
+            handle: "Claude · Archivist",
+            own: false,
+            ai: Some(AiKind::Model),
+            team: None,
+            p_league: League::Platinum,
+            p_div: Some(2),
+            p_place: None,
+            p_elo: 1814,
+            p_record: (26, 14, 2),
+            deck_name: "Esper Control",
+            deck_private: false,
+            deck_art: Some("tower/scenes/weekly.png"),
+            d_league: League::Platinum,
+            d_div: Some(3),
+            d_elo: 1768,
+            d_record: (17, 10, 1),
+        },
+        Fixture {
+            handle: "Baylee AI · Alpha",
+            own: false,
+            ai: Some(AiKind::Net),
+            team: None,
+            p_league: League::Grandmaster,
+            p_div: None,
+            p_place: None,
+            p_elo: 2265,
+            p_record: (52, 18, 1),
+            deck_name: "Izzet Spellslinger",
+            deck_private: false,
+            deck_art: Some("tower/scenes/ranked-arena.png"),
+            d_league: League::Master,
+            d_div: None,
+            d_elo: 2180,
+            d_record: (31, 11, 0),
+        },
+        Fixture {
+            handle: "Lukas#1904",
+            own: false,
+            ai: None,
+            team: None,
+            p_league: League::Silver,
+            p_div: Some(1),
+            p_place: None,
+            p_elo: 1490,
+            p_record: (14, 10, 1),
+            deck_name: "Selesnya Tokens",
+            deck_private: false,
+            deck_art: Some("scenes/sanctuary-world.png"),
+            d_league: League::Bronze,
+            d_div: Some(1),
+            d_elo: 1425,
+            d_record: (9, 6, 0),
+        },
+        Fixture {
+            handle: "Mira#5520",
+            own: false,
+            ai: None,
+            team: None,
+            p_league: League::Champion,
+            p_div: None,
+            p_place: Some(2),
+            p_elo: 2410,
+            p_record: (61, 15, 2),
+            deck_name: "",
+            deck_private: true,
+            deck_art: None,
+            d_league: League::Grandmaster,
+            d_div: None,
+            d_elo: 2305,
+            d_record: (38, 10, 1),
+        },
+        Fixture {
+            handle: "Nora#3178",
+            own: false,
+            ai: None,
+            team: None,
+            p_league: League::Bronze,
+            p_div: Some(2),
+            p_place: None,
+            p_elo: 1320,
+            p_record: (11, 9, 2),
+            deck_name: "Golgari Graveyard",
+            deck_private: false,
+            deck_art: Some("scenes/tavern-lobby.png"),
+            d_league: League::Iron,
+            d_div: Some(1),
+            d_elo: 1265,
+            d_record: (8, 7, 1),
+        },
+    ];
+
+    match mode {
+        DevPreviewMode::Ranked1v1 => roster.into_iter().take(2).map(build).collect(),
+        DevPreviewMode::Ffa3 => {
+            let [p0, _, p2, p3, ..] = roster;
+            [p0, p2, p3].into_iter().map(build).collect()
+        }
+        DevPreviewMode::Ffa4 => {
+            // Showcase Human + all 3 distinct AI icons (House, Model, Net) + Deck artwork!
+            let [p0, _, p2, p3, p4, ..] = roster;
+            [p0, p2, p3, p4].into_iter().map(build).collect()
+        }
+        DevPreviewMode::Teams4 => {
+            // 2v2 Teams: Team 1 (You + Baylee Net AI) vs Team 2 (Klara private + Model AI)
+            let [mut p0, mut p1, _, mut p3, mut p4, ..] = roster;
+            p0.team = Some(0);
+            p4.team = Some(0);
+            p1.team = Some(1);
+            p3.team = Some(1);
+            [p0, p4, p1, p3].into_iter().map(build).collect()
+        }
+        DevPreviewMode::Ffa6 => roster.into_iter().take(6).map(build).collect(),
+        DevPreviewMode::Teams6 => roster
+            .into_iter()
+            .take(6)
+            .enumerate()
+            .map(|(i, mut f)| {
+                f.team = Some(u8::from(i >= 3));
+                build(f)
+            })
+            .collect(),
+        DevPreviewMode::Ffa8 => roster.into_iter().map(build).collect(),
+        DevPreviewMode::Teams8 => roster
+            .into_iter()
+            .enumerate()
+            .map(|(i, mut f)| {
+                f.team = Some(u8::from(i >= 4));
+                build(f)
+            })
+            .collect(),
+    }
 }

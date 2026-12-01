@@ -178,46 +178,6 @@ impl Book {
         self.own_profile()
     }
 
-    /// Top earned private trophy medals (Challenges, Tower, Echoes) for the
-    /// signed-in viewer, ordered highest tier first.
-    pub(crate) fn own_top_medals(
-        &self,
-        limit: usize,
-    ) -> Vec<(
-        baylee_client_core::i18n::Phrase,
-        baylee_client_core::i18n::Phrase,
-    )> {
-        let mut medals: Vec<awards::Medal> = self
-            .private
-            .groups
-            .iter()
-            .flatten()
-            .flatten()
-            .copied()
-            .collect();
-        let tier_rank = |tier: baylee_client_core::challenges::api::Tier| -> u8 {
-            use baylee_client_core::challenges::api::Tier;
-            match tier {
-                Tier::Bronze => 1,
-                Tier::Silver => 2,
-                Tier::Gold => 3,
-                Tier::Platinum => 4,
-                Tier::Obsidian => 5,
-            }
-        };
-        medals.sort_by_key(|m| {
-            (
-                std::cmp::Reverse(tier_rank(m.tier)),
-                std::cmp::Reverse(m.count),
-            )
-        });
-        medals
-            .into_iter()
-            .take(limit)
-            .map(|m| (m.title(), m.material()))
-            .collect()
-    }
-
     /// Returns the format where the signed-in account has played the most
     /// ranked games (career, then season), used as fallback default format.
     pub(crate) fn own_most_played_format(&self) -> Option<Format> {

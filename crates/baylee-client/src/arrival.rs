@@ -34,6 +34,19 @@ pub(crate) mod lineup;
 const FLIGHT: f64 = baylee_protocol::TABLE_ENTRANCE_MS as f64 / 1000.0;
 const INK: Color = Color::srgb(0.84, 0.79, 0.68);
 const GOLD_PILL: Color = Color::srgb(0.91, 0.74, 0.44);
+/// Uniform aspect-corrected screen inset of the outer gold border hairline in
+/// `shaders/loading.wesl` (expressed as a fraction of viewport height).
+pub(super) const OUTER_FRAME_INSET_RATIO: f32 = 0.022;
+
+/// Balanced outer-frame breathing padding for `Cover` inside the gold double
+/// hairline drawn by `loading.wesl`, guaranteeing clean symmetry across
+/// 1280×720, 1440×900, and 1920×1080.
+pub(super) fn cover_padding(canvas: Vec2) -> (f32, f32) {
+    let frame_px = canvas.y * OUTER_FRAME_INSET_RATIO;
+    let inner_y = (canvas.y * 0.024).clamp(16.0, 26.0);
+    let inner_x = (canvas.x * 0.022).clamp(22.0, 44.0);
+    ((frame_px + inner_x).round(), (frame_px + inner_y).round())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Destination {
@@ -133,10 +146,16 @@ pub(crate) struct DevPreview {
 }
 
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DevPreviewMode {
     Ranked1v1,
-    Multiplayer4,
+    Ffa3,
+    Ffa4,
+    Teams4,
+    Ffa6,
+    Teams6,
+    Ffa8,
+    Teams8,
 }
 
 /// A generation-tagged request prevents a render acknowledgement from a
@@ -549,7 +568,7 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::axes(Val::Vw(3.0), Val::Vh(3.2)),
+                padding: UiRect::axes(Val::Px(44.0), Val::Px(33.0)),
                 ..default()
             },
             GlobalZIndex(500),
@@ -718,13 +737,14 @@ fn ready_word_font(
 fn paint(
     journey: Res<Journey>,
     time: Res<Time<Real>>,
-    (prefs, settings, fonts, assets, lobby, theme): (
+    (prefs, settings, fonts, assets, lobby, theme, scale): (
         Option<Res<crate::prefs::Prefs>>,
         Option<Res<crate::settings::ClientSettings>>,
         Option<Res<UiFonts>>,
         Res<AssetServer>,
         Option<Res<crate::lobby::LobbyState>>,
         Option<Res<crate::feltmat::ActiveTableTheme>>,
+        Option<Res<UiScale>>,
     ),
     windows: Query<&Window, With<PrimaryWindow>>,
     #[cfg(not(target_arch = "wasm32"))] socket: Option<
@@ -733,7 +753,7 @@ fn paint(
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
         Res<DevPreview>,
     >,
-    mut root: Query<(&mut Visibility, &mut BackgroundColor), With<Cover>>,
+    mut root: Query<(&mut Visibility, &mut BackgroundColor, &mut Node), With<Cover>>,
     surface: Query<(&ComputedNode, &MaterialNode<PassageMaterial>)>,
     mut materials: ResMut<Assets<PassageMaterial>>,
     (mut words, mut mode_pills, mut mode_texts, mut exit): (
@@ -773,7 +793,7 @@ fn paint(
         >,
     ),
 ) {
-    let Ok((mut visible, mut backdrop)) = root.single_mut() else {
+    let Ok((mut visible, mut backdrop, mut cover_node)) = root.single_mut() else {
         return;
     };
     visible.set_if_neq(if journey.active() {
@@ -789,9 +809,15 @@ fn paint(
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let table = journey.destination == Destination::Table;
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
-    let window_aspect = windows
-        .single()
-        .map_or(16.0 / 9.0, |w| w.width() / w.height().max(1.0));
+    let canvas = windows.single().map_or(Vec2::new(1280.0, 720.0), |w| {
+        crate::hud::scale::space(w, scale.as_deref())
+    });
+    let window_aspect = canvas.x / canvas.y.max(1.0);
+    let (pad_x, pad_y) = cover_padding(canvas);
+    let wanted_padding = UiRect::axes(Val::Px(pad_x), Val::Px(pad_y));
+    if cover_node.padding != wanted_padding {
+        cover_node.padding = wanted_padding;
+    }
 
     let (ranked_backdrop, ranked_tier, pill_label) = {
         #[cfg(not(target_arch = "wasm32"))]
@@ -814,21 +840,41 @@ fn paint(
                 (true, tier, Some(label))
             } else {
                 #[cfg(feature = "dev-control")]
-                if matches!(dev_mode, Some(DevPreviewMode::Ranked1v1)) {
-                    let label = format!(
-                        "{}  ·  {}",
-                        Phrase::RankedTitle.text(lang).to_uppercase(),
-                        crate::lobby::ranked::format_name(
-                            baylee_account::ranked::Format::Standard,
-                            lang
-                        )
-                        .to_uppercase()
-                    );
-                    (true, 7u8, Some(label))
-                } else if matches!(dev_mode, Some(DevPreviewMode::Multiplayer4)) {
-                    (false, 11u8, Some("COMMANDER  ·  4P".to_owned()))
-                } else {
-                    (false, 11u8, None)
+                match dev_mode {
+                    Some(DevPreviewMode::Ranked1v1) => {
+                        let label = format!(
+                            "{}  ·  {}",
+                            Phrase::RankedTitle.text(lang).to_uppercase(),
+                            crate::lobby::ranked::format_name(
+                                baylee_account::ranked::Format::Standard,
+                                lang
+                            )
+                            .to_uppercase()
+                        );
+                        (true, 7u8, Some(label))
+                    }
+                    Some(DevPreviewMode::Ffa3) => {
+                        (false, 11u8, Some("COMMANDER  ·  3P FFA".to_owned()))
+                    }
+                    Some(DevPreviewMode::Ffa4) => {
+                        (false, 11u8, Some("COMMANDER  ·  4P FFA".to_owned()))
+                    }
+                    Some(DevPreviewMode::Teams4) => {
+                        (true, 5u8, Some("COMMANDER  ·  2V2 TEAMS".to_owned()))
+                    }
+                    Some(DevPreviewMode::Ffa6) => {
+                        (false, 11u8, Some("COMMANDER  ·  6P FFA".to_owned()))
+                    }
+                    Some(DevPreviewMode::Teams6) => {
+                        (true, 6u8, Some("COMMANDER  ·  3V3 TEAMS".to_owned()))
+                    }
+                    Some(DevPreviewMode::Ffa8) => {
+                        (false, 11u8, Some("COMMANDER  ·  8P FFA".to_owned()))
+                    }
+                    Some(DevPreviewMode::Teams8) => {
+                        (true, 8u8, Some("COMMANDER  ·  4V4 TEAMS".to_owned()))
+                    }
+                    None => (false, 11u8, None),
                 }
                 #[cfg(not(feature = "dev-control"))]
                 {

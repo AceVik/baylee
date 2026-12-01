@@ -172,9 +172,45 @@ impl UiMaterial for Material {
     }
 }
 
+/// Relative bleed margin around a borderless rank emblem for its animated
+/// shadow-glow quad (fraction of emblem width/height on each side).
+pub(crate) const GLOW_PAD_RATIO: f32 = 0.28;
+
+/// Borderless animated shadow-glow underlay for a seasonal [`RankArt`] emblem.
+/// Dressed in the same [`Dress`] set as [`RankArt`] so frame 1 renders complete
+/// with zero pop-in and zero uniform uploads at rest.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct RankGlow(pub(crate) RankArt);
+
+#[derive(Clone, Copy, ShaderType)]
+struct GlowParams {
+    // Linear RGB tier metal colour; alpha carries glow intensity.
+    metal: Vec4,
+    // Linear RGB tier gem colour; alpha = 1.0 when texture bound, else 0.0.
+    gem: Vec4,
+    // Loop period (s), motion (0/1), UV inverse scale, normalized tier (0..1).
+    timing: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+struct GlowMaterial {
+    #[uniform(0)]
+    params: GlowParams,
+    #[texture(1)]
+    #[sampler(2)]
+    image: Option<Handle<Image>>,
+}
+
+impl UiMaterial for GlowMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://baylee_client/shaders/rank_glow.wesl".into()
+    }
+}
+
 #[derive(Resource, Default)]
 struct Paints {
     handles: HashMap<RankArt, Handle<Material>>,
+    glow_handles: HashMap<RankArt, Handle<GlowMaterial>>,
     // Shader libraries must outlive drawing entities, including while the lobby is closed.
     _library: Handle<Shader>,
     still: Option<bool>,
@@ -208,11 +244,63 @@ fn paint(art: RankArt, server: &AssetServer, motion: f32) -> Material {
     }
 }
 
+fn glow_intensity(tier: u8) -> f32 {
+    match tier {
+        0 => 0.70,
+        1 => 0.76,
+        2 => 0.82,
+        3 => 0.88,
+        4 => 0.94,
+        5 => 1.00,
+        6 => 1.06,
+        7 => 1.12,
+        8 => 1.16,
+        9 => 1.20,
+        10 => 1.24,
+        _ => 0.54,
+    }
+}
+
+fn paint_glow(art: RankArt, server: &AssetServer, motion: f32) -> GlowMaterial {
+    let s = catalog::STYLES[usize::from(art.tier)];
+    let (metal, gem) = match art.podium {
+        3 => ([218, 155, 116], [249, 166, 171]),
+        2 => ([219, 229, 240], [132, 201, 255]),
+        _ => (s.metal, s.gem),
+    };
+    let has_tex = art.tier != catalog::UNRANKED;
+    let period = if s.period > 0 {
+        f32::from(s.period)
+    } else {
+        11.0
+    };
+    let tier_norm = if has_tex {
+        f32::from(art.tier.min(10)) / 10.0
+    } else {
+        0.0
+    };
+    let mut metal_lin = linear(metal);
+    metal_lin.w = glow_intensity(art.tier);
+    let mut gem_lin = linear(gem);
+    gem_lin.w = if has_tex { 1.0 } else { 0.0 };
+    GlowMaterial {
+        params: GlowParams {
+            metal: metal_lin,
+            gem: gem_lin,
+            timing: Vec4::new(period, motion, 1.0 + 2.0 * GLOW_PAD_RATIO, tier_norm),
+        },
+        image: has_tex.then(|| server.load(art.path())),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn dress(
     mut commands: Commands,
     changed: Query<(Entity, &RankArt), Changed<RankArt>>,
+    changed_glow: Query<(Entity, &RankGlow), Changed<RankGlow>>,
     mut paints: ResMut<Paints>,
     mut materials: ResMut<Assets<Material>>,
+    mut glow_materials: Option<ResMut<Assets<GlowMaterial>>>,
     server: Res<AssetServer>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     quality: Option<Res<crate::quality::InUse>>,
@@ -228,6 +316,13 @@ fn dress(
                 material.params.timing.y = motion;
             }
         }
+        if let Some(glows) = glow_materials.as_deref_mut() {
+            for handle in paints.glow_handles.values() {
+                if let Some(mut material) = glows.get_mut(handle) {
+                    material.params.timing.y = motion;
+                }
+            }
+        }
         paints.still = Some(still);
     }
     for (entity, &art) in &changed {
@@ -237,6 +332,16 @@ fn dress(
             .or_insert_with(|| materials.add(paint(art, &server, motion)))
             .clone();
         commands.entity(entity).try_insert(MaterialNode(handle));
+    }
+    if let Some(glows) = glow_materials.as_deref_mut() {
+        for (entity, &RankGlow(art)) in &changed_glow {
+            let handle = paints
+                .glow_handles
+                .entry(art)
+                .or_insert_with(|| glows.add(paint_glow(art, &server, motion)))
+                .clone();
+            commands.entity(entity).try_insert(MaterialNode(handle));
+        }
     }
 }
 
@@ -253,12 +358,16 @@ pub(crate) fn install(app: &mut App) {
         .resource::<AssetServer>()
         .load("embedded://baylee_client/rank_art/finish.wesl");
     embedded_asset!(app, "rank_art/surface.wesl");
+    embedded_asset!(app, "shaders/rank_glow.wesl");
     bevy::shader::load_shader_library!(app, "rank_art/portrait.wesl");
     app.insert_resource(Paints {
         _library: library,
         ..default()
     })
-    .add_plugins(UiMaterialPlugin::<Material>::default())
+    .add_plugins((
+        UiMaterialPlugin::<Material>::default(),
+        UiMaterialPlugin::<GlowMaterial>::default(),
+    ))
     .add_systems(
         PostUpdate,
         (dress, ApplyDeferred)

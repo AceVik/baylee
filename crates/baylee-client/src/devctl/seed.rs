@@ -40,7 +40,8 @@ struct Seed {
     portraits: std::collections::BTreeMap<String, String>,
     /// Optional 3D table theme override: `"standard"` or `"ranked:<0..=11>"`.
     table_theme: Option<String>,
-    /// Optional pre-table loading preview: `"ranked_1v1"`, `"multiplayer_4"`, or `"clear"`.
+    /// Optional pre-table loading preview: `"ranked_1v1"`, `"ffa_3"`, `"ffa_4"` (`"multiplayer_4"`),
+    /// `"teams_4"`, `"ffa_6"`, `"teams_6"`, `"ffa_8"`, `"teams_8"`, or `"clear"`.
     arrival_preview: Option<String>,
 }
 
@@ -72,8 +73,32 @@ pub(super) fn apply_visual_overrides(
                 preview.mode = Some(crate::arrival::DevPreviewMode::Ranked1v1);
                 journey.hold_table_preview(true);
             }
-            "multiplayer_4" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Multiplayer4);
+            "ffa_3" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa3);
+                journey.hold_table_preview(true);
+            }
+            "ffa_4" | "multiplayer_4" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa4);
+                journey.hold_table_preview(true);
+            }
+            "teams_4" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Teams4);
+                journey.hold_table_preview(true);
+            }
+            "ffa_6" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa6);
+                journey.hold_table_preview(true);
+            }
+            "teams_6" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Teams6);
+                journey.hold_table_preview(true);
+            }
+            "ffa_8" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa8);
+                journey.hold_table_preview(true);
+            }
+            "teams_8" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Teams8);
                 journey.hold_table_preview(true);
             }
             "clear" => {
