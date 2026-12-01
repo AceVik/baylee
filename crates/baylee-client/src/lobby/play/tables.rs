@@ -102,20 +102,6 @@ pub(super) fn tables(
             commands.entity(head).add_child(gap);
         }
         if !offline {
-            if !lobby.guest() {
-                let off = starts_off(state, lang);
-                let create = controls::button(
-                    commands,
-                    kit,
-                    Phrase::CreateTable.text(lang),
-                    Weight::Primary,
-                    off.as_deref().map_or(Live::Yes, Live::No),
-                    None,
-                    Press::Play(PlayPress::CreateTable),
-                );
-                orders::stop(commands, create, &orders::PLAY, "create");
-                commands.entity(head).add_child(create);
-            }
             let hunt = commands
                 .spawn((
                     Node {
@@ -152,6 +138,28 @@ pub(super) fn tables(
             orders::field(commands, field, &orders::PLAY, "search");
             commands.entity(hunt).add_child(field);
             commands.entity(head).add_child(hunt);
+            if !lobby.guest() {
+                let off = starts_off(state, lang);
+                let create = controls::button_with_icon(
+                    commands,
+                    kit,
+                    crate::hud::glyph::PLUS,
+                    Phrase::CreateTableShort.text(lang),
+                    Weight::Primary,
+                    off.as_deref().map_or(Live::Yes, Live::No),
+                    None,
+                    Press::Play(PlayPress::CreateTable),
+                );
+                if off.is_none() {
+                    commands
+                        .entity(create)
+                        .insert(super::super::hint::HoverHint(
+                            Phrase::CreateTable.text(lang).to_string(),
+                        ));
+                }
+                orders::stop(commands, create, &orders::PLAY, "create");
+                commands.entity(head).add_child(create);
+            }
         }
         commands.entity(panel).add_child(head);
         // Chips and Sort: one row; on a phone they share the search's row and
@@ -227,9 +235,10 @@ pub(super) fn tables(
             commands.entity(panel).add_child(line);
         }
         if lobby.unreachable() && !offline {
-            let retry = controls::button(
+            let retry = controls::button_with_icon(
                 commands,
                 kit,
+                crate::hud::glyph::REFRESH,
                 Phrase::ShellRetry.text(lang),
                 Weight::Secondary,
                 Live::Yes,
@@ -353,9 +362,10 @@ fn finish_tables(
             (Phrase::ShellNoOneWaiting.text(lang).to_string(), None)
         };
         let action = action.map(|(phrase, press)| {
-            controls::button(
+            controls::button_with_icon(
                 commands,
                 kit,
+                crate::hud::glyph::CLOSE,
                 phrase.text(lang),
                 Weight::Secondary,
                 Live::Yes,
@@ -463,9 +473,14 @@ fn finish_tables(
             (Phrase::PageBack.text(lang), false, lobby.offset() > 0),
             (Phrase::PageMore.text(lang), true, lobby.more()),
         ] {
-            let b = controls::button(
+            let b = controls::button_with_icon(
                 commands,
                 kit,
+                if forwards {
+                    crate::hud::glyph::ARROW_RIGHT
+                } else {
+                    crate::hud::glyph::ARROW_LEFT
+                },
                 label,
                 Weight::Ghost,
                 if lobby.busy() {
@@ -665,9 +680,10 @@ fn table_row(
     if game.seated() && game.rematch && !game.i_am_ready() {
         // A rematch room keeps this player's chair reserved: it is
         // claimed by playing again, never by Ready.
-        let again = controls::button(
+        let again = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::PLAY,
             Phrase::PlayAgain.text(lang),
             Weight::Primary,
             if lobby.busy() {
@@ -710,9 +726,10 @@ fn table_row(
         } else {
             Phrase::Watch.text(lang).to_string()
         };
-        let watch = controls::button(
+        let watch = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::EYE,
             &words,
             Weight::Secondary,
             if lobby.busy() {
@@ -727,9 +744,10 @@ fn table_row(
         *walked += 1;
         commands.entity(top).add_child(watch);
     } else if game.joinable() {
-        let join = controls::button(
+        let join = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::PLAY,
             Phrase::Join.text(lang),
             Weight::Primary,
             if let Some(reason) = held_reason {
@@ -747,7 +765,7 @@ fn table_row(
         commands.entity(top).add_child(join);
     }
     if wide {
-        let action_width = kit.m.px(132.0);
+        let action_width = kit.m.px(148.0);
         let compact_padding = kit.m.px(6.0);
         commands.queue(move |world: &mut World| {
             if let Some(back) = compact_action {
@@ -789,4 +807,128 @@ fn table_row(
         commands.entity(row).add_child(line);
     }
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn tables_header_places_create_button_right_of_search_with_short_label_and_tooltip() {
+        for (lang, expected_short, expected_hint) in [
+            (Lang::En, "Table", "Create table"),
+            (Lang::De, "Tisch", "Tisch erstellen"),
+        ] {
+            for (width, height, phone) in [(1440.0, 900.0, false), (844.0, 390.0, true)] {
+                let (mut app, fonts) = crate::face::tests::layout_app();
+                let mut state = LobbyState::default();
+                state.lobby.set_lang(lang);
+                state.lobby.apply(LobbyEvent::LoggedIn {
+                    token: "tok".into(),
+                    username: None,
+                });
+                state
+                    .lobby
+                    .apply(LobbyEvent::Decks(vec![client_core::lobby::DeckSummary {
+                        id: "d1".into(),
+                        name: "Test Deck".into(),
+                        ..default()
+                    }]));
+                state
+                    .lobby
+                    .apply(LobbyEvent::Games(client_core::lobby::GameListing::default()));
+                let m = ShellMetrics::of(Viewport::desktop(width, height), TextSize::M);
+                assert_eq!(m.frame == ShellFrame::Phone, phone);
+                let kit = Kit {
+                    fonts: &fonts,
+                    m,
+                    german: lang == Lang::De,
+                };
+                let scrolled = Scrolled::default();
+                let mut commands = app.world_mut().commands();
+                let root = commands
+                    .spawn(Node {
+                        width: px_fixed(width),
+                        height: px_fixed(height - kit.m.header),
+                        flex_direction: FlexDirection::Column,
+                        ..default()
+                    })
+                    .id();
+                tables(
+                    &mut commands,
+                    root,
+                    &state,
+                    Metrics::of(width),
+                    kit,
+                    &scrolled,
+                );
+                app.world_mut().flush();
+                for _ in 0..4 {
+                    app.update();
+                }
+
+                let world = app.world_mut();
+                let search_ent = world
+                    .query::<(Entity, &Press)>()
+                    .iter(world)
+                    .find_map(|(e, p)| {
+                        (*p == Press::Shared(SharedPress::Focus(Field::Search))).then_some(e)
+                    })
+                    .expect("search field");
+                let field_col = world.get::<ChildOf>(search_ent).unwrap().parent();
+                let hunt_ent = world.get::<ChildOf>(field_col).unwrap().parent();
+                let head_ent = world.get::<ChildOf>(hunt_ent).unwrap().parent();
+
+                let (create_ent, create_hint) = world
+                    .query::<(Entity, &Press, Option<&super::super::hint::HoverHint>)>()
+                    .iter(world)
+                    .find_map(|(e, p, hint)| {
+                        (*p == Press::Play(PlayPress::CreateTable))
+                            .then(|| (e, hint.map(|h| h.0.clone())))
+                    })
+                    .expect("create table button");
+
+                assert_eq!(create_hint.as_deref(), Some(expected_hint));
+
+                let head_children = world.get::<Children>(head_ent).unwrap();
+                let search_idx = head_children
+                    .iter()
+                    .position(|c| c == hunt_ent)
+                    .expect("search in head");
+                let create_idx = head_children
+                    .iter()
+                    .position(|c| c == create_ent)
+                    .expect("create in head");
+                assert!(
+                    search_idx < create_idx,
+                    "{lang:?} {width}x{height}: search ({search_idx}) must precede create ({create_idx})"
+                );
+
+                let search_x = world
+                    .get::<bevy::ui::UiGlobalTransform>(hunt_ent)
+                    .unwrap()
+                    .translation
+                    .x;
+                let create_x = world
+                    .get::<bevy::ui::UiGlobalTransform>(create_ent)
+                    .unwrap()
+                    .translation
+                    .x;
+                assert!(
+                    search_x < create_x,
+                    "{lang:?} {width}x{height}: search_x ({search_x}) must be left of create_x ({create_x})"
+                );
+
+                let face = world.get::<Children>(create_ent).unwrap()[0];
+                let face_kids = world.get::<Children>(face).unwrap();
+                assert_eq!(
+                    world.get::<Text>(face_kids[0]).unwrap().0,
+                    crate::hud::glyph::PLUS.to_string()
+                );
+                assert_eq!(world.get::<Text>(face_kids[1]).unwrap().0, expected_short);
+            }
+        }
+    }
 }

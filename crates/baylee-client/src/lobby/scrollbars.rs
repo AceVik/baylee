@@ -161,6 +161,7 @@ pub(crate) fn attach_overlay_host(
 
 /// Slim Ranked scrollbar beside `list` in `parent` with a narrow right-aligned
 /// gutter (`StableGutter`), keeping rows stable while hidden.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn attach_slim_stable(
     commands: &mut Commands,
     parent: Entity,
@@ -193,6 +194,60 @@ pub(crate) fn attach_slim_stable(
     commands.entity(host).add_children(&[list, bar]);
     commands.entity(parent).add_child(host);
     bar
+}
+
+/// Like [`attach_slim_stable`], wrapping `list` in a clipping viewport entity
+/// and returning `(viewport, bar)` so callers can overlay non-scrolling top and
+/// bottom scroll-edge fade/chevron indicators directly over `list`.
+pub(crate) fn attach_slim_stable_viewport(
+    commands: &mut Commands,
+    parent: Entity,
+    list: Entity,
+    metrics: Metrics,
+) -> (Entity, Entity) {
+    let host = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
+                column_gap: px(SLIM_GAP),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let viewport = commands
+        .spawn((
+            Node {
+                width: Val::Auto,
+                height: percent(100),
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(0),
+                min_height: px(0),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(list).entry::<Node>().and_modify(|mut n| {
+        n.width = percent(100);
+        n.height = percent(100);
+        n.flex_grow = 1.0;
+        n.min_width = px(0);
+        n.min_height = px(0);
+    });
+    let bar = slim_track(commands, list, metrics.frame == super::Frame::Compact);
+    commands
+        .entity(bar)
+        .insert((OnlyWhenNeeded, StableGutter, Visibility::Hidden));
+    commands.entity(viewport).add_child(list);
+    commands.entity(host).add_children(&[viewport, bar]);
+    commands.entity(parent).add_child(host);
+    (viewport, bar)
 }
 
 /// Slim Ranked scrollbar beside `list` in `parent`, hidden (`Display::None`)

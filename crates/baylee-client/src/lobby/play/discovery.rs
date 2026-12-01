@@ -51,25 +51,34 @@ fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: 
         crate::shellkit::surfaces::prose(commands, kit, Phrase::DiscoveryHelp.text(lang), false);
     commands.entity(card).add_children(&[title, help]);
     let off = starts_off(state, lang);
-    let create = controls::button(
+    let create = controls::button_with_icon(
         commands,
         kit,
-        Phrase::CreateTable.text(lang),
+        crate::hud::glyph::PLUS,
+        Phrase::CreateTableShort.text(lang),
         Weight::Primary,
         off.as_deref().map_or(Live::Yes, Live::No),
         None,
         Press::Play(PlayPress::CreateTable),
     );
+    if off.is_none() {
+        commands
+            .entity(create)
+            .insert(super::super::hint::HoverHint(
+                Phrase::CreateTable.text(lang).to_string(),
+            ));
+    }
     orders::stop(commands, create, &orders::PLAY, "create");
     commands.entity(card).add_child(create);
     if let Some(reason) = off {
         let why = crate::shellkit::surfaces::prose(commands, kit, &reason, false);
         commands.entity(card).add_child(why);
     }
-    let refresh = controls::button(
+    let refresh = controls::button_with_icon(
         commands,
         kit,
-        Phrase::DiscoveryRefresh.text(lang),
+        crate::hud::glyph::REFRESH,
+        Phrase::DiscoveryRefreshShort.text(lang),
         Weight::Secondary,
         if state.lobby.busy() {
             Live::No(Phrase::DiscoveryLoading.text(lang))
@@ -83,6 +92,13 @@ fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: 
             Press::Hub(HubPress::Refresh)
         },
     );
+    if !state.lobby.busy() {
+        commands
+            .entity(refresh)
+            .insert(super::super::hint::HoverHint(
+                Phrase::DiscoveryRefresh.text(lang).to_string(),
+            ));
+    }
     orders::stop(commands, refresh, &orders::PLAY, "refresh");
     commands.entity(card).add_child(refresh);
 }
@@ -284,9 +300,10 @@ pub(super) fn password_sheet(
         None,
         Press::Play(PlayPress::CloseSheet),
     );
-    let join = controls::button(
+    let join = controls::button_with_icon(
         commands,
         kit,
+        crate::hud::glyph::PLAY,
         Phrase::Join.text(lang),
         Weight::Primary,
         if state.lobby.busy() {

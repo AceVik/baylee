@@ -1,16 +1,31 @@
-//! A single displayed deck choice, explicit queue actions, and the last settled result.
+//! Compact player standing hero card, single displayed deck choice, inline deck
+//! rating, compact Human-only switch, explicit league-adaptive queue CTA, and
+//! the last settled result.
+use super::aura::{LeagueTheme, RankedAura};
+use super::board::{WldSummary, league_glyph};
 use super::draw::{btn, label};
 use super::{
     Action, Format, Kit, Lang, League, Live, LobbyState, OwnRank, Phrase, Press, Weight, api,
     controls, format_name, league_name, orders, parts, preview, rank_name, tokens,
 };
-use crate::ambience::{ClickPulse, Feel, FeelBorder, FeelShadow};
+use crate::ambience::{Feel, FeelBorder, FeelShadow};
 use crate::hud::{glyph, icon_tf, tf, tf_bold};
+use crate::lobby::hint::HoverHint;
 use crate::shellkit::{Role, metrics::px_fixed, surfaces};
 use api::{Outcome, QueueState};
 use baylee_client_core::aiplayers::Opponents;
 use baylee_client_core::lobby::DeckSummary;
 use bevy::prelude::*;
+use bevy::ui::{BackgroundGradient, ColorStop, LinearGradient};
+
+/// Marker placed on the `"Gegner suchen"` / `"Find opponent"` button face that
+/// wears [`RankedAura`] and league-adaptive metallic styling.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct QueueCtaFace {
+    pub(crate) league: League,
+    pub(crate) live: bool,
+    pub(crate) recover: bool,
+}
 
 pub(super) fn effective_format(state: &LobbyState) -> Format {
     match state.ranked_net.shown_queue() {
@@ -86,6 +101,10 @@ impl Look {
             named.and_then(|(name, _)| name.as_deref()),
             named.and_then(|(_, ai)| ai.as_ref()).or(fallback),
         )
+    }
+
+    fn current_league(&self) -> League {
+        self.own.map_or(League::Unranked, |own| own.rank.league)
     }
 }
 
@@ -196,22 +215,56 @@ pub(super) fn draw(
     look: &Look,
 ) -> bool {
     let lang = kit.lang();
+    // Compact desk header with subtle public-standings info tooltip.
+    let head = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                min_height: kit.m.px(28.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: kit.m.px(8.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     let title = parts::marked_line(
         commands,
         kit,
         glyph::BULLSEYE,
         Phrase::RankedQueue.text(lang),
-        kit.m.head,
+        kit.m.head * 0.94,
         tokens::INK,
     );
-    let heading_height = kit.m.hit;
-    commands
-        .entity(title)
-        .entry::<Node>()
-        .and_modify(move |mut n| {
-            n.min_height = px(heading_height);
-        });
-    commands.entity(parent).add_child(title);
+    let info_badge = commands
+        .spawn((
+            Node {
+                width: kit.m.px(22.0),
+                height: kit.m.px(22.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
+            BorderColor::all(tokens::BORDER.with_alpha(0.55)),
+            HoverHint(Phrase::RankedPublicHelp.fill(lang, &[format_name(look.format, lang)])),
+            Pickable::default(),
+        ))
+        .with_child((
+            Text::new(glyph::INFO.to_string()),
+            icon_tf(kit.fonts, kit.m.small * 0.78),
+            TextColor(tokens::MUTED),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(head).add_children(&[title, info_badge]);
+    commands.entity(parent).add_child(head);
+
     own_rank(commands, parent, kit, look);
     if !look.eligible {
         label(
@@ -234,7 +287,7 @@ pub(super) fn draw(
             parent,
             kit,
             Phrase::RankedRecover.text(lang),
-            kit.m.text,
+            kit.m.small,
             tokens::ACCENT,
         );
     }
@@ -248,8 +301,10 @@ pub(super) fn draw(
     has_action
 }
 
-/// The account's standing in the format: its badge, rank and Elo, the
-/// season's record, and while it is placed a bar of the ten placement games.
+/// Unified, league-tinted compact standing card: emblem, rank, highlighted Elo
+/// pill, W/L/D + mini ratio bar (or 10-game placement meter), and a compact
+/// 3-cell stat strip (Winrate, Season matches, Career matches) with zero lost info.
+#[allow(clippy::too_many_lines)]
 fn own_rank(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     let lang = kit.lang();
     let Some(OwnRank {
@@ -262,17 +317,71 @@ fn own_rank(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     else {
         return;
     };
-    let group = parts::row(commands, kit, false);
-    commands.entity(group).entry::<Node>().and_modify(|mut n| {
-        n.width = Val::Percent(100.0);
-    });
-    commands.entity(parent).add_child(group);
+    let theme = LeagueTheme::for_league(rank.league);
+    let placing = rank.league == League::Unranked;
+
+    let card = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(7.0),
+                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(8.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(9.0)),
+                overflow: Overflow::clip(),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::new(theme.bg_hot.with_alpha(0.75), Val::Percent(0.0)),
+                ColorStop::new(tokens::PANEL.with_alpha(0.88), Val::Percent(100.0)),
+            ])),
+            BorderColor::all(theme.metal.with_alpha(0.45)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(parent).add_child(card);
+
+    // Subtle top metallic accent hairline inside the standing card.
+    let top_bar = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(0.0),
+                right: px_fixed(0.0),
+                top: px_fixed(0.0),
+                height: px_fixed(2.0),
+                ..default()
+            },
+            BackgroundColor(theme.metal.with_alpha(0.62)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(card).add_child(top_bar);
+
+    let top = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(10.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(card).add_child(top);
+
     let badge = commands
         .spawn((
             Node {
-                width: kit.m.px(48.0),
-                height: kit.m.px(48.0),
+                width: kit.m.px(44.0),
+                height: kit.m.px(44.0),
                 flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 ..default()
             },
             Pickable::IGNORE,
@@ -285,63 +394,177 @@ fn own_rank(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
         rank.champion_place.map(u32::from),
     ) {
         commands.entity(badge).insert(art);
-    }
-    commands.entity(group).add_child(badge);
-    let words = super::draw::column(commands, group, kit);
-    commands.entity(words).entry::<Node>().and_modify(|mut n| {
-        n.flex_grow = 1.0;
-        n.row_gap = Val::Px(2.0);
-    });
-    let name = parts::line(
-        commands,
-        kit,
-        &rank_name(rank, lang),
-        kit.m.head,
-        tokens::INK,
-    );
-    commands
-        .entity(name)
-        .insert(crate::hud::tf_bold(kit.fonts, kit.m.head));
-    commands.entity(words).add_child(name);
-    let placing = rank.league == League::Unranked;
-    let figures = if placing {
-        Phrase::RankedPlacements.fill(lang, &[&placements.to_string()])
     } else {
-        let elo = elo.map(|value| Phrase::RankedElo.fill(lang, &[&value.to_string()]));
-        let record = record.map(|(wins, losses, draws)| {
-            Phrase::RankedRecord.fill(
-                lang,
-                &[&wins.to_string(), &losses.to_string(), &draws.to_string()],
-            )
-        });
-        elo.into_iter()
-            .chain(record)
-            .collect::<Vec<_>>()
-            .join(" · ")
-    };
-    if !figures.is_empty() {
-        label(commands, words, kit, &figures, kit.m.small, tokens::ACCENT);
+        commands.entity(badge).with_child((
+            Text::new(league_glyph(rank.league).to_string()),
+            icon_tf(kit.fonts, kit.m.head),
+            TextColor(theme.gem),
+            Pickable::IGNORE,
+        ));
     }
+    commands.entity(top).add_child(badge);
+
+    let words = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(3.5),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(top).add_child(words);
+
+    // Line 1: Bold Rank Name + right-aligned Elo pill.
+    let head_line = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: kit.m.px(6.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let name = commands
+        .spawn((
+            Text::new(rank_name(rank, lang)),
+            tf_bold(kit.fonts, kit.m.head * 0.94),
+            TextColor(theme.ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(head_line).add_child(name);
+
+    if !placing && let Some(value) = elo {
+        let elo_pill = commands
+            .spawn((
+                Node {
+                    padding: UiRect::axes(kit.m.px(8.0), px_fixed(2.0)),
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BackgroundColor(theme.metal.with_alpha(0.18)),
+                BorderColor::all(theme.metal.with_alpha(0.55)),
+                Pickable::IGNORE,
+            ))
+            .with_child((
+                Text::new(Phrase::RankedElo.fill(lang, &[&value.to_string()])),
+                tf_bold(kit.fonts, kit.m.small * 0.90),
+                TextColor(theme.gem),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(head_line).add_child(elo_pill);
+    }
+    commands.entity(words).add_child(head_line);
+
+    // Line 2: Placements bar or W/L/D summary + mini proportional ratio bar.
     if placing {
+        let place_txt = Phrase::RankedPlacements.fill(lang, &[&placements.to_string()]);
+        label(
+            commands,
+            words,
+            kit,
+            &place_txt,
+            kit.m.small * 0.90,
+            theme.sub_ink,
+        );
         let bar = parts::meter(
             commands,
             kit,
             f32::from(placements.min(10)) / 10.0,
             Val::Percent(100.0),
-            tokens::ACCENT,
+            theme.gem,
         );
         commands.entity(words).add_child(bar);
+    } else if let Some((wins, losses, draws)) = record {
+        let wld = WldSummary::from_counts(wins, losses, draws);
+        let rec_line = commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    column_gap: kit.m.px(8.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let rec_text = commands
+            .spawn((
+                Text::new(wld.wld_text(lang)),
+                tf(kit.fonts, kit.m.small * 0.88),
+                TextColor(tokens::MUTED),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(rec_line).add_child(rec_text);
+        if wld.games > 0 {
+            let mini_bar = commands
+                .spawn((
+                    Node {
+                        width: kit.m.px(74.0),
+                        height: kit.m.px(4.0),
+                        flex_direction: FlexDirection::Row,
+                        border_radius: BorderRadius::all(px_fixed(2.0)),
+                        overflow: Overflow::clip(),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    BackgroundColor(tokens::BORDER.with_alpha(0.35)),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            for (frac, color) in [
+                (wld.win_frac, tokens::GAIN),
+                (wld.draw_frac, tokens::MUTED),
+                (wld.loss_frac, tokens::DANGER.with_alpha(0.80)),
+            ] {
+                if frac > 0.001 {
+                    let seg = commands
+                        .spawn((
+                            Node {
+                                width: Val::Percent(frac * 100.0),
+                                height: Val::Percent(100.0),
+                                ..default()
+                            },
+                            BackgroundColor(color),
+                            Pickable::IGNORE,
+                        ))
+                        .id();
+                    commands.entity(mini_bar).add_child(seg);
+                }
+            }
+            commands.entity(rec_line).add_child(mini_bar);
+        }
+        commands.entity(words).add_child(rec_line);
     }
-    figures_row(commands, parent, kit, record, career);
+
+    figures_strip(commands, card, kit, record, career);
 }
 
-/// The standing's figures in three equal cells under the rank (owner,
-/// 25.11.2026: "Statistiken"): the season's win rate, its games, and the
-/// career's games over every season. Only once a game has been played: a
-/// row of dashes says nothing the placement meter does not.
-fn figures_row(
+/// Compact 3-cell stat strip integrated cleanly inside the player standing card:
+/// Winrate, Season games, Career games.
+fn figures_strip(
     commands: &mut Commands,
-    parent: Entity,
+    card: Entity,
     kit: Kit,
     record: Option<(u32, u32, u32)>,
     career: Option<api::Record>,
@@ -350,36 +573,121 @@ fn figures_row(
     let season = record.map_or(0, |(wins, losses, draws)| {
         wins.saturating_add(losses).saturating_add(draws)
     });
-    let career = career.map_or(season, |career| career.games.max(season));
-    if career == 0 {
+    let career_games = career.map_or(season, |c| c.games.max(season));
+    if career_games == 0 {
         return;
     }
-    let row = parts::row(commands, kit, false);
-    commands.entity(row).entry::<Node>().and_modify(|mut n| {
-        n.width = Val::Percent(100.0);
-        n.flex_wrap = FlexWrap::NoWrap;
-        n.align_items = AlignItems::Stretch;
-    });
-    commands.entity(parent).add_child(row);
-    let rate = record
-        .and_then(|(wins, _, _)| super::win_rate(wins, season))
-        .map_or_else(
-            || "—".to_owned(),
-            |rate| {
-                if lang == Lang::De {
-                    format!("{rate}\u{a0}%")
-                } else {
-                    format!("{rate}%")
-                }
+    let wld = record.map(|(w, l, d)| WldSummary::from_counts(w, l, d));
+    let rate_text = wld
+        .as_ref()
+        .map_or_else(|| "—".to_owned(), |s| s.pct_label(lang));
+    let rate_color = wld.as_ref().map_or(tokens::MUTED, WldSummary::rate_color);
+
+    let strip = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Stretch,
+                padding: UiRect::top(kit.m.px(6.0)),
+                border: UiRect::top(px_fixed(1.0)),
+                column_gap: kit.m.px(6.0),
+                ..default()
             },
-        );
-    for (icon, value, name) in [
-        (glyph::PERCENT, rate, Phrase::RankedStatWinRate),
-        (glyph::FINISH, season.to_string(), Phrase::RankedStatSeason),
-        (glyph::HISTORY, career.to_string(), Phrase::RankedStatCareer),
+            BorderColor::all(tokens::BORDER.with_alpha(0.35)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(card).add_child(strip);
+
+    for (icon, value, value_ink, caption) in [
+        (
+            glyph::PERCENT,
+            rate_text,
+            rate_color,
+            Phrase::RankedStatWinRate.text(lang),
+        ),
+        (
+            glyph::FINISH,
+            season.to_string(),
+            tokens::INK,
+            Phrase::RankedStatSeason.text(lang),
+        ),
+        (
+            glyph::HISTORY,
+            career_games.to_string(),
+            tokens::INK,
+            Phrase::RankedStatCareer.text(lang),
+        ),
     ] {
-        parts::stat(commands, row, kit, icon, &value, name.text(lang));
+        spawn_figure_cell(commands, strip, kit, icon, value, value_ink, caption);
     }
+}
+
+fn spawn_figure_cell(
+    commands: &mut Commands,
+    strip: Entity,
+    kit: Kit,
+    icon: char,
+    value: String,
+    value_ink: Color,
+    caption: &str,
+) {
+    let cell = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: px_fixed(1.5),
+                padding: UiRect::axes(kit.m.px(4.0), kit.m.px(3.5)),
+                border_radius: BorderRadius::all(px_fixed(6.0)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.35)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let val_row = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(5.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|r| {
+            r.spawn((
+                Text::new(icon.to_string()),
+                icon_tf(kit.fonts, kit.m.small * 0.80),
+                TextColor(value_ink.with_alpha(0.85)),
+                Pickable::IGNORE,
+            ));
+            r.spawn((
+                Text::new(value),
+                tf_bold(kit.fonts, kit.m.small * 0.96),
+                TextColor(value_ink),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ));
+        })
+        .id();
+    let cap = commands
+        .spawn((
+            Text::new(caption),
+            tf(kit.fonts, kit.m.small * 0.78),
+            TextColor(tokens::MUTED),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(cell).add_children(&[val_row, cap]);
+    commands.entity(strip).add_child(cell);
 }
 
 fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
@@ -399,7 +707,7 @@ fn error(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
                     width: Val::Percent(100.0),
                     flex_direction: FlexDirection::Column,
                     row_gap: kit.m.px(6.0),
-                    padding: UiRect::all(kit.m.px(10.0)),
+                    padding: UiRect::all(kit.m.px(9.0)),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                     ..default()
@@ -465,10 +773,11 @@ fn show_status(
     look: &Look,
 ) -> bool {
     let lang = kit.lang();
+    let league = look.current_league();
     match &look.queue {
         QueueState::Idle => {}
         QueueState::Waiting { format, .. } => {
-            waiting(commands, parent, kit, state, *format);
+            waiting(commands, parent, kit, state, *format, league);
             leave_button(commands, parent, kit, look.busy);
             super::aidesk::opponents(commands, parent, kit, look.opponents);
             if !look.recover {
@@ -476,21 +785,22 @@ fn show_status(
             }
         }
         QueueState::Assigned { assignment, .. } => {
+            let theme = LeagueTheme::for_league(league);
             let banner = commands
                 .spawn((
                     Node {
                         width: Val::Percent(100.0),
                         flex_direction: FlexDirection::Column,
-                        row_gap: kit.m.px(8.0),
-                        padding: UiRect::all(kit.m.px(14.0)),
+                        row_gap: kit.m.px(7.0),
+                        padding: UiRect::all(kit.m.px(12.0)),
                         border: UiRect::all(Val::Px(1.5)),
                         border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                         overflow: Overflow::clip(),
                         ..default()
                     },
-                    BackgroundColor(tokens::CONTROL.with_alpha(0.65)),
-                    BorderColor::all(tokens::GOLD.with_alpha(0.75)),
-                    super::aura::RankedAura::found(),
+                    BackgroundColor(theme.bg.with_alpha(0.92)),
+                    BorderColor::all(tokens::GOLD.with_alpha(0.82)),
+                    RankedAura::found(league),
                     Pickable::IGNORE,
                 ))
                 .id();
@@ -505,7 +815,7 @@ fn show_status(
                 kit,
                 glyph::TROPHY,
                 &words,
-                kit.m.head * 0.95,
+                kit.m.head * 0.92,
                 tokens::GOLD,
             );
             commands.entity(banner).add_child(title);
@@ -657,8 +967,8 @@ fn rank_badge(commands: &mut Commands, kit: Kit, rank: api::Rank) -> Entity {
     let node = commands
         .spawn((
             Node {
-                width: kit.m.px(34.0),
-                height: kit.m.px(34.0),
+                width: kit.m.px(30.0),
+                height: kit.m.px(30.0),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -676,7 +986,7 @@ fn rank_badge(commands: &mut Commands, kit: Kit, rank: api::Rank) -> Entity {
     node
 }
 
-/// The last settled game as a card: the result in its colour, the rank
+/// The last settled game as a compact card: the result in its colour, the rank
 /// before and after it, the Elo it moved and where it stands, the deck's line.
 fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settled<'_>) {
     let lang = kit.lang();
@@ -686,8 +996,8 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
             Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(5.0),
-                padding: UiRect::all(kit.m.px(10.0)),
+                row_gap: kit.m.px(4.5),
+                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(8.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 ..default()
@@ -705,7 +1015,7 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
         kit,
         icon,
         settled.result.phrase().text(lang),
-        kit.m.head,
+        kit.m.head * 0.90,
         ink,
     );
     let grow = parts::grow(commands);
@@ -733,7 +1043,7 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
         commands,
         kit,
         &rank_name(settled.after, lang),
-        kit.m.text,
+        kit.m.small * 0.96,
         tokens::INK,
     );
     let grow = parts::grow(commands);
@@ -775,30 +1085,39 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
         card,
         kit,
         settled.deck,
-        kit.m.small,
+        kit.m.small * 0.90,
         tokens::ACCENT,
     );
 }
 
-/// Search status and elapsed time over the firelit matchmaking surface.
+/// Search status and elapsed time over the league-tinted arcane/ember
+/// matchmaking shader surface (`AuraMode::Search`).
 #[allow(clippy::too_many_lines)]
-fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState, format: Format) {
+fn waiting(
+    commands: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    state: &LobbyState,
+    format: Format,
+    league: League,
+) {
     let lang = kit.lang();
+    let theme = LeagueTheme::for_league(league);
     let card = commands
         .spawn((
             Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(10.0),
-                padding: UiRect::all(kit.m.px(14.0)),
+                row_gap: kit.m.px(8.0),
+                padding: UiRect::all(kit.m.px(12.0)),
                 border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(tokens::PANEL.with_alpha(0.97)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.55)),
-            super::aura::RankedAura::search(),
+            BackgroundColor(theme.bg.with_alpha(0.96)),
+            BorderColor::all(theme.metal.with_alpha(0.68)),
+            RankedAura::search(league),
             Pickable::IGNORE,
         ))
         .id();
@@ -809,8 +1128,8 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
     let crest = commands
         .spawn((
             Node {
-                width: kit.m.px(36.0),
-                height: kit.m.px(36.0),
+                width: kit.m.px(34.0),
+                height: kit.m.px(34.0),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -818,14 +1137,14 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::GOLD.with_alpha(0.11)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.64)),
+            BackgroundColor(theme.metal.with_alpha(0.14)),
+            BorderColor::all(theme.metal.with_alpha(0.72)),
             Pickable::IGNORE,
         ))
         .with_child((
             Text::new(glyph::HOURGLASS.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.text),
-            TextColor(tokens::GOLD),
+            TextColor(theme.gem),
             Pickable::IGNORE,
         ))
         .id();
@@ -842,8 +1161,8 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
     let title = commands
         .spawn((
             Text::new(title_words),
-            crate::hud::tf_bold(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
+            crate::hud::tf_bold(kit.fonts, kit.m.text * 0.96),
+            TextColor(theme.ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -851,8 +1170,8 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
         .spawn((
             SearchStage { stage: None },
             Text::new(search_stage_text(lang, 0)),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::GOLD),
+            crate::hud::tf(kit.fonts, kit.m.small * 0.92),
+            TextColor(theme.sub_ink),
             Pickable::IGNORE,
         ))
         .id();
@@ -861,7 +1180,7 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
     let clock_pill = commands
         .spawn((
             Node {
-                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(4.0)),
+                padding: UiRect::axes(kit.m.px(9.0), kit.m.px(3.5)),
                 border: UiRect::all(Val::Px(1.0)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_PILL)),
                 align_items: AlignItems::Center,
@@ -870,15 +1189,15 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
                 ..default()
             },
             BackgroundColor(tokens::PANEL.with_alpha(0.85)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.42)),
+            BorderColor::all(theme.metal.with_alpha(0.52)),
             Pickable::IGNORE,
         ))
         .id();
     let clock_icon = commands
         .spawn((
             Text::new(glyph::STOPWATCH.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.9),
-            TextColor(tokens::GOLD),
+            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.88),
+            TextColor(theme.gem),
             Pickable::IGNORE,
         ))
         .id();
@@ -892,7 +1211,7 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
     commands.entity(head).insert_children(0, &[crest]);
     commands.entity(head).add_child(clock_pill);
 
-    // Locked deck mini-strip so player sees their queued deck clearly
+    // Locked deck mini-strip so player sees their queued deck clearly.
     if let Some((_, deck_summary)) = selected(state) {
         let strip = commands
             .spawn((
@@ -900,7 +1219,7 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
                     width: Val::Percent(100.0),
                     align_items: AlignItems::Center,
                     column_gap: kit.m.px(8.0),
-                    padding: UiRect::axes(kit.m.px(10.0), kit.m.px(6.0)),
+                    padding: UiRect::axes(kit.m.px(9.0), kit.m.px(5.5)),
                     border: UiRect::all(Val::Px(1.0)),
                     border_radius: BorderRadius::all(Val::Px(6.0)),
                     ..default()
@@ -914,7 +1233,7 @@ fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState
             .spawn((
                 Text::new(glyph::LIBRARY.to_string()),
                 crate::hud::icon_tf(kit.fonts, kit.m.small),
-                TextColor(tokens::ACCENT),
+                TextColor(theme.gem),
                 Pickable::IGNORE,
             ))
             .id();
@@ -963,8 +1282,6 @@ fn deck_picker(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyS
     let format_key = look.format.as_str();
     let selected_pair = selected(state);
     if let Some((selected_id, chosen_deck)) = selected_pair {
-        let line = parts::caption(commands, kit, Phrase::RankedChosenDeck.text(lang));
-        commands.entity(parent).add_child(line);
         let rank_badge = state
             .ranked_net
             .preview
@@ -1147,8 +1464,15 @@ fn join_button(
     }
 }
 
-/// Sculpted gold/filigree corner bracket accent on the Ranked matchmaking CTA.
-fn cta_corner_filigree(commands: &mut Commands, face: Entity, gold: Color, top: bool, left: bool) {
+/// Sculpted metallic filigree corner bracket + jewel stud on the Queue CTA.
+fn cta_corner_filigree(
+    commands: &mut Commands,
+    face: Entity,
+    metal: Color,
+    stud_color: Color,
+    top: bool,
+    left: bool,
+) {
     let inset = px_fixed(5.5);
     let edge = px_fixed(1.5);
     let accent = commands
@@ -1169,7 +1493,7 @@ fn cta_corner_filigree(commands: &mut Commands, face: Entity, gold: Color, top: 
                 },
                 ..default()
             },
-            BorderColor::all(gold),
+            BorderColor::all(metal),
             Pickable::IGNORE,
         ))
         .id();
@@ -1186,7 +1510,7 @@ fn cta_corner_filigree(commands: &mut Commands, face: Entity, gold: Color, top: 
                 border_radius: BorderRadius::all(px_fixed(1.0)),
                 ..default()
             },
-            BackgroundColor(gold),
+            BackgroundColor(stud_color),
             Pickable::IGNORE,
         ))
         .id();
@@ -1194,8 +1518,9 @@ fn cta_corner_filigree(commands: &mut Commands, face: Entity, gold: Color, top: 
     commands.entity(face).add_child(accent);
 }
 
-/// Ornate, gilded double-frame matchmaking CTA ("Gegner suchen") with heraldic
-/// crest medallion, filigree corner brackets, and ember/gold aura shader.
+/// Ornate, league-adaptive double-frame matchmaking CTA ("Gegner suchen") with
+/// heraldic crest medallion, metallic filigree corner brackets, jewel studs,
+/// crown pins, and scenario-driven [`RankedAura`] WGSL shader (`ranked_aura.wesl`).
 #[allow(clippy::too_many_lines)]
 fn ornate_join_cta(
     commands: &mut Commands,
@@ -1205,33 +1530,44 @@ fn ornate_join_cta(
 ) -> Entity {
     let lang = kit.lang();
     let live = reason.is_none();
-    let gold = if live {
-        Color::srgb(0.95, 0.77, 0.30)
+    let league = look.current_league();
+    let theme = LeagueTheme::for_league(league);
+
+    let metal = if live {
+        theme.metal
     } else {
         tokens::MUTED.with_alpha(0.45)
     };
-    let ink = if live {
-        Color::srgb(0.99, 0.96, 0.89)
+    let gem = if live {
+        theme.gem
+    } else {
+        tokens::MUTED.with_alpha(0.45)
+    };
+    let ink = if live { theme.ink } else { tokens::DISABLED };
+    let sub_ink = if live {
+        theme.sub_ink
     } else {
         tokens::DISABLED
     };
     let bg = if live {
-        Color::srgb(0.10, 0.11, 0.16)
+        theme.bg
     } else {
         tokens::CONTROL.with_alpha(0.60)
     };
-    let hot = Color::srgb(0.20, 0.15, 0.09);
     let border_rest = if live {
-        Color::srgb(0.84, 0.65, 0.24)
+        theme.border_rest
     } else {
         tokens::BORDER
     };
-    let border_hot = Color::srgb(1.0, 0.88, 0.50);
-    let border_press = Color::srgb(0.68, 0.50, 0.18);
 
     let face = commands
         .spawn((
             Role::Button,
+            QueueCtaFace {
+                league,
+                live,
+                recover: look.recover,
+            },
             Node {
                 width: Val::Percent(100.0),
                 min_height: kit.m.px(48.0),
@@ -1246,20 +1582,20 @@ fn ornate_join_cta(
             },
             BackgroundColor(bg),
             BorderColor::all(border_rest),
-            super::aura::RankedAura::queue_cta(live),
+            RankedAura::queue_cta(league, live, look.recover),
         ))
         .id();
     if live {
         commands.entity(face).insert((
             surfaces::elevation_control(),
-            Feel::tinting_to(bg, hot),
+            Feel::tinting_to(bg, theme.bg_hot),
             FeelBorder {
                 rest: border_rest,
-                hot: border_hot,
-                press: border_press,
+                hot: theme.border_hot,
+                press: theme.border_press,
             },
             FeelShadow,
-            ClickPulse::gold(),
+            theme.click_pulse(),
             UiTransform::default(),
         ));
     } else {
@@ -1268,7 +1604,7 @@ fn ornate_join_cta(
             .insert(surfaces::elevation_control_disabled());
     }
 
-    // Inner hairline filigree frame (sculpted double gold frame).
+    // Inner hairline filigree frame (sculpted double metallic frame).
     let inner_frame = commands
         .spawn((
             Node {
@@ -1281,18 +1617,19 @@ fn ornate_join_cta(
                 border_radius: BorderRadius::all(px_fixed(6.5)),
                 ..default()
             },
-            BorderColor::all(gold.with_alpha(if live { 0.48 } else { 0.22 })),
+            BorderColor::all(metal.with_alpha(if live { 0.48 } else { 0.22 })),
             Pickable::IGNORE,
         ))
         .id();
     commands.entity(face).add_child(inner_frame);
 
-    let filigree = gold.with_alpha(if live { 0.84 } else { 0.30 });
+    let filigree = metal.with_alpha(if live { 0.86 } else { 0.30 });
+    let stud_tint = gem.with_alpha(if live { 0.92 } else { 0.30 });
     for (top, left) in [(true, true), (true, false), (false, true), (false, false)] {
-        cta_corner_filigree(commands, face, filigree, top, left);
+        cta_corner_filigree(commands, face, filigree, stud_tint, top, left);
     }
 
-    // Subtle top & bottom central gilded crown pins.
+    // Subtle top & bottom central league crown pins.
     for is_top in [true, false] {
         let holder = commands
             .spawn((
@@ -1317,7 +1654,7 @@ fn ornate_join_cta(
                     border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BackgroundColor(gold.with_alpha(if live { 0.72 } else { 0.25 })),
+                BackgroundColor(gem.with_alpha(if live { 0.72 } else { 0.24 })),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1325,7 +1662,7 @@ fn ornate_join_cta(
         commands.entity(face).add_child(holder);
     }
 
-    // Left heraldic crest medallion with double ring and shield emblem.
+    // Left heraldic crest medallion adapting to the player's current League.
     let crest = commands
         .spawn((
             Node {
@@ -1338,8 +1675,8 @@ fn ornate_join_cta(
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(gold.with_alpha(if live { 0.16 } else { 0.06 })),
-            BorderColor::all(gold.with_alpha(if live { 0.88 } else { 0.32 })),
+            BackgroundColor(metal.with_alpha(if live { 0.16 } else { 0.06 })),
+            BorderColor::all(metal.with_alpha(if live { 0.88 } else { 0.32 })),
             Pickable::IGNORE,
         ))
         .id();
@@ -1355,25 +1692,47 @@ fn ornate_join_cta(
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
             },
-            BorderColor::all(gold.with_alpha(if live { 0.42 } else { 0.18 })),
+            BorderColor::all(gem.with_alpha(if live { 0.44 } else { 0.18 })),
             Pickable::IGNORE,
         ))
         .id();
-    let crest_glyph = commands
-        .spawn((
-            Text::new(glyph::SHIELD.to_string()),
-            icon_tf(kit.fonts, kit.m.text * 0.96),
-            TextColor(if live {
-                Color::srgb(1.0, 0.90, 0.56)
-            } else {
-                ink
-            }),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let crest_emblem = if league != League::Unranked
+        && let Some(own) = look.own
+        && let Some(art) = crate::rank_art::RankArt::badge(
+            league_name(league, Lang::En),
+            own.rank.division,
+            false,
+            own.rank.champion_place.map(u32::from),
+        ) {
+        commands
+            .spawn((
+                Node {
+                    width: kit.m.px(24.0),
+                    height: kit.m.px(24.0),
+                    ..default()
+                },
+                art,
+                Pickable::IGNORE,
+            ))
+            .id()
+    } else {
+        let icon = if league == League::Unranked {
+            glyph::SHIELD
+        } else {
+            league_glyph(league)
+        };
+        commands
+            .spawn((
+                Text::new(icon.to_string()),
+                icon_tf(kit.fonts, kit.m.text * 0.94),
+                TextColor(if live { gem } else { ink }),
+                Pickable::IGNORE,
+            ))
+            .id()
+    };
     commands
         .entity(crest)
-        .add_children(&[crest_inner, crest_glyph]);
+        .add_children(&[crest_inner, crest_emblem]);
 
     // Center title + format sub-caption.
     let center = commands
@@ -1409,11 +1768,7 @@ fn ornate_join_cta(
         .spawn((
             Text::new(format_name(look.format, lang)),
             tf(kit.fonts, kit.m.small * 0.84),
-            TextColor(if live {
-                Color::srgb(0.92, 0.80, 0.50)
-            } else {
-                tokens::DISABLED
-            }),
+            TextColor(sub_ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -1433,18 +1788,14 @@ fn ornate_join_cta(
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(gold.with_alpha(if live { 0.12 } else { 0.04 })),
-            BorderColor::all(gold.with_alpha(if live { 0.58 } else { 0.22 })),
+            BackgroundColor(metal.with_alpha(if live { 0.14 } else { 0.04 })),
+            BorderColor::all(metal.with_alpha(if live { 0.62 } else { 0.22 })),
             Pickable::IGNORE,
         ))
         .with_child((
             Text::new(glyph::ARROW_RIGHT.to_string()),
-            icon_tf(kit.fonts, kit.m.small * 0.92),
-            TextColor(if live {
-                Color::srgb(1.0, 0.89, 0.54)
-            } else {
-                ink
-            }),
+            icon_tf(kit.fonts, kit.m.small * 0.90),
+            TextColor(if live { gem } else { ink }),
             Pickable::IGNORE,
         ))
         .id();
@@ -1473,14 +1824,6 @@ fn ornate_join_cta(
 
 fn placement_help(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     let lang = kit.lang();
-    label(
-        commands,
-        parent,
-        kit,
-        &Phrase::RankedPublicHelp.fill(lang, &[format_name(look.format, lang)]),
-        kit.m.small,
-        tokens::MUTED,
-    );
     // How placement works matters while one is being placed, not after.
     if look
         .own
@@ -1491,7 +1834,7 @@ fn placement_help(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look
             parent,
             kit,
             Phrase::RankedPlacementHelp.text(lang),
-            kit.m.small,
+            kit.m.small * 0.88,
             tokens::MUTED,
         );
     }

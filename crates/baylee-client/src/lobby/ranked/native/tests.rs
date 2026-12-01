@@ -873,3 +873,58 @@ fn resolve_find_self_matches_deck_digest_and_falls_back_on_miss() {
     assert!(!miss_resolved.found_self);
     assert!(miss_resolved.pages.is_empty());
 }
+
+#[test]
+fn resolve_jump_to_last_continues_from_known_cursors_to_final_page() {
+    use baylee_account::ranked::{Cursor, League, Track, ai::BoardPlayers};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let c2 = Cursor {
+        elo: 1600,
+        account: [2; 16],
+        deck: None,
+    };
+    let c3 = Cursor {
+        elo: 1500,
+        account: [3; 16],
+        deck: None,
+    };
+    let mut seen_after = Vec::new();
+    let outcome = public::resolve_jump_to_last(
+        None,
+        Format::Standard,
+        Track::Player,
+        League::Gold,
+        Some(2),
+        BoardPlayers::Everyone,
+        vec![(c2, 2)],
+        &cancel,
+        |req| {
+            let Request::Board { after, .. } = req else {
+                panic!("unexpected request");
+            };
+            seen_after.push(after);
+            if after == Some(c2) {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![
+                        sample_row([3; 16], League::Gold, None),
+                        sample_row([4; 16], League::Gold, None),
+                    ],
+                    next: Some(c3),
+                })
+            } else {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![sample_row([5; 16], League::Gold, None)],
+                    next: None,
+                })
+            }
+        },
+    )
+    .expect("resolve_jump_to_last succeeds");
+    assert_eq!(seen_after, vec![Some(c2), Some(c3)]);
+    let resolved = outcome.resolved.expect("resolved metadata");
+    assert!(resolved.explicit_jump);
+    assert!(!resolved.found_self);
+    assert_eq!(resolved.pages, vec![(c2, 2), (c3, 4)]);
+}

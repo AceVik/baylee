@@ -1,13 +1,16 @@
 use super::{
     Action, Book, Screen, api, collection,
-    draw::{action_row, back_to_calendar, kind_glyph, kind_phrase, label, tile_action},
+    draw::{
+        action_row, advent_badge, back_to_calendar, inline_icon_size, kind_glyph, kind_phrase,
+        label, row_line_height, tile_action,
+    },
 };
 use crate::{
     advent_duel::{difficulty_phrase, pick_text, puzzle_meta},
     shellkit::{controls::Kit, px_fixed, surfaces, tokens},
 };
 use baylee_client_core::Phrase;
-use bevy::prelude::*;
+use bevy::{prelude::*, text::LineHeight};
 
 pub(super) fn act(book: &mut Book, action: Action) {
     let Screen::Door(door) = book.screen else {
@@ -52,7 +55,7 @@ pub(super) fn act(book: &mut Book, action: Action) {
 
 fn door_badge(cmd: &mut Commands, kit: Kit, door: u8) -> Entity {
     let lang = kit.lang();
-    crate::lobby::parts::badge(
+    advent_badge(
         cmd,
         kit,
         &Phrase::AdventDoor.fill(lang, &[&door.to_string()]),
@@ -124,11 +127,12 @@ fn door_intro_card(
                 row_gap: kit.m.px(12.),
                 padding: UiRect::all(kit.m.px(16.)),
                 border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                border_radius: BorderRadius::all(px_fixed(10.0)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.04, 0.13, 0.095, 0.72)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.45)),
+            BackgroundColor(Color::srgba(0.10, 0.060, 0.034, 0.90)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.52)),
             Pickable::IGNORE,
         ))
         .id();
@@ -165,13 +169,13 @@ fn door_intro_card(
 
     let meta = puzzle_meta(door);
     if let Some(meta) = meta {
-        let diff_tag = crate::lobby::parts::badge(
+        let diff_tag = advent_badge(
             cmd,
             kit,
             difficulty_phrase(meta.difficulty).text(lang),
             tokens::ACCENT,
         );
-        let turns_tag = crate::lobby::parts::badge(
+        let turns_tag = advent_badge(
             cmd,
             kit,
             &Phrase::AdventTurnLimit.fill(lang, &[&meta.max_turns.to_string()]),
@@ -191,7 +195,7 @@ fn door_intro_card(
     } else {
         Color::srgb(0.46, 0.88, 0.64)
     };
-    let status_tag = crate::lobby::parts::badge(cmd, kit, status_phrase.text(lang), status_color);
+    let status_tag = advent_badge(cmd, kit, status_phrase.text(lang), status_color);
     cmd.entity(badges).add_child(status_tag);
     cmd.entity(head_row).add_child(badges);
     if b.released() {
@@ -201,10 +205,12 @@ fn door_intro_card(
     cmd.entity(card).add_child(head_row);
 
     if let Some(meta) = meta {
+        let title_nom = surfaces::whole_pixels(kit.m.h1 * 0.85);
         let title = cmd
             .spawn((
                 Text::new(pick_text(meta.title, lang)),
-                crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.h1 * 0.85)),
+                crate::hud::tf_bold(kit.fonts, title_nom),
+                LineHeight::Px(row_line_height(title_nom)),
                 TextColor(tokens::GOLD),
                 Node {
                     max_width: percent(100),
@@ -218,11 +224,14 @@ fn door_intro_card(
             .id();
         cmd.entity(card).add_child(title);
 
+        let text_nom = surfaces::whole_pixels(kit.m.text);
+        let line_h = row_line_height(text_nom);
         let goal_row = cmd
             .spawn((
                 Node {
                     width: percent(100),
-                    align_items: AlignItems::FlexStart,
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
                     column_gap: kit.m.px(7.),
                     ..default()
                 },
@@ -232,8 +241,10 @@ fn door_intro_card(
         let goal_icon = cmd
             .spawn((
                 Text::new(crate::hud::glyph::BULLSEYE.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.text * 0.90),
+                crate::hud::icon_tf(kit.fonts, inline_icon_size(text_nom)),
+                LineHeight::Px(line_h),
                 TextColor(tokens::GOLD),
+                TextLayout::no_wrap(),
                 Node {
                     flex_shrink: 0.0,
                     ..default()
@@ -244,7 +255,8 @@ fn door_intro_card(
         let goal_text = cmd
             .spawn((
                 Text::new(pick_text(meta.goal, lang)),
-                crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+                crate::hud::tf(kit.fonts, text_nom),
+                LineHeight::Px(line_h),
                 TextColor(tokens::INK),
                 Node {
                     flex_grow: 1.0,
@@ -320,10 +332,13 @@ fn reward_summary_strip(
     item: &api::collection::Item,
 ) {
     let lang = kit.lang();
+    let text_nom = surfaces::whole_pixels(kit.m.text);
+    let line_h = row_line_height(text_nom);
     let strip = cmd
         .spawn((
             Node {
                 width: percent(100),
+                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 flex_wrap: FlexWrap::Wrap,
                 column_gap: kit.m.px(8.),
@@ -331,34 +346,38 @@ fn reward_summary_strip(
                 padding: UiRect::axes(kit.m.px(10.), kit.m.px(7.)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.14, 0.09, 0.03, 0.52)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.38)),
+            BackgroundColor(Color::srgba(0.15, 0.090, 0.040, 0.76)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.48)),
             Pickable::IGNORE,
         ))
         .id();
     let icon = cmd
         .spawn((
             Text::new(kind_glyph(item.kind).to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small),
+            crate::hud::icon_tf(kit.fonts, inline_icon_size(text_nom)),
+            LineHeight::Px(line_h),
             TextColor(tokens::GOLD),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
     let title = cmd
         .spawn((
             Text::new(collection::title(item, lang)),
-            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            crate::hud::tf_bold(kit.fonts, text_nom),
+            LineHeight::Px(line_h),
             TextColor(tokens::INK),
+            TextLayout::no_wrap(),
             bevy::ui::LayoutConfig {
                 use_rounding: false,
             },
             Pickable::IGNORE,
         ))
         .id();
-    let kind =
-        crate::lobby::parts::badge(cmd, kit, kind_phrase(item.kind).text(lang), tokens::GOLD);
+    let kind = advent_badge(cmd, kit, kind_phrase(item.kind).text(lang), tokens::GOLD);
     cmd.entity(strip).add_children(&[icon, title, kind]);
     cmd.entity(parent).add_child(strip);
 }

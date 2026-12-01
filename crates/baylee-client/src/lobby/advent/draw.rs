@@ -6,7 +6,7 @@ use crate::{
     hud::UiFonts,
     shellkit::{
         Frame, InputClass, ShellMetrics,
-        controls::{self, Kit, Live, Weight},
+        controls::{Kit, Weight},
         focus::{Activated, Stop, TabOrder},
         px_fixed,
         role::Role,
@@ -16,7 +16,7 @@ use crate::{
     ui_button::{Clicks, UiButton},
 };
 use baylee_client_core::{Lang, Phrase};
-use bevy::{prelude::*, ui::UiTransform};
+use bevy::{prelude::*, text::LineHeight, ui::UiTransform};
 
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "advent",
@@ -39,12 +39,27 @@ pub(super) struct SheetSurface;
 #[derive(Component)]
 pub(super) struct CalendarCloseButton;
 #[derive(Component)]
+pub(super) struct TitleCrest;
+#[derive(Component)]
 pub(super) struct Entry {
     parent: Entity,
     gallery: bool,
 }
 #[derive(Component)]
 pub(super) struct EntryMark;
+
+/// Shared single-line height in logical pixels so Alegreya Sans text and
+/// Font Awesome icons sit on one exact horizontal center line with zero drift.
+#[must_use]
+pub(super) fn row_line_height(nominal: f32) -> f32 {
+    (surfaces::whole_pixels(nominal) * crate::hud::UI_SCALE * 1.18).round()
+}
+
+/// Visual icon size paired to a nominal Alegreya Sans text size (`cap ≈ 0.85 * nominal`).
+#[must_use]
+pub(super) fn inline_icon_size(nominal: f32) -> f32 {
+    (surfaces::whole_pixels(nominal) * 0.96).round()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct LayoutBox {
@@ -65,7 +80,7 @@ pub(super) fn layout_box(w: f32, h: f32, m: ShellMetrics, screen: Screen) -> Lay
     } else {
         (m.body * 2.0, m.header + m.gap + m.body)
     };
-    let border = 2.0;
+    let border = seasonal::CALENDAR_BORDER * 2.0;
     let max_sheet_w = (w - insets_h).max(m.scaled(300.0));
     let (sheet_width, mosaic_width) = match screen {
         Screen::Calendar => {
@@ -349,6 +364,7 @@ pub(super) fn render(
     lobby: Res<super::LobbyState>,
     fonts: Res<UiFonts>,
     settings: Option<Res<crate::settings::ClientSettings>>,
+    default_backdrop: Option<Res<seasonal::DefaultBackdrop>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     input: Option<Res<InputClass>>,
     mut paint: Local<Paint>,
@@ -427,14 +443,20 @@ pub(super) fn render(
         paint.shell = Some(shell);
         body
     };
-    render_screen(&mut commands, body, kit, &book);
+    render_screen(&mut commands, body, kit, &book, default_backdrop.as_deref());
     paint.body = Some(cd);
     paint.screen = Some(book.screen);
 }
 
-fn render_screen(commands: &mut Commands, body: Entity, kit: Kit, book: &Book) {
+fn render_screen(
+    commands: &mut Commands,
+    body: Entity,
+    kit: Kit,
+    book: &Book,
+    default_backdrop: Option<&seasonal::DefaultBackdrop>,
+) {
     match book.screen {
-        Screen::Calendar => super::seasonal::mosaic(commands, body, kit, book),
+        Screen::Calendar => super::seasonal::mosaic(commands, body, kit, book, default_backdrop),
         Screen::Door(n) => super::puzzle::draw(commands, body, kit, book, n),
         Screen::Gallery | Screen::Item(_) => gallery(commands, body, kit, book),
         Screen::Closed => {}
@@ -464,12 +486,22 @@ fn render_screen(commands: &mut Commands, body: Entity, kit: Kit, book: &Book) {
     }
 }
 
-/// Borderless full-bleed calendar modal: the 3:2 Winter Tavern artwork and all
-/// 24 doors occupy 100% of the dialog body edge-to-edge with zero inner padding,
-/// zero gutters, and zero tab bar; a compact floating close medallion perches on
-/// the top-right corner clear of Door 1.
+/// Borderless full-bleed Fantasy calendar modal: the 3:2 Winter Sanctum painting
+/// and all 24 carved dark-oak doors occupy 100% of the dialog body edge-to-edge
+/// with exact concentric `border_radius` clipping (`R_inner = (R_outer - border).max(0.0)`),
+/// zero inner padding, zero gutters, and zero tab bar.
 fn calendar_shell(commands: &mut Commands, kit: Kit, layout: LayoutBox) -> Entity {
     let phone = kit.m.frame == Frame::Phone;
+    let outer_r = if phone {
+        0.0
+    } else {
+        seasonal::CALENDAR_OUTER_RADIUS
+    };
+    let inner_r = if phone {
+        0.0
+    } else {
+        seasonal::inner_radius(outer_r, seasonal::CALENDAR_BORDER)
+    };
     let body = commands
         .spawn((
             Body,
@@ -479,6 +511,8 @@ fn calendar_shell(commands: &mut Commands, kit: Kit, layout: LayoutBox) -> Entit
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::ZERO,
                 margin: UiRect::ZERO,
+                border_radius: BorderRadius::all(px_fixed(inner_r)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             Pickable::IGNORE,
@@ -495,17 +529,13 @@ fn calendar_shell(commands: &mut Commands, kit: Kit, layout: LayoutBox) -> Entit
                 height: percent(100),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::ZERO,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(if phone {
-                    0.0
-                } else {
-                    tokens::RADIUS_PANEL
-                })),
+                border: UiRect::all(px_fixed(seasonal::CALENDAR_BORDER)),
+                border_radius: BorderRadius::all(px_fixed(outer_r)),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.05, 0.09, 0.13)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.58)),
+            BackgroundColor(Color::srgb(0.06, 0.036, 0.022)),
+            BorderColor::all(Color::srgba(0.86, 0.64, 0.27, 0.78)),
         ))
         .id();
     if !phone {
@@ -514,8 +544,8 @@ fn calendar_shell(commands: &mut Commands, kit: Kit, layout: LayoutBox) -> Entit
     commands.entity(surface).add_child(body);
 
     // Unclipped stage wrapper sized identically to `SheetSurface` so the floating
-    // close medallion & engraved title plaque perch cleanly along the outer gold rim
-    // without pushing the calendar artwork inward or overlapping Door #1.
+    // close medallion & engraved title crest perch cleanly along the outer brass rim
+    // without pushing the calendar painting inward or overlapping Door #1.
     let stage = commands
         .spawn((
             Node {
@@ -523,7 +553,7 @@ fn calendar_shell(commands: &mut Commands, kit: Kit, layout: LayoutBox) -> Entit
                 height: if phone {
                     Val::Auto
                 } else {
-                    px_fixed(layout.mosaic_width / 1.5 + 2.0)
+                    px_fixed(layout.mosaic_width / 1.5 + seasonal::CALENDAR_BORDER * 2.0)
                 },
                 aspect_ratio: phone.then_some(1.5),
                 max_width: percent(100),
@@ -561,6 +591,8 @@ fn calendar_shell(commands: &mut Commands, kit: Kit, layout: LayoutBox) -> Entit
 }
 
 fn floating_title_crest(commands: &mut Commands, kit: Kit) -> Entity {
+    let nominal = surfaces::whole_pixels(kit.m.small);
+    let line_h = row_line_height(nominal);
     let bar = commands
         .spawn((
             Node {
@@ -578,18 +610,22 @@ fn floating_title_crest(commands: &mut Commands, kit: Kit) -> Entity {
         .id();
     let pill = commands
         .spawn((
+            TitleCrest,
             Node {
+                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(6.0),
-                padding: UiRect::axes(kit.m.px(13.0), kit.m.px(3.5)),
+                justify_content: JustifyContent::Center,
+                column_gap: kit.m.px(6.5),
+                padding: UiRect::axes(kit.m.px(14.0), kit.m.px(3.5)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.05, 0.08, 0.13, 0.94)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.68)),
+            BackgroundColor(Color::srgba(0.095, 0.056, 0.030, 0.96)),
+            BorderColor::all(Color::srgba(0.90, 0.68, 0.30, 0.84)),
             BoxShadow(vec![ShadowStyle {
-                color: Color::srgba(0.0, 0.0, 0.0, 0.52),
+                color: Color::srgba(0.0, 0.0, 0.0, 0.56),
                 x_offset: px_fixed(0.0),
                 y_offset: px_fixed(3.0),
                 spread_radius: px_fixed(0.0),
@@ -601,15 +637,18 @@ fn floating_title_crest(commands: &mut Commands, kit: Kit) -> Entity {
     let star = commands
         .spawn((
             Text::new(crate::lobby::parts::STAR.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.85),
+            crate::hud::icon_tf(kit.fonts, inline_icon_size(nominal)),
+            LineHeight::Px(line_h),
             TextColor(tokens::GOLD),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
     let title = commands
         .spawn((
             Text::new(Phrase::AdventCalendar.text(kit.lang())),
-            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.small)),
+            crate::hud::tf_bold(kit.fonts, nominal),
+            LineHeight::Px(line_h),
             TextColor(Color::srgb(0.99, 0.94, 0.82)),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
@@ -621,12 +660,13 @@ fn floating_title_crest(commands: &mut Commands, kit: Kit) -> Entity {
 }
 
 fn floating_close_button(commands: &mut Commands, kit: Kit, phone: bool) -> Entity {
-    let rest_bg = Color::srgba(0.05, 0.08, 0.13, 0.94);
-    let hot_bg = Color::srgba(0.24, 0.16, 0.07, 0.96);
-    let rest_rim = tokens::GOLD.with_alpha(0.76);
+    let rest_bg = Color::srgba(0.095, 0.056, 0.030, 0.96);
+    let hot_bg = Color::srgba(0.25, 0.145, 0.058, 0.98);
+    let rest_rim = Color::srgba(0.88, 0.66, 0.28, 0.84);
     let mut access = accesskit::Node::new(accesskit::Role::Button);
     access.set_label(Phrase::ShellClose.text(kit.lang()));
     let size = kit.m.px(34.0);
+    let nominal = surfaces::whole_pixels(kit.m.small);
     let button = commands
         .spawn((
             (
@@ -656,13 +696,14 @@ fn floating_close_button(commands: &mut Commands, kit: Kit, phone: bool) -> Enti
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.5)),
                 border_radius: BorderRadius::all(percent(50)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             ZIndex(30),
             BackgroundColor(rest_bg),
             BorderColor::all(rest_rim),
             BoxShadow(vec![ShadowStyle {
-                color: Color::srgba(0.0, 0.0, 0.0, 0.56),
+                color: Color::srgba(0.0, 0.0, 0.0, 0.58),
                 x_offset: px_fixed(0.0),
                 y_offset: px_fixed(3.0),
                 spread_radius: px_fixed(0.5),
@@ -676,7 +717,7 @@ fn floating_close_button(commands: &mut Commands, kit: Kit, phone: bool) -> Enti
                 press: tokens::GOLD,
             },
             crate::ambience::ClickPulse::subtle(
-                Color::srgba(0.36, 0.24, 0.09, 0.96),
+                Color::srgba(0.36, 0.22, 0.08, 0.98),
                 Color::srgb(1.0, 0.92, 0.68),
                 tokens::GOLD.with_alpha(0.55),
             ),
@@ -685,8 +726,10 @@ fn floating_close_button(commands: &mut Commands, kit: Kit, phone: bool) -> Enti
     let glyph = commands
         .spawn((
             Text::new(crate::hud::glyph::CLOSE.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small),
+            crate::hud::icon_tf(kit.fonts, inline_icon_size(nominal)),
+            LineHeight::Px(row_line_height(nominal)),
             TextColor(Color::srgb(0.99, 0.95, 0.86)),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
@@ -694,8 +737,8 @@ fn floating_close_button(commands: &mut Commands, kit: Kit, phone: bool) -> Enti
     button
 }
 
-/// Content-hugging reading sheet for opened door details, reward inspection,
-/// and off-season collection browsing (without any Kalender/Meine Sammlung tab strip).
+/// Content-hugging Fantasy reading sheet for opened door details, reward
+/// inspection, and off-season collection browsing.
 fn detail_shell(
     commands: &mut Commands,
     kit: Kit,
@@ -732,7 +775,11 @@ fn detail_shell(
         &[],
         Scroller,
     );
-    commands.entity(sheet).insert(SheetSurface);
+    commands.entity(sheet).insert((
+        SheetSurface,
+        BackgroundColor(Color::srgb(0.068, 0.044, 0.028)),
+        BorderColor::all(Color::srgba(0.84, 0.62, 0.27, 0.62)),
+    ));
     if let Some(width) = layout.sheet_width {
         commands
             .entity(sheet)
@@ -756,16 +803,158 @@ fn detail_shell(
     body
 }
 
+/// Fantasy pill badge with strict vertical centering, matching line height,
+/// and rounded `Overflow::clip()`.
+pub(super) fn advent_badge(commands: &mut Commands, kit: Kit, text: &str, ink: Color) -> Entity {
+    let nominal = surfaces::whole_pixels(kit.m.small);
+    let line_h = row_line_height(nominal);
+    let ground = crate::ambience::blend(Color::srgba(0.11, 0.068, 0.038, 0.86), ink, 0.16);
+    let pill = commands
+        .spawn((
+            Role::Tag,
+            Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                padding: UiRect::axes(kit.m.px(9.0), kit.m.px(2.5)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(ink.with_alpha(0.55)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let words = commands
+        .spawn((
+            Text::new(text),
+            crate::hud::tf_bold(kit.fonts, nominal),
+            LineHeight::Px(line_h),
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(pill).add_child(words);
+    pill
+}
+
+/// Tactile carved-oak & wrought-brass Advent button with exact single-line
+/// icon+label baseline alignment (`AlignItems::Center` + shared `LineHeight::Px`).
+fn advent_button_palette(weight: Weight) -> (Color, Color, Color, Color, Color) {
+    match weight {
+        Weight::Gold => (
+            tokens::GOLD,
+            Color::srgb(1.0, 0.84, 0.42),
+            Color::srgba(1.0, 0.90, 0.58, 0.92),
+            Color::srgb(1.0, 0.96, 0.78),
+            tokens::INK_ON_LIGHT,
+        ),
+        Weight::Ghost => (
+            Color::srgba(0.12, 0.072, 0.038, 0.38),
+            Color::srgba(0.24, 0.145, 0.064, 0.72),
+            tokens::GOLD.with_alpha(0.38),
+            tokens::GOLD.with_alpha(0.84),
+            Color::srgb(0.98, 0.93, 0.82),
+        ),
+        _ => (
+            Color::srgba(0.145, 0.088, 0.048, 0.92),
+            Color::srgba(0.24, 0.145, 0.070, 0.96),
+            tokens::GOLD.with_alpha(0.56),
+            Color::srgb(1.0, 0.88, 0.54),
+            Color::srgb(0.98, 0.93, 0.82),
+        ),
+    }
+}
+
+fn advent_button(
+    commands: &mut Commands,
+    kit: Kit,
+    lead_icon: Option<char>,
+    words: &str,
+    weight: Weight,
+    action: impl Bundle,
+) -> Entity {
+    let side = if kit.german { 11.0 } else { 13.0 };
+    let nominal = surfaces::whole_pixels(kit.m.text);
+    let line_h = row_line_height(nominal);
+    let (ground, hot_ground, rim, hot_rim, ink) = advent_button_palette(weight);
+    let mut access = accesskit::Node::new(accesskit::Role::Button);
+    access.set_label(words.to_string());
+    let btn = commands
+        .spawn((
+            (
+                UiButton,
+                Role::Button,
+                Pickable::default(),
+                bevy::a11y::AccessibilityNode(access),
+                action,
+            ),
+            Node {
+                min_height: px_fixed(kit.m.control),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                column_gap: kit.m.px(7.0),
+                padding: UiRect::axes(kit.m.px(side), kit.m.px(4.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(rim),
+            crate::ambience::Feel::tinting_to(ground, hot_ground),
+            crate::ambience::FeelBorder {
+                rest: rim,
+                hot: hot_rim,
+                press: tokens::GOLD,
+            },
+            crate::ambience::ClickPulse::subtle(hot_ground, hot_rim, tokens::GOLD.with_alpha(0.45)),
+        ))
+        .id();
+    if weight != Weight::Ghost {
+        commands.entity(btn).insert(surfaces::elevation_control());
+    }
+    if let Some(glyph) = lead_icon {
+        let icon_node = commands
+            .spawn((
+                Text::new(glyph.to_string()),
+                crate::hud::icon_tf(kit.fonts, inline_icon_size(nominal)),
+                LineHeight::Px(line_h),
+                TextColor(ink),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(btn).add_child(icon_node);
+    }
+    let label_node = commands
+        .spawn((
+            Text::new(words),
+            crate::hud::tf_bold(kit.fonts, nominal),
+            LineHeight::Px(line_h),
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(btn).add_child(label_node);
+    btn
+}
+
 /// Ghost back-link button returning directly to the borderless calendar mosaic.
 pub(super) fn back_to_calendar(commands: &mut Commands, kit: Kit) -> Entity {
-    controls::button_with_icon(
+    advent_button(
         commands,
         kit,
-        crate::hud::glyph::ARROW_LEFT,
+        Some(crate::hud::glyph::ARROW_LEFT),
         Phrase::AdventDoors.text(kit.lang()),
         Weight::Ghost,
-        Live::Yes,
-        None,
         (Action::Calendar, Stop::new(ORDER.name, "calendar")),
     )
 }
@@ -798,12 +987,7 @@ pub(super) fn button(
         _ => Weight::Secondary,
     };
     let press = (action, Stop::item(ORDER.name, stop, index));
-    match icon(action) {
-        Some(glyph) => {
-            controls::button_with_icon(commands, kit, glyph, words, weight, Live::Yes, None, press)
-        }
-        None => controls::button(commands, kit, words, weight, Live::Yes, None, press),
-    }
+    advent_button(commands, kit, icon(action), words, weight, press)
 }
 
 /// A wrapping, content-sized row for standalone buttons so column containers
@@ -827,10 +1011,12 @@ pub(super) fn action_row(commands: &mut Commands, parent: Entity, kit: Kit) -> E
 }
 
 pub(super) fn label(commands: &mut Commands, parent: Entity, kit: Kit, text: &str, color: Color) {
+    let nominal = surfaces::whole_pixels(kit.m.text);
     let e = commands
         .spawn((
             Text::new(text),
-            crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            crate::hud::tf(kit.fonts, nominal),
+            LineHeight::Px(row_line_height(nominal)),
             TextColor(color),
             Node {
                 max_width: percent(100),
@@ -965,6 +1151,7 @@ fn preview_node(asset: api::AssetMeta, box_aspect: f32) -> Node {
 }
 
 fn item_title(commands: &mut Commands, parent: Entity, kit: Kit, title: &str, kind: api::Kind) {
+    let head_nom = surfaces::whole_pixels(kit.m.head);
     let header = commands
         .spawn((
             Node {
@@ -981,7 +1168,8 @@ fn item_title(commands: &mut Commands, parent: Entity, kit: Kit, title: &str, ki
     let name = commands
         .spawn((
             Text::new(title),
-            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.head)),
+            crate::hud::tf_bold(kit.fonts, head_nom),
+            LineHeight::Px(row_line_height(head_nom)),
             TextColor(tokens::INK),
             bevy::ui::LayoutConfig {
                 use_rounding: false,
@@ -989,7 +1177,7 @@ fn item_title(commands: &mut Commands, parent: Entity, kit: Kit, title: &str, ki
             Pickable::IGNORE,
         ))
         .id();
-    let tag = crate::lobby::parts::badge(
+    let tag = advent_badge(
         commands,
         kit,
         kind_phrase(kind).text(kit.lang()),
@@ -1034,12 +1222,12 @@ fn item_art_box(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                border_radius: BorderRadius::all(px_fixed(10.0)),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(tokens::PANEL),
-            BorderColor::all(tokens::BORDER),
+            BackgroundColor(Color::srgba(0.08, 0.048, 0.028, 0.94)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.42)),
             Pickable::IGNORE,
         ))
         .id();
@@ -1193,6 +1381,7 @@ pub(super) fn pages(commands: &mut Commands, parent: Entity, kit: Kit, page: usi
     if count <= 1 {
         return;
     }
+    let nominal = surfaces::whole_pixels(kit.m.text);
     let group = commands
         .spawn((
             Node {
@@ -1253,7 +1442,8 @@ pub(super) fn pages(commands: &mut Commands, parent: Entity, kit: Kit, page: usi
     let counter = commands
         .spawn((
             Text::new(format!("{} / {}", page + 1, count)),
-            crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            crate::hud::tf(kit.fonts, nominal),
+            LineHeight::Px(row_line_height(nominal)),
             TextColor(tokens::MUTED),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
@@ -1298,11 +1488,13 @@ fn tile_art(
                 padding: UiRect::all(kit.m.px(6.)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(6.0)),
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(tokens::PANEL),
+            BackgroundColor(Color::srgba(0.065, 0.040, 0.022, 0.92)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.24)),
             Pickable::IGNORE,
         ))
         .id();
@@ -1324,7 +1516,8 @@ fn tile_art(
             .spawn((
                 Text::new(kind_glyph(item.kind).to_string()),
                 crate::hud::icon_tf(kit.fonts, kit.m.h1),
-                TextColor(tokens::GOLD.with_alpha(0.7)),
+                TextColor(tokens::GOLD.with_alpha(0.75)),
+                TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1343,6 +1536,8 @@ fn item_tile(
     item: &api::collection::Item,
 ) -> Entity {
     let lang = kit.lang();
+    let rest_bg = Color::srgba(0.11, 0.068, 0.038, 0.78);
+    let hot_bg = Color::srgba(0.18, 0.11, 0.056, 0.90);
     let tile = commands
         .spawn((
             Node {
@@ -1353,20 +1548,23 @@ fn item_tile(
                 row_gap: kit.m.px(6.),
                 padding: UiRect::all(kit.m.px(10.)),
                 border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                border_radius: BorderRadius::all(px_fixed(10.0)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.35)),
-            crate::ambience::Feel::tinting_to(tokens::CONTROL.with_alpha(0.45), tokens::HOVER),
+            BackgroundColor(rest_bg),
+            BorderColor::all(tokens::GOLD.with_alpha(0.42)),
+            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
             Pickable::default(),
         ))
         .id();
     let art = tile_art(commands, kit, book, item);
+    let name_nom = surfaces::whole_pixels(kit.m.text);
     let name = commands
         .spawn((
             Text::new(collection::title(item, lang)),
-            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            crate::hud::tf_bold(kit.fonts, name_nom),
+            LineHeight::Px(row_line_height(name_nom)),
             TextColor(tokens::INK),
             TextLayout::justify(Justify::Center),
             Node {
@@ -1379,7 +1577,7 @@ fn item_tile(
             Pickable::IGNORE,
         ))
         .id();
-    let kind = crate::lobby::parts::badge(
+    let kind = advent_badge(
         commands,
         kit,
         kind_phrase(item.kind).text(lang),
@@ -1387,10 +1585,12 @@ fn item_tile(
     );
     commands.entity(tile).add_children(&[art, name, kind]);
     if let Some(source) = collection::source_label(item.source, lang) {
+        let small_nom = surfaces::whole_pixels(kit.m.small);
         let from = commands
             .spawn((
                 Text::new(source),
-                crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.small)),
+                crate::hud::tf(kit.fonts, small_nom),
+                LineHeight::Px(row_line_height(small_nom)),
                 TextColor(tokens::MUTED),
                 TextLayout::justify(Justify::Center),
                 Node {

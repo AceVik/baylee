@@ -1,83 +1,203 @@
 //! The desk's AI-player pieces (`docs/proposals/ai-players.md` §"Joining a
-//! search"): whom a search accepts, the fill-in countdown, and the badge of
-//! an AI opponent a match found or a result names.
+//! search"): the compact "Human players only" switch, the fill-in countdown,
+//! and the badge of an AI opponent a match found or a result names.
 //!
 //! **Nothing jumps.** The countdown's room stands from the search's first
 //! second ([`fill_in_slot`]); [`animate`] writes into it in place, fading it
 //! in for the countdown's last fifteen seconds and out before it would say
 //! zero, from the clock rather than from a component, so a redrawn desk
-//! carries on where the last one stood. The choice's line keeps two lines'
-//! room whichever choice it explains, and the control and its line stand
-//! below the search's Leave, where a change of either moves nothing above.
+//! carries on where the last one stood.
 use super::{Action, Kit, LobbyState, ORDER, Phrase, Press, Weight, controls, parts, tokens};
-use crate::hud::glyph;
-use crate::shellkit::{controls::Live, focus::Stop};
+use crate::ambience::{ClickPulse, Feel, FeelBorder};
+use crate::hud::{glyph, icon_tf, tf_bold};
+use crate::lobby::hint::HoverHint;
+use crate::shellkit::{Role, controls::Live, focus::Stop, px_fixed};
 use baylee_client_core::aiplayers::{AiBadge, AiOpponents, FillIn, Opponents};
 use bevy::prelude::*;
 
-/// The desk's choice of whom a search accepts: a caption, the two direct
-/// choices ("Nur gegen Menschen" / "Gegen Menschen und alle KIs") as one
-/// segmented control with no extra modal dialog, and the line that explains
-/// what the chosen one means.
+/// Marker on the compact "Human players only" switch control on the Ranked desk.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HumanOnlySwitch {
+    pub(crate) on: bool,
+}
+
+/// Compact single Switch / Checkbox for opponent matching:
+/// - Checked / ON (`Opponents::People`): `"Nur gegen menschliche Spieler"` / `"Human players only"`
+/// - Unchecked / OFF (`Opponents::Any`): allows human opponents and AI fill-in.
+///
+/// Clicking anywhere on the row toggles directly and shows the full policy
+/// nuance in its [`HoverHint`] tooltip without consuming extra vertical lines.
 pub(super) fn opponents(commands: &mut Commands, parent: Entity, kit: Kit, chosen: Opponents) {
     let lang = kit.lang();
     let chosen = chosen.normalize();
-    let caption = parts::caption(commands, kit, Phrase::RankedOpponents.text(lang));
-    commands.entity(parent).add_child(caption);
-    let items: Vec<&str> = Opponents::DESK
-        .iter()
-        .map(|choice| choice.title().text(lang))
-        .collect();
-    let selected = chosen.desk_index();
-    let control = controls::segmented(commands, kit, &items, selected, |i| {
-        (
-            Press::Ranked(Action::Opponents(Opponents::DESK[i])),
-            Stop::item(ORDER.name, "opponents", u8::try_from(i).unwrap_or(u8::MAX)),
-        )
-    });
-    commands.entity(parent).add_child(control);
-    // Every meaning stands in one grid cell, the chosen one seen and the
-    // other hidden but laid out, so the room is as tall as the longest in
-    // this language and text step and a change of choice moves nothing.
-    let room = commands
+    let human_only = chosen == Opponents::People;
+    let next_choice = if human_only {
+        Opponents::Any
+    } else {
+        Opponents::People
+    };
+
+    let rest_bg = if human_only {
+        tokens::ACCENT.with_alpha(0.11)
+    } else {
+        tokens::CONTROL.with_alpha(0.42)
+    };
+    let hot_bg = if human_only {
+        tokens::ACCENT.with_alpha(0.19)
+    } else {
+        tokens::CONTROL.with_alpha(0.68)
+    };
+    let rest_rim = if human_only {
+        tokens::ACCENT.with_alpha(0.48)
+    } else {
+        tokens::BORDER.with_alpha(0.55)
+    };
+
+    let tooltip = format!(
+        "{}\n{}",
+        chosen.title().text(lang),
+        chosen.meaning().text(lang)
+    );
+
+    let row = commands
         .spawn((
+            Role::Toggle,
+            HumanOnlySwitch { on: human_only },
             Node {
                 width: Val::Percent(100.0),
-                display: Display::Grid,
-                grid_template_columns: RepeatedGridTrack::flex(1, 1.0),
+                min_height: kit.m.px(34.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(9.0),
+                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(6.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(8.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(rest_bg),
+            BorderColor::all(rest_rim),
+            Feel::tinting_to(rest_bg, hot_bg),
+            FeelBorder {
+                rest: rest_rim,
+                hot: tokens::ACCENT.with_alpha(0.85),
+                press: tokens::ACCENT.with_alpha(0.55),
+            },
+            ClickPulse::secondary(),
+            HoverHint(tooltip),
+            Press::Ranked(Action::Opponents(next_choice)),
+            Stop::new(ORDER.name, "opponents"),
+            crate::shellkit::focus::Current(human_only),
+        ))
+        .id();
+
+    let track = spawn_switch_track(commands, human_only);
+
+    let title = commands
+        .spawn((
+            Text::new(Phrase::RankedHumanOnly.text(lang)),
+            tf_bold(kit.fonts, kit.m.small * 0.94),
+            TextColor(if human_only {
+                tokens::INK
+            } else {
+                tokens::INK.with_alpha(0.82)
+            }),
+            TextLayout::no_wrap(),
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: Val::Px(0.0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    let chosen_meaning = chosen.meaning();
-    for meaning in Opponents::DESK.map(Opponents::meaning) {
-        let line = parts::line(
-            commands,
-            kit,
-            meaning.text(lang),
-            kit.m.small,
-            if meaning == Opponents::Any.meaning() {
+
+    let info_icon = commands
+        .spawn((
+            Text::new(if human_only {
+                glyph::PERSON.to_string()
+            } else {
+                glyph::HOUSE.to_string()
+            }),
+            icon_tf(kit.fonts, kit.m.small * 0.86),
+            TextColor(if human_only {
+                tokens::ACCENT
+            } else {
+                tokens::MUTED
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+
+    commands
+        .entity(row)
+        .add_children(&[track, title, info_icon]);
+    commands.entity(parent).add_child(row);
+}
+
+fn spawn_switch_track(commands: &mut Commands, human_only: bool) -> Entity {
+    let track_w = 34.0_f32;
+    let track_h = 19.0_f32;
+    let knob_d = 13.0_f32;
+    let knob_left = if human_only {
+        track_w - knob_d - 3.5
+    } else {
+        2.5
+    };
+    let track = commands
+        .spawn((
+            Node {
+                width: px_fixed(track_w),
+                height: px_fixed(track_h),
+                flex_shrink: 0.0,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                ..default()
+            },
+            BackgroundColor(if human_only {
+                tokens::ACCENT.with_alpha(0.82)
+            } else {
+                tokens::PANEL.with_alpha(0.85)
+            }),
+            BorderColor::all(if human_only {
+                tokens::ACCENT
+            } else {
+                tokens::BORDER
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let knob = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(knob_left),
+                top: px_fixed(2.0),
+                width: px_fixed(knob_d),
+                height: px_fixed(knob_d),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(if human_only {
                 tokens::INK
             } else {
                 tokens::MUTED
-            },
-        );
-        commands.entity(line).insert((
-            Node {
-                grid_row: GridPlacement::start(1),
-                grid_column: GridPlacement::start(1),
-                ..default()
-            },
-            if meaning == chosen_meaning {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            },
-        ));
-        commands.entity(room).add_child(line);
-    }
-    commands.entity(parent).add_child(room);
+            }),
+            BoxShadow(vec![ShadowStyle {
+                color: Color::srgba(0.0, 0.0, 0.0, 0.35),
+                x_offset: px_fixed(0.0),
+                y_offset: px_fixed(1.0),
+                spread_radius: px_fixed(0.0),
+                blur_radius: px_fixed(2.0),
+            }]),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(track).add_child(knob);
+    track
 }
 
 /// The fill-in countdown's room on a waiting search: the robot, "AI

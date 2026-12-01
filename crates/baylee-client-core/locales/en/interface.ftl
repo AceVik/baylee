@@ -438,6 +438,9 @@ ChooseDeck = Choose a deck
 # Hub navigation.
 CreateTable = Create table
 
+# Concise button label for creating a table (paired with a + icon).
+CreateTableShort = Table
+
 # Hub navigation.
 # Arguments: count
 PlayerCount = { $count } players
@@ -1306,6 +1309,9 @@ YourDecks = Your decks
 
 # Opens the builder on a new deck.
 NewDeck = New deck
+
+# Concise button label for creating a new deck (paired with a + icon).
+NewDeckShort = Deck
 
 # Saves the acceptance file's starter deck.
 AddStarterDeck = Add the starter deck
@@ -7265,6 +7271,9 @@ DiscoveryConnecting = Connecting live updates…
 # Localized table-discovery interface text.
 DiscoveryRefresh = Refresh tables
 
+# Concise button label for refreshing tables (paired with a refresh icon).
+DiscoveryRefreshShort = Refresh
+
 # Localized table-discovery interface text.
 DiscoveryDetails = Gateway details
 
@@ -10458,7 +10467,7 @@ ReplaysPerkPerspectives = All perspectives & hands
 ReplaysPerkDeterministic = Deterministic engine check
 
 # The empty replay list's button.
-ReplaysPlayNow = Play a match now
+ReplaysPlayNow = Play now
 
 # The replay list's count badge.
 # Arguments: shown, total
@@ -11407,6 +11416,24 @@ RankedBoardPeople = People
 # The ladder's groups: AI players only.
 RankedBoardAi = AIs
 RankedBoardEmptyAi = No AI player stands in this group yet.
+# Switch label on the Ranked desk: only match against human players.
+RankedHumanOnly = Human players only
+# Compact current page out of total or discovered pages on the Ranked ladder.
+# Arguments: page, total
+RankedPageOf = Page { $page } / { $total }
+# Quick-jump button on the Ranked ladder to locate the signed-in player.
+RankedJumpToSelf = To me
+# Tooltip for the quick-jump button on the Ranked ladder.
+# Arguments: rank
+RankedJumpToSelfHint = Jump to your rank ({ $rank })
+# Pagination tooltip: jump to the first page of standings.
+RankedFirstPage = First page
+# Pagination tooltip: go to the previous page of standings.
+RankedPrevPage = Previous page
+# Pagination tooltip: go to the next page of standings.
+RankedNextPage = Next page
+# Pagination tooltip: jump to the last page of standings.
+RankedLastPage = Last page
 # What kind of mind an AI player is, inside its badge's spoken words.
 AiKindHouse = house AI
 AiKindModel = language model

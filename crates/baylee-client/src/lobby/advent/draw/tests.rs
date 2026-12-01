@@ -1026,3 +1026,258 @@ fn item_view_preserves_playmat_ratio_and_avoids_stretched_apply_button() {
         );
     }
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn all_advent_text_and_icon_rows_align_on_one_center_line_and_clip_concentric_radii() {
+    use crate::lobby::advent::{
+        draw::{Body, TitleCrest},
+        seasonal::{
+            CALENDAR_BORDER, CALENDAR_OUTER_RADIUS, DOOR_OUTER_RADIUS, DefaultBackdrop, DoorPlate,
+            inner_radius,
+        },
+    };
+    use bevy::ui::widget::NodeImageMode;
+
+    // 1. Calendar view: concentric SheetSurface -> Body -> mosaic radii, DefaultBackdrop fallback,
+    //    TitleCrest alignment, Open Door 1 & 24 plate alignment, OpenedNiche crest alignment.
+    let mut book = Book::default();
+    let cal_doors: Vec<Door> = (1..=24)
+        .map(|door| Door {
+            door,
+            state: match door {
+                1 | 24 => DoorState::Open,
+                2 => DoorState::Solved,
+                3 => DoorState::Claimed,
+                _ => DoorState::Locked,
+            },
+            enables_at: OPEN + i64::from(door - 1) * DAY,
+        })
+        .collect();
+    book.accept(
+        Request::CurrentCalendar {},
+        Ok(Response::Calendar {
+            year: 2026,
+            starts_at: OPEN,
+            closes_at: CLOSE,
+            now: OPEN + 3 * DAY,
+            hero: None,
+            doors: cal_doors,
+        }),
+    );
+    book.screen = Screen::Calendar;
+    let mut app = advent_layout_app(1440.0, 900.0, Lang::De, book);
+
+    let fallback_handle = app
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Image::default());
+    app.insert_resource(DefaultBackdrop(fallback_handle.clone()));
+    {
+        let mut b = app.world_mut().resource_mut::<Book>();
+        b.touch();
+    }
+    for _ in 0..4 {
+        app.update();
+    }
+
+    {
+        let world = app.world_mut();
+        let expected_inner = inner_radius(CALENDAR_OUTER_RADIUS, CALENDAR_BORDER);
+        let sheet_node = world
+            .query_filtered::<&Node, With<SheetSurface>>()
+            .single(world)
+            .expect("calendar SheetSurface");
+        assert_eq!(
+            sheet_node.border_radius,
+            BorderRadius::all(crate::shellkit::px_fixed(CALENDAR_OUTER_RADIUS))
+        );
+        assert_eq!(sheet_node.overflow, Overflow::clip());
+
+        let body_node = world
+            .query_filtered::<&Node, With<Body>>()
+            .single(world)
+            .expect("calendar Body");
+        assert_eq!(
+            body_node.border_radius,
+            BorderRadius::all(crate::shellkit::px_fixed(expected_inner))
+        );
+        assert_eq!(body_node.overflow, Overflow::clip());
+
+        let (mosaic_node, mosaic_img) = world
+            .query::<(&Name, &Node, Option<&ImageNode>)>()
+            .iter(world)
+            .find(|(n, _, _)| n.as_str() == "Advent winter tavern")
+            .map(|(_, node, img)| (node.clone(), img.cloned()))
+            .expect("mosaic node");
+        assert_eq!(
+            mosaic_node.border_radius,
+            BorderRadius::all(crate::shellkit::px_fixed(expected_inner))
+        );
+        assert_eq!(mosaic_node.overflow, Overflow::clip());
+        let img = mosaic_img.expect("DefaultBackdrop ImageNode should attach when hero is None");
+        assert_eq!(img.image, fallback_handle);
+        assert_eq!(img.image_mode, NodeImageMode::Stretch);
+
+        // Every DoorTile has matching 8px rounded radius and Overflow::clip().
+        let door_nodes: Vec<(u8, BorderRadius, Overflow)> = world
+            .query::<(&DoorTile, &Node)>()
+            .iter(world)
+            .map(|(t, n)| (t.door, n.border_radius, n.overflow))
+            .collect();
+        assert_eq!(door_nodes.len(), 24);
+        for (door, radius, overflow) in door_nodes {
+            assert_eq!(
+                radius,
+                BorderRadius::all(crate::shellkit::px_fixed(DOOR_OUTER_RADIUS)),
+                "door {door} radius mismatch"
+            );
+            assert_eq!(overflow, Overflow::clip(), "door {door} must clip");
+        }
+
+        // Helper asserting all Text children of a row share one exact horizontal center line.
+        let assert_row_aligned = |world: &World, container: Entity, label: &str| {
+            let children = world.get::<Children>(container).expect("row children");
+            let rects: Vec<(String, Rect)> = children
+                .iter()
+                .filter_map(|child| {
+                    let text = world.get::<Text>(child)?;
+                    Some((text.0.clone(), rect_of(world, child)))
+                })
+                .collect();
+            assert!(
+                rects.len() >= 2,
+                "{label}: expected at least 2 text/icon children, got {rects:?}"
+            );
+            let first_y = rects[0].1.center().y;
+            let first_h = rects[0].1.height();
+            for (txt, rect) in &rects[1..] {
+                assert!(
+                    (rect.center().y - first_y).abs() <= 1.0,
+                    "{label}: child {txt:?} vertical center {:.2} drifted from {:.2} ({rects:?})",
+                    rect.center().y,
+                    first_y
+                );
+                assert!(
+                    (rect.height() - first_h).abs() <= 1.5,
+                    "{label}: child {txt:?} height {:.2} mismatched {:.2} ({rects:?})",
+                    rect.height(),
+                    first_h
+                );
+            }
+        };
+
+        // Top floating TitleCrest (star + title).
+        let title_crest = world
+            .query_filtered::<Entity, With<TitleCrest>>()
+            .single(world)
+            .expect("TitleCrest");
+        assert_row_aligned(world, title_crest, "TitleCrest");
+
+        // Open door plates (Door 1 and Door 24: number + star).
+        let open_plates: Vec<Entity> = world
+            .query::<&DoorTile>()
+            .iter(world)
+            .filter_map(|t| (t.state == DoorState::Open).then_some(t.plate).flatten())
+            .collect();
+        assert_eq!(open_plates.len(), 2);
+        for plate in open_plates {
+            assert!(world.get::<DoorPlate>(plate).is_some());
+            assert_row_aligned(world, plate, "Open DoorPlate");
+        }
+
+        // OpenedNiche reward crests (reward glyph + check glyph).
+        let niches: Vec<Entity> = world
+            .query_filtered::<Entity, With<OpenedNiche>>()
+            .iter(world)
+            .collect();
+        assert_eq!(niches.len(), 2);
+        for niche in niches {
+            let crest = world.get::<Children>(niche).unwrap()[0];
+            assert_row_aligned(world, crest, "OpenedNiche crest");
+        }
+    }
+
+    // 2. Claimed Door detail view: goal row, reward strip, and all icon+label buttons align cleanly.
+    let reward = sample_item(
+        3,
+        "Kaminfeuer-Spielmatte",
+        "Hearthfire Playmat",
+        Kind::Playmat,
+        Source::Advent {
+            year: 2026,
+            door: 3,
+        },
+    );
+    let mut detail_book = Book::default();
+    detail_book.accept(Request::CurrentCalendar {}, Ok(sample_calendar()));
+    detail_book.accept(
+        Request::Collection { after: None },
+        Ok(Response::Collection {
+            items: vec![reward],
+            next: None,
+        }),
+    );
+    detail_book.screen = Screen::Door(3);
+    let mut detail_app = advent_layout_app(1440.0, 900.0, Lang::De, detail_book);
+    {
+        let world = detail_app.world_mut();
+        let action_buttons: Vec<(Entity, Action)> = world
+            .query::<(Entity, &Action)>()
+            .iter(world)
+            .map(|(e, a)| (e, *a))
+            .filter(|(_, a)| {
+                matches!(
+                    a,
+                    Action::Calendar | Action::Claim | Action::PlayDoor { .. }
+                )
+            })
+            .collect();
+        assert_eq!(action_buttons.len(), 3);
+        for (btn, _) in action_buttons {
+            let node = world.get::<Node>(btn).unwrap();
+            assert_eq!(node.overflow, Overflow::clip());
+            let children = world.get::<Children>(btn).unwrap();
+            let rects: Vec<Rect> = children
+                .iter()
+                .filter(|c| world.get::<Text>(*c).is_some())
+                .map(|c| rect_of(world, c))
+                .collect();
+            assert_eq!(
+                rects.len(),
+                2,
+                "Advent action button should carry icon + text"
+            );
+            assert!(
+                (rects[0].center().y - rects[1].center().y).abs() <= 1.0,
+                "button icon/text vertical center mismatch: {rects:?}"
+            );
+            assert!(
+                (rects[0].height() - rects[1].height()).abs() <= 1.5,
+                "button icon/text height mismatch: {rects:?}"
+            );
+        }
+
+        // Goal row (bullseye icon + goal text) aligned cleanly on one horizontal center line.
+        let bullseye = crate::hud::glyph::BULLSEYE.to_string();
+        let goal_icon = world
+            .query::<(Entity, &Text)>()
+            .iter(world)
+            .find(|(_, t)| t.0 == bullseye)
+            .expect("puzzle goal bullseye icon")
+            .0;
+        let goal_row = world.get::<ChildOf>(goal_icon).unwrap().parent();
+        let goal_children: Vec<Rect> = world
+            .get::<Children>(goal_row)
+            .unwrap()
+            .iter()
+            .filter(|c| world.get::<Text>(*c).is_some())
+            .map(|c| rect_of(world, c))
+            .collect();
+        assert_eq!(goal_children.len(), 2);
+        assert!(
+            (goal_children[0].center().y - goal_children[1].center().y).abs() <= 1.0,
+            "goal icon/text misaligned: {goal_children:?}"
+        );
+    }
+}
