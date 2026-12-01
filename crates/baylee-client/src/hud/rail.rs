@@ -213,28 +213,60 @@ pub(super) fn paced(view: &PlayerView, pace: &super::StepPace) -> Option<PlayerV
 /// The tile's own background is left alone, because [`Feel`] owns that one
 /// and two systems writing the same component is a fight the frame order
 /// decides; the gold is a child's.
-#[allow(clippy::type_complexity)] // a tile's parts, each written apart
+#[allow(
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    clippy::too_many_lines
+)] // a tile's parts, each written apart
 pub fn glow_the_steps(
     time: Res<Time>,
     pace: Res<super::StepPace>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut lights: ResMut<super::StepLights>,
     mut tiles: Query<(&super::StepGlow, &mut BorderColor, &mut BoxShadow)>,
-    mut fills: Query<(&super::StepFill, &mut BackgroundColor)>,
+    mut fills: Query<
+        (&super::StepFill, &mut BackgroundColor),
+        (Without<super::StepInk>, Without<super::StepTick>),
+    >,
+    mut ticks: Query<
+        (&super::StepTick, &mut BackgroundColor),
+        (Without<super::StepFill>, Without<super::StepInk>),
+    >,
     mut inks: Query<
         (
             &super::StepInk,
             Option<&mut TextColor>,
             Option<&mut BackgroundColor>,
         ),
-        Without<super::StepFill>,
+        (
+            Without<super::StepFill>,
+            Without<super::StepTick>,
+            Without<super::seatbar::attached::PhaseCaption>,
+            Without<super::seatbar::attached::SeatNameInk>,
+        ),
+    >,
+    mut captions: Query<
+        (&super::seatbar::attached::PhaseCaption, &mut TextColor),
+        (
+            Without<super::StepInk>,
+            Without<super::seatbar::attached::SeatNameInk>,
+        ),
+    >,
+    mut names: Query<
+        (&super::seatbar::attached::SeatNameInk, &mut TextColor),
+        (
+            Without<super::StepInk>,
+            Without<super::seatbar::attached::PhaseCaption>,
+        ),
     >,
 ) {
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let shown = pace
-        .0
-        .shown()
+    let current = pace.0.shown();
+    let shown = current
         .filter(|s| s.row().grants_priority())
+        .map(|s| (s.active, s.row()));
+    let gold_tick_target = current
+        .filter(|s| !s.row().grants_priority())
         .map(|s| (s.active, s.row()));
     let ease = |rate: f32| super::motion::exp_step(rate, time.delta_secs(), still);
     // The light leaves twice as fast as it comes: at the pace's hold a step
@@ -245,22 +277,35 @@ pub fn glow_the_steps(
     if let Some(key) = shown {
         quiet.lit.entry(key).or_insert(0.0);
     }
-    let mut moved = false;
-    quiet.lit.retain(|key, lit| {
-        let target = if Some(*key) == shown { 1.0 } else { 0.0 };
-        let factor = if target > *lit { coming } else { going };
-        let next = *lit + (target - *lit) * factor;
-        let next = if (next - target).abs() < 1e-3 {
-            target
-        } else {
-            next
-        };
-        if (next - *lit).abs() > f32::EPSILON {
-            moved = true;
-            *lit = next;
+    if let Some(key) = gold_tick_target {
+        quiet.gold_tick.entry(key).or_insert(0.0);
+    }
+    if let Some(s) = current {
+        let row = s.row();
+        for (tick, _) in &ticks {
+            if tick.player != s.active && tick.row == row {
+                quiet
+                    .brass_tick
+                    .entry((tick.player, tick.row))
+                    .or_insert(0.0);
+            }
         }
-        target > 0.0 || *lit > 0.0
+        if quiet.active_seat.is_empty() {
+            quiet.active_seat.insert(s.active, 1.0);
+        } else {
+            quiet.active_seat.entry(s.active).or_insert(0.0);
+        }
+    }
+    let mut moved = ease_light_map(&mut quiet.lit, coming, going, |k| Some(k) == shown);
+    moved |= ease_light_map(&mut quiet.gold_tick, coming, going, |k| {
+        Some(k) == gold_tick_target
     });
+    moved |= ease_light_map(&mut quiet.brass_tick, coming, going, |k| {
+        current.is_some_and(|s| s.active != k.0 && s.row() == k.1)
+    });
+    if let Some(s) = current {
+        moved |= ease_light_map(&mut quiet.active_seat, coming, going, |p| p == s.active);
+    }
     if moved {
         lights.set_changed();
     }
@@ -293,6 +338,33 @@ pub fn glow_the_steps(
             ground.0 = want;
         }
     }
+    for (tick, mut ground) in &mut ticks {
+        let key = (tick.player, tick.row);
+        let gold_a = if tick.live {
+            0.0
+        } else {
+            lights.gold_tick.get(&key).copied().unwrap_or(0.0)
+        };
+        let brass_a = lights.brass_tick.get(&key).copied().unwrap_or(0.0);
+        let want = if gold_a > 0.0 || brass_a > 0.0 {
+            let g = palette::ACTIVE.to_srgba();
+            let b = palette::BRASS.to_srgba();
+            let ba = 0.5 * brass_a;
+            let sum = gold_a + ba;
+            let w = if sum > 1e-5 { gold_a / sum } else { 0.0 };
+            Color::srgba(
+                b.red + (g.red - b.red) * w,
+                b.green + (g.green - b.green) * w,
+                b.blue + (g.blue - b.blue) * w,
+                sum.min(1.0),
+            )
+        } else {
+            Color::NONE
+        };
+        if ground.0 != want {
+            ground.0 = want;
+        }
+    }
     // The glyph and the label are text, the stop accent a node. A text
     // node has a ground of its own too (every `Node` does), which must stay
     // clear: inked, the glyph and the label were solid blocks.
@@ -312,6 +384,51 @@ pub fn glow_the_steps(
             (None, None) => {}
         }
     }
+    if current.is_some() {
+        let active_level = |player| lights.active_seat.get(&player).copied().unwrap_or(0.0);
+        let caption_rest = palette::DOCK_INK.with_alpha(0.45);
+        for (caption, mut text_color) in &mut captions {
+            let want =
+                crate::ambience::blend(caption_rest, palette::CANDLE, active_level(caption.player));
+            if text_color.0 != want {
+                text_color.0 = want;
+            }
+        }
+        for (name, mut text_color) in &mut names {
+            let want =
+                crate::ambience::blend(name.rest, palette::CANDLE, active_level(name.player));
+            if text_color.0 != want {
+                text_color.0 = want;
+            }
+        }
+    }
+}
+
+/// Steps a brightness map toward its current target predicate with exponential
+/// ease (`coming` rising, `going` falling), pruning settled zeros.
+fn ease_light_map<K: Copy + Ord>(
+    map: &mut std::collections::BTreeMap<K, f32>,
+    coming: f32,
+    going: f32,
+    is_target: impl Fn(K) -> bool,
+) -> bool {
+    let mut moved = false;
+    map.retain(|&key, value| {
+        let target = if is_target(key) { 1.0 } else { 0.0 };
+        let factor = if target > *value { coming } else { going };
+        let next = *value + (target - *value) * factor;
+        let next = if (next - target).abs() < 1e-3 {
+            target
+        } else {
+            next
+        };
+        if (next - *value).abs() > f32::EPSILON {
+            moved = true;
+            *value = next;
+        }
+        target > 0.0 || *value > 0.0
+    });
+    moved
 }
 
 /// The combat line: where the next declaration points, and how many stand.

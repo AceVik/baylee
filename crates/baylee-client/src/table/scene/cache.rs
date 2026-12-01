@@ -19,6 +19,8 @@ pub struct SceneWork {
     pub(super) stale: Vec<ObjectId>,
     pub(super) visible: Vec<ImageKey>,
     pub(super) last_visible: Vec<ImageKey>,
+    pub(super) row_shifts: HashMap<baylee_client_core::rowscroll::RowKey, f32>,
+    pub(super) next_row_shifts: HashMap<baylee_client_core::rowscroll::RowKey, f32>,
 }
 
 /// Handles may arrive after the first card. Keep their presence in the key

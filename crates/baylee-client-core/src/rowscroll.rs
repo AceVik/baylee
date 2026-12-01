@@ -89,29 +89,62 @@ impl RowScroll {
         layout: &TableLayout,
         hovered: Option<ObjectId>,
     ) -> bool {
-        let scrolled = self.first.len();
-        self.first.retain(|&row, _| {
-            packing_of(board, layout, row).is_some_and(|packing| packing.overflowing)
+        self.follow_with_source(board, layout, hovered, false)
+    }
+
+    /// Like [`Self::follow`], but ignores pointer-driven hovers so moving the
+    /// mouse over a scrolled row never yanks the scroll window away from where
+    /// the player wheeled it, while still retaining and clamping every active
+    /// row scroll offset when permanents enter or leave the battlefield.
+    pub fn follow_with_source(
+        &mut self,
+        board: &BoardModel,
+        layout: &TableLayout,
+        hovered: Option<ObjectId>,
+        from_pointer: bool,
+    ) -> bool {
+        let mut changed = false;
+        self.first.retain(|&row, first| {
+            let Some(packing) = packing_of(board, layout, row) else {
+                changed = true;
+                return false;
+            };
+            if !packing.overflowing {
+                changed = true;
+                return false;
+            }
+            let clamped = (*first).min(packing.last_first());
+            if *first != clamped {
+                *first = clamped;
+                changed = true;
+            }
+            true
         });
-        let forgot = self.first.len() != scrolled;
         if hovered == self.followed {
-            return forgot;
+            return changed;
         }
         self.followed = hovered;
+        if from_pointer {
+            return changed;
+        }
         let Some(object) = hovered else {
-            return true;
+            return changed;
         };
         let Some((row, index)) = row_of(board, object) else {
-            return true;
+            return changed;
         };
         let Some(packing) = packing_of(board, layout, row) else {
-            return true;
+            return changed;
         };
         if packing.overflowing {
-            let first = packing.reveal(self.first(row), index);
-            self.first.insert(row, first);
+            let before = self.first(row);
+            let next = packing.reveal(before, index);
+            if next != before {
+                self.first.insert(row, next);
+                changed = true;
+            }
         }
-        true
+        changed
     }
 }
 

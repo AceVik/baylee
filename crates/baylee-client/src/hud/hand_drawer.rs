@@ -159,7 +159,8 @@ pub fn slide_the_hand(
 pub fn register(app: &mut App) {
     app.add_systems(
         PostUpdate,
-        slide_the_hand
+        (crate::hud::apply_hand_scroll, slide_the_hand)
+            .chain()
             .before(bevy::ui::UiSystems::Prepare)
             .run_if(not(in_state(DuelPhase::Closed))),
     );

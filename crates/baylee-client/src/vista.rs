@@ -615,12 +615,16 @@ pub(crate) fn paint(
         {
             z.set_if_neq(GlobalZIndex(if entering { 50 } else { -1 }));
         }
-        let next_presence =
-            if still || (*kind == Vista::Front && front.portal > 0.0 && !front.shown) {
-                presence
-            } else {
-                towards(settled.presence, presence, dt / PRESENCE_SECONDS)
-            };
+        let cut_to_interior =
+            !front.shown && !front.entering && matches!(*kind, Vista::Front | Vista::Interior);
+        let next_presence = if still
+            || cut_to_interior
+            || (*kind == Vista::Front && front.portal > 0.0 && !front.shown)
+        {
+            presence
+        } else {
+            towards(settled.presence, presence, dt / PRESENCE_SECONDS)
+        };
         let next_hour = if still {
             towards(settled.hour, stage.hour, dt / STILL_HOUR_SECONDS)
         } else {

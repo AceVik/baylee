@@ -4,6 +4,73 @@
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
 
+/// Pre-computed scroll strip, thumb, and page-arrow geometry shared by both
+/// [`spawn_hand_zone`] and [`apply_hand_scroll`] so a freshly built hand never
+/// renders a 1-frame 0-width thumb, phantom page arrow, or unclamped strip.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct HandScrollMetrics {
+    pub(crate) scroll: f32,
+    pub(crate) max_scroll: f32,
+    pub(crate) strip_left: f32,
+    pub(crate) thumb_width: f32,
+    pub(crate) thumb_left: f32,
+    pub(crate) show_prev: bool,
+    pub(crate) show_next: bool,
+}
+
+impl HandScrollMetrics {
+    #[must_use]
+    pub(crate) fn compute(layout: HandLayout, available: f32, scroll: f32) -> Self {
+        let max_scroll = (layout.content_width - available).max(0.0);
+        let scroll = scroll.clamp(0.0, max_scroll);
+        let thumb_width = (available * available / layout.content_width.max(1.0))
+            .clamp(20.0, available.max(20.0));
+        let thumb_left = (available - thumb_width).max(0.0) * scroll / max_scroll.max(1.0);
+        Self {
+            scroll,
+            max_scroll,
+            strip_left: HAND_STRIP_INSET + layout.lead - scroll,
+            thumb_width,
+            thumb_left,
+            show_prev: scroll > 0.0,
+            show_next: scroll < max_scroll,
+        }
+    }
+}
+
+/// Resting highlight state for a card in the retained hand strip so pointer
+/// hover updates `BoxShadow` and `ZIndex` in place without despawning the hand
+/// or its scrollbar.
+#[derive(Component, Clone)]
+pub struct HandCardRest {
+    pub(crate) base_shadow: BoxShadow,
+    pub(crate) base_z: i32,
+    pub(crate) is_selected: bool,
+}
+
+/// Exact structural inputs to [`spawn_hand_zone`], deliberately excluding
+/// pointer `hovered` and unrelated game `seq` ticks so hovering cards or
+/// stepping through phases without hand changes never tears down the hand bar.
+#[derive(Clone, PartialEq)]
+pub(crate) struct HandZoneKey {
+    pub(crate) cards: Vec<(ObjectId, ImageKey, bool, bool, Option<crate::sheen::Sweep>)>,
+    pub(crate) selected: Vec<ObjectId>,
+    pub(crate) selectable: Vec<ObjectId>,
+    pub(crate) armed: Option<ObjectId>,
+    pub(crate) order: crate::hand_order::HandOrder,
+    pub(crate) groups: Vec<(usize, u16)>,
+    pub(crate) available_bits: u32,
+    pub(crate) perspective_other: Option<PlayerId>,
+    pub(crate) perspective_epoch: u32,
+    pub(crate) lang: Lang,
+    pub(crate) face_step: baylee_client_core::textface::Step,
+    pub(crate) faces_always: bool,
+    pub(crate) texts_gen: u64,
+    pub(crate) textures_epoch: u64,
+    pub(crate) has_cloth: bool,
+    pub(crate) face_snapshot: Vec<(ObjectId, String, bool)>,
+}
+
 /// The hand zone: a clipping container with the scrolling strip inside and
 /// the veil beneath it, reaching [`LEDGE_H`] further up than the cards do so
 /// that the ledge has something to stand on.
@@ -23,6 +90,7 @@ pub(super) fn spawn_hand_zone(
     selectable: &[ObjectId],
     armed: Option<&crate::Armed>,
     layout: HandLayout,
+    available: f32,
     scroll: f32,
     order: crate::hand_order::HandOrder,
     groups: &[crate::hand_order::HandGroup],
@@ -142,6 +210,7 @@ pub(super) fn spawn_hand_zone(
     }
     commands.entity(zone).add_child(skirt);
 
+    let metrics = HandScrollMetrics::compute(layout, available, scroll);
     let strip = commands
         .spawn((
             HandStrip,
@@ -154,9 +223,9 @@ pub(super) fn spawn_hand_zone(
                 // is the border box less the border, and there is no border.
                 top: px(LEDGE_H + HAND_HEADROOM),
                 height: px(HAND_CARD_H),
-                // Spawn already at the current scroll offset — starting at
-                // zero and correcting next frame is the hand's flicker.
-                margin: UiRect::left(px(HAND_STRIP_INSET + layout.lead - scroll)),
+                // Spawn already at the clamped scroll offset — starting at
+                // zero or unclamped and correcting next frame is the hand's flicker.
+                margin: UiRect::left(px(metrics.strip_left)),
                 ..default()
             },
             Pickable::IGNORE,
@@ -212,35 +281,31 @@ pub(super) fn spawn_hand_zone(
         );
         // No border: the card is rounded like a real one; hover/selection
         // read as a soft accent glow instead of a frame.
-        let shadow = if is_selected {
+        let base_shadow = if is_selected {
             halo(palette::CANDLE, 1.0)
-        } else if is_hovered || is_offered || card.playable || card.reachable {
-            // Four different claims, and the two that matter are the two the
-            // player reads without being told: gold is the engine saying yes,
-            // indigo is this client offering to tap lands first. Weight, not
-            // hue, separates a claim from an answer — a hover is the same
-            // accent as a selection, one step quieter.
-            let (tint, weight) = if is_hovered {
-                (palette::ACCENT, 0.85)
-            } else if is_offered {
-                // The same gold as an offer from the engine, because that
-                // is exactly what it is -- weaker only so a card already
-                // picked still stands out from the ones that could be.
-                (palette::ACCENT, 0.70)
-            } else if card.playable {
-                (palette::ACTIVE, 1.0)
-            } else {
-                // Not the afterthought it was. "Enough mana to cast it" is
-                // what a player means by a card glowing, and for anything
-                // that is not already paid for that is *this* light, not the
-                // gold one — so it is the same halo, cooled rather than
-                // dimmed away.
-                (palette::REACHABLE, 0.88)
-            };
-            halo(tint, weight)
+        } else if is_offered {
+            // The same gold as an offer from the engine, because that
+            // is exactly what it is -- weaker only so a card already
+            // picked still stands out from the ones that could be.
+            halo(palette::ACCENT, 0.70)
+        } else if card.playable {
+            halo(palette::ACTIVE, 1.0)
+        } else if card.reachable {
+            // Not the afterthought it was. "Enough mana to cast it" is
+            // what a player means by a card glowing, and for anything
+            // that is not already paid for that is *this* light, not the
+            // gold one — so it is the same halo, cooled rather than
+            // dimmed away.
+            halo(palette::REACHABLE, 0.88)
         } else {
             soft_shadow()
         };
+        let shadow = if is_hovered && !is_selected {
+            halo(palette::ACCENT, 0.85)
+        } else {
+            base_shadow.clone()
+        };
+        let base_z = i32::from(offer.armed || is_selected);
         let built = view
             .hand
             .iter()
@@ -276,11 +341,12 @@ pub(super) fn spawn_hand_zone(
         let entity = commands
             .spawn((
                 HandCardVisual { object: card.id },
-                ZIndex(if is_hovered {
-                    2
-                } else {
-                    i32::from(offer.armed || is_selected)
-                }),
+                HandCardRest {
+                    base_shadow,
+                    base_z,
+                    is_selected,
+                },
+                ZIndex(if is_hovered { 2 } else { base_z }),
                 crate::hud::HandRowCard,
                 Node {
                     position_type: PositionType::Absolute,
@@ -373,11 +439,18 @@ pub(super) fn spawn_hand_zone(
                 super::ledge::Weight::Secondary,
                 None,
             );
+            let arrow_vis =
+                if (direction < 0 && !metrics.show_prev) || (direction > 0 && !metrics.show_next) {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                };
             commands.entity(arrow).insert((
                 MenuButton {
                     action: MenuAction::ScrollHand(direction),
                 },
                 HandPage(direction),
+                arrow_vis,
                 ZIndex(10),
                 Node {
                     position_type: PositionType::Absolute,
@@ -414,6 +487,8 @@ pub(super) fn spawn_hand_zone(
                 HandScrollThumb,
                 Node {
                     position_type: PositionType::Absolute,
+                    left: px(metrics.thumb_left),
+                    width: px(metrics.thumb_width),
                     height: percent(100),
                     ..default()
                 },
@@ -482,7 +557,9 @@ pub struct HandScrollThumb;
 #[derive(Component)]
 pub struct HandPage(i8);
 
-/// Apply scrolling without rebuilding cards; keyboard hover follows group gaps.
+/// Apply scrolling and pointer hover highlight without rebuilding cards;
+/// keyboard hover follows group gaps.
+#[allow(clippy::type_complexity)]
 pub fn apply_hand_scroll(
     mut duel: ResMut<Duel>,
     windows: Query<&Window>,
@@ -490,6 +567,10 @@ pub fn apply_hand_scroll(
     mut strips: Query<&mut Node, (With<HandStrip>, Without<HandScrollThumb>)>,
     mut thumbs: Query<&mut Node, (With<HandScrollThumb>, Without<HandStrip>)>,
     mut pages: Query<(&HandPage, &mut Visibility)>,
+    mut cards: Query<
+        (&HandCardVisual, &HandCardRest, &mut BoxShadow, &mut ZIndex),
+        With<crate::hud::HandRowCard>,
+    >,
 ) {
     let (Some(board), Ok(window)) = (duel.board.as_ref(), windows.single()) else {
         return;
@@ -498,27 +579,27 @@ pub fn apply_hand_scroll(
     // differ, and that is what moved the row sideways on every rebuild.
     let available = hand_available(crate::hud::scale::space(window, ui.as_deref()).x);
     let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
-    let max_scroll = (layout.content_width - available).max(0.0);
 
-    let hovered = board.hand.iter().position(|c| Some(c.id) == duel.hovered);
-    let scroll = hand_scroll_to(
+    let hovered_id = duel.hovered;
+    let hovered = board.hand.iter().position(|c| Some(c.id) == hovered_id);
+    let raw_scroll = hand_scroll_to(
         duel.hand_scroll,
         hovered,
         duel.hovered_at.is_some(),
         layout,
         available,
-    )
-    .clamp(0.0, max_scroll);
+    );
+    let metrics = HandScrollMetrics::compute(layout, available, raw_scroll);
     // Every write below only where the value moved: this runs every frame,
     // a written duel reads as a moved game, and a written `Node` lays the
     // whole interface out again.
-    if duel.hand_scroll.to_bits() != scroll.to_bits() {
-        duel.hand_scroll = scroll;
+    if duel.hand_scroll.to_bits() != metrics.scroll.to_bits() {
+        duel.hand_scroll = metrics.scroll;
     }
 
     for (page, mut visibility) in &mut pages {
         visibility.set_if_neq(
-            if (page.0 < 0 && scroll <= 0.0) || (page.0 > 0 && scroll >= max_scroll) {
+            if (page.0 < 0 && !metrics.show_prev) || (page.0 > 0 && !metrics.show_next) {
                 Visibility::Hidden
             } else {
                 Visibility::Inherited
@@ -526,21 +607,31 @@ pub fn apply_hand_scroll(
         );
     }
     for mut node in &mut thumbs {
-        let width = (available * available / layout.content_width.max(1.0))
-            .clamp(20.0, available.max(20.0));
-        let (width, left) = (
-            px(width),
-            px((available - width).max(0.0) * scroll / max_scroll.max(1.0)),
-        );
+        let (width, left) = (px(metrics.thumb_width), px(metrics.thumb_left));
         if node.width != width || node.left != left {
             node.width = width;
             node.left = left;
         }
     }
     for mut node in &mut strips {
-        let wanted = UiRect::left(px(HAND_STRIP_INSET + layout.lead - scroll));
+        let wanted = UiRect::left(px(metrics.strip_left));
         if node.margin != wanted {
             node.margin = wanted;
+        }
+    }
+    for (visual, rest, mut shadow, mut z) in &mut cards {
+        let is_hovered = hovered_id == Some(visual.object);
+        let want_z = ZIndex(if is_hovered { 2 } else { rest.base_z });
+        if *z != want_z {
+            *z = want_z;
+        }
+        let want_shadow = if is_hovered && !rest.is_selected {
+            halo(palette::ACCENT, 0.85)
+        } else {
+            rest.base_shadow.clone()
+        };
+        if *shadow != want_shadow {
+            *shadow = want_shadow;
         }
     }
 }

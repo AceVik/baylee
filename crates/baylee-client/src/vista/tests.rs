@@ -311,3 +311,91 @@ fn the_pointer_does_not_move_the_front_doors_backdrop() {
     );
     assert_eq!(lean_written(Vista::Interior, right), right);
 }
+
+/// Leaving the login front door directly for the offline lobby (`shown: false`,
+/// `entering: false`) cuts immediately to `Vista::Interior` on frame 1 so the
+/// front-door artwork never lingers behind live lobby UI.
+#[test]
+fn leaving_front_without_portal_cuts_to_interior_on_first_frame() {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(16),
+        ))
+        .insert_resource(Assets::<VistaMaterial>::default())
+        .insert_resource(FrontScene {
+            shown: true,
+            entering: false,
+            ..FrontScene::default()
+        })
+        .insert_resource(Gaze::default())
+        .init_resource::<VistaClock>()
+        .add_systems(Update, paint);
+
+    let front_mat = app
+        .world_mut()
+        .resource_mut::<Assets<VistaMaterial>>()
+        .add(VistaMaterial::of(Handle::default()));
+    let interior_mat = app
+        .world_mut()
+        .resource_mut::<Assets<VistaMaterial>>()
+        .add(VistaMaterial::of(Handle::default()));
+
+    let front = app
+        .world_mut()
+        .spawn((
+            Vista::Front,
+            Settled {
+                presence: 1.0,
+                ..Settled::default()
+            },
+            ComputedNode {
+                size: Vec2::new(1280.0, 720.0),
+                ..ComputedNode::default()
+            },
+            MaterialNode(front_mat),
+            Visibility::Inherited,
+        ))
+        .id();
+    let interior = app
+        .world_mut()
+        .spawn((
+            Vista::Interior,
+            Settled {
+                presence: 0.0,
+                ..Settled::default()
+            },
+            ComputedNode {
+                size: Vec2::new(1280.0, 720.0),
+                ..ComputedNode::default()
+            },
+            MaterialNode(interior_mat),
+            Visibility::Hidden,
+        ))
+        .id();
+
+    app.update();
+    app.world_mut().resource_mut::<FrontScene>().shown = false;
+    app.update();
+
+    assert_eq!(
+        app.world().entity(front).get::<Settled>().unwrap().presence,
+        0.0
+    );
+    assert_eq!(
+        *app.world().entity(front).get::<Visibility>().unwrap(),
+        Visibility::Hidden
+    );
+    assert_eq!(
+        app.world()
+            .entity(interior)
+            .get::<Settled>()
+            .unwrap()
+            .presence,
+        1.0
+    );
+    assert_eq!(
+        *app.world().entity(interior).get::<Visibility>().unwrap(),
+        Visibility::Inherited
+    );
+}

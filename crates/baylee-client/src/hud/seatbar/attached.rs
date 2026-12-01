@@ -30,6 +30,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_client_core::seatplate::{Detail, SeatPlate};
+use bevy::ecs::system::SystemParam;
 
 /// The plate's width at scale 1, step L.
 const PLATE_W: f32 = 268.0;
@@ -1392,35 +1393,43 @@ fn plate_first_line(
             (),
         ));
     }
-    let name_ink = if plate.lost {
-        ink
-    } else if view.active == seat.player {
-        palette::CANDLE
-    } else if seat.player == view.seat {
+    let rest_name_ink = if seat.player == view.seat {
         palette::ACTIVE
     } else {
         ink
     };
-    parts.push(
-        commands
-            .spawn((
-                Text::new(called.to_string()),
-                tf_bold(fonts, 13.0),
-                TextColor(name_ink),
-                TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
-                // The name gives way, and has to be told to: a `NoWrap`
-                // text's automatic minimum is the whole string.
-                Node {
-                    flex_shrink: 1.0,
-                    min_width: px(0),
-                    overflow: Overflow::clip_x(),
-                    ..default()
-                },
-                TurnedClip(Overflow::clip_x()),
-                Pickable::IGNORE,
-            ))
-            .id(),
-    );
+    let name_ink = if plate.lost {
+        ink
+    } else if view.active == seat.player {
+        palette::CANDLE
+    } else {
+        rest_name_ink
+    };
+    let name_entity = commands
+        .spawn((
+            Text::new(called.to_string()),
+            tf_bold(fonts, 13.0),
+            TextColor(name_ink),
+            TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
+            // The name gives way, and has to be told to: a `NoWrap`
+            // text's automatic minimum is the whole string.
+            Node {
+                flex_shrink: 1.0,
+                min_width: px(0),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            TurnedClip(Overflow::clip_x()),
+            Pickable::IGNORE,
+        ))
+        .id();
+    if !plate.lost {
+        commands.entity(name_entity).insert(SeatNameInk {
+            player: seat.player,
+            rest: rest_name_ink,
+        });
+    }
+    parts.push(name_entity);
     // Life at the line's right end.
     let spring = commands
         .spawn((
@@ -1457,6 +1466,9 @@ fn plate_life(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, ink: 
             Pickable::IGNORE,
             children![
                 (
+                    SeatLifeHeart {
+                        player: plate.player,
+                    },
                     Text::new(glyph::HEART.to_string()),
                     icon_tf(fonts, 11.0),
                     TextColor(if low {
@@ -1467,6 +1479,10 @@ fn plate_life(commands: &mut Commands, fonts: &UiFonts, plate: &SeatPlate, ink: 
                     Pickable::IGNORE,
                 ),
                 (
+                    SeatLifeText {
+                        player: plate.player,
+                        rest_ink: ink,
+                    },
                     Text::new(plate.life.to_string()),
                     tf_bold(fonts, 16.0),
                     TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
@@ -1599,6 +1615,12 @@ fn plate_details(
                 Pickable::IGNORE,
             ))
             .id();
+        if let Some(kind) = BaseDetail::from_detail(*detail) {
+            commands.entity(number).insert(SeatDetailText {
+                player: plate.player,
+                kind,
+            });
+        }
         commands.entity(group).add_children(&[icon, number]);
         if let Detail::Hand {
             unlimited: true, ..
@@ -1811,11 +1833,232 @@ pub(crate) struct PhaseHint {
     row: RailRow,
 }
 
+/// Step caption drawn beside a seat's phase tiles and updated in place as steps advance.
 #[derive(Component)]
-pub(crate) struct PhaseCaption {
+pub struct PhaseCaption {
+    pub(crate) player: PlayerId,
+    pub(crate) current: RailRow,
+    pub(crate) lang: Lang,
+}
+
+/// Seat name text eased toward `palette::CANDLE` while that seat is active.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct SeatNameInk {
+    pub(crate) player: PlayerId,
+    pub(crate) rest: Color,
+}
+
+/// Seat life total numeral updated in place when life changes without
+/// tearing down the seat bar.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct SeatLifeText {
     player: PlayerId,
-    current: RailRow,
+    rest_ink: Color,
+}
+
+/// Seat life heart icon whose color toggles to `DANGER` at low life in place.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct SeatLifeHeart {
+    player: PlayerId,
+}
+
+/// The four always-present zone counts on a seat's plate.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum BaseDetail {
+    Hand,
+    Library,
+    Graveyard,
+    Exile,
+}
+
+impl BaseDetail {
+    const fn from_detail(detail: Detail) -> Option<Self> {
+        match detail {
+            Detail::Hand { .. } => Some(Self::Hand),
+            Detail::Library(_) => Some(Self::Library),
+            Detail::Graveyard(_) => Some(Self::Graveyard),
+            Detail::Exile(_) => Some(Self::Exile),
+            _ => None,
+        }
+    }
+}
+
+/// Zone count numeral on a seat's plate updated in place on draws/plays.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct SeatDetailText {
+    player: PlayerId,
+    kind: BaseDetail,
+}
+
+/// One fixed-width digit cell of the turn numeral (`Panel::Turn`).
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct TurnDigit {
+    index: usize,
+}
+
+/// Snapshot key guarding [`update_in_place`] so idle frames do zero query work.
+#[derive(Default, PartialEq, Eq)]
+pub(super) struct LiveBarKey {
+    pub(super) seq: Option<u64>,
+    pub(super) shown: Option<baylee_client_core::phasepace::Shown>,
+    pub(super) lang: Option<Lang>,
+    pub(super) roster: u64,
+    pub(super) reader: Option<PlayerId>,
+}
+
+/// Live-updated text/tooltip queries inside the retained desktop seat bars.
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct SeatBarLive<'w, 's> {
+    captions: Query<
+        'w,
+        's,
+        (&'static mut PhaseCaption, &'static mut Text),
+        (
+            Without<TurnDigit>,
+            Without<SeatLifeText>,
+            Without<SeatDetailText>,
+        ),
+    >,
+    turn_digits: Query<
+        'w,
+        's,
+        (&'static TurnDigit, &'static mut Text),
+        (
+            Without<PhaseCaption>,
+            Without<SeatLifeText>,
+            Without<SeatDetailText>,
+        ),
+    >,
+    life_texts: Query<
+        'w,
+        's,
+        (
+            &'static SeatLifeText,
+            &'static mut Text,
+            &'static mut TextColor,
+        ),
+        (
+            Without<PhaseCaption>,
+            Without<TurnDigit>,
+            Without<SeatDetailText>,
+            Without<SeatLifeHeart>,
+        ),
+    >,
+    life_hearts:
+        Query<'w, 's, (&'static SeatLifeHeart, &'static mut TextColor), Without<SeatLifeText>>,
+    detail_texts: Query<
+        'w,
+        's,
+        (&'static SeatDetailText, &'static mut Text),
+        (
+            Without<PhaseCaption>,
+            Without<TurnDigit>,
+            Without<SeatLifeText>,
+        ),
+    >,
+    plate_hints: Query<'w, 's, (&'static PlateTab, &'static mut crate::hud::Hint)>,
+    pub(super) last: Local<'s, LiveBarKey>,
+}
+
+/// Updates the retained desktop seat bars' dynamic numerals, phase captions
+/// and tooltips in place so stepping through phases or drawing cards never
+/// despawns and respawns the seat bar tree.
+pub(super) fn update_in_place(
+    duel: &Duel,
+    view: &PlayerView,
     lang: Lang,
+    live: &mut SeatBarLive<'_, '_>,
+) {
+    let current = RailRow::current(view.phase, view.step);
+    for (mut caption, mut text) in &mut live.captions {
+        if caption.current != current || caption.lang != lang {
+            caption.current = current;
+            caption.lang = lang;
+            let label = current.name().text(lang);
+            if text.0 != label {
+                text.0 = label.to_string();
+            }
+        }
+    }
+    let turn_digits: Vec<char> = view.turn.to_string().chars().collect();
+    for (slot, mut text) in &mut live.turn_digits {
+        if let Some(&ch) = turn_digits.get(slot.index) {
+            let want = ch.to_string();
+            if text.0 != want {
+                text.0 = want;
+            }
+        }
+    }
+    for (life, mut text, mut color) in &mut live.life_texts {
+        let Some(seat) = view.seat(life.player) else {
+            continue;
+        };
+        let want_text = seat.life.to_string();
+        if text.0 != want_text {
+            text.0 = want_text;
+        }
+        let want_color = if seat.life <= 5 {
+            palette::DANGER
+        } else {
+            life.rest_ink
+        };
+        if color.0 != want_color {
+            color.0 = want_color;
+        }
+    }
+    for (heart, mut color) in &mut live.life_hearts {
+        let Some(seat) = view.seat(heart.player) else {
+            continue;
+        };
+        let want = if seat.life <= 5 {
+            palette::DANGER
+        } else {
+            palette::LEDGE_SOFT
+        };
+        if color.0 != want {
+            color.0 = want;
+        }
+    }
+    for (detail, mut text) in &mut live.detail_texts {
+        let Some(seat) = view.seat(detail.player) else {
+            continue;
+        };
+        let count = match detail.kind {
+            BaseDetail::Hand => seat.hand_count,
+            BaseDetail::Library => seat.library_count,
+            BaseDetail::Graveyard => seat.graveyard_count,
+            BaseDetail::Exile => view
+                .exile
+                .get(detail.player.get() as usize)
+                .map_or(0, |pile| u32::try_from(pile.len()).unwrap_or(u32::MAX)),
+        };
+        let want = count.to_string();
+        if text.0 != want {
+            text.0 = want;
+        }
+    }
+    for (tab, mut hint) in &mut live.plate_hints {
+        let Some(plate) = SeatPlate::of(view, tab.player) else {
+            continue;
+        };
+        let role = super::role_of(duel, tab.player);
+        let called = super::called(
+            lang,
+            duel.reader(),
+            duel.display_statics(),
+            tab.player,
+            role,
+        );
+        let ai = duel.ai_badge(tab.player);
+        let called = ai.map_or(called.as_str(), |_| {
+            baylee_client_core::aiplayers::display_name(&called)
+        });
+        let want = plate_hint(&plate, lang, called, ai);
+        if hint.0 != want {
+            hint.0 = want;
+        }
+    }
 }
 
 /// Hover explains a glyph in the track's existing caption, without a popup.
@@ -1956,7 +2199,7 @@ pub(super) fn spawn_turn(
             Pickable::IGNORE,
         ))
         .id();
-    for digit in view.turn.to_string().chars() {
+    for (index, digit) in view.turn.to_string().chars().enumerate() {
         let cell = commands
             .spawn((
                 Node {
@@ -1966,6 +2209,7 @@ pub(super) fn spawn_turn(
                 },
                 Pickable::IGNORE,
                 children![(
+                    TurnDigit { index },
                     Text::new(digit.to_string()),
                     tf_serif(fonts, TURN_EM / crate::hud::SERIF_SCALE, 800),
                     TextLayout::justify(Justify::Center),

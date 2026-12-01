@@ -178,10 +178,13 @@ pub fn follow_the_rows(mut duel: ResMut<Duel>) {
         board,
         layout,
         hovered,
+        hovered_at,
         ..
     } = duel.bypass_change_detection();
     let moved = match (board.as_ref(), layout.as_ref()) {
-        (Some(board), Some(layout)) => rows.follow(board, layout, *hovered),
+        (Some(board), Some(layout)) => {
+            rows.follow_with_source(board, layout, *hovered, hovered_at.is_some())
+        }
         _ => false,
     };
     if moved {
@@ -225,16 +228,55 @@ impl Looks {
     }
 }
 
+/// How quickly a scrolled row's thumb settles onto its target position and
+/// width, matching card glide speed (`table::motion::SETTLE`).
+const THUMB_SETTLE: f32 = 16.0;
+const THUMB_SETTLED: f32 = 1e-4;
+
+fn ease_thumb(current: Transform, target: Transform, t: f32) -> Transform {
+    let close = current.translation.distance_squared(target.translation)
+        < THUMB_SETTLED * THUMB_SETTLED
+        && current.scale.distance_squared(target.scale) < THUMB_SETTLED * THUMB_SETTLED
+        && (current.rotation.abs_diff_eq(target.rotation, THUMB_SETTLED)
+            || current
+                .rotation
+                .abs_diff_eq(-target.rotation, THUMB_SETTLED));
+    if close {
+        return target;
+    }
+    if t <= 0.0 {
+        return current;
+    }
+    Transform {
+        translation: current.translation.lerp(target.translation, t),
+        rotation: current.rotation.slerp(target.rotation, t),
+        scale: current.scale.lerp(target.scale, t),
+    }
+}
+
 /// Lays each scrolled row's pad and bar, and takes away those of a row that
 /// fits again.
+#[allow(clippy::too_many_arguments)]
 pub fn sync_row_bars(
     mut commands: Commands,
     duel: Res<Duel>,
+    time: Option<Res<Time>>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    placing: Option<Res<crate::table::Placing>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut looks: Local<Option<Looks>>,
     mut parts: Query<(Entity, &RowBar, &mut Transform)>,
 ) {
+    let still = prefs.is_some_and(|p| p.all().reduce_motion)
+        || placing.is_some_and(|p| p.active())
+        || time.is_none();
+    let thumb_t = if still {
+        1.0
+    } else {
+        let dt = time.map_or(0.0, |t| t.delta_secs());
+        1.0 - (-THUMB_SETTLE * dt).exp()
+    };
     let mut wanted: HashMap<(RowKey, Part), Transform> = HashMap::new();
     if let (Some(board), Some(layout)) = (duel.board.as_ref(), duel.layout.as_ref()) {
         for pod in &board.pods {
@@ -267,7 +309,12 @@ pub fn sync_row_bars(
     for (entity, bar, mut transform) in &mut parts {
         match wanted.remove(&(bar.row, bar.part)) {
             Some(target) => {
-                transform.set_if_neq(target);
+                let next = if bar.part == Part::Thumb && !still {
+                    ease_thumb(*transform, target, thumb_t)
+                } else {
+                    target
+                };
+                transform.set_if_neq(next);
             }
             None => commands.entity(entity).despawn(),
         }

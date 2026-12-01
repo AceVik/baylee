@@ -182,3 +182,72 @@ fn a_late_keyword_mesh_fills_in_a_cached_card_without_a_new_view() {
     app.update();
     assert_eq!(app.world().resource::<SceneIndex>().marks[&id].2, strip);
 }
+
+#[test]
+fn scrolled_in_cards_glide_from_pre_scroll_offset_instead_of_popping() {
+    let mut app = app();
+    let creatures: Vec<_> = (1..=60)
+        .map(|slot| token(slot, 0, &format!("Bear {slot}"), 2, 2))
+        .collect();
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.receive_view(ViewBuilder::new(2).with_battlefield(0, creatures).build());
+        crate::rebuild_board(&mut duel);
+        duel.layout = Some(TableLayout::new(
+            &[PlayerId::new(0), PlayerId::new(1)],
+            16.0 / 9.0,
+            None,
+        ));
+    }
+    app.update();
+    let initial_ids: std::collections::HashSet<ObjectId> = app
+        .world()
+        .resource::<SceneIndex>()
+        .cards
+        .keys()
+        .copied()
+        .collect();
+    assert!(
+        initial_ids.len() < 60,
+        "row must overflow so scrolling brings in new cards (got {})",
+        initial_ids.len()
+    );
+
+    // Scroll the creatures row forward so new cards enter on the right.
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        let board = duel.board.clone().expect("board");
+        let layout = duel.layout.clone().expect("layout");
+        assert!(duel.rows.wheel(
+            &board,
+            &layout,
+            (
+                PlayerId::new(0),
+                baylee_client_core::layout::LaneKind::Creatures
+            ),
+            baylee_client_core::rowscroll::ROW_STEP * 3.0,
+        ));
+    }
+    app.update();
+
+    let index = app.world().resource::<SceneIndex>();
+    let newly_entered: Vec<(ObjectId, Entity)> = index
+        .cards
+        .iter()
+        .filter(|(id, _)| !initial_ids.contains(id))
+        .map(|(id, e)| (*id, *e))
+        .collect();
+    assert!(
+        !newly_entered.is_empty(),
+        "scrolling forward must spawn newly visible cards"
+    );
+    for (id, entity) in newly_entered {
+        let tf = app.world().get::<Transform>(entity).expect("transform");
+        let motion = app.world().get::<Motion>(entity).expect("motion");
+        let offset = (tf.translation - motion.target.translation).length();
+        assert!(
+            offset > 0.05,
+            "newly scrolled-in card {id:?} popped straight onto target instead of gliding (offset={offset})"
+        );
+    }
+}

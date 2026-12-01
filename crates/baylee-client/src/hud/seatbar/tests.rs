@@ -427,3 +427,82 @@ fn a_seat_is_called_you_only_by_the_one_who_sits_in_it() {
     assert_eq!(name(Some(view.seat)), "You (Alice)");
     assert_eq!(name(None), "Alice");
 }
+
+/// Stepping through every phase of a turn, drawing cards, changing life, and
+/// handing the turn to the opponent updates the desktop seat bars in place
+/// without despawning and respawning `SeatBarRoot`.
+#[test]
+fn phase_steps_and_turn_handoff_update_seat_bars_in_place() {
+    use baylee_view::{Phase, Step};
+
+    let bars = |app: &mut App| {
+        app.world_mut()
+            .query_filtered::<Entity, With<SeatBarRoot>>()
+            .iter(app.world())
+            .next()
+    };
+    let mut app = table();
+    let root_before = bars(&mut app).expect("seat bar root");
+
+    let steps = [
+        (1, 0, Phase::Beginning, Step::Untap, 20, 7),
+        (1, 0, Phase::Beginning, Step::Upkeep, 20, 7),
+        (1, 0, Phase::Beginning, Step::Draw, 20, 8),
+        (1, 0, Phase::FirstMain, Step::Main, 20, 8),
+        (1, 0, Phase::Combat, Step::CombatBegin, 20, 8),
+        (1, 0, Phase::Combat, Step::DeclareAttackers, 20, 8),
+        (1, 0, Phase::Combat, Step::DeclareBlockers, 20, 8),
+        (1, 0, Phase::Combat, Step::CombatDamage, 17, 8),
+        (1, 0, Phase::Combat, Step::CombatEnd, 17, 8),
+        (1, 0, Phase::SecondMain, Step::Main, 17, 8),
+        (1, 0, Phase::Ending, Step::End, 17, 8),
+        (1, 0, Phase::Ending, Step::Cleanup, 17, 7),
+        (2, 1, Phase::Beginning, Step::Untap, 17, 7),
+        (2, 1, Phase::FirstMain, Step::Main, 17, 7),
+    ];
+
+    for (i, (turn, active, phase, step, opp_life, my_hand)) in steps.into_iter().enumerate() {
+        {
+            let mut duel = app.world_mut().resource_mut::<Duel>();
+            let view = duel.view.as_mut().expect("view");
+            view.seq = (i as u64) + 2;
+            view.turn = turn;
+            view.active = PlayerId::new(active);
+            view.phase = phase;
+            view.step = step;
+            view.seats[1].life = opp_life;
+            view.seats[0].hand_count = my_hand;
+            crate::rebuild_board(&mut duel);
+        }
+        app.update();
+        assert_eq!(
+            bars(&mut app),
+            Some(root_before),
+            "phase step ({turn}, {phase:?}, {step:?}) tore down SeatBarRoot"
+        );
+    }
+
+    // Verify in-place text updates actually landed on the retained tree.
+    let captions: Vec<RailRow> = app
+        .world_mut()
+        .query::<&attached::PhaseCaption>()
+        .iter(app.world())
+        .map(|c| c.current)
+        .collect();
+    assert_eq!(captions, vec![RailRow::Main1, RailRow::Main1]);
+
+    let all_texts: Vec<String> = app
+        .world_mut()
+        .query::<&Text>()
+        .iter(app.world())
+        .map(|t| t.0.clone())
+        .collect();
+    assert!(
+        all_texts.iter().any(|t| t == "2"),
+        "turn digit updated to 2"
+    );
+    assert!(
+        all_texts.iter().any(|t| t == "17"),
+        "opponent life updated to 17"
+    );
+}
