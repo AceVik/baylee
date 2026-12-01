@@ -886,7 +886,7 @@ fn paint(
         #[cfg(target_arch = "wasm32")]
         {
             let _ = theme;
-            (false, 11u8, None)
+            (false, 11u8, None::<String>)
         }
     };
 
