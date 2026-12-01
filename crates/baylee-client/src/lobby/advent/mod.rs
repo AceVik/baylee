@@ -48,6 +48,9 @@ pub(crate) struct RefreshInventory;
 #[derive(Message)]
 pub(crate) struct ShowReward(pub Id);
 
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) struct DrawSet;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Screen {
     Closed,
@@ -185,7 +188,7 @@ impl Book {
     pub(crate) fn holds_keys(&self) -> bool {
         self.visible() || self.just_closed
     }
-    fn touch(&mut self) {
+    pub(super) fn touch(&mut self) {
         self.revision = self.revision.wrapping_add(1);
     }
     fn push(&mut self, request: api::Request) {
@@ -220,6 +223,18 @@ impl Book {
             .doors
             .iter()
             .find(|d| d.door == number)
+    }
+    fn max_page(&self) -> usize {
+        match self.screen {
+            Screen::Gallery => self.inventory.len().saturating_sub(1) / 6,
+            Screen::Door(door) => self
+                .puzzle
+                .as_ref()
+                .filter(|p| p.door == door)
+                .and_then(|p| p.puzzle.choices(&p.line).ok())
+                .map_or(0, |choices| choices.len().saturating_sub(1) / 8),
+            _ => 0,
+        }
     }
     fn request_inventory(&mut self) {
         if self
@@ -263,6 +278,7 @@ pub(super) fn install(app: &mut App) {
         Update,
         (draw::actions, draw::render, draw::entries)
             .chain()
+            .in_set(DrawSet)
             .after(assets::poll)
             .run_if(resource_exists::<crate::hud::UiFonts>)
             .run_if(in_state(crate::DuelPhase::Closed)),

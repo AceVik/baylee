@@ -33,6 +33,8 @@ pub(super) fn plaque(commands: &mut Commands, kit: Kit) -> Entity {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                row_gap: kit.m.px(2.),
+                padding: UiRect::axes(kit.m.px(56.), kit.m.px(6.)),
                 overflow: Overflow::clip(),
                 border_radius: BorderRadius::all(kit.m.px(9.)),
                 border: UiRect::all(kit.m.px(1.)),
@@ -47,6 +49,7 @@ pub(super) fn plaque(commands: &mut Commands, kit: Kit) -> Entity {
             Text::new(Phrase::AdventTavern.text(kit.lang())),
             crate::hud::tf(kit.fonts, kit.m.small),
             TextColor(Color::srgb(0.94, 0.79, 0.55)),
+            TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
         .id();
@@ -55,6 +58,7 @@ pub(super) fn plaque(commands: &mut Commands, kit: Kit) -> Entity {
             Text::new(Phrase::AdventName.text(kit.lang())),
             crate::hud::tf_bold(kit.fonts, kit.m.head),
             TextColor(Color::srgb(1., 0.96, 0.84)),
+            TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
         .id();
@@ -96,7 +100,10 @@ pub(super) fn install(app: &mut App) {
     }
     embedded_asset!(app, "light.wesl");
     app.add_plugins(UiMaterialPlugin::<Light>::default())
-        .add_systems(Update, (attach, animate, light_doors).chain());
+        .add_systems(
+            Update,
+            (attach, animate, light_doors).chain().after(super::DrawSet),
+        );
 }
 
 #[derive(Component, Clone, Copy)]
@@ -258,6 +265,7 @@ pub(super) fn mosaic(
                 aspect_ratio: Some(1.5),
                 align_self: AlignSelf::Center,
                 flex_shrink: 0.,
+                border_radius: BorderRadius::all(crate::shellkit::px_fixed(tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),
                 ..default()
             },
@@ -293,9 +301,10 @@ pub(super) fn mosaic(
             Phrase::AdventImageFailed.text(kit.lang()),
             tokens::MUTED,
         );
+        let actions = super::draw::action_row(commands, parent, kit);
         super::draw::tile_action(
             commands,
-            parent,
+            actions,
             kit,
             Phrase::AdventRetry.text(kit.lang()),
             Action::Retry,
@@ -369,6 +378,7 @@ fn number_plate(commands: &mut Commands, kit: Kit, door: &api::Door, special: bo
         .spawn((
             Node {
                 align_items: AlignItems::Center,
+                flex_shrink: 0.0,
                 column_gap: kit.m.px(4.),
                 padding: UiRect::axes(kit.m.px(6.), kit.m.px(2.)),
                 border_radius: BorderRadius::all(px(4)),
@@ -382,30 +392,38 @@ fn number_plate(commands: &mut Commands, kit: Kit, door: &api::Door, special: bo
             Pickable::IGNORE,
         ))
         .id();
-    let mark = if matches!(door.state, api::DoorState::Claimed | api::DoorState::Solved) {
-        " ✓"
-    } else {
-        ""
-    };
     let text = commands
         .spawn((
-            Text::new(format!("{n}{mark}")),
+            Text::new(n.to_string()),
             crate::hud::tf_bold(kit.fonts, if n == 24 { kit.m.head } else { kit.m.text }),
             TextColor(if special { tokens::GOLD } else { tokens::INK }),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
     commands.entity(plate).add_child(text);
-    if door.state == api::DoorState::Open {
-        let star = commands
+    let badge_glyph = match door.state {
+        api::DoorState::Open => Some((crate::lobby::parts::STAR, tokens::GOLD)),
+        api::DoorState::Claimed | api::DoorState::Solved => Some((
+            crate::hud::glyph::CHECK,
+            if special {
+                tokens::GOLD
+            } else {
+                tokens::ACCENT
+            },
+        )),
+        _ => None,
+    };
+    if let Some((glyph, color)) = badge_glyph {
+        let icon = commands
             .spawn((
-                Text::new(crate::lobby::parts::STAR.to_string()),
+                Text::new(glyph.to_string()),
                 crate::hud::icon_tf(kit.fonts, kit.m.small * 0.80),
-                TextColor(tokens::GOLD),
+                TextColor(color),
                 Pickable::IGNORE,
             ))
             .id();
-        commands.entity(plate).add_child(star);
+        commands.entity(plate).add_child(icon);
     }
     plate
 }
