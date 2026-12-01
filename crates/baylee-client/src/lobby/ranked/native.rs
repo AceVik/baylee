@@ -620,6 +620,56 @@ pub(crate) fn board_find_self(
         players,
         account,
         deck,
+        false,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn board_jump_to_self(
+    state: &mut LobbyState,
+    season: Option<Id>,
+    format: Format,
+    track: baylee_account::ranked::Track,
+    league: baylee_account::ranked::League,
+    division: Option<u8>,
+    players: baylee_account::ranked::ai::BoardPlayers,
+    account: Id,
+    deck: Option<[u8; 32]>,
+) {
+    public::request_find_self(
+        &mut state.ranked_net,
+        season,
+        format,
+        track,
+        league,
+        division,
+        players,
+        account,
+        deck,
+        true,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn board_jump_to_last(
+    state: &mut LobbyState,
+    season: Option<Id>,
+    format: Format,
+    track: baylee_account::ranked::Track,
+    league: baylee_account::ranked::League,
+    division: Option<u8>,
+    players: baylee_account::ranked::ai::BoardPlayers,
+    known: Vec<(baylee_account::ranked::Cursor, usize)>,
+) {
+    public::request_jump_to_last(
+        &mut state.ranked_net,
+        season,
+        format,
+        track,
+        league,
+        division,
+        players,
+        known,
     );
 }
 

@@ -11407,6 +11407,24 @@ RankedBoardPeople = People
 # The ladder's groups: AI players only.
 RankedBoardAi = AIs
 RankedBoardEmptyAi = No AI player stands in this group yet.
+# Switch label on the Ranked desk: only match against human players.
+RankedHumanOnly = Human players only
+# Compact current page out of total or discovered pages on the Ranked ladder.
+# Arguments: page, total
+RankedPageOf = Page { $page } / { $total }
+# Quick-jump button on the Ranked ladder to locate the signed-in player.
+RankedJumpToSelf = To me
+# Tooltip for the quick-jump button on the Ranked ladder.
+# Arguments: rank
+RankedJumpToSelfHint = Jump to your rank ({ $rank })
+# Pagination tooltip: jump to the first page of standings.
+RankedFirstPage = First page
+# Pagination tooltip: go to the previous page of standings.
+RankedPrevPage = Previous page
+# Pagination tooltip: go to the next page of standings.
+RankedNextPage = Next page
+# Pagination tooltip: jump to the last page of standings.
+RankedLastPage = Last page
 # What kind of mind an AI player is, inside its badge's spoken words.
 AiKindHouse = house AI
 AiKindModel = language model

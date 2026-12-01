@@ -1,13 +1,18 @@
-//! Retained board body. The scroll region and its scrollbar survive network refreshes.
-use super::board::{board_row, filters};
+//! Retained board body. The scroll region, its scrollbar, and its top/bottom
+//! scroll-edge indicators survive network refreshes.
+use super::board::{board_row, filters, header_filters};
 use super::{
     Action, Format, Kit, Lang, League, List, Live, LobbyState, Metrics, ORDER, Phrase, Press,
-    Scrolled, Track, Ui, Weight, api, board, controls, format_name, orders, parts, tokens,
+    Scrolled, Track, Ui, Weight, api, board, controls, format_name, orders, parts, rank_name,
+    tokens,
 };
-use crate::hud::glyph;
-use crate::lobby::{Scrollable, scrollbars};
-use crate::shellkit::{ShellMetrics, surfaces};
+use crate::ambience::{ClickPulse, Feel, FeelBorder, FeelShadow};
+use crate::hud::{glyph, icon_tf, tf, tf_bold};
+use crate::lobby::{Scrollable, hint::HoverHint, scrollbars};
+use crate::shellkit::{Role, ShellMetrics, px_fixed, sheen::Sheen, surfaces};
 use bevy::prelude::*;
+use bevy::ui::{BackgroundGradient, ColorStop, LinearGradient};
+use std::f32::consts::TAU;
 
 #[derive(Component)]
 pub(super) struct Page {
@@ -18,10 +23,40 @@ pub(super) struct Page {
 }
 
 struct Board {
+    header_controls: Entity,
     filters: Entity,
-    loading: Entity,
     list: Entity,
     pager: Entity,
+}
+
+/// Animated glyph inside the icon-only Reload button in the leaderboard header.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct RefreshIcon {
+    button: Entity,
+    angle: f32,
+    target_spin: f32,
+    hover_tilt: f32,
+    seen_seq: u64,
+    was_busy: bool,
+}
+
+/// Top or bottom scroll-edge fade + subtle chevron overlay pinned inside the
+/// leaderboard viewport (`Pickable::IGNORE`).
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct ScrollEdge {
+    pub(crate) target: Entity,
+    pub(crate) top: bool,
+    rim: Entity,
+    chevron: Entity,
+    shown: Option<f32>,
+}
+
+impl ScrollEdge {
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn opacity(&self) -> f32 {
+        self.shown.unwrap_or(0.0)
+    }
 }
 
 type PaintedRows = (
@@ -37,11 +72,11 @@ pub(super) struct Painted {
     key: Option<(Entity, u64, u64)>,
     scroll: Option<Viewport>,
     format: Option<Format>,
-    filters: Option<(Track, League, Option<u8>, api::ai::BoardPlayers)>,
+    header_filters: Option<(Track, api::ai::BoardPlayers)>,
+    filters: Option<(Track, League, Option<u8>)>,
     rows: Option<PaintedRows>,
     seasons: Option<(Vec<api::Season>, bool, bool)>,
     pager: Option<Pager>,
-    busy: Option<bool>,
     /// The title the page wears: Ranked play for an account that can queue,
     /// Leaderboards for a guest reading the ladder.
     title: Option<Phrase>,
@@ -60,14 +95,30 @@ struct Viewport {
 }
 
 #[derive(PartialEq, Eq)]
-#[allow(clippy::struct_excessive_bools)] // four independent switches of one strip
+#[allow(clippy::struct_excessive_bools)]
 struct Pager {
-    season: String,
-    browsing_seasons: bool,
     page: usize,
+    known_pages: usize,
+    total_known: bool,
     previous: bool,
     next: bool,
     busy: bool,
+    browsing_seasons: bool,
+    self_rank: Option<String>,
+}
+
+/// Returns up to 5 contiguous 1-based page numbers centered around `current`.
+#[must_use]
+pub(crate) fn page_window(current: usize, max_known: usize) -> std::ops::RangeInclusive<usize> {
+    let max_known = max_known.max(current).max(1);
+    let current = current.clamp(1, max_known);
+    if max_known <= 5 {
+        return 1..=max_known;
+    }
+    let mut start = current.saturating_sub(2).max(1);
+    let end = (start + 4).min(max_known);
+    start = end.saturating_sub(4).max(1);
+    start..=end
 }
 
 pub(super) fn column(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
@@ -76,7 +127,7 @@ pub(super) fn column(commands: &mut Commands, parent: Entity, kit: Kit) -> Entit
             Node {
                 flex_direction: FlexDirection::Column,
                 min_width: px(0),
-                row_gap: kit.m.space(1),
+                row_gap: kit.m.px(6.0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -125,8 +176,8 @@ fn page_root(commands: &mut Commands, root: Entity, kit: Kit, compact: bool) -> 
                 align_self: AlignSelf::Center,
                 margin: UiRect::horizontal(Val::Auto),
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px(kit.m.body)),
-                row_gap: kit.m.space(2),
+                padding: UiRect::axes(px(kit.m.body), kit.m.px(10.0)),
+                row_gap: kit.m.px(10.0),
                 overflow: if compact {
                     Overflow::scroll_y()
                 } else {
@@ -169,7 +220,7 @@ fn masthead(commands: &mut Commands, page: Entity, kit: Kit) -> (Entity, Entity)
             node.flex_wrap = FlexWrap::Wrap;
             node.align_items = AlignItems::Center;
             node.column_gap = kit.m.space(1);
-            node.padding = UiRect::axes(kit.m.space(2), kit.m.space(1));
+            node.padding = UiRect::axes(kit.m.space(2), kit.m.px(6.0));
         });
     commands.entity(page).add_child(top);
     let back = controls::button_compact(
@@ -226,8 +277,8 @@ fn desk_and_board(
                 } else {
                     FlexDirection::Row
                 },
-                column_gap: kit.m.space(2),
-                row_gap: kit.m.space(2),
+                column_gap: kit.m.px(12.0),
+                row_gap: kit.m.px(12.0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -240,7 +291,7 @@ fn desk_and_board(
         if compact {
             percent(100)
         } else {
-            kit.m.px(420.0)
+            kit.m.px(396.0)
         },
     );
     commands
@@ -249,14 +300,14 @@ fn desk_and_board(
         .and_modify(move |mut n| {
             n.flex_shrink = 0.0;
             n.min_height = px(0);
-            n.row_gap = kit.m.space(1);
+            n.row_gap = kit.m.px(8.0);
             if !compact {
                 n.overflow = Overflow::clip();
                 n.padding = UiRect {
-                    left: crate::shellkit::px_fixed(kit.m.pad),
-                    top: crate::shellkit::px_fixed(kit.m.pad),
-                    bottom: crate::shellkit::px_fixed(kit.m.pad),
-                    right: crate::shellkit::px_fixed(4.0),
+                    left: px_fixed((kit.m.pad - 2.0).max(10.0)),
+                    top: px_fixed((kit.m.pad - 4.0).max(10.0)),
+                    bottom: px_fixed((kit.m.pad - 4.0).max(10.0)),
+                    right: px_fixed(4.0),
                 };
             }
         });
@@ -270,15 +321,15 @@ fn desk_and_board(
                 Node {
                     flex_direction: FlexDirection::Column,
                     overflow: Overflow::scroll_y(),
-                    row_gap: kit.m.space(1),
+                    row_gap: kit.m.px(7.0),
                     min_height: px(0),
-                    padding: UiRect::right(crate::shellkit::px_fixed((kit.m.pad - 8.0).max(0.0))),
+                    padding: UiRect::right(px_fixed((kit.m.pad - 8.0).max(0.0))),
                     ..default()
                 },
                 surfaces::SheetScroller,
                 Scrollable(List::RankedDesk),
                 ScrollPosition(Vec2::new(0.0, scrolled.get(List::RankedDesk))),
-                crate::shellkit::Role::Scroll,
+                Role::Scroll,
                 Pickable::default(),
             ))
             .id();
@@ -298,41 +349,214 @@ fn pad_right(commands: &mut Commands, entity: Entity, right: Val) {
         });
 }
 
+/// Top header row of the leaderboard panel:
+/// `Rangliste` title — `Spieler / Decks` & `Alle / Menschen / KIs` toggles — icon-only Reload button.
 fn board_header(commands: &mut Commands, board: Entity, kit: Kit, right_inset: Val) -> Entity {
-    let head = parts::row(commands, kit, true);
-    pad_right(commands, head, right_inset);
+    let head = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.0),
+                row_gap: kit.m.px(6.0),
+                padding: UiRect::right(right_inset),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     let title = parts::marked_line(
         commands,
         kit,
         glyph::TROPHY,
         Phrase::RankedStandings.text(kit.lang()),
-        kit.m.head,
+        kit.m.head * 0.94,
         tokens::INK,
     );
     let space = parts::grow(commands);
-    let loading = parts::line(
-        commands,
-        kit,
-        Phrase::RankedBoardLoading.text(kit.lang()),
-        kit.m.small,
-        tokens::MUTED,
-    );
-    commands.entity(loading).insert(Visibility::Hidden);
-    let refresh = controls::button_compact(
-        commands,
-        kit,
-        Some(glyph::REFRESH),
-        Phrase::Refresh.text(kit.lang()),
-        Weight::Ghost,
-        Live::Yes,
-        Press::Ranked(Action::Refresh),
-    );
-    orders::stop(commands, refresh, &ORDER, "refresh");
+    let header_controls = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.0),
+                row_gap: kit.m.px(4.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let refresh = spawn_refresh_icon_button(commands, kit);
     commands
         .entity(head)
-        .add_children(&[title, space, loading, refresh]);
+        .add_children(&[title, space, header_controls, refresh]);
     commands.entity(board).add_child(head);
-    loading
+    header_controls
+}
+
+/// Icon-only `glyph::REFRESH` button with `HoverHint` tooltip and crisp
+/// hover/click spin + pulse animation.
+fn spawn_refresh_icon_button(commands: &mut Commands, kit: Kit) -> Entity {
+    let lang = kit.lang();
+    let rest_bg = tokens::CONTROL.with_alpha(0.62);
+    let hot_bg = tokens::ACCENT.with_alpha(0.20);
+    let rest_rim = tokens::BORDER.with_alpha(0.75);
+    let hot_rim = tokens::ACCENT.with_alpha(0.90);
+    let button = commands
+        .spawn((
+            Role::Button,
+            Node {
+                width: kit.m.px(32.0),
+                min_width: kit.m.px(32.0),
+                height: kit.m.px(32.0),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(7.0)),
+                ..default()
+            },
+            BackgroundColor(rest_bg),
+            BorderColor::all(rest_rim),
+            Feel::tinting_to(rest_bg, hot_bg),
+            FeelBorder {
+                rest: rest_rim,
+                hot: hot_rim,
+                press: tokens::ACCENT.with_alpha(0.55),
+            },
+            FeelShadow,
+            ClickPulse::secondary(),
+            Sheen,
+            HoverHint(Phrase::Refresh.text(lang).to_owned()),
+            Press::Ranked(Action::Refresh),
+        ))
+        .id();
+    orders::stop(commands, button, &ORDER, "refresh");
+    let icon = commands
+        .spawn((
+            RefreshIcon {
+                button,
+                angle: 0.0,
+                target_spin: 0.0,
+                hover_tilt: 0.0,
+                seen_seq: 0,
+                was_busy: false,
+            },
+            Text::new(glyph::REFRESH.to_string()),
+            icon_tf(kit.fonts, kit.m.small * 1.02),
+            TextColor(tokens::INK),
+            UiTransform::default(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(button).add_child(icon);
+    button
+}
+
+/// Spawns top and bottom non-scrolling scroll-edge fade + subtle chevron
+/// overlays (`Pickable::IGNORE`) inside `viewport` targeting `list`.
+fn spawn_scroll_edges(commands: &mut Commands, viewport: Entity, list: Entity, kit: Kit) {
+    for top in [true, false] {
+        let gradient = scroll_edge_gradient(top, 0.0);
+        let rim = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: kit.m.px(8.0),
+                    right: kit.m.px(8.0),
+                    top: if top { px_fixed(0.0) } else { Val::Auto },
+                    bottom: if top { Val::Auto } else { px_fixed(0.0) },
+                    height: px_fixed(1.5),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(tokens::ACCENT.with_alpha(0.0)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let chevron = commands
+            .spawn((
+                Text::new(if top {
+                    glyph::CHEVRON_UP.to_string()
+                } else {
+                    glyph::CHEVRON_DOWN.to_string()
+                }),
+                icon_tf(kit.fonts, kit.m.small * 0.80),
+                TextColor(tokens::ACCENT.with_alpha(0.0)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let badge = commands
+            .spawn((
+                Node {
+                    padding: UiRect::axes(kit.m.px(8.0), px_fixed(1.5)),
+                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BackgroundColor(tokens::PANEL.with_alpha(0.72)),
+                Pickable::IGNORE,
+            ))
+            .add_child(chevron)
+            .id();
+        let edge = commands
+            .spawn((
+                ScrollEdge {
+                    target: list,
+                    top,
+                    rim,
+                    chevron,
+                    shown: None,
+                },
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px_fixed(0.0),
+                    right: px_fixed(0.0),
+                    top: if top { px_fixed(0.0) } else { Val::Auto },
+                    bottom: if top { Val::Auto } else { px_fixed(0.0) },
+                    height: kit.m.px(26.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    justify_content: if top {
+                        JustifyContent::FlexStart
+                    } else {
+                        JustifyContent::FlexEnd
+                    },
+                    padding: if top {
+                        UiRect::top(px_fixed(3.0))
+                    } else {
+                        UiRect::bottom(px_fixed(3.0))
+                    },
+                    ..default()
+                },
+                gradient,
+                ZIndex(3),
+                Visibility::Hidden,
+                Pickable::IGNORE,
+            ))
+            .add_children(&[rim, badge])
+            .id();
+        commands.entity(viewport).add_child(edge);
+    }
+}
+
+fn scroll_edge_gradient(top: bool, alpha: f32) -> BackgroundGradient {
+    let veil = tokens::PANEL;
+    let stops = vec![
+        ColorStop::new(veil.with_alpha(0.92 * alpha), Val::Percent(0.0)),
+        ColorStop::new(veil.with_alpha(0.48 * alpha), Val::Percent(52.0)),
+        ColorStop::new(veil.with_alpha(0.0), Val::Percent(100.0)),
+    ];
+    let linear = if top {
+        LinearGradient::to_bottom(stops)
+    } else {
+        LinearGradient::to_top(stops)
+    };
+    BackgroundGradient::from(linear)
 }
 
 fn board_panel(
@@ -348,7 +572,7 @@ fn board_panel(
         kit,
         if compact { percent(100) } else { Val::Auto },
     );
-    let right_inset = crate::shellkit::px_fixed((kit.m.pad - 4.0).max(0.0));
+    let right_inset = px_fixed((kit.m.pad - 4.0).max(0.0));
     commands
         .entity(board)
         .entry::<Node>()
@@ -356,12 +580,12 @@ fn board_panel(
             n.flex_grow = 1.0;
             n.min_height = px(0);
             n.min_width = px(0);
-            n.row_gap = kit.m.space(2);
+            n.row_gap = kit.m.px(7.0);
             n.padding = UiRect {
-                left: crate::shellkit::px_fixed(kit.m.pad),
-                top: crate::shellkit::px_fixed(kit.m.pad),
-                bottom: crate::shellkit::px_fixed(kit.m.pad),
-                right: crate::shellkit::px_fixed(4.0),
+                left: px_fixed((kit.m.pad - 2.0).max(10.0)),
+                top: px_fixed((kit.m.pad - 4.0).max(10.0)),
+                bottom: px_fixed((kit.m.pad - 6.0).max(8.0)),
+                right: px_fixed(4.0),
             };
             if compact {
                 n.flex_shrink = 0.0;
@@ -373,7 +597,7 @@ fn board_panel(
             }
         });
     commands.entity(content).add_child(board);
-    let loading = board_header(commands, board, kit, right_inset);
+    let header_controls = board_header(commands, board, kit, right_inset);
     let filters = column(commands, board, kit);
     pad_right(commands, filters, right_inset);
     let list = commands
@@ -387,17 +611,40 @@ fn board_panel(
             },
             Scrollable(List::Ranked),
             ScrollPosition(Vec2::new(0.0, scrolled.get(List::Ranked))),
-            crate::shellkit::Role::Scroll,
+            Role::Scroll,
             Pickable::default(),
         ))
         .id();
-    scrollbars::attach_slim_stable(commands, board, list, metrics);
-    let pager = parts::row(commands, kit, true);
-    pad_right(commands, pager, right_inset);
+    let (viewport, _bar) = scrollbars::attach_slim_stable_viewport(commands, board, list, metrics);
+    spawn_scroll_edges(commands, viewport, list, kit);
+
+    let pager = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.0),
+                row_gap: kit.m.px(4.0),
+                padding: UiRect {
+                    top: kit.m.px(6.0),
+                    right: right_inset,
+                    bottom: px_fixed(0.0),
+                    left: px_fixed(0.0),
+                },
+                border: UiRect::top(px_fixed(1.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BorderColor::all(tokens::BORDER.with_alpha(0.35)),
+            Pickable::IGNORE,
+        ))
+        .id();
     commands.entity(board).add_child(pager);
     Board {
+        header_controls,
         filters,
-        loading,
         list,
         pager,
     }
@@ -444,6 +691,7 @@ pub(super) fn label(
     let line = parts::line(commands, kit, text, size, ink);
     commands.entity(parent).add_child(line);
 }
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn patch(
     mut commands: Commands,
@@ -532,7 +780,15 @@ fn paint_controls(commands: &mut Commands, slots: &Page, kit: Kit, ui: &Ui, pain
             );
         }
     }
-    let filter = (ui.track, ui.league, ui.division, ui.players);
+    let head_filter = (ui.track, ui.players);
+    if painted.header_filters != Some(head_filter) {
+        painted.header_filters = Some(head_filter);
+        commands
+            .entity(slots.board.header_controls)
+            .despawn_children();
+        header_filters(commands, slots.board.header_controls, kit, ui);
+    }
+    let filter = (ui.track, ui.league, ui.division);
     if painted.filters != Some(filter) {
         painted.filters = Some(filter);
         commands.entity(slots.board.filters).despawn_children();
@@ -580,26 +836,14 @@ fn paint_board(
     let net = &state.ranked_net;
     let ui = &state.ranked;
     let lang = kit.lang();
-    if painted.busy != Some(net.board_busy) {
-        painted.busy = Some(net.board_busy);
-        commands.entity(board.loading).insert(if net.board_busy {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-    }
     // Keep the complete view in place, including its empty state and pager,
     // even when several filters change before a reply comes back.
     if net.board_busy && (painted.rows.is_some() || painted.seasons.is_some()) {
         return;
     }
-    let (season, entries, next) = match &net.board {
-        Some(api::Response::Board {
-            season,
-            entries,
-            next,
-        }) => (season.name.as_str(), entries.as_slice(), next.is_some()),
-        _ => ("", &[][..], false),
+    let (entries, next) = match &net.board {
+        Some(api::Response::Board { entries, next, .. }) => (entries.as_slice(), next.is_some()),
+        _ => (&[][..], false),
     };
     let notice = if net.board_error.is_some() {
         Some(Phrase::RankedBoardFailed)
@@ -651,26 +895,44 @@ fn paint_board(
             painted.seasons = None;
         }
     }
+
+    let self_rank = if state.has_central_account() {
+        book.and_then(|b| b.own_standing(ui.format, ui.track))
+            .filter(|standing| standing.rank.league != League::Unranked)
+            .map(|standing| rank_name(standing.rank, lang))
+    } else {
+        None
+    };
+
     let pager = if ui.browsing_seasons {
+        let page = ui.season_pages.len() + 1;
+        let has_next = matches!(
+            net.board,
+            Some(api::Response::Seasons { next: Some(_), .. })
+        );
         Pager {
-            season: Phrase::RankedSeasons.text(lang).to_owned(),
-            browsing_seasons: true,
-            page: ui.season_pages.len() + 1,
+            page,
+            known_pages: page + usize::from(has_next),
+            total_known: !has_next,
             previous: !ui.season_pages.is_empty(),
-            next: matches!(
-                net.board,
-                Some(api::Response::Seasons { next: Some(_), .. })
-            ),
+            next: has_next,
             busy: net.board_busy,
+            browsing_seasons: true,
+            self_rank,
         }
     } else {
+        let page = ui.pages.len() + 1;
+        let known_pages = ui.known_pages(next);
+        let total_known = ui.known_total_pages.is_some() || (!next && page == known_pages);
         Pager {
-            season: season.to_owned(),
-            browsing_seasons: false,
-            page: ui.pages.len() + 1,
+            page,
+            known_pages,
+            total_known,
             previous: !ui.pages.is_empty(),
             next,
             busy: net.board_busy,
+            browsing_seasons: false,
+            self_rank,
         }
     };
     if painted.pager.as_ref() != Some(&pager) {
@@ -679,61 +941,318 @@ fn paint_board(
     }
 }
 
+fn tabular_small(kit: Kit, bold: bool) -> TextFont {
+    let mut font = if bold {
+        tf_bold(kit.fonts, kit.m.small * 0.90)
+    } else {
+        tf(kit.fonts, kit.m.small * 0.90)
+    };
+    font.font_features = bevy::text::FontFeatures::builder()
+        .enable(bevy::text::FontFeatureTag::LINING_FIGURES)
+        .enable(bevy::text::FontFeatureTag::TABULAR_FIGURES)
+        .build();
+    font
+}
+
+/// Compact, rich QoL pagination bar without any Season dropdown UI:
+/// - Left: compact `Seite X / Y` (or `X / Y+`) status indicator
+/// - Center: First (`«`), Prev (`‹`), direct numbered page buttons around current, Next (`›`), Last (`»`)
+/// - Right: `"Zu mir"` (`glyph::BULLSEYE` + tooltip) quick-jump button when ranked
+#[allow(clippy::too_many_lines)]
 fn paint_pager(commands: &mut Commands, container: Entity, kit: Kit, pager: &Pager) {
     let lang = kit.lang();
     commands.entity(container).despawn_children();
-    let words = Phrase::RankedPage.fill(lang, &[&pager.page.to_string()]);
-    label(commands, container, kit, &words, kit.m.small, tokens::MUTED);
-    let season_button = parts::menu_button_open(
-        commands,
-        kit,
-        if pager.season.is_empty() {
-            Phrase::RankedSeasons.text(lang)
-        } else {
-            &pager.season
-        },
-        Weight::Ghost,
-        pager.browsing_seasons,
-        Press::Ranked(Action::Seasons),
-    );
-    orders::stop(commands, season_button, &ORDER, "season");
-    commands.entity(container).add_child(season_button);
-    let grow = parts::grow(commands);
-    commands.entity(container).add_child(grow);
-    // A single page turns nowhere: no arrows to read and refuse.
-    if !pager.previous && !pager.next {
-        return;
-    }
-    for (i, (on, forward, icon, txt)) in [
-        (
-            pager.previous,
-            false,
-            glyph::ARROW_LEFT,
-            Phrase::ChallengePrevious,
-        ),
-        (pager.next, true, glyph::ARROW_RIGHT, Phrase::ChallengeNext),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let b = controls::button_compact(
-            commands,
-            kit,
-            Some(icon),
-            txt.text(lang),
-            Weight::Ghost,
-            if on && !pager.busy {
-                Live::Yes
-            } else {
-                Live::No(Phrase::RankedNoPage.text(lang))
+
+    // Left: compact `Seite X / Y` badge.
+    let total_label = if pager.total_known {
+        pager.known_pages.to_string()
+    } else {
+        format!("{}+", pager.known_pages)
+    };
+    let page_words = Phrase::RankedPageOf.fill(lang, &[&pager.page.to_string(), &total_label]);
+    let page_pill = commands
+        .spawn((
+            Node {
+                padding: UiRect::axes(kit.m.px(8.0), kit.m.px(3.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(6.0)),
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                ..default()
             },
-            Press::Ranked(Action::Page(forward)),
-        );
-        if on && !pager.busy {
-            orders::item(commands, b, &ORDER, "pager", i);
+            BackgroundColor(tokens::CONTROL.with_alpha(0.38)),
+            BorderColor::all(tokens::BORDER.with_alpha(0.42)),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(page_words),
+            tabular_small(kit, false),
+            TextColor(tokens::MUTED),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(container).add_child(page_pill);
+
+    let left_grow = parts::grow(commands);
+    commands.entity(container).add_child(left_grow);
+
+    // Center: compact QoL pagination capsule (`« ‹ 1 2 3 4 5 › »`).
+    let capsule = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px_fixed(2.0),
+                padding: UiRect::all(px_fixed(2.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(8.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
+            BorderColor::all(tokens::BORDER.with_alpha(0.50)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(container).add_child(capsule);
+
+    let mut order_idx = 0usize;
+    let first_enabled = !pager.browsing_seasons && pager.page > 1 && !pager.busy;
+    pager_btn(
+        commands,
+        capsule,
+        kit,
+        "«",
+        Action::JumpPage(1),
+        first_enabled,
+        false,
+        Phrase::RankedFirstPage.text(lang),
+        &mut order_idx,
+    );
+
+    let prev_enabled = pager.previous && !pager.busy;
+    pager_btn(
+        commands,
+        capsule,
+        kit,
+        "‹",
+        Action::Page(false),
+        prev_enabled,
+        false,
+        Phrase::RankedPrevPage.text(lang),
+        &mut order_idx,
+    );
+
+    // Direct numbered page buttons centered around the current page.
+    if !pager.browsing_seasons {
+        let window = page_window(pager.page, pager.known_pages);
+        let window_end = *window.end();
+        for num in window {
+            let active = num == pager.page;
+            let enabled = !active && !pager.busy;
+            let num_text = num.to_string();
+            let tip = Phrase::RankedPage.fill(lang, &[&num_text]);
+            pager_btn(
+                commands,
+                capsule,
+                kit,
+                &num_text,
+                Action::JumpPage(num),
+                enabled,
+                active,
+                &tip,
+                &mut order_idx,
+            );
         }
-        commands.entity(container).add_child(b);
+        if (!pager.total_known && pager.next) || window_end < pager.known_pages {
+            let dots = commands
+                .spawn((
+                    Text::new("…"),
+                    tf(kit.fonts, kit.m.small * 0.88),
+                    TextColor(tokens::MUTED),
+                    Node {
+                        padding: UiRect::horizontal(px_fixed(3.0)),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(capsule).add_child(dots);
+        }
     }
+
+    let next_enabled = pager.next && !pager.busy;
+    pager_btn(
+        commands,
+        capsule,
+        kit,
+        "›",
+        Action::Page(true),
+        next_enabled,
+        false,
+        Phrase::RankedNextPage.text(lang),
+        &mut order_idx,
+    );
+
+    let last_enabled = !pager.browsing_seasons
+        && !pager.busy
+        && (pager.next || (pager.total_known && pager.page < pager.known_pages));
+    pager_btn(
+        commands,
+        capsule,
+        kit,
+        "»",
+        Action::LastPage,
+        last_enabled,
+        false,
+        Phrase::RankedLastPage.text(lang),
+        &mut order_idx,
+    );
+
+    let right_grow = parts::grow(commands);
+    commands.entity(container).add_child(right_grow);
+
+    // Right: "Zu mir" quick-jump button when the signed-in player has a ranked placement.
+    if let Some(rank_label) = &pager.self_rank {
+        let live = !pager.busy;
+        let rest_bg = tokens::GOLD.with_alpha(if live { 0.14 } else { 0.06 });
+        let hot_bg = tokens::GOLD.with_alpha(0.28);
+        let rest_rim = tokens::GOLD.with_alpha(if live { 0.58 } else { 0.25 });
+        let ink = if live {
+            Color::srgb(1.0, 0.90, 0.56)
+        } else {
+            tokens::DISABLED
+        };
+        let jump_btn = commands
+            .spawn((
+                Role::Button,
+                Node {
+                    height: kit.m.px(26.0),
+                    padding: UiRect::axes(kit.m.px(9.0), px_fixed(0.0)),
+                    column_gap: kit.m.px(5.0),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                    ..default()
+                },
+                BackgroundColor(rest_bg),
+                BorderColor::all(rest_rim),
+                HoverHint(Phrase::RankedJumpToSelfHint.fill(lang, &[rank_label])),
+                Press::Ranked(Action::JumpToSelf),
+            ))
+            .id();
+        if live {
+            commands.entity(jump_btn).insert((
+                Feel::tinting_to(rest_bg, hot_bg),
+                FeelBorder {
+                    rest: rest_rim,
+                    hot: tokens::GOLD,
+                    press: tokens::GOLD.with_alpha(0.65),
+                },
+                ClickPulse::gold(),
+            ));
+            orders::item(commands, jump_btn, &ORDER, "pager", order_idx);
+        } else {
+            commands.entity(jump_btn).insert(controls::Disabled);
+        }
+        let icon = commands
+            .spawn((
+                Text::new(glyph::BULLSEYE.to_string()),
+                icon_tf(kit.fonts, kit.m.small * 0.86),
+                TextColor(ink),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let caption = commands
+            .spawn((
+                Text::new(Phrase::RankedJumpToSelf.text(lang)),
+                tf_bold(kit.fonts, kit.m.small * 0.88),
+                TextColor(ink),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(jump_btn).add_children(&[icon, caption]);
+        commands.entity(container).add_child(jump_btn);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pager_btn(
+    commands: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    label_txt: &str,
+    action: Action,
+    enabled: bool,
+    active: bool,
+    hint: &str,
+    order_idx: &mut usize,
+) {
+    let rest_bg = if active {
+        tokens::ACCENT.with_alpha(0.24)
+    } else {
+        Color::NONE
+    };
+    let rest_rim = if active {
+        tokens::ACCENT.with_alpha(0.85)
+    } else {
+        Color::NONE
+    };
+    let ink = if active {
+        tokens::INK
+    } else if enabled {
+        tokens::INK.with_alpha(0.88)
+    } else {
+        tokens::DISABLED.with_alpha(0.55)
+    };
+    let button = commands
+        .spawn((
+            Role::Button,
+            Node {
+                min_width: kit.m.px(25.0),
+                height: kit.m.px(24.0),
+                padding: UiRect::horizontal(kit.m.px(5.0)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(6.0)),
+                ..default()
+            },
+            BackgroundColor(rest_bg),
+            BorderColor::all(rest_rim),
+            HoverHint(hint.to_owned()),
+            Press::Ranked(action),
+            crate::shellkit::focus::Current(active),
+        ))
+        .with_child((
+            Text::new(label_txt),
+            tabular_small(kit, active),
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    if enabled {
+        commands.entity(button).insert((
+            Feel::tinting_to(rest_bg, tokens::ACCENT.with_alpha(0.18)),
+            FeelBorder {
+                rest: rest_rim,
+                hot: tokens::ACCENT.with_alpha(0.75),
+                press: tokens::ACCENT.with_alpha(0.45),
+            },
+            ClickPulse::secondary(),
+        ));
+        orders::item(commands, button, &ORDER, "pager", *order_idx);
+        *order_idx += 1;
+    } else if !active {
+        commands.entity(button).insert(controls::Disabled);
+    }
+    commands.entity(parent).add_child(button);
 }
 
 /// What the ladder's list says instead of rows: skeleton rows while they
@@ -776,6 +1295,177 @@ fn paint_notice(commands: &mut Commands, list: Entity, kit: Kit, notice: Option<
     }
 }
 
+/// Smoothly animates the icon-only Reload button's glyph: crisp 360° spin on
+/// click, gentle continuous rotation while `board_busy`, and subtle hover
+/// anticipation tilt. Writes nothing at rest and stays static under `reduce_motion`.
+pub(super) fn animate_refresh_button(
+    time: Res<Time>,
+    state: Res<LobbyState>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    feels: Query<&Feel>,
+    mut icons: Query<(&mut RefreshIcon, &mut UiTransform, &mut TextColor)>,
+) {
+    if icons.is_empty() {
+        return;
+    }
+    let still = prefs.as_deref().is_some_and(|p| p.all().reduce_motion);
+    let busy = state.ranked_net.board_busy;
+    let seq = state.ranked.refresh_spin;
+    let raw_dt = time.delta_secs();
+    let dt = if raw_dt.is_finite() {
+        raw_dt.clamp(0.0, 0.1)
+    } else {
+        0.0
+    };
+    for (mut icon, mut transform, mut color) in &mut icons {
+        if icon.seen_seq != seq {
+            icon.seen_seq = seq;
+            if !still {
+                icon.target_spin += TAU;
+            }
+        }
+        let warmth = feels
+            .get(icon.button)
+            .map_or(0.0, |f| f.warmth.clamp(0.0, 1.0));
+        let desired_ink = if busy || warmth > 0.15 {
+            tokens::ACCENT
+        } else {
+            tokens::INK
+        };
+        if color.0 != desired_ink {
+            color.0 = desired_ink;
+        }
+        if still {
+            if icon.angle != 0.0 || icon.hover_tilt != 0.0 || icon.target_spin != 0.0 {
+                icon.angle = 0.0;
+                icon.hover_tilt = 0.0;
+                icon.target_spin = 0.0;
+                transform.rotation = Rot2::IDENTITY;
+            }
+            icon.was_busy = busy;
+            continue;
+        }
+        let desired_tilt = if busy || (icon.target_spin - icon.angle).abs() > 0.05 {
+            0.0
+        } else {
+            0.46 * warmth
+        };
+        let tilt_settled = (icon.hover_tilt - desired_tilt).abs() < 0.002;
+        let spin_settled = !busy && (icon.target_spin - icon.angle).abs() < 0.002;
+        if spin_settled && tilt_settled && icon.was_busy == busy {
+            continue;
+        }
+        icon.was_busy = busy;
+        if busy {
+            icon.angle = (icon.angle + 4.0 * dt) % TAU;
+            icon.target_spin = icon.angle;
+        } else if (icon.target_spin - icon.angle).abs() >= 0.002 {
+            let step = 1.0 - (-9.5 * dt).exp();
+            icon.angle += (icon.target_spin - icon.angle) * step;
+            if (icon.target_spin - icon.angle).abs() < 0.004 {
+                icon.angle = 0.0;
+                icon.target_spin = 0.0;
+            }
+        }
+        if !tilt_settled {
+            let step = 1.0 - (-16.0 * dt).exp();
+            icon.hover_tilt += (desired_tilt - icon.hover_tilt) * step;
+            if (icon.hover_tilt - desired_tilt).abs() < 0.002 {
+                icon.hover_tilt = desired_tilt;
+            }
+        }
+        transform.rotation = Rot2::radians(icon.angle + icon.hover_tilt);
+    }
+}
+
+/// Updates top & bottom leaderboard scroll-edge fade/glow + chevron overlays
+/// whenever scrollable entries remain above (`scroll.y > 2.0`) or below
+/// (`scroll.y < max_y - 2.0`). Writes nothing when settled at rest.
+#[allow(clippy::type_complexity)]
+pub(crate) fn update_scroll_edges(
+    time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    lists: Query<(&ComputedNode, &ScrollPosition)>,
+    mut edges: Query<(&mut ScrollEdge, &mut Visibility, &mut BackgroundGradient)>,
+    mut rims: Query<&mut BackgroundColor, Without<ScrollEdge>>,
+    mut chevrons: Query<&mut TextColor, Without<ScrollEdge>>,
+) {
+    if edges.is_empty() {
+        return;
+    }
+    let still = prefs.as_deref().is_some_and(|p| p.all().reduce_motion);
+    let raw_dt = time.delta_secs();
+    let dt = if raw_dt.is_finite() {
+        raw_dt.clamp(0.0, 0.1)
+    } else {
+        0.0
+    };
+    let step = if still || dt <= f32::EPSILON {
+        1.0
+    } else {
+        1.0 - (-14.0 * dt).exp()
+    };
+
+    for (mut edge, mut vis, mut grad) in &mut edges {
+        let Ok((node, scroll)) = lists.get(edge.target) else {
+            continue;
+        };
+        let inv = if node.inverse_scale_factor() > 0.0 {
+            node.inverse_scale_factor()
+        } else {
+            1.0
+        };
+        let view_h = node.size().y * inv;
+        let content_h = node.content_size().y * inv;
+        let max_y = (content_h - view_h).max(0.0);
+        let target = if max_y <= 2.0 {
+            0.0
+        } else if edge.top {
+            if scroll.y > 2.0 {
+                ((scroll.y - 2.0) / 18.0).clamp(0.40, 1.0)
+            } else {
+                0.0
+            }
+        } else if scroll.y < max_y - 2.0 {
+            ((max_y - 2.0 - scroll.y) / 18.0).clamp(0.40, 1.0)
+        } else {
+            0.0
+        };
+
+        let next = match edge.shown {
+            None => target,
+            Some(prev) => {
+                if (prev - target).abs() < 0.002 {
+                    continue;
+                }
+                let eased = prev + (target - prev) * step;
+                if (eased - target).abs() < 0.002 {
+                    target
+                } else {
+                    eased
+                }
+            }
+        };
+        edge.shown = Some(next);
+
+        let next_vis = if next > 0.01 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != next_vis {
+            *vis = next_vis;
+        }
+        *grad = scroll_edge_gradient(edge.top, next);
+        if let Ok(mut rim_bg) = rims.get_mut(edge.rim) {
+            rim_bg.0 = tokens::ACCENT.with_alpha(0.32 * next);
+        }
+        if let Ok(mut chev_ink) = chevrons.get_mut(edge.chevron) {
+            chev_ink.0 = tokens::ACCENT.with_alpha(0.88 * next);
+        }
+    }
+}
+
 /// Scrolls the Ranked leaderboard list once after layout so the signed-in
 /// player's resolved row is immediately visible in the viewport.
 pub(super) fn scroll_self_into_view(
@@ -812,4 +1502,19 @@ pub(super) fn scroll_self_into_view(
         scrolled.set(List::Ranked, scroll.y);
     }
     state.bypass_change_detection().ranked.scroll_to_self = false;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_window_centers_up_to_five_pages_around_current() {
+        assert_eq!(page_window(1, 1), 1..=1);
+        assert_eq!(page_window(1, 3), 1..=3);
+        assert_eq!(page_window(1, 7), 1..=5);
+        assert_eq!(page_window(4, 7), 2..=6);
+        assert_eq!(page_window(6, 7), 3..=7);
+        assert_eq!(page_window(7, 7), 3..=7);
+    }
 }
