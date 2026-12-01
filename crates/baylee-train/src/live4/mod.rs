@@ -207,6 +207,20 @@ fn validate_strict_raw(
             min == max && min == value
         }
         (
+            Pending::ChooseTargets {
+                options,
+                player_options,
+                min,
+                max,
+                ..
+            },
+            PlayerAction::ChooseTargets { .. } | PlayerAction::ChooseObjects { .. },
+        ) => {
+            let offered = options.len() + player_options.len();
+            (*max == 0 || (offered == 0 && *min == 0) || (offered == 1 && *min == 1))
+                && pending.answer_fault(&answer.action).is_none()
+        }
+        (
             Pending::ChooseAttackers { attackers, .. },
             PlayerAction::DeclareAttackers { attackers: chosen },
         ) => attackers.is_empty() && chosen.is_empty(),

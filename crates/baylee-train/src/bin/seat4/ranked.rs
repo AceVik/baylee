@@ -319,11 +319,15 @@ impl NetPilot {
 /// What Baylee AI plays at, its catalog bound by `catalog`; with
 /// `strict_raw`, the raw net alone.
 fn measured(catalog: CatalogPolicy4, strict_raw: bool) -> super::Policy {
-    super::Policy {
+    let mut policy = super::Policy {
         catalog,
         raw: strict_raw,
         ..super::Policy::measured()
+    };
+    if strict_raw {
+        policy.tactics_rules.clear();
     }
+    policy
 }
 
 /// The measured net in `model` on CPU sessions of its own.
