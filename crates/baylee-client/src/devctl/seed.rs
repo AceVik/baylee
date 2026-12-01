@@ -38,6 +38,53 @@ struct Seed {
     stack: usize,
     /// Pictures by tag: `"still"` or `"moving"`.
     portraits: std::collections::BTreeMap<String, String>,
+    /// Optional 3D table theme override: `"standard"` or `"ranked:<0..=11>"`.
+    table_theme: Option<String>,
+    /// Optional pre-table loading preview: `"ranked_1v1"`, `"multiplayer_4"`, or `"clear"`.
+    arrival_preview: Option<String>,
+}
+
+/// Applies optional dev-control visual theme / arrival-preview overrides from `/seed`.
+pub(super) fn apply_visual_overrides(
+    body: &str,
+    theme: Option<&mut crate::feltmat::ActiveTableTheme>,
+    journey: Option<&mut crate::arrival::Journey>,
+    #[cfg(not(target_arch = "wasm32"))] dev_preview: Option<&mut crate::arrival::DevPreview>,
+) {
+    let Ok(seed) = serde_json::from_str::<Seed>(body) else {
+        return;
+    };
+    if let (Some(spec), Some(theme)) = (seed.table_theme.as_deref(), theme) {
+        if spec.eq_ignore_ascii_case("standard") {
+            theme.0 = crate::feltmat::TableTheme::Standard;
+        } else if let Some(rest) = spec.strip_prefix("ranked:")
+            && let Ok(tier) = rest.parse::<u8>()
+        {
+            theme.0 = crate::feltmat::TableTheme::Ranked { tier: tier.min(11) };
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let (Some(spec), Some(journey), Some(preview)) =
+        (seed.arrival_preview.as_deref(), journey, dev_preview)
+    {
+        match spec {
+            "ranked_1v1" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ranked1v1);
+                journey.hold_table_preview(true);
+            }
+            "multiplayer_4" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Multiplayer4);
+                journey.hold_table_preview(true);
+            }
+            "clear" => {
+                preview.mode = None;
+                journey.hold_table_preview(false);
+            }
+            _ => {}
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = journey;
 }
 
 /// Answers one `/seed`.

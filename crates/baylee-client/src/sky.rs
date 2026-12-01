@@ -95,6 +95,8 @@ pub struct SkyParams {
     pub motion: f32,
     /// Atmosphere preference: scales aurora and suspended sparks.
     pub budget: f32,
+    /// Shared table theme uniform (`ActiveTableTheme` / `TableTheme::to_uniform`).
+    pub theme: Vec4,
 }
 
 /// The sky.
@@ -156,6 +158,7 @@ pub fn hang_sky(
     prefs: Res<crate::prefs::Prefs>,
     cameras: Query<Entity, With<crate::table::TableCamera>>,
     hung: Query<(), With<Sky>>,
+    theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
 ) {
     if !hung.is_empty() {
         return;
@@ -182,6 +185,7 @@ pub fn hang_sky(
                     glow: start.glow,
                     motion: crate::cardmat::MOVING,
                     budget: 1.0,
+                    theme: theme.as_deref().map_or(Vec4::ZERO, |t| t.0.to_uniform()),
                 },
             })),
             // The camera looks down its own −z, so the sky stands there,
@@ -247,6 +251,7 @@ pub fn light_the_table(
 /// and went on writing would touch a material — and so a uniform upload —
 /// every frame for the rest of the game, which is the same garbage
 /// `sync_zones` exists to avoid.
+#[allow(clippy::too_many_arguments)] // Bevy system with injected table theme & lighting resources
 pub fn sync_sky(
     time: Res<Time>,
     prefs: Res<crate::prefs::Prefs>,
@@ -255,6 +260,7 @@ pub fn sync_sky(
     mut materials: ResMut<Assets<SkyMaterial>>,
     mut sky: Query<(&mut Sky, &MeshMaterial3d<SkyMaterial>)>,
     quality: Option<Res<crate::quality::InUse>>,
+    theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
 ) {
     let Ok((mut sky, handle)) = sky.single_mut() else {
         return;
@@ -305,10 +311,12 @@ pub fn sync_sky(
         return;
     };
     let budget = settings.atmosphere.budget();
+    let want_theme = theme.as_deref().map_or(Vec4::ZERO, |t| t.0.to_uniform());
     let still = (next.day - sky.shown.day).abs() <= f32::EPSILON
         && (next.glow - sky.shown.glow).abs() <= f32::EPSILON
         && (material.params.motion - motion).abs() <= f32::EPSILON
-        && (material.params.budget - budget).abs() <= f32::EPSILON;
+        && (material.params.budget - budget).abs() <= f32::EPSILON
+        && (material.params.theme - want_theme).abs().max_element() <= 1e-4;
     if still {
         return;
     }
@@ -317,6 +325,7 @@ pub fn sync_sky(
     material.params.glow = next.glow;
     material.params.motion = motion;
     material.params.budget = budget;
+    material.params.theme = want_theme;
 }
 
 /// The player's own local hour, with its minutes as a fraction.

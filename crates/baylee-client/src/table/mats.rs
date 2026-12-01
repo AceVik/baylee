@@ -158,6 +158,7 @@ pub fn sync_table(
         &MeshMaterial3d<FeltMaterial>,
     )>,
     quality: Option<Res<crate::quality::InUse>>,
+    theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
 ) {
     // Cut to the table the tear ends on: a slab that followed its stages
     // would be re-cut three times in a second.
@@ -187,6 +188,7 @@ pub fn sync_table(
     } else {
         0.0
     };
+    let want_theme = theme.as_deref().map_or(Vec4::ZERO, |t| t.0.to_uniform());
 
     // Where the light enters: the active seat's own shore, running inward
     // round the rail. At two seats that is the reference photograph —
@@ -237,6 +239,7 @@ pub fn sync_table(
                     tail: Vec4::new(0.0, up.x, up.y, 0.0),
                     motion,
                     flat,
+                    theme: want_theme,
                 },
                 // The floor of the scene answers no clicks: a pointer on bare
                 // cloth means the table, not the thing under it.
@@ -273,6 +276,7 @@ pub fn sync_table(
                         rift: Vec4::ZERO,
                         warp: Vec4::ZERO,
                         trail: Vec4::ZERO,
+                        theme: want_theme,
                     },
                     veins: images.add(veins),
                     warp: images.add(crate::feltmat::no_warp()),
@@ -310,7 +314,8 @@ pub fn sync_table(
         && (next_tail - slab.tail).abs().max_element() <= 1e-4
         && (slab.source - source).abs().max_element() <= 1e-4
         && (slab.motion - motion).abs() <= f32::EPSILON
-        && (slab.flat - flat).abs() <= f32::EPSILON;
+        && (slab.flat - flat).abs() <= f32::EPSILON
+        && (slab.theme - want_theme).abs().max_element() <= 1e-4;
     if still && !recut && !repattern {
         return;
     }
@@ -320,6 +325,7 @@ pub fn sync_table(
     slab.source = source;
     slab.motion = motion;
     slab.flat = flat;
+    slab.theme = want_theme;
 
     if recut {
         slab.cut = span;
@@ -352,6 +358,7 @@ pub fn sync_table(
         material.params.source = source;
         material.params.motion = motion;
         material.params.flat = flat;
+        material.params.theme = want_theme;
     }
 }
 

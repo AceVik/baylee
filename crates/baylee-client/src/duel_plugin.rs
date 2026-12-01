@@ -82,6 +82,7 @@ pub(super) fn add_present_systems(app: &mut App) {
             table::sync_scene,
             (table::sync_zones, table::sync_pile_counts).chain(),
             (
+                feltmat::sync_ranked_table_theme,
                 table::sync_table,
                 dial::turn_the_dial,
                 feltmat::install_the_warp,
@@ -669,6 +670,7 @@ pub(crate) fn tear_the_table_down(app: &mut App) {
             table::despawn_stage,
             hud::despawn_overlay,
             textures::reset_game,
+            feltmat::reset_table_theme,
         ),
     );
 }

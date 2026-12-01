@@ -37,7 +37,7 @@ pub(crate) fn valid_handle(handle: &str) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Profile {
+pub(crate) struct Profile {
     pub account: Id,
     pub season: Season,
     pub formats: Vec<Standing>,

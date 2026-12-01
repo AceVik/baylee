@@ -112,6 +112,7 @@ impl Table {
                     tail: Vec4::new(0.0, tail.y, tail.z, 0.0),
                     motion: crate::cardmat::STILL,
                     flat: 0.0,
+                    theme: Vec4::ZERO,
                 },
                 Mesh3d(mesh),
                 MeshMaterial3d(material.clone()),

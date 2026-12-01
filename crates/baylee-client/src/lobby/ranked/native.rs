@@ -22,7 +22,7 @@ pub(in crate::lobby) mod consent;
 mod deck;
 mod host_documents;
 mod preview;
-pub(crate) use preview::{clear_preview, preview};
+pub(crate) use preview::{clear_preview, matches_deck, preview};
 mod public;
 mod replication;
 
@@ -323,6 +323,12 @@ impl Worker {
 
     pub(crate) fn opponent_in(&self, match_id: Id) -> Option<&Opponent> {
         self.opponent.as_ref().filter(|o| o.match_id == match_id)
+    }
+
+    /// Handle of the currently assigned or shown ranked opponent, used to
+    /// prefetch their public profile/awards before the pre-table loading cover opens.
+    pub(crate) fn active_opponent_handle(&self) -> Option<&str> {
+        self.opponent()?.name.as_deref()
     }
 
     /// The rendering fixture names its match's opponent (`visual_fixture`).
