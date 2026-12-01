@@ -148,6 +148,21 @@ impl Link {
     }
 }
 
+#[derive(serde::Serialize)]
+struct CentralAdventCompleteRequest {
+    account_id: [u8; 16],
+    year: u16,
+    door: u8,
+}
+
+/// Gateway-attested Advent door completion reply from Central `POST /v1/advent/complete`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CentralAdventCompletion {
+    pub(crate) door_state: central_api::advent::DoorState,
+    pub(crate) reward: central_api::advent::Reward,
+}
+
 impl Bridge {
     /// The host credential can present only an owner's time-limited invitation.
     pub(crate) async fn casual_appearance(
@@ -169,6 +184,64 @@ impl Bridge {
             wire::Response::RankedHost { response } => Ok(response),
             _ => Err(StatusCode::SERVICE_UNAVAILABLE),
         }
+    }
+
+    /// Gateway-attested Advent puzzle completion (`POST /v1/advent/complete`),
+    /// restricted strictly to the official gateway bridge (`self.official()`).
+    pub(crate) async fn complete_advent(
+        &self,
+        account_id: [u8; 16],
+        year: u16,
+        door: u8,
+        accept_framing: bool,
+    ) -> Result<CentralAdventCompletion, StatusCode> {
+        if !self.official() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        let queued = self
+            .pending
+            .try_acquire()
+            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+        let turn = tokio::time::timeout(Duration::from_secs(2), self.in_flight.acquire())
+            .await
+            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        let payload = CentralAdventCompleteRequest {
+            account_id,
+            year,
+            door,
+        };
+        let answer = self
+            .transport
+            .post_json(
+                "/v1/advent/complete",
+                &payload,
+                &self.credential,
+                accept_framing,
+            )
+            .await;
+        drop((turn, queued));
+        answer.map_err(|error| match error {
+            baylee_account::Error::Conflict => StatusCode::CONFLICT,
+            baylee_account::Error::Busy => StatusCode::TOO_MANY_REQUESTS,
+            baylee_account::Error::Rejected => StatusCode::UNAUTHORIZED,
+            baylee_account::Error::UpdateRequired | baylee_account::Error::Unavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
+            baylee_account::Error::TermsRequired => StatusCode::FORBIDDEN,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(endpoint: Endpoint, credential: Token, official: bool) -> Arc<Self> {
+        Arc::new(Self::on(
+            endpoint,
+            credential,
+            None,
+            None,
+            official,
+            Vec::new(),
+        ))
     }
 
     /// Official challenge authority, never available to an ordinary gateway token.

@@ -99,7 +99,8 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             revealed: preset
                 .seats
                 .iter()
-                .map(|spec| own_prints(spec, preset.prints.len()))
+                .enumerate()
+                .map(|(seat, spec)| own_prints(preset, seat, spec))
                 .collect(),
             teams: preset.seats.iter().map(|s| s.team).collect(),
             house_answered: vec![None; preset.seats.len()],

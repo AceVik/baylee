@@ -23,6 +23,10 @@ pub(super) fn build(state: &Shared) -> Router {
         .route("/lobby/games", get(list_games).post(create_game))
         .route("/challenges/{attempt}/play", post(challenges::play))
         .route(
+            "/v1/advent/complete",
+            post(routes::advent::complete).layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
             "/ranked/{match_id}/play",
             post(crate::ranked::play).layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
         )

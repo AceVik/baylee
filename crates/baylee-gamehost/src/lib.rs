@@ -11,6 +11,7 @@
 #[cfg(test)]
 use baylee_cards_pool as _;
 
+pub mod advent_puzzles;
 pub mod harness;
 mod log;
 pub mod preset;

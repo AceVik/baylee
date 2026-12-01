@@ -140,6 +140,8 @@ mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
 mod opening;
 pub use opening::SeatOpening;
+mod scenario;
+pub use scenario::{BattlefieldSlot, ScenarioSetup, ScenarioStartStep, SeatGraveyard};
 mod supplies;
 pub use supplies::{SeatSupplies, TowerSupply};
 
@@ -1063,6 +1065,9 @@ pub enum PresetError {
     /// Native pack references are noncanonical, out of bounds or not custom-mode data.
     #[error("invalid native rule-pack setup")]
     RulePack,
+    /// Tactical scenario overrides are out of bounds or inconsistent.
+    #[error("invalid scenario setup")]
+    Scenario,
     /// Fewer than two seats.
     #[error("preset needs at least 2 seats")]
     TooFewSeats,
@@ -1125,6 +1130,8 @@ pub enum CardList {
     StartingBattlefield,
     /// The seat's commanders.
     Commander,
+    /// Cards seeded into a seat's starting graveyard.
+    StartingGraveyard,
 }
 
 impl core::fmt::Display for CardList {
@@ -1135,6 +1142,7 @@ impl core::fmt::Display for CardList {
             Self::StartingHand => "starting hand",
             Self::StartingBattlefield => "starting battlefield",
             Self::Commander => "commanders",
+            Self::StartingGraveyard => "starting graveyard",
         })
     }
 }
@@ -1181,6 +1189,9 @@ impl GamePreset {
         }
         self.house_rules
             .validate_seat_resources(self.seats.len(), self.format)?;
+        if let Some(scenario) = &self.house_rules.scenario {
+            scenario.validate(&self.seats, self.prints.len(), &self.rules)?;
+        }
         if let Some(starting) = self.house_rules.starting_player
             && usize::from(starting) >= self.seats.len()
         {

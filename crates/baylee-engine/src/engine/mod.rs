@@ -1363,7 +1363,62 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
             engine.sync_static_effects();
         }
         engine.state.refresh_characteristics();
+        if let Some(scenario) = preset.house_rules.scenario.as_ref() {
+            engine.apply_scenario_setup(scenario);
+        }
         Ok(engine)
+    }
+
+    fn apply_scenario_setup(&mut self, scenario: &baylee_core::preset::ScenarioSetup) {
+        let sick_ids: Vec<ObjectId> = scenario
+            .starting_summoning_sick
+            .iter()
+            .filter_map(|slot| {
+                let owner = PlayerId::new(u8::try_from(slot.seat).ok()?);
+                self.state
+                    .zones
+                    .list(ZoneLocation::Battlefield)
+                    .iter()
+                    .copied()
+                    .filter(|&id| self.state.object(id).is_some_and(|o| o.owner == owner))
+                    .nth(slot.permanent)
+            })
+            .collect();
+        if scenario.skip_mulligans || scenario.start_step.is_some() {
+            self.mulligans = None;
+            self.begin_turn(true);
+            if let Some(start_step) = scenario.start_step {
+                let (phase, step) = match start_step {
+                    baylee_core::preset::ScenarioStartStep::FirstMain => {
+                        (Phase::FirstMain, Step::Main)
+                    }
+                    baylee_core::preset::ScenarioStartStep::CombatBegin => {
+                        (Phase::Combat, Step::CombatBegin)
+                    }
+                };
+                self.begin_step(phase, step);
+            }
+            for id in sick_ids {
+                self.state.timestamp += 1;
+                let ts = self.state.timestamp;
+                if let Some(obj) = self.state.object_mut(id) {
+                    obj.controlled_since = ts;
+                }
+            }
+            self.trigger_scan_seq = self.state.journal.last_seq();
+            self.state.refresh_characteristics();
+            self.awaiting_answer = false;
+            self.run_until_choice();
+        } else {
+            for id in sick_ids {
+                self.state.timestamp += 1;
+                let ts = self.state.timestamp;
+                if let Some(obj) = self.state.object_mut(id) {
+                    obj.controlled_since = ts;
+                }
+            }
+            self.state.refresh_characteristics();
+        }
     }
 
     /// The current pending request.
