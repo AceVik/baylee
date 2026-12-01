@@ -11,7 +11,7 @@ use crate::hud::{glyph, icon_tf, tf, tf_bold};
 use crate::lobby::{Scrollable, hint::HoverHint, scrollbars};
 use crate::shellkit::{Role, ShellMetrics, px_fixed, sheen::Sheen, surfaces};
 use bevy::prelude::*;
-use bevy::ui::{BackgroundGradient, ColorStop, LinearGradient};
+use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGradient};
 use std::f32::consts::TAU;
 
 #[derive(Component)]
@@ -47,6 +47,7 @@ pub(crate) struct ScrollEdge {
     pub(crate) target: Entity,
     pub(crate) top: bool,
     rim: Entity,
+    badge: Entity,
     chevron: Entity,
     shown: Option<f32>,
 }
@@ -492,13 +493,15 @@ fn spawn_scroll_edges(commands: &mut Commands, viewport: Entity, list: Entity, k
         let badge = commands
             .spawn((
                 Node {
-                    padding: UiRect::axes(kit.m.px(8.0), px_fixed(1.5)),
+                    padding: UiRect::axes(kit.m.px(10.0), px_fixed(2.0)),
+                    border: UiRect::all(px_fixed(1.0)),
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     ..default()
                 },
-                BackgroundColor(tokens::PANEL.with_alpha(0.72)),
+                BackgroundColor(Color::srgba(0.035, 0.065, 0.10, 0.0)),
+                BorderColor::all(tokens::ACCENT.with_alpha(0.0)),
                 Pickable::IGNORE,
             ))
             .add_child(chevron)
@@ -509,16 +512,17 @@ fn spawn_scroll_edges(commands: &mut Commands, viewport: Entity, list: Entity, k
                     target: list,
                     top,
                     rim,
+                    badge,
                     chevron,
                     shown: None,
                 },
                 Node {
                     position_type: PositionType::Absolute,
                     left: px_fixed(0.0),
-                    right: px_fixed(0.0),
+                    right: kit.m.px(10.0),
                     top: if top { px_fixed(0.0) } else { Val::Auto },
                     bottom: if top { Val::Auto } else { px_fixed(0.0) },
-                    height: kit.m.px(26.0),
+                    height: kit.m.px(32.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     justify_content: if top {
@@ -527,9 +531,9 @@ fn spawn_scroll_edges(commands: &mut Commands, viewport: Entity, list: Entity, k
                         JustifyContent::FlexEnd
                     },
                     padding: if top {
-                        UiRect::top(px_fixed(3.0))
+                        UiRect::top(px_fixed(2.0))
                     } else {
-                        UiRect::bottom(px_fixed(3.0))
+                        UiRect::bottom(px_fixed(2.0))
                     },
                     ..default()
                 },
@@ -545,17 +549,18 @@ fn spawn_scroll_edges(commands: &mut Commands, viewport: Entity, list: Entity, k
 }
 
 fn scroll_edge_gradient(top: bool, alpha: f32) -> BackgroundGradient {
-    let veil = tokens::PANEL;
+    let veil = Color::srgb(0.035, 0.062, 0.095);
     let stops = vec![
-        ColorStop::new(veil.with_alpha(0.92 * alpha), Val::Percent(0.0)),
-        ColorStop::new(veil.with_alpha(0.48 * alpha), Val::Percent(52.0)),
+        ColorStop::new(veil.with_alpha(0.96 * alpha), Val::Percent(0.0)),
+        ColorStop::new(veil.with_alpha(0.62 * alpha), Val::Percent(46.0)),
         ColorStop::new(veil.with_alpha(0.0), Val::Percent(100.0)),
     ];
     let linear = if top {
         LinearGradient::to_bottom(stops)
     } else {
         LinearGradient::to_top(stops)
-    };
+    }
+    .in_color_space(InterpolationColorSpace::Srgba);
     BackgroundGradient::from(linear)
 }
 
@@ -1209,6 +1214,11 @@ fn pager_btn(
     } else {
         tokens::DISABLED.with_alpha(0.55)
     };
+    let label_font = if matches!(label_txt, "«" | "‹" | "›" | "»") {
+        tf_bold(kit.fonts, kit.m.small * 1.12)
+    } else {
+        tabular_small(kit, active)
+    };
     let button = commands
         .spawn((
             Role::Button,
@@ -1231,7 +1241,7 @@ fn pager_btn(
         ))
         .with_child((
             Text::new(label_txt),
-            tabular_small(kit, active),
+            label_font,
             TextColor(ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
@@ -1387,7 +1397,7 @@ pub(crate) fn update_scroll_edges(
     prefs: Option<Res<crate::prefs::Prefs>>,
     lists: Query<(&ComputedNode, &ScrollPosition)>,
     mut edges: Query<(&mut ScrollEdge, &mut Visibility, &mut BackgroundGradient)>,
-    mut rims: Query<&mut BackgroundColor, Without<ScrollEdge>>,
+    mut fills: Query<(&mut BackgroundColor, Option<&mut BorderColor>), Without<ScrollEdge>>,
     mut chevrons: Query<&mut TextColor, Without<ScrollEdge>>,
 ) {
     if edges.is_empty() {
@@ -1457,11 +1467,17 @@ pub(crate) fn update_scroll_edges(
             *vis = next_vis;
         }
         *grad = scroll_edge_gradient(edge.top, next);
-        if let Ok(mut rim_bg) = rims.get_mut(edge.rim) {
-            rim_bg.0 = tokens::ACCENT.with_alpha(0.32 * next);
+        if let Ok((mut rim_bg, _)) = fills.get_mut(edge.rim) {
+            rim_bg.0 = tokens::ACCENT.with_alpha(0.36 * next);
+        }
+        if let Ok((mut badge_bg, badge_border)) = fills.get_mut(edge.badge) {
+            badge_bg.0 = Color::srgba(0.035, 0.065, 0.10, 0.92 * next);
+            if let Some(mut border) = badge_border {
+                *border = BorderColor::all(tokens::ACCENT.with_alpha(0.38 * next));
+            }
         }
         if let Ok(mut chev_ink) = chevrons.get_mut(edge.chevron) {
-            chev_ink.0 = tokens::ACCENT.with_alpha(0.88 * next);
+            chev_ink.0 = tokens::ACCENT.with_alpha(0.92 * next);
         }
     }
 }
