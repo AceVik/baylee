@@ -714,8 +714,11 @@ pub struct Reach {
     /// The taps, in order, and the cost they pay: the printed cost with
     /// `{X}` at 0, a commander's tax (CR 903.8) added, and priced as the
     /// engine charges it, its increases and reductions applied
-    /// (`baylee_ai::spell_price`, CR 601.2f).
+    /// (`baylee_ai::spell_price`, CR 601.2f), less any delve cards below.
     pub plan: Plan,
+    /// Generic mana of the spell's total cost that `plan` expects to pay by
+    /// exiling cards from the graveyard with delve (CR 702.66a).
+    pub delve: u32,
 }
 
 /// Where a [`Reach`] is cast from.
@@ -796,7 +799,8 @@ pub fn reachable(view: &PlayerView, legal: &LegalActions) -> Vec<Reach> {
             cost.symbols().next()?;
             // The price the engine charges, its reductions included (CR 601.2f).
             let total = baylee_ai::spell_price(view, id, Some(card), legal, mode, cost.with_x(0));
-            whole_price(id, card, baylee_ai::less_delve(view, id, card, total), mode)
+            let (after_delve, delve) = delve_reduced(view, id, card, total, mode);
+            whole_price(id, card, after_delve, mode).map(|plan| (plan, delve))
         };
     let mut reach: Vec<Reach> = hand
         .iter()
@@ -819,18 +823,20 @@ pub fn reachable(view: &PlayerView, legal: &LegalActions) -> Vec<Reach> {
         .filter(|card| !view.stack.is_empty() || !targets_the_stack(card.card))
         .filter(|card| baylee_ai::spell_can_be_cast_now(view, legal, card.id, card.card))
         .filter_map(|card| {
+            let (plan, delve) = payable(
+                card.id,
+                card.card,
+                base_cost(view, card.id, card.card)?,
+                CastModeKind::Normal,
+            )?;
             Some(Reach {
                 object: card.id,
                 card: card.card,
                 from: ReachFrom::Hand,
                 face_down: false,
                 way: None,
-                plan: payable(
-                    card.id,
-                    card.card,
-                    base_cost(view, card.id, card.card)?,
-                    CastModeKind::Normal,
-                )?,
+                plan,
+                delve,
             })
         })
         .collect();
@@ -847,18 +853,20 @@ pub fn reachable(view: &PlayerView, legal: &LegalActions) -> Vec<Reach> {
             .filter(|_| baylee_client_core::timing::allows(view, TypeSet::CREATURE, false))
             .filter(|card| baylee_ai::spell_can_be_cast_now(view, legal, card.id, card.card))
             .filter_map(|card| {
+                let (plan, delve) = payable(
+                    card.id,
+                    card.card,
+                    ManaCost::parse("{3}"),
+                    CastModeKind::Disguise,
+                )?;
                 Some(Reach {
                     object: card.id,
                     card: card.card,
                     from: ReachFrom::Hand,
                     face_down: true,
                     way: None,
-                    plan: payable(
-                        card.id,
-                        card.card,
-                        ManaCost::parse("{3}"),
-                        CastModeKind::Disguise,
-                    )?,
+                    plan,
+                    delve,
                 })
             }),
     );
@@ -923,12 +931,13 @@ pub fn reachable_abilities(view: &PlayerView, legal: &LegalActions) -> Vec<Abili
         .filter_map(|&(source, ability_index, cost)| {
             cost.symbols().next()?;
             let taps_self = baylee_ai::ability_taps_its_source(view, source, ability_index);
-            let plan = baylee_ai::seat_plan_for_activation(
+            let plan = baylee_ai::seat_plan_for_ability(
                 &cost.with_x(0),
                 &pool,
                 view,
                 legal,
                 source,
+                ability_index,
                 taps_self,
             )
             .filter(|plan| !plan.steps.is_empty())?;
@@ -966,12 +975,13 @@ pub fn reachable_abilities(view: &PlayerView, legal: &LegalActions) -> Vec<Abili
             if taps_self {
                 continue;
             }
-            let Some(plan) = baylee_ai::seat_plan_for_activation(
+            let Some(plan) = baylee_ai::seat_plan_for_ability(
                 &cost.mana.with_x(0),
                 &empty_pool,
                 view,
                 legal,
                 source,
+                ability_index,
                 false,
             )
             .filter(|plan| !plan.steps.is_empty()) else {
@@ -1114,10 +1124,30 @@ pub fn offering(view: &PlayerView, legal: &LegalActions) -> bool {
 
 /// Commanders standing in their owner's command zone, not yet castable,
 /// whose cost with its tax (CR 903.8) the seat's sources pay.
+fn delve_reduced(
+    view: &PlayerView,
+    id: ObjectId,
+    card: baylee_view::CardIdentity,
+    total: ManaCost,
+    mode: CastModeKind,
+) -> (ManaCost, u32) {
+    if matches!(mode, CastModeKind::Disguise) {
+        return (total, 0);
+    }
+    let after = baylee_ai::less_delve(view, id, card, total);
+    let delve = total.generic_total().saturating_sub(after.generic_total());
+    (after, delve)
+}
+
 fn commanders(
     view: &PlayerView,
     legal: &LegalActions,
-    payable: &dyn Fn(ObjectId, baylee_view::CardIdentity, ManaCost, CastModeKind) -> Option<Plan>,
+    payable: &dyn Fn(
+        ObjectId,
+        baylee_view::CardIdentity,
+        ManaCost,
+        CastModeKind,
+    ) -> Option<(Plan, u32)>,
 ) -> Vec<Reach> {
     let me = decision::resource_player(view);
     let Some(seat) = view.seat(me) else {
@@ -1139,13 +1169,15 @@ fn commanders(
             }
             let cost =
                 base_cost(view, c.object, card)?.with_more_generic(c.casts.saturating_mul(2));
+            let (plan, delve) = payable(c.object, card, cost, CastModeKind::Normal)?;
             Some(Reach {
                 object: c.object,
                 card,
                 from: ReachFrom::CommandZone,
                 face_down: false,
                 way: None,
-                plan: payable(c.object, card, cost, CastModeKind::Normal)?,
+                plan,
+                delve,
             })
         })
         .collect()
@@ -1154,7 +1186,12 @@ fn commanders(
 fn graveyard_and_exile(
     view: &PlayerView,
     legal: &LegalActions,
-    payable: &dyn Fn(ObjectId, baylee_view::CardIdentity, ManaCost, CastModeKind) -> Option<Plan>,
+    payable: &dyn Fn(
+        ObjectId,
+        baylee_view::CardIdentity,
+        ManaCost,
+        CastModeKind,
+    ) -> Option<(Plan, u32)>,
 ) -> Vec<Reach> {
     let me = decision::resource_player(view);
     let mut out = Vec::new();
@@ -1188,7 +1225,7 @@ fn graveyard_and_exile(
         }) else {
             continue;
         };
-        if let Some(plan) = payable(object.id, card, cost, mode) {
+        if let Some((plan, delve)) = payable(object.id, card, cost, mode) {
             out.push(Reach {
                 object: object.id,
                 card,
@@ -1196,6 +1233,7 @@ fn graveyard_and_exile(
                 face_down: false,
                 way: None,
                 plan,
+                delve,
             });
         }
     }
@@ -1216,7 +1254,7 @@ fn graveyard_and_exile(
         let Some(cost) = base_cost(view, object.id, card) else {
             continue;
         };
-        if let Some(plan) = payable(object.id, card, cost, CastModeKind::Normal) {
+        if let Some((plan, delve)) = payable(object.id, card, cost, CastModeKind::Normal) {
             out.push(Reach {
                 object: object.id,
                 card,
@@ -1224,6 +1262,7 @@ fn graveyard_and_exile(
                 face_down: false,
                 way: None,
                 plan,
+                delve,
             });
         }
     }

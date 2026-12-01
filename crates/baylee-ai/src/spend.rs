@@ -27,6 +27,9 @@ use baylee_core::mana::{ManaColor, ManaCost};
 use baylee_engine::choice::{LegalActions, Spend};
 use baylee_view::{ManaPoolView, PlayerView};
 
+mod cost_guard;
+pub use cost_guard::CostGuard;
+
 /// The mana a seat could pay with, as its caller reads it: the pool, the
 /// unrestricted sources, and the restricted ones (each with what it makes,
 /// and nothing of what it may pay for).

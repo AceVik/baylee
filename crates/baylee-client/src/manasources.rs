@@ -260,19 +260,28 @@ fn plan_spend(
         Spend::Activate(source) => baylee_ai::spend::keepers(view, legal, Some(source)),
         _ => Vec::new(),
     };
-    baylee_ai::spend::plan_keeping(
-        spend,
-        cost,
-        baylee_ai::spend::Mana {
-            pool,
-            plain: &plain,
-            restricted: &restricted,
-        },
-        legal,
-        life,
-        except,
-        &keep,
-    )
+    let run = |plain_slice: &[Source], restricted_slice: &[Source]| {
+        baylee_ai::spend::plan_keeping(
+            spend,
+            cost,
+            baylee_ai::spend::Mana {
+                pool,
+                plain: plain_slice,
+                restricted: restricted_slice,
+            },
+            legal,
+            life,
+            except,
+            &keep,
+        )
+    };
+    if let Spend::Cast(spell, way) = spend
+        && let Some(guard) = baylee_ai::spend::CostGuard::for_spell(view, spell, way)
+    {
+        guard.plan_with(view, &plain, &restricted, run)
+    } else {
+        run(&plain, &restricted)
+    }
 }
 
 /// The taps that cast `spell` the way `way` says at `cost`: the ordinary
@@ -2329,5 +2338,44 @@ mod tests {
         .expect("the only coloured tap is the restricted Ally tap");
         assert_eq!(plan.steps.len(), 1);
         assert_eq!(plan.steps[0].tap, Tap::Ability(1));
+    }
+
+    #[test]
+    fn tinker_auto_tap_preserves_sole_black_lotus_and_taps_lands() {
+        let mut view = ViewBuilder::new(2)
+            .with_battlefield(
+                0,
+                [
+                    card(1, 0, "Black Lotus"),
+                    card(2, 0, "Ancient Tomb"),
+                    card(3, 0, "Underground Sea"),
+                ],
+            )
+            .build();
+        view.hand = vec![hand_card(
+            10,
+            "Tinker",
+            3,
+            &[baylee_core::color::Color::Blue],
+        )];
+        let legal = LegalActions {
+            mana_abilities: vec![ObjectId::new(2, 0), ObjectId::new(3, 0)],
+            abilities: vec![(ObjectId::new(1, 0), 0), (ObjectId::new(2, 0), 0)],
+            ..LegalActions::default()
+        };
+        let plan = plan_for_spell(
+            &mana_cost("{2}{U}"),
+            &baylee_view::ManaPoolView::default(),
+            &view,
+            &legal,
+            ObjectId::new(10, 0),
+            CastModeKind::Normal,
+        )
+        .expect("Tinker must auto-tap Ancient Tomb + Underground Sea");
+        assert!(
+            plan.steps.iter().all(|s| s.source != ObjectId::new(1, 0)),
+            "client auto-tap must not sacrifice sole artifact Black Lotus for Tinker: {:?}",
+            plan.steps
+        );
     }
 }

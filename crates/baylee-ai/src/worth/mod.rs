@@ -282,7 +282,7 @@ pub fn mana_poured(view: &PlayerView, source: ObjectId, effects: &[Effect]) -> O
         Aim::Source,
         0,
     )?;
-    u8::try_from(poured.max(0)).ok()
+    Some(u8::try_from(poured.max(0)).unwrap_or(u8::MAX))
 }
 
 /// Whether `amount` is made only of numbers and battlefield counts, the two
@@ -291,6 +291,7 @@ fn countable(amount: Amount) -> bool {
     match amount {
         Amount::Fixed(_)
         | Amount::LifeTotal(_)
+        | Amount::SourcePower
         | Amount::GreatestPowerAmong(_)
         | Amount::GreatestManaValueAmong(_)
         | Amount::DistinctPowersAmong(_)

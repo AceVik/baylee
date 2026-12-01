@@ -164,13 +164,20 @@ fn persistent_mana_defaults_empty_is_omitted_when_zero_and_round_trips_when_pres
         ..ManaPoolView::default()
     };
     assert_eq!(pool.until_end_of_turn_total(), 0);
+    assert_eq!(pool.until_end_of_combat_total(), 0);
     let plain_json = serde_json::to_value(pool).unwrap();
     assert!(
         plain_json.get("until_end_of_turn").is_none(),
         "zero until_end_of_turn is omitted on the wire: {plain_json}"
     );
+    assert!(
+        plain_json.get("until_end_of_combat").is_none(),
+        "zero until_end_of_combat is omitted on the wire: {plain_json}"
+    );
     pool.until_end_of_turn[baylee_core::mana::ManaColor::Red.index()] = 1;
+    pool.until_end_of_combat[baylee_core::mana::ManaColor::Red.index()] = 2;
     assert_eq!(pool.until_end_of_turn_total(), 1);
+    assert_eq!(pool.until_end_of_combat_total(), 2);
     let kept_json = serde_json::to_value(pool).unwrap();
     assert_eq!(
         serde_json::from_value::<ManaPoolView>(kept_json).unwrap(),

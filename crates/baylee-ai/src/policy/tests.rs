@@ -983,3 +983,190 @@ fn only_makes_mana_is_false_for_the_great_henge_and_true_for_plain_or_pain_sourc
     assert!(crate::only_makes_mana(&view, wastes.id, 0));
     assert!(crate::only_makes_mana(&view, wastes.id, 1));
 }
+
+#[test]
+fn marwyn_source_power_mana_dork_scales_and_saturates_at_u8_max() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::LegalActions;
+
+    let mut view = base_view();
+    let mut marwyn = test_public_object(1, "Marwyn, the Nurturer", 0, None);
+    marwyn.power = Some(9);
+    marwyn.toughness = Some(9);
+    view.battlefield = vec![marwyn.clone()];
+    let ezuri = test_public_object(2, "Ezuri, Renegade Leader", 0, None);
+    view.battlefield.push(ezuri.clone());
+
+    let legal = LegalActions {
+        abilities: vec![(marwyn.id, 1), (ezuri.id, 1)],
+        ..LegalActions::default()
+    };
+
+    let sources = crate::seat_mana_sources(&view, &legal);
+    assert_eq!(sources.len(), 1, "Marwyn must be offered as a mana source");
+    assert_eq!(
+        sources[0].amount, 9,
+        "Marwyn at 9 power must project 9 green mana"
+    );
+
+    let plan = crate::seat_plan_for_ability(
+        &ManaCost::parse("{2}{G}{G}{G}"),
+        &view.seats[0].mana_pool,
+        &view,
+        &legal,
+        ezuri.id,
+        1,
+        false,
+    )
+    .expect("9-power Marwyn pays Ezuri overrun {2}{G}{G}{G}");
+    assert_eq!(plan.steps.len(), 1);
+    assert_eq!(plan.steps[0].source, marwyn.id);
+
+    // Extreme power > u8::MAX must saturate cleanly rather than dropping the source.
+    view.battlefield[0].power = Some(300);
+    let saturated = crate::seat_mana_sources(&view, &legal);
+    assert_eq!(saturated.len(), 1);
+    assert_eq!(saturated[0].amount, u8::MAX);
+}
+
+#[test]
+fn tinker_cost_guard_preserves_sole_black_lotus() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::{CastModeKind, LegalActions};
+    use baylee_view::HandObject;
+
+    let tinker_card = test_identity("Tinker");
+    let tinker_face = super::face(tinker_card).expect("Tinker face");
+    let tinker_id = super::ObjectId::new(10, 0);
+    let tinker_hand = HandObject {
+        id: tinker_id,
+        card: tinker_card,
+        name: "Tinker".into(),
+        mana_value: tinker_face.mana_cost.cmc(),
+        colors: baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::Blue]),
+        types: tinker_face.types,
+        commander: false,
+    };
+
+    // 1) Sole Black Lotus + Ancient Tomb + Underground Sea -> Tinker taps lands, never Lotus.
+    let mut view = base_view();
+    let lotus = test_public_object(1, "Black Lotus", 0, None);
+    let tomb = test_public_object(2, "Ancient Tomb", 0, None);
+    let sea = test_public_object(3, "Underground Sea", 0, None);
+    view.battlefield = vec![lotus.clone(), tomb.clone(), sea.clone()];
+    view.hand = vec![tinker_hand.clone()];
+    let legal = LegalActions {
+        mana_abilities: vec![tomb.id, sea.id],
+        abilities: vec![(lotus.id, 0), (tomb.id, 0)],
+        ..LegalActions::default()
+    };
+
+    let plan = crate::plan_for_spell(
+        &ManaCost::parse("{2}{U}"),
+        &view.seats[0].mana_pool,
+        &view,
+        &legal,
+        tinker_id,
+        CastModeKind::Normal,
+    )
+    .expect("Tinker must plan with Ancient Tomb + Underground Sea");
+    assert!(
+        plan.steps.iter().all(|s| s.source != lotus.id),
+        "Tinker must not sacrifice sole artifact Black Lotus for mana: {:?}",
+        plan.steps
+    );
+
+    // 2) Sole Black Lotus alone -> Tinker is unpayable.
+    let mut solo = base_view();
+    solo.battlefield = vec![lotus.clone()];
+    solo.hand = vec![tinker_hand.clone()];
+    let solo_legal = LegalActions {
+        abilities: vec![(lotus.id, 0)],
+        ..LegalActions::default()
+    };
+    assert!(
+        crate::plan_for_spell(
+            &ManaCost::parse("{2}{U}"),
+            &solo.seats[0].mana_pool,
+            &solo,
+            &solo_legal,
+            tinker_id,
+            CastModeKind::Normal,
+        )
+        .is_none(),
+        "sole Black Lotus cannot both pay Tinker mana and be sacrificed to Tinker"
+    );
+}
+
+#[test]
+fn tinker_cost_guard_retries_multi_lotus_petal_exhaustion() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::{CastModeKind, LegalActions};
+    use baylee_view::HandObject;
+
+    let tinker_card = test_identity("Tinker");
+    let tinker_face = super::face(tinker_card).expect("Tinker face");
+    let tinker_id = super::ObjectId::new(10, 0);
+    let tinker_hand = HandObject {
+        id: tinker_id,
+        card: tinker_card,
+        name: "Tinker".into(),
+        mana_value: tinker_face.mana_cost.cmc(),
+        colors: baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::Blue]),
+        types: tinker_face.types,
+        commander: false,
+    };
+    let tomb = test_public_object(2, "Ancient Tomb", 0, None);
+    // Two Lotus Petals + Island -> cannot pay {2}{U} and still leave 1 artifact.
+    let petal1 = test_public_object(4, "Lotus Petal", 0, None);
+    let petal2 = test_public_object(5, "Lotus Petal", 0, None);
+    let island = test_public_object(6, "Island", 0, None);
+    let mut petals_only = base_view();
+    petals_only.battlefield = vec![petal1.clone(), petal2.clone(), island.clone()];
+    petals_only.hand = vec![tinker_hand.clone()];
+    let petals_legal = LegalActions {
+        mana_abilities: vec![island.id],
+        abilities: vec![(petal1.id, 0), (petal2.id, 0)],
+        ..LegalActions::default()
+    };
+    assert!(
+        crate::plan_for_spell(
+            &ManaCost::parse("{2}{U}"),
+            &petals_only.seats[0].mana_pool,
+            &petals_only,
+            &petals_legal,
+            tinker_id,
+            CastModeKind::Normal,
+        )
+        .is_none(),
+        "two Lotus Petals + Island cannot pay {{2}}{{U}} while leaving an artifact for Tinker"
+    );
+
+    // 4) Two Lotus Petals + Ancient Tomb + Island -> retries and leaves at least 1 Petal.
+    let mut petals_plus_tomb = petals_only;
+    petals_plus_tomb.battlefield.push(tomb.clone());
+    let petals_tomb_legal = LegalActions {
+        mana_abilities: vec![island.id, tomb.id],
+        abilities: vec![(petal1.id, 0), (petal2.id, 0), (tomb.id, 0)],
+        ..LegalActions::default()
+    };
+    let retry_plan = crate::plan_for_spell(
+        &ManaCost::parse("{2}{U}"),
+        &petals_plus_tomb.seats[0].mana_pool,
+        &petals_plus_tomb,
+        &petals_tomb_legal,
+        tinker_id,
+        CastModeKind::Normal,
+    )
+    .expect("two Petals + Ancient Tomb + Island pays Tinker while leaving an artifact");
+    let petals_sacrificed = retry_plan
+        .steps
+        .iter()
+        .filter(|s| s.source == petal1.id || s.source == petal2.id)
+        .count();
+    assert!(
+        petals_sacrificed <= 1,
+        "at least one Lotus Petal must stay on the battlefield for Tinker: {:?}",
+        retry_plan.steps
+    );
+}

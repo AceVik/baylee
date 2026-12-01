@@ -172,14 +172,35 @@ fn pool(pool: &ManaPoolView) -> String {
     } else {
         base
     };
-    let persistent = pool.until_end_of_turn_total();
-    if persistent > 0 {
-        if persistent >= pool.total() {
-            out.push_str(" (stays until end of turn)");
-        } else {
-            let kept = symbols(&|color| u64::from(pool.until_end_of_turn[color.index()]));
-            let _ = write!(out, " ({kept} stays until end of turn)");
+    let turn_kept = pool.until_end_of_turn_total();
+    let combat_kept = pool.until_end_of_combat_total();
+    let total = pool.total();
+    match (turn_kept > 0, combat_kept > 0) {
+        (true, false) => {
+            if turn_kept >= total {
+                out.push_str(" (stays until end of turn)");
+            } else {
+                let kept = symbols(&|color| u64::from(pool.until_end_of_turn[color.index()]));
+                let _ = write!(out, " ({kept} stays until end of turn)");
+            }
         }
+        (false, true) => {
+            if combat_kept >= total {
+                out.push_str(" (stays until end of combat)");
+            } else {
+                let kept = symbols(&|color| u64::from(pool.until_end_of_combat[color.index()]));
+                let _ = write!(out, " ({kept} stays until end of combat)");
+            }
+        }
+        (true, true) => {
+            let turn_sym = symbols(&|color| u64::from(pool.until_end_of_turn[color.index()]));
+            let combat_sym = symbols(&|color| u64::from(pool.until_end_of_combat[color.index()]));
+            let _ = write!(
+                out,
+                " ({turn_sym} stays until end of turn, {combat_sym} stays until end of combat)"
+            );
+        }
+        (false, false) => {}
     }
     out
 }
@@ -307,6 +328,30 @@ fn land(table: &Table<'_>, object: &PublicObject) -> String {
     let mut notes = Vec::new();
     if object.status.is_tapped() {
         notes.push("tapped".to_string());
+    }
+    let printed_subtypes = object
+        .rules
+        .map(|r| (r.card, r.face))
+        .or_else(|| object.card.map(|c| (c.index, c.face)))
+        .and_then(|(index, face)| {
+            baylee_cards::by_index(index)?
+                .faces
+                .get(usize::from(face))
+                .map(|f| SubtypeSet::from_slice(f.subtypes))
+        });
+    let subtypes_changed = printed_subtypes.is_some_and(|printed| printed != object.subtypes);
+    if object.status.has_no_abilities() {
+        let subtypes = words::subtypes(object.subtypes);
+        if subtypes.is_empty() {
+            notes.push("no abilities".to_string());
+        } else {
+            notes.push(format!("now {subtypes}, lost other abilities"));
+        }
+    } else if subtypes_changed {
+        let subtypes = words::subtypes(object.subtypes);
+        if !subtypes.is_empty() {
+            notes.push(format!("now {subtypes}"));
+        }
     }
     notes.extend(details(table, object));
     if !notes.is_empty() {

@@ -2379,6 +2379,7 @@ mod foretell;
 mod hybrid_colors;
 mod land_triggers;
 mod log_cap;
+mod mana_bugs_027;
 mod naming;
 mod owed;
 mod pay_life;

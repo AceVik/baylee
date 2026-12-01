@@ -353,7 +353,12 @@ pub(super) fn cast_others(view: &PlayerView, legal: &LegalActions, reach: &Reach
     let pool = baylee_ai::spend::pool_for(&raw_pool, legal, spend);
     let mut plain = baylee_ai::seat_mana_sources(view, legal);
     baylee_ai::spend::repeat_counter_sources(view, &mut plain);
-    let restricted = baylee_ai::spend::restricted_sources(view, legal);
+    let mut restricted = baylee_ai::spend::restricted_sources(view, legal);
+    let cost_guard = baylee_ai::spend::CostGuard::for_spell(view, reach.object, mode);
+    if let Some(guard) = &cost_guard {
+        guard.prune_sources(view, &mut plain);
+        guard.prune_sources(view, &mut restricted);
+    }
     let sources = baylee_ai::spend::sources_for(
         legal,
         spend,
@@ -409,7 +414,10 @@ pub(super) fn cast_others(view: &PlayerView, legal: &LegalActions, reach: &Reach
                 &pool,
                 &sources,
                 reach.plan.steps.len(),
-            ) {
+            ) && cost_guard
+                .as_ref()
+                .is_none_or(|g| g.plan_valid(view, &plan))
+            {
                 let key = step_key(&plan);
                 if !seen_steps.contains(&key) {
                     seen_steps.push(key);
@@ -443,7 +451,8 @@ pub(super) fn cast_others(view: &PlayerView, legal: &LegalActions, reach: &Reach
                 &pool,
                 &sources,
                 reach.plan.steps.len(),
-            ) else {
+            )
+            .filter(|plan| cost_guard.as_ref().is_none_or(|g| g.plan_valid(view, plan))) else {
                 continue;
             };
             let alt_left = left_color_supply(&plan, &sources);
