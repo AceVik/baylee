@@ -1,4 +1,4 @@
-{"corpus":34240,"generated_at":"2026-12-01T22:26:36Z","rev":"32474aa087bd88896da2beadcedc45e307b3c6f2","totals":{"absent":7438,"generated":14238,"implemented":11685,"never":116,"partial":261,"unimplemented":502},"sets":[
+{"corpus":34240,"generated_at":"2026-12-01T23:54:06Z","rev":"9f2bdb22f1b1ef22a183a129eae7c888edebc34a","totals":{"absent":7438,"generated":14237,"implemented":11686,"never":116,"partial":261,"unimplemented":502},"sets":[
 {"absent":0,"code":"lea","generated":0,"implemented":286,"name":"Limited Edition Alpha","never":4,"partial":0,"position":0,"released":"1993-08-05","total":290,"unimplemented":0},
 {"absent":0,"code":"leb","generated":0,"implemented":2,"name":"Limited Edition Beta","never":0,"partial":0,"position":1,"released":"1993-10-04","total":2,"unimplemented":0},
 {"absent":0,"code":"arn","generated":0,"implemented":75,"name":"Arabian Nights","never":2,"partial":0,"position":2,"released":"1993-12-17","total":77,"unimplemented":0},
@@ -200,7 +200,7 @@
 {"absent":24,"code":"psoi","generated":34,"implemented":19,"name":"Shadows over Innistrad Promos","never":0,"partial":0,"position":198,"released":"2016-04-08","total":77,"unimplemented":0},
 {"absent":37,"code":"emn","generated":104,"implemented":58,"name":"Eldritch Moon","never":0,"partial":0,"position":199,"released":"2016-07-22","total":199,"unimplemented":0},
 {"absent":37,"code":"cn2","generated":36,"implemented":6,"name":"Conspiracy: Take the Crown","never":0,"partial":0,"position":200,"released":"2016-08-26","total":80,"unimplemented":1},
-{"absent":27,"code":"kld","generated":134,"implemented":85,"name":"Kaladesh","never":0,"partial":0,"position":201,"released":"2016-09-30","total":246,"unimplemented":0},
+{"absent":27,"code":"kld","generated":133,"implemented":86,"name":"Kaladesh","never":0,"partial":0,"position":201,"released":"2016-09-30","total":246,"unimplemented":0},
 {"absent":0,"code":"mps","generated":1,"implemented":1,"name":"Kaladesh Inventions","never":0,"partial":0,"position":202,"released":"2016-09-30","total":2,"unimplemented":0},
 {"absent":20,"code":"c16","generated":34,"implemented":2,"name":"Commander 2016","never":0,"partial":0,"position":203,"released":"2016-11-11","total":56,"unimplemented":0},
 {"absent":0,"code":"f17","generated":1,"implemented":2,"name":"Friday Night Magic 2017","never":0,"partial":0,"position":204,"released":"2017-01-01","total":3,"unimplemented":0},
