@@ -1141,7 +1141,7 @@ pub(super) fn front_door(
     // A page taller than the window scrolls, and a bar overlaid at its right
     // edge says so (owner, 09.10.2026) without ever shifting the centred column
     // sideways when a banner appears.
-    super::scrollbars::attach_overlay(
+    let (host, _) = super::scrollbars::attach_overlay_host(
         commands,
         root,
         page,
@@ -1215,7 +1215,11 @@ pub(super) fn front_door(
         // shrinking smoothly down to zero before ever triggering a scrollbar.
         let compact = kit.m.frame == Frame::Compact;
         let top_basis = if in_lobby {
-            0.0
+            if donate::showing(state) && matches!(kit.m.frame, Frame::Compact | Frame::Narrow) {
+                116.0
+            } else {
+                0.0
+            }
         } else if compact {
             135.0
         } else {
@@ -1270,10 +1274,10 @@ pub(super) fn front_door(
                 .add_children(&[brand, tagline, stage]);
             let top_right = door::top_right_controls(commands, state, kit, music_on);
             commands.entity(root).add_child(top_right);
-            if donate::showing(state) {
-                let corner = donate::corner(commands, state, kit);
-                commands.entity(root).add_child(corner);
-            }
+        }
+        if donate::showing(state) {
+            let corner = donate::corner(commands, state, kit);
+            commands.entity(host).add_child(corner);
         }
         commands
             .entity(page)

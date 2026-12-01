@@ -10,6 +10,10 @@ use crate::ambience::{Feel, FeelBorder, FeelShadow};
 use crate::hud::{glyph, icon_tf, tf_bold};
 use crate::lobby::hint::HoverHint;
 use crate::shellkit::{Role, px_fixed, sheen::Sheen};
+
+/// Marks the signed-in player's own highlighted row on the Ranked leaderboard.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(crate) struct SelfBoardRow;
 use baylee_client_core::aiplayers;
 use bevy::prelude::*;
 
@@ -239,7 +243,6 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
     commands.entity(p).add_child(league_strip);
     for (i, league) in LEAGUES.into_iter().enumerate() {
         let active = league == ui.league;
-        let unranked = league == League::Unranked;
         let tint = league_tint(league);
         let name = league_name(league, lang);
         let rest_bg = if active {
@@ -256,16 +259,10 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
             .spawn((
                 Role::Button,
                 Node {
-                    width: if unranked { Val::Auto } else { kit.m.px(40.0) },
-                    min_width: kit.m.px(if unranked { 112.0 } else { 40.0 }),
+                    width: kit.m.px(40.0),
+                    min_width: kit.m.px(40.0),
                     height: kit.m.px(40.0),
-                    padding: if unranked {
-                        UiRect::horizontal(kit.m.px(10.0))
-                    } else {
-                        UiRect::ZERO
-                    },
                     flex_shrink: 0.0,
-                    column_gap: kit.m.px(5.0),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border: UiRect::all(px_fixed(1.0)),
@@ -321,9 +318,6 @@ pub(super) fn filters(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
         }
         commands.entity(button).add_child(emblem);
 
-        if unranked {
-            label(commands, button, kit, name, kit.m.small, tokens::INK);
-        }
         commands.entity(league_strip).add_child(button);
     }
 
@@ -399,6 +393,7 @@ fn players(commands: &mut Commands, p: Entity, kit: Kit, ui: &Ui) {
     commands.entity(p).add_child(control);
 }
 
+#[allow(clippy::too_many_lines)]
 pub(super) fn board_row(
     commands: &mut Commands,
     parent: Entity,
@@ -406,21 +401,36 @@ pub(super) fn board_row(
     row: &api::Row,
     ordinal: usize,
     i: usize,
+    is_self: bool,
 ) {
     let lang = kit.lang();
     let standing = &row.standing;
     let position = standing.rank.champion_place.map_or(ordinal, usize::from);
     let medal = parts::medal(position);
-    let base_bg = if let Some(medal_color) = medal {
+    let base_bg = if is_self {
+        tokens::GOLD.with_alpha(0.15)
+    } else if let Some(medal_color) = medal {
         medal_color.with_alpha(0.08)
     } else if i.is_multiple_of(2) {
         tokens::CONTROL.with_alpha(0.85)
     } else {
         tokens::PANEL.with_alpha(0.75)
     };
-    let hover_bg = medal.map_or_else(|| tokens::SELECTED.with_alpha(0.55), |c| c.with_alpha(0.18));
-    let rest_border = medal.map_or_else(|| tokens::BORDER.with_alpha(0.45), |c| c.with_alpha(0.55));
-    let hot_border = medal.unwrap_or(tokens::ACCENT).with_alpha(0.85);
+    let hover_bg = if is_self {
+        tokens::GOLD.with_alpha(0.25)
+    } else {
+        medal.map_or_else(|| tokens::SELECTED.with_alpha(0.55), |c| c.with_alpha(0.18))
+    };
+    let rest_border = if is_self {
+        tokens::GOLD.with_alpha(0.75)
+    } else {
+        medal.map_or_else(|| tokens::BORDER.with_alpha(0.45), |c| c.with_alpha(0.55))
+    };
+    let hot_border = if is_self {
+        Color::srgb(1.0, 0.88, 0.48)
+    } else {
+        medal.unwrap_or(tokens::ACCENT).with_alpha(0.85)
+    };
 
     let band = commands
         .spawn((
@@ -433,7 +443,7 @@ pub(super) fn board_row(
                 align_items: AlignItems::Center,
                 overflow: Overflow::clip(),
                 border: UiRect {
-                    left: px_fixed(3.0),
+                    left: px_fixed(if is_self { 4.5 } else { 3.0 }),
                     top: px_fixed(1.0),
                     right: px_fixed(1.0),
                     bottom: px_fixed(1.0),
@@ -456,15 +466,45 @@ pub(super) fn board_row(
             Pickable::default(),
         ))
         .id();
-    if let Some(medal_color) = medal {
+    if is_self {
+        commands
+            .entity(band)
+            .insert((SelfBoardRow, super::aura::RankedAura::self_row()));
+    } else if let Some(medal_color) = medal {
         commands
             .entity(band)
             .insert(super::aura::RankedAura::podium(medal_color));
     }
     commands.entity(parent).add_child(band);
     rank_marker(commands, band, kit, standing, ordinal);
-    identity(commands, band, kit, row, i);
-    record_and_elo(commands, band, kit, standing, medal);
+    identity(commands, band, kit, row, i, is_self);
+    record_and_elo(commands, band, kit, standing, medal, is_self);
+    if is_self {
+        // Glowing left accent bar placed after `identity` so `insert_children(2, &[portrait])`
+        // stays aligned with the portrait slot.
+        let accent_bar = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px_fixed(0.0),
+                    top: px_fixed(0.0),
+                    bottom: px_fixed(0.0),
+                    width: px_fixed(4.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(1.0, 0.85, 0.36)),
+                BoxShadow(vec![ShadowStyle {
+                    color: tokens::GOLD.with_alpha(0.65),
+                    x_offset: px_fixed(2.0),
+                    y_offset: px_fixed(0.0),
+                    spread_radius: px_fixed(1.0),
+                    blur_radius: px_fixed(10.0),
+                }]),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(band).add_child(accent_bar);
+    }
 }
 
 fn rank_marker(
@@ -508,7 +548,91 @@ fn rank_marker(
     commands.entity(band).add_child(art);
 }
 
-fn identity(commands: &mut Commands, band: Entity, kit: Kit, row: &api::Row, i: usize) {
+fn spawn_name_and_badge(
+    commands: &mut Commands,
+    who: Entity,
+    kit: Kit,
+    row: &api::Row,
+    name: &str,
+    lang: Lang,
+    is_self: bool,
+) {
+    let name_line = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(7.0),
+                min_width: px(0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(who).add_child(name_line);
+
+    if let Some(badge) = &row.ai {
+        crate::aibadge::named(commands, name_line, kit, name, kit.m.text, badge, false);
+    } else {
+        let name_node = commands
+            .spawn((
+                Text::new(name),
+                tf_bold(kit.fonts, kit.m.text),
+                TextColor(if is_self {
+                    Color::srgb(1.0, 0.94, 0.78)
+                } else {
+                    tokens::INK
+                }),
+                TextLayout::no_wrap(),
+                crate::buildui::ElideText::new(name),
+                Node {
+                    flex_shrink: 1.0,
+                    min_width: px(0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(name_line).add_child(name_node);
+    }
+
+    if is_self {
+        let you_pill = commands
+            .spawn((
+                Node {
+                    padding: UiRect::axes(kit.m.px(7.0), px_fixed(1.5)),
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(tokens::GOLD.with_alpha(0.22)),
+                BorderColor::all(tokens::GOLD.with_alpha(0.84)),
+                Pickable::IGNORE,
+            ))
+            .with_child((
+                Text::new(Phrase::You.text(lang)),
+                tf_bold(kit.fonts, kit.m.small * 0.84),
+                TextColor(Color::srgb(1.0, 0.89, 0.48)),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(name_line).add_child(you_pill);
+    }
+}
+
+fn identity(
+    commands: &mut Commands,
+    band: Entity,
+    kit: Kit,
+    row: &api::Row,
+    i: usize,
+    is_self: bool,
+) {
     let lang = kit.lang();
     let standing = &row.standing;
     let rank = standing.rank;
@@ -529,21 +653,7 @@ fn identity(commands: &mut Commands, band: Entity, kit: Kit, row: &api::Row, i: 
         .or(row.name.as_deref())
         .unwrap_or_else(|| Phrase::RankedUnnamed.text(lang));
 
-    if let Some(badge) = &row.ai {
-        crate::aibadge::named(commands, who, kit, name, kit.m.text, badge, false);
-    } else {
-        let name_node = commands
-            .spawn((
-                Text::new(name),
-                tf_bold(kit.fonts, kit.m.text),
-                TextColor(tokens::INK),
-                TextLayout::no_wrap(),
-                crate::buildui::ElideText::new(name),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(who).add_child(name_node);
-    }
+    spawn_name_and_badge(commands, who, kit, row, name, lang, is_self);
 
     let profile = if let Some(h) = handle {
         if standing.track == Track::Player {
@@ -612,6 +722,7 @@ fn record_and_elo(
     kit: Kit,
     standing: &api::Standing,
     medal: Option<Color>,
+    is_self: bool,
 ) {
     let lang = kit.lang();
     let rank = standing.rank;
@@ -710,7 +821,11 @@ fn record_and_elo(
     }
 
     // Highlighted Elo pill
-    let elo_color = medal.unwrap_or(tokens::ACCENT);
+    let elo_color = if is_self {
+        tokens::GOLD
+    } else {
+        medal.unwrap_or(tokens::ACCENT)
+    };
     let elo_pill = commands
         .spawn((
             Node {

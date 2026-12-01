@@ -1,5 +1,5 @@
-//! Shader-driven visual aura for Ranked matchmaking search and leaderboard
-//! podium highlights (`shaders/ranked_aura.wesl`).
+//! Shader-driven visual aura for Ranked matchmaking search, queue CTA and
+//! leaderboard podium highlights (`shaders/ranked_aura.wesl`).
 //!
 //! Headless tests have no asset server/render world: [`install`] registers the
 //! UI material only when an [`AssetServer`] is present, and [`dress`] is a
@@ -17,8 +17,10 @@ pub(super) enum AuraMode {
     Search,
     /// Match found celebration halo & sheen.
     Found,
-    /// Leaderboard podium (top 3) or league crest shimmer.
+    /// Leaderboard podium (top 3) or self-row metallic shimmer.
     Podium,
+    /// Ornate Ranked queue CTA ("Gegner suchen") ember/gold shimmer.
+    QueueCta,
 }
 
 impl AuraMode {
@@ -27,13 +29,14 @@ impl AuraMode {
             Self::Search => 0.0,
             Self::Found => 1.0,
             Self::Podium => 2.0,
+            Self::QueueCta => 3.0,
         }
     }
 }
 
-/// Marker placed on a Ranked UI panel/row that wears an animated aura overlay.
+/// Marker placed on a Ranked UI panel/row/button that wears an animated aura overlay.
 #[derive(Component, Clone, Copy, Debug)]
-pub(super) struct RankedAura {
+pub(crate) struct RankedAura {
     pub(super) mode: AuraMode,
     pub(super) accent: Color,
     pub(super) secondary: Color,
@@ -65,6 +68,33 @@ impl RankedAura {
             accent,
             secondary: tokens::INK,
             intensity: 0.9,
+        }
+    }
+
+    pub(super) const fn self_row() -> Self {
+        Self {
+            mode: AuraMode::Podium,
+            accent: tokens::GOLD,
+            secondary: tokens::ACCENT,
+            intensity: 1.05,
+        }
+    }
+
+    pub(super) const fn queue_cta(live: bool) -> Self {
+        if live {
+            Self {
+                mode: AuraMode::QueueCta,
+                accent: Color::srgb(0.84, 0.42, 0.14),
+                secondary: tokens::GOLD,
+                intensity: 1.08,
+            }
+        } else {
+            Self {
+                mode: AuraMode::QueueCta,
+                accent: tokens::MUTED,
+                secondary: tokens::BORDER,
+                intensity: 0.18,
+            }
         }
     }
 }
@@ -141,11 +171,10 @@ fn dress(
         let mat_handle = handle.clone();
         commands
             .entity(entity)
-            .queue(move |mut face: EntityWorldMut| {
+            .queue_silenced(move |mut face: EntityWorldMut| {
                 if face.contains::<RankedAuraSurface>() {
                     return;
                 }
-                let parent = face.id();
                 let overlay = face.world_scope(|world| {
                     world
                         .spawn((
@@ -159,30 +188,42 @@ fn dress(
                                 ..default()
                             },
                             MaterialNode(mat_handle),
-                            ZIndex(-1),
                             Pickable::IGNORE,
                         ))
                         .id()
                 });
-                face.insert(RankedAuraSurface(handle));
-                face.world_scope(|world| {
-                    world.entity_mut(parent).add_child(overlay);
-                });
+                face.insert(RankedAuraSurface(handle))
+                    .insert_children(0, &[overlay]);
             });
     }
 }
 
+type AuraFaceQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Ref<'static, RankedAura>,
+        &'static RankedAuraSurface,
+        Option<Ref<'static, Feel>>,
+    ),
+>;
+
 fn drive(
     prefs: Option<Res<crate::prefs::Prefs>>,
-    faces: Query<(&RankedAura, &RankedAuraSurface, Option<&Feel>)>,
+    faces: AuraFaceQuery<'_, '_>,
     materials: Option<ResMut<Assets<RankedAuraMaterial>>>,
 ) {
     let Some(mut materials) = materials else {
         return;
     };
+    let switched = prefs.as_ref().is_some_and(Res::is_changed);
     let still = prefs.as_deref().is_some_and(|p| p.all().reduce_motion);
     for (aura, surface, feel) in &faces {
-        let boost = feel.map_or(0.0, |f| f.warmth.clamp(0.0, 1.0));
+        let feel_changed = feel.as_ref().is_some_and(Ref::is_changed);
+        if !switched && !aura.is_changed() && !feel_changed {
+            continue;
+        }
+        let boost = feel.as_deref().map_or(0.0, |f| f.warmth.clamp(0.0, 1.0));
         let next = build_params(*aura, boost, still);
         if let Some(mat) = materials.get(&surface.0)
             && mat.params != next
@@ -205,4 +246,88 @@ pub(super) fn install(app: &mut App) {
                 .before(bevy::ui::UiSystems::Prepare)
                 .run_if(in_state(crate::DuelPhase::Closed)),
         );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranked_aura_shader_validates_under_naga() {
+        let prelude = r"
+struct Globals {
+    time: f32,
+    delta_time: f32,
+    frame_count: u32,
+}
+struct UiVertexOutput {
+    @location(0) uv: vec2<f32>,
+    @location(1) size: vec2<f32>,
+    @location(2) border_radius_x: vec4<f32>,
+}
+";
+        let raw = include_str!("../../shaders/ranked_aura.wesl");
+        let stripped: String = raw
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("import "))
+            .collect::<Vec<_>>()
+            .join(
+                "
+",
+            );
+        crate::cardmat::tests::check_wgsl(&stripped, prelude);
+    }
+
+    #[test]
+    fn ranked_aura_respects_reduce_motion_and_does_zero_writes_at_rest() {
+        let cta = RankedAura::queue_cta(true);
+        let moving = build_params(cta, 0.75, false);
+        assert!((moving.mode - 3.0).abs() < f32::EPSILON);
+        assert!((moving.motion - 1.0).abs() < f32::EPSILON);
+        assert!((moving.boost - 0.75).abs() < f32::EPSILON);
+
+        let still = build_params(cta, 0.75, true);
+        assert!((still.motion - 0.0).abs() < f32::EPSILON);
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<RankedAuraMaterial>()
+            .insert_resource(crate::prefs::Prefs::default())
+            .add_systems(Update, drive);
+        let handle = app
+            .world_mut()
+            .resource_mut::<Assets<RankedAuraMaterial>>()
+            .add(RankedAuraMaterial {
+                params: build_params(cta, 0.0, false),
+            });
+        let face = app
+            .world_mut()
+            .spawn((
+                cta,
+                RankedAuraSurface(handle.clone()),
+                Feel::new(tokens::CONTROL),
+            ))
+            .id();
+        app.update();
+        app.update();
+        let drain_modified = |app: &mut App| {
+            app.world_mut()
+                .resource_mut::<Messages<AssetEvent<RankedAuraMaterial>>>()
+                .drain()
+                .filter(|e| matches!(e, AssetEvent::Modified { .. }))
+                .count()
+        };
+        let _ = drain_modified(&mut app);
+        app.update();
+        app.update();
+        assert_eq!(
+            drain_modified(&mut app),
+            0,
+            "aura at rest must write nothing"
+        );
+
+        app.world_mut().get_mut::<Feel>(face).unwrap().warmth = 0.8;
+        app.update();
+        assert!(drain_modified(&mut app) > 0, "hover warmth updates aura");
+    }
 }

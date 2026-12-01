@@ -26,6 +26,21 @@ pub fn status<G: Bundle, B: Bundle, A: Bundle, R: Bundle>(
     actions: StatusActions<G, B, A, R>,
     compact: bool,
 ) {
+    status_with_before_account(commands, kit, bar, look, actions, compact, None);
+}
+
+/// Like [`status`], inserting `before_account` immediately to the left of the
+/// account / profile pill (after notifications).
+#[allow(clippy::too_many_lines)] // one status group, in display order
+pub fn status_with_before_account<G: Bundle, B: Bundle, A: Bundle, R: Bundle>(
+    commands: &mut Commands,
+    kit: Kit,
+    bar: Entity,
+    look: &HeaderLook,
+    actions: StatusActions<G, B, A, R>,
+    compact: bool,
+    before_account: Option<Entity>,
+) {
     let phone = kit.m.frame == Frame::Phone;
     let wide = matches!(kit.m.frame, Frame::Wide | Frame::Vast);
     let roomy = !compact && wide;
@@ -73,6 +88,9 @@ pub fn status<G: Bundle, B: Bundle, A: Bundle, R: Bundle>(
     let bell = bell(commands, kit, look.unread, actions.bell);
     commands.entity(bell).insert(HeaderTrigger::Bell);
     commands.entity(bar).add_child(bell);
+    if let Some(control) = before_account {
+        commands.entity(bar).add_child(control);
+    }
     if let Some(handle) = look.handle {
         let account = account(commands, kit, handle, wide, actions.account);
         commands.entity(account).insert(HeaderTrigger::Account);

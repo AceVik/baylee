@@ -4,7 +4,9 @@ use super::{
     Action, Format, Kit, Lang, League, Live, LobbyState, OwnRank, Phrase, Press, Weight, api,
     controls, format_name, league_name, orders, parts, preview, rank_name, tokens,
 };
-use crate::hud::glyph;
+use crate::ambience::{ClickPulse, Feel, FeelBorder, FeelShadow};
+use crate::hud::{glyph, icon_tf, tf, tf_bold};
+use crate::shellkit::{Role, metrics::px_fixed, surfaces};
 use api::{Outcome, QueueState};
 use baylee_client_core::aiplayers::Opponents;
 use baylee_client_core::lobby::DeckSummary;
@@ -1126,21 +1128,7 @@ fn join_button(
         } else {
             None
         };
-        let join = controls::button_with_icon(
-            commands,
-            kit,
-            glyph::BULLSEYE,
-            if look.recover {
-                Phrase::RankedRestore
-            } else {
-                Phrase::RankedStart
-            }
-            .text(lang),
-            Weight::Primary,
-            reason.map_or(Live::Yes, |r| Live::No(r.text(lang))),
-            None,
-            Press::Ranked(Action::Join),
-        );
+        let join = ornate_join_cta(commands, kit, look, reason);
         if reason.is_none() {
             orders::stop(commands, join, &super::ORDER, "queue");
         }
@@ -1157,6 +1145,330 @@ fn join_button(
         }
         true
     }
+}
+
+/// Sculpted gold/filigree corner bracket accent on the Ranked matchmaking CTA.
+fn cta_corner_filigree(commands: &mut Commands, face: Entity, gold: Color, top: bool, left: bool) {
+    let inset = px_fixed(5.5);
+    let edge = px_fixed(1.5);
+    let accent = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: if top { inset } else { Val::Auto },
+                bottom: if top { Val::Auto } else { inset },
+                left: if left { inset } else { Val::Auto },
+                right: if left { Val::Auto } else { inset },
+                width: px_fixed(9.0),
+                height: px_fixed(9.0),
+                border: UiRect {
+                    top: if top { edge } else { Val::ZERO },
+                    bottom: if top { Val::ZERO } else { edge },
+                    left: if left { edge } else { Val::ZERO },
+                    right: if left { Val::ZERO } else { edge },
+                },
+                ..default()
+            },
+            BorderColor::all(gold),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let stud = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: if top { px_fixed(1.5) } else { Val::Auto },
+                bottom: if top { Val::Auto } else { px_fixed(1.5) },
+                left: if left { px_fixed(1.5) } else { Val::Auto },
+                right: if left { Val::Auto } else { px_fixed(1.5) },
+                width: px_fixed(2.5),
+                height: px_fixed(2.5),
+                border_radius: BorderRadius::all(px_fixed(1.0)),
+                ..default()
+            },
+            BackgroundColor(gold),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(accent).add_child(stud);
+    commands.entity(face).add_child(accent);
+}
+
+/// Ornate, gilded double-frame matchmaking CTA ("Gegner suchen") with heraldic
+/// crest medallion, filigree corner brackets, and ember/gold aura shader.
+#[allow(clippy::too_many_lines)]
+fn ornate_join_cta(
+    commands: &mut Commands,
+    kit: Kit,
+    look: &Look,
+    reason: Option<Phrase>,
+) -> Entity {
+    let lang = kit.lang();
+    let live = reason.is_none();
+    let gold = if live {
+        Color::srgb(0.95, 0.77, 0.30)
+    } else {
+        tokens::MUTED.with_alpha(0.45)
+    };
+    let ink = if live {
+        Color::srgb(0.99, 0.96, 0.89)
+    } else {
+        tokens::DISABLED
+    };
+    let bg = if live {
+        Color::srgb(0.10, 0.11, 0.16)
+    } else {
+        tokens::CONTROL.with_alpha(0.60)
+    };
+    let hot = Color::srgb(0.20, 0.15, 0.09);
+    let border_rest = if live {
+        Color::srgb(0.84, 0.65, 0.24)
+    } else {
+        tokens::BORDER
+    };
+    let border_hot = Color::srgb(1.0, 0.88, 0.50);
+    let border_press = Color::srgb(0.68, 0.50, 0.18);
+
+    let face = commands
+        .spawn((
+            Role::Button,
+            Node {
+                width: Val::Percent(100.0),
+                min_height: kit.m.px(48.0),
+                padding: UiRect::axes(kit.m.px(12.0), kit.m.px(6.0)),
+                column_gap: kit.m.px(11.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                border: UiRect::all(px_fixed(2.0)),
+                border_radius: BorderRadius::all(px_fixed(10.0)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(border_rest),
+            super::aura::RankedAura::queue_cta(live),
+        ))
+        .id();
+    if live {
+        commands.entity(face).insert((
+            surfaces::elevation_control(),
+            Feel::tinting_to(bg, hot),
+            FeelBorder {
+                rest: border_rest,
+                hot: border_hot,
+                press: border_press,
+            },
+            FeelShadow,
+            ClickPulse::gold(),
+            UiTransform::default(),
+        ));
+    } else {
+        commands
+            .entity(face)
+            .insert(surfaces::elevation_control_disabled());
+    }
+
+    // Inner hairline filigree frame (sculpted double gold frame).
+    let inner_frame = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(3.5),
+                right: px_fixed(3.5),
+                top: px_fixed(3.5),
+                bottom: px_fixed(3.5),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(6.5)),
+                ..default()
+            },
+            BorderColor::all(gold.with_alpha(if live { 0.48 } else { 0.22 })),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(face).add_child(inner_frame);
+
+    let filigree = gold.with_alpha(if live { 0.84 } else { 0.30 });
+    for (top, left) in [(true, true), (true, false), (false, true), (false, false)] {
+        cta_corner_filigree(commands, face, filigree, top, left);
+    }
+
+    // Subtle top & bottom central gilded crown pins.
+    for is_top in [true, false] {
+        let holder = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px_fixed(0.0),
+                    right: px_fixed(0.0),
+                    top: if is_top { px_fixed(2.5) } else { Val::Auto },
+                    bottom: if is_top { Val::Auto } else { px_fixed(2.5) },
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let pin = commands
+            .spawn((
+                Node {
+                    width: kit.m.px(38.0),
+                    height: px_fixed(1.5),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(gold.with_alpha(if live { 0.72 } else { 0.25 })),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(holder).add_child(pin);
+        commands.entity(face).add_child(holder);
+    }
+
+    // Left heraldic crest medallion with double ring and shield emblem.
+    let crest = commands
+        .spawn((
+            Node {
+                width: kit.m.px(36.0),
+                height: kit.m.px(36.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                border: UiRect::all(px_fixed(1.5)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                ..default()
+            },
+            BackgroundColor(gold.with_alpha(if live { 0.16 } else { 0.06 })),
+            BorderColor::all(gold.with_alpha(if live { 0.88 } else { 0.32 })),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let crest_inner = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(2.5),
+                right: px_fixed(2.5),
+                top: px_fixed(2.5),
+                bottom: px_fixed(2.5),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                ..default()
+            },
+            BorderColor::all(gold.with_alpha(if live { 0.42 } else { 0.18 })),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let crest_glyph = commands
+        .spawn((
+            Text::new(glyph::SHIELD.to_string()),
+            icon_tf(kit.fonts, kit.m.text * 0.96),
+            TextColor(if live {
+                Color::srgb(1.0, 0.90, 0.56)
+            } else {
+                ink
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .entity(crest)
+        .add_children(&[crest_inner, crest_glyph]);
+
+    // Center title + format sub-caption.
+    let center = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: px_fixed(1.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let label_phrase = if look.recover {
+        Phrase::RankedRestore
+    } else {
+        Phrase::RankedStart
+    };
+    let title = commands
+        .spawn((
+            Text::new(label_phrase.text(lang)),
+            tf_bold(kit.fonts, kit.m.head * 0.94),
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let sub = commands
+        .spawn((
+            Text::new(format_name(look.format, lang)),
+            tf(kit.fonts, kit.m.small * 0.84),
+            TextColor(if live {
+                Color::srgb(0.92, 0.80, 0.50)
+            } else {
+                tokens::DISABLED
+            }),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(center).add_children(&[title, sub]);
+
+    // Right balancing heraldic action ring.
+    let trailing = commands
+        .spawn((
+            Node {
+                width: kit.m.px(28.0),
+                height: kit.m.px(28.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                ..default()
+            },
+            BackgroundColor(gold.with_alpha(if live { 0.12 } else { 0.04 })),
+            BorderColor::all(gold.with_alpha(if live { 0.58 } else { 0.22 })),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(glyph::ARROW_RIGHT.to_string()),
+            icon_tf(kit.fonts, kit.m.small * 0.92),
+            TextColor(if live {
+                Color::srgb(1.0, 0.89, 0.54)
+            } else {
+                ink
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+
+    commands
+        .entity(face)
+        .add_children(&[crest, center, trailing]);
+    let wrapper = if let Some(why) = reason {
+        let hit = controls::hit(
+            commands,
+            kit,
+            face,
+            (Press::Ranked(Action::Join), controls::Disabled),
+        );
+        controls::attach_tooltip(commands, hit, kit, why.text(lang));
+        hit
+    } else {
+        controls::hit(commands, kit, face, Press::Ranked(Action::Join))
+    };
+    commands
+        .entity(wrapper)
+        .entry::<Node>()
+        .and_modify(|mut n| n.width = Val::Percent(100.0));
+    wrapper
 }
 
 fn placement_help(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {

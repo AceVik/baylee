@@ -488,11 +488,10 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
             bar_tools.push(header_lang_pill(commands, state, kit));
         }
         bar_tools.extend(tools(commands, state, kit));
-        if !state.showing_gateway_hub() && super::front::donate::available(state) {
-            let support =
-                super::front::donate::nav_button(commands, state, kit, brand_table(state), false);
-            bar_tools.insert(0, support);
-        }
+        let support = (!state.showing_gateway_hub() && super::front::donate::available(state))
+            .then(|| {
+                super::front::donate::nav_button(commands, state, kit, brand_table(state), false)
+            });
         let nav_labels = offered_nav(state)
             .iter()
             .map(|tab| match tab {
@@ -522,7 +521,7 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
         } else {
             Press::Header(HeaderPress::Gateway)
         };
-        let bar = kit_header::header(
+        let bar = kit_header::header_with_before_account(
             commands,
             kit,
             &look,
@@ -536,6 +535,7 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
                 account: Press::Header(HeaderPress::Account),
                 back: Press::Header(HeaderPress::Return),
             },
+            support,
         );
         if crate::settingsui::builds().desktop {
             let fill_mark = super::card_fill::mark(commands, kit);

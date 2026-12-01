@@ -34,7 +34,7 @@ mod brand;
 mod status;
 mod surface;
 pub use brand::*;
-pub use status::{StatusActions, status};
+pub use status::{StatusActions, status, status_with_before_account};
 pub(super) use surface::install;
 pub use surface::{HeaderSurface, HeaderSurfaceDressed};
 
@@ -165,12 +165,32 @@ pub fn frame(commands: &mut Commands, kit: Kit) -> Entity {
 }
 
 /// The header bar.
-#[allow(clippy::too_many_lines)] // one bar, read left to right
 pub fn header<NB, N, G, B, A, R>(
     commands: &mut Commands,
     kit: Kit,
     look: &HeaderLook,
     actions: HeaderActions<N, G, B, A, R>,
+) -> Entity
+where
+    NB: Bundle,
+    N: Fn(usize) -> NB,
+    G: Bundle,
+    B: Bundle,
+    A: Bundle,
+    R: Bundle,
+{
+    header_with_before_account(commands, kit, look, actions, None)
+}
+
+/// The header bar with an optional control placed immediately to the left of
+/// the account / profile pill.
+#[allow(clippy::too_many_lines)] // one bar, read left to right
+pub fn header_with_before_account<NB, N, G, B, A, R>(
+    commands: &mut Commands,
+    kit: Kit,
+    look: &HeaderLook,
+    actions: HeaderActions<N, G, B, A, R>,
+    before_account: Option<Entity>,
 ) -> Entity
 where
     NB: Bundle,
@@ -206,7 +226,7 @@ where
         ))
         .id();
     commands.entity(bar).add_child(gap);
-    status(
+    status_with_before_account(
         commands,
         kit,
         bar,
@@ -218,6 +238,7 @@ where
             back: actions.back,
         },
         false,
+        before_account,
     );
     bar
 }

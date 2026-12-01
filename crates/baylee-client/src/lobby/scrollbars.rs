@@ -9,8 +9,16 @@ pub(crate) const fn bar_width(wide: bool) -> f32 {
     if wide { 12.0 } else { 8.0 }
 }
 
+/// Slim Ranked scrollbar track width on desktop vs touch/compact frames.
+pub(crate) const fn slim_width(wide: bool) -> f32 {
+    if wide { 6.0 } else { 5.0 }
+}
+
 /// Horizontal spacing on each side of a banded scrollbar track.
 const BAND_GAP: f32 = 6.0;
+
+/// Tighter gap beside a slim Ranked scrollbar track.
+const SLIM_GAP: f32 = 4.0;
 
 /// Total width reserved beside a scroller by [`band_stable`]: the gap before
 /// the track, the track itself, and its trailing margin.
@@ -105,15 +113,16 @@ pub(crate) fn attach_when_needed(
     bar
 }
 
-/// Puts `list` at full width in `parent` with an [`OnlyWhenNeeded`] scrollbar
-/// overlaid at its right edge so showing the bar never shifts centred content
-/// sideways.
-pub(crate) fn attach_overlay(
+/// Puts `list` at full width in a flex-growing host under `parent` with an
+/// [`OnlyWhenNeeded`] scrollbar overlaid at its right edge, returning
+/// `(host, bar)` so callers can pin non-scrolling corner overlays inside `host`
+/// directly below any header.
+pub(crate) fn attach_overlay_host(
     commands: &mut Commands,
     parent: Entity,
     list: Entity,
     wide: bool,
-) -> Entity {
+) -> (Entity, Entity) {
     let host = commands
         .spawn((
             Node {
@@ -147,7 +156,125 @@ pub(crate) fn attach_overlay(
         });
     commands.entity(host).add_children(&[list, bar]);
     commands.entity(parent).add_child(host);
+    (host, bar)
+}
+
+/// Slim Ranked scrollbar beside `list` in `parent` with a narrow right-aligned
+/// gutter (`StableGutter`), keeping rows stable while hidden.
+pub(crate) fn attach_slim_stable(
+    commands: &mut Commands,
+    parent: Entity,
+    list: Entity,
+    metrics: Metrics,
+) -> Entity {
+    let host = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
+                column_gap: px(SLIM_GAP),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(list).entry::<Node>().and_modify(|mut n| {
+        n.width = Val::Auto;
+        n.flex_grow = 1.0;
+        n.flex_basis = px(0);
+        n.min_width = px(0);
+    });
+    let bar = slim_track(commands, list, metrics.frame == super::Frame::Compact);
+    commands
+        .entity(bar)
+        .insert((OnlyWhenNeeded, StableGutter, Visibility::Hidden));
+    commands.entity(host).add_children(&[list, bar]);
+    commands.entity(parent).add_child(host);
     bar
+}
+
+/// Slim Ranked scrollbar beside `list` in `parent`, hidden (`Display::None`)
+/// until `list` overflows.
+pub(crate) fn attach_slim_when_needed(
+    commands: &mut Commands,
+    parent: Entity,
+    list: Entity,
+    wide: bool,
+) -> Entity {
+    let host = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
+                column_gap: px(SLIM_GAP),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(list).entry::<Node>().and_modify(|mut n| {
+        n.width = Val::Auto;
+        n.flex_grow = 1.0;
+        n.flex_basis = px(0);
+        n.min_width = px(0);
+    });
+    let bar = slim_track(commands, list, wide);
+    commands
+        .entity(bar)
+        .insert(OnlyWhenNeeded)
+        .entry::<Node>()
+        .and_modify(|mut node| node.display = Display::None);
+    commands.entity(host).add_children(&[list, bar]);
+    commands.entity(parent).add_child(host);
+    bar
+}
+
+/// Slim stable-gutter band for compact Ranked views.
+pub(crate) fn band_slim_stable(commands: &mut Commands, scroller: Entity, wide: bool) -> Entity {
+    let w = slim_width(wide);
+    let track = slim_track(commands, scroller, wide);
+    commands.entity(track).insert((
+        OnlyWhenNeeded,
+        StableGutter,
+        Visibility::Hidden,
+        Node {
+            width: px(w),
+            height: percent(100),
+            flex_shrink: 0.0,
+            display: Display::Flex,
+            margin: UiRect::right(px(SLIM_GAP)),
+            border_radius: BorderRadius::all(px(w * 0.5)),
+            ..default()
+        },
+    ));
+    let host = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                flex_shrink: 1.0,
+                min_height: px(0),
+                overflow: Overflow::clip_y(),
+                column_gap: px(SLIM_GAP),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(host).add_children(&[scroller, track]);
+    commands.queue(move |world: &mut World| {
+        if let Some(mut node) = world.get_mut::<Node>(scroller) {
+            node.flex_grow = 1.0;
+            node.flex_basis = px(0);
+            node.min_width = px(0);
+            node.max_height = percent(100);
+        }
+    });
+    host
 }
 
 /// Wraps `scroller` and an [`OnlyWhenNeeded`] scrollbar in a horizontal band
@@ -255,6 +382,46 @@ pub(crate) fn track(commands: &mut Commands, list: Entity, wide: bool) -> Entity
             crate::ambience::Feel::tinting_to(
                 Color::srgb(0.42, 0.49, 0.60),
                 Color::srgb(0.58, 0.68, 0.82),
+            ),
+            Pickable::default(),
+        ))
+        .id();
+    commands.entity(track).add_child(thumb);
+    track
+}
+
+fn slim_track(commands: &mut Commands, list: Entity, wide: bool) -> Entity {
+    let w = slim_width(wide);
+    let radius = w * 0.5;
+    let track = commands
+        .spawn((
+            Node {
+                width: px(w),
+                height: percent(100),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(px(radius)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.08, 0.12, 0.18, 0.48)),
+            Scrollbar::new(list, ControlOrientation::Vertical, 44.0),
+        ))
+        .id();
+    let thumb = commands
+        .spawn((
+            ScrollbarThumb {
+                border_radius: BorderRadius::all(px(radius)),
+                border: UiRect::ZERO,
+            },
+            Node {
+                width: percent(100),
+                border_radius: BorderRadius::all(px(radius)),
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.46, 0.54, 0.66)),
+            UiTransform::default(),
+            crate::ambience::Feel::tinting_to(
+                Color::srgb(0.46, 0.54, 0.66),
+                Color::srgb(0.64, 0.74, 0.88),
             ),
             Pickable::default(),
         ))
@@ -403,5 +570,23 @@ mod tests {
             *app.world().get::<Visibility>(stable).unwrap(),
             Visibility::Inherited
         );
+    }
+
+    #[test]
+    fn slim_ranked_scrollbars_are_narrower_than_standard_bars() {
+        assert!(slim_width(false) < bar_width(false));
+        assert!(slim_width(true) < bar_width(true));
+        let mut app = App::new();
+        let parent = app.world_mut().spawn(Node::default()).id();
+        let list = app.world_mut().spawn(Node::default()).id();
+        let metrics = Metrics::of(1440.0);
+        let mut commands = app.world_mut().commands();
+        let bar = attach_slim_stable(&mut commands, parent, list, metrics);
+        app.world_mut().flush();
+        assert_eq!(
+            app.world().get::<Node>(bar).unwrap().width,
+            px(slim_width(false))
+        );
+        assert!(app.world().get::<StableGutter>(bar).is_some());
     }
 }
