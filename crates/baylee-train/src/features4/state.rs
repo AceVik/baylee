@@ -589,13 +589,10 @@ fn push_public_object(
     f[94] = f32::from(u8::from((obj.keywords & (1 << 0)) != 0)); // Flying
     f[95] = f32::from(u8::from(obj.keywords != 0));
 
-    let token_slot = obj.token.map_or(0, |id| {
-        if (id as usize) < baylee_cards::tokens::ALL.len() {
-            id.saturating_add(1)
-        } else {
-            0
-        }
-    });
+    let token_slot = obj
+        .token
+        .filter(|&id| baylee_cards::tokens::by_token_id(id).is_some())
+        .map_or(0, |id| id.saturating_add(1));
     state.entity_feat.push(f);
     state.entity_object_ids.push(pack_object_id(obj.id));
     state.entity_card_ids.push(active_card_id);

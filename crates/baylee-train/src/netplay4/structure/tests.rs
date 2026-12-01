@@ -72,6 +72,36 @@ fn the_same_catalog_binds_under_every_policy_and_leaves_nothing_out() {
 }
 
 #[test]
+fn an_old_export_can_play_through_reserved_token_abilities() {
+    use baylee_cards::tokens;
+
+    let reserved = [
+        tokens::SPIRIT_X_X_WHITE_ID,
+        tokens::INCUBATOR_TOKEN_ID,
+        tokens::PHYREXIAN_TOKEN_ID,
+    ];
+    let current = catalog(&[]).unwrap();
+    let mut previous = current.clone();
+    previous.roots.retain(|key, _| {
+        !reserved
+            .iter()
+            .any(|id| compat::owner(key) == format!("token/{id}"))
+    });
+    let roots = bound(previous, &current, CatalogPolicy4::Superset).unwrap();
+    assert_eq!(roots.binding.appended_tokens, reserved.len());
+    assert_eq!(roots.binding.changed_roots, 0);
+    let token = format!("t/{}", tokens::INCUBATOR_TOKEN_ID);
+    let transform = format!("ta/{}/0", tokens::INCUBATOR_TOKEN_ID);
+    let row = vec![refs(&[&token, &transform])];
+    assert_eq!(pack(&row, 1, &roots).unwrap(), (1, vec![0, 0], 2));
+
+    let updated = bound(current.clone(), &current, CatalogPolicy4::Exact).unwrap();
+    let (width, packed, left_out) = pack(&row, 1, &updated).unwrap();
+    assert_eq!((width, left_out), (2, 0));
+    assert_eq!(packed[2], i64::from(current.roots[&transform]));
+}
+
+#[test]
 fn an_added_card_is_left_out_and_known_cards_keep_the_models_nodes() {
     let [negate, leak, soul] = three();
     let model = exported(&[leak, soul]);
