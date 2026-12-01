@@ -284,9 +284,10 @@ pub(super) fn draw(
 
     // What went wrong last, in the panel: a library failure with its retry.
     if let Some(error) = lobby.library().error.as_deref() {
-        let retry = controls::button(
+        let retry = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::REFRESH,
             Phrase::ShellRetry.text(lang),
             Weight::Secondary,
             Live::Yes,
@@ -683,23 +684,29 @@ fn toolbar(
         let new = controls::button_with_icon(
             commands,
             kit,
-            '\u{f067}',
-            Phrase::NewDeck.text(lang),
+            crate::hud::glyph::PLUS,
+            Phrase::NewDeckShort.text(lang),
             Weight::Primary,
             Live::Yes,
             Some("n"),
             Press::Decks(DecksPress::NewDeck),
         );
+        commands.entity(new).insert(super::hint::HoverHint(
+            Phrase::NewDeck.text(lang).to_string(),
+        ));
         let import = controls::button_with_icon(
             commands,
             kit,
-            '\u{f56f}',
+            crate::hud::glyph::DOWNLOAD,
             Phrase::ImportDeck.text(lang),
             Weight::Secondary,
             Live::Yes,
             None,
             Press::Decks(DecksPress::Import),
         );
+        commands.entity(import).insert(super::hint::HoverHint(
+            Phrase::ImportDeck.text(lang).to_string(),
+        ));
         orders::stop(commands, new, &orders::DECKS, "new");
         orders::stop(commands, import, &orders::DECKS, "import");
         // Sort, New deck and Import go to the next line together where the
@@ -951,6 +958,21 @@ fn format_dropdown_pill(
     active: bool,
     press: Press,
 ) -> Entity {
+    let rest_bg = if active {
+        tokens::SELECTED
+    } else {
+        tokens::CONTROL.with_alpha(0.76)
+    };
+    let hot_bg = if active {
+        Color::srgba(0.15, 0.28, 0.39, 0.96)
+    } else {
+        Color::srgba(0.12, 0.22, 0.31, 0.92)
+    };
+    let rest_rim = if active {
+        tokens::ACCENT.with_alpha(0.75)
+    } else {
+        Color::srgba(0.46, 0.62, 0.74, 0.44)
+    };
     let face = commands
         .spawn((
             Role::Button,
@@ -962,27 +984,29 @@ fn format_dropdown_pill(
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(if active {
-                tokens::SELECTED
-            } else {
-                tokens::CONTROL.with_alpha(0.55)
-            }),
-            BorderColor::all(if active {
-                tokens::ACCENT.with_alpha(0.65)
-            } else {
-                tokens::BORDER
-            }),
-            UiTransform::default(),
-            crate::ambience::Feel::tinting_to(
+            BackgroundColor(rest_bg),
+            controls::button_surface_gradient(
                 if active {
-                    tokens::SELECTED
+                    Weight::Primary
                 } else {
-                    tokens::CONTROL.with_alpha(0.55)
+                    Weight::Secondary
                 },
-                tokens::HOVER,
+                false,
             ),
+            BorderColor::all(rest_rim),
+            crate::shellkit::surfaces::elevation_control(),
+            UiTransform::default(),
+            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
+            crate::ambience::FeelBorder {
+                rest: rest_rim,
+                hot: tokens::ACCENT.with_alpha(0.85),
+                press: tokens::PRIMARY_EDGE,
+            },
+            crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
             Pickable::IGNORE,
         ))
         .id();
@@ -995,6 +1019,7 @@ fn format_dropdown_pill(
             } else {
                 tokens::MUTED
             }),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
@@ -1012,6 +1037,7 @@ fn format_dropdown_pill(
             Text::new(parts::CARET.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.8),
             TextColor(tokens::MUTED),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
@@ -1035,6 +1061,21 @@ fn quick_filter_pill(
     active: bool,
     press: Press,
 ) -> Entity {
+    let rest_bg = if active {
+        tokens::SELECTED
+    } else {
+        tokens::CONTROL.with_alpha(0.76)
+    };
+    let hot_bg = if active {
+        Color::srgba(0.15, 0.28, 0.39, 0.96)
+    } else {
+        Color::srgba(0.12, 0.22, 0.31, 0.92)
+    };
+    let rest_rim = if active {
+        tokens::ACCENT.with_alpha(0.75)
+    } else {
+        Color::srgba(0.46, 0.62, 0.74, 0.44)
+    };
     let face = commands
         .spawn((
             Role::Button,
@@ -1046,27 +1087,29 @@ fn quick_filter_pill(
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(if active {
-                tokens::SELECTED
-            } else {
-                tokens::CONTROL.with_alpha(0.55)
-            }),
-            BorderColor::all(if active {
-                tokens::ACCENT.with_alpha(0.65)
-            } else {
-                tokens::BORDER
-            }),
-            UiTransform::default(),
-            crate::ambience::Feel::tinting_to(
+            BackgroundColor(rest_bg),
+            controls::button_surface_gradient(
                 if active {
-                    tokens::SELECTED
+                    Weight::Primary
                 } else {
-                    tokens::CONTROL.with_alpha(0.55)
+                    Weight::Secondary
                 },
-                tokens::HOVER,
+                false,
             ),
+            BorderColor::all(rest_rim),
+            crate::shellkit::surfaces::elevation_control(),
+            UiTransform::default(),
+            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
+            crate::ambience::FeelBorder {
+                rest: rest_rim,
+                hot: tokens::ACCENT.with_alpha(0.85),
+                press: tokens::PRIMARY_EDGE,
+            },
+            crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
             Pickable::IGNORE,
         ))
         .id();
@@ -1076,6 +1119,7 @@ fn quick_filter_pill(
                 Text::new(glyph.to_string()),
                 crate::hud::icon_tf(kit.fonts, kit.m.small * 0.85),
                 TextColor(if active { tokens::GOLD } else { tokens::MUTED }),
+                TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1244,9 +1288,10 @@ fn mine(
         } else {
             Phrase::DecksNoMatch.fill(lang, &[query])
         };
-        let reset = controls::button(
+        let reset = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::CLOSE,
             Phrase::DecksResetFilters.text(lang),
             Weight::Secondary,
             Live::Yes,
@@ -1497,23 +1542,29 @@ fn empty_shelf(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity 
     let new = controls::button_with_icon(
         commands,
         kit,
-        '\u{f067}',
-        Phrase::NewDeck.text(lang),
+        crate::hud::glyph::PLUS,
+        Phrase::NewDeckShort.text(lang),
         Weight::Primary,
         Live::Yes,
         None,
         Press::Decks(DecksPress::NewDeck),
     );
+    commands.entity(new).insert(super::hint::HoverHint(
+        Phrase::NewDeck.text(lang).to_string(),
+    ));
     let import = controls::button_with_icon(
         commands,
         kit,
-        '\u{f56f}',
+        crate::hud::glyph::DOWNLOAD,
         Phrase::ImportDeck.text(lang),
         Weight::Secondary,
         Live::Yes,
         None,
         Press::Decks(DecksPress::Import),
     );
+    commands.entity(import).insert(super::hint::HoverHint(
+        Phrase::ImportDeck.text(lang).to_string(),
+    ));
     let actions = parts::row(commands, kit, true);
     commands.entity(actions).add_children(&[new, import]);
 
@@ -1557,6 +1608,7 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
             },
             BorderColor::all(rest_border),
             BackgroundColor(rest_bg),
+            controls::button_surface_gradient(Weight::Secondary, false),
             UiTransform::default(),
             Press::Decks(DecksPress::NewDeck),
             crate::ambience::Feel::new(rest_bg),
@@ -1565,6 +1617,7 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
                 hot: tokens::ACCENT,
                 press: tokens::ACCENT,
             },
+            crate::ambience::ClickPulse::secondary(),
         ))
         .id();
     let plus_disc = commands
@@ -1684,9 +1737,10 @@ fn house(
         } else {
             Phrase::DecksNoMatch.fill(lang, &[query])
         };
-        let reset = controls::button(
+        let reset = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::CLOSE,
             Phrase::DecksResetFilters.text(lang),
             Weight::Secondary,
             Live::Yes,
@@ -1712,7 +1766,7 @@ fn house(
             actions.push(controls::button_compact(
                 commands,
                 kit,
-                Some('\u{f06e}'),
+                Some(crate::hud::glyph::EYE),
                 Phrase::HousePreview.text(lang),
                 Weight::Secondary,
                 Live::Yes,
@@ -1722,7 +1776,7 @@ fn house(
         let add = controls::button_compact(
             commands,
             kit,
-            Some('\u{f067}'),
+            Some(crate::hud::glyph::PLUS),
             Phrase::HouseAdd.text(lang),
             Weight::Primary,
             if lib.loading {
@@ -3185,7 +3239,7 @@ fn preview_sheet(
     let add = controls::button_with_icon(
         commands,
         kit,
-        '\u{f067}',
+        crate::hud::glyph::PLUS,
         Phrase::HouseAdd.text(lang),
         Weight::Primary,
         Live::Yes,
@@ -3694,4 +3748,101 @@ pub(super) fn flush_on_exit(mut exits: MessageReader<AppExit>, mut state: ResMut
         "a deletion waiting for its Undo was sent on the way out: {}",
         outcome.map_or_else(|e| e, |r| r.status.to_string())
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+
+    #[test]
+    fn decks_toolbar_places_new_and_import_right_of_search_with_short_label() {
+        for (lang, expected_hint) in [(Lang::En, "New deck"), (Lang::De, "Neues Deck")] {
+            let (mut app, fonts) = crate::face::tests::layout_app();
+            let mut state = LobbyState::default();
+            state.lobby.set_lang(lang);
+            state.lobby.apply(LobbyEvent::LoggedIn {
+                token: "tok".into(),
+                username: None,
+            });
+            let kit = Kit {
+                fonts: &fonts,
+                m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
+                german: lang == Lang::De,
+            };
+            let mut commands = app.world_mut().commands();
+            let root = commands
+                .spawn(Node {
+                    width: px_fixed(1440.0),
+                    height: px_fixed(900.0),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .id();
+            toolbar(&mut commands, root, &state, Metrics::of(1440.0), kit);
+            app.world_mut().flush();
+            for _ in 0..4 {
+                app.update();
+            }
+
+            let world = app.world_mut();
+            let search_ent = world
+                .query::<(Entity, &Press)>()
+                .iter(world)
+                .find_map(|(e, p)| {
+                    (*p == Press::Shared(SharedPress::Focus(Field::DeckSearch))).then_some(e)
+                })
+                .expect("deck search");
+            let (new_ent, new_hint) = world
+                .query::<(Entity, &Press, Option<&super::hint::HoverHint>)>()
+                .iter(world)
+                .find_map(|(e, p, hint)| {
+                    (*p == Press::Decks(DecksPress::NewDeck))
+                        .then(|| (e, hint.map(|h| h.0.clone())))
+                })
+                .expect("new deck button");
+            let import_ent = world
+                .query::<(Entity, &Press)>()
+                .iter(world)
+                .find_map(|(e, p)| (*p == Press::Decks(DecksPress::Import)).then_some(e))
+                .expect("import deck button");
+
+            assert_eq!(new_hint.as_deref(), Some(expected_hint));
+
+            let search_x = world
+                .get::<bevy::ui::UiGlobalTransform>(search_ent)
+                .unwrap()
+                .translation
+                .x;
+            let new_x = world
+                .get::<bevy::ui::UiGlobalTransform>(new_ent)
+                .unwrap()
+                .translation
+                .x;
+            let import_x = world
+                .get::<bevy::ui::UiGlobalTransform>(import_ent)
+                .unwrap()
+                .translation
+                .x;
+            assert!(
+                search_x < new_x && new_x < import_x,
+                "{lang:?}: search ({search_x}) < new ({new_x}) < import ({import_x})"
+            );
+
+            let new_face = world.get::<Children>(new_ent).unwrap()[0];
+            let new_kids = world.get::<Children>(new_face).unwrap();
+            assert_eq!(
+                world.get::<Text>(new_kids[0]).unwrap().0,
+                crate::hud::glyph::PLUS.to_string()
+            );
+            assert_eq!(world.get::<Text>(new_kids[1]).unwrap().0, "Deck");
+
+            let import_face = world.get::<Children>(import_ent).unwrap()[0];
+            let import_kids = world.get::<Children>(import_face).unwrap();
+            assert_eq!(
+                world.get::<Text>(import_kids[0]).unwrap().0,
+                crate::hud::glyph::DOWNLOAD.to_string()
+            );
+        }
+    }
 }

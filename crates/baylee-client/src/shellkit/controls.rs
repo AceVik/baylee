@@ -16,6 +16,7 @@ use crate::hud::{UiFonts, icon_tf, tf, tf_bold};
 use crate::lobby::HoverHint;
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
+use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGradient};
 
 mod compact;
 pub use compact::{
@@ -75,10 +76,11 @@ impl Weight {
 
     fn rim(self) -> Color {
         match self {
-            Self::Primary => tokens::PRIMARY_EDGE,
-            Self::Gold | Self::Danger => self.ground(),
-            Self::Secondary => tokens::BORDER,
-            Self::Ghost => Color::NONE,
+            Self::Primary => Color::srgba(0.48, 0.72, 0.86, 0.90),
+            Self::Gold => Color::srgba(0.98, 0.84, 0.44, 0.92),
+            Self::Danger => Color::srgba(0.96, 0.46, 0.48, 0.88),
+            Self::Secondary => Color::srgba(0.46, 0.62, 0.74, 0.48),
+            Self::Ghost => Color::srgba(0.46, 0.64, 0.76, 0.18),
         }
     }
 
@@ -285,7 +287,7 @@ fn shaped(
                 // wrapper of its own size, the whole width where a screen
                 // stretches the wrapper (a full-width primary).
                 flex_grow: 1.0,
-                column_gap: kit.m.px(7.0),
+                column_gap: kit.m.px(7.5),
                 padding: UiRect::axes(kit.m.px(side), px_fixed(0.0)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -295,15 +297,25 @@ fn shaped(
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(if dead { tokens::BORDER } else { weight.rim() }),
+            BorderColor::all(if dead {
+                tokens::BORDER.with_alpha(0.36)
+            } else {
+                weight.rim()
+            }),
         ))
         .id();
+    if dead {
+        commands
+            .entity(face)
+            .insert(button_surface_gradient(weight, true));
+    }
     if let Some(glyph) = lead_icon {
         let icon_node = commands
             .spawn((
                 Text::new(glyph.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small),
+                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.98),
                 TextColor(ink),
+                TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
             .id();
@@ -360,6 +372,48 @@ fn shaped(
     wrapper
 }
 
+/// Subtle top-to-bottom depth and specular sheen overlaid on button surfaces.
+#[must_use]
+pub(crate) fn button_surface_gradient(weight: Weight, dead: bool) -> BackgroundGradient {
+    let stops = if dead {
+        vec![
+            ColorStop::percent(Color::srgba(0.55, 0.65, 0.72, 0.04), 0.0),
+            ColorStop::percent(Color::srgba(0.0, 0.0, 0.0, 0.14), 100.0),
+        ]
+    } else {
+        match weight {
+            Weight::Primary => vec![
+                ColorStop::percent(Color::srgba(0.76, 0.92, 1.0, 0.16), 0.0),
+                ColorStop::percent(Color::srgba(0.28, 0.56, 0.74, 0.05), 42.0),
+                ColorStop::percent(Color::srgba(0.01, 0.04, 0.08, 0.24), 100.0),
+            ],
+            Weight::Gold => vec![
+                ColorStop::percent(Color::srgba(1.0, 0.97, 0.84, 0.24), 0.0),
+                ColorStop::percent(Color::srgba(1.0, 0.90, 0.58, 0.04), 44.0),
+                ColorStop::percent(Color::srgba(0.18, 0.11, 0.02, 0.20), 100.0),
+            ],
+            Weight::Danger => vec![
+                ColorStop::percent(Color::srgba(1.0, 0.86, 0.86, 0.16), 0.0),
+                ColorStop::percent(Color::srgba(0.75, 0.18, 0.22, 0.03), 44.0),
+                ColorStop::percent(Color::srgba(0.14, 0.02, 0.03, 0.22), 100.0),
+            ],
+            Weight::Secondary => vec![
+                ColorStop::percent(Color::srgba(0.72, 0.88, 0.98, 0.11), 0.0),
+                ColorStop::percent(Color::srgba(0.32, 0.50, 0.64, 0.03), 45.0),
+                ColorStop::percent(Color::srgba(0.01, 0.03, 0.06, 0.20), 100.0),
+            ],
+            Weight::Ghost => vec![
+                ColorStop::percent(Color::srgba(0.68, 0.86, 0.98, 0.035), 0.0),
+                ColorStop::percent(Color::NONE, 48.0),
+                ColorStop::percent(Color::srgba(0.0, 0.02, 0.04, 0.05), 100.0),
+            ],
+        }
+    };
+    BackgroundGradient::from(
+        LinearGradient::to_bottom(stops).in_color_space(InterpolationColorSpace::Srgba),
+    )
+}
+
 pub(crate) fn attach_live_feel(
     commands: &mut Commands,
     face: Entity,
@@ -369,7 +423,12 @@ pub(crate) fn attach_live_feel(
     // Button feedback stays within the fixed hit rectangle. Use light and
     // shadow rather than moving the control under the pointer.
     let feel = if ground.alpha() < 0.01 {
-        crate::ambience::Feel::tinting_to(ground, tokens::HOVER)
+        crate::ambience::Feel::tinting_to(ground, Color::srgba(0.14, 0.28, 0.38, 0.56))
+    } else if weight == Weight::Secondary {
+        crate::ambience::Feel {
+            lift: 0.0,
+            ..crate::ambience::Feel::rising_to(ground, Color::srgba(0.13, 0.23, 0.32, 0.95))
+        }
     } else {
         crate::ambience::Feel {
             lift: 0.0,
@@ -379,16 +438,21 @@ pub(crate) fn attach_live_feel(
     let rim = weight.rim();
     let (hot, press) = match weight {
         Weight::Secondary => (
-            tokens::ACCENT.with_alpha(0.55),
-            crate::ambience::lighter(rim, -0.15),
+            tokens::ACCENT.with_alpha(0.78),
+            tokens::PRIMARY_EDGE.with_alpha(0.85),
         ),
         Weight::Ghost => (
-            tokens::BORDER.with_alpha(0.75),
-            tokens::BORDER.with_alpha(0.55),
+            tokens::PRIMARY_EDGE.with_alpha(0.72),
+            tokens::ACCENT.with_alpha(0.65),
         ),
-        Weight::Primary | Weight::Gold | Weight::Danger => (
-            crate::ambience::lighter(rim, 0.35),
-            crate::ambience::lighter(rim, -0.15),
+        Weight::Primary => (Color::srgba(0.70, 0.92, 1.0, 1.0), tokens::PRIMARY_EDGE),
+        Weight::Gold => (
+            Color::srgb(1.0, 0.94, 0.72),
+            crate::ambience::lighter(tokens::GOLD, -0.15),
+        ),
+        Weight::Danger => (
+            Color::srgb(1.0, 0.76, 0.78),
+            crate::ambience::lighter(tokens::DANGER, -0.15),
         ),
     };
     let fb = crate::ambience::FeelBorder {
@@ -403,7 +467,9 @@ pub(crate) fn attach_live_feel(
         Weight::Secondary => crate::ambience::ClickPulse::secondary(),
         Weight::Ghost => crate::ambience::ClickPulse::ghost(),
     };
-    commands.entity(face).insert((feel, fb, pulse));
+    commands
+        .entity(face)
+        .insert((button_surface_gradient(weight, false), feel, fb, pulse));
     if weight == Weight::Ghost {
         commands.entity(face).insert(BoxShadow::default());
     } else {
@@ -606,6 +672,7 @@ pub fn pill(
     caret: bool,
     action: impl Bundle,
 ) -> Entity {
+    let rim = Weight::Secondary.rim();
     let face = commands
         .spawn((
             Role::Pill,
@@ -616,14 +683,22 @@ pub fn pill(
                 align_items: AlignItems::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(tokens::CONTROL),
-            BorderColor::all(tokens::BORDER),
+            button_surface_gradient(Weight::Secondary, false),
+            BorderColor::all(rim),
             super::surfaces::elevation_control(),
             UiTransform::default(),
-            crate::ambience::Feel::new(tokens::CONTROL),
+            crate::ambience::Feel::rising_to(tokens::CONTROL, Color::srgba(0.13, 0.23, 0.32, 0.95)),
+            crate::ambience::FeelBorder {
+                rest: rim,
+                hot: tokens::ACCENT.with_alpha(0.78),
+                press: tokens::PRIMARY_EDGE.with_alpha(0.85),
+            },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
         ))
         .id();
     if let Some(colour) = dot {
@@ -787,6 +862,11 @@ pub fn chip(
     } else {
         kit.m.scaled(32.0)
     };
+    let rest_rim = if on {
+        tokens::ACCENT
+    } else {
+        Weight::Secondary.rim()
+    };
     let face = commands
         .spawn((
             Role::Chip,
@@ -797,6 +877,7 @@ pub fn chip(
                 align_items: AlignItems::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(if on {
@@ -804,14 +885,31 @@ pub fn chip(
             } else {
                 tokens::CONTROL
             }),
-            BorderColor::all(if on { tokens::ACCENT } else { tokens::BORDER }),
+            button_surface_gradient(
+                if on {
+                    Weight::Primary
+                } else {
+                    Weight::Secondary
+                },
+                false,
+            ),
+            BorderColor::all(rest_rim),
             super::surfaces::elevation_control(),
-            crate::ambience::Feel::new(if on {
-                tokens::SELECTED
+            if on {
+                crate::ambience::Feel::new(tokens::SELECTED)
             } else {
-                tokens::CONTROL
-            }),
+                crate::ambience::Feel::rising_to(
+                    tokens::CONTROL,
+                    Color::srgba(0.13, 0.23, 0.32, 0.95),
+                )
+            },
+            crate::ambience::FeelBorder {
+                rest: rest_rim,
+                hot: tokens::ACCENT.with_alpha(0.88),
+                press: tokens::PRIMARY_EDGE,
+            },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
         ))
         .id();
     let words = if let Some(rest) = text.strip_prefix("\u{2605} ") {
@@ -2950,5 +3048,59 @@ mod tests {
             Display::None,
             "fitting sheet_box_listed must keep its OnlyWhenNeeded scrollbar hidden"
         );
+    }
+
+    #[test]
+    fn modern_buttons_carry_gradient_luminous_border_pulse_and_centered_icon() {
+        let mut world = World::new();
+        let fonts = fonts();
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(
+                super::super::size::Viewport::desktop(1440.0, 900.0),
+                super::super::size::TextSize::M,
+            ),
+            german: false,
+        };
+        let mut wrappers = Vec::new();
+        {
+            let mut commands = world.commands();
+            for weight in [Weight::Primary, Weight::Secondary, Weight::Ghost] {
+                let w = button_with_icon(
+                    &mut commands,
+                    kit,
+                    crate::hud::glyph::PLUS,
+                    "Table",
+                    weight,
+                    Live::Yes,
+                    None,
+                    (),
+                );
+                wrappers.push((weight, w));
+            }
+        }
+        world.flush();
+        for (weight, wrapper) in wrappers {
+            let face = world.get::<Children>(wrapper).unwrap()[0];
+            let node = world.get::<Node>(face).unwrap();
+            assert_eq!(node.align_items, AlignItems::Center, "{weight:?}");
+            assert!(
+                world.get::<BackgroundGradient>(face).is_some(),
+                "{weight:?} button has subtle surface gradient"
+            );
+            assert!(
+                world.get::<crate::ambience::FeelBorder>(face).is_some(),
+                "{weight:?} button has FeelBorder"
+            );
+            assert!(
+                world.get::<crate::ambience::ClickPulse>(face).is_some(),
+                "{weight:?} button has ClickPulse"
+            );
+            let feel = world.get::<crate::ambience::Feel>(face).unwrap();
+            assert!((feel.lift - 0.0).abs() < 1e-6, "{weight:?} keeps lift=0");
+            let icon_child = world.get::<Children>(face).unwrap()[0];
+            let layout = world.get::<TextLayout>(icon_child).unwrap();
+            assert_eq!(layout.linebreak, bevy::text::LineBreak::NoWrap);
+        }
     }
 }

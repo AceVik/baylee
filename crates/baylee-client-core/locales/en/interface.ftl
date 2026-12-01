@@ -438,6 +438,9 @@ ChooseDeck = Choose a deck
 # Hub navigation.
 CreateTable = Create table
 
+# Concise button label for creating a table (paired with a + icon).
+CreateTableShort = Table
+
 # Hub navigation.
 # Arguments: count
 PlayerCount = { $count } players
@@ -1306,6 +1309,9 @@ YourDecks = Your decks
 
 # Opens the builder on a new deck.
 NewDeck = New deck
+
+# Concise button label for creating a new deck (paired with a + icon).
+NewDeckShort = Deck
 
 # Saves the acceptance file's starter deck.
 AddStarterDeck = Add the starter deck
@@ -7265,6 +7271,9 @@ DiscoveryConnecting = Connecting live updates…
 # Localized table-discovery interface text.
 DiscoveryRefresh = Refresh tables
 
+# Concise button label for refreshing tables (paired with a refresh icon).
+DiscoveryRefreshShort = Refresh
+
 # Localized table-discovery interface text.
 DiscoveryDetails = Gateway details
 
@@ -10458,7 +10467,7 @@ ReplaysPerkPerspectives = All perspectives & hands
 ReplaysPerkDeterministic = Deterministic engine check
 
 # The empty replay list's button.
-ReplaysPlayNow = Play a match now
+ReplaysPlayNow = Play now
 
 # The replay list's count badge.
 # Arguments: shown, total
