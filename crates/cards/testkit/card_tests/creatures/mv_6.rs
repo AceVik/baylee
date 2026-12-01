@@ -133,6 +133,7 @@ mod symbiotic_beast;
 mod tangle_spider;
 mod thundermare;
 mod tithebearer_giant;
+mod torrential_gearhulk;
 mod treva_the_renewer;
 mod trumpeting_carnosaur;
 mod verdeloth_the_ancient;

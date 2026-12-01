@@ -1907,7 +1907,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// hands the caster their priority back (CR 734.1).
     fn cast_or_make_miracle_mana(&mut self, wizard: Box<CastWizard>) -> Result<(), EngineError> {
         let cost = self.wizard_paid(&wizard);
-        if self.commanded_card(wizard.card) || !self.wizard_pool_can_pay(&wizard, cost) {
+        // Only controlled casts (Word of Command) with nonzero cost force a mana window
+        // when the pool can already pay; free casts (`{0}`) and self-controlled effect
+        // plays cast directly once pool mana covers the cost.
+        if (cost != ManaCost::ZERO && self.controlled_commanded_card(wizard.card))
+            || !self.wizard_pool_can_pay(&wizard, cost)
+        {
             let mut legal = self.compute_legal(wizard.player);
             self.narrow_to_mana(&mut legal);
             if legal.has_mana_source() {

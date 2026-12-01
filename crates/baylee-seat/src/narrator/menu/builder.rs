@@ -403,7 +403,14 @@ impl Builder<'_, '_> {
                 min, max, reason, ..
             } => self.number(*min, *max, reason),
             Pending::ChoosePlayer { options, .. } => {
-                self.line("QUESTION: Choose a player.");
+                let question = match self.choose_player_context() {
+                    Some((what, Some(sentence))) => {
+                        format!("QUESTION: Choose a player for {what}: \"{sentence}\"")
+                    }
+                    Some((what, None)) => format!("QUESTION: Choose a player for {what}."),
+                    None => "QUESTION: Choose a player.".into(),
+                };
+                self.line(question);
                 for &p in options {
                     let label = self.player_label(p);
                     self.option(
@@ -473,6 +480,45 @@ impl Builder<'_, '_> {
                 self.ask = Ask::Nothing;
             }
         }
+    }
+
+    /// Card identity and ability/spell sentence from `self.request.note`, when visible.
+    fn choose_player_context(&self) -> Option<(String, Option<String>)> {
+        let note = self.request.note.as_ref()?;
+        let view = self.table.view;
+        let card_face = note.printed.or_else(|| {
+            let obj = view.object(note.source?)?;
+            let rules = obj.rules.or_else(|| obj.card.map(Into::into))?;
+            Some((rules.card, rules.face))
+        });
+        let face_name = card_face.and_then(|(card, face)| {
+            baylee_cards::by_index(card).map(|def| {
+                def.faces
+                    .get(usize::from(face))
+                    .map_or_else(|| def.name(), |f| f.name)
+            })
+        });
+        let what = match note.source {
+            Some(id) => self
+                .table
+                .name(id)
+                .or_else(|| face_name.map(str::to_string))
+                .map(|name| format!("{name} {}", tag(id)))?,
+            None => face_name?.to_string(),
+        };
+        let sentence = card_face.and_then(|(card, face)| {
+            let f = usize::from(face);
+            note.ability
+                .and_then(|idx| baylee_cards::lines::ability_line(card, f, idx))
+                .and_then(|at| baylee_cards::oracle::sentence(card, f, at.line))
+                .map(str::to_string)
+                .or_else(|| {
+                    note.whole_spell.then(|| {
+                        baylee_cards::oracle::face(card, f).map(|t| t.replace('\n', " "))
+                    })?
+                })
+        });
+        Some((what, sentence))
     }
 
     /// Adds the next `a` option: `a1`, `a2`, … in the order offered.
@@ -1429,6 +1475,11 @@ impl Builder<'_, '_> {
             "QUESTION: Keep this opening hand, or take a mulligan? You have taken {}",
             words::count(usize::from(taken), "mulligan")
         );
+        let known_free = if taken == 0 && !free {
+            Some(0)
+        } else {
+            self.free_mulligans
+        };
         if free {
             let standard_free = taken == 0
                 && (self.table.context.seats > 2
@@ -1438,11 +1489,55 @@ impl Builder<'_, '_> {
             } else {
                 intro.push_str("; the next one is free by this table's house rule");
             }
+            if can_take {
+                intro.push_str(
+                    ". Keeping now or after the free mulligan puts no cards on the bottom of \
+                     your library (CR 103.5).",
+                );
+            } else {
+                intro.push_str(
+                    ". Keeping now puts no cards on the bottom of your library (CR 103.5).",
+                );
+            }
+        } else if let Some(free_count) = known_free {
+            use std::fmt::Write as _;
+            if free_count == 0 {
+                intro.push_str("; no mulligans are free at this table");
+            } else {
+                let _ = write!(
+                    intro,
+                    "; {} {} free at this table",
+                    words::count(usize::from(free_count), "mulligan"),
+                    if free_count == 1 { "was" } else { "were" }
+                );
+            }
+            let keep_bottom = usize::from(taken.saturating_sub(free_count));
+            let next_bottom = keep_bottom + 1;
+            let keep_phrase = if keep_bottom == 0 {
+                "no cards".to_string()
+            } else {
+                words::count(keep_bottom, "card")
+            };
+            if can_take {
+                let _ = write!(
+                    intro,
+                    ". Keeping now puts {keep_phrase} on the bottom of your library; if you \
+                     take {}, keeping the next hand will put {} on the bottom (CR 103.5).",
+                    if taken == 0 { "one" } else { "another" },
+                    words::count(next_bottom, "card"),
+                );
+            } else {
+                let _ = write!(
+                    intro,
+                    ". Keeping now puts {keep_phrase} on the bottom of your library (CR 103.5)."
+                );
+            }
+        } else {
+            intro.push_str(
+                ". When you keep, you put one card on the bottom of your library for each \
+                 mulligan that was not free (CR 103.5).",
+            );
         }
-        intro.push_str(
-            ". When you keep, you put one card on the bottom of your library for each \
-             mulligan that was not free (CR 103.5).",
-        );
         self.line(intro);
         self.option(
             "keep",

@@ -133,6 +133,49 @@ pub enum DeckText {
     Names,
 }
 
+/// Free-mulligan allowance deduced from the stream of `Pending::Mulligan` prompts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum MulliganRule {
+    #[default]
+    Unknown,
+    AtLeast(u8),
+    Exact(u8),
+}
+
+impl MulliganRule {
+    fn observe(&mut self, pending: &baylee_engine::choice::Pending) {
+        let baylee_engine::choice::Pending::Mulligan {
+            taken,
+            next_is_free,
+            ..
+        } = pending
+        else {
+            return;
+        };
+        if *next_is_free {
+            let at_least = taken.saturating_add(1);
+            *self = match *self {
+                Self::Unknown => Self::AtLeast(at_least),
+                Self::AtLeast(n) => Self::AtLeast(n.max(at_least)),
+                Self::Exact(n) => Self::Exact(n),
+            };
+        } else {
+            match *self {
+                Self::Unknown if *taken == 0 => *self = Self::Exact(0),
+                Self::AtLeast(n) if *taken == n => *self = Self::Exact(n),
+                Self::Unknown | Self::AtLeast(_) | Self::Exact(_) => {}
+            }
+        }
+    }
+
+    const fn exact(self) -> Option<u8> {
+        match self {
+            Self::Exact(n) => Some(n),
+            Self::Unknown | Self::AtLeast(_) => None,
+        }
+    }
+}
+
 /// What one conversation has been told so far.
 #[derive(Clone, Debug)]
 pub struct Narrator {
@@ -166,6 +209,8 @@ pub struct Narrator {
     )>,
     /// Raised cast option (`Buyback`, `Kicker`, …) picked at `(decider, turn, phase, step, object)`.
     chosen_way: Option<(ChosenWayKey, crate::wake::Way)>,
+    /// Free-mulligan count deduced across `Pending::Mulligan` prompts in this game.
+    mulligan_rule: MulliganRule,
 }
 
 type ChosenWayKey = (
@@ -220,6 +265,7 @@ impl Narrator {
             whole_next: false,
             last_priority: None,
             chosen_way: None,
+            mulligan_rule: MulliganRule::Unknown,
         }
     }
 
@@ -302,7 +348,14 @@ impl Narrator {
     #[must_use]
     pub fn menu(&self, request: &Request) -> Menu {
         let table = Table::new(&request.view, &request.context);
-        menu::question(&table, request, self.style, self.prior_cast(request)).1
+        menu::question(
+            &table,
+            request,
+            self.style,
+            self.prior_cast(request),
+            self.mulligan_rule.exact(),
+        )
+        .1
     }
 
     /// Forgets which cards and which board the conversation was shown: it
@@ -328,6 +381,7 @@ impl Narrator {
         notes: &[String],
         stops_summary: Option<&str>,
     ) -> Wake {
+        self.mulligan_rule.observe(&request.pending);
         self.note_priority(request);
         let table = Table::new(&request.view, &request.context);
         let mut text = String::new();
@@ -378,8 +432,13 @@ impl Narrator {
                 text.push_str(&card);
             }
         }
-        let (question, menu) =
-            menu::question(&table, request, self.style, self.prior_cast(request));
+        let (question, menu) = menu::question(
+            &table,
+            request,
+            self.style,
+            self.prior_cast(request),
+            self.mulligan_rule.exact(),
+        );
         text.push('\n');
         text.push_str(&question);
         Wake {
