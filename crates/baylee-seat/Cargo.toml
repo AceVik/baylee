@@ -87,6 +87,8 @@ rustix = { workspace = true, features = ["process"] }
 
 [dev-dependencies]
 flate2.workspace = true
+# The independent replay audit compares 128-bit view fields without rounding.
+serde_json = { workspace = true, features = ["arbitrary_precision"] }
 baylee-cards-pool.workspace = true
 # The self-play driver the measurement and the batching test run on: the
 # host's `Session`, fed through the same seat core the socket feeds. Only in
