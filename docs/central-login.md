@@ -145,6 +145,23 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+The dependency run of 30.11.2026 moves Central to its `main` at
+`96ed52115dc9bc857464058a1c18a9443d8dbaba`: pull requests 105 to 120 on top of
+the AI players' pin below (season-finish awards, the ranked leaderboards on
+the website, leagues by Elo alone, the AI players' carousel and seat budget,
+the browser-to-client pairing handoff, the restored `sha2` 0.11.1 and the
+weekly dependency update). Its migrations 000056 to 000058 and their grants
+come with it, the integration fixture's copy of `ops/grants.sql` following.
+Upstream yanked `sha2` 0.11.2, so Central went back to 0.11.1: the
+`central-crypto` Git tree is now `12800587ce7e65d6c5c86e45a4ffeff490db0256`,
+which differs from the AI players' pin (`fecfee3b…`) only in that manifest
+line, and Central's source check pins the crate's earlier reviewed fingerprint
+again (`82d4fdc9…`, Central's `docs/crypto-proposal/bigint-advisory.md`). The
+OPAQUE suite, its `opaque-sha2` 0.10.9 and `rand` 0.8.8 and every production
+source are unchanged. Baylee's lock file follows to `sha2` 0.11.1; Central
+protocol 3 and game protocol 70 are unchanged; the native shipping gate checks
+the all-feature reverse dependency graph at this pin.
+
 The AI players' pin of 27.11.2026 moves Central to its `main` at
 `d93c46daff0a0b13581be076b3f3a9e3dc88d81c`: pull request 98 (AI players in
 Ranked), squashed on top of 104 (the privacy policy of 27.11.2026, Tower
