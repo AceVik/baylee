@@ -156,6 +156,12 @@ The 0.2.5 release tag reached the gateway at 04:11 CET on 30 November 2026.
 Staging reached the admission hold after 1 h 43 min. Existing games then took
 6 h 14 min to drain, and the final hook completed 6 s after the switch began.
 
+On the same Apple Silicon development Mac, the local 0.2.6 candidate
+`4c35bb929` took 1 h 14 min for the full workspace gate. Clippy took 13 min
+28 s. The nextest step took 55 min 32 s, with 30 min 12 s in the test build
+and 25 min running 32,805 tests. These are local gate times, measured alongside
+the profile training build.
+
 Release rows prepare `baylee-engine-local` before building the renderer.
 `cargo tools release engine-prepare` hashes the target, compiler, build
 configuration, and tracked inputs. Renderer source, renderer assets and the
