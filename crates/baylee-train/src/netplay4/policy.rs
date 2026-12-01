@@ -390,11 +390,11 @@ impl PolicySampler4<'_> {
                     let n = cands.pairs.len();
                     let raw_logits = &pair_logits[..n];
                     if raw && self.guard.strict_raw {
-                        target.multi_mask = strict_pair_map(raw_logits, cands, view, pending)?;
+                        target.multi_mask = strict_pair_map(raw_logits, cands, pending)?;
                         target.free_mask = vec![0; n];
                         target.pick_sequence = (0..n).map(|index| index as u16).collect();
                         return Ok((
-                            decode_target(cands, view, pending, &target, self.active_source, true)?,
+                            strict_block_action(cands, pending, &target.multi_mask)?,
                             value,
                             None,
                             target,
@@ -539,50 +539,71 @@ fn strict_subset_map(logits: &[f32], cands: &EncodedCandidates4) -> anyhow::Resu
     Ok(mask)
 }
 
-/// Exhaustively maximize the neural score over fully represented legal blocks.
+/// Maximize the neural score over fully represented legal blocks.
 fn strict_pair_map(
     logits: &[f32],
     cands: &EncodedCandidates4,
-    view: &PlayerView,
     pending: &Pending,
 ) -> anyhow::Result<Vec<u8>> {
     let Pending::ChooseBlockers {
-        blockers, capacity, ..
+        blockers,
+        capacity,
+        bounds,
+        demands,
+        ..
     } = pending
     else {
         anyhow::bail!("strict pair supports only blockers");
     };
-    anyhow::ensure!(
-        capacity.is_empty(),
-        "strict pair cannot represent multi-block capacity"
-    );
     let n = cands.pairs.len();
     anyhow::ensure!(
-        n <= 16
-            && logits.len() == n
-            && cands.pair_objects.len() == n
-            && logits.iter().all(|x| x.is_finite()),
-        "strict pair menu too large or invalid"
+        logits.len() == n && cands.pair_objects.len() == n && logits.iter().all(|x| x.is_finite()),
+        "strict pair logits or pair identities are invalid"
     );
-    let offered: Vec<_> = blockers
+    let offered: std::collections::BTreeSet<_> = blockers
         .iter()
         .flat_map(|b| b.attackers.iter().map(move |&a| (b.blocker, a)))
         .collect();
+    let encoded: std::collections::BTreeSet<_> = cands.pair_objects.iter().copied().collect();
     anyhow::ensure!(
-        offered.len() == n
-            && offered
-                .iter()
-                .all(|p| cands.pair_objects.iter().filter(|q| *q == p).count() == 1),
+        encoded.len() == n && encoded == offered,
         "strict pair menu omits or aliases offered blocks"
+    );
+    if bounds.is_empty() && demands.is_empty() {
+        // The score and every remaining constraint separate by blocker. For
+        // each blocker, take the highest positive logits up to its capacity.
+        // This solves the entire menu, independent of the number of pairs.
+        let limits: std::collections::BTreeMap<_, _> = capacity
+            .iter()
+            .map(|limit| (limit.blocker, limit.most.map_or(n, usize::from)))
+            .collect();
+        let mut choices = std::collections::BTreeMap::<_, Vec<usize>>::new();
+        for (index, (&(blocker, _), &value)) in cands.pair_objects.iter().zip(logits).enumerate() {
+            if value > 0.0 {
+                choices.entry(blocker).or_default().push(index);
+            }
+        }
+        let mut mask = vec![0; n];
+        for (blocker, mut indices) in choices {
+            indices.sort_by(|&a, &b| logits[b].total_cmp(&logits[a]).then_with(|| a.cmp(&b)));
+            for index in indices
+                .into_iter()
+                .take(limits.get(&blocker).copied().unwrap_or(1))
+            {
+                mask[index] = 1;
+            }
+        }
+        strict_block_action(cands, pending, &mask)?;
+        return Ok(mask);
+    }
+    anyhow::ensure!(
+        n <= 16,
+        "strict pair menu with coupled restrictions is too large"
     );
     let mut best: Option<(f64, Vec<u8>)> = None;
     for bits in 0..(1_u32 << n) {
         let mask: Vec<u8> = (0..n).map(|i| u8::from(bits & (1 << i) != 0)).collect();
-        let target = TeacherTarget4 {
-            multi_mask: mask.clone(),
-            ..TeacherTarget4::default()
-        };
-        if decode_target(cands, view, pending, &target, None, true).is_err() {
+        if strict_block_action(cands, pending, &mask).is_err() {
             continue;
         }
         let score: f64 = mask
@@ -598,6 +619,27 @@ fn strict_pair_map(
         .ok_or_else(|| anyhow::anyhow!("strict pair has no representable legal assignment"))
 }
 
+fn strict_block_action(
+    cands: &EncodedCandidates4,
+    pending: &Pending,
+    mask: &[u8],
+) -> anyhow::Result<PlayerAction> {
+    let action = PlayerAction::DeclareBlockers {
+        blockers: cands
+            .pair_objects
+            .iter()
+            .copied()
+            .zip(mask)
+            .filter_map(|(pair, &selected)| (selected == 1).then_some(pair))
+            .collect(),
+    };
+    anyhow::ensure!(
+        pending.answer_fault(&action).is_none(),
+        "strict block assignment is not offered"
+    );
+    Ok(action)
+}
+
 /// Keep legal draws and stochastic sampling intact. When a greedy draw misses
 /// a requirement, score the legal declarations of a small represented menu.
 /// For a larger or truncated menu, start at the engine's legal assignment
@@ -610,7 +652,10 @@ fn required_block(
     logits: &[f32],
 ) -> anyhow::Result<Option<(PlayerAction, TeacherTarget4)>> {
     let Pending::ChooseBlockers {
-        obeying, demands, ..
+        obeying,
+        demands,
+        capacity,
+        ..
     } = pending
     else {
         return Ok(None);
@@ -631,7 +676,9 @@ fn required_block(
     ) {
         return Ok(None);
     }
-    if let Ok(mask) = strict_pair_map(logits, cands, view, pending) {
+    if capacity.is_empty()
+        && let Ok(mask) = strict_pair_map(logits, cands, pending)
+    {
         let target = TeacherTarget4 {
             multi_mask: mask,
             free_mask: vec![0; cands.pairs.len()],
