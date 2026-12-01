@@ -1,10 +1,14 @@
+#[cfg(test)]
+mod tests;
+
 use super::{Action, Book, Screen, api, collection, seasonal};
 use crate::{
     hud::UiFonts,
     shellkit::{
-        InputClass,
+        Frame, InputClass, ShellMetrics,
         controls::{self, Kit, Live, Weight},
         focus::{Activated, Stop, TabOrder},
+        px_fixed,
         surfaces::{self, SheetHeader, SheetWidth},
         tokens,
     },
@@ -21,10 +25,18 @@ pub(crate) const ORDER: TabOrder = TabOrder {
     ],
     modal: true,
 };
+const MODAL_KEY: u64 = 0xAD7E_1224;
+
 #[derive(Component)]
 pub(super) struct Root;
 #[derive(Component)]
 pub(super) struct Body;
+#[derive(Component)]
+pub(super) struct Scroller;
+#[derive(Component)]
+pub(super) struct SheetSurface;
+#[derive(Component)]
+pub(super) struct NavStrip;
 #[derive(Component)]
 pub(super) struct Entry {
     parent: Entity,
@@ -32,6 +44,65 @@ pub(super) struct Entry {
 }
 #[derive(Component)]
 pub(super) struct EntryMark;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct LayoutBox {
+    pub(super) sheet_width: Option<f32>,
+    pub(super) mosaic_width: f32,
+    pub(super) key: (u16, u16),
+}
+
+/// Computes responsive sheet & 3:2 calendar mosaic dimensions from actual viewport
+/// and shell metrics so the calendar fits without vertical overflow/clipping or
+/// wasted dead margins across 1280×720, 1440×900, 1920×1080 and scaled text sizes,
+/// while puzzle, gallery, and item screens stay at a balanced reading width.
+pub(super) fn layout_box(
+    w: f32,
+    h: f32,
+    m: ShellMetrics,
+    show_nav: bool,
+    screen: Screen,
+) -> LayoutBox {
+    let phone = m.frame == Frame::Phone;
+    let (insets_h, insets_v) = if phone {
+        (0.0, 0.0)
+    } else {
+        (m.body * 2.0, m.header + m.gap + m.body)
+    };
+    let head_h = m.scaled(14.0) * 2.0 + m.scaled(34.0).max(m.head * 1.25) + 1.0;
+    let nav_h = if show_nav { m.control + 1.0 } else { 0.0 };
+    let content_pad = m.pad * 2.0;
+    let border = 2.0;
+    let safety = 10.0;
+    let avail_h =
+        (h - insets_v - head_h - nav_h - content_pad - border - safety).max(m.scaled(190.0));
+    let max_sheet_w = (w - insets_h).max(m.scaled(300.0));
+    let cap_w = match screen {
+        Screen::Calendar => m.scaled(1120.0),
+        Screen::Gallery => m.scaled(860.0),
+        Screen::Door(_) | Screen::Item(_) | Screen::Closed => m.scaled(780.0),
+    }
+    .min(max_sheet_w);
+    let avail_inner_w = (cap_w - content_pad - border).max(m.scaled(240.0));
+    let mosaic_width = (avail_h * 1.5).min(avail_inner_w);
+    let sheet_width = if phone {
+        None
+    } else if screen == Screen::Calendar {
+        Some(
+            (mosaic_width + content_pad + border)
+                .max(m.scaled(680.0))
+                .min(cap_w),
+        )
+    } else {
+        Some(cap_w)
+    };
+    let quant = |v: f32| ((v / 4.0).round().max(0.0) as u16).saturating_mul(4);
+    LayoutBox {
+        sheet_width,
+        mosaic_width,
+        key: (sheet_width.map_or(0, quant), quant(mosaic_width)),
+    }
+}
 
 pub(in crate::lobby) fn entry(commands: &mut Commands, parent: Entity, kit: Kit) {
     let e = seasonal::plaque(commands, kit);
@@ -165,8 +236,20 @@ pub(super) fn actions(
                     equip.write(crate::lobby::deck_appearance::EquipReward { item });
                 }
             }
-            Action::Prev => b.inventory_page = b.inventory_page.saturating_sub(1),
-            Action::Next => b.inventory_page = b.inventory_page.saturating_add(1),
+            Action::Prev => {
+                let next = b.inventory_page.saturating_sub(1);
+                if next == b.inventory_page {
+                    continue;
+                }
+                b.inventory_page = next;
+            }
+            Action::Next => {
+                let next = b.inventory_page.saturating_add(1).min(b.max_page());
+                if next == b.inventory_page {
+                    continue;
+                }
+                b.inventory_page = next;
+            }
             Action::Retry => b.retry(),
             Action::Hint(_)
             | Action::Reset
@@ -186,10 +269,21 @@ pub(super) fn actions(
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct ShellKey {
+    lang: Lang,
+    metrics: ShellMetrics,
+    calendar: bool,
+    seasonal_title: bool,
+    show_nav: bool,
+    layout: (u16, u16),
+}
+
 #[derive(Default)]
 pub(super) struct Paint {
-    shell: Option<(Lang, crate::shellkit::ShellMetrics, bool, bool)>,
+    shell: Option<ShellKey>,
     body: Option<(Screen, u64)>,
+    screen: Option<Screen>,
     navigation: Option<(Entity, Option<bool>)>,
 }
 #[allow(clippy::too_many_arguments)]
@@ -204,6 +298,7 @@ pub(super) fn render(
     mut paint: Local<Paint>,
     roots: Query<Entity, With<Root>>,
     bodies: Query<Entity, With<Body>>,
+    mut scrollers: Query<&mut ScrollPosition, With<Scroller>>,
 ) {
     let lang = lobby.lobby.lang();
     if !book.visible() {
@@ -212,6 +307,7 @@ pub(super) fn render(
                 commands.entity(root).try_despawn();
             }
             paint.body = None;
+            paint.screen = None;
             paint.navigation = None;
         }
         return;
@@ -240,26 +336,42 @@ pub(super) fn render(
             }),
             _ => true,
         };
-    let shell = (lang, metrics, calendar, seasonal_title);
-    if paint.shell.as_ref() == Some(&shell) && paint.body == Some(cd) {
+    let show_nav = calendar || matches!(book.screen, Screen::Item(_));
+    let layout = layout_box(w, h, metrics, show_nav, book.screen);
+    let shell = ShellKey {
+        lang,
+        metrics,
+        calendar,
+        seasonal_title,
+        show_nav,
+        layout: layout.key,
+    };
+    if paint.shell == Some(shell) && paint.body == Some(cd) {
         return;
     }
-    let body = if paint.shell.as_ref() == Some(&shell)
+    let body = if paint.shell == Some(shell)
         && let Some(e) = bodies.iter().next()
     {
         commands.entity(e).despawn_children();
+        if paint.screen != Some(book.screen) {
+            for mut scroll in &mut scrollers {
+                scroll.x = 0.0;
+                scroll.y = 0.0;
+            }
+        }
         e
     } else {
         for root in &roots {
             commands.entity(root).try_despawn();
         }
-        let (body, navigation) = sheet(&mut commands, kit, seasonal_title);
+        let (body, navigation) = sheet(&mut commands, kit, seasonal_title, show_nav, layout);
         paint.navigation = Some((navigation, None));
         paint.shell = Some(shell);
         body
     };
     let in_gallery = matches!(book.screen, Screen::Item(_) | Screen::Gallery);
-    if let Some((navigation, selected)) = paint.navigation.as_mut()
+    if show_nav
+        && let Some((navigation, selected)) = paint.navigation.as_mut()
         && *selected != Some(in_gallery)
     {
         commands.entity(*navigation).despawn_children();
@@ -267,38 +379,49 @@ pub(super) fn render(
         commands.entity(*navigation).add_child(tabs);
         *selected = Some(in_gallery);
     }
+    render_screen(&mut commands, body, kit, &book, layout.mosaic_width);
+    paint.body = Some(cd);
+    paint.screen = Some(book.screen);
+}
+
+fn render_screen(commands: &mut Commands, body: Entity, kit: Kit, book: &Book, mosaic_width: f32) {
     match book.screen {
-        Screen::Calendar => {
-            super::seasonal::mosaic(&mut commands, body, kit, &book, (h - 205.).max(190.) * 1.5);
-        }
-        Screen::Door(n) => super::puzzle::draw(&mut commands, body, kit, &book, n),
-        Screen::Gallery | Screen::Item(_) => gallery(&mut commands, body, kit, &book),
+        Screen::Calendar => super::seasonal::mosaic(commands, body, kit, book, mosaic_width),
+        Screen::Door(n) => super::puzzle::draw(commands, body, kit, book, n),
+        Screen::Gallery | Screen::Item(_) => gallery(commands, body, kit, book),
         Screen::Closed => {}
     }
     if book.error.is_some()
         || matches!(book.screen, Screen::Gallery) && book.inventory_error.is_some()
     {
+        let lang = kit.lang();
         label(
-            &mut commands,
+            commands,
             body,
             kit,
             Phrase::AdventUnavailable.text(lang),
             tokens::INK,
         );
-        let e = button(
-            &mut commands,
+        let actions = action_row(commands, body, kit);
+        tile_action(
+            commands,
+            actions,
             kit,
             Phrase::AdventRetry.text(lang),
             Action::Retry,
             "retry",
             0,
         );
-        commands.entity(body).add_child(e);
     }
-    paint.body = Some(cd);
 }
 
-fn sheet(commands: &mut Commands, kit: Kit, released: bool) -> (Entity, Entity) {
+fn sheet(
+    commands: &mut Commands,
+    kit: Kit,
+    released: bool,
+    show_nav: bool,
+    layout: LayoutBox,
+) -> (Entity, Entity) {
     let lang = kit.lang();
     let body = commands
         .spawn((
@@ -306,19 +429,34 @@ fn sheet(commands: &mut Commands, kit: Kit, released: bool) -> (Entity, Entity) 
             Node {
                 flex_direction: FlexDirection::Column,
                 width: percent(100),
-                row_gap: kit.m.px(8.),
+                row_gap: kit.m.px(10.),
                 ..default()
             },
         ))
         .id();
     let navigation = commands
-        .spawn(Node {
-            width: percent(100),
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
+        .spawn((
+            NavStrip,
+            Node {
+                display: if show_nav {
+                    Display::Flex
+                } else {
+                    Display::None
+                },
+                width: percent(100),
+                padding: UiRect::axes(px_fixed(kit.m.pad), px_fixed(0.0)),
+                justify_content: JustifyContent::FlexStart,
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                border: UiRect::bottom(px_fixed(1.0)),
+                ..default()
+            },
+            BackgroundColor(tokens::PANEL.with_alpha(0.32)),
+            BorderColor::all(tokens::BORDER),
+            Pickable::IGNORE,
+        ))
         .id();
-    let sheet = surfaces::sheet_box_fixed(
+    let sheet = surfaces::sheet_box_headed_listed(
         commands,
         kit,
         SheetWidth::Large,
@@ -333,8 +471,19 @@ fn sheet(commands: &mut Commands, kit: Kit, released: bool) -> (Entity, Entity) 
         .icon_colored(crate::lobby::parts::STAR, tokens::GOLD)
         .close((Action::Close, Stop::new(ORDER.name, "close"))),
         &[body],
-        &[navigation],
+        &[],
+        Scroller,
     );
+    commands.entity(sheet).insert(SheetSurface);
+    if let Some(width) = layout.sheet_width {
+        commands
+            .entity(sheet)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.width = px_fixed(width);
+            });
+    }
+    commands.entity(sheet).insert_child(1, navigation);
     let root = surfaces::scrim(
         commands,
         kit,
@@ -342,11 +491,14 @@ fn sheet(commands: &mut Commands, kit: Kit, released: bool) -> (Entity, Entity) 
         (),
         sheet,
     );
-    commands
-        .entity(root)
-        .insert((Root, DespawnOnExit(crate::DuelPhase::Closed)));
+    commands.entity(root).insert((
+        Root,
+        surfaces::ModalKey(MODAL_KEY),
+        DespawnOnExit(crate::DuelPhase::Closed),
+    ));
     (body, navigation)
 }
+
 fn section_tabs(commands: &mut Commands, kit: Kit, released: bool, in_gallery: bool) -> Entity {
     let lang = kit.lang();
     let tabs = [
@@ -355,7 +507,7 @@ fn section_tabs(commands: &mut Commands, kit: Kit, released: bool, in_gallery: b
     ];
     let start = usize::from(!released);
     let selected = usize::from(in_gallery).saturating_sub(start);
-    controls::tabs(commands, kit, &tabs[start..], selected, move |index| {
+    let bar = controls::tabs(commands, kit, &tabs[start..], selected, move |index| {
         let (action, stop) = if index + start == 0 {
             (Action::Calendar, "calendar")
         } else {
@@ -366,7 +518,13 @@ fn section_tabs(commands: &mut Commands, kit: Kit, released: bool, in_gallery: b
             Stop::new(ORDER.name, stop),
             crate::shellkit::focus::Current(index == selected),
         )
-    })
+    });
+    // The surrounding NavStrip carries the full-width hairline divider.
+    commands
+        .entity(bar)
+        .entry::<Node>()
+        .and_modify(|mut node| node.border = UiRect::ZERO);
+    bar
 }
 
 /// The glyph before an action's words: the kit's way to say at a glance
@@ -408,17 +566,46 @@ pub(super) fn button(
         None => controls::button(commands, kit, words, weight, Live::Yes, None, press),
     }
 }
+
+/// A wrapping, content-sized row for standalone buttons so column containers
+/// never stretch them to the full sheet width.
+pub(super) fn action_row(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
+    let row = commands
+        .spawn((
+            Node {
+                align_self: AlignSelf::FlexStart,
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.),
+                row_gap: kit.m.px(6.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(parent).add_child(row);
+    row
+}
+
 pub(super) fn label(commands: &mut Commands, parent: Entity, kit: Kit, text: &str, color: Color) {
     let e = commands
         .spawn((
             Text::new(text),
-            crate::hud::tf(kit.fonts, kit.m.text),
+            crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
             TextColor(color),
+            Node {
+                max_width: percent(100),
+                ..default()
+            },
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
             Pickable::IGNORE,
         ))
         .id();
     commands.entity(parent).add_child(e);
 }
+
 pub(super) fn tile_action(
     commands: &mut Commands,
     parent: Entity,
@@ -431,19 +618,13 @@ pub(super) fn tile_action(
     let e = button(commands, kit, text, action, stop, index);
     commands.entity(parent).add_child(e);
 }
+
 pub(super) fn gallery(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book) {
     let lang = kit.lang();
     if let Screen::Item(id) = book.screen {
         item_view(commands, parent, kit, book, id);
         return;
     }
-    label(
-        commands,
-        parent,
-        kit,
-        Phrase::AdventGallery.text(lang),
-        tokens::GOLD,
-    );
     if book.inventory.is_empty() {
         if book.inventory_loaded {
             // Nothing earned yet: the kit's empty state, under the star.
@@ -462,13 +643,19 @@ pub(super) fn gallery(commands: &mut Commands, parent: Entity, kit: Kit, book: &
         return;
     }
     let page = book.inventory_page.min((book.inventory.len() - 1) / 6);
-    // Six to a page as three equal tiles a row: each item's picture where it
-    // is already at hand, else its kind's glyph, its name, kind and source.
+    let columns = if matches!(kit.m.frame, Frame::Phone | Frame::Compact) {
+        2
+    } else {
+        3
+    };
+    // Six to a page in a true CSS-grid layout: equal columns flush edge-to-edge
+    // without wrapping glitches or asymmetric right-hand slack.
     let grid = commands
         .spawn((
             Node {
+                display: Display::Grid,
                 width: percent(100),
-                flex_wrap: FlexWrap::Wrap,
+                grid_template_columns: vec![RepeatedGridTrack::flex(columns, 1.0)],
                 column_gap: kit.m.px(10.),
                 row_gap: kit.m.px(10.),
                 ..default()
@@ -493,27 +680,57 @@ pub(super) fn gallery(commands: &mut Commands, parent: Entity, kit: Kit, book: &
         book.inventory.len().div_ceil(6),
     );
 }
+
 fn kind_phrase(kind: api::Kind) -> Phrase {
     match kind {
         api::Kind::Sleeve => Phrase::DeckAppearanceSleeve,
         api::Kind::Playmat => Phrase::DeckAppearanceMat,
     }
 }
+
+/// Sizes a cosmetic preview so wide playmats (2.5:1) and tall sleeves (5:7)
+/// both preserve their exact aspect ratio inside a fixed frame without squishing.
+fn preview_node(asset: api::AssetMeta, box_aspect: f32) -> Node {
+    let ratio = f32::from(asset.width.max(1)) / f32::from(asset.height.max(1));
+    if ratio > box_aspect {
+        Node {
+            width: percent(100),
+            max_height: percent(100),
+            aspect_ratio: Some(ratio),
+            ..default()
+        }
+    } else {
+        Node {
+            height: percent(100),
+            max_width: percent(100),
+            aspect_ratio: Some(ratio),
+            ..default()
+        }
+    }
+}
+
 fn item_title(commands: &mut Commands, parent: Entity, kit: Kit, title: &str, kind: api::Kind) {
     let header = commands
-        .spawn(Node {
-            align_items: AlignItems::Center,
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: kit.m.px(10.),
-            row_gap: kit.m.px(4.),
-            ..default()
-        })
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(10.),
+                row_gap: kit.m.px(4.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
         .id();
     let name = commands
         .spawn((
             Text::new(title),
-            crate::hud::tf_bold(kit.fonts, kit.m.head),
+            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.head)),
             TextColor(tokens::INK),
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
             Pickable::IGNORE,
         ))
         .id();
@@ -526,52 +743,55 @@ fn item_title(commands: &mut Commands, parent: Entity, kit: Kit, title: &str, ki
     commands.entity(header).add_children(&[name, tag]);
     commands.entity(parent).add_child(header);
 }
-fn item_view(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book, id: api::Id) {
-    let lang = kit.lang();
-    let Some(reward) = book.inventory.iter().find(|r| r.id == id) else {
-        label(
-            commands,
-            parent,
-            kit,
-            Phrase::AdventLoading.text(lang),
-            tokens::MUTED,
-        );
-        return;
+
+fn item_art_box(
+    commands: &mut Commands,
+    kit: Kit,
+    reward: &api::collection::Item,
+    image: Option<&Handle<Image>>,
+    side_by_side: bool,
+    ratio: f32,
+) -> Entity {
+    let art_box_aspect = if side_by_side {
+        220.0 / 260.0
+    } else if ratio >= 1.4 {
+        2.5
+    } else {
+        1.2
     };
-    item_title(
-        commands,
-        parent,
-        kit,
-        collection::title(reward, lang),
-        reward.kind,
-    );
-    if let Some(source) = collection::ranked_label(reward.source, lang) {
-        label(commands, parent, kit, &source, tokens::MUTED);
-    }
     let art = commands
         .spawn((
             Node {
-                width: percent(100),
-                height: kit.m.px(255.),
+                width: if side_by_side {
+                    kit.m.px(220.)
+                } else {
+                    percent(100)
+                },
+                height: kit.m.px(if side_by_side {
+                    260.
+                } else if ratio >= 1.4 {
+                    230.
+                } else {
+                    220.
+                }),
+                flex_shrink: 0.0,
+                padding: UiRect::all(kit.m.px(12.)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(tokens::PANEL),
+            BorderColor::all(tokens::BORDER),
+            Pickable::IGNORE,
         ))
         .id();
-    commands.entity(parent).add_child(art);
-    if let Some(image) = book.image(id) {
+    if let Some(image) = image {
         let e = commands
             .spawn((
-                Node {
-                    height: percent(100),
-                    max_width: percent(100),
-                    aspect_ratio: Some(
-                        f32::from(reward.asset.width) / f32::from(reward.asset.height.max(1)),
-                    ),
-                    ..default()
-                },
+                preview_node(reward.asset, art_box_aspect),
                 crate::event_cosmetics::CosmeticPreview::new(
                     image.clone(),
                     reward.kind,
@@ -586,13 +806,57 @@ fn item_view(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book, id:
             commands,
             art,
             kit,
-            Phrase::AdventImageLoading.text(lang),
+            Phrase::AdventImageLoading.text(kit.lang()),
             tokens::MUTED,
         );
-        if book.image_error(id).is_some() {
+    }
+    art
+}
+
+fn item_view(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book, id: api::Id) {
+    let lang = kit.lang();
+    let Some(reward) = book.inventory.iter().find(|r| r.id == id) else {
+        label(
+            commands,
+            parent,
+            kit,
+            Phrase::AdventLoading.text(lang),
+            tokens::MUTED,
+        );
+        return;
+    };
+    let ratio = f32::from(reward.asset.width.max(1)) / f32::from(reward.asset.height.max(1));
+    let side_by_side = ratio < 1.4 && kit.m.frame != Frame::Phone;
+    let image = book.image(id);
+    let art = item_art_box(commands, kit, reward, image, side_by_side, ratio);
+
+    let add_details = |commands: &mut Commands, container: Entity| {
+        item_title(
+            commands,
+            container,
+            kit,
+            collection::title(reward, lang),
+            reward.kind,
+        );
+        if let Some(source) = collection::source_label(reward.source, lang) {
+            label(commands, container, kit, &source, tokens::MUTED);
+        }
+    };
+    let add_actions = |commands: &mut Commands, container: Entity| {
+        let actions = action_row(commands, container, kit);
+        tile_action(
+            commands,
+            actions,
+            kit,
+            Phrase::AdventApplyDeck.text(lang),
+            Action::Deck,
+            "deck",
+            0,
+        );
+        if image.is_none() && book.image_error(id).is_some() {
             tile_action(
                 commands,
-                parent,
+                actions,
                 kit,
                 Phrase::AdventRetry.text(lang),
                 Action::Retry,
@@ -600,33 +864,100 @@ fn item_view(commands: &mut Commands, parent: Entity, kit: Kit, book: &Book, id:
                 0,
             );
         }
+    };
+
+    if side_by_side {
+        let split = commands
+            .spawn((
+                Node {
+                    width: percent(100),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(20.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let info = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    flex_basis: px_fixed(0.0),
+                    min_width: px_fixed(0.0),
+                    align_items: AlignItems::FlexStart,
+                    row_gap: kit.m.px(10.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        add_details(commands, info);
+        add_actions(commands, info);
+        commands.entity(split).add_children(&[art, info]);
+        commands.entity(parent).add_child(split);
+    } else {
+        add_details(commands, parent);
+        commands.entity(parent).add_child(art);
+        add_actions(commands, parent);
     }
-    tile_action(
-        commands,
-        parent,
-        kit,
-        Phrase::AdventApplyDeck.text(lang),
-        Action::Deck,
-        "deck",
-        0,
-    );
 }
+
 pub(super) fn pages(commands: &mut Commands, parent: Entity, kit: Kit, page: usize, count: usize) {
     if count <= 1 {
         return;
     }
     let group = commands
-        .spawn(Node {
-            width: percent(100),
-            justify_content: JustifyContent::SpaceBetween,
-            ..default()
-        })
+        .spawn((
+            Node {
+                width: percent(100),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
         .id();
-    commands.entity(parent).add_child(group);
+    let left = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                justify_content: JustifyContent::FlexStart,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let center = commands
+        .spawn((
+            Node {
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let right = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                justify_content: JustifyContent::FlexEnd,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     if page > 0 {
         tile_action(
             commands,
-            group,
+            left,
             kit,
             Phrase::ChallengePrevious.text(kit.lang()),
             Action::Prev,
@@ -634,17 +965,20 @@ pub(super) fn pages(commands: &mut Commands, parent: Entity, kit: Kit, page: usi
             0,
         );
     }
-    label(
-        commands,
-        group,
-        kit,
-        &format!("{} / {}", page + 1, count),
-        tokens::MUTED,
-    );
+    let counter = commands
+        .spawn((
+            Text::new(format!("{} / {}", page + 1, count)),
+            crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            TextColor(tokens::MUTED),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(center).add_child(counter);
     if page + 1 < count {
         tile_action(
             commands,
-            group,
+            right,
             kit,
             Phrase::ChallengeNext.text(kit.lang()),
             Action::Next,
@@ -652,6 +986,8 @@ pub(super) fn pages(commands: &mut Commands, parent: Entity, kit: Kit, page: usi
             0,
         );
     }
+    commands.entity(group).add_children(&[left, center, right]);
+    commands.entity(parent).add_child(group);
 }
 
 /// The glyph a kind of reward wears where its picture is not at hand: the
@@ -663,42 +999,21 @@ fn kind_glyph(kind: api::Kind) -> char {
     }
 }
 
-/// One owned reward as a tile of the collection: its picture (or its kind's
-/// glyph on a plate of the same size, so the grid never moves when the
-/// picture comes), its name, and its kind and source.
-fn item_tile(
+fn tile_art(
     commands: &mut Commands,
     kit: Kit,
     book: &Book,
     item: &api::collection::Item,
 ) -> Entity {
-    let lang = kit.lang();
-    let tile = commands
-        .spawn((
-            Node {
-                width: percent(32),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: kit.m.px(6.),
-                padding: UiRect::all(kit.m.px(10.)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
-            BorderColor::all(tokens::GOLD.with_alpha(0.35)),
-            crate::ambience::Feel::tinting_to(tokens::CONTROL.with_alpha(0.45), tokens::HOVER),
-            Pickable::default(),
-        ))
-        .id();
     let art = commands
         .spawn((
             Node {
                 width: percent(100),
-                height: kit.m.px(120.),
+                height: kit.m.px(116.),
+                padding: UiRect::all(kit.m.px(6.)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px(tokens::RADIUS_CONTROL)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),
                 ..default()
             },
@@ -709,14 +1024,7 @@ fn item_tile(
     if let Some(image) = book.image(item.id) {
         let picture = commands
             .spawn((
-                Node {
-                    height: percent(100),
-                    max_width: percent(100),
-                    aspect_ratio: Some(
-                        f32::from(item.asset.width) / f32::from(item.asset.height.max(1)),
-                    ),
-                    ..default()
-                },
+                preview_node(item.asset, 2.0),
                 crate::event_cosmetics::CosmeticPreview::new(
                     image.clone(),
                     item.kind,
@@ -737,12 +1045,52 @@ fn item_tile(
             .id();
         commands.entity(art).add_child(mark);
     }
+    art
+}
+
+/// One owned reward as a tile of the collection: its picture (or its kind's
+/// glyph on a plate of the same size, so the grid never moves when the
+/// picture comes), its name, and its kind and source.
+fn item_tile(
+    commands: &mut Commands,
+    kit: Kit,
+    book: &Book,
+    item: &api::collection::Item,
+) -> Entity {
+    let lang = kit.lang();
+    let tile = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: kit.m.px(6.),
+                padding: UiRect::all(kit.m.px(10.)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.35)),
+            crate::ambience::Feel::tinting_to(tokens::CONTROL.with_alpha(0.45), tokens::HOVER),
+            Pickable::default(),
+        ))
+        .id();
+    let art = tile_art(commands, kit, book, item);
     let name = commands
         .spawn((
             Text::new(collection::title(item, lang)),
-            crate::hud::tf_bold(kit.fonts, kit.m.text),
+            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text)),
             TextColor(tokens::INK),
             TextLayout::justify(Justify::Center),
+            Node {
+                max_width: percent(100),
+                ..default()
+            },
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
             Pickable::IGNORE,
         ))
         .id();
@@ -757,9 +1105,16 @@ fn item_tile(
         let from = commands
             .spawn((
                 Text::new(source),
-                crate::hud::tf(kit.fonts, kit.m.small),
+                crate::hud::tf(kit.fonts, surfaces::whole_pixels(kit.m.small)),
                 TextColor(tokens::MUTED),
                 TextLayout::justify(Justify::Center),
+                Node {
+                    max_width: percent(100),
+                    ..default()
+                },
+                bevy::ui::LayoutConfig {
+                    use_rounding: false,
+                },
                 Pickable::IGNORE,
             ))
             .id();

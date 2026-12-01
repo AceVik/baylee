@@ -1,8 +1,12 @@
 use super::{
     Action, Book, Screen, api,
-    draw::{label, pages, tile_action},
+    draw::{ORDER, action_row, label, pages, tile_action},
 };
-use crate::shellkit::{controls::Kit, tokens};
+use crate::shellkit::{
+    controls::{self, Kit, Live, Weight},
+    focus::Stop,
+    px_fixed, surfaces, tokens,
+};
 use api::puzzle::{Goal, Keyword, Move, Phase, Side, Spell, Target};
 use baylee_client_core::{Lang, Phrase};
 use bevy::prelude::*;
@@ -150,43 +154,260 @@ fn plan(phase: Phase, lang: Lang) -> String {
     }
 }
 
-pub(super) fn draw(cmd: &mut Commands, parent: Entity, kit: Kit, b: &Book, door: u8) {
-    let lang = kit.lang();
-    // The door as a gold badge, its star the calendar's own.
+fn wrapped_icon_line(
+    cmd: &mut Commands,
+    kit: Kit,
+    glyph: char,
+    text: &str,
+    size: f32,
+    icon_color: Color,
+    text_color: Color,
+) -> Entity {
+    let row = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                column_gap: kit.m.px(6.),
+                align_items: AlignItems::FlexStart,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let mark = cmd
+        .spawn((
+            Text::new(glyph.to_string()),
+            crate::hud::icon_tf(kit.fonts, size * 0.85),
+            TextColor(icon_color),
+            Node {
+                flex_shrink: 0.0,
+                margin: UiRect::top(kit.m.px(2.)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let words = cmd
+        .spawn((
+            Text::new(text),
+            crate::hud::tf(kit.fonts, surfaces::whole_pixels(size)),
+            TextColor(text_color),
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                ..default()
+            },
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    cmd.entity(row).add_children(&[mark, words]);
+    row
+}
+
+fn prose_line(cmd: &mut Commands, parent: Entity, kit: Kit, text: &str, size: f32, color: Color) {
+    let e = cmd
+        .spawn((
+            Text::new(text),
+            crate::hud::tf(kit.fonts, surfaces::whole_pixels(size)),
+            TextColor(color),
+            Node {
+                width: percent(100),
+                ..default()
+            },
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    cmd.entity(parent).add_child(e);
+}
+
+fn door_badge(cmd: &mut Commands, kit: Kit, door: u8) -> Entity {
     let badge = crate::lobby::parts::badge_with(
         cmd,
         kit,
         crate::lobby::parts::STAR,
-        &Phrase::AdventDoor.fill(lang, &[&door.to_string()]),
+        &Phrase::AdventDoor.fill(kit.lang(), &[&door.to_string()]),
         tokens::GOLD,
     );
     cmd.entity(badge).entry::<Node>().and_modify(|mut n| {
         n.align_self = AlignSelf::FlexStart;
     });
-    cmd.entity(parent).add_child(badge);
+    badge
+}
+
+fn back_to_calendar(cmd: &mut Commands, kit: Kit) -> Entity {
+    controls::button_compact(
+        cmd,
+        kit,
+        Some(crate::hud::glyph::ARROW_LEFT),
+        Phrase::AdventDoors.text(kit.lang()),
+        Weight::Ghost,
+        Live::Yes,
+        (Action::Calendar, Stop::item(ORDER.name, "calendar", 1)),
+    )
+}
+
+fn solved_card(cmd: &mut Commands, parent: Entity, kit: Kit, b: &Book, door: u8) {
+    let lang = kit.lang();
+    let card = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: kit.m.px(10.),
+                padding: UiRect::all(kit.m.px(14.)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.38)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.42)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    cmd.entity(parent).add_child(card);
+    let head_row = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(8.),
+                row_gap: kit.m.px(4.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let badge = door_badge(cmd, kit, door);
+    cmd.entity(head_row).add_child(badge);
+    if b.released() {
+        let back = back_to_calendar(cmd, kit);
+        cmd.entity(head_row).add_child(back);
+    }
+    cmd.entity(card).add_child(head_row);
+    if b.puzzle
+        .as_ref()
+        .is_some_and(|p| p.door == door && p.submitted == Some(true))
+        || b.door(door)
+            .is_some_and(|d| d.state == api::DoorState::Solved)
+    {
+        label(cmd, card, kit, Phrase::AdventWon.text(lang), tokens::INK);
+    }
+    let actions = action_row(cmd, card, kit);
+    tile_action(
+        cmd,
+        actions,
+        kit,
+        Phrase::AdventReveal.text(lang),
+        Action::Claim,
+        "claim",
+        0,
+    );
+}
+
+fn puzzle_header(
+    cmd: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    b: &Book,
+    door: u8,
+    goal_kind: Goal,
+) {
+    let lang = kit.lang();
+    // Put the gold door badge, goal statement, and quick Back-to-Calendar button on one compact row.
+    let top = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(10.),
+                row_gap: kit.m.px(6.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let badge = door_badge(cmd, kit, door);
+    let goal = cmd
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: kit.m.px(200.),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(6.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let goal_icon = cmd
+        .spawn((
+            Text::new(crate::hud::glyph::BULLSEYE.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.text * 0.90),
+            TextColor(tokens::GOLD),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let goal_text = cmd
+        .spawn((
+            Text::new(
+                match goal_kind {
+                    Goal::Survive => Phrase::AdventSurvive,
+                    Goal::Defeat => Phrase::AdventDefeat,
+                }
+                .text(lang),
+            ),
+            crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+            TextColor(tokens::INK),
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                ..default()
+            },
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    cmd.entity(goal).add_children(&[goal_icon, goal_text]);
+    cmd.entity(top).add_children(&[badge, goal]);
+    if b.released() {
+        let back = back_to_calendar(cmd, kit);
+        cmd.entity(top).add_child(back);
+    }
+    cmd.entity(parent).add_child(top);
+}
+
+pub(super) fn draw(cmd: &mut Commands, parent: Entity, kit: Kit, b: &Book, door: u8) {
+    let lang = kit.lang();
     match b.door(door).map(|d| d.state) {
         Some(api::DoorState::Solved | api::DoorState::Claimed) => {
-            if b.puzzle
-                .as_ref()
-                .is_some_and(|p| p.door == door && p.submitted == Some(true))
-                || b.door(door)
-                    .is_some_and(|d| d.state == api::DoorState::Solved)
-            {
-                label(cmd, parent, kit, Phrase::AdventWon.text(lang), tokens::INK);
-            }
-            tile_action(
-                cmd,
-                parent,
-                kit,
-                Phrase::AdventReveal.text(lang),
-                Action::Claim,
-                "claim",
-                0,
-            );
+            solved_card(cmd, parent, kit, b, door);
             return;
         }
         Some(api::DoorState::Open) => {}
         _ => {
+            let badge = door_badge(cmd, kit, door);
+            cmd.entity(parent).add_child(badge);
             label(
                 cmd,
                 parent,
@@ -198,6 +419,25 @@ pub(super) fn draw(cmd: &mut Commands, parent: Entity, kit: Kit, b: &Book, door:
         }
     }
     let Some(challenge) = b.puzzle.as_ref().filter(|p| p.door == door) else {
+        let head_row = cmd
+            .spawn((
+                Node {
+                    width: percent(100),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(8.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let badge = door_badge(cmd, kit, door);
+        cmd.entity(head_row).add_child(badge);
+        if b.released() {
+            let back = back_to_calendar(cmd, kit);
+            cmd.entity(head_row).add_child(back);
+        }
+        cmd.entity(parent).add_child(head_row);
         label(
             cmd,
             parent,
@@ -210,46 +450,38 @@ pub(super) fn draw(cmd: &mut Commands, parent: Entity, kit: Kit, b: &Book, door:
     let Ok(pos) = challenge.puzzle.position(&challenge.line) else {
         return;
     };
-    let goal = crate::lobby::parts::marked_line(
-        cmd,
-        kit,
-        crate::hud::glyph::BULLSEYE,
-        match challenge.puzzle.goal {
-            Goal::Survive => Phrase::AdventSurvive,
-            Goal::Defeat => Phrase::AdventDefeat,
-        }
-        .text(lang),
-        kit.m.head,
-        tokens::INK,
-    );
-    cmd.entity(parent).add_child(goal);
+    puzzle_header(cmd, parent, kit, b, door, challenge.puzzle.goal);
     battlefield(cmd, parent, kit, &pos.board);
     timeline(cmd, parent, kit, &challenge.puzzle, pos.step);
     decisions(cmd, parent, kit, challenge, &pos, b.inventory_page);
     utilities(cmd, parent, kit, challenge);
 }
+
 fn battlefield(cmd: &mut Commands, parent: Entity, kit: Kit, board: &api::puzzle::Board) {
     let lang = kit.lang();
     let row = cmd
-        .spawn(Node {
-            width: percent(100),
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: kit.m.px(10.),
-            row_gap: kit.m.px(4.),
-            ..default()
-        })
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(10.),
+                row_gap: kit.m.px(8.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
         .id();
     cmd.entity(parent).add_child(row);
     for (s, side_id) in [Side::You, Side::Opponent].into_iter().enumerate() {
-        let col = crate::shellkit::surfaces::panel(cmd, kit, Val::Auto);
+        let col = surfaces::panel(cmd, kit, Val::Auto);
         cmd.entity(col)
             .entry::<Node>()
             .and_modify(move |mut panel| {
                 panel.flex_grow = 1.;
-                panel.flex_basis = px(0);
-                panel.min_width = kit.m.px(160.);
-                panel.row_gap = kit.m.px(4.);
-                panel.padding = UiRect::all(kit.m.px(9.));
+                panel.flex_basis = px_fixed(0.0);
+                panel.min_width = kit.m.px(210.);
+                panel.row_gap = kit.m.px(5.);
+                panel.padding = UiRect::axes(kit.m.px(12.), kit.m.px(9.));
             });
         cmd.entity(row).add_child(col);
         let head = Phrase::AdventLife.fill(
@@ -289,41 +521,68 @@ fn battlefield(cmd: &mut Commands, parent: Entity, kit: Kit, board: &api::puzzle
             if piece.damage > 0 {
                 words.push(Phrase::AdventDamage.fill(lang, &[&piece.damage.to_string()]));
             }
-            let unit = crate::lobby::parts::glyph_line(
+            let unit = wrapped_icon_line(
                 cmd,
                 kit,
                 crate::hud::glyph::SHIELD,
                 &words.join(" · "),
+                kit.m.small,
+                tokens::INK,
                 tokens::INK,
             );
             cmd.entity(col).add_child(unit);
         }
     }
-    if !board.hand.is_empty() {
-        let mut seen = Vec::new();
-        for &s in &board.hand {
-            if seen.contains(&s) {
-                continue;
-            }
-            seen.push(s);
-            let (name, rule) = spell(s);
-            label(
-                cmd,
-                parent,
-                kit,
-                &format!(
-                    "{} ×{} · {} {} · {}",
-                    name.text(lang),
-                    board.hand.iter().filter(|&&v| v == s).count(),
-                    s.cost(),
-                    Phrase::AdventMana.text(lang),
-                    rule.text(lang)
-                ),
-                tokens::MUTED,
-            );
+    hand_spells(cmd, parent, kit, &board.hand);
+}
+
+fn hand_spells(cmd: &mut Commands, parent: Entity, kit: Kit, hand: &[Spell]) {
+    if hand.is_empty() {
+        return;
+    }
+    let lang = kit.lang();
+    let hand_box = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(4.),
+                padding: UiRect::axes(kit.m.px(12.), kit.m.px(8.)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.30)),
+            BorderColor::all(tokens::BORDER),
+            Pickable::IGNORE,
+        ))
+        .id();
+    cmd.entity(parent).add_child(hand_box);
+    let mut seen = Vec::new();
+    for &s in hand {
+        if seen.contains(&s) {
+            continue;
         }
+        seen.push(s);
+        let (name, rule) = spell(s);
+        prose_line(
+            cmd,
+            hand_box,
+            kit,
+            &format!(
+                "{} ×{} · {} {} · {}",
+                name.text(lang),
+                hand.iter().filter(|&&v| v == s).count(),
+                s.cost(),
+                Phrase::AdventMana.text(lang),
+                rule.text(lang)
+            ),
+            kit.m.small,
+            tokens::MUTED,
+        );
     }
 }
+
 fn timeline(
     cmd: &mut Commands,
     parent: Entity,
@@ -353,10 +612,32 @@ fn timeline(
             words.join(" · ")
         })
         .collect::<Vec<_>>();
-    if !step_info.is_empty() {
-        label(cmd, parent, kit, &step_info.join("   /   "), tokens::MUTED);
+    if step_info.is_empty() {
+        return;
+    }
+    let strip = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(3.),
+                padding: UiRect::axes(kit.m.px(12.), kit.m.px(7.)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::PANEL.with_alpha(0.55)),
+            BorderColor::all(tokens::BORDER),
+            Pickable::IGNORE,
+        ))
+        .id();
+    cmd.entity(parent).add_child(strip);
+    for (idx, line) in step_info.iter().enumerate() {
+        let color = if idx == 0 { tokens::INK } else { tokens::MUTED };
+        prose_line(cmd, strip, kit, line, kit.m.small, color);
     }
 }
+
 fn decisions(
     cmd: &mut Commands,
     parent: Entity,
@@ -368,11 +649,27 @@ fn decisions(
     let lang = kit.lang();
     if pos.result.is_some() {
         if challenge.submitted == Some(false) {
-            label(cmd, parent, kit, Phrase::AdventLost.text(lang), tokens::INK);
+            let notice = cmd
+                .spawn((
+                    Node {
+                        width: percent(100),
+                        padding: UiRect::axes(kit.m.px(12.), kit.m.px(8.)),
+                        border: UiRect::all(px_fixed(1.0)),
+                        border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                        ..default()
+                    },
+                    BackgroundColor(tokens::DANGER.with_alpha(0.14)),
+                    BorderColor::all(tokens::DANGER.with_alpha(0.45)),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            cmd.entity(parent).add_child(notice);
+            label(cmd, notice, kit, Phrase::AdventLost.text(lang), tokens::INK);
         } else {
+            let actions = action_row(cmd, parent, kit);
             tile_action(
                 cmd,
-                parent,
+                actions,
                 kit,
                 Phrase::AdventSubmit.text(lang),
                 Action::Submit,
@@ -381,22 +678,34 @@ fn decisions(
             );
         }
     } else if let Ok(choices) = challenge.puzzle.choices(&challenge.line) {
-        label(
-            cmd,
-            parent,
-            kit,
-            &Phrase::AdventChoose.fill(lang, &[&pos.board.mana.to_string()]),
-            tokens::GOLD,
-        );
+        let prompt = cmd
+            .spawn((
+                Text::new(Phrase::AdventChoose.fill(lang, &[&pos.board.mana.to_string()])),
+                crate::hud::tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text)),
+                TextColor(tokens::GOLD),
+                Node {
+                    max_width: percent(100),
+                    ..default()
+                },
+                bevy::ui::LayoutConfig {
+                    use_rounding: false,
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        cmd.entity(parent).add_child(prompt);
         let page = current_page.min(choices.len().saturating_sub(1) / 8);
         let choices_row = cmd
-            .spawn(Node {
-                width: percent(100),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: kit.m.px(4.),
-                row_gap: kit.m.px(4.),
-                ..default()
-            })
+            .spawn((
+                Node {
+                    width: percent(100),
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: kit.m.px(6.),
+                    row_gap: kit.m.px(6.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
             .id();
         cmd.entity(parent).add_child(choices_row);
         for (i, &m) in choices.iter().skip(8 * page).take(8).enumerate() {
@@ -413,48 +722,91 @@ fn decisions(
         pages(cmd, parent, kit, page, choices.len().div_ceil(8));
     }
 }
+
 fn utilities(cmd: &mut Commands, parent: Entity, kit: Kit, challenge: &super::Challenge) {
     let lang = kit.lang();
-    let utility = cmd
-        .spawn(Node {
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: kit.m.px(5.),
-            ..default()
-        })
-        .id();
-    cmd.entity(parent).add_child(utility);
-    for n in 1..=2 {
-        if let Some(t) = &challenge.hints[usize::from(n - 1)] {
-            // A seen hint stands behind the bulb its button wore.
-            let hint = crate::lobby::parts::glyph_line(
-                cmd,
-                kit,
-                '\u{f0eb}',
-                if lang == Lang::De { &t.de } else { &t.en },
-                tokens::GOLD,
-            );
-            cmd.entity(parent).add_child(hint);
-        } else {
+    let has_buttons = challenge.hints.iter().any(Option::is_none) || !challenge.line.0.is_empty();
+    if has_buttons {
+        let utility = cmd
+            .spawn((
+                Node {
+                    width: percent(100),
+                    flex_wrap: FlexWrap::Wrap,
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(8.),
+                    row_gap: kit.m.px(6.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        cmd.entity(parent).add_child(utility);
+        for n in 1..=2 {
+            if challenge.hints[usize::from(n - 1)].is_none() {
+                tile_action(
+                    cmd,
+                    utility,
+                    kit,
+                    &Phrase::AdventHint.fill(lang, &[&n.to_string()]),
+                    Action::Hint(n),
+                    "hint",
+                    n,
+                );
+            }
+        }
+        if !challenge.line.0.is_empty() {
             tile_action(
                 cmd,
                 utility,
                 kit,
-                &Phrase::AdventHint.fill(lang, &[&n.to_string()]),
-                Action::Hint(n),
-                "hint",
-                n,
+                Phrase::AdventReset.text(lang),
+                Action::Reset,
+                "reset",
+                0,
             );
         }
     }
-    if !challenge.line.0.is_empty() {
-        tile_action(
-            cmd,
-            utility,
-            kit,
-            Phrase::AdventReset.text(lang),
-            Action::Reset,
-            "reset",
-            0,
-        );
+    let revealed: Vec<&str> = challenge
+        .hints
+        .iter()
+        .flatten()
+        .map(|t| {
+            if lang == Lang::De {
+                t.de.as_str()
+            } else {
+                t.en.as_str()
+            }
+        })
+        .collect();
+    if !revealed.is_empty() {
+        let box_node = cmd
+            .spawn((
+                Node {
+                    width: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: kit.m.px(5.),
+                    padding: UiRect::axes(kit.m.px(12.), kit.m.px(8.)),
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                    ..default()
+                },
+                BackgroundColor(tokens::GOLD.with_alpha(0.08)),
+                BorderColor::all(tokens::GOLD.with_alpha(0.35)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        cmd.entity(parent).add_child(box_node);
+        for text in revealed {
+            let hint = wrapped_icon_line(
+                cmd,
+                kit,
+                '\u{f0eb}',
+                text,
+                kit.m.small,
+                tokens::GOLD,
+                tokens::GOLD,
+            );
+            cmd.entity(box_node).add_child(hint);
+        }
     }
 }
