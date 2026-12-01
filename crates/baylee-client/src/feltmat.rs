@@ -588,6 +588,31 @@ mod pattern_tests {
         );
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn ranked_tier_index_maps_every_league_from_paper_to_champion() {
+        use baylee_account::ranked::League;
+        let expected = [
+            (League::Paper, 0u8),
+            (League::Wood, 1),
+            (League::Iron, 2),
+            (League::Bronze, 3),
+            (League::Silver, 4),
+            (League::Gold, 5),
+            (League::Platinum, 6),
+            (League::Diamond, 7),
+            (League::Master, 8),
+            (League::Grandmaster, 9),
+            (League::Champion, 10),
+            (League::Unranked, 11),
+        ];
+        for (league, idx) in expected {
+            assert_eq!(ranked_tier_index(league), idx);
+            let uniform = TableTheme::Ranked { tier: idx }.to_uniform();
+            assert_eq!(uniform, Vec4::new(2.0, 1.0, f32::from(idx), 0.0));
+        }
+    }
+
     #[test]
     fn all_seats_and_replays_share_the_same_seeded_table_pattern() {
         use baylee_core::ids::PlayerId;
