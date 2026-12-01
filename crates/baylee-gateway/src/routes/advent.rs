@@ -121,8 +121,26 @@ async fn verify_and_complete(
     })
 }
 
-/// `POST /v1/advent/complete` — verify a local Advent puzzle win and claim its
-/// Central cosmetic reward through the official gateway bridge.
+/// Verify a local Advent puzzle win and claim its Central cosmetic reward
+/// through the official gateway bridge.
+///
+/// @route POST /v1/advent/complete
+/// @scope public
+/// @summary Verify a local Advent puzzle solution and claim its reward
+/// @description Replays the submitted `PlayerAction` trace against the deterministic
+/// `baylee-engine` Advent preset (`1..=24`). Only on a verified win does the official
+/// gateway attest completion for the caller's Central session and return the unlocked
+/// cosmetic reward.
+/// @tag Central
+/// @security bearer
+/// @operation-id `complete_advent_puzzle`
+/// @insert `SessionRefusals`
+/// @body `$AdventCompleteRequest`
+/// @return 200: `$AdventCompleteResponse` "Verification outcome and, when verified, the updated door state and cosmetic reward"
+/// @return 400: `$ErrorBody` "Invalid campaign year, door number, or oversized action trace"
+/// @return 403: `$ErrorBody` "Not the official host or no Central session"
+/// @return 409: `$ErrorBody` "Advent door is locked, expired, or unavailable at Central"
+/// @return 429: `$ErrorBody` "Too many advent attempts or verification service busy"
 pub(crate) async fn complete(
     State(state): State<Shared>,
     headers: HeaderMap,
