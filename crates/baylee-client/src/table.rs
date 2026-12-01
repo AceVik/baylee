@@ -405,6 +405,7 @@ const FLOAT_SHADOW_CAP: f32 = airborne::RESTING + airborne::SWAY;
 
 mod camera;
 mod card_marks;
+mod deco;
 mod index;
 mod mats;
 mod motion;
@@ -418,6 +419,7 @@ mod stage;
 
 pub use camera::*;
 pub use card_marks::*;
+pub use deco::*;
 pub use index::*;
 pub use mats::*;
 pub use motion::*;

@@ -1191,40 +1191,48 @@ fn tear_line(x: f32, seed: f32) -> f32 {
 /// it, `faces` how much it turns toward the near edge.
 // ---- Ranked arena prestige decorations (`params.theme.x` in 1.5..2.5) ----
 // Palette matches `rank_art::catalog::STYLES` (0=Paper..10=Champion, 11=Unranked
-// antique tournament gold so placement matches still wear crisp Ranked trim).
+// placement). Visual richness scales monotonically from humble Paper (0) up
+// through imperial Champion (10); Unranked (11) wears clean placement trim.
+fn ranked_idx(tier: f32) -> i32 {
+    return clamp(i32(floor(tier + 0.5)), 0, 11);
+}
+
 fn ranked_metal(tier: f32) -> vec3<f32> {
-    let idx = i32(floor(tier + 0.5));
-    if (idx == 0) { return vec3<f32>(0.675, 0.604, 0.467); }
-    if (idx == 1) { return vec3<f32>(0.565, 0.345, 0.192); }
-    if (idx == 2) { return vec3<f32>(0.475, 0.525, 0.573); }
-    if (idx == 3) { return vec3<f32>(0.729, 0.455, 0.267); }
-    if (idx == 4) { return vec3<f32>(0.737, 0.800, 0.871); }
-    if (idx == 5) { return vec3<f32>(0.914, 0.663, 0.259); }
-    if (idx == 6) { return vec3<f32>(0.769, 0.878, 0.871); }
-    if (idx == 7) { return vec3<f32>(0.616, 0.820, 0.961); }
-    if (idx == 8) { return vec3<f32>(0.859, 0.671, 0.388); }
-    if (idx == 9) { return vec3<f32>(0.878, 0.620, 0.514); }
-    if (idx == 10) { return vec3<f32>(0.949, 0.796, 0.486); }
-    return vec3<f32>(0.835, 0.667, 0.365);
+    let idx = ranked_idx(tier);
+    if (idx == 0) { return vec3<f32>(0.765, 0.695, 0.555); } // Paper: warm cream parchment
+    if (idx == 1) { return vec3<f32>(0.580, 0.365, 0.200); } // Wood: carved walnut/oak
+    if (idx == 2) { return vec3<f32>(0.485, 0.535, 0.590); } // Iron: forged dark iron
+    if (idx == 3) { return vec3<f32>(0.755, 0.475, 0.275); } // Bronze: sculpted burnished bronze
+    if (idx == 4) { return vec3<f32>(0.775, 0.835, 0.905); } // Silver: gleaming brushed silver
+    if (idx == 5) { return vec3<f32>(0.945, 0.700, 0.265); } // Gold: gleaming burnished gold
+    if (idx == 6) { return vec3<f32>(0.785, 0.900, 0.890); } // Platinum: lustrous teal-platinum
+    if (idx == 7) { return vec3<f32>(0.645, 0.850, 0.985); } // Diamond: crystalline silver-azure
+    if (idx == 8) { return vec3<f32>(0.870, 0.680, 0.410); } // Master: gilded royal alloy
+    if (idx == 9) { return vec3<f32>(0.905, 0.610, 0.480); } // Grandmaster: imperial rose-gold
+    if (idx == 10) { return vec3<f32>(0.985, 0.825, 0.470); } // Champion: sovereign crown gold
+    return vec3<f32>(0.525, 0.575, 0.625);                   // Unranked: placement slate
 }
 
 fn ranked_gem(tier: f32) -> vec3<f32> {
-    let idx = i32(floor(tier + 0.5));
-    if (idx == 0) { return vec3<f32>(0.918, 0.843, 0.663); }
-    if (idx == 1) { return vec3<f32>(0.839, 0.584, 0.310); }
-    if (idx == 2) { return vec3<f32>(0.729, 0.816, 0.867); }
-    if (idx == 3) { return vec3<f32>(0.333, 0.604, 0.541); }
-    if (idx == 4) { return vec3<f32>(0.569, 0.792, 0.929); }
-    if (idx == 5) { return vec3<f32>(1.000, 0.871, 0.510); }
-    if (idx == 6) { return vec3<f32>(0.353, 0.867, 0.753); }
-    if (idx == 7) { return vec3<f32>(0.263, 0.718, 0.988); }
-    if (idx == 8) { return vec3<f32>(0.698, 0.439, 0.973); }
-    if (idx == 9) { return vec3<f32>(0.925, 0.267, 0.373); }
-    if (idx == 10) { return vec3<f32>(0.851, 0.918, 0.953); }
-    return vec3<f32>(0.945, 0.863, 0.667);
+    let idx = ranked_idx(tier);
+    if (idx == 0) { return vec3<f32>(0.925, 0.865, 0.720); } // Paper: stitched ivory twine
+    if (idx == 1) { return vec3<f32>(0.855, 0.635, 0.320); } // Wood: warm brass pins
+    if (idx == 2) { return vec3<f32>(0.745, 0.820, 0.875); } // Iron: brushed steel rivets
+    if (idx == 3) { return vec3<f32>(0.340, 0.640, 0.560); } // Bronze: verdigris teal accent
+    if (idx == 4) { return vec3<f32>(0.565, 0.805, 0.955); } // Silver: ice sapphire accent
+    if (idx == 5) { return vec3<f32>(1.000, 0.890, 0.520); } // Gold: sunlit amber gold
+    if (idx == 6) { return vec3<f32>(0.320, 0.900, 0.780); } // Platinum: radiant aqua-emerald
+    if (idx == 7) { return vec3<f32>(0.300, 0.780, 1.000); } // Diamond: prism ice-diamond
+    if (idx == 8) { return vec3<f32>(0.740, 0.420, 0.990); } // Master: arcane amethyst
+    if (idx == 9) { return vec3<f32>(0.970, 0.240, 0.360); } // Grandmaster: imperial ruby
+    if (idx == 10) { return vec3<f32>(0.900, 0.960, 1.000); } // Champion: pearlescent nacre
+    return vec3<f32>(0.760, 0.675, 0.495);                   // Unranked: antique brass
 }
 
-/// Machined arena league metallic trim along the outer rail (`inset <= 0.0`).
+/// Escalating Ranked arena rail material (`inset <= 0.0`):
+/// Paper parchment -> carved Wood -> forged Iron -> Bronze/Silver metalwork ->
+/// Gold/Platinum braided filigree -> Diamond/Master animated prism/rune sheen ->
+/// Grandmaster/Champion imperial multi-tier gilded rail.
 fn ranked_rail(
     base: vec3<f32>,
     table: vec2<f32>,
@@ -1237,46 +1245,154 @@ fn ranked_rail(
     tier: f32,
     t: f32,
 ) -> vec3<f32> {
+    let idx = ranked_idx(tier);
     let metal = ranked_metal(tier);
     let gem = ranked_gem(tier);
     let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
+    let perim = around * (half.x + half.y) * 4.0;
+
+    // Placement / Unranked (11): understated cool slate rail with quiet antique brass seam.
+    if (idx == 11) {
+        let slate = vnoise(table * vec2<f32>(3.0, 28.0) + 11.7);
+        var col = mix(base, metal * (0.18 + 0.20 * turn) * (0.90 + 0.20 * slate), 0.44);
+        let inner_trim = hairline(inset + 0.06, 0.014, pixel);
+        let outer_trim = hairline(-outer - 0.08, 0.014, pixel);
+        col = mix(col, gem * 0.65, inner_trim * 0.52);
+        col = mix(col, metal * 0.68, outer_trim * 0.42);
+        return col;
+    }
+
+    // Tier 0 (Paper): warm matte cream-parchment edge binding & stitched linen thread.
+    if (idx == 0) {
+        let fiber = vnoise(table * 14.0 + 3.7) * 0.65 + vnoise(table * 46.0 + 19.1) * 0.35;
+        let parchment_dark = vec3<f32>(0.24, 0.20, 0.145);
+        let parchment_lit = vec3<f32>(0.48, 0.42, 0.32);
+        var col = mix(base, mix(parchment_dark, parchment_lit, turn * 0.82) * (0.90 + 0.20 * fiber), 0.62);
+        let seam = hairline(across - 0.46, 0.045, pixel * 1.4);
+        let stitch = smoothstep(0.18, 0.28, fract(perim * 1.45)) * (1.0 - smoothstep(0.68, 0.78, fract(perim * 1.45)));
+        let inner_bind = hairline(inset + 0.055, 0.015, pixel);
+        let outer_bind = hairline(-outer - 0.075, 0.015, pixel);
+        col = mix(col, gem * 0.88, seam * stitch * 0.58);
+        col = mix(col, gem * 0.78, inner_bind * 0.55);
+        col = mix(col, metal * 0.72, outer_bind * 0.42);
+        return col;
+    }
+
+    // Tier 1 (Wood): warm carved oak/walnut timber rail grain & brass corner pins.
+    if (idx == 1) {
+        let along = perim * 0.35;
+        let grain_warp = vnoise(vec2<f32>(along * 0.8, across * 5.0) + 7.2) * 0.35;
+        let ring = sin((across * 16.0 + grain_warp * 12.0) * 1.35) * 0.5 + 0.5;
+        let streak = vnoise(vec2<f32>(along * 3.2, across * 24.0) + 21.4);
+        let walnut_dark = vec3<f32>(0.175, 0.095, 0.046);
+        let oak_warm = vec3<f32>(0.440, 0.265, 0.132);
+        let timber = mix(walnut_dark, oak_warm, clamp(turn * 0.68 + ring * 0.26 + streak * 0.18, 0.0, 1.0));
+        var col = mix(base, timber, 0.74);
+        // Carved timber routing groove + subtle brass pin nails along rail.
+        let route = 1.0 - smoothstep(0.03, 0.08, abs(across - 0.50));
+        col *= 1.0 - route * 0.28;
+        let inner_edge = hairline(inset + 0.06, 0.016, pixel);
+        let outer_edge = hairline(-outer - 0.08, 0.016, pixel);
+        col = mix(col, gem * 0.76, inner_edge * 0.56);
+        col = mix(col, metal * 0.82, outer_edge * 0.48);
+        let pin_u = (fract(around * 16.0) - 0.5) * 2.0;
+        let pin_v = (across - 0.50) * 10.0;
+        let pin = 1.0 - smoothstep(0.22, 0.34, length(vec2<f32>(pin_u, pin_v)));
+        col = mix(col, gem * 0.96, pin * 0.72);
+        return col;
+    }
+
+    // Tier 2 (Iron): forged dark iron bevels, subtle steel rivets, brushed cool-slate rim.
+    if (idx == 2) {
+        let hammer = vnoise(table * 8.5 + 13.1) * 0.55 + vnoise(table * 26.0 + 31.7) * 0.45;
+        let iron_dark = vec3<f32>(0.115, 0.130, 0.148);
+        let steel_lit = vec3<f32>(0.305, 0.345, 0.385);
+        var col = mix(base, mix(iron_dark, steel_lit, turn * 0.78) * (0.86 + 0.28 * hammer), 0.76);
+        let groove = 1.0 - smoothstep(0.04, 0.09, abs(across - 0.48));
+        col *= 1.0 - groove * 0.32;
+        let inner_bevel = hairline(inset + 0.055, 0.020, pixel);
+        let outer_bevel = hairline(-outer - 0.075, 0.022, pixel);
+        col = mix(col, gem * 0.88, inner_bevel * 0.74);
+        col = mix(col, gem * 0.76, outer_bevel * 0.66);
+        // Forged steel rivets evenly bolted along the iron channel.
+        let riv_u = (fract(around * 20.0) - 0.5) * 2.0;
+        let riv_v = (across - 0.48) * 10.5;
+        let riv_d = length(vec2<f32>(riv_u, riv_v));
+        let riv = 1.0 - smoothstep(0.24, 0.36, riv_d);
+        let riv_hi = 1.0 - smoothstep(0.06, 0.20, length(vec2<f32>(riv_u - 0.08, riv_v - 0.08)));
+        col = mix(col, metal * 0.95, riv * 0.75);
+        col += gem * riv_hi * 0.28;
+        return col;
+    }
+
+    // Tiers 3..=10: escalating sculpted metalwork -> filigree -> prism/rune -> imperial crown!
     let brushed = vnoise(table * vec2<f32>(4.5, 42.0) + 17.3);
-    let sheen = 0.78 + 0.22 * sin(around * TAU * 4.0 - t * 0.26);
+    let tier_f = f32(idx);
+    let sheen_speed = select(0.24, 0.44, idx >= 7);
+    let sheen_freq = select(4.0, 6.0, idx >= 7);
+    let sheen = 0.76 + 0.28 * sin(around * TAU * sheen_freq - t * sheen_speed);
 
-    // Subtle alloy infusion on the curved rail profile (keeps dark contrast).
-    var col = mix(base, metal * (0.20 + 0.24 * turn) * (0.88 + 0.24 * brushed), 0.52);
+    let metal_mix = clamp(0.56 + (tier_f - 3.0) * 0.045, 0.56, 0.86);
+    var col = mix(base, metal * (0.20 + 0.28 * turn) * (0.86 + 0.28 * brushed), metal_mix);
 
-    // Machined double chamfered metallic lips (inner and outer rim).
+    // Sculpted chamfered metallic lips (inner, outer, and stepped crown bevel).
     let outer_trim = hairline(-outer - 0.075, 0.024, pixel);
     let inner_trim = hairline(inset + 0.055, 0.022, pixel);
-    let crown_lip = hairline(inset + 0.14, 0.011, pixel);
-    col = mix(col, metal * (0.82 * sheen), outer_trim * 0.68);
-    col = mix(col, metal * (0.94 * sheen), inner_trim * 0.82);
-    col = mix(col, metal * 0.64, crown_lip * 0.45);
+    let crown_lip = hairline(inset + 0.145, 0.012, pixel);
+    let boost = 0.84 + (tier_f - 3.0) * 0.045;
+    col = mix(col, metal * (0.86 * boost * sheen), outer_trim * 0.74);
+    col = mix(col, metal * (0.98 * boost * sheen), inner_trim * 0.86);
+    col = mix(col, metal * (0.72 * boost), crown_lip * 0.52);
 
-    // Recessed jewel groove running along the middle of the rail.
+    // Recessed jewel/engraving groove along rail center.
     let groove_d = abs(across - 0.48);
-    let groove_bed = 1.0 - smoothstep(0.055, 0.11, groove_d);
-    col *= 1.0 - groove_bed * 0.34;
-    let groove_wire = 1.0 - smoothstep(0.014, 0.036, groove_d);
-    let chevron = abs(fract(around * 96.0 + across * 0.6) - 0.5);
-    let laurel = (1.0 - smoothstep(0.14, 0.26, chevron)) * groove_bed * (1.0 - groove_wire);
-    col = mix(col, metal * 0.62 * sheen, laurel * 0.42);
-    col = mix(col, gem * (0.68 + 0.28 * sheen), groove_wire * 0.55);
+    let groove_bed = 1.0 - smoothstep(0.055, 0.115, groove_d);
+    col *= 1.0 - groove_bed * 0.38;
+    let groove_wire = 1.0 - smoothstep(0.013, 0.036, groove_d);
 
-    // Periodic faceted diamond rivets inlaid into the rail channel.
-    let stud_u = (fract(around * 24.0) - 0.5) * 2.0;
+    // Engraved chevron / braided laurel pattern grows richer from Bronze (3) to Champion (10).
+    let braid_freq = select(72.0, 108.0, idx >= 5);
+    let chevron = abs(fract(around * braid_freq + across * 0.65) - 0.5);
+    let laurel = (1.0 - smoothstep(0.13, 0.25, chevron)) * groove_bed * (1.0 - groove_wire);
+    let laurel_w = select(0.32, select(0.50, 0.66, idx >= 7), idx >= 5);
+    col = mix(col, metal * (0.72 * sheen), laurel * laurel_w);
+
+    // Animated prism / arcane rune pulse along rail for Diamond (7) .. Champion (10).
+    var rune_pulse = 0.0;
+    if (idx >= 7) {
+        let wave_a = pow(0.5 + 0.5 * sin(around * TAU * 8.0 - t * 0.95), 4.0);
+        let wave_b = pow(0.5 + 0.5 * sin(around * TAU * 16.0 + t * 0.55), 3.0);
+        rune_pulse = (wave_a * 0.72 + wave_b * 0.28) * select(0.45, 0.75, idx >= 9);
+    }
+    let wire_w = select(0.36, select(0.60, 0.84, idx >= 7), idx >= 5);
+    col = mix(col, gem * (0.74 + 0.30 * sheen + rune_pulse * 0.55), groove_wire * wire_w);
+
+    // Extra imperial secondary gilded lip & twin filigree channel on Grandmaster (9) / Champion (10).
+    if (idx >= 9) {
+        let outer_crown = hairline(-outer - 0.145, 0.013, pixel);
+        col = mix(col, metal * (1.14 * sheen), outer_crown * 0.68);
+        let dual_wire = hairline(abs(across - 0.48) - 0.105, 0.010, pixel);
+        col = mix(col, metal * (1.08 * sheen), dual_wire * 0.58);
+    }
+
+    // Faceted inlaid rivets / diamond gems along rail (density & brilliance scale with tier).
+    let stud_count = select(20.0, select(24.0, select(28.0, 32.0, idx >= 9), idx >= 7), idx >= 5);
+    let stud_u = (fract(around * stud_count) - 0.5) * 2.0;
     let stud_v = (across - 0.48) * 11.0;
-    let stud_d = abs(stud_u) * 0.85 + abs(stud_v);
-    let stud_fill = 1.0 - smoothstep(0.28, 0.42, stud_d);
-    let stud_facet = mix(metal * 0.85, gem * 1.05, step(stud_u, stud_v));
-    col = mix(col, stud_facet * sheen, stud_fill * 0.72);
+    let stud_d = abs(stud_u) * 0.82 + abs(stud_v);
+    let stud_fill = 1.0 - smoothstep(0.27, 0.41, stud_d);
+    let stud_rim = hairline(stud_d - 0.44, 0.08, pixel * 4.5);
+    let stud_hi = mix(metal * 0.92, gem * (1.08 + rune_pulse * 0.45), step(stud_u, stud_v));
+    let stud_w = select(0.56, select(0.76, 0.92, idx >= 7), idx >= 5);
+    col = mix(col, stud_hi * sheen, stud_fill * stud_w);
+    if (idx >= 5) {
+        col = mix(col, metal * 1.24, stud_rim * 0.62);
+    }
     return col;
 }
 
-/// Filigree periphery framing, corner brackets, and midfield escutcheons on the
-/// outer felt edge (`0 < inset < 1.15`) plus a whisper-subtle midfield arena
-/// meridian on `table.y == 0`, strictly outside all card mats and hitboxes.
+/// Escalating Ranked periphery filigree, corner crests, midfield escutcheons, and
+/// arena meridian on the outer felt edge (strictly outside cards and playmats).
 fn ranked_filigree(
     base: vec3<f32>,
     table: vec2<f32>,
@@ -1289,130 +1405,392 @@ fn ranked_filigree(
     if (inset <= 0.0) {
         return base;
     }
+    let idx = ranked_idx(tier);
     let metal = ranked_metal(tier);
     let gem = ranked_gem(tier);
     let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
-    let sheen = 0.80 + 0.24 * sin(around * TAU * 2.0 - t * 0.20);
+    let perim = around * (half.x + half.y) * 4.0;
+    let sheen = 0.80 + 0.24 * sin(around * TAU * 2.0 - t * 0.22);
     var col = base;
 
-    // Whisper-subtle horizontal tournament meridian along the empty central spine
-    // (`table.y == 0`), stopping well clear of the central dial collar and fading
-    // smoothly before the edge crests.
-    let dist_from_center = length(table);
-    let meridian_span = smoothstep(2.05, 2.85, dist_from_center)
-        * smoothstep(0.65, 1.45, inset);
-    if (abs(table.y) < 0.14 && meridian_span > 0.001) {
-        let axis_core = hairline(table.y, 0.011, pixel);
-        let axis_echo = hairline(abs(table.y) - 0.055, 0.006, pixel);
-        col = mix(col, metal * 0.92 * sheen, axis_core * meridian_span * 0.34);
-        col = mix(col, gem * 0.78 * sheen, axis_echo * meridian_span * 0.18);
-    }
-
-    if (inset > 1.25) {
+    // Placement / Unranked (11): single modest inner rule.
+    if (idx == 11) {
+        if (inset < 0.45) {
+            let line_a = hairline(inset - 0.16, 0.013, pixel);
+            col = mix(col, gem * 0.72, line_a * 0.50);
+        }
         return col;
     }
 
-    // Triple filigree border frame around the periphery (outside every playmat).
-    let line_a = hairline(inset - 0.12, 0.020, pixel);
-    let line_b = hairline(inset - 0.26, 0.013, pixel);
-    let line_c = hairline(inset - 0.42, 0.017, pixel);
-    col = mix(col, metal * 1.12 * sheen, line_a * 0.84);
-    col = mix(col, gem * 1.05 * sheen, line_b * 0.68);
-    col = mix(col, metal * 0.96 * sheen, line_c * 0.76);
+    // Tier 0 (Paper): clean cream-parchment inner binding & light stitched corner tabs.
+    if (idx == 0) {
+        if (inset < 0.75) {
+            let bind = hairline(inset - 0.15, 0.014, pixel);
+            let stitch_dash = smoothstep(0.15, 0.25, fract(perim * 1.8)) * (1.0 - smoothstep(0.62, 0.72, fract(perim * 1.8)));
+            let stitch = hairline(inset - 0.25, 0.009, pixel) * stitch_dash;
+            col = mix(col, metal * 0.92, bind * 0.56);
+            col = mix(col, gem * 0.88, stitch * 0.48);
+            // Light stitched corner fold accents in the 4 corners.
+            let corner_anchor = max(half - vec2<f32>(params.corner + params.rail * 0.65), vec2<f32>(0.5));
+            let from_corner = abs(table) - corner_anchor;
+            let in_corner = smoothstep(-0.35, 0.25, min(from_corner.x, from_corner.y));
+            let fold = hairline(inset - 0.38, 0.011, pixel);
+            col = mix(col, gem * 0.90, fold * in_corner * 0.52);
+        }
+        return col;
+    }
 
-    // Delicate geometric diamond lace braided between `inset = 0.14` and `0.40`.
+    // Tier 1 (Wood): carved oak/walnut single border trim, corner joinery notches & brass pins.
+    if (idx == 1) {
+        if (inset < 0.85) {
+            let line_a = hairline(inset - 0.15, 0.017, pixel);
+            let groove = hairline(inset - 0.23, 0.010, pixel);
+            col = mix(col, metal * 0.95, line_a * 0.66);
+            col = mix(col, gem * 0.86, groove * 0.48);
+            let corner_anchor = max(half - vec2<f32>(params.corner + params.rail * 0.65), vec2<f32>(0.5));
+            let from_corner = abs(table) - corner_anchor;
+            let in_corner = smoothstep(-0.40, 0.25, min(from_corner.x, from_corner.y));
+            if (in_corner > 0.001) {
+                let bracket = hairline(inset - 0.36, 0.014, pixel);
+                let diag = abs(from_corner.x - from_corner.y);
+                let pin_d = length(vec2<f32>(diag * 1.8, (inset - 0.36) * 4.5));
+                let brass_pin = 1.0 - smoothstep(0.24, 0.38, pin_d);
+                col = mix(col, metal * 1.02, bracket * in_corner * 0.62);
+                col = mix(col, gem * 1.08, brass_pin * in_corner * 0.80);
+            }
+        }
+        return col;
+    }
+
+    // Tier 2 (Iron): crisp double forged-iron rim & riveted angular corner plates.
+    if (idx == 2) {
+        if (inset < 0.95) {
+            let line_a = hairline(inset - 0.14, 0.018, pixel);
+            let line_b = hairline(inset - 0.27, 0.012, pixel);
+            col = mix(col, metal * 1.02 * sheen, line_a * 0.72);
+            col = mix(col, gem * 0.84 * sheen, line_b * 0.58);
+            let corner_anchor = max(half - vec2<f32>(params.corner + params.rail * 0.65), vec2<f32>(0.5));
+            let from_corner = abs(table) - corner_anchor;
+            let in_corner = smoothstep(-0.45, 0.25, min(from_corner.x, from_corner.y));
+            if (in_corner > 0.001) {
+                let plate = hairline(inset - 0.44, 0.016, pixel);
+                let diag = abs(from_corner.x - from_corner.y);
+                let rivet_d = length(vec2<f32>(diag * 1.8, (inset - 0.36) * 4.2));
+                let rivet = 1.0 - smoothstep(0.22, 0.34, rivet_d);
+                col = mix(col, metal * 1.08, plate * in_corner * 0.72);
+                col = mix(col, gem * 1.04, rivet * in_corner * 0.80);
+            }
+        }
+        return col;
+    }
+
+    // Tiers 5..=10: luminous tournament meridian along empty central spine (`table.y == 0`).
+    let dist_from_center = length(table);
+    if (idx >= 5) {
+        let meridian_span = smoothstep(2.05, 2.85, dist_from_center)
+            * smoothstep(0.65, 1.45, inset);
+        if (abs(table.y) < 0.18 && meridian_span > 0.001) {
+            let rune_flow = select(1.0, 0.78 + 0.36 * sin(abs(table.x) * 2.2 - t * 1.25), idx >= 7);
+            let axis_core = hairline(table.y, select(0.011, 0.014, idx >= 9), pixel);
+            let axis_echo = hairline(abs(table.y) - 0.058, 0.0065, pixel);
+            let core_w = select(0.32, select(0.46, 0.62, idx >= 9), idx >= 7);
+            let echo_w = select(0.18, select(0.30, 0.42, idx >= 9), idx >= 7);
+            col = mix(col, metal * (0.98 * sheen * rune_flow), axis_core * meridian_span * core_w);
+            col = mix(col, gem * (0.90 * sheen * rune_flow), axis_echo * meridian_span * echo_w);
+            if (idx >= 9) {
+                let dart = hairline(abs(table.y) - 0.105, 0.0045, pixel)
+                    * (0.5 + 0.5 * sin(abs(table.x) * 4.0));
+                col = mix(col, metal * 1.05, dart * meridian_span * 0.24);
+            }
+        }
+    }
+
+    // Regal subtle radial arena aura behind the central dial for Grandmaster (9) / Champion (10).
+    if (idx >= 9 && dist_from_center > 1.60 && dist_from_center < 5.4) {
+        let radial = exp(-(dist_from_center - 1.65) * 0.92) * smoothstep(1.58, 1.85, dist_from_center);
+        let rays = 0.72 + 0.28 * pow(abs(cos(atan2(table.y, table.x) * 8.0 + t * 0.08)), 3.0);
+        let aura_col = mix(metal, gem, select(0.42, 0.28, idx == 10));
+        col += aura_col * radial * rays * select(0.055, 0.075, idx == 10);
+    }
+
+    if (inset > 1.30) {
+        return col;
+    }
+
+    // Tiers 3..=4 (Bronze / Silver): double border pinstripes, angular corner brackets, modest midfield marks.
+    if (idx <= 4) {
+        let line_a = hairline(inset - 0.13, 0.019, pixel);
+        let line_b = hairline(inset - 0.29, 0.015, pixel);
+        col = mix(col, metal * 1.08 * sheen, line_a * 0.80);
+        col = mix(col, metal * 0.92 * sheen, line_b * 0.70);
+        // Fine engraved beads between the two pinstripes.
+        let band_mask = smoothstep(0.15, 0.18, inset) * (1.0 - smoothstep(0.25, 0.28, inset));
+        let bead = 1.0 - smoothstep(0.18, 0.34, abs(fract(around * 48.0) - 0.5) * 2.0);
+        col = mix(col, gem * 0.92 * sheen, bead * band_mask * 0.38);
+
+        // Angular corner brackets + recessed corner diamond.
+        let corner_anchor = max(half - vec2<f32>(params.corner + params.rail * 0.65), vec2<f32>(0.5));
+        let from_corner = abs(table) - corner_anchor;
+        let in_corner = smoothstep(-0.50, 0.25, min(from_corner.x, from_corner.y));
+        if (in_corner > 0.001) {
+            let bracket = hairline(inset - 0.48, 0.016, pixel);
+            col = mix(col, metal * 1.14 * sheen, bracket * in_corner * 0.78);
+            let diag = abs(from_corner.x - from_corner.y);
+            let c_diam = diag * 1.85 + abs(inset - 0.42) * 3.8;
+            let c_gem = 1.0 - smoothstep(0.28, 0.42, c_diam);
+            let c_rim = hairline(c_diam - 0.46, 0.08, pixel * 4.0);
+            col = mix(col, mix(metal, gem * 1.15, step(from_corner.x, from_corner.y)) * sheen, c_gem * in_corner * 0.78);
+            col = mix(col, metal * 1.20, c_rim * in_corner * 0.74);
+        }
+        // Modest midfield side clasps.
+        let mid_side = smoothstep(0.58, 0.84, abs(table.x) / max(half.x, 1.0))
+            * (1.0 - smoothstep(0.55, 1.05, abs(table.y)));
+        if (mid_side > 0.001) {
+            let crest_d = abs(table.y) * 1.4 + abs(inset - 0.38) * 3.2;
+            let crest_frame = hairline(crest_d - 0.45, 0.075, pixel * 3.8);
+            col = mix(col, metal * 1.16 * sheen, crest_frame * mid_side * 0.74);
+        }
+        return col;
+    }
+
+    // Tiers 5..=10 (Gold -> Champion): triple/quadruple braided filigree, articulated medallions,
+    // animated crystal/rune sheen, and imperial heraldic corner flourishes.
+    let line_a = hairline(inset - 0.12, 0.020, pixel);
+    let line_b = hairline(inset - 0.26, 0.014, pixel);
+    let line_c = hairline(inset - 0.42, 0.018, pixel);
+    col = mix(col, metal * 1.14 * sheen, line_a * 0.86);
+    col = mix(col, gem * 1.08 * sheen, line_b * 0.72);
+    col = mix(col, metal * 1.00 * sheen, line_c * 0.80);
+
+    // Braided diamond lace (Gold/Plat) -> crystalline/rune lattice (Diamond/Master) -> imperial double lace (GM/Champ).
     let band_mask = smoothstep(0.12, 0.16, inset) * (1.0 - smoothstep(0.38, 0.42, inset));
     if (band_mask > 0.001) {
-        let cell_x = (fract(around * 64.0) - 0.5) * 2.0;
-        let cell_y = ((inset - 0.27) / 0.125);
+        let lace_freq = select(64.0, 80.0, idx >= 7);
+        let cell_x = (fract(around * lace_freq) - 0.5) * 2.0;
+        let cell_y = (inset - 0.27) / 0.125;
         let diamond = abs(cell_x) + abs(cell_y);
         let lace = hairline(diamond - 0.74, 0.12, pixel * 7.5);
         let pip = 1.0 - smoothstep(0.18, 0.34, diamond);
-        col = mix(col, metal * 1.04 * sheen, lace * band_mask * 0.62);
-        col = mix(col, gem * 1.18 * sheen, pip * band_mask * 0.70);
+        let pulse = select(1.0, 0.82 + 0.36 * sin(around * TAU * 12.0 - t * 1.1), idx >= 7);
+        col = mix(col, metal * 1.08 * sheen, lace * band_mask * 0.66);
+        col = mix(col, gem * (1.22 * sheen * pulse), pip * band_mask * 0.76);
     }
 
-    // Ornate four-corner filigree medallions inlaid into the rounded corners.
+    // Extra imperial outer scroll band for Grandmaster (9) / Champion (10).
+    if (idx >= 9) {
+        let line_d = hairline(inset - 0.54, 0.013, pixel);
+        let scroll_mask = smoothstep(0.42, 0.45, inset) * (1.0 - smoothstep(0.51, 0.54, inset));
+        let wave_lace = 1.0 - smoothstep(0.12, 0.28, abs(sin(around * TAU * 48.0) * 0.45 - (inset - 0.48) * 14.0));
+        col = mix(col, metal * 1.18 * sheen, line_d * 0.76);
+        col = mix(col, gem * 1.15 * sheen, wave_lace * scroll_mask * 0.52);
+    }
+
+    // Articulated corner medallions (5..6) -> twin-gem crystal escutcheons (7..8) -> imperial triple-gem crowns (9..10).
     let corner_anchor = max(half - vec2<f32>(params.corner + params.rail * 0.65), vec2<f32>(0.5));
     let from_corner = abs(table) - corner_anchor;
     let in_corner = smoothstep(-0.55, 0.25, min(from_corner.x, from_corner.y));
     if (in_corner > 0.001) {
-        let arc_band = hairline(inset - 0.56, 0.018, pixel);
-        let scroll = hairline(inset - 0.70, 0.013, pixel);
-        col = mix(col, metal * 1.18 * sheen, arc_band * in_corner * 0.82);
-        col = mix(col, metal * 0.88 * sheen, scroll * in_corner * 0.62);
-        // Faceted corner gem diamond centered at the 45-degree corner bisector.
+        let arc_band = hairline(inset - 0.58, 0.019, pixel);
+        let scroll = hairline(inset - 0.73, 0.014, pixel);
+        col = mix(col, metal * 1.20 * sheen, arc_band * in_corner * 0.84);
+        col = mix(col, metal * 0.94 * sheen, scroll * in_corner * 0.68);
+        if (idx >= 9) {
+            let imperial_arc = hairline(inset - 0.88, 0.013, pixel);
+            col = mix(col, gem * 1.15 * sheen, imperial_arc * in_corner * 0.62);
+        }
         let diag = abs(from_corner.x - from_corner.y);
-        let c_diam = diag * 1.65 + abs(inset - 0.52) * 3.6;
+        let c_diam = diag * 1.55 + abs(inset - 0.54) * 3.4;
         let c_gem = 1.0 - smoothstep(0.34, 0.48, c_diam);
-        let c_rim = hairline(c_diam - 0.52, 0.08, pixel * 4.0);
-        let c_facet = mix(metal * 1.05, gem * 1.32, step(from_corner.x, from_corner.y));
-        col = mix(col, c_facet * sheen, c_gem * in_corner * 0.90);
-        col = mix(col, metal * 1.28, c_rim * in_corner * 0.86);
+        let c_rim = hairline(c_diam - 0.54, 0.08, pixel * 4.0);
+        let c_facet = mix(metal * 1.08, gem * 1.38, step(from_corner.x, from_corner.y));
+        col = mix(col, c_facet * sheen, c_gem * in_corner * 0.92);
+        col = mix(col, metal * 1.30, c_rim * in_corner * 0.88);
+        // Twin flanking satellite gems for Diamond (7) .. Champion (10).
+        if (idx >= 7) {
+            let flank_d = abs(diag - 0.52) * 2.4 + abs(inset - 0.60) * 4.6;
+            let flank_gem = 1.0 - smoothstep(0.24, 0.36, flank_d);
+            let flank_rim = hairline(flank_d - 0.40, 0.08, pixel * 4.0);
+            col = mix(col, gem * 1.34 * sheen, flank_gem * in_corner * 0.86);
+            col = mix(col, metal * 1.25, flank_rim * in_corner * 0.78);
+        }
     }
 
     // Left & right midfield prestige escutcheons marking the arena centerline.
     let mid_side = smoothstep(0.55, 0.82, abs(table.x) / max(half.x, 1.0))
-        * (1.0 - smoothstep(0.85, 1.55, abs(table.y)));
+        * (1.0 - smoothstep(0.85, 1.65, abs(table.y)));
     if (mid_side > 0.001) {
-        let crest_d = abs(table.y) * 1.15 + abs(inset - 0.52) * 2.8;
+        let crest_d = abs(table.y) * 1.12 + abs(inset - 0.54) * 2.7;
         let crest_gem = 1.0 - smoothstep(0.28, 0.42, crest_d);
         let crest_frame = hairline(crest_d - 0.54, 0.075, pixel * 3.8);
-        let crest_outer = hairline(crest_d - 0.76, 0.055, pixel * 3.8);
-        let crest_wings = hairline(abs(table.y) - 0.78, 0.018, pixel)
+        let crest_outer = hairline(crest_d - 0.78, 0.055, pixel * 3.8);
+        let crest_wings = hairline(abs(table.y) - 0.82, 0.018, pixel)
             * smoothstep(0.14, 0.22, inset)
-            * (1.0 - smoothstep(0.74, 0.86, inset));
-        let crest_facet = mix(metal * 1.08, gem * 1.34, step(0.0, table.y));
+            * (1.0 - smoothstep(0.78, 0.90, inset));
+        let crest_facet = mix(metal * 1.10, gem * 1.36, step(0.0, table.y));
         col = mix(col, crest_facet * sheen, crest_gem * mid_side * 0.92);
         col = mix(
             col,
-            metal * 1.24 * sheen,
-            clamp(crest_frame + crest_outer * 0.72 + crest_wings * 0.82, 0.0, 1.0) * mid_side * 0.86,
+            metal * 1.26 * sheen,
+            clamp(crest_frame + crest_outer * 0.76 + crest_wings * 0.84, 0.0, 1.0) * mid_side * 0.88,
         );
     }
 
     return col;
 }
 
-/// Engraved league-alloy laurel & cardinal compass collar strictly inside the
-/// central dial clearance (`BEZEL_R < dial_r < FLAME_REACH + 0.08`), zero
-/// playmat overlap.
+/// Escalating Ranked central dial collar (`BEZEL_R .. FLAME_REACH + 0.22`):
+/// Paper single ink ring -> Wood brass studs -> Iron notches -> Bronze/Silver double ring ->
+/// Gold/Platinum laurel collar -> Diamond/Master ornate halo -> GM/Champion imperial jewelled crown.
 fn ranked_dial_collar(
     base: vec3<f32>,
     dial_p: vec2<f32>,
     dial_r: f32,
     dial_px: f32,
     tier: f32,
+    t: f32,
 ) -> vec3<f32> {
-    if (dial_r < BEZEL_R - 0.04 || dial_r > FLAME_REACH + 0.12) {
+    if (dial_r < BEZEL_R - 0.04 || dial_r > FLAME_REACH + 0.24) {
         return base;
     }
+    let idx = ranked_idx(tier);
     let metal = ranked_metal(tier);
     let gem = ranked_gem(tier);
+    let angle = atan2(dial_p.y, dial_p.x);
     var col = base;
-    // Soft metallic ambient halo strictly inside the collar band.
-    let halo = exp(-abs(dial_r - 1.52) * 10.0) * smoothstep(BEZEL_R - 0.02, BEZEL_R + 0.04, dial_r);
-    col += metal * halo * 0.11;
 
-    let collar_a = hairline(dial_r - 1.465, 0.016, dial_px);
-    let collar_b = hairline(dial_r - 1.59, 0.014, dial_px);
-    col = mix(col, metal * 1.22, collar_a * 0.82);
-    col = mix(col, metal * 1.02, collar_b * 0.72);
+    // Placement / Unranked (11) & Paper (0): single modest ring around the bezel.
+    if (idx == 11 || idx == 0) {
+        let ring = hairline(dial_r - 1.465, 0.014, dial_px);
+        let col_ink = select(metal * 0.94, gem * 0.82, idx == 11);
+        col = mix(col, col_ink, ring * 0.62);
+        return col;
+    }
+
+    // Wood (1): carved ring with 8 tiny brass studs.
+    if (idx == 1) {
+        let ring = hairline(dial_r - 1.47, 0.016, dial_px);
+        col = mix(col, metal * 0.98, ring * 0.68);
+        let stud_a = abs(sin(angle * 4.0));
+        let stud_d = stud_a * 4.6 + abs(dial_r - 1.525) * 14.0;
+        let stud = 1.0 - smoothstep(0.28, 0.44, stud_d);
+        col = mix(col, gem * 1.08, stud * 0.78);
+        return col;
+    }
+
+    // Iron (2): brushed iron ring with 12 forged steel notches.
+    if (idx == 2) {
+        let ring = hairline(dial_r - 1.465, 0.017, dial_px);
+        let outer_r = hairline(dial_r - 1.545, 0.011, dial_px);
+        col = mix(col, metal * 1.04, ring * 0.76);
+        col = mix(col, gem * 0.84, outer_r * 0.56);
+        let band = smoothstep(1.47, 1.49, dial_r) * (1.0 - smoothstep(1.525, 1.545, dial_r));
+        let notches = 1.0 - smoothstep(0.09, 0.22, abs(sin(angle * 6.0)));
+        col = mix(col, gem * 0.96, notches * band * 0.58);
+        return col;
+    }
+
+    // Bronze (3) / Silver (4): modest engraved double metallic ring + 16 ticks + 4 cardinal pips.
+    if (idx <= 4) {
+        let collar_a = hairline(dial_r - 1.465, 0.016, dial_px);
+        let collar_b = hairline(dial_r - 1.565, 0.013, dial_px);
+        col = mix(col, metal * 1.16, collar_a * 0.80);
+        col = mix(col, metal * 0.98, collar_b * 0.68);
+        let band = smoothstep(1.47, 1.49, dial_r) * (1.0 - smoothstep(1.545, 1.565, dial_r));
+        let ticks = 1.0 - smoothstep(0.08, 0.20, abs(sin(angle * 8.0)));
+        col = mix(col, metal * 1.06, ticks * band * 0.56);
+        let card_a = abs(sin(angle * 2.0));
+        let pip_d = card_a * 4.2 + abs(dial_r - 1.515) * 12.0;
+        let pip = 1.0 - smoothstep(0.32, 0.48, pip_d);
+        col = mix(col, gem * 1.18, pip * 0.80);
+        return col;
+    }
+
+    // Gold (5) .. Champion (10): ornate laurel collar, jewelled compass, and luminous high-tier halo!
+    let halo_w = select(0.11, select(0.19, 0.28, idx >= 9), idx >= 7);
+    let breathe = select(1.0, 0.86 + 0.14 * sin(t * 1.35), idx >= 7);
+    let halo = exp(-abs(dial_r - 1.54) * select(10.0, 6.5, idx >= 7))
+        * smoothstep(BEZEL_R - 0.02, BEZEL_R + 0.04, dial_r);
+    col += mix(metal, gem, select(0.20, 0.45, idx >= 7)) * halo * halo_w * breathe;
+
+    let collar_a = hairline(dial_r - 1.460, 0.017, dial_px);
+    let collar_b = hairline(dial_r - 1.590, 0.015, dial_px);
+    col = mix(col, metal * 1.24, collar_a * 0.86);
+    col = mix(col, metal * 1.06, collar_b * 0.78);
 
     // 24 engraved laurel ticks circling the bezel between the two league rings.
-    let angle = atan2(dial_p.y, dial_p.x);
-    let tick_band = smoothstep(1.47, 1.49, dial_r) * (1.0 - smoothstep(1.565, 1.585, dial_r));
+    let tick_band = smoothstep(1.468, 1.488, dial_r) * (1.0 - smoothstep(1.568, 1.588, dial_r));
     let ticks = 1.0 - smoothstep(0.08, 0.20, abs(sin(angle * 12.0)));
-    col = mix(col, metal * 1.12, ticks * tick_band * 0.62);
+    col = mix(col, metal * 1.16, ticks * tick_band * 0.66);
+
+    // Triple outer crown ring + laurel tips for Diamond (7) .. Champion (10).
+    if (idx >= 7) {
+        let collar_c = hairline(dial_r - 1.695, 0.013, dial_px);
+        let crown_band = smoothstep(1.595, 1.615, dial_r) * (1.0 - smoothstep(1.675, 1.695, dial_r));
+        let wreath = 1.0 - smoothstep(0.10, 0.24, abs(sin(angle * 16.0 + dial_r * 5.0)));
+        col = mix(col, metal * 1.20, collar_c * 0.76);
+        col = mix(col, mix(metal, gem, 0.35) * 1.18, wreath * crown_band * 0.56);
+    }
 
     // 4 gleaming cardinal league-gem diamonds (N, E, S, W) framed in league alloy.
     let card_a = abs(sin(angle * 2.0));
     let pip_d = card_a * 3.8 + abs(dial_r - 1.53) * 10.5;
     let pip = 1.0 - smoothstep(0.36, 0.52, pip_d);
     let pip_rim = hairline(pip_d - 0.54, 0.09, dial_px * 6.0);
-    col = mix(col, gem * 1.38, pip * 0.90);
-    col = mix(col, metal * 1.28, pip_rim * 0.82);
+    col = mix(col, gem * 1.42, pip * 0.92);
+    col = mix(col, metal * 1.32, pip_rim * 0.86);
+
+    // 4 intercardinal compass gems (NE, NW, SE, SW) for Diamond (7) .. Champion (10).
+    if (idx >= 7) {
+        let inter_a = abs(cos(angle * 2.0));
+        let ipip_d = inter_a * 4.4 + abs(dial_r - 1.64) * 12.0;
+        let ipip = 1.0 - smoothstep(0.30, 0.44, ipip_d);
+        let ipip_rim = hairline(ipip_d - 0.48, 0.09, dial_px * 6.0);
+        col = mix(col, gem * 1.36, ipip * 0.88);
+        col = mix(col, metal * 1.28, ipip_rim * 0.82);
+    }
     return col;
+}
+
+/// Subtle emitted luminous prestige accents for high Ranked tiers (Gold 5 .. Champion 10)
+/// along the rail prism/rune vein, corner crests, and ornate dial halo.
+fn ranked_atmosphere(
+    table: vec2<f32>,
+    half: vec2<f32>,
+    inset: f32,
+    dial_r: f32,
+    tier: f32,
+    t: f32,
+) -> vec3<f32> {
+    let idx = ranked_idx(tier);
+    if (idx < 5 || idx == 11) {
+        return vec3<f32>(0.0);
+    }
+    let metal = to_linear(ranked_metal(tier));
+    let gem = to_linear(ranked_gem(tier));
+    let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
+    var emit = vec3<f32>(0.0);
+
+    // Animated prism / arcane / sovereign shimmer along the rail & inner filigree band.
+    let rail_band = exp(-abs(inset + 0.10) * 5.2);
+    let sweep = pow(0.5 + 0.5 * sin(around * TAU * select(4.0, 6.0, idx >= 7) - t * select(0.45, 0.90, idx >= 7)), 3.0);
+    let rail_strength = select(0.018, select(0.036, 0.056, idx >= 9), idx >= 7);
+    emit += mix(metal, gem, 0.58) * rail_band * (0.35 + 0.65 * sweep) * rail_strength;
+
+    // Corner crest soft radiance.
+    let corner_anchor = max(half - vec2<f32>(params.corner + params.rail * 0.65), vec2<f32>(0.5));
+    let corner_d = length(abs(table) - corner_anchor);
+    let corner_glow = exp(-corner_d * 1.15);
+    let corner_strength = select(0.014, select(0.032, 0.052, idx >= 9), idx >= 7);
+    emit += gem * corner_glow * corner_strength;
+
+    // Ornate dial halo glow for Diamond (7) .. Champion (10).
+    if (idx >= 7 && dial_r > BEZEL_R - 0.1 && dial_r < 3.6) {
+        let ring_glow = exp(-abs(dial_r - 1.58) * 3.8);
+        let pulse = 0.85 + 0.15 * sin(t * 1.4);
+        let dial_strength = select(0.028, 0.050, idx >= 9);
+        emit += mix(metal, gem, 0.52) * ring_glow * pulse * dial_strength;
+    }
+    return emit;
 }
 
 fn apron_lit(table: vec2<f32>, drop: f32, faces: f32) -> vec3<f32> {
@@ -1423,28 +1801,40 @@ fn apron_lit(table: vec2<f32>, drop: f32, faces: f32) -> vec3<f32> {
     let trim = 1.0 - smoothstep(0.025, 0.09, abs(drop - 0.28));
     var surface = APRON * shade + vec3<f32>((grain - 0.5) * 0.012) + ENGRAVING * trim * 0.22;
     if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+        let idx = ranked_idx(params.theme.z);
         let metal = ranked_metal(params.theme.z);
         let gem = ranked_gem(params.theme.z);
         let upper_molding = 1.0 - smoothstep(0.018, 0.055, abs(drop - 0.16));
         let lower_molding = 1.0 - smoothstep(0.018, 0.055, abs(drop - 0.78));
         let center_wire = 1.0 - smoothstep(0.010, 0.032, abs(drop - 0.46));
-        surface = mix(surface, metal * (0.62 * shade), (upper_molding + lower_molding * 0.7) * 0.58);
-        surface = mix(surface, gem * (0.55 * shade), center_wire * 0.32);
+        if (idx == 0) {
+            surface = mix(surface, metal * (0.48 * shade), upper_molding * 0.44);
+        } else if (idx == 1 || idx == 2 || idx == 11) {
+            surface = mix(surface, metal * (0.54 * shade), (upper_molding + lower_molding * 0.5) * 0.48);
+        } else {
+            let mold_w = select(0.55, 0.72, idx >= 7);
+            surface = mix(surface, metal * (0.64 * shade), (upper_molding + lower_molding * 0.75) * mold_w);
+            surface = mix(surface, gem * (0.58 * shade), center_wire * select(0.28, 0.46, idx >= 7));
+        }
     }
     let apron = to_linear(surface);
     return under_sky(under_lamp(apron, table));
 }
 
 
-// ---- Advent festive table Easter egg (active only when theme.x == 1) ----
-const ADVENT_PINE_DEEP: vec3<f32> = vec3<f32>(0.012, 0.088, 0.054);
-const ADVENT_PINE_RICH: vec3<f32> = vec3<f32>(0.032, 0.190, 0.112);
-const ADVENT_PINE_FROST: vec3<f32> = vec3<f32>(0.095, 0.305, 0.200);
-const ADVENT_CRIMSON_DARK: vec3<f32> = vec3<f32>(0.225, 0.022, 0.038);
-const ADVENT_CRIMSON_LIP: vec3<f32> = vec3<f32>(0.440, 0.048, 0.064);
-const ADVENT_GOLD: vec3<f32> = vec3<f32>(0.97, 0.80, 0.38);
-const ADVENT_CANDLE: vec3<f32> = vec3<f32>(1.00, 0.62, 0.22);
-const ADVENT_SNOW: vec3<f32> = vec3<f32>(0.92, 0.97, 1.00);
+// ---- Advent festive Christmas table (active only when theme.x == 1) ----
+// Rich midnight-spruce velvet baize, crimson-mahogany & burnished-gold rail,
+// delicate frost/snowflake corner filigree, and warm synced candlelight pools
+// (ZERO Voronoi swamp veins).
+const ADVENT_VELVET_DEEP: vec3<f32> = vec3<f32>(0.014, 0.058, 0.044);
+const ADVENT_VELVET_MID: vec3<f32> = vec3<f32>(0.028, 0.108, 0.074);
+const ADVENT_VELVET_WARM: vec3<f32> = vec3<f32>(0.044, 0.145, 0.098);
+const ADVENT_CRIMSON_DARK: vec3<f32> = vec3<f32>(0.215, 0.022, 0.032);
+const ADVENT_CRIMSON_LIP: vec3<f32> = vec3<f32>(0.425, 0.048, 0.060);
+const ADVENT_GOLD: vec3<f32> = vec3<f32>(0.96, 0.78, 0.36);
+const ADVENT_CANDLE: vec3<f32> = vec3<f32>(1.00, 0.66, 0.24);
+const ADVENT_SNOW: vec3<f32> = vec3<f32>(0.93, 0.97, 1.00);
+const ADVENT_FROST: vec3<f32> = vec3<f32>(0.68, 0.84, 0.90);
 
 fn advent_strength() -> f32 {
     if (params.theme.x > 0.5 && params.theme.x < 1.5) {
@@ -1453,109 +1843,208 @@ fn advent_strength() -> f32 {
     return 0.0;
 }
 
-/// Shifts the smoked glass cloth into rich Nordmann winter-pine evergreen with
-/// warm crimson-gold edge trim, preserving the carved channels and card contrast.
+/// Delicate 6-point winter snowflake motif centered at `local` (table units).
+fn snowflake_motif(local: vec2<f32>, radius: f32, pixel: f32) -> f32 {
+    let r = length(local);
+    if (r > radius + pixel * 2.0) {
+        return 0.0;
+    }
+    let a = atan2(local.y, local.x);
+    let sector = abs(fract(a / (TAU / 6.0) + 0.5) - 0.5) * (TAU / 6.0);
+    let q = vec2<f32>(cos(sector), sin(sector)) * r;
+    // Main 6 spokes.
+    let spoke = (1.0 - smoothstep(0.010, 0.022 + pixel * 0.5, q.y)) * (1.0 - smoothstep(radius * 0.88, radius, q.x));
+    // Two pairs of V-shaped crystal barbs along each spoke.
+    let b1 = abs((q.x - radius * 0.42) * 0.72 - q.y * 0.69);
+    let barb1 = (1.0 - smoothstep(0.008, 0.018 + pixel * 0.45, b1))
+        * smoothstep(radius * 0.36, radius * 0.42, q.x)
+        * (1.0 - smoothstep(radius * 0.68, radius * 0.76, q.x));
+    let b2 = abs((q.x - radius * 0.68) * 0.72 - q.y * 0.69);
+    let barb2 = (1.0 - smoothstep(0.007, 0.016 + pixel * 0.45, b2))
+        * smoothstep(radius * 0.62, radius * 0.68, q.x)
+        * (1.0 - smoothstep(radius * 0.88, radius * 0.94, q.x));
+    let core = 1.0 - smoothstep(radius * 0.12, radius * 0.20, r);
+    return clamp(max(max(spoke, max(barb1, barb2)), core), 0.0, 1.0);
+}
+
+/// Lush plush winter-spruce velvet baize tabletop with crimson-velvet inner ribbon,
+/// warm burnished-gold double stitched borders, and frost snowflake corner rosettes.
 fn advent_felt_colour(
     base: vec3<f32>,
-    veins: Veins,
     table: vec2<f32>,
+    half: vec2<f32>,
     inset: f32,
     pixel: f32,
     strength: f32,
 ) -> vec3<f32> {
-    let luma = dot(base, vec3<f32>(0.299, 0.587, 0.114));
-    let weave = 0.94 + 0.06 * vnoise(table * 2.6 + vec2<f32>(7.3, 3.1));
-    var pine = mix(ADVENT_PINE_DEEP, ADVENT_PINE_RICH, clamp(luma * 3.4, 0.0, 1.0)) * weave;
-    // Frost-emerald glint in water channels and warm antique gold in lava channels.
-    pine += ADVENT_PINE_FROST * veins.water * 0.20;
-    pine += ADVENT_GOLD * veins.lava * 0.24;
-    // Rich crimson velvet inner border ribbon just inside the gilded rail.
-    let ribbon = smoothstep(0.0, 0.08, inset) * (1.0 - smoothstep(0.42, 0.84, inset));
-    pine = mix(pine, ADVENT_CRIMSON_LIP * 0.92, ribbon * 0.72);
-    // Warm burnished-gold border accent along the crest of the cloth roll.
-    let crest_trim = hairline(inset - 0.50, 0.016, pixel);
-    pine = mix(pine, ADVENT_GOLD, crest_trim * 0.55);
-    return mix(base, pine, strength);
+    // Soft radial velvet sheen: slightly warmer evergreen velvet across the center,
+    // plush dark spruce toward the outer edges (zero toxic veins!).
+    let norm = table / max(half, vec2<f32>(1.0, 1.0));
+    let radial = clamp(1.0 - dot(norm, norm) * 0.55, 0.0, 1.0);
+    // Fine woven baize / velvet nap at two crisp textile scales.
+    let weave_a = vnoise(table * 4.8 + vec2<f32>(5.3, 2.7));
+    let weave_b = vnoise(table * 22.0 + vec2<f32>(17.1, 11.9));
+    let twill = 0.5 + 0.5 * sin((table.x + table.y) * 28.0);
+    let nap = 0.90 + 0.10 * weave_a + 0.045 * (weave_b - 0.5) + 0.018 * (twill - 0.5);
+
+    var velvet = mix(ADVENT_VELVET_DEEP, ADVENT_VELVET_MID, smoothstep(0.0, 0.65, radial));
+    velvet = mix(velvet, ADVENT_VELVET_WARM, smoothstep(0.55, 1.0, radial) * 0.45);
+    velvet *= nap;
+
+    // Gentle soft satin roll highlight right where the felt meets the crimson ribbon.
+    let roll_sheen = (1.0 - smoothstep(0.0, 1.05, inset)) * 0.022;
+    velvet += vec3<f32>(0.018, 0.042, 0.032) * roll_sheen * 12.0;
+
+    // Rich crimson velvet inner border ribbon hugging the burnished-gold rail.
+    let ribbon = smoothstep(0.0, 0.06, inset) * (1.0 - smoothstep(0.40, 0.54, inset));
+    let ribbon_nap = 0.92 + 0.12 * weave_b;
+    velvet = mix(velvet, ADVENT_CRIMSON_LIP * 0.86 * ribbon_nap, ribbon * 0.82);
+
+    // Warm burnished-gold stitched double borders framing the crimson velvet ribbon.
+    let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
+    let perim = around * (half.x + half.y) * 4.0;
+    let outer_gold = hairline(inset - 0.08, 0.016, pixel);
+    let inner_gold = hairline(inset - 0.50, 0.018, pixel);
+    let stitch_dash = smoothstep(0.16, 0.28, fract(perim * 2.2)) * (1.0 - smoothstep(0.68, 0.80, fract(perim * 2.2)));
+    let stitch_line = hairline(inset - 0.60, 0.010, pixel) * stitch_dash;
+    velvet = mix(velvet, ADVENT_GOLD * 0.96, outer_gold * 0.72);
+    velvet = mix(velvet, ADVENT_GOLD * 1.04, inner_gold * 0.80);
+    velvet = mix(velvet, ADVENT_GOLD * 0.88, stitch_line * 0.58);
+
+    // Delicate holly-gold herringbone weave running quietly inside the crimson ribbon.
+    let rib_mid = smoothstep(0.16, 0.22, inset) * (1.0 - smoothstep(0.36, 0.42, inset));
+    if (rib_mid > 0.001) {
+        let holly_x = (fract(around * 64.0) - 0.5) * 2.0;
+        let holly_y = (inset - 0.29) / 0.11;
+        let sprig = 1.0 - smoothstep(0.12, 0.26, abs(abs(holly_x) + abs(holly_y) - 0.68));
+        velvet = mix(velvet, ADVENT_GOLD * 0.92, sprig * rib_mid * 0.42);
+    }
+
+    // Delicate frost-and-gold 6-point snowflake rosettes in the 4 outer corners (outside cards).
+    let corner_anchor = max(half - vec2<f32>(params.corner + params.rail + 0.55), vec2<f32>(1.0));
+    let corner_local = abs(table) - corner_anchor;
+    if (length(corner_local) < 1.1 && inset > 0.54) {
+        let flake = snowflake_motif(corner_local, 0.54, pixel);
+        let flake_col = mix(ADVENT_FROST * 0.78, ADVENT_GOLD * 0.95, 1.0 - smoothstep(0.0, 0.24, length(corner_local)));
+        velvet = mix(velvet, flake_col, flake * 0.54);
+    }
+
+    return mix(base, velvet, strength);
 }
 
-/// Shifts the padded rail into mulled-wine crimson-mahogany with burnished gold trim.
+/// Shifts the padded rail into cozy mulled-wine crimson-mahogany with burnished gold trim.
 fn advent_rail_colour(
     base: vec3<f32>,
     table: vec2<f32>,
+    half: vec2<f32>,
     turn: f32,
     outer: f32,
     inset: f32,
+    across: f32,
     pixel: f32,
     strength: f32,
 ) -> vec3<f32> {
-    let hide = vnoise(table * vec2<f32>(1.8, 72.0) + 41.3);
-    var rail = mix(ADVENT_CRIMSON_DARK, ADVENT_CRIMSON_LIP, turn * 0.80)
-        + vec3<f32>((hide - 0.5) * 0.016);
-    let bevel = hairline(-outer - 0.09, 0.020, pixel);
-    let inner_bevel = hairline(inset + 0.07, 0.015, pixel);
-    rail += ADVENT_GOLD * (bevel * 0.58 + inner_bevel * 0.38);
+    let hide = vnoise(table * vec2<f32>(2.4, 58.0) + 41.3);
+    var rail = mix(ADVENT_CRIMSON_DARK, ADVENT_CRIMSON_LIP, turn * 0.84)
+        + vec3<f32>((hide - 0.5) * 0.014);
+    let bevel = hairline(-outer - 0.085, 0.022, pixel);
+    let inner_bevel = hairline(inset + 0.065, 0.018, pixel);
+    rail = mix(rail, ADVENT_GOLD * 0.95, bevel * 0.68);
+    rail = mix(rail, ADVENT_GOLD * 1.04, inner_bevel * 0.74);
+    // Subtle burnished gold studs along the rail center.
+    let around = atan2(table.y / max(half.y, 1.0), table.x / max(half.x, 1.0)) / TAU + 0.5;
+    let stud_u = (fract(around * 24.0) - 0.5) * 2.0;
+    let stud_v = (across - 0.50) * 10.5;
+    let stud = 1.0 - smoothstep(0.20, 0.34, length(vec2<f32>(stud_u, stud_v)));
+    rail = mix(rail, ADVENT_GOLD * 1.06, stud * 0.55);
     return mix(base, rail, strength);
 }
 
-/// Emitted warm Advent candlelight pooling from the table corners plus delicate
-/// twinkling gold fairy-lights and drifting winter snow/starlight motes on the felt.
+/// Festive golden winter-wreath collar around the central dial (strictly inside dial clearance).
+fn advent_dial_collar(
+    base: vec3<f32>,
+    dial_p: vec2<f32>,
+    dial_r: f32,
+    dial_px: f32,
+    strength: f32,
+) -> vec3<f32> {
+    if (dial_r < BEZEL_R - 0.04 || dial_r > FLAME_REACH + 0.16) {
+        return base;
+    }
+    var col = base;
+    let angle = atan2(dial_p.y, dial_p.x);
+    let ring_a = hairline(dial_r - 1.465, 0.016, dial_px);
+    let ring_b = hairline(dial_r - 1.585, 0.013, dial_px);
+    col = mix(col, ADVENT_GOLD * 1.04, ring_a * 0.78 * strength);
+    col = mix(col, ADVENT_GOLD * 0.88, ring_b * 0.64 * strength);
+    // Subtle golden pine-wreath notches + 8 festive crimson holly berries.
+    let band = smoothstep(1.47, 1.49, dial_r) * (1.0 - smoothstep(1.56, 1.58, dial_r));
+    let leaves = 1.0 - smoothstep(0.10, 0.24, abs(sin(angle * 16.0)));
+    col = mix(col, ADVENT_GOLD * 0.92, leaves * band * 0.42 * strength);
+    let berry_a = abs(sin(angle * 4.0));
+    let berry_d = berry_a * 4.2 + abs(dial_r - 1.525) * 12.0;
+    let berry = 1.0 - smoothstep(0.30, 0.44, berry_d);
+    col = mix(col, vec3<f32>(0.88, 0.16, 0.20), berry * 0.86 * strength);
+    return col;
+}
+
+/// Warm flickering candlelight pools synchronized with the 6 real 3D candle clusters
+/// (`table/deco.rs`: 4 corner rail shoulders + 2 midfield rail ledges) plus subtle
+/// champagne-gold fairy sparkles along the outer evergreen border.
 fn advent_atmosphere(
     table: vec2<f32>,
     half: vec2<f32>,
     inset: f32,
     t: f32,
+    door: f32,
     strength: f32,
 ) -> vec3<f32> {
-    let corner_at = max(half - vec2<f32>(1.15, 0.95), vec2<f32>(1.0, 1.0));
-    let c0 = distance(table, vec2<f32>(corner_at.x, corner_at.y));
-    let c1 = distance(table, vec2<f32>(-corner_at.x, corner_at.y));
-    let c2 = distance(table, vec2<f32>(corner_at.x, -corner_at.y));
-    let c3 = distance(table, vec2<f32>(-corner_at.x, -corner_at.y));
-    let f0 = 0.86 + 0.14 * sin(t * 2.6 + 0.4) * cos(t * 1.7 + 1.1);
-    let f1 = 0.86 + 0.14 * sin(t * 2.3 + 2.1) * cos(t * 1.9 + 0.3);
-    let f2 = 0.86 + 0.14 * sin(t * 2.8 + 4.0) * cos(t * 1.5 + 2.7);
-    let f3 = 0.86 + 0.14 * sin(t * 2.4 + 5.3) * cos(t * 2.0 + 3.9);
-    let candles = exp(-c0 * 0.42) * f0
-        + exp(-c1 * 0.42) * f1
-        + exp(-c2 * 0.42) * f2
-        + exp(-c3 * 0.42) * f3;
-    // Soft hearth rim warmth right at the gilded inner border without washing out the evergreen felt.
-    let rim_glow = exp(-max(inset, 0.0) * 1.55) * (0.90 + 0.10 * sin(t * 1.4));
-    var emit = to_linear(ADVENT_CANDLE) * (candles * 0.055 + rim_glow * 0.016);
+    let r_mid = max(params.corner - params.rail * 0.5, 0.25);
+    // Match `table/deco.rs` candle cluster anchors (corner arcs at ~22 deg + midfield shoulders).
+    let cx = max(half.x - params.corner + r_mid * 0.927, 1.0);
+    let cy = max(half.y - params.corner + r_mid * 0.375, 1.0);
+    let mx = max(half.x - params.rail * 0.5, 1.0);
+
+    let c0 = distance(table, vec2<f32>(cx, cy));
+    let c1 = distance(table, vec2<f32>(-cx, cy));
+    let c2 = distance(table, vec2<f32>(cx, -cy));
+    let c3 = distance(table, vec2<f32>(-cx, -cy));
+    let m0 = distance(table, vec2<f32>(mx, 0.0));
+    let m1 = distance(table, vec2<f32>(-mx, 0.0));
+
+    let f0 = 0.86 + 0.14 * sin(t * 3.1 + 0.4) * cos(t * 1.9 + 1.1);
+    let f1 = 0.86 + 0.14 * sin(t * 2.7 + 2.1) * cos(t * 2.1 + 0.3);
+    let f2 = 0.86 + 0.14 * sin(t * 3.3 + 4.0) * cos(t * 1.7 + 2.7);
+    let f3 = 0.86 + 0.14 * sin(t * 2.9 + 5.3) * cos(t * 2.2 + 3.9);
+    let fm0 = 0.88 + 0.12 * sin(t * 2.6 + 1.3) * cos(t * 1.8 + 4.4);
+    let fm1 = 0.88 + 0.12 * sin(t * 2.8 + 3.7) * cos(t * 2.0 + 0.9);
+
+    let candles = exp(-c0 * 0.52) * f0
+        + exp(-c1 * 0.52) * f1
+        + exp(-c2 * 0.52) * f2
+        + exp(-c3 * 0.52) * f3
+        + (exp(-m0 * 0.56) * fm0 + exp(-m1 * 0.56) * fm1) * 0.85;
+
+    let finale_boost = 1.0 + 0.25 * smoothstep(18.0, 24.0, door);
+    let rim_glow = exp(-max(inset, 0.0) * 1.85) * (0.92 + 0.08 * sin(t * 1.3));
+    var emit = to_linear(ADVENT_CANDLE) * (candles * 0.105 * finale_boost + rim_glow * 0.018);
 
     if (inset > 0.05) {
-        // Crisp twinkling champagne-gold fairy sparkles along the outer evergreen border.
-        let border_band = 1.0 - smoothstep(0.4, 4.6, inset);
-        let fairy_uv = table * 0.95;
+        // Gentle champagne-gold & snow-frost fairy twinkles along the outer border only.
+        let border_band = 1.0 - smoothstep(0.45, 3.8, inset);
+        let fairy_uv = table * 0.92;
         let f_cell = vec2<i32>(floor(fairy_uv));
         let f_seed = hash_cell(f_cell);
-        if (f_seed > 0.72 && border_band > 0.01) {
+        if (f_seed > 0.76 && border_band > 0.01) {
             let f_pos = vec2<f32>(
                 hash_cell(f_cell + vec2<i32>(17, 31)),
                 hash_cell(f_cell + vec2<i32>(43, 11)),
             );
             let d = distance(fract(fairy_uv), f_pos);
             let twinkle = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * (1.4 + f_seed * 1.6) + f_seed * TAU), 2.0);
-            let spark = (1.0 - smoothstep(0.010, 0.072, d)) * twinkle * border_band;
-            let warm_or_frost = mix(to_linear(ADVENT_GOLD), to_linear(ADVENT_SNOW), step(0.86, f_seed));
-            emit += warm_or_frost * spark * 0.24;
-        }
-
-        // Delicate drifting winter snow/starlight pinpoints deep under the smoked glass.
-        let drift = vec2<f32>(sin(t * 0.14) * 0.35 + t * 0.055, -t * 0.09);
-        let snow_uv = table * 0.68 + drift;
-        let s_cell = vec2<i32>(floor(snow_uv));
-        let s_seed = hash_cell(s_cell + vec2<i32>(97, 53));
-        if (s_seed > 0.78) {
-            let s_pos = vec2<f32>(
-                hash_cell(s_cell + vec2<i32>(19, 71)),
-                hash_cell(s_cell + vec2<i32>(61, 29)),
-            );
-            let d = distance(fract(snow_uv), s_pos);
-            let glow_dot = 1.0 - smoothstep(0.008, 0.058, d);
-            let breathe = 0.55 + 0.45 * sin(t * 1.1 + s_seed * TAU);
-            let quiet_center = mix(0.40, 1.0, border_band);
-            emit += to_linear(ADVENT_SNOW) * glow_dot * breathe * quiet_center * 0.075;
+            let spark = (1.0 - smoothstep(0.008, 0.064, d)) * twinkle * border_band;
+            let warm_or_frost = mix(to_linear(ADVENT_GOLD), to_linear(ADVENT_SNOW), step(0.87, f_seed));
+            emit += warm_or_frost * spark * 0.20 * finale_boost;
         }
     }
     return emit * strength;
@@ -1648,7 +2137,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let sheen = exp(-band * band) + 0.9 * pow(1.0 - clamp(to_eye.y, 0.0, 1.0), 1.5);
         colour = glass_at(veins, cut_slope, slant, pixel, sheen) + vec3<f32>(crest * ROLL_LIGHT);
         if (advent > 0.001) {
-            colour = advent_felt_colour(colour, veins, table, inset, pixel, advent);
+            colour = advent_felt_colour(colour, table, half, inset, pixel, advent);
         }
         // A hair of the lamp spills off the rail onto the cloth beside it,
         // and no further. Without it the rail reads as a sticker.
@@ -1684,7 +2173,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
                 globals.time * params.motion,
             );
         } else if (advent > 0.001) {
-            colour = advent_rail_colour(colour, table, turn, outer, inset, pixel, advent);
+            colour = advent_rail_colour(colour, table, half, turn, outer, inset, across, pixel, advent);
         }
         lamp_here = 0.20 + 0.45 * turn;
     }
@@ -1704,7 +2193,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             params.theme.z,
             globals.time * params.motion,
         );
-    } else {
+    } else if (advent <= 0.001) {
         let circuit = hairline(inset - 0.19, 0.012, pixel);
         let outer_circuit = hairline(inset - 0.32, 0.008, pixel);
         let around = atan2(table.y / half.y, table.x / half.x) / TAU + 0.5;
@@ -1712,11 +2201,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let glint = 0.70 + 0.30 * sin(around * TAU * 2.0 - globals.time * params.motion * 0.22);
         let section = fract(around * 60.0);
         let etch = smoothstep(0.10, 0.20, section) * (1.0 - smoothstep(0.65, 0.75, section));
-        let trim_col = select(ENGRAVING, ADVENT_GOLD, advent > 0.001);
-        let jewel_col = select(jewel, mix(ADVENT_GOLD, ADVENT_CRIMSON_LIP * 2.2, 0.35 + 0.35 * sin(around * TAU * 8.0)), advent > 0.001);
-        colour = mix(colour, trim_col, outer_circuit * select(0.28, 0.58, advent > 0.001));
-        colour = mix(colour, jewel_col, circuit * glint * select(0.55, 0.80, advent > 0.001));
-        colour += trim_col * etch * hairline(inset - 0.255, 0.035, pixel) * select(0.13, 0.24, advent > 0.001);
+        colour = mix(colour, ENGRAVING, outer_circuit * 0.28);
+        colour = mix(colour, jewel, circuit * glint * 0.55);
+        colour += ENGRAVING * etch * hairline(inset - 0.255, 0.035, pixel) * 0.13;
     }
 
     // The dial is drawn in its own units: the table point over its scale
@@ -1733,7 +2220,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         colour = bezel(colour, dial_p, dial_r, dial_px);
     }
     if (params.theme.x > 1.5 && params.theme.x < 2.5 && inset > 0.0) {
-        colour = ranked_dial_collar(colour, dial_p, dial_r, dial_px, params.theme.z);
+        colour = ranked_dial_collar(colour, dial_p, dial_r, dial_px, params.theme.z, globals.time * params.motion);
+    } else if (advent > 0.001 && inset > 0.0) {
+        colour = advent_dial_collar(colour, dial_p, dial_r, dial_px, advent);
     }
 
     // The wheel's own two rings, in worn gold. They were a 512-texel quad
@@ -1809,7 +2298,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var festive = vec3<f32>(0.0);
     if (advent > 0.001) {
         let t_adv = mix(STILL_AT, globals.time, params.motion);
-        festive = advent_atmosphere(table, half, inset, t_adv, advent);
+        festive = advent_atmosphere(table, half, inset, t_adv, params.theme.z, advent);
+    } else if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+        let t_rk = mix(STILL_AT, globals.time, params.motion);
+        festive = ranked_atmosphere(table, half, inset, dial_r, params.theme.z, t_rk);
     }
     return vec4<f32>(lit + glow + festive, 1.0);
 }
