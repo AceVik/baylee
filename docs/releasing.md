@@ -172,6 +172,11 @@ before the package workflow. On the 0.2.6-beta.o2 candidate, local
 `engine-component` packed the resulting engine with the same input key.
 The 0.2.6-beta.o2 main push (run 46586918191) passed in 1 h 07 min 19 s.
 The optimized test builds took 41 min 33 s and 43 min 19 s.
+The successful tag run (46595712681) took 2 h 44 min 23 s. The Apple Silicon
+PGO build took 42 min 08 s. The Intel Mac waited 59 min 55 s for the shared
+runner, ran there for 1 h 07 min 44 s, then spent 22 min 23 s on hosted
+packaging. The gateway staged the same tag in 1 h 18 min 13 s, waited
+18 min 08 s for games, and switched in 4 s.
 
 The native Central integration job reached its 20-minute limit during the
 gateway scenarios. On the 0.2.6 candidate it spent about 6 minutes compiling
