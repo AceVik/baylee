@@ -175,6 +175,9 @@ GRANT SELECT, UPDATE (fill_in, fill_in_after, drain_minutes, global_seats, host_
 GRANT SELECT, INSERT, DELETE, UPDATE (session_digest, commitment, renewed_at, expires_at)
   ON central_identity.ai_offers TO central_runtime;
 GRANT SELECT, INSERT ON central_identity.ranked_ticket_ai, central_identity.ai_matches TO central_runtime;
+-- An AI's carousel search (migration 000058): begun and asked again by the
+-- AI itself, never deleted but with the AI.
+GRANT SELECT, INSERT, UPDATE (since, asked_at) ON central_identity.ai_searches TO central_runtime;
 -- AI runner tokens (docs/ai-players.md section 2): stored by digest with the
 -- accounts they list; afterwards only their revocation and last use change,
 -- and none is deleted. Each exchange is kept 90 days and then pruned.
