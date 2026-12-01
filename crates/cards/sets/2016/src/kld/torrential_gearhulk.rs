@@ -15,7 +15,7 @@ card!(
     scryfall_id = "92872fea-2fb4-4154-815e-cad9d966e60f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Torrential Gearhulk",
         mana_cost = mana!("{4}{U}{U}"),
