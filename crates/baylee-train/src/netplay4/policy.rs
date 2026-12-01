@@ -416,6 +416,12 @@ impl PolicySampler4<'_> {
                     target.free_mask = free_mask;
                     target.pick_sequence = seq;
                     // PairPick is excluded under `injective_categorical_menu_v1`.
+                    if self.temperature == 0.0
+                        && let Some((action, repaired)) =
+                            required_block(cands, view, pending, &target, &adj_logits)?
+                    {
+                        return Ok((action, value, None, repaired));
+                    }
                     None
                 }
                 HeadKind4::ScalarValue => {
@@ -590,6 +596,73 @@ fn strict_pair_map(
     }
     best.map(|(_, mask)| mask)
         .ok_or_else(|| anyhow::anyhow!("strict pair has no representable legal assignment"))
+}
+
+/// Keep legal draws and stochastic sampling intact. When a greedy draw misses
+/// a requirement, score the legal declarations of a small represented menu.
+/// For a larger or truncated menu, start at the engine's legal assignment
+/// and retain proposed pairs that the question admits.
+fn required_block(
+    cands: &EncodedCandidates4,
+    view: &PlayerView,
+    pending: &Pending,
+    drawn: &TeacherTarget4,
+    logits: &[f32],
+) -> anyhow::Result<Option<(PlayerAction, TeacherTarget4)>> {
+    let Pending::ChooseBlockers {
+        obeying, demands, ..
+    } = pending
+    else {
+        return Ok(None);
+    };
+    if demands.is_empty() || obeying.is_empty() {
+        return Ok(None);
+    }
+    let Some(PlayerAction::DeclareBlockers { blockers: drawn }) =
+        decode_action4(cands, view, pending, drawn)
+    else {
+        return Ok(None);
+    };
+    if !matches!(
+        pending.answer_fault(&PlayerAction::DeclareBlockers {
+            blockers: drawn.clone(),
+        }),
+        Some(baylee_engine::choice::AnswerFault::MustBlock)
+    ) {
+        return Ok(None);
+    }
+    if let Ok(mask) = strict_pair_map(logits, cands, view, pending) {
+        let target = TeacherTarget4 {
+            multi_mask: mask,
+            free_mask: vec![0; cands.pairs.len()],
+            ..TeacherTarget4::default()
+        };
+        let action = decode_target(cands, view, pending, &target, None, true)?;
+        return Ok(Some((action, target)));
+    }
+    let mut blockers = obeying.clone();
+    for pair in drawn {
+        if blockers.contains(&pair) {
+            continue;
+        }
+        blockers.push(pair);
+        if pending
+            .answer_fault(&PlayerAction::DeclareBlockers {
+                blockers: blockers.clone(),
+            })
+            .is_some()
+        {
+            blockers.pop();
+        }
+    }
+    let action = PlayerAction::DeclareBlockers { blockers };
+    anyhow::ensure!(pending.answer_fault(&action).is_none());
+    // The full engine answer can contain pairs beyond the network's input.
+    // A repaired answer has no sampling probability or free bits.
+    let mut target =
+        crate::features4::encode_teacher_action4(cands, pending, &action).unwrap_or_default();
+    target.free_mask.fill(0);
+    Ok(Some((action, target)))
 }
 
 /// The action `target` names: decoded, an equivalence group resolved, and

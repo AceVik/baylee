@@ -1,6 +1,6 @@
 use super::*;
 use baylee_core::preset::AIProfile;
-use baylee_engine::choice::{AttackerBound, BlockOption, NumberPrompt};
+use baylee_engine::choice::{AttackerBound, BlockDemand, BlockOption, NumberPrompt};
 
 #[test]
 fn strict_subset_map_uses_logits_and_only_cardinality_constraints() {
@@ -61,6 +61,75 @@ fn strict_pair_map_maximizes_legal_score_and_rejects_missing_options() {
     candidates.pairs.pop();
     candidates.pair_objects.pop();
     assert!(strict_pair_map(&[1.0], &candidates, &view, &pending).is_err());
+}
+
+#[test]
+fn greedy_policy_honors_required_blocks_even_when_the_logits_prefer_no_block() {
+    let view = view();
+    let blocker = ObjectId::new(111, 0);
+    let attacker = ObjectId::new(112, 0);
+    let pairs = vec![(blocker, attacker)];
+    let pending = Pending::ChooseBlockers {
+        player: view.seat,
+        attacker: PlayerId::new(1),
+        blockers: vec![BlockOption {
+            blocker,
+            attackers: vec![attacker],
+        }],
+        capacity: vec![],
+        obeying: pairs.clone(),
+        demands: vec![BlockDemand {
+            blocker,
+            attacker,
+            count: 1,
+        }],
+        bounds: vec![],
+    };
+    let cands = menu(&view, &pending);
+    let mut rng = Rng::new(77);
+    let (action, _, lp, target) = PolicySampler4 {
+        tactician: None,
+        distill: None,
+        explorer: None,
+        mode: PolicyMode4::Raw,
+        temperature: 0.0,
+        rng: &mut rng,
+        active_source: None,
+        guard: &mut crate::netplay4::ChoiceGuard4::default(),
+        rules: &mut crate::netplay4::TacticRules4::default(),
+    }
+    .select(
+        &cands,
+        &view,
+        &pending,
+        PolicyOutputs4 {
+            embeddings: None,
+            cand_logits: &[],
+            pair_logits: &[-10.0],
+            scalar_pred: 0.0,
+            value: 0.4,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        action,
+        PlayerAction::DeclareBlockers {
+            blockers: pairs.clone()
+        }
+    );
+    assert!(pending.answer_fault(&action).is_none());
+    assert_eq!(lp, None);
+    assert_eq!(target.free_mask, vec![0]);
+
+    let truncated = EncodedCandidates4 {
+        pairs: vec![],
+        pair_objects: vec![],
+        ..cands
+    };
+    let (action, _) = required_block(&truncated, &view, &pending, &TeacherTarget4::default(), &[])
+        .unwrap()
+        .unwrap();
+    assert_eq!(action, PlayerAction::DeclareBlockers { blockers: pairs });
 }
 
 fn view() -> PlayerView {
