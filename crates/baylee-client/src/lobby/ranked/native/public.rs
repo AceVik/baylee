@@ -20,6 +20,7 @@ pub(crate) struct ResolvedBoard {
     pub(crate) division: Option<u8>,
     pub(crate) pages: Vec<(Cursor, usize)>,
     pub(crate) found_self: bool,
+    pub(crate) explicit_jump: bool,
     pub(crate) response_season: Option<Season>,
 }
 
@@ -47,6 +48,16 @@ pub(super) enum BoardJob {
         players: BoardPlayers,
         account: Id,
         deck: Option<[u8; 32]>,
+        explicit: bool,
+    },
+    JumpToLast {
+        season: Option<Id>,
+        format: Format,
+        track: Track,
+        league: League,
+        division: Option<u8>,
+        players: BoardPlayers,
+        known: Vec<(Cursor, usize)>,
     },
 }
 
@@ -101,6 +112,7 @@ pub(super) fn request_find_self(
     players: BoardPlayers,
     account: Id,
     deck: Option<[u8; 32]>,
+    explicit: bool,
 ) {
     queue_job(
         worker,
@@ -113,6 +125,32 @@ pub(super) fn request_find_self(
             players,
             account,
             deck,
+            explicit,
+        },
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn request_jump_to_last(
+    worker: &mut Worker,
+    season: Option<Id>,
+    format: Format,
+    track: Track,
+    league: League,
+    division: Option<u8>,
+    players: BoardPlayers,
+    known: Vec<(Cursor, usize)>,
+) {
+    queue_job(
+        worker,
+        BoardJob::JumpToLast {
+            season,
+            format,
+            track,
+            league,
+            division,
+            players,
+            known,
         },
     );
 }
@@ -188,8 +226,21 @@ pub(super) fn execute_job(
             players,
             account,
             deck,
-        } => resolve_find_self(
-            season, format, track, league, division, players, account, deck, cancel, fetch,
+            explicit,
+        } => resolve_find_self_with_flag(
+            season, format, track, league, division, players, account, deck, explicit, cancel,
+            fetch,
+        ),
+        BoardJob::JumpToLast {
+            season,
+            format,
+            track,
+            league,
+            division,
+            players,
+            known,
+        } => resolve_jump_to_last(
+            season, format, track, league, division, players, known, cancel, fetch,
         ),
     }
 }
@@ -238,6 +289,7 @@ pub(super) fn resolve_highest_populated(
                             division: None,
                             pages: Vec::new(),
                             found_self: false,
+                            explicit_jump: false,
                             response_season: Some(resp_season),
                         }),
                     });
@@ -273,6 +325,7 @@ pub(super) fn resolve_highest_populated(
             division: None,
             pages: Vec::new(),
             found_self: false,
+            explicit_jump: false,
             response_season,
         }),
     })
@@ -305,6 +358,7 @@ impl BoardQuery {
         response: Response,
         pages: Vec<(Cursor, usize)>,
         found_self: bool,
+        explicit_jump: bool,
         response_season: Option<Season>,
     ) -> BoardOutcome {
         BoardOutcome {
@@ -318,6 +372,7 @@ impl BoardQuery {
                 division: self.division,
                 pages,
                 found_self,
+                explicit_jump,
                 response_season,
             }),
         }
@@ -325,6 +380,7 @@ impl BoardQuery {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn resolve_find_self(
     season: Option<Id>,
     format: Format,
@@ -334,6 +390,25 @@ pub(super) fn resolve_find_self(
     players: BoardPlayers,
     account: Id,
     deck: Option<[u8; 32]>,
+    cancel: &AtomicBool,
+    fetch: impl FnMut(Request) -> Result<Response, Error>,
+) -> Result<BoardOutcome, Error> {
+    resolve_find_self_with_flag(
+        season, format, track, league, division, players, account, deck, false, cancel, fetch,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_find_self_with_flag(
+    season: Option<Id>,
+    format: Format,
+    track: Track,
+    league: League,
+    division: Option<u8>,
+    players: BoardPlayers,
+    account: Id,
+    deck: Option<[u8; 32]>,
+    explicit_jump: bool,
     cancel: &AtomicBool,
     mut fetch: impl FnMut(Request) -> Result<Response, Error>,
 ) -> Result<BoardOutcome, Error> {
@@ -358,7 +433,7 @@ pub(super) fn resolve_find_self(
             Ok(r) => r,
             Err(err) => {
                 if let Some((resp, resp_season)) = first_page {
-                    return Ok(query.outcome(resp, Vec::new(), false, resp_season));
+                    return Ok(query.outcome(resp, Vec::new(), false, explicit_jump, resp_season));
                 }
                 return Err(err);
             }
@@ -386,6 +461,7 @@ pub(super) fn resolve_find_self(
                 },
                 trail,
                 true,
+                explicit_jump,
                 Some(resp_season),
             ));
         }
@@ -409,7 +485,91 @@ pub(super) fn resolve_find_self(
     }
 
     let (response, response_season) = first_page.ok_or(Error::Unavailable)?;
-    Ok(query.outcome(response, Vec::new(), false, response_season))
+    Ok(query.outcome(response, Vec::new(), false, explicit_jump, response_season))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn resolve_jump_to_last(
+    season: Option<Id>,
+    format: Format,
+    track: Track,
+    league: League,
+    division: Option<u8>,
+    players: BoardPlayers,
+    known: Vec<(Cursor, usize)>,
+    cancel: &AtomicBool,
+    mut fetch: impl FnMut(Request) -> Result<Response, Error>,
+) -> Result<BoardOutcome, Error> {
+    let query = BoardQuery {
+        season,
+        format,
+        track,
+        league,
+        division,
+        players,
+    };
+    let mut trail = known;
+    let mut after = trail.last().map(|(cursor, _)| *cursor);
+    let mut offset = trail.last().map_or(0, |(_, off)| *off);
+    let mut last_ok: Option<(Response, Vec<(Cursor, usize)>, Option<Season>)> = None;
+
+    for step in 0..MAX_SELF_PAGES {
+        if cancel.load(Ordering::Acquire) {
+            return Err(Error::Busy);
+        }
+        let response = match fetch(query.board_request(after)) {
+            Ok(r) => r,
+            Err(err) => {
+                if let Some((resp, pages, resp_season)) = last_ok {
+                    return Ok(query.outcome(resp, pages, false, true, resp_season));
+                }
+                return Err(err);
+            }
+        };
+        let Response::Board {
+            season: resp_season,
+            entries,
+            next,
+        } = response
+        else {
+            return Ok(BoardOutcome {
+                response,
+                resolved: None,
+            });
+        };
+        let count = entries.len();
+        if let Some(cursor) = next
+            && step + 1 < MAX_SELF_PAGES
+        {
+            last_ok = Some((
+                Response::Board {
+                    season: resp_season.clone(),
+                    entries,
+                    next,
+                },
+                trail.clone(),
+                Some(resp_season),
+            ));
+            offset += count;
+            trail.push((cursor, offset));
+            after = Some(cursor);
+            continue;
+        }
+        return Ok(query.outcome(
+            Response::Board {
+                season: resp_season.clone(),
+                entries,
+                next,
+            },
+            trail,
+            false,
+            true,
+            Some(resp_season),
+        ));
+    }
+
+    let (resp, pages, resp_season) = last_ok.ok_or(Error::Unavailable)?;
+    Ok(query.outcome(resp, pages, false, true, resp_season))
 }
 
 fn unavailable(worker: &mut Worker, error: Error) {

@@ -4635,6 +4635,16 @@ RankedBoardEveryone = Alle
 RankedBoardPeople = Menschen
 RankedBoardAi = KIs
 RankedBoardEmptyAi = In dieser Gruppe steht noch kein KI-Spieler.
+RankedHumanOnly = Nur gegen menschliche Spieler
+# Arguments: page, total
+RankedPageOf = Seite { $page } / { $total }
+RankedJumpToSelf = Zu mir
+# Arguments: rank
+RankedJumpToSelfHint = Zu meinem Rang springen ({ $rank })
+RankedFirstPage = Erste Seite
+RankedPrevPage = Vorherige Seite
+RankedNextPage = Nächste Seite
+RankedLastPage = Letzte Seite
 AiKindHouse = Haus-KI
 AiKindModel = Sprachmodell
 AiKindNet = Baylee AI
