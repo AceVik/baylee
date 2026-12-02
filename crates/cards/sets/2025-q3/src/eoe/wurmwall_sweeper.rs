@@ -12,7 +12,7 @@ card!(
     index = index::WURMWALL_SWEEPER,
     oracle_id = "320ed2ec-ef06-41fb-ac8a-72579f11544c",
     scryfall_id = "9ace282a-5901-4d36-ad21-17eb88bc5138",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wurmwall Sweeper",
         mana_cost = mana!("{2}"),

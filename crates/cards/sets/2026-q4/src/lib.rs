@@ -111,6 +111,8 @@ pub mod bloombrute;
 pub mod blor_the_impervious;
 #[path = "fra/blossom_blessed_angel.rs"]
 pub mod blossom_blessed_angel;
+#[path = "trk/borg_cube.rs"]
+pub mod borg_cube;
 #[path = "trc/borg_incursion.rs"]
 pub mod borg_incursion;
 #[path = "trc/borg_scout_sphere.rs"]

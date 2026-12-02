@@ -50,7 +50,6 @@ c8714939-aaf9-4ede-a04f-61f0df5ea4d4	Bolshack Dragon	reader-gap: Armored creatur
 fc0abdf3-3a88-4cb2-ba79-35fcaebbf7d2	Wail of War	reader-gap: check_text rejects controlled_by: Some(PlayerRel::Chosen) on TargetSpec::AnyOpponent without Filter::ControlledByOpponent (Pass E7)
 4a0cc2a2-3711-473a-b2c5-b1e52b34e4fb	Dion, Bahamut's Dominant // Bahamut, Warden of Light	reader-gap: Chapter III "return it to the battlefield (front face up)" emits owner_control: true without "under its owner's control" (Pass E7)
 c6655e05-9e31-4a74-a97d-1eeb473fe900	Jill, Shiva's Dominant // Shiva, Warden of Ice	reader-gap: Chapter III "return it to the battlefield (front face up)" emits owner_control: true without "under its owner's control" (Pass E7)
-11323af4-b8b8-4ca9-932f-377c7fd77dea	The Eternity Elevator	lint-gap: pt_fault requires power/toughness on all SPACECRAFT faces, but non-creature Spacecraft prints no P/T box (Pass E7)
 9e5df175-5f91-47f7-957c-63bac31f0858	Hog-Monkey Rampage	reader-gap: "creature an opponent controls" mis-lowered to Filter::Not(&Filter::ControlledByYou) instead of Filter::ControlledByOpponent (Pass E8)
 905889fb-a123-4f7a-afc6-b4c6ccac9105	Feast of Worms	lint-gap: target_reuse rejects shared Filter::LAND on destroy target and SacrificeFilter (Pass E8)
 3966bd03-a98e-43b6-a0c0-10d4d81c173c	Render Silent	lint-gap: target_reuse rejects shared Filter::Any on spell target and Modifier::PlayersCantCast (Pass E8)

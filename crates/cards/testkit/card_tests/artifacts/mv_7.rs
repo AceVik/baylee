@@ -4,5 +4,6 @@
 use super::*;
 
 mod altar_of_shadows;
+mod borg_cube;
 mod sphinx_bone_wand;
 mod summoning_station;

@@ -26594,3 +26594,6 @@ Zhulodok, Void Gorger
 Ziatora, the Incinerator
 Zoyowa Lava-Tongue
 Zul Ashur, Lich Lord
+Borg Cube
+Entropic Battlecruiser
+The Eternity Elevator

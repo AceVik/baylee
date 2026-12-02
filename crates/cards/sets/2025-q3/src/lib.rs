@@ -171,6 +171,8 @@ pub mod embrace_oblivion;
 pub mod emergency_eject;
 #[path = "eoe/emissary_escort.rs"]
 pub mod emissary_escort;
+#[path = "eoe/entropic_battlecruiser.rs"]
+pub mod entropic_battlecruiser;
 #[path = "eoc/eumidian_hatchery.rs"]
 pub mod eumidian_hatchery;
 #[path = "eoe/eumidian_terrabotanist.rs"]
@@ -709,6 +711,8 @@ pub mod thawbringer;
 pub mod the_clone_saga;
 #[path = "eoe/the_endstone.rs"]
 pub mod the_endstone;
+#[path = "eoe/the_eternity_elevator.rs"]
+pub mod the_eternity_elevator;
 #[path = "spe/the_mary_janes.rs"]
 pub mod the_mary_janes;
 #[path = "eoe/the_seriema.rs"]
