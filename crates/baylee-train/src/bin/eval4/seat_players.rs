@@ -383,6 +383,20 @@ impl EvaluationPlayer for SeatPlayers {
         }
         Ok(answer)
     }
+    fn answer_strict_raw(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+    ) -> anyhow::Result<Answer4> {
+        let seat = usize::from(view.seat.get());
+        self.last_was_learner = self.is_learner_seat(seat);
+        let answer = self.player_mut(seat)
+            .context("answering uncontrolled seat")?
+            .answer_strict_raw(view, pending, teams)?;
+        self.coverage.record(PendingKind4::of(pending), answer.provenance.source);
+        Ok(answer)
+    }
     fn coverage(&self) -> &CoverageMatrix4 {
         &self.coverage
     }
@@ -462,6 +476,15 @@ mod tests {
                 target: TeacherTarget4::default(),
             }))
         }
+        fn answer_strict_raw(
+            &mut self,
+            view: &PlayerView,
+            pending: &Pending,
+            teams: &[Option<u8>],
+        ) -> anyhow::Result<Answer4> {
+            self.calls.borrow_mut().push((self.id, format!("strict:{}", view.seat.get())));
+            self.answer(view, pending, teams)?.context("empty fake answer")
+        }
         fn coverage(&self) -> &CoverageMatrix4 {
             &self.coverage
         }
@@ -506,6 +529,9 @@ mod tests {
                 players
                     .answer(&view, session.pending(), &[None, None])
                     .unwrap();
+                players
+                    .answer_strict_raw(&view, session.pending(), &[None, None])
+                    .unwrap();
             }
             let log = calls.borrow();
             assert_eq!(log.iter().filter(|(_, event)| event == "reset").count(), 2);
@@ -518,6 +544,8 @@ mod tests {
             assert!(log.contains(&(1, format!("observe:{}", 1 - focal))));
             assert!(log.contains(&(0, format!("answer:{focal}"))));
             assert!(log.contains(&(1, format!("answer:{}", 1 - focal))));
+            assert!(log.contains(&(0, format!("strict:{focal}"))));
+            assert!(log.contains(&(1, format!("strict:{}", 1 - focal))));
         }
         assert!(players.configure_seats(0, &[Some(1), Some(1)]).is_err());
     }

@@ -186,6 +186,21 @@ fn main() -> anyhow::Result<()> {
         bail!(refusal);
     }
     let collection = collector::Contract::new(&args, model_identity.as_ref())?;
+    let strict_raw = args.strict_raw_policy;
+    if strict_raw {
+        anyhow::ensure!(
+            collection.purpose == collector::Purpose::Evaluation
+                && args.temperature == 0.0
+                && catalog_read(&args) == CatalogRead4::default()
+                && model_identity.as_ref().is_some_and(|model| model.encoder_version == 10)
+                && collection.opponent_identity.as_ref().is_some_and(|model| model.encoder_version == 10)
+                && collection.opponent_mode.unwrap_or(policy_mode) == PolicyMode4::Raw
+                && args.choice_guard == "off"
+                && args.tactics_rules.is_empty()
+                && !args.tactics_shadow,
+            "--strict-raw-policy requires two raw E10 nets, exact catalogs and greedy evaluation without tactics"
+        );
+    }
     let ranked_format = args
         .ranked_duel_format
         .as_deref()
@@ -776,6 +791,9 @@ fn main() -> anyhow::Result<()> {
         if let Some(format) = &args.ranked_duel_format {
             run["ranked_duel_format"] = json!(format);
         }
+        if strict_raw {
+            run["strict_raw_policy"] = json!(true);
+        }
         if let Some((_, contract)) = &exploration {
             // Only exploring runs name it: their records are exploration
             // records, outcomes their only labels.
@@ -1172,7 +1190,7 @@ fn main() -> anyhow::Result<()> {
                         Some(collection.learner_identity.as_ref().context("research learner")?.encoder_version)
                     } else {None},
                     game_search.as_mut(),
-                    DecisionLogs { value: value_log.as_deref(), trace: decision_trace.as_deref(), offline_deadline: cpu_deadline_seat.is_some(), ranked_format },
+                    DecisionLogs { value: value_log.as_deref(), trace: decision_trace.as_deref(), offline_deadline: cpu_deadline_seat.is_some(), ranked_format, strict_raw },
                     game_teacher.as_mut(),
                 )?;
                 // The learner's mixture stream this game: its seed and draws.
@@ -1190,6 +1208,8 @@ fn main() -> anyhow::Result<()> {
                         net.distill_unencodable() - unencodable_before,
                     )
                 });
+                let strict_abort = outcome_json["kind"] == "strict_abort";
+                let unscored = strict_raw && (strict_abort || net_capped);
                 if let Some((f, offset)) = &mut shard_file {
                     diagnostics::bind_fallback_events(&mut fallback_events, &rec_bytes)?;
                     if let Some(search) = game_search.as_mut() {
@@ -1214,7 +1234,7 @@ fn main() -> anyhow::Result<()> {
                         "source_run_sha256": run_metadata_sha,
                         "focal_seat": focal_seat,
                         "record_sha256": shadow::sha(&rec_bytes),
-                        "complete": !net_capped && (collection.purpose != collector::Purpose::FailureTerminalResearchV1
+                        "complete": !net_capped && !strict_abort && (collection.purpose != collector::Purpose::FailureTerminalResearchV1
                             || outcome_json["termination_kind"] == "mtg_terminal"),
                         "research_episode": if collection.purpose == collector::Purpose::FailureTerminalResearchV1 {Some(&outcome_json)}else{None},
                         "capped": net_capped,
@@ -1364,7 +1384,7 @@ fn main() -> anyhow::Result<()> {
                     "thinking": think_adaptive.map(|_| thinking_use.report()),
                     "grouped_decode": grouped_decode.then(|| grouped_use.report()),
                     "seed": seed, "focal_seat": focal_seat, "game": game,
-                    "net_utility": if collection.purpose == collector::Purpose::FailureTerminalResearchV1 {None}else{Some(net_u)},
+                    "net_utility": if unscored || collection.purpose == collector::Purpose::FailureTerminalResearchV1 {None}else{Some(net_u)},
                     "research_episode": if collection.purpose == collector::Purpose::FailureTerminalResearchV1 {Some(&outcome_json)}else{None},
                     "base_utility": if no_base { None } else { Some(base_u) },
                     "net_capped": net_capped, "base_capped": base_capped,
@@ -1372,6 +1392,9 @@ fn main() -> anyhow::Result<()> {
                     "fallback_events": fallback_events,
                     "search": game_search.as_ref().map(|search| search.tally.report()),
                     "decks": table_decks.iter().map(|deck| &deck.key).collect::<Vec<_>>()});
+                if strict_abort {
+                    detail["strict_abort"] = outcome_json.clone();
+                }
                 if let Some(probe) = game_search.as_ref().and_then(|search| search.deadline.as_ref()) {
                     detail["offline_deadline"] = probe.report();
                 }
@@ -1386,9 +1409,13 @@ fn main() -> anyhow::Result<()> {
                         deal["exploration"] = json!(game);
                     }
                 }
-                st.net_utility_sum += f64::from(net_u);
+                if !unscored {
+                    st.net_utility_sum += f64::from(net_u);
+                }
                 st.base_utility_sum += f64::from(base_u);
-                if net_capped {
+                if strict_abort {
+                    st.net_strict_aborts += 1;
+                } else if net_capped {
                     st.net_answer_caps += 1;
                 } else if net_u >= 0.99 {
                     st.net_wins += 1;
@@ -1452,14 +1479,16 @@ fn main() -> anyhow::Result<()> {
         st.latencies_ms.iter().sum::<f64>() / (n_lat as f64)
     };
     let deals_f = (st.deals_completed.max(1)) as f64;
-    let net_u_mean = st.net_utility_sum / deals_f;
+    let scored_net_rows = st.deals_completed - st.net_strict_aborts
+        - if strict_raw { st.net_answer_caps } else { 0 };
+    let net_u_mean = st.net_utility_sum / scored_net_rows.max(1) as f64;
     let base_u_mean = if args.no_baseline {
         None
     } else {
         Some(st.base_utility_sum / deals_f)
     };
     let delta = base_u_mean.map(|bu| net_u_mean - bu);
-    let net_win_rate = (st.net_wins as f64) / deals_f;
+    let net_win_rate = (st.net_wins as f64) / scored_net_rows.max(1) as f64;
     let base_win_rate = if args.no_baseline {
         None
     } else {
@@ -1467,7 +1496,7 @@ fn main() -> anyhow::Result<()> {
     };
     let net_losses = st
         .deals_completed
-        .saturating_sub(st.net_wins + st.net_draws + st.net_answer_caps);
+        .saturating_sub(st.net_wins + st.net_draws + st.net_answer_caps + st.net_strict_aborts);
     let base_losses = if args.no_baseline {
         None
     } else {
@@ -1609,6 +1638,14 @@ fn main() -> anyhow::Result<()> {
     }
     if let Some(format) = &args.ranked_duel_format {
         summary["ranked_duel_format"] = json!(format);
+    }
+    if strict_raw {
+        summary["strict_raw_policy"] = json!(true);
+        summary["net_strict_aborts"] = json!(st.net_strict_aborts);
+        if scored_net_rows == 0 {
+            summary["net_win_rate"] = Value::Null;
+            summary["net_utility_mean"] = Value::Null;
+        }
     }
     summary["tactician"] = tactician_setup.as_ref().map_or(Value::Null, |setup| {
         json!({"setup": setup.metadata(), "decisions": st.tactician,

@@ -52,7 +52,6 @@ mod inference;
 use inference::StepRow;
 mod live_init;
 mod lockstep;
-#[cfg(feature = "live-seat")]
 pub(crate) mod member_choice;
 mod memory;
 #[cfg(test)]
@@ -72,6 +71,7 @@ pub use script::{Script4, ScriptAnswer4};
 pub mod search;
 mod snapshot;
 pub use snapshot::{ColdMeta4, PlayerSnapshot4};
+pub(crate) mod strict;
 mod structure;
 pub use structure::{CatalogBinding4, CatalogPolicy4, CatalogRead4, DriftedRule4};
 pub mod distill;

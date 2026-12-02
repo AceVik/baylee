@@ -65,3 +65,26 @@ fn the_seats_of_one_team_write_one_game() {
     assert_eq!(second.0.to_bits(), first.0.to_bits(), "and replay it");
     assert_eq!(other.1, "0/team2", "seat 1 is the other side's game");
 }
+
+#[test]
+fn a_strict_refusal_ends_only_the_deal_before_any_substitute_action() {
+    let deck = HouseDeck::named("victory").unwrap();
+    let mut player = Fixture::new(false, flat);
+    let outcome = play_one_table(
+        "strict-abort-test", 0, 0, 12, 34, &[&deck; 2], &[AIProfile::STEADY; 2],
+        &[], &[None, None], Some(&mut player), true, false, 100, true, None, None,
+        None, crate::DecisionLogs {
+            ranked_format: Some(baylee_core::preset::FormatId::Freeform),
+            strict_raw: true,
+            ..Default::default()
+        }, None,
+    ).unwrap();
+    // This stand-in implements only the ordinary policy, so the first strict
+    // question must stop the run's first deal before a regular answer is used.
+    assert_eq!(outcome.8["kind"], "strict_abort");
+    assert_eq!(outcome.8["reason"], "policy_cannot_answer");
+    assert!(!outcome.1);
+    assert_eq!(outcome.2, 0);
+    assert_eq!(outcome.3, 0);
+    assert!(outcome.9.is_empty());
+}
