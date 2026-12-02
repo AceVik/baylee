@@ -103,6 +103,7 @@ mod wave28a;
 mod wave28b;
 mod wave28c;
 mod wave28d;
+mod wave29_modal_mana;
 mod wave29_top;
 mod wave29a;
 mod wave29b;
@@ -495,6 +496,9 @@ struct Unless {
     /// `UnlessResolveSubs$ WhenNotPaid`: the line's `SubAbility$` chain is
     /// also gated behind the same refusal.
     resolve_subs: bool,
+    /// Two-branch `UnlessResolveSubs$` (`WhenPaid` with `!switched` or
+    /// `WhenNotPaid` with `switched`): subs run on the opposite outcome.
+    opposite_subs: bool,
 }
 
 /// A price a player may pay as an ability resolves, in the shape the effect
@@ -508,6 +512,8 @@ enum Price {
     /// One cost part the player pays by naming an object:
     /// `PlayerMayPayCostOr`.
     Part(String),
+    /// Repeated colored mana cost (`UnlessColor$ G | UnlessCost$ Y`).
+    RepeatedMana { each: String, times: String },
 }
 
 /// Which side of a block a `T:Mode$ AttackerBlockedByCreature` line puts
@@ -800,6 +806,7 @@ struct Tx<'a> {
     /// rule learned a new one.
     current_rule_idx: Option<usize>,
     paired_may_play: zone_grants::PairedMayPlayState,
+    paired_gy_etb: wave29_modal_mana::PairedGyEtbState,
     unclaimed: std::cell::RefCell<Option<String>>,
 }
 
@@ -969,6 +976,7 @@ impl<'a> Tx<'a> {
             body: CardBody::default(),
             current_rule_idx: None,
             paired_may_play: zone_grants::PairedMayPlayState::detect(script),
+            paired_gy_etb: wave29_modal_mana::PairedGyEtbState::detect(script),
             unclaimed: std::cell::RefCell::new(None),
         }
     }
@@ -1298,6 +1306,7 @@ fn transcode_face_with_meld(
         tx.rule_with_index(idx, *kind, spec)?;
     }
     tx.paired_may_play_all_consumed()?;
+    tx.paired_gy_etb_all_consumed()?;
     if tx
         .body
         .abilities

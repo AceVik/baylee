@@ -13,7 +13,7 @@ enum LegacyPhase {
     Refused,
 }
 
-enum RelativePresent {
+pub(super) enum RelativePresent {
     Matched(String),
     NotApplicable,
     Denied,
@@ -62,6 +62,9 @@ impl Tx<'_> {
             {
                 p.take("ValidCard");
                 p.take("ValidActivatingPlayer");
+                if let Some(adamant) = Self::wave29_modal_mana_self_spell_cast_adamant(p) {
+                    return Some(adamant);
+                }
                 return Some("Trigger::SpellCast(&Filter::This)".to_string());
             }
             return self.deny("a `SpellCast` trigger with no `TriggerZones$`".to_string());
@@ -109,6 +112,11 @@ impl Tx<'_> {
             Some("Player.Other") => ".YouDontCtrl",
             Some("Player.Chosen" | "ChosenPlayer") if self.has_chosen_source_player() => {
                 ".ChosenCtrl"
+            }
+            Some("Player.EnchantedBy") => {
+                return self
+                    .wave29_modal_mana_spell_cast_enchanted(p, &valid)
+                    .or_else(|| self.deny("a spell cast by `Player.EnchantedBy`".to_string()));
             }
             Some(other) => {
                 return self.deny(format!("a spell cast by `{other}`"));
@@ -160,15 +168,24 @@ impl Tx<'_> {
             if count == "EQ1"
                 && matches!(
                     valid.as_str(),
-                    "Card.NonCreature" | "Card.NonCreature+YouCtrl" | "Card.NonCreature+OppCtrl"
+                    "Card.NonCreature"
+                        | "Card.nonCreature"
+                        | "Card.NonCreature+YouCtrl"
+                        | "Card.nonCreature+YouCtrl"
+                        | "Card.NonCreature+OppCtrl"
+                        | "Card.nonCreature+OppCtrl"
                 )
             {
                 let who = match (valid.as_str(), whose) {
-                    ("Card.NonCreature", "") => "PlayerRel::EachPlayer",
-                    ("Card.NonCreature", ".YouCtrl")
-                    | ("Card.NonCreature+YouCtrl", "" | ".YouCtrl") => "PlayerRel::You",
-                    ("Card.NonCreature", ".OppCtrl")
-                    | ("Card.NonCreature+OppCtrl", "" | ".OppCtrl") => "PlayerRel::EachOpponent",
+                    ("Card.NonCreature" | "Card.nonCreature", "") => "PlayerRel::EachPlayer",
+                    ("Card.NonCreature" | "Card.nonCreature", ".YouCtrl")
+                    | ("Card.NonCreature+YouCtrl" | "Card.nonCreature+YouCtrl", "" | ".YouCtrl") => {
+                        "PlayerRel::You"
+                    }
+                    ("Card.NonCreature" | "Card.nonCreature", ".OppCtrl")
+                    | ("Card.NonCreature+OppCtrl" | "Card.nonCreature+OppCtrl", "" | ".OppCtrl") => {
+                        "PlayerRel::EachOpponent"
+                    }
                     _ => return self.deny(format!("cast history `{valid}` compared `{count}`")),
                 };
                 return Some(format!("Trigger::FirstNoncreatureSpellCast({who})"));
@@ -794,7 +811,11 @@ impl Tx<'_> {
             return self.damage_done_once_trigger(source, target, combat);
         }
         let Some(source) = source else {
-            return self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string());
+            return self
+                .wave29_modal_mana_damage_no_source(p, target.as_deref(), combat)
+                .or_else(|| {
+                    self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string())
+                });
         };
         self.damage_trigger_source_is_attached = Self::wave28b_is_attached_damage_source(&source);
         let filter = filter_of(self, &source)?;
@@ -1033,6 +1054,11 @@ impl Tx<'_> {
             "LifeLost" => self.life_change_trigger(p, true),
             "SearchedLibrary" => self.searched_library_trigger(p),
             "CounterAddedOnce" => self.counter_added_once_trigger(p),
+            "CounterAdded" => self
+                .wave29_modal_mana_counter_added_trigger(p)
+                .or_else(|| self.deny("trigger mode `CounterAdded`".to_string())),
+            "CounterRemoved" => Self::wave29_modal_mana_counter_removed_trigger(p, zoned)
+                .or_else(|| self.deny("trigger mode `CounterRemoved`".to_string())),
             "PhaseIn" => self.phase_trigger(p, false),
             "PhaseOut" => self.phase_trigger(p, true),
             "FlippedCoin" => self.flipped_coin_trigger(p),
@@ -1709,7 +1735,11 @@ impl Tx<'_> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn changes_zone_trigger(&mut self, p: &mut Params) -> Option<String> {
+        if let Some(paired) = self.wave29_modal_mana_paired_gy_primary(p) {
+            return Some(paired);
+        }
         let origin = p
             .take("Origin")
             .or_else(|| (p.peek("Destination") == Some("Battlefield")).then(|| "Any".to_string()));
@@ -1860,6 +1890,7 @@ impl Tx<'_> {
                 "PlayerRel::EachOpponent"
             }),
             Some("Card.OppOwn") => Some("PlayerRel::EachOpponent"),
+            Some("Card.OwnedBy Player.EnchantedBy") => Some("PlayerRel::EnchantedPlayer"),
             Some(other) => return self.deny(format!("`Drawn` on `{other}`")),
         };
         let who = match (from_player, from_card) {
@@ -2298,6 +2329,7 @@ impl Tx<'_> {
         if valid != "Card.Self" {
             return self
                 .wave18c_turn_face_up_matching(p, zoned, &valid)
+                .or_else(|| self.wave29_modal_mana_turn_face_up_self_or(p, zoned, &valid))
                 .or_else(|| self.deny(format!("`TurnFaceUp` on `{valid}`")));
         }
         match p.take("Secondary").as_deref() {
@@ -2782,6 +2814,7 @@ impl Tx<'_> {
         self.trigger_mode = Some(mode.clone());
         if self.is_link_cleanup_trigger(&mode, &p)
             || self.is_hellkite_combat_memory_trigger(&mode, &p)
+            || self.wave29_modal_mana_skip_paired_gy_secondary(&mode)
         {
             return Some(());
         }
@@ -2903,6 +2936,9 @@ impl Tx<'_> {
                 .or_else(|| self.wave7_svar_condition(&var, &cmp))
                 .or_else(|| self.wave11_amount_compare_condition(&var, &cmp, false))
                 .or_else(|| self.wave15_trigger_svar_condition(&var, &cmp))
+                .or_else(|| {
+                    self.wave29_modal_mana_trigger_svar_condition(&mode, &trigger, &var, &cmp)
+                })
                 .or_else(|| self.svar_condition_clause(&var, &cmp))
                 .or_else(|| {
                     // The SVar's own `Count$…` read as an amount, the reader
@@ -4875,6 +4911,11 @@ impl Tx<'_> {
         }) {
             return self.attached_matches_present_clause(p, &valid, &compare);
         }
+        if let RelativePresent::Matched(expr) =
+            Self::wave29_modal_mana_self_present_clause(p, &valid, &compare)
+        {
+            return RelativePresent::Matched(expr);
+        }
         let has_relative = valid.split(',').any(|alt| {
             alt.split(['.', '+']).any(|atom| {
                 matches!(
@@ -5074,6 +5115,11 @@ impl Tx<'_> {
                 .is_some_and(|v| !v.split([',', '.', '+']).any(|a| a.trim() == "Self")),
             "ChangesZoneAll" => non_self_cards,
             "DayTimeChanges" => p.peek("TriggerZones") == Some("Graveyard"),
+            "CounterRemoved" => {
+                p.peek("TriggerZones") == Some("Exile")
+                    && p.peek("ValidCard") == Some("Card.Self")
+                    && p.peek("NewCounterAmount") == Some("0")
+            }
             _ => false,
         };
         if allowed {

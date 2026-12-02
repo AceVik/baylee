@@ -4576,10 +4576,16 @@ impl Tx<'_> {
             Some("True") => true,
             Some(other) => return self.deny(format!("`UnlessSwitched$ {other}`")),
         };
-        let resolve_subs = match p.take("UnlessResolveSubs").as_deref() {
-            None => false,
-            Some("WhenNotPaid") if has_sub && !switched => true,
-            Some("WhenPaid") if has_sub && switched => true,
+        let has_line_condition = p.has("Condition")
+            || p.has("ConditionPresent")
+            || p.has("ConditionCheckSVar")
+            || p.has("ConditionDefined");
+        let (resolve_subs, opposite_subs) = match p.take("UnlessResolveSubs").as_deref() {
+            None => (false, false),
+            Some("WhenNotPaid") if has_sub && !switched => (true, false),
+            Some("WhenPaid") if has_sub && switched => (true, false),
+            Some("WhenPaid") if has_sub && !switched && !has_line_condition => (false, true),
+            Some("WhenNotPaid") if has_sub && switched && !has_line_condition => (false, true),
             Some(subs) => return self.deny(format!("`UnlessResolveSubs$ {subs}`")),
         };
         let payer = p.take("UnlessPayer");
@@ -4604,6 +4610,7 @@ impl Tx<'_> {
                 price: Price::Part(raw_cost.to_string()),
                 switched,
                 resolve_subs,
+                opposite_subs,
             });
         }
         let price = if payer == "PlayerRel::You"
@@ -4626,6 +4633,8 @@ impl Tx<'_> {
             && let Some(draw_expr) = self.draw_cost_effect(raw_cost)
         {
             Price::Part(format!("__DRAW__:{draw_expr}"))
+        } else if p.has("UnlessColor") {
+            self.wave29_modal_mana_unless_color_price(raw_cost, p)?
         } else {
             self.unless_price(raw_cost)?
         };
@@ -4642,6 +4651,7 @@ impl Tx<'_> {
                     .and_then(|s| s.strip_suffix(')'))
                     .and_then(|s| s.parse::<u32>().ok())
                     .is_some(),
+                Price::RepeatedMana { .. } => false,
             };
             if !valid_any_player {
                 return self.deny("an unless-cost paid by `Player`".to_string());
@@ -4652,6 +4662,7 @@ impl Tx<'_> {
             price,
             switched,
             resolve_subs,
+            opposite_subs,
         })
     }
 
@@ -4790,7 +4801,7 @@ impl Tx<'_> {
         }
     }
 
-    fn append_unless_subs(
+    pub(super) fn append_unless_subs(
         &mut self,
         sub: &mut Option<String>,
         chain: &mut Chain,
@@ -4830,11 +4841,15 @@ impl Tx<'_> {
         sub: &mut Option<String>,
         chain: &mut Chain,
     ) -> Option<String> {
+        if unless.opposite_subs {
+            return self.wave29_modal_mana_unless_then_else(unless, &effects, sub, chain);
+        }
         let Unless {
             payer,
             price,
             switched,
             resolve_subs,
+            opposite_subs: _,
         } = unless;
         if resolve_subs {
             self.append_unless_subs(sub, chain, &mut effects)?;
@@ -4867,6 +4882,14 @@ impl Tx<'_> {
             (Price::Printed(cost), true) => format!(
                 "Effect::PlayerMayPayManaThen {{ player: {payer}, cost: mana!(\"{cost}\"), \
                  effects: &[{list}] }}"
+            ),
+            (Price::RepeatedMana { each, times }, false) => format!(
+                "Effect::PlayerMayPayManaEachThenElse {{ player: {payer}, each: mana!(\"{each}\"), \
+                 times: {times}, paid: &[], unpaid: &[{list}] }}"
+            ),
+            (Price::RepeatedMana { each, times }, true) => format!(
+                "Effect::PlayerMayPayManaEachThenElse {{ player: {payer}, each: mana!(\"{each}\"), \
+                 times: {times}, paid: &[{list}], unpaid: &[] }}"
             ),
             (Price::Part(part), false) => {
                 if let Some(n) = part.strip_prefix("__PAY_ENERGY__:") {
@@ -7221,7 +7244,7 @@ impl Tx<'_> {
                     None => return None,
                 }
             }
-            "Counter" => self.wave18c_counter_effect(p, target, targets_here, true)?,
+            "Counter" => self.wave29_modal_mana_counter_effect(p, target, targets_here)?,
             "Attach" => {
                 if p.peek("Move") == Some("True")
                     && p.has("Choices")
