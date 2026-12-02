@@ -1,0 +1,54 @@
+//! Wave 6 zero-gate promoted creature card tests (`promo_crea_5`).
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+mod boggart_ram_gang;
+mod briarberry_cohort;
+mod cemetery_puca;
+mod cinderbones;
+mod corrosive_mentor;
+mod crabapple_cohort;
+mod cragganwick_cremator;
+mod cultbrand_cinder;
+mod deep_slumber_titan;
+mod deepchannel_mentor;
+mod dusk_urchins;
+mod faerie_macabre;
+mod farhaven_elf;
+mod furystoke_giant;
+mod ghastlord_of_fugue;
+mod goldenglow_moth;
+mod gravelgill_axeshark;
+mod grief_tyrant;
+mod grim_poppet;
+mod heap_doll;
+mod hollowsage;
+mod inkfathom_infiltrator;
+mod inkfathom_witch;
+mod intimidator_initiate;
+mod isleback_spawn;
+mod juvenile_gloomwidow;
+mod kinscaer_harpoonist;
+mod knacksaw_clique;
+mod kulrath_knight;
+mod lockjaw_snapper;
+mod midnight_banshee;
+mod mistmeadow_witch;
+mod mudbrawler_cohort;
+mod murderous_redcap;
+mod nurturer_initiate;
+mod oona_s_gatewarden;
+mod oracle_of_nectars;
+mod prismwake_merrow;
+mod puresight_merrow;
+mod rattleblaze_scarecrow;
+mod rustrazor_butcher;
+mod scuttlemutt;
+mod scuzzback_marauders;
+mod scuzzback_scrapper;
+mod seedcradle_witch;
+mod sickle_ripper;
+mod slinking_giant;
+mod smolder_initiate;
+mod spawnwrithe;
