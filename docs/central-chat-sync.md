@@ -25,9 +25,11 @@ pins. A gateway update cannot approve or replace a Central peer's keys.
 Both directories retain the existing TOFU limitation. The chat key cache checks
 each device's self-signature and binds its ID to that key, but a malicious directory
 can insert its own self-signed device on a peer's first lookup. Compare safety numbers through another
-trusted channel before relying on that first contact. Changes to a known IK/DK set
-now block sends until explicit verification of the exact displayed key snapshot;
-refetch/reconnect cannot silently clear that requirement. Native Central also pins
+trusted channel before relying on that first contact. A device added to a known
+IK/DK set, or a known device's changed keys, blocks sends until explicit
+verification of the exact displayed key snapshot; refetch/reconnect cannot silently
+clear that requirement. A device removed from the set blocks nothing: it can read
+nothing new. Its conversation notice stays and a verified mark drops. Native Central also pins
 every own-account recipient key to the authenticated encrypted archive, so a gateway
 cannot add an attacker device to the sender's own recipients. Invalid or duplicated
 directory entries fail closed. A separately authenticated account-bound peer-key
@@ -95,6 +97,21 @@ Conflicting keys, retired-only archives, corrupt data and unavailable Central st
 fail closed. Gateway-only device removal and "forget this device" are disabled for
 Central identities; account sign-out disconnects the installation. Global identity
 rotation requires a distinct account-level operation. Archive keys are retained.
+
+At a game gateway every installation registers the same derived identity, so any
+other own device listed there was registered by an installation from before Baylee
+Central (or was put there by the gateway). Its keys may sit in the archive; no
+installation writes from it any more. While the gateway lists such a device whose
+keys the archive lacks, Central's whitelist holds every table send, and five such
+devices leave the derived identity no room (`409`). The client therefore asks the game gateway to remove each own
+device that is not the derived identity, once per run and at most 32
+(`HttpTag::PruneDevice`): when the derived identity's registration is refused as
+full, and whenever it reads its own devices there. Its peers see a device that
+went, which holds none of their sends. A table send the whitelist still stops
+afterwards (a refused removal, or the derived identity missing from the archive)
+fails with a visible reason instead of staying pending. Nothing is removed from the
+archive, and a personal conversation's directory, which Central serves, is not
+touched.
 
 ## History objects and publication
 

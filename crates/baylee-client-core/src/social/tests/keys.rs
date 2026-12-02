@@ -325,6 +325,32 @@ fn a_removed_device_also_drops_the_verified_mark() {
 }
 
 #[test]
+fn a_device_that_goes_holds_no_send_but_one_that_comes_back_does() {
+    let mut cache = KeyCache::default();
+    let (a, b) = (row("0012", 1), row("0012", 2));
+    cache.take(&account("0012", vec![a.clone(), b.clone()]), 1);
+    let gone = cache.take(&account("0012", vec![a.clone()]), 2);
+    assert!(gone.changed(), "the conversation still hears of it");
+    assert!(!cache.get("0012").unwrap().requires_confirmation);
+    cache.take(&account("0012", vec![a, b]), 3);
+    assert!(
+        cache.get("0012").unwrap().requires_confirmation,
+        "a device back is a device added"
+    );
+}
+
+#[test]
+fn emptied_by_removals_an_account_still_confirms_whatever_comes_next() {
+    let mut cache = KeyCache::default();
+    cache.take(&account("0012", vec![row("0012", 1)]), 1);
+    cache.take(&account("0012", Vec::new()), 2);
+    assert!(!cache.get("0012").unwrap().requires_confirmation);
+    let next = cache.take(&account("0012", vec![row("0012", 9)]), 3);
+    assert!(!next.first, "an emptied account is no first use");
+    assert!(cache.get("0012").unwrap().requires_confirmation);
+}
+
+#[test]
 fn a_refetch_of_the_same_devices_in_another_order_stays_verified() {
     let mut cache = KeyCache::default();
     let (a, b) = (row("0012", 1), row("0012", 2));

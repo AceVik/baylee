@@ -1,6 +1,6 @@
 //! The game gateway serves only game-scoped chat (table, team, invites);
 //! personal chats, contacts, and friend presence live exclusively on Baylee Central.
-use super::{Down, HttpTag, SocialHost, apply, now_ms, personal, transport, wire};
+use super::{Down, HttpTag, OsEntropy, SocialHost, apply, now_ms, personal, transport, wire};
 
 /// The most table and team conversations a game gateway's `Members` frames
 /// may open beside its snapshot, each with this account among its members.
@@ -51,7 +51,28 @@ pub(in crate::social) fn gateway_http(
                 host.socket.want();
             }
         }
+        // A full account (`409`, five devices from before Baylee Central):
+        // the account's devices there are fetched, so those that are not
+        // this one go and the next try finds room (`central-chat-sync.md`
+        // §"Key ownership and local migration").
+        if status == 409
+            && let Some(machine) = host.machine.as_mut()
+        {
+            let effects = machine.recheck_own_game_devices(now_ms(), &mut OsEntropy);
+            host.carry_out(effects);
+        }
         return true;
+    }
+    if matches!(tag, HttpTag::PruneDevice(_)) {
+        // One old device gone: a registration that found no room tries
+        // again at once instead of in half a minute. The machine hears the
+        // answer too.
+        if let Some(bridge) = host.central.as_mut()
+            && matches!(bridge.game_state, Registration::Waiting(_))
+        {
+            bridge.game_state = Registration::Waiting(0);
+        }
+        return false;
     }
     false
 }

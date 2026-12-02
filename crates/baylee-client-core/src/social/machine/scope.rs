@@ -53,7 +53,10 @@ impl Social {
         now_ms: u64,
         rng: &mut dyn Entropy,
     ) -> Vec<Effect> {
-        self.select_key_scope(matches!(tag, HttpTag::GameKeys(_)));
+        self.select_key_scope(matches!(
+            tag,
+            HttpTag::GameKeys(_) | HttpTag::PruneDevice(_)
+        ));
         let out = self.on_http_in_scope(tag, status, body, now_ms, rng);
         self.select_key_scope(false);
         out

@@ -4318,13 +4318,19 @@ one remain compatible. The account's other devices receive their own slots.
 Self-delivery uses the ordinary durable-history, deduplication and acknowledgement
 rules, so a successfully sent line is not shown twice.
 
-Clients pin the first valid peer directory (TOFU). Any later change to its identity
-or agreement keys pauses sends and retries until the player explicitly verifies
-the exact displayed set. This barrier persists across refetches and restart;
+Clients pin the first valid peer directory (TOFU). Any later device that comes, or
+known device whose identity or agreement keys change, pauses sends and retries until
+the player explicitly verifies the exact displayed set. A device that goes leaves
+fewer recipients and pauses nothing; the conversation still says so, and a verified
+mark drops with it. This barrier persists across refetches and restart;
 ambiguous, duplicated or partially invalid directories never replace trusted keys.
 Central-backed clients additionally restrict their own-account recipients to public
 keys restored from their authenticated Central archive, including the active device.
 A gateway cannot add an own-account recipient through first-use trust or a UI click.
+At a game gateway such a client asks every other own device listed there to go
+(`DELETE /social/devices/{id}`): its one gateway identity is the account-derived
+one, so any other is left from before Baylee Central. A send the whitelist still
+stops then fails visibly instead of waiting.
 TOFU does not authenticate a peer's first directory against a malicious gateway;
 an independent safety-number comparison remains necessary for that guarantee.
 

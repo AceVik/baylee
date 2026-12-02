@@ -208,7 +208,26 @@ impl Social {
                 self.outbox[i].wait = Wait::Keys;
                 continue;
             }
-            if tags.iter().any(|tag| !self.keys_confirmed(tag)) {
+            let unconfirmed: Vec<&String> = tags
+                .iter()
+                .filter(|tag| !self.keys_confirmed(tag))
+                .collect();
+            if !unconfirmed.is_empty() {
+                // Only this account's own devices, at the game gateway, under
+                // Central's whitelist: no click can widen that, so the send
+                // waits only while old devices are being removed there, and
+                // fails visibly once nothing more can be done.
+                let own_only = unconfirmed.iter().all(|tag| **tag == self.me.tag);
+                if own_only && self.prunes_own_devices() {
+                    // Keys kept from an earlier run were never tidied.
+                    self.prune_own_game_devices(out);
+                    if self.pruning.is_empty() {
+                        failed.push((i, ChatPhrase::SendFailed));
+                    } else {
+                        self.outbox[i].wait = Wait::Keys;
+                    }
+                    continue;
+                }
                 self.outbox[i].wait = Wait::Verification;
                 continue;
             }

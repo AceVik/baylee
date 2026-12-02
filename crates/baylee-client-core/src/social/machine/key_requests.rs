@@ -56,12 +56,18 @@ impl Social {
                     }
                 }
             }
+            self.prune_own_game_devices(out);
             self.dirty = true;
             return;
         }
         if !diff.changed() {
             return;
         }
+        let must_verify = self
+            .state
+            .keys
+            .get(&diff.tag)
+            .is_some_and(|keys| keys.requires_confirmation);
         let person = self.person_of(&diff.tag);
         let name = self.shown_name(&person);
         let convs: Vec<ConvId> = self
@@ -91,7 +97,52 @@ impl Social {
             if !diff.removed.is_empty() {
                 self.notice(&conv, ChatPhrase::DeviceRemoved, vec![name.clone()], now_ms);
             }
-            self.notice(&conv, ChatPhrase::VerifyAgain, vec![name.clone()], now_ms);
+            // A device that went asks nothing of the player unless the
+            // account was verified (the mark drops with it); one that came
+            // holds the sends until it is (`KeyCache::take`).
+            if must_verify || diff.was_verified {
+                self.notice(&conv, ChatPhrase::VerifyAgain, vec![name.clone()], now_ms);
+            }
+        }
+    }
+
+    /// Whether this account's own devices at the game gateway are this
+    /// machine's to tidy: a Central account, the game gateway's directory.
+    pub(super) fn prunes_own_devices(&self) -> bool {
+        self.account_transport && self.game_keys_active && self.trusted_own_devices.is_some()
+    }
+
+    /// Asks the game gateway to remove each own device it lists that is not
+    /// this identity. A Central account has one identity at a gateway, the
+    /// one every installation derives (`docs/central-chat-sync.md` §"Key
+    /// ownership and local migration"); any other was left by an
+    /// installation from before Baylee Central (or put there by the
+    /// gateway). Until it goes, the whitelist holds every table send, and
+    /// five of them leave no room for this identity at all.
+    pub(super) fn prune_own_game_devices(&mut self, out: &mut Vec<Effect>) {
+        if !self.prunes_own_devices() {
+            return;
+        }
+        let current = self.device.device_id();
+        let others: Vec<String> = self.state.keys.get(&self.me.tag).map_or_default(|keys| {
+            keys.devices
+                .iter()
+                .filter(|device| device.id != current && !self.pruned.contains(&device.id))
+                .map(|device| device.id.clone())
+                .collect()
+        });
+        for id in others {
+            if self.pruned.len() >= MAX_PRUNED {
+                break;
+            }
+            self.pruned.insert(id.clone());
+            self.pruning.insert(id.clone());
+            out.push(http(
+                HttpTag::PruneDevice(id.clone()),
+                Method::Delete,
+                format!("/social/devices/{}", super::segment(&id)),
+                None,
+            ));
         }
     }
 

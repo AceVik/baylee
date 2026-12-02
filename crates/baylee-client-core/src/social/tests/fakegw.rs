@@ -249,6 +249,20 @@ impl Gateway {
                 .collect();
             return (200, serde_json::to_vec(&KeysAnswer { keys }).unwrap());
         }
+        if method == Method::Delete
+            && let Some(id) = path.strip_prefix("/social/devices/")
+        {
+            // As the gateway: only the caller's own device goes; any other
+            // is no device of theirs.
+            let before = self.devices.len();
+            self.devices.retain(|d| !(d.id == id && d.tag == tag));
+            let status = if self.devices.len() < before {
+                204
+            } else {
+                404
+            };
+            return (status, Vec::new());
+        }
         (204, Vec::new())
     }
 

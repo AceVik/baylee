@@ -415,3 +415,36 @@ fn a_game_gateway_opens_only_so_many_table_conversations_and_no_other_kind() {
     let tables = &host.central.as_ref().unwrap().game.tables;
     assert!(!tables.iter().any(|t| t.conv == "tbl:elsewhere"));
 }
+
+#[test]
+fn an_old_device_gone_at_the_gateway_lets_a_full_account_register_at_once() {
+    let mut host = host();
+    // Five devices from before Baylee Central: no room for this identity.
+    assert!(gateway_http(
+        &mut host,
+        &HttpTag::RegisterDevice,
+        409,
+        b"{}"
+    ));
+    let waiting = |host: &SocialHost| match host.central.as_ref().unwrap().game_state {
+        gateway::Registration::Waiting(at) => Some(at),
+        _ => None,
+    };
+    assert!(
+        waiting(&host).is_some_and(|at| at > 0),
+        "it waits to try again"
+    );
+    // One of them gone: the next tick tries again rather than in half a minute,
+    // and the machine still hears the answer.
+    assert!(!gateway_http(
+        &mut host,
+        &HttpTag::PruneDevice("old".into()),
+        204,
+        &[]
+    ));
+    assert_eq!(waiting(&host), Some(0));
+    // A registration that went through is left as it is.
+    host.central.as_mut().unwrap().game_state = gateway::Registration::Ready;
+    gateway_http(&mut host, &HttpTag::PruneDevice("old".into()), 204, &[]);
+    assert!(host.central.as_ref().unwrap().game_registered());
+}

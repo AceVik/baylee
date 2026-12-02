@@ -215,7 +215,11 @@ impl KeyCache {
             })
             .cloned()
             .collect();
-        contact.requires_confirmation |= !first && (!added.is_empty() || !removed.is_empty());
+        // Only a device that came (or a known one with other keys, which is
+        // both) can read what it could not before: that holds the sends until
+        // the player confirms the set. One that went leaves fewer readers and
+        // holds nothing; the verified mark still drops with it (§4.4).
+        contact.requires_confirmation |= !first && !added.is_empty();
         contact.handle = super::text::clean_name(&keys.handle);
         contact.devices = devices;
         KeyDiff {

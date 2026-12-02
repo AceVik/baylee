@@ -219,6 +219,11 @@ pub enum HttpTag {
     AnswerInvite(String),
     /// `DELETE /social/devices/{id}`.
     RemoveDevice(String),
+    /// `DELETE /social/devices/{id}` at the game gateway for a Central
+    /// account's own device there that is not its account identity: one
+    /// left by an installation from before Baylee Central
+    /// (`docs/central-chat-sync.md` §"Key ownership and local migration").
+    PruneDevice(String),
     /// `POST /social/reports`.
     Report(LineKey),
 }

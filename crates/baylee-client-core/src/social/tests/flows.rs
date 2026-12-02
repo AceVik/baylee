@@ -325,6 +325,111 @@ fn central_own_key_whitelist_blocks_gateway_injection_even_on_first_fetch() {
 }
 
 #[test]
+fn a_central_account_with_a_stale_gateway_device_still_reaches_its_table() {
+    let mut gw = world();
+    gw.tables
+        .insert("tbl:g1".into(), vec![ALICE.into(), BOB.into()]);
+    // An installation from before Baylee Central left its device at the
+    // gateway; Central's archive never held its keys.
+    let legacy = Client::new(&mut gw, ALICE, "Alice#af03", 4);
+    let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
+    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
+    alice.social.use_account_transport();
+    let own = vault::decode_secrets(alice.secrets.as_deref().unwrap()).unwrap();
+    alice.social.trust_own_devices(vec![(own.ik(), own.dk())]);
+    alice.social.on_table(Some(waiting_room(vec![
+        seat(0, "Alice#af03"),
+        seat(1, "Bob#0012"),
+    ])));
+    alice.say(&mut gw, "/t hello table");
+    bob.deliver(&mut gw);
+    assert_eq!(bob.texts("tbl:g1"), ["hello table"]);
+    assert_eq!(last_state(&alice, "tbl:g1"), LineState::Final);
+    assert!(
+        !gw.device_ids(ALICE).contains(&legacy.device()),
+        "the old device is gone from the gateway"
+    );
+    assert!(gw.waiting(&legacy.device()).is_empty());
+}
+
+#[test]
+fn a_table_send_central_cannot_vouch_for_fails_instead_of_waiting() {
+    let mut gw = world();
+    gw.tables
+        .insert("tbl:g1".into(), vec![ALICE.into(), BOB.into()]);
+    let _bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
+    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
+    alice.social.use_account_transport();
+    // Central's archive does not hold this identity: nothing at the gateway
+    // can be removed to make up for that.
+    alice.social.trust_own_devices(Vec::new());
+    alice.social.on_table(Some(waiting_room(vec![
+        seat(0, "Alice#af03"),
+        seat(1, "Bob#0012"),
+    ])));
+    alice.say(&mut gw, "/t hello table");
+    assert_eq!(gw.sends_from(&alice.device()), 0);
+    assert_eq!(last_state(&alice, "tbl:g1"), LineState::Failed);
+    assert!(
+        gw.device_ids(ALICE).contains(&alice.device()),
+        "this identity stays"
+    );
+}
+
+#[test]
+fn a_full_account_makes_room_for_its_central_identity() {
+    let mut gw = world();
+    let old: Vec<String> = (10..10 + baylee_protocol::social::MAX_DEVICES as u64)
+        .map(|seed| Client::new(&mut gw, ALICE, "Alice#af03", seed).device())
+        .collect();
+    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
+    alice.social.use_account_transport();
+    let own = vault::decode_secrets(alice.secrets.as_deref().unwrap()).unwrap();
+    alice.social.trust_own_devices(vec![(own.ik(), own.dk())]);
+    let effects = alice
+        .social
+        .recheck_own_game_devices(alice.now, &mut alice.rng);
+    alice.run(&mut gw, effects);
+    for id in &old {
+        assert!(!gw.device_ids(ALICE).contains(id), "{id} is gone");
+    }
+    assert!(
+        gw.device_ids(ALICE).contains(&alice.device()),
+        "this identity stays"
+    );
+}
+
+#[test]
+fn a_peer_who_pinned_a_device_that_goes_still_reaches_the_table() {
+    let mut gw = world();
+    gw.tables
+        .insert("tbl:g1".into(), vec![ALICE.into(), BOB.into()]);
+    let legacy = Client::new(&mut gw, ALICE, "Alice#af03", 4);
+    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
+    let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
+    bob.social.on_table(Some(waiting_room(vec![
+        seat(0, "Alice#af03"),
+        seat(1, "Bob#0012"),
+    ])));
+    bob.say(&mut gw, "/t first");
+    alice.deliver(&mut gw);
+    assert_eq!(alice.texts("tbl:g1"), ["first"]);
+    let legacy_id = legacy.device();
+    gw.devices.retain(|d| d.id != legacy_id);
+    bob.feed(&mut gw, Down::KeysChanged { tag: ALICE.into() });
+    bob.say(&mut gw, "/t second");
+    alice.deliver(&mut gw);
+    assert_eq!(alice.texts("tbl:g1"), ["first", "second"]);
+    assert_eq!(last_state(&bob, "tbl:g1"), LineState::Final);
+    let said = phrases(&bob, "tbl:g1");
+    assert!(said.contains(&ChatPhrase::DeviceRemoved), "got {said:?}");
+    assert!(
+        !said.contains(&ChatPhrase::VerifyAgain),
+        "a device that went asks nothing of Bob, got {said:?}"
+    );
+}
+
+#[test]
 fn a_self_wrap_does_not_turn_an_empty_peer_directory_into_successful_delivery() {
     let (mut gw, mut alice, bob) = pair();
     gw.devices.retain(|device| device.tag != BOB);

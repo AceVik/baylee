@@ -48,6 +48,10 @@ pub const BACKOFF_MS: u64 = 60 * 1000;
 pub const MAX_HELD_DELIVERIES: usize = 256;
 /// Aggregate retained encoded ciphertext/metadata budget, independent of count.
 pub const MAX_HELD_BYTES: usize = 4 * 1024 * 1024;
+/// How many of its own devices at the game gateway a Central account asks
+/// to remove in one run: a gateway lists at most five, so this bounds only
+/// one that keeps naming new ones.
+pub const MAX_PRUNED: usize = 32;
 
 const STATE_VERSION: u32 = 1;
 
@@ -264,6 +268,11 @@ pub struct Social {
     game_fetching: BTreeSet<String>,
     game_refetched: BTreeSet<String>,
     game_stale: BTreeSet<String>,
+    /// Own devices at the game gateway this run asked to remove
+    /// ([`HttpTag::PruneDevice`]), each once, at most [`MAX_PRUNED`].
+    pruned: BTreeSet<String>,
+    /// Those of them whose answer has not come.
+    pruning: BTreeSet<String>,
 }
 
 impl Social {
@@ -362,6 +371,8 @@ impl Social {
             game_fetching: BTreeSet::new(),
             game_refetched: BTreeSet::new(),
             game_stale: BTreeSet::new(),
+            pruned: BTreeSet::new(),
+            pruning: BTreeSet::new(),
         };
         for conv in social.state.convs.clone() {
             if let Ok(id) = conv.id.parse::<Conv>() {
@@ -700,6 +711,17 @@ impl Social {
                 } else {
                     out.push(refusal_toast(status));
                 }
+            }
+            HttpTag::PruneDevice(id) => {
+                // Gone (or gone already, `404`) or refused: either way the
+                // account's devices there are fetched again once the last
+                // answer is in, and a send that still cannot go fails then
+                // (`pump_scope`).
+                self.pruning.remove(&id);
+                if self.pruning.is_empty() {
+                    self.stale.insert(self.me.tag.clone());
+                }
+                self.pump(now_ms, rng, &mut out);
             }
             HttpTag::Report(_) => out.push(if ok {
                 toast(ChatPhrase::ToastReported, vec![])
@@ -1458,10 +1480,33 @@ impl Social {
     /// the Central archive. Call before publishing startup/network effects; never
     /// construct this whitelist from a gateway directory. Missing current keys or
     /// any unlisted own device block sends, including after a verification click.
+    /// At the game gateway every own device but this identity is asked to go
+    /// ([`HttpTag::PruneDevice`]); a send the whitelist still stops fails
+    /// visibly rather than waiting.
     pub fn trust_own_devices(&mut self, mut keys: Vec<([u8; 32], [u8; 32])>) {
         keys.sort_unstable();
         keys.dedup();
         self.trusted_own_devices = Some(keys);
+    }
+
+    /// The game gateway turned this identity's registration away because the
+    /// account holds as many devices as it may: its own devices there are
+    /// fetched again, so those that are not this identity go
+    /// ([`HttpTag::PruneDevice`]) and the next registration finds room. For a
+    /// Central account only; otherwise nothing.
+    pub fn recheck_own_game_devices(&mut self, now_ms: u64, rng: &mut dyn Entropy) -> Vec<Effect> {
+        let mut out = Vec::new();
+        if !self.account_transport || self.trusted_own_devices.is_none() {
+            return out;
+        }
+        self.last_now = self.last_now.max(now_ms);
+        self.select_key_scope(true);
+        let me = self.me.tag.clone();
+        self.stale.insert(me.clone());
+        self.request_keys(&[me], &mut out);
+        self.select_key_scope(false);
+        self.finish(&mut out, rng);
+        out
     }
 
     /// This account's devices (Settings → Chat & privacy).
