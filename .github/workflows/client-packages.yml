@@ -60,19 +60,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # 0.3.1-beta.o1 ships Windows x64 and Apple silicon only, to publish
+        # the same evening (owner, 02.12.2026): the Linux, Windows arm and
+        # Intel Mac rows are cut here and in baylee-tools (`policy::SHIPPED`),
+        # and 0.3.2 brings them back by reverting that commit.
         include:
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            timeout: 50
-          - os: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            timeout: 40
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             timeout: 80
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            timeout: 60
           # A lockfile change gives rust-cache a new key, and the dist build
           # starts cold: 21.10.2026 (Central pin) aarch64 needed 87 of 105
           # minutes and the x86_64 cross build ran past them.
@@ -86,16 +81,6 @@ jobs:
             target: aarch64-apple-darwin
             mac: true
             profile: aarch64-apple-darwin
-            timeout: 150
-          # Intel Macs: cross-compiled on the arm runner (the macOS SDK
-          # carries both slices; `rustup target add` is all it takes), and
-          # the dmg's smoke start runs under Rosetta 2. GitHub's x86_64 macOS
-          # runners are on their way out (`macos-13` retired, sat 91 minutes
-          # in `queued`; `macos-15-intel` is the last image, until 2027), and
-          # the arm runner is the faster machine of the two.
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            mac: true
             timeout: 150
     env:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
@@ -283,7 +268,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        triple: [aarch64-apple-darwin, x86_64-apple-darwin]
+        triple: [aarch64-apple-darwin]
     env:
       CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
     steps:

@@ -18,7 +18,7 @@ pub(super) fn write(
 ) -> Result<()> {
     ensure!(!out.exists(), "compatibility output already exists");
     let staging = tempfile::tempdir_in(out.parent().context("missing output parent")?)?;
-    for (target, extension) in policy::TARGETS {
+    for (target, extension) in policy::shipped() {
         if !target.starts_with("x86_64-") {
             continue;
         }

@@ -94,6 +94,16 @@ installed `0.2.0-beta.o1` is offered each of them.
 
 ## Cutting one
 
+**0.3.1-beta.o1 ships two targets (owner, 02.12.2026).** To publish it the
+same evening, it is cut to Windows x64 and Apple silicon, without the client's
+profile (`BAYLEE_CLIENT_PROFILE=off`): the matrix in `client-packages.yml`,
+the Mac packaging row, `policy::SHIPPED` in baylee-tools (what a CI run must
+have packed and the notes and legacy archives cover) and the notes' install
+line, all in commit "ci(release): 0.3.1 ships Windows x64 and Apple silicon
+only". A client of another target is offered 0.3.1 without an archive and
+keeps what it has. 0.3.2 reverts that commit and ships all six again, with
+the profiles.
+
 Before a gateway rollout that changes positional game views, check the
 opening snapshot against the live Ranked runners, including `baylee-seat`
 and `seat4`. Update the runners to builds that can read the new view and

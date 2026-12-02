@@ -1,5 +1,5 @@
 //! Exact package inventories and provenance manifests (schema 2).
-use super::policy::{Identity, TARGETS};
+use super::policy::{Identity, TARGETS, shipped};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -171,7 +171,7 @@ pub(super) fn installer_sums(directory: &Path, version: &str) -> Result<String> 
         "| Installer | SHA-256 |".to_owned(),
         "| --- | --- |".to_owned(),
     ];
-    for (target, _) in TARGETS {
+    for (target, _) in shipped() {
         for name in names(version, target)?.installers {
             let payload = directory.join(&name);
             let sidecar = directory.join(format!("{name}.sha256"));

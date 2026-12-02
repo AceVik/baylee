@@ -33,8 +33,7 @@ fn jobs() -> Vec<Value> {
     jobs
 }
 fn artifacts() -> Vec<Value> {
-    TARGETS
-        .into_iter()
+    shipped()
         .map(|(t, _)| json!({"name":format!("client-{t}"),"expired":false}))
         .collect()
 }
@@ -134,7 +133,7 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
 
 #[test]
 fn artifact_set_is_complete_unique_and_explicitly_unexpired() {
-    for index in 0..TARGETS.len() {
+    for index in 0..SHIPPED.len() {
         let mut missing = artifacts();
         missing.remove(index);
         assert!(verify(&jobs(), &missing).is_err());
@@ -340,14 +339,17 @@ fn missing_extra_nonregular_files_and_modified_checksums_are_rejected() {
 }
 
 #[test]
-fn installer_table_requires_all_eight_verified_checksums() {
+fn installer_table_requires_every_shipped_verified_checksum() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     for (target, _) in TARGETS {
         package(dir, target);
     }
     let table = files::installer_sums(dir, VERSION).unwrap();
-    assert_eq!(table.lines().count(), 10);
+    let shipped_installers: usize = shipped()
+        .map(|(target, _)| files::names(VERSION, target).unwrap().installers.len())
+        .sum();
+    assert_eq!(table.lines().count(), 2 + shipped_installers);
     let name = "Baylee-0.1.0-beta.4-aarch64.dmg";
     assert!(table.contains(&format!(
         "| `{name}` | `{}` |",
@@ -562,9 +564,9 @@ fn all_desktop_rows_build_once_and_x86_uses_v2() {
         .lines()
         .filter_map(|line| line.strip_prefix("            target: "))
         .collect();
-    assert_eq!(rows.len(), TARGETS.len());
+    assert_eq!(rows.len(), SHIPPED.len());
     assert!(!workflow.contains("BAYLEE_TARGET_VARIANT"));
-    for (target, _) in TARGETS {
+    for (target, _) in shipped() {
         assert!(rows.contains(&target), "{target}");
         if target.starts_with("x86_64-") {
             let triple = target.to_ascii_uppercase().replace('-', "_");

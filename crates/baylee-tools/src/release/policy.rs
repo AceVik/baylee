@@ -11,6 +11,21 @@ pub(super) const TARGETS: [(&str, &str); 6] = [
     ("aarch64-apple-darwin", "zip"),
     ("x86_64-apple-darwin", "zip"),
 ];
+
+/// The targets a release ships and a CI run must have packed: every one of
+/// [`TARGETS`] but for 0.3.1-beta.o1, which the owner cut to Windows x64 and
+/// Apple silicon, without the client's profile, to publish it the same
+/// evening (02.12.2026). 0.3.2 brings the other four back by reverting that
+/// cut here, in `client-packages.yml` and in the release notes.
+pub(super) const SHIPPED: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin"];
+
+/// [`TARGETS`] as far as this release ships them ([`SHIPPED`]).
+pub(super) fn shipped() -> impl Iterator<Item = (&'static str, &'static str)> {
+    TARGETS
+        .into_iter()
+        .filter(|(target, _)| SHIPPED.contains(target))
+}
+
 pub(super) const REQUIRED_JOBS: [&str; 11] = [
     "fmt",
     "clippy",
@@ -127,7 +142,7 @@ pub(super) fn verify_run(
         missing.join(", ")
     );
     let artifacts = pages(api, &format!("{base}/artifacts"), "artifacts")?;
-    for (target, _) in TARGETS {
+    for (target, _) in shipped() {
         let name = format!("client-{target}");
         let matches: Vec<_> = artifacts
             .iter()
