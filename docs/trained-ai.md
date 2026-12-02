@@ -3807,3 +3807,11 @@ last maximum in menu order wins ties. The ranked receipt counts member
 decisions and ties separately. The main head's group log probability is
 cleared for the concrete action.
 
+`eval4 --strict-raw-policy` uses the same raw decoder on both sides of a
+ranked duel between two exact-catalog E10 nets. Use it with `--raw-policy`,
+`--ranked-duel-format`, `--opponent-model`, `--no-baseline` and `--numbers-only`.
+It uses greedy selection. An unsupported choice, observation failure, loop
+guard or rejected answer stops that deal before any replacement is played.
+The summary reports `net_strict_aborts` and names the seat and reason on each
+affected row. Aborted and capped rows have no utility and their records are incomplete.
+

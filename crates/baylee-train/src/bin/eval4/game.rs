@@ -81,6 +81,7 @@ struct DecisionLogs<'a> {
     trace: Option<&'a Mutex<BufWriter<File>>>,
     offline_deadline: bool,
     ranked_format: Option<baylee_core::preset::FormatId>,
+    strict_raw: bool,
 }
 
 /// One line of `--decision-trace` ([`baylee_train_ops::divergence::TraceLine`]):
@@ -282,6 +283,17 @@ fn play_one_table(
         }};
     }
 
+    macro_rules! strict_stop {
+        ($seat:expr, $reason:expr, $diagnostic:expr) => {{
+            let outcome = json!({"kind":"strict_abort", "seat":$seat.get(), "reason":$reason,
+                "decision_seq":session.decision_seq(), "diagnostic":$diagnostic});
+            return Ok((
+                0.0, false, net_answers, fallbacks, refused, stalls, latencies,
+                session.take_record(), outcome, rollout_sidecar, fallback_events,
+            ));
+        }};
+    }
+
     let mut leaf_trace = foresight::LeafTrace::default();
     loop {
         if let Pending::GameOver(result) = session.pending() {
@@ -364,6 +376,9 @@ fn play_one_table(
                         session.observe_view(pid)
                     };
                     let observation = n.observe(&obs_v);
+                    if logs.strict_raw && let Err(error) = &observation {
+                        strict_stop!(pid, "observation_error", error.to_string());
+                    }
                     if research_encoder.is_some() {
                         observation.context(attempts::OBSERVATION_ERROR)?;
                     } else {
@@ -437,6 +452,9 @@ fn play_one_table(
             *vc = vc.saturating_add(1);
             if *vc > 4 {
                 stalls += 1;
+                if logs.strict_raw {
+                    strict_stop!(pid, "outer_repeated_view", json!({"visits": *vc, "view_hash":format!("{vh:016x}")}));
+                }
                 if research_encoder.is_some() {
                     let proposal = session.house_action(pid);
                     research_stop!(pid, true, "outer_repeated_view", vh, proposal.as_ref());
@@ -498,6 +516,13 @@ fn play_one_table(
                 };
                 let answer = match searched {
                     Some(answer) => Ok(Some(answer)),
+                    None if logs.strict_raw => match n.answer_strict_raw(&view, &pending, teams) {
+                        Ok(answer) => Ok(Some(answer)),
+                        Err(error) => strict_stop!(pid, "policy_cannot_answer", json!({
+                            "error":error.to_string(), "fallback":n.fallback_diagnostic(),
+                            "pending_kind":baylee_train::features4::PendingKind4::of(&pending),
+                        })),
+                    },
                     None => n.answer(&view, &pending, teams),
                 };
                 if research_encoder.is_some() && (answer.is_err() || matches!(answer, Ok(None))) {
@@ -707,6 +732,9 @@ fn play_one_table(
                     );
                     if research_encoder.is_some() {
                         research_stop!(pid, false, "engine_refusal", vh, None);
+                    }
+                    if logs.strict_raw {
+                        strict_stop!(pid, "engine_refusal", error.to_string());
                     }
                     let fb = session
                         .house_action(pid)

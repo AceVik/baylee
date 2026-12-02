@@ -1,0 +1,226 @@
+//! The legal raw policy shared by a live seat and the native evaluator.
+use super::{Answer4, NetPlayer4, PolicyMode4};
+use crate::features4::{EncodedCandidates4, EncodedState4, HeadKind4, SourceKind4, TeacherTarget4};
+use anyhow::{Context as _, ensure};
+use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_view::{OrderedTrigger, PlayerView};
+
+impl NetPlayer4 {
+    /// Answers an offered question using the exact, greedy neural decoder.
+    /// The caller must stop the seat when it cannot supply a legal answer.
+    ///
+    /// # Errors
+    /// Fails for a fallback, an unrepresented action, or an invalid answer.
+    pub fn act_strict_raw(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+    ) -> anyhow::Result<Answer4> {
+        self.act_strict_raw_with(view, pending, teams, |net, state, candidates, target| {
+            net.select_strict_member(state, candidates, view, pending, target)
+        })
+    }
+
+    pub(crate) fn act_strict_raw_with(
+        &mut self,
+        view: &PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+        choose_member: impl FnOnce(
+            &mut Self,
+            EncodedState4,
+            &EncodedCandidates4,
+            &TeacherTarget4,
+        ) -> anyhow::Result<PlayerAction>,
+    ) -> anyhow::Result<Answer4> {
+        ensure!(
+            self.policy_mode() == PolicyMode4::Raw,
+            "strict raw requires the raw policy"
+        );
+        self.set_strict_raw();
+        let mut decision = self.decide(view, pending, teams, false);
+        let answer = &mut decision.answer;
+        ensure!(
+            self.last_fallback().is_none(),
+            "strict raw policy fell back"
+        );
+        if answer.provenance.source == SourceKind4::Net {
+            let (state, candidates) = self.policy_encoding(view, pending, teams);
+            let selected_group = candidates.head == HeadKind4::SingleChoice
+                && candidates
+                    .candidates
+                    .get(usize::from(answer.target.single_idx))
+                    .is_some_and(|candidate| candidate.group_object_ids.len() > 1);
+            if selected_group {
+                ensure!(
+                    answer.provenance.temperature <= 1e-4,
+                    "member head requires greedy selection"
+                );
+                answer.action = choose_member(self, state, &candidates, &answer.target)?;
+                // The likelihood is for the group, not the concrete action.
+                answer.provenance.has_logprob = false;
+                answer.provenance.behavior_logprob = 0.0;
+            } else {
+                validate_raw_representation(&candidates, pending, &answer.target)?;
+            }
+        }
+        validate_strict_answer(
+            pending,
+            &answer.action,
+            answer.provenance.source,
+            &view.trigger_order,
+        )?;
+        self.conclude(view, &decision, &decision.answer.action);
+        Ok(decision.answer)
+    }
+}
+
+pub(crate) fn validate_strict_answer(
+    pending: &Pending,
+    action: &PlayerAction,
+    source: SourceKind4,
+    triggers: &[OrderedTrigger],
+) -> anyhow::Result<()> {
+    ensure!(
+        pending.answer_fault(action).is_none(),
+        "strict raw answer was not offered"
+    );
+    if source == SourceKind4::Net {
+        return Ok(());
+    }
+    let unique = match (pending, action) {
+        (Pending::Priority { legal, .. }, PlayerAction::PassPriority) => {
+            legal.nothing_but_passing()
+        }
+        (
+            Pending::Mulligan {
+                can_take: false, ..
+            },
+            PlayerAction::MulliganKeep,
+        ) => true,
+        (Pending::ChooseColor { options, .. }, PlayerAction::ChooseColor(color)) => {
+            options.len() == 1 && options[0] == *color
+        }
+        (Pending::ChooseNumber { min, max, .. }, PlayerAction::ChooseNumber(value)) => {
+            min == max && min == value
+        }
+        (
+            Pending::ChooseTargets {
+                options,
+                player_options,
+                min,
+                max,
+                ..
+            },
+            PlayerAction::ChooseTargets { .. } | PlayerAction::ChooseObjects { .. },
+        ) => {
+            let offered = options.len() + player_options.len();
+            *max == 0 || (offered == 0 && *min == 0) || (offered == 1 && *min == 1)
+        }
+        (
+            Pending::ChooseAttackers { attackers, .. },
+            PlayerAction::DeclareAttackers { attackers: chosen },
+        ) => attackers.is_empty() && chosen.is_empty(),
+        (
+            Pending::ChooseBlockers { blockers, .. },
+            PlayerAction::DeclareBlockers { blockers: chosen },
+        ) => blockers.is_empty() && chosen.is_empty(),
+        (Pending::Arrange { .. }, PlayerAction::Arrange { .. }) => {
+            super::trigger_order::forced(pending, triggers).as_ref() == Some(action)
+        }
+        _ => false,
+    };
+    ensure!(
+        source == SourceKind4::Forced && unique,
+        "strict raw rejects a non-policy or unproven forced answer"
+    );
+    Ok(())
+}
+
+pub(crate) fn validate_raw_representation(
+    candidates: &EncodedCandidates4,
+    pending: &Pending,
+    target: &TeacherTarget4,
+) -> anyhow::Result<()> {
+    match candidates.head {
+        HeadKind4::SingleChoice => {
+            let candidate = candidates
+                .candidates
+                .get(usize::from(target.single_idx))
+                .context("strict raw selected an absent candidate")?;
+            ensure!(
+                candidate.group_object_ids.len() <= 1,
+                "strict raw cannot choose an individual object from an equivalence group"
+            );
+        }
+        HeadKind4::SubsetPick => {
+            if let Pending::ChooseAttackers {
+                defenders,
+                attackers,
+                ..
+            } = pending
+            {
+                ensure!(
+                    defenders.len() == 1,
+                    "strict raw needs one represented attack defender"
+                );
+                ensure!(
+                    attackers.len() == candidates.candidates.len()
+                        && attackers.iter().all(|id| candidates
+                            .candidates
+                            .iter()
+                            .filter(|candidate| candidate.object_id == Some(*id))
+                            .count()
+                            == 1),
+                    "strict raw attack menu omits or aliases an attacker"
+                );
+            }
+            if let Pending::ChooseCards { options, .. } = pending {
+                ensure!(
+                    options.len() == candidates.candidates.len()
+                        && options.iter().all(|id| candidates
+                            .candidates
+                            .iter()
+                            .filter(|candidate| candidate.object_id == Some(*id))
+                            .count()
+                            == 1),
+                    "strict raw card menu omits or aliases an option"
+                );
+            }
+            if let Pending::ChooseTargets {
+                options,
+                player_options,
+                ..
+            } = pending
+            {
+                ensure!(
+                    options.len() + player_options.len() == candidates.candidates.len()
+                        && options.iter().all(|id| candidates
+                            .candidates
+                            .iter()
+                            .filter(|candidate| candidate.object_id == Some(*id))
+                            .count()
+                            == 1)
+                        && player_options.iter().all(|id| candidates
+                            .candidates
+                            .iter()
+                            .filter(|candidate| candidate.player_id == Some(*id))
+                            .count()
+                            == 1),
+                    "strict raw target menu omits or aliases an option"
+                );
+            }
+            for (index, candidate) in candidates.candidates.iter().enumerate() {
+                if target.multi_mask.get(index) == Some(&1) {
+                    ensure!(
+                        candidate.group_object_ids.len() <= 1,
+                        "strict raw cannot choose an individual grouped object"
+                    );
+                }
+            }
+        }
+        HeadKind4::PairPick | HeadKind4::ScalarValue => {}
+    }
+    Ok(())
+}
