@@ -102,6 +102,14 @@ pub struct HouseRules {
 /// the two together.
 pub const DEFAULT_DECISION_SECS: u32 = 180;
 
+/// Seconds a seat has to answer one question at a ranked duel: five
+/// minutes, because three were too few for new players (owner,
+/// 02.12.2026). A single host's engine counts it from the preset; Baylee
+/// Central counts the same number for a replicated duel (its
+/// `clock::policy::DECISION_MS`), and the engines' test of Central's wire
+/// holds the two together.
+pub const RANKED_DECISION_SECS: u32 = 300;
+
 #[allow(clippy::unnecessary_wraps)] // Serde's field default must match the optional field.
 fn legacy_starting_player() -> Option<u8> {
     Some(0)
@@ -177,6 +185,7 @@ impl HouseRules {
             free_mulligans: Some(0),
             loop_policy: LoopPolicy::CompRulesDraw,
             time_extension_votes: false,
+            decision_timeout_secs: RANKED_DECISION_SECS,
             ..Self::for_a_table()
         }
     }

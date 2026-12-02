@@ -727,7 +727,8 @@ Claude Code and Codex called no model.
   is `finish`, the Neon orchestrator answered a one-line question in one
   model step and no tool in 73 seconds, where `gemini-4-neon-xhigh` took
   82: with nothing to execute it buys little, and a game decision's
-  prompt can take it near Central's 180 seconds a decision. It is a model
+  prompt can take it near ranked play's 180 seconds a decision (300 since
+  02.12.2026). It is a model
   a profile may name, off unless named. `/swarm` (a slash command) and
   `run_workflow` (a tool) are agy's other multi-agent modes: both lie
   outside the lockdown, spend quota fast and outlast a decision's clock,
