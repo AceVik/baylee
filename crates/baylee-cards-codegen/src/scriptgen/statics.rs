@@ -811,7 +811,7 @@ impl Tx<'_> {
         })
     }
 
-    fn static_svar_condition(&mut self, var: &str, cmp: &str) -> Option<String> {
+    pub(super) fn static_svar_condition(&mut self, var: &str, cmp: &str) -> Option<String> {
         if let Some(cond) = self
             .svar_condition_clause(var, cmp)
             .or_else(|| self.promised_gift_svar_condition(var, cmp))
@@ -839,6 +839,7 @@ impl Tx<'_> {
             return self.wave16a_trigger_svar_condition(&raw, cmp);
         }
         Self::wave29_top_static_svar_condition(&raw, cmp)
+            .or_else(|| Self::wave30_static_svar_condition(&raw, cmp))
     }
 
     pub(super) fn static_conditions(
@@ -871,6 +872,11 @@ impl Tx<'_> {
             clauses.push(phase_cond.to_string());
         }
         self.take_extended_present_clauses(p, &mut clauses)?;
+        match self.relative_battlefield_present_clause(p) {
+            super::triggers::RelativePresent::Matched(c) => clauses.push(c),
+            super::triggers::RelativePresent::Denied => return None,
+            super::triggers::RelativePresent::NotApplicable => {}
+        }
         if let Some(base) = self
             .condition(p)?
             .strip_prefix(", condition = Some(")
@@ -2787,7 +2793,8 @@ impl Tx<'_> {
             .static_count_expr_ext(&body)
             .or_else(|| self.wave14_non_power_amount(&body))
             .or_else(|| Self::wave29d_static_pt_amount(&body))
-            .or_else(|| Self::wave29_top_static_pt_amount(&body))?;
+            .or_else(|| Self::wave29_top_static_pt_amount(&body))
+            .or_else(|| self.wave30_static_pt_amount(&body))?;
         Some(if neg {
             format!("Amount::Negated(&{inner})")
         } else {
@@ -4853,7 +4860,7 @@ impl Tx<'_> {
             );
         }
         if !is_self_zone {
-            return None;
+            return self.wave30_reduce_cost_amount(trimmed);
         }
         if trimmed == "Count$ThisTurnCast_Card.OppCtrl" {
             return Some("Amount::SpellsCastThisTurn(PlayerRel::EachOpponent)".to_string());
@@ -4861,7 +4868,7 @@ impl Tx<'_> {
         if let Some(valid) = trimmed.strip_prefix("PlayerCountOpponents$HighestValid ") {
             return self.wave17b_highest_controlled_amount("PlayerRel::EachOpponent", valid);
         }
-        None
+        self.wave30_reduce_cost_amount(trimmed)
     }
 
     fn parse_ability_reduction(
@@ -8289,10 +8296,16 @@ mod wave16b_tests {
              SVar:H:PlayerCountPlayers$LowestCardsInHand",
         );
         assert!(any_hand.abilities[0].contains("Condition::APlayerHandSizeAtMost(1)"));
+        let opp_empty = read(
+            "Name:Opp Hand Only\nManaCost:2 B\nTypes:Enchantment\n\
+             S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ H | SVarCompare$ EQ0\n\
+             SVar:H:PlayerCountOpponents$LowestCardsInHand",
+        );
+        assert!(opp_empty.abilities[0].contains("Condition::OpponentHasNoCardsInHand"));
         assert!(
             refused(
-                "Name:Opp Hand Only\nManaCost:2 B\nTypes:Enchantment\n\
-                 S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ H | SVarCompare$ EQ0\n\
+                "Name:Opp Hand LE1\nManaCost:2 B\nTypes:Enchantment\n\
+                 S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ H | SVarCompare$ LE1\n\
                  SVar:H:PlayerCountOpponents$LowestCardsInHand"
             )
             .is_some()

@@ -2436,6 +2436,8 @@ impl Tx<'_> {
     pub(super) fn named_condition(cond: &str) -> Option<&'static str> {
         Some(match cond.trim() {
             "Threshold" => "Condition::GraveyardCountAtLeast(7)",
+            "Day" => "Condition::IsDay",
+            "Night" => "Condition::IsNight",
             "PlayerTurn" => "Condition::YourTurn",
             "NotPlayerTurn" => "Condition::Not(&Condition::YourTurn)",
             "MaxSpeed" => "Condition::MaxSpeed",
@@ -3454,6 +3456,11 @@ impl Tx<'_> {
         // Both readings need a number before the filter is worth building,
         // so that a refusal names the clause rather than an atom inside it.
         if !about_source {
+            if defined.is_none()
+                && let Some(clause) = self.wave30_attached_present_clause(valid, &compare)
+            {
+                return Some(clause);
+            }
             return self.battlefield_count_present_clause(valid, &compare);
         }
         if !matches!(compare.as_str(), "GE1" | "EQ1") {

@@ -817,6 +817,10 @@ impl Tx<'_> {
                     self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string())
                 });
         };
+        if source == "Card.Self" && p.peek("TriggerController") == Some("TriggeredSourceController")
+        {
+            p.take("TriggerController");
+        }
         self.damage_trigger_source_is_attached = Self::wave28b_is_attached_damage_source(&source);
         let filter = filter_of(self, &source)?;
         match (target.as_deref(), combat) {
@@ -1152,7 +1156,7 @@ impl Tx<'_> {
             },
             "BeginCombat" => "StepKind::CombatBegin",
             "EndCombat" | "End of Combat" => "StepKind::CombatEnd",
-            "End of Turn" => "StepKind::End",
+            "End of Turn" | "End Of Turn" => "StepKind::End",
             other => return self.deny(format!("trigger at step `{other}`")),
         };
         // No player named is every player's step: "at the beginning of each
@@ -2487,6 +2491,12 @@ impl Tx<'_> {
             return self.deny(format!("`ETBReplacement:Other` condition `{cond}`"));
         }
         if fields.len() > 2 {
+            if self
+                .wave30_etb_replacement_other_counters(&fields)
+                .is_some()
+            {
+                return Some(());
+            }
             return self.deny(format!("`ETBReplacement:Other` extra fields `{rest}`"));
         }
         let Some(body) = self.svars.get(svar) else {
@@ -2645,10 +2655,16 @@ impl Tx<'_> {
             None | Some("Battlefield") => {}
             Some(zones) => return self.deny(format!("`TriggerZones$ {zones}`")),
         }
-        let Some(valid) = p.take("IsPresent") else {
-            return self.deny("an `Always` trigger with no `IsPresent$`".to_string());
+        let clause = match self.relative_battlefield_present_clause(p) {
+            RelativePresent::Matched(c) => c,
+            RelativePresent::Denied => return None,
+            RelativePresent::NotApplicable => {
+                let Some(valid) = p.take("IsPresent") else {
+                    return self.deny("an `Always` trigger with no `IsPresent$`".to_string());
+                };
+                self.present_clause(p, &valid)?
+            }
         };
-        let clause = self.present_clause(p, &valid)?;
         let name = self.body.condition_static("STATE", &clause);
         Some(format!("Trigger::State(&{name})"))
     }
@@ -2939,6 +2955,7 @@ impl Tx<'_> {
                 .or_else(|| {
                     self.wave29_modal_mana_trigger_svar_condition(&mode, &trigger, &var, &cmp)
                 })
+                .or_else(|| self.wave30_trigger_svar_condition(&var, &cmp))
                 .or_else(|| self.svar_condition_clause(&var, &cmp))
                 .or_else(|| {
                     // The SVar's own `Count$…` read as an amount, the reader
@@ -2961,6 +2978,11 @@ impl Tx<'_> {
         {
             p.take("Condition");
             tagged_clauses.push((true, clause.to_string()));
+        }
+        let (etb_mana_if, etb_mana_not_spent) =
+            Self::wave30_take_etb_mana_spent(&mode, &trigger, &mut p)?;
+        if let Some(clause) = etb_mana_if {
+            tagged_clauses.push((true, clause));
         }
         if let Some(clause) = Self::take_check_defined_player(&mut p) {
             tagged_clauses.push((true, clause.to_string()));
@@ -3422,6 +3444,21 @@ impl Tx<'_> {
         self.in_discard_hand_may = false;
         self.in_resolution_chosen_x = false;
         chain_ok?;
+        if let Some(color) = etb_mana_not_spent {
+            if chain.target.is_some()
+                || chain.second_target.is_some()
+                || chain.third_target.is_some()
+                || may
+                || price.is_some()
+                || mandatory_sac_self
+            {
+                return self.deny("unsupported `ManaNotSpent$` trigger wrapper".to_string());
+            }
+            let inner = chain.effects.join(", ");
+            chain.effects = vec![format!(
+                "Effect::IfCondition {{ condition: Condition::Not(&Condition::AmountAtLeast(Amount::ManaColorSpentToCast({color}), 1)), then: &[{inner}], otherwise: &[] }}"
+            )];
+        }
         if chain.effects.is_empty() {
             return self.deny("a trigger that reads as no effect at all".to_string());
         }
@@ -4818,7 +4855,7 @@ impl Tx<'_> {
         Some(inner.to_string())
     }
 
-    fn attached_matches_present_clause(
+    pub(super) fn attached_matches_present_clause(
         &mut self,
         p: &mut Params,
         valid: &str,
@@ -4874,7 +4911,10 @@ impl Tx<'_> {
     ///   `Condition::ControlCount`).
     /// - *Barren Glory*'s `PresentPlayer$ You | IsPresent$ Card.Other |
     ///   PresentCompare$ EQ0`.
-    fn relative_battlefield_present_clause(&mut self, p: &mut Params) -> RelativePresent {
+    pub(super) fn relative_battlefield_present_clause(
+        &mut self,
+        p: &mut Params,
+    ) -> RelativePresent {
         if !matches!(p.peek("PresentZone"), None | Some("Battlefield")) || p.has("PresentDefined") {
             return RelativePresent::NotApplicable;
         }

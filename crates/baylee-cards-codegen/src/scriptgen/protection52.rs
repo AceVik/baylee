@@ -75,6 +75,11 @@ impl Tx<'_> {
             (None, Some(true)) | (Some("You"), None | Some(true)) => true,
             _ => return self.deny("unclaimed cast-self entry parameter".into()),
         };
+        match self.relative_battlefield_present_clause(&mut p) {
+            super::triggers::RelativePresent::Matched(c) => cond_parts.push(c),
+            super::triggers::RelativePresent::Denied => return None,
+            super::triggers::RelativePresent::NotApplicable => {}
+        }
         let extra_cond = self.condition_any(&mut p)?;
         let name = p.take("Execute")?;
         if !p.exhausted() {
@@ -296,7 +301,7 @@ impl Tx<'_> {
         if let Some(kw) = p.take("AddKeyword") {
             self.push_player_keyword_modifier(&affected, &kw, &mut mods)?;
         }
-        let cond = self.condition_any(&mut p)?;
+        let cond = self.wave30_static_condition_any(&mut p)?;
         if !p.exhausted() || mods.is_empty() {
             return self.deny("unsupported player-targeted `Continuous` static".into());
         }
@@ -1593,7 +1598,9 @@ impl Tx<'_> {
     /// as `spell!(&[], condition = Some(<allowed>))` (Serra Avenger pattern).
     fn cant_be_cast_self_permanent(&mut self, mut p: Params) -> Option<()> {
         if !self.is_permanent_card_pub() {
-            return self.deny("static ability `S: Mode$ CantBeCast`".into());
+            return self
+                .wave30_cant_be_cast_self_spell(p)
+                .or_else(|| self.deny("static ability `S: Mode$ CantBeCast`".into()));
         }
         p.take("ValidCard");
         p.take("EffectZone");
@@ -1825,7 +1832,7 @@ impl Tx<'_> {
             );
         }
         p.take("ValidCard");
-        let Some(cond) = self.condition_any(&mut p) else {
+        let Some(cond) = self.wave30_static_condition_any(&mut p) else {
             return ExtraOutcome::Handled(None);
         };
         if cond.is_empty() || !p.exhausted() {

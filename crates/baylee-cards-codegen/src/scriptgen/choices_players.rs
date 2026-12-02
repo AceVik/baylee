@@ -183,8 +183,12 @@ impl Tx<'_> {
         {
             return self.deny(format!("static ability `S: Mode$ {mode}`"));
         }
-        let Some(valid_card) = p.take("ValidCard") else {
-            return self.deny(format!("static ability `S: Mode$ {mode}`"));
+        let valid_card = match p.take("ValidCard") {
+            Some(vc) => vc,
+            None if mode == "CantBlockUnless" && p.has("Attacker") && !p.has("Target") => {
+                "Creature".to_string()
+            }
+            None => return self.deny(format!("static ability `S: Mode$ {mode}`")),
         };
         let Some(cost) = p.take("Cost") else {
             return self.deny(format!("static ability `S: Mode$ {mode}`"));

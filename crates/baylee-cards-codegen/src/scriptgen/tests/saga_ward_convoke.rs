@@ -1053,8 +1053,16 @@ fn extra_statics_life_lock_search_lock_and_life_gain_draw() {
         ]
     );
 
+    // Unlocked post-engine: `Modifier::DamageCantBePrevented` respects source filters (`combat/damage.rs`).
+    let scoped_no_prevent = read(
+        "Name:ScopedDmgNoPrevent\nTypes:Enchantment\nS:Mode$ CantPreventDamage | ValidSource$ Creature.YouCtrl",
+    );
+    assert_eq!(
+        scoped_no_prevent.abilities,
+        ["static_ability!(Filter::YOUR_CREATURE, Modifier::DamageCantBePrevented)"]
+    );
     assert!(refused(
-        "Name:ScopedDmgNoPrevent\nTypes:Enchantment\nS:Mode$ CantPreventDamage | ValidSource$ Creature.YouCtrl"
+        "Name:TargetScopedDmgNoPrevent\nTypes:Enchantment\nS:Mode$ CantPreventDamage | ValidTarget$ Creature.YouCtrl"
     ));
     assert!(refused(
         "Name:AllCantSearch\nTypes:Enchantment\nS:Mode$ CantSearchLibrary | ValidPlayer$ Player"

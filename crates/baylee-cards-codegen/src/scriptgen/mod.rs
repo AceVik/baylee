@@ -109,6 +109,7 @@ mod wave29a;
 mod wave29b;
 mod wave29c;
 mod wave29d;
+mod wave30_triggers_statics;
 mod wave30a;
 mod wave30b;
 mod wave30c;
@@ -799,6 +800,8 @@ struct Tx<'a> {
     commander_tax_pair: cost_modifiers::CommanderTaxLifePair,
     /// Melded back-face `(name, static_ident)` while transcoding a primary `AlternateMode:Meld` front face.
     melded_face: Option<(String, String)>,
+    /// Extra casting conditions collected from spell-face self `S: Mode$ CantBeCast`.
+    extra_spell_conditions: Vec<String>,
     body: CardBody,
     /// The first `Api.Key` no rule claimed, if that is why this
     /// script was refused. Recorded rather than derived, because a
@@ -973,6 +976,7 @@ impl<'a> Tx<'a> {
             has_hexproof_from_abilities_pair: f.has_hexproof_from_abilities_pair,
             commander_tax_pair: cost_modifiers::CommanderTaxLifePair::default(),
             melded_face: None,
+            extra_spell_conditions: Vec::new(),
             body: CardBody::default(),
             current_rule_idx: None,
             paired_may_play: zone_grants::PairedMayPlayState::detect(script),
@@ -1307,6 +1311,7 @@ fn transcode_face_with_meld(
     }
     tx.paired_may_play_all_consumed()?;
     tx.paired_gy_etb_all_consumed()?;
+    tx.wave30_apply_extra_spell_conditions()?;
     if tx
         .body
         .abilities
