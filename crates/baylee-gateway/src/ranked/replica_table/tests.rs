@@ -18,7 +18,7 @@ fn preset() -> GamePreset {
     let deck = baylee_cards::ranked::registration("standard", &["60 Forest".into()], &[], &[])
         .unwrap()
         .deck;
-    super::super::deck::duel(Format::Standard, [&deck, &deck], 17)
+    super::super::deck::duel(Format::Standard, [&deck, &deck], 17, 0)
 }
 
 #[test]

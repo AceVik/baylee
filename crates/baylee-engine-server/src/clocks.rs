@@ -8,12 +8,22 @@ use super::PlayerId;
 /// Two clocks rather than one, because they measure different things and only
 /// ever one of them at a time: a seat that can see the question is deciding, a
 /// seat whose socket is gone is being waited for. They also expire into
-/// different actions — one answer versus a change of who is answering.
+/// different actions — one answer versus a change of who is answering. The
+/// idle guard is the deciding clock with a longer allowance nobody is shown,
+/// and the hold is the table's rather than a seat's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deadline {
     /// A seat that can see the question and has not answered it.
     /// `HouseRules::decision_timeout_secs`.
     Decide,
+    /// A seat that can see the question but plays on the idle guard rather
+    /// than the decision clock (`HouseRules::idle_guard_seats`: a person
+    /// facing an AI at a ranked duel). [`IDLE_GUARD_SECS`]; it expires as
+    /// [`Self::Decide`] would, but no view is told it is running, because
+    /// that seat is meant to think without a countdown (owner, 02.12.2026).
+    ///
+    /// [`IDLE_GUARD_SECS`]: baylee_core::preset::IDLE_GUARD_SECS
+    Idle,
     /// A seat that cannot see the question, because its socket is gone.
     /// `HouseRules::reconnect_window_secs`. On expiry the house takes the
     /// chair, rather than answering once for a player who is not coming back

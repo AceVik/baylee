@@ -2,12 +2,14 @@ use crate::{
     Clock, Deadline, EngineRunner, Envelope, HOLD_SECS, LoopDetection, Pending, PlayerId, SeatKind,
     Session, SessionRegistry,
 };
+use baylee_core::preset::IDLE_GUARD_SECS;
 
 impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> EngineRunner<D, R, T> {
     /// What is on the clock: one clock per seat being asked, if any.
     ///
-    /// A seat being asked is on exactly one of the two: the decision clock if
-    /// it can see the question, the reconnect window if its socket is gone. A
+    /// A seat being asked is on exactly one of the two: the decision clock (or
+    /// the idle guard, [`Deadline::Idle`]) if it can see the question, the
+    /// reconnect window if its socket is gone. A
     /// player who walked away is not on a clock they cannot see — but the
     /// table is not left waiting on them forever either, which is the half
     /// that was missing.
@@ -101,7 +103,11 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             return None;
         }
         let (what, secs) = if self.attached.contains(&seat.get()) {
-            (Deadline::Decide, session.decision_timeout_secs())
+            if session.idle_guarded(seat) {
+                (Deadline::Idle, IDLE_GUARD_SECS)
+            } else {
+                (Deadline::Decide, session.decision_timeout_secs())
+            }
         } else if session
             .seat_kind(seat)
             .is_some_and(SeatKind::answers_over_socket)
@@ -164,6 +170,8 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             if current.is_none_or(|active| active.what != clock.what || active.seq != clock.seq) {
                 return Vec::new();
             }
+            // The idle guard always concedes: a seat that left a question
+            // for thirty minutes walked away, whatever the question was.
             let explicit = clock.what == Deadline::Decide
                 && self
                     .session
@@ -182,10 +190,11 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         }
         match clock.what {
             // One answer, because the seat is there and simply took too long
-            // over this question.
+            // over this question. The idle guard is a ranked duel's and has
+            // conceded above; it is named here only to keep the match whole.
             // Through the session's clock door rather than `apply`, so the
             // views sent on the way out say the clock answered this one.
-            Deadline::Decide => {
+            Deadline::Decide | Deadline::Idle => {
                 match session.answer_by_clock_slice(clock.seat, clock.seq, budget) {
                     None => Vec::new(),
                     Some(Ok(routed)) => {
@@ -226,7 +235,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
     /// fourth is the one this function adds: a [`Deadline::StandIn`] is not a
     /// decision clock. The seat it belongs to has no socket and is being
     /// waited *for* rather than deciding, and a countdown drawn against it on
-    /// everyone else's screen would name the wrong thing happening.
+    /// everyone else's screen would name the wrong thing happening. A
+    /// [`Deadline::Idle`] is not told either: that seat is meant to think
+    /// without a countdown, so no view, its own or the AI's, carries one.
     ///
     /// With nothing read for exactly this clock, the seat gets the allowance
     /// whole, which is what a question nobody has spent time on is worth. A

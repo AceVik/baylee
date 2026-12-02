@@ -206,6 +206,62 @@ fn a_seat_has_three_minutes_a_decision_by_default() {
     );
 }
 
+/// Five minutes a question at a ranked duel (owner, 02.12.2026). It was
+/// three, the table default, which stays.
+#[test]
+fn a_ranked_seat_has_five_minutes_a_decision() {
+    assert_eq!(HouseRules::ranked().decision_timeout_secs, 300);
+    assert_eq!(RANKED_DECISION_SECS, 300);
+    assert_eq!(HouseRules::ranked().reconnect_window_secs, 60);
+    assert_eq!(HouseRules::default().decision_timeout_secs, 180);
+}
+
+/// A person facing an AI at a ranked duel plays on the idle guard; the AI
+/// and two people keep the decision clock (owner, 02.12.2026). A ranked
+/// preset with nobody on the guard writes what it wrote before the field
+/// existed.
+#[test]
+fn a_person_facing_an_ai_plays_on_the_idle_guard_and_nobody_else_does() {
+    let plain = serde_json::to_value(HouseRules::ranked()).unwrap();
+    assert!(plain.get("idle_guard_seats").is_none());
+    assert_eq!(HouseRules::ranked_with_ai_seats(0), HouseRules::ranked());
+    assert!(
+        HouseRules::ranked_with_ai_seats(3)
+            .idle_guard_seats
+            .is_empty()
+    );
+    assert_eq!(HouseRules::ranked_with_ai_seats(1).idle_guard_seats, [1]);
+    assert_eq!(HouseRules::ranked_with_ai_seats(2).idle_guard_seats, [0]);
+    let guarded = HouseRules::ranked_with_ai_seats(2);
+    assert!(guarded.idle_guarded(0) && !guarded.idle_guarded(1));
+    assert_eq!(
+        guarded.decision_timeout_secs, RANKED_DECISION_SECS,
+        "the AI keeps its clock"
+    );
+    assert_eq!(IDLE_GUARD_SECS, 30 * 60);
+    assert_eq!(
+        serde_json::from_slice::<HouseRules>(&serde_json::to_vec(&guarded).unwrap()).unwrap(),
+        guarded
+    );
+}
+
+/// The idle guard is a ranked duel's, names each seat once in order, and
+/// only seats the table has.
+#[test]
+fn idle_guard_seats_are_ranked_only_ordered_and_bounded() {
+    let mut p = preset(2, 1, 0);
+    p.house_rules.idle_guard_seats = vec![0];
+    assert_eq!(p.validate(), Err(PresetError::IdleGuard), "not ranked");
+    p.house_rules.ranked_duel = true;
+    assert!(p.validate().is_ok());
+    for seats in [vec![2], vec![1, 0], vec![0, 0]] {
+        p.house_rules.idle_guard_seats = seats;
+        assert_eq!(p.validate(), Err(PresetError::IdleGuard));
+    }
+    p.house_rules.idle_guard_seats = vec![0, 1];
+    assert!(p.validate().is_ok());
+}
+
 #[test]
 fn validates_structure() {
     assert!(preset(2, 1, 0).validate().is_ok());

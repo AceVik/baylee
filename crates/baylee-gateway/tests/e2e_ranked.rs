@@ -104,6 +104,10 @@ async fn ranked_duel_claims_both_seats_and_delivers_after_retry() {
     let mut first =
         common::dial_seat(gw.port, game, common::json_field(&reissued, "seat_token")).await;
     let mut second = common::dial_seat(gw.port, game, common::json_field(&b, "seat_token")).await;
+    // This Central refuses the question which seats are AIs: both play on
+    // the ranked clock, five minutes a question.
+    assert_eq!(told_limit(&mut first).await, Some(300));
+    assert_eq!(told_limit(&mut second).await, Some(300));
     depart_lobby_and_concede(gw.port, &home[1], &mut first, &mut second).await;
     tokio::time::timeout(Duration::from_secs(40), async {
         while stub.ranked_result().is_none() || gw.scalar("SELECT count(*) FROM ranked_run") != 0 {
@@ -120,6 +124,75 @@ async fn ranked_duel_claims_both_seats_and_delivers_after_retry() {
         common::http(gw.port, "GET", "/me", Some(&home[0]), "").0,
         200
     );
+}
+
+/// A person facing an AI is shown no clock and the AI its five minutes
+/// (owner, 02.12.2026): the host asks Central which seats are AIs, and
+/// here seat 1 is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_facing_an_ai_is_shown_no_clock() {
+    let stub = stub_central::Stub::serve(Duration::ZERO);
+    let (gw, _settings) = stub_central::gateway(&stub, "ranked_ai_clock");
+    let home = [1, 2].map(|key| stub_central::linked(&gw, &stub, key));
+    let _agent = common::ranked::provision(&gw).await;
+    tokio::time::timeout(Duration::from_secs(40), async {
+        while stub.ranked_capacity() == 0 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("compatible engine capacity advertised to Central");
+    let reg =
+        baylee_cards::ranked::registration("standard", &["60 Forest".into()], &[], &[]).unwrap();
+    let id = stub.reserve_ranked_naming([1, 2], [reg.digest; 2], Some(2));
+    let accounts = [1, 2].map(|key| stub.game_bearer(gw.port, key, id));
+    let path = format!("/ranked/{id}/play");
+    let body = serde_json::json!({"format":"standard","cards":["60 Forest"],"sideboard":[],"commanders":[]}).to_string();
+    let claim = |seat: usize| common::http(gw.port, "POST", &path, Some(&accounts[seat]), &body);
+    assert_eq!(claim(0).0, 202);
+    let (out, b) = claim(1);
+    assert_eq!(out, 200, "{b}");
+    let (out, a) = claim(0);
+    assert_eq!(out, 200, "{a}");
+    let game = common::json_field(&a, "game_id");
+    let mut first = common::dial_seat(gw.port, game, common::json_field(&a, "seat_token")).await;
+    let mut second = common::dial_seat(gw.port, game, common::json_field(&b, "seat_token")).await;
+    assert_eq!(
+        told_limit(&mut first).await,
+        None,
+        "the person is shown no clock"
+    );
+    assert_eq!(
+        told_limit(&mut second).await,
+        Some(300),
+        "the AI keeps its clock"
+    );
+    depart_lobby_and_concede(gw.port, &home[1], &mut first, &mut second).await;
+    tokio::time::timeout(Duration::from_secs(40), async {
+        while stub.ranked_result().is_none() {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+    })
+    .await
+    .expect("the game is scored");
+}
+
+/// How long a seat is told it has to answer, from its opening payload.
+async fn told_limit(socket: &mut common::Socket) -> Option<u32> {
+    tokio::time::timeout(common::WAIT_BUDGET, async {
+        loop {
+            let msg = common::next_msg(socket)
+                .await
+                .expect("the seat socket closed");
+            if let Msg::GameStatic(msg) = msg {
+                let statics: baylee_view::GameStatic =
+                    baylee_core::wire::decode(&msg.statics).expect("static json");
+                return statics.decision_secs;
+            }
+        }
+    })
+    .await
+    .expect("a seat is told its table")
 }
 
 fn assert_scoped_access(port: u16, scoped: &str, home: &str) {

@@ -1048,7 +1048,12 @@ pub fn game_static(
         game_id,
         your_seat,
         seats,
-        decision_secs: no_limit_is_none(house_rules.decision_timeout_secs),
+        // A seat on the idle guard is shown no clock (owner, 02.12.2026).
+        decision_secs: if house_rules.idle_guarded(your_seat.get()) {
+            None
+        } else {
+            no_limit_is_none(house_rules.decision_timeout_secs)
+        },
         reconnect_secs: no_limit_is_none(house_rules.reconnect_window_secs),
         table_seed: 0,
         prints: prints

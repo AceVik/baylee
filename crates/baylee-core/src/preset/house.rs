@@ -94,6 +94,14 @@ pub struct HouseRules {
     /// and Tower presets so wire bytes and replay hashes remain identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scenario: Option<super::ScenarioSetup>,
+    /// Seats that play on the idle guard instead of the decision clock, in
+    /// ascending order: at a ranked duel, a person facing an AI account
+    /// (owner, 02.12.2026). Such a seat is shown no clock, and only a
+    /// question it leaves unanswered for [`IDLE_GUARD_SECS`] ends its game,
+    /// as an expired clock would. Ranked duels only; empty everywhere else
+    /// and then omitted, so other presets and record hashes keep their bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub idle_guard_seats: Vec<u8>,
 }
 
 /// Seconds a seat has to answer one question unless the table says
@@ -109,6 +117,12 @@ pub const DEFAULT_DECISION_SECS: u32 = 180;
 /// `clock::policy::DECISION_MS`), and the engines' test of Central's wire
 /// holds the two together.
 pub const RANKED_DECISION_SECS: u32 = 300;
+
+/// Seconds a seat on the idle guard ([`HouseRules::idle_guard_seats`]) may
+/// leave one question unanswered before its game ends: thirty minutes, a
+/// player who walked away rather than one who is thinking (owner,
+/// 02.12.2026).
+pub const IDLE_GUARD_SECS: u32 = 1800;
 
 #[allow(clippy::unnecessary_wraps)] // Serde's field default must match the optional field.
 fn legacy_starting_player() -> Option<u8> {
@@ -138,6 +152,7 @@ impl Default for HouseRules {
             supplies: Vec::new(),
             rule_pack: None,
             scenario: None,
+            idle_guard_seats: Vec::new(),
         }
     }
 }
@@ -161,7 +176,22 @@ impl HouseRules {
         {
             return Err(super::PresetError::RulePack);
         }
+        let guarded = &self.idle_guard_seats;
+        if !guarded.is_empty()
+            && (!self.ranked_duel
+                || !guarded.is_sorted_by(|a, b| a < b)
+                || guarded.iter().any(|&seat| usize::from(seat) >= seats))
+        {
+            return Err(super::PresetError::IdleGuard);
+        }
         Ok(())
+    }
+
+    /// Whether `seat` plays on the idle guard rather than the decision clock
+    /// ([`Self::idle_guard_seats`]).
+    #[must_use]
+    pub fn idle_guarded(&self, seat: u8) -> bool {
+        self.idle_guard_seats.contains(&seat)
     }
 
     /// The rules of a game played at a table, by people or language models:
@@ -187,6 +217,19 @@ impl HouseRules {
             time_extension_votes: false,
             decision_timeout_secs: RANKED_DECISION_SECS,
             ..Self::for_a_table()
+        }
+    }
+
+    /// The ranked rules for a duel whose seats in `ai_seats` (one bit per
+    /// seat, bit 0 for seat 0, as Baylee Central names them) are AI
+    /// accounts: a person facing an AI plays on the idle guard, while the AI
+    /// and two people keep the decision clock (owner, 02.12.2026).
+    #[must_use]
+    pub fn ranked_with_ai_seats(ai_seats: u8) -> Self {
+        let ai = |seat: u8| ai_seats & (1 << seat) != 0;
+        Self {
+            idle_guard_seats: (0..2).filter(|&seat| !ai(seat) && ai(1 - seat)).collect(),
+            ..Self::ranked()
         }
     }
 

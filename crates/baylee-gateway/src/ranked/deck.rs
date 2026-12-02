@@ -76,11 +76,16 @@ pub(super) fn safe_setup(format: Format, preset: &GamePreset) -> bool {
         && preset.validate().is_ok()
 }
 
-pub(super) fn duel(format: Format, decks: [&LoadedDeck; 2], seed: u64) -> GamePreset {
+/// The ranked table for `decks`. `ai_seats` names the seats Baylee Central
+/// assigned to AI accounts (`HostRequest::AiSeats`, bit 0 for seat 0):
+/// a person facing one plays on the idle guard instead of the decision
+/// clock (owner, 02.12.2026). A replicated duel passes zero, which is what
+/// [`safe_setup`] holds its engines to.
+pub(super) fn duel(format: Format, decks: [&LoadedDeck; 2], seed: u64, ai_seats: u8) -> GamePreset {
     let mut preset = baylee_cards::decks::preset_for_all(seed, &decks);
     let (engine_format, life) = mode(format);
     preset.format = engine_format;
-    preset.house_rules = HouseRules::ranked();
+    preset.house_rules = HouseRules::ranked_with_ai_seats(ai_seats);
     for seat in &mut preset.seats {
         seat.controller = SeatController::Open;
         seat.starting_life = Some(life);
@@ -93,13 +98,14 @@ pub(super) async fn preset(
     format: Format,
     decks: [&LoadedDeck; 2],
     seed: u64,
+    ai_seats: u8,
 ) -> Result<GamePreset, Failure> {
     // Recheck both registrations after the second player arrives. A catalog
     // revision or a gateway block may have changed while the first waited.
     for deck in decks {
         legal(state, format, deck).await?;
     }
-    let mut preset = duel(format, decks, seed);
+    let mut preset = duel(format, decks, seed, ai_seats);
     crate::routes::hydrate_rules(state, &mut preset).await?;
     preset
         .validate()
@@ -122,7 +128,7 @@ mod tests {
             (Format::Highlander, FormatId::Highlander, 20),
             (Format::Commander, FormatId::Commander, 40),
         ] {
-            let preset = duel(format, [&deck, &deck], 789);
+            let preset = duel(format, [&deck, &deck], 789, 0);
             assert_eq!(preset.format, engine_format);
             assert_eq!(preset.seats.len(), 2);
             for seat in &preset.seats {
@@ -138,5 +144,22 @@ mod tests {
             assert_eq!(preset.house_rules.loop_policy, LoopPolicy::CompRulesDraw);
             assert!(!preset.house_rules.takebacks && !preset.house_rules.time_extension_votes);
         }
+    }
+
+    /// A person facing an AI account plays on the idle guard (owner,
+    /// 02.12.2026). Two people pass zero and keep the plain ranked rules,
+    /// which are the only ones a replicated table admits.
+    #[test]
+    fn a_person_facing_an_ai_plays_on_the_idle_guard() {
+        let deck = baylee_cards::ranked::registration("standard", &["60 Forest".into()], &[], &[])
+            .unwrap()
+            .deck;
+        let people = duel(Format::Standard, [&deck, &deck], 7, 0);
+        assert!(people.house_rules.idle_guard_seats.is_empty());
+        assert!(safe_setup(Format::Standard, &people));
+        let facing_ai = duel(Format::Standard, [&deck, &deck], 7, 2);
+        assert_eq!(facing_ai.house_rules.idle_guard_seats, [0]);
+        assert!(facing_ai.validate().is_ok());
+        assert!(!safe_setup(Format::Standard, &facing_ai));
     }
 }

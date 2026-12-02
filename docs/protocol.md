@@ -6593,6 +6593,13 @@ loading, a deliberate departure or expired decision clock concedes through
 the rules engine. The ranked preset gives every question five minutes
 (`HouseRules::ranked`, `RANKED_DECISION_SECS`; owner, 02.12.2026, it was
 three) and a single host's engine counts them itself, as at any table. A
+person whose opponent is an AI account is shown no clock instead (owner,
+02.12.2026): the host asks Central which seats AI accounts hold
+(`HostRequest::AiSeats`, bit 0 for seat 0; a Central that does not know the
+question refuses it, and every seat stays on the clock), puts the person's
+seat on the idle guard (`HouseRules::ranked_with_ai_seats`,
+`idle_guard_seats`), and only a question left unanswered for thirty minutes
+(`IDLE_GUARD_SECS`) concedes for them. The AI keeps its five minutes. A
 dropped connection has a reconnect window. When both
 connections are lost the host waits for recovery, then closes the abandoned
 game without awarding either seat a win.

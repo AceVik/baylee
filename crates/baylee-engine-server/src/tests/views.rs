@@ -671,3 +671,47 @@ fn single_step_pump_publishes_each_two_socket_answer_to_both_seats() {
         }
     }
 }
+
+/// A person facing an AI at a ranked duel plays on the idle guard (owner,
+/// 02.12.2026): no view tells its clock, neither its own nor the AI's, and
+/// only [`IDLE_GUARD_SECS`] without an answer ends the game, as an expired
+/// clock would. The AI's seat keeps its five minutes and is told them.
+///
+/// [`IDLE_GUARD_SECS`]: baylee_core::preset::IDLE_GUARD_SECS
+#[test]
+fn a_person_facing_an_ai_is_told_no_clock_and_walking_away_still_loses() {
+    use baylee_core::preset::IDLE_GUARD_SECS;
+    let mut runner = EngineRunner::new();
+    let mut preset = two_humans_window(300, 60);
+    preset.house_rules.ranked_duel = true;
+    preset.house_rules.idle_guard_seats = vec![0];
+    setup(&mut runner, &preset);
+    let out = [sit(&mut runner, 0), sit(&mut runner, 1)].concat();
+    assert!(!runner.curtain_pending());
+
+    let guard = clock_of(&runner, 0).expect("seat 0 is asked its opening hand");
+    assert_eq!((guard.what, guard.secs), (Deadline::Idle, IDLE_GUARD_SECS));
+    let clock = clock_of(&runner, 1).expect("seat 1 is asked its opening hand");
+    assert_eq!((clock.what, clock.secs), (Deadline::Decide, 300));
+    assert_eq!(
+        clocks_told(&out, 0),
+        [(1, 300_000)],
+        "the person's own view"
+    );
+    assert_eq!(clocks_told(&out, 1), [(1, 300_000)], "the AI's view");
+    assert_eq!(
+        last_view(&out, 0).expect("a view").decision_remaining_ms,
+        None,
+        "the person is shown no countdown"
+    );
+
+    let frames = runner.timeout(guard);
+    let ending = frames
+        .iter()
+        .find_map(|f| match &f.msg {
+            Some(v1::envelope::Msg::GameEnded(ended)) => Some(ended),
+            _ => None,
+        })
+        .expect("thirty minutes without an answer end the game");
+    assert_eq!(ending.winners, [1]);
+}
