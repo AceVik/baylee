@@ -142,7 +142,15 @@ impl Tx<'_> {
             p.take("PromptToSkipOptionalAbility");
             p.take("OptionalAbilityPrompt");
         }
-        let reveal = self.dig_flag(p, "Reveal")?;
+        let reveal = if p.peek("Reveal") == Some("False")
+            && (p.peek("NoReveal") == Some("True")
+                || p.peek("DestinationZone") == Some("Battlefield"))
+        {
+            p.take("Reveal");
+            false
+        } else {
+            self.dig_flag(p, "Reveal")?
+        };
         // Keeps the reference from revealing a card a filter picked; with
         // no filter, nothing picked is revealed anyway.
         let no_reveal = self.dig_flag(p, "NoReveal")?;
@@ -565,26 +573,30 @@ impl Tx<'_> {
                         "Effect::LookAtTopPickThenReorder {{ count: {count}, pick: {pick} }}"
                     )])
                 }
-                (Take::Exactly(pick), First::Hand, false, false, Rest::Move(dest)) if !random => {
+                (Take::Exactly(pick), First::Hand, false, optional, Rest::Move(dest))
+                    if !random =>
+                {
                     let count = self.dig_count(&count_raw)?;
                     let rest_dest = Self::peek_rest_dest(Rest::Move(dest), false)?;
+                    let min_pick = if optional { 0 } else { pick };
                     Some(vec![format!(
                         "Effect::PeekAndReveal {{ library: PlayerRel::You, count: {count}, \
                          reveal_all: false, reveal_chosen: false, filter: &Filter::Any, \
-                         min_pick: {pick}, max_pick: {pick}, picked: PeekPickDest::Hand, \
+                         min_pick: {min_pick}, max_pick: {pick}, picked: PeekPickDest::Hand, \
                          rest: {rest_dest}, if_picked: &[] }}"
                     )])
                 }
-                (Take::Exactly(1), First::TopOfLibrary, false, false, Rest::Bottom)
-                    if change_num_explicit && !no_reveal =>
+                (Take::Exactly(1), First::TopOfLibrary, false, optional, Rest::Bottom)
+                    if (change_num_explicit || optional) && !no_reveal =>
                 {
                     let count = self.dig_count(&count_raw)?;
+                    let min_pick = u8::from(!optional);
                     Some(vec![format!(
                         "Effect::PeekAndReveal {{ library: PlayerRel::You, count: {count}, \
                          reveal_all: false, reveal_chosen: false, filter: &Filter::Any, \
-                         min_pick: 1, max_pick: 1, picked: PeekPickDest::TopOfLibrary, \
+                         min_pick: {min_pick}, max_pick: 1, picked: PeekPickDest::TopOfLibrary, \
                          rest: PeekRestDest::BottomOfLibrary {{ random: {random} }}, \
-             if_picked: &[] }}"
+                         if_picked: &[] }}"
                     )])
                 }
                 (Take::Exactly(1), First::TopOfLibrary, false, true, Rest::Move(dest))
@@ -1125,6 +1137,12 @@ impl Tx<'_> {
         }
         if !matches!(p.take("Defined").as_deref(), None | Some("You")) {
             return self.deny("`PeekAndReveal` `TwoPiles` of non-controller library".to_string());
+        }
+        if p.peek("NoPeek") == Some("True")
+            && p.peek("ImprintRevealed") == Some("True")
+            && !p.has("RememberRevealed")
+        {
+            return self.wave28_dig_two_piles_imprint_one_to_hand(p, sub, chain);
         }
         if p.take("NoPeek").as_deref() != Some("True")
             || p.take("RememberRevealed").as_deref() != Some("True")
@@ -5507,6 +5525,9 @@ impl super::Tx<'_> {
         if targets_here && !targets_a_player {
             return None;
         }
+        if !targets_here && let Some(effs) = self.wave28_dig_remember_changed_extra(p, sub) {
+            return Some(effs);
+        }
         if p.peek("DigNum") != Some("1")
             || !matches!(p.peek("ChangeNum"), None | Some("All" | "1"))
             || p.peek("DestinationZone") != Some("Exile")
@@ -5628,8 +5649,13 @@ impl super::Tx<'_> {
         if !matches!(who, "PlayerRel::EventPlayer" | "PlayerRel::ActivePlayer")
             || sp1.take("Origin").as_deref() != Some("Exile")
             || sp1.take("Destination").as_deref() != Some("Battlefield")
-            || sp1.take("ChangeType").as_deref()
-                != Some("Land.IsRemembered+ControlledBy TriggeredPlayer")
+            || !matches!(
+                sp1.take("ChangeType").as_deref(),
+                Some(
+                    "Land.IsRemembered+ControlledBy TriggeredPlayer"
+                        | "Land.IsRemembered+ActivePlayerCtrl"
+                )
+            )
             || !matches!(sp1.take("ChangeNum").as_deref(), None | Some("1"))
             || sp1.take("DefinedPlayer").as_deref() != Some("TriggeredPlayer")
             || sp1.take("Chooser").as_deref() != Some("TriggeredPlayer")
@@ -5664,6 +5690,339 @@ impl super::Tx<'_> {
             "Effect::CaptureAffected {{              first: &[Effect::ExileTop {{ who: {who}, count: Amount::Fixed(1) }}],              then: &[Effect::ForEachRemembered {{ filter: &Filter::LAND, effects: &[              Effect::MoveAndModify {{ subject: MoveSubject::Target(TargetSpec::EventObject),              expected_origin: Some(ZoneRef::Exile), blink: false, owner_control: true,              tapped: false, face: None, counters: None, modifiers: &[],              duration: Duration::Indefinitely, attach_source: false, when_source_leaves: None }}] }},              Effect::ForEachRemembered {{ filter: &Filter::NONLAND, effects: &[              Effect::Play {{ source: PlaySource::Subject(TargetSpec::EventObject),              filter: &Filter::Any, controller: {who}, count: PlayCount::One,              cost: PlayCostMode::WithoutPayingManaCost, cast_only: true, copy: false,              exile_instead_of_graveyard: false, optional: false }}] }}] }}"
         );
         Some((effect, trailing))
+    }
+
+    /// Public `PeekAndReveal | NoPeek$ True | ImprintRevealed$ True` ->
+    /// `TwoPiles | Separator$ You | Chooser$ Opponent | DefinedCards$ Imprinted`
+    /// where the chosen pile moves 1 card to your hand and all remaining
+    /// revealed cards go on the bottom of your library in any order.
+    #[allow(clippy::too_many_lines)]
+    fn wave28_dig_two_piles_imprint_one_to_hand(
+        &mut self,
+        mut p: Params,
+        sub: Option<&str>,
+        chain: &mut Chain,
+    ) -> Option<()> {
+        p.take("NoPeek");
+        p.take("ImprintRevealed");
+        for flag in ["NoReveal", "RevealOptional", "RememberPeeked"] {
+            if !matches!(p.take(flag).as_deref(), None | Some("False")) {
+                return self.deny(format!("`PeekAndReveal` `TwoPiles` with `{flag}$ True`"));
+            }
+        }
+        if p.has("RevealValid") {
+            return self.deny("`PeekAndReveal` `TwoPiles` with `RevealValid$`".to_string());
+        }
+        let Some(raw_amt) = p.take("PeekAmount") else {
+            return self.deny("`PeekAndReveal` `TwoPiles` with no `PeekAmount$`".to_string());
+        };
+        let amount_expr = if let Some(n) = self
+            .plain_num(&raw_amt)
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|&n| n > 0)
+        {
+            format!("Amount::Fixed({n})")
+        } else if let Some(expr) = self.amount_or_count_ext(&raw_amt) {
+            expr
+        } else {
+            return self.deny(format!(
+                "`PeekAndReveal` `TwoPiles` with unreadable `PeekAmount$ {raw_amt}`"
+            ));
+        };
+        if let Some(key) = p.first_key() {
+            return self.deny(format!("unclaimed parameter `PeekAndReveal.{key}`"));
+        }
+        let Some(two_name) = sub else {
+            return self.deny("`PeekAndReveal` `TwoPiles` with no `SubAbility$`".to_string());
+        };
+        let Some(body) = self.svars.get(two_name.trim()).cloned() else {
+            return self.deny(format!("`SubAbility$ {two_name}` names no SVar"));
+        };
+        let (api, mut sp) = Params::parse(&body)?;
+        sp.drop_prose();
+        if api != "TwoPiles"
+            || !matches!(sp.take("Defined").as_deref(), None | Some("You"))
+            || sp.take("DefinedCards").as_deref() != Some("Imprinted")
+            || !matches!(sp.take("Zone").as_deref(), None | Some("Library"))
+            || sp.has("FaceDown")
+            || sp.has("UnchosenPile")
+            || sp.take("Separator").as_deref() != Some("You")
+            || sp.take("Chooser").as_deref() != Some("Opponent")
+        {
+            return self.deny("unsupported `TwoPiles` separation shape".to_string());
+        }
+        let Some(chosen_svar) = sp.take("ChosenPile") else {
+            return self.deny("`TwoPiles` with no `ChosenPile$`".to_string());
+        };
+        let trailing_outer = sp.take("SubAbility");
+        if !sp.exhausted() {
+            return self.deny("unsupported `TwoPiles` separation shape".to_string());
+        }
+        // Step 1: ChooseCard 1 from Remembered (the chosen pile) in Library
+        let c1_body = self.svars.get(chosen_svar.trim())?.clone();
+        let (c1_api, mut c1p) = Params::parse(&c1_body)?;
+        c1p.drop_prose();
+        if c1_api != "ChooseCard"
+            || !matches!(c1p.take("Defined").as_deref(), None | Some("You"))
+            || c1p.take("Choices").as_deref() != Some("Card.IsRemembered")
+            || c1p.take("ChoiceZone").as_deref() != Some("Library")
+            || !matches!(c1p.take("Amount").as_deref(), None | Some("1"))
+            || c1p.take("Mandatory").as_deref() != Some("True")
+        {
+            return self.deny("unsupported `TwoPiles` chosen-pile pick".to_string());
+        }
+        let cz_name = c1p.take("SubAbility")?;
+        if !c1p.exhausted() {
+            return self.deny("unsupported `TwoPiles` chosen-pile pick".to_string());
+        }
+        // Step 2: ChangeZone ChosenCard Library -> Hand
+        let c2_body = self.svars.get(cz_name.trim())?.clone();
+        let (c2_api, mut c2p) = Params::parse(&c2_body)?;
+        c2p.drop_prose();
+        if c2_api != "ChangeZone"
+            || c2p.take("Defined").as_deref() != Some("ChosenCard")
+            || c2p.take("Origin").as_deref() != Some("Library")
+            || c2p.take("Destination").as_deref() != Some("Hand")
+        {
+            return self.deny("unsupported `TwoPiles` chosen-pile move".to_string());
+        }
+        let bot_name = c2p.take("SubAbility")?;
+        if !c2p.exhausted() {
+            return self.deny("unsupported `TwoPiles` chosen-pile move".to_string());
+        }
+        // Step 3: ChangeZoneAll Card.IsImprinted Library -> LibraryPosition -1
+        let c3_body = self.svars.get(bot_name.trim())?.clone();
+        let (c3_api, mut c3p) = Params::parse(&c3_body)?;
+        c3p.drop_prose();
+        if c3_api != "ChangeZoneAll"
+            || c3p.take("ChangeType").as_deref() != Some("Card.IsImprinted")
+            || c3p.take("Origin").as_deref() != Some("Library")
+            || c3p.take("Destination").as_deref() != Some("Library")
+            || c3p.take("LibraryPosition").as_deref() != Some("-1")
+        {
+            return self.deny("unsupported `TwoPiles` remainder move".to_string());
+        }
+        let clean_name = c3p.take("SubAbility")?;
+        if !c3p.exhausted() {
+            return self.deny("unsupported `TwoPiles` remainder move".to_string());
+        }
+        let c4_body = self.svars.get(clean_name.trim())?.clone();
+        let (c4_api, mut c4p) = Params::parse(&c4_body)?;
+        c4p.drop_prose();
+        if c4_api != "Cleanup"
+            || c4p.take("ClearRemembered").as_deref() != Some("True")
+            || c4p.take("ClearImprinted").as_deref() != Some("True")
+        {
+            return self.deny("unsupported `TwoPiles` cleanup".to_string());
+        }
+        let clean_next = c4p.take("SubAbility");
+        if !c4p.exhausted() || (trailing_outer.is_some() && clean_next.is_some()) {
+            return self.deny("unsupported `TwoPiles` cleanup".to_string());
+        }
+        chain.effects.push(format!(
+            "Effect::CaptureAffected {{              first: &[Effect::PeekAndReveal {{              library: PlayerRel::You, count: {amount_expr},              reveal_all: true, reveal_chosen: false, filter: &Filter::Any,              min_pick: 0, max_pick: 0, picked: PeekPickDest::StayOnTop,              rest: PeekRestDest::StayInOrder, if_picked: &[] }}],              then: &[Effect::ChooseCardEx {{              chooser: PlayerRel::You, zone: ChooseZone::Remembered,              filter: &Filter::Any, min: 0, max: Amount::Fixed(0),              reveal_chosen: false, movement: ChooseMove::None,              not_chosen_movement: ChooseMove::None, then: &[],              for_unchosen: &[Effect::SeparateIntoTwoPiles {{              separator: PlayerRel::You, pile_chooser: PlayerRel::Opponent,              zone: ZoneSel::LibraryYou, filter: &Filter::Any, only_found: true,              chosen_pile: &[Effect::ChooseCardEx {{              chooser: PlayerRel::You, zone: ChooseZone::Found,              filter: &Filter::Any, min: 1, max: Amount::Fixed(1),              reveal_chosen: false, movement: ChooseMove::Hand,              not_chosen_movement: ChooseMove::None, then: &[], for_unchosen: &[] }}],              unchosen_pile: &[] }}] }},              Effect::ChooseCardEx {{              chooser: PlayerRel::You, zone: ChooseZone::Remembered,              filter: &Filter::InZone(ZoneRef::Library), min: 0, max: Amount::Fixed(0),              reveal_chosen: false, movement: ChooseMove::None,              not_chosen_movement: ChooseMove::BottomOfLibraryChosenOrder,              then: &[], for_unchosen: &[] }}] }}"
+        ));
+        self.chain_sub_ability(trailing_outer.or(clean_next), chain)
+    }
+
+    /// Additional `Dig | RememberChanged$ True` chains:
+    /// 1. Reveal/look pick-1 (`Hand` or `Battlefield`) followed by a fallback
+    ///    step gated on `ConditionDefined$ Remembered | ConditionCompare$ EQ0`
+    ///    ("if you didn't put a card ... this way, ...").
+    /// 2. Look pick-1 (`Hand`) followed by a bonus step gated on
+    ///    `ConditionCheckSVar$ <V>` where `<V> = Count$ValidHand <F>+IsRemembered`.
+    /// 3. Top-1 public reveal to bottom (`LibraryPosition$ -1`) followed by
+    ///    `RemoveFromCombat | Defined$ TriggeredAttackerLKICopy | ConditionCheckSVar$ <V>`
+    ///    where `<V> = Remembered$Valid <F>`.
+    #[allow(clippy::too_many_lines)]
+    fn wave28_dig_remember_changed_extra(
+        &mut self,
+        p: &mut super::Params,
+        sub: &mut Option<String>,
+    ) -> Option<Vec<String>> {
+        if !matches!(p.peek("Defined"), None | Some("You"))
+            || p.has("ExileFaceDown")
+            || p.has("Choser")
+            || p.has("SkipReorder")
+        {
+            return None;
+        }
+        let s1_name = sub.as_deref()?.trim().to_string();
+        let s1_body = self.svars.get(&s1_name)?.clone();
+        let (s1_api, mut sp1) = super::Params::parse(&s1_body)?;
+        sp1.drop_prose();
+
+        // Shape C: Top-1 reveal to bottom -> RemoveFromCombat if matching filter.
+        if s1_api == "RemoveFromCombat"
+            && p.peek("DigNum") == Some("1")
+            && p.peek("Reveal") == Some("True")
+            && matches!(p.peek("ChangeNum"), None | Some("All" | "1"))
+            && matches!(p.peek("ChangeValid"), None | Some("Card"))
+            && p.peek("DestinationZone") == Some("Library")
+            && p.peek("LibraryPosition") == Some("-1")
+            && matches!(p.peek("LibraryPosition2"), None | Some("-1"))
+            && sp1.peek("Defined") == Some("TriggeredAttackerLKICopy")
+            && self.trigger_mode.as_deref() == Some("Attacks")
+        {
+            let mut probe = p.clone();
+            probe.take("Defined");
+            probe.take("DigNum");
+            probe.take("Reveal");
+            probe.take("ChangeNum");
+            probe.take("ChangeValid");
+            probe.take("DestinationZone");
+            probe.take("LibraryPosition");
+            probe.take("LibraryPosition2");
+            probe.take("RememberChanged");
+            if !probe.exhausted() {
+                return None;
+            }
+            sp1.take("Defined");
+            let cvar = sp1.take("ConditionCheckSVar")?;
+            if !matches!(
+                sp1.take("ConditionSVarCompare").as_deref(),
+                None | Some("GE1" | "EQ1")
+            ) {
+                return None;
+            }
+            let after = sp1.take("SubAbility");
+            if !sp1.exhausted() {
+                return None;
+            }
+            let svar_body = self.svars.get(cvar.trim())?.trim().to_string();
+            let valid = svar_body.strip_prefix("Remembered$Valid ")?.trim();
+            let f_expr = self.filter_expr_in_zone(valid, true)?;
+            let f_ref = if f_expr == "Filter::Any" {
+                "&Filter::Any".to_string()
+            } else {
+                format!("&{}", self.body.filter_static("DIG_MATCH", &f_expr))
+            };
+            let trailing = self.wave29c_consume_remember_cleanup(after)?;
+            *p = probe;
+            *sub = trailing;
+            return Some(vec![format!(
+                "Effect::CaptureAffected {{                  first: &[Effect::RevealTop {{ player: PlayerRel::You, count: Amount::Fixed(1),                  filter: &Filter::Any, if_matches: &[], otherwise: &[] }}],                  then: &[Effect::IfCondition {{                  condition: Condition::RememberedMatches({f_ref}),                  then: &[Effect::RemoveFromCombat {{ target: TargetSpec::EventObject }}],                  otherwise: &[] }},                  Effect::ChooseCardEx {{ chooser: PlayerRel::You,                  zone: ChooseZone::Remembered, filter: &Filter::InZone(ZoneRef::Library),                  min: 0, max: Amount::Fixed(0), reveal_chosen: false,                  movement: ChooseMove::None, not_chosen_movement: ChooseMove::BottomOfLibrary,                  then: &[], for_unchosen: &[] }}] }}"
+            )]);
+        }
+
+        // Shared Dig header for Shapes A & B: pick up to 1 matching card -> Hand or Battlefield.
+        let mut probe = p.clone();
+        probe.take("Defined");
+        probe.take("RememberChanged");
+        probe.claim_label("ChangeValidDesc", "ChangeValid");
+        let count_raw = probe.take("DigNum")?;
+        if !matches!(probe.take("ChangeNum").as_deref(), None | Some("1")) {
+            return None;
+        }
+        let valid_raw = probe.take("ChangeValid")?;
+        let reveal_all = match probe.take("Reveal").as_deref() {
+            None | Some("False") => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        let force_reveal = match probe.take("ForceRevealToController").as_deref() {
+            None | Some("False") => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        let optional = match probe.take("Optional").as_deref() {
+            None | Some("False") => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        let tapped = match probe.take("Tapped").as_deref() {
+            None | Some("False") => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        let dest = probe
+            .take("DestinationZone")
+            .unwrap_or_else(|| "Hand".to_string());
+        let picked = match dest.as_str() {
+            "Hand" if !tapped => "PeekPickDest::Hand".to_string(),
+            "Battlefield" => format!("PeekPickDest::Battlefield {{ tapped: {tapped} }}"),
+            _ => return None,
+        };
+        let rest_random = match probe.take("RestRandomOrder").as_deref() {
+            None | Some("False") => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        let rest_zone = probe.take("DestinationZone2");
+        let rest_pos = probe.take("LibraryPosition2");
+        let lib_pos = probe.take("LibraryPosition");
+        let rest_expr = match (
+            rest_zone.as_deref(),
+            rest_pos.as_deref(),
+            lib_pos.as_deref(),
+            rest_random,
+        ) {
+            (None | Some("Library"), None | Some("-1"), None | Some("-1"), r) => {
+                format!("PeekRestDest::BottomOfLibrary {{ random: {r} }}")
+            }
+            (None | Some("Library"), Some("0"), None, false) if count_raw.trim() == "1" => {
+                "PeekRestDest::StayInOrder".to_string()
+            }
+            (Some("Graveyard"), None, None, false) => "PeekRestDest::Graveyard".to_string(),
+            _ => return None,
+        };
+        if !probe.exhausted() {
+            return None;
+        }
+        let count_expr = self.dig_count(&count_raw)?;
+        let f_expr = self.filter_expr_in_zone(&valid_raw, true)?;
+        let f_ref = if f_expr == "Filter::Any" {
+            "&Filter::Any".to_string()
+        } else {
+            format!("&{}", self.body.filter_static("DIG_PICK", &f_expr))
+        };
+        let reveal_chosen = !reveal_all && (f_ref != "&Filter::Any" || force_reveal);
+        let min_pick = u8::from(!optional);
+        // If mandatory pick from a filtered subset, in MTG you may still find 0 matches;
+        // `PeekAndReveal` already clamps `min_pick` to matching count, OR if optional min=0.
+        // For "Put a land card from among them into your hand" (`Inscribed Tablet`),
+        // `min_pick: 1` forces taking one when present and takes 0 when none match!
+        let peek_eff = format!(
+            "Effect::PeekAndReveal {{ library: PlayerRel::You, count: {count_expr},              reveal_all: {reveal_all}, reveal_chosen: {reveal_chosen}, filter: {f_ref},              min_pick: {min_pick}, max_pick: 1, picked: {picked}, rest: {rest_expr},              if_picked: &[] }}"
+        );
+
+        // Shape B: Bonus effect when picked card in hand matches `<F2>` (`Count$ValidHand <F2>+IsRemembered`).
+        if dest == "Hand"
+            && let Some(cvar) = sp1.peek("ConditionCheckSVar").map(str::to_string)
+            && matches!(sp1.peek("ConditionSVarCompare"), None | Some("GE1" | "EQ1"))
+        {
+            let svar_body = self.svars.get(cvar.trim())?.trim().to_string();
+            let raw_vh = svar_body.strip_prefix("Count$ValidHand ")?.trim();
+            let stripped = raw_vh
+                .strip_suffix("+IsRemembered")
+                .or_else(|| raw_vh.strip_suffix(".IsRemembered"))?;
+            let cond_expr = self.filter_expr_in_zone(stripped, true)?;
+            let cond_ref = if cond_expr == "Filter::Any" {
+                "&Filter::Any".to_string()
+            } else {
+                format!("&{}", self.body.filter_static("DIG_BONUS", &cond_expr))
+            };
+            sp1.take("ConditionCheckSVar");
+            sp1.take("ConditionSVarCompare");
+            sp1.take("ConditionDescription");
+            let after = sp1.take("SubAbility");
+            if sp1.entries.iter().any(|(_, v)| v.contains("Remembered")) {
+                return None;
+            }
+            let bonus_effs = self.effect_of_followup(&s1_api, &mut sp1, None)?;
+            if !sp1.exhausted() || bonus_effs.is_empty() {
+                return None;
+            }
+            let trailing = self.wave29c_consume_remember_cleanup(after)?;
+            *p = probe;
+            *sub = trailing;
+            return Some(vec![format!(
+                "Effect::CaptureAffected {{ first: &[{peek_eff}],                  then: &[Effect::IfCondition {{                  condition: Condition::RememberedMatches({cond_ref}),                  then: &[{}], otherwise: &[] }}] }}",
+                bonus_effs.join(", ")
+            )]);
+        }
+
+        None
     }
 }
 enum DigPlaySaFilter {
