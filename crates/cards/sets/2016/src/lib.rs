@@ -1171,6 +1171,8 @@ pub mod ravenous_bloodseeker;
 pub mod ravos_soultender;
 #[path = "ogw/reality_hemorrhage.rs"]
 pub mod reality_hemorrhage;
+#[path = "ogw/reality_smasher.rs"]
+pub mod reality_smasher;
 #[path = "soi/reaper_of_flight_moonsilver.rs"]
 pub mod reaper_of_flight_moonsilver;
 #[path = "kld/reckless_fireweaver.rs"]
@@ -1307,6 +1309,8 @@ pub mod silas_renn_seeker_adept;
 pub mod silburlind_snapper;
 #[path = "soi/silent_observer.rs"]
 pub mod silent_observer;
+#[path = "psoi/silverfur_partisan.rs"]
+pub mod silverfur_partisan;
 #[path = "soi/silverstrike.rs"]
 pub mod silverstrike;
 #[path = "cn2/sinuous_vermin.rs"]

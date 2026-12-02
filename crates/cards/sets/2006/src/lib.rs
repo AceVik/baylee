@@ -647,6 +647,8 @@ pub mod ohran_viper;
 pub mod ohran_yeti;
 #[path = "dis/omnibian.rs"]
 pub mod omnibian;
+#[path = "tsp/opaline_sliver.rs"]
+pub mod opaline_sliver;
 #[path = "tsp/ophidian_eye.rs"]
 pub mod ophidian_eye;
 #[path = "csp/orcish_bloodpainter.rs"]

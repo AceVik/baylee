@@ -717,6 +717,8 @@ pub mod garenbrig_carver;
 pub mod garenbrig_paladin;
 #[path = "eld/garenbrig_squire.rs"]
 pub mod garenbrig_squire;
+#[path = "m20/gargos_vicious_watcher.rs"]
+pub mod gargos_vicious_watcher;
 #[path = "eld/garrison_griffin.rs"]
 pub mod garrison_griffin;
 #[path = "eld/garruk_cursed_huntsman.rs"]

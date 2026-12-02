@@ -104,6 +104,7 @@ mod wave28a;
 mod wave28b;
 mod wave28c;
 mod wave28d;
+mod wave29_becomes_target;
 mod wave29_damage_counters;
 mod wave29_effects;
 mod wave29_modal_mana;
@@ -614,6 +615,8 @@ struct Tx<'a> {
     damage_trigger_source_is_attached: bool,
     /// Whether the active damage trigger is a combat-damage trigger.
     damage_trigger_is_combat: bool,
+    /// Whether the active `BecomesTarget` trigger binds `EventObject` to the targeted permanent.
+    becomes_target_binds_target: bool,
     /// Whether the active trigger/chapter body runs inside an optional `DiscardHand` payment.
     in_discard_hand_may: bool,
     /// Whether the active trigger/chapter body runs inside a `ChooseNumberEx` `X` payment.
@@ -903,6 +906,7 @@ impl<'a> Tx<'a> {
             damage_trigger_binds_player: false,
             damage_trigger_source_is_attached: false,
             damage_trigger_is_combat: false,
+            becomes_target_binds_target: false,
             in_discard_hand_may: false,
             in_resolution_chosen_x: false,
             chain_prev_lose_life: false,

@@ -455,6 +455,8 @@ pub mod ivy_dancer;
 pub mod jedit_ojanen_of_efrava;
 #[path = "psal/jedit_s_dragoons.rs"]
 pub mod jedit_s_dragoons;
+#[path = "bok/jetting_glasskite.rs"]
+pub mod jetting_glasskite;
 #[path = "sok/jiwari_the_earth_aflame.rs"]
 pub mod jiwari_the_earth_aflame;
 #[path = "psal/juniper_order_ranger.rs"]
@@ -493,6 +495,8 @@ pub mod keening_banshee;
 pub mod kemuri_onna;
 #[path = "sok/kiku_s_shadow.rs"]
 pub mod kiku_s_shadow;
+#[path = "bok/kira_great_glass_spinner.rs"]
+pub mod kira_great_glass_spinner;
 #[path = "sok/kiri_onna.rs"]
 pub mod kiri_onna;
 #[path = "sok/kitsune_bonesetter.rs"]
@@ -797,6 +801,8 @@ pub mod sewerdreg;
 pub mod shambling_shell;
 #[path = "sok/shape_stealer.rs"]
 pub mod shape_stealer;
+#[path = "bok/shimmering_glasskite.rs"]
+pub mod shimmering_glasskite;
 #[path = "sok/shinen_of_fear_s_chill.rs"]
 pub mod shinen_of_fear_s_chill;
 #[path = "sok/shinen_of_flight_s_wings.rs"]

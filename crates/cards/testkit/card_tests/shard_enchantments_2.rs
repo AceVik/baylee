@@ -35,6 +35,7 @@ pub mod enchantments {
     mod promo_w4;
     mod rooms;
     mod sagas;
+    mod wave29_becomes_target;
 
     include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

@@ -369,6 +369,8 @@ pub mod stitched_assistant;
 pub mod storm_of_souls;
 #[path = "pvow/stormcarved_coast.rs"]
 pub mod stormcarved_coast;
+#[path = "vow/stormchaser_drake.rs"]
+pub mod stormchaser_drake;
 #[path = "pvow/sundown_pass.rs"]
 pub mod sundown_pass;
 #[path = "vow/supernatural_rescue.rs"]

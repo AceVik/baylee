@@ -567,6 +567,8 @@ pub mod karsus_depthguard;
 pub mod katilda_and_lier;
 #[path = "mom/khenra_spellspear.rs"]
 pub mod khenra_spellspear;
+#[path = "ltr/king_of_the_oathbreakers.rs"]
+pub mod king_of_the_oathbreakers;
 #[path = "mom/kithkin_billyrider.rs"]
 pub mod kithkin_billyrider;
 #[path = "mom/knight_of_the_new_coalition.rs"]

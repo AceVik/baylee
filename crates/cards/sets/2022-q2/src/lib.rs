@@ -455,6 +455,8 @@ pub mod hostile_takeover;
 pub mod hypnotic_grifter;
 #[path = "clb/icewind_stalwart.rs"]
 pub mod icewind_stalwart;
+#[path = "snc/illuminator_virtuoso.rs"]
+pub mod illuminator_virtuoso;
 #[path = "clb/imoen_mystic_trickster.rs"]
 pub mod imoen_mystic_trickster;
 #[path = "psnc/incandescent_aria.rs"]

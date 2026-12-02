@@ -428,6 +428,8 @@ pub struct PerTurn {
     pub opponents_attacked: PerTurnTracked<OpponentAttackedRecord>,
     /// Activated abilities activated this turn (`Modifier::FirstActivatedAbilityEachTurnCostLess`).
     pub activated_abilities_this_turn: PerTurnTracked<ActivatedAbilityRecord>,
+    /// Permanents targeted by spells or abilities this turn (`Trigger::BecomesTargetEx` `first_time_each_turn`).
+    pub targeted_this_turn: PerTurnTracked<TargetedRecord>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -538,6 +540,17 @@ pub struct ActivatedAbilityRecord {
     /// Activation-time frozen snapshots of object targets chosen across all
     /// target slots (`targets`, `second_targets`, `third_targets`).
     pub target_snapshots: Vec<std::sync::Arc<crate::object::GameObject>>,
+}
+
+/// One targeting event recorded this turn ([`PerTurn::targeted_this_turn`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TargetedRecord {
+    /// Exact permanent incarnation (CR 400.7) that became a target.
+    pub target: baylee_core::ids::DamageSourceRef,
+    /// Controller of the spell or ability that targeted it.
+    pub source_controller: PlayerId,
+    /// `true` if targeted by a spell, `false` if targeted by an ability.
+    pub by_spell: bool,
 }
 
 impl std::hash::Hash for ActivatedAbilityRecord {
@@ -966,6 +979,7 @@ impl PerTurn {
             energy_removed: PerTurnTracked::default(),
             opponents_attacked: PerTurnTracked::default(),
             activated_abilities_this_turn: PerTurnTracked::default(),
+            targeted_this_turn: PerTurnTracked::default(),
         }
     }
 
@@ -1145,6 +1159,7 @@ impl PerTurn {
         self.energy_removed.items.clear();
         self.opponents_attacked.items.clear();
         self.activated_abilities_this_turn.items.clear();
+        self.targeted_this_turn.items.clear();
     }
 
     /// Resets all counters (called at every turn start).
@@ -1232,6 +1247,7 @@ impl PerTurn {
             energy_removed: _,
             opponents_attacked: _,
             activated_abilities_this_turn: _,
+            targeted_this_turn: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

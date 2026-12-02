@@ -1019,6 +1019,8 @@ pub mod murasa_rootgrazer;
 pub mod mutual_destruction;
 #[path = "jmp/muxus_goblin_grandee.rs"]
 pub mod muxus_goblin_grandee;
+#[path = "pznr/myriad_construct.rs"]
+pub mod myriad_construct;
 #[path = "iko/mysterious_egg.rs"]
 pub mod mysterious_egg;
 #[path = "thb/mystic_repeal.rs"]
@@ -1601,6 +1603,8 @@ pub mod sure_footed_infiltrator;
 pub mod surly_badgersaur;
 #[path = "iko/survivors_bond.rs"]
 pub mod survivors_bond;
+#[path = "pznr/swarm_shambler.rs"]
+pub mod swarm_shambler;
 #[path = "cmr/sweet_gum_recluse.rs"]
 pub mod sweet_gum_recluse;
 #[path = "thb/sweet_oblivion.rs"]

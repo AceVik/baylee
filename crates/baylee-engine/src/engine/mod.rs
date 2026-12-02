@@ -2931,6 +2931,8 @@ mod ward_tests;
 #[cfg(test)]
 mod waterbend_tests;
 #[cfg(test)]
+mod wave29_becomes_target_tests;
+#[cfg(test)]
 mod werewolf_tests;
 #[cfg(test)]
 mod x_flow_tests;

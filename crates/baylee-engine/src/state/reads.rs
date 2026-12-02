@@ -985,6 +985,50 @@ pub(crate) fn card_reads_first_activated_each_turn(def: &CardDef) -> bool {
     })
 }
 
+pub(crate) fn card_reads_first_targeted_each_turn(def: &CardDef) -> bool {
+    (0..def.faces.len().max(1)).any(|face| {
+        def.abilities_for_face(face)
+            .iter()
+            .any(ability_reads_first_targeted_each_turn)
+    })
+}
+
+fn trigger_reads_first_targeted(trigger: &baylee_cards_dsl::Trigger) -> bool {
+    matches!(
+        trigger,
+        baylee_cards_dsl::Trigger::BecomesTargetEx {
+            first_time_each_turn: true,
+            ..
+        }
+    )
+}
+
+fn ability_reads_first_targeted_each_turn(ability: &baylee_cards_dsl::AbilityDef) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Modifier};
+    match ability {
+        AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. } => {
+            trigger_reads_first_targeted(trigger)
+        }
+        AbilityDef::Static(sa) => match &sa.modifier {
+            Modifier::GrantTriggered { trigger, .. }
+            | Modifier::GrantTriggeredUpToOne { trigger, .. } => {
+                trigger_reads_first_targeted(trigger)
+            }
+            Modifier::GrantTriggeredDefinition(def) => ability_reads_first_targeted_each_turn(def),
+            _ => false,
+        },
+        AbilityDef::CopyOnEnter { mods, .. } | AbilityDef::CopyOnEnterUntilEot { mods, .. } => {
+            mods.iter().any(|m| match m {
+                baylee_cards_dsl::CopyMod::GrantAbility(def) => {
+                    ability_reads_first_targeted_each_turn(def)
+                }
+                _ => false,
+            })
+        }
+        _ => false,
+    }
+}
+
 fn ability_reads_first_activated_each_turn(ability: &baylee_cards_dsl::AbilityDef) -> bool {
     use baylee_cards_dsl::{AbilityDef, Modifier};
     match ability {
@@ -2111,6 +2155,14 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
+        }
+        Trigger::BecomesTargetEx { target, source, .. } => {
+            target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
+                || matches!(
+                    source,
+                    baylee_cards_dsl::TargetSourceKind::SpellMatching(sf)
+                        if filter_reads_cast_origin_zone(sf, 0)
+                )
         }
         _ => false,
     }

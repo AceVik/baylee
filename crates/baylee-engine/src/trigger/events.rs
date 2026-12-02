@@ -317,10 +317,17 @@ pub(super) fn event_identity_for(
     state: &GameState,
 ) -> Option<(u32, i16)> {
     let base = state.event_object_identity(id, entry.seq);
-    if matches!(
+    if (matches!(
         trigger,
         Trigger::Sacrificed { .. } | Trigger::Exploited { .. }
-    ) && let Some(departure) = &entry.departure
+    ) || matches!(
+        entry.event,
+        GameEvent::ZoneChanged {
+            object,
+            from: crate::zone::Zone::Battlefield,
+            ..
+        } if object == id
+    )) && let Some(departure) = &entry.departure
     {
         let version = base.map_or_else(|| departure.version.wrapping_add(1), |(v, _)| v);
         return Some((version, departure.power));

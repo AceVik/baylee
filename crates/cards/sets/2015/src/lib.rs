@@ -1439,6 +1439,8 @@ pub mod wild_instincts;
 pub mod wild_slash;
 #[path = "frf/will_of_the_naga.rs"]
 pub mod will_of_the_naga;
+#[path = "ori/willbreaker.rs"]
+pub mod willbreaker;
 #[path = "bfz/windrider_patrol.rs"]
 pub mod windrider_patrol;
 #[path = "ori/woodland_bellower.rs"]

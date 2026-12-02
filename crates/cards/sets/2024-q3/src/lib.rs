@@ -261,6 +261,8 @@ pub mod early_winter;
 pub mod eivor_battle_ready;
 #[path = "acr/eivor_wolf_kissed.rs"]
 pub mod eivor_wolf_kissed;
+#[path = "blb/emberheart_challenger.rs"]
+pub mod emberheart_challenger;
 #[path = "dsk/emerge_from_the_cocoon.rs"]
 pub mod emerge_from_the_cocoon;
 #[path = "dsk/enduring_courage.rs"]
@@ -329,6 +331,8 @@ pub mod flamecache_gecko;
 pub mod flesh_burrower;
 #[path = "dsk/floodfarm_verge.rs"]
 pub mod floodfarm_verge;
+#[path = "blb/flowerfoot_swordmaster.rs"]
+pub mod flowerfoot_swordmaster;
 #[path = "blc/flubs_the_fool.rs"]
 pub mod flubs_the_fool;
 #[path = "blb/for_the_common_good.rs"]
@@ -357,6 +361,8 @@ pub mod galewind_moose;
 pub mod get_out;
 #[path = "dsk/ghost_vacuum.rs"]
 pub mod ghost_vacuum;
+#[path = "dsc/giggling_skitterspike.rs"]
+pub mod giggling_skitterspike;
 #[path = "dsk/give_in_to_violence.rs"]
 pub mod give_in_to_violence;
 #[path = "blb/glarb_calamity_s_augur.rs"]
@@ -419,6 +425,8 @@ pub mod head_of_the_homestead;
 pub mod headsplitter;
 #[path = "blb/heaped_harvest.rs"]
 pub mod heaped_harvest;
+#[path = "blb/heartfire_hero.rs"]
+pub mod heartfire_hero;
 #[path = "blb/hearthborn_battler.rs"]
 pub mod hearthborn_battler;
 #[path = "acr/hemlock_vial.rs"]
@@ -591,6 +599,8 @@ pub mod moonstone_eulogist;
 pub mod moonstone_harbinger;
 #[path = "dsk/most_valuable_slayer.rs"]
 pub mod most_valuable_slayer;
+#[path = "blb/mouse_trapper.rs"]
+pub mod mouse_trapper;
 #[path = "mb2/mox_poison.rs"]
 pub mod mox_poison;
 #[path = "blc/mr_foxglove.rs"]
@@ -609,6 +619,8 @@ pub mod murmuration;
 pub mod nashi_searcher_in_the_dark;
 #[path = "dsk/neglected_manor.rs"]
 pub mod neglected_manor;
+#[path = "blb/nettle_guard.rs"]
+pub mod nettle_guard;
 #[path = "mb2/new_master_of_arms.rs"]
 pub mod new_master_of_arms;
 #[path = "blb/nightwhorl_hermit.rs"]
@@ -775,6 +787,8 @@ pub mod seance_board;
 pub mod seasoned_warrenguard;
 #[path = "dsc/secret_arcade.rs"]
 pub mod secret_arcade;
+#[path = "blb/seedglaive_mentor.rs"]
+pub mod seedglaive_mentor;
 #[path = "blb/seedpod_squire.rs"]
 pub mod seedpod_squire;
 #[path = "dsk/seized_from_slumber.rs"]
@@ -993,6 +1007,8 @@ pub mod value_town;
 pub mod vanish_from_sight;
 #[path = "dsk/vengeful_possession.rs"]
 pub mod vengeful_possession;
+#[path = "blb/veteran_guardmouse.rs"]
+pub mod veteran_guardmouse;
 #[path = "dsk/veteran_survivor.rs"]
 pub mod veteran_survivor;
 #[path = "dsk/vicious_clown.rs"]
@@ -1023,6 +1039,8 @@ pub mod wary_watchdog;
 pub mod waterspout_warden;
 #[path = "blb/wax_wane_witness.rs"]
 pub mod wax_wane_witness;
+#[path = "blb/whiskerquill_scribe.rs"]
+pub mod whiskerquill_scribe;
 #[path = "blb/wick_s_patrol.rs"]
 pub mod wick_s_patrol;
 #[path = "blb/wick_the_whorled_mind.rs"]

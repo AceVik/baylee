@@ -55,6 +55,8 @@ pub mod ajani_wise_counselor;
 pub mod amaranthine_wall;
 #[path = "c18/aminatou_the_fateshifter.rs"]
 pub mod aminatou_the_fateshifter;
+#[path = "m19/amulet_of_safekeeping.rs"]
+pub mod amulet_of_safekeeping;
 #[path = "gs1/ancestor_dragon.rs"]
 pub mod ancestor_dragon;
 #[path = "dom/ancient_animus.rs"]

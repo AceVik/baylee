@@ -207,7 +207,15 @@ pub(crate) fn dies_when_targeted(o: &PublicObject) -> bool {
         matches!(
             ability,
             AbilityDef::Triggered {
-                trigger: Trigger::BecomesTarget,
+                trigger: Trigger::BecomesTarget
+                    | Trigger::BecomesTargetEx {
+                        target: Some(Filter::This),
+                        source: baylee_cards_dsl::TargetSourceKind::SpellOrAbility
+                            | baylee_cards_dsl::TargetSourceKind::Spell,
+                        source_controller: None,
+                        first_time_each_turn: false,
+                        ..
+                    },
                 effects,
                 ..
             } if effects.iter().any(|e| matches!(e, Effect::SacrificeSelf))

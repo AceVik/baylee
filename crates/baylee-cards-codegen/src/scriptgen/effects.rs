@@ -854,10 +854,7 @@ impl Tx<'_> {
                     "TargetSpec::EventObject"
                 }
                 Some("TriggeredTargetLKICopy" | "TriggeredTarget")
-                    if matches!(
-                        self.trigger_mode.as_deref(),
-                        Some("DamageDone" | "DamageDoneOnce")
-                    ) =>
+                    if self.trigger_binds_triggered_target() =>
                 {
                     "TargetSpec::EventObject"
                 }
@@ -1166,10 +1163,7 @@ impl Tx<'_> {
                 || (matches!(
                     defined.as_deref(),
                     Some("TriggeredTargetLKICopy" | "TriggeredTarget")
-                ) && matches!(
-                    self.trigger_mode.as_deref(),
-                    Some("DamageDone" | "DamageDoneOnce")
-                ))
+                ) && self.trigger_binds_triggered_target())
                 || (matches!(
                     defined.as_deref(),
                     Some("TriggeredAttackerLKICopy" | "TriggeredAttacker")
@@ -10629,7 +10623,8 @@ impl Tx<'_> {
                 matches!(
                     self.trigger_mode.as_deref(),
                     Some("DamageDone" | "DamageDoneOnce")
-                )
+                ) || (self.becomes_target_binds_target
+                    && self.trigger_mode.as_deref() == Some("BecomesTarget"))
             }
             _ => false,
         }

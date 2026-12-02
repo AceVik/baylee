@@ -595,6 +595,8 @@ pub mod glorifier_of_dusk;
 pub mod glory_bound_initiate;
 #[path = "akh/glorybringer.rs"]
 pub mod glorybringer;
+#[path = "akh/glyph_keeper.rs"]
+pub mod glyph_keeper;
 #[path = "hou/god_pharaoh_s_faithful.rs"]
 pub mod god_pharaoh_s_faithful;
 #[path = "hou/god_pharaoh_s_gift.rs"]
@@ -825,6 +827,8 @@ pub mod kinjalli_s_sunwing;
 pub mod kopala_warden_of_waves;
 #[path = "xln/kumena_s_speaker.rs"]
 pub mod kumena_s_speaker;
+#[path = "akh/labyrinth_guardian.rs"]
+pub mod labyrinth_guardian;
 #[path = "aer/lathnu_sailback.rs"]
 pub mod lathnu_sailback;
 #[path = "akh/lay_bare_the_heart.rs"]
@@ -1229,6 +1233,8 @@ pub mod sanguine_sacrament;
 pub mod savage_stomp;
 #[path = "akh/scaled_behemoth.rs"]
 pub mod scaled_behemoth;
+#[path = "c17/scalelord_reckoner.rs"]
+pub mod scalelord_reckoner;
 #[path = "akh/scarab_feast.rs"]
 pub mod scarab_feast;
 #[path = "akh/scattered_groves.rs"]
