@@ -40,6 +40,7 @@ impl Tx<'_> {
         let saved_name = std::mem::replace(&mut self.has_resolution_chosen_name, chosen_name);
         let saved_single_player = self.current_single_player_rel;
         let saved_obj_target = self.current_object_target;
+        let saved_spell_target = self.current_spell_target;
         let had_lose_life = chain
             .effects
             .iter()
@@ -63,6 +64,7 @@ impl Tx<'_> {
         self.countered_this_way = saved_countered;
         self.chain_prev_removed_counters = saved_removed_counters;
         self.chain_prev_lose_life = saved_lose_life;
+        self.current_spell_target = saved_spell_target;
         self.current_object_target = saved_obj_target;
         self.current_single_player_rel = saved_single_player;
         self.has_resolution_chosen_name = saved_name;
@@ -311,7 +313,17 @@ impl Tx<'_> {
         } else {
             None
         };
+        let chain_spell_target = chain
+            .target
+            .as_deref()
+            .is_some_and(|t| t.starts_with("TargetSpec::Spell("))
+            && chain.target_exact.is_none()
+            && !chain.target_is_x
+            && !chain.target_up_to_x
+            && chain.target_constraint.is_none()
+            && chain.target_up_to.is_none_or(|n| n <= 1);
         self.current_object_target = chain_obj_target;
+        self.current_spell_target = chain_spell_target;
         if api == "DealDamage"
             && self.prints_simultaneous_damage_to_controller()
             && let Some((effects, next)) =
@@ -469,6 +481,21 @@ impl Tx<'_> {
                 chain.effects.extend(effects);
                 return self.chain_sub_ability(sub, chain);
             }
+            sub.clone_from(&saved_sub);
+            chain.effects.truncate(saved_effects_len);
+            chain.target.clone_from(&saved_target);
+            chain.second_target.clone_from(&saved_second);
+            self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
+            self.body.statics.truncate(saved_statics_len);
+            if let Some(effects) = self.wave30_top_try_generic_choice_change_text(
+                saved_p.clone(),
+                &mut sub,
+                targets_here,
+                chain,
+            ) {
+                chain.effects.extend(effects);
+                return self.chain_sub_ability(sub, chain);
+            }
             sub = saved_sub;
             chain.effects.truncate(saved_effects_len);
             chain.target = saved_target;
@@ -515,6 +542,37 @@ impl Tx<'_> {
             && self.try_target_same_name_zone_all_chain(&mut p, targets_here, &mut sub, chain)
         {
             return self.chain_sub_ability(sub, chain);
+        }
+        if api == "TargetOnly"
+            && !second_target_here
+            && sub.is_some()
+            && let Some(effects) =
+                self.wave30_top_try_target_only_must_block(&p, targets_here, sub.as_deref(), chain)
+        {
+            chain.effects.extend(effects);
+            return Some(());
+        }
+        if api == "Destroy"
+            && !targets_here
+            && !second_target_here
+            && sub.is_some()
+            && let Some(effects) =
+                self.wave30_top_try_destroy_self_unless_then(&p, sub.as_deref(), chain)
+        {
+            chain.effects.extend(effects);
+            return Some(());
+        }
+        if api == "Nothing"
+            && self.on_a_spell
+            && spec.trim_start().starts_with("SP$")
+            && !targets_here
+            && chain.target.is_none()
+            && chain.effects.is_empty()
+            && sub.is_none()
+            && p.exhausted()
+        {
+            chain.effects.push("Effect::Sequence(&[])".to_string());
+            return Some(());
         }
         if api == "ChangeZone"
             && targets_here
@@ -1354,6 +1412,18 @@ impl Tx<'_> {
                 || self.sub_is_api(sub.as_deref(), "PutCounter"))
         {
             self.remembered_token_follow_up(&mut p, &mut sub, target.as_deref(), targets_a_player)?
+        } else if !second_target_here
+            && api == "Token"
+            && p.peek("RememberTokens") == Some("True")
+            && self.sub_is_api(sub.as_deref(), "Effect")
+            && let Some(effects) = self.wave30_top_try_token_ltb_exile(
+                &mut p,
+                &mut sub,
+                target.as_deref(),
+                targets_a_player,
+            )
+        {
+            effects
         } else if !second_target_here
             && api == "ChangeZone"
             && !targets_here
@@ -4646,6 +4716,8 @@ impl Tx<'_> {
             && let Some(draw_expr) = self.draw_cost_effect(raw_cost)
         {
             Price::Part(format!("__DRAW__:{draw_expr}"))
+        } else if let Some(n) = Self::wave30_top_parse_mill_unless(payer, switched, raw_cost) {
+            Price::Part(format!("__MILL__:{n}"))
         } else {
             self.unless_price(raw_cost)?
         };
@@ -4891,6 +4963,10 @@ impl Tx<'_> {
             (Price::Part(part), false) => {
                 if let Some(n) = part.strip_prefix("__PAY_ENERGY__:") {
                     format!("Effect::MayPayEnergyOr {{ amount: {n}, effect: &{one} }}")
+                } else if let Some(n) = part.strip_prefix("__MILL__:") {
+                    format!(
+                        "Effect::PlayerMayMillOr {{ player: {payer}, count: {n}, effect: &{one} }}"
+                    )
                 } else if let Some(mana) = part.strip_prefix("__WATERBEND__:") {
                     format!(
                         "Effect::PlayerMayWaterbendOr {{ player: {payer}, mana: {mana}, effect: &{one} }}"
@@ -5026,7 +5102,30 @@ impl Tx<'_> {
         // to the first target if there is one and to the source if not.
         let aimed = target.unwrap_or("TargetSpec::AnyPlayer");
         Some(match api {
-            "TwoPiles" => self.targeted_battlefield_two_piles_effect(p, target, targets_here)?,
+            "TwoPiles" => {
+                let mut probe = p.clone();
+                if let Some(effs) =
+                    self.targeted_battlefield_two_piles_effect(&mut probe, target, targets_here)
+                {
+                    *p = probe;
+                    effs
+                } else {
+                    self.wave30_top_two_piles_effect(p, target, targets_here)?
+                }
+            }
+            "Recruit" => {
+                Self::wave30_top_recruit_effect(p, target, targets_here, prior_target_used)?
+            }
+            "Balance" => self.wave30_top_balance_effect(p, target, targets_here)?,
+            "ChangeText" => {
+                Self::wave30_top_change_text_effect(p, target, targets_here, single_target)?
+            }
+            "ExchangeLife" => {
+                Self::wave30_top_exchange_life_effect(p, target, targets_here, single_target)?
+            }
+            "Nothing" => {
+                Self::wave30_top_nothing_effect(p, target, targets_here, prior_target_used)?
+            }
             "Amass" => self.amass_effect(p, target, targets_a_player)?,
             "Empower" => self.wave17b_empower_effect(p, target, targets_a_player)?,
             "Incubate" => self.incubate_effect(p, target, targets_a_player)?,
@@ -6425,7 +6524,12 @@ impl Tx<'_> {
             }
             "SacrificeAll" => {
                 if targets_here {
-                    return None;
+                    return self.wave30_top_sacrifice_all_defined(
+                        p.take("Defined").as_deref(),
+                        target,
+                        targets_here,
+                        single_target,
+                    );
                 }
                 if let Some(ctrl) = p.take("Controller")
                     && ctrl != "You"
@@ -6462,7 +6566,12 @@ impl Tx<'_> {
                         {
                             vec!["Effect::SacrificeEvent".to_string()]
                         }
-                        _ => return None,
+                        other => self.wave30_top_sacrifice_all_defined(
+                            other,
+                            target,
+                            targets_here,
+                            single_target,
+                        )?,
                     }
                 }
             }
@@ -6634,7 +6743,12 @@ impl Tx<'_> {
             "Fog" => vec!["Effect::PreventAllCombatDamageThisTurn".to_string()],
             "DamageAll" => {
                 if targets_here {
-                    return self.evenly_divided_damage_all(p, target);
+                    let mut probe = p.clone();
+                    if let Some(effs) = self.evenly_divided_damage_all(&mut probe, target) {
+                        *p = probe;
+                        return Some(effs);
+                    }
+                    return self.wave30_top_targeted_player_damage_all(p, target, single_target);
                 }
                 let raw_dmg = p.take("NumDmg")?;
                 let threshold_dmg = self
@@ -7219,31 +7333,7 @@ impl Tx<'_> {
                     Some("Permanent") => "Duration::Indefinitely",
                     Some(_) => return None,
                 };
-                match p.take("Gains").as_deref() {
-                    Some("Choice") => {
-                        if p.take("Choices").as_deref() != Some("AnyColor") {
-                            return None;
-                        }
-                        vec![format!(
-                            "Effect::ProtectionFromChosenColor {{ duration: {duration} }}"
-                        )]
-                    }
-                    Some(gains) => {
-                        let mut out = Vec::new();
-                        for part in gains.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-                            let from =
-                                self.protection_filter(&format!("Protection from {part}"))?;
-                            out.push(format!(
-                                "Effect::continuous(&Filter::This, Modifier::ProtectionFrom(&{from}), {duration})"
-                            ));
-                        }
-                        if out.is_empty() {
-                            return None;
-                        }
-                        out
-                    }
-                    None => return None,
-                }
+                self.wave30_top_protection_effect(p, duration)?
             }
             "Counter" => self.wave18c_counter_effect(p, target, targets_here, true)?,
             "Attach" => {
@@ -7798,10 +7888,12 @@ impl Tx<'_> {
                 Some(("Effect::CopyTargetAbility".to_string(), count))
             }
             (None, Some("TriggeredSpellAbility"))
-                if matches!(
+                if (matches!(
                     self.trigger_mode.as_deref(),
                     Some("SpellCast" | "SpellCastOrCopy" | "LoyaltyAbilityActivated")
-                ) && !targets_here
+                ) || (self.trigger_mode.as_deref() == Some("AbilityCast")
+                    && self.wave30_top_allow_ability_cast_copy()))
+                    && !targets_here
                     && target.is_none() =>
             {
                 Some(("Effect::CopyEventSpellOrAbility".to_string(), count))

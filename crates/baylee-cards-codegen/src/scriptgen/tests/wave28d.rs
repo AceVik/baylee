@@ -774,7 +774,7 @@ fn wave28d_filter_copy_and_pump_refusals() {
         // CopySpellAbility on AbilityCast (engine EventAbility not wired to CopySpellOrAbility) MUST refuse!
         "Name:BracersLike\nManaCost:2\nTypes:Artifact\n\
          T:Mode$ AbilityCast | ValidCard$ Creature.YouCtrl | ValidSA$ SpellAbility.!ManaAbility | TriggerZones$ Battlefield | Execute$ TrigCopy\n\
-         SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | MayChooseTarget$ True",
+         SVar:TrigCopy:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | CopyAmount$ 2 | MayChooseTarget$ True",
         // Pump "must be blocked if able" (NOT Lure!) MUST refuse!
         "Name:CompelledDuel\nManaCost:1 G\nTypes:Sorcery\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +3 | NumDef$ +3 | KW$ HIDDEN CARDNAME must be blocked if able.",

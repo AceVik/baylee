@@ -109,6 +109,7 @@ mod wave29a;
 mod wave29b;
 mod wave29c;
 mod wave29d;
+mod wave30_top;
 mod wave30a;
 mod wave30b;
 mod wave30c;
@@ -747,6 +748,8 @@ struct Tx<'a> {
     /// True while lowering a line/chain that targets an object (used to gate
     /// `Targeted.<Type>+Attached` and `Targeted.Other+<...>` battlefield filters).
     current_object_target: bool,
+    /// True while lowering a line/chain targeting a single spell on the stack.
+    pub(super) current_spell_target: bool,
     /// True while inside a chain opened by a leading `DB$ Cleanup | ClearRemembered$ True`
     /// (*Deathrender*).
     preceded_by_cleanup: bool,
@@ -952,6 +955,7 @@ impl<'a> Tx<'a> {
             capture_scope: None,
             current_single_player_rel: None,
             current_object_target: false,
+            current_spell_target: false,
             preceded_by_cleanup: false,
             mana_cost: &script.mana_cost,
             countered_this_way: false,
