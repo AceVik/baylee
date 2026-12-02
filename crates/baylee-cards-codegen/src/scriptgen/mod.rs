@@ -94,6 +94,7 @@ mod wave27b;
 mod wave27c;
 mod wave27d;
 mod wave27e;
+mod wave28_damage_draw;
 mod wave28_effects;
 mod wave28_pump_copy;
 mod wave28_zones;
@@ -621,6 +622,8 @@ struct Tx<'a> {
     /// with `RememberRemoved$ True` so `Count$RememberedSize` maps to
     /// `Amount::ThisWay(ThisWay::CountersRemovedFromTargets)`.
     chain_prev_removed_counters: bool,
+    wave28_chain_has_object_target: bool,
+    wave28_remembered_target_player: bool,
     /// Temporary `Amount::ThisWay(...)` binding while walking follow-up steps of a
     /// `RemoveCounter | RememberRemoved$/RememberAmount$` or `MoveCounter | RememberPut$/RememberAmount$` chain.
     chain_remembered_amount_expr: Option<&'static str>,
@@ -886,6 +889,8 @@ impl<'a> Tx<'a> {
             in_resolution_chosen_x: false,
             chain_prev_lose_life: false,
             chain_prev_removed_counters: false,
+            wave28_chain_has_object_target: false,
+            wave28_remembered_target_player: false,
             chain_remembered_amount_expr: None,
             single_object_target: false,
             cost_beholds_or_reveals: false,

@@ -48,9 +48,17 @@ impl Tx<'_> {
         let saved_removed_counters = self.chain_prev_removed_counters;
         let saved_countered = self.countered_this_way;
         let saved_rem_cmc = self.remembered_cmc;
+        let saved_wave28_obj_tgt = self.wave28_chain_has_object_target;
+        let saved_wave28_rem_player = self.wave28_remembered_target_player;
+        if !self.in_chain_resolution {
+            self.wave28_chain_has_object_target = self.wave28_tree_may_target_object(spec);
+            self.wave28_remembered_target_player = false;
+        }
         let saved_in_chain = std::mem::replace(&mut self.in_chain_resolution, true);
         let result = self.chain_inner(spec, chain);
         self.in_chain_resolution = saved_in_chain;
+        self.wave28_remembered_target_player = saved_wave28_rem_player;
+        self.wave28_chain_has_object_target = saved_wave28_obj_tgt;
         self.remembered_cmc = saved_rem_cmc;
         self.countered_this_way = saved_countered;
         self.chain_prev_removed_counters = saved_removed_counters;
@@ -5194,6 +5202,12 @@ impl Tx<'_> {
                 ) {
                     return Some(fx);
                 }
+                self.wave28_damage_draw_prepare_deal_damage(
+                    p,
+                    target,
+                    targets_a_player,
+                    single_target,
+                );
                 let to = if turn_start_hand.is_some() {
                     "TargetSpec::Player(PlayerRel::You)".to_string()
                 } else {
@@ -5312,7 +5326,14 @@ impl Tx<'_> {
                     "DealDamage"
                 };
                 let dmg = if let Some(src) = damage_source {
-                    if src == "Self" {
+                    if let Some(grantor_dmg) = self.wave28_damage_draw_deal_damage_source(
+                        &src,
+                        no_prevention,
+                        &num_dmg,
+                        &to,
+                    ) {
+                        grantor_dmg
+                    } else if src == "Self" {
                         let n = self.amount_or_count_ext(&num_dmg)?;
                         format!("Effect::{damage_effect} {{ amount: {n}, target: {to} }}")
                     } else if src == "Targeted"
@@ -5666,6 +5687,11 @@ impl Tx<'_> {
             "Discard" if p.peek("Mode") == Some("TgtChoose") => {
                 if let Some(effs) =
                     self.wave28d_discard_tgt_choose_extra(p, target, targets_a_player)
+                {
+                    return Some(effs);
+                }
+                if let Some(effs) =
+                    self.wave28_damage_draw_discard_unless_type(p, target, targets_a_player)
                 {
                     return Some(effs);
                 }
@@ -6451,6 +6477,9 @@ impl Tx<'_> {
             // line targets, or on the player `Defined$` names. With
             // neither, nothing is shielded, and that is not a card.
             "PreventDamage" => {
+                if let Some(fx) = self.wave28_damage_draw_prevent_damage(p, target) {
+                    return Some(fx);
+                }
                 let raw_amount = p.take("Amount")?;
                 let n = if self.svars.get(raw_amount.trim()).map(|d| d.trim())
                     == Some("Count$Domain")

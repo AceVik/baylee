@@ -10795,6 +10795,9 @@ impl Tx<'_> {
         if let Some(expr) = self.wave28_effects_amount_ext(&resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.wave28_damage_draw_amount_ext(trimmed, &resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
