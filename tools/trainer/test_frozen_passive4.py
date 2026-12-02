@@ -8,10 +8,28 @@ import model4 as M
 from test_training_execution4 import batch_fixture
 from training4.execution import plan_batch
 from training4.device_loss import compute_device_loss
-from training4.optimizer_step import update_parameters
+from training4.optimizer_step import has_candidate_supervision, update_parameters
 
 
 class FrozenPassiveTest(unittest.TestCase):
+    def test_candidate_update_needs_a_weighted_trainable_choice(self):
+        batch = {
+            "step_valid": torch.tensor([[False, True, True, True, True]]),
+            "is_decision": torch.tensor([[True, False, True, True, True]]),
+            "loss_weight": torch.tensor([[1.0, 1.0, 0.0, 1.0, 1.0]]),
+            "head": torch.tensor([[0, 0, 0, 0, 2]]),
+            "cand_mask": torch.tensor([[[True, True], [True, True], [True, True],
+                                         [True, False], [True, True]]]),
+            "cand_free_mask": torch.zeros(1, 5, 2),
+        }
+        self.assertFalse(has_candidate_supervision(batch))
+        batch["loss_weight"][0, 2] = 0.5
+        self.assertTrue(has_candidate_supervision(batch))
+        batch["head"][0, 2] = 1
+        self.assertFalse(has_candidate_supervision(batch))
+        batch["cand_free_mask"][0, 2, 0] = 1.0
+        self.assertTrue(has_candidate_supervision(batch))
+
     def test_passive_memory_then_real_update_matches_without_spurious_adam_step(self):
         torch.set_num_threads(1)
         torch.manual_seed(832)

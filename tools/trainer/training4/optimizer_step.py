@@ -4,6 +4,16 @@ import torch
 from .optimizer_groups import apply_relational_warmup
 
 
+def has_candidate_supervision(batch):
+    """Whether the CPU batch has a weighted choice or subset for the candidate head."""
+    eligible = batch["step_valid"] & batch["is_decision"] & (batch["loss_weight"] > 0)
+    head = batch["head"]
+    mask = batch["cand_mask"]
+    choices = (head == 0) & (mask.sum(dim=-1) > 1)
+    subsets = (head == 1) & (mask & (batch["cand_free_mask"] > 0)).any(dim=-1)
+    return bool((eligible & (choices | subsets)).any())
+
+
 def update_parameters(loss, net, optimizer, checkpoint_writer, schedule, update_number, profile=None):
     """Consume a loss only when it reaches trainable parameters.
 
