@@ -9084,6 +9084,17 @@ time. The gate holds the `TextBuffer` now, whose own `PartialEq` carries the
 caret and the anchor; the type change is its own counter-test, because the
 expression that dropped them no longer compiles.
 
+**The builder the gear opens is in the gate too (report 01a2385f,
+03.12.2026).** It floats over the sheet (`filterui::floating_popover`) and is
+drawn out of the same `Browser`, but the gate held nothing of it, so every
+press in it that left the box's text alone — the gear itself when the box was
+not typing, "Bedingung hinzufügen…" unfolding its menu, ✕ and "Fertig" —
+changed the model and drew nothing until another seat's move rebuilt the sheet
+by chance. `BrowserGate::builder` holds the whole `FilterPanel`, as the
+drawer's `Naming::panel` already did for the card-name chooser;
+`sheet_tests::every_press_in_the_filter_builder_is_drawn` presses all three
+and reads what `sync_tray` draws.
+
 It is the **sixth** retained tree and it is *not* a sixth root: the veil
 stands at `Z_VEIL` and the panel at `Z_SHEET` with the shelf's `Z_LEDGE`
 between them, and a `ZIndex` orders a node only among its own parent's

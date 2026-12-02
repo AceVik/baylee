@@ -97,6 +97,14 @@ fn every_field_of_the_revision_is_both_compared_and_assigned() {
 /// `(open: false, for_choice: true)` is a shut sheet a question owns, which
 /// no `Browser` is ever in. They are `hud::SheetOwner` now, so
 /// the count below is a parse check and the honesty is in the type.
+///
+/// Eight since 03.12.2026, and the eighth is the same defect a third time:
+/// the gear's filter builder floats over the sheet and is drawn out of the
+/// browser's model, but nothing of it was in the gate, so a press that left
+/// the box's text alone — adding a condition, the panel's ✕ and "Fertig" —
+/// redrew nothing (report 01a2385f).
+/// `sheet_tests::every_press_in_the_filter_builder_is_drawn` presses them
+/// and reads what is drawn.
 #[test]
 fn the_browsers_gate_is_filled_field_by_field() {
     let hud = include_str!("../../hud.rs");
@@ -120,7 +128,7 @@ fn the_browsers_gate_is_filled_field_by_field() {
                 .then_some(name)
         })
         .collect();
-    assert_eq!(fields.len(), 7, "the fields did not parse: {fields:?}");
+    assert_eq!(fields.len(), 8, "the fields did not parse: {fields:?}");
 
     let built = built_in
         .split_once("let browser = super::BrowserGate {")

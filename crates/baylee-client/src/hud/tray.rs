@@ -700,6 +700,7 @@ pub fn sync_tray(
         sort: duel.browser.sort(),
         descending: duel.browser.descending(),
         view: settings.zone_view,
+        builder: duel.browser.builder().cloned(),
     };
     let raw_syntax = syntax.is_some_and(|s| s.open);
     let syntax_open = raw_syntax && browser.sheet.open() && duel.browser.builder().is_none();

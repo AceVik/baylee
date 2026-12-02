@@ -1110,6 +1110,17 @@ struct BrowserGate {
     /// so a panel that could not see it changing is three buttons that do
     /// nothing.
     view: baylee_client_core::browser::ViewMode,
+    /// The filter builder the gear opens, whole, while it stands.
+    ///
+    /// Its own field for the reason every one above is: the builder is drawn
+    /// out of this model (`filterui::floating_popover`), and most of what its
+    /// buttons do leaves the box's text where it was — "Bedingung
+    /// hinzufügen…" opens a list, ✕ and "Fertig" shut the panel, and
+    /// resetting an empty filter changes nothing but the panel. Without it
+    /// the gate saw none of that, so every such press changed the model and
+    /// redrew nothing until another player's move rebuilt the sheet (report
+    /// 01a2385f, 02.12.2026).
+    builder: Option<baylee_client_core::filterdialog::FilterPanel>,
 }
 
 /// Which snapshot the overlay currently shows.

@@ -545,6 +545,73 @@ fn a_maximised_sheet_offers_to_put_itself_back() {
     );
 }
 
+/// The gear's filter builder is redrawn by every press in it, including the
+/// ones that leave the box's text where it was.
+///
+/// The zone dialog's gate held the box's text and caret but nothing of the
+/// builder, so opening it, unfolding "Bedingung hinzufügen…" and shutting it
+/// with "Fertig" each changed the model and drew nothing until another
+/// player's move happened to rebuild the sheet (report 01a2385f). Pressed
+/// here the way `input::clicks::filter_press` presses them, and read off
+/// what `sync_tray` draws.
+#[test]
+fn every_press_in_the_filter_builder_is_drawn() {
+    use baylee_client_core::filterdialog::{Act, Adding, Control};
+
+    let mut duel = duel_with(false);
+    duel.statics = Some(baylee_client_core::test_support::statics(8));
+    duel.browser.open();
+    let mut app = bar_of(duel);
+
+    let acts = |app: &mut App| -> Vec<Act> {
+        app.world_mut()
+            .query::<&crate::filterui::FilterAct>()
+            .iter(app.world())
+            .map(|act| act.0)
+            .collect()
+    };
+    assert!(acts(&mut app).is_empty(), "a builder before the gear");
+
+    // The gear, as `browser_click` answers it. The box was not holding the
+    // keyboard, so nothing else about the sheet moves.
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .browser
+        .toggle_builder();
+    app.update();
+    let drawn = acts(&mut app);
+    assert!(
+        drawn.contains(&Act::AddStep(Adding::Kinds)),
+        "the gear opened a builder nobody drew: {drawn:?}"
+    );
+
+    // "Bedingung hinzufügen…": the menu of kinds unfolds, the text stays.
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .browser
+        .filter_act(Act::AddStep(Adding::Kinds));
+    app.update();
+    let drawn = acts(&mut app);
+    assert!(
+        drawn.contains(&Act::AddStep(Adding::Closed))
+            && drawn.contains(&Act::AddStep(Adding::Keys(Control::Text))),
+        "the add button unfolded a menu nobody drew: {drawn:?}"
+    );
+
+    // "Fertig": the builder's caret and the panel, both at once.
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.browser.filter_act(Act::StopTyping);
+        duel.browser.close_builder();
+    }
+    app.update();
+    let drawn = acts(&mut app);
+    assert!(
+        drawn.is_empty(),
+        "the builder stood on after Fertig: {drawn:?}"
+    );
+}
+
 /// The end screen's veil is not the zone dialog's, and a rebuild of the
 /// one does not take the other.
 ///
