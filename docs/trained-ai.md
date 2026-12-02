@@ -3775,7 +3775,8 @@ decoded action to pass the engine's offer check. Attacks currently require one
 defender. If other rules make the sampled subset illegal, the seat stops. Raw
 decoder round-trip and the engine's offered-answer check must also succeed.
 An engine-proven unique pass, mandatory mulligan keep, sole offered color or number,
-mandatory sole target, or empty combat declaration with no attackers or blockers offered is accepted
+mandatory sole target, empty or required singleton card selection, or empty combat declaration
+with no attackers or blockers offered is accepted
 as a forced answer and reported separately. Other forced
 shapes, unsupported pair heads, unresolved groups, runtime fallbacks, decoding
 failures, and observation failures stop the seat without invoking the ranked

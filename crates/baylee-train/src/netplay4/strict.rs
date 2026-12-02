@@ -106,6 +106,15 @@ pub(crate) fn validate_strict_answer(
             min == max && min == value
         }
         (
+            Pending::ChooseCards {
+                options, min, max, ..
+            },
+            PlayerAction::ChooseObjects { objects },
+        ) => {
+            (*min == 0 && *max == 0 && objects.is_empty())
+                || (*min == 1 && *max == 1 && options.len() == 1 && objects == options)
+        }
+        (
             Pending::ChooseTargets {
                 options,
                 player_options,
@@ -223,4 +232,41 @@ pub(crate) fn validate_raw_representation(
         HeadKind4::PairPick | HeadKind4::ScalarValue => {}
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_core::ids::{ObjectId, PlayerId};
+    use baylee_engine::choice::ChoicePrompt;
+
+    #[test]
+    fn only_a_proven_unique_card_answer_may_be_forced() {
+        let a = ObjectId::new(1, 0);
+        let b = ObjectId::new(2, 0);
+        let offer = |options, min, max| Pending::ChooseCards {
+            player: PlayerId::new(0),
+            options,
+            min,
+            max,
+            prompt: ChoicePrompt::PutBackOnTop,
+            total: None,
+        };
+        let checked = |question: Pending, objects: Vec<ObjectId>| {
+            let action = PlayerAction::ChooseObjects { objects };
+            (
+                question.answer_fault(&action).is_none(),
+                validate_strict_answer(&question, &action, SourceKind4::Forced, &[]).is_ok(),
+            )
+        };
+        assert_eq!(checked(offer(vec![], 0, 0), vec![]), (true, true));
+        assert_eq!(checked(offer(vec![a], 1, 1), vec![a]), (true, true));
+        assert_eq!(checked(offer(vec![a], 1, 1), vec![b]), (false, false));
+        for answer in [vec![], vec![a]] {
+            assert_eq!(checked(offer(vec![a], 0, 1), answer), (true, false));
+        }
+        for order in [vec![a, b], vec![b, a]] {
+            assert_eq!(checked(offer(vec![a, b], 2, 2), order), (true, false));
+        }
+    }
 }
