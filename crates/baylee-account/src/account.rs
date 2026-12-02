@@ -9,6 +9,7 @@ use zeroize::Zeroizing;
 
 mod advent;
 mod archive;
+mod assistant;
 pub use advent::check_advent_image;
 mod challenges;
 mod decks;

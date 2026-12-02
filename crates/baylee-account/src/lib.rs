@@ -41,8 +41,8 @@ pub use admission::{Admission, ChallengeSeat, GatewayHttp, Turned};
 #[cfg(feature = "client")]
 pub use admission::{RankedDeck, RankedSeat};
 pub use central_api::{
-    Bearer, Endpoint, Error, SignedToken, Token, advent, challenges, chat as chat_api, funding,
-    gateway, groups, owner, profile, ranked, social, terms, wire,
+    Bearer, Endpoint, Error, SignedToken, Token, advent, assistant, challenges, chat as chat_api,
+    funding, gateway, groups, owner, profile, ranked, social, terms, wire,
 };
 #[cfg(feature = "client")]
 pub use central_client as sdk;
