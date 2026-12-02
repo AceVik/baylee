@@ -616,6 +616,67 @@ start of every job. Raise the base image's digest (`Settings::base`) in the
 same change; it is pinned because the macOS archives a release signs are
 built in it.
 
+### The Linux and Windows runners
+
+On 02.12.2026 the tag `v0.3.1-beta.o1` waited because 25 CodeQL runs (each
+analysing Rust for hours, several for the same pull request) held every
+GitHub runner the account may use at once. Cancelling the twelve that newer
+runs of the same ref had overtaken let it start within a minute. So check
+`gh run list --status in_progress` first when a tag waits; the owner's two
+machines below are for releases that should not wait at all.
+
+- **acenb** (the owner's Linux laptop, Ubuntu, label `baylee-acenb`) runs a
+  tag's `version`, `legacy-archives` and `notes` while the repository
+  variable `LINUX_RELEASE_RUNNER` is `self-hosted`. Those three hold no
+  write token and no secret. `client-profile` and `publish` (write token),
+  `signer` and `sign` (the signing key) stay on GitHub's image: acenb's
+  runner keeps its home from job to job, so a build script of an earlier job
+  could still be there, and the signer is built where no earlier job ran
+  (the reason it is a job of its own). Nothing that calls
+  `.github/actions/linux-deps` may go there either: it runs `sudo apt-get`,
+  which the runner's user cannot.
+- **bigace** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
+  a tag's `x86_64-pc-windows-msvc` row while `WINDOWS_RELEASE_RUNNER` is
+  `self-hosted`. On GitHub's image that row took 92 minutes in
+  `0.3.0-beta.o1`. The machine has to be booted into Windows for it; a job
+  queued while it is not waits up to 24 hours, so delete the variable before
+  a tag when bigace stays in Ubuntu or is off.
+
+Both are ordinary runners, not just-in-time ones like the Mac's, set up by
+hand (acenb on 02.12.2026; bigace's is being set up):
+
+- **Who can reach them.** As for the Mac (§"The macOS runner"), the fork
+  policy asks for approval of every external contributor's run, and a
+  job-started hook (`ACTIONS_RUNNER_HOOK_JOB_STARTED`, set in the service, not
+  in the runner's own `.env`, and owned by root or the administrators so no
+  job can rewrite it) fails every job that is not this repository's push to
+  main, `v*` tag or dispatch before its first step. The workflows send them
+  `v*` tags only.
+- **Whose rights.** acenb: system user `gh-runner` (no sudo, no groups, home
+  `/var/lib/gh-runner`), unit `gh-runner.service` (runs `runsvc.sh`; with
+  `run.sh` a restart left the old listener connected), hook
+  `/etc/gh-runner/job-guard.sh`. The unit hides `/home`, `/root`, MediaVault,
+  the AI players' files and `/mnt` and mounts the system read-only. Its slice
+  `baylee-ci.slice` sits beside the AI players' `baylee-ai.slice` under
+  `baylee.slice` (a slice's name is its place: `gh-runner.slice` had landed
+  under a `gh.slice` of its own and weighed as much as all the AI players):
+  CPU weight 10 against their 40, at most six threads, 10 GB.
+- **Registration.** `gh api -X POST
+  repos/AceVik/baylee/actions/runners/registration-token --jq .token`, piped
+  over ssh into the runner's `ACTIONS_RUNNER_INPUT_TOKEN`, never an argument
+  or a file. The runner updates itself, so its directory belongs to its user.
+
+acenb also trains the x86_64 Linux client profile (§"The client's profile")
+on its Radeon 780M with the lid closed. `baylee-gpu-session.service` is a
+headless Sway (wlroots' headless backend, Vulkan renderer on
+`/dev/dri/renderD128`, socket `/run/baylee-gpu/wayland-1`) without a monitor,
+a desktop or an install target: `baylee-pgo-client.service` requires it and
+runs `cargo tools pgo client` as user `baylee-pgo` in
+`/var/lib/baylee-pgo/baylee` (check out the commit there first), in the same
+slice, and the session stops with it. `vkcube` drew through RADV there, not
+llvmpipe (02.12.2026). The panel's backlight stays at 0 behind the closed
+lid (`/etc/udev/rules.d/81-backlight-no-clamp.rules` lets systemd restore 0).
+
 ## Installers
 
 The owner asked on 06.10.2026 for installers like other desktop apps have.

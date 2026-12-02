@@ -46,8 +46,13 @@ jobs:
     # `refs/tags/v*`), and whose cold `dist` build took GitHub's image four to
     # five hours a row (0.2.2-beta.o1, 27.11.2026). A pull request, `ci:full`
     # included, never reaches that machine. Any other value runs them on
-    # GitHub's image (docs/releasing.md §"The macOS runner").
-    runs-on: ${{ inputs.source-run != '' && 'ubuntu-24.04' || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.os }}
+    # GitHub's image (docs/releasing.md §"The macOS runner"). The Windows x64
+    # row of a `v*` tag builds on the owner's PC bigace (label `baylee-bigace`)
+    # while `WINDOWS_RELEASE_RUNNER` is `self-hosted`: on GitHub's image that
+    # row took 92 minutes in 0.3.0-beta.o1 (02.12.2026), and a tag
+    # waits for a free slot first (docs/releasing.md §"The Linux and Windows
+    # runners").
+    runs-on: ${{ inputs.source-run != '' && 'ubuntu-24.04' || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.target == 'x86_64-pc-windows-msvc' && vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Windows","X64","baylee-bigace"]') || matrix.os }}
     # A build's p95 ×1.5 (06.–08.10.2026, before the build was narrowed to the
     # shipped desktop programs). A promotion verifies and copies in 2–3 minutes,
     # so 15 is its bound, not a build's. Those bounds are `package-check`'s: a
