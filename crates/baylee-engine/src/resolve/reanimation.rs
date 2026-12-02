@@ -34,12 +34,16 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             owner_control,
             counters,
         } => {
-            for id in moving_objects(state, res, target) {
-                if matches!(target, TargetSpec::EventObject)
-                    && subjects::event(state, res).is_some_and(|r| !subjects::is_current(state, r))
-                {
-                    continue;
+            let objects: SmallVec<[ObjectId; 2]> = if matches!(target, TargetSpec::EventObject) {
+                if let Some(card) = subjects::event_in_graveyard(state, res) {
+                    smallvec::smallvec![card.object]
+                } else {
+                    moving_objects(state, res, target)
                 }
+            } else {
+                moving_objects(state, res, target)
+            };
+            for id in objects {
                 return_card(state, id, you, owner_control, counters);
             }
             None
@@ -63,20 +67,28 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::Assimilate { target } => {
-            use baylee_cards_dsl::{CounterKind, Modifier};
+            use baylee_cards_dsl::{Amount, CounterKind, Duration, Modifier, MoveSubject};
             use baylee_core::{generated::subtypes, types::TypeSet};
             const MODIFIERS: &[Modifier] = &[
                 Modifier::AddType(TypeSet::ARTIFACT.union(TypeSet::CREATURE)),
                 Modifier::ReplaceCreatureTypes(subtypes::creature::BORG),
             ];
-            return_modified(
+            move_and_modify(
                 state,
                 res,
-                target,
-                false,
-                false,
-                Some((CounterKind::P1P1, 1)),
-                MODIFIERS,
+                MoveAndModifySpec {
+                    subject: MoveSubject::Target(target),
+                    expected_origin: None,
+                    blink: false,
+                    owner_control: false,
+                    tapped: false,
+                    face: None,
+                    counters: Some((CounterKind::P1P1, Amount::Fixed(1))),
+                    modifiers: MODIFIERS,
+                    duration: Duration::Indefinitely,
+                    attach_source: false,
+                    when_source_leaves: None,
+                },
             );
             None
         }
@@ -308,11 +320,19 @@ fn move_and_modify(state: &mut GameState, res: &Resolution, spec: MoveAndModifyS
     let raw_candidates: SmallVec<[ObjectId; 4]> = match spec.subject {
         baylee_cards_dsl::MoveSubject::Target(target) => {
             if matches!(target, TargetSpec::EventObject)
-                && subjects::event(state, res).is_some_and(|r| !subjects::is_current(state, r))
+                && !spec.blink
+                && spec.expected_origin == Some(baylee_cards_dsl::ZoneRef::Graveyard)
+                && let Some(card) = subjects::event_in_graveyard(state, res)
             {
-                return;
+                smallvec::smallvec![card.object]
+            } else {
+                if matches!(target, TargetSpec::EventObject)
+                    && subjects::event(state, res).is_some_and(|r| !subjects::is_current(state, r))
+                {
+                    return;
+                }
+                moving_objects(state, res, target).into_iter().collect()
             }
-            moving_objects(state, res, target).into_iter().collect()
         }
         baylee_cards_dsl::MoveSubject::AllInZone { zone, filter } => {
             zone_sel_candidates(state, res, zone, filter)

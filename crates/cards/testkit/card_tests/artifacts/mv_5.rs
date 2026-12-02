@@ -12,12 +12,15 @@ fn set_counters(engine: &mut Engine<RegistryLookup>, id: ObjectId, kind: Counter
 }
 mod al_abara_s_carpet;
 mod amulet_of_unmaking;
+mod atmospheric_greenhouse;
 mod belbe_s_portal;
 mod blinkmoth_urn;
 mod cauldron_of_souls;
 mod chocobo_racetrack;
 mod citanul_flute;
 mod coat_of_arms;
+mod dawnsire_sunstar_dreadnought;
+mod debris_field_crusher;
 mod dragon_arch;
 mod eldrazi_monument;
 mod farsight_mask;
@@ -39,6 +42,7 @@ mod ring_of_three_wishes;
 mod scourglass;
 mod soratami_cloud_chariot;
 mod stone_calendar;
+mod the_eternity_elevator;
 mod the_hive;
 mod timeless_lotus;
 mod trigon_of_thought;

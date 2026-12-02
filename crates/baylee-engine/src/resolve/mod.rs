@@ -1423,6 +1423,20 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 })
                 .count() as u32
         }
+        Amount::BasicLandTypesAmong(filter) if filter_reads_resolution_player(filter) => {
+            let mut seen = baylee_core::types::SubtypeSet::EMPTY;
+            for id in state.battlefield_seen() {
+                if let Some(obj) = state.object(id)
+                    && matches_in_resolution(filter, state, obj, you, res, None)
+                {
+                    seen.union_with(obj.characteristics().subtypes);
+                }
+            }
+            baylee_core::types::SubtypeSet::BASIC_LANDS
+                .iter()
+                .filter(|t| seen.contains(*t))
+                .count() as u32
+        }
         Amount::GreatestPowerAmong(filter) => {
             greatest_among_in_resolution(state, you, res, filter, true)
         }
@@ -2365,7 +2379,15 @@ pub(super) fn players_of(
             }
             out
         }
-        PlayerRel::Chosen => res.chosen_player.into_iter().collect(),
+        PlayerRel::Chosen => res
+            .chosen_player
+            .or_else(|| {
+                (res.target_players.len() == 1)
+                    .then(|| res.target_players.iter().next())
+                    .flatten()
+            })
+            .into_iter()
+            .collect(),
         // Only an instruction applying to each player names one, and it
         // reads its amounts through `amount_for_player`.
         PlayerRel::Recipient => Vec::new(),

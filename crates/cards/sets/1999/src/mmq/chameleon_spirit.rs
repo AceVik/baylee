@@ -14,7 +14,7 @@ card!(
     oracle_id = "9ae547df-d280-41fb-81b4-24e52d60c25b",
     scryfall_id = "05972ea2-b0bc-40fd-bce4-07eebdb150d5",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chameleon Spirit",
         mana_cost = mana!("{3}{U}"),

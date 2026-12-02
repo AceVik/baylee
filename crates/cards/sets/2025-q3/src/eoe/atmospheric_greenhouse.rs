@@ -13,7 +13,7 @@ card!(
     oracle_id = "52c6afc6-aff1-46a8-b1ea-b183facec1ae",
     scryfall_id = "bf05e378-7a0c-49e3-8c6e-c0fd56796434",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Atmospheric Greenhouse",
         mana_cost = mana!("{4}{G}"),

@@ -22,7 +22,7 @@ card!(
     scryfall_id = "a00562ae-b8b4-4f8f-8ea8-15d20568997d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Treacherous Vampire",
         mana_cost = mana!("{4}{B}"),

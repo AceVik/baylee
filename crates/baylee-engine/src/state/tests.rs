@@ -1042,6 +1042,23 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
         ("ltb_mana_values", |s, id| {
             s.ltb_mana_values.push((id, 3));
         }),
+        ("ltb_trigger_grants", |s, id| {
+            s.ltb_trigger_grants.push(crate::effects::ContinuousEffect {
+                id: baylee_core::ids::EffectId::new(999),
+                source: Some(id),
+                controller: PlayerId::new(0),
+                origin: crate::effects::EffectOrigin::Static,
+                layer: baylee_cards_dsl::Layer::Ability,
+                timestamp: 1,
+                duration: baylee_cards_dsl::Duration::WhileSourceOnBattlefield,
+                filter: crate::effects::EffectFilter::Dsl(&baylee_cards_dsl::Filter::This),
+                modifier: baylee_cards_dsl::Modifier::GrantTriggered {
+                    trigger: baylee_cards_dsl::Trigger::Dies(&baylee_cards_dsl::Filter::This),
+                    effects: &[],
+                    target: None,
+                },
+            });
+        }),
         ("ltb_controllers", |s, id| {
             s.ltb_controllers.push((id, PlayerId::new(1)));
         }),

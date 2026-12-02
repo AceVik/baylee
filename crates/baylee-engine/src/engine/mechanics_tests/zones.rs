@@ -335,3 +335,190 @@ mod modified_returns {
         }));
     }
 }
+
+mod assimilate_from_exile {
+    use super::*;
+    use crate::choice::PlayerAction;
+    use baylee_cards_dsl::{
+        Amount, AmountCmp, ChooseMove, ChooseZone, Condition, CounterKind, TargetReq, TargetSpec,
+        Trigger,
+    };
+    use baylee_core::generated::subtypes;
+
+    const VESSEL: u32 = 7205;
+    const RECRUIT: u32 = 7206;
+    const BYSTANDER: u32 = 7207;
+
+    static ASSIMILATE_CHOSEN: &[Effect] = &[Effect::Assimilate {
+        target: TargetSpec::EventObject,
+    }];
+    static CHOOSE_LINKED_EXILE: &[Effect] = &[Effect::ChooseCardEx {
+        chooser: baylee_cards_dsl::PlayerRel::You,
+        zone: ChooseZone::LinkedExile,
+        filter: &Filter::CREATURE,
+        min: 1,
+        max: Amount::Fixed(1),
+        reveal_chosen: false,
+        movement: ChooseMove::None,
+        not_chosen_movement: ChooseMove::None,
+        then: ASSIMILATE_CHOSEN,
+        for_unchosen: &[],
+    }];
+    static EXILE_TARGET: &[Effect] = &[Effect::ExileLinked {
+        target: TargetSpec::Object(&Filter::CREATURE),
+        until: None,
+    }];
+    static EXILE_IF_NONE_ASSIMILATED: &[Effect] = &[Effect::IfCondition {
+        condition: Condition::AmountCompare {
+            left: &Amount::RememberedCount,
+            op: AmountCmp::Equal,
+            right: &Amount::Fixed(0),
+        },
+        then: EXILE_TARGET,
+        otherwise: &[],
+    }];
+    static VESSEL_EFFECTS: &[Effect] = &[Effect::CaptureAffected {
+        first: CHOOSE_LINKED_EXILE,
+        then: EXILE_IF_NONE_ASSIMILATED,
+    }];
+    static VESSEL_ABILITIES: &[AbilityDef] = &[
+        baylee_cards_dsl::triggered!(
+            Trigger::ETB,
+            VESSEL_EFFECTS,
+            targets = Some(TargetReq::up_to_one(TargetSpec::Object(&Filter::CREATURE)))
+        ),
+        baylee_cards_dsl::triggered!(
+            Trigger::Attacks(&Filter::This),
+            VESSEL_EFFECTS,
+            targets = Some(TargetReq::up_to_one(TargetSpec::Object(&Filter::CREATURE)))
+        ),
+    ];
+
+    fn assimilation_cards() -> Vec<&'static baylee_cards_dsl::CardDef> {
+        let mut recruit_face = creature_face("Human Recruit", "{0}", 2, 2);
+        recruit_face.subtypes = &[subtypes::creature::HUMAN, subtypes::creature::SOLDIER];
+        let mut vessel_face = creature_face("Assimilation Vessel", "{0}", 4, 4);
+        vessel_face.types = TypeSet::ARTIFACT.union(TypeSet::CREATURE);
+        vec![
+            card(VESSEL, vessel_face, KeywordSet::HASTE, VESSEL_ABILITIES),
+            card(RECRUIT, recruit_face, KeywordSet::EMPTY, &[]),
+            card(
+                BYSTANDER,
+                creature_face("Bystander", "{0}", 1, 3),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+        ]
+    }
+
+    #[test]
+    fn assimilate_returns_linked_exile_creature_as_borg_artifact_creature_with_counter() {
+        let mut engine = bench(
+            7205,
+            assimilation_cards(),
+            [
+                Seat::with(&[]).holding(&[VESSEL]),
+                Seat::with(&[RECRUIT, BYSTANDER]),
+            ],
+        );
+        to_main(&mut engine, me());
+        let recruit = the(&engine, ZoneLocation::Battlefield, RECRUIT);
+        let bystander = the(&engine, ZoneLocation::Battlefield, BYSTANDER);
+        let hand_vessel = the(&engine, ZoneLocation::Hand(me()), VESSEL);
+
+        // Cast Vessel: ETB trigger finds no linked exile card, so it exiles Recruit linked to Vessel.
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: hand_vessel })
+            .unwrap();
+        // Choose Recruit as the ETB trigger's target before settling.
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), crate::choice::Pending::ChooseTargets { .. })
+        });
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseTargets {
+                    objects: vec![recruit],
+                    players: vec![],
+                },
+            )
+            .unwrap();
+        settle(&mut engine, me());
+        assert_eq!(
+            engine.state().object(recruit).unwrap().zone,
+            crate::zone::Zone::Exile
+        );
+        assert_eq!(
+            engine.state().object(bystander).unwrap().zone,
+            crate::zone::Zone::Battlefield
+        );
+
+        // Attack with Vessel: attack trigger assimilates Recruit from linked exile and leaves Bystander on board.
+        let vessel = the(&engine, ZoneLocation::Battlefield, VESSEL);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), crate::choice::Pending::ChooseAttackers { .. })
+        });
+        engine
+            .apply(
+                me(),
+                PlayerAction::DeclareAttackers {
+                    attackers: vec![(vessel, baylee_core::ids::Defender::Player(them()))],
+                },
+            )
+            .unwrap();
+        // Target Bystander on the stack; because Recruit IS assimilated, "If you can't" must not exile Bystander.
+        walk_until(&mut engine, |e| {
+            matches!(
+                e.pending(),
+                crate::choice::Pending::ChooseTargets { .. }
+                    | crate::choice::Pending::ChooseCards { .. }
+                    | crate::choice::Pending::ChooseBlockers { .. }
+            )
+        });
+        while !matches!(
+            engine.pending(),
+            crate::choice::Pending::ChooseBlockers { .. }
+        ) {
+            let (who, act) = match engine.pending().clone() {
+                crate::choice::Pending::ChooseTargets { player, .. } => (
+                    player,
+                    PlayerAction::ChooseTargets {
+                        objects: vec![bystander],
+                        players: vec![],
+                    },
+                ),
+                crate::choice::Pending::ChooseCards {
+                    player, options, ..
+                } => (
+                    player,
+                    PlayerAction::ChooseObjects {
+                        objects: vec![options[0]],
+                    },
+                ),
+                crate::choice::Pending::Priority { player, .. } => {
+                    engine.apply(player, PlayerAction::PassPriority).unwrap();
+                    continue;
+                }
+                other => panic!("unexpected pending during attack trigger: {other:?}"),
+            };
+            engine.apply(who, act).unwrap();
+        }
+
+        let obj = engine.state().object(recruit).unwrap();
+        assert_eq!(obj.zone, crate::zone::Zone::Battlefield);
+        assert_eq!(obj.controller, me());
+        assert_eq!(obj.counters.get(CounterKind::P1P1), 1);
+        let ch = obj.characteristics();
+        assert_eq!((ch.power, ch.toughness), (Some(3), Some(3)));
+        assert!(ch.types.contains(TypeSet::ARTIFACT));
+        assert!(ch.types.contains(TypeSet::CREATURE));
+        assert!(ch.subtypes.contains(subtypes::creature::BORG));
+        assert!(!ch.subtypes.contains(subtypes::creature::HUMAN));
+        assert!(!ch.subtypes.contains(subtypes::creature::SOLDIER));
+        assert_eq!(
+            engine.state().object(bystander).unwrap().zone,
+            crate::zone::Zone::Battlefield,
+            "successful assimilation prevents the 'If you can't' exile fallback"
+        );
+    }
+}

@@ -14,7 +14,7 @@ card!(
     oracle_id = "db0894e1-2644-48d4-8de4-8cc43e940bc1",
     scryfall_id = "ea713f35-6442-4388-8839-2714374fb4b6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Debris Field Crusher",
         mana_cost = mana!("{4}{R}"),

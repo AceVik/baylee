@@ -13,7 +13,7 @@ card!(
     oracle_id = "afc9436b-8cad-4916-929d-ff33a37b42d5",
     scryfall_id = "6133355c-3dcf-466a-b771-fe6c44d4fa4d",
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dawnsire, Sunstar Dreadnought",
         mana_cost = mana!("{5}"),

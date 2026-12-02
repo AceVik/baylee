@@ -19,7 +19,7 @@ card!(
     oracle_id = "59681998-c395-4d37-a419-2a78cf894506",
     scryfall_id = "c9647726-302b-4fc4-91d7-2aa0bba0b653",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Treacherous Werewolf",
         mana_cost = mana!("{2}{B}"),
