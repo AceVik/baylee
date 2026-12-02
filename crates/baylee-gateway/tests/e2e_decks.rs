@@ -980,9 +980,14 @@ fn the_house_decks_belong_to_nobody_and_anybody_may_take_a_copy() {
 fn a_withdrawn_precon_is_not_offered_and_not_copied() {
     let gateway = spawn_gateway("withdrawn");
     let token = login(gateway.port, "collector", "Collector");
+    // Sources and names no real list has: the gateway seeds the precons this
+    // build plays at start, and since E02's Sun Empire became one of them
+    // (02.12.2026) a real key here broke `deck_by_source`, and a real name
+    // would answer the listing for the seeded deck instead of this one.
+    let (offered_name, withdrawn_name) = ("Synthetic Offered Precon", "Synthetic Withdrawn Precon");
     for (name, source, offered) in [
-        ("Sun Empire", "E02/sun-empire", true),
-        ("Deep Freeze", "TMP/deep-freeze", false),
+        (offered_name, "synthetic/offered-precon", true),
+        (withdrawn_name, "synthetic/withdrawn-precon", false),
     ] {
         gateway.sql(&format!(
             "INSERT INTO deck (account_id, kind, name, format, description, cards, \
@@ -996,14 +1001,17 @@ fn a_withdrawn_precon_is_not_offered_and_not_copied() {
             "SELECT id::text FROM deck WHERE source = '{source}'"
         ))
     };
-    let (offered, withdrawn) = (id_of("E02/sun-empire"), id_of("TMP/deep-freeze"));
+    let (offered, withdrawn) = (
+        id_of("synthetic/offered-precon"),
+        id_of("synthetic/withdrawn-precon"),
+    );
 
     let (status, shared) = http(gateway.port, "GET", "/decks/shared", Some(&token), "");
     assert_eq!(status, 200, "{shared}");
-    assert!(shared.contains("Sun Empire"), "{shared}");
+    assert!(shared.contains(offered_name), "{shared}");
     assert!(shared.contains("\"kind\":\"preconstructed\""), "{shared}");
     assert!(
-        !shared.contains("Deep Freeze"),
+        !shared.contains(withdrawn_name),
         "a withdrawn deck is offered: {shared}"
     );
 
@@ -1034,8 +1042,8 @@ fn a_withdrawn_precon_is_not_offered_and_not_copied() {
     assert_eq!(status, 200, "{copied}");
     let (status, mine) = http(gateway.port, "GET", "/decks", Some(&token), "");
     assert_eq!(status, 200, "{mine}");
-    assert!(mine.contains("Sun Empire"), "{mine}");
-    assert!(!mine.contains("Deep Freeze"), "{mine}");
+    assert!(mine.contains(offered_name), "{mine}");
+    assert!(!mine.contains(withdrawn_name), "{mine}");
 }
 
 /// Two facts stood behind one refusal, and now the player is told which.
