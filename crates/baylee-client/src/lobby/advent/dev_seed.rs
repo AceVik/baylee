@@ -24,6 +24,23 @@ impl Book {
     /// painterly Fantasy 3:2 backdrop (`winter_sanctum.jpg`) and opens the
     /// borderless calendar modal immediately.
     pub(crate) fn seed_dev_calendar(&mut self, images: &mut Assets<Image>) {
+        self.seed_dev_book(images);
+        self.opening = None;
+        self.screen = Screen::Calendar;
+        self.touch();
+    }
+
+    /// The same calendar, left closed: the lobby shows its plaque as if an
+    /// account held it, so a capture can watch the lobby around it.
+    pub(crate) fn seed_dev_lobby(&mut self, images: &mut Assets<Image>) {
+        self.seed_dev_book(images);
+        self.dev_owner = true;
+        self.opening = None;
+        self.screen = Screen::Closed;
+        self.touch();
+    }
+
+    fn seed_dev_book(&mut self, images: &mut Assets<Image>) {
         let doors: Vec<Door> = (1..=24)
             .map(|door| Door {
                 door,
@@ -96,10 +113,6 @@ impl Book {
                 handle,
             );
         }
-
-        self.opening = None;
-        self.screen = Screen::Calendar;
-        self.touch();
     }
 }
 

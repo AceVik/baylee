@@ -126,7 +126,8 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
         .then_some((f32::from(width), f32::from(height)))
 }
 
-/// `/advent {"action":"calendar"}` or `{"action":"launch","door":1}` (or `"hint"`, `"restart"`,
+/// `/advent {"action":"calendar"}` (`"lobby"` seeds the same calendar closed, its plaque in
+/// the lobby), or `{"action":"launch","door":1}` (or `"hint"`, `"restart"`,
 /// `"leave"`, `"victory"`, `"resend"`): drives the offline Advent calendar dialog, 3D table, and HUD
 /// during `dev-control` verification. `"victory"` takes an optional `"submission"`
 /// (`"official_only"` by default, `"unavailable"`, `"closed"`, `"rejected"`, `"pending"`) so each
@@ -167,6 +168,15 @@ fn stage_advent(
                     {
                         book.seed_dev_calendar(images);
                         r#"{"ok":true,"screen":"calendar"}"#.to_string()
+                    } else {
+                        r#"{"error":"advent book unavailable"}"#.to_string()
+                    }
+                }
+                "lobby" => {
+                    if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
+                    {
+                        book.seed_dev_lobby(images);
+                        r#"{"ok":true,"screen":"lobby"}"#.to_string()
                     } else {
                         r#"{"error":"advent book unavailable"}"#.to_string()
                     }

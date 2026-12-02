@@ -123,6 +123,10 @@ pub(crate) struct Book {
     pending: Option<ResponseJob>,
     error: Option<Error>,
     media: assets::Library,
+    /// `dev-control` only: the lobby draws its entries as if an account
+    /// held the seeded calendar (`/advent {"action":"lobby"}`).
+    #[cfg(feature = "dev-control")]
+    dev_owner: bool,
 }
 struct ResponseJob {
     request: api::Request,
@@ -168,6 +172,8 @@ impl Default for Book {
             pending: None,
             error: None,
             media: assets::Library::default(),
+            #[cfg(feature = "dev-control")]
+            dev_owner: false,
         }
     }
 }
@@ -204,6 +210,14 @@ impl Book {
         asset: &AssetMeta,
     ) -> Option<&Handle<Image>> {
         self.media.image(scope, asset)
+    }
+    /// Whether an account holds this calendar, so the lobby may offer it.
+    fn owned(&self) -> bool {
+        #[cfg(feature = "dev-control")]
+        if self.dev_owner {
+            return true;
+        }
+        self.owner.is_some()
     }
     pub(crate) fn visible(&self) -> bool {
         self.screen != Screen::Closed

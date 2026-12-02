@@ -172,7 +172,7 @@ pub(super) fn entries(
     )>,
 ) {
     for (holder, e, mut node, mut visibility, mark) in &mut entry {
-        let show = book.owner.is_some()
+        let show = book.owned()
             && if e.gallery {
                 !book.released() && !book.inventory.is_empty()
             } else {
