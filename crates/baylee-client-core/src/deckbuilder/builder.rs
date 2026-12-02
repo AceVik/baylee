@@ -1723,7 +1723,7 @@ impl DeckBuilder {
     pub fn cycle_focus(&mut self) {
         self.focus_on(match self.focus {
             BuildField::Search => BuildField::Name,
-            BuildField::Name | BuildField::PickerSet => BuildField::Search,
+            BuildField::Name | BuildField::PickerSet | BuildField::Assist => BuildField::Search,
             BuildField::ListName => BuildField::ListSearch,
             BuildField::ListSearch => BuildField::ListName,
         });
@@ -1736,7 +1736,9 @@ impl DeckBuilder {
             BuildField::Search => self.search.field.text(),
             BuildField::Name => self.name.text(),
             BuildField::PickerSet => self.buffer(BuildField::PickerSet).text(),
-            BuildField::ListName | BuildField::ListSearch => self.buffer(self.focus).text(),
+            BuildField::ListName | BuildField::ListSearch | BuildField::Assist => {
+                self.buffer(self.focus).text()
+            }
         }
     }
 
@@ -1745,7 +1747,10 @@ impl DeckBuilder {
         match self.focus {
             BuildField::Search => self.set_text(value),
             BuildField::Name => self.set_name(value),
-            field @ (BuildField::PickerSet | BuildField::ListName | BuildField::ListSearch) => {
+            field @ (BuildField::PickerSet
+            | BuildField::ListName
+            | BuildField::ListSearch
+            | BuildField::Assist) => {
                 self.edit_buffer(field, |b| {
                     b.clear();
                     b.insert(value);
@@ -1760,6 +1765,7 @@ impl DeckBuilder {
         match field {
             BuildField::Search => &self.search.field,
             BuildField::Name => &self.name,
+            BuildField::Assist => &self.assist,
             BuildField::PickerSet => self
                 .picker
                 .as_ref()
@@ -1784,6 +1790,7 @@ impl DeckBuilder {
         let buffer = match field {
             BuildField::Search => &mut self.search.field,
             BuildField::Name => &mut self.name,
+            BuildField::Assist => &mut self.assist,
             BuildField::PickerSet => {
                 let Some(p) = &mut self.picker else {
                     return;
@@ -1821,6 +1828,18 @@ impl DeckBuilder {
                 }
             }
             BuildField::ListSearch => self.refilter_list(),
+            BuildField::Assist => {
+                // Central refuses a longer prompt whole: the box holds no more.
+                let text = self.assist.text();
+                if text.chars().count() > crate::assistant::MAX_PROMPT_CHARS {
+                    let kept: String = text
+                        .chars()
+                        .take(crate::assistant::MAX_PROMPT_CHARS)
+                        .collect();
+                    let caret = self.assist.cursor().min(kept.len());
+                    self.assist.set(&kept, caret, None);
+                }
+            }
         }
     }
 
@@ -1829,7 +1848,10 @@ impl DeckBuilder {
         match self.focus {
             BuildField::Search => self.type_char(ch),
             BuildField::Name => self.type_name(ch),
-            field @ (BuildField::PickerSet | BuildField::ListName | BuildField::ListSearch) => {
+            field @ (BuildField::PickerSet
+            | BuildField::ListName
+            | BuildField::ListSearch
+            | BuildField::Assist) => {
                 self.edit_buffer(field, |b| b.insert(&ch.to_string()));
             }
         }
@@ -1840,7 +1862,10 @@ impl DeckBuilder {
         match self.focus {
             BuildField::Search => self.backspace(),
             BuildField::Name => self.backspace_name(),
-            field @ (BuildField::PickerSet | BuildField::ListName | BuildField::ListSearch) => {
+            field @ (BuildField::PickerSet
+            | BuildField::ListName
+            | BuildField::ListSearch
+            | BuildField::Assist) => {
                 self.edit_buffer(field, |b| {
                     b.delete_back();
                 });

@@ -11620,3 +11620,68 @@ InviteLinkAlready = You and { $player } are already friends.
 
 # Central could not be reached, or refused for the moment.
 InviteLinkFailed = The invite could not be accepted right now. Try again later.
+
+# ---- The assistant (docs/client.md §"The assistant"): words to a filter or a table
+
+# Its name: the popover's head and the wand's tooltip.
+AssistName = Assistant
+
+# The prompt's placeholder in the deck builder's search.
+AssistSearchHint = Describe what you're looking for …
+
+# The prompt's placeholder at the top of the Create-table form.
+AssistTableHint = Describe your table …
+
+# Under the prompt, while the search box already holds a filter.
+AssistRefines = Refines your current filter.
+
+# The tiers, quickest first.
+AssistTierLow = Fast
+AssistTierMedium = Balanced
+AssistTierHigh = Thorough
+
+# Who answers, and how many requests are left today.
+# Arguments: provider, left, daily
+AssistVia = via { $provider } · { $left } of { $daily } today
+
+# Said once per provider, before the first request: where the words go.
+# Arguments: provider
+AssistPrivacy = Your text is sent to { $provider }, an outside provider, to be processed.
+
+# The search popover's button.
+AssistCreateFilter = Create filter
+
+# The table prompt's send button (a tooltip).
+AssistFillTable = Fill in table
+
+# Calls a running request off.
+AssistCancel = Cancel
+
+# A running request: seconds so far, and the tier's limit.
+# Arguments: secs, limit
+AssistProgress = { $secs } s of at most { $limit } s
+
+# The prompt's length, shown near its limit.
+# Arguments: count, limit
+AssistCount = { $count } / { $limit }
+
+# A filter landed and the model said nothing about it.
+AssistFilterSet = Filter set.
+
+# A table was filled in and the model said nothing about it.
+AssistTableFilled = Table filled in. Check the marked fields.
+
+# Puts back what was there before the answer.
+AssistUndo = Undo
+
+# A field the assistant set (a tooltip).
+AssistMarked = Set by the assistant
+
+# A request came to nothing: one sentence each.
+AssistTimeout = That took too long. Try fewer words or "Fast".
+AssistUnreadable = The answer wasn't usable. Try other words.
+AssistUnavailable = The assistant isn't available right now.
+AssistRunning = A request is still running. One moment.
+AssistExhausted = Used up for today. More tomorrow.
+AssistBusy = It's busy right now. Try again in a moment.
+AssistFailed = That didn't work. Please try again.

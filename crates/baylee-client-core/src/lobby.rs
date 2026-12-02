@@ -125,6 +125,9 @@ pub enum Field {
     RoomPassword,
     /// Public room name.
     RoomName,
+    /// The assistant's prompt at the top of the Create-table form
+    /// (`crate::assistant`).
+    TableAssist,
     /// Search query for one seat’s starting permanents.
     RoomBoard(u8),
     /// Counter type entered in the selected permanent editor.
@@ -1188,6 +1191,9 @@ pub struct Lobby {
     password_again: TextBuffer,
     room_password: TextBuffer,
     room_name: TextBuffer,
+    /// The assistant's prompt over the Create-table form, at most
+    /// [`crate::assistant::MAX_PROMPT_CHARS`] characters.
+    table_assist: TextBuffer,
     room_counter: TextBuffer,
     room_print_target: Option<(u8, usize)>,
     room_boards: [TextBuffer; 8],
@@ -1472,6 +1478,7 @@ impl Lobby {
             | Field::ReplaySearch
             | Field::SettingsSearch
             | Field::RoomName
+            | Field::TableAssist
             | Field::RoomBoard(_)
             | Field::RoomCounter => FieldKind::Name,
             Field::Password | Field::PasswordAgain
@@ -1504,6 +1511,7 @@ impl Lobby {
             Field::PasswordAgain => &self.password_again,
             Field::RoomPassword => &self.room_password,
             Field::RoomName => &self.room_name,
+            Field::TableAssist => &self.table_assist,
             Field::RoomCounter => &self.room_counter,
             Field::RoomBoard(at) => &self.room_boards[usize::from(at).min(7)],
             Field::Search => &self.search,
@@ -2244,6 +2252,7 @@ impl Lobby {
                 }
                 Field::RoomPassword
                 | Field::RoomName
+                | Field::TableAssist
                 | Field::RoomBoard(_)
                 | Field::RoomCounter
                 | Field::Search
@@ -2258,8 +2267,9 @@ impl Lobby {
                 Field::Gateway | Field::GatewaySearch => {
                     matches!(self.performer, Performer::Central) && !self.gateway_chosen()
                 }
-                // The Create-table sheet's name, before there is a room.
-                Field::RoomName if self.awaiting.is_none() => true,
+                // The Create-table sheet's name and the assistant's prompt
+                // over it, before there is a room.
+                Field::RoomName | Field::TableAssist if self.awaiting.is_none() => true,
                 Field::RoomName | Field::RoomBoard(_) | Field::RoomCounter => {
                     self.awaiting.is_some() && self.room_edit.as_ref().is_some_and(|d| d.host)
                 }
@@ -2303,7 +2313,15 @@ impl Lobby {
     /// committing several characters at once. Control characters are dropped.
     pub fn insert(&mut self, text: &str) {
         let focus = self.focus;
-        self.buffer_mut(focus).insert(text);
+        let buffer = self.buffer_mut(focus);
+        buffer.insert(text);
+        // Central refuses a longer prompt whole: the box holds no more.
+        let limit = crate::assistant::MAX_PROMPT_CHARS;
+        if focus == Field::TableAssist && buffer.text().chars().count() > limit {
+            let kept: String = buffer.text().chars().take(limit).collect();
+            let caret = buffer.cursor().min(kept.len());
+            buffer.set(&kept, caret, None);
+        }
     }
 
     /// Selects everything in the focused field — ⌘A.
@@ -2769,6 +2787,7 @@ impl Lobby {
             Field::PasswordAgain => &mut self.password_again,
             Field::RoomPassword => &mut self.room_password,
             Field::RoomName => &mut self.room_name,
+            Field::TableAssist => &mut self.table_assist,
             Field::RoomCounter => &mut self.room_counter,
             Field::RoomBoard(at) => &mut self.room_boards[usize::from(at).min(7)],
             Field::Search => &mut self.search,

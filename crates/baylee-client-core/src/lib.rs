@@ -45,6 +45,7 @@ pub mod airborne;
 pub mod aisaid;
 pub mod annotations;
 pub mod arrange;
+pub mod assistant;
 pub mod atmosphere;
 pub mod audiomix;
 pub mod automation;

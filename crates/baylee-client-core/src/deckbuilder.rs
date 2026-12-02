@@ -977,6 +977,8 @@ pub enum BuildField {
     ListSearch,
     /// Printing picker set autocomplete.
     PickerSet,
+    /// The assistant's prompt, in its popover over the pool.
+    Assist,
 }
 
 impl BuildField {
@@ -1079,6 +1081,9 @@ pub struct DeckBuilder {
     side: Vec<Entry>,
     zone: Zone,
     name: crate::textbuf::TextBuffer,
+    /// The assistant's prompt over the pool (`crate::assistant`), at most
+    /// [`crate::assistant::MAX_PROMPT_CHARS`] characters.
+    assist: crate::textbuf::TextBuffer,
     editing: Option<String>,
     /// Rows a loaded deck named that the pool cannot resolve *yet*, because
     /// the pool has not arrived. Held rather than dropped; see

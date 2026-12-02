@@ -95,11 +95,14 @@ pub enum ShellAction {
     GoReplays,
     /// The friends drawer (`f`; the beta.8 social design §12.1).
     Friends,
+    /// The assistant over the search (`Ctrl/Cmd+J`, in the builder, while
+    /// Central offers it). Last, so nothing stored moves.
+    Assist,
 }
 
 impl ShellAction {
     /// Every action, in the overlay's order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::GoPlay,
         Self::GoDecks,
         Self::GoReplays,
@@ -121,6 +124,7 @@ impl ShellAction {
         Self::SaveDeck,
         Self::ImportDeck,
         Self::ExportDeck,
+        Self::Assist,
         Self::Friends,
     ];
 
@@ -150,6 +154,7 @@ impl ShellAction {
             Self::ImportDeck => "import-deck",
             Self::ExportDeck => "export-deck",
             Self::Friends => "friends",
+            Self::Assist => "assist",
         }
     }
 
@@ -166,7 +171,7 @@ impl ShellAction {
             Self::CreateTable => Context::Play,
             Self::StartGame => Context::Room,
             Self::NewDeck | Self::EditTile => Context::Decks,
-            Self::SaveDeck | Self::ImportDeck | Self::ExportDeck => Context::Builder,
+            Self::SaveDeck | Self::ImportDeck | Self::ExportDeck | Self::Assist => Context::Builder,
             _ => Context::Global,
         }
     }
@@ -197,6 +202,7 @@ impl ShellAction {
             Self::ImportDeck => Phrase::ImportDeck,
             Self::ExportDeck => Phrase::ShellKeyExport,
             Self::Friends => Phrase::ShellKeyFriends,
+            Self::Assist => Phrase::AssistName,
         }
     }
 
@@ -248,6 +254,7 @@ impl ShellAction {
             Self::ImportDeck => vec![C::ch("i").cmd()],
             Self::ExportDeck => vec![C::ch("e").cmd()],
             Self::Friends => vec![C::ch("f")],
+            Self::Assist => vec![C::ch("j").cmd()],
         }
     }
 }
