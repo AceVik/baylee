@@ -614,6 +614,23 @@ const REACHES_FURTHER: &[(&str, &str)] = &[
         "\"Destroy target artifact and all other artifacts with the same name as that \
          artifact\": targeting one artifact destroys bystanding Sol Rings with the same name",
     ),
+    (
+        "Undercity Uprising",
+        "\"Creatures you control gain deathtouch until end of turn. Then target creature \
+         you control fights target creature you don't control\": grants deathtouch to \
+         every controlled creature, including bystanding Llanowar Elves",
+    ),
+    (
+        "Strength of the Coalition",
+        "\"Target creature you control gets +2/+2 until end of turn. If this spell was \
+         kicked, put a +1/+1 counter on each creature you control\": when kicked, puts a \
+         +1/+1 counter on bystanding Llanowar Elves",
+    ),
+    (
+        "Blight Grenade",
+        "\"Destroy target creature. All creatures get -3/-3 until end of turn\": the \
+         global -3/-3 sweep kills bystanding Llanowar Elves alongside the target",
+    ),
 ];
 
 /// How small the sweep may get before it has stopped measuring anything.

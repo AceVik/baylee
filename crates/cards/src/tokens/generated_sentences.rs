@@ -606,4 +606,9 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
         &token::LIGHTNING_RAGER_5_1_RED_HASTE_TRAMPLE_A730DA31D,
         &["At the beginning of the end step, sacrifice this token."],
     ),
+    // Drudge Spell.
+    (
+        &token::SKELETON_1_1_BLACK_A308A7E94,
+        &["{B}: Regenerate this token."],
+    ),
 ];

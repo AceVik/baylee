@@ -72,6 +72,7 @@ Main deck:
   1× Woodland Stream
   1× Yavimaya Elder
   1× Abundant Countryside
+  1× Abundant Growth
   1× Ancient Ziggurat
   1× Arcane Signet
   1× Bane of Progress
@@ -93,4 +94,3 @@ Main deck:
   1× Foundation Breaker
   1× Frontier Bivouac
   1× Fury
-  1× Garruk's Uprising
