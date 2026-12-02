@@ -13,12 +13,20 @@
 //!   source names it and reported — never dropped.
 //! - `decks-status` holds every file against the pool and writes
 //!   `data/decks/precon/STATUS.tsv` and the gateway's embedded list of the
-//!   playable ones (`crates/baylee-db/src/precons/generated.rs`). A test runs
+//!   offered ones (`crates/baylee-db/src/precons/generated.rs`). A test runs
 //!   the same comparison, so neither can drift from the pool.
-//! - A deck is **playable** when every card in it passes [`verdict`], which is
-//!   also what `deck-check` asks: the card is in the pool, `Implemented`, and
-//!   named in the engine's test code (`baylee_train::working`, the trained AI's
-//!   rule), and a commander may lead.
+//!
+//! Two rules, because two readers ask two questions:
+//!
+//! - A deck is **offered** to players as a template when every card in it
+//!   passes [`offer_verdict`]: the card is in the pool and claims every
+//!   printed sentence (`Implemented` or `Generated`, the cards a game plays
+//!   as printed), and a commander may lead (owner, 02.12.2026).
+//! - A deck is **playable** for training when every card in it passes
+//!   [`verdict`], which is also what `deck-check` asks: the card is in the
+//!   pool, `Implemented`, and named in the engine's test code
+//!   (`baylee_train::working`, the trained AI's rule), and a commander may
+//!   lead. Every playable deck is offered; not every offered deck is playable.
 
 use anyhow::{Context as _, bail};
 use baylee_core::deckrow::{self, PrintChoice, Row};
@@ -822,6 +830,28 @@ pub fn verdict(name: &str, working: &Working) -> Result<CardIndex, Why> {
         })
 }
 
+/// Whether a game plays a card as printed, by the name a deck row writes: the
+/// rule a deck is offered to players by. A card that claims every printed
+/// sentence (`Implemented`, or `Generated` and not yet played by a test)
+/// passes; a stub or a `Partial` card does not.
+///
+/// # Errors
+/// The first half of the rule the card fails.
+pub fn offer_verdict(name: &str) -> Result<CardIndex, Why> {
+    let Some(card) = baylee_cards::decks::by_name(name) else {
+        return Err(if baylee_cards_index::row_by_name(name).is_some() {
+            Why::NotInPool
+        } else {
+            Why::NotInLedger
+        });
+    };
+    match baylee_cards::by_index(card) {
+        Some(def) if def.is_fully_read() => Ok(card),
+        Some(_) => Err(Why::NotImplemented),
+        None => Err(Why::NotInPool),
+    }
+}
+
 /// How many failing cards a line names per deck.
 const FIRST: usize = 3;
 
@@ -843,7 +873,14 @@ pub struct Status {
     pub name: String,
     /// Cards in it, commanders and sideboard included.
     pub cards: u32,
-    /// Every card passes [`verdict`] and every leader may lead.
+    /// Every card passes [`offer_verdict`] and every leader may lead: the
+    /// deck is a template players are offered.
+    pub offered: bool,
+    /// Distinct cards that keep it from being offered, in the order the file
+    /// lists them, each with why.
+    pub unoffered: Vec<(String, Why)>,
+    /// Every card passes [`verdict`] and every leader may lead: the deck may
+    /// be dealt in training.
     pub playable: bool,
     /// Distinct cards that do not, in the order the file lists them, each
     /// with why.
@@ -885,17 +922,38 @@ pub fn read_deck(text: &str, what: &str) -> anyhow::Result<Document> {
 /// A file that does not read.
 pub fn judge(key: &str, text: &str, working: &Working) -> anyhow::Result<Status> {
     let document = read_deck(text, key)?;
+    let failing = faults(&document, |name| verdict(name, working));
+    let unoffered = faults(&document, offer_verdict);
+    Ok(Status {
+        key: key.to_string(),
+        set: header(text, "set").to_string(),
+        kind: header(text, "type").to_string(),
+        released: header(text, "released").to_string(),
+        name: document.name.clone().unwrap_or_default(),
+        cards: document.cards.iter().map(|card| card.count).sum(),
+        offered: unoffered.is_empty(),
+        unoffered,
+        playable: failing.is_empty(),
+        failing,
+    })
+}
+
+/// The distinct cards of `document` that fail `rule`, in the order the file
+/// lists them, each with why; a commander that passes and may not lead (CR
+/// 903.3), or not beside the other, is a fault too.
+fn faults(
+    document: &Document,
+    rule: impl Fn(&str) -> Result<CardIndex, Why>,
+) -> Vec<(String, Why)> {
     let mut failing: Vec<(String, Why)> = Vec::new();
     let mut fail = |name: &str, why: Why| {
         if !failing.iter().any(|(n, _)| n == name) {
             failing.push((name.to_string(), why));
         }
     };
-    let mut cards = 0;
     let mut leaders = Vec::new();
     for card in &document.cards {
-        cards += card.count;
-        match verdict(&card.name, working) {
+        match rule(&card.name) {
             Ok(index) if card.zone == Zone::Commander => leaders.push((card.name.clone(), index)),
             Ok(_) => {}
             Err(why) => fail(&card.name, why),
@@ -924,16 +982,7 @@ pub fn judge(key: &str, text: &str, working: &Working) -> anyhow::Result<Status>
             }
         }
     }
-    Ok(Status {
-        key: key.to_string(),
-        set: header(text, "set").to_string(),
-        kind: header(text, "type").to_string(),
-        released: header(text, "released").to_string(),
-        name: document.name.clone().unwrap_or_default(),
-        cards,
-        playable: failing.is_empty(),
-        failing,
-    })
+    failing
 }
 
 /// The status of every deck under `dir`, in key order.
@@ -952,13 +1001,17 @@ pub fn statuses(dir: &Path, working: &Working) -> anyhow::Result<Vec<Status>> {
 /// The status table: a header and one line per deck, tab-separated.
 ///
 /// Every column but `playable` comes from the deck's own file, and
-/// `playable` moves only when a deck's offer does. That is deliberate: which
-/// cards a deck still lacks moves with nearly every card commit (142 of the
-/// 328 commits on main from 27.09. to 30.09.2026 touched a card or a card
-/// test), and a committed table that CI holds to the pool would then
-/// ask every one of those commits, and every branch merging past them, for
-/// a regenerated file. What is missing is printed by `decks-status` and
-/// `deck-check` instead, where it is read.
+/// `playable` moves only when a deck's training status does. That is
+/// deliberate: which cards a deck still lacks moves with nearly every card
+/// commit (142 of the 328 commits on main from 27.09. to 30.09.2026 touched a
+/// card or a card test), and a committed table that CI holds to the pool
+/// would then ask every one of those commits, and every branch merging past
+/// them, for a regenerated file. What is missing is printed by
+/// `decks-status` and `deck-check` instead, where it is read.
+///
+/// The table is the training's contract (`docs/precons.md` §"For training")
+/// and keeps its shape: which decks are offered to players is the gateway's
+/// embedded list ([`render_embed`]), never a column here.
 #[must_use]
 pub fn render_status(rows: &[Status]) -> String {
     let mut out = String::from("deck\tset\ttype\treleased\tname\tcards\tplayable\n");
@@ -978,15 +1031,14 @@ pub fn render_status(rows: &[Status]) -> String {
     out
 }
 
-/// A deck's missing cards as a line: how many, then the first few with why.
-fn missing(row: &Status) -> String {
-    let first: Vec<String> = row
-        .failing
+/// Missing cards as a line: the first few with why, then how many more.
+fn missing(failing: &[(String, Why)]) -> String {
+    let first: Vec<String> = failing
         .iter()
         .take(FIRST)
         .map(|(name, why)| format!("{name} ({})", why.word()))
         .collect();
-    let more = row.failing.len().saturating_sub(FIRST);
+    let more = failing.len().saturating_sub(FIRST);
     if more == 0 {
         first.join("; ")
     } else {
@@ -994,23 +1046,23 @@ fn missing(row: &Status) -> String {
     }
 }
 
-/// The gateway's list: every playable deck, embedded by path.
+/// The gateway's list: every offered deck, embedded by path.
 #[must_use]
 pub fn render_embed(rows: &[Status]) -> String {
     let mut out = String::from(
         "// GENERATED by `cargo run -p xtask -- decks-status` — do not edit by hand.\n\
          //\n\
          // Every preconstructed deck in `data/decks/precon/STATUS.tsv` marked\n\
-         // playable, embedded so the gateway needs no file beside it. The test\n\
+         // offered, embedded so the gateway needs no file beside it. The test\n\
          // `the_precon_status_is_the_pools` in xtask holds this to the pool.\n\
          \n\
          use super::Precon;\n\
          \n\
          /// The decks the house offers, in key order.\n\
          #[rustfmt::skip]\n\
-         pub static PLAYABLE: &[Precon] = &[\n",
+         pub static OFFERED: &[Precon] = &[\n",
     );
-    for row in rows.iter().filter(|r| r.playable) {
+    for row in rows.iter().filter(|r| r.offered) {
         let _ = writeln!(
             out,
             "    Precon {{ key: {:?}, text: include_str!(\"../../../../{DECKS_DIR}/{}.txt\") }},",
@@ -1113,44 +1165,77 @@ pub fn status(root: &Path, check_only: bool) -> anyhow::Result<()> {
     let rows = statuses(&decks, &working)?;
     fs::write(&status_file, render_status(&rows))?;
     fs::write(&embed, render_embed(&rows))?;
-    let playable: Vec<&Status> = rows.iter().filter(|r| r.playable).collect();
-    let mut by_kind: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-    for row in &rows {
+    report(&rows, &working);
+    Ok(())
+}
+
+/// What `decks-status` prints after writing: the counts by type, the offered
+/// decks, and why the rest are not, with the decks nearest an offer.
+fn report(rows: &[Status], working: &Working) {
+    let count = |pick: fn(&Status) -> bool| rows.iter().filter(|r| pick(r)).count();
+    let mut by_kind: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
+    for row in rows {
         let entry = by_kind.entry(&row.kind).or_default();
         entry.0 += 1;
-        entry.1 += usize::from(row.playable);
+        entry.1 += usize::from(row.offered);
+        entry.2 += usize::from(row.playable);
     }
     println!(
-        "decks-status: {} decks, {} playable (the pool: {} cards, {} implemented, {} of them \
-         tested; working set {}; {} tested ids name no pool card)",
+        "decks-status: {} decks, {} offered to players, {} playable in training (the pool: {} \
+         cards, {} implemented, {} of them tested; working set {}; {} tested ids name no pool \
+         card)",
         rows.len(),
-        playable.len(),
+        count(|r| r.offered),
+        count(|r| r.playable),
         working.pool,
         working.implemented,
         working.cards.len(),
         &working.hash()[..12],
         working.unknown.len(),
     );
-    for (kind, (all, open)) in &by_kind {
-        println!("    {open:4} of {all:4}  {kind}");
+    println!("  offered / training / all");
+    for (kind, (all, offered, playable)) in &by_kind {
+        println!("    {offered:4} / {playable:4} / {all:4}  {kind}");
     }
-    for row in &playable {
-        println!("  PLAYABLE {} — {}", row.key, row.name);
+    for row in rows.iter().filter(|r| r.offered) {
+        let training = if row.playable {
+            ""
+        } else {
+            " (not in training)"
+        };
+        println!("  OFFERED {} — {}{training}", row.key, row.name);
     }
     // Why the rest are not, counted once per card and deck, and the decks
     // that are nearest: what the next cards to write would unlock.
-    let mut reasons: BTreeMap<&str, usize> = BTreeMap::new();
-    for (_, why) in rows.iter().flat_map(|r| &r.failing) {
-        *reasons.entry(why.word()).or_default() += 1;
-    }
-    let reasons: Vec<String> = reasons.iter().map(|(w, n)| format!("{n} {w}")).collect();
-    println!("  missing cards, per deck: {}", reasons.join(", "));
-    let mut nearest: Vec<&Status> = rows.iter().filter(|r| !r.playable).collect();
-    nearest.sort_by_key(|r| (r.failing.len(), r.key.clone()));
+    let reasons = |pick: fn(&Status) -> &[(String, Why)]| {
+        let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
+        for (_, why) in rows.iter().flat_map(pick) {
+            *counted.entry(why.word()).or_default() += 1;
+        }
+        counted
+            .iter()
+            .map(|(w, n)| format!("{n} {w}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    println!(
+        "  missing cards, per deck, for an offer: {}",
+        reasons(|r| &r.unoffered)
+    );
+    println!(
+        "  missing cards, per deck, for training: {}",
+        reasons(|r| &r.failing)
+    );
+    let mut nearest: Vec<&Status> = rows.iter().filter(|r| !r.offered).collect();
+    nearest.sort_by_key(|r| (r.unoffered.len(), r.key.clone()));
     for row in nearest.iter().take(NEAREST) {
-        println!("  NEAR {} — {}: {}", row.key, row.name, missing(row));
+        println!(
+            "  NEAR {} — {}: {}",
+            row.key,
+            row.name,
+            missing(&row.unoffered)
+        );
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -1317,6 +1402,7 @@ mod tests {
         };
         let open = judge("TST/probe", &text(&[&format!("4 {good}")]), &working).expect("reads");
         assert!(open.playable, "{open:?}");
+        assert!(open.offered, "a deck that trains is offered: {open:?}");
         assert_eq!(open.cards, 4);
 
         let shut = judge(
@@ -1326,8 +1412,11 @@ mod tests {
         )
         .expect("reads");
         assert!(!shut.playable);
+        assert!(!shut.offered);
         assert_eq!(shut.failing, [(stub.clone(), Why::NotImplemented)]);
+        assert_eq!(shut.unoffered, [(stub.clone(), Why::NotImplemented)]);
         assert_eq!(verdict(&stub, &working), Err(Why::NotImplemented));
+        assert_eq!(offer_verdict(&stub), Err(Why::NotImplemented));
         let elsewhere = baylee_cards_index::ROWS
             .iter()
             .find(|row| baylee_cards::decks::by_name(row.name).is_none())
@@ -1337,6 +1426,50 @@ mod tests {
             verdict("No Such Card At All", &working),
             Err(Why::NotInLedger)
         );
+        assert_eq!(offer_verdict(elsewhere.name), Err(Why::NotInPool));
+        assert_eq!(offer_verdict("No Such Card At All"), Err(Why::NotInLedger));
+    }
+
+    /// **The two rules part on a `Generated` card.** It claims every printed
+    /// sentence, so a deck holding it is offered to players; no test has
+    /// played it, so training does not deal the deck (owner, 02.12.2026).
+    #[test]
+    fn a_generated_card_is_offered_and_kept_out_of_training() {
+        let working = working();
+        let Some(generated) = baylee_cards::all()
+            .find(|d| matches!(d.coverage, baylee_cards::dsl::Coverage::Generated))
+            .filter(|d| !working.cards.contains(&d.index))
+            .and_then(|d| {
+                // A card the ledger names twice (a split card's faces) would
+                // test the name lookup instead; take one that reads back.
+                baylee_cards::decks::by_name(d.name())
+                    .filter(|i| *i == d.index)
+                    .map(|_| d.name().to_string())
+            })
+        else {
+            // Every Generated card has been promoted: the rules agree on
+            // every card there is, and there is nothing left to tell apart.
+            return;
+        };
+        let text = format!(
+            "# baylee deck export v1\n# name: Probe\n# set: TST\n# type: Theme Deck\n# released: 1996-05-01\n20 Forest\n1 {generated}\n"
+        );
+        let status = judge("TST/probe", &text, &working).expect("reads");
+        assert!(status.offered, "{status:?}");
+        assert!(status.unoffered.is_empty(), "{status:?}");
+        assert!(!status.playable, "{status:?}");
+        assert!(matches!(
+            status.failing.as_slice(),
+            [(name, Why::NotImplemented | Why::Untested)] if *name == generated
+        ));
+        let partial = baylee_cards::all()
+            .find(|d| matches!(d.coverage, baylee_cards::dsl::Coverage::Partial(_)))
+            .map(|d| d.name().to_string());
+        if let Some(partial) = partial
+            && baylee_cards::decks::by_name(&partial).is_some()
+        {
+            assert_eq!(offer_verdict(&partial), Err(Why::NotImplemented));
+        }
     }
 
     /// **The status check fails on drift.** The table is written for a
@@ -1375,8 +1508,15 @@ mod tests {
                 .contains("\t20\tyes\n"),
             "twenty Forests are playable, or the flip below proves nothing"
         );
+        assert!(
+            fs::read_to_string(&embed)
+                .expect("the list")
+                .contains("\"TST/probe\""),
+            "and offered"
+        );
 
-        // The same twenty cards, one of them a stub: only `playable` moves.
+        // The same twenty cards, one of them a stub: only `playable` moves,
+        // and the deck leaves the offered list.
         fs::write(&file, deck(&format!("19 Forest\n1 {stub}\n"))).expect("write");
         let drift = check(&decks, &status, &embed, &working)
             .expect_err("the deck stopped being playable and the table did not say so")

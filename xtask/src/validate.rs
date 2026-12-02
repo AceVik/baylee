@@ -477,9 +477,11 @@ pub(crate) fn check_printing_floors(tally: &PrintingTally, problems: &mut usize)
 /// Both deck dialects are read: the `[deck:…]` sections of the house decks,
 /// and Baylee text (`docs/deck-format.md`), whose `CMD:`/`SB:`/`MB:` prefix
 /// names a row's zone and whose commander is a row like any other — the form
-/// `data/decks/precon/` is written in. The last line is the verdict the
-/// precon status unlocks a deck by (`precons::verdict`): every card in the
-/// pool, `Implemented`, and named in the engine's test code.
+/// `data/decks/precon/` is written in. The last two lines are the verdicts the
+/// precon status holds a deck to: offered to players (`precons::offer_verdict`:
+/// every card in the pool, `Implemented` or `Generated`) and playable in
+/// training (`precons::verdict`: every card in the pool, `Implemented`, and
+/// named in the engine's test code).
 /// With `--verbose` it also says how and where a test names each working
 /// card of the deck.
 #[allow(clippy::too_many_lines)] // one pass over the rows owns every tally it reports
@@ -630,13 +632,24 @@ pub(crate) fn deck_check(root: &Path, file: &Path, verbose: bool) -> anyhow::Res
             println!("  UNTESTED    {name}  (no engine test names it; {tested} cards are named)");
         }
     }
-    println!(
-        "  playable (every card implemented and named in engine test code): {}",
-        if refused.is_empty() {
+    let offer_refused = names
+        .iter()
+        .filter(|name| precons::offer_verdict(name).is_err())
+        .count();
+    let answer = |refused: usize| {
+        if refused == 0 {
             "yes".to_string()
         } else {
-            format!("no, {} cards", refused.len())
+            format!("no, {refused} cards")
         }
+    };
+    println!(
+        "  offered (every card implemented or generated): {}",
+        answer(offer_refused)
+    );
+    println!(
+        "  playable (every card implemented and named in engine test code): {}",
+        answer(refused.len())
     );
     if bad_round_trip.is_empty() {
         Ok(())

@@ -245,7 +245,7 @@ async fn open_database(store_path: &std::path::Path) -> sea_orm::DatabaseConnect
     // (`docs/precons.md` §"House decks"). Not fatal, as the import below is
     // not: a sync that fails leaves the offer as the last one left it, and
     // every account and deck is still there to serve.
-    match baylee_db::precons::sync(&db, baylee_db::precons::PLAYABLE).await {
+    match baylee_db::precons::sync(&db, baylee_db::precons::OFFERED).await {
         Ok(done) if done.unchanged => {
             tracing::info!(offered = done.offered, "precons unchanged");
         }
