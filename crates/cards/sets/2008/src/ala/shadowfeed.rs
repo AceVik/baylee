@@ -10,7 +10,7 @@ card!(
     oracle_id = "7681ea90-be9d-4a43-845e-ba051b438429",
     scryfall_id = "19ccd8c7-7472-47df-9d3e-1b5fb1431118",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shadowfeed",
         mana_cost = mana!("{B}"),

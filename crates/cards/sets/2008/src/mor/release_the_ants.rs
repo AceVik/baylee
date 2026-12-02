@@ -10,7 +10,7 @@ card!(
     oracle_id = "b420e429-9dec-4993-a45f-3458795e5cbe",
     scryfall_id = "1b6f1afb-2451-4611-ac3e-3513a4651719",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Release the Ants",
         mana_cost = mana!("{1}{R}"),

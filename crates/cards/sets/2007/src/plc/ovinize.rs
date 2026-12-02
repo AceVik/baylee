@@ -10,7 +10,7 @@ card!(
     oracle_id = "98799336-a61e-4e35-ac30-51edb81301f6",
     scryfall_id = "e92204e3-2c98-4834-a838-ddc9f85fdeea",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ovinize",
         mana_cost = mana!("{1}{U}"),

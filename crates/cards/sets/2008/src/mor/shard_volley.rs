@@ -11,7 +11,7 @@ card!(
     oracle_id = "3d19ab38-fb32-4f2b-b68c-28db4a6864c6",
     scryfall_id = "43db4810-078e-487a-afef-57cbc1db0cc7",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shard Volley",
         mana_cost = mana!("{R}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "56309bbe-86aa-4003-a531-0ef1e318ba15",
     scryfall_id = "a8d0def7-42dd-46f4-8499-d79876783a39",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cauldron Haze",
         mana_cost = mana!("{1}{W/B}"),

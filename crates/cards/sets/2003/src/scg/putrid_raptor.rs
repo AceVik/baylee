@@ -13,7 +13,7 @@ card!(
     oracle_id = "31b43ad8-a20b-4948-bfd2-56d7fe1a78f0",
     scryfall_id = "9127942b-d73d-42a9-9f97-6a39fa798a8b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Putrid Raptor",
         mana_cost = mana!("{4}{B}{B}"),

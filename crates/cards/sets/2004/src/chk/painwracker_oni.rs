@@ -18,7 +18,7 @@ card!(
     scryfall_id = "1b371b32-7758-4dc9-b4c5-1d1df1f1826a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FEAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Painwracker Oni",
         mana_cost = mana!("{3}{B}{B}"),

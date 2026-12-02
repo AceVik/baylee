@@ -12,7 +12,7 @@ card!(
     scryfall_id = "0fddb694-d863-4364-9bf9-650d7be3b471",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::REINFORCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Swell of Courage",
         mana_cost = mana!("{3}{W}{W}"),

@@ -26,7 +26,7 @@ card!(
     oracle_id = "98e7b75b-f24d-4317-8b45-9397a4742081",
     scryfall_id = "a6889030-f4cd-41a3-8596-b552a9539873",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sinstriker's Will",
         mana_cost = mana!("{3}{W}"),

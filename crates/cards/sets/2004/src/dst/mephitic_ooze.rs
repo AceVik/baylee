@@ -14,7 +14,7 @@ card!(
     oracle_id = "230e0bf3-3f17-4968-8723-3fb6a0909816",
     scryfall_id = "5465de95-1249-4f14-a2e3-2b2861dfe058",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mephitic Ooze",
         mana_cost = mana!("{4}{B}"),

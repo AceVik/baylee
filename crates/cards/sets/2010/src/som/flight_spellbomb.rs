@@ -11,7 +11,7 @@ card!(
     oracle_id = "9f679093-86a0-4211-8491-de1f6d81c483",
     scryfall_id = "0fa09e06-08fd-4ecd-83fe-f0e0856547a5",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flight Spellbomb",
         mana_cost = mana!("{1}"),

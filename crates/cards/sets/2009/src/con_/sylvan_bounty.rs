@@ -13,7 +13,7 @@ card!(
     oracle_id = "c20635d2-20e9-48f7-88f0-6de0f953bb08",
     scryfall_id = "53e467a6-810b-4caa-bc56-aec7272177b4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sylvan Bounty",
         mana_cost = mana!("{5}{G}"),

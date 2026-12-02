@@ -10,7 +10,7 @@ card!(
     oracle_id = "91c2f488-2b49-4499-8d5d-c1aff73a4b57",
     scryfall_id = "1eb957bd-99e4-431e-b163-c25e9b7850d9",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shattered Dreams",
         mana_cost = mana!("{B}"),

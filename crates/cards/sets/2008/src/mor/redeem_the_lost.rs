@@ -10,7 +10,7 @@ card!(
     oracle_id = "3c5e269e-1baa-4b40-8e0f-1763ac85dc6b",
     scryfall_id = "6a0f1aa1-b5be-43f0-822d-c4fcf33270d9",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Redeem the Lost",
         mana_cost = mana!("{1}{W}"),

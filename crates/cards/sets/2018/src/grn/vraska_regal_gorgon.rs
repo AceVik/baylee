@@ -13,7 +13,7 @@ card!(
     oracle_id = "7616e834-4852-40c8-9de6-d89f96119f12",
     scryfall_id = "4299dbe6-c94d-4ecc-8bfd-741d2649cba1",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vraska, Regal Gorgon",
         mana_cost = mana!("{5}{B}{G}"),

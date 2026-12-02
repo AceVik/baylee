@@ -20,7 +20,7 @@ card!(
     oracle_id = "55e3dfcb-0999-401a-ae59-9804e12f4cfe",
     scryfall_id = "c607ec00-2d44-485e-ad85-24c0c7a284f9",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inquisitor's Snare",
         mana_cost = mana!("{1}{W}"),

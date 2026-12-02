@@ -11,7 +11,7 @@ card!(
     index = index::VENSER_S_JOURNAL,
     oracle_id = "f7907327-4df3-4bb2-a274-03d9e266af2f",
     scryfall_id = "d2877f52-b46f-4039-a72b-f1fcd024f032",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Venser's Journal",
         mana_cost = mana!("{5}"),

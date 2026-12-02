@@ -18,7 +18,7 @@ card!(
     scryfall_id = "690980ce-bbdc-4d52-b34e-2bad11e436a1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::FIRST_STRIKE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of the Palace Fields",
         mana_cost = mana!("{5}{W}"),

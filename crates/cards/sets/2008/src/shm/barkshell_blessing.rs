@@ -12,7 +12,7 @@ card!(
     scryfall_id = "cd273ef2-4aed-4c7e-8c97-fe8b1af9ce69",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     keywords = KeywordSet::CONSPIRE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Barkshell Blessing",
         mana_cost = mana!("{G/W}"),

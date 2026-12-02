@@ -11,7 +11,7 @@ card!(
     oracle_id = "e85f6251-8801-414b-adc9-5488794e7456",
     scryfall_id = "7621b1af-fdbd-4604-b37c-04fb8f68c3b6",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zealous Inquisitor",
         mana_cost = mana!("{2}{W}"),

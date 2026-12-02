@@ -11,7 +11,7 @@ card!(
     oracle_id = "77ec26f9-c7de-4bd8-bafb-8b9825891015",
     scryfall_id = "97cce4d4-bff2-4dbb-bc12-1a726ad82dd4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Auriok Glaivemaster",
         mana_cost = mana!("{W}"),

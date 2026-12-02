@@ -12,7 +12,7 @@ card!(
     index = index::ARGENTUM_ARMOR,
     oracle_id = "d0a1f39b-cda4-4925-83f8-2161f575edfb",
     scryfall_id = "fb1b7468-85f9-472e-9f7c-b268f84aea1c",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Argentum Armor",
         mana_cost = mana!("{6}"),

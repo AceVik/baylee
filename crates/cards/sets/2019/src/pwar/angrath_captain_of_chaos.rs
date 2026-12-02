@@ -13,7 +13,7 @@ card!(
     oracle_id = "de08f5d4-8868-4d0f-8c0e-d0d3a2105581",
     scryfall_id = "aa3a4cb5-945e-4caf-8a18-1ef977879fe8",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Angrath, Captain of Chaos",
         mana_cost = mana!("{2}{B/R}{B/R}"),

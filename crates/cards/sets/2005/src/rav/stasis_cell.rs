@@ -13,7 +13,7 @@ card!(
     oracle_id = "8b2ba6f8-1060-4167-9941-3ab7bd4e0ca8",
     scryfall_id = "49304692-1e8c-46ed-ba51-e5ba3b70e2f4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stasis Cell",
         mana_cost = mana!("{4}{U}"),

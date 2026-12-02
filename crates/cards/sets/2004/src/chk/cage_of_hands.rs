@@ -13,7 +13,7 @@ card!(
     oracle_id = "18ffd8ad-1556-450d-8bc1-8103a3d0404e",
     scryfall_id = "5d60cc0b-a9d4-4276-8d30-a6833644ba42",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cage of Hands",
         mana_cost = mana!("{2}{W}"),

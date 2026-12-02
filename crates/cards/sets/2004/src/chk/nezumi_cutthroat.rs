@@ -13,7 +13,7 @@ card!(
     scryfall_id = "8a9c29bf-a177-40d5-9ade-129221222900",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FEAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nezumi Cutthroat",
         mana_cost = mana!("{1}{B}"),

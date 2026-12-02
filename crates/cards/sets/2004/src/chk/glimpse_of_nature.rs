@@ -10,7 +10,7 @@ card!(
     oracle_id = "5fae52ed-1b84-406e-951d-b0d329dc48a7",
     scryfall_id = "1ddcd76b-a7a1-4ae6-bf4a-f929c6574bdc",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glimpse of Nature",
         mana_cost = mana!("{G}"),

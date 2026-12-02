@@ -17,7 +17,7 @@ card!(
     index = index::CLOAK_AND_DAGGER,
     oracle_id = "73ca14bb-0586-4716-8d4c-738a93950ed5",
     scryfall_id = "38bb3e3c-1a7d-4bc4-b69d-6a8e9f1b3fe7",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cloak and Dagger",
         mana_cost = mana!("{2}"),

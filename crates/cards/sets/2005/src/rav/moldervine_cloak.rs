@@ -13,7 +13,7 @@ card!(
     oracle_id = "dd106f2d-5ede-43f0-928a-1ab392b90854",
     scryfall_id = "2250c307-f9b3-4e4e-9e34-84ede712ec99",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Moldervine Cloak",
         mana_cost = mana!("{2}{G}"),

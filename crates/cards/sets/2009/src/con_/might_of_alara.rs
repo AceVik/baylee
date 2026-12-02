@@ -10,7 +10,7 @@ card!(
     oracle_id = "44570849-b2b0-47a8-9d77-f7c738896a0a",
     scryfall_id = "9514c013-bc11-4cc5-af8c-f82fd4098bcf",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Might of Alara",
         mana_cost = mana!("{G}"),

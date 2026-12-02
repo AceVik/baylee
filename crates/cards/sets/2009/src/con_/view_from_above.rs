@@ -15,7 +15,7 @@ card!(
     oracle_id = "3a128587-c751-4b27-b608-d4e47646b80e",
     scryfall_id = "0dc73034-4886-4855-b6de-392fa053fe9e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "View from Above",
         mana_cost = mana!("{1}{U}"),

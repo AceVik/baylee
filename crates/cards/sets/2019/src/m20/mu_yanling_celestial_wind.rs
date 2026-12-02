@@ -19,7 +19,7 @@ card!(
     oracle_id = "5f39accf-62fd-407a-a147-781210569d33",
     scryfall_id = "84ae9595-8e76-4d8c-a08c-00434be75672",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mu Yanling, Celestial Wind",
         mana_cost = mana!("{4}{U}{U}"),

@@ -1,0 +1,50 @@
+//! Behavioral card tests for Wave 3 Instants promotion (`promo_w3`).
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+mod ad_nauseam;
+mod banishing_knack;
+mod bant_charm;
+mod beckon_apparition;
+mod blades_of_velis_vel;
+mod branching_bolt;
+mod cauldron_haze;
+mod coordinated_barrage;
+mod deglamer;
+mod earthbrawn;
+mod endure;
+mod faerie_trickery;
+mod forfend;
+mod graceful_reprieve;
+mod grixis_charm;
+mod imp_s_mischief;
+mod inside_out;
+mod jund_charm;
+mod luminescent_rain;
+mod oona_s_grace;
+mod ovinize;
+mod pack_s_disdain;
+mod peppersmoke;
+mod pongify;
+mod puncture_blast;
+mod reach_of_branches;
+mod redeem_the_lost;
+mod release_the_ants;
+mod resounding_roar;
+mod resounding_silence;
+mod resounding_thunder;
+mod resounding_wave;
+mod rootgrapple;
+mod sage_s_dousing;
+mod shadowfeed;
+mod shard_volley;
+mod shields_of_velis_vel;
+mod snakeform;
+mod soul_s_grace;
+mod spellshift;
+mod stream_of_unconsciousness;
+mod surge_of_thoughtweft;
+mod swerve;
+mod tortoise_formation;
+mod wings_of_velis_vel;

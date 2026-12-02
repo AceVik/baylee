@@ -10,7 +10,7 @@ card!(
     oracle_id = "69ef9308-bc25-4f3c-a5fd-1ebaed6e4842",
     scryfall_id = "2503e136-031f-498a-b042-4077baebe8f8",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Final Judgment",
         mana_cost = mana!("{4}{W}{W}"),

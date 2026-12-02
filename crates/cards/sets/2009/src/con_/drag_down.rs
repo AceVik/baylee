@@ -10,7 +10,7 @@ card!(
     oracle_id = "30e397e9-a705-4484-8387-04fb84010b2d",
     scryfall_id = "4b2f3899-2e2e-418f-b3e7-74426d6255f4",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Drag Down",
         mana_cost = mana!("{2}{B}"),

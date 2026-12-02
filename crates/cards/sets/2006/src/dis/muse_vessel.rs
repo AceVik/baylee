@@ -10,7 +10,7 @@ card!(
     index = index::MUSE_VESSEL,
     oracle_id = "f7dcb605-c48e-4e21-86e2-0d0bd4bd2ec7",
     scryfall_id = "10482209-19b1-4941-9133-f2764eeba092",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Muse Vessel",
         mana_cost = mana!("{4}"),

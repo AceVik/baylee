@@ -13,7 +13,7 @@ card!(
     scryfall_id = "215209b1-1a5d-48f4-9eca-19a9848b2fed",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soratami Mirror-Mage",
         mana_cost = mana!("{3}{U}"),

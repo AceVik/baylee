@@ -11,7 +11,7 @@ card!(
     oracle_id = "2a93236d-f182-4826-8112-4048bb3cbaf9",
     scryfall_id = "8fefd7d1-8c70-4d54-be0a-f45833340670",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ageless Entity",
         mana_cost = mana!("{3}{G}{G}"),

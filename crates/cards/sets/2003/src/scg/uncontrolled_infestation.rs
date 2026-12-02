@@ -12,7 +12,7 @@ card!(
     oracle_id = "1de91c79-e9e6-4e37-98ff-ed92fc89d4bc",
     scryfall_id = "d9ead6c3-a4e9-43e0-ae2a-6eb73033bc49",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Uncontrolled Infestation",
         mana_cost = mana!("{1}{R}"),

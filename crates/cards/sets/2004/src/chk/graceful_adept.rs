@@ -11,7 +11,7 @@ card!(
     oracle_id = "684b2026-1589-4f59-bd72-5795fae44c1c",
     scryfall_id = "648430cc-80d1-479f-ae31-76687d2eb57c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Graceful Adept",
         mana_cost = mana!("{2}{U}"),

@@ -9,7 +9,7 @@ deck	set	type	released	name	cards	playable
 10E/green-deck-a	10E	Sample Deck	2008-05-02	Green Deck A	30	no
 10E/green-deck-b	10E	Sample Deck	2008-05-02	Green Deck B	30	no
 10E/kamahl-s-temper	10E	Theme Deck	2007-07-13	Kamahl's Temper	40	yes
-10E/molimo-s-might	10E	Theme Deck	2007-07-13	Molimo's Might	40	no
+10E/molimo-s-might	10E	Theme Deck	2007-07-13	Molimo's Might	40	yes
 10E/red-deck-a	10E	Sample Deck	2008-05-02	Red Deck A	30	no
 10E/red-deck-b	10E	Sample Deck	2008-05-02	Red Deck B	30	yes
 10E/white-deck-a	10E	Sample Deck	2008-05-02	White Deck A	30	no
@@ -912,7 +912,7 @@ PSAL/slivers	PSAL	Theme Deck	2005-08-01	Slivers	60	no
 PSAL/spirits	PSAL	Theme Deck	2005-08-01	Spirits	60	no
 PSAL/thallids	PSAL	Theme Deck	2005-08-01	Thallids	60	no
 PSAL/wizards	PSAL	Theme Deck	2005-08-01	Wizards	60	no
-PSAL/zombies	PSAL	Theme Deck	2005-08-01	Zombies	60	no
+PSAL/zombies	PSAL	Theme Deck	2005-08-01	Zombies	60	yes
 PTC/bertrand-lestree-finalist	PTC	Pro Tour Deck	1996-05-01	Bertrand Lestree, Finalist	75	no
 PTC/eric-tam-quarterfinalist	PTC	Pro Tour Deck	1996-05-01	Eric Tam, Quarterfinalist	75	no
 PTC/george-baxter-quarterfinalist	PTC	Pro Tour Deck	1996-05-01	George Baxter, Quarterfinalist	75	yes
@@ -1160,9 +1160,9 @@ WC03/daniel-zink-white-blue-green-wake	WC03	World Championship Deck	2003-08-06	D
 WC03/dave-humpherys-blue-green-madness	WC03	World Championship Deck	2003-08-06	Dave Humpherys - Blue-Green Madness	75	no
 WC03/peer-kroger-reanimator	WC03	World Championship Deck	2003-08-06	Peer Kröger - Reanimator	75	no
 WC03/wolfgang-eder-goblin-bidding	WC03	World Championship Deck	2003-08-06	Wolfgang Eder - Goblin Bidding	75	no
-WC04/aeo-paquette-affinity	WC04	World Championship Deck	2004-09-01	Aeo Paquette - Affinity	75	no
+WC04/aeo-paquette-affinity	WC04	World Championship Deck	2004-09-01	Aeo Paquette - Affinity	75	yes
 WC04/gabriel-nassif-blue-white-anti-affinity-control	WC04	World Championship Deck	2004-09-01	Gabriel Nassif - Blue-White Anti-Affinity Control	75	no
-WC04/julien-nuijten-green-white-astral-slide	WC04	World Championship Deck	2004-09-01	Julien Nuijten - Green-White Astral Slide	75	no
+WC04/julien-nuijten-green-white-astral-slide	WC04	World Championship Deck	2004-09-01	Julien Nuijten - Green-White Astral Slide	75	yes
 WC04/manuel-bevand-myr-incubator-combo	WC04	World Championship Deck	2004-09-01	Manuel Bevand - Myr Incubator Combo	75	no
 WC97/jakub-slemr-prismatic-black-aggro	WC97	World Championship Deck	1997-08-13	Jakub Šlemr - Prismatic Black Aggro	76	no
 WC97/janosch-kuhn-red-white-blue-speed-control	WC97	World Championship Deck	1997-08-13	Janosch Kühn - Red-White-Blue Speed Control	75	no

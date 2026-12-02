@@ -13,7 +13,7 @@ card!(
     oracle_id = "ed4d4084-739b-43ac-bd2b-a86d1ecd7bbd",
     scryfall_id = "11ae8bc7-8bf1-4fce-afaa-76acfb261419",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nim Grotesque",
         mana_cost = mana!("{6}{B}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "ddf8d3d2-b0f9-43bc-9c9e-cb08fdedcc72",
     scryfall_id = "b7990b23-d460-46e2-bb05-396e2a653429",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thoughtweft Gambit",
         mana_cost = mana!("{4}{W/U}{W/U}"),

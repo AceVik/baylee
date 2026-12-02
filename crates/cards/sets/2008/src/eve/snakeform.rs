@@ -12,7 +12,7 @@ card!(
     oracle_id = "76ae07ce-ca0c-4308-b8bd-d999eea0a65f",
     scryfall_id = "5da4e042-7d86-46f6-84e0-1d3a62338f52",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Snakeform",
         mana_cost = mana!("{2}{G/U}"),

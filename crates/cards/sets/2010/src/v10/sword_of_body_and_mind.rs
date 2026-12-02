@@ -15,7 +15,7 @@ card!(
     index = index::SWORD_OF_BODY_AND_MIND,
     oracle_id = "fac42229-4f5f-4d04-85dd-5031d4e435aa",
     scryfall_id = "1ffe5f80-a2ac-41b8-8fce-fd3485643557",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sword of Body and Mind",
         mana_cost = mana!("{3}"),

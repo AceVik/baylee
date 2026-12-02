@@ -16,7 +16,7 @@ card!(
     oracle_id = "76aea8c6-3bab-45e9-afb4-65e5597bb2fa",
     scryfall_id = "e0b61fb2-11e5-45ae-873d-85f79f161950",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Surge of Thoughtweft",
         mana_cost = mana!("{1}{W}"),

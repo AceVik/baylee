@@ -17,7 +17,7 @@ card!(
     oracle_id = "690acf56-8af4-4e96-a3a7-c8bbfe524d24",
     scryfall_id = "8d0b26b0-cc31-458b-8a92-aa3392d0ca0f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Coordinated Barrage",
         mana_cost = mana!("{W}"),

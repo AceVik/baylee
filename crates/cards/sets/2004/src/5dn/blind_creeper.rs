@@ -11,7 +11,7 @@ card!(
     oracle_id = "02d4c3a8-c733-45c1-bca5-51eed47c9230",
     scryfall_id = "86d5440a-7460-4b4f-a167-a6c4fb2d855e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blind Creeper",
         mana_cost = mana!("{1}{B}"),

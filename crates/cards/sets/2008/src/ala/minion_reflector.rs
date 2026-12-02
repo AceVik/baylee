@@ -15,7 +15,7 @@ card!(
     index = index::MINION_REFLECTOR,
     oracle_id = "0124977f-06e6-430a-a874-f7d05883a97c",
     scryfall_id = "5d2a48f9-4f14-4d19-b3dc-3bf3fafac32d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Minion Reflector",
         mana_cost = mana!("{5}"),

@@ -18,7 +18,7 @@ card!(
     oracle_id = "882619f7-69b4-4ce0-be4e-1e34e608f925",
     scryfall_id = "d678cf4c-60e3-40a1-a9cc-b0bd157bcf36",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chandra, Novice Pyromancer",
         mana_cost = mana!("{3}{R}"),

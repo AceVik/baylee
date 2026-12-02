@@ -11,7 +11,7 @@ card!(
     oracle_id = "7d972a9b-86c4-4538-868b-4c64f0c80b1a",
     scryfall_id = "693317ea-0237-4b65-812f-b31a6427b2a3",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pain Kami",
         mana_cost = mana!("{2}{R}"),

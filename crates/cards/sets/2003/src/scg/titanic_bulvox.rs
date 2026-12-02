@@ -13,7 +13,7 @@ card!(
     scryfall_id = "3f42c4d7-b555-449c-a539-119c1ae62232",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Titanic Bulvox",
         mana_cost = mana!("{6}{G}{G}"),

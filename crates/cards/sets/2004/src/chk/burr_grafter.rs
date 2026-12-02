@@ -17,7 +17,7 @@ card!(
     oracle_id = "eb527a7d-8957-4667-b50d-ed4398418664",
     scryfall_id = "935e52a1-a651-4d88-99a8-7de074a01576",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Burr Grafter",
         mana_cost = mana!("{3}{G}"),

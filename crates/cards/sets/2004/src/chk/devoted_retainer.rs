@@ -11,7 +11,7 @@ card!(
     oracle_id = "54970935-b3d3-4f65-a262-c4975f2787e5",
     scryfall_id = "fc41d6d6-d7e5-4874-b6e2-fa4c72454f15",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Devoted Retainer",
         mana_cost = mana!("{W}"),

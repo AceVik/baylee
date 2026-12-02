@@ -12,7 +12,7 @@ card!(
     oracle_id = "182d38b4-48bb-4050-a19a-c0a6bb241bbd",
     scryfall_id = "e8d6e393-7378-4113-a5ff-44e9518eff76",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Root Elemental",
         mana_cost = mana!("{4}{G}{G}"),

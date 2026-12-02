@@ -19,7 +19,7 @@ card!(
         Color::Blue,
         Color::White
     ]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Genju of the Realm",
         mana_cost = mana!("{W}{U}{B}{R}{G}"),

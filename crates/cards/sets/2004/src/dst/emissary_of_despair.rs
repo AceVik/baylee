@@ -18,7 +18,7 @@ card!(
     scryfall_id = "9fa8ae06-882b-428e-b446-1e750ffcddd1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Emissary of Despair",
         mana_cost = mana!("{1}{B}{B}"),

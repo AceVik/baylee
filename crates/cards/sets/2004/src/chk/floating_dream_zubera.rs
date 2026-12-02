@@ -13,7 +13,7 @@ card!(
     oracle_id = "3d2e9712-d546-40ac-a5ea-2dd7b7d9e0c1",
     scryfall_id = "63ea55a8-6c21-4cc1-a2c4-86cd60cddced",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Floating-Dream Zubera",
         mana_cost = mana!("{1}{U}"),

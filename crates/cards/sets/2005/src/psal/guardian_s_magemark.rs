@@ -14,7 +14,7 @@ card!(
     scryfall_id = "86a688e9-28ec-4604-8705-46549402a6f8",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Guardian's Magemark",
         mana_cost = mana!("{2}{W}"),

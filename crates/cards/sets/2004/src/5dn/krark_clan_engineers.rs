@@ -11,7 +11,7 @@ card!(
     oracle_id = "0964288c-0397-428a-9a84-784aaea4e040",
     scryfall_id = "2110a5e2-31e1-4a63-96cd-56295f67d436",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krark-Clan Engineers",
         mana_cost = mana!("{3}{R}"),

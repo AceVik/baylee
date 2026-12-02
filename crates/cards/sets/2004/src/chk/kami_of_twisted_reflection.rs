@@ -11,7 +11,7 @@ card!(
     oracle_id = "f23bc7a3-325b-4b37-a4d8-19f3b260ca3d",
     scryfall_id = "8aaf1b2f-933f-4ad3-a816-2797d96ff37f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of Twisted Reflection",
         mana_cost = mana!("{1}{U}{U}"),

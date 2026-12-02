@@ -13,7 +13,7 @@ card!(
     oracle_id = "387ae7be-1cb5-4ae8-bb63-edf4941945a9",
     scryfall_id = "20332354-a294-4448-a66f-533e6b546df6",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grixis Charm",
         mana_cost = mana!("{U}{B}{R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "c2898bbd-82a4-4d26-b6ee-169b0ebe71b4",
     scryfall_id = "25edefa9-9fff-4b71-83ae-696c196a795c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Into the Roil",
         mana_cost = mana!("{1}{U}"),

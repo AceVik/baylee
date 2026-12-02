@@ -11,7 +11,7 @@ card!(
     index = index::EVERFLOWING_CHALICE,
     oracle_id = "0a79237e-0811-4a8a-bd4d-db3ca91bff22",
     scryfall_id = "fa293bcc-39aa-4642-8e34-6e4fbb30f962",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Everflowing Chalice",
         mana_cost = mana!("{0}"),

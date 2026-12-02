@@ -13,7 +13,7 @@ card!(
     scryfall_id = "35a236f7-f008-4eb8-91d9-31ea8589cf0c",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mothrider Samurai",
         mana_cost = mana!("{3}{W}"),

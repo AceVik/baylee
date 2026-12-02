@@ -12,7 +12,7 @@ card!(
     oracle_id = "f895ec2e-7481-4280-a5c0-38b58c440faf",
     scryfall_id = "a54df527-6949-4b74-821b-b051f493f3c5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Frostwielder",
         mana_cost = mana!("{2}{R}{R}"),

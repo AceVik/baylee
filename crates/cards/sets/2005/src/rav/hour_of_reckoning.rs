@@ -11,7 +11,7 @@ card!(
     oracle_id = "3bc13640-03f8-4b19-b0a4-7e7cb5271c0c",
     scryfall_id = "14d60131-8715-477d-8a67-5f1f99a906a8",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hour of Reckoning",
         mana_cost = mana!("{4}{W}{W}{W}"),

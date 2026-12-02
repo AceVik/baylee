@@ -16,7 +16,7 @@ card!(
     oracle_id = "dd397a32-06b0-4530-b075-412e2881aa53",
     scryfall_id = "3194d88d-6f2c-47ed-ad9c-d55bb1858e79",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flow of Ideas",
         mana_cost = mana!("{5}{U}"),

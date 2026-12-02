@@ -13,7 +13,7 @@ card!(
     oracle_id = "5513b150-c08f-4f3e-8e41-fd7b43d00b78",
     scryfall_id = "f7ead409-3bce-47c8-ace7-498c38522369",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vivien, Nature's Avenger",
         mana_cost = mana!("{4}{G}{G}"),

@@ -18,7 +18,7 @@ card!(
     scryfall_id = "4315d060-9858-405c-a442-c7a278134f00",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Auriok Windwalker",
         mana_cost = mana!("{3}{W}"),

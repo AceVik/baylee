@@ -18,7 +18,7 @@ card!(
     scryfall_id = "7698a5da-5c70-4818-927b-3a923314e537",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gutwrencher Oni",
         mana_cost = mana!("{3}{B}{B}"),

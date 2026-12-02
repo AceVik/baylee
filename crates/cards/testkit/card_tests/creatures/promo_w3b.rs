@@ -1,0 +1,49 @@
+//! Zero-gate promotion wave 3 shard B (`promo-crea-2`): 44 creature tests.
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+mod akki_underminer;
+mod ashen_skin_zubera;
+mod azusa_lost_but_seeking;
+mod battle_mad_ronin;
+mod burr_grafter;
+mod cruel_deceiver;
+mod cursed_ronin;
+mod devoted_retainer;
+mod dripping_tongue_zubera;
+mod eight_and_a_half_tails;
+mod ember_fist_zubera;
+mod floating_dream_zubera;
+mod frostwielder;
+mod gibbering_kami;
+mod graceful_adept;
+mod gutwrencher_oni;
+mod harsh_deceiver;
+mod he_who_hungers;
+mod hearth_kami;
+mod hisoka_s_guard;
+mod hundred_talon_kami;
+mod iname_death_aspect;
+mod innocence_kami;
+mod kami_of_fire_s_roar;
+mod kami_of_lunacy;
+mod kami_of_the_painted_road;
+mod kami_of_the_palace_fields;
+mod kami_of_twisted_reflection;
+mod kashi_tribe_reaver;
+mod kashi_tribe_warriors;
+mod keiga_the_tide_star;
+mod kiku_night_s_flower;
+mod kitsune_blademaster;
+mod kitsune_healer;
+mod kodama_of_the_south_tree;
+mod kokusho_the_evening_star;
+mod konda_lord_of_eiganjo;
+mod konda_s_hatamoto;
+mod kumano_master_yamabushi;
+mod kumano_s_pupils;
+mod marrow_gnawer;
+mod matsu_tribe_decoy;
+mod mothrider_samurai;
+mod trinket_mage;

@@ -16,7 +16,7 @@ card!(
     oracle_id = "7da64f81-64d0-4019-a208-9ee8b6782d85",
     scryfall_id = "54ba05db-6b09-4b6a-b7fe-13c1e1058e25",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stream of Unconsciousness",
         mana_cost = mana!("{U}"),

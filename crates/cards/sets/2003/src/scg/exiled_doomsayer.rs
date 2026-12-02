@@ -11,7 +11,7 @@ card!(
     oracle_id = "7a4c2d47-3489-4e56-b38b-de2dddd942ad",
     scryfall_id = "74aaf095-143a-43fc-a858-b1e82a4b906e",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Exiled Doomsayer",
         mana_cost = mana!("{1}{W}"),

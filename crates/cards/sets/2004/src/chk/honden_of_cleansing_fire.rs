@@ -16,7 +16,7 @@ card!(
     oracle_id = "15ee7e1d-b13e-4fd0-bc41-345b6ed34f53",
     scryfall_id = "93c3a75d-7cae-4199-8e87-915ebb439b62",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Honden of Cleansing Fire",
         mana_cost = mana!("{3}{W}"),

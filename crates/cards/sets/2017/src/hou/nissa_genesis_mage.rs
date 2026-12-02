@@ -15,7 +15,7 @@ card!(
     oracle_id = "ac905661-37c4-495a-ac76-96032c23a144",
     scryfall_id = "2923c85a-4022-4cda-bcbb-bb000137f64f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nissa, Genesis Mage",
         mana_cost = mana!("{5}{G}{G}"),

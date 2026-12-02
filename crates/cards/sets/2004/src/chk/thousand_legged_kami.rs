@@ -16,7 +16,7 @@ card!(
     oracle_id = "2f3bd1fc-387e-41b7-b19b-62dd9fbe2d10",
     scryfall_id = "5c88355e-dff0-4d51-a33c-08e14d6217d4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thousand-legged Kami",
         mana_cost = mana!("{6}{G}{G}"),

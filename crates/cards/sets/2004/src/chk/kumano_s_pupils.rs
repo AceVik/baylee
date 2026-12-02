@@ -11,7 +11,7 @@ card!(
     oracle_id = "f7f8a186-313e-4a29-bf4e-b6a200dfd1ed",
     scryfall_id = "c62b233e-95fe-4cfd-ad89-86e07656bf8b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kumano's Pupils",
         mana_cost = mana!("{4}{R}"),

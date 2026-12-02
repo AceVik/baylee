@@ -11,7 +11,7 @@ card!(
     oracle_id = "c0f69063-9079-4e7a-98dc-c29da8171d33",
     scryfall_id = "ca8f4e83-78d1-42d5-ae1d-89a0de955e51",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Violent Outburst",
         mana_cost = mana!("{1}{R}{G}"),

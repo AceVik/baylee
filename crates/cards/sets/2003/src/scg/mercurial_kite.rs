@@ -13,7 +13,7 @@ card!(
     scryfall_id = "a6bc8655-ae27-40be-8d61-e80a5924e955",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mercurial Kite",
         mana_cost = mana!("{3}{U}"),

@@ -14,7 +14,7 @@ card!(
     oracle_id = "582c8030-1d41-4c63-8ed6-06aad398a96c",
     scryfall_id = "dcea15a8-c150-4e84-a919-6c9b3cf4e178",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pollenbright Wings",
         mana_cost = mana!("{4}{G}{W}"),

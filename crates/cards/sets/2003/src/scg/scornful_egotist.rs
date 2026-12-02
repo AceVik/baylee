@@ -11,7 +11,7 @@ card!(
     oracle_id = "455cbf35-f340-4f1f-a331-5b082c9034ec",
     scryfall_id = "fec6b189-97e7-4627-9785-a9ce2f1ad89f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scornful Egotist",
         mana_cost = mana!("{7}{U}"),

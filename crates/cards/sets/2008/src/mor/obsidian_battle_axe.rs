@@ -17,7 +17,7 @@ card!(
     index = index::OBSIDIAN_BATTLE_AXE,
     oracle_id = "e015ea73-8260-4dd7-9531-7d5cbff9a1e7",
     scryfall_id = "c7978371-9ea8-4264-9a2f-38226ea25018",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Obsidian Battle-Axe",
         mana_cost = mana!("{3}"),

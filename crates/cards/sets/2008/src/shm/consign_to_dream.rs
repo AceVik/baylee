@@ -15,7 +15,7 @@ card!(
     oracle_id = "624bdbfb-b611-43b6-a3c5-cc8b11dbfaae",
     scryfall_id = "5e866d86-5bfa-473d-be17-d8f4aea70ddb",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Consign to Dream",
         mana_cost = mana!("{2}{U}"),

@@ -11,7 +11,7 @@ card!(
     index = index::CHIMERIC_MASS,
     oracle_id = "98066238-28f8-41e3-903a-d367927f23ca",
     scryfall_id = "3ef3dea8-b3e5-432e-a65d-442fe06ca976",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chimeric Mass",
         mana_cost = mana!("{X}"),

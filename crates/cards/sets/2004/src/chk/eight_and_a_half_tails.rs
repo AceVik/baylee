@@ -13,7 +13,7 @@ card!(
     scryfall_id = "ef722374-0305-4c30-ab45-cb772b252faf",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Eight-and-a-Half-Tails",
         mana_cost = mana!("{W}{W}"),

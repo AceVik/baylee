@@ -13,7 +13,7 @@ card!(
     oracle_id = "12080ea9-0800-4601-b553-6711dd9f9806",
     scryfall_id = "9d93378e-1de2-4954-9458-dd3306f2996e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Horizon Spellbomb",
         mana_cost = mana!("{1}"),

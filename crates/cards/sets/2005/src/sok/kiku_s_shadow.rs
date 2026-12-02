@@ -10,7 +10,7 @@ card!(
     oracle_id = "ce1678a1-441a-4303-a83a-d7d138b366fd",
     scryfall_id = "38700c7d-2f24-47e4-a899-d294daed5549",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kiku's Shadow",
         mana_cost = mana!("{B}{B}"),

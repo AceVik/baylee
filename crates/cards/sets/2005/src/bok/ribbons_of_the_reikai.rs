@@ -16,7 +16,7 @@ card!(
     oracle_id = "22b76ab7-9658-41a3-b8bb-fc02de0631a4",
     scryfall_id = "e7a3b0da-026e-4ea9-8035-38c909e5f9a4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ribbons of the Reikai",
         mana_cost = mana!("{4}{U}"),

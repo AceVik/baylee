@@ -11,7 +11,7 @@ card!(
     index = index::GRIMOIRE_OF_THE_DEAD,
     oracle_id = "922c6e1b-abcf-40e0-847e-9ebb7d0b6fd4",
     scryfall_id = "0d8aac24-564a-420f-bb05-c67c3b0e2187",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grimoire of the Dead",
         mana_cost = mana!("{4}"),

@@ -28,7 +28,7 @@ card!(
     oracle_id = "d3fa1320-9e95-437a-aa36-102a2722fc42",
     scryfall_id = "48304e24-9c74-4726-95ae-3b1a356f5998",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thief of Hope",
         mana_cost = mana!("{2}{B}"),

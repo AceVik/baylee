@@ -16,7 +16,7 @@ card!(
     index = index::HAMMER_OF_RUIN,
     oracle_id = "78ba3363-0fc8-42a9-b586-69d0795ca65e",
     scryfall_id = "308c6bc5-701d-4ae8-bb52-c2e2c6956946",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hammer of Ruin",
         mana_cost = mana!("{2}"),

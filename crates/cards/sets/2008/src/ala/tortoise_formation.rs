@@ -10,7 +10,7 @@ card!(
     oracle_id = "a3bf84b3-b28a-4531-95d9-d2967ade670b",
     scryfall_id = "59ff8324-42b8-4eeb-8d0b-ea679c984933",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tortoise Formation",
         mana_cost = mana!("{3}{U}"),

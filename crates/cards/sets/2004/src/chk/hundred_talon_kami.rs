@@ -18,7 +18,7 @@ card!(
     scryfall_id = "a7b2892a-5c16-4624-9a47-6a47f10e2466",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hundred-Talon Kami",
         mana_cost = mana!("{4}{W}"),

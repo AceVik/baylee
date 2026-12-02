@@ -15,7 +15,7 @@ card!(
     oracle_id = "f30e9371-2c12-496a-80e1-40c3408defed",
     scryfall_id = "b883113c-e52b-4633-b4a4-016093327b6a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spell Syphon",
         mana_cost = mana!("{1}{U}"),

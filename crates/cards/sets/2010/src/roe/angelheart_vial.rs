@@ -10,7 +10,7 @@ card!(
     index = index::ANGELHEART_VIAL,
     oracle_id = "efbc9b9c-2b8c-4121-b232-350c80f12a2a",
     scryfall_id = "4cf1fe7a-eb30-4252-bada-ce3f8096e091",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Angelheart Vial",
         mana_cost = mana!("{5}"),

@@ -14,7 +14,7 @@ card!(
     oracle_id = "822cecd9-f93e-4fd4-a496-9bec653b4099",
     scryfall_id = "9859d07b-d7df-4fc3-895a-6b2749c562ad",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tornado Elemental",
         mana_cost = mana!("{5}{G}{G}"),

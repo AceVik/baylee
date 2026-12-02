@@ -12,7 +12,7 @@ card!(
     oracle_id = "6025ce2f-d527-457c-866c-cb5c119d0bf4",
     scryfall_id = "028c52f2-c45b-42da-89bd-cdd5cd7850f3",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Karstoderm",
         mana_cost = mana!("{2}{G}{G}"),

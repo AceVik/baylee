@@ -12,7 +12,7 @@ card!(
     oracle_id = "419c2ae1-fec7-4c27-a7a0-99f777abb4de",
     scryfall_id = "8c052464-0e9c-4ac6-af50-ef81711972c8",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soul Manipulation",
         mana_cost = mana!("{1}{U}{B}"),

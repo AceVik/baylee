@@ -10,7 +10,7 @@ card!(
     index = index::RUSTED_RELIC,
     oracle_id = "57b22bc3-23e8-4632-b10a-495fac5c77c7",
     scryfall_id = "797a4456-1677-49d5-bb4f-4fb062522f1e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rusted Relic",
         mana_cost = mana!("{4}"),

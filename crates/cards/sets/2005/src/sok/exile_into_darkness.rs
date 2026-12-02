@@ -13,7 +13,7 @@ card!(
     oracle_id = "bfa21cbc-8a04-4456-bf02-bae6b514d50a",
     scryfall_id = "4d6ac32c-9555-4408-8b18-c3098802b7ad",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Exile into Darkness",
         mana_cost = mana!("{4}{B}"),

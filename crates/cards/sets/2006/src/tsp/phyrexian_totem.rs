@@ -15,7 +15,7 @@ card!(
     oracle_id = "65afedc9-9446-4417-8576-807279061342",
     scryfall_id = "31593a02-d026-4108-82e0-21ad5ff8c890",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phyrexian Totem",
         mana_cost = mana!("{3}"),

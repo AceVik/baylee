@@ -13,7 +13,7 @@ card!(
     oracle_id = "2b2d76f5-4c9b-49dc-b202-68095e2d9b29",
     scryfall_id = "4c943591-3674-444d-bec1-1d7b0dde6077",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Faith's Fetters",
         mana_cost = mana!("{3}{W}"),

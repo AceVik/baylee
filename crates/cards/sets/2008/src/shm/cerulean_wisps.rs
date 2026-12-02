@@ -11,7 +11,7 @@ card!(
     oracle_id = "a6605c50-558e-417c-8c75-6c45b06d6e13",
     scryfall_id = "0dca4f46-0aad-484f-b4ea-ed61a4fc1a89",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cerulean Wisps",
         mana_cost = mana!("{U}"),

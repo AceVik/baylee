@@ -14,7 +14,7 @@ card!(
     oracle_id = "717152c3-2082-49aa-9274-a1a6abe54b65",
     scryfall_id = "03a32ab2-cc55-43fb-82d8-c51a3849b344",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chartooth Cougar",
         mana_cost = mana!("{5}{R}"),

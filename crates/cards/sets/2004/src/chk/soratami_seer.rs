@@ -13,7 +13,7 @@ card!(
     scryfall_id = "462a861d-e5c5-48b1-95c0-3ef04b690eac",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soratami Seer",
         mana_cost = mana!("{4}{U}"),

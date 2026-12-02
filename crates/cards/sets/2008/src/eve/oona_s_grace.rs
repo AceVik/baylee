@@ -12,7 +12,7 @@ card!(
     scryfall_id = "e2128105-de04-4f51-81c7-37f30cf324d4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::RETRACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oona's Grace",
         mana_cost = mana!("{2}{U}"),

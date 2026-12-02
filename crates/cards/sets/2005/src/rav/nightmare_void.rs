@@ -11,7 +11,7 @@ card!(
     oracle_id = "9a53ef0d-8e29-4128-9cc4-fbdd3e4fdb84",
     scryfall_id = "1dc1d70d-c6ab-4ff7-9665-a92c0b4606fe",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nightmare Void",
         mana_cost = mana!("{3}{B}"),

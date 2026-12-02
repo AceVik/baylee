@@ -10,7 +10,7 @@ card!(
     oracle_id = "c34cf404-729d-46ef-8661-1095e5581766",
     scryfall_id = "daff382a-980e-4f0c-b26c-70c8a43c66f1",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Light of Sanction",
         mana_cost = mana!("{1}{W}{W}"),

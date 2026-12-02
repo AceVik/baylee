@@ -23,7 +23,7 @@ card!(
     oracle_id = "dc9b963e-eae7-4919-a5a9-16aad04e4b22",
     scryfall_id = "df62efbb-2313-4667-82e6-3b474d998ef5",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Innocence Kami",
         mana_cost = mana!("{3}{W}{W}"),

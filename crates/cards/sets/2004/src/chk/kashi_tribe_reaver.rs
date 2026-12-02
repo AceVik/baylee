@@ -12,7 +12,7 @@ card!(
     oracle_id = "e602f06e-64ff-4d1b-813c-6612ee514ea6",
     scryfall_id = "3d417f90-10e9-4c41-ac3b-1a861147d69e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kashi-Tribe Reaver",
         mana_cost = mana!("{3}{G}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "0cb36352-2f16-4572-b1aa-dc28b11f4229",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Iron-Barb Hellion",
         mana_cost = mana!("{5}{R}"),

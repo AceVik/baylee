@@ -15,7 +15,7 @@ card!(
     oracle_id = "324889d6-c857-41ed-bb60-408809fc9964",
     scryfall_id = "7906b1e8-3049-4f4e-b1fd-b2547e7079f0",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bant Charm",
         mana_cost = mana!("{G}{W}{U}"),

@@ -16,7 +16,7 @@ card!(
     oracle_id = "9d73a51a-1c8e-40cd-8124-aeff406a0884",
     scryfall_id = "4c8ff6cd-e3ac-4024-aacb-86f7e1f43ba0",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brave the Elements",
         mana_cost = mana!("{W}"),

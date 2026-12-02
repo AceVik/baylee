@@ -10,7 +10,7 @@ card!(
     oracle_id = "27348fe5-21d4-40f7-9feb-bba2c2321008",
     scryfall_id = "b1d886a2-ae83-4d95-9ec0-582c563181e6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inner Fire",
         mana_cost = mana!("{3}{R}"),

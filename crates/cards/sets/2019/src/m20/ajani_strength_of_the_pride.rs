@@ -22,7 +22,7 @@ card!(
     oracle_id = "c3974ec7-7af0-4b65-baf6-4c1c4fe8a5c4",
     scryfall_id = "79883468-a37c-4894-8d05-6a4d150b7d59",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani, Strength of the Pride",
         mana_cost = mana!("{2}{W}{W}"),

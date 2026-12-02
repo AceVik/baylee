@@ -18,7 +18,7 @@ card!(
     oracle_id = "6c076776-f497-4abf-ab06-f551768cffae",
     scryfall_id = "83425cf6-f6ad-4302-8f07-099eabdd4b40",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Konda's Hatamoto",
         mana_cost = mana!("{1}{W}"),

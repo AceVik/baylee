@@ -11,7 +11,7 @@ card!(
     oracle_id = "08dfe42e-35c0-4be0-abba-57269792ff3d",
     scryfall_id = "980135d5-dfaa-4beb-b4b3-1e256bb46e61",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chittering Rats",
         mana_cost = mana!("{1}{B}{B}"),

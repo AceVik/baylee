@@ -11,7 +11,7 @@ card!(
     oracle_id = "259b3d11-02e2-43c6-9eed-4ffabb6f9fcf",
     scryfall_id = "dbabaf1d-0220-438d-8263-e23d8010fe24",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flurry of Wings",
         mana_cost = mana!("{G}{W}{U}"),

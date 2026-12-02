@@ -14,6 +14,7 @@ pub mod creatures {
     pub use baylee_card_testkit::card_tests::creatures::*;
 
     mod mv_4;
+    mod promo_w3;
     mod runtime_fixes_w1w2;
 
     include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));

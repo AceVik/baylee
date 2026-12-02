@@ -14,7 +14,7 @@ card!(
     oracle_id = "78b1cb2d-1b48-4068-b6f3-8727ef9e8080",
     scryfall_id = "e752b762-38b7-463c-aa09-37fecfe71a53",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dripping-Tongue Zubera",
         mana_cost = mana!("{1}{G}"),

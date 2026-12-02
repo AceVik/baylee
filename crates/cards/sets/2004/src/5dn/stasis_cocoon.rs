@@ -12,7 +12,7 @@ card!(
     oracle_id = "ba11db54-149d-427e-b9ff-d1e29bbcbb11",
     scryfall_id = "5b2ca75e-ccb0-4e5b-8dda-445fe0130732",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stasis Cocoon",
         mana_cost = mana!("{1}{W}"),

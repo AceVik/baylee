@@ -11,7 +11,7 @@ card!(
     oracle_id = "acd17fbf-645b-4c4d-b2c6-44127e3b743d",
     scryfall_id = "2391265f-ef0c-463f-9371-5a0b71dbbb49",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Feral Lightning",
         mana_cost = mana!("{3}{R}{R}{R}"),

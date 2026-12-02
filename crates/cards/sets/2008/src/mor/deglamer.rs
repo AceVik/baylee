@@ -10,7 +10,7 @@ card!(
     oracle_id = "049d2e18-8fa9-44d9-8618-f675592cb624",
     scryfall_id = "985b43aa-58f0-42fc-9ef0-a7925727d58f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deglamer",
         mana_cost = mana!("{1}{G}"),

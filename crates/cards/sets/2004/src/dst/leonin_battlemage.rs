@@ -12,7 +12,7 @@ card!(
     oracle_id = "7c0e4731-d384-4f63-a36c-b571d8f79922",
     scryfall_id = "02c14e05-8c50-44de-8cd4-5b3a11ecdb30",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leonin Battlemage",
         mana_cost = mana!("{3}{W}"),

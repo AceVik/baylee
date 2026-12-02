@@ -28,7 +28,7 @@ card!(
     oracle_id = "753dcc18-3697-49c5-80c6-2d8dc8ee8c9a",
     scryfall_id = "bf20ea7b-e480-4b0e-b080-888f24d3c08d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sorin, Vampire Lord",
         mana_cost = mana!("{4}{B}{B}"),

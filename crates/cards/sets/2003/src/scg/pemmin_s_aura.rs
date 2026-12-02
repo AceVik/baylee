@@ -15,7 +15,7 @@ card!(
     oracle_id = "ada2f380-bca7-4d64-9587-bab11c776ba8",
     scryfall_id = "9fb3e38b-086e-4fbc-b7b1-8564c18276d7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pemmin's Aura",
         mana_cost = mana!("{1}{U}{U}"),

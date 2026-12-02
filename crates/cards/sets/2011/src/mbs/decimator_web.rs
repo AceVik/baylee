@@ -9,7 +9,7 @@ card!(
     index = index::DECIMATOR_WEB,
     oracle_id = "eeabf42a-b1ac-4579-b82a-aabf9052ec20",
     scryfall_id = "fa1fe29f-cf84-45d3-b8fe-e4de1d2bebbf",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Decimator Web",
         mana_cost = mana!("{4}"),

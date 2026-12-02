@@ -13,7 +13,7 @@ card!(
     oracle_id = "7c72df45-c3bd-4fb9-8365-5a5639566742",
     scryfall_id = "58356504-e28e-456c-b1d3-e6232f4d78a6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Molten Frame",
         mana_cost = mana!("{1}{R}"),

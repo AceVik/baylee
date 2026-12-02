@@ -10,7 +10,7 @@ card!(
     oracle_id = "30ec73ad-c7a1-4527-8dc6-44bdd65b9ba6",
     scryfall_id = "0eb0e8e7-266f-441e-b1cd-12b8ec3f7d71",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Imp's Mischief",
         mana_cost = mana!("{1}{B}"),

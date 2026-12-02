@@ -20,7 +20,7 @@ card!(
     oracle_id = "d9193641-a7f4-40d3-ac62-15015acece4e",
     scryfall_id = "ae826236-e591-4afb-817b-0017a11010ad",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mark of Eviction",
         mana_cost = mana!("{U}"),

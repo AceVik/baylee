@@ -18,7 +18,7 @@ card!(
     oracle_id = "10a87c58-2d8b-4658-b7d6-8dcbb44a2d2f",
     scryfall_id = "129dc8a8-9fbc-4300-b559-243395dc6ed5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jaya, Venerated Firemage",
         mana_cost = mana!("{4}{R}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "5ab5b82a-83e1-44d7-b8c3-9cd7accc1ca4",
     scryfall_id = "39bcc48a-efdb-443f-93b8-bc0b54aa0eb8",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Huatli, Radiant Champion",
         mana_cost = mana!("{2}{G}{W}"),

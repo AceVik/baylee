@@ -12,7 +12,7 @@ card!(
     oracle_id = "131dc114-cd48-43d9-93b3-88df85640e09",
     scryfall_id = "b8b3ea52-2338-4499-9100-c4be73cdfc32",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arrow Volley Trap",
         mana_cost = mana!("{3}{W}{W}"),

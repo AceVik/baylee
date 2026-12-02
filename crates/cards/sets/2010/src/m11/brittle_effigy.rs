@@ -9,7 +9,7 @@ card!(
     index = index::BRITTLE_EFFIGY,
     oracle_id = "34909cf0-780d-4bc7-9926-9f7625b8f200",
     scryfall_id = "d492418e-fce9-4333-85e7-004a06546b3c",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brittle Effigy",
         mana_cost = mana!("{1}"),

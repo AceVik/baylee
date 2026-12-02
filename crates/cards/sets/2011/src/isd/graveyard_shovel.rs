@@ -9,7 +9,7 @@ card!(
     index = index::GRAVEYARD_SHOVEL,
     oracle_id = "868b5315-da38-4918-b8e4-70762811605b",
     scryfall_id = "1a4b8888-a10c-48b1-ba19-c041e5667b29",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Graveyard Shovel",
         mana_cost = mana!("{2}"),

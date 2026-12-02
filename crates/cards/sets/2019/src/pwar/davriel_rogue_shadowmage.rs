@@ -14,7 +14,7 @@ card!(
     oracle_id = "1bd5e51f-f9a5-4eb7-bda2-957310602c20",
     scryfall_id = "5b1a44f0-1db8-406a-b7d9-f883f947f7bd",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Davriel, Rogue Shadowmage",
         mana_cost = mana!("{2}{B}"),

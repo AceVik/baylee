@@ -16,7 +16,7 @@ card!(
     oracle_id = "6f23621e-eceb-402e-a8d3-8e2b734762b3",
     scryfall_id = "371a769a-ddae-47f6-b2c2-957de5c18417",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Banishing Knack",
         mana_cost = mana!("{U}"),

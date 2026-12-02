@@ -12,7 +12,7 @@ card!(
     scryfall_id = "2fe97fbe-a6d6-4e96-8c26-f81bcdf579a1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Azusa, Lost but Seeking",
         mana_cost = mana!("{2}{G}"),

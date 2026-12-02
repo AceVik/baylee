@@ -13,7 +13,7 @@ card!(
     scryfall_id = "829b4406-c066-4cd6-9520-8a7cb3cbfdb2",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FEAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Desecration Elemental",
         mana_cost = mana!("{3}{B}"),

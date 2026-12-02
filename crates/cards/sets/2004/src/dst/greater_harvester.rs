@@ -12,7 +12,7 @@ card!(
     oracle_id = "1e8f17ab-4616-44de-adfd-010882cfcd42",
     scryfall_id = "c0b9c148-5f31-405e-9215-a12bafcac99a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Greater Harvester",
         mana_cost = mana!("{2}{B}{B}{B}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "64212311-9d66-4c25-8cf0-88ae4cac132f",
     scryfall_id = "7176139f-8a9a-4ee4-a56d-672fd09390e4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Terashi's Cry",
         mana_cost = mana!("{3}{W}"),

@@ -15,7 +15,7 @@ card!(
     scryfall_id = "a9957cbe-da88-41fe-a4aa-e32ec9e7aa38",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shoreline Ranger",
         mana_cost = mana!("{5}{U}"),

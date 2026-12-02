@@ -13,7 +13,7 @@ card!(
     scryfall_id = "83b17fb1-4a33-454f-9222-c6d5671c7e2f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::CHANGELING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blades of Velis Vel",
         mana_cost = mana!("{1}{R}"),

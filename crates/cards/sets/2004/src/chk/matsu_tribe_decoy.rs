@@ -12,7 +12,7 @@ card!(
     oracle_id = "90d8020c-a3e4-4dee-9abf-25d80406b8ab",
     scryfall_id = "14bf9bec-9a5d-48a6-941b-95e1633b9484",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Matsu-Tribe Decoy",
         mana_cost = mana!("{2}{G}"),

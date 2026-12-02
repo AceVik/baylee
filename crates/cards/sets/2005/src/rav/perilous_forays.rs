@@ -22,7 +22,7 @@ card!(
     oracle_id = "d552f5cb-19b6-4def-90d5-6d2d9570f93d",
     scryfall_id = "4210a148-d16c-42de-b0d6-83c05c553dd4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Perilous Forays",
         mana_cost = mana!("{3}{G}{G}"),

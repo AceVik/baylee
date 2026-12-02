@@ -12,7 +12,7 @@ card!(
     index = index::PISTON_SLEDGE,
     oracle_id = "ba5d8c0d-3e4e-4652-86d2-80ce2f48dc0f",
     scryfall_id = "cf6a88da-0b51-42d1-aa63-8c4b5e5c03c3",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Piston Sledge",
         mana_cost = mana!("{3}"),

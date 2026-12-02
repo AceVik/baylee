@@ -10,7 +10,7 @@ card!(
     oracle_id = "981b0e21-e5e6-4a1e-bfde-679d56623f7f",
     scryfall_id = "a9f2c53e-ff58-4aa8-89a6-4f45628cc571",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ad Nauseam",
         mana_cost = mana!("{3}{B}{B}"),

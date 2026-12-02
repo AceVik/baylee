@@ -14,7 +14,7 @@ card!(
     scryfall_id = "c34fa44f-274e-4914-bbd5-71193f8d2f96",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::TRANSMUTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brainspoil",
         mana_cost = mana!("{3}{B}{B}"),

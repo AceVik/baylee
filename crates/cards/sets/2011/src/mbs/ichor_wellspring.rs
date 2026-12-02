@@ -9,7 +9,7 @@ card!(
     index = index::ICHOR_WELLSPRING,
     oracle_id = "5b5ef43b-13fd-4461-8d2d-18be65e9a790",
     scryfall_id = "1ccdb407-ac8f-4736-89d3-ab0d086096ea",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ichor Wellspring",
         mana_cost = mana!("{2}"),

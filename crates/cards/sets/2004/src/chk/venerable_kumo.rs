@@ -18,7 +18,7 @@ card!(
     scryfall_id = "308566ed-18cc-4e3b-b5ab-d5b17795f2f1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REACH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Venerable Kumo",
         mana_cost = mana!("{4}{G}"),

@@ -12,7 +12,7 @@ card!(
     scryfall_id = "6109c345-ce73-44b6-9228-5c4882764fab",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::UNCOUNTERABLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Volcanic Fallout",
         mana_cost = mana!("{1}{R}{R}"),

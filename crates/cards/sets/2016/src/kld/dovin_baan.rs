@@ -13,7 +13,7 @@ card!(
     oracle_id = "5b33bfbf-e4e1-43de-9c96-ccdc2916510a",
     scryfall_id = "2344e710-4570-41b6-af84-a3e7d784003a",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dovin Baan",
         mana_cost = mana!("{2}{W}{U}"),

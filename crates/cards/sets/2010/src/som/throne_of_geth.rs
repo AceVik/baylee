@@ -9,7 +9,7 @@ card!(
     index = index::THRONE_OF_GETH,
     oracle_id = "5a5f39ab-21b4-415f-aa1f-d8fad420d372",
     scryfall_id = "a5719f8b-0a65-4f0c-bde0-74c5e107b64d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Throne of Geth",
         mana_cost = mana!("{2}"),

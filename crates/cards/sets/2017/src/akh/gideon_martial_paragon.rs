@@ -13,7 +13,7 @@ card!(
     oracle_id = "4cbce730-7b70-41bd-b463-bfec46afe3b0",
     scryfall_id = "2c057ca8-9811-4dc3-9b0e-f9f69f752d1d",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gideon, Martial Paragon",
         mana_cost = mana!("{4}{W}"),

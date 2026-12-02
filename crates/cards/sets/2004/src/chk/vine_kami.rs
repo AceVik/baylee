@@ -18,7 +18,7 @@ card!(
     scryfall_id = "fa5241c8-7f50-413e-9ac0-9ab0ad5c884c",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::MENACE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vine Kami",
         mana_cost = mana!("{6}{G}"),

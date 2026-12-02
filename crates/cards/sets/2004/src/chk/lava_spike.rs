@@ -11,7 +11,7 @@ card!(
     oracle_id = "2837888c-bfa8-4955-9334-0605ad409f7e",
     scryfall_id = "79c21c1f-eaa4-454d-a1c7-b41466d0a428",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lava Spike",
         mana_cost = mana!("{R}"),

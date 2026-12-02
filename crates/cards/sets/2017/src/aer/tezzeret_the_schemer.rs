@@ -14,7 +14,7 @@ card!(
     oracle_id = "49d64ecb-3a4f-4013-9a34-8b1539a91e96",
     scryfall_id = "58265203-bc16-41d2-875c-2ff3b4870824",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tezzeret the Schemer",
         mana_cost = mana!("{2}{U}{B}"),

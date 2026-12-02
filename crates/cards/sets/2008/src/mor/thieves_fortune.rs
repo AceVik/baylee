@@ -12,7 +12,7 @@ card!(
     oracle_id = "e0bffcf3-8d34-461b-a1e4-ae47c1e7b19e",
     scryfall_id = "8175ec81-f4e2-45d2-a9d8-e8855e17ff4a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thieves' Fortune",
         mana_cost = mana!("{2}{U}"),

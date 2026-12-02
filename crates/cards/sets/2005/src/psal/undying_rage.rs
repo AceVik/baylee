@@ -13,7 +13,7 @@ card!(
     oracle_id = "622d783d-4201-4769-8a0f-442b358d8bf1",
     scryfall_id = "2072badc-d4ec-469b-b3cd-6977cbe42fbd",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Undying Rage",
         mana_cost = mana!("{2}{R}"),

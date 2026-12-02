@@ -10,7 +10,7 @@ card!(
     oracle_id = "7b77fb85-a6d8-4f3e-8493-99ec5b5a6d67",
     scryfall_id = "aeefab6e-582a-42bb-bb27-d6aadd1d35c5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Enshrined Memories",
         mana_cost = mana!("{X}{G}"),

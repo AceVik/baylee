@@ -16,7 +16,7 @@ card!(
     oracle_id = "374f550a-a761-4994-a4aa-b05a2ec415de",
     scryfall_id = "75ccd5f6-b363-433f-9e98-f65e10b10bc9",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sage's Dousing",
         mana_cost = mana!("{2}{U}"),

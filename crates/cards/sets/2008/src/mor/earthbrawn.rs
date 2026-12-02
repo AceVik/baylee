@@ -12,7 +12,7 @@ card!(
     scryfall_id = "478208df-9776-4354-b8a9-8da16ae1f50a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REINFORCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Earthbrawn",
         mana_cost = mana!("{1}{G}"),

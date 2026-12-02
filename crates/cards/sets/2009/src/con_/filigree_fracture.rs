@@ -15,7 +15,7 @@ card!(
     oracle_id = "e2376660-20f2-4474-b6fd-d270e0e6a31e",
     scryfall_id = "65075828-d685-4107-866e-75a53cbc6414",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Filigree Fracture",
         mana_cost = mana!("{2}{G}"),

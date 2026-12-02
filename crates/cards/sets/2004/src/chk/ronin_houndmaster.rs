@@ -13,7 +13,7 @@ card!(
     scryfall_id = "614ead7b-1975-4a99-bdc2-f8afc6cf92d7",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ronin Houndmaster",
         mana_cost = mana!("{2}{R}"),

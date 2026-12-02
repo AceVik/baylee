@@ -12,7 +12,7 @@ card!(
     scryfall_id = "14bfd72a-78c1-4167-89bf-ea1fccccd5b1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::TRANSMUTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dimir Machinations",
         mana_cost = mana!("{2}{B}"),

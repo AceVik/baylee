@@ -10,7 +10,7 @@ card!(
     oracle_id = "6728064e-1d4e-4d4f-a0ab-127c23478f3b",
     scryfall_id = "f6aedb5a-48f5-47db-9469-14075e2b9269",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Presence of the Wise",
         mana_cost = mana!("{2}{W}{W}"),

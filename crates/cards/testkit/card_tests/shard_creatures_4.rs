@@ -19,6 +19,7 @@ pub mod creatures {
     mod promo_w1c;
     mod promo_w2b;
     mod promo_w2c;
+    mod promo_w3b;
     mod promo_w4c;
     mod promo_w4d;
 

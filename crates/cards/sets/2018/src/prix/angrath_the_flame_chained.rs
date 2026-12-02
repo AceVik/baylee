@@ -15,7 +15,7 @@ card!(
     oracle_id = "092ceffb-1ee4-452c-b15e-5b79267d42a6",
     scryfall_id = "a4d76d03-4fcf-42f8-8c2e-ad6b03d58677",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Angrath, the Flame-Chained",
         mana_cost = mana!("{3}{B}{R}"),

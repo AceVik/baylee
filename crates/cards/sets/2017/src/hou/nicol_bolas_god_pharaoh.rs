@@ -21,7 +21,7 @@ card!(
     oracle_id = "cb33e07b-9599-4979-991f-df0c43ddac31",
     scryfall_id = "597ca22d-2f08-47b3-9d93-c4d685cefb5f",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nicol Bolas, God-Pharaoh",
         mana_cost = mana!("{4}{U}{B}{R}"),

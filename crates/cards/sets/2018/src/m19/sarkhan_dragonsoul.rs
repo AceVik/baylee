@@ -18,7 +18,7 @@ card!(
     oracle_id = "c2c1e44c-2a19-466f-a6d5-4cb71a940b86",
     scryfall_id = "59715c84-8eed-41ad-aaf9-cfcce4445254",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sarkhan, Dragonsoul",
         mana_cost = mana!("{4}{R}{R}"),

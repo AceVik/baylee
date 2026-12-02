@@ -18,7 +18,7 @@ card!(
     scryfall_id = "9a3e988f-314c-4e83-b279-c2a736933e64",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gibbering Kami",
         mana_cost = mana!("{3}{B}"),

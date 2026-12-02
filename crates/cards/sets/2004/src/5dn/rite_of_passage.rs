@@ -10,7 +10,7 @@ card!(
     oracle_id = "4b8d7d30-a97f-4169-a860-02783ca622ea",
     scryfall_id = "bea92a0c-f73f-4e85-9d87-6401aa1b052e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rite of Passage",
         mana_cost = mana!("{2}{G}"),

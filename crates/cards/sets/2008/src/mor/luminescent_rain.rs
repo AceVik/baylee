@@ -12,7 +12,7 @@ card!(
     oracle_id = "7e23a2e7-b8b3-424f-8922-a1adb1db3f4d",
     scryfall_id = "5f9903cc-350c-44cf-9c0b-5df7922ed766",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Luminescent Rain",
         mana_cost = mana!("{2}{G}"),

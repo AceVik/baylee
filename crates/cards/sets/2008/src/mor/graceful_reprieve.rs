@@ -10,7 +10,7 @@ card!(
     oracle_id = "76cef1af-ff7e-4eab-9be6-81ba6049d222",
     scryfall_id = "dad31171-ad46-4654-91f0-8027e00dedfc",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Graceful Reprieve",
         mana_cost = mana!("{1}{W}"),

@@ -213,6 +213,26 @@ fn without_reminders(blob: &str) -> String {
     out
 }
 
+/// The printed text with quoted granted-ability text taken out.
+///
+/// Double quotes in oracle text enclose rules text granted to another object —
+/// a token, an emblem, or an enchanted/equipped permanent (e.g. Garruk's Wolf
+/// tokens with "When this token dies, put a loyalty counter on each Garruk you
+/// control."). A claim read out of that quote belongs to the granted object's
+/// ability, not to pressing this card's button.
+fn without_quotes(paragraph: &str) -> String {
+    let mut out = String::with_capacity(paragraph.len());
+    let mut quoted = false;
+    for ch in paragraph.chars() {
+        if ch == '"' {
+            quoted = !quoted;
+        } else if !quoted {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 /// One printed sentence, already judged.
 struct Line {
     /// The sentence with an activation cost stripped off the front, which is
@@ -283,9 +303,10 @@ struct Line {
 /// text, so a period is always a full stop.
 fn lines_of(blob: &str) -> Vec<Line> {
     let mut out = Vec::new();
-    for paragraph in without_reminders(blob).split('\n') {
-        let ability_is_conditional = says_if(paragraph);
-        let ability_is_superseded = says_instead(paragraph);
+    for raw_paragraph in without_reminders(blob).split('\n') {
+        let paragraph = without_quotes(raw_paragraph);
+        let ability_is_conditional = says_if(&paragraph);
+        let ability_is_superseded = says_instead(&paragraph);
         for raw in paragraph.split(['.', ';']) {
             let whole = raw.trim();
             if whole.is_empty() {
@@ -1317,5 +1338,28 @@ fn a_split_spell_does_not_promise_the_other_faces_unconditional_effects() {
         wrong
             .iter()
             .any(|message| message.contains("nothing in the journal is a Draw"))
+    );
+}
+
+/// Quoted abilities granted to tokens, emblems, or other permanents are not
+/// claims about pressing this card's own button.
+#[test]
+fn quoted_granted_abilities_are_not_read_as_this_cards_claims() {
+    let claims = claims_of(
+        "0: Create two 2/2 black and green Wolf creature tokens with \"When this token dies, put a loyalty counter on each Garruk you control.\"",
+    );
+    assert_eq!(claims.len(), 1);
+    assert_eq!(claims[0].kind, Kind::Token);
+    assert_eq!(claims[0].amount, None);
+    let mut tally = Tally::default();
+    assert!(
+        disagreements(
+            "Garruk, Cursed Huntsman",
+            &claims,
+            &[(Kind::Counters, Some(5)), (Kind::Token, None)],
+            false,
+            &mut tally
+        )
+        .is_empty()
     );
 }

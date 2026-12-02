@@ -12,7 +12,7 @@ card!(
     oracle_id = "f83f6ba0-bb23-4c62-8a16-b17f5fbc0740",
     scryfall_id = "4fe4bb8d-bed8-4373-af9d-9332de910e06",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kagemaro's Clutch",
         mana_cost = mana!("{3}{B}"),

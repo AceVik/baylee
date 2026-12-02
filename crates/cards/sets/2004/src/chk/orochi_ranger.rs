@@ -11,7 +11,7 @@ card!(
     oracle_id = "6119fe8e-e7e2-4cc1-a44d-fe95a230db80",
     scryfall_id = "e8dc216f-4447-4370-b31a-18304507669b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Orochi Ranger",
         mana_cost = mana!("{1}{G}"),
