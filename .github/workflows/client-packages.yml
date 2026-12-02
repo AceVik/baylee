@@ -60,28 +60,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 0.3.1-beta.o1 ships Windows x64 and Apple silicon only, to publish
-        # the same evening (owner, 02.12.2026): the Linux, Windows arm and
-        # Intel Mac rows are cut here and in baylee-tools (`policy::SHIPPED`),
-        # and 0.3.2 brings them back by reverting that commit.
+        # 0.3.1-beta.o1 ships Windows x64 only, to publish the same evening
+        # (owner, 02.12.2026): the other five rows are cut here and in
+        # baylee-tools (`policy::SHIPPED`), the Mac packaging below with
+        # them, and 0.3.2 brings them back by reverting those commits.
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             timeout: 80
-          # A lockfile change gives rust-cache a new key, and the dist build
-          # starts cold: 21.10.2026 (Central pin) aarch64 needed 87 of 105
-          # minutes and the x86_64 cross build ran past them.
-          # `profile`: the target whose client profile a release row builds
-          # from, always the row's own.
-          # `release.yml` fetches exactly these (`PROFILED_TARGETS`; a test in
-          # baylee-tools holds the two lists together). Mark a row only once
-          # its target has been trained and shipped by hand: a marked row
-          # without its profile stops the release.
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            mac: true
-            profile: aarch64-apple-darwin
-            timeout: 150
     env:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
@@ -261,7 +247,8 @@ jobs:
 
   package-mac:
     name: Package the compiled Mac programs (${{ matrix.triple }})
-    if: inputs.release && github.ref_type == 'tag' && vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.source-run == ''
+    # Off while 0.3.1-beta.o1 builds no Mac row (see the matrix above).
+    if: false && inputs.release && github.ref_type == 'tag' && vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.source-run == ''
     needs: package
     runs-on: macos-latest
     timeout-minutes: 90

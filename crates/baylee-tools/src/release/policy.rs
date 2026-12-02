@@ -13,11 +13,11 @@ pub(super) const TARGETS: [(&str, &str); 6] = [
 ];
 
 /// The targets a release ships and a CI run must have packed: every one of
-/// [`TARGETS`] but for 0.3.1-beta.o1, which the owner cut to Windows x64 and
-/// Apple silicon, without the client's profile, to publish it the same
-/// evening (02.12.2026). 0.3.2 brings the other four back by reverting that
-/// cut here, in `client-packages.yml` and in the release notes.
-pub(super) const SHIPPED: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin"];
+/// [`TARGETS`] but for 0.3.1-beta.o1, which the owner cut to Windows x64,
+/// without the client's profile, to publish it the same evening
+/// (02.12.2026). 0.3.2 brings the other five back by reverting that cut
+/// here, in `client-packages.yml` and in the release notes.
+pub(super) const SHIPPED: [&str; 1] = ["x86_64-pc-windows-msvc"];
 
 /// [`TARGETS`] as far as this release ships them ([`SHIPPED`]).
 pub(super) fn shipped() -> impl Iterator<Item = (&'static str, &'static str)> {
