@@ -167,6 +167,9 @@ impl Tx<'_> {
                 claimed.push("ActivationFirstCombat$");
                 "Condition::BeforeStep(StepKind::CombatBegin)"
             }
+            "Upkeep->Main2" if !probe.has("ActivationFirstCombat") => {
+                "Condition::BeforeStep(StepKind::End)"
+            }
             _ => return self.deny(format!("`ActivationPhases$ {phases}`")),
         };
         Some(clause)
@@ -229,11 +232,17 @@ impl Tx<'_> {
             claimed.push("Activation$");
         }
         if let Some(name) = probe.take("CheckSVar") {
-            if !is_activated {
+            if is_activated {
+                self.activation_check_svar(probe, &name, &mut clauses, &mut claimed)?;
+            } else if !Self::wave29_modal_mana_spell_check_svar(
+                probe,
+                &name,
+                &mut clauses,
+                &mut claimed,
+            ) {
                 return self
                     .deny("an entry-history activation clause beside another clause".to_string());
             }
-            self.activation_check_svar(probe, &name, &mut clauses, &mut claimed)?;
         }
         *condition = match clauses.as_slice() {
             [] => String::new(),
@@ -287,8 +296,10 @@ impl Tx<'_> {
                 }
             }
         }
-        let Some(first) =
-            self.activation_svar_condition_clause(name, cmp.as_deref().unwrap_or("GE1"))
+        let cmp_str = cmp.as_deref().unwrap_or("GE1");
+        let Some(first) = self
+            .activation_svar_condition_clause(name, cmp_str)
+            .or_else(|| self.wave29_modal_mana_activation_svar_condition(name, cmp_str))
         else {
             return self.deny(format!("activation check `{name}`"));
         };
@@ -1111,7 +1122,9 @@ impl Tx<'_> {
             && mana_ability
             && !matches!(
                 spec.zone_suffix,
-                ", zone = ActivationZone::Hand" | ", zone = ActivationZone::Graveyard"
+                ", zone = ActivationZone::Hand"
+                    | ", zone = ActivationZone::Graveyard"
+                    | ", zone = ActivationZone::BattlefieldAnyPlayer"
             )
         {
             return self.deny("a non-default activation zone on a mana ability".to_string());
@@ -3710,6 +3723,11 @@ impl Tx<'_> {
                 _ => self.deny(format!("`PresentCompare$ {compare}`")),
             };
         }
+        if let Some(cond) =
+            Self::wave29_modal_mana_active_player_hand_present(valid, has_you, &compare)
+        {
+            return Some(cond);
+        }
         let Some(stripped) = strip_your_zone_filter(valid, !has_you) else {
             return self.deny(format!("`IsPresent$ {valid}` in hand"));
         };
@@ -3969,6 +3987,7 @@ impl Tx<'_> {
                     Price::Generic(m) => OptionalTriggerPrice::Generic(m),
                     Price::Printed(c) => OptionalTriggerPrice::Printed(c),
                     Price::Part(p) => OptionalTriggerPrice::CostPart(p),
+                    Price::RepeatedMana { .. } => return None,
                 },
             ));
         }

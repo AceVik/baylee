@@ -65,6 +65,7 @@ mod wave28b;
 mod wave28c;
 mod wave28d;
 mod wave29_effects;
+mod wave29_modal_mana;
 mod wave29_top;
 mod wave29a;
 mod wave29b;

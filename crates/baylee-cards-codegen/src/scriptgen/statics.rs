@@ -5146,6 +5146,7 @@ impl Tx<'_> {
             let Some(clause) = self
                 .reduce_cost_svar_condition(&var, &cmp)
                 .or_else(|| self.cost_adjust_svar_condition(&var, &cmp))
+                .or_else(|| self.wave29_modal_mana_svar_condition(&var, &cmp))
             else {
                 return self.deny("unclaimed parameter `ReduceCost.CheckSVar`".to_string());
             };
@@ -5157,6 +5158,7 @@ impl Tx<'_> {
                 let Some(clause2) = self
                     .reduce_cost_svar_condition(&var2, &cmp2)
                     .or_else(|| self.cost_adjust_svar_condition(&var2, &cmp2))
+                    .or_else(|| self.wave29_modal_mana_svar_condition(&var2, &cmp2))
                 else {
                     return self.deny("unclaimed parameter `ReduceCost.CheckSVar`".to_string());
                 };
