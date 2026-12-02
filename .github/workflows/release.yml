@@ -348,9 +348,7 @@ jobs:
           cat > notes.md <<EOF
           Unofficial fan content, not affiliated with Wizards of the Coast.
 
-          **This release is for Windows x64 and Apple silicon Macs only.** Intel Macs, Windows on Arm and Linux get the next one, 0.3.2, which follows shortly; until then keep the client you have.
-
-          **Install:** macOS: open \`Baylee-$VERSION-aarch64.dmg\` (Apple silicon) and drag Baylee to Applications. Windows: run \`Baylee-Setup-$VERSION-x64.exe\`, which installs for your user only and asks for no administrator rights.
+          **Install:** macOS: open \`Baylee-$VERSION-aarch64.dmg\` (Apple silicon) or \`Baylee-$VERSION-x86_64.dmg\` (Intel) and drag Baylee to Applications. Windows: run \`Baylee-Setup-$VERSION-x64.exe\` (or \`-arm64\`), which installs for your user only and asks for no administrator rights. Linux: \`Baylee-$VERSION-<arch>.AppImage\` (make it executable and start it) or \`baylee_${VERSION}_<arch>.deb\`.
           The archives (\`baylee-client-…\`) are the same game to unpack anywhere; \`README.txt\` in each has the first-start steps. An installed client updates itself from these archives.
           The x86-64 installers and archives use x86-64-v2. Older updaters can also fetch the same programs in the signed \`-v2\` archives.
           The builds are not code-signed, so macOS and Windows warn on first start.
