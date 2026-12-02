@@ -629,10 +629,12 @@ machines below are for releases that should not wait at all.
   `self-hosted`. On GitHub's image that row took 92 minutes in
   `0.3.0-beta.o1`. The machine has to be booted into Windows for it; a job
   queued while it is not waits up to 24 hours, so delete the variable before
-  a tag when bigace stays in Ubuntu or is off.
+  a tag when bigace stays in Ubuntu or is off. No job has run there yet
+  (02.12.2026): the first tag routed to it is also the first test of the
+  row on that machine, its per-user installer check included.
 
 Both are ordinary runners, not just-in-time ones like the Mac's, set up by
-hand (acenb on 02.12.2026; bigace's is being set up):
+hand (acenb and bigace on 02.12.2026):
 
 - **Who can reach them.** As for the Mac (§"The macOS runner"), the fork
   policy asks for approval of every external contributor's run, and a
@@ -650,10 +652,28 @@ hand (acenb on 02.12.2026; bigace's is being set up):
   `baylee.slice` (a slice's name is its place: `gh-runner.slice` had landed
   under a `gh.slice` of its own and weighed as much as all the AI players):
   CPU weight 10 against their 40, at most six threads, 10 GB.
+  bigace: local account `gh-runner` (in Users only, which Program Files
+  grants, hidden from the sign-in screen), service
+  `actions.runner.AceVik-baylee.bigace` (automatic, delayed), everything in
+  `C:\gh-runner` (runner, `work`, its own Rust in `cargo` and `rustup`), which
+  only the administrators and that account may touch. The hook is
+  `C:\ProgramData\gh-runner\job-guard.ps1`, named in the service's
+  `Environment` value in the registry with `PSExecutionPolicyPreference`
+  `RemoteSigned`, so PowerShell runs it. A service holds
+  `SeImpersonatePrivilege`, the first step from a service to SYSTEM; this one
+  keeps only `SeChangeNotifyPrivilege`, `SeCreateGlobalPrivilege` and
+  `SeIncreaseWorkingSetPrivilege` (`sc privs`). Its `.env` and `.path` put
+  Git's `bash` ahead of `C:\Windows\System32\bash.exe`, which is WSL's and
+  would otherwise run every `shell: bash` step. Windows names its groups in
+  the system's language (`Administratoren`), so the scripts grant by SID.
 - **Registration.** `gh api -X POST
   repos/AceVik/baylee/actions/runners/registration-token --jq .token`, piped
   over ssh into the runner's `ACTIONS_RUNNER_INPUT_TOKEN`, never an argument
   or a file. The runner updates itself, so its directory belongs to its user.
+  On bigace the account's password is made in the same PowerShell process,
+  handed to `config.cmd` as `ACTIONS_RUNNER_INPUT_WINDOWSLOGONPASSWORD`, and
+  kept nowhere else; reset it with `Set-LocalUser` and the service's
+  log-on page if the service ever has to be set up again.
 
 acenb also trains the x86_64 Linux client profile (§"The client's profile")
 on its Radeon 780M with the lid closed. `baylee-gpu-session.service` is a
