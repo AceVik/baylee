@@ -1579,6 +1579,12 @@ pub enum Trigger {
         /// Which player(s)' die rolls count.
         who: crate::effect::PlayerRel,
     },
+    /// A permanent matching the filter dies or is exiled from the battlefield
+    /// (`CR 603.10a`; *Psychomancer*, *Shard of the Void Dragon*, *Syr Vondam,
+    /// Sunstar Exemplar*, *Slagstone Refinery*, *Kaya's Ghostform*). Looks back
+    /// in time at last-known characteristics and counters. Appended to preserve
+    /// replay identities.
+    DiesOrExiled(&'static Filter),
 }
 
 impl Trigger {

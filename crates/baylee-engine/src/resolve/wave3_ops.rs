@@ -1025,6 +1025,13 @@ fn planned_peek_moves(
                 moves.push((card, ZoneLocation::Exile(owner)));
             }
         }
+        PeekRestDest::Hand => {
+            for &card in remaining {
+                let owner = state.object(card).map_or(lib_owner, |o| o.owner);
+                let recip = if lib_owner == you { you } else { owner };
+                moves.push((card, ZoneLocation::Hand(recip)));
+            }
+        }
     }
     moves
 }
@@ -1151,6 +1158,20 @@ fn place_peek_rest(
                 let _ = state.move_object(
                     card,
                     ZoneLocation::Exile(owner),
+                    ZonePosition::Top,
+                    Cause::Effect,
+                );
+            }
+            None
+        }
+        PeekRestDest::Hand => {
+            let you = res.controller;
+            for card in remaining {
+                let owner = state.object(card).map_or(lib_owner, |o| o.owner);
+                let recip = if lib_owner == you { you } else { owner };
+                let _ = state.move_object(
+                    card,
+                    ZoneLocation::Hand(recip),
                     ZonePosition::Top,
                     Cause::Effect,
                 );

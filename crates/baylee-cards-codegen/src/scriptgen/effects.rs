@@ -6850,6 +6850,13 @@ impl Tx<'_> {
                 .is_some_and(|d| self.is_event_object_defined(d))
         {
             "Graveyard".to_string()
+        } else if !targets_here
+            && self.trigger_changes_zone_to_graveyard_or_exile
+            && p.peek("Destination") == Some("Battlefield")
+            && p.peek("Defined")
+                .is_some_and(|d| self.is_event_object_defined(d))
+        {
+            "All".to_string()
         } else {
             return None;
         };
@@ -17206,6 +17213,7 @@ impl Tx<'_> {
 
     fn parse_peek_rest_dest(ep: &mut Params) -> Option<String> {
         match ep.take("Destination").as_deref() {
+            Some("Hand") => Some("PeekRestDest::Hand".to_string()),
             Some("Graveyard") => Some("PeekRestDest::Graveyard".to_string()),
             Some("Exile") => Some("PeekRestDest::Exile".to_string()),
             Some("Library") => match ep.take("LibraryPosition").as_deref() {

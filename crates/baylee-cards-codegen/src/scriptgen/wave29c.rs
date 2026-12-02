@@ -771,6 +771,77 @@ impl Tx<'_> {
             return Some(effs);
         }
 
+        // Pattern 0: Dig -> Exile (up to 1) -> AlterAttribute(Plotted) on Remembered
+        // (*Make Your Own Luck*).
+        if p.peek("DestinationZone") == Some("Exile")
+            && s_api == "AlterAttribute"
+            && sp.peek("Defined") == Some("Remembered")
+            && sp.peek("Attributes") == Some("Plotted")
+            && !sp.has("ValidTgts")
+            && !sp.has("UnlessCost")
+        {
+            let mut probe = p.clone();
+            if !matches!(probe.take("Defined").as_deref(), None | Some("You")) {
+                return None;
+            }
+            if !matches!(probe.take("ChangeNum").as_deref(), None | Some("1")) {
+                return None;
+            }
+            probe.take("DestinationZone");
+            probe.take("RememberChanged");
+            probe.claim_label("ChangeValidDesc", "ChangeValid");
+            let count_raw = probe.take("DigNum")?;
+            let reveal_all = match probe.take("Reveal").as_deref() {
+                None | Some("False") => false,
+                Some("True") => true,
+                Some(_) => return None,
+            };
+            let optional = match probe.take("Optional").as_deref() {
+                None | Some("False") => false,
+                Some("True") => true,
+                Some(_) => return None,
+            };
+            let rest_random = match probe.take("RestRandomOrder").as_deref() {
+                None | Some("False") => false,
+                Some("True") => true,
+                Some(_) => return None,
+            };
+            let rest_dest = Self::wave26e_dig_rest_dest(
+                probe.take("DestinationZone2").as_deref(),
+                probe.take("LibraryPosition2").as_deref(),
+                rest_random,
+            )?;
+            let filter_ref = match probe.take("ChangeValid") {
+                None => "&Filter::Any".to_string(),
+                Some(ref raw) if raw.trim() == "Card" => "&Filter::Any".to_string(),
+                Some(raw) => {
+                    let expr = self.filter_expr_in_zone(&raw, true)?;
+                    format!("&{}", self.body.filter_static("DIG", &expr))
+                }
+            };
+            if !probe
+                .entries
+                .iter()
+                .all(|(k, _)| k.starts_with("Condition"))
+            {
+                return None;
+            }
+            let count = self.dig_count(&count_raw)?;
+            sp.take("Defined");
+            sp.take("Attributes");
+            let after_sub = sp.take("SubAbility");
+            if !sp.exhausted() {
+                return None;
+            }
+            let trailing = self.wave29c_consume_remember_cleanup(after_sub)?;
+            let min_pick = u8::from(!optional);
+            *p = probe;
+            *sub = trailing;
+            return Some(vec![format!(
+                "Effect::PeekAndReveal {{ library: PlayerRel::You, count: {count},                  reveal_all: {reveal_all}, reveal_chosen: false, filter: {filter_ref},                  min_pick: {min_pick}, max_pick: 1, picked: PeekPickDest::Exile,                  rest: {rest_dest}, if_picked: &[Effect::Plot {{ target: TargetSpec::EventObject }}] }}"
+            )]);
+        }
+
         // Pattern 1: Top-1 reveal/look -> optional Battlefield -> optional bottom if not moved
         // (*Aid from the Cowl*, *Lantern of Revealing*).
         if p.peek("DigNum") == Some("1")
@@ -934,6 +1005,7 @@ impl Tx<'_> {
                 (None | Some("Library"), None | Some("-1")) => {
                     format!("PeekRestDest::BottomOfLibrary {{ random: {rest_random} }}")
                 }
+                (Some("Hand"), None) if !rest_random => "PeekRestDest::Hand".to_string(),
                 (Some("Graveyard"), None) if !rest_random => "PeekRestDest::Graveyard".to_string(),
                 _ => return None,
             };

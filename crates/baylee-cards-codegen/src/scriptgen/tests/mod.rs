@@ -17,6 +17,7 @@ mod dig;
 mod divided_damage;
 mod dredge;
 mod effects;
+mod exile_trig_and_dig_hand;
 mod flip_omen_set_state_meld;
 mod hand_and_draw;
 mod imprison;

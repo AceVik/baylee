@@ -120,3 +120,61 @@ fn soulherder_blinks_a_creature_at_end_of_turn_and_grows_for_the_exile() {
         "and it carries no counter for somebody else's blink"
     );
 }
+
+/// CR 603.10a look-back on `Trigger::ExiledFromBattlefield`: when Farewell
+/// exiles both Soulherder and another creature simultaneously, Soulherder
+/// still sees both departures and triggers twice (even though Soulherder
+/// itself is already in exile when the triggers go on the stack).
+#[test]
+fn soulherder_looks_back_on_simultaneous_mass_exile() {
+    let p0 = PlayerId::new(0);
+    let mut engine = Duel::new(SEED, forest())
+        .battlefield(
+            0,
+            &[
+                plains(),
+                plains(),
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+                soulherder(),
+                llanowar_elves(),
+            ],
+        )
+        .hand(0, &[farewell()])
+        .start();
+    keep_mulligans(&mut engine);
+    assert!(walk_to_own_main(&mut engine, p0));
+
+    let herder = on_battlefield(&engine, p0, soulherder()).expect("Soulherder on battlefield");
+    tap_all_mana_but(&mut engine, p0, Some(llanowar_elves()));
+    cast_with_floating(&mut engine, p0, farewell());
+    // Bitmask 2 selects mode 1 ("Exile all creatures").
+    choose_modes(&mut engine, p0, 2);
+    pass_until(&mut engine, stack_is_empty);
+
+    assert!(on_battlefield(&engine, p0, soulherder()).is_none());
+    assert!(on_battlefield(&engine, p0, llanowar_elves()).is_none());
+    assert_eq!(engine.state().zones.list(ZoneLocation::Exile(p0)).len(), 2);
+
+    let trigger_count = engine
+        .journal()
+        .entries()
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.event,
+                baylee_engine::event::GameEvent::AbilityTriggered {
+                    source,
+                    ability_index: 0,
+                    ..
+                } if source == herder
+            )
+        })
+        .count();
+    assert_eq!(
+        trigger_count, 2,
+        "Soulherder must look back (CR 603.10a) and trigger twice when exiled simultaneously with Llanowar Elves"
+    );
+}

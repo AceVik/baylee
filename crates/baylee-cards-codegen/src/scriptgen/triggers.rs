@@ -1711,6 +1711,7 @@ impl Tx<'_> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn changes_zone_trigger(&mut self, p: &mut Params) -> Option<String> {
         let origin = p
             .take("Origin")
@@ -1817,6 +1818,9 @@ impl Tx<'_> {
             ("Any", "Battlefield") => Some(format!("Trigger::EntersBattlefield({filter})")),
             ("Battlefield", "Graveyard") => Some(format!("Trigger::Dies({filter})")),
             ("Battlefield", "Exile") => Some(format!("Trigger::ExiledFromBattlefield({filter})")),
+            ("Battlefield", "Graveyard,Exile" | "Exile,Graveyard") => {
+                Some(format!("Trigger::DiesOrExiled({filter})"))
+            }
             ("Graveyard", "Battlefield") if filter == "&Filter::This" => {
                 Some("Trigger::EnteredThisFrom(ZoneRef::Graveyard)".to_string())
             }
@@ -3165,11 +3169,14 @@ impl Tx<'_> {
             self.trigger_self_etb_kicked = trigger_self_etb_kicked;
             self.trigger_changes_zone_to_graveyard =
                 trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
+            self.trigger_changes_zone_to_graveyard_or_exile =
+                trigger.starts_with("Trigger::DiesOrExiled(");
             let parsed = self.read_charm_modes(&choices);
             self.trigger_is_self = false;
             self.is_etb_self_trigger = false;
             self.trigger_self_etb_kicked = false;
             self.trigger_changes_zone_to_graveyard = false;
+            self.trigger_changes_zone_to_graveyard_or_exile = false;
             self.damage_trigger_source_is_attached = false;
             let parsed = parsed?;
             if parsed.len() < 2 || (!restriction.is_empty() && parsed.len() > 64) {
@@ -3190,6 +3197,8 @@ impl Tx<'_> {
         self.trigger_self_etb_kicked = trigger_self_etb_kicked;
         self.trigger_changes_zone_to_graveyard =
             trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
+        self.trigger_changes_zone_to_graveyard_or_exile =
+            trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
         self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger);
         self.damage_trigger_binds_single_source =
@@ -3352,6 +3361,7 @@ impl Tx<'_> {
                 self.is_etb_self_trigger = false;
                 self.trigger_self_etb_kicked = false;
                 self.trigger_changes_zone_to_graveyard = false;
+                self.trigger_changes_zone_to_graveyard_or_exile = false;
                 self.trigger_blocks_creature = false;
                 self.damage_trigger_binds_source = false;
                 self.damage_trigger_binds_single_source = false;
@@ -3376,6 +3386,7 @@ impl Tx<'_> {
         self.is_etb_self_trigger = false;
         self.trigger_self_etb_kicked = false;
         self.trigger_changes_zone_to_graveyard = false;
+        self.trigger_changes_zone_to_graveyard_or_exile = false;
         self.trigger_blocks_creature = false;
         self.damage_trigger_binds_source = false;
         self.damage_trigger_binds_single_source = false;
@@ -4547,6 +4558,8 @@ impl Tx<'_> {
         let saved_mode = std::mem::replace(&mut self.trigger_mode, inner_trigger_mode);
         let saved_self = std::mem::replace(&mut self.trigger_is_self, false);
         let saved_dies = std::mem::replace(&mut self.trigger_changes_zone_to_graveyard, false);
+        let saved_dies_or_exiled =
+            std::mem::replace(&mut self.trigger_changes_zone_to_graveyard_or_exile, false);
 
         let saved_gy_trigger = std::mem::replace(&mut self.in_graveyard_trigger, false);
         let saved_dmg_src = std::mem::replace(&mut self.damage_trigger_binds_source, false);
@@ -4559,6 +4572,7 @@ impl Tx<'_> {
         self.trigger_mode = saved_mode;
         self.trigger_is_self = saved_self;
         self.trigger_changes_zone_to_graveyard = saved_dies;
+        self.trigger_changes_zone_to_graveyard_or_exile = saved_dies_or_exiled;
 
         self.in_graveyard_trigger = saved_gy_trigger;
         self.damage_trigger_binds_source = saved_dmg_src;

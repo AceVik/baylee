@@ -1026,6 +1026,32 @@ impl HeuristicAgent {
         }
         if prompt == ChoicePrompt::Generic
             && max > 0
+            && context.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    baylee_cards_dsl::Effect::PeekAndReveal {
+                        picked: baylee_cards_dsl::PeekPickDest::Exile,
+                        rest: baylee_cards_dsl::PeekRestDest::Hand,
+                        if_picked,
+                        ..
+                    } if if_picked
+                        .iter()
+                        .any(|inner| matches!(inner, baylee_cards_dsl::Effect::Plot { .. }))
+                )
+            })
+        {
+            let mut ranked = options.to_vec();
+            ranked.sort_by_key(|id| {
+                (
+                    std::cmp::Reverse(view.object(*id).map_or(0, |o| o.mana_value)),
+                    *id,
+                )
+            });
+            ranked.truncate(usize::from(max));
+            return Some(ranked);
+        }
+        if prompt == ChoicePrompt::Generic
+            && max > 0
             && context
                 .effects
                 .iter()

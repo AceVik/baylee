@@ -1441,3 +1441,63 @@ fn station_activates_below_threshold_stops_when_stationed_and_taps_highest_power
         "fully stationed Spacecraft without unbounded charge scaling stops tapping creatures"
     );
 }
+
+#[test]
+fn peek_rest_dest_hand_plot_picks_highest_mana_value_card() {
+    use baylee_cards_dsl::{
+        Amount, Effect, Filter, PeekPickDest, PeekRestDest, PlayerRel, TargetSpec,
+    };
+
+    static PLOT_DIG: &[Effect] = &[Effect::PeekAndReveal {
+        library: PlayerRel::You,
+        count: Amount::Fixed(3),
+        reveal_all: false,
+        reveal_chosen: false,
+        filter: &Filter::NONLAND,
+        min_pick: 0,
+        max_pick: 1,
+        picked: PeekPickDest::Exile,
+        rest: PeekRestDest::Hand,
+        if_picked: &[Effect::Plot {
+            target: TargetSpec::EventObject,
+        }],
+    }];
+
+    let me = PlayerId::new(0);
+    let mut cheap = carded(
+        permanent(obj(10), me, 0),
+        "Lightning Bolt",
+        TypeSet::INSTANT,
+    );
+    cheap.mana_value = 2;
+    let mut pricey = carded(
+        permanent(obj(11), me, 5),
+        "Shivan Dragon",
+        TypeSet::CREATURE,
+    );
+    pricey.mana_value = 7;
+
+    let mut v = view(0, &[20, 20], vec![]);
+    v.looking_at = vec![cheap, pricey];
+
+    let ctx = baylee_engine::engine::DecisionContext {
+        source: Some(obj(1)),
+        effects: PLOT_DIG,
+        ..Default::default()
+    };
+    let pending = Pending::ChooseCards {
+        player: me,
+        options: vec![obj(10), obj(11)],
+        min: 0,
+        max: 1,
+        prompt: ChoicePrompt::Generic,
+        total: None,
+    };
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(&v, &pending, &ctx),
+        PlayerAction::ChooseObjects {
+            objects: vec![obj(11)]
+        },
+        "Make Your Own Luck choice should plot the highest-mana-value nonland card"
+    );
+}

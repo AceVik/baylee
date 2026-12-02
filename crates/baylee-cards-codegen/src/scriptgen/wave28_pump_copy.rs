@@ -189,6 +189,8 @@ impl Tx<'_> {
             std::mem::replace(&mut self.trigger_self_etb_kicked, false);
         let prev_trigger_changes_zone_to_graveyard =
             std::mem::replace(&mut self.trigger_changes_zone_to_graveyard, false);
+        let prev_trigger_changes_zone_to_graveyard_or_exile =
+            std::mem::replace(&mut self.trigger_changes_zone_to_graveyard_or_exile, false);
         let prev_trigger_blocks_creature =
             std::mem::replace(&mut self.trigger_blocks_creature, false);
         let prev_in_graveyard_trigger = std::mem::replace(&mut self.in_graveyard_trigger, false);
@@ -213,6 +215,8 @@ impl Tx<'_> {
         self.is_etb_self_trigger = prev_is_etb_self_trigger;
         self.trigger_self_etb_kicked = prev_trigger_self_etb_kicked;
         self.trigger_changes_zone_to_graveyard = prev_trigger_changes_zone_to_graveyard;
+        self.trigger_changes_zone_to_graveyard_or_exile =
+            prev_trigger_changes_zone_to_graveyard_or_exile;
         self.trigger_blocks_creature = prev_trigger_blocks_creature;
         self.in_graveyard_trigger = prev_in_graveyard_trigger;
         self.damage_trigger_binds_source = prev_damage_trigger_binds_source;

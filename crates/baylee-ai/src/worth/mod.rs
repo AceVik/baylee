@@ -1550,7 +1550,7 @@ impl HeuristicAgent {
             .flat_map(|watcher| printed_list(watcher).iter().map(move |a| (watcher, a)))
             .filter_map(|(watcher, ability)| match ability {
                 AbilityDef::Triggered {
-                    trigger: Trigger::ExiledFromBattlefield(filter),
+                    trigger: Trigger::ExiledFromBattlefield(filter) | Trigger::DiesOrExiled(filter),
                     effects,
                     ..
                 } if self.filter_matches(
@@ -2258,9 +2258,11 @@ impl HeuristicAgent {
             return Some(chosen_val.saturating_add(unchosen_val / 2));
         }
         if let Effect::PeekAndReveal {
+            library,
             count,
             max_pick,
             picked,
+            rest,
             if_picked,
             ..
         } = effect
@@ -2289,13 +2291,25 @@ impl HeuristicAgent {
                 ) => 120,
                 _ => 150,
             };
+            let rest_hand_bonus = if matches!(rest, baylee_cards_dsl::PeekRestDest::Hand)
+                && matches!(library, baylee_cards_dsl::PlayerRel::You)
+            {
+                let picked_est = match *max_pick {
+                    0 => 0,
+                    u8::MAX => (n / 2).min(3),
+                    k => i64::from(k).min(n),
+                };
+                n.saturating_sub(picked_est).clamp(0, 4).saturating_mul(260)
+            } else {
+                0
+            };
             let bonus = if if_picked.is_empty() {
                 0
             } else {
                 let mut sub = *evaluation;
                 self.effects_worth_in(view, if_picked, &mut sub)?.max(0) / 2
             };
-            return Some(base.saturating_add(bonus));
+            return Some(base.saturating_add(rest_hand_bonus).saturating_add(bonus));
         }
         if let Effect::ChooseNumberEx {
             chooser,
