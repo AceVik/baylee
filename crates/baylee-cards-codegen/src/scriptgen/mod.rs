@@ -104,6 +104,7 @@ mod wave28a;
 mod wave28b;
 mod wave28c;
 mod wave28d;
+mod wave29_damage_counters;
 mod wave29_effects;
 mod wave29_modal_mana;
 mod wave29_top;
@@ -628,6 +629,8 @@ struct Tx<'a> {
     /// Temporary `Amount::ThisWay(...)` binding while walking follow-up steps of a
     /// `RemoveCounter | RememberRemoved$/RememberAmount$` or `MoveCounter | RememberPut$/RememberAmount$` chain.
     chain_remembered_amount_expr: Option<&'static str>,
+    /// Same remembered counter-removal binding for dynamic counter kinds (`CountersRemoved(k)`).
+    wave29_remembered_amount_expr: Option<String>,
     /// Whether the line currently being lowered has a single object target.
     single_object_target: bool,
     /// Whether the immediate `SubAbility$` of the current line unconditionally shuffles your library.
@@ -907,6 +910,7 @@ impl<'a> Tx<'a> {
             wave28_chain_has_object_target: false,
             wave28_remembered_target_player: false,
             chain_remembered_amount_expr: None,
+            wave29_remembered_amount_expr: None,
             single_object_target: false,
             next_sub_is_self_shuffle: false,
             cost_beholds_or_reveals: false,
