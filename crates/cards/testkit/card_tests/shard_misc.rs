@@ -60,6 +60,7 @@ mod storm;
 mod stun_counters;
 mod underdome_acceptance;
 mod wave28_dice_text_stubs;
+include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 pub mod counter_resources {
     pub use baylee_card_testkit::card_tests::counter_resources::*;
 

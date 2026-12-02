@@ -1,0 +1,25 @@
+# Exact nonland mana-permanent population snapshot on origin/main (f4e7f8831).
+# Do not edit this baseline for routine card additions; drop a new delta file
+# under pins/deltas/<pr-or-slug>.tsv instead (see pins/deltas/README.md).
+playable_eligible	826
+other_eligible	12
+playable_readable	663
+other_readable	0
+colors	789
+routes	317
+promises	310
+opponents_lands	3
+creatures	470
+creature_promises	136
+costly_lines	219
+triggered_lines	87
+granted_lines	109
+unparsed	165
+self_granted	11
+conditional	15
+costly	166
+unreadable	170
+dual_typed	0
+self_typed	0
+busy	0
+not_implemented	0

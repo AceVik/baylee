@@ -15,4 +15,6 @@ pub mod creatures {
 
     mod artifacts;
     mod mv_5;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

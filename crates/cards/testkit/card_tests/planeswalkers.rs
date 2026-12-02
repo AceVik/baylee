@@ -8,6 +8,7 @@ mod mv_3;
 mod mv_4;
 mod promo_w2;
 mod promo_w4;
+include!(concat!(env!("OUT_DIR"), "/auto_planeswalkers_mods.rs"));
 
 /// Karn, the Great Creator −2: "reveal an artifact card you own from outside
 /// the game ... put that card into your hand."

@@ -115,4 +115,6 @@ pub mod lands {
     mod wizards_school;
     mod yavimaya_cradle_of_growth;
     mod zoetic_cavern;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

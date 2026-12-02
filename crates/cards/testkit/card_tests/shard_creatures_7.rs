@@ -17,4 +17,6 @@ pub mod creatures {
     mod mv_1;
     mod mv_6;
     mod mv_7;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }
