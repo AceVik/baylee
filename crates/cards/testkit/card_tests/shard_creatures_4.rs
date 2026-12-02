@@ -21,4 +21,6 @@ pub mod creatures {
     mod promo_w2c;
     mod promo_w4c;
     mod promo_w4d;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

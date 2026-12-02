@@ -20,4 +20,6 @@ pub mod lands {
     mod shock;
     mod tapland;
     mod utility;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

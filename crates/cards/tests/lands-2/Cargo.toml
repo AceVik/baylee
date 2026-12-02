@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 publish = false
 description = "Card tests: lands-2"
+build = "../shard_autodiscover.rs"
 
 [lints]
 workspace = true

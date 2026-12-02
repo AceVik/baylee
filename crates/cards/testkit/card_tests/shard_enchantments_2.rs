@@ -35,4 +35,6 @@ pub mod enchantments {
     mod promo_w4;
     mod rooms;
     mod sagas;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

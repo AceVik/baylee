@@ -31,4 +31,6 @@ pub mod sorceries {
     mod promo_w2;
     mod promo_w4;
     mod runtime_fixes_w1w2;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

@@ -22,4 +22,6 @@ pub mod artifacts {
     mod mv_9;
     mod pkg3_artifacts;
     mod vehicles;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

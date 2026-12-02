@@ -18,4 +18,6 @@ pub mod enchantments {
     mod mv_3;
     mod mv_5;
     mod pkg3_enchantments;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

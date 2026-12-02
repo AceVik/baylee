@@ -1,0 +1,5 @@
+# Exact activation-reader census snapshot on origin/main (f4e7f8831).
+# Do not edit this baseline for routine card additions; drop a new delta file
+# under pins/deltas/<pr-or-slug>.tsv instead (see pins/deltas/README.md).
+read	6169
+of	8112

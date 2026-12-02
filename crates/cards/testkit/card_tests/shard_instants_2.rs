@@ -23,4 +23,6 @@ pub mod instants {
     mod mv_9;
     mod promo_w1a;
     mod promo_w1b;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

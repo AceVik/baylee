@@ -15,4 +15,6 @@ pub mod creatures {
 
     mod mv_4;
     mod runtime_fixes_w1w2;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

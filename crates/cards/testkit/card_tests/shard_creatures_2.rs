@@ -23,4 +23,6 @@ pub mod creatures {
     mod promo_w4;
     mod promo_w4b;
     mod sengir_vampire;
+
+    include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }
