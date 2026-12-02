@@ -16,7 +16,12 @@ fn veterans_armaments_attaches_to_soldier_and_pumps_by_attacking_count() {
     let mut engine = Duel::new(SEED, plains())
         .battlefield(
             0,
-            &[veteran_s_armaments(), plains(), gray_ogre(), llanowar_elves()],
+            &[
+                veteran_s_armaments(),
+                plains(),
+                gray_ogre(),
+                llanowar_elves(),
+            ],
         )
         .hand(0, &[benalish_hero()])
         .battlefield(1, &[hill_giant(), canopy_spider()])
@@ -29,21 +34,23 @@ fn veterans_armaments_attaches_to_soldier_and_pumps_by_attacking_count() {
 
     // Cast Soldier -> auto-attaches Armaments via ETB MayDo trigger.
     cast_from_hand(&mut engine, p0, benalish_hero());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     // Wait a turn cycle so Benalish Hero loses summoning sickness, then attack with 3 creatures.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let hero = on_battlefield(&engine, p0, benalish_hero()).unwrap();
     let ogre = on_battlefield(&engine, p0, gray_ogre()).unwrap();
     let elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -56,9 +63,20 @@ fn veterans_armaments_attaches_to_soldier_and_pumps_by_attacking_count() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { .. })
-    });
+    for _ in 0..100 {
+        match engine.pending().clone() {
+            Pending::ChooseBlockers { .. } => break,
+            Pending::Priority { player, .. } => {
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            Pending::ChooseCards { player, .. } => {
+                engine
+                    .apply(player, PlayerAction::ChooseObjects { objects: vec![] })
+                    .unwrap();
+            }
+            other => panic!("unexpected before ChooseBlockers: {other:?}"),
+        }
+    }
 
     // Trigger resolved: Hero gets +3/+3 for the 3 attacking creatures -> 4/4, dealing 4+2+1 = 7 damage.
     assert_eq!(pt(&engine, hero), (4, 4));
@@ -67,13 +85,15 @@ fn veterans_armaments_attaches_to_soldier_and_pumps_by_attacking_count() {
     legends_kit::through_combat(&mut engine);
     assert_eq!(legends_kit::life(&engine, p1), 13);
 
-    // On P1's turn, P1 attacks with 2 creatures; Hero blocks 3/3 Hill Giant -> gets +2/+2 (3/3) and trades.
+    // Advance so Hero untaps, then on P1's turn P1 attacks with 2 creatures; Hero blocks 3/3 Hill Giant -> gets +2/+2 (3/3) and trades.
+    next_own_main(&mut engine, p0);
     reach_their_main_phase(&mut engine, p1);
     let giant = on_battlefield(&engine, p1, hill_giant()).unwrap();
     let spider = on_battlefield(&engine, p1, canopy_spider()).unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -85,9 +105,10 @@ fn veterans_armaments_attaches_to_soldier_and_pumps_by_attacking_count() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

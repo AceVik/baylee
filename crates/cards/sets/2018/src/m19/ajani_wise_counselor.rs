@@ -13,7 +13,7 @@ card!(
     oracle_id = "341f198b-beb6-4a44-af91-a64a5989c865",
     scryfall_id = "b4a22ecc-3a5c-44a1-bb52-bbeffa2dbf17",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani, Wise Counselor",
         mana_cost = mana!("{3}{W}{W}"),

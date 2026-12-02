@@ -41,9 +41,10 @@ fn flight_spellbomb_grants_flying_and_optionally_draws_for_u_on_death() {
         )
         .unwrap();
     let _ = aim_at(&mut engine, p0, ogre);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -64,9 +65,10 @@ fn flight_spellbomb_grants_flying_and_optionally_draws_for_u_on_death() {
         )
         .unwrap();
     let _ = aim_at(&mut engine, p0, ogre);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

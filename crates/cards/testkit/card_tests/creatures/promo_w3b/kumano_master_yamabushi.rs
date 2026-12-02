@@ -26,11 +26,7 @@ fn kumano_master_yamabushi_pings_any_target_and_exiles_creatures_it_damaged() {
     let giant = lk::obj(&e, lk::P1, index::HILL_GIANT);
 
     // Ping P1 for 1 damage, then ping 2/2 Bears twice -> Bears is exiled instead of dying.
-    lk::float(
-        &mut e,
-        lk::P0,
-        &[(ManaColor::Red, 4), (ManaColor::Colorless, 3)],
-    );
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 7)]);
     lk::use_ability(&mut e, lk::P0, kumano_master_yamabushi(), 0, &[], &[lk::P1]);
     assert_eq!(lk::life(&e, lk::P1), 19);
 

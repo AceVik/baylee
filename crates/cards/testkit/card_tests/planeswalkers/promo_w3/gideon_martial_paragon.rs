@@ -1,4 +1,4 @@
-//! crates/cards/sets/2017/src/akh/gideon_martial_paragon.rs, played.
+//! `crates/cards/sets/2017/src/akh/gideon_martial_paragon.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

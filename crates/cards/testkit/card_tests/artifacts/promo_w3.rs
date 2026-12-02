@@ -1,3 +1,38 @@
+//! The tests of the cards under `cards/artifacts/promo_w3/`, one module per card.
+
+#[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
+use super::*;
+
+pub(super) fn next_own_main(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    let opp = PlayerId::new(1 - seat.get());
+    reach_their_main_phase(engine, opp);
+    reach_their_main_phase(engine, seat);
+}
+
+pub(super) fn tap_lands(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    let lands: Vec<ObjectId> = engine
+        .state()
+        .zones
+        .list(ZoneLocation::Battlefield)
+        .iter()
+        .copied()
+        .filter(|&id| {
+            engine.state().object(id).is_some_and(|o| {
+                o.controller == seat
+                    && o.characteristics().types.contains(TypeSet::LAND)
+                    && !o.status.contains(Status::TAPPED)
+            })
+        })
+        .collect();
+    for land in lands {
+        if priority_offer(engine).mana_abilities.contains(&land) {
+            engine
+                .apply(seat, PlayerAction::ActivateManaAbility { source: land })
+                .unwrap();
+        }
+    }
+}
+
 mod angelheart_vial;
 mod argentum_armor;
 mod bonehoard;

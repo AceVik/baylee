@@ -11,7 +11,7 @@ card!(
     oracle_id = "a0b6aa7d-a8cd-4af7-8fb2-d2fa0861e123",
     scryfall_id = "fe491cba-6ec7-4c44-ad1e-832d936986a0",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zombie Cutthroat",
         mana_cost = mana!("{3}{B}{B}"),

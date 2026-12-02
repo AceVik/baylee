@@ -39,7 +39,7 @@ fn bringer_of_the_green_dawn_casts_for_wubrg_and_creates_3_3_beast_in_upkeep() {
     assert_eq!(lk::pool_total(&e, lk::P0), 0);
 
     let e_yes = lk::game_with(SEED, &[bringer_of_the_green_dawn()], &[], &[], &[], |e| {
-        lk::yes_no(e, true)
+        lk::yes_no(e, true);
     });
     let tokens = tokens_of(&e_yes, lk::P0);
     assert_eq!(tokens.len(), 1);
@@ -49,7 +49,7 @@ fn bringer_of_the_green_dawn_casts_for_wubrg_and_creates_3_3_beast_in_upkeep() {
     assert!(printed.colors.contains(baylee_core::color::Color::Green));
 
     let e_no = lk::game_with(SEED, &[bringer_of_the_green_dawn()], &[], &[], &[], |e| {
-        lk::yes_no(e, false)
+        lk::yes_no(e, false);
     });
     assert!(tokens_of(&e_no, lk::P0).is_empty());
 }

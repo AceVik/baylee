@@ -16,7 +16,7 @@ card!(
     oracle_id = "813c19f5-3580-488d-9eee-c7a563def532",
     scryfall_id = "41326ca6-f815-4af7-b022-67db127bc125",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gideon Blackblade",
         mana_cost = mana!("{1}{W}{W}"),

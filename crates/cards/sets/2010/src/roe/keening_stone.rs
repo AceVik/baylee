@@ -9,7 +9,7 @@ card!(
     index = index::KEENING_STONE,
     oracle_id = "d0f06250-25a5-4003-8f3a-6d85ef32ea10",
     scryfall_id = "442b8c31-f346-4984-9159-2dce6a7485ac",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Keening Stone",
         mana_cost = mana!("{6}"),

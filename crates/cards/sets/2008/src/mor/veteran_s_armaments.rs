@@ -53,7 +53,7 @@ card!(
     index = index::VETERAN_S_ARMAMENTS,
     oracle_id = "a671f8ca-1177-4511-9d51-ca4ff12a5104",
     scryfall_id = "a6d0beb9-3381-423f-b54e-5490b892630a",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Veteran's Armaments",
         mana_cost = mana!("{2}"),

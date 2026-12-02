@@ -14,7 +14,7 @@ card!(
     scryfall_id = "2fbd3a6b-831d-4876-9f84-861cab788747",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pristine Angel",
         mana_cost = mana!("{4}{W}{W}"),

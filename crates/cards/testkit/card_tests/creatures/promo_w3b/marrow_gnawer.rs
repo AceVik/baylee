@@ -5,7 +5,7 @@ use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::generated::index;
-use baylee_core::subtypes;
+use baylee_core::generated::subtypes;
 
 fn marrow_gnawer() -> CardIndex {
     card_index("2b934761-5720-477b-94b7-d1d91dc581a6")
@@ -75,14 +75,18 @@ fn marrow_gnawer_gives_all_rats_fear_and_sacrifices_a_rat_for_rat_tokens() {
         .filter(|id| {
             e.state().object(*id).is_some_and(|o| {
                 o.controller == lk::P0
-                    && o.is_token
+                    && o.token.is_some()
                     && o.characteristics()
                         .subtypes
-                        .contains(&subtypes::creature::RAT)
+                        .contains(subtypes::creature::RAT)
             })
         })
         .collect();
-    assert_eq!(rat_tokens.len(), 2, "created 2 Rat tokens for 2 remaining Rats");
+    assert_eq!(
+        rat_tokens.len(),
+        2,
+        "created 2 Rat tokens for 2 remaining Rats"
+    );
     for tok in rat_tokens {
         assert_eq!(pt(&e, tok), (1, 1));
         assert_eq!(

@@ -13,7 +13,7 @@ card!(
     oracle_id = "a30724f0-d174-408e-8baf-4bba3cbc45b5",
     scryfall_id = "0b062fbb-9eb2-4773-83aa-b2daca4fe80d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Traumatic Visions",
         mana_cost = mana!("{3}{U}{U}"),

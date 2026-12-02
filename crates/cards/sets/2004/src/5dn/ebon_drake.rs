@@ -13,7 +13,7 @@ card!(
     scryfall_id = "254ea05c-c349-4a95-8751-779b044603bb",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ebon Drake",
         mana_cost = mana!("{2}{B}"),

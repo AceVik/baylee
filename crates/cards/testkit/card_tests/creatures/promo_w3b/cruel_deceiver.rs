@@ -31,7 +31,9 @@ fn cruel_deceiver_looks_reveals_land_for_destroy_trigger_and_respects_once_per_t
     // Ability 0: look at the top card of your library.
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 5)]);
     activate(&mut e, lk::P0, cruel_deceiver(), 0);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards {
         options,
         min,

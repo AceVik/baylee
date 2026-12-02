@@ -22,12 +22,7 @@ fn jund_charm_exercises_all_three_modes() {
         SEED,
         &[index::SERRA_ANGEL, index::GRIZZLY_BEARS],
         &[index::SAVANNAH_LIONS],
-        &[
-            jund_charm(),
-            jund_charm(),
-            jund_charm(),
-            index::SHOCK,
-        ],
+        &[jund_charm(), jund_charm(), jund_charm(), index::SHOCK],
         &[index::FOREST, index::MOUNTAIN],
     );
     let angel = lk::obj(&engine, P0, index::SERRA_ANGEL);

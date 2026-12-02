@@ -11,7 +11,7 @@ card!(
     oracle_id = "97b37822-b030-4792-bcd7-c84499f51b18",
     scryfall_id = "2036745a-09ea-476f-ace6-1d06b8502f83",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Drooling Ogre",
         mana_cost = mana!("{1}{R}"),

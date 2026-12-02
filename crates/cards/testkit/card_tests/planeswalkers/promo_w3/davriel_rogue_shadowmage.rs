@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/pwar/davriel_rogue_shadowmage.rs, played.
+//! `crates/cards/sets/2019/src/pwar/davriel_rogue_shadowmage.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -9,7 +9,10 @@ fn card() -> CardIndex {
 #[test]
 fn davriel_rogue_shadowmage_upkeep_trigger_and_discard() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(SEED, forest()).hand(0, &[card()]).start();
+    let mut engine = Duel::new(SEED, forest())
+        .hand(0, &[card()])
+        .hand(1, &[forest(), plains(), swamp(), island()])
+        .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
@@ -36,7 +39,12 @@ fn davriel_rogue_shadowmage_upkeep_trigger_and_discard() {
         engine
             .dev_state_mut(p0)
             .unwrap()
-            .move_object(id, ZoneLocation::Exile(p1), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                id,
+                ZoneLocation::Exile(p1),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
     }
     cross_into_the_next_own_main(&mut engine, p0);

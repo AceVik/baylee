@@ -13,7 +13,7 @@ card!(
     oracle_id = "ffc95093-24a2-4616-a44a-24788e8df9c8",
     scryfall_id = "9a7800f7-95cd-4f5c-b054-4afad8924367",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trinket Mage",
         mana_cost = mana!("{2}{U}"),

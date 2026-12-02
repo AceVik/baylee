@@ -66,7 +66,17 @@ fn activate_ion_storm(
 fn ion_storm_spends_own_p1p1_or_charge_counters_only() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, mountain())
-        .battlefield(0, &[ion_storm(), mountain(), mountain(), mountain(), mountain(), mountain()])
+        .battlefield(
+            0,
+            &[
+                ion_storm(),
+                mountain(),
+                mountain(),
+                mountain(),
+                mountain(),
+                mountain(),
+            ],
+        )
         .battlefield(1, &[tendo_ice_bridge()])
         .hand(0, &[clockwork_beetle(), tendo_ice_bridge()])
         .start();

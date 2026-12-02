@@ -20,13 +20,7 @@ fn venerable_kumo() -> CardIndex {
 
 #[test]
 fn rootrunner_puts_target_land_on_top_of_owners_library() {
-    let mut e = lk::game(
-        36,
-        &[rootrunner()],
-        &[island(), grizzly_bears()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(36, &[rootrunner()], &[island(), grizzly_bears()], &[], &[]);
     let p1_isl = lk::obj(&e, lk::P1, island());
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 
@@ -43,7 +37,11 @@ fn rootrunner_puts_target_land_on_top_of_owners_library() {
     assert!(in_graveyard(&e, lk::P0, rootrunner()).is_some());
     assert!(on_battlefield(&e, lk::P1, island()).is_none());
     assert_eq!(
-        e.state().zones.list(ZoneLocation::Library(lk::P1)).last().copied(),
+        e.state()
+            .zones
+            .list(ZoneLocation::Library(lk::P1))
+            .last()
+            .copied(),
         Some(p1_isl)
     );
 }

@@ -44,8 +44,12 @@ fn flurry_of_wings_creates_one_flying_bird_soldier_per_attacking_creature() {
             .collect()
     };
 
-    // With zero attacking creatures in main phase, creates 0 tokens.
-    cast_from_hand(&mut engine, p0, flurry_of_wings());
+    // With zero attacking creatures in main phase, creates 0 tokens (tap only 3 of the 6 lands).
+    let f0 = all_on_battlefield(&engine, p0, forest())[0];
+    let p0_pl = all_on_battlefield(&engine, p0, plains())[0];
+    let i0 = all_on_battlefield(&engine, p0, island())[0];
+    tap_mana_where(&mut engine, p0, |id| id == f0 || id == p0_pl || id == i0);
+    cast_with_floating(&mut engine, p0, flurry_of_wings());
     pass_until(&mut engine, stack_is_empty);
     assert!(count_tokens(&engine).is_empty());
 

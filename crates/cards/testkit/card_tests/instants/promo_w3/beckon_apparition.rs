@@ -40,7 +40,11 @@ fn beckon_apparition_exiles_graveyard_card_and_creates_spirit_token() {
     assert_eq!(tokens.len(), 1);
     let spirit = tokens[0];
     assert_eq!(pt(&engine, spirit), (1, 1));
-    let ch = engine.state().object(spirit).expect("token").characteristics();
+    let ch = engine
+        .state()
+        .object(spirit)
+        .expect("token")
+        .characteristics();
     assert_eq!(
         ch.colors,
         ColorSet::from_slice(&[Color::White, Color::Black])

@@ -11,7 +11,7 @@ card!(
     oracle_id = "16fe1f04-9bbf-43a3-ab14-395fdf4a3a43",
     scryfall_id = "7ce1ee90-67d1-4e83-ae1e-3bd71069aae4",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Akki Blizzard-Herder",
         mana_cost = mana!("{1}{R}"),

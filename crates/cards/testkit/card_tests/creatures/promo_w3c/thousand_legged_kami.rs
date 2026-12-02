@@ -19,7 +19,12 @@ fn thousand_legged_kami_soulshift_7_returns_spirit_mv_7_or_less_but_not_8() {
         53,
         &[thousand_legged_kami()],
         &[],
-        &[vine_kami(), thousand_legged_kami(), lightning_bolt(), lightning_bolt()],
+        &[
+            vine_kami(),
+            thousand_legged_kami(),
+            lightning_bolt(),
+            lightning_bolt(),
+        ],
         &[],
     );
     let big_kami = lk::obj(&e, lk::P0, thousand_legged_kami());

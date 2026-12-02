@@ -43,7 +43,7 @@ fn traumatic_visions_counters_target_spell_from_stack() {
 fn traumatic_visions_basic_landcycling_searches_basic_land_into_hand() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, island())
-        .hand(0, &[traumatic_visions()])
+        .hand(0, &[traumatic_visions(), badlands(), plains(), island()])
         .battlefield(0, &[island(), island()])
         .start();
     keep_mulligans(&mut engine);

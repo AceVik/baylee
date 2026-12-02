@@ -11,7 +11,7 @@ card!(
     oracle_id = "71a7f695-06b9-461d-9646-ffb975b375fc",
     scryfall_id = "c8b477c2-2cd5-41f2-8754-d4d5000df58d",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Edgewalker",
         mana_cost = mana!("{1}{W}{B}"),

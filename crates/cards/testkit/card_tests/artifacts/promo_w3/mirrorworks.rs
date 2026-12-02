@@ -19,9 +19,10 @@ fn mirrorworks_copies_another_nontoken_artifact_when_two_paid() {
 
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, ornithopter());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

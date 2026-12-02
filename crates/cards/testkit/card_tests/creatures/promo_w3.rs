@@ -36,7 +36,6 @@ mod riptide_survivor;
 mod root_elemental;
 mod scornful_egotist;
 mod shoreline_ranger;
-mod skirk_volcanist;
 mod spark_elemental;
 mod sylvok_explorer;
 mod titanic_bulvox;

@@ -17,7 +17,7 @@ card!(
     oracle_id = "30b54308-73c7-4352-a62c-10f69ab6ff22",
     scryfall_id = "0277c1ba-eae4-442b-8b80-20869ba20568",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Villainous Ogre",
         mana_cost = mana!("{2}{B}"),

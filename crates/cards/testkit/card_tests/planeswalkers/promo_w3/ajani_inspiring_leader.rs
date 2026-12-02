@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/m20/ajani_inspiring_leader.rs, played.
+//! `crates/cards/sets/2019/src/m20/ajani_inspiring_leader.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

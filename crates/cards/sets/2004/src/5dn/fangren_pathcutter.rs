@@ -11,7 +11,7 @@ card!(
     oracle_id = "36d1a3f4-7903-41aa-9fb7-401d8789b00c",
     scryfall_id = "59679bcf-4436-48f8-bc6a-d7e0ec6b04c9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fangren Pathcutter",
         mana_cost = mana!("{4}{G}{G}"),

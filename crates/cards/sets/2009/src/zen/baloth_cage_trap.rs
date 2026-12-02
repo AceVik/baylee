@@ -13,7 +13,7 @@ card!(
     oracle_id = "1221bef9-5947-4c32-a74b-b60279bb79bf",
     scryfall_id = "7f9c0792-1ff6-4c8c-b3d5-ff32644c366b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Baloth Cage Trap",
         mana_cost = mana!("{3}{G}{G}"),

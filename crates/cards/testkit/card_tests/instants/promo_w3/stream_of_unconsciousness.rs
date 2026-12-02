@@ -36,7 +36,11 @@ fn stream_of_unconsciousness_shrinks_power_and_draws_only_with_wizard() {
     lk::float(&mut engine, P0, &[(ManaColor::Blue, 1)]);
     lk::cast_at(&mut engine, P0, stream_of_unconsciousness(), &[wurm], &[]);
     assert_eq!(pt(&engine, wurm), (2, 4));
-    assert_eq!(library_size(&engine, P0), lib_before, "no draw without Wizard");
+    assert_eq!(
+        library_size(&engine, P0),
+        lib_before,
+        "no draw without Wizard"
+    );
 
     // Deploy Prodigal Sorcerer (Wizard), then cast second Stream on Serra Angel.
     lk::float(&mut engine, P0, &[(ManaColor::Blue, 3)]);

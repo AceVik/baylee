@@ -16,7 +16,7 @@ card!(
     scryfall_id = "0f57fc0c-cab1-4eb0-a58a-0c7a762f1572",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Eternal Dragon",
         mana_cost = mana!("{5}{W}{W}"),

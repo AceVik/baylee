@@ -29,9 +29,10 @@ fn cloak_and_dagger_auto_attaches_to_any_entering_rogue_and_grants_shroud() {
 
     // Cast Rogue -> may attach Cloak and Dagger without paying Equip {3}.
     cast_from_hand(&mut engine, p0, prickly_boggart());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -62,9 +63,10 @@ fn cloak_and_dagger_auto_attaches_to_any_entering_rogue_and_grants_shroud() {
     pass_until(&mut engine, stack_is_empty);
 
     cast_from_hand(&mut engine, p1, prickly_boggart());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

@@ -4,7 +4,7 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
-use baylee_core::subtypes;
+use baylee_core::generated::subtypes;
 
 fn dripping_tongue_zubera() -> CardIndex {
     card_index("78b1cb2d-1b48-4068-b6f3-8727ef9e8080")
@@ -34,10 +34,10 @@ fn dripping_tongue_zubera_creates_spirit_tokens_per_zubera_that_died() {
             .filter(|id| {
                 e.state().object(*id).is_some_and(|o| {
                     o.controller == lk::P0
-                        && o.is_token
+                        && o.token.is_some()
                         && o.characteristics()
                             .subtypes
-                            .contains(&subtypes::creature::SPIRIT)
+                            .contains(subtypes::creature::SPIRIT)
                 })
             })
             .collect()

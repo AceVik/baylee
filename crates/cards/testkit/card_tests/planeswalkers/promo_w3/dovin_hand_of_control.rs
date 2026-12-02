@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/pwar/dovin_hand_of_control.rs, played.
+//! `crates/cards/sets/2019/src/pwar/dovin_hand_of_control.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

@@ -16,7 +16,14 @@ fn obsidian_battle_axe_auto_attaches_to_entering_warrior_and_grants_haste() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[obsidian_battle_axe(), forest(), forest(), forest(), forest(), forest()],
+            &[
+                obsidian_battle_axe(),
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+            ],
         )
         .hand(0, &[elvish_warrior()])
         .start();
@@ -33,9 +40,10 @@ fn obsidian_battle_axe_auto_attaches_to_entering_warrior_and_grants_haste() {
             .unwrap();
     }
     cast_with_floating(&mut engine, p0, elvish_warrior());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

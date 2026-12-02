@@ -18,7 +18,7 @@ card!(
     scryfall_id = "d1aa2451-e4f0-423b-826e-ae1f93b99e07",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sosuke, Son of Seshiro",
         mana_cost = mana!("{2}{G}{G}"),

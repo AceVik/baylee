@@ -13,7 +13,7 @@ card!(
     oracle_id = "bbe370ba-412b-4052-89d9-2d0ae4928118",
     scryfall_id = "defb9f0b-195e-4aeb-92c1-8f827ad6724b",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Faerie Trickery",
         mana_cost = mana!("{1}{U}{U}"),

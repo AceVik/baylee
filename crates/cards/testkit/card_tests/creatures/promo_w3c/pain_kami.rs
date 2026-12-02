@@ -20,7 +20,11 @@ fn pain_kami_sacrifices_itself_and_deals_x_damage_to_target_creature() {
     );
     let engine = lk::obj(&e, lk::P1, dragon_engine());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1), (ManaColor::Colorless, 3)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Red, 1), (ManaColor::Colorless, 3)],
+    );
     activate(&mut e, lk::P0, pain_kami(), 0);
     let Pending::ChooseNumber { player, .. } = e.pending().clone() else {
         panic!("expected ChooseNumber for X, got {:?}", e.pending());

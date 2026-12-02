@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
+use baylee_core::generated::index;
 
 mod aethertow;
 mod arrow_volley_trap;

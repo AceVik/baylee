@@ -15,7 +15,10 @@ fn light_of_sanction() -> CardIndex {
 fn light_of_sanction_prevents_self_inflicted_creature_damage_only() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, mountain())
-        .battlefield(0, &[light_of_sanction(), grizzly_bears(), mountain(), mountain()])
+        .battlefield(
+            0,
+            &[light_of_sanction(), grizzly_bears(), mountain(), mountain()],
+        )
         .battlefield(1, &[grizzly_bears(), mountain()])
         .hand(0, &[lightning_bolt(), shock()])
         .hand(1, &[lightning_bolt()])

@@ -13,7 +13,7 @@ card!(
     oracle_id = "34e1477a-c0fb-4364-bb93-04a85c0c2517",
     scryfall_id = "a2ee3c3c-768b-434b-a121-6d897b2ae345",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mu Yanling",
         mana_cost = mana!("{4}{U}{U}"),

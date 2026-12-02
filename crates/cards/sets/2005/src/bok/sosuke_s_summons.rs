@@ -19,7 +19,7 @@ card!(
     oracle_id = "6be663a5-70e2-435a-91ae-16168402787b",
     scryfall_id = "42359e94-9f57-45ae-ae39-d4b939813015",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sosuke's Summons",
         mana_cost = mana!("{2}{G}"),

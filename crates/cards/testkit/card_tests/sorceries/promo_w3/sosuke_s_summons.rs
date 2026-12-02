@@ -54,7 +54,7 @@ fn sosuke_s_summons_creates_snakes_and_returns_on_your_nontoken_snake() {
     );
 
     // Your own nontoken Snake entering DOES trigger graveyard return.
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     cast_from_hand(&mut engine, p0, sakura_tribe_elder());
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::YesNo { .. })

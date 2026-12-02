@@ -1,4 +1,4 @@
-//! crates/cards/sets/2017/src/akh/liliana_death_wielder.rs, played.
+//! `crates/cards/sets/2017/src/akh/liliana_death_wielder.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -40,6 +40,12 @@ fn liliana_death_wielder_all_three_abilities() {
     add_loyalty(&mut engine, p0, liliana, 6);
     activate(&mut engine, p0, card(), 2);
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(engine.state().object(gy_ogre).unwrap().zone, Zone::Battlefield);
-    assert_eq!(engine.state().object(gy_elf).unwrap().zone, Zone::Battlefield);
+    assert_eq!(
+        engine.state().object(gy_ogre).unwrap().zone,
+        Zone::Battlefield
+    );
+    assert_eq!(
+        engine.state().object(gy_elf).unwrap().zone,
+        Zone::Battlefield
+    );
 }

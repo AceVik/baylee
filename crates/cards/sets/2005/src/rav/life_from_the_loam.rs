@@ -11,7 +11,7 @@ card!(
     oracle_id = "ac8fba34-512c-4f24-999a-ab72f1ce4acb",
     scryfall_id = "cdb6432f-3f56-4c92-b09a-2a5b64620c04",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Life from the Loam",
         mana_cost = mana!("{1}{G}"),

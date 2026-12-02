@@ -16,7 +16,7 @@ card!(
     oracle_id = "b1d43244-38b3-498d-8522-9b4011998a66",
     scryfall_id = "d519df1b-0c81-4d0d-85c6-2a288c6fa269",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sink into Takenuma",
         mana_cost = mana!("{3}{B}"),

@@ -17,13 +17,7 @@ fn oona_s_grace() -> CardIndex {
 /// cannot be cast from the graveyard via Retrace without a land card in hand.
 #[test]
 fn oona_s_grace_draws_for_target_player_and_requires_land_for_retrace() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[oona_s_grace(), index::SHOCK],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[], &[oona_s_grace(), index::SHOCK], &[]);
     let p1_hand_before = engine.state().zones.list(ZoneLocation::Hand(P1)).len();
 
     lk::float(&mut engine, P0, &[(ManaColor::Blue, 3)]);
@@ -108,7 +102,12 @@ fn oona_s_grace_retraces_repeatedly_by_discarding_lands() {
     assert!(options.contains(&islands[0]) && options.contains(&islands[1]));
     assert!(!options.contains(&shock_id), "nonland Shock excluded");
     engine
-        .apply(P0, PlayerAction::ChooseObjects { objects: vec![islands[0]] })
+        .apply(
+            P0,
+            PlayerAction::ChooseObjects {
+                objects: vec![islands[0]],
+            },
+        )
         .unwrap();
     lk::settle(&mut engine);
 
@@ -123,7 +122,12 @@ fn oona_s_grace_retraces_repeatedly_by_discarding_lands() {
         .unwrap();
     engine.apply(P0, PlayerAction::ChoosePlayer(P1)).unwrap();
     engine
-        .apply(P0, PlayerAction::ChooseObjects { objects: vec![islands[1]] })
+        .apply(
+            P0,
+            PlayerAction::ChooseObjects {
+                objects: vec![islands[1]],
+            },
+        )
         .unwrap();
     lk::settle(&mut engine);
 

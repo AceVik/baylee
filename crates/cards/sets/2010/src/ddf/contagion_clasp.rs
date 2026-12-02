@@ -10,7 +10,7 @@ card!(
     index = index::CONTAGION_CLASP,
     oracle_id = "43f2d81e-aa01-4fa9-9046-6a27a05dbd2d",
     scryfall_id = "edd7f08a-3baf-4fb0-921e-b0e7b4a1a545",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Contagion Clasp",
         mana_cost = mana!("{2}"),

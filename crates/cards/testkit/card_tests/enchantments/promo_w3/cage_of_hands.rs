@@ -28,7 +28,12 @@ fn cage_of_hands_locks_combat_and_bounces_itself_to_restore_it() {
     });
     cast_with_floating(&mut engine, p0, cage_of_hands());
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![bears] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![bears],
+            },
+        )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -42,15 +47,18 @@ fn cage_of_hands_locks_combat_and_bounces_itself_to_restore_it() {
 
     // Bounce Cage of Hands with {1}{W} -> returns to hand and Bears attacks on P1's turn.
     let plains_ids = all_on_battlefield(&engine, p0, plains());
-    tap_mana_where(&mut engine, p0, |id| id == plains_ids[0] || id == plains_ids[1]);
-    activate(&mut engine, p0, cage_of_hands(), 1);
+    tap_mana_where(&mut engine, p0, |id| {
+        id == plains_ids[0] || id == plains_ids[1]
+    });
+    activate(&mut engine, p0, cage_of_hands(), 2);
     pass_until(&mut engine, stack_is_empty);
     assert!(in_hand(&engine, p0, cage_of_hands()).is_some());
     assert!(!keywords(&engine, bears).contains(KeywordSet::CANT_ATTACK));
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

@@ -42,7 +42,16 @@ fn vedalken_engineer_mana_pays_for_artifact_spells_and_abilities_only() {
     e.apply(lk::P0, PlayerAction::ChooseColor(ManaColor::Red))
         .unwrap();
 
-    assert_eq!(lk::pool_of(&e, lk::P0, ManaColor::Red), 2);
+    assert_eq!(
+        e.state().players[0]
+            .mana_pool
+            .restricted()
+            .iter()
+            .filter(|m| m.color == ManaColor::Red)
+            .map(|m| u32::from(m.amount))
+            .sum::<u32>(),
+        2
+    );
     assert!(!lk::castable(&e, lk::P0, lightning_bolt()));
     let Pending::Priority { legal, .. } = e.pending() else {
         panic!("expected priority");

@@ -22,7 +22,7 @@ card!(
     index = index::MYR_TURBINE,
     oracle_id = "b9043dcd-234f-4144-80db-1cb903c009ea",
     scryfall_id = "71a76840-47f7-4e1e-b68b-00cb7da98cdf",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Myr Turbine",
         mana_cost = mana!("{5}"),

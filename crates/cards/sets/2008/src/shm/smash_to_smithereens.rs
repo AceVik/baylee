@@ -10,7 +10,7 @@ card!(
     oracle_id = "e0583f29-c344-4b56-b0dc-bef1089a95c7",
     scryfall_id = "655c489f-bffb-45a4-8e7c-2d1a35220197",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Smash to Smithereens",
         mana_cost = mana!("{1}{R}"),

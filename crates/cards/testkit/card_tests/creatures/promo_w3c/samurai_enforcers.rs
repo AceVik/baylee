@@ -28,13 +28,15 @@ fn samurai_enforcers_bushido_2_triggers_once_when_blocked_and_when_blocking() {
     lk::settle(&mut e);
     assert_eq!(pt(&e, enforcers), (6, 6));
 
-    lk::through_combat(&mut e);
+    through_multiblock_combat(&mut e);
     assert!(in_graveyard(&e, lk::P1, grizzly_bears()).is_some());
     assert!(in_graveyard(&e, lk::P1, scathe_zombies()).is_some());
     assert!(on_battlefield(&e, lk::P0, samurai_enforcers()).is_some());
 
     reach_their_main_phase(&mut e, lk::P1);
     assert_eq!(pt(&e, enforcers), (4, 4));
+    reach_their_main_phase(&mut e, lk::P0);
+    reach_their_main_phase(&mut e, lk::P1);
     let _ = lk::attack(&mut e, &[engine]);
     lk::block(&mut e, &[(enforcers, engine)]);
     lk::settle(&mut e);

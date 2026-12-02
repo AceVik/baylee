@@ -18,7 +18,7 @@ card!(
     oracle_id = "5f3fe679-aff1-41b3-8d75-c78c2c0636f0",
     scryfall_id = "94b38464-39cd-4ee6-b9bf-a0bc1e128d9a",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Saheeli Rai",
         mana_cost = mana!("{1}{U}{R}"),

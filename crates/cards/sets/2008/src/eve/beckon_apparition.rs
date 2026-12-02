@@ -11,7 +11,7 @@ card!(
     oracle_id = "10762505-ebaa-47de-9f3e-08d48f2ac240",
     scryfall_id = "396bdd5f-2aad-48ba-a4b1-f2b2365a1a53",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Beckon Apparition",
         mana_cost = mana!("{W/B}"),

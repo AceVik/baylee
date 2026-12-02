@@ -10,7 +10,7 @@ card!(
     oracle_id = "640fc475-5708-4ee6-a1a9-8f0722e22b48",
     scryfall_id = "f5c897a6-5835-42ac-8cc7-e8d9fc1e7c77",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spellshift",
         mana_cost = mana!("{3}{U}"),

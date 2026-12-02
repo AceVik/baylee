@@ -19,7 +19,13 @@ fn myr_turbine_makes_myr_token_and_taps_five_myr_to_tutor_myr_creature() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[myr_turbine(), gold_myr(), gold_myr(), gold_myr(), gold_myr()],
+            &[
+                myr_turbine(),
+                gold_myr(),
+                gold_myr(),
+                gold_myr(),
+                gold_myr(),
+            ],
         )
         .hand(0, &[myr_propagator(), llanowar_elves()])
         .start();
@@ -42,7 +48,7 @@ fn myr_turbine_makes_myr_token_and_taps_five_myr_to_tutor_myr_creature() {
     assert!(types(&engine, token_myr[0]).contains(TypeSet::CREATURE));
 
     // Next turn: with 5 untapped Myr, tap all 5 + Turbine to put Myr Propagator onto battlefield.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let mut myr_ids = all_on_battlefield(&engine, p0, gold_myr());
     myr_ids.extend(tokens_of(&engine, p0));
     assert_eq!(myr_ids.len(), 5);
@@ -51,7 +57,12 @@ fn myr_turbine_makes_myr_token_and_taps_five_myr_to_tutor_myr_creature() {
     activate(&mut engine, p0, myr_turbine(), 1);
     assert!(matches!(engine.pending(), Pending::ChooseCards { .. }));
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: myr_ids.clone() })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: myr_ids.clone(),
+            },
+        )
         .unwrap();
     pass_until(&mut engine, |e| {
         matches!(

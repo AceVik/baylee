@@ -26,7 +26,7 @@ card!(
     scryfall_id = "120c05f1-5ec3-4a0f-8628-6919e393104a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kodama of the South Tree",
         mana_cost = mana!("{2}{G}{G}"),

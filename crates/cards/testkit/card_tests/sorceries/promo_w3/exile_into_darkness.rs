@@ -29,15 +29,7 @@ fn exile_into_darkness_forces_sacrifice_of_creature_with_mv_three_or_less() {
     let bears = on_battlefield(&engine, p1, index::GRIZZLY_BEARS).unwrap();
 
     cast_from_hand(&mut engine, p0, exile_into_darkness());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
 
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
@@ -91,7 +83,7 @@ fn exile_into_darkness_returns_from_graveyard_only_with_strictly_larger_hand() {
     hand_to_graveyard(&mut tied, p0, exile_into_darkness());
 
     reach_their_main_phase(&mut tied, p1);
-    reach_main_phase(&mut tied, p0);
+    reach_their_main_phase(&mut tied, p0);
     assert!(
         in_graveyard(&tied, p0, exile_into_darkness()).is_some(),
         "equal hand size at upkeep must not return Exile into Darkness"

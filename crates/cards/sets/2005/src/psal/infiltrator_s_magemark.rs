@@ -17,7 +17,7 @@ card!(
     oracle_id = "df82b67f-f685-4278-a108-f3689a3a121b",
     scryfall_id = "e63a62b7-7c66-422d-8588-d48ec49de127",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Infiltrator's Magemark",
         mana_cost = mana!("{2}{U}"),

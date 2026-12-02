@@ -22,7 +22,11 @@ fn nezumi_bone_reader_sacrifices_creature_to_make_target_player_discard_at_sorce
     let lions = lk::obj(&e, lk::P0, savannah_lions());
     let p1_bears = in_hand(&e, lk::P1, grizzly_bears()).expect("P1 holds Bears");
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Black, 2), (ManaColor::Red, 1)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Black, 2), (ManaColor::Red, 1)],
+    );
     cast_with_floating(&mut e, lk::P0, lightning_bolt());
     lk::aim(&mut e, &[], &[lk::P1]);
     assert!(!lk::offered(&e, nezumi_bone_reader(), lk::P0, 0));

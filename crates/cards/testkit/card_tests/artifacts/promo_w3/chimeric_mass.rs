@@ -32,7 +32,7 @@ fn chimeric_mass_enters_with_x_counters_and_animates_with_charge_pt() {
     assert!(!types(&engine, mass).contains(TypeSet::CREATURE));
 
     // Wait a turn cycle so it has no summoning sickness, then animate for {1} and attack for 3.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     engine
         .apply(p0, PlayerAction::ActivateManaAbility { source: forests[0] })
         .unwrap();

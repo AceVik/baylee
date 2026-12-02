@@ -26,17 +26,25 @@ fn heartbeat_of_spring_doubles_lands_for_all_players_not_artifacts() {
 
     // P0 taps Forest -> gets {G}{G} immediately.
     engine
-        .apply(
-            p0,
-            PlayerAction::ActivateManaAbility { source: p0_forest },
-        )
+        .apply(p0, PlayerAction::ActivateManaAbility { source: p0_forest })
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 2);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        2
+    );
     assert!(stack_is_empty(&engine));
 
     // P0 taps Sol Ring (artifact, not a land) -> adds {C}{C} only (still 2 mana added, total 4).
     engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: ring })
+        .apply(
+            p0,
+            PlayerAction::ActivateAbility {
+                source: ring,
+                ability_index: 0,
+            },
+        )
         .unwrap();
     assert_eq!(
         engine.state().players[0]
@@ -50,6 +58,11 @@ fn heartbeat_of_spring_doubles_lands_for_all_players_not_artifacts() {
     engine
         .apply(p1, PlayerAction::ActivateManaAbility { source: p1_mtn })
         .unwrap();
-    assert_eq!(engine.state().players[1].mana_pool.available(ManaColor::Red), 2);
+    assert_eq!(
+        engine.state().players[1]
+            .mana_pool
+            .available(ManaColor::Red),
+        2
+    );
     assert_eq!(engine.state().players[0].mana_pool.total(), 0);
 }

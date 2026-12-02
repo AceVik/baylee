@@ -17,13 +17,7 @@ fn ovinize() -> CardIndex {
 /// 0/1 until end of turn, restoring both abilities and P/T after cleanup.
 #[test]
 fn ovinize_strips_abilities_and_sets_base_pt_to_0_1_until_end_of_turn() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[index::SERRA_ANGEL],
-        &[ovinize()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[index::SERRA_ANGEL], &[ovinize()], &[]);
     let angel = lk::obj(&engine, P1, index::SERRA_ANGEL);
     assert!(keywords(&engine, angel).contains(KeywordSet::FLYING));
     assert!(keywords(&engine, angel).contains(KeywordSet::VIGILANCE));

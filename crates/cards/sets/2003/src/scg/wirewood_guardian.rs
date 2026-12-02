@@ -13,7 +13,7 @@ card!(
     oracle_id = "61ade140-5b11-4882-82e5-a075fc80b260",
     scryfall_id = "e8676b1f-e37c-4ae1-9dbe-d000369fa422",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wirewood Guardian",
         mana_cost = mana!("{5}{G}{G}"),

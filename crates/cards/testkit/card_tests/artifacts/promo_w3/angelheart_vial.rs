@@ -24,7 +24,12 @@ fn angelheart_vial_gains_charge_counters_from_damage_and_draws_at_four() {
     reach_their_main_phase(&mut engine, p1);
     let mountains = all_on_battlefield(&engine, p1, mountain());
     engine
-        .apply(p1, PlayerAction::ActivateManaAbility { source: mountains[0] })
+        .apply(
+            p1,
+            PlayerAction::ActivateManaAbility {
+                source: mountains[0],
+            },
+        )
         .unwrap();
     cast_with_floating(&mut engine, p1, lightning_bolt());
     engine
@@ -36,9 +41,10 @@ fn angelheart_vial_gains_charge_counters_from_damage_and_draws_at_four() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -47,7 +53,12 @@ fn angelheart_vial_gains_charge_counters_from_damage_and_draws_at_four() {
 
     // Second Bolt can be declined -> counters remain 3 while life drops to 14.
     engine
-        .apply(p1, PlayerAction::ActivateManaAbility { source: mountains[1] })
+        .apply(
+            p1,
+            PlayerAction::ActivateManaAbility {
+                source: mountains[1],
+            },
+        )
         .unwrap();
     cast_with_floating(&mut engine, p1, lightning_bolt());
     engine
@@ -59,9 +70,10 @@ fn angelheart_vial_gains_charge_counters_from_damage_and_draws_at_four() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -72,9 +84,10 @@ fn angelheart_vial_gains_charge_counters_from_damage_and_draws_at_four() {
     let elves = on_battlefield(&engine, p1, llanowar_elves()).unwrap();
     let _ = attack_and_collect_blocks(&mut engine, elves, p0);
     legends_kit::block(&mut engine, &[]);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

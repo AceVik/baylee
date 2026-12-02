@@ -53,7 +53,10 @@ fn brave_the_elements_protects_only_your_white_creatures_from_chosen_color() {
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseBlockers { .. })
     });
-    let Pending::ChooseBlockers { options, .. } = engine.pending() else {
+    let Pending::ChooseBlockers {
+        blockers: options, ..
+    } = engine.pending()
+    else {
         panic!("expected blocker offer");
     };
     let giant_opt = options.iter().find(|o| o.blocker == giant).unwrap();
@@ -73,6 +76,9 @@ fn brave_the_elements_protects_only_your_white_creatures_from_chosen_color() {
         .unwrap();
     pass_until(&mut engine, |e| e.state().turn.phase == Phase::SecondMain);
     assert_eq!(life_of(&engine, p1), 16, "2 + 2 unblocked damage");
+    // Advance through P1's turn and back to P0's turn so Elite Vanguard untaps, then P1 attacks.
+    reach_their_main_phase(&mut engine, p1);
+    reach_their_main_phase(&mut engine, p0);
 
     // On P1's turn, protection from red has expired so Hill Giant deals lethal if Vanguard blocks.
     reach_their_main_phase(&mut engine, p1);

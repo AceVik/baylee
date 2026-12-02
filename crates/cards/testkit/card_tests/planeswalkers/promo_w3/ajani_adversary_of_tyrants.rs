@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/m19/ajani_adversary_of_tyrants.rs, played.
+//! `crates/cards/sets/2018/src/m19/ajani_adversary_of_tyrants.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -57,9 +57,7 @@ fn ajani_adversary_of_tyrants_emblem_creates_three_lifelink_cats() {
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(tokens_of(&engine, p0).len(), 0);
 
-    pass_until(&mut engine, |e| {
-        e.state().turn.active == p0 && e.state().turn.step == Step::Cleanup
-    });
+    reach_their_main_phase(&mut engine, PlayerId::new(1));
     let cats = tokens_of(&engine, p0);
     assert_eq!(cats.len(), 3);
     for cat in cats {

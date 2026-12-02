@@ -12,7 +12,7 @@ card!(
     oracle_id = "799f31fc-3b6f-419a-8e70-b41c8e97f000",
     scryfall_id = "645bfe2d-845b-4cf3-88b6-b2b62b8531e4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quicksilver Behemoth",
         mana_cost = mana!("{6}{U}"),

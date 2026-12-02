@@ -17,7 +17,7 @@ card!(
     oracle_id = "a1fdfcc6-4b3c-40f8-a9e4-dff9ace74a59",
     scryfall_id = "766562f1-63b2-41d3-b76d-a31bac70fa89",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Honden of Life's Web",
         mana_cost = mana!("{4}{G}"),

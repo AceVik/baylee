@@ -47,7 +47,7 @@ fn fiery_fall_deals_five_damage_to_target_creature() {
 fn fiery_fall_basic_landcycling_finds_only_basic_lands_from_hand() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, mountain())
-        .hand(0, &[fiery_fall()])
+        .hand(0, &[fiery_fall(), badlands(), forest(), mountain()])
         .battlefield(0, &[mountain(), mountain()])
         .start();
     keep_mulligans(&mut engine);

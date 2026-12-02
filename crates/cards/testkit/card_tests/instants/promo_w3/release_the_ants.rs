@@ -34,9 +34,13 @@ fn release_the_ants_deals_one_damage_and_bounces_only_on_clash_win() {
     lk::float(&mut engine, P0, &[(ManaColor::Red, 2)]);
     cast_with_floating(&mut engine, P0, release_the_ants());
     lk::aim(&mut engine, &[], &[P1]);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, true);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, false);
     lk::settle(&mut engine);
 
@@ -50,9 +54,13 @@ fn release_the_ants_deals_one_damage_and_bounces_only_on_clash_win() {
     lk::float(&mut engine, P0, &[(ManaColor::Red, 2)]);
     cast_with_floating(&mut engine, P0, release_the_ants());
     lk::aim(&mut engine, &[], &[P1]);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, false);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, false);
     lk::settle(&mut engine);
 

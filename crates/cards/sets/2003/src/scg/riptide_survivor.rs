@@ -12,7 +12,7 @@ card!(
     oracle_id = "10a64ae9-919f-4c04-8c8a-cce12554502c",
     scryfall_id = "cedabc94-2ed9-4a1e-a4d3-d004da959380",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Riptide Survivor",
         mana_cost = mana!("{2}{U}"),

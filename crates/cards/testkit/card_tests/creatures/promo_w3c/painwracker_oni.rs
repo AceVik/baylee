@@ -48,8 +48,13 @@ fn painwracker_oni_sacrifices_a_creature_at_upkeep_when_you_control_no_ogre() {
     assert_eq!(player, lk::P0);
     assert!(options.contains(&lions));
     assert!(options.contains(&oni));
-    e.apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![lions] })
-        .unwrap();
+    e.apply(
+        lk::P0,
+        PlayerAction::ChooseObjects {
+            objects: vec![lions],
+        },
+    )
+    .unwrap();
     pass_until(&mut e, |e| {
         e.state().turn.active == lk::P0
             && matches!(e.state().turn.phase, Phase::FirstMain)

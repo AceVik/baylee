@@ -54,7 +54,10 @@ fn banishing_knack_grants_nonland_bounce_ability_until_end_of_turn() {
         .expect("activate granted bounce ability");
 
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected target choice for bounce, got {:?}", engine.pending());
+        panic!(
+            "expected target choice for bounce, got {:?}",
+            engine.pending()
+        );
     };
     assert!(options.contains(&ring), "nonland Sol Ring is legal");
     assert!(

@@ -12,7 +12,7 @@ card!(
     scryfall_id = "71de0e2c-61ca-496e-8990-ed0e6f6521a6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shimatsu the Bloodcloaked",
         mana_cost = mana!("{3}{R}"),

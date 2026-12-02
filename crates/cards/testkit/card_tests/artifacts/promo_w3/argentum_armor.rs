@@ -32,7 +32,7 @@ fn argentum_armor_gives_plus_six_plus_six_and_destroys_any_permanent_on_attack()
     let ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
     let mtn = on_battlefield(&engine, p1, mountain()).unwrap();
 
-    tap_all_mana(&mut engine, p0);
+    tap_lands(&mut engine, p0);
     activate(&mut engine, p0, argentum_armor(), 0);
     let _ = aim_at(&mut engine, p0, elves);
     pass_until(&mut engine, stack_is_empty);
@@ -40,9 +40,10 @@ fn argentum_armor_gives_plus_six_plus_six_and_destroys_any_permanent_on_attack()
     assert_eq!(pt(&engine, elves), (7, 7));
 
     // Attack with equipped Elves: destroy trigger offers opponent's creature AND land (any permanent).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

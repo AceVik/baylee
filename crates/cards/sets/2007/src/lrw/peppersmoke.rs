@@ -16,7 +16,7 @@ card!(
     oracle_id = "071733a2-6dc6-4b6e-8ed6-a130d14657fd",
     scryfall_id = "57f45251-e71e-4601-9b51-dbc08ab036c2",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Peppersmoke",
         mana_cost = mana!("{B}"),

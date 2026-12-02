@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/m19/sarkhan_fireblood.rs, played.
+//! `crates/cards/sets/2018/src/m19/sarkhan_fireblood.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -24,7 +24,9 @@ fn sarkhan_fireblood_all_three_abilities() {
     let discarded = in_hand(&engine, p0, gray_ogre()).expect("ogre");
     let before = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     activate(&mut engine, p0, card(), 0);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     engine
         .apply(
             p0,
@@ -34,7 +36,10 @@ fn sarkhan_fireblood_all_three_abilities() {
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p0)).len(), before);
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
+        before
+    );
     assert_eq!(
         engine.state().object(discarded).unwrap().zone,
         Zone::Graveyard
@@ -44,9 +49,15 @@ fn sarkhan_fireblood_all_three_abilities() {
     cross_into_the_next_own_main(&mut engine, p0);
     float_mana(&mut engine, p0, ManaColor::Colorless, 2);
     activate(&mut engine, p0, card(), 1);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseColor { .. }));
-    engine.apply(p0, PlayerAction::ChooseColor(ManaColor::Red)).unwrap();
-    engine.apply(p0, PlayerAction::ChooseColor(ManaColor::Red)).unwrap();
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseColor { .. })
+    });
+    engine
+        .apply(p0, PlayerAction::ChooseColor(ManaColor::Red))
+        .unwrap();
+    engine
+        .apply(p0, PlayerAction::ChooseColor(ManaColor::Red))
+        .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     // The remaining {2}{R}{R} cannot cast non-Dragon Gray Ogre ({2}{R}).

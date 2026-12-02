@@ -15,7 +15,7 @@ card!(
     index = index::RUNECHANTER_S_PIKE,
     oracle_id = "2efea460-c3e1-4578-a587-134e13bdf264",
     scryfall_id = "0f54e38b-b4a0-4406-a635-7a5ab3722f25",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Runechanter's Pike",
         mana_cost = mana!("{2}"),

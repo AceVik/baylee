@@ -11,7 +11,7 @@ card!(
     index = index::PENNON_BLADE,
     oracle_id = "b97e6acd-a676-429e-b875-b734759ebea7",
     scryfall_id = "afc89a7c-cdb9-45cd-a9e7-d66dd2066d1d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pennon Blade",
         mana_cost = mana!("{3}"),

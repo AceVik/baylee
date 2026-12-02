@@ -13,7 +13,7 @@ card!(
     oracle_id = "108ae90a-50fa-4cfd-b751-d630e41425fe",
     scryfall_id = "5bd498cc-a609-4457-9325-6888d59ca36f",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wrenn and Six",
         mana_cost = mana!("{R}{G}"),

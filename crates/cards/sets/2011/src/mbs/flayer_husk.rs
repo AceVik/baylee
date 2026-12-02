@@ -13,7 +13,7 @@ card!(
     index = index::FLAYER_HUSK,
     oracle_id = "5cfdfcac-57fb-4507-a97a-cccbac2d1327",
     scryfall_id = "20b394f9-644d-426e-801b-110774092018",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flayer Husk",
         mana_cost = mana!("{1}"),

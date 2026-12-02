@@ -11,7 +11,7 @@ card!(
     oracle_id = "eb107601-f4ff-4504-9e3f-3de63b0d9e6b",
     scryfall_id = "8ab16152-4617-4deb-b995-195e21f8f485",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crack the Earth",
         mana_cost = mana!("{R}"),

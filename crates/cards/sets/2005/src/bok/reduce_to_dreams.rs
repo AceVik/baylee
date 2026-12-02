@@ -10,7 +10,7 @@ card!(
     oracle_id = "85bac6ad-b63a-4068-a813-ad685966e171",
     scryfall_id = "10962b1b-4039-4d8a-88e0-fc67537920a9",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reduce to Dreams",
         mana_cost = mana!("{3}{U}{U}"),

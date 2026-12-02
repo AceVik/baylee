@@ -21,7 +21,7 @@ card!(
     index = index::HEAVY_ARBALEST,
     oracle_id = "748fd75b-c61b-4e02-889d-b7dab23319ef",
     scryfall_id = "813fae24-ff38-45e8-8ab9-d539d4494435",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heavy Arbalest",
         mana_cost = mana!("{3}"),

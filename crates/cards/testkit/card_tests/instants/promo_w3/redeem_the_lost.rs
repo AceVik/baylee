@@ -49,9 +49,13 @@ fn redeem_the_lost_grants_protection_and_returns_to_hand_on_clash_win() {
     engine
         .apply(P0, PlayerAction::ChooseColor(ManaColor::Red))
         .expect("choose red protection");
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, true);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, false);
     lk::settle(&mut engine);
 
@@ -102,9 +106,13 @@ fn redeem_the_lost_goes_to_graveyard_on_clash_loss() {
     engine
         .apply(P0, PlayerAction::ChooseColor(ManaColor::Red))
         .unwrap();
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, false);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, false);
     lk::settle(&mut engine);
 

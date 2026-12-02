@@ -14,7 +14,7 @@ card!(
     oracle_id = "e0cef79c-ad47-4cbc-9d73-a913e487ccb7",
     scryfall_id = "abef512f-8f1d-4257-b16f-c0eed58670ec",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Garruk, Cursed Huntsman",
         mana_cost = mana!("{4}{B}{G}"),

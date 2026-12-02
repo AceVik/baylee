@@ -14,7 +14,7 @@ card!(
     scryfall_id = "c7f3312f-71d0-4dfd-ba39-c2a2ff8d5bd0",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ragged Veins",
         mana_cost = mana!("{1}{B}"),

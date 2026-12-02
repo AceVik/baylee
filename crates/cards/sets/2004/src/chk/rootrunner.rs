@@ -17,7 +17,7 @@ card!(
     oracle_id = "9c83c32e-798e-40aa-9bb6-6ef5500d273b",
     scryfall_id = "23e5502b-acae-4320-ac01-4d711cb2c49a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rootrunner",
         mana_cost = mana!("{2}{G}{G}"),

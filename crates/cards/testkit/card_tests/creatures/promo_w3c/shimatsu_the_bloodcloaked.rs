@@ -28,7 +28,11 @@ fn shimatsu_devours_any_permanents_you_control_for_counters_and_dies_at_zero() {
     let lions = lk::obj(&e, lk::P0, savannah_lions());
     let opp_fst = lk::obj(&e, lk::P1, forest());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1), (ManaColor::Colorless, 3)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Red, 1), (ManaColor::Colorless, 3)],
+    );
     cast_with_floating(&mut e, lk::P0, shimatsu_the_bloodcloaked());
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
@@ -65,7 +69,11 @@ fn shimatsu_devours_any_permanents_you_control_for_counters_and_dies_at_zero() {
     assert!(in_graveyard(&e, lk::P0, savannah_lions()).is_some());
 
     let mut e2 = lk::game(43, &[plains()], &[], &[shimatsu_the_bloodcloaked()], &[]);
-    lk::float(&mut e2, lk::P0, &[(ManaColor::Red, 1), (ManaColor::Colorless, 3)]);
+    lk::float(
+        &mut e2,
+        lk::P0,
+        &[(ManaColor::Red, 1), (ManaColor::Colorless, 3)],
+    );
     cast_with_floating(&mut e2, lk::P0, shimatsu_the_bloodcloaked());
     pass_until(&mut e2, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })

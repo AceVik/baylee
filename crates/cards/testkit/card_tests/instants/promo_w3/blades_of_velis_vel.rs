@@ -26,7 +26,11 @@ fn blades_of_velis_vel_pumps_two_creatures_and_grants_all_types_uot() {
         &[],
     );
     let card_id = in_hand(&engine, P0, blades_of_velis_vel()).expect("spell in hand");
-    let spell_ch = engine.state().object(card_id).expect("card").characteristics();
+    let spell_ch = engine
+        .state()
+        .object(card_id)
+        .expect("card")
+        .characteristics();
     assert!(spell_ch.keywords.contains(KeywordSet::CHANGELING));
     assert!(spell_ch.types.contains(TypeSet::KINDRED));
 
@@ -42,7 +46,11 @@ fn blades_of_velis_vel_pumps_two_creatures_and_grants_all_types_uot() {
     assert_eq!(pt(&engine, giant), (3, 3), "untargeted creature unchanged");
 
     for id in [bears, lions] {
-        let ch = engine.state().object(id).expect("creature").characteristics();
+        let ch = engine
+            .state()
+            .object(id)
+            .expect("creature")
+            .characteristics();
         assert!(ch.subtypes.contains(subtypes::creature::DRAGON));
         assert!(ch.subtypes.contains(subtypes::creature::FAERIE));
     }

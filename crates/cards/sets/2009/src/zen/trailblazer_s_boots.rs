@@ -11,7 +11,7 @@ card!(
     index = index::TRAILBLAZER_S_BOOTS,
     oracle_id = "634d5009-cbf3-44cb-8c15-7057f501a210",
     scryfall_id = "aa05985b-e2cb-412f-a2ad-b8d723d9f451",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trailblazer's Boots",
         mana_cost = mana!("{2}"),

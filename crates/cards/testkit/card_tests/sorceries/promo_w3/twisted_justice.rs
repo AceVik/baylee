@@ -29,15 +29,7 @@ fn twisted_justice_sacrifices_creature_and_draws_equal_to_its_power() {
     let lib_before = library_size(&engine, p0);
 
     cast_from_hand(&mut engine, p0, twisted_justice());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
 
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
@@ -83,15 +75,7 @@ fn twisted_justice_sacrifices_creature_and_draws_equal_to_its_power() {
 
     let empty_lib_before = library_size(&empty, p0);
     cast_from_hand(&mut empty, p0, twisted_justice());
-    empty
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    empty.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
     pass_until(&mut empty, stack_is_empty);
 
     assert!(empty.state().zones.list(ZoneLocation::Hand(p0)).is_empty());

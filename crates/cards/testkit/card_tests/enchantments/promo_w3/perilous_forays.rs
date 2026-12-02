@@ -59,7 +59,10 @@ fn perilous_forays_fetches_land_with_basic_land_type_tapped() {
     let Pending::ChooseCards { options, min, .. } = engine.pending().clone() else {
         unreachable!()
     };
-    assert_eq!(min, 0, "CR 701.19b fail-to-find is allowed for stated quality");
+    assert_eq!(
+        min, 0,
+        "CR 701.19b fail-to-find is allowed for stated quality"
+    );
     assert!(options.contains(&triome));
     assert!(!options.contains(&nonbasic_desert));
     assert!(!options.contains(&artifact));

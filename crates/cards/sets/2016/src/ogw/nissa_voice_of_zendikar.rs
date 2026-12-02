@@ -14,7 +14,7 @@ card!(
     oracle_id = "b0f36bf7-bdde-4576-9eca-ec02d41326ab",
     scryfall_id = "6de97cf1-49b6-40b2-ab7f-1c8eb98f92af",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nissa, Voice of Zendikar",
         mana_cost = mana!("{1}{G}{G}"),

@@ -52,7 +52,9 @@ fn lava_spike_damages_player_or_planeswalker_and_excludes_creatures() {
     tap_mana_where(&mut engine, p0, |id| id == mtns[0]);
     cast_with_floating(&mut engine, p0, lava_spike());
     let Pending::ChooseTargets {
-        options, players, ..
+        options,
+        player_options: players,
+        ..
     } = engine.pending().clone()
     else {
         panic!(

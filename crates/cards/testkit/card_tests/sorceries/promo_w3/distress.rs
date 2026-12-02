@@ -28,22 +28,17 @@ fn distress_reveals_hand_and_discards_chosen_nonland_card() {
     let p1_bears = in_hand(&engine, p1, index::GRIZZLY_BEARS).unwrap();
 
     cast_from_hand(&mut engine, p0, distress());
-    let Pending::ChooseTargets { players, .. } = engine.pending().clone() else {
+    let Pending::ChoosePlayer {
+        options: players, ..
+    } = engine.pending().clone()
+    else {
         panic!("expected player target choice, got {:?}", engine.pending());
     };
     assert!(
         players.contains(&p0) && players.contains(&p1),
         "Distress may target any player"
     );
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
 
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })

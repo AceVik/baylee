@@ -10,7 +10,7 @@ card!(
     oracle_id = "bb9e1d12-ebcc-4a8a-baef-9f69638a51cd",
     scryfall_id = "2a0f2db3-41a6-4283-9812-46b6ae6d1df6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thoughts of Ruin",
         mana_cost = mana!("{2}{R}{R}"),

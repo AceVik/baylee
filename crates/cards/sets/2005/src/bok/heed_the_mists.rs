@@ -11,7 +11,7 @@ card!(
     oracle_id = "49330aaf-c005-4e07-ae3a-2579bea3c326",
     scryfall_id = "eb953ffc-0e73-42a2-a026-e6d3041fd8ec",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heed the Mists",
         mana_cost = mana!("{3}{U}{U}"),

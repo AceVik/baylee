@@ -41,9 +41,10 @@ fn sinstriker_s_will_grants_tap_ping_for_power_to_attacking_or_blocking_creature
 
     // On P1's turn, P1 attacks with Grizzly Bears and leaves Llanowar Elves idle.
     reach_their_main_phase(&mut engine, p1);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -78,7 +79,10 @@ fn sinstriker_s_will_grants_tap_ping_for_power_to_attacking_or_blocking_creature
         unreachable!()
     };
     assert!(options.contains(&p1_bears));
-    assert!(!options.contains(&p1_elves), "idle Elves cannot be targeted");
+    assert!(
+        !options.contains(&p1_elves),
+        "idle Elves cannot be targeted"
+    );
     engine
         .apply(
             p0,

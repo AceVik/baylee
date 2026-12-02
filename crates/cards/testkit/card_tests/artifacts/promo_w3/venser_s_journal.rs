@@ -40,9 +40,10 @@ fn vensers_journal_removes_only_your_max_hand_size_and_gains_life_on_upkeep() {
     assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p0)).len(), 9);
 
     // P1's own cleanup STILL enforces the 7-card limit (10 cards after draw -> discard 3).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p1),
+    );
     let Pending::DiscardChoice { count, .. } = engine.pending().clone() else {
         unreachable!();
     };
@@ -64,8 +65,8 @@ fn vensers_journal_removes_only_your_max_hand_size_and_gains_life_on_upkeep() {
         )
         .unwrap();
 
-    // P0's Turn 3 upkeep checks 9 cards in hand (+9 life -> 29), then draws to 10 in hand.
-    reach_main_phase(&mut engine, p0);
-    assert_eq!(legends_kit::life(&engine, p0), 29);
+    // P0 gained +9 on Turn 1 upkeep (29) and +9 on Turn 3 upkeep (38), then draws to 10 in hand.
+    reach_their_main_phase(&mut engine, p0);
+    assert_eq!(legends_kit::life(&engine, p0), 38);
     assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p0)).len(), 10);
 }

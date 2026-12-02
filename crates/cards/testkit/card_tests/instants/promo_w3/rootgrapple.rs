@@ -45,7 +45,11 @@ fn rootgrapple_destroys_noncreature_and_draws_only_with_treefolk() {
     lk::settle(&mut engine);
 
     assert_eq!(lk::zone_of(&engine, ring), Zone::Graveyard);
-    assert_eq!(library_size(&engine, P0), lib_before, "no draw without Treefolk");
+    assert_eq!(
+        library_size(&engine, P0),
+        lib_before,
+        "no draw without Treefolk"
+    );
 
     // Deploy Heartwood Treefolk, then cast second Rootgrapple on P1's Forest.
     lk::float(&mut engine, P0, &[(ManaColor::Green, 4)]);

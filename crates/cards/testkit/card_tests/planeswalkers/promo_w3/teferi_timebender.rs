@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/dom/teferi_timebender.rs, played.
+//! `crates/cards/sets/2018/src/dom/teferi_timebender.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

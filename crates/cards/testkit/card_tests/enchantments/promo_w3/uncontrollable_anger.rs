@@ -14,7 +14,16 @@ fn uncontrollable_anger() -> CardIndex {
 fn uncontrollable_anger_flashes_pumps_and_forces_attacks() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, mountain())
-        .battlefield(0, &[mountain(), mountain(), mountain(), mountain(), earth_elemental()])
+        .battlefield(
+            0,
+            &[
+                mountain(),
+                mountain(),
+                mountain(),
+                mountain(),
+                earth_elemental(),
+            ],
+        )
         .battlefield(1, &[grizzly_bears()])
         .hand(0, &[uncontrollable_anger()])
         .start();
@@ -41,9 +50,10 @@ fn uncontrollable_anger_flashes_pumps_and_forces_attacks() {
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(pt(&engine, p1_bears), (4, 4));
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     assert!(
         engine
             .apply(p1, PlayerAction::DeclareAttackers { attackers: vec![] })
@@ -58,9 +68,10 @@ fn uncontrollable_anger_flashes_pumps_and_forces_attacks() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -69,6 +80,6 @@ fn uncontrollable_anger_flashes_pumps_and_forces_attacks() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, stack_is_empty);
+    legends_kit::through_combat(&mut engine);
     assert!(in_graveyard(&engine, p1, grizzly_bears()).is_some());
 }

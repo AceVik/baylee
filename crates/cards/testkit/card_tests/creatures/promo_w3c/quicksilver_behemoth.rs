@@ -25,7 +25,11 @@ fn quicksilver_behemoth_has_affinity_and_bounces_at_end_of_combat_when_attacking
     );
     let attacker = lk::obj(&e, lk::P0, quicksilver_behemoth());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 1), (ManaColor::Colorless, 3)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::Colorless, 3)],
+    );
     assert!(!lk::castable(&e, lk::P0, quicksilver_behemoth()));
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 1)]);
     assert!(lk::castable(&e, lk::P0, quicksilver_behemoth()));
@@ -45,13 +49,7 @@ fn quicksilver_behemoth_has_affinity_and_bounces_at_end_of_combat_when_attacking
 
 #[test]
 fn quicksilver_behemoth_bounces_when_blocking_surviving_but_stays_in_gy_if_killed() {
-    let mut e = lk::game(
-        32,
-        &[quicksilver_behemoth()],
-        &[grizzly_bears()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(32, &[quicksilver_behemoth()], &[grizzly_bears()], &[], &[]);
     let behemoth = lk::obj(&e, lk::P0, quicksilver_behemoth());
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 
@@ -66,12 +64,12 @@ fn quicksilver_behemoth_bounces_when_blocking_surviving_but_stays_in_gy_if_kille
     let mut e2 = lk::game(
         33,
         &[quicksilver_behemoth()],
-        &[shivan_dragon()],
+        &[baylee_core::generated::index::CRAW_WURM],
         &[],
         &[],
     );
     let behemoth2 = lk::obj(&e2, lk::P0, quicksilver_behemoth());
-    let dragon = lk::obj(&e2, lk::P1, shivan_dragon());
+    let dragon = lk::obj(&e2, lk::P1, baylee_core::generated::index::CRAW_WURM);
 
     reach_their_main_phase(&mut e2, lk::P1);
     let _ = lk::attack(&mut e2, &[dragon]);

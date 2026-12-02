@@ -44,7 +44,22 @@ fn might_of_alara_gives_domain_pump_from_zero_up_to_five_until_eot() {
     reach_main_phase(&mut engine5, p0);
 
     let bears = on_battlefield(&engine5, p0, index::GRIZZLY_BEARS).unwrap();
-    cast_from_hand(&mut engine5, p0, might_of_alara());
+    let taiga = on_battlefield(&engine5, p0, index::TAIGA).unwrap();
+    engine5
+        .apply(
+            p0,
+            PlayerAction::ActivateAbility {
+                source: taiga,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+    if matches!(engine5.pending(), Pending::ChooseColor { .. }) {
+        engine5
+            .apply(p0, PlayerAction::ChooseColor(ManaColor::Green))
+            .unwrap();
+    }
+    cast_with_floating(&mut engine5, p0, might_of_alara());
     aim_at(&mut engine5, p0, bears);
     pass_until(&mut engine5, stack_is_empty);
     assert_eq!(

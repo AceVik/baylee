@@ -39,14 +39,18 @@ fn swell_of_courage_pumps_your_creatures_until_eot_and_reinforces_x_from_hand() 
     let card1 = in_hand(&engine, p0, swell_of_courage()).unwrap();
     let ab = partials_w1b_kit::offered(&engine, card1)[0];
     partials_w1b_kit::activate_object(&mut engine, p0, card1, ab);
-    partials_w1b_kit::drive(&mut engine, stack_is_empty, |_, pending| match pending {
-        Pending::ChooseNumber { .. } => Some(PlayerAction::ChooseNumber(3)),
-        Pending::ChooseTargets { .. } => Some(PlayerAction::ChooseTargets {
-            objects: vec![vanguard],
-            players: vec![],
-        }),
-        _ => None,
-    });
+    partials_w1b_kit::drive(
+        &mut engine,
+        |e| stack_is_empty(e) && matches!(e.pending(), Pending::Priority { .. }),
+        |_, pending| match pending {
+            Pending::ChooseNumber { .. } => Some(PlayerAction::ChooseNumber(3)),
+            Pending::ChooseTargets { .. } => Some(PlayerAction::ChooseTargets {
+                objects: vec![vanguard],
+                players: vec![],
+            }),
+            _ => None,
+        },
+    );
 
     assert_eq!(partials_w1b_kit::zone_of(&engine, card1), Zone::Graveyard);
     assert_eq!(

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "abd16c43-098c-4f38-b0e2-9ad84dd09eb9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Uncontrollable Anger",
         mana_cost = mana!("{2}{R}{R}"),

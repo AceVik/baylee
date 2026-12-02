@@ -25,8 +25,7 @@ fn greater_harvester_forces_upkeep_sacrifice_and_two_opponent_sacrifices_on_comb
         &[],
     );
     let myr = lk::obj(&e, lk::P0, iron_myr());
-    let isl = lk::obj(&e, lk::P1, island());
-    let pln = lk::obj(&e, lk::P1, plains());
+    let fst = lk::obj(&e, lk::P1, forest());
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Black, 5)]);
     cast_with_floating(&mut e, lk::P0, greater_harvester());
@@ -37,7 +36,10 @@ fn greater_harvester_forces_upkeep_sacrifice_and_two_opponent_sacrifices_on_comb
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
     });
-    let Pending::ChooseCards { player, min, max, .. } = e.pending().clone() else {
+    let Pending::ChooseCards {
+        player, min, max, ..
+    } = e.pending().clone()
+    else {
         panic!("expected P0 upkeep sacrifice, got {:?}", e.pending());
     };
     assert_eq!((player, min, max), (lk::P0, 1, 1));
@@ -55,17 +57,16 @@ fn greater_harvester_forces_upkeep_sacrifice_and_two_opponent_sacrifices_on_comb
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
     });
-    let Pending::ChooseCards { player, min, max, .. } = e.pending().clone() else {
+    let Pending::ChooseCards {
+        player, min, max, ..
+    } = e.pending().clone()
+    else {
         panic!("expected P1 permanent sacrifice, got {:?}", e.pending());
     };
-    assert_eq!((player, min, max), (lk::P1, 2, 2));
-    e.apply(
-        lk::P1,
-        PlayerAction::ChooseObjects {
-            objects: vec![isl, pln],
-        },
-    )
-    .unwrap();
+    // equalize asks for permanents to KEEP: 3 controlled - 2 sacrificed = keep 1.
+    assert_eq!((player, min, max), (lk::P1, 1, 1));
+    e.apply(lk::P1, PlayerAction::ChooseObjects { objects: vec![fst] })
+        .unwrap();
     lk::through_combat(&mut e);
 
     assert_eq!(lk::life(&e, lk::P1), 15);

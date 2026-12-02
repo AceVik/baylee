@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_engine::choice::TargetPrompt;
 
 fn conclave_s_blessing() -> CardIndex {
     card_index("938e738f-c982-4bbf-b15f-0c3dd3a9901e")

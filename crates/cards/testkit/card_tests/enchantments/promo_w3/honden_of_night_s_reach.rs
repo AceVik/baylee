@@ -24,9 +24,10 @@ fn honden_of_night_s_reach_makes_target_opponent_discard_per_shrine() {
         .start();
     keep_mulligans(&mut engine);
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -36,21 +37,23 @@ fn honden_of_night_s_reach_makes_target_opponent_discard_per_shrine() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     let Pending::ChooseCards {
         options, min, max, ..
     } = engine.pending().clone()
     else {
         unreachable!()
     };
-    assert_eq!((min, max), (2, 2));
+    // equalize asks for cards to KEEP: 3 in hand - 2 discarded = keep 1.
+    assert_eq!((min, max), (1, 1));
     engine
         .apply(
             p1,
             PlayerAction::ChooseObjects {
-                objects: options[..2].to_vec(),
+                objects: options[..1].to_vec(),
             },
         )
         .unwrap();

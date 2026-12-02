@@ -17,13 +17,7 @@ fn shadowfeed() -> CardIndex {
 /// gains 3 life.
 #[test]
 fn shadowfeed_exiles_graveyard_card_and_gains_three_life() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[shadowfeed()],
-        &[index::GRIZZLY_BEARS],
-    );
+    let mut engine = lk::game(SEED, &[], &[], &[shadowfeed()], &[index::GRIZZLY_BEARS]);
     lk::float(&mut engine, P0, &[(ManaColor::Black, 1)]);
     assert!(
         !lk::castable(&engine, P0, shadowfeed()),

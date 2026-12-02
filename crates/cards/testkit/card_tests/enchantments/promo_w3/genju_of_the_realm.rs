@@ -7,10 +7,7 @@ fn genju_of_the_realm() -> CardIndex {
     card_index("1da3a0c0-43f0-4feb-b20a-414b023e710c")
 }
 
-fn attach_genju_on_plains(
-    engine: &mut Engine<RegistryLookup>,
-    p0: PlayerId,
-) -> ObjectId {
+fn attach_genju_on_plains(engine: &mut Engine<RegistryLookup>, p0: PlayerId) -> ObjectId {
     let p_id = on_battlefield(engine, p0, plains()).unwrap();
     let i_id = on_battlefield(engine, p0, island()).unwrap();
     let s_id = on_battlefield(engine, p0, swamp()).unwrap();
@@ -41,7 +38,15 @@ fn genju_of_the_realm_animates_land_into_eight_twelve_trample() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[plains(), island(), swamp(), mountain(), forest(), forest(), forest()],
+            &[
+                plains(),
+                island(),
+                swamp(),
+                mountain(),
+                forest(),
+                forest(),
+                forest(),
+            ],
         )
         .battlefield(1, &[grizzly_bears()])
         .hand(0, &[genju_of_the_realm()])
@@ -50,10 +55,11 @@ fn genju_of_the_realm_animates_land_into_eight_twelve_trample() {
     reach_main_phase(&mut engine, p0);
 
     let target_land = attach_genju_on_plains(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p1);
     reach_their_main_phase(&mut engine, p0);
 
     let forests = all_on_battlefield(&engine, p0, forest());
-    tap_mana_where(&mut engine, p0, |id| id == forests[0] || id == forests[1]);
+    tap_mana_where(&mut engine, p0, |id| id == forests[1] || id == forests[2]);
     activate(&mut engine, p0, genju_of_the_realm(), 1);
     pass_until(&mut engine, stack_is_empty);
 
@@ -63,9 +69,10 @@ fn genju_of_the_realm_animates_land_into_eight_twelve_trample() {
     assert_eq!(pt(&engine, target_land), (8, 12));
 
     let bears = on_battlefield(&engine, p1, grizzly_bears()).unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -74,9 +81,10 @@ fn genju_of_the_realm_animates_land_into_eight_twelve_trample() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -99,7 +107,15 @@ fn genju_of_the_realm_returns_to_hand_when_enchanted_land_dies() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[plains(), island(), swamp(), mountain(), forest(), forest(), forest()],
+            &[
+                plains(),
+                island(),
+                swamp(),
+                mountain(),
+                forest(),
+                forest(),
+                forest(),
+            ],
         )
         .battlefield(1, &[swamp(), swamp(), swamp()])
         .hand(0, &[genju_of_the_realm()])
@@ -110,7 +126,7 @@ fn genju_of_the_realm_returns_to_hand_when_enchanted_land_dies() {
 
     let target_land = attach_genju_on_plains(&mut engine, p0);
     let forests = all_on_battlefield(&engine, p0, forest());
-    tap_mana_where(&mut engine, p0, |id| id == forests[0] || id == forests[1]);
+    tap_mana_where(&mut engine, p0, |id| id == forests[1] || id == forests[2]);
     activate(&mut engine, p0, genju_of_the_realm(), 1);
     pass_until(&mut engine, stack_is_empty);
 

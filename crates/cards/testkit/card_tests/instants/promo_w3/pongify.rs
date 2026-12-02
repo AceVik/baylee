@@ -17,13 +17,7 @@ fn pongify() -> CardIndex {
 /// that creature's controller creates a 3/3 green Ape creature token.
 #[test]
 fn pongify_destroys_through_regeneration_and_gives_controller_ape_token() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[index::LOTLETH_TROLL],
-        &[pongify()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[index::LOTLETH_TROLL], &[pongify()], &[]);
     let troll = lk::obj(&engine, P1, index::LOTLETH_TROLL);
 
     // P1 creates a regeneration shield on Lotleth Troll (ability 1, {B}).
@@ -43,10 +37,18 @@ fn pongify_destroys_through_regeneration_and_gives_controller_ape_token() {
     );
     assert!(tokens_of(&engine, P0).is_empty(), "caster gets no token");
     let p1_tokens = tokens_of(&engine, P1);
-    assert_eq!(p1_tokens.len(), 1, "destroyed creature's controller gets Ape");
+    assert_eq!(
+        p1_tokens.len(),
+        1,
+        "destroyed creature's controller gets Ape"
+    );
     let ape = p1_tokens[0];
     assert_eq!(pt(&engine, ape), (3, 3));
-    let ch = engine.state().object(ape).expect("ape token").characteristics();
+    let ch = engine
+        .state()
+        .object(ape)
+        .expect("ape token")
+        .characteristics();
     assert_eq!(ch.colors, ColorSet::from_slice(&[Color::Green]));
     assert!(ch.subtypes.contains(subtypes::creature::APE));
 }

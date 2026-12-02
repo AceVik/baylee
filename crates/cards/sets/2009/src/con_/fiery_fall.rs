@@ -13,7 +13,7 @@ card!(
     oracle_id = "f014b1a1-20ef-475c-bf83-f1a82e68ab97",
     scryfall_id = "f95bc54f-7dde-4540-b5df-e84a85d3198c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fiery Fall",
         mana_cost = mana!("{5}{R}"),

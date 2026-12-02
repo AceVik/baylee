@@ -69,7 +69,11 @@ fn villainous_ogre_cannot_block_and_gains_regenerate_only_while_controlling_a_de
     lk::settle(&mut e2);
 
     lk::pass_once(&mut e2);
-    lk::float(&mut e2, lk::P1, &[(ManaColor::Red, 1), (ManaColor::White, 1)]);
+    lk::float(
+        &mut e2,
+        lk::P1,
+        &[(ManaColor::Red, 1), (ManaColor::White, 1)],
+    );
     lk::cast_at(&mut e2, lk::P1, lightning_bolt(), &[ogre2], &[]);
     assert!(on_battlefield(&e2, lk::P0, villainous_ogre()).is_some());
     assert!(lk::tapped(&e2, ogre2));

@@ -23,7 +23,14 @@ fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[myr_reservoir(), myr_propagator(), forest(), forest(), forest(), forest()],
+            &[
+                myr_reservoir(),
+                myr_propagator(),
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+            ],
         )
         .hand(0, &[gold_myr(), contagion_clasp(), ornithopter()])
         .start();
@@ -39,7 +46,10 @@ fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr() {
     engine
         .apply(
             p0,
-            PlayerAction::ActivateManaAbility { source: reservoir },
+            PlayerAction::ActivateAbility {
+                source: reservoir,
+                ability_index: 0,
+            },
         )
         .unwrap();
     assert!(
@@ -63,7 +73,7 @@ fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr() {
     assert_eq!(tokens_of(&engine, p0).len(), 1);
 
     // Next turn: return Myr from graveyard while excluding non-Myr artifact.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let gy_myr = hand_to_graveyard(&mut engine, p0, gold_myr());
     let gy_thopter = hand_to_graveyard(&mut engine, p0, ornithopter());
 

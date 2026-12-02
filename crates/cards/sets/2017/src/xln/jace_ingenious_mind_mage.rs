@@ -13,7 +13,7 @@ card!(
     oracle_id = "fe0fcb4e-92fd-4e64-99d1-043092ea21e3",
     scryfall_id = "e3b274f6-833f-430f-ac1a-d1d1d5b03e71",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jace, Ingenious Mind-Mage",
         mana_cost = mana!("{4}{U}{U}"),

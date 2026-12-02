@@ -16,15 +16,16 @@ fn baloth_cage_trap_unlocks_1g_discount_only_when_opponent_controls_entered_arti
     let mut engine = Duel::new(SEED, forest())
         .hand(0, &[baloth_cage_trap(), index::ORNITHOPTER])
         .hand(1, &[index::ORNITHOPTER])
-        .battlefield(0, &[forest(), forest()])
+        .battlefield(0, &[forest(), forest(), forest(), forest()])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
     // Having OUR OWN artifact enter under our control does NOT enable the Trap cost.
-    cast_from_hand(&mut engine, p0, index::ORNITHOPTER);
+    cast_with_floating(&mut engine, p0, index::ORNITHOPTER);
     pass_until(&mut engine, stack_is_empty);
-    tap_all_mana(&mut engine, p0);
+    let forests = all_on_battlefield(&engine, p0, forest());
+    tap_mana_where(&mut engine, p0, |id| id == forests[0] || id == forests[1]);
     let trap = in_hand(&engine, p0, baloth_cage_trap()).unwrap();
     let Pending::Priority { legal, .. } = engine.pending() else {
         panic!("expected p0 priority");
@@ -44,7 +45,7 @@ fn baloth_cage_trap_unlocks_1g_discount_only_when_opponent_controls_entered_arti
         &mut engine,
         |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == p0),
     );
-    tap_all_mana(&mut engine, p0);
+    tap_mana_where(&mut engine, p0, |id| id == forests[2] || id == forests[3]);
     let Pending::Priority { legal, .. } = engine.pending() else {
         panic!("expected p0 priority while Ornithopter is on stack");
     };

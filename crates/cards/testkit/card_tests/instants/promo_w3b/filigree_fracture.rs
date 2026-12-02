@@ -35,7 +35,14 @@ fn filigree_fracture_draws_only_when_destroyed_permanent_was_blue_or_black() {
     assert!(options.contains(&ring));
     assert!(options.contains(&study));
     assert!(!options.contains(&bears), "creature cannot be targeted");
-    pass_until(&mut engine, stack_is_empty);
+    partials_w1b_kit::drive(
+        &mut engine,
+        |e| stack_is_empty(e) && matches!(e.pending(), Pending::Priority { .. }),
+        |_, pending| match pending {
+            Pending::YesNo { .. } => Some(PlayerAction::YesNo(false)),
+            _ => None,
+        },
+    );
 
     assert_eq!(partials_w1b_kit::zone_of(&engine, ring), Zone::Graveyard);
     assert_eq!(library_size(&engine, p0), lib_before_ring);
@@ -49,7 +56,14 @@ fn filigree_fracture_draws_only_when_destroyed_permanent_was_blue_or_black() {
     let lib_before_study = library_size(&engine, p0);
     cast_from_hand(&mut engine, p0, filigree_fracture());
     aim_at(&mut engine, p0, study);
-    pass_until(&mut engine, stack_is_empty);
+    partials_w1b_kit::drive(
+        &mut engine,
+        |e| stack_is_empty(e) && matches!(e.pending(), Pending::Priority { .. }),
+        |_, pending| match pending {
+            Pending::YesNo { .. } => Some(PlayerAction::YesNo(false)),
+            _ => None,
+        },
+    );
 
     assert_eq!(partials_w1b_kit::zone_of(&engine, study), Zone::Graveyard);
     assert_eq!(library_size(&engine, p0), lib_before_study - 1);

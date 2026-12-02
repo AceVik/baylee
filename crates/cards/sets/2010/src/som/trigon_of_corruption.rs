@@ -12,7 +12,7 @@ card!(
     oracle_id = "0da19cd4-7b3f-47bb-bb35-cbcc88ab53cd",
     scryfall_id = "26e215e0-836c-4b37-8f9a-9093a535bff1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trigon of Corruption",
         mana_cost = mana!("{4}"),

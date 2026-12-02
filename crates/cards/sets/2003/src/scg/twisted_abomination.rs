@@ -14,7 +14,7 @@ card!(
     oracle_id = "139af10d-a3e5-4ade-b876-87324e6c8017",
     scryfall_id = "7bcaee2c-fad7-4ee2-8fe7-20b2c1eee5c5",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Twisted Abomination",
         mana_cost = mana!("{5}{B}"),

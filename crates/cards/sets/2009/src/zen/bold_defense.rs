@@ -11,7 +11,7 @@ card!(
     oracle_id = "d21994f2-75e1-456c-a25a-729c3269df1a",
     scryfall_id = "5f657723-dd5d-4786-9d9b-ac7ed279615a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bold Defense",
         mana_cost = mana!("{2}{W}"),

@@ -13,7 +13,7 @@ card!(
     index = index::BONEHOARD,
     oracle_id = "83c69c05-173d-4c1b-9541-1dde474fef5f",
     scryfall_id = "57c0258f-f464-4f52-b234-ba44a76d932a",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bonehoard",
         mana_cost = mana!("{4}"),

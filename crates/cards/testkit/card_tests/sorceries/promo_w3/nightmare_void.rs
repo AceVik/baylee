@@ -27,15 +27,7 @@ fn nightmare_void_reveals_hand_and_discards_any_chosen_card() {
     let p1_ring = in_hand(&engine, p1, sol_ring()).unwrap();
 
     cast_from_hand(&mut engine, p0, nightmare_void());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
 
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })

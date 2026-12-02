@@ -22,7 +22,9 @@ fn gutwrencher_oni_forces_upkeep_discard_without_your_ogre() {
         .start();
     keep_mulligans(&mut e);
 
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards {
         player,
         options,

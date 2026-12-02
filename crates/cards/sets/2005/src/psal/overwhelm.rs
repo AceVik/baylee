@@ -11,7 +11,7 @@ card!(
     oracle_id = "caeaad5e-2d68-481c-9a35-c2c3b345963d",
     scryfall_id = "e1aaf8b5-a857-454a-a666-44b845e9b7e5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Overwhelm",
         mana_cost = mana!("{5}{G}{G}"),

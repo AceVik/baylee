@@ -10,7 +10,7 @@ card!(
     oracle_id = "3b8eea0b-6f8c-449c-9ab8-a22a035465d6",
     scryfall_id = "70efc52b-7852-44c4-9825-d5e1bd796160",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Meishin, the Mind Cage",
         mana_cost = mana!("{4}{U}{U}{U}"),

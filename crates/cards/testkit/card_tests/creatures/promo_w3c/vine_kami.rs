@@ -44,9 +44,18 @@ fn vine_kami_requires_two_blockers_with_menace_and_triggers_soulshift_6() {
         .is_err()
     );
     lk::block(&mut e, &[(bears, vine), (zombies, vine)]);
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { .. })
-    });
+    for _ in 0..100 {
+        match e.pending().clone() {
+            Pending::ChooseTargets { .. } => break,
+            Pending::Priority { player, .. } => {
+                e.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            Pending::ChooseNumber { player, max, .. } => {
+                e.apply(player, PlayerAction::ChooseNumber(max)).unwrap();
+            }
+            other => panic!("unexpected before Soulshift target: {other:?}"),
+        }
+    }
 
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
         panic!("expected Soulshift 6 target prompt, got {:?}", e.pending());

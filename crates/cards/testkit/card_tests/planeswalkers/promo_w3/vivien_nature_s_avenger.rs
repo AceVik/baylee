@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/m20/vivien_nature_s_avenger.rs, played.
+//! `crates/cards/sets/2019/src/m20/vivien_nature_s_avenger.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

@@ -31,7 +31,10 @@ fn kashi_tribe_warriors_taps_and_freezes_damaged_creature_for_one_untap() {
 
     assert_eq!(lk::zone_of(&e, warriors), Zone::Battlefield);
     assert_eq!(lk::zone_of(&e, giant), Zone::Battlefield);
-    assert!(lk::tapped(&e, giant), "combat damage trigger taps Hill Giant");
+    assert!(
+        lk::tapped(&e, giant),
+        "combat damage trigger taps Hill Giant"
+    );
 
     // Stays tapped across P1's next untap step.
     reach_their_main_phase(&mut e, lk::P1);

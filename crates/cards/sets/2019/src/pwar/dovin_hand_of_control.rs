@@ -12,7 +12,7 @@ card!(
     oracle_id = "95bbe04c-bcea-461d-9946-6c1a35dfbeb1",
     scryfall_id = "bd6ff745-919b-4688-9e9e-ab7835b3b891",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dovin, Hand of Control",
         mana_cost = mana!("{2}{W/U}"),

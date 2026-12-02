@@ -10,7 +10,7 @@ card!(
     index = index::RELIC_OF_PROGENITUS,
     oracle_id = "6a9c3401-570c-41cb-a605-75dfa57d6ab7",
     scryfall_id = "436cd66c-0622-43cd-8748-af4d21a2db3f",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Relic of Progenitus",
         mana_cost = mana!("{1}"),

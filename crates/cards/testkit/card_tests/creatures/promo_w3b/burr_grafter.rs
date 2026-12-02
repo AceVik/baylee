@@ -17,20 +17,14 @@ fn burr_grafter() -> CardIndex {
 fn burr_grafter_sacrifices_to_pump_and_triggers_soulshift_three() {
     let mut e = lk::game(
         SEED,
-        &[
-            burr_grafter(),
-            index::GRIZZLY_BEARS,
-            index::HEARTH_KAMI,
-            index::GIBBERING_KAMI,
-        ],
+        &[burr_grafter(), index::GRIZZLY_BEARS],
         &[],
-        &[],
+        &[index::HEARTH_KAMI, index::GIBBERING_KAMI],
         &[],
     );
     let bears = lk::obj(&e, lk::P0, index::GRIZZLY_BEARS);
-    let mv2_spirit = lk::obj(&e, lk::P0, index::HEARTH_KAMI);
-    let mv4_spirit = lk::obj(&e, lk::P0, index::GIBBERING_KAMI);
-    bury(&mut e, &[mv2_spirit, mv4_spirit]);
+    let mv2_spirit = hand_to_graveyard(&mut e, lk::P0, index::HEARTH_KAMI);
+    let mv4_spirit = hand_to_graveyard(&mut e, lk::P0, index::GIBBERING_KAMI);
 
     // Ability 1 (activated): sacrifice Burr Grafter to pump Grizzly Bears (+2/+2).
     // Sacrificing kills Burr Grafter, triggering Soulshift 3 right on top of the stack.
@@ -42,7 +36,10 @@ fn burr_grafter_sacrifices_to_pump_and_triggers_soulshift_three() {
         panic!("expected Soulshift 3 target choice, got {:?}", e.pending());
     };
     assert_eq!(options, vec![mv2_spirit]);
-    assert!(!options.contains(&mv4_spirit), "MV 4 Spirit exceeds Soulshift 3");
+    assert!(
+        !options.contains(&mv4_spirit),
+        "MV 4 Spirit exceeds Soulshift 3"
+    );
     lk::aim(&mut e, &[mv2_spirit], &[]);
 
     pass_until(&mut e, |e| {

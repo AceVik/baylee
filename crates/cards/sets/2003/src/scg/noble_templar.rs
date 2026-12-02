@@ -15,7 +15,7 @@ card!(
     scryfall_id = "82073551-8106-4e88-8d55-913d86bbe48a",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Noble Templar",
         mana_cost = mana!("{5}{W}"),

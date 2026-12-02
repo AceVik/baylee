@@ -28,18 +28,19 @@ fn battle_mad_ronin_must_attack_and_gets_bushido_two_when_blocked() {
     // Must attack each combat if able: declaring zero attackers is rejected.
     let _ = lk::attackers_offered(&mut e);
     assert!(
-        e.apply(
-            lk::P0,
-            PlayerAction::DeclareAttackers { attackers: vec![] },
-        )
-        .is_err(),
+        e.apply(lk::P0, PlayerAction::DeclareAttackers { attackers: vec![] },)
+            .is_err(),
         "Battle-Mad Ronin must attack each combat if able"
     );
 
     let _ = lk::declare(&mut e, &[ronin]);
     lk::block(&mut e, &[(bears, ronin)]);
     lk::settle(&mut e);
-    assert_eq!(pt(&e, ronin), (3, 3), "Bushido 2 pumps 1/1 to 3/3 when blocked");
+    assert_eq!(
+        pt(&e, ronin),
+        (3, 3),
+        "Bushido 2 pumps 1/1 to 3/3 when blocked"
+    );
 
     lk::through_combat(&mut e);
     assert!(in_graveyard(&e, lk::P1, index::GRIZZLY_BEARS).is_some());

@@ -54,7 +54,11 @@ fn branching_bolt_can_choose_both_modes_or_single_mode() {
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
         panic!("expected flying target prompt, got {:?}", engine.pending());
     };
-    assert_eq!(options, vec![angel], "mode 0 targets only creatures with flying");
+    assert_eq!(
+        options,
+        vec![angel],
+        "mode 0 targets only creatures with flying"
+    );
     lk::aim(&mut engine, &[angel], &[]);
 
     // Second target prompt: non-flying creatures only.
@@ -69,7 +73,11 @@ fn branching_bolt_can_choose_both_modes_or_single_mode() {
     lk::aim(&mut engine, &[giant], &[]);
     lk::settle(&mut engine);
 
-    assert_eq!(lk::damage_on(&engine, angel), 3, "Serra Angel took 3 damage");
+    assert_eq!(
+        lk::damage_on(&engine, angel),
+        3,
+        "Serra Angel took 3 damage"
+    );
     assert_eq!(
         lk::zone_of(&engine, giant),
         Zone::Graveyard,

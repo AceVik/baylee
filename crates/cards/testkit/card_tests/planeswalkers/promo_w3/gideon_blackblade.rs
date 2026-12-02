@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/med/gideon_blackblade.rs, played.
+//! `crates/cards/sets/2018/src/med/gideon_blackblade.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -32,6 +32,9 @@ fn gideon_blackblade_static_creature_prevention_plus_and_exile() {
     let elf = on_battlefield(&engine, p0, llanowar_elves()).expect("elf");
     activate(&mut engine, p0, card(), 6);
     target_objects(&mut engine, p0, &[elf]);
+    pass_until(&mut engine, |e| {
+        !matches!(e.pending(), Pending::Priority { .. })
+    });
     engine.apply(p0, PlayerAction::ChooseMode(1)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert!(keywords(&engine, elf).contains(KeywordSet::LIFELINK));

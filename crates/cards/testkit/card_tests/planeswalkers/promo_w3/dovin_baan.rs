@@ -1,4 +1,4 @@
-//! crates/cards/sets/2016/src/kld/dovin_baan.rs, played.
+//! `crates/cards/sets/2016/src/kld/dovin_baan.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

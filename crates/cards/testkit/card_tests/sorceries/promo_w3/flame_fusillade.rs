@@ -121,7 +121,7 @@ fn flame_fusillade_grants_tap_ping_to_locked_set_until_end_of_turn() {
         "opponent's permanent never gained Flame Fusillade's ping"
     );
 
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     assert!(
         !priority_offer(&engine)
             .abilities

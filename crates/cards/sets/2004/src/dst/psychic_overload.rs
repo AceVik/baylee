@@ -14,7 +14,7 @@ card!(
     oracle_id = "c50354fc-7dfe-4ea7-87dd-488ca6213344",
     scryfall_id = "b32d0779-ef2a-42be-ad67-cee9b06122de",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Psychic Overload",
         mana_cost = mana!("{3}{U}"),

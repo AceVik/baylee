@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/eld/garruk_cursed_huntsman.rs, played.
+//! `crates/cards/sets/2019/src/eld/garruk_cursed_huntsman.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

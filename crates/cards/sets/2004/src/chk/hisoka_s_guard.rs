@@ -14,7 +14,7 @@ card!(
     oracle_id = "6136f019-da8f-471e-9ac5-41e535aa8a21",
     scryfall_id = "4d7aec86-7b12-4025-af06-1c1928e56c19",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hisoka's Guard",
         mana_cost = mana!("{1}{U}"),

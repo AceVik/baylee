@@ -15,7 +15,16 @@ fn violent_outburst() -> CardIndex {
 fn violent_outburst_cascades_before_resolving_so_cascaded_creature_also_gets_pump() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
-        .hand(0, &[violent_outburst()])
+        .hand(
+            0,
+            &[
+                violent_outburst(),
+                index::DIVINATION,
+                forest(),
+                index::GRIZZLY_BEARS,
+                mountain(),
+            ],
+        )
         .battlefield(0, &[mountain(), forest(), forest(), index::ELITE_VANGUARD])
         .battlefield(1, &[index::HILL_GIANT])
         .start();

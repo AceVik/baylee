@@ -15,13 +15,15 @@ fn forgotten_ancient() -> CardIndex {
 /// from this creature onto other creatures."
 #[test]
 fn forgotten_ancient_grows_on_any_spell_and_moves_counters_in_upkeep() {
-    let mut e = lk::game(
-        SEED,
-        &[forgotten_ancient(), grizzly_bears()],
-        &[],
-        &[giant_growth(), giant_growth()],
-        &[lightning_bolt()],
-    );
+    let mut e = Duel::new(SEED, forest())
+        .battlefield(0, &[forgotten_ancient(), grizzly_bears()])
+        .hand(0, &[giant_growth(), giant_growth()])
+        .hand(1, &[lightning_bolt()])
+        .start();
+    keep_mulligans(&mut e);
+    pass_until(&mut e, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    lk::yes_no(&mut e, false);
+    reach_main_phase(&mut e, lk::P0);
     let ancient = lk::obj(&e, lk::P0, forgotten_ancient());
     let bear = lk::obj(&e, lk::P0, grizzly_bears());
     assert_eq!(pt(&e, ancient), (0, 3));

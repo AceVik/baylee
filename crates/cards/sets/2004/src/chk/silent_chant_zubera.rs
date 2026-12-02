@@ -13,7 +13,7 @@ card!(
     oracle_id = "8d5a8513-0728-46ff-be72-3aefa07c7658",
     scryfall_id = "272dfee6-9c90-4409-9289-f451261909e7",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Silent-Chant Zubera",
         mana_cost = mana!("{1}{W}"),

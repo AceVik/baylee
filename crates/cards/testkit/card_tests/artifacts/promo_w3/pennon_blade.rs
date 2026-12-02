@@ -30,7 +30,7 @@ fn pennon_blade_scales_with_creatures_you_control_only() {
     let elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
     let ogre = on_battlefield(&engine, p0, gray_ogre()).unwrap();
 
-    tap_all_mana(&mut engine, p0);
+    tap_lands(&mut engine, p0);
     activate(&mut engine, p0, pennon_blade(), 0);
     let _ = aim_at(&mut engine, p0, elves);
     pass_until(&mut engine, stack_is_empty);

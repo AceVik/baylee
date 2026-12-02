@@ -15,7 +15,7 @@ fn welding_jar() -> CardIndex {
 
 #[test]
 fn neurok_prodigy_requires_artifact_discard_to_bounce_itself_at_instant_speed() {
-    let mut e1 = lk::game(19, &[neurok_prodigy()], &[], &[plains()], &[]);
+    let e1 = lk::game(19, &[neurok_prodigy()], &[], &[plains()], &[]);
     assert!(!lk::offered(&e1, neurok_prodigy(), lk::P0, 0));
 
     let mut e = lk::game(

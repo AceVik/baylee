@@ -24,15 +24,7 @@ fn sylvan_bounty_gains_eight_life_for_target_player() {
     reach_main_phase(&mut engine, p0);
 
     cast_from_hand(&mut engine, p0, sylvan_bounty());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p0],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p0)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(life_of(&engine, p0), 28);
@@ -43,7 +35,7 @@ fn sylvan_bounty_gains_eight_life_for_target_player() {
 fn sylvan_bounty_basic_landcycling_finds_basic_land_into_hand() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, forest())
-        .hand(0, &[sylvan_bounty()])
+        .hand(0, &[sylvan_bounty(), badlands(), swamp(), forest()])
         .battlefield(0, &[forest(), forest()])
         .start();
     keep_mulligans(&mut engine);

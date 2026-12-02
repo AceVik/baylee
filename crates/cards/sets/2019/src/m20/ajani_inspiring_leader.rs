@@ -13,7 +13,7 @@ card!(
     oracle_id = "15474e82-94b4-47e1-b91c-3deaf4dbffd6",
     scryfall_id = "dba41e5f-66b8-4459-8a07-bbe893216f1e",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani, Inspiring Leader",
         mana_cost = mana!("{4}{W}{W}"),

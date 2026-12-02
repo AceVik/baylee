@@ -12,7 +12,7 @@ card!(
     scryfall_id = "3bf90b4d-98cf-4953-b6ae-c41d21ab559b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::WITHER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Puncture Blast",
         mana_cost = mana!("{2}{R}"),

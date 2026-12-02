@@ -20,12 +20,12 @@ fn rusted_relic_animates_under_metalcraft_and_reverts_when_below_three() {
     assert!(!types(&engine, relic).contains(TypeSet::CREATURE));
 
     // Cast 2nd artifact (Ornithopter): still only 2 artifacts -> noncreature.
-    cast_from_hand(&mut engine, p0, ornithopter());
+    cast_with_floating(&mut engine, p0, ornithopter());
     pass_until(&mut engine, stack_is_empty);
     assert!(!types(&engine, relic).contains(TypeSet::CREATURE));
 
     // Cast 3rd artifact (Mox Ruby): Metalcraft turns Relic into 5/5 Golem artifact creature.
-    cast_from_hand(&mut engine, p0, mox_ruby());
+    cast_with_floating(&mut engine, p0, mox_ruby());
     pass_until(&mut engine, stack_is_empty);
 
     let ruby = on_battlefield(&engine, p0, mox_ruby()).unwrap();
@@ -39,7 +39,7 @@ fn rusted_relic_animates_under_metalcraft_and_reverts_when_below_three() {
             .unwrap()
             .characteristics()
             .subtypes
-            .contains(&baylee_core::generated::subtypes::creature::GOLEM)
+            .contains(baylee_core::generated::subtypes::creature::GOLEM)
     );
 
     let _ = attack_and_collect_blocks(&mut engine, relic, p1);
@@ -48,8 +48,10 @@ fn rusted_relic_animates_under_metalcraft_and_reverts_when_below_three() {
     assert_eq!(legends_kit::life(&engine, p1), 15);
 
     // Destroy Mox Ruby -> artifact count drops to 2 -> immediately stops being a creature.
-    cast_from_hand(&mut engine, p0, disenchant());
+    tap_lands(&mut engine, p0);
+    cast_with_floating(&mut engine, p0, disenchant());
     let _ = aim_at(&mut engine, p0, ruby);
     pass_until(&mut engine, stack_is_empty);
+    assert!(in_graveyard(&engine, p0, mox_ruby()).is_some());
     assert!(!types(&engine, relic).contains(TypeSet::CREATURE));
 }

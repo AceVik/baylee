@@ -17,7 +17,7 @@ card!(
     scryfall_id = "c0b34ecd-6dd4-49b0-ab49-3c11f70e0c4a",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     keywords = KeywordSet::CONSPIRE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aethertow",
         mana_cost = mana!("{3}{W/U}"),

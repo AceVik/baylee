@@ -22,7 +22,7 @@ card!(
     oracle_id = "c247382f-821e-4f3c-9d34-450794ce74c3",
     scryfall_id = "4380118d-f209-446d-829b-3564796e0219",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of Fire's Roar",
         mana_cost = mana!("{3}{R}"),

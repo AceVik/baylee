@@ -22,7 +22,7 @@ card!(
     oracle_id = "1335c655-35f5-4561-8e12-d79124e52ce6",
     scryfall_id = "7068739c-0a6a-49a1-88c3-68d7abc58ee2",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of the Painted Road",
         mana_cost = mana!("{4}{W}"),

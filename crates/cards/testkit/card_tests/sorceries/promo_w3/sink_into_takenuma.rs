@@ -45,15 +45,7 @@ fn sink_into_takenuma_sweeps_controlled_swamps_and_forces_matching_discard() {
     let p1_plains = in_hand(&engine, p1, plains()).unwrap();
 
     cast_from_hand(&mut engine, p0, sink_into_takenuma());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
 
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
@@ -144,14 +136,7 @@ fn sink_into_takenuma_sweeps_controlled_swamps_and_forces_matching_discard() {
     reach_main_phase(&mut zero, p0);
 
     cast_from_hand(&mut zero, p0, sink_into_takenuma());
-    zero.apply(
-        p0,
-        PlayerAction::ChooseTargets {
-            objects: vec![],
-            players: vec![p1],
-        },
-    )
-    .unwrap();
+    zero.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
     pass_until(&mut zero, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
     });

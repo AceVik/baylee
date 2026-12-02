@@ -60,18 +60,16 @@ fn shard_volley_sacrifices_controlled_land_and_deals_three_damage() {
     };
     assert!(options.contains(&mtn));
     assert!(options.contains(&my_forest));
-    assert!(!options.contains(&bears), "nonland creature cannot be sacrificed");
+    assert!(
+        !options.contains(&bears),
+        "nonland creature cannot be sacrificed"
+    );
     assert!(
         !options.contains(&opp_forest),
         "opponent's land cannot be sacrificed"
     );
     engine
-        .apply(
-            P0,
-            PlayerAction::ChooseObjects {
-                objects: vec![mtn],
-            },
-        )
+        .apply(P0, PlayerAction::ChooseObjects { objects: vec![mtn] })
         .unwrap();
     lk::settle(&mut engine);
 

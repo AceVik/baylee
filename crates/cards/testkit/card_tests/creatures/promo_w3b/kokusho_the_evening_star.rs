@@ -36,5 +36,9 @@ fn kokusho_the_evening_star_drains_each_opponent_in_multiplayer_on_death() {
     assert_eq!(lk::zone_of(&e, kokusho), Zone::Graveyard);
     assert_eq!(lk::life(&e, p1), 15);
     assert_eq!(lk::life(&e, p2), 15);
-    assert_eq!(lk::life(&e, p0), 30, "gained total life lost across 2 opponents");
+    assert_eq!(
+        lk::life(&e, p0),
+        30,
+        "gained total life lost across 2 opponents"
+    );
 }

@@ -9,7 +9,7 @@ card!(
     index = index::SORCERER_S_STRONGBOX,
     oracle_id = "c4f58768-35b2-4e17-9129-c9e39b8ed339",
     scryfall_id = "53757410-4183-42b2-aa7f-a3d208bedcf9",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sorcerer's Strongbox",
         mana_cost = mana!("{4}"),

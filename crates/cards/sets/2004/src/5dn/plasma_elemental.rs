@@ -11,7 +11,7 @@ card!(
     oracle_id = "419c501f-c107-4166-b56d-631672f2a5cc",
     scryfall_id = "035a8a69-1e48-4c44-b407-cc8acc8ba94c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Plasma Elemental",
         mana_cost = mana!("{5}{U}"),

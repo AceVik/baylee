@@ -11,7 +11,7 @@ card!(
     index = index::EXPLORER_S_SCOPE,
     oracle_id = "a563ede9-b92f-4285-88f8-abcbdd017742",
     scryfall_id = "be120499-fe2f-4c21-982c-566d0dbbddff",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Explorer's Scope",
         mana_cost = mana!("{1}"),

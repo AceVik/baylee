@@ -13,7 +13,7 @@ card!(
     oracle_id = "f4bf8bd1-71b0-4eb1-976c-54677238b2a6",
     scryfall_id = "83e61813-c4c8-4e80-8808-ac5107966ee3",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oko, the Trickster",
         mana_cost = mana!("{4}{G}{U}"),

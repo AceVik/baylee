@@ -11,16 +11,14 @@ fn ronin_houndmaster() -> CardIndex {
 
 #[test]
 fn ronin_houndmaster_attacks_immediately_with_haste_and_gains_bushido_1() {
-    let mut e = lk::game(
-        35,
-        &[],
-        &[grizzly_bears()],
-        &[ronin_houndmaster()],
-        &[],
-    );
+    let mut e = lk::game(35, &[], &[grizzly_bears()], &[ronin_houndmaster()], &[]);
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1), (ManaColor::Colorless, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Red, 1), (ManaColor::Colorless, 2)],
+    );
     cast_with_floating(&mut e, lk::P0, ronin_houndmaster());
     lk::settle(&mut e);
     let houndmaster = lk::obj(&e, lk::P0, ronin_houndmaster());

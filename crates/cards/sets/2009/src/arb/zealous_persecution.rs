@@ -10,7 +10,7 @@ card!(
     oracle_id = "ccf8d919-1399-4bef-94ac-04c67f122828",
     scryfall_id = "7a5e69fc-9a3e-4830-a0ea-36183274325a",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zealous Persecution",
         mana_cost = mana!("{W}{B}"),

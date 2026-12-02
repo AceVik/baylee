@@ -21,7 +21,7 @@ fn hammer_of_ruin_pumps_and_destroys_only_damaged_players_equipment() {
     let opp_eq = on_battlefield(&engine, p1, leonin_scimitar()).unwrap();
     let opp_thopter = on_battlefield(&engine, p1, ornithopter()).unwrap();
 
-    tap_all_mana(&mut engine, p0);
+    tap_lands(&mut engine, p0);
     activate(&mut engine, p0, hammer_of_ruin(), 0);
     let _ = aim_at(&mut engine, p0, elves);
     pass_until(&mut engine, stack_is_empty);
@@ -35,9 +35,10 @@ fn hammer_of_ruin_pumps_and_destroys_only_damaged_players_equipment() {
     assert!(!options.contains(&hammer));
     assert!(!options.contains(&opp_thopter));
     let _ = aim_at(&mut engine, p0, opp_eq);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

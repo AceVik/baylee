@@ -26,7 +26,11 @@ fn wings_of_velis_vel_sets_base_4_4_flying_and_all_types_until_end_of_turn() {
         &[],
     );
     let spell_id = in_hand(&engine, P0, wings_of_velis_vel()).expect("in hand");
-    let spell_ch = engine.state().object(spell_id).expect("card").characteristics();
+    let spell_ch = engine
+        .state()
+        .object(spell_id)
+        .expect("card")
+        .characteristics();
     assert!(spell_ch.keywords.contains(KeywordSet::CHANGELING));
     assert!(spell_ch.types.contains(TypeSet::KINDRED));
 

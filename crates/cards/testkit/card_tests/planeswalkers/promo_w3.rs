@@ -83,10 +83,7 @@ pub(super) fn float_mana(
     color: ManaColor,
     amount: u32,
 ) {
-    engine
-        .dev_state_mut(seat)
-        .expect("dev state")
-        .players[usize::from(seat.get())]
+    engine.dev_state_mut(seat).expect("dev state").players[usize::from(seat.get())]
         .mana_pool
         .add(color, amount);
     engine.refresh_offer();
@@ -109,15 +106,15 @@ pub(super) fn target_objects(
 }
 
 pub(super) fn target_player(engine: &mut Engine<RegistryLookup>, seat: PlayerId, target: PlayerId) {
-    engine
-        .apply(
-            seat,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![target],
-            },
-        )
-        .expect("choose target player");
+    let action = if matches!(engine.pending(), Pending::ChoosePlayer { .. }) {
+        PlayerAction::ChoosePlayer(target)
+    } else {
+        PlayerAction::ChooseTargets {
+            objects: vec![],
+            players: vec![target],
+        }
+    };
+    engine.apply(seat, action).expect("choose target player");
 }
 
 pub(super) fn settle_with_answers(engine: &mut Engine<RegistryLookup>) {

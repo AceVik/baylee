@@ -13,7 +13,7 @@ card!(
     scryfall_id = "09e7dfad-aca9-498d-bd1c-5503b411ca5f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spark Elemental",
         mana_cost = mana!("{R}"),

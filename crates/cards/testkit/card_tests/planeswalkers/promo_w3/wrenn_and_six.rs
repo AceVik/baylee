@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/mh1/wrenn_and_six.rs, played.
+//! `crates/cards/sets/2019/src/mh1/wrenn_and_six.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -44,7 +44,10 @@ fn wrenn_and_six_all_three_abilities() {
     pass_until(&mut engine, stack_is_empty);
 
     float_mana(&mut engine, p0, ManaColor::Red, 1);
-    engine.apply(p0, PlayerAction::CastSpell { card: gy_bolt }).unwrap();
+    engine
+        .apply(p0, PlayerAction::CastSpell { card: gy_bolt })
+        .unwrap();
+    target_player(&mut engine, p0, p1);
     engine
         .apply(
             p0,
@@ -53,7 +56,6 @@ fn wrenn_and_six_all_three_abilities() {
             },
         )
         .unwrap();
-    target_player(&mut engine, p0, p1);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(engine.state().players[1].life, 16);
     assert_eq!(

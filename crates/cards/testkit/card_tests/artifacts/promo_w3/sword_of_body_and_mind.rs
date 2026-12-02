@@ -42,7 +42,7 @@ fn sword_of_body_and_mind_prevents_green_and_blue_targeting() {
     assert!(priority_offer(&engine).castable.contains(&bounce));
 
     // Spend {G} + 1 more Forest to Equip {2}, keeping 1 Forest ({G}) and {U} open via next turn.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let forests = all_on_battlefield(&engine, p0, forest());
     let isl = on_battlefield(&engine, p0, island()).unwrap();
     for land in &forests[..2] {

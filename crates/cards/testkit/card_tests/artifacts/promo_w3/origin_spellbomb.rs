@@ -17,9 +17,10 @@ fn origin_spellbomb_creates_myr_token_and_optionally_draws_for_w() {
     let hand_before = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, origin_spellbomb(), 0);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

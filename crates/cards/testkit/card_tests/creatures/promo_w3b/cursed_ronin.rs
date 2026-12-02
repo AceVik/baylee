@@ -13,13 +13,7 @@ fn cursed_ronin() -> CardIndex {
 /// "Bushido 1" and "{B}: This creature gets +1/+1 until end of turn."
 #[test]
 fn cursed_ronin_combines_bushido_one_with_black_shade_pump() {
-    let mut e = lk::game(
-        SEED,
-        &[cursed_ronin()],
-        &[index::HILL_GIANT],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[cursed_ronin()], &[index::HILL_GIANT], &[], &[]);
     let ronin = lk::obj(&e, lk::P0, cursed_ronin());
     let giant = lk::obj(&e, lk::P1, index::HILL_GIANT);
     assert_eq!(pt(&e, ronin), (1, 1));

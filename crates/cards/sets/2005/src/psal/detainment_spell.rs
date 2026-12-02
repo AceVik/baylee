@@ -13,7 +13,7 @@ card!(
     oracle_id = "b46526af-6b88-42c4-b317-4b499f151ff0",
     scryfall_id = "c467446b-0168-4c7d-9ab6-57ad8b664877",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Detainment Spell",
         mana_cost = mana!("{W}"),

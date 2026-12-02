@@ -32,19 +32,17 @@ fn everflowing_chalice_enters_with_multikicker_charge_counters_and_taps_for_colo
     engine
         .apply(
             p0,
-            PlayerAction::ActivateManaAbility {
+            PlayerAction::ActivateAbility {
                 source: kicked_chalice,
+                ability_index: 0,
             },
         )
         .unwrap();
-    assert_eq!(
-        legends_kit::pool_of(&engine, p0, ManaColor::Colorless),
-        2
-    );
+    assert_eq!(legends_kit::pool_of(&engine, p0, ManaColor::Colorless), 2);
 
     // Spend floating pool first or verify a second unkicked Chalice has 0 charge counters.
-    assert!(walk_to_own_main(&mut engine, p0));
-    cast_from_hand(&mut engine, p0, everflowing_chalice());
+    next_own_main(&mut engine, p0);
+    cast_with_floating(&mut engine, p0, everflowing_chalice());
     if matches!(engine.pending(), Pending::ChooseNumber { .. }) {
         engine.apply(p0, PlayerAction::ChooseNumber(0)).unwrap();
     }
@@ -57,9 +55,15 @@ fn everflowing_chalice_enters_with_multikicker_charge_counters_and_taps_for_colo
         .find(|id| *id != kicked_chalice)
         .unwrap();
     assert_eq!(counters_on(&engine, unkicked, CounterKind::Charge), 0);
-    if priority_offer(&engine).mana_abilities.contains(&unkicked) {
+    if priority_offer(&engine).abilities.contains(&(unkicked, 0)) {
         engine
-            .apply(p0, PlayerAction::ActivateManaAbility { source: unkicked })
+            .apply(
+                p0,
+                PlayerAction::ActivateAbility {
+                    source: unkicked,
+                    ability_index: 0,
+                },
+            )
             .unwrap();
     }
     assert_eq!(legends_kit::pool_total(&engine, p0), 0);

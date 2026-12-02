@@ -24,6 +24,7 @@ pub mod artifacts {
     mod mv_8;
     mod promo_w1;
     mod promo_w2;
+    mod promo_w3;
     mod promo_w4;
     mod sunglasses_of_urza;
     mod time_vault;

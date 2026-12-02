@@ -13,7 +13,7 @@ card!(
     scryfall_id = "fb179448-5e1f-4ef3-858c-ba7a9ea05a78",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Neurok Prodigy",
         mana_cost = mana!("{2}{U}"),

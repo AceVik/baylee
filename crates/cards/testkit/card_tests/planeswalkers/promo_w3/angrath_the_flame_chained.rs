@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/prix/angrath_the_flame_chained.rs, played.
+//! `crates/cards/sets/2018/src/prix/angrath_the_flame_chained.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -9,7 +9,10 @@ fn card() -> CardIndex {
 #[test]
 fn angrath_the_flame_chained_plus_and_ultimate() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(SEED, forest()).battlefield(0, &[card()]).start();
+    let mut engine = Duel::new(SEED, forest())
+        .battlefield(0, &[card()])
+        .hand(1, &[forest(), plains()])
+        .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
@@ -24,14 +27,8 @@ fn angrath_the_flame_chained_plus_and_ultimate() {
 
     cross_into_the_next_own_main(&mut engine, p0);
     seed_graveyard(&mut engine, p1, 3);
-    let gy_count = i32::try_from(
-        engine
-            .state()
-            .zones
-            .list(ZoneLocation::Graveyard(p1))
-            .len(),
-    )
-    .unwrap();
+    let gy_count =
+        i32::try_from(engine.state().zones.list(ZoneLocation::Graveyard(p1)).len()).unwrap();
     let life_before = engine.state().players[1].life;
     let angrath = on_battlefield(&engine, p0, card()).expect("Angrath");
     add_loyalty(&mut engine, p0, angrath, 4);
@@ -60,10 +57,7 @@ fn angrath_the_flame_chained_threatens_and_sacrifices_mv_at_most_3() {
     assert!(keywords(&engine, elf).contains(KeywordSet::HASTE));
 
     cross_into_the_next_own_main(&mut engine, p0);
-    assert_eq!(
-        engine.state().object(elf).unwrap().zone,
-        Zone::Graveyard
-    );
+    assert_eq!(engine.state().object(elf).unwrap().zone, Zone::Graveyard);
 
     let angrath = on_battlefield(&engine, p0, card()).expect("Angrath");
     add_loyalty(&mut engine, p0, angrath, 3);
@@ -74,6 +68,9 @@ fn angrath_the_flame_chained_threatens_and_sacrifices_mv_at_most_3() {
     assert_eq!(engine.state().object(angel).unwrap().controller, p0);
 
     cross_into_the_next_own_main(&mut engine, p0);
-    assert_eq!(engine.state().object(angel).unwrap().zone, Zone::Battlefield);
+    assert_eq!(
+        engine.state().object(angel).unwrap().zone,
+        Zone::Battlefield
+    );
     assert_eq!(engine.state().object(angel).unwrap().controller, p1);
 }

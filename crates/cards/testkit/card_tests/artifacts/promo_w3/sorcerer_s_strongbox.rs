@@ -50,7 +50,10 @@ fn sorcerers_strongbox_sacrifices_and_draws_three_on_win_and_keeps_on_loss() {
             );
         } else {
             saw_loss = true;
-            assert_eq!(on_battlefield(&engine, p0, sorcerer_s_strongbox()), Some(box_id));
+            assert_eq!(
+                on_battlefield(&engine, p0, sorcerer_s_strongbox()),
+                Some(box_id)
+            );
             assert!(is_tapped(&engine, box_id));
             assert_eq!(
                 engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
@@ -62,5 +65,8 @@ fn sorcerers_strongbox_sacrifices_and_draws_three_on_win_and_keeps_on_loss() {
         }
     }
 
-    assert!(saw_win && saw_loss, "observed both win and loss coin-flip outcomes");
+    assert!(
+        saw_win && saw_loss,
+        "observed both win and loss coin-flip outcomes"
+    );
 }

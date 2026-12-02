@@ -13,7 +13,7 @@ card!(
     oracle_id = "e1fcab73-8a23-43ae-9d8b-9601ffa8663e",
     scryfall_id = "ac40a1c6-88df-4f01-aa59-4ef3c6b57e75",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tel-Jilad Wolf",
         mana_cost = mana!("{2}{G}"),

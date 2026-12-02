@@ -16,7 +16,10 @@ fn kagemaro_s_clutch_gives_minus_hand_size_dynamically() {
     let mut engine = Duel::new(SEED, swamp())
         .battlefield(0, &[swamp(), swamp(), swamp(), swamp(), forest(), forest()])
         .battlefield(1, &[earth_elemental()])
-        .hand(0, &[kagemaro_s_clutch(), grizzly_bears(), forest(), plains()])
+        .hand(
+            0,
+            &[kagemaro_s_clutch(), grizzly_bears(), forest(), plains()],
+        )
         .hand(1, &[island(); 5])
         .start();
     keep_mulligans(&mut engine);

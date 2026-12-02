@@ -18,7 +18,7 @@ card!(
     oracle_id = "938e738f-c982-4bbf-b15f-0c3dd3a9901e",
     scryfall_id = "86235d9f-ba69-417d-9203-812ab428b374",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Conclave's Blessing",
         mana_cost = mana!("{3}{W}"),

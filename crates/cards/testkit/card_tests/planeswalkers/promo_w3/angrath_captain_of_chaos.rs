@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/pwar/angrath_captain_of_chaos.rs, played.
+//! `crates/cards/sets/2019/src/pwar/angrath_captain_of_chaos.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

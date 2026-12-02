@@ -18,7 +18,7 @@ card!(
     scryfall_id = "4baef070-d265-4c6d-9b4b-3cafbd3b34c3",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of Lunacy",
         mana_cost = mana!("{4}{B}{B}"),

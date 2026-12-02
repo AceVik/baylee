@@ -11,7 +11,7 @@ card!(
     oracle_id = "25a2f4c8-cdab-49a5-80fd-a75230829f3f",
     scryfall_id = "73503423-30d8-42bc-a697-6d986e4945c8",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spiraling Embers",
         mana_cost = mana!("{3}{R}"),

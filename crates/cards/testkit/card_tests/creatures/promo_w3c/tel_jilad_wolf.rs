@@ -36,7 +36,7 @@ fn tel_jilad_wolf_gets_plus_3_3_per_blocking_artifact_creature_until_eot() {
     lk::settle(&mut e);
     assert_eq!(pt(&e, wolf), (8, 8));
 
-    lk::through_combat(&mut e);
+    through_multiblock_combat(&mut e);
     assert!(on_battlefield(&e, lk::P0, tel_jilad_wolf()).is_some());
     assert!(in_graveyard(&e, lk::P1, iron_myr()).is_some());
     assert!(in_graveyard(&e, lk::P1, ornithopter()).is_some());

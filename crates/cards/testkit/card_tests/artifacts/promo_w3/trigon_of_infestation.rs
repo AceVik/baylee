@@ -42,7 +42,7 @@ fn trigon_of_infestation_recharges_with_gg_and_creates_infect_insect_token() {
     assert_eq!(counters_on(&engine, trigon, CounterKind::Charge), 4);
 
     // Next turn remove 1 charge counter ({2}, {T}) -> 1/1 green Phyrexian Insect with infect.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let forests = all_on_battlefield(&engine, p0, forest());
     for land in &forests[..2] {
         engine
@@ -69,7 +69,7 @@ fn trigon_of_infestation_recharges_with_gg_and_creates_infect_insect_token() {
     );
 
     // Following turn: Insect deals 1 poison counter and 0 life loss on unblocked attack.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let _ = attack_and_collect_blocks(&mut engine, insect, p1);
     legends_kit::block(&mut engine, &[]);
     legends_kit::through_combat(&mut engine);

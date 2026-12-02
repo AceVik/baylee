@@ -32,9 +32,10 @@ fn mark_of_sakiko_adds_green_mana_retained_until_end_of_turn() {
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -56,7 +57,9 @@ fn mark_of_sakiko_adds_green_mana_retained_until_end_of_turn() {
     // Combat damage trigger added {G}{G} and kept it across Combat -> SecondMain!
     assert_eq!(life_of(&engine, p1), 18);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Green),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
         2
     );
 

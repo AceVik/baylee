@@ -16,7 +16,7 @@ card!(
     oracle_id = "45beca46-480c-4771-ba46-78b6ac7d5c2c",
     scryfall_id = "97ffdaad-7b35-4256-9da1-0befc6bd86f4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Honden of Seeing Winds",
         mana_cost = mana!("{4}{U}"),

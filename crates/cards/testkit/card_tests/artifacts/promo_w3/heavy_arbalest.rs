@@ -30,13 +30,21 @@ fn heavy_arbalest_grants_two_damage_ping_and_keeps_wearer_tapped() {
     let p1_ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
     let ping_idx = baylee_engine::choice::granted_ability(0);
 
-    assert!(!priority_offer(&engine).abilities.contains(&(p0_ogre, ping_idx)));
+    assert!(
+        !priority_offer(&engine)
+            .abilities
+            .contains(&(p0_ogre, ping_idx))
+    );
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, heavy_arbalest(), 0);
     let _ = aim_at(&mut engine, p0, p0_ogre);
     pass_until(&mut engine, stack_is_empty);
 
-    assert!(priority_offer(&engine).abilities.contains(&(p0_ogre, ping_idx)));
+    assert!(
+        priority_offer(&engine)
+            .abilities
+            .contains(&(p0_ogre, ping_idx))
+    );
     engine
         .apply(
             p0,

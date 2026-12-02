@@ -18,13 +18,7 @@ fn snakeform() -> CardIndex {
 /// color), draws a card, and reverts after cleanup.
 #[test]
 fn snakeform_turns_target_into_1_1_green_snake_draws_and_reverts() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[index::SERRA_ANGEL],
-        &[snakeform()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[index::SERRA_ANGEL], &[snakeform()], &[]);
     let angel = lk::obj(&engine, P1, index::SERRA_ANGEL);
     let lib_before = library_size(&engine, P0);
 
@@ -33,7 +27,11 @@ fn snakeform_turns_target_into_1_1_green_snake_draws_and_reverts() {
     lk::cast_at(&mut engine, P0, snakeform(), &[angel], &[]);
 
     assert_eq!(pt(&engine, angel), (1, 1));
-    let ch = engine.state().object(angel).expect("angel").characteristics();
+    let ch = engine
+        .state()
+        .object(angel)
+        .expect("angel")
+        .characteristics();
     assert_eq!(ch.colors, ColorSet::from_slice(&[Color::Green]));
     assert!(ch.subtypes.contains(subtypes::creature::SNAKE));
     assert!(!ch.subtypes.contains(subtypes::creature::ANGEL));
@@ -45,7 +43,11 @@ fn snakeform_turns_target_into_1_1_green_snake_draws_and_reverts() {
     reach_their_main_phase(&mut engine, P1);
     reach_their_main_phase(&mut engine, P0);
     assert_eq!(pt(&engine, angel), (4, 4));
-    let ch = engine.state().object(angel).expect("angel").characteristics();
+    let ch = engine
+        .state()
+        .object(angel)
+        .expect("angel")
+        .characteristics();
     assert_eq!(ch.colors, ColorSet::from_slice(&[Color::White]));
     assert!(ch.subtypes.contains(subtypes::creature::ANGEL));
     assert!(!ch.subtypes.contains(subtypes::creature::SNAKE));

@@ -85,7 +85,7 @@ fn ideas_unbound_draws_three_and_discards_three_at_next_end_step() {
     );
 
     // Delayed trigger does not recur on subsequent end steps.
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     assert_eq!(
         engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
         2,

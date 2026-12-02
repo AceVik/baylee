@@ -12,7 +12,7 @@ card!(
     oracle_id = "8b5659bd-a272-44cd-811f-9feec7d9825f",
     scryfall_id = "79713cf7-2715-44cc-9f15-4c809b82efb6",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pack's Disdain",
         mana_cost = mana!("{1}{B}"),

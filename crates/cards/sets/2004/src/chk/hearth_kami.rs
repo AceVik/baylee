@@ -13,7 +13,7 @@ card!(
     oracle_id = "2496424b-2312-40d9-acbf-e22272d90bad",
     scryfall_id = "d7361289-5111-49c2-a786-b7181384596b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hearth Kami",
         mana_cost = mana!("{1}{R}"),

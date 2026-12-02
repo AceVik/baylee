@@ -1,4 +1,4 @@
-//! crates/cards/sets/2016/src/emn/tamiyo_field_researcher.rs, played.
+//! `crates/cards/sets/2016/src/emn/tamiyo_field_researcher.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -43,7 +43,8 @@ fn tamiyo_field_researcher_combat_draw_and_freeze() {
         hand_before + 1
     );
 
-    // -2 taps two opponent nonland permanents and prevents them untapping on next untap.
+    // -2 on next turn taps two opponent nonland permanents and prevents them untapping on next untap.
+    cross_into_the_next_own_main(&mut engine, p0);
     let ring = on_battlefield(&engine, p1, sol_ring()).expect("opp ring");
     let ogre = on_battlefield(&engine, p1, gray_ogre()).expect("opp ogre");
     activate(&mut engine, p0, card(), 1);
@@ -78,7 +79,9 @@ fn tamiyo_field_researcher_ultimate_draws_three_and_casts_hand_free() {
     );
 
     let angel = in_hand(&engine, p0, serra_angel()).expect("angel in hand");
-    engine.apply(p0, PlayerAction::CastSpell { card: angel }).unwrap();
+    engine
+        .apply(p0, PlayerAction::CastSpell { card: angel })
+        .unwrap();
     if let Pending::ChooseCastMode { options, .. } = engine.pending().clone() {
         let mode = options
             .iter()

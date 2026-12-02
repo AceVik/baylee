@@ -18,7 +18,7 @@ card!(
     oracle_id = "951b59c5-6d5a-4fca-b3ae-e783814e7e7a",
     scryfall_id = "034215f1-62f5-49ce-a818-44577138b508",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reach of Branches",
         mana_cost = mana!("{4}{G}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "f3ad60a6-05d0-48a1-a804-7900d306d613",
     scryfall_id = "4d2cbc2c-dbe3-4ecb-8fbe-785cb80b9e76",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Liliana, the Necromancer",
         mana_cost = mana!("{3}{B}{B}"),

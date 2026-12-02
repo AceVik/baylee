@@ -12,7 +12,7 @@ card!(
     oracle_id = "0319a50f-cbcd-45ab-9630-9e9f1498d23d",
     scryfall_id = "b878d1c2-34ce-4cb4-9ea3-8d7cd2028484",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Numai Outcast",
         mana_cost = mana!("{3}{B}"),

@@ -15,7 +15,7 @@ card!(
     index = index::MYR_RESERVOIR,
     oracle_id = "82b327c6-5cd9-4bee-bef4-860522bded9c",
     scryfall_id = "60678391-44b2-4525-94dc-ffc5a433b79b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Myr Reservoir",
         mana_cost = mana!("{3}"),

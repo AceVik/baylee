@@ -10,7 +10,7 @@ card!(
     oracle_id = "a6342d2c-06e3-4443-9276-b49f4a06a4da",
     scryfall_id = "6f5e0200-21c9-4926-b238-3f9b1f5fc6ed",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Searing Meditation",
         mana_cost = mana!("{1}{R}{W}"),

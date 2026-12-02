@@ -33,7 +33,12 @@ fn iname_death_aspect_tutors_any_number_of_spirits_into_graveyard() {
         let state = e.dev_state_mut(lk::P0).unwrap();
         for card in [spirit_a, spirit_b, bears] {
             state
-                .move_object(card, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+                .move_object(
+                    card,
+                    ZoneLocation::Library(lk::P0),
+                    ZonePosition::Top,
+                    Cause::Effect,
+                )
                 .unwrap();
         }
     }
@@ -49,7 +54,9 @@ fn iname_death_aspect_tutors_any_number_of_spirits_into_graveyard() {
     pass_until(&mut e, |e| matches!(e.pending(), Pending::YesNo { .. }));
     lk::yes_no(&mut e, true);
 
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards {
         player,
         options,
@@ -88,7 +95,11 @@ fn iname_death_aspect_etb_search_may_be_declined() {
         SEED,
         &[],
         &[],
-        &[iname_death_aspect(), index::LANTERN_KAMI, index::HEARTH_KAMI],
+        &[
+            iname_death_aspect(),
+            index::LANTERN_KAMI,
+            index::HEARTH_KAMI,
+        ],
         &[],
     );
     let spirit_a = in_hand(&e, lk::P0, index::LANTERN_KAMI).unwrap();
@@ -97,7 +108,12 @@ fn iname_death_aspect_etb_search_may_be_declined() {
         let state = e.dev_state_mut(lk::P0).unwrap();
         for card in [spirit_a, spirit_b] {
             state
-                .move_object(card, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+                .move_object(
+                    card,
+                    ZoneLocation::Library(lk::P0),
+                    ZonePosition::Top,
+                    Cause::Effect,
+                )
                 .unwrap();
         }
     }

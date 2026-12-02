@@ -1,4 +1,4 @@
-//! crates/cards/sets/2017/src/xln/huatli_dinosaur_knight.rs, played.
+//! `crates/cards/sets/2017/src/xln/huatli_dinosaur_knight.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

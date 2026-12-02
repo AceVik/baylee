@@ -12,7 +12,7 @@ card!(
     oracle_id = "40ad5a52-37ad-4524-be06-9e263a907d31",
     scryfall_id = "217bf237-a758-4500-b221-5e88fed9d0fc",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Resounding Roar",
         mana_cost = mana!("{1}{G}"),

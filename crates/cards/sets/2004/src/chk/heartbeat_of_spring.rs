@@ -10,7 +10,7 @@ card!(
     oracle_id = "f15911a5-f597-452e-a015-b115339f28fc",
     scryfall_id = "8ccb1e59-b858-42cf-93f8-8a3badb3eaad",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heartbeat of Spring",
         mana_cost = mana!("{2}{G}"),

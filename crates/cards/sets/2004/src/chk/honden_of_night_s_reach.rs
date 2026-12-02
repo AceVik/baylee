@@ -16,7 +16,7 @@ card!(
     oracle_id = "3776d11b-18fb-4451-a8f8-bda4c7c23776",
     scryfall_id = "135b6adb-5c9c-4852-8c2a-c6f6d9bf96b1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Honden of Night's Reach",
         mana_cost = mana!("{3}{B}"),

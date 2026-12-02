@@ -36,7 +36,11 @@ fn leyline_of_the_meek_enters_in_opening_hand_and_buffs_tokens_only() {
 
     assert!(on_battlefield(&engine, p0, leyline_of_the_meek()).is_some());
     let bears = on_battlefield(&engine, p0, grizzly_bears()).unwrap();
-    assert_eq!(pt(&engine, bears), (2, 2), "non-token creature gets no buff");
+    assert_eq!(
+        pt(&engine, bears),
+        (2, 2),
+        "non-token creature gets no buff"
+    );
 
     let tokens = tokens_of(&engine, p0);
     assert_eq!(tokens.len(), 1);

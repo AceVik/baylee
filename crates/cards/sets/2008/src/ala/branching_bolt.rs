@@ -19,7 +19,7 @@ card!(
     oracle_id = "13f63b98-40b0-499b-bb5d-640b95a6ea1c",
     scryfall_id = "9ee5d78d-fdfb-436a-82e1-1d021db69b6f",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Branching Bolt",
         mana_cost = mana!("{1}{R}{G}"),

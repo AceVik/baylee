@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/gs1/mu_yanling.rs, played.
+//! `crates/cards/sets/2018/src/gs1/mu_yanling.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

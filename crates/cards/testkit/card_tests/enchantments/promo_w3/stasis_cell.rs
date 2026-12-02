@@ -37,7 +37,13 @@ fn stasis_cell_prevents_untapping_and_reattaches() {
     // P1 taps Elves for mana on P1 Turn 1, then attacks with it? Just tap Elves for mana.
     reach_their_main_phase(&mut engine, p1);
     engine
-        .apply(p1, PlayerAction::ActivateManaAbility { source: elves })
+        .apply(
+            p1,
+            PlayerAction::ActivateAbility {
+                source: elves,
+                ability_index: 0,
+            },
+        )
         .unwrap();
     assert!(is_tapped(&engine, elves));
 

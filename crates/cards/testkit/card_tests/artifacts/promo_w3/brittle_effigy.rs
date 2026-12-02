@@ -24,6 +24,7 @@ fn brittle_effigy_exiles_itself_to_exile_target_indestructible_creature() {
 
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, brittle_effigy(), 0);
+    let _ = aim_at(&mut engine, p0, gargoyle);
     assert!(
         engine
             .state()
@@ -32,7 +33,6 @@ fn brittle_effigy_exiles_itself_to_exile_target_indestructible_creature() {
             .contains(&effigy),
         "exiling Brittle Effigy is part of the activation cost"
     );
-    let _ = aim_at(&mut engine, p0, gargoyle);
     pass_until(&mut engine, stack_is_empty);
 
     assert!(on_battlefield(&engine, p1, darksteel_gargoyle()).is_none());

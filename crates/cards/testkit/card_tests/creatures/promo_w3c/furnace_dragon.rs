@@ -40,7 +40,11 @@ fn furnace_dragon_cast_from_hand_exiles_all_artifacts_including_indestructible()
     let ring = lk::obj(&e, lk::P0, sol_ring());
     let jar = lk::obj(&e, lk::P0, welding_jar());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 3), (ManaColor::Colorless, 4)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Red, 3), (ManaColor::Colorless, 4)],
+    );
     cast_with_floating(&mut e, lk::P0, furnace_dragon());
     lk::settle(&mut e);
 

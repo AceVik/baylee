@@ -13,7 +13,7 @@ card!(
     oracle_id = "c4c0a391-4549-4041-bc6d-09f8b756868e",
     scryfall_id = "4db35e37-3634-4238-aa64-a826f41d8ee6",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gleam of Resistance",
         mana_cost = mana!("{4}{W}"),

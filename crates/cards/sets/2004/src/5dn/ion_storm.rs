@@ -10,7 +10,7 @@ card!(
     oracle_id = "448e0cf2-c97c-4dc0-96ef-91f1eb75d97c",
     scryfall_id = "3871356b-a44c-4393-a69b-e5101508c5a8",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ion Storm",
         mana_cost = mana!("{2}{R}"),

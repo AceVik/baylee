@@ -32,9 +32,10 @@ fn relic_of_progenitus_exiles_single_card_then_exiles_all_graveyards_and_draws()
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

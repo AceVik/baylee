@@ -35,7 +35,9 @@ fn detainment_spell_locks_activated_abilities_and_reattaches() {
     engine
         .apply(
             p0,
-            PlayerAction::ChooseObjects { objects: vec![elves] },
+            PlayerAction::ChooseObjects {
+                objects: vec![elves],
+            },
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
@@ -50,7 +52,9 @@ fn detainment_spell_locks_activated_abilities_and_reattaches() {
     // P0 pays {1}{W} to move Detainment Spell onto Earth Elemental (also cannot target non-creature Cannon).
     reach_their_main_phase(&mut engine, p0);
     let plains_ids = all_on_battlefield(&engine, p0, plains());
-    tap_mana_where(&mut engine, p0, |id| id == plains_ids[0] || id == plains_ids[1]);
+    tap_mana_where(&mut engine, p0, |id| {
+        id == plains_ids[0] || id == plains_ids[1]
+    });
     activate(&mut engine, p0, detainment_spell(), 2);
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
         unreachable!()
@@ -75,5 +79,5 @@ fn detainment_spell_locks_activated_abilities_and_reattaches() {
     let Pending::Priority { legal, .. } = engine.pending().clone() else {
         unreachable!()
     };
-    assert!(legal.mana_abilities.contains(&elves));
+    assert!(legal.abilities.contains(&(elves, 0)));
 }

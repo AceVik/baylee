@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/m20/ajani_strength_of_the_pride.rs, played.
+//! `crates/cards/sets/2019/src/m20/ajani_strength_of_the_pride.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -37,10 +37,10 @@ fn ajani_strength_of_the_pride_zero_exiles_at_threshold_only() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(0, &[card()])
         .battlefield(1, &[sol_ring(), gray_ogre(), plains()])
-        .life(0, 34)
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
+    engine.dev_state_mut(p0).unwrap().players[0].life = 34;
 
     activate(&mut engine, p0, card(), 2);
     pass_until(&mut engine, stack_is_empty);

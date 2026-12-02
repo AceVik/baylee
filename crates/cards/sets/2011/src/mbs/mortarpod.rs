@@ -22,7 +22,7 @@ card!(
     index = index::MORTARPOD,
     oracle_id = "77248a76-373c-48fc-939f-aa378ab57f7c",
     scryfall_id = "f1e6b292-41e7-40f9-b9fe-34f27d4526af",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mortarpod",
         mana_cost = mana!("{2}"),

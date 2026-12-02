@@ -30,9 +30,10 @@ fn in_the_web_of_war_pumps_and_hastens_your_entering_creatures_only() {
     assert!(keywords(&engine, p0_bears).contains(KeywordSet::HASTE));
 
     // Attacks immediately with haste!
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

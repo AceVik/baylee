@@ -11,7 +11,7 @@ card!(
     oracle_id = "4429a30e-17f1-4bcc-92f0-55ab1315adff",
     scryfall_id = "6d572487-de58-4ec0-9649-0cdacff4bb48",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Panic Spellbomb",
         mana_cost = mana!("{1}"),

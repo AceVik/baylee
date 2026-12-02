@@ -28,7 +28,7 @@ card!(
     scryfall_id = "3340b83e-72dc-42e2-9f93-92f732c047df",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Estrid, the Masked",
         mana_cost = mana!("{1}{G}{W}{U}"),

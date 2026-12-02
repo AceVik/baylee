@@ -42,18 +42,9 @@ fn memory_plunder_targets_only_opponents_graveyard_instant_or_sorcery_and_casts_
     reach_main_phase(&mut engine, p0);
 
     // Put an instant (Shock) into P0's own graveyard, and a creature + sorcery into P1's graveyard.
-    cast_from_hand(&mut engine, p0, index::SHOCK);
-    aim_at(
-        &mut engine,
-        p0,
-        on_battlefield(&engine, p1, index::HILL_GIANT).unwrap(),
-    );
-    pass_until(&mut engine, stack_is_empty);
-
-    let p0_shock = in_graveyard(&engine, p0, index::SHOCK).unwrap();
-    let p1_div = in_hand(&engine, p1, index::DIVINATION).unwrap();
-    let p1_bears = in_hand(&engine, p1, index::GRIZZLY_BEARS).unwrap();
-    bury(&mut engine, &[p1_div, p1_bears]);
+    let p0_shock = hand_to_graveyard(&mut engine, p0, index::SHOCK);
+    let p1_div = hand_to_graveyard(&mut engine, p1, index::DIVINATION);
+    let p1_bears = hand_to_graveyard(&mut engine, p1, index::GRIZZLY_BEARS);
 
     // First Memory Plunder: check legal target filter, target P1's Divination, then decline casting.
     let lib_before_decline = library_size(&engine, p0);

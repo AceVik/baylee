@@ -49,7 +49,8 @@ fn inquisitors_flail_doubles_combat_damage_both_ways_and_ignores_noncombat() {
     assert!(in_graveyard(&engine, p0, gray_ogre()).is_some());
     assert!(in_graveyard(&engine, p1, hill_giant()).is_some());
 
-    // Equip Earth Elemental (4/5) -> deals 8 combat damage to player; Bolt deals only 3 noncombat damage.
+    // Next turn equip Earth Elemental (4/5) -> deals 8 combat damage to player; Bolt deals only 3 noncombat damage.
+    next_own_main(&mut engine, p0);
     for land in &forests[2..4] {
         engine
             .apply(p0, PlayerAction::ActivateManaAbility { source: *land })

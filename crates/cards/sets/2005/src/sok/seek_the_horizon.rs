@@ -12,7 +12,7 @@ card!(
     oracle_id = "7537b482-7626-4b65-8b67-53b99baf1872",
     scryfall_id = "6244cbd8-8cc4-44a7-b11d-2ab159e92c02",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Seek the Horizon",
         mana_cost = mana!("{3}{G}"),

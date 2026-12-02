@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/pwar/jace_wielder_of_mysteries.rs, played.
+//! `crates/cards/sets/2019/src/pwar/jace_wielder_of_mysteries.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -23,7 +23,12 @@ fn jace_wielder_of_mysteries_mills_and_wins_on_empty_draw() {
         engine
             .dev_state_mut(p0)
             .unwrap()
-            .move_object(id, ZoneLocation::Exile(p0), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                id,
+                ZoneLocation::Exile(p0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
     }
     assert_eq!(library_size(&engine, p0), 0);
@@ -55,7 +60,12 @@ fn jace_wielder_of_mysteries_ultimate_wins_when_library_emptied() {
         engine
             .dev_state_mut(p0)
             .unwrap()
-            .move_object(id, ZoneLocation::Exile(p0), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                id,
+                ZoneLocation::Exile(p0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
     }
     assert_eq!(library_size(&engine, p0), 7);

@@ -1,4 +1,4 @@
-//! crates/cards/sets/2017/src/xln/jace_ingenious_mind_mage.rs, played.
+//! `crates/cards/sets/2017/src/xln/jace_ingenious_mind_mage.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

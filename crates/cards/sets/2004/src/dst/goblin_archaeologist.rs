@@ -11,7 +11,7 @@ card!(
     oracle_id = "7d61dd63-7c39-4d43-ba8e-a4e1b98c2192",
     scryfall_id = "a326a7d0-8e24-4ae4-9014-ca6eb6983644",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Goblin Archaeologist",
         mana_cost = mana!("{1}{R}"),

@@ -16,22 +16,21 @@ fn hundred_talon_kami() -> CardIndex {
 fn hundred_talon_kami_flies_and_soulshift_4_filters_by_mv() {
     let mut e = lk::game(
         SEED,
+        &[hundred_talon_kami()],
+        &[index::GRIZZLY_BEARS],
         &[
-            hundred_talon_kami(),
+            index::LIGHTNING_BOLT,
             index::BURR_GRAFTER,
             index::HE_WHO_HUNGERS,
             index::GRIZZLY_BEARS,
         ],
-        &[index::GRIZZLY_BEARS],
-        &[index::LIGHTNING_BOLT],
         &[],
     );
     let kami = lk::obj(&e, lk::P0, hundred_talon_kami());
     let bears = lk::obj(&e, lk::P1, index::GRIZZLY_BEARS);
-    let mv4_spirit = lk::obj(&e, lk::P0, index::BURR_GRAFTER);
-    let mv5_spirit = lk::obj(&e, lk::P0, index::HE_WHO_HUNGERS);
-    let non_spirit = lk::obj(&e, lk::P0, index::GRIZZLY_BEARS);
-    bury(&mut e, &[mv4_spirit, mv5_spirit, non_spirit]);
+    let mv4_spirit = hand_to_graveyard(&mut e, lk::P0, index::BURR_GRAFTER);
+    let mv5_spirit = hand_to_graveyard(&mut e, lk::P0, index::HE_WHO_HUNGERS);
+    let non_spirit = hand_to_graveyard(&mut e, lk::P0, index::GRIZZLY_BEARS);
 
     let offer = lk::attack(&mut e, &[kami]);
     assert!(!lk::may_block(&offer, bears, kami));

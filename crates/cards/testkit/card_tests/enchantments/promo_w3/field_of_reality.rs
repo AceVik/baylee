@@ -16,7 +16,14 @@ fn field_of_reality_blocks_spirit_blockers_and_bounces() {
     let mut engine = Duel::new(SEED, island())
         .battlefield(
             0,
-            &[island(), island(), island(), island(), island(), grizzly_bears()],
+            &[
+                island(),
+                island(),
+                island(),
+                island(),
+                island(),
+                grizzly_bears(),
+            ],
         )
         .battlefield(1, &[thunder_spirit(), llanowar_elves()])
         .hand(0, &[field_of_reality()])
@@ -34,14 +41,17 @@ fn field_of_reality_blocks_spirit_blockers_and_bounces() {
     engine
         .apply(
             p0,
-            PlayerAction::ChooseObjects { objects: vec![bears] },
+            PlayerAction::ChooseObjects {
+                objects: vec![bears],
+            },
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -50,9 +60,10 @@ fn field_of_reality_blocks_spirit_blockers_and_bounces() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     assert!(
         engine
             .apply(
@@ -80,7 +91,7 @@ fn field_of_reality_blocks_spirit_blockers_and_bounces() {
     // Bounce Field of Reality to hand with {1}{U}.
     let islands = all_on_battlefield(&engine, p0, island());
     tap_mana_where(&mut engine, p0, |id| id == islands[3] || id == islands[4]);
-    activate(&mut engine, p0, field_of_reality(), 1);
+    activate(&mut engine, p0, field_of_reality(), 2);
     pass_until(&mut engine, stack_is_empty);
     assert!(in_hand(&engine, p0, field_of_reality()).is_some());
 }

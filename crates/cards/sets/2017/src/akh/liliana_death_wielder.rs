@@ -18,7 +18,7 @@ card!(
     oracle_id = "e1b6cc44-41b6-43d0-9fe9-722cebb1c47b",
     scryfall_id = "6f874b0e-32e3-421f-8109-522638b3f38d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Liliana, Death Wielder",
         mana_cost = mana!("{5}{B}{B}"),

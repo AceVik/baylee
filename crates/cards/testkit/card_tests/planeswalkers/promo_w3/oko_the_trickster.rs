@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/eld/oko_the_trickster.rs, played.
+//! `crates/cards/sets/2019/src/eld/oko_the_trickster.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

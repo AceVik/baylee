@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/m20/chandra_novice_pyromancer.rs, played.
+//! `crates/cards/sets/2019/src/m20/chandra_novice_pyromancer.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -28,11 +28,15 @@ fn chandra_novice_pyromancer_all_three_abilities() {
     assert_eq!(pt(&engine, ogre), (2, 2));
 
     cross_into_the_next_own_main(&mut engine, p0);
-    let red_before = engine.state().players[0].mana_pool.available(ManaColor::Red);
+    let red_before = engine.state().players[0]
+        .mana_pool
+        .available(ManaColor::Red);
     activate(&mut engine, p0, card(), 1);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Red),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Red),
         red_before + 2
     );
 

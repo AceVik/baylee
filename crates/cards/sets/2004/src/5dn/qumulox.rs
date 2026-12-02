@@ -13,7 +13,7 @@ card!(
     scryfall_id = "357aa2a1-4f72-4890-aa46-d212292ab837",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Qumulox",
         mana_cost = mana!("{6}{U}{U}"),

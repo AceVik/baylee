@@ -11,7 +11,7 @@ card!(
     oracle_id = "cf7371c8-2fd8-4e70-abde-27495af85011",
     scryfall_id = "3881e40f-5d10-4461-aa88-11ba33e5d510",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sylvok Explorer",
         mana_cost = mana!("{1}{G}"),

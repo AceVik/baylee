@@ -23,8 +23,20 @@ fn goblin_cannon() -> CardIndex {
 fn stasis_cocoon_locks_artifact_combat_and_all_activated_abilities() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, plains())
-        .battlefield(0, &[plains(), plains(), plains(), plains(), plains(), plains()])
-        .battlefield(1, &[sol_ring(), goblin_cannon(), clockwork_beetle(), mountain(), mountain()])
+        .battlefield(
+            0,
+            &[plains(), plains(), plains(), plains(), plains(), plains()],
+        )
+        .battlefield(
+            1,
+            &[
+                sol_ring(),
+                goblin_cannon(),
+                clockwork_beetle(),
+                mountain(),
+                mountain(),
+            ],
+        )
         .hand(0, &[stasis_cocoon(), stasis_cocoon(), stasis_cocoon()])
         .start();
     keep_mulligans(&mut engine);
@@ -44,7 +56,9 @@ fn stasis_cocoon_locks_artifact_combat_and_all_activated_abilities() {
         engine
             .apply(
                 p0,
-                PlayerAction::ChooseObjects { objects: vec![host] },
+                PlayerAction::ChooseObjects {
+                    objects: vec![host],
+                },
             )
             .unwrap();
         pass_until(&mut engine, stack_is_empty);

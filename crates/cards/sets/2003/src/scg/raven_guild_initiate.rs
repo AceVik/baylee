@@ -16,7 +16,7 @@ card!(
     oracle_id = "67a1529f-aa37-4df8-97e3-5b1d8c03a76f",
     scryfall_id = "c1e11f70-06c3-4dc5-aafe-82d65080085e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Raven Guild Initiate",
         mana_cost = mana!("{2}{U}"),

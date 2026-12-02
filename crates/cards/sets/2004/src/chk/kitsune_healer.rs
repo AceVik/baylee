@@ -12,7 +12,7 @@ card!(
     oracle_id = "9c6bd752-e3c8-408c-96f4-16405a653161",
     scryfall_id = "11bb6894-b56a-4a63-859a-65a0c2d160fc",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kitsune Healer",
         mana_cost = mana!("{3}{W}"),

@@ -1,4 +1,4 @@
-//! crates/cards/sets/2017/src/aer/tezzeret_the_schemer.rs, played.
+//! `crates/cards/sets/2017/src/aer/tezzeret_the_schemer.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -52,8 +52,15 @@ fn tezzeret_the_schemer_etherium_cell_and_pump() {
         other => panic!("expected priority, got {other:?}"),
     };
     engine.apply(p0, mana_action).unwrap();
-    engine.apply(p0, PlayerAction::ChooseColor(ManaColor::Black)).unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Black), 1);
+    engine
+        .apply(p0, PlayerAction::ChooseColor(ManaColor::Black))
+        .unwrap();
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Black),
+        1
+    );
     assert_eq!(tokens_of(&engine, p0).len(), 0);
 }
 
@@ -72,7 +79,9 @@ fn tezzeret_the_schemer_emblem_animates_artifact_at_combat() {
     activate(&mut engine, p0, card(), 2);
     pass_until(&mut engine, stack_is_empty);
 
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseTargets { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseTargets { .. })
+    });
     target_objects(&mut engine, p0, &[ring]);
     pass_until(&mut engine, stack_is_empty);
     assert!(types(&engine, ring).contains(TypeSet::ARTIFACT));

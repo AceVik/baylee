@@ -40,9 +40,10 @@ fn undying_rage_buffs_prevents_blocking_and_returns_on_death() {
 
     // On P1's turn, P1 attacks with Bears -> P0 cannot block with p0_bears!
     reach_their_main_phase(&mut engine, p1);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -51,9 +52,10 @@ fn undying_rage_buffs_prevents_blocking_and_returns_on_death() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0),
+    );
     assert!(
         engine
             .apply(

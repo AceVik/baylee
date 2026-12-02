@@ -33,15 +33,7 @@ fn dimir_machinations_exiles_chosen_and_reorders_rest_of_top_three() {
     hand_to_library_top(&mut engine, p1, mountain());
 
     cast_from_hand(&mut engine, p0, dimir_machinations());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
 
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })

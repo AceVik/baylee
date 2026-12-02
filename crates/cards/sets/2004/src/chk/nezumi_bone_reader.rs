@@ -11,7 +11,7 @@ card!(
     oracle_id = "c77f8fee-8d2d-4cec-948f-2ca3e5b64070",
     scryfall_id = "c0f27ff7-c7e4-4099-b3ac-6560c6ccba41",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nezumi Bone-Reader",
         mana_cost = mana!("{1}{B}"),

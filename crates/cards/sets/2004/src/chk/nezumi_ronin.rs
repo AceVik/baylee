@@ -11,7 +11,7 @@ card!(
     oracle_id = "0f9672ac-f4fc-46e8-9fe5-93b3e66810a4",
     scryfall_id = "0c3b8d6f-c60a-4107-b931-31b10f497237",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nezumi Ronin",
         mana_cost = mana!("{2}{B}"),

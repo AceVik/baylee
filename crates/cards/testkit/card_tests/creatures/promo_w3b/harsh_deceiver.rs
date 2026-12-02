@@ -27,7 +27,9 @@ fn harsh_deceiver_peeks_and_untaps_with_pump_on_land_once_per_turn() {
     // Ability 0: {1}: Look at the top card of your library.
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 1)]);
     activate(&mut e, lk::P0, harsh_deceiver(), 0);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards {
         player,
         options,
@@ -56,8 +58,15 @@ fn harsh_deceiver_peeks_and_untaps_with_pump_on_land_once_per_turn() {
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 4)]);
     lk::use_ability(&mut e, lk::P0, harsh_deceiver(), 1, &[], &[]);
 
-    assert!(!lk::tapped(&e, deceiver), "land reveal untaps Harsh Deceiver");
-    assert_eq!(pt(&e, deceiver), (2, 5), "land reveal pumps +1/+1 until EOT");
+    assert!(
+        !lk::tapped(&e, deceiver),
+        "land reveal untaps Harsh Deceiver"
+    );
+    assert_eq!(
+        pt(&e, deceiver),
+        (2, 5),
+        "land reveal pumps +1/+1 until EOT"
+    );
     assert!(
         !lk::offered(&e, harsh_deceiver(), lk::P0, 1),
         "ability 1 can be activated only once each turn"

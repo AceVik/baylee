@@ -11,7 +11,7 @@ card!(
     oracle_id = "5de63529-7dea-4018-bf46-afb4bc8b69fd",
     scryfall_id = "649f561c-0b90-4f1d-a003-bab351632bd3",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krark-Clan Ogre",
         mana_cost = mana!("{3}{R}{R}"),

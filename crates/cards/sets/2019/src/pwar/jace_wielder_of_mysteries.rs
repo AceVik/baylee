@@ -15,7 +15,7 @@ card!(
     oracle_id = "5277a68e-1ceb-4b40-8e10-3d0564f5d7be",
     scryfall_id = "6adb7d73-4482-4930-8497-cffd169b57e2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jace, Wielder of Mysteries",
         mana_cost = mana!("{1}{U}{U}{U}"),

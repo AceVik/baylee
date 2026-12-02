@@ -30,7 +30,7 @@ card!(
     oracle_id = "5726c4b1-0613-4724-b1fc-2e7f398bf1af",
     scryfall_id = "f6164762-c02d-4553-9064-2b99ff6352c9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Instill Furor",
         mana_cost = mana!("{1}{R}"),

@@ -15,8 +15,18 @@ fn thieves_fortune() -> CardIndex {
 fn thieves_fortune_unlocks_prowl_after_rogue_combat_damage_and_digs_four_keep_one() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, island())
-        .hand(0, &[thieves_fortune()])
-        .battlefield(0, &[island(), index::INKFATHOM_INFILTRATOR])
+        .hand(
+            0,
+            &[
+                thieves_fortune(),
+                mountain(),
+                plains(),
+                swamp(),
+                forest(),
+                island(),
+            ],
+        )
+        .battlefield(0, &[island(), island(), index::INKFATHOM_INFILTRATOR])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -57,7 +67,7 @@ fn thieves_fortune_unlocks_prowl_after_rogue_combat_damage_and_digs_four_keep_on
     let keep_card = seeded[2];
     let untouched_fifth = seeded[4];
 
-    // Now Prowl {U} makes Thieves' Fortune castable off the single Island.
+    // Now Prowl {U} makes Thieves' Fortune castable off the single remaining Island.
     tap_all_mana(&mut engine, p0);
     let Pending::Priority { legal, .. } = engine.pending() else {
         panic!("expected p0 priority in second main");

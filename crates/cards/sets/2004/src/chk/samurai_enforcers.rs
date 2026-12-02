@@ -11,7 +11,7 @@ card!(
     oracle_id = "9d0d19e4-34f9-4bfa-9c8b-74356d223a18",
     scryfall_id = "8b2be3fe-87a2-47b2-8af1-b99a48622c7b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Samurai Enforcers",
         mana_cost = mana!("{4}{W}{W}"),

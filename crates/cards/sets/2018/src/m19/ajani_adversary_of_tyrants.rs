@@ -16,7 +16,7 @@ card!(
     oracle_id = "b25bea73-7444-4ee2-8022-611461506117",
     scryfall_id = "5a6facfa-d73c-4f10-a3b7-d2653823423d",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani, Adversary of Tyrants",
         mana_cost = mana!("{2}{W}{W}"),

@@ -78,7 +78,7 @@ fn glimpse_of_nature_draws_on_your_creature_casts_this_turn_only() {
     assert_eq!(library_size(&engine, p0), lib_start - 2);
 
     // On P0's next turn, Glimpse of Nature has expired (only normal draw step ran).
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     let lib_turn3 = library_size(&engine, p0);
     cast_with_floating(&mut engine, p0, index::ORNITHOPTER);
     pass_until(&mut engine, stack_is_empty);

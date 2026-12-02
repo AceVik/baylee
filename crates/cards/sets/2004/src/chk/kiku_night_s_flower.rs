@@ -12,7 +12,7 @@ card!(
     scryfall_id = "07e18994-d08b-4a8e-abfb-b5531fd6f816",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kiku, Night's Flower",
         mana_cost = mana!("{B}{B}"),

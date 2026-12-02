@@ -11,7 +11,7 @@ card!(
     oracle_id = "d291d8f7-bb67-470c-8794-cd553c91e5cc",
     scryfall_id = "89cafccf-c199-4c07-857e-956adaf2817d",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bituminous Blast",
         mana_cost = mana!("{3}{B}{R}"),

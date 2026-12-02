@@ -10,7 +10,7 @@ card!(
     oracle_id = "c8e53740-c633-42f8-9e02-3434d6dc0b30",
     scryfall_id = "cb5a0bc1-ab01-4381-8f54-7381a2213cdf",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Puncture Bolt",
         mana_cost = mana!("{1}{R}"),

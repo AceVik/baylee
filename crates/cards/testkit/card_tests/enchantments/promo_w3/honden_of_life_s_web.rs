@@ -27,6 +27,14 @@ fn honden_of_life_s_web_creates_colorless_spirit_per_controlled_shrine() {
     let tokens = tokens_of(&engine, p0);
     assert_eq!(tokens.len(), 2);
     assert_eq!(pt(&engine, tokens[0]), (1, 1));
-    assert!(engine.state().object(tokens[0]).unwrap().characteristics().colors.is_empty());
+    assert!(
+        engine
+            .state()
+            .object(tokens[0])
+            .unwrap()
+            .characteristics()
+            .colors
+            .is_empty()
+    );
     assert!(tokens_of(&engine, p1).is_empty());
 }

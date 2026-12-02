@@ -11,7 +11,7 @@ card!(
     oracle_id = "891d5c5e-3d4d-4183-b9fd-ab694639d1c3",
     scryfall_id = "88357572-0edd-4115-93c3-49f6f5a191b4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Uproot",
         mana_cost = mana!("{3}{G}"),

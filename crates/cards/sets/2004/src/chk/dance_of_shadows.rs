@@ -11,7 +11,7 @@ card!(
     oracle_id = "67758f9f-4c5a-444b-957c-3a801bdb7eba",
     scryfall_id = "38a1b403-776f-4fd7-a77a-b73946ab179d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dance of Shadows",
         mana_cost = mana!("{3}{B}{B}"),

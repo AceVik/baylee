@@ -24,7 +24,7 @@ card!(
     scryfall_id = "72e4548b-c171-4f10-b896-af37543dcf0f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Marrow-Gnawer",
         mana_cost = mana!("{3}{B}{B}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "685a7f67-6809-4386-990f-c52d1846a584",
     scryfall_id = "019897e4-d3ba-43b1-9bd9-2ebba6e3b349",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rude Awakening",
         mana_cost = mana!("{4}{G}"),

@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/m19/liliana_the_necromancer.rs, played.
+//! `crates/cards/sets/2018/src/m19/liliana_the_necromancer.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -39,7 +39,9 @@ fn liliana_the_necromancer_all_three_abilities() {
     let elf = on_battlefield(&engine, p1, llanowar_elves()).expect("opp elf");
     activate(&mut engine, p0, card(), 2);
     target_objects(&mut engine, p0, &[angel, elf]);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     engine
         .apply(
             p0,
@@ -49,7 +51,10 @@ fn liliana_the_necromancer_all_three_abilities() {
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(engine.state().object(angel).unwrap().zone, Zone::Battlefield);
+    assert_eq!(
+        engine.state().object(angel).unwrap().zone,
+        Zone::Battlefield
+    );
     assert_eq!(engine.state().object(angel).unwrap().controller, p0);
     assert_eq!(engine.state().object(elf).unwrap().controller, p0);
 }

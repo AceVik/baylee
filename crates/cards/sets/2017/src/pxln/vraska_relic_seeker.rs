@@ -14,7 +14,7 @@ card!(
     oracle_id = "3c037103-5af0-40a8-bbbe-7f3f5958b6e9",
     scryfall_id = "967b7272-33a6-46e9-b0aa-4757aee54b3a",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vraska, Relic Seeker",
         mana_cost = mana!("{4}{B}{G}"),

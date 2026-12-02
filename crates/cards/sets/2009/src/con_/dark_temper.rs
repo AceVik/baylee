@@ -15,7 +15,7 @@ card!(
     oracle_id = "3a0ea41e-b4f5-4aa1-9f7a-158485313c64",
     scryfall_id = "e3209997-8cdc-40e9-9e95-92a0f33e7f8e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dark Temper",
         mana_cost = mana!("{2}{R}"),

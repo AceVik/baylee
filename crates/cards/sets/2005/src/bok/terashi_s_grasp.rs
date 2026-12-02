@@ -11,7 +11,7 @@ card!(
     oracle_id = "d4738552-3a5e-43c5-a975-8b77618bacaf",
     scryfall_id = "44f0d818-b463-4ef7-93b4-1ae341b52e2c",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Terashi's Grasp",
         mana_cost = mana!("{2}{W}"),

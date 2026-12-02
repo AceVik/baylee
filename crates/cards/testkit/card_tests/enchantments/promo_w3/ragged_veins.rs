@@ -27,9 +27,10 @@ fn ragged_veins_flashes_and_causes_life_loss_even_on_lethal_damage() {
     let mtn = on_battlefield(&engine, p0, mountain()).unwrap();
 
     // P1 declares Grizzly Bears attacking P0; P0 flashes Ragged Veins during Combat!
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

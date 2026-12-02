@@ -11,7 +11,7 @@ card!(
     oracle_id = "eb421a1b-147f-422b-bb8d-483a182a4096",
     scryfall_id = "32dfe9aa-8303-460b-a4c3-e5533af2e1fd",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vacuumelt",
         mana_cost = mana!("{2}{U}"),

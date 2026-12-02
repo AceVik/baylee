@@ -10,7 +10,7 @@ card!(
     oracle_id = "89c5dec1-cefe-4ce3-a9df-b5cb9fa73b35",
     scryfall_id = "d8efa02d-c301-47e1-8cdf-26ff9e97a243",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Twisted Justice",
         mana_cost = mana!("{4}{U}{B}"),

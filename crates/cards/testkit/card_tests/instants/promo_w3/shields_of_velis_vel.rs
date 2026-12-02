@@ -26,7 +26,11 @@ fn shields_of_velis_vel_buffs_target_players_creatures_with_all_types_uot() {
         &[],
     );
     let spell_id = in_hand(&engine, P0, shields_of_velis_vel()).expect("in hand");
-    let spell_ch = engine.state().object(spell_id).expect("card").characteristics();
+    let spell_ch = engine
+        .state()
+        .object(spell_id)
+        .expect("card")
+        .characteristics();
     assert!(spell_ch.keywords.contains(KeywordSet::CHANGELING));
     assert!(spell_ch.types.contains(TypeSet::KINDRED));
 
@@ -44,7 +48,11 @@ fn shields_of_velis_vel_buffs_target_players_creatures_with_all_types_uot() {
     assert_eq!(pt(&engine, giant), (3, 3), "opponent's creature unchanged");
 
     for id in [bears, lions] {
-        let ch = engine.state().object(id).expect("creature").characteristics();
+        let ch = engine
+            .state()
+            .object(id)
+            .expect("creature")
+            .characteristics();
         assert!(ch.subtypes.contains(subtypes::creature::DRAGON));
         assert!(ch.subtypes.contains(subtypes::creature::FAERIE));
     }

@@ -23,6 +23,7 @@ pub mod instants {
     mod pkg4_instants;
     mod promo_w2a;
     mod promo_w2b;
+    mod promo_w3;
     mod promo_w4;
     mod promo_w4b;
 

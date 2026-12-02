@@ -19,7 +19,7 @@ card!(
     oracle_id = "18a98d44-54ee-4d6d-ab32-27e294ac8995",
     scryfall_id = "7611a97d-6500-4311-baa1-be3ee0791f3a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mark of Sakiko",
         mana_cost = mana!("{1}{G}"),

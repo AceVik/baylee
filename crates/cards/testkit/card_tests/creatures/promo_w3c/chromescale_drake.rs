@@ -36,7 +36,11 @@ fn chromescale_drake_has_affinity_flying_and_sorts_artifacts_to_hand_rest_to_gra
     hand_to_library_top(&mut e, lk::P0, welding_jar());
     hand_to_library_top(&mut e, lk::P0, ornithopter());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 3), (ManaColor::Colorless, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Blue, 3), (ManaColor::Colorless, 2)],
+    );
     assert!(!lk::castable(&e, lk::P0, chromescale_drake()));
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 1)]);
     assert!(lk::castable(&e, lk::P0, chromescale_drake()));

@@ -68,11 +68,15 @@ fn psychic_overload_taps_locks_untap_and_untaps_on_two_discarded_artifacts() {
     } = engine.pending().clone()
     {
         assert_eq!(player, p0);
-        assert!(
-            options
-                .iter()
-                .all(|&id| engine.state().object(id).unwrap().characteristics().types.contains(TypeSet::ARTIFACT))
-        );
+        assert!(options.iter().all(|&id| {
+            engine
+                .state()
+                .object(id)
+                .unwrap()
+                .characteristics()
+                .types
+                .contains(TypeSet::ARTIFACT)
+        }));
         engine
             .apply(
                 p0,

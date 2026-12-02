@@ -33,46 +33,49 @@ fn barkshell_blessing_pumps_two_creatures_via_conspire_until_eot() {
     let vanguard = on_battlefield(&engine, p0, index::ELITE_VANGUARD).unwrap();
     let bears = on_battlefield(&engine, p0, index::GRIZZLY_BEARS).unwrap();
 
-    tap_all_mana(&mut engine, p0);
+    let my_forest = on_battlefield(&engine, p0, forest()).unwrap();
+    engine
+        .apply(p0, PlayerAction::ActivateManaAbility { source: my_forest })
+        .unwrap();
     let spell = in_hand(&engine, p0, barkshell_blessing()).unwrap();
     engine
         .apply(p0, PlayerAction::CastSpell { card: spell })
         .unwrap();
 
     let mut targeted_original = false;
-    let mut tapped_count = 0_usize;
-    partials_w1b_kit::drive(&mut engine, stack_is_empty, |_, pending| match pending {
-        Pending::YesNo {
-            prompt: YesNoPrompt::Conspire,
-            ..
-        }
-        | Pending::YesNo {
-            prompt: YesNoPrompt::MayDo,
-            ..
-        } => Some(PlayerAction::YesNo(true)),
-        Pending::ChooseTargets { .. } => {
-            if !targeted_original {
-                targeted_original = true;
-                Some(PlayerAction::ChooseTargets {
-                    objects: vec![bears],
-                    players: vec![],
-                })
-            } else {
-                Some(PlayerAction::ChooseTargets {
-                    objects: vec![vanguard],
-                    players: vec![],
-                })
+    partials_w1b_kit::drive(
+        &mut engine,
+        |e| stack_is_empty(e) && matches!(e.pending(), Pending::Priority { .. }),
+        |_, pending| match pending {
+            Pending::YesNo {
+                prompt: YesNoPrompt::Conspire,
+                ..
             }
-        }
-        Pending::ChooseCards { .. } => {
-            tapped_count += 1;
-            let tap_me = if tapped_count == 1 { elves } else { vanguard };
-            Some(PlayerAction::ChooseObjects {
-                objects: vec![tap_me],
-            })
-        }
-        _ => None,
-    });
+            | Pending::YesNo {
+                prompt: YesNoPrompt::MayDo,
+                ..
+            } => Some(PlayerAction::YesNo(true)),
+            Pending::ChooseTargets { .. } => {
+                if targeted_original {
+                    Some(PlayerAction::ChooseTargets {
+                        objects: vec![vanguard],
+                        players: vec![],
+                    })
+                } else {
+                    targeted_original = true;
+                    Some(PlayerAction::ChooseTargets {
+                        objects: vec![bears],
+                        players: vec![],
+                    })
+                }
+            }
+            Pending::ChooseCards { options, min, .. } => {
+                let pick = options.iter().copied().take(usize::from(*min)).collect();
+                Some(PlayerAction::ChooseObjects { objects: pick })
+            }
+            _ => None,
+        },
+    );
 
     assert!(is_tapped(&engine, elves));
     assert!(is_tapped(&engine, vanguard));

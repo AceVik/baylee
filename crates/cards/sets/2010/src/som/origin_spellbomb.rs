@@ -12,7 +12,7 @@ card!(
     oracle_id = "3de0e14f-c917-4c00-8341-1170ac9b3cbc",
     scryfall_id = "91e7faa4-160e-47d9-a9a1-5928d9d2b5e4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Origin Spellbomb",
         mana_cost = mana!("{1}"),

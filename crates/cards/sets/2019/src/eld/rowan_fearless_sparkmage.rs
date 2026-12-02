@@ -13,7 +13,7 @@ card!(
     oracle_id = "cd83f886-c651-4ad7-82ca-2446c60c8f94",
     scryfall_id = "030f4058-54e5-4333-bd6c-2789c334bf12",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rowan, Fearless Sparkmage",
         mana_cost = mana!("{3}{R}{R}"),

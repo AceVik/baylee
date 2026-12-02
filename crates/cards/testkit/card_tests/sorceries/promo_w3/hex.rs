@@ -46,7 +46,7 @@ fn hex_requires_exactly_six_targets_and_destroys_all_six() {
     tap_all_mana(&mut five, p0);
     let hex_five = in_hand(&five, p0, hex()).unwrap();
     assert!(
-        !priority_offer(&five).cast_spells.contains(&hex_five),
+        !priority_offer(&five).castable.contains(&hex_five),
         "Hex cannot be cast when fewer than 6 creatures exist"
     );
 

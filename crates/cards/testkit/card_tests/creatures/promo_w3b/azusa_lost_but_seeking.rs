@@ -32,7 +32,8 @@ fn azusa_lost_but_seeking_grants_two_extra_land_drops_only_to_controller() {
     // Controller plays 3 lands (1 normal + 2 extra from Azusa).
     for card in [forest(), island(), plains()] {
         let id = in_hand(&e, lk::P0, card).unwrap();
-        e.apply(lk::P0, PlayerAction::PlayLand { card: id }).unwrap();
+        e.apply(lk::P0, PlayerAction::PlayLand { card: id })
+            .unwrap();
     }
     assert!(on_battlefield(&e, lk::P0, forest()).is_some());
     assert!(on_battlefield(&e, lk::P0, island()).is_some());
@@ -49,11 +50,21 @@ fn azusa_lost_but_seeking_grants_two_extra_land_drops_only_to_controller() {
     // Opponent is still limited to 1 land per turn.
     reach_their_main_phase(&mut e, lk::P1);
     let opp_swamps = mine(&e, lk::P1, swamp(), Zone::Hand);
-    e.apply(lk::P1, PlayerAction::PlayLand { card: opp_swamps[0] })
-        .unwrap();
+    e.apply(
+        lk::P1,
+        PlayerAction::PlayLand {
+            card: opp_swamps[0],
+        },
+    )
+    .unwrap();
     assert!(
-        e.apply(lk::P1, PlayerAction::PlayLand { card: opp_swamps[1] })
-            .is_err(),
+        e.apply(
+            lk::P1,
+            PlayerAction::PlayLand {
+                card: opp_swamps[1]
+            }
+        )
+        .is_err(),
         "Azusa grants extra land drops only to its controller"
     );
 }

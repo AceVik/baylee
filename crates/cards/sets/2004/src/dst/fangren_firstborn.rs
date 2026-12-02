@@ -13,7 +13,7 @@ card!(
     oracle_id = "2affbe3f-5292-43d9-a08c-23bf44629cc9",
     scryfall_id = "97d5fc3c-7f6b-42a5-a482-d789a2a421c7",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fangren Firstborn",
         mana_cost = mana!("{1}{G}{G}{G}"),

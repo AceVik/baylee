@@ -45,8 +45,9 @@ fn uncontrolled_infestation_enchants_nonbasic_only_and_destroys_when_tapped() {
     engine
         .apply(
             p1,
-            PlayerAction::ActivateManaAbility {
+            PlayerAction::ActivateAbility {
                 source: p1_badlands,
+                ability_index: 0,
             },
         )
         .unwrap();

@@ -1,4 +1,4 @@
-//! crates/cards/sets/2016/src/ogw/nissa_voice_of_zendikar.rs, played.
+//! `crates/cards/sets/2016/src/ogw/nissa_voice_of_zendikar.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

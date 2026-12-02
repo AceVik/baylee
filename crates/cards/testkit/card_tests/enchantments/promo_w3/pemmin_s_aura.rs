@@ -52,7 +52,13 @@ fn pemmin_s_aura_untaps_grants_evasion_shroud_and_modal_pt_shift() {
 
     // Tap Elves for {G}, then untap it with ability 1 ({U}).
     engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: elves })
+        .apply(
+            p0,
+            PlayerAction::ActivateAbility {
+                source: elves,
+                ability_index: 0,
+            },
+        )
         .unwrap();
     assert!(is_tapped(&engine, elves));
     tap_mana_where(&mut engine, p0, |id| id == islands[3]);
@@ -68,7 +74,9 @@ fn pemmin_s_aura_untaps_grants_evasion_shroud_and_modal_pt_shift() {
 
     tap_mana_where(&mut engine, p0, |id| id == islands[5]);
     activate(&mut engine, p0, pemmin_s_aura(), 4);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseCastMode { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCastMode { .. })
+    });
     engine.apply(p0, PlayerAction::ChooseMode(1)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(pt(&engine, elves), (0, 2));
@@ -79,7 +87,7 @@ fn pemmin_s_aura_untaps_grants_evasion_shroud_and_modal_pt_shift() {
     pass_until(&mut engine, stack_is_empty);
     assert!(keywords(&engine, elves).contains(KeywordSet::SHROUD));
 
-    reach_their_main_phase(&mut engine, p1);
+    engine.apply(p0, PlayerAction::PassPriority).unwrap();
     cast_from_hand(&mut engine, p1, shock());
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
         unreachable!()

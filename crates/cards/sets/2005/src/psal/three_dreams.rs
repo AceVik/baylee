@@ -13,7 +13,7 @@ card!(
     oracle_id = "b3f9da94-c822-49b8-a1fc-be82189206af",
     scryfall_id = "4c06b86e-c3fc-4703-affa-0ee2d9613854",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Three Dreams",
         mana_cost = mana!("{4}{W}"),

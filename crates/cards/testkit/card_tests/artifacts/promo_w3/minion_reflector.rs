@@ -12,7 +12,14 @@ fn minion_reflector_copies_own_nontoken_creature_with_haste_until_end_step() {
     let mut engine = Duel::new(SEED, mountain())
         .battlefield(
             0,
-            &[minion_reflector(), mountain(), mountain(), forest(), forest()],
+            &[
+                minion_reflector(),
+                mountain(),
+                mountain(),
+                mountain(),
+                forest(),
+                forest(),
+            ],
         )
         .hand(0, &[gray_ogre()])
         .start();
@@ -22,9 +29,10 @@ fn minion_reflector_copies_own_nontoken_creature_with_haste_until_end_step() {
     // Tap all 4 mana ({R}{R}{G}{G}), spend {1}{R} on Gray Ogre, leaving {2} for Minion Reflector.
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, gray_ogre());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

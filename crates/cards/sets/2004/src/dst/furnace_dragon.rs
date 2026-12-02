@@ -14,7 +14,7 @@ card!(
     scryfall_id = "62f5c675-b629-45ec-907c-36594f5fe54a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Furnace Dragon",
         mana_cost = mana!("{6}{R}{R}{R}"),

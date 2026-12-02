@@ -73,40 +73,40 @@ fn aethertow_puts_attackers_on_top_and_conspire_copies_to_tuck_two() {
 
     let mut targeted_original = false;
     let mut saw_options = Vec::new();
-    let mut tapped_allies = 0_usize;
-    partials_w1b_kit::drive(&mut engine, stack_is_empty, |_, pending| match pending {
-        Pending::YesNo {
-            prompt: YesNoPrompt::Conspire,
-            ..
-        }
-        | Pending::YesNo {
-            prompt: YesNoPrompt::MayDo,
-            ..
-        } => Some(PlayerAction::YesNo(true)),
-        Pending::ChooseTargets { options, .. } => {
-            if !targeted_original {
-                targeted_original = true;
-                saw_options = options.clone();
-                Some(PlayerAction::ChooseTargets {
-                    objects: vec![bears],
-                    players: vec![],
-                })
-            } else {
-                Some(PlayerAction::ChooseTargets {
-                    objects: vec![giant],
-                    players: vec![],
-                })
+    partials_w1b_kit::drive(
+        &mut engine,
+        |e| stack_is_empty(e) && matches!(e.pending(), Pending::Priority { .. }),
+        |_, pending| match pending {
+            Pending::YesNo {
+                prompt: YesNoPrompt::Conspire,
+                ..
             }
-        }
-        Pending::ChooseCards { .. } => {
-            tapped_allies += 1;
-            let ally = if tapped_allies == 1 { ally_w } else { ally_u };
-            Some(PlayerAction::ChooseObjects {
-                objects: vec![ally],
-            })
-        }
-        _ => None,
-    });
+            | Pending::YesNo {
+                prompt: YesNoPrompt::MayDo,
+                ..
+            } => Some(PlayerAction::YesNo(true)),
+            Pending::ChooseTargets { options, .. } => {
+                if targeted_original {
+                    Some(PlayerAction::ChooseTargets {
+                        objects: vec![giant],
+                        players: vec![],
+                    })
+                } else {
+                    targeted_original = true;
+                    saw_options = options.clone();
+                    Some(PlayerAction::ChooseTargets {
+                        objects: vec![bears],
+                        players: vec![],
+                    })
+                }
+            }
+            Pending::ChooseCards { options, min, .. } => {
+                let pick = options.iter().copied().take(usize::from(*min)).collect();
+                Some(PlayerAction::ChooseObjects { objects: pick })
+            }
+            _ => None,
+        },
+    );
 
     assert!(saw_options.contains(&bears));
     assert!(saw_options.contains(&giant));

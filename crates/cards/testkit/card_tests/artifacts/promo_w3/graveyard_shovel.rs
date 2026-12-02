@@ -31,9 +31,10 @@ fn graveyard_shovel_exiles_chosen_graveyard_card_and_gains_life_only_for_creatur
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -54,7 +55,7 @@ fn graveyard_shovel_exiles_chosen_graveyard_card_and_gains_life_only_for_creatur
     assert_eq!(legends_kit::life(&engine, p0), 22);
 
     // Next turn Activation 2: P1 exiles noncreature Forest -> P0 gains 0 additional life.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, graveyard_shovel(), 0);
     engine
@@ -66,9 +67,10 @@ fn graveyard_shovel_exiles_chosen_graveyard_card_and_gains_life_only_for_creatur
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

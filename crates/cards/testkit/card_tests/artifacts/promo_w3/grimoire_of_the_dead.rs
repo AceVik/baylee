@@ -38,7 +38,7 @@ fn grimoire_of_the_dead_accumulates_study_counters_and_reanimates_all_creatures_
 
     for (idx, card) in discards.into_iter().enumerate() {
         if idx > 0 {
-            assert!(walk_to_own_main(&mut engine, p0));
+            next_own_main(&mut engine, p0);
         }
         tap_all_mana(&mut engine, p0);
         activate(&mut engine, p0, grimoire_of_the_dead(), 0);
@@ -54,12 +54,12 @@ fn grimoire_of_the_dead_accumulates_study_counters_and_reanimates_all_creatures_
         pass_until(&mut engine, stack_is_empty);
         assert_eq!(
             counters_on(&engine, grimoire, baylee_cards_dsl::counters::STUDY),
-            u32::try_from(idx + 1).unwrap()
+            u16::try_from(idx + 1).unwrap()
         );
     }
 
     // Activate ultimate on next turn: {T}, Remove three study counters, Sacrifice -> reanimate all creatures.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     activate(&mut engine, p0, grimoire_of_the_dead(), 1);
     pass_until(&mut engine, stack_is_empty);
 
@@ -68,26 +68,42 @@ fn grimoire_of_the_dead_accumulates_study_counters_and_reanimates_all_creatures_
     let reanimated_elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
     assert!(in_graveyard(&engine, p1, mountain()).is_some());
 
-    let ogre_chars = engine.state().object(reanimated_ogre).unwrap().characteristics();
+    let ogre_chars = engine
+        .state()
+        .object(reanimated_ogre)
+        .unwrap()
+        .characteristics();
     assert!(ogre_chars.colors.contains(baylee_core::color::Color::Black));
     assert!(ogre_chars.colors.contains(baylee_core::color::Color::Red));
     assert!(
         ogre_chars
             .subtypes
-            .contains(&baylee_core::generated::subtypes::creature::ZOMBIE)
+            .contains(baylee_core::generated::subtypes::creature::ZOMBIE)
     );
 
-    let elves_chars = engine.state().object(reanimated_elves).unwrap().characteristics();
-    assert!(elves_chars.colors.contains(baylee_core::color::Color::Black));
-    assert!(elves_chars.colors.contains(baylee_core::color::Color::Green));
+    let elves_chars = engine
+        .state()
+        .object(reanimated_elves)
+        .unwrap()
+        .characteristics();
     assert!(
         elves_chars
-            .subtypes
-            .contains(&baylee_core::generated::subtypes::creature::ZOMBIE)
+            .colors
+            .contains(baylee_core::color::Color::Black)
+    );
+    assert!(
+        elves_chars
+            .colors
+            .contains(baylee_core::color::Color::Green)
     );
     assert!(
         elves_chars
             .subtypes
-            .contains(&baylee_core::generated::subtypes::creature::ELF)
+            .contains(baylee_core::generated::subtypes::creature::ZOMBIE)
+    );
+    assert!(
+        elves_chars
+            .subtypes
+            .contains(baylee_core::generated::subtypes::creature::ELF)
     );
 }

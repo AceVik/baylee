@@ -12,7 +12,7 @@ card!(
     oracle_id = "d83bf132-e67e-4af0-b236-4f7a32fa3dec",
     scryfall_id = "01e19753-b94b-458f-a51b-c8ec8fbec6c8",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Harsh Deceiver",
         mana_cost = mana!("{3}{W}"),

@@ -15,7 +15,16 @@ fn bituminous_blast() -> CardIndex {
 fn bituminous_blast_cascades_skips_costlier_nonland_and_deals_four_damage() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, mountain())
-        .hand(0, &[bituminous_blast()])
+        .hand(
+            0,
+            &[
+                bituminous_blast(),
+                index::CRAW_WURM,
+                mountain(),
+                index::GRIZZLY_BEARS,
+                swamp(),
+            ],
+        )
         .battlefield(
             0,
             &[mountain(), mountain(), mountain(), swamp(), mountain()],

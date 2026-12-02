@@ -23,9 +23,10 @@ fn panic_spellbomb_prevents_blocking_this_turn_and_optionally_draws_for_r() {
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, panic_spellbomb(), 0);
     let _ = aim_at(&mut engine, p0, p1_giant);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

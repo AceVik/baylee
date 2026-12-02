@@ -14,7 +14,18 @@ fn moldervine_cloak() -> CardIndex {
 fn moldervine_cloak_dredges_back_and_grants_three_three() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[island(), island(), island(), forest(), forest(), forest(), grizzly_bears()])
+        .battlefield(
+            0,
+            &[
+                island(),
+                island(),
+                island(),
+                forest(),
+                forest(),
+                forest(),
+                grizzly_bears(),
+            ],
+        )
         .hand(0, &[moldervine_cloak(), counsel_of_the_soratami()])
         .start();
     keep_mulligans(&mut engine);

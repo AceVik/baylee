@@ -17,22 +17,20 @@ fn kami_of_the_palace_fields() -> CardIndex {
 fn kami_of_the_palace_fields_has_flying_first_strike_and_soulshift_5() {
     let mut e = lk::game(
         SEED,
+        &[kami_of_the_palace_fields()],
+        &[index::GRIZZLY_BEARS, index::WIND_DRAKE],
         &[
-            kami_of_the_palace_fields(),
+            index::LIGHTNING_BOLT,
             kami_of_the_palace_fields(),
             index::HUNDRED_TALON_KAMI,
         ],
-        &[index::GRIZZLY_BEARS, index::WIND_DRAKE],
-        &[index::LIGHTNING_BOLT],
         &[],
     );
-    let kamis = all_on_battlefield(&e, lk::P0, kami_of_the_palace_fields());
-    let kami = kamis[0];
-    let mv6_spirit = kamis[1];
-    let mv5_spirit = lk::obj(&e, lk::P0, index::HUNDRED_TALON_KAMI);
+    let kami = lk::obj(&e, lk::P0, kami_of_the_palace_fields());
+    let mv6_spirit = hand_to_graveyard(&mut e, lk::P0, kami_of_the_palace_fields());
+    let mv5_spirit = hand_to_graveyard(&mut e, lk::P0, index::HUNDRED_TALON_KAMI);
     let bears = lk::obj(&e, lk::P1, index::GRIZZLY_BEARS);
     let drake = lk::obj(&e, lk::P1, index::WIND_DRAKE);
-    bury(&mut e, &[mv5_spirit, mv6_spirit]);
 
     // Ground Bears cannot block; flying 2/2 Wind Drake dies to First Strike before dealing damage.
     let offer = lk::attack(&mut e, &[kami]);
@@ -43,7 +41,11 @@ fn kami_of_the_palace_fields_has_flying_first_strike_and_soulshift_5() {
 
     assert_eq!(lk::zone_of(&e, drake), Zone::Graveyard);
     assert_eq!(lk::zone_of(&e, kami), Zone::Battlefield);
-    assert_eq!(lk::damage_on(&e, kami), 0, "first strike prevents combat damage");
+    assert_eq!(
+        lk::damage_on(&e, kami),
+        0,
+        "first strike prevents combat damage"
+    );
 
     // Kill Kami -> Soulshift 5 offers MV 5 Spirit, excludes MV 6 Spirit.
     lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);

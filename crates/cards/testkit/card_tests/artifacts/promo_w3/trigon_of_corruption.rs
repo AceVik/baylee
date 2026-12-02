@@ -10,10 +10,7 @@ fn trigon_of_corruption_enters_with_three_recharges_with_bb_and_puts_minus_count
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, swamp())
-        .battlefield(
-            0,
-            &[swamp(), swamp(), swamp(), swamp(), swamp(), swamp()],
-        )
+        .battlefield(0, &[swamp(), swamp(), swamp(), swamp(), swamp(), swamp()])
         .hand(0, &[trigon_of_corruption()])
         .battlefield(1, &[hill_giant()])
         .start();
@@ -44,7 +41,7 @@ fn trigon_of_corruption_enters_with_three_recharges_with_bb_and_puts_minus_count
     assert_eq!(counters_on(&engine, trigon, CounterKind::Charge), 4);
 
     // Next turn remove 1 charge counter ({2}, {T}) -> -1/-1 counter on Hill Giant.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let swamps = all_on_battlefield(&engine, p0, swamp());
     for s in &swamps[..2] {
         engine

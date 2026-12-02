@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/prix/huatli_radiant_champion.rs, played.
+//! `crates/cards/sets/2018/src/prix/huatli_radiant_champion.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -43,7 +43,9 @@ fn huatli_radiant_champion_all_three_abilities() {
     let hand_before = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     float_mana(&mut engine, p0, ManaColor::Green, 1);
     cast_with_floating(&mut engine, p0, llanowar_elves());
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(

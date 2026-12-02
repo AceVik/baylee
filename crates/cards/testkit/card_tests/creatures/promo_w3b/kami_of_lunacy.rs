@@ -16,22 +16,21 @@ fn kami_of_lunacy() -> CardIndex {
 fn kami_of_lunacy_flies_and_soulshift_5_returns_mv5_spirit() {
     let mut e = lk::game(
         SEED,
+        &[kami_of_lunacy()],
+        &[index::GRIZZLY_BEARS],
         &[
-            kami_of_lunacy(),
+            index::LIGHTNING_BOLT,
             index::HUNDRED_TALON_KAMI,
             index::KAMI_OF_THE_PALACE_FIELDS,
             index::GRIZZLY_BEARS,
         ],
-        &[index::GRIZZLY_BEARS],
-        &[index::LIGHTNING_BOLT],
         &[],
     );
     let kami = lk::obj(&e, lk::P0, kami_of_lunacy());
     let bears = lk::obj(&e, lk::P1, index::GRIZZLY_BEARS);
-    let mv5_spirit = lk::obj(&e, lk::P0, index::HUNDRED_TALON_KAMI);
-    let mv6_spirit = lk::obj(&e, lk::P0, index::KAMI_OF_THE_PALACE_FIELDS);
-    let non_spirit = lk::obj(&e, lk::P0, index::GRIZZLY_BEARS);
-    bury(&mut e, &[mv5_spirit, mv6_spirit, non_spirit]);
+    let mv5_spirit = hand_to_graveyard(&mut e, lk::P0, index::HUNDRED_TALON_KAMI);
+    let mv6_spirit = hand_to_graveyard(&mut e, lk::P0, index::KAMI_OF_THE_PALACE_FIELDS);
+    let non_spirit = hand_to_graveyard(&mut e, lk::P0, index::GRIZZLY_BEARS);
 
     let offer = lk::attack(&mut e, &[kami]);
     assert!(!lk::may_block(&offer, bears, kami));

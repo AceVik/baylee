@@ -98,7 +98,7 @@ fn rude_awakening_plays_untap_mode_animate_mode_and_entwine() {
     );
 
     // 3. Entwine ({6}{G}{G} = 8 mana): untaps ALL 8 Forests AND animates them into 2/2s.
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, rude_awakening());
     let both = choose_cast_kind(&engine, CastModeKind::Modes(3));

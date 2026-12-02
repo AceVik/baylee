@@ -46,7 +46,10 @@ fn he_who_hungers_sacrifices_your_spirit_at_sorcery_speed_for_targeted_discard()
     };
     assert_eq!((min, max), (1, 1));
     assert!(options.contains(&hungers) && options.contains(&my_spirit));
-    assert!(!options.contains(&my_bears), "non-Spirit cannot be sacrificed");
+    assert!(
+        !options.contains(&my_bears),
+        "non-Spirit cannot be sacrificed"
+    );
     assert!(
         !options.contains(&their_spirit),
         "opponent's Spirit cannot be sacrificed"
@@ -60,7 +63,9 @@ fn he_who_hungers_sacrifices_your_spirit_at_sorcery_speed_for_targeted_discard()
     .unwrap();
 
     // On resolution, P0 views P1's hand and chooses Lightning Bolt for P1 to discard.
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards {
         player,
         options,
@@ -101,20 +106,19 @@ fn he_who_hungers_sacrifices_your_spirit_at_sorcery_speed_for_targeted_discard()
 fn he_who_hungers_flies_and_soulshift_4_returns_mv4_spirit() {
     let mut e = lk::game(
         SEED,
+        &[he_who_hungers()],
+        &[index::GRIZZLY_BEARS],
         &[
-            he_who_hungers(),
+            index::LIGHTNING_BOLT,
             index::BURR_GRAFTER,
             index::HUNDRED_TALON_KAMI,
         ],
-        &[index::GRIZZLY_BEARS],
-        &[index::LIGHTNING_BOLT],
         &[],
     );
     let hungers = lk::obj(&e, lk::P0, he_who_hungers());
     let bears = lk::obj(&e, lk::P1, index::GRIZZLY_BEARS);
-    let mv4_spirit = lk::obj(&e, lk::P0, index::BURR_GRAFTER);
-    let mv5_spirit = lk::obj(&e, lk::P0, index::HUNDRED_TALON_KAMI);
-    bury(&mut e, &[mv4_spirit, mv5_spirit]);
+    let mv4_spirit = hand_to_graveyard(&mut e, lk::P0, index::BURR_GRAFTER);
+    let mv5_spirit = hand_to_graveyard(&mut e, lk::P0, index::HUNDRED_TALON_KAMI);
 
     let offer = lk::attack(&mut e, &[hungers]);
     assert!(!lk::may_block(&offer, bears, hungers));

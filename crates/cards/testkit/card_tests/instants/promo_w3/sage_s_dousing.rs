@@ -88,7 +88,11 @@ fn sage_s_dousing_lets_paid_spell_resolve_and_draws_with_wizard() {
     lk::settle(&mut engine);
 
     assert_eq!(lk::pool_total(&engine, P1), 0, "P1 paid the {{3}} tax");
-    assert_eq!(lk::life(&engine, P0), 18, "paid Shock resolved for 2 damage");
+    assert_eq!(
+        lk::life(&engine, P0),
+        18,
+        "paid Shock resolved for 2 damage"
+    );
     assert_eq!(
         library_size(&engine, P0),
         p0_lib_before - 1,

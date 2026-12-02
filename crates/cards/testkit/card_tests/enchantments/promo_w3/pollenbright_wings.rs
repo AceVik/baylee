@@ -47,9 +47,10 @@ fn pollenbright_wings_grants_flying_and_makes_saprolings_on_player_damage() {
     assert!(keywords(&engine, elemental).contains(KeywordSet::FLYING));
 
     // P1's non-flying Grizzly Bears cannot block; Earth Elemental deals 4 combat dmg -> 4 1/1 green Saprolings.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -58,9 +59,10 @@ fn pollenbright_wings_grants_flying_and_makes_saprolings_on_player_damage() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     let bears = on_battlefield(&engine, p1, grizzly_bears()).unwrap();
     assert!(
         engine

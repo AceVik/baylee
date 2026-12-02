@@ -13,7 +13,7 @@ card!(
     oracle_id = "6af2b898-7ba0-4641-8234-5171397cf602",
     scryfall_id = "be409a80-846c-4883-8aee-c2e3f973fc0f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trigon of Infestation",
         mana_cost = mana!("{4}"),

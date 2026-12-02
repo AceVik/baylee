@@ -13,7 +13,7 @@ card!(
     oracle_id = "542423cb-fbfb-4a2f-9f6d-87b273a95e96",
     scryfall_id = "791fdd9a-0ab6-4db9-84f9-859d2d862518",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani, Valiant Protector",
         mana_cost = mana!("{4}{G}{W}"),

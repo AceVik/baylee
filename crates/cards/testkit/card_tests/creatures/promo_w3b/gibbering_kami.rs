@@ -16,22 +16,21 @@ fn gibbering_kami() -> CardIndex {
 fn gibbering_kami_flies_and_soulshift_3_filters_by_mv_and_subtype() {
     let mut e = lk::game(
         SEED,
+        &[gibbering_kami()],
+        &[index::GRIZZLY_BEARS],
         &[
-            gibbering_kami(),
+            index::LIGHTNING_BOLT,
             index::KAMI_OF_TWISTED_REFLECTION,
             index::BURR_GRAFTER,
             index::GRIZZLY_BEARS,
         ],
-        &[index::GRIZZLY_BEARS],
-        &[index::LIGHTNING_BOLT],
         &[],
     );
     let kami = lk::obj(&e, lk::P0, gibbering_kami());
     let bears = lk::obj(&e, lk::P1, index::GRIZZLY_BEARS);
-    let mv3_spirit = lk::obj(&e, lk::P0, index::KAMI_OF_TWISTED_REFLECTION);
-    let mv4_spirit = lk::obj(&e, lk::P0, index::BURR_GRAFTER);
-    let non_spirit = lk::obj(&e, lk::P0, index::GRIZZLY_BEARS);
-    bury(&mut e, &[mv3_spirit, mv4_spirit, non_spirit]);
+    let mv3_spirit = hand_to_graveyard(&mut e, lk::P0, index::KAMI_OF_TWISTED_REFLECTION);
+    let mv4_spirit = hand_to_graveyard(&mut e, lk::P0, index::BURR_GRAFTER);
+    let non_spirit = hand_to_graveyard(&mut e, lk::P0, index::GRIZZLY_BEARS);
 
     // Flying evades ground Grizzly Bears.
     let offer = lk::attack(&mut e, &[kami]);

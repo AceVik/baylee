@@ -39,7 +39,9 @@ fn ad_nauseam_reveals_into_hand_loses_mv_life_and_repeats_until_declined() {
     cast_with_floating(&mut engine, P0, ad_nauseam());
 
     // First iteration happens automatically (Grizzly Bears, MV 2), then prompts.
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     assert!(
         in_hand(&engine, P0, index::GRIZZLY_BEARS).is_some(),
         "first revealed card moved to hand"
@@ -48,12 +50,18 @@ fn ad_nauseam_reveals_into_hand_loses_mv_life_and_repeats_until_declined() {
 
     // Repeat once -> Serra Angel (MV 5).
     lk::yes_no(&mut engine, true);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     assert!(
         in_hand(&engine, P0, index::SERRA_ANGEL).is_some(),
         "second revealed card moved to hand"
     );
-    assert_eq!(lk::life(&engine, P0), 13, "lost 5 more life for Serra Angel");
+    assert_eq!(
+        lk::life(&engine, P0),
+        13,
+        "lost 5 more life for Serra Angel"
+    );
 
     // Stop repeating -> Craw Wurm stays on top of library.
     lk::yes_no(&mut engine, false);

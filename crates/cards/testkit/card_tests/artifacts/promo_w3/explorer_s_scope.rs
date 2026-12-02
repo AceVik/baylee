@@ -19,15 +19,16 @@ fn explorers_scope_puts_revealed_land_tapped_and_leaves_nonland_on_top() {
     let elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
     let top_plains = hand_to_library_top(&mut engine, p0, plains());
 
-    tap_all_mana(&mut engine, p0);
+    tap_lands(&mut engine, p0);
     activate(&mut engine, p0, explorer_s_scope(), 0);
     let _ = aim_at(&mut engine, p0, elves);
     pass_until(&mut engine, stack_is_empty);
 
     // Attack with Plains on top -> put onto battlefield tapped.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -36,9 +37,10 @@ fn explorers_scope_puts_revealed_land_tapped_and_leaves_nonland_on_top() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     let Pending::ChooseCards {
         options, min, max, ..
     } = engine.pending().clone()
@@ -67,9 +69,10 @@ fn explorers_scope_puts_revealed_land_tapped_and_leaves_nonland_on_top() {
     // Next turn: put Gray Ogre (nonland) on top and attack -> stays on top of library.
     assert!(walk_to_own_main(&mut engine, p0));
     let top_ogre = hand_to_library_top(&mut engine, p0, gray_ogre());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -78,9 +81,10 @@ fn explorers_scope_puts_revealed_land_tapped_and_leaves_nonland_on_top() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     let Pending::ChooseCards {
         options, min, max, ..
     } = engine.pending().clone()
@@ -99,7 +103,12 @@ fn explorers_scope_puts_revealed_land_tapped_and_leaves_nonland_on_top() {
     legends_kit::through_combat(&mut engine);
 
     assert_eq!(
-        engine.state().zones.list(ZoneLocation::Library(p0)).last().copied(),
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Library(p0))
+            .last()
+            .copied(),
         Some(top_ogre)
     );
 }

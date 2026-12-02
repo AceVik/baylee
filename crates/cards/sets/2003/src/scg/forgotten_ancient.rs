@@ -12,7 +12,7 @@ card!(
     oracle_id = "2ef75cf3-30dc-4852-a6d1-1d6391fad022",
     scryfall_id = "f8c9d744-8294-4747-ae7e-99be2b6e7479",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Forgotten Ancient",
         mana_cost = mana!("{3}{G}"),

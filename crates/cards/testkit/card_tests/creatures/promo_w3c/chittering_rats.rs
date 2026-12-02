@@ -44,8 +44,13 @@ fn chittering_rats_etb_puts_card_from_target_opponents_hand_on_top_of_library() 
     };
     assert_eq!(player, lk::P1);
     assert!(options.contains(&lions));
-    e.apply(lk::P1, PlayerAction::ChooseObjects { objects: vec![lions] })
-        .unwrap();
+    e.apply(
+        lk::P1,
+        PlayerAction::ChooseObjects {
+            objects: vec![lions],
+        },
+    )
+    .unwrap();
     lk::settle(&mut e);
 
     assert!(in_hand(&e, lk::P1, savannah_lions()).is_none());

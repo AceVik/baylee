@@ -12,7 +12,7 @@ card!(
     oracle_id = "23e98711-0b3f-446d-abcc-9b0378178feb",
     scryfall_id = "b8f24fe9-22c4-4e53-9d7a-3cbf5533ac9b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cursed Ronin",
         mana_cost = mana!("{3}{B}"),

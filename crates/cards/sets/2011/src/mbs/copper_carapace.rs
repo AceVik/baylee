@@ -11,7 +11,7 @@ card!(
     index = index::COPPER_CARAPACE,
     oracle_id = "8ffbff60-a59d-4f71-864e-3c16cb61e43b",
     scryfall_id = "24eb220b-3ff1-4396-87e3-7aaaa1098691",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Copper Carapace",
         mana_cost = mana!("{1}"),

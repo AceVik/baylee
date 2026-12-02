@@ -51,7 +51,7 @@ fn throne_of_geth_sacrifices_artifact_to_proliferate_permanents_and_poison() {
     let thopter = on_battlefield(&engine, p0, ornithopter()).unwrap();
     assert_eq!(counters_on(&engine, prism, CounterKind::Charge), 2);
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, decimator_web(), 0);
     engine

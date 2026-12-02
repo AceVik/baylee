@@ -44,7 +44,9 @@ fn mindmoil_tucks_hand_and_draws_that_many_when_you_cast_a_spell() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::Arrange { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::Arrange { .. })
+    });
     let Pending::Arrange { player, cards, .. } = engine.pending().clone() else {
         unreachable!()
     };

@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/eld/rowan_fearless_sparkmage.rs, played.
+//! `crates/cards/sets/2019/src/eld/rowan_fearless_sparkmage.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

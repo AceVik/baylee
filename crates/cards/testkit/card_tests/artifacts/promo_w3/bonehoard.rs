@@ -10,7 +10,18 @@ fn bonehoard_scales_with_all_graveyard_creatures_and_living_weapon_survives() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[forest(), forest(), forest(), forest(), forest(), forest(), llanowar_elves()])
+        .battlefield(
+            0,
+            &[
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+                llanowar_elves(),
+            ],
+        )
         .hand(0, &[bonehoard(), gray_ogre()])
         .hand(1, &[hill_giant(), lightning_bolt()])
         .start();

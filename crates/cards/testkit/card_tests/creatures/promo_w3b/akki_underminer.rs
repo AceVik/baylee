@@ -27,7 +27,9 @@ fn akki_underminer_makes_damaged_player_sacrifice_a_permanent() {
 
     let _ = lk::attack(&mut e, &[akki]);
     lk::block(&mut e, &[]);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
 
     let Pending::ChooseCards {
         player,
@@ -39,7 +41,11 @@ fn akki_underminer_makes_damaged_player_sacrifice_a_permanent() {
     else {
         unreachable!()
     };
-    assert_eq!(player, lk::P1, "damaged player chooses which permanent to sacrifice");
+    assert_eq!(
+        player,
+        lk::P1,
+        "damaged player chooses which permanent to sacrifice"
+    );
     assert_eq!((min, max), (1, 1));
     assert!(options.contains(&opp_island) && options.contains(&opp_bears));
     e.apply(

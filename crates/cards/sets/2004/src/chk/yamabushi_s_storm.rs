@@ -10,7 +10,7 @@ card!(
     oracle_id = "3dfeb0c5-85d6-48fb-b924-d7b77f4b89d6",
     scryfall_id = "0a5a930d-ae59-47e2-9b98-f703e308b5c0",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Yamabushi's Storm",
         mana_cost = mana!("{1}{R}"),

@@ -19,7 +19,7 @@ card!(
     oracle_id = "b45cb1b8-091a-40d2-a53a-2fa95845f4fa",
     scryfall_id = "7fcad5f0-53c4-4b72-ac05-ef9ca5b55611",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flame Fusillade",
         mana_cost = mana!("{3}{R}"),

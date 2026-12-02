@@ -16,7 +16,13 @@ fn infiltrator_s_magemark_grants_plus_one_and_defender_only_evasion() {
     let mut engine = Duel::new(SEED, island())
         .battlefield(
             0,
-            &[island(), island(), island(), grizzly_bears(), llanowar_elves()],
+            &[
+                island(),
+                island(),
+                island(),
+                grizzly_bears(),
+                llanowar_elves(),
+            ],
         )
         .battlefield(1, &[serra_angel(), wall_of_swords()])
         .hand(0, &[infiltrator_s_magemark()])
@@ -43,9 +49,10 @@ fn infiltrator_s_magemark_grants_plus_one_and_defender_only_evasion() {
     assert_eq!(pt(&engine, bears), (3, 3));
     assert_eq!(pt(&engine, elves), (1, 1), "unenchanted ally gets no buff");
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -54,9 +61,10 @@ fn infiltrator_s_magemark_grants_plus_one_and_defender_only_evasion() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     assert!(
         engine
             .apply(

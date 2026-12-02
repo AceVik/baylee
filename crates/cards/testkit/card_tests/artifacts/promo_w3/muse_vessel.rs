@@ -47,9 +47,10 @@ fn muse_vessel_exiles_hand_card_at_sorcery_speed_and_allows_playing_it_this_turn
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -68,20 +69,25 @@ fn muse_vessel_exiles_hand_card_at_sorcery_speed_and_allows_playing_it_this_turn
     );
 
     // Sorcery-speed restriction: ability 0 cannot be activated during P1's main phase.
-    assert!(walk_to_own_main(&mut engine, p0));
     reach_their_main_phase(&mut engine, p1);
     assert!(!priority_offer(&engine).abilities.contains(&(vessel, 0)));
 
-    // Back on P0's turn: activate {1} choosing exiled Ogre, then cast it paying {1}{R}.
-    assert!(walk_to_own_main(&mut engine, p0));
+    // Back on P0's turn: activate {1} choosing exiled Ogre, then cast it paying {2}{R}.
+    reach_their_main_phase(&mut engine, p0);
     let mountains = all_on_battlefield(&engine, p0, mountain());
     engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: mountains[0] })
+        .apply(
+            p0,
+            PlayerAction::ActivateManaAbility {
+                source: mountains[0],
+            },
+        )
         .unwrap();
     activate(&mut engine, p0, muse_vessel(), 1);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -92,12 +98,12 @@ fn muse_vessel_exiles_hand_card_at_sorcery_speed_and_allows_playing_it_this_turn
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    assert!(priority_offer(&engine).castable.contains(&p1_ogre));
-    for m in &mountains[1..3] {
+    for m in &mountains[1..4] {
         engine
             .apply(p0, PlayerAction::ActivateManaAbility { source: *m })
             .unwrap();
     }
+    assert!(priority_offer(&engine).castable.contains(&p1_ogre));
     engine
         .apply(p0, PlayerAction::CastSpell { card: p1_ogre })
         .unwrap();

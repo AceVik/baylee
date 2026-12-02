@@ -10,7 +10,7 @@ card!(
     oracle_id = "011d4f47-c6fd-434b-98f2-2f558fbff40b",
     scryfall_id = "ffd726ce-85f8-4570-96e8-e0cfbd05045a",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fracturing Gust",
         mana_cost = mana!("{2}{G/W}{G/W}{G/W}"),

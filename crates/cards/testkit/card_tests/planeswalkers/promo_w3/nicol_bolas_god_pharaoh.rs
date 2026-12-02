@@ -1,4 +1,4 @@
-//! crates/cards/sets/2017/src/hou/nicol_bolas_god_pharaoh.rs, played.
+//! `crates/cards/sets/2017/src/hou/nicol_bolas_god_pharaoh.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -11,7 +11,7 @@ fn nicol_bolas_god_pharaoh_plus_two_and_plus_one() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
         .hand(0, &[card()])
-        .hand(1, &[lightning_bolt(), island()])
+        .hand(1, &[lightning_bolt(), island(), plains(), swamp()])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);

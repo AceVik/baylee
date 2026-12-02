@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/c18/lord_windgrace.rs, played.
+//! `crates/cards/sets/2018/src/c18/lord_windgrace.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -19,14 +19,19 @@ fn lord_windgrace_commander_loot_land_bonus_and_reanimate() {
     float_mana(&mut engine, p0, ManaColor::Black, 2);
     float_mana(&mut engine, p0, ManaColor::Red, 1);
     float_mana(&mut engine, p0, ManaColor::Green, 2);
-    cast_with_floating(&mut engine, p0, card());
+    let cmd = engine.state().zones.list(ZoneLocation::Command(p0))[0];
+    engine
+        .apply(p0, PlayerAction::CastSpell { card: cmd })
+        .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     // Discarding a land card draws 2 cards (net +1 to hand).
     let my_forest = in_hand(&engine, p0, forest()).expect("forest");
     let before = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     activate(&mut engine, p0, card(), 0);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     engine
         .apply(
             p0,
@@ -36,14 +41,19 @@ fn lord_windgrace_commander_loot_land_bonus_and_reanimate() {
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p0)).len(), before + 1);
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
+        before + 1
+    );
 
     // Discarding a nonland card draws only 1 card (net +0 to hand).
     cross_into_the_next_own_main(&mut engine, p0);
     let my_ogre = in_hand(&engine, p0, gray_ogre()).expect("ogre");
     let before = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     activate(&mut engine, p0, card(), 0);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     engine
         .apply(
             p0,
@@ -53,7 +63,10 @@ fn lord_windgrace_commander_loot_land_bonus_and_reanimate() {
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p0)).len(), before);
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
+        before
+    );
 
     // -3 returns up to two target land cards from graveyard to battlefield.
     cross_into_the_next_own_main(&mut engine, p0);

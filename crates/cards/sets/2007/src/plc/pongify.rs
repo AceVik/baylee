@@ -11,7 +11,7 @@ card!(
     oracle_id = "05849bd6-8f38-4031-be2b-e2aa03beb8cc",
     scryfall_id = "299aa687-97a4-4fdd-8e73-2069e20fae43",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pongify",
         mana_cost = mana!("{U}"),

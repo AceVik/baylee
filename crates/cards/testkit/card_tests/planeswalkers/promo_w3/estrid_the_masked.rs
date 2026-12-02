@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/c18/estrid_the_masked.rs, played.
+//! `crates/cards/sets/2018/src/c18/estrid_the_masked.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -19,7 +19,10 @@ fn estrid_the_masked_commander_mask_and_untap() {
     float_mana(&mut engine, p0, ManaColor::Green, 1);
     float_mana(&mut engine, p0, ManaColor::White, 1);
     float_mana(&mut engine, p0, ManaColor::Blue, 2);
-    cast_with_floating(&mut engine, p0, card());
+    let cmd = engine.state().zones.list(ZoneLocation::Command(p0))[0];
+    engine
+        .apply(p0, PlayerAction::CastSpell { card: cmd })
+        .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     let ring = on_battlefield(&engine, p0, sol_ring()).expect("ring");

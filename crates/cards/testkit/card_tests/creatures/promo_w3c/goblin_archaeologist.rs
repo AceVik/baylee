@@ -56,5 +56,8 @@ fn goblin_archaeologist_win_destroys_artifact_and_untaps_loss_sacrifices_self() 
         }
     }
 
-    assert!(saw_win && saw_loss, "expected both coin outcomes across seeds");
+    assert!(
+        saw_win && saw_loss,
+        "expected both coin outcomes across seeds"
+    );
 }

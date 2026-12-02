@@ -31,9 +31,10 @@ fn horizon_spellbomb_tutors_basic_land_only_and_draws_for_g_on_death() {
             .unwrap();
     }
     activate(&mut engine, p0, horizon_spellbomb(), 0);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, |e| {
         matches!(
@@ -44,10 +45,7 @@ fn horizon_spellbomb_tutors_basic_land_only_and_draws_for_g_on_death() {
             }
         )
     });
-    let Pending::ChooseCards {
-        options, min, ..
-    } = engine.pending().clone()
-    else {
+    let Pending::ChooseCards { options, min, .. } = engine.pending().clone() else {
         unreachable!();
     };
     assert_eq!(min, 0, "CR 701.23b allows failing to find basic land");

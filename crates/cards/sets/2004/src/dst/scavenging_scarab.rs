@@ -11,7 +11,7 @@ card!(
     oracle_id = "3ce2f3ad-23b3-40fe-bb31-25dbe9d1150d",
     scryfall_id = "023603c1-3f1e-42d1-81e1-535547ef6ee0",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scavenging Scarab",
         mana_cost = mana!("{3}{B}"),

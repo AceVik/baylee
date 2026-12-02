@@ -22,7 +22,13 @@ fn welding_jar() -> CardIndex {
 fn emissary_of_hope_has_flying_and_gains_life_equal_to_damaged_players_artifacts() {
     let mut e = lk::game(
         9,
-        &[emissary_of_hope(), sol_ring(), welding_jar(), iron_myr(), plains()],
+        &[
+            emissary_of_hope(),
+            sol_ring(),
+            welding_jar(),
+            iron_myr(),
+            plains(),
+        ],
         &[grizzly_bears(), iron_myr(), welding_jar()],
         &[],
         &[],

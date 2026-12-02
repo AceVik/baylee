@@ -33,9 +33,10 @@ fn instill_furor_survives_turn_when_attacking_and_sacrifices_when_idle() {
     pass_until(&mut engine, stack_is_empty);
 
     // Attack with Bears on Turn 1 -> survives end step.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

@@ -53,9 +53,10 @@ fn guardian_s_magemark_flashes_and_buffs_only_your_enchanted_creatures() {
     pass_until(&mut engine, stack_is_empty);
 
     // Move to Combat (flash timing!) and flash Guardian's Magemark onto P1's Grizzly Bears.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(p0, PlayerAction::DeclareAttackers { attackers: vec![] })
         .unwrap();

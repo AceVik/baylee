@@ -13,7 +13,7 @@ card!(
     oracle_id = "761bb894-d3f9-4248-af76-1559c502e342",
     scryfall_id = "eb2b7388-ac6b-45c0-a5cc-da6450724b59",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Teferi, Timebender",
         mana_cost = mana!("{4}{W}{U}"),

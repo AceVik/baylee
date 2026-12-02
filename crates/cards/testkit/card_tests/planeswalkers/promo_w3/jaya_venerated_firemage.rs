@@ -1,4 +1,4 @@
-//! crates/cards/sets/2019/src/pwar/jaya_venerated_firemage.rs, played.
+//! `crates/cards/sets/2019/src/pwar/jaya_venerated_firemage.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

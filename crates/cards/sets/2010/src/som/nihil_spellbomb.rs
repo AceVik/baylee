@@ -11,7 +11,7 @@ card!(
     oracle_id = "b713e49f-1b13-42d1-91f2-cc7a579e7614",
     scryfall_id = "e5892a23-efae-4731-9b8f-41c87960fe93",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nihil Spellbomb",
         mana_cost = mana!("{1}"),

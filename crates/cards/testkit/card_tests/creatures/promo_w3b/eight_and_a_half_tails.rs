@@ -52,7 +52,7 @@ fn eight_and_a_half_tails_turns_spell_white_and_grants_pro_white_to_save_creatur
     lk::float(
         &mut e,
         lk::P0,
-        &[(ManaColor::White, 1), (ManaColor::Colorless, 2)],
+        &[(ManaColor::White, 2), (ManaColor::Colorless, 1)],
     );
 
     // Ability 1 targets Lightning Bolt on the stack and turns it white.

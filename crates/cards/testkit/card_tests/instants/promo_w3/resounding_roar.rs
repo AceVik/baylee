@@ -52,7 +52,11 @@ fn resounding_roar_pumps_three_on_cast_and_six_plus_draw_on_cycle() {
     lk::settle(&mut engine);
 
     assert_eq!(pt(&engine, lions), (8, 7));
-    assert_eq!(library_size(&engine, P0), lib_before - 1, "cycling drew 1 card");
+    assert_eq!(
+        library_size(&engine, P0),
+        lib_before - 1,
+        "cycling drew 1 card"
+    );
 
     // Both pumps wear off next turn.
     reach_their_main_phase(&mut engine, P1);

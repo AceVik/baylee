@@ -15,7 +15,7 @@ card!(
     oracle_id = "9cf99129-f51a-4418-a8cc-8ca2992b17fa",
     scryfall_id = "576ba8db-fad9-4c48-96be-a8a7e5f43039",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tamiyo, Field Researcher",
         mana_cost = mana!("{1}{G}{W}{U}"),

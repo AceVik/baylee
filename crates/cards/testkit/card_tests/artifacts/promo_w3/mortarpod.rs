@@ -10,10 +10,7 @@ fn mortarpod_living_weapon_fires_and_re_equips_granting_sacrifice_ping() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(
-            0,
-            &[forest(), forest(), forest(), forest(), gray_ogre()],
-        )
+        .battlefield(0, &[forest(), forest(), forest(), forest(), gray_ogre()])
         .hand(0, &[mortarpod()])
         .battlefield(1, &[llanowar_elves()])
         .start();

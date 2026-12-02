@@ -12,7 +12,7 @@ card!(
     oracle_id = "97f1ac0d-a3a6-46d8-ae99-b17b636fe47c",
     scryfall_id = "a633d85b-4be1-44a2-8fd8-1ccec4a95ecb",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mistform Warchief",
         mana_cost = mana!("{2}{U}"),

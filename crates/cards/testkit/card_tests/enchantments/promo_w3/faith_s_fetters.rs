@@ -31,7 +31,10 @@ fn faith_s_fetters_gains_four_locks_combat_and_nonmana_abilities_but_allows_mana
                 plains(),
             ],
         )
-        .battlefield(1, &[goblin_cannon(), llanowar_elves(), mountain(), mountain()])
+        .battlefield(
+            1,
+            &[goblin_cannon(), llanowar_elves(), mountain(), mountain()],
+        )
         .hand(0, &[faith_s_fetters(), faith_s_fetters()])
         .start();
     keep_mulligans(&mut engine);
@@ -47,7 +50,9 @@ fn faith_s_fetters_gains_four_locks_combat_and_nonmana_abilities_but_allows_mana
     engine
         .apply(
             p0,
-            PlayerAction::ChooseObjects { objects: vec![cannon] },
+            PlayerAction::ChooseObjects {
+                objects: vec![cannon],
+            },
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
@@ -59,7 +64,9 @@ fn faith_s_fetters_gains_four_locks_combat_and_nonmana_abilities_but_allows_mana
     engine
         .apply(
             p0,
-            PlayerAction::ChooseObjects { objects: vec![elves] },
+            PlayerAction::ChooseObjects {
+                objects: vec![elves],
+            },
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
@@ -76,7 +83,7 @@ fn faith_s_fetters_gains_four_locks_combat_and_nonmana_abilities_but_allows_mana
         "non-mana activated ability on Goblin Cannon is locked"
     );
     assert!(
-        legal.mana_abilities.contains(&elves),
+        legal.abilities.contains(&(elves, 0)),
         "mana ability on enchanted Llanowar Elves stays usable"
     );
 }

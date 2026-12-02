@@ -49,7 +49,10 @@ fn pristine_angel_has_protection_while_untapped_and_untaps_when_you_cast_a_spell
     lk::float(&mut e, lk::P1, &[(ManaColor::Red, 1)]);
     cast_with_floating(&mut e, lk::P1, lightning_bolt());
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
-        panic!("expected tapped Angel to be targetable, got {:?}", e.pending());
+        panic!(
+            "expected tapped Angel to be targetable, got {:?}",
+            e.pending()
+        );
     };
     assert!(options.contains(&angel));
     lk::aim(&mut e, &[angel], &[]);

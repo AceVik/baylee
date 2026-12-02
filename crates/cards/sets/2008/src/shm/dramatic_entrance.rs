@@ -15,7 +15,7 @@ card!(
     oracle_id = "dda8bf18-9396-45e6-829c-8691f49f7290",
     scryfall_id = "4562a300-8777-4a47-8650-8a2bc2678def",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dramatic Entrance",
         mana_cost = mana!("{3}{G}{G}"),

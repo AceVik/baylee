@@ -16,7 +16,7 @@ card!(
     index = index::INQUISITOR_S_FLAIL,
     oracle_id = "a89ae357-b5aa-4256-beb3-a2e5e7f43200",
     scryfall_id = "3014f59d-9012-473a-8bb1-8085c6e91632",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inquisitor's Flail",
         mana_cost = mana!("{2}"),

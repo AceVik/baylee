@@ -19,13 +19,7 @@ fn pyroclasm() -> CardIndex {
 
 #[test]
 fn silent_chant_zubera_gains_2_life_alone_and_scales_with_other_zuberas() {
-    let mut e = lk::game(
-        44,
-        &[silent_chant_zubera()],
-        &[],
-        &[lightning_bolt()],
-        &[],
-    );
+    let mut e = lk::game(44, &[silent_chant_zubera()], &[], &[lightning_bolt()], &[]);
     let zubera = lk::obj(&e, lk::P0, silent_chant_zubera());
     lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
     lk::cast_at(&mut e, lk::P0, lightning_bolt(), &[zubera], &[]);
@@ -38,7 +32,11 @@ fn silent_chant_zubera_gains_2_life_alone_and_scales_with_other_zuberas() {
         &[pyroclasm()],
         &[],
     );
-    lk::float(&mut e2, lk::P0, &[(ManaColor::Red, 1), (ManaColor::Colorless, 1)]);
+    lk::float(
+        &mut e2,
+        lk::P0,
+        &[(ManaColor::Red, 1), (ManaColor::Colorless, 1)],
+    );
     cast_with_floating(&mut e2, lk::P0, pyroclasm());
     pass_until(&mut e2, |e| {
         matches!(e.pending(), Pending::ChooseTargets { .. })

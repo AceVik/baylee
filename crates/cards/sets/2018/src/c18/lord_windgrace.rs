@@ -16,7 +16,7 @@ card!(
     scryfall_id = "213d6fb8-5624-4804-b263-51f339482754",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lord Windgrace",
         mana_cost = mana!("{2}{B}{R}{G}"),

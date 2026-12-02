@@ -11,7 +11,7 @@ card!(
     oracle_id = "6b4d34bc-fa64-4c42-90e0-190671a5b988",
     scryfall_id = "1b0fe46d-08d6-48c3-be0d-650d8d3d66af",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ideas Unbound",
         mana_cost = mana!("{U}{U}"),

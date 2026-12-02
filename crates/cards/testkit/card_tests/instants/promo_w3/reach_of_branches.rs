@@ -35,7 +35,11 @@ fn reach_of_branches_creates_treefolk_shaman_and_returns_on_forest_etb() {
     assert_eq!(tokens.len(), 1);
     let treefolk = tokens[0];
     assert_eq!(pt(&engine, treefolk), (2, 5));
-    let ch = engine.state().object(treefolk).expect("token").characteristics();
+    let ch = engine
+        .state()
+        .object(treefolk)
+        .expect("token")
+        .characteristics();
     assert_eq!(ch.colors, ColorSet::from_slice(&[Color::Green]));
     assert!(ch.subtypes.contains(subtypes::creature::TREEFOLK));
     assert!(ch.subtypes.contains(subtypes::creature::SHAMAN));
@@ -53,7 +57,9 @@ fn reach_of_branches_creates_treefolk_shaman_and_returns_on_forest_etb() {
     reach_their_main_phase(&mut engine, P1);
     reach_their_main_phase(&mut engine, P0);
     play_land(&mut engine, P0, index::FOREST);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     lk::yes_no(&mut engine, true);
     lk::settle(&mut engine);
 

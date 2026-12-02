@@ -13,7 +13,7 @@ card!(
     scryfall_id = "022ab408-3292-40b6-b35e-ac1b7f06dffa",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Xantid Swarm",
         mana_cost = mana!("{G}"),

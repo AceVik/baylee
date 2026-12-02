@@ -15,7 +15,7 @@ fn arrow_volley_trap_discounts_to_1w_at_four_attackers_and_divides_five_damage()
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, plains())
         .hand(0, &[arrow_volley_trap()])
-        .battlefield(0, &[plains(), plains()])
+        .battlefield(0, &[plains(), plains(), plains(), plains()])
         .battlefield(
             1,
             &[
@@ -35,7 +35,10 @@ fn arrow_volley_trap_discounts_to_1w_at_four_attackers_and_divides_five_damage()
             && matches!(e.pending(), Pending::Priority { player, .. } if *player == p0)
     });
     let trap = in_hand(&engine, p0, arrow_volley_trap()).unwrap();
-    tap_all_mana(&mut engine, p0);
+    let p0_plains = all_on_battlefield(&engine, p0, plains());
+    tap_mana_where(&mut engine, p0, |id| {
+        id == p0_plains[0] || id == p0_plains[1]
+    });
     let Pending::Priority { legal, .. } = engine.pending() else {
         panic!("expected p0 priority");
     };
@@ -168,11 +171,12 @@ fn arrow_volley_trap_requires_four_attackers_for_discount() {
         )
         .start();
     keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p1);
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { .. })
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     let attackers_p1: Vec<ObjectId> = engine
         .state()
         .zones
@@ -244,7 +248,15 @@ fn arrow_volley_trap_requires_four_attackers_for_discount() {
             .unwrap();
         engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
     }
-    aim_at(&mut engine, p0, giant);
+    engine
+        .apply(
+            p0,
+            PlayerAction::ChooseTargets {
+                objects: vec![giant],
+                players: vec![],
+            },
+        )
+        .unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(partials_w1b_kit::zone_of(&engine, giant), Zone::Graveyard);
 }

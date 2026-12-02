@@ -27,7 +27,7 @@ fn trailblazers_boots_nonbasic_landwalk_evades_only_with_nonbasic_land() {
     let elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
     let ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
 
-    tap_all_mana(&mut engine, p0);
+    tap_lands(&mut engine, p0);
     activate(&mut engine, p0, trailblazer_s_boots(), 0);
     let _ = aim_at(&mut engine, p0, elves);
     pass_until(&mut engine, stack_is_empty);
@@ -42,7 +42,7 @@ fn trailblazers_boots_nonbasic_landwalk_evades_only_with_nonbasic_land() {
     // P1 plays nonbasic City of Brass -> on P0's next turn Elves is unblockable.
     reach_their_main_phase(&mut engine, p1);
     let _ = play_land(&mut engine, p1, city_of_brass());
-    assert!(walk_to_own_main(&mut engine, p0));
+    reach_their_main_phase(&mut engine, p0);
 
     let blocks_with_nonbasic = attack_and_collect_blocks(&mut engine, elves, p1);
     assert!(!legends_kit::may_block(&blocks_with_nonbasic, ogre, elves));

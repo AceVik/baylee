@@ -59,5 +59,8 @@ fn matsu_tribe_decoy_forces_block_and_freezes_damaged_blocker() {
 
     reach_their_main_phase(&mut e, lk::P0);
     reach_their_main_phase(&mut e, lk::P1);
-    assert!(!lk::tapped(&e, bears), "Bears untaps on P1's following turn");
+    assert!(
+        !lk::tapped(&e, bears),
+        "Bears untaps on P1's following turn"
+    );
 }

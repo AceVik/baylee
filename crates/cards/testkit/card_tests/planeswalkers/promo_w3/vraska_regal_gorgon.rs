@@ -1,4 +1,4 @@
-//! crates/cards/sets/2018/src/grn/vraska_regal_gorgon.rs, played.
+//! `crates/cards/sets/2018/src/grn/vraska_regal_gorgon.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 

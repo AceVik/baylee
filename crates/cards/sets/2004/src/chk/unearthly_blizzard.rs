@@ -11,7 +11,7 @@ card!(
     oracle_id = "3066802a-35d0-4e07-99e2-b495398d88b6",
     scryfall_id = "d034ad87-fd28-4c23-b897-1d6343ce8282",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Unearthly Blizzard",
         mana_cost = mana!("{2}{R}"),

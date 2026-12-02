@@ -1,4 +1,4 @@
-//! crates/cards/sets/2016/src/kld/saheeli_rai.rs, played.
+//! `crates/cards/sets/2016/src/kld/saheeli_rai.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -61,7 +61,9 @@ fn saheeli_rai_scry_copy_and_artifact_tutor() {
     let lib_garg = hand_to_library_top(&mut engine, p0, darksteel_gargoyle());
     add_loyalty(&mut engine, p0, saheeli, 5);
     activate(&mut engine, p0, card(), 2);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     engine
         .apply(
             p0,

@@ -11,7 +11,7 @@ card!(
     oracle_id = "971f7b30-0088-4e12-bc1a-262acc7f5f90",
     scryfall_id = "efc58757-abcc-41c9-b4d2-e70e9f387cbb",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leyline of the Meek",
         mana_cost = mana!("{2}{W}{W}"),

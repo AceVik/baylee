@@ -63,7 +63,7 @@ fn gleam_of_resistance_pumps_and_untaps_only_your_creatures_until_eot() {
 fn gleam_of_resistance_basic_landcycling_finds_only_basic_lands() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, plains())
-        .hand(0, &[gleam_of_resistance()])
+        .hand(0, &[gleam_of_resistance(), badlands(), plains(), island()])
         .battlefield(0, &[plains(), plains()])
         .start();
     keep_mulligans(&mut engine);

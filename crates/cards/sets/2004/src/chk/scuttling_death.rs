@@ -17,7 +17,7 @@ card!(
     oracle_id = "f9927216-edf2-4ef7-90eb-447b9e08f7b3",
     scryfall_id = "7f68a90c-1afb-43d3-aed2-4704f4599e75",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scuttling Death",
         mana_cost = mana!("{4}{B}"),

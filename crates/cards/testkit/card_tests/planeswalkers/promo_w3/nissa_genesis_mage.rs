@@ -1,4 +1,4 @@
-//! crates/cards/sets/2017/src/hou/nissa_genesis_mage.rs, played.
+//! `crates/cards/sets/2017/src/hou/nissa_genesis_mage.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -49,7 +49,9 @@ fn nissa_genesis_mage_all_three_abilities() {
     let top_island = hand_to_library_top(&mut engine, p0, island());
     add_loyalty(&mut engine, p0, nissa, 6);
     activate(&mut engine, p0, card(), 2);
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     engine
         .apply(
             p0,

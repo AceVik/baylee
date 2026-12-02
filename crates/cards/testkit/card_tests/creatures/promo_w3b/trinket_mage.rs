@@ -26,7 +26,12 @@ fn trinket_mage_may_search_for_mv_one_or_less_artifact_and_excludes_mv_two() {
     {
         let state = e.dev_state_mut(lk::P0).unwrap();
         state
-            .move_object(ring, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                ring,
+                ZoneLocation::Library(lk::P0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
         state
             .move_object(

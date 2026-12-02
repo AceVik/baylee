@@ -18,7 +18,7 @@ card!(
     oracle_id = "4e16f537-8c36-4bd5-9ae6-0877ccfd983e",
     scryfall_id = "2ff7c6fc-324b-4cff-9109-6d817767865f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Field of Reality",
         mana_cost = mana!("{2}{U}"),

@@ -19,7 +19,7 @@ card!(
     scryfall_id = "a45258f4-c36d-46cc-80e8-cc458351e003",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nagao, Bound by Honor",
         mana_cost = mana!("{3}{W}"),

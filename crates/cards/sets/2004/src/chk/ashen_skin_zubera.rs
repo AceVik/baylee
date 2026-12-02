@@ -13,7 +13,7 @@ card!(
     oracle_id = "af9dc302-0345-402f-8e6b-e9706da14bca",
     scryfall_id = "40cee88d-849d-4715-ad88-7cdb855a3088",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ashen-Skin Zubera",
         mana_cost = mana!("{1}{B}"),

@@ -23,8 +23,7 @@ fn soul_manipulation_can_counter_creature_raise_dead_or_do_both() {
     reach_main_phase(&mut engine, p0);
 
     // Put Hill Giant into P0's graveyard so both modes have legal targets on P1's turn.
-    let giant = in_hand(&engine, p0, index::HILL_GIANT).unwrap();
-    bury(&mut engine, &[giant]);
+    let giant = hand_to_graveyard(&mut engine, p0, index::HILL_GIANT);
 
     reach_their_main_phase(&mut engine, p1);
     cast_from_hand(&mut engine, p1, index::GRIZZLY_BEARS);

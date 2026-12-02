@@ -31,7 +31,11 @@ fn peppersmoke_shrinks_creature_and_draws_only_with_faerie() {
     lk::float(&mut engine, P0, &[(ManaColor::Black, 1)]);
     lk::cast_at(&mut engine, P0, peppersmoke(), &[bears], &[]);
     assert_eq!(pt(&engine, bears), (1, 1));
-    assert_eq!(library_size(&engine, P0), lib_before, "no draw without a Faerie");
+    assert_eq!(
+        library_size(&engine, P0),
+        lib_before,
+        "no draw without a Faerie"
+    );
 
     // Deploy Zephyr Sprite (Faerie), then cast second Peppersmoke -> kills
     // Bears (0/0) AND draws a card.

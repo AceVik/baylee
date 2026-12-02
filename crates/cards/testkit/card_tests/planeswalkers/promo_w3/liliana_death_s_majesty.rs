@@ -1,4 +1,4 @@
-//! crates/cards/sets/2017/src/akh/liliana_death_s_majesty.rs, played.
+//! `crates/cards/sets/2017/src/akh/liliana_death_s_majesty.rs`, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
@@ -37,7 +37,10 @@ fn liliana_death_s_majesty_all_three_abilities() {
     activate(&mut engine, p0, card(), 1);
     target_objects(&mut engine, p0, &[gy_ogre]);
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(engine.state().object(gy_ogre).unwrap().zone, Zone::Battlefield);
+    assert_eq!(
+        engine.state().object(gy_ogre).unwrap().zone,
+        Zone::Battlefield
+    );
     let chars = engine.state().object(gy_ogre).unwrap().characteristics();
     assert!(chars.colors.contains(Color::Black));
     assert!(chars.colors.contains(Color::Red));
@@ -49,6 +52,12 @@ fn liliana_death_s_majesty_all_three_abilities() {
     activate(&mut engine, p0, card(), 2);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(engine.state().object(angel).unwrap().zone, Zone::Graveyard);
-    assert_eq!(engine.state().object(zombie).unwrap().zone, Zone::Battlefield);
-    assert_eq!(engine.state().object(gy_ogre).unwrap().zone, Zone::Battlefield);
+    assert_eq!(
+        engine.state().object(zombie).unwrap().zone,
+        Zone::Battlefield
+    );
+    assert_eq!(
+        engine.state().object(gy_ogre).unwrap().zone,
+        Zone::Battlefield
+    );
 }

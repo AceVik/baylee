@@ -16,7 +16,7 @@ card!(
     index = index::MIRRORWORKS,
     oracle_id = "fd9c4ebe-cc9c-427c-8105-adb1703c191b",
     scryfall_id = "99fff4f2-1a12-4bb5-9904-6c058e5ed595",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mirrorworks",
         mana_cost = mana!("{5}"),

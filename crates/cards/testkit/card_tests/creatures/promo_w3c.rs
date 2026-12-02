@@ -3,6 +3,29 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+pub(super) fn through_multiblock_combat(e: &mut Engine<RegistryLookup>) {
+    for _ in 0..200 {
+        if matches!(e.state().turn.phase, Phase::SecondMain)
+            && matches!(e.pending(), Pending::Priority { .. })
+        {
+            return;
+        }
+        match e.pending().clone() {
+            Pending::Priority { player, .. } => {
+                e.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            Pending::ChooseNumber {
+                player, min, max, ..
+            } => {
+                let assign = 2_u32.clamp(min, max);
+                e.apply(player, PlayerAction::ChooseNumber(assign)).unwrap();
+            }
+            other => panic!("unexpected during multiblock combat: {other:?}"),
+        }
+    }
+    panic!("never reached second main");
+}
+
 mod ageless_entity;
 mod akki_blizzard_herder;
 mod auriok_glaivemaster;

@@ -30,7 +30,7 @@ fn copper_carapace_pumps_two_two_and_prevents_blocking() {
     let elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
     let giant = on_battlefield(&engine, p1, hill_giant()).unwrap();
 
-    tap_all_mana(&mut engine, p0);
+    tap_lands(&mut engine, p0);
     activate(&mut engine, p0, copper_carapace(), 0);
     let _ = aim_at(&mut engine, p0, ogre);
     pass_until(&mut engine, stack_is_empty);

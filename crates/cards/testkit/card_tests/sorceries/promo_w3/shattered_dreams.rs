@@ -37,7 +37,10 @@ fn shattered_dreams_targets_opponent_and_discards_chosen_artifact() {
     let p1_thopter = in_hand(&engine, p1, index::ORNITHOPTER).unwrap();
 
     cast_from_hand(&mut engine, p0, shattered_dreams());
-    let Pending::ChooseTargets { players, .. } = engine.pending().clone() else {
+    let Pending::ChoosePlayer {
+        options: players, ..
+    } = engine.pending().clone()
+    else {
         panic!(
             "expected opponent target choice, got {:?}",
             engine.pending()
@@ -48,15 +51,7 @@ fn shattered_dreams_targets_opponent_and_discards_chosen_artifact() {
         vec![p1],
         "Shattered Dreams targets only an opponent, not yourself"
     );
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
 
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })

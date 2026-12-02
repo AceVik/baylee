@@ -12,7 +12,7 @@ card!(
     oracle_id = "6df6e834-1917-4bf4-b0b7-09834bf90fb2",
     scryfall_id = "ead15cf8-f692-4cb9-ac86-0dff00236145",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Samurai of the Pale Curtain",
         mana_cost = mana!("{W}{W}"),

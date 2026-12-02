@@ -10,7 +10,7 @@ card!(
     oracle_id = "36b67014-0507-4976-ad52-a2a36676197d",
     scryfall_id = "4d9b3d8d-4941-44ca-b829-d53242feba1e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Memory Plunder",
         mana_cost = mana!("{U/B}{U/B}{U/B}{U/B}"),

@@ -27,7 +27,7 @@ card!(
     oracle_id = "04aa210a-235f-4e07-87d1-0d28cdf6888b",
     scryfall_id = "6a5a6f7b-149d-46d3-9814-d38a302db17c",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Huatli, Dinosaur Knight",
         mana_cost = mana!("{4}{R}{W}"),

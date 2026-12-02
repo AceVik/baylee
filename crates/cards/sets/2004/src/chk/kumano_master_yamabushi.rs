@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f93870f9-343f-43e7-8ae8-e7aaa56aacca",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kumano, Master Yamabushi",
         mana_cost = mana!("{3}{R}{R}"),

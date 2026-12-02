@@ -13,7 +13,7 @@ card!(
     oracle_id = "52a98d1c-602b-4893-870c-190317294181",
     scryfall_id = "0150e3f0-237e-4669-9401-d2cd08e86387",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ember-Fist Zubera",
         mana_cost = mana!("{1}{R}"),

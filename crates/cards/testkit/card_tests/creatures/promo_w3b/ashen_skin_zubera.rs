@@ -38,7 +38,9 @@ fn ashen_skin_zubera_forces_target_opponent_to_discard_per_dead_zubera() {
     assert_eq!(player_options, vec![lk::P1], "must target an opponent");
     lk::aim(&mut e, &[], &[lk::P1]);
 
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards {
         player,
         options,
@@ -50,9 +52,14 @@ fn ashen_skin_zubera_forces_target_opponent_to_discard_per_dead_zubera() {
         unreachable!()
     };
     assert_eq!(player, lk::P1);
-    assert_eq!((min, max), (2, 2), "2 Zuberas died this turn -> discard 2");
-    let discard: Vec<ObjectId> = options.into_iter().take(2).collect();
-    e.apply(lk::P1, PlayerAction::ChooseObjects { objects: discard })
+    // equalize asks for the cards to KEEP: 3 in hand - 2 discarded = keep 1.
+    assert_eq!(
+        (min, max),
+        (1, 1),
+        "3 cards in hand - 2 Zuberas died -> keep 1, discard 2"
+    );
+    let keep: Vec<ObjectId> = options.into_iter().take(1).collect();
+    e.apply(lk::P1, PlayerAction::ChooseObjects { objects: keep })
         .unwrap();
     lk::settle(&mut e);
 

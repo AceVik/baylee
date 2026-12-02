@@ -20,7 +20,7 @@ card!(
         Color::White
     ]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bringer of the Blue Dawn",
         mana_cost = mana!("{7}{U}{U}"),

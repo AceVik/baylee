@@ -51,5 +51,9 @@ fn konda_s_hatamoto_gains_bonus_and_vigilance_with_your_legendary_samurai() {
     assert_eq!(pt(&e, hatamoto), (3, 5));
 
     reach_their_main_phase(&mut e, lk::P1);
-    assert_eq!(pt(&e, hatamoto), (2, 4), "Bushido 1 expires, static bonus stays");
+    assert_eq!(
+        pt(&e, hatamoto),
+        (2, 4),
+        "Bushido 1 expires, static bonus stays"
+    );
 }
