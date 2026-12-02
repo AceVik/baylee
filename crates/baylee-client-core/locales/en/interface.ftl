@@ -11550,10 +11550,17 @@ AdventDifficultyMaster = Master
 AdventVictoryTitle = Door { $door } solved!
 AdventDefeatTitle = Not quite yet!
 AdventDefeatBody = Try a different line — you can restart the puzzle right away or reveal a hint.
-AdventSubmittingReward = Unlocking your reward…
+AdventSubmittingReward = The gateway is checking your moves…
 AdventRewardUnlocked = New reward unlocked!
 AdventRewardAlreadyClaimed = This door is already collected — thanks for replaying!
-AdventRewardOffline = Puzzle solved locally! Connect to the official gateway to unlock your collection reward.
+# A won Advent puzzle on a host that does not credit doors (no session at the official gateway, or another gateway).
+AdventRewardOfficialOnly = Only the official gateway credits doors. Choose it in the lobby and play this door there again.
+# The gateway or Central could not be reached; the win is kept and can be sent again.
+AdventRewardUnavailable = The gateway couldn’t credit this door just now. Your solution is kept: send it again in a moment.
+# Central refused the win: the door is not open yet or has closed.
+AdventRewardClosed = This door isn’t open right now, so it wasn’t credited.
+# Button: send the kept winning moves to the gateway again.
+AdventResend = Send again
 AdventRewardVerifyFailed = The gateway couldn’t verify this solution. Feel free to try again.
 AdventOpenCollection = View in My collection
 AdventLaunchFailed = The local puzzle couldn’t be started.

@@ -29,6 +29,7 @@ pub(super) enum HudAction {
     Restart,
     ToggleHint,
     HideHints,
+    Resubmit,
     Leave(ReturnTarget),
 }
 
@@ -80,6 +81,7 @@ fn handle_clicks(mut clicks: Clicks<HudAction>, mut out: MessageWriter<AdventCom
             HudAction::Restart => AdventCommand::Restart,
             HudAction::ToggleHint => AdventCommand::ToggleHint,
             HudAction::HideHints => AdventCommand::HideHints,
+            HudAction::Resubmit => AdventCommand::Resubmit,
             HudAction::Leave(target) => AdventCommand::Leave(target),
         };
         out.write(cmd);

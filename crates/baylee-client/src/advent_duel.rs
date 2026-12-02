@@ -63,6 +63,10 @@ pub(crate) enum PuzzleOutcome {
 }
 
 /// Status of submitting a winning `Vec<PlayerAction>` to `POST /v1/advent/complete`.
+///
+/// The client never credits a door itself: only the official gateway's replay
+/// and Central's answer do (`Unlocked`). Every other state says which link of
+/// that chain did not answer, so the player knows whether sending again helps.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum SubmissionState {
     #[default]
@@ -73,8 +77,26 @@ pub(crate) enum SubmissionState {
         reward: Option<Box<Reward>>,
     },
     AlreadyClaimed,
-    OfflineLocal,
+    /// No signed session at the official gateway: none selected, a
+    /// third-party host (403), or a host without the route (404/405).
+    OfficialOnly,
+    /// The gateway or Central did not answer usefully (network, timeout,
+    /// 401, 429, 5xx). The winning trace stays in `recorded_actions`, so
+    /// [`AdventCommand::Resubmit`] sends it again.
+    Unavailable,
+    /// Central refused the attested win: the door is not released or has
+    /// closed, or the account cannot earn it (409).
+    Closed,
+    /// The gateway replayed the trace and found no win (`verified: false`, 400).
     Rejected,
+}
+
+impl SubmissionState {
+    /// Whether sending the same winning trace again can change the answer.
+    #[must_use]
+    pub(crate) const fn can_resend(&self) -> bool {
+        matches!(self, Self::Unavailable)
+    }
 }
 
 /// Active state of an Advent puzzle match on the 3D table.
@@ -144,17 +166,23 @@ pub(crate) enum AdventCommand {
     ToggleHint,
     /// Hide the currently visible hints banner.
     HideHints,
+    /// Send the kept winning trace to the gateway again after it could not
+    /// be credited (`SubmissionState::can_resend`).
+    Resubmit,
     /// Leave the Advent puzzle table cleanly without gateway departure calls.
     Leave(ReturnTarget),
 }
 
+#[derive(Debug)]
 enum CompletionReply {
     Verified {
         door_state: Option<DoorState>,
         reward: Option<Box<Reward>>,
     },
     Rejected,
-    OfflineLocal,
+    OfficialOnly,
+    Closed,
+    Unavailable,
 }
 
 #[derive(serde::Serialize)]
@@ -207,13 +235,15 @@ impl AdventDuel {
 
     /// Records a player-submitted `PlayerAction` during an Advent puzzle match.
     ///
-    /// Automation settings (`SetPriorityHold`, etc.) are omitted so the action
-    /// log matches deterministic rules-only verification cleanly.
+    /// Automation settings (`SetPriorityHold`, the account's ability yields)
+    /// are recorded too: the engine passes for the seat while they stand, and
+    /// the gateway's replay (`advent_puzzles::verify_solution`) only reaches
+    /// the same win when it applies them at the same place.
     pub(crate) fn record_submitted(&mut self, action: &PlayerAction) {
         let Some(active) = self.active.as_mut() else {
             return;
         };
-        if active.outcome.is_some() || action.is_automation_setting() {
+        if active.outcome.is_some() {
             return;
         }
         active.recorded_actions.push(action.clone());
@@ -290,6 +320,7 @@ fn handle_commands(
     mut duel: Option<ResMut<Duel>>,
     phase: Option<Res<State<DuelPhase>>>,
     settings: Option<Res<ClientSettings>>,
+    lobby: Option<Res<LobbyState>>,
 ) {
     let lang = settings.as_deref().map_or(Lang::En, |s| Lang::of(&s.lang));
     for event in events.read().copied() {
@@ -352,6 +383,16 @@ fn handle_commands(
                 {
                     active.hints_revealed = 0;
                     advent_duel.touch();
+                }
+            }
+            AdventCommand::Resubmit => {
+                let resend = advent_duel.pending_http.is_none()
+                    && advent_duel.active.as_ref().is_some_and(|active| {
+                        active.outcome == Some(PuzzleOutcome::Victory)
+                            && active.submission.can_resend()
+                    });
+                if resend {
+                    submit(&mut advent_duel, lobby.as_deref());
                 }
             }
             AdventCommand::Leave(target) => {
@@ -461,66 +502,50 @@ fn sync_outcome(
     } else {
         PuzzleOutcome::Defeat
     };
-    let submit_payload = {
-        let Some(active) = advent_duel.active.as_mut() else {
-            return;
-        };
-        active.outcome = Some(outcome);
-        if won {
-            Some((
-                active.year,
-                active.door,
-                active.already_claimed,
-                active.recorded_actions.clone(),
-            ))
-        } else {
-            None
-        }
+    let Some(active) = advent_duel.active.as_mut() else {
+        return;
     };
+    active.outcome = Some(outcome);
     advent_duel.touch();
-
-    let Some((year, door, already_claimed, actions)) = submit_payload else {
-        return;
-    };
-    let gateway_auth = lobby.as_deref().and_then(|state| {
-        if state.offline.is_some() || state.central_without_gateway() || state.gateway.is_empty() {
-            return None;
-        }
-        let token = state.lobby.token()?;
-        if token.is_empty() {
-            return None;
-        }
-        Some((state.gateway.clone(), token.to_owned()))
-    });
-
-    let Some((gateway, token)) = gateway_auth else {
-        if let Some(active) = advent_duel.active.as_mut() {
-            active.submission = if already_claimed {
-                SubmissionState::AlreadyClaimed
-            } else {
-                SubmissionState::OfflineLocal
-            };
-        }
-        advent_duel.touch();
-        return;
-    };
-
-    if let Some(active) = advent_duel.active.as_mut() {
-        active.submission = SubmissionState::Pending;
+    if won {
+        submit(&mut advent_duel, lobby.as_deref());
     }
-    advent_duel.touch();
+}
 
-    let Ok(body) = serde_json::to_vec(&CompleteRequest {
-        year,
-        door,
-        actions: &actions,
-    }) else {
-        if let Some(active) = advent_duel.active.as_mut() {
-            active.submission = SubmissionState::OfflineLocal;
-        }
+/// The selected gateway and this account's bearer there, when the lobby holds
+/// a signed gateway session at all.
+fn gateway_session(lobby: Option<&LobbyState>) -> Option<(String, String)> {
+    let state = lobby?;
+    if state.offline.is_some() || state.central_without_gateway() || state.gateway.is_empty() {
+        return None;
+    }
+    let token = state.lobby.token().filter(|token| !token.is_empty())?;
+    Some((state.gateway.clone(), token.to_owned()))
+}
+
+/// Sends the active puzzle's winning trace to the selected gateway, which
+/// replays it and, on the official host, has Central credit the door. Used
+/// for the first send after the win and for every [`AdventCommand::Resubmit`].
+fn submit(advent_duel: &mut AdventDuel, lobby: Option<&LobbyState>) {
+    let Some(active) = advent_duel.active.as_mut() else {
+        return;
+    };
+    let Some((gateway, token)) = gateway_session(lobby) else {
+        active.submission = settle(active.already_claimed, CompletionReply::OfficialOnly);
         advent_duel.touch();
         return;
     };
+    let Ok(body) = serde_json::to_vec(&CompleteRequest {
+        year: active.year,
+        door: active.door,
+        actions: &active.recorded_actions,
+    }) else {
+        active.submission = settle(active.already_claimed, CompletionReply::Unavailable);
+        advent_duel.touch();
+        return;
+    };
+    active.submission = SubmissionState::Pending;
+    advent_duel.touch();
 
     let url = format!("{}/v1/advent/complete", gateway.trim_end_matches('/'));
     let mut request = ehttp::Request::post(url, body).with_timeout(Some(COMPLETE_TIMEOUT));
@@ -537,15 +562,38 @@ fn sync_outcome(
     });
 }
 
+/// The state a reply leaves: a door already collected stays collected when
+/// this attempt could not be credited, since nothing was lost.
+fn settle(already_claimed: bool, reply: CompletionReply) -> SubmissionState {
+    match reply {
+        CompletionReply::Verified { door_state, reward } => {
+            SubmissionState::Unlocked { door_state, reward }
+        }
+        CompletionReply::Rejected => SubmissionState::Rejected,
+        _ if already_claimed => SubmissionState::AlreadyClaimed,
+        CompletionReply::OfficialOnly => SubmissionState::OfficialOnly,
+        CompletionReply::Closed => SubmissionState::Closed,
+        CompletionReply::Unavailable => SubmissionState::Unavailable,
+    }
+}
+
+/// Reads the gateway's answer (`docs/api/gateway.openapi.yaml`,
+/// `complete_advent_puzzle`) by its status: 403 and a missing route mean this
+/// host does not credit doors, 409 that Central refused the door, 400 that the
+/// trace is no valid submission, and everything else that nobody answered.
 fn parse_completion_response(answer: ehttp::Result<ehttp::Response>) -> CompletionReply {
     let Ok(response) = answer else {
-        return CompletionReply::OfflineLocal;
+        return CompletionReply::Unavailable;
     };
-    if response.status != 200 {
-        return CompletionReply::OfflineLocal;
+    match response.status {
+        200 => {}
+        400 => return CompletionReply::Rejected,
+        403 | 404 | 405 => return CompletionReply::OfficialOnly,
+        409 => return CompletionReply::Closed,
+        _ => return CompletionReply::Unavailable,
     }
     let Ok(parsed) = serde_json::from_slice::<CompleteResponse>(&response.bytes) else {
-        return CompletionReply::OfflineLocal;
+        return CompletionReply::Unavailable;
     };
     if parsed.verified {
         CompletionReply::Verified {
@@ -566,7 +614,7 @@ fn poll_completion(mut advent_duel: ResMut<AdventDuel>, mut book: Option<ResMut<
     {
         Some(Ok(reply)) => Some(reply),
         Some(Err(mpsc::TryRecvError::Empty)) | None => None,
-        Some(Err(mpsc::TryRecvError::Disconnected)) => Some(CompletionReply::OfflineLocal),
+        Some(Err(mpsc::TryRecvError::Disconnected)) => Some(CompletionReply::Unavailable),
     };
     let Some(reply) = reply else {
         return;
@@ -575,29 +623,17 @@ fn poll_completion(mut advent_duel: ResMut<AdventDuel>, mut book: Option<ResMut<
     let Some(active) = advent_duel.active.as_mut() else {
         return;
     };
-    match reply {
-        CompletionReply::Verified { door_state, reward } => {
-            if let Some(book) = book.as_deref_mut() {
-                book.record_engine_completion(
-                    active.year,
-                    active.door,
-                    door_state,
-                    reward.as_deref().cloned(),
-                );
-            }
-            active.submission = SubmissionState::Unlocked { door_state, reward };
-        }
-        CompletionReply::Rejected => {
-            active.submission = SubmissionState::Rejected;
-        }
-        CompletionReply::OfflineLocal => {
-            active.submission = if active.already_claimed {
-                SubmissionState::AlreadyClaimed
-            } else {
-                SubmissionState::OfflineLocal
-            };
-        }
+    if let CompletionReply::Verified { door_state, reward } = &reply
+        && let Some(book) = book.as_deref_mut()
+    {
+        book.record_engine_completion(
+            active.year,
+            active.door,
+            *door_state,
+            reward.as_deref().cloned(),
+        );
     }
+    active.submission = settle(active.already_claimed, reply);
     advent_duel.touch();
 }
 
@@ -607,7 +643,7 @@ mod tests {
     use baylee_engine::choice::PriorityHold;
 
     #[test]
-    fn action_recorder_captures_rules_actions_skips_automation_and_pops_refused() {
+    fn action_recorder_captures_rules_actions_and_holds_and_pops_refused() {
         let mut duel = AdventDuel::default();
         // Inactive duel records nothing.
         duel.record_submitted(&PlayerAction::PassPriority);
@@ -616,21 +652,27 @@ mod tests {
         let meta = puzzle_meta(1).expect("door 1 meta");
         duel.active = Some(ActivePuzzle::new(2026, 1, false, meta));
 
-        duel.record_submitted(&PlayerAction::SetPriorityHold(PriorityHold::Always));
-        assert!(
-            duel.recorded_actions().is_empty(),
-            "automation settings must not enter verified action sequence"
+        let hold = PlayerAction::SetPriorityHold(PriorityHold::UntilStackEmpty { depth: 1 });
+        duel.record_submitted(&hold);
+        duel.on_accepted();
+        assert_eq!(
+            duel.recorded_actions(),
+            std::slice::from_ref(&hold),
+            "a hold passes for the seat, so the replay needs it"
         );
 
         duel.record_submitted(&PlayerAction::PassPriority);
         duel.on_accepted();
         duel.record_submitted(&PlayerAction::Concede);
         duel.on_refused();
-        assert_eq!(duel.recorded_actions(), &[PlayerAction::PassPriority]);
+        assert_eq!(
+            duel.recorded_actions(),
+            &[hold.clone(), PlayerAction::PassPriority]
+        );
 
         // Second refusal after already popped does not pop accepted action.
         duel.on_refused();
-        assert_eq!(duel.recorded_actions(), &[PlayerAction::PassPriority]);
+        assert_eq!(duel.recorded_actions(), &[hold, PlayerAction::PassPriority]);
     }
 
     #[test]
@@ -646,54 +688,108 @@ mod tests {
         assert_eq!(puzzle.hints_revealed, 0);
     }
 
+    fn answer(status: u16, body: &[u8]) -> ehttp::Result<ehttp::Response> {
+        Ok(ehttp::Response {
+            url: "http://127.0.0.1/v1/advent/complete".into(),
+            ok: status == 200,
+            status,
+            status_text: String::new(),
+            bytes: body.to_vec(),
+            headers: ehttp::Headers::default(),
+        })
+    }
+
     #[test]
     fn completion_response_parser_handles_verified_rejected_and_missing_route_gracefully() {
-        let ok = ehttp::Response {
-            url: "http://127.0.0.1/v1/advent/complete".into(),
-            ok: true,
-            status: 200,
-            status_text: "OK".into(),
-            bytes: br#"{"verified":true,"door_state":"claimed","reward":null}"#.to_vec(),
-            headers: ehttp::Headers::default(),
-        };
         assert!(matches!(
-            parse_completion_response(Ok(ok)),
+            parse_completion_response(answer(
+                200,
+                br#"{"verified":true,"door_state":"claimed","reward":null}"#
+            )),
             CompletionReply::Verified {
                 door_state: Some(DoorState::Claimed),
                 reward: None
             }
         ));
-
-        let rejected = ehttp::Response {
-            url: "http://127.0.0.1/v1/advent/complete".into(),
-            ok: true,
-            status: 200,
-            status_text: "OK".into(),
-            bytes: br#"{"verified":false,"door_state":null,"reward":null}"#.to_vec(),
-            headers: ehttp::Headers::default(),
-        };
         assert!(matches!(
-            parse_completion_response(Ok(rejected)),
+            parse_completion_response(answer(
+                200,
+                br#"{"verified":false,"door_state":null,"reward":null}"#
+            )),
             CompletionReply::Rejected
         ));
-
-        let not_found = ehttp::Response {
-            url: "http://127.0.0.1/v1/advent/complete".into(),
-            ok: false,
-            status: 404,
-            status_text: "Not Found".into(),
-            bytes: Vec::new(),
-            headers: ehttp::Headers::default(),
-        };
+        // An old or third-party host without the route credits no door.
         assert!(matches!(
-            parse_completion_response(Ok(not_found)),
-            CompletionReply::OfflineLocal
+            parse_completion_response(answer(404, b"")),
+            CompletionReply::OfficialOnly
         ));
-
         assert!(matches!(
             parse_completion_response(Err("offline".into())),
-            CompletionReply::OfflineLocal
+            CompletionReply::Unavailable
         ));
+    }
+
+    /// Each gateway refusal (`routes/advent.rs`) names its own link of the
+    /// chain; only the transient ones offer a resend.
+    #[test]
+    fn every_gateway_refusal_maps_to_the_state_that_names_it() {
+        for (status, expected) in [
+            (400, SubmissionState::Rejected),
+            (401, SubmissionState::Unavailable),
+            (403, SubmissionState::OfficialOnly),
+            (404, SubmissionState::OfficialOnly),
+            (405, SubmissionState::OfficialOnly),
+            (409, SubmissionState::Closed),
+            (429, SubmissionState::Unavailable),
+            (500, SubmissionState::Unavailable),
+            (503, SubmissionState::Unavailable),
+        ] {
+            let state = settle(
+                false,
+                parse_completion_response(answer(status, br#"{"error":"refused"}"#)),
+            );
+            assert_eq!(state, expected, "status {status}");
+            assert_eq!(state.can_resend(), status == 401 || status >= 429);
+        }
+        // A 200 that is not the documented body is no credit.
+        assert_eq!(
+            settle(false, parse_completion_response(answer(200, b"<html>"))),
+            SubmissionState::Unavailable
+        );
+    }
+
+    #[test]
+    fn a_collected_door_stays_collected_when_this_send_fails() {
+        for reply in [
+            CompletionReply::OfficialOnly,
+            CompletionReply::Closed,
+            CompletionReply::Unavailable,
+        ] {
+            assert_eq!(settle(true, reply), SubmissionState::AlreadyClaimed);
+        }
+        assert_eq!(
+            settle(true, CompletionReply::Rejected),
+            SubmissionState::Rejected
+        );
+    }
+
+    #[test]
+    fn without_a_gateway_session_the_win_is_not_credited_and_not_sent() {
+        let mut duel = AdventDuel::default();
+        let meta = puzzle_meta(1).expect("door 1 meta");
+        let mut active = ActivePuzzle::new(2026, 1, false, meta);
+        active.outcome = Some(PuzzleOutcome::Victory);
+        active.recorded_actions.push(PlayerAction::PassPriority);
+        duel.active = Some(active);
+        submit(&mut duel, None);
+        let active = duel.active.as_ref().unwrap();
+        assert_eq!(active.submission, SubmissionState::OfficialOnly);
+        assert!(duel.pending_http.is_none(), "nothing was sent");
+        assert_eq!(
+            active.recorded_actions,
+            [PlayerAction::PassPriority],
+            "the trace is kept"
+        );
     }
 
     #[test]

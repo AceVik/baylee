@@ -488,12 +488,35 @@ pub(super) fn spawn_finish_overlay(
         commands.entity(row).add_child(open_collection);
     }
 
+    // The kept winning trace can go to the gateway again; it then stands
+    // first, where the player's eye already is after reading the status.
+    let resend = won && puzzle.submission.can_resend();
+    if resend {
+        let resend_btn = controls::button_with_icon(
+            commands,
+            kit,
+            glyph::SEND,
+            Phrase::AdventResend.text(lang),
+            Weight::Gold,
+            Live::Yes,
+            None,
+            HudAction::Resubmit,
+        );
+        commands.entity(row).add_child(resend_btn);
+    }
+
     let replay_btn = controls::button_with_icon(
         commands,
         kit,
         RESET_ICON,
         Phrase::AdventPlayAgain.text(lang),
-        if won { Weight::Secondary } else { Weight::Gold },
+        if won && !resend {
+            Weight::Secondary
+        } else if won {
+            Weight::Ghost
+        } else {
+            Weight::Gold
+        },
         Live::Yes,
         None,
         HudAction::Restart,
@@ -616,12 +639,32 @@ fn spawn_victory_status(
             );
             Some(ReturnTarget::Gallery)
         }
-        SubmissionState::OfflineLocal => {
+        SubmissionState::OfficialOnly => {
             status_line(
                 commands,
                 card,
                 kit,
-                Phrase::AdventRewardOffline.text(lang),
+                Phrase::AdventRewardOfficialOnly.text(lang),
+                tokens::INK,
+            );
+            None
+        }
+        SubmissionState::Unavailable => {
+            status_line(
+                commands,
+                card,
+                kit,
+                Phrase::AdventRewardUnavailable.text(lang),
+                tokens::INK,
+            );
+            None
+        }
+        SubmissionState::Closed => {
+            status_line(
+                commands,
+                card,
+                kit,
+                Phrase::AdventRewardClosed.text(lang),
                 tokens::INK,
             );
             None

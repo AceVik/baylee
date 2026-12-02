@@ -127,8 +127,10 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 }
 
 /// `/advent {"action":"calendar"}` or `{"action":"launch","door":1}` (or `"hint"`, `"restart"`,
-/// `"leave"`, `"victory"`): drives the offline Advent calendar dialog, 3D table, and HUD during
-/// `dev-control` verification.
+/// `"leave"`, `"victory"`, `"resend"`): drives the offline Advent calendar dialog, 3D table, and HUD
+/// during `dev-control` verification. `"victory"` takes an optional `"submission"`
+/// (`"official_only"` by default, `"unavailable"`, `"closed"`, `"rejected"`, `"pending"`) so each
+/// answer of the gateway can be drawn without a server.
 #[cfg(not(target_arch = "wasm32"))]
 fn stage_advent(
     mut control: ResMut<DevControl>,
@@ -145,6 +147,8 @@ fn stage_advent(
         door: u8,
         #[serde(default = "default_year")]
         year: u16,
+        #[serde(default)]
+        submission: Option<String>,
     }
     const fn default_door() -> u8 {
         1
@@ -189,17 +193,34 @@ fn stage_advent(
                     ));
                     "{\"ok\":true}".to_string()
                 }
+                "resend" => {
+                    out.write(crate::advent_duel::AdventCommand::Resubmit);
+                    "{\"ok\":true}".to_string()
+                }
                 "victory" => {
+                    use crate::advent_duel::SubmissionState;
+                    let submission = match ask.submission.as_deref() {
+                        None | Some("official_only") => Some(SubmissionState::OfficialOnly),
+                        Some("unavailable") => Some(SubmissionState::Unavailable),
+                        Some("closed") => Some(SubmissionState::Closed),
+                        Some("rejected") => Some(SubmissionState::Rejected),
+                        Some("pending") => Some(SubmissionState::Pending),
+                        Some(_) => None,
+                    };
+                    let known = submission.is_some();
                     if let Some(adv) = advent.as_deref_mut()
                         && let Some(active) = adv.active.as_mut()
+                        && let Some(submission) = submission
                     {
                         active.outcome = Some(crate::advent_duel::PuzzleOutcome::Victory);
-                        active.submission = crate::advent_duel::SubmissionState::OfflineLocal;
+                        active.submission = submission;
                         adv.touch();
                         if let Some(next) = next.as_deref_mut() {
                             next.set(crate::DuelPhase::Finished);
                         }
                         "{\"ok\":true}".to_string()
+                    } else if !known {
+                        "{\"error\":\"unknown submission\"}".to_string()
                     } else {
                         "{\"error\":\"no active advent puzzle\"}".to_string()
                     }

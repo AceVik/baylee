@@ -139,14 +139,25 @@ stay playable through 6 January. The button glows while a released door
 still needs attention. Reduced motion keeps the light still. Each available
 door has a keyboard stop and an accessible label with its number and state.
 
-A puzzle shows both sides, fixed future draws and the opponent’s announced
-combat assignments. The player can reveal two hints, retry and submit the
-complete move sequence. Central verifies that sequence and writes a winning
-reward to the account inventory in the same transaction. The reveal button
-then opens the reward and its deck selection. Earned artwork stays in the
-collection after the event closes. The client fetches the campaign illustration
-and earned designs through authorized Central requests and keeps decoded
-images in memory only.
+A door opens its puzzle on the festive 3D table (`advent_duel.rs`): a real
+engine match from `baylee_gamehost::advent_puzzles`, played on the local
+host so a restart takes under a second. The player can reveal two hints and
+restart. The client records every action the seat sends, seat automation
+included (a priority hold or an ability yield makes the engine pass for the
+seat, so the replay needs it). It never credits a door itself. A win sends
+that trace to the selected gateway (`POST /v1/advent/complete`), which
+replays it on the same engine; only the official gateway then has Central
+record the door and write its reward to the account inventory in one
+transaction. The finish sheet says which link answered: the reward; already
+collected; "only the official gateway credits doors" (no gateway session, a
+third-party host, 403/404); "couldn't credit it just now" (network, 401,
+429, 5xx), with a Send again button that sends the kept trace once more;
+"this door isn't open" (Central's 409); or no win in the replay (400 or
+`verified: false`). The puzzles' boards and hints ship with the client; no
+solution does (the witnesses live in the crate's tests). Earned artwork
+stays in the collection after the event closes. The client fetches the
+campaign illustration and earned designs through authorized Central
+requests and keeps decoded images in memory only.
 
 ## Tower Echoes run client
 
