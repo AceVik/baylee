@@ -150,9 +150,12 @@ pub(in crate::hud) fn spawn_controls(
             .id();
         commands.entity(controls).add_child(text);
         let running = view.priority_held;
+        // "To the mark" only while the mark is still ahead: on top it has
+        // been reached, and the press resolves the stack
+        // (`Duel::hold_action`, report 01a2383b).
         let label = if running {
             Phrase::HoldRelease
-        } else if marked.is_some() {
+        } else if crate::duel::mark_ahead(selected, view).is_some() {
             Phrase::StackRunTo
         } else {
             Phrase::StackRun

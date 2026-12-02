@@ -2280,6 +2280,17 @@ The engine pauses standing yields at this boundary and the client also suspends
 its phase autopilot until a manual action. Legal target selection takes precedence
 over marking a stop. Removing the marked object also cancels the hold.
 
+**A mark already on top has been reached** (report 01a2383b, 03.12.2026). A
+player clicked their own fetchland's ability, the top entry, to read it and
+then pressed the run button: the bar sent "until this is on top" for the
+object that already was, `Engine::expire_holds` dropped that hold before it
+began, nothing passed, and the seat was asked again — which looks like a
+pass the game ignored. `Duel::stack_mark_ahead` is the mark only while
+something still stands above it; on top, the button reads "resolve the stack"
+again and `hold_action` sends `UntilStackEmpty`. The autopilot still stops at
+a reached mark (`at_marked_stack_top`), so the stop is kept and only the
+press resolves (`stack_tests`).
+
 For the selected ability (or the top ability without a selection), independent
 “Always pass” and Ask / Always yes / Always no controls apply to its exact
 `AbilityRef`, across copies of that card. Preferences persist locally and through

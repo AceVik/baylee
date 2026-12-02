@@ -159,6 +159,20 @@ impl Duel {
             .is_some_and(|(marked, top)| marked == top.id)
     }
 
+    /// The marked stack entry, while there is still something to resolve
+    /// before it: on the stack and not on top.
+    ///
+    /// The one reading of the mark that a hold may be built from
+    /// ([`Duel::hold_action`]) and a button labelled by
+    /// (`hud::stack::entry::spawn_controls`). A mark on top has been reached
+    /// ([`Duel::at_marked_stack_top`]), and stopping before it is where the
+    /// seat already stands.
+    #[must_use]
+    pub(crate) fn stack_mark_ahead(&self) -> Option<ObjectId> {
+        let view = self.view.as_ref()?;
+        mark_ahead(self.stack_selected, view)
+    }
+
     /// Queues an action for the host.
     ///
     /// Queuing rather than sending directly keeps every mutation of the game on
@@ -1399,6 +1413,14 @@ impl Duel {
     /// spot — which is exactly right, because somebody just responded to what
     /// was being let through.
     ///
+    /// A marked entry is a stop only while it is still **ahead** of this seat
+    /// ([`Duel::stack_mark_ahead`]). One already on top has been reached, and
+    /// "until it is on top" names a hold the engine drops before it begins —
+    /// the press passed nothing and the seat stayed asked, which is what a
+    /// player who had clicked their own fetchland's ability on the stack and
+    /// then pressed "resolve" met (report 01a2383b). Resolving is then what
+    /// the press means, so it asks for the stack to resolve.
+    ///
     /// `None` before the first view arrives: there is no game to hold yet.
     #[must_use]
     pub fn hold_action(&self, until_turn_ends: bool) -> Option<PlayerAction> {
@@ -1407,10 +1429,7 @@ impl Duel {
             baylee_engine::choice::PriorityHold::Always
         } else if until_turn_ends {
             baylee_engine::choice::PriorityHold::UntilEndOfTurn { turn: view.turn }
-        } else if let Some(object) = self
-            .stack_selected
-            .filter(|id| view.stack.iter().any(|obj| obj.id == *id))
-        {
+        } else if let Some(object) = self.stack_mark_ahead() {
             baylee_engine::choice::PriorityHold::UntilTopOfStack { object }
         } else {
             baylee_engine::choice::PriorityHold::UntilStackEmpty {
@@ -1550,6 +1569,16 @@ impl Duel {
             .iter()
             .any(|card| legal.castable.contains(&card.id))
     }
+}
+
+/// `marked`, while `view`'s stack still has something to resolve before it:
+/// on the stack and not on top ([`Duel::stack_mark_ahead`]).
+///
+/// A free function because the stack panel labels its button from the view
+/// and the mark it was built with, not from a `Duel`.
+pub(crate) fn mark_ahead(marked: Option<ObjectId>, view: &PlayerView) -> Option<ObjectId> {
+    let top = view.stack.last()?.id;
+    marked.filter(|id| *id != top && view.stack.iter().any(|item| item.id == *id))
 }
 
 /// The printed face of `card`, the spell being cast: in the hand it was cast

@@ -50,6 +50,29 @@ fn selecting_a_stack_row_marks_a_stop_without_sending_an_action() {
     );
 }
 
+/// A mark on top of the stack has been reached, and "resolve" resolves.
+///
+/// "Until it is on top" for the entry that is already on top is a hold the
+/// engine drops before it begins (`Engine::expire_holds`), so the press
+/// passed nothing and the seat stayed asked. A player who had clicked their
+/// own fetchland's ability to read it and then pressed "resolve" met exactly
+/// that (report 01a2383b).
+#[test]
+fn a_mark_already_on_top_resolves_the_stack_rather_than_holding_for_it() {
+    let mut duel = duel_with_stack();
+    let top = duel.view.as_ref().unwrap().stack.last().unwrap().id;
+    crate::input::activate_card(&mut duel, top);
+    assert_eq!(duel.stack_selected, Some(top), "the entry is marked");
+    assert!(duel.at_marked_stack_top());
+    assert_eq!(duel.stack_mark_ahead(), None, "and has been reached");
+    assert_eq!(
+        duel.hold_action(false),
+        Some(PlayerAction::SetPriorityHold(
+            PriorityHold::UntilStackEmpty { depth: 20 }
+        ))
+    );
+}
+
 #[test]
 fn target_selection_takes_precedence_over_stack_navigation() {
     let mut duel = duel_with_stack();
