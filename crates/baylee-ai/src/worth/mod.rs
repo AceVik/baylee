@@ -1025,7 +1025,7 @@ impl HeuristicAgent {
                 i64::try_from(powers.len()).unwrap_or(0)
             }
             Amount::SourcePower => i64::from(origin.object?.power?),
-            Amount::TappedPower => view
+            Amount::TappedPower if self.profile.plays(crate::AIProfile::STATION_ACTIVATION) => view
                 .battlefield
                 .iter()
                 .filter(|o| {
@@ -3315,7 +3315,7 @@ impl HeuristicAgent {
             Effect::AddCounter {
                 kind: CounterKind::Charge,
                 amount: Amount::TappedPower,
-            } => match subject {
+            } if self.profile.plays(crate::AIProfile::STATION_ACTIVATION) => match subject {
                 Some(o) => self.station_charge_worth(view, o, count(Amount::TappedPower)?),
                 None => 0,
             },

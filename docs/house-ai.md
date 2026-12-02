@@ -1837,6 +1837,9 @@ asks `profile.plays(...)`. The generations so far:
     funded from unpaid offers. Older generation searches keep the position
     encoding they originally used to seed sampled worlds, including the
     former representation of Class levels.
+33. `STATION_ACTIVATION`: Station activations (`TapOther` with
+    `Amount::TappedPower`) are valued up to their charge threshold, tap the
+    highest-power helper, and allow summoning-sick creatures to pay `TapOther`.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

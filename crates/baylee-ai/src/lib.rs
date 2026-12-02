@@ -601,7 +601,8 @@ impl HeuristicAgent {
                 // Station / `TappedPower` tap costs (CR 702.184a): tap the
                 // highest-power creature among `options` so a 0-power creature
                 // is never chosen ahead of a creature that adds counters.
-                if prompt == ChoicePrompt::CostTap
+                if self.profile.plays(AIProfile::STATION_ACTIVATION)
+                    && prompt == ChoicePrompt::CostTap
                     && min == 1
                     && max == 1
                     && context.effects.iter().any(|e| {

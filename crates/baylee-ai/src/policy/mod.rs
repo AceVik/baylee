@@ -3891,6 +3891,21 @@ pub(crate) fn spell_can_be_cast_now(
         .all(|part| mandatory_part_readable(view, &agent, me, id, part))
 }
 
+fn can_tap_other_helper(
+    agent: &HeuristicAgent,
+    id: ObjectId,
+    o: &baylee_view::PublicObject,
+) -> bool {
+    if agent.profile.plays(crate::AIProfile::STATION_ACTIVATION) {
+        o.id != id && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
+    } else {
+        !o.status.contains(baylee_view::ObjectStatus::TAPPED)
+            && (!o.summoning_sick
+                || !o.types.contains(TypeSet::CREATURE)
+                || o.keywords & KeywordSet::HASTE.bits() != 0)
+    }
+}
+
 fn mandatory_part_readable(
     view: &PlayerView,
     agent: &HeuristicAgent,
@@ -3915,8 +3930,7 @@ fn mandatory_part_readable(
             })
         }
         baylee_cards_dsl::CostPart::TapOther(filter) => view.battlefield_of(me).any(|o| {
-            o.id != id
-                && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
+            can_tap_other_helper(agent, id, o)
                 && agent.filter_matches(
                     filter,
                     view,
