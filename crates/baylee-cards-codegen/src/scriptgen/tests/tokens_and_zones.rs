@@ -2949,3 +2949,370 @@ fn decayed_tokens_and_moved_battlefield_replacements() {
         xantcha.enter_modifiers
     );
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn wave28_zones_change_zone_all_remembered_and_peek_unlocks() {
+    let read_z = |script: &str| {
+        let parsed = parse(script);
+        transcode(&parsed, &cats(), Some(&tokens())).unwrap_or_else(|| {
+            panic!(
+                "expected script to read: {:?}
+{script}",
+                refusal_reason(&parsed, &cats(), Some(&tokens()))
+            )
+        })
+    };
+    let refused_z = |script: &str| transcode(&parse(script), &cats(), Some(&tokens())).is_none();
+
+    // 1. Targeted player owned-artifact return with `UseAllOriginZones$ True`.
+    let owned_bounce = read_z(
+        "Name:OwnedBounceProxy
+ManaCost:1 U
+Types:Instant
+A:SP$ ChangeZoneAll | ValidTgts$ Player | ChangeType$ Artifact.TargetedPlayerOwn | UseAllOriginZones$ True | Origin$ Battlefield | Destination$ Hand",
+    );
+    assert!(
+        owned_bounce.abilities[0].contains("Effect::ReturnAllOwnedToHand {"),
+        "{:?}",
+        owned_bounce.abilities
+    );
+
+    // 2. Dynamic-stat sweep (`powerGTY` / `powerLEY`).
+    let stat_sweep = read_z(
+        "Name:StatSweepProxy
+ManaCost:3 W B
+Types:Sorcery
+A:SP$ ChangeZoneAll | ChangeType$ Creature.powerGTY | Origin$ Battlefield | Destination$ Exile
+SVar:Y:Count$ValidHand Card.YouOwn",
+    );
+    assert!(
+        stat_sweep.abilities[0].contains("Effect::ExileAll {")
+            && stat_sweep.statics.contains("Filter::PowerAtLeastAmount("),
+        "{:?}
+{}",
+        stat_sweep.abilities,
+        stat_sweep.statics
+    );
+
+    // 3. 2-trigger linked Hand->Exile and Battlefield->Exile return pairs.
+    let hand_pair = read_z(
+        "Name:HandExilePairProxy
+ManaCost:1 B
+Types:Creature Nightmare
+PT:1/1
+T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigEx
+SVar:TrigEx:DB$ ChangeZone | ValidTgts$ Opponent | DefinedPlayer$ Targeted | Chooser$ You | Origin$ Hand | Destination$ Exile | ChangeType$ Card.nonLand | ChangeNum$ 1 | RememberChanged$ True
+T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ TrigRet
+SVar:TrigRet:DB$ ChangeZone | Origin$ Exile | Destination$ Hand | Defined$ Remembered
+Oracle:When HandExilePairProxy enters, target opponent reveals their hand and you choose a nonland card from it. Exile that card.\\nWhen HandExilePairProxy leaves the battlefield, return the exiled card to its owner's hand.",
+    );
+    assert!(
+        hand_pair.abilities[0].contains("ChooseMove::ExileLinked")
+            && hand_pair.abilities[1].contains("Effect::ReturnLinkedExile { to: ZoneRef::Hand }"),
+        "{:?}",
+        hand_pair.abilities
+    );
+
+    let bf_pair = read_z(
+        "Name:BfExilePairProxy
+ManaCost:1 W W
+Types:Creature Cleric
+PT:1/3
+T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigEx | OptionalDecider$ You
+SVar:TrigEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | RememberChanged$ True | ForgetOtherRemembered$ True | ValidTgts$ Creature.Other
+T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ TrigRet
+SVar:TrigRet:DB$ ChangeZone | Origin$ Exile | Destination$ Battlefield | Defined$ DirectRemembered",
+    );
+    assert!(
+        bf_pair.abilities[0].contains("Effect::exile_linked(")
+            && bf_pair.abilities[1].contains("Effect::ReturnLinkedToBattlefield"),
+        "{:?}",
+        bf_pair.abilities
+    );
+
+    // 4. Distinct-names graveyard reanimate (`DifferentNames$ True` not shadowed by choose_from_your_graveyard).
+    let ultimatum = read_z(
+        "Name:UltimatumProxy
+ManaCost:W W B B B G G
+Types:Sorcery
+A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Permanent.YouOwn | ChangeNum$ 3 | DifferentNames$ True | Hidden$ True | Optional$ True",
+    );
+    assert!(
+        ultimatum.abilities[0].contains("Effect::ChooseCardConstrained {")
+            && ultimatum.abilities[0].contains("distinct_names: true"),
+        "{:?}",
+        ultimatum.abilities
+    );
+
+    // 5. Self-linked graveyard exile-and-cast-copies + redundant `DefinedPlayer$ You`.
+    let forgery = read_z(
+        "Name:ForgeryProxy
+ManaCost:3 U U
+Types:Sorcery
+A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Instant.OppCtrl,Sorcery.OppCtrl | RememberChanged$ True | SubAbility$ DBPlay
+SVar:DBPlay:DB$ Play | ValidZone$ Exile | Valid$ Card.IsRemembered+ExiledWithSource | ValidSA$ Spell | CopyCard$ True | WithoutManaCost$ True | Optional$ True | SubAbility$ DBClean
+SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        forgery.abilities[0].contains("Effect::ExileAndCastCopies { graveyard: None }"),
+        "{:?}",
+        forgery.abilities
+    );
+    let bull_copy = read_z(
+        "Name:BullCopyProxy
+ManaCost:3 R
+Types:Creature Ox
+PT:4/3
+T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigEx
+SVar:TrigEx:DB$ ChangeZone | DefinedPlayer$ You | TargetMin$ 0 | TargetMax$ 1 | Origin$ Graveyard | Destination$ Exile | ChangeNum$ 1 | ValidTgts$ Instant.YouOwn,Sorcery.YouOwn | RememberChanged$ True | SubAbility$ DBPlay
+SVar:DBPlay:DB$ Play | Defined$ Remembered | Controller$ You | CopyCard$ True | ValidSA$ Spell | Optional$ True | WithoutManaCost$ True | SubAbility$ DBClean
+SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        bull_copy.abilities[0].contains("Effect::ExileAndCastCopies { graveyard: None }"),
+        "{:?}",
+        bull_copy.abilities
+    );
+
+    // 6. Conditional counter after reanimate.
+    let reanim_cond = read_z(
+        "Name:DragonReanimateProxy
+ManaCost:4 B
+Types:Sorcery
+A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouCtrl | RememberChanged$ True | SubAbility$ DBCnt
+SVar:DBCnt:DB$ PutCounter | CounterType$ P1P1 | CounterNum$ 2 | Defined$ Remembered | ConditionDefined$ Remembered | ConditionPresent$ Goblin | SubAbility$ DBClean
+SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        reanim_cond.abilities[0].contains("Effect::CaptureAffected")
+            && reanim_cond.abilities[0].contains("Effect::ForEachRemembered")
+            && reanim_cond.abilities[0].contains("Effect::AddCounter"),
+        "{:?}",
+        reanim_cond.abilities
+    );
+
+    // 7. `DestinationAlternative$` shapes: flashback search, kicked reanimate, landfall alt, dies top/bottom, hand top/bottom.
+    let from_father = read_z(
+        "Name:FromFatherProxy
+ManaCost:2 W
+Types:Sorcery
+A:SP$ ChangeZone | Origin$ Library | Destination$ Hand | DestinationAlternative$ Battlefield | DestAltSVar$ MANDATORY X | ChangeType$ Clue
+SVar:X:Count$wasCastFromGraveyard.1.0",
+    );
+    assert!(
+        from_father.abilities[0].contains("Condition::SourceCastFromZone(ZoneRef::Graveyard)"),
+        "{:?}",
+        from_father.abilities
+    );
+    let kicked_reanim = read_z(
+        "Name:KickedReanimProxy
+ManaCost:B
+Types:Instant
+K:Kicker:4
+A:SP$ ChangeZone | ValidTgts$ Creature.YouOwn | Origin$ Graveyard | Destination$ Hand | DestinationAlternative$ Battlefield | DestAltSVar$ MANDATORY X | Tapped$ True
+SVar:X:Count$Kicked.1.0",
+    );
+    assert!(
+        kicked_reanim.abilities[0].contains("Effect::IfKicked {")
+            && kicked_reanim.abilities[0].contains("tapped: true"),
+        "{:?}",
+        kicked_reanim.abilities
+    );
+    let landfall_alt = read_z(
+        "Name:LandfallAltProxy
+ManaCost:5 W W
+Types:Creature Angel
+PT:4/4
+T:Mode$ ChangesZone | TriggerZones$ Battlefield | Origin$ Any | Destination$ Battlefield | ValidCard$ Land.YouCtrl | Execute$ TrigRet | OptionalDecider$ You
+SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | DestinationAlternative$ Battlefield | DestAltSVar$ TriggeredCard$Valid Forest | ValidTgts$ Permanent.nonLand+YouOwn",
+    );
+    assert!(
+        landfall_alt.abilities[0].contains("Effect::IfObjectMatches")
+            && landfall_alt.abilities[0].contains("Effect::ChooseOne"),
+        "{:?}",
+        landfall_alt.abilities
+    );
+    let dies_alt = read_z(
+        "Name:DiesTopOrBottomProxy
+ManaCost:5 G W
+Types:Creature Dragon
+PT:6/6
+T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ TrigLib
+SVar:TrigLib:DB$ ChangeZone | Defined$ TriggeredNewCardLKICopy | Origin$ Graveyard | Destination$ Library | DestinationAlternative$ Library | LibraryPositionAlternative$ -1",
+    );
+    assert!(
+        dies_alt.abilities[0].contains("Effect::ChooseOne {")
+            && dies_alt.abilities[0].contains("Effect::GraveyardToTop")
+            && dies_alt.abilities[0].contains("Effect::PutOnBottomOfLibraryFromGraveyard"),
+        "{:?}",
+        dies_alt.abilities
+    );
+    let dream_cache = read_z(
+        "Name:HandTopOrBottomProxy
+ManaCost:2 U
+Types:Sorcery
+A:SP$ Draw | NumCards$ 3 | SubAbility$ DBPut
+SVar:DBPut:DB$ ChangeZone | Origin$ Hand | Destination$ Library | ChangeNum$ 2 | Mandatory$ True | DestinationAlternative$ Library | LibraryPositionAlternative$ -1",
+    );
+    assert!(
+        dream_cache.abilities[0].contains("Effect::ChooseOne {")
+            && dream_cache.abilities[0].contains("Effect::PutFromHandOnTop { count: 2 }")
+            && dream_cache.abilities[0].contains("ChooseMove::BottomOfLibraryChosenOrder"),
+        "{:?}",
+        dream_cache.abilities
+    );
+
+    // 8. `NoReveal$ True` unfiltered tutor, `ThisDefinedAndTgts$ Self` bounce, `Optional$ You`,
+    //    `ShuffleNonMandatory$ True`, and `AITgtOwnCards$ True` + `IsCurse$ True` graveyard exile.
+    let tutor = read_z(
+        "Name:TutorProxy
+ManaCost:3 B
+Types:Sorcery
+A:SP$ ChangeZone | Origin$ Library | Destination$ Hand | NoReveal$ True | ChangeType$ Card | ChangeNum$ 1 | Mandatory$ True",
+    );
+    assert!(
+        tutor.abilities[0].contains("Effect::SearchLibrary {"),
+        "{:?}",
+        tutor.abilities
+    );
+
+    let bounce_pair = read_z(
+        "Name:BouncePairProxy
+ManaCost:2 U U
+Types:Creature Wizard
+PT:1/1
+A:AB$ ChangeZone | Cost$ T | ThisDefinedAndTgts$ Self | ValidTgts$ Creature.Other | Origin$ Battlefield | Destination$ Hand",
+    );
+    assert!(
+        bounce_pair.abilities[0].contains("Effect::bounce(TargetSpec::ThisObject)")
+            && bounce_pair.abilities[0].contains("Effect::bounce(TargetSpec::Object("),
+        "{:?}",
+        bounce_pair.abilities
+    );
+
+    let opt_you = read_z(
+        "Name:OptYouReturnProxy
+ManaCost:2 B
+Types:Sorcery
+A:SP$ ChangeZone | Optional$ You | Origin$ Graveyard | Destination$ Hand | ValidTgts$ Creature.YouCtrl | TargetMin$ 0 | TargetMax$ 1",
+    );
+    assert!(
+        opt_you.abilities[0].contains("Effect::MayDo { effects: &[Effect::GraveyardToHand"),
+        "{:?}",
+        opt_you.abilities
+    );
+
+    let may_shuf = read_z(
+        "Name:MayShuffleProxy
+ManaCost:2 U U
+Types:Instant
+A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | SubAbility$ DBShuf
+SVar:DBShuf:DB$ ChangeZone | Origin$ Graveyard | Destination$ Library | ValidTgts$ Card.YouCtrl | TargetMin$ 0 | TargetMax$ 4 | Shuffle$ True | ShuffleNonMandatory$ True
+Oracle:Counter target spell. You may shuffle up to four target cards from your graveyard into your library.",
+    );
+    assert!(
+        may_shuf.abilities[0]
+            .contains("Effect::MayDo { effects: &[Effect::ShuffleTargetsIntoOwnersLibraries] }"),
+        "{:?}",
+        may_shuf.abilities
+    );
+
+    let gy_hint = read_z(
+        "Name:GraveExileHintProxy
+ManaCost:B
+Types:Creature Elf
+PT:1/2
+A:AB$ ChangeZone | Cost$ G T | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Creature | AITgtOwnCards$ True | IsCurse$ True",
+    );
+    assert!(
+        gy_hint.abilities[0].contains("Effect::exile("),
+        "{:?}",
+        gy_hint.abilities
+    );
+
+    // 9. `PeekAndReveal`: multi-card free play + spell-mastery conditional count + odd-MV free cast else draw + revealed break-out.
+    let mastery_peek = read_z(
+        "Name:MasteryProxy
+ManaCost:2 U U
+Types:Sorcery
+A:SP$ PeekAndReveal | ValidTgts$ Opponent | NoPeek$ True | PeekAmount$ 7 | RememberRevealed$ True | SubAbility$ DBCast
+SVar:DBCast:DB$ Play | ValidZone$ Library | Valid$ Card.IsRemembered | ValidSA$ Instant,Sorcery | Controller$ You | WithoutManaCost$ True | Optional$ True | Amount$ X | SubAbility$ DBGy
+SVar:DBGy:DB$ ChangeZone | Origin$ Library | Destination$ Graveyard | Defined$ Remembered | SubAbility$ DBClean
+SVar:DBClean:DB$ Cleanup | ClearRemembered$ True
+SVar:X:Count$Compare Y GE2.2.1
+SVar:Y:Count$ValidGraveyard Instant.YouOwn,Sorcery.YouOwn",
+    );
+    assert!(
+        mastery_peek.abilities[0].contains("Effect::CaptureAffected")
+            && mastery_peek.abilities[0].contains("Effect::IfCondition")
+            && mastery_peek.abilities[0].contains("ChooseMove::Graveyard"),
+        "{:?}",
+        mastery_peek.abilities
+    );
+
+    let odd_cast = read_z(
+        "Name:OddCastProxy
+ManaCost:2 W U B
+Types:Creature Sphinx
+PT:3/5
+T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigRev
+SVar:TrigRev:DB$ PeekAndReveal | PeekAmount$ 1 | RevealValid$ Card | RememberRevealed$ True | SubAbility$ DBCast
+SVar:DBCast:DB$ Play | Defined$ Remembered | ForgetRemembered$ True | ValidSA$ Spell | WithoutManaCost$ True | Optional$ True | ConditionDefined$ Remembered | ConditionPresent$ Card.cmcOdd | SubAbility$ DBDraw
+SVar:DBDraw:DB$ Draw | ConditionDefined$ Remembered | ConditionPresent$ Card | SubAbility$ DBClean
+SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        odd_cast.abilities[0]
+            .contains("Condition::Not(&Condition::AmountIsEven(Amount::RememberedManaValue))")
+            && odd_cast.abilities[0].contains("Effect::DrawCards { amount: Amount::Fixed(1) }"),
+        "{:?}",
+        odd_cast.abilities
+    );
+
+    let break_proxy = read_z(
+        "Name:BreakProxy
+ManaCost:R G
+Types:Sorcery
+A:SP$ PeekAndReveal | Defined$ You | PeekAmount$ 6 | NoReveal$ True | RememberPeeked$ True | SubAbility$ DBPick
+SVar:DBPick:DB$ ChooseCard | Defined$ You | Amount$ 1 | Choices$ Creature.IsRemembered | ChoiceZone$ Library | Reveal$ True | SubAbility$ DBBf
+SVar:DBBf:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | Defined$ ChosenCard | ConditionDefined$ Remembered | ConditionPresent$ Creature.cmcLE2+ChosenCard | ConditionCompare$ EQ1 | Optional$ True | Imprint$ True | SubAbility$ DBHaste
+SVar:DBHaste:DB$ Pump | Defined$ Imprinted | ConditionDefined$ Remembered | ConditionPresent$ Card.IsImprinted+inZoneBattlefield | ConditionCompare$ EQ1 | KW$ Haste | SubAbility$ DBHand
+SVar:DBHand:DB$ ChangeZone | Defined$ ChosenCard | Origin$ Library | Destination$ Hand | ConditionDefined$ Remembered | ConditionPresent$ Card.ChosenCard+inZoneBattlefield | ConditionCompare$ EQ0 | SubAbility$ DBRest
+SVar:DBRest:DB$ ChangeZoneAll | ChangeType$ Card.IsRemembered | Origin$ Library | Destination$ Library | LibraryPosition$ -1 | RandomOrder$ True | SubAbility$ DBClean
+SVar:DBClean:DB$ Cleanup | ClearChosenCard$ True | ClearRemembered$ True | ClearImprinted$ True",
+    );
+    assert!(
+        break_proxy.abilities[0].contains("Effect::CaptureAffected")
+            && break_proxy.abilities[0].contains("Modifier::AddKeyword(KeywordSet::HASTE)")
+            && break_proxy.abilities[0].contains("ChooseMove::Hand"),
+        "{:?}",
+        break_proxy.abilities
+    );
+
+    // 10. Honest refusals stay refused:
+    //     - Battlefield->Exile linked to Exile->Hand (Rider::Linked vs Rider::LinkedExile mismatch)
+    //     - Origin$ Sideboard (WishToHand searches exile too)
+    //     - Multi-owner Battlefield->Library bottom chosen order (CR 401.4)
+    for bad in [
+        "Name:BadBfLinkedToHand
+ManaCost:2 W
+Types:Creature
+PT:2/2
+T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigEx
+SVar:TrigEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | RememberChanged$ True | ValidTgts$ Creature.Other
+T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ TrigRet
+SVar:TrigRet:DB$ ChangeZone | Origin$ Exile | Destination$ Hand | Defined$ Remembered",
+        "Name:BadWishSideboard
+ManaCost:1 R
+Types:Sorcery
+A:SP$ ChangeZone | Origin$ Sideboard | Destination$ Hand | ChangeType$ Sorcery.YouOwn | ChangeNum$ 1 | Hidden$ True | Reveal$ True",
+        "Name:BadMultiOwnerBottom
+ManaCost:3 W W
+Types:Sorcery
+A:SP$ ChangeZoneAll | Origin$ Battlefield | Destination$ Library | LibraryPosition$ -1 | ChangeType$ Creature",
+    ] {
+        assert!(refused_z(bad), "must refuse:
+{bad}");
+    }
+}

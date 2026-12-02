@@ -224,16 +224,15 @@ Without the setup: unpack the zip to any folder, for example
 `Documents\Baylee`, keep the `assets` folder next to `baylee-client.exe`,
 and start `baylee-client.exe`.
 
-The x86-64 build needs a CPU with x86-64-v3 (AVX2, FMA, BMI2): Intel since
-Haswell (2013), AMD since Excavator (2015), but not every Pentium or Celeron.
-Without one it does not start.
+From 0.2.6 the x64 installer and archive both require x86-64-v2. For the
+0.2.5 release on a v2-only CPU, use the archive ending in `-v2`.
 
 ### macOS
 
 Apple silicon Macs (M1 and later) take the `aarch64` build, Intel Macs the
 `x86_64` one (Apple menu → About This Mac names the chip or processor).
-macOS 11 or later is required. Like the Windows one, the Intel build needs a
-CPU with x86-64-v3 (AVX2), which most Intel Macs from 2014 on have.
+macOS 11 or later is required. Intel Macs have the same CPU requirement as
+the Windows x64 build above.
 
 1. Open `Baylee-<version>-aarch64.dmg` (Intel: `-x86_64.dmg`) and drag
    **Baylee** onto **Applications**. Then eject the disk image. With the zip
@@ -288,8 +287,7 @@ and the AppImage uses the system's like the archive does. On Debian or
 Ubuntu these are
 `libasound2 libudev1 libxkbcommon-x11-0 libwayland-client0 libvulkan1`. The
 binaries are built on Ubuntu 22.04 and run on any distribution with glibc
-2.35 or newer. Like the Windows one, the x86-64 build needs a CPU with
-x86-64-v3.
+2.35 or newer. The x86-64 packages have the same CPU requirement as Windows x64.
 
 ### Checking the download
 

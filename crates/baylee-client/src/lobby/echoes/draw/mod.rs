@@ -166,6 +166,7 @@ fn header(commands: &mut Commands, hero: Entity, kit: Kit, ui: &Ui) {
                 | api::Phase::Reserved
                 | api::Phase::Playing
                 | api::Phase::Verifying
+                | api::Phase::Quarantined
         )
     });
     if active_run {

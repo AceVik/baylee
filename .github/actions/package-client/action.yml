@@ -1,0 +1,58 @@
+name: Package and check a desktop client
+description: Wrap an existing set of desktop programs in its archive and installers.
+inputs:
+  target:
+    description: Desktop Rust target triple
+    required: true
+  version:
+    description: Version printed on the packages
+    required: true
+  cargo-profile:
+    description: Cargo profile whose four executables are staged
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGE_VERSION: ${{ inputs.version }}
+        PACKAGE_TARGET: ${{ inputs.target }}
+        PACKAGE_PROFILE: ${{ inputs.cargo-profile }}
+      run: |
+        archive=$(cargo tools package client "target/$PACKAGE_TARGET/$PACKAGE_PROFILE" "$PACKAGE_TARGET" "$PACKAGE_VERSION")
+        mkdir -p out
+        cp "$archive" out/
+    - if: inputs.target == 'x86_64-apple-darwin'
+      shell: bash
+      run: |
+        if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+          sudo softwareupdate --install-rosetta --agree-to-license
+        fi
+        /usr/bin/arch -x86_64 /usr/bin/true
+    - shell: bash
+      env:
+        PACKAGE_TARGET: ${{ inputs.target }}
+        PACKAGE_VERSION: ${{ inputs.version }}
+      run: cargo tools release check-engine "$PACKAGE_TARGET" "$PACKAGE_VERSION"
+    - shell: bash
+      env:
+        PACKAGE_TARGET: ${{ inputs.target }}
+      run: cargo tools installers tools "$RUNNER_TEMP/installer-tools" "$PACKAGE_TARGET" >> "$GITHUB_ENV"
+    - shell: bash
+      env:
+        PACKAGE_TARGET: ${{ inputs.target }}
+        PACKAGE_VERSION: ${{ inputs.version }}
+      run: |
+        cargo tools package installers "$PACKAGE_TARGET" "$PACKAGE_VERSION" | while read -r installer; do
+          cp "$installer" out/
+        done
+    - shell: bash
+      env:
+        PACKAGE_TARGET: ${{ inputs.target }}
+        PACKAGE_VERSION: ${{ inputs.version }}
+      run: cargo tools release write out "$PACKAGE_VERSION" "$PACKAGE_TARGET"
+    - shell: bash
+      env:
+        PACKAGE_TARGET: ${{ inputs.target }}
+        PACKAGE_VERSION: ${{ inputs.version }}
+      run: cargo tools release check-installers --install "$PACKAGE_TARGET" "$PACKAGE_VERSION"

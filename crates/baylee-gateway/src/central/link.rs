@@ -408,9 +408,7 @@ async fn paste(
         if let Some(bridge) = app.central.get()
             && let Some(metadata) = bridge.metadata.clone()
         {
-            let _ = bridge
-                .exchange(wire::Request::GatewayHeartbeat { metadata })
-                .await;
+            let _ = bridge.exchange(super::beat_request(&app, metadata)).await;
         }
         super::publish_terms(&app).await;
     });

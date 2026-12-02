@@ -360,11 +360,6 @@ pub fn sync_ledge(
                             .as_ref()
                             .and_then(baylee_client_core::Interaction::decision_id),
                     });
-                    if clocked == Some(action) {
-                        let (_, _, ink) = weight.colours();
-                        let seconds = button_clock(&mut commands, &fonts, ink);
-                        commands.entity(button).add_child(seconds);
-                    }
                 }
                 Says::Command(action) => {
                     if action == super::MenuAction::ToggleGrantedActions {
@@ -380,6 +375,11 @@ pub fn sync_ledge(
                     }
                     commands.entity(button).insert(super::MenuButton { action });
                 }
+            }
+            if clocked == Some(*says) {
+                let (_, _, ink) = weight.colours();
+                let seconds = button_clock(&mut commands, &fonts, ink);
+                commands.entity(button).add_child(seconds);
             }
             commands.entity(row).add_child(button);
         }

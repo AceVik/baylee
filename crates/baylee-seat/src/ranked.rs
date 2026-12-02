@@ -22,6 +22,10 @@
 //! mind: the house at a fair level ([`HousePilot`]) and the language models
 //! here, the trained net beside them. A pilot that cannot go on after a
 //! resume hands the seat to the declared house fallback.
+//!
+//! A game's reports go straight to the official gateway where the runner
+//! is given one ([`DirectReports`], `--reports-to`): queued in an outbox
+//! of the runner's and sent from there, never in the game's way.
 
 pub mod chain;
 pub mod cli;
@@ -30,6 +34,7 @@ mod game;
 mod link;
 mod pilot;
 mod player;
+pub mod reports;
 #[cfg(test)]
 mod tests;
 mod token;
@@ -39,7 +44,12 @@ pub use game::{Match, MatchOptions, MatchReport, Receipt, play_match};
 pub use link::{DeckRefused, LinkOptions, RankedLink, socket_url};
 pub use pilot::{Flight, HousePilot, Pilot, Piloted, Seat, fly_bridge};
 pub use player::{Player, ROLL_OVER, Session, resolve};
+pub use reports::{DirectFiling, DirectReports};
 pub use token::RunnerToken;
+
+/// How long the runner, ending, goes on sending the reports that wait
+/// before it leaves them for its next start.
+pub const FLUSH_REPORTS: Duration = Duration::from_secs(30);
 
 use crate::deckbuild::facts;
 use anyhow::anyhow;
@@ -171,6 +181,10 @@ pub async fn run(
         .clone()
         .zip(shelf.dir().map(facts::path_in))
         .map(|(origin, path)| fetch_facts(origin, path, settings.refetch_facts));
+    let reports = settings.play.reports.clone();
+    let sender = reports
+        .as_ref()
+        .map(|reports| reports.deliver(stop.clone()));
     let mut rounds = Rounds {
         player,
         shelf,
@@ -185,6 +199,7 @@ pub async fn run(
         told: None,
         carousel_next: BTreeMap::new(),
         carousel_later: BTreeMap::new(),
+        started: BTreeMap::new(),
     };
     loop {
         let stopping = *stop.borrow_and_update();
@@ -207,6 +222,21 @@ pub async fn run(
         }
     }
     offer(player, &[], &mut rounds.offered).await;
+    // One pass at a time ([`DirectReports::pass`]): the sender's own, if
+    // one is under way, ends before this one starts.
+    if let Some(reports) = reports
+        && *stop.borrow() != Stop::Leave
+        && !reports.pending().is_empty()
+        && let reports::Pass::Later(why) = reports.flush(FLUSH_REPORTS).await
+    {
+        tracing::warn!(
+            why = %why,
+            waiting = reports.pending().len(),
+            outbox = %reports.outbox().display(),
+            "reports wait in the outbox for the runner's next start"
+        );
+    }
+    drop(sender);
     Ok(rounds.done)
 }
 
@@ -232,6 +262,10 @@ struct Rounds<'a> {
     carousel_next: BTreeMap<Format, Instant>,
     /// The carousel's `later` answers in a row, per format.
     carousel_later: BTreeMap<Format, u32>,
+    /// The matches started since the runner started, per format, however
+    /// they were made (the carousel, fill-in, another AI's ask): the
+    /// carousel asks in the format with the fewest first.
+    started: BTreeMap<Format, u32>,
 }
 
 impl Rounds<'_> {
@@ -316,6 +350,8 @@ impl Rounds<'_> {
             return;
         };
         tracing::info!(r#match = %id, format = assignment.format.as_str(), "playing a match");
+        let count = self.started.entry(assignment.format).or_insert(0);
+        *count = count.saturating_add(1);
         let (player, pilot, fallback, options) = (
             self.player.clone(),
             Arc::clone(&self.pilot),
@@ -363,19 +399,20 @@ impl Rounds<'_> {
     }
 
     /// Asks Central's carousel for a match against another AI in each
-    /// offered format whose turn has come, while a slot is free under
+    /// offered format whose turn has come, the one with the fewest matches
+    /// started first ([`fewest_first`]), while a slot is free under
     /// `max_games` (baylee-central `docs/ai-players.md` §7). A seat is
     /// played as any match; a refusal says when to ask again: `off` (the
     /// carousel is off for the account) in ten minutes, `offer` once the
-    /// offers are renewed, `tomorrow` after the next midnight UTC, `later`
-    /// after a jittered wait from 30 s that doubles with each one in a row,
-    /// at most ten minutes. Central decides everything else.
+    /// offers are renewed, `tomorrow` after the next midnight UTC but at
+    /// most an hour, `later` after a jittered wait from 30 s that doubles
+    /// with each one in a row, at most ten minutes. Central decides
+    /// everything else.
     async fn carousel(&mut self, offers: &[Offer], max_games: u8) {
-        for offer in offers {
+        for format in fewest_first(offers.iter().map(|o| o.format), &self.started) {
             if self.playing.len() >= usize::from(max_games) {
                 return;
             }
-            let format = offer.format;
             if self
                 .carousel_next
                 .get(&format)
@@ -425,7 +462,7 @@ impl Rounds<'_> {
             }
             ai::Unseated::Tomorrow => {
                 self.carousel_later.remove(&format);
-                until_midnight_utc()
+                tomorrow_wait()
             }
             ai::Unseated::Later => {
                 let times = self.carousel_later.entry(format).or_insert(0);
@@ -566,6 +603,32 @@ fn fetch_facts(origin: String, path: std::path::PathBuf, every: Duration) -> Abo
             tokio::time::sleep(every).await;
         }
     }))
+}
+
+/// The order the carousel is asked in: the formats with the fewest
+/// matches `started` first, ties in the order given. Highlander and
+/// Commander count as much as Standard (the owner, 28.11.2026); asked always
+/// in the offers' order, a slot that came free went to Standard nearly every
+/// time, as it did to every other runner's ask (about nine games in ten).
+fn fewest_first(
+    formats: impl IntoIterator<Item = Format>,
+    started: &BTreeMap<Format, u32>,
+) -> Vec<Format> {
+    let mut formats: Vec<Format> = formats.into_iter().collect();
+    // A stable sort: equal counts keep the offers' order.
+    formats.sort_by_key(|format| started.get(format).copied().unwrap_or(0));
+    formats
+}
+
+/// The longest the carousel waits after a day's cap is reached: an
+/// operator may raise `carousel_daily` or `daily_games` during the day, and
+/// the runner learns it within this, not only after midnight.
+const TOMORROW_RECHECK: Duration = Duration::from_hours(1);
+
+/// How long to wait after Central says a day's cap is reached: until
+/// midnight UTC, when the day turns, but at most [`TOMORROW_RECHECK`].
+fn tomorrow_wait() -> Duration {
+    until_midnight_utc().min(TOMORROW_RECHECK)
 }
 
 /// From now until a moment past the next midnight UTC.

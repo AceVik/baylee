@@ -1,16 +1,13 @@
-//! Whom a ranked search accepts (`client_core::aiplayers::Opponents`): the
-//! person's own, informed choice, never preselected.
+//! Whom a ranked search accepts (`client_core::aiplayers::Opponents`):
+//! two direct choices on the desk — humans only ("Nur gegen Menschen") or
+//! humans and all AIs ("Gegen Menschen und alle KIs") — with no extra modal.
 //!
-//! The first search of an account that has not chosen opens a sheet with
-//! the three choices and nothing picked ([`ask`], drawn by
-//! `confirm::draw_opponents`); only its confirmation searches. After that the
-//! desk shows the choice as a segmented control, which changes it at any
-//! time: while a search waits, the search moves with it ([`choose`]). The
-//! choice is kept per Central account in the device's settings
-//! ([`crate::settings::ClientSettings::ranked_opponents`]) and mirrored in
-//! the page's own state, which a headless test without settings reads.
+//! Changing the choice updates it immediately and, while a search waits, moves
+//! the active search with it ([`choose`]). The choice is kept per Central
+//! account in the device's settings
+//! ([`crate::settings::ClientSettings::ranked_opponents`]) and mirrored in the
+//! page's own state, which a headless test without settings reads.
 use super::{LobbyState, api, native, queue};
-use crate::lobby::confirm::Destructive;
 use crate::settings::ClientSettings;
 use baylee_client_core::aiplayers::Opponents;
 use bevy::prelude::*;
@@ -24,19 +21,19 @@ fn account(state: &LobbyState) -> Option<String> {
 }
 
 /// Reads the signed-in account's choice into the page, once per account:
-/// another account signing in here has not chosen.
+/// another account signing in here starts with its own stored choice (or none).
 pub(super) fn recall(state: &mut LobbyState, settings: Option<&ClientSettings>) {
-    let who = account(state);
-    let ui = &mut state.ranked;
-    if who.is_none() {
-        ui.opponents = None;
-        ui.opponents_of = None;
+    if !state.has_central_account() {
+        state.ranked.opponents = None;
+        state.ranked.opponents_of = None;
         return;
     }
-    if let Some(settings) = settings {
-        ui.opponents = who
-            .as_deref()
-            .and_then(|key| settings.ranked_opponents.of(key));
+    let who = account(state);
+    let ui = &mut state.ranked;
+    if let (Some(settings), Some(key)) = (settings, who.as_deref()) {
+        if ui.opponents_of != who || ui.opponents.is_none() {
+            ui.opponents = settings.ranked_opponents.of(key).map(Opponents::normalize);
+        }
     } else if ui.opponents_of != who {
         ui.opponents = None;
     }
@@ -49,6 +46,7 @@ fn remember(
     settings: &mut Option<ResMut<ClientSettings>>,
     choice: Opponents,
 ) {
+    let choice = choice.normalize();
     let who = account(state);
     state.ranked.opponents = Some(choice);
     state.ranked.opponents_of.clone_from(&who);
@@ -59,60 +57,28 @@ fn remember(
     }
 }
 
-/// The signed-in account's choice as the page holds it; none while the page
-/// still holds another account's, so one person's consent never searches
-/// for the next.
-pub(super) fn current(state: &LobbyState) -> Option<Opponents> {
+/// The signed-in account's active choice, defaulting safely to humans only
+/// until the person switches to humans and all AIs.
+pub(super) fn current(state: &LobbyState) -> Opponents {
     state
         .ranked
         .opponents
         .filter(|_| state.ranked.opponents_of == account(state))
+        .map_or(Opponents::People, Opponents::normalize)
 }
 
-/// The choice the desk shows: the page's own for the signed-in account, or,
-/// while the page still holds another account's, what this one chose on this
-/// device, so the control says what its next search would send.
-pub(super) fn shown(state: &LobbyState, settings: Option<&ClientSettings>) -> Option<Opponents> {
+/// The choice the desk shows for the signed-in account.
+pub(super) fn shown(state: &LobbyState, settings: Option<&ClientSettings>) -> Opponents {
     let who = account(state);
     if state.ranked.opponents_of == who {
-        return state.ranked.opponents;
+        return state
+            .ranked
+            .opponents
+            .map_or(Opponents::People, Opponents::normalize);
     }
-    settings?.ranked_opponents.of(who.as_deref()?)
-}
-
-/// Whether a search may start now: the account has chosen, or the search
-/// is the restore of a waiting one, which keeps what its ticket accepts.
-pub(super) fn chosen(state: &LobbyState) -> bool {
-    current(state).is_some() || state.ranked_net.needs_deck
-}
-
-/// The first search: the sheet that asks, with nothing picked.
-pub(super) fn ask(state: &mut ResMut<LobbyState>) {
-    state.confirmation = Some(Destructive::RankedOpponents(None));
-}
-
-/// An option picked on the sheet; nothing is kept until it is confirmed.
-pub(super) fn pick(state: &mut ResMut<LobbyState>, choice: Opponents) {
-    if matches!(state.confirmation, Some(Destructive::RankedOpponents(_))) {
-        state.confirmation = Some(Destructive::RankedOpponents(Some(choice)));
-    }
-}
-
-/// The sheet's Search: keeps the choice and searches with it.
-pub(in crate::lobby) fn confirm(
-    state: &mut LobbyState,
-    settings: &mut Option<ResMut<ClientSettings>>,
-    choice: Opponents,
-) {
-    recall(state, settings.as_deref());
-    remember(state, settings, choice);
-    #[cfg(feature = "dev-control")]
-    if super::visual_fixture::reply(state, super::Action::Join) {
-        state.ranked.revision = state.ranked.revision.wrapping_add(1);
-        return;
-    }
-    super::join(state);
-    state.ranked.revision = state.ranked.revision.wrapping_add(1);
+    settings
+        .and_then(|s| s.ranked_opponents.of(who.as_deref()?))
+        .map_or(Opponents::People, Opponents::normalize)
 }
 
 /// The desk's control: keeps the choice and, while a search waits, moves it.
@@ -122,6 +88,7 @@ pub(super) fn choose(
     choice: Opponents,
 ) {
     recall(state, settings.as_deref());
+    let choice = choice.normalize();
     let before = state.ranked.opponents;
     remember(state, settings, choice);
     if before != Some(choice)
@@ -146,30 +113,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nothing_is_chosen_until_the_person_chooses_and_the_sheet_keeps_nothing() {
-        let mut app = App::new();
-        app.insert_resource(LobbyState::new());
-        app.add_systems(Update, |mut state: ResMut<LobbyState>| {
-            if state.confirmation.is_none() {
-                ask(&mut state);
-            } else {
-                pick(&mut state, Opponents::Local);
-            }
-        });
-        app.update();
-        let state = app.world().resource::<LobbyState>();
-        assert!(!chosen(state), "a search without a choice asks first");
-        assert!(matches!(
-            state.confirmation,
-            Some(Destructive::RankedOpponents(None))
-        ));
-        app.update();
-        let state = app.world().resource::<LobbyState>();
-        assert!(matches!(
-            state.confirmation,
-            Some(Destructive::RankedOpponents(Some(Opponents::Local)))
-        ));
-        assert_eq!(state.ranked.opponents, None, "picked is not chosen");
+    fn default_choice_is_humans_only_and_legacy_local_maps_to_all_ais() {
+        let state = LobbyState::new();
+        assert_eq!(current(&state), Opponents::People);
+        assert_eq!(shown(&state, None), Opponents::People);
+        assert_eq!(Opponents::Local.normalize(), Opponents::Any);
+        assert_eq!(Opponents::People.normalize(), Opponents::People);
     }
 
     #[test]
@@ -177,14 +126,16 @@ mod tests {
         let mut state = LobbyState::new();
         state.ranked.opponents = Some(Opponents::Any);
         state.ranked.opponents_of = Some("someone-else".into());
-        // Signed in nowhere: nothing is anyone's choice.
+        // Signed in nowhere: nothing is anyone's choice, defaulting to People.
         recall(&mut state, None);
         assert_eq!(state.ranked.opponents, None);
+        assert_eq!(current(&state), Opponents::People);
         let mut settings = ClientSettings::default();
         settings
             .ranked_opponents
             .keep("someone-else", Opponents::Any);
         recall(&mut state, Some(&settings));
         assert_eq!(state.ranked.opponents, None);
+        assert_eq!(shown(&state, Some(&settings)), Opponents::People);
     }
 }

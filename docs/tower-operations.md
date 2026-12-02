@@ -81,9 +81,10 @@ display name/tag from live Central introspection, never from request fields.
 Names refresh when the owner reads a board; removing the public identity withdraws
 the listing. Publication and withdrawal use a monotonic compare-and-set revision;
 an old publish retry cannot undo a later withdrawal. Deleting the Tower player
-cascades its bests. This does not implement cross-service Central account-erasure
-delivery: operators must include the Tower player in their deletion workflow and
-must not claim that Central deletion alone has removed Tower data. Private bests
+cascades its bests. A Central account deletion does not delete the Tower player:
+its data stays, pseudonymised, until the season ends, and its listing is
+withdrawn by the next day (§"Deleted accounts"); `erase_accounts` deletes it on an
+individual request. Private bests
 survive raw-run retention until player/cohort removal; the new projection starts
 with verified completions after migration, without inventing scores for old runs.
 Apply migration with the schema owner and renew the reviewed runtime table grants
@@ -123,6 +124,13 @@ existing IDs, immutable publication compatibility, card coverage or game balance
 Both modes reject extra arguments. Success exits zero; refusal exits nonzero with
 a fixed diagnostic containing no input. A failed preflight never changes state.
 
+`--modes` reads no input, connects to nothing and prints one JSON line with the
+arguments and the `--admin` actions this build knows (`{"modes":[…],
+"admin":[…]}`); an older build fails it, so a tool asks before it relies on an
+action. `--admin` exits 0 when all it was asked is done, 75 when an action left
+part of it for a later run of the same input (§"Closed operations",
+`erase_accounts`), and 1 on a refusal or failure.
+
 ## Closed operations
 
 | `action` | Additional fields | Result and semantics |
@@ -135,6 +143,7 @@ a fixed diagnostic containing no input. A failed preflight never changes state.
 | `pause_enrollment` | `cohort` | `done`. Closes new enrollment, preserving existing runs, receipts and immutable content. Exact repeats succeed. Republishing the same content cannot reopen it. |
 | `supervise` | `supervisor`, `run`, `revision`, `recovery` | `{"result":"supervised","revision":<u64>}`. Additionally requires a live dedicated Supervisor credential and the run's current saved revision. `recovery` is `{"kind":"quarantine"}` (stop a reserved, playing or verifying duel and revoke its generations), `{"kind":"resume","host":<UUIDv7 or null>}` (a quarantined run returns to its exact retained package/prefix; an unsealed duel names an enabled compatible Host, a sealed record names none and returns to verification) or `{"kind":"interrupt"}` (retire a quarantined run without a rules result or compensation). A stale revision or wrong phase refuses without change; the reply's revision is the one to name next. |
 | `grant_runtime` | `role` | `done`. Renews the runtime role's reviewed grants (§"Runtime grants") after taking every earlier one back. Refuses a role that is or inherits the schema owner, and any caller that is not the owner. |
+| `erase_accounts` | `accounts` | `{"result":"erased","removed":<n>,"absent":<n>,"busy":<n>}`, counts only, no account named. Erases each of 1–1024 accounts' Tower data in its own transaction, on individual requests and again after a restore (§"Deleted accounts"): its echoes leave the pool, then its player row and everything that cascades from it (enrollment, runs, receipts, reservations, records, settlements, echo snapshots, personal bests, undelivered awards). The authoritative trace is `tower.players.account`: an erased account has no row there, and every other row of the account hangs on it. `absent`: nothing is held, never or no longer, so a repeat succeeds. `busy`: a duel of the account is reserved, playing, being verified or quarantined, and that account is left unchanged; the exit status is then 75, and the same list runs again later (or after `supervise` quarantine and interrupt). A failure stops the list with status 1; what was erased stays erased, and the same list runs again. Other players' duels against its echoes keep their committed packages, which name the account as the opponent they met, and settle as before. A later signed-in request may enroll the account anew. |
 
 All IDs must be UUIDv7. There is no arbitrary SQL, script, state patch, currency
 grant, award injection, unrevocation, content rewrite or reopening operation.
@@ -326,6 +335,13 @@ changes nothing). Either way the listing is withdrawn as if the owner had
 removed their public identity (`Store::ranking_identity`). The first daily
 check runs ten minutes after the service starts.
 
+On an individual request, `--admin erase_accounts` (§"Closed operations") removes
+one account's Tower data at once. The account's random identifier then
+remains only inside other players' committed duel packages, as the opponent
+they met; those are integrity-bound to their verified results and go with the
+season's data. Erasures are not replayed after a restore from backup; whoever
+restores keeps their list and runs them again.
+
 ## Production on one server
 
 The official cohort runs beside the gateway on the release server
@@ -334,29 +350,47 @@ only into root-owned 0600 files that a process reads on stdin.
 
 1. **Database.** A database `baylee_tower` in the shared PostgreSQL container,
    owned by a login role `tower_owner`, with a login role `tower_runtime`
-   that owns nothing. In `pg_hba.conf`, above every `host` line:
-   `hostnossl baylee_tower all all reject`, then `hostssl baylee_tower
-   tower_owner,tower_runtime 127.0.0.1/32 scram-sha-256`, and both roles
-   refused on every other database. Both URLs use
-   `sslmode=verify-full&sslrootcert=/etc/baylee-tower/db-ca.pem` (a copy of
-   the database's private CA certificate, 0644) with host `127.0.0.1`.
-2. **The cohort's engine.** After the release deploy, copy the deployed
-   `/opt/baylee/bin/baylee-engine-tower` to
-   `/opt/baylee/engines/tower-<short commit>/`; the service's verifier
-   replays records with that copy, whatever a later deploy installs. The
-   agent advertises the deployed sibling, which has the same identity until
-   the next deploy. A deploy that changes the Tower engine strands the
-   cohort's open runs (their next duel finds no host; players can abandon),
-   unless the agent keeps the copy: `BAYLEE_ENGINE_BINS` listing it with
-   `/opt/baylee/bin/baylee-engine-standard-loops` (a set value turns sibling
-   discovery off; the same identity twice stops the agent). An agent keeps
-   an engine of an older protocol installed, but the gateway starts a Tower
-   duel only on one of its own protocol, so a protocol bump strands the
-   cohort in any case. Where the server's configuration is managed as code,
-   that is where the variable goes; pause enrollment before such a deploy.
+   that owns nothing. In `pg_hba.conf`, beside Central's lines and above
+   every other `host` line: `hostnossl baylee_tower all all reject`, then
+   `hostssl baylee_tower tower_owner,tower_runtime all scram-sha-256`, then
+   `host all tower_owner,tower_runtime all reject`. The address is `all`, as
+   in Central's lines: the container sees the Docker bridge, never
+   `127.0.0.1`. Check `pg_hba_file_rules` for an `error` before
+   `pg_reload_conf()`. Create the roles in one superuser session that first
+   sets `log_statement = 'none'`, `log_min_duration_statement = -1` and
+   `log_min_error_statement = panic`, with the passwords on standard input.
+   Both URLs use `sslmode=verify-full&sslrootcert=/etc/baylee-tower/db-ca.pem`
+   (a copy of the database's private CA certificate, 0644) with host
+   `127.0.0.1`.
+2. **The cohort's engine.** After the release deploy, check that
+   `/opt/baylee/bin/baylee-engine-tower --metadata` names the release in
+   `build` and `cards`, and copy it to
+   `/opt/baylee/engines/tower-<short commit>/`. The name is deliberately not
+   a bare revision: a deploy that keeps games (`docs/deploy-hooks.md`)
+   prunes every `engines/<revision>/` no game plays on. The service's
+   verifier replays records with that copy, whatever a later deploy
+   installs. A deploy that changes the Tower engine strands the cohort's
+   open runs (their next duel finds no host; players can abandon), unless
+   the agent keeps the copy: a drop-in
+   `/etc/systemd/system/baylee-agent.service.d/tower-engine.conf` with
+   `Environment=BAYLEE_ENGINE_BINS=/opt/baylee/bin/baylee-engine-standard-loops:<the
+   copy>`. A set value turns sibling discovery off, so it lists
+   standard-loops; it never lists the deployed Tower engine (the same
+   identity twice stops the agent, and a newer one is not the cohort's). The
+   agent reads it at its next start; restart it once, while no game runs,
+   rather than let the next deploy find out. A keeping deploy writes
+   `/etc/baylee/agent-engines.env`, which as the unit's `EnvironmentFile`
+   overrides the drop-in: name the copy as `BAYLEE_DEPLOY_TOWER_ENGINE` in
+   `/etc/baylee/deploy.env`, and it lists the copy in the deployed Tower
+   engine's place (`docs/deploy-hooks.md`). An agent keeps an engine of an older
+   protocol installed, but the gateway starts a Tower duel only on one of
+   its own protocol, so a protocol bump strands the cohort in any case.
+   Where the server's configuration is managed as code, that is where the
+   pin goes too; pause enrollment before such a deploy.
 3. **Binaries.** `baylee-tower-service` and `baylee-tower-provision`
    (`cargo build --release --locked -p baylee-tower-service -p
-   baylee-tower-provision`) in `/opt/baylee-tower/bin`; a system user
+   baylee-tower-provision`, or the same commit built on the same OS and
+   C library elsewhere) in `/opt/baylee-tower/bin`; a system user
    `baylee-tower` without a shell or home.
 4. **Cohort.** `baylee-tower-provision` reads one JSON value:
    `{"service": "/opt/baylee-tower/bin/baylee-tower-service", "engine":
@@ -371,11 +405,19 @@ only into root-owned 0600 files that a process reads on stdin.
    seed; `§"Calibration"`), all through `--migrate`/`--admin`, and prints the
    cohort and operator IDs. An exact repeat succeeds with the same IDs.
    Keep the seed and the credentials in `/etc/baylee-tower/` (root, 0600).
+   The publication is immutable, so before it compare a hash prefix of the
+   seed with the one the calibration measured with, and rehearse the run
+   with that seed on a throwaway PostgreSQL first: the stored builds' count
+   of each relic rarity, potions and mean items per stage must equal the
+   report's `loadout` (`docs/history/tower-calibration-2026-11-27/`), and
+   the production builds must then be byte-equal to the rehearsal's.
 5. **Central.** Provision the award issuer for `https://tower.baylee.app`
-   with the migrator's connection (`central_identity.tower_award_issuers`,
-   the SHA-256 digest of a fresh 32-byte `Token`, never the Courier's), set
-   `tower_origin` to `https://tower.baylee.app` in `central.json`, restart
-   Central.
+   with the migrator's connection (`central_identity.tower_award_issuers`:
+   the SHA-256 digest of a fresh 32-byte `Token`'s 32 bytes, not of its hex
+   text, and never the Courier's; a wrong digest stays silent until the
+   first award), set `tower_origin` to `https://tower.baylee.app` in
+   `central.json` (check it with `--check-accounts-stdin`), restart
+   Central. Do this last: Central then shows the Tower to every client.
 6. **Service.** `/etc/baylee-tower/service.json` (root 0600): the runtime
    URL, `"development": false`, and `service`: `listen` 127.0.0.1:28796,
    `origin` `https://tower.baylee.app`, `record_bytes`, one `workers` entry
@@ -383,11 +425,38 @@ only into root-owned 0600 files that a process reads on stdin.
    credentials) and `awards` (the courier and the issuer credentials).
    Install `scripts/server/baylee-tower.service` and
    `scripts/server/tower.caddy`, `systemctl enable --now baylee-tower`,
-   reload Caddy, and check `https://tower.baylee.app/health`.
+   reload Caddy, and check `https://tower.baylee.app/health`. A Caddy
+   reload closes the WebSockets of every site without `stream_close_delay`,
+   the gateway's among them: reload in a window without games.
 7. **Gateway.** `BAYLEE_TOWER_ORIGIN=https://tower.baylee.app` and
    `BAYLEE_TOWER_HOST_TOKEN=<host credential>` in the gateway's environment;
    the gateway restart ends running games, so it waits for an empty table
-   list. Central then shows the Tower tile in the client.
+   list.
+8. **Acceptance.** One duel played to its settled result, its award
+   recorded in Central. Until then the switch can be taken back: remove
+   `tower_origin`, restart Central, and pause enrollment
+   (`--admin pause_enrollment`).
+9. **Updates.** From here on the release deploy (`baylee-deploy`, its
+   timer included) updates the Tower wherever `baylee-tower.service` is
+   installed (`crates/baylee-ops/src/deploy/tower.rs`): it builds the
+   service and the provisioning tool with the release and switches them
+   right after the gateway, while no game starts. The new service checks
+   `service.json`, the service stops, two more root-only documents in
+   `/etc/baylee-tower/` (0600) migrate the schema and renew the runtime
+   grants, read by `systemd-run` as the service's user: `migrate.json`, the
+   owner's configuration (`{"database_url": <owner URL>, "schema": "tower",
+   "development": false}`), and `grants.json`, the `--admin` input
+   `{"configuration": <the same>, "operation": {"action": "grant_runtime",
+   "role": "tower_runtime"}}`. The new binaries then take the names, the
+   previous ones kept as `.prev`, and the service must answer `ready`. A
+   failure puts the previous build back and says whether it answers (a
+   migrated schema may refuse it: then the Tower stays down until it is put
+   right by hand); a missing document skips the switch. Either way the
+   deploy goes on, since the gateway and the games do not wait for the
+   Tower. The engine the cohort is bound to is never touched by a deploy.
+   A deploy runs the deploy tool of the release before it, so the first
+   release with this step switches the Tower only at the deploy after it,
+   unless its deploy tool is installed by hand first.
 
 ## Reproducible focused checks
 

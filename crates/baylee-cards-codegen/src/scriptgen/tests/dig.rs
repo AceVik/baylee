@@ -1611,3 +1611,206 @@ fn dig_peek_exile_bottom_remember_changed_patterns() {
         assert!(refused(bad), "must refuse: {bad}");
     }
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn wave28_zones_dig_and_two_piles_unlocks_and_refusals() {
+    let read_d = |script: &str| {
+        let parsed = parse(script);
+        transcode(&parsed, &cats(), Some(&tokens())).unwrap_or_else(|| {
+            panic!(
+                "expected script to read: {:?}
+{script}",
+                refusal_reason(&parsed, &cats(), Some(&tokens()))
+            )
+        })
+    };
+    let refused_d = |script: &str| transcode(&parse(script), &cats(), Some(&tokens())).is_none();
+
+    // 1. Optional TopOfLibrary(1) + RestRandomOrder.
+    let oracle_proxy = read_d(
+        "Name:OracleProxy
+ManaCost:U U
+Types:Creature Merfolk Wizard
+PT:1/3
+T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ TrigDig
+SVar:TrigDig:DB$ Dig | DigNum$ X | ChangeNum$ 1 | DestinationZone$ Library | LibraryPosition$ 0 | RestRandomOrder$ True | Optional$ True
+SVar:X:Count$Devotion.Blue",
+    );
+    assert!(
+        oracle_proxy.abilities[0].contains("Effect::PeekAndReveal {")
+            && oracle_proxy.abilities[0].contains("min_pick: 0, max_pick: 1")
+            && oracle_proxy.abilities[0].contains("picked: PeekPickDest::TopOfLibrary")
+            && oracle_proxy.abilities[0].contains("PeekRestDest::BottomOfLibrary { random: true }"),
+        "{:?}",
+        oracle_proxy.abilities
+    );
+
+    // 2. Optional Hand pick + Graveyard remainder.
+    let domain_dig = read_d(
+        "Name:DomainDigProxy
+ManaCost:2 B
+Types:Instant
+A:SP$ Dig | DigNum$ X | ChangeNum$ 2 | Optional$ True | DestinationZone2$ Graveyard
+SVar:X:Count$Domain",
+    );
+    assert!(
+        domain_dig.abilities[0].contains("min_pick: 0, max_pick: 2")
+            && domain_dig.abilities[0].contains("picked: PeekPickDest::Hand")
+            && domain_dig.abilities[0].contains("rest: PeekRestDest::Graveyard"),
+        "{:?}",
+        domain_dig.abilities
+    );
+
+    // 3. `Reveal$ False` alongside `NoReveal$ True` or `DestinationZone$ Battlefield`.
+    let priv_dig = read_d(
+        "Name:PrivateDigProxy
+ManaCost:2 U B
+Types:Sorcery
+A:SP$ Dig | DigNum$ 4 | Reveal$ False | ChangeNum$ 1 | ChangeValid$ Card | DestinationZone2$ Graveyard | NoReveal$ True",
+    );
+    assert!(
+        priv_dig.abilities[0].contains("reveal_all: false")
+            && priv_dig.abilities[0].contains("rest: PeekRestDest::Graveyard"),
+        "{:?}",
+        priv_dig.abilities
+    );
+    let bf_dig = read_d(
+        "Name:ArchDigProxy
+ManaCost:G G
+Types:Artifact
+A:AB$ Dig | Cost$ X T | DigNum$ X | Optional$ True | Reveal$ False | ChangeNum$ 1 | ChangeValid$ Creature.cmcLEX | DestinationZone$ Battlefield | RestRandomOrder$ True
+SVar:X:Count$xPaid",
+    );
+    assert!(
+        bf_dig.abilities[0].contains("PeekPickDest::Battlefield { tapped: false }"),
+        "{:?}",
+        bf_dig.abilities
+    );
+
+    // 4. `Dig` top-1 Exile + ActivePlayerCtrl Land -> Battlefield / else free cast.
+    let omen_proxy = read_d(
+        "Name:OmenProxy
+ManaCost:6
+Types:Artifact
+T:Mode$ Phase | Phase$ Draw | ValidPlayer$ Player | TriggerZones$ Battlefield | Execute$ TrigExile
+SVar:TrigExile:DB$ Dig | DigNum$ 1 | ChangeNum$ All | Defined$ TriggeredPlayer | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ DBLand
+SVar:DBLand:DB$ ChangeZone | Origin$ Exile | Destination$ Battlefield | ChangeType$ Land.IsRemembered+ActivePlayerCtrl | ChangeNum$ 1 | DefinedPlayer$ TriggeredPlayer | Chooser$ TriggeredPlayer | Hidden$ True | Mandatory$ True | SubAbility$ DBPlay
+SVar:DBPlay:DB$ Play | ValidZone$ Exile | Controller$ TriggeredPlayer | Valid$ Card.IsRemembered | ValidSA$ Spell | WithoutManaCost$ True | SubAbility$ DBCleanup
+SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        omen_proxy.abilities[0].contains("Effect::CaptureAffected")
+            && omen_proxy.abilities[0].contains("Effect::ExileTop {")
+            && omen_proxy.abilities[0].contains("PlayCostMode::WithoutPayingManaCost"),
+        "{:?}",
+        omen_proxy.abilities
+    );
+
+    // 5. `Dig.RememberChanged` top-1 reveal to bottom + conditional RemoveFromCombat.
+    let woods_proxy = read_d(
+        "Name:WoodsProxy
+ManaCost:3 G G
+Types:Enchantment
+T:Mode$ Attacks | ValidCard$ Creature | Attacked$ You | TriggerZones$ Battlefield | Execute$ TrigDig
+SVar:TrigDig:DB$ Dig | DigNum$ 1 | Reveal$ True | ChangeNum$ All | ChangeValid$ Card | DestinationZone$ Library | LibraryPosition$ -1 | LibraryPosition2$ -1 | RememberChanged$ True | SubAbility$ DBRem
+SVar:DBRem:DB$ RemoveFromCombat | Defined$ TriggeredAttackerLKICopy | ConditionCheckSVar$ IsForest | SubAbility$ DBCleanup
+SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True
+SVar:IsForest:Remembered$Valid Forest",
+    );
+    assert!(
+        woods_proxy.abilities[0].contains("Condition::RememberedMatches(")
+            && woods_proxy.abilities[0].contains("Effect::RemoveFromCombat")
+            && woods_proxy.abilities[0].contains("ChooseMove::BottomOfLibrary"),
+        "{:?}",
+        woods_proxy.abilities
+    );
+
+    // 6. `Dig.RememberChanged` hand pick + `Count$ValidHand` legendary bonus.
+    let bonus_dig = read_d(
+        "Name:LegendDigProxy
+ManaCost:2 G
+Types:Sorcery
+A:SP$ Dig | DigNum$ 5 | ChangeNum$ 1 | Optional$ True | ChangeValid$ Creature | ForceRevealToController$ True | RememberChanged$ True | RestRandomOrder$ True | SubAbility$ DBGain
+SVar:DBGain:DB$ GainLife | Defined$ You | LifeAmount$ 3 | ConditionCheckSVar$ IsLeg | SubAbility$ DBCleanup
+SVar:IsLeg:Count$ValidHand Creature.Legendary+IsRemembered
+SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        bonus_dig.abilities[0].contains("Condition::RememberedMatches(")
+            && bonus_dig.abilities[0].contains("Effect::gain_life(3)"),
+        "{:?}",
+        bonus_dig.abilities
+    );
+
+    // 7. Public `PeekAndReveal | NoPeek$ True | ImprintRevealed$ True` -> `TwoPiles`
+    //    pick 1 from chosen pile to hand, rest bottom in chosen order.
+    let two_piles_one = read_d(
+        "Name:TwoPileOneHandProxy
+ManaCost:1 U
+Types:Instant
+A:SP$ PeekAndReveal | PeekAmount$ 5 | NoPeek$ True | ImprintRevealed$ True | SubAbility$ DBTwo
+SVar:DBTwo:DB$ TwoPiles | Chooser$ Opponent | DefinedCards$ Imprinted | Separator$ You | ChosenPile$ DBHand
+SVar:DBHand:DB$ ChooseCard | Defined$ You | Choices$ Card.IsRemembered | ChoiceZone$ Library | Mandatory$ True | SubAbility$ DBMove
+SVar:DBMove:DB$ ChangeZone | Defined$ ChosenCard | Origin$ Library | Destination$ Hand | SubAbility$ DBBot
+SVar:DBBot:DB$ ChangeZoneAll | ChangeType$ Card.IsImprinted | Origin$ Library | Destination$ Library | LibraryPosition$ -1 | SubAbility$ DBClean
+SVar:DBClean:DB$ Cleanup | ClearRemembered$ True | ClearImprinted$ True",
+    );
+    assert!(
+        two_piles_one.abilities[0].contains("Effect::SeparateIntoTwoPiles {")
+            && two_piles_one.abilities[0].contains("ChooseMove::Hand")
+            && two_piles_one.abilities[0].contains("ChooseMove::BottomOfLibraryChosenOrder"),
+        "{:?}",
+        two_piles_one.abilities
+    );
+
+    // 8. Honest refusals stay refused.
+    for bad in [
+        "Name:BadFaceDownTwoPiles
+ManaCost:2 U
+Types:Instant
+A:SP$ PeekAndReveal | PeekAmount$ 4 | NoPeek$ True | ImprintRevealed$ True | SubAbility$ DBTwo
+SVar:DBTwo:DB$ TwoPiles | Chooser$ Opponent | DefinedCards$ Imprinted | Separator$ You | FaceDown$ One | ChosenPile$ DBHand
+SVar:DBHand:DB$ ChooseCard | Defined$ You | Choices$ Card.IsRemembered | ChoiceZone$ Library | Mandatory$ True | SubAbility$ DBMove
+SVar:DBMove:DB$ ChangeZone | Defined$ ChosenCard | Origin$ Library | Destination$ Hand | SubAbility$ DBBot
+SVar:DBBot:DB$ ChangeZoneAll | ChangeType$ Card.IsImprinted | Origin$ Library | Destination$ Library | LibraryPosition$ -1 | SubAbility$ DBClean
+SVar:DBClean:DB$ Cleanup | ClearRemembered$ True | ClearImprinted$ True",
+        "Name:BadBareRevealFalse
+ManaCost:1 U
+Types:Sorcery
+A:SP$ Dig | DigNum$ 3 | Reveal$ False",
+    ] {
+        assert!(refused_d(bad), "must refuse:
+{bad}");
+    }
+}
+
+#[test]
+fn filtered_dig_followed_by_self_shuffle_stays_in_order() {
+    let card = read(
+        "Name:Synthetic Dig Shuffle\nManaCost:2 W\nTypes:Sorcery\n\
+         A:SP$ Dig | DigNum$ X | Optional$ True | ChangeNum$ Any | ChangeValid$ Card.Permanent+nonLand+cmcLE3 | DestinationZone$ Battlefield | DestinationZone2$ Library | SubAbility$ DBShuffle\n\
+         SVar:DBShuffle:DB$ Shuffle\n\
+         SVar:X:Count$YourLifeTotal",
+    );
+    let joined = card.abilities.join("\n");
+    assert!(
+        joined.contains("rest: PeekRestDest::StayInOrder")
+            && joined.contains("Effect::ShuffleLibrary { who: PlayerRel::You }"),
+        "{joined}"
+    );
+    // An explicit LibraryPosition2$ -1 still puts the rest on the bottom.
+    let explicit_bottom = read(
+        "Name:Synthetic Dig Bottom Shuffle\nManaCost:2 W\nTypes:Sorcery\n\
+         A:SP$ Dig | DigNum$ 4 | Optional$ True | ChangeNum$ Any | ChangeValid$ Card.Creature | DestinationZone$ Battlefield | DestinationZone2$ Library | LibraryPosition2$ -1 | SubAbility$ DBShuffle\n\
+         SVar:DBShuffle:DB$ Shuffle",
+    );
+    assert!(
+        explicit_bottom
+            .abilities
+            .join("\n")
+            .contains("rest: PeekRestDest::BottomOfLibrary { random: false }"),
+        "{:?}",
+        explicit_bottom.abilities
+    );
+}

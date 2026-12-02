@@ -212,3 +212,31 @@ fn a_missing_row_does_not_consume_another_rows_partial_motion() {
     assert!(scroll.wheel(&board, &layout, LANDS, ROW_STEP / 2.0));
     assert_eq!(scroll.first(LANDS), 1);
 }
+
+#[test]
+fn follow_with_source_ignores_pointer_hovers_and_clamps_shrunk_rows() {
+    let (wide, layout) = table(&[true; 40]);
+    let mut scroll = RowScroll::default();
+    assert!(scroll.wheel(&wide, &layout, LANDS, ROW_STEP * 25.0));
+    let before = scroll.first(LANDS);
+    assert!(before > 0);
+
+    // Pointer hover on card 0 (off-screen left) must never yank a scrolled row
+    // or mark the scroll state changed.
+    assert!(!scroll.follow_with_source(&wide, &layout, Some(ObjectId::new(10_001, 0)), true));
+    assert_eq!(scroll.first(LANDS), before);
+
+    // Unchanged row with no hover reports false so Duel is not marked changed.
+    assert!(!scroll.follow_with_source(&wide, &layout, None, false));
+
+    // When permanents leave and the row shrinks, stale `first` is clamped to
+    // the new maximum scroll start and returns true exactly once.
+    let (shorter, _) = table(&[true; 22]);
+    let max_first = super::packing_of(&shorter, &layout, LANDS)
+        .expect("shorter lands packing")
+        .last_first();
+    assert!(before > max_first);
+    assert!(scroll.follow_with_source(&shorter, &layout, None, true));
+    assert_eq!(scroll.first(LANDS), max_first);
+    assert!(!scroll.follow_with_source(&shorter, &layout, None, true));
+}

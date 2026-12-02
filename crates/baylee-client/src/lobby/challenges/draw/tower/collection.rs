@@ -12,7 +12,20 @@ pub(super) fn draw(commands: &mut Commands, body: Entity, kit: Kit, lang: Lang, 
         crate::hud::glyph::CROWN,
         Phrase::TowerRewards.text(lang),
     );
+    let track_cols = if kit.m.frame == crate::shellkit::Frame::Phone {
+        1
+    } else {
+        3
+    };
     let gallery = row(commands, section, kit);
+    commands
+        .entity(gallery)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.display = Display::Grid;
+            node.grid_template_columns = vec![RepeatedGridTrack::flex(track_cols, 1.0)];
+            node.align_items = AlignItems::Stretch;
+        });
     for kind in BadgeKind::ALL {
         let progress = model.tower.badges.iter().find(|badge| badge.kind == kind);
         let cell = column(commands, gallery, kit, 30.0);
@@ -26,7 +39,7 @@ pub(super) fn draw(commands: &mut Commands, body: Entity, kit: Kit, lang: Lang, 
             kit,
             kind,
             progress.and_then(|badge| badge.tier),
-            112.0,
+            96.0,
         );
         control(
             commands,
@@ -86,7 +99,20 @@ fn preview(
         Phrase::ChallengeTierPreview.text(lang),
         tokens::MUTED,
     );
+    let tier_cols = if kit.m.frame == crate::shellkit::Frame::Phone {
+        2
+    } else {
+        5
+    };
     let tiers = row(commands, section, kit);
+    commands
+        .entity(tiers)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.display = Display::Grid;
+            node.grid_template_columns = vec![RepeatedGridTrack::flex(tier_cols, 1.0)];
+            node.align_items = AlignItems::Stretch;
+        });
     let count = model
         .tower
         .badges
@@ -108,7 +134,7 @@ fn preview(
             .entity(cell)
             .entry::<Node>()
             .and_modify(|mut node| node.align_items = AlignItems::Center);
-        medal(commands, cell, kit, kind, Some(tier), 128.0);
+        medal(commands, cell, kit, kind, Some(tier), 88.0);
         label(
             commands,
             cell,

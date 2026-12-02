@@ -35,7 +35,6 @@ use super::super::{LobbyState, Mailbox, Press, Scrolled};
 // one-line colophon).
 
 const GATEWAY_STOPS: &[&str] = &[
-    "central-sign-out",
     "central",
     "gateway-search",
     "gateway-clear",
@@ -54,6 +53,7 @@ const GATEWAY_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "offline",
     "about",
     "baylee",
@@ -82,6 +82,7 @@ const SIGN_IN_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "about",
     "baylee",
     "whatsapp",
@@ -106,6 +107,7 @@ const CREATE_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "offline",
     "about",
     "baylee",
@@ -126,6 +128,7 @@ const GUEST_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "offline",
     "about",
     "baylee",
@@ -150,6 +153,7 @@ const NEW_PASSWORD_STOPS: &[&str] = &[
     "lang",
     "music",
     "settings",
+    "quit",
     "offline",
     "about",
     "baylee",
@@ -348,11 +352,13 @@ pub(crate) fn lobby_to_kit(
 }
 
 /// A parked caret the lobby has since placed again: the placement wins.
+/// A placement this system had not seen yet but that came before the park
+/// (a sheet closed in the frame after its field took the caret) is not one.
 pub(crate) fn unpark_on_placement(mut state: ResMut<LobbyState>, mut seen: Local<Option<u64>>) {
     let epoch = state.lobby.focus_epoch();
     if *seen != Some(epoch) {
         *seen = Some(epoch);
-        if state.lobby.caret_parked() {
+        if state.lobby.placed_since_parking() {
             let field = state.lobby.focus();
             state.lobby.focus_on(field);
         }

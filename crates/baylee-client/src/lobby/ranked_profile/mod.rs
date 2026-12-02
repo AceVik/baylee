@@ -13,10 +13,10 @@ use std::sync::{Mutex, mpsc};
 mod awards;
 mod draw;
 mod model;
+pub(crate) use model::Profile;
 #[cfg(test)]
 mod tests;
 use awards::Collection;
-use model::Profile;
 pub(crate) use model::valid_handle;
 
 pub(crate) const ORDER: TabOrder = TabOrder {
@@ -146,10 +146,47 @@ pub(crate) struct Book {
 
 impl Book {
     pub(crate) fn own_player(&self, format: Format) -> Option<&Standing> {
+        self.own_standing(format, Track::Player)
+    }
+
+    pub(crate) fn own_standing(&self, format: Format, track: Track) -> Option<&Standing> {
         self.own_profile()?
             .formats
             .iter()
-            .find(|s| s.format == format && s.track == Track::Player)
+            .find(|s| s.format == format && s.track == track)
+    }
+
+    pub(crate) fn own_account_id(&self) -> Option<Id> {
+        self.own_profile().map(|p| p.account)
+    }
+
+    pub(crate) fn arrival_player(&self, handle: &str, format: Option<Format>) -> Option<&Standing> {
+        let profile = self.known.get(handle)?.profile.as_ref()?;
+        profile
+            .formats
+            .iter()
+            .filter(|standing| standing.track == Track::Player)
+            .filter(|standing| format.is_none_or(|format| standing.format == format))
+            .max_by_key(|standing| (standing.rank.league, standing.elo))
+    }
+
+    pub(crate) fn arrival_profile(&self, handle: &str) -> Option<&model::Profile> {
+        self.known.get(handle)?.profile.as_ref()
+    }
+
+    pub(crate) fn own_profile_ref(&self) -> Option<&model::Profile> {
+        self.own_profile()
+    }
+
+    /// Returns the format where the signed-in account has played the most
+    /// ranked games (career, then season), used as fallback default format.
+    pub(crate) fn own_most_played_format(&self) -> Option<Format> {
+        self.own_profile()?
+            .formats
+            .iter()
+            .filter(|s| s.track == Track::Player && (s.career.games > 0 || s.games > 0))
+            .max_by_key(|s| (s.career.games, s.games))
+            .map(|s| s.format)
     }
 
     fn own_profile(&self) -> Option<&Profile> {
@@ -158,6 +195,22 @@ impl Book {
 
     pub(crate) fn own_loaded(&self) -> bool {
         self.own_profile().is_some()
+    }
+
+    #[cfg(any(test, feature = "dev-control"))]
+    pub(crate) fn seed_own_for_test(&mut self, key: impl Into<String>, profile: Profile) {
+        let key = key.into();
+        self.mine = Some(key.clone());
+        self.known.insert(
+            key,
+            Entry {
+                profile: Some(profile),
+                retry_at: f64::INFINITY,
+                failed: false,
+                version: 1,
+            },
+        );
+        self.revision = self.revision.wrapping_add(1);
     }
 }
 
@@ -332,9 +385,7 @@ fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &
         page.refresh = false;
     }
     receive(book, now);
-    if page.handle.is_some()
-        && page.handle == book.mine
-        && !state.central_terms_pending()
+    if !state.central_terms_pending()
         && (book
             .reading
             .as_ref()
@@ -356,11 +407,27 @@ fn tick(now: f64, state: &LobbyState, page: &mut Page, book: &mut Book, discs: &
         !(is_owner(h) && state.central_terms_pending())
             && book.known.get(h).is_none_or(|e| now >= e.retry_at)
     };
+    let ranked_opponent = state.ranked_net.active_opponent_handle();
+    let room_handles = state
+        .lobby
+        .table()
+        .and_then(|hand| {
+            state
+                .lobby
+                .games()
+                .iter()
+                .find(|room| room.id == hand.game_id)
+        })
+        .into_iter()
+        .flat_map(|room| room.seats.iter())
+        .filter_map(|seat| seat.player.as_deref());
     let priority = page
         .handle
         .iter()
         .chain(book.mine.iter())
         .map(String::as_str)
+        .chain(ranked_opponent)
+        .chain(room_handles)
         .find(|h| {
             due(h) && (is_owner(h) || model::valid_handle(h) || model::account_id(h).is_some())
         });
@@ -581,7 +648,7 @@ type FramedDiscs<'w, 's> = Query<
         Option<&'static PortraitKey>,
         Option<&'static Worn>,
     ),
-    NeedsProfile,
+    (NeedsProfile, Without<crate::arrival::lineup::Portrait>),
 >;
 
 fn wear_frames(

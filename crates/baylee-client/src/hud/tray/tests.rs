@@ -859,6 +859,10 @@ fn search_zone_labels_count_eligible_cards_but_manual_labels_count_the_inspectio
 }
 
 fn spawn_test_tray(app: &mut App, view: &PlayerView, syntax_open: bool) -> Entity {
+    bevy::tasks::IoTaskPool::get_or_init(Default::default);
+    if app.world().get_resource::<Assets<Image>>().is_none() {
+        app.init_asset::<Image>();
+    }
     let fonts = UiFonts::default();
     let asset_server = app.world().resource::<AssetServer>().clone();
     let mut images = Assets::<Image>::default();
@@ -1150,4 +1154,105 @@ fn footer_buttons_share_width_symmetrically_and_hover_hint_explains_unready_conf
         .get::<crate::hud::Hint>(confirm)
         .expect("disabled Confirm carries a hover Hint");
     assert!(!hint.0.is_empty());
+}
+
+/// Report 01a23111: after submitting a trigger-ordering choice while an
+/// opponent holds priority over the stack, the choice-opened Zone Browser must
+/// close instead of sticking open on `Stapel (16)` without close buttons, and
+/// stack ability rows opened in the Zone Browser must render card thumbnails
+/// rather than blank grey placeholders.
+#[test]
+fn trigger_order_answer_closes_stack_browser_and_stack_rows_render_thumbnails() {
+    use baylee_core::ids::{CardIndex, ObjectId, PlayerId, PrintRef};
+    use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt, Pending};
+    use baylee_view::{CardIdentity, OrderedTrigger, RulesFace, StackItem};
+
+    let mut source = baylee_client_core::test_support::printed(10, 0, "Wartime Protestors", 1);
+    source.card = Some(CardIdentity {
+        index: CardIndex::new(500),
+        print: PrintRef::new(1),
+        face: 0,
+    });
+    let mut ability = baylee_client_core::test_support::token(20, 0, "Wartime Protestors", 0, 0);
+    ability.token = None;
+    ability.stack_item = Some(StackItem::Ability {
+        source: ObjectId::new(10, 0),
+        ability: None,
+        text: None,
+        rules: Some(RulesFace {
+            card: CardIndex::new(500),
+            face: 0,
+        }),
+        token: None,
+    });
+
+    let mut view_ordering = ViewBuilder::new(2)
+        .with_battlefield(0, vec![source.clone()])
+        .build();
+    let trigger_handle = ObjectId::queued_trigger(0);
+    view_ordering.trigger_order = vec![OrderedTrigger {
+        handle: trigger_handle,
+        name: "Wartime Protestors".to_string(),
+        twin: 0,
+        about_object: None,
+        about_name: Some("Ally".to_string()),
+        about_player: None,
+        amount: None,
+        asks_targets: false,
+        modal: false,
+        item: ability.stack_item.unwrap(),
+    }];
+
+    let mut duel = crate::Duel::default();
+    let mut s = statics();
+    s.prints = vec![
+        None,
+        Some(baylee_view::PrintEntry {
+            scryfall_id: "11111111-2222-3333-4444-555555555555".into(),
+            lang: "EN".into(),
+            finish: baylee_view::Finish::Normal,
+        }),
+    ];
+    duel.statics = Some(s);
+    duel.receive_view(view_ordering.clone());
+    duel.receive_choice(Pending::Arrange {
+        player: PlayerId::new(0),
+        cards: vec![trigger_handle],
+        piles: vec![ArrangePile::all_of(ArrangePlace::Stack, 1)],
+        prompt: ArrangePrompt::TriggerOrder,
+    });
+    assert!(duel.browser.for_choice());
+    assert_eq!(duel.browser.locked(), Some(BrowseZone::Stack));
+
+    // Player submitted the answer (interaction cleared); opponent holds priority
+    // while triggers sit on the stack. `receive_view` must close `ForChoice`.
+    duel.interaction = None;
+    let mut view_opponent_priority = ViewBuilder::new(2)
+        .with_battlefield(0, vec![source])
+        .with_stack(vec![ability])
+        .build();
+    view_opponent_priority.awaiting = Some(PlayerId::new(1));
+    duel.receive_view(view_opponent_priority.clone());
+    assert!(
+        !duel.browser.is_open(),
+        "Stack Zone Browser must not stay stranded after trigger ordering"
+    );
+    assert!(!duel.browser.for_choice());
+    assert_eq!(duel.browser.locked(), None);
+
+    // Manually inspecting the Stack tab renders card artwork on ability rows.
+    duel.browser.open_at(BrowseZone::Stack);
+    let mut app = App::new();
+    app.add_plugins(AssetPlugin::default());
+    app.insert_resource(duel);
+    let _panel = spawn_test_tray(&mut app, &view_opponent_priority, false);
+    let images = app
+        .world_mut()
+        .query::<&ImageNode>()
+        .iter(app.world())
+        .count();
+    assert!(
+        images > 0,
+        "stack ability row in Zone Browser should spawn an artwork ImageNode, not a blank grey box"
+    );
 }

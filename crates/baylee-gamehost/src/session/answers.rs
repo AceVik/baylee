@@ -1,7 +1,7 @@
 use super::{Session, by_clock, frames_of};
 mod apply;
 use baylee_core::ids::PlayerId;
-use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_engine::choice::{NumberPrompt, Pending, PlayerAction};
 use baylee_protocol::v1::Envelope;
 use baylee_view::{HouseAnswer, LogTail, PlayerView, ViewFrame};
 
@@ -268,11 +268,73 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             return None;
         }
         let pending = self.engine.pending_for(seat)?.clone();
+        if let Some(action) = self.explicit_timeout_action(seat, &pending)
+            && let Ok(mut routed) = self.answer(seat, action, Some(HouseAnswer::Clock), answers)
+        {
+            if let Pending::ChooseNumber {
+                reason:
+                    NumberPrompt::CombatDamage {
+                        source, index, of, ..
+                    },
+                ..
+            } = pending
+            {
+                self.finish_timed_damage(
+                    seat,
+                    source,
+                    index.saturating_add(1)..of,
+                    answers,
+                    &mut routed,
+                );
+            }
+            return Some(Ok(routed));
+        }
         by_clock(
             self,
             &pending,
             |session, action| session.answer(seat, action, Some(HouseAnswer::Clock), answers),
             |session| session.house_action(seat),
         )
+    }
+
+    fn finish_timed_damage(
+        &mut self,
+        seat: PlayerId,
+        source: baylee_core::ids::ObjectId,
+        remaining: std::ops::Range<u8>,
+        budget: usize,
+        routed: &mut Vec<(PlayerId, Envelope)>,
+    ) {
+        let count = remaining.end;
+        for expected in remaining {
+            let Some(
+                pending @ Pending::ChooseNumber {
+                    reason:
+                        NumberPrompt::CombatDamage {
+                            source: attacker,
+                            index,
+                            of,
+                            ..
+                        },
+                    ..
+                },
+            ) = self.engine.pending_for(seat)
+            else {
+                break;
+            };
+            if (*attacker, *index, *of) != (source, expected, count) {
+                break;
+            }
+            let Some(action) = self.explicit_timeout_action(seat, pending) else {
+                break;
+            };
+            match self.answer(seat, action, Some(HouseAnswer::Clock), budget) {
+                Ok(frames) => routed.extend(frames),
+                Err(error) => {
+                    tracing::warn!(%error, "clock could not finish the combat damage assignment");
+                    break;
+                }
+            }
+        }
     }
 }

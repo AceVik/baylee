@@ -379,13 +379,13 @@ fn every_other_permanent_in_the_pool_makes_the_mana_its_card_prints() {
 /// 450 non-summoning-sick creatures (210 costly lines, 82 triggered, 97
 /// granted, 155 unparsed).
 const FULL_CORPUS_OTHER_PERMANENTS: Bounds = Bounds {
-    colors: 788,
-    routes: 316,
-    promises: 309..=309,
+    colors: 789,
+    routes: 317,
+    promises: 310..=310,
     creature_promises: 136..=136,
     unparsed: 164..=164,
-    fully_read: 652,
-    costly_lines: 218..=218,
+    fully_read: 653,
+    costly_lines: 219..=219,
     triggered_lines: 87..=87,
     granted_lines: 99..=99,
     self_granted: 11..=11,
@@ -423,17 +423,17 @@ fn check_other_permanent_population(tally: &Tally) {
     );
     assert_eq!(
         eligible,
-        [461, 353, 12],
+        [462, 353, 12],
         "the coverage-tier population changed"
     );
     assert_eq!(
         readable,
-        [399, 253, 0],
+        [400, 253, 0],
         "the readable coverage tiers changed"
     );
     let expected: usize = readable.iter().sum();
     assert_eq!(
-        expected, 652,
+        expected, 653,
         "the independently enumerated full-corpus population changed; review additions/removals before updating its pin"
     );
     assert_eq!(
@@ -449,7 +449,7 @@ fn check_other_permanent_population(tally: &Tally) {
             tally.promises,
             tally.opponents_lands
         ),
-        (788, 316, 309, 3)
+        (789, 317, 310, 3)
     );
     assert_eq!((tally.creatures, tally.creature_promises), (470, 136));
     assert_eq!((tally.triggered_lines, tally.unparsed.len()), (87, 164));
@@ -461,7 +461,7 @@ fn check_other_permanent_population(tally: &Tally) {
             tally.dual_typed,
             tally.self_typed
         ),
-        (14, 166, 169, 0, 0),
+        (15, 166, 169, 0, 0),
         "the measured skip categories changed"
     );
 }

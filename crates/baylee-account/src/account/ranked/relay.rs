@@ -157,11 +157,19 @@ impl Account {
             Ok(None) => return Ok(None),
             Err(e) => {
                 *pending = None;
-                return Err(if reused && e == Error::Rejected {
-                    Error::Conflict
-                } else {
-                    e
-                });
+                if e == Error::Rejected {
+                    let route_changed =
+                        self.replica_status(status.fence.match_id)
+                            .is_ok_and(|latest| {
+                                !same_route(&status, &latest)
+                                    || !matches!(latest.consent, ConsentState::Ready)
+                                    || matches!(latest.phase, Phase::Finished | Phase::Void)
+                            });
+                    if reused || route_changed {
+                        return Err(Error::Conflict);
+                    }
+                }
+                return Err(e);
             }
         };
         let mut seat: RankedSeat = central_api::decode(bytes.as_slice())?;

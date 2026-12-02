@@ -2916,8 +2916,13 @@ reason, a bar, cards done of this round's, bytes, time at work, the current spee
 and the cache's size against its budget (`lobby::card_fill`, written in place
 twice a second, like the update card, and not read during a game); then Pause,
 Resume or Try again, *Empty the cache* (two presses), and the three choices.
-While pictures are on their way the header carries a small mark with the share,
-which says how far on hover and opens the block.
+The header shows the download share and keeps the control available when the
+player pauses a download or there is a recoverable stop. Hover shows the current
+round, cached and unavailable pictures, speed with its recent history,
+estimated time remaining, active time, downloaded bytes and cache usage.
+Clicking opens the same readings with Pause, Resume or Try again and a shortcut
+to the network settings. The panel keeps its own UI tree while the readings
+and lobby update.
 
 
 Board cards are fetched `small` (146×204); only the focused card is fetched
@@ -4056,9 +4061,9 @@ the switch moves rather than whenever something next redraws them.
 
 The renderer never touches a socket. It talks to a `DuelHost`:
 
-- `LocalHost` is the synchronous local rules adapter and goes through the same
-  protobuf envelopes a socket would carry. Desktop `LocalHost::install` hosts it
-  in an owned headless client process, through `host::process::ProcessHost`;
+- Desktop `host::install` starts the bundled `baylee-engine-local` through
+  `host::process::ProcessHost`. The local session produces the same protobuf
+  seat envelopes as a hosted table. The embedded adapter serves mobile and browser builds.
 - `NetworkHost` (`src/net.rs`) is a websocket to the gateway's
   `/games/{id}/ws`, drained into the same `HostMessage` stream.
 
@@ -4076,16 +4081,17 @@ New ordinary and practice tables disable automatic loop detection. The Create
 table sheet's Adjust section offers Off, break once (house rule), or draw on a
 mandatory endless loop, with localized explanations and keyboard stops. The
 setting follows the same room configuration and readiness rules online and
-offline. `LocalHost::install` selects the static policy once; restart and local
+offline. The local engine selects the static policy once; restart and local
 replay select the policy in the record. A desktop restart is reconstructed in
 its worker; its hash is checked before any state is published or kept file is
 opened for writing. Legacy fixtures and certified challenge presets retain
 their explicit policy.
 
-Desktop games run the currently installed executable with only `--local-engine`,
-before graphics, update helpers or services start. Private inherited pipes carry
-bounded frames; an exact build/variant/rules/AI/view contract is checked before
-the renderer sees a snapshot. Presets and tapes retain JSON; view messages use
+Desktop games start `baylee-engine-local` (with the `.exe` suffix on Windows)
+from the renderer's installation or active update generation. The client and
+engine check the build, variant, rules, AI, protocol and view in a bounded
+handshake before transmitting a preset or saved game over their private pipes.
+A missing or incompatible engine interrupts local play. Presets and tapes retain JSON; view messages use
 the existing positional wire codec. Resume input is bounded by the existing
 256 MiB tape limit plus 1 MiB metadata, ordinary messages by 16 MiB, and record
 prefixes stream in 1 MiB pieces. The renderer's accumulated record shares that
@@ -4097,8 +4103,9 @@ The parent measures startup, unresponsive work and resident memory through
 `baylee-worker`, outside the rules kernel. Thinking and renderer backpressure
 are idle, not engine work. Dropping the host cancels without blocking a frame;
 the supervisor kills and reaps its own child. A separate child input reader
-observes owner-pipe EOF even if rules work hangs. Accepted record prefixes are
-written as before; forced exit can leave multiple complete gzip members, which
+observes owner-pipe EOF even if rules work hangs. The parent supervisor appends
+new record chunks to the kept file and skips the verified prefix on resume.
+Only the parent opens the settings store. Forced exit can leave multiple complete gzip members, which
 the existing record reader accepts. This is process containment, not a sandbox
 or a hard OS memory reservation. Local replay jobs use the same owned subprocess
 and budgets, streaming bounded tape lines without opening the settings store.
@@ -4802,7 +4809,7 @@ seated strip use the same subtly translucent animated surface, with no opaque
 backing behind it. The lobby adds Play · Decks · Replays. The right end
 carries the gateway pill (its reach
 dot, `/info`'s name, and `GET /lobby/stats`'s tables and players, or the
-listing's waiting tables until it answers), the quick-settings gear, the
+listing's waiting tables until it answers), the gear that opens Settings, the
 bell, and the account pill (`GET /me`'s handle; offline, no account: the
 gateway pill's menu is the way back to the gateways). `/me` and the stats
 are side questions off the lobby's one-request chain (`http::ask_aside`,
@@ -4820,7 +4827,7 @@ live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
 table filling (`strips::table_news`); each ring is a toast for fifteen
 seconds, beside the lobby's own notices (`Lobby::status`), at most four,
-in the bottom-right corner, under the header on a Phone
+in the bottom-right corner one gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone
 (`header::toast_lane`), in a lane of its own outside the lobby's tree. The
 update card holds the same corner, so the lane stands on top of it, right
 edge on right edge and one gap above, and follows it as it comes, grows and
@@ -4885,13 +4892,14 @@ curled-up Baylee sleeps on a separate cloud with garden birds, pigeons and flowe
 Both wordmark and icon include her. Asset provenance, exact generation calls
 and photo mapping are in `art/baylee/README.md`.
 
-Each scene moves (`vista::loops`, updated 18.11.2026): the world and the
-tavern are AVIF image sequences of our own (3840 × 2160, 60 fps, 29.44 MiB and
-13.00 MiB, embedded in the binary), decoded by `baylee-avif` on parked NEON
+Each scene moves (`vista::loops`, updated 30.11.2026): the world and the
+tavern are owner-supplied AVIF image sequences (3840 × 2160, 60 fps, embedded
+in the binary), decoded by `baylee-avif` on parked NEON
 tile-parallel threads per loop into an 8-slot lock-free SPSC ring and uploaded
 via reusable staging buffers as three 8-bit planes into three `R8` textures that
 `vista.wesl` turns into colour. A loop plays by the scene's own clock, not by
-the renderer's frames, so it runs at its exact `1.0×` speed at 30, 60 or 120 fps
+the renderer's frames, so the world runs at `1.0×` and the lobby tavern
+at `0.5×` at 30, 60 or 120 fps
 and decodes nothing under `reduce_motion`, at ambient `Low`, or when the window
 is minimized or occluded. Menus run up to `MENU_ACTIVE_FPS` = 120 (capped to the
 monitor's refresh rate when known) for `MENU_SMOOTH_SECS` = 3 s after input,
@@ -4908,7 +4916,7 @@ players do not have (`docs/perf-client.md` has both measurements).
 `vista.rs` retains two full-screen `UiMaterial` surfaces for front/interior.
 `shaders/vista.wesl` fits the world with cover coordinates and supplies slow
 cloud haze, warm sun rays and a dark mask following the
-form. The lobby uses the same world at slightly quieter exposure. The pointer
+form. The lobby shows the tavern. The pointer
 never moves the login's backdrop (owner, 18.11.2026): `vista::paint` writes a
 zero lean (`view.xy`) for `Vista::Front`; the tavern (`Interior`) and the wait
 still lean with the low-passed `Gaze` by about a thousandth of the picture. The existing
@@ -4927,10 +4935,11 @@ Measured cloud geometry survives shell rebuilds.
 
 Click/Enter opens a parchment remembrance book: the family's approved story,
 37 paragraphs in eight chapters, in German and English. Faustina italic ink
-sits over stationary paper fibres. The reading column has a real scrollbar;
-chapter controls and Close remain visible at XL text size. Ten photographs turn
-independently of the chapter and preserve its scroll position, including a
-scrollbar drag. Preview-only shaders crop around per-photo anchors, round the
+sits over stationary paper fibres. On wide screens the scrolling chapter
+stands to the left of a fixed gallery. Narrow screens stack the gallery above
+the chapter in one scrollable viewport. Chapter controls and Close remain
+visible at XL text size. The ten photographs preserve the reading position,
+including a scrollbar drag. Preview-only shaders crop around per-photo anchors, round the
 corners and add a subtle vignette. Selecting the preview opens its uncropped,
 full-resolution photograph. Zoom is bounded from fit to 400%, with bounded drag,
 wheel, explicit buttons and Fit. Full copies are loaded on demand and contain no
@@ -4945,10 +4954,10 @@ the modal; sign-in fields cannot reclaim it. The family-approved chapter-six
 wording says the tumour grew larger and wept increasingly, without rupture imagery.
 
 A finite leaf animation retains its origin, old scroll and progress through
-rebuilds and rapid reversals. Surface/photo slides and elevation shadows clarify
-the layers; controls never scale on hover or click. Reduced motion immediately
-settles the leaf and slides. Cached fitted photo geometry is applied before
-layout to avoid a one-frame miniature during zoom. The approved cloud decorates
+rapid reversals. The modal, photo frame and reading viewport stay mounted while
+turning pages. Each image stays visible until its replacement loads, and the
+lightbox fits the incoming image before layout. Reduced motion immediately
+settles the paper and the modal entrance. The approved cloud decorates
 the book header without inheriting hover from behind the modal.
 
 `VistaArt` keeps the world, cloud and title logo resident for the startup curtain.
@@ -4986,8 +4995,9 @@ on every class but a phone, whose form still sets two to a row so it ends
 above the keyboard (§2.7). A second face's head wraps rather than cuts:
 `‹ Back` and the title on one line, the gateway's chip at the right end of
 it, or on a line of its own when the three do not fit. A front door taller
-than its window scrolls, and a bar at its edge says so
-(`scrollbars::OnlyWhenNeeded`, out of the layout while the page fits).
+than its window scrolls, and a bar overlaid at its right edge says so
+(`scrollbars::attach_overlay`, `OnlyWhenNeeded`, so showing it never shifts the
+centred column sideways).
 Every list that runs over has one, at its right edge where the client's
 other bars stand: Play's deck picker (Change deck) is a sheet whose body is
 a `Scrollable` with its bar (`surfaces::sheet_box_listed`; before a report
@@ -6407,6 +6417,11 @@ and other cost choices remain ordinary player questions after the run ends.
 Cancelling the armed action spends nothing. Pure mana abilities retain their
 immediate interaction.
 
+An activation that makes mana by asking which object pays for it stays on
+the ability sheet. Use that activation to make the mana, then settle the
+payment with what floats. Automatic mana plans and pips carry colour
+choices only, so they leave that object choice to the player.
+
 ### Which way to cast it is asked before anything is tapped
 
 `Engine::cast_options` counts a spell's ways against the mana that is
@@ -6943,13 +6958,14 @@ same (`Phrase::MultikickerHowOften`), and its top is capped at what the seat's
 own mana pays as an X's is (`Duel::cap_x`, `manaplan::greatest_repeat`): the
 engine leaves it open, up to its ceiling of 50, while a land is untapped.
 
-A share of a trampler's damage adds what the number decides, while the rest can
-still go past the blockers: "– 3 is lethal here. Once every blocker has lethal,
-the rest tramples over to what it attacks." (`Phrase::CombatDamageTrample`, after
-either share line). "Assign the rest automatically" takes that lethal from the
-question and not from the view, inside the question's `min` and `max`, so it plays
-what a game that does not ask plays (`CombatAuto`, `docs/protocol.md` §"What a
-number counts").
+The damage sheet names the source and current recipient, the share's position,
+and how much damage is still available. Minimum, lethal and all set the
+displayed number within the bounds of the question. Confirm sends the selected
+number. When trample still applies, the sheet identifies the player,
+planeswalker or battle it attacks. On the final blocker it previews the exact
+overflow for the chosen amount. "Assign the rest automatically" takes lethal
+from the question when supplied and respects its bounds (`CombatAuto`,
+`docs/protocol.md` §"What a number counts").
 
 A resolved spell two "instead"s want asks where it goes (`docs/protocol.md`,
 "Where a resolved spell goes"): "Where does the spell go?" over one row per
@@ -8752,35 +8768,12 @@ The browser build carries no recordings and plays the rotating suites
 instead. With any synthesised theme everything below applies as before; a
 Tower run's screens then play what the lobby plays.
 
-The login, lobby and deckbuilder share an eight-and-a-half-minute piano
-remembrance dedicated to Baylee: Debussy's **Clair de lune** and Satie's
-**Gymnopédie No. 1**. The complete Mutopia editions are public domain; source
-scores, MIDI, hashes, preparation scripts and manifests live in
-`art/music/memorial/`. This replaces the earlier three-Lieder arrangement.
-Every written piano note is retained, including Satie's repeat. A prepared
-performance map supplies rubato, melody/accompaniment balance, dynamic arcs and
-bounded half-pedal. Violin and cello enter in selected sustained phrases.
-
-The grand piano is Osiris Piano: real stereo Yamaha C2 recordings with two
-velocity layers, soft pedal and sustain, from its low-noise Mic A set. Solo
-violin and cello use full stereo VSCO 2 CE recordings. Both libraries are CC0.
-The piano source is 48 kHz/16 bit; the strings are 44.1 kHz. Offline VHQ libsoxr
-preparation tunes the required pitches at 48 kHz, retaining stereo, source
-levels and long natural decays. The manifest records all source and prepared
-hashes. Four lossless packed chunks embed 157 clips (about 127 MiB packed,
-175 MiB decoded); they are decompressed once before the audio callback.
-
-`music::score::memorial` reads fixed-size compiled events without render-time
-allocation. `music::orchestra::chamber` mixes recorded velocity layers and
-shapes key release and bow phrases in a fixed 64-voice pool, using the same
-continuous room as the other music. Login → lobby and theme-setting changes
-preserve the exact waveform and held notes. During a duel the remembrance
-pauses while the selected original suite plays; returning resumes its place.
-Mute, volume and background silence still apply. The sample-bank setting
-selects the **game** recordings; the remembrance always uses its stereo bank.
-Scene requests are observed at most every 50 ms, including rests. Position
-counters use four-second observation windows here; game suites retain their
-musical bar counters. No third-party performance recording is used.
+For synthesised themes, `music::score::memorial` plays the Handel and Dvořák
+arrangements at login and four acoustic tavern pieces in the lobby and
+deckbuilder. These use the active orchestra. The earlier Debussy and Satie
+remembrance is retained for authors in `art/music/memorial/`, including its
+performance, sources, licences and PCM hashes. Its 157-clip chamber bank
+(126.9 MiB packed) is compiled only for the recording tests.
 
 The following fifteen original suites remain the **duel** music. Their earlier
 title/lobby arrangements remain authoring material but are no longer played there.
@@ -9865,15 +9858,16 @@ What decides is pure and tested in client-core: `settings_map` names the
 ten sections, every row with its section, its storage (`Scope`: this
 device, your account, this machine — the tag drawn beside it) and the
 builds it is drawn on (`Builds`: no Updates in a browser or on a phone,
-no VSync, frame limits or display mode in a browser, Monitor only with
-two), and the search over the rows' words in either language
+no VSync, frame limits or display mode in a browser), and the search over the rows' words in either language
 (umlauts folded). A row without a mechanism is not drawn (principle 5):
 there is no Interface slider, because no lobby cue exists.
 
 The screen is a sidebar (Wide, Vast; 180 px on a phone, which keeps the
 list and three rows in view at 844 × 390) or a chip row (Narrow, Compact)
-of sections with the search at its top, and a panel: title, scope badge,
-**Reset this section** (Graphics, Audio, Display, Controls, Gameplay),
+of sections with the search at its top. The sidebar separates play and
+appearance from account and services. Each section has an icon and a
+panel with its title, scope badge,
+**Reset this section** (Graphics, Audio, Display, Controls, Gameplay; asks in the confirmation modal first, and stays disabled when no row in the section is editable),
 the rows in a scroll, and the save line. It is readable before sign-in;
 the account's rows then say "sign in to change". The nav is one stop
 walked with the arrows, letters typed there are type-ahead; focus
@@ -9888,6 +9882,11 @@ and *Custom* is derived, never stored. Display mode changes run a 15-s
 trial (`quality::DisplayTrial`): Keep, or the old mode comes back. The
 backdrop's share scales the painting behind the panels (Plain draws
 none). A settings file from before the backdrop takes its preset's.
+**Mute all audio** is a persistent device switch. It silences playing
+music and sound effects while preserving their levels. A background-only
+mute and the turn cue keep their own controls. The desktop login's power
+button and the gateway and lobby account menus can quit Baylee, and an
+active account can sign out through the same account menu.
 *Frame rate at rest* (Bildrate in Ruhe, 30 · 60; Low and Medium 30, High
 and Ultra 60) is what a table eases to two seconds after the last input
 and the last thing the game did; at or above the frame limit it does not
@@ -10394,12 +10393,13 @@ width and draws it empty, so every sentence starts at one edge
 (`ledge::log::subject_ink`). The panel's words are `GameLog…` phrases,
 because every `Log…` phrase is a sentence of the book's.
 
-**The end screen** (`hud::finish::write_the_log`) carries the whole log
-between the loss lines and the way out, under a "Game log" caption, in a box
-at most 320 high that scrolls. It uses the panel's own rows
-(`ledge::log::spawn_line`) in the sheet's inks (`LineInks`): parchment ink,
-headings, times and "(×N)" in the slip's softer ink, links in the darkened
-candle, and no seat swatch. Its colours
+**The end screen** (`hud::finish::write_the_log`) wears `Density::Reading` glass
+(`shellkit::glass::ground`, `shellkit::glass::rim`, and card shadow) and carries
+the whole log between the loss lines and the way out, under a "Game log" caption,
+in a box at most 320 high that scrolls. It uses the panel's own rows
+(`ledge::log::spawn_line`) in Reading-glass inks (`LineInks`): primary ink
+(`tokens::INK`), headings, times and "(×N)" in muted ink (`tokens::MUTED`),
+links in accent (`tokens::ACCENT`), and no seat swatch. Its colours
 go on clear and rise with the veil (`finish::Settling`), like the rest of the
 sheet. It starts at the top and does not follow its end, because it is read
 from the start of the game and nothing arrives any more. It is built once:
@@ -10862,8 +10862,9 @@ the chat window design). The renderer never builds a frame or an HTTP body.
     or session. A refusal (a Central whose native listener does not answer
     the request, as before its M6) is quiet for 30 minutes; no answer backs
     off from 30 s to 10 minutes. A game gateway's tags (a recent player, a
-    ranking's row) are not asked: they need not be Central's, and a stranger
-    spends Central's lookup budget, which "find or add" shares. A disc wears
+    ranking's row) are not asked: they need not be Central's. The assigned
+    opponent in a ranked curtain can use the stranger budget when Central
+    verifies their handle. That budget is shared with "find or add". A disc wears
     a picture only under the whole handle Central knows the account by: a
     gateway keeps its own accounts' tags, which may equal a Central
     account's, and such a stranger keeps the monogram it already shares
@@ -11220,30 +11221,87 @@ check asked 5 ms after", where the plugin's build (the old start) came at
 and logged once the plugin is built. With automatic checks off it still
 makes no request at all.
 
-**Staging.** For a newer release it downloads the archive for its own target
+**Staging.** For a newer release it fetches the archive's `.sig` and
+`.sha256` (two short lines) and then the archive for its own target
 (`baylee_build::TARGET`, which names a fallback build's variant too, `docs/releasing.md`
 §"The fallback build")
-into its per-user state directory, checks the size, the `.sha256` (a
-sanity check against a broken download, nothing more) and then the Ed25519
+into its per-user state directory, and checks the size, the `.sha256` (a
+sanity check against a broken download, nothing more) and the Ed25519
 `.sig` against the keys compiled into the client (`sign::TRUSTED_KEYS`, a
 list so a key can be rotated). Only an archive whose signature verifies is
 unpacked (no path out of the folder, no link out of it) into `new/`, and
 the signed internal folder must name the exact offered version and target;
 only then is `staged.json` written. An unsigned archive is never
-downloaded, and a refused one is deleted; the notice then only links to the
-release page.
+downloaded, and a refused one is deleted with its part; the notice then only
+links to the release page.
+
+The signature and the checksum are computed as the bytes arrive when one
+connection fetches the archive from its first byte, and in one pass of
+1 MiB reads after it otherwise (`sign::Verifier`): the archive is no longer
+read whole into memory for the signature, as it was. `ed25519-dalek` offers its
+streaming verifier only under `hazmat` and with the plain equation, so the
+two refusals `verify_strict` adds are made before any byte is fed: a key of
+small order is never used, and a signature whose `R` is not a point or of
+small order is refused (`strict_stream_agrees_with_verify_strict` and the
+small-order forgery test hold the stream to `verify_strict`).
+
+**Downloading** (`baylee_update::download`, 29.11.2026). Until then a
+download had one connection, no retry and a 60 s budget for the whole body
+(ureq 3's `timeout_recv_body` is a total, not a silence timeout): any line
+slower than about 2.5 MB/s failed a 150 MB archive every time, and a dropped
+connection threw away what had arrived. Now:
+
+- The archive goes into `<name>.part`, sized to the whole archive at once,
+  with a record beside it (`<name>.part.json`: the release's own stable
+  download address, never the storage address it redirects to, the tag, the
+  asset, its size, `ETag`/`Last-Modified`, and how far each segment has
+  got), written every 2 s after the part's data is flushed.
+- A later attempt at the same asset (the next check, the next start, a
+  resume) continues with `Range` and `If-Range`. A `206` with the expected
+  `Content-Range` sends only what is missing; anything else (the file
+  changed, ranges not honoured) begins again from nothing, as one stream.
+- An archive of 16 MiB or more is cut into 8 MiB segments. The first request
+  asks for the first one alone: a `206` naming the listed size proves the
+  server honours ranges, and four connections (at most six) share the rest,
+  each writing at its own offsets. A `200` is the whole archive in one
+  answer and is read as one stream, with no request spent on asking first.
+  "Parallel downloads" in the settings switches this off.
+- A connection that drops, stalls (no byte for 30 s, ureq's per-read
+  timeout) or is answered `408`/`425`/`429`/`5xx` is tried again from
+  where it was, after 0.5 s doubling to at most 15 s with jitter, or as long
+  as a `Retry-After` says (at most a minute); six attempts in a row without
+  a byte, and the download fails, keeping what arrived. Reasons are a few
+  words (`HTTP 503`, `stalled: no data arrived`), never an address or a
+  header, so a storage token never reaches the log.
+- Before the first byte the volume must have room for what is missing plus
+  64 MiB, and before unpacking for what the archive unpacks to (the zip's
+  directory, the gzip trailer); a full disk is said as such.
+- A zip is unpacked in two passes: names, folders and links in order, then
+  the files, largest first, over up to four threads, each through its own
+  buffered handle.
 
 **Reporting.** The thread says how far it has got (`service::Report`):
-a check begun (with when), found (version, page, the archive's size), the
-download as it arrives, verifying, unpacking, and the check's end
-(`Report::Done(Outcome)`, as before). `progress::Meter` turns the 64 KiB
-reads into at most four readings a second, always the first and the last,
-so the readings a client sees add up to the archive; its rate is smoothed
-over a 3 s time constant and said only after 0.75 s of download, and the
-time left follows it. A client that has gone stops a download in the
-middle, leaving no part of it behind. A download that fails is said as
-such ("tried again at the next check"); the next check, or "Try again",
-downloads it anew.
+a check begun (with when), what is offered (`Stage::Offered`: version,
+release notes, size, asset, target, before anything is fetched and whether
+or not it may install), found, the download as it arrives, every retry
+(`Stage::Retrying`: attempt, of how many, the pause, why), verifying,
+unpacking, and the check's end (`Report::Done(Outcome)`). `progress::Meter`
+turns the reads into at most four readings a second, always the first and
+the last, so the readings a client sees add up to the archive; its rate is
+smoothed over a 3 s time constant and said only after 0.75 s of download,
+and the time left follows it. A reading also carries the average and peak
+rate, the time since the attempt began, how many connections are reading,
+the bytes resumed rather than fetched (`reused_bytes`) and the retries; a
+client keeps the rate's last sixteen seconds in a `progress::History` for a
+small graph.
+
+**Pause, resume, cancel.** `service::Command::Pause` stops a download at
+once (the door sets the shared `download::Control`, read between reads) and
+keeps the part; `Cancel` stops it and deletes the part. Either holds the
+thread: no automatic check starts until `Resume` or "Check for updates".
+A client that quits in the middle is a pause: the next start continues the
+download. A download that fails is said as such ("tried again at the next
+check"); the next check, or "Try again", continues it.
 
 **Installing on exit.** The public executable is a permanent launcher; the
 real client is `baylee-runtime`. On exit the updater places the verified
@@ -11334,57 +11392,84 @@ folder it runs from is `target/release`, not an installation. Under
 version and make it trust a test key.
 
 **The card.** `update::UpdateNotice` is what is shown, and `update::card`
-draws it on the shell's kit: one card in the lobby's bottom-left corner,
-above the front door's colophon, 336 px wide at the default text step and
-opaque, with an accent edge on its left. Its title names the version beside
-a mark in the accent; under it:
+draws it on the shell's kit: one card in the lobby's bottom-right corner,
+408 px wide at the default text step and opaque, with an accent edge on its
+left. Its title names the version beside a mark in the accent; while an
+update is staged or fetched in the lobby, a four-step indicator
+(Download → Verify → Unpack → Ready) stands under the title, followed by:
 
 - **Downloading**: a slim bar, the share beside "Downloading…" ("45%",
   German "45 %"), and "45 of 150 MB · 3.2 MB/s · about 30 s left" under it
   (SI megabytes; what has arrived rounded down, so it never reads the whole
   early; the time left in steps of 5 s, then whole minutes, then "more than
-  an hour"; `update/words.rs`).
+  an hour"; `update/words.rs`). Below the bar sits a 32-bar rolling speed
+  sparkline beside live statistics (average/peak speed, parallel connection
+  count, resumed offset) or a gold retry status line ("Connection trouble …
+  – retrying in 2 s, attempt 2 of 6"), with **Pause** and **Cancel** actions.
+- **Paused**: gold accent, the bar frozen at what arrived ("45 of 150 MB"),
+  with **Resume** and **Cancel** (keeping or discarding the `.part`).
 - **Verifying**, **unpacking**: the full bar, "Verifying…" over "150 MB
   downloaded", then "Unpacking…" over "Signature verified".
 - **Ready**: "Update X is ready", "Restart now and carry on right where you
   are – or later: it installs when you quit", **Restart to update** (the
-  screen's one primary) and **Later**.
-- **Failed**: why, in the system's words, that the next check tries again,
-  and **Try again** with the release notes.
+  screen's one primary), **Install on quit** (hides the card, still installs
+  on exit), and in the lobby **Remind me later** (`UpdateRequest::Defer`:
+  hides the card and skips installing on this exit, keeping the update
+  staged for the next start).
+- **Failed**: why, in the system's words (or disk space needed vs free for
+  `Manual::NoSpace`), a brief diagnosis hint for network or server trouble,
+  **Try again**, **Copy details** (copies plain-text version/target/archive/
+  transfer diagnostics to the clipboard without URLs or headers), and the
+  release notes link.
 - **Only a link** (installing off, a development build, a folder this user
-  cannot write, a refused signature): why, the moves where one helps
-  ("Moving the app", above), and the release notes; **Updated to X** after an
-  update, with its release notes.
+  cannot write, a refused signature, or a cancelled download): why, the
+  moves where one helps ("Moving the app", above), **Download** when
+  cancelled, and the release notes; **Updated to X** after an update, with
+  its release notes.
+
+In the lobby, collapsible **What's new** (simplified plain-text release
+notes from the release body) and **Details** (old → new version, target,
+archive size, publication date, Ed25519 + SHA-256 verified badge once past
+verification, elapsed transfer time, average/peak speed, streams, retries)
+folds stand under the card's text and scroll inside the card body while the
+actions stay pinned.
 
 Every card but the ready one has a close mark, which hides it for the
-session; "Later" does that for the ready one. It comes back only for news:
-another version, or one that has become ready (`UpdateNotice::show`), so a
-card hidden during the download stays hidden through its stages and
-returns once there is something to restart into. Nothing plays a sound,
-takes the keyboard or covers the screen. At a table no card stands but the
-ready one (§"Restarting into an update"); the table menu's line says the
-rest and follows a download's share ("Downloading update X · 45%"), and the
-settings' status line says the whole download line. The pages open only
-over `https`, or a loopback stub.
+session; **Install on quit** and **Remind me later** do that for the ready
+one. It comes back only for news: another version, or one that has become
+ready (`UpdateNotice::show`), so a card hidden during the download stays
+hidden through its stages and returns once there is something to restart
+into. Nothing plays a sound, takes the keyboard or covers the screen. At a
+table no card stands but the ready one (§"Restarting into an update"); the
+table menu's line says the rest and follows a download's share ("Downloading
+update X · 45%"), and the settings' status line says the whole download line
+or how long ago the last check finished. The pages open only over `https`,
+or a loopback stub.
 
-A reading writes only the bar's width (in tenths of a percent) and the two
-numbers, compared before writing; `UpdateNotice::progress` stands beside
+A reading writes only the bar's width (in tenths of a percent), the two
+numbers, the statistics/retry line and the sparkline bar heights, compared
+before writing; `UpdateNotice::progress`, `speeds` and `retry` stand beside
 `shown`, so the card, the table menu and its revision rebuild only when the
-stage changes, and a download relays nothing else out. The settings screen
-has "Update automatically", "Check for updates automatically" (off: no
-request at all, until "Check for updates" is pressed) and that button, kept
-per device in `update.json`.
+stage or folds change, and a download relays nothing else out. The settings
+screen has "Check for updates automatically" (off: no request at all, until
+"Check for updates" is pressed), "Update automatically", "Parallel
+downloads" (on by default; off forces a single stream), and "Check for
+updates" with the last-checked timestamp, kept per device in `update.json`.
 
 **Showing every state without a release** (`dev-control` only):
 `POST /shell {"update":{"stage":…}}` feeds the card the reports the thread
-would send, by the same path (`update/native/dev.rs`): `found`,
-`downloading` (`received`, `total`, `rate`, `left`), `verifying`,
-`unpacking`, `staged`, `failed` (`reason`), `available` (`why`: `dev`,
-`off`, `unsigned`, `folder`, `other`), `updated`, `moved` and `kept` (the
-start's own cards, set directly), and `simulate` (`size`, `ms`): a whole
-download in real time through the updater's own meter on a line whose speed
-wanders, then verifying, unpacking and ready. Point `BAYLEE_UPDATE_API` at
-a closed loopback port, and the real check makes no request off the machine.
+would send, by the same path (`update/native/dev.rs`): `offered` (`size`,
+`notes`), `found`, `downloading` (`received`, `total`, `rate`, `left`,
+`streams`, `reused`, `retries`, `sparkline`), `retrying` (`attempt`, `of`,
+`wait_secs`, `why`), `paused` (`received`, `total`), `cancelled`,
+`verifying`, `unpacking`, `staged`, `failed` (`reason`), `nospace` (`need`,
+`free`), `available` (`why`: `dev`, `off`, `unsigned`, `folder`, `cancelled`,
+`other`), `updated`, `moved` and `kept` (the start's own cards, set
+directly), and `simulate` (`size`, `ms`): a whole download in real time
+through the updater's own meter on a line whose speed wanders (filling the
+sparkline with a simulated retry around 40%), then verifying, unpacking and
+ready. Point `BAYLEE_UPDATE_API` at a closed loopback port, and the real
+check makes no request off the machine.
 
 **macOS quarantine.** Files the client writes are not quarantined: macOS
 marks a download with `com.apple.quarantine` only when the program that
@@ -11648,8 +11733,11 @@ specification"; Central's half is baylee-central `docs/web-accounts.md`
 §"Pairing"; the account's side is `docs/central-login.md` §"Signing in from
 the website".
 
-**The link.** `baylee://pair?h=<handle>&s=<S>`, written exactly so: `h`
-first, then `s`, each 43 characters of URL-safe base64 without padding
+**The link.** `baylee://pair?h=<handle>&s=<S>[&origin=<origin>]`, written
+exactly so: `h` first, then `s`, each 43 characters of URL-safe base64 without
+padding, optionally followed by `&origin=<origin>` naming a target gateway
+origin (validated as for `baylee://gateway/add`) to save into the account's
+gateway list and enter once pairing completes
 that decode to 32 bytes (no bit set past the last byte), read as written
 and never percent-decoded. `S` is the page's one-time secret, a bearer for
 the two minutes the pairing may be claimed in, so the link is the one that
@@ -12139,7 +12227,11 @@ backstop, not the rule: close the client when the test is done.
 rows a measurement of a long list or a scene of `cargo tools pgo client` stands on,
 without a gateway: friends and lobby chat lines go into the social machine as frames,
 and copies of a permanent onto the stack of the view the table holds. Every field is
-optional. The engine knows nothing of that stack, and its next view takes it away.
+optional. Offline the shipped client has no social machine (contacts are for
+accounts), so a seed of friends or lines first stands up the harness's own
+memory-only session (`LobbyState::seeded_social`, `SocialHost::start_seeded`): no
+gateway, no token, nothing sent, and the contacts open as for an account. It exists
+in `dev-control` builds alone. The engine knows nothing of that stack, and its next view takes it away.
 `/images` lists what the image assets hold, largest first, for telling a texture
 budget from a render target.
 
@@ -12719,8 +12811,17 @@ maximizes it on the first frame, so whatever that frame costs used to stand on
 screen as a small white window; created hidden, it appears maximized with the
 front door in it. A browser's canvas and a phone's surface are the page's and
 the system's to show, and keep `visible` as bevy sets it. A minimised window
-draws a frame a second: Windows sends no occlusion for it but resizes it to
-nothing, which `quality::minimised` reads (`docs/perf-client.md` §"Windows").
+draws no frames: Windows sends no occlusion for it but resizes it to
+nothing, which `quality::window_minimised` reads (`docs/perf-client.md`
+§"Windows"). The hidden window is never paced as minimised or occluded
+(`quality::pace`): Windows sends a hidden window no event at all, not even
+the redraw winit asks for, so a loop paused at 0 fps before the third frame
+could sleep for good with the window hidden. The pause came with 84b743bca
+(15.11.2026); 0.2.3-beta.o1, the first release with it, was seen that way on
+Windows: music, a process in the Task Manager, no window and no taskbar
+button (28.11.2026;
+`standalone::tests::the_pacer_never_parks_the_window_before_it_is_shown`).
+The client logs `window shown on frame N` when it shows the window.
 
 ## Verification
 
@@ -12798,6 +12899,15 @@ It stops drawing after entry. Reduced motion keeps the artwork still and uses
 a fade over the same synchronized interval. Text is in the regular EN/DE phrase
 catalogue. A preparation failure offers return to the lobby; Escape works
 throughout preparation. The ordinary short-request veil remains debounced.
+
+The table cover introduces the whole seated roster. Your seat stands centred
+above the other seats, which fill centred rows sized for the window. It uses
+the table's public seat roster, Central's public player standings and portraits
+when available, and deck names published by the waiting room. At a ranked
+table the frozen deck name and exact-pool rating preview belong to their owner
+alone. Portraits, ratings and deck information can settle while the cover is
+up. None is required for entry. Own render readiness and the confirmed total
+are shown separately, with the shared departure countdown once scheduled.
 
 The `dev-control` `/state` response includes `loading` with destination,
 milestone, ready/total, monotonic departure, progress and error, allowing

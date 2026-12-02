@@ -41,7 +41,20 @@ pub(crate) fn granted_escape_options(
     card: ObjectId,
     paying: Paying,
 ) -> Vec<CastModeDesc> {
+    granted_escape_options_with_diag(state, lookup, player, card, paying).0
+}
+
+/// Like [`granted_escape_options`], also reporting whether at least one legal
+/// granted-escape choice is blocked only by pool mana (`CR 702.138a`).
+pub(crate) fn granted_escape_options_with_diag(
+    state: &GameState,
+    lookup: &impl crate::state::CardLookup,
+    player: PlayerId,
+    card: ObjectId,
+    paying: Paying,
+) -> (Vec<CastModeDesc>, bool) {
     let mut options = Vec::new();
+    let mut mana_short = false;
     // First, because the walk below is asked of every card in a graveyard on
     // every offer, and almost nothing grants escape.
     let grants = escape_grants(state, player, card);
@@ -50,14 +63,14 @@ pub(crate) fn granted_escape_options(
             object.zone == Zone::Graveyard && object.zone_owner == Some(player)
         })
     {
-        return options;
+        return (options, false);
     }
     let Some(def) = state
         .object(card)
         .and_then(|object| object.card)
         .and_then(|card| lookup.card(card.index))
     else {
-        return options;
+        return (options, false);
     };
     let fodder = escape_exile_options(state, player, card).len();
     for choice in super::face_options::replaced_cost_options(
@@ -68,9 +81,6 @@ pub(crate) fn granted_escape_options(
         paying,
         super::face_options::CostBasis::printed(),
     ) {
-        if !choice.mana_ready {
-            continue;
-        }
         let Some(additional_fodder) = super::additional_payment_capacity_for(
             state,
             player,
@@ -84,6 +94,10 @@ pub(crate) fn granted_escape_options(
         let fodder = fodder.saturating_add(additional_fodder);
         for &exile in &grants {
             if fodder >= usize::from(exile) || paying == Paying::DuringTheCast {
+                if !choice.mana_ready {
+                    mana_short = true;
+                    continue;
+                }
                 options.push(CastModeDesc {
                     index: options.len() as u32,
                     kind: CastModeKind::EscapeGranted {
@@ -98,7 +112,7 @@ pub(crate) fn granted_escape_options(
             }
         }
     }
-    options
+    (options, mana_short)
 }
 
 /// Whether a cast option pays the face's mana cost, possibly with additional

@@ -22,7 +22,12 @@ pub(super) struct HeaderBadge;
 
 #[derive(Default)]
 pub(super) struct Paint {
-    shell: Option<(String, Lang, ShellMetrics)>,
+    shell: Option<(
+        String,
+        Lang,
+        ShellMetrics,
+        Option<baylee_client_core::aiplayers::AiKind>,
+    )>,
     version: Option<(u64, bool, Collection)>,
     /// The owner's record against AIs it was drawn with.
     against: Option<baylee_client_core::aiplayers::Record>,
@@ -67,12 +72,13 @@ pub(super) fn draw(
         m: metrics,
         german: lang == Lang::De,
     };
-    let same = last
-        .shell
-        .as_ref()
-        .is_some_and(|(old, l, m)| old == handle && *l == lang && *m == metrics);
     let own = book.mine.as_deref() == Some(handle);
     let entry = book.known.get(handle);
+    let ai = entry.and_then(|e| e.profile.as_ref()?.ai.as_ref());
+    let kind = ai.map(|badge| badge.kind);
+    let same = last.shell.as_ref().is_some_and(|(old, l, m, prior)| {
+        old == handle && *l == lang && *m == metrics && *prior == kind
+    });
     let version = entry.map_or(0, |e| e.version);
     let private = own.then_some(&book.private);
     let against = own
@@ -93,15 +99,15 @@ pub(super) fn draw(
         for e in &roots {
             commands.entity(e).try_despawn();
         }
-        let (body, slot) = sheet_body(&mut commands, kit, handle);
-        last.shell = Some((handle.to_owned(), lang, metrics));
+        let (body, slot) = sheet_body(&mut commands, kit, handle, ai);
+        last.shell = Some((handle.to_owned(), lang, metrics, kind));
         (body, Some(slot))
     };
     // An AI player is named as a person is; its badge stands beside the
     // name in the head, filled when its profile says so.
     if let Some(slot) = slot {
         commands.entity(slot).despawn_children();
-        if let Some(badge) = entry.and_then(|e| e.profile.as_ref()?.ai.as_ref()) {
+        if let Some(badge) = ai {
             let chip = crate::aibadge::pill(&mut commands, kit, badge, kit.m.small, true);
             commands.entity(slot).add_child(chip);
         }
@@ -136,7 +142,12 @@ pub(super) fn draw(
     last.version = Some((version, own, private.cloned().unwrap_or_default()));
 }
 
-fn sheet_body(commands: &mut Commands, kit: Kit, handle: &str) -> (Entity, Entity) {
+fn sheet_body(
+    commands: &mut Commands,
+    kit: Kit,
+    handle: &str,
+    ai: Option<&baylee_client_core::aiplayers::AiBadge>,
+) -> (Entity, Entity) {
     let lang = kit.lang();
     let body = commands
         .spawn((
@@ -153,11 +164,18 @@ fn sheet_body(commands: &mut Commands, kit: Kit, handle: &str) -> (Entity, Entit
     let anonymous = model::account_id(handle).is_some();
     let name = if anonymous {
         Phrase::RankedUnnamed.text(lang)
+    } else if ai.is_some() {
+        baylee_client_core::aiplayers::display_name(handle)
     } else {
         handle
     };
-    let image = avatar::disc(commands, kit.fonts, name, kit.m.scaled(62.0));
-    if anonymous {
+    let size = kit.m.scaled(62.0);
+    let image = if let Some(badge) = ai {
+        crate::aibadge::disc(commands, kit, badge, size)
+    } else {
+        avatar::disc(commands, kit.fonts, name, size)
+    };
+    if anonymous && ai.is_none() {
         commands
             .entity(image)
             .insert(super::PortraitKey(handle.to_owned()));
@@ -187,13 +205,14 @@ fn sheet_body(commands: &mut Commands, kit: Kit, handle: &str) -> (Entity, Entit
         .beside(slot)
         .subtitle(Phrase::RankedPlayerProfile.text(lang))
         .close((Action::Close, Stop::new(ORDER.name, "close")));
-    let sheet = surfaces::sheet_box_fixed(
+    let sheet = surfaces::sheet_box_headed_listed(
         commands,
         kit,
         SheetWidth::Large,
         header,
         &[body],
         &[refresh],
+        (),
     );
     let root = surfaces::scrim(
         commands,

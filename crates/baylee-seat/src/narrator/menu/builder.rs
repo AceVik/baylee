@@ -268,6 +268,7 @@ impl Builder<'_, '_> {
                             words::choice_prompt(*prompt)
                         ))
                     }
+                    baylee_engine::choice::ChoicePrompt::Delve => self.delve_prompt(),
                     // Whose library a search or a put-back is about: the
                     // cards' owner's (Bribery searches an opponent's). A
                     // search that offers nothing still shows the library
@@ -403,7 +404,14 @@ impl Builder<'_, '_> {
                 min, max, reason, ..
             } => self.number(*min, *max, reason),
             Pending::ChoosePlayer { options, .. } => {
-                self.line("QUESTION: Choose a player.");
+                let question = match self.choose_player_context() {
+                    Some((what, Some(sentence))) => {
+                        format!("QUESTION: Choose a player for {what}: \"{sentence}\"")
+                    }
+                    Some((what, None)) => format!("QUESTION: Choose a player for {what}."),
+                    None => "QUESTION: Choose a player.".into(),
+                };
+                self.line(question);
                 for &p in options {
                     let label = self.player_label(p);
                     self.option(
@@ -475,6 +483,45 @@ impl Builder<'_, '_> {
         }
     }
 
+    /// Card identity and ability/spell sentence from `self.request.note`, when visible.
+    fn choose_player_context(&self) -> Option<(String, Option<String>)> {
+        let note = self.request.note.as_ref()?;
+        let view = self.table.view;
+        let card_face = note.printed.or_else(|| {
+            let obj = view.object(note.source?)?;
+            let rules = obj.rules.or_else(|| obj.card.map(Into::into))?;
+            Some((rules.card, rules.face))
+        });
+        let face_name = card_face.and_then(|(card, face)| {
+            baylee_cards::by_index(card).map(|def| {
+                def.faces
+                    .get(usize::from(face))
+                    .map_or_else(|| def.name(), |f| f.name)
+            })
+        });
+        let what = match note.source {
+            Some(id) => self
+                .table
+                .name(id)
+                .or_else(|| face_name.map(str::to_string))
+                .map(|name| format!("{name} {}", tag(id)))?,
+            None => face_name?.to_string(),
+        };
+        let sentence = card_face.and_then(|(card, face)| {
+            let f = usize::from(face);
+            note.ability
+                .and_then(|idx| baylee_cards::lines::ability_line(card, f, idx))
+                .and_then(|at| baylee_cards::oracle::sentence(card, f, at.line))
+                .map(str::to_string)
+                .or_else(|| {
+                    note.whole_spell.then(|| {
+                        baylee_cards::oracle::face(card, f).map(|t| t.replace('\n', " "))
+                    })?
+                })
+        });
+        Some((what, sentence))
+    }
+
     /// Adds the next `a` option: `a1`, `a2`, … in the order offered.
     pub(super) fn offer(&mut self, label: String, act: Act, card: Option<CardIndex>) {
         let id = format!("a{}", self.options.len() + 1);
@@ -487,14 +534,20 @@ impl Builder<'_, '_> {
     /// offered, not the ability's index: a model sees no index, and a granted
     /// ability's is far beyond any number it could guess.
     fn number_abilities(&mut self) {
+        let view = self.table.view;
         let numbers: Vec<Option<usize>> = self
             .options
             .iter()
             .map(|choice| {
                 let (source, index) = activation(&choice.act)?;
-                let abilities = offered_abilities(&self.options, source);
-                let place = abilities.iter().position(|of| *of == index)?;
-                (abilities.len() > 1).then_some(place + 1)
+                let ordinals = ability_ordinals(view, &self.options, source);
+                if ordinals.len() <= 1 {
+                    return None;
+                }
+                ordinals
+                    .iter()
+                    .find(|&&(_, of)| of == index)
+                    .map(|&(number, _)| number)
             })
             .collect();
         for (choice, number) in self.options.iter_mut().zip(numbers) {
@@ -592,6 +645,14 @@ impl Builder<'_, '_> {
                 });
             let label = if non_mana_flashback {
                 format!("Cast {}{}", table.named(card), self.from(card))
+            } else if let Some((total, min_delve)) = self.castable_delve_note(card, legal) {
+                let whose = table.whose(table.decider());
+                format!(
+                    "Cast {}{} {total} (paid from {whose} pool + exiling at least {} from {whose} graveyard with delve)",
+                    table.named(card),
+                    self.from(card),
+                    words::count(usize::try_from(min_delve).unwrap_or(usize::MAX), "card")
+                )
             } else {
                 format!(
                     "Cast {}{} (paid from {} pool)",
@@ -604,19 +665,29 @@ impl Builder<'_, '_> {
             self.offer(label, Act::Now(PlayerAction::CastSpell { card }), index);
         }
         for reach in reached {
-            let label = self.reach_label(&reach);
-            let action = PlayerAction::CastSpell { card: reach.object };
-            let act = if reach.from == ReachFrom::LibraryTop && reach.plan.steps.is_empty() {
-                Act::Now(action)
-            } else {
-                Act::Taps {
-                    steps: reach.plan.steps.clone(),
-                    then: action,
-                }
-            };
-            self.offer(label, act, Some(reach.card.index));
-            self.options.last_mut().expect("just pushed").way =
-                reach.way.map(|way| (reach.object, way));
+            let others = payment::cast_others(view, legal, &reach);
+            let way = reach.way.map(|way| (reach.object, way));
+            let card_index = reach.card.index;
+            let object = reach.object;
+            let from = reach.from;
+            for plan in std::iter::once(reach.plan.clone()).chain(others) {
+                let candidate = Reach {
+                    plan,
+                    ..reach.clone()
+                };
+                let label = self.reach_label(&candidate);
+                let action = PlayerAction::CastSpell { card: object };
+                let act = if from == ReachFrom::LibraryTop && candidate.plan.steps.is_empty() {
+                    Act::Now(action)
+                } else {
+                    Act::Taps {
+                        steps: candidate.plan.steps,
+                        then: action,
+                    }
+                };
+                self.offer(label, act, Some(card_index));
+                self.options.last_mut().expect("just pushed").way = way;
+            }
         }
         self.suspends_and_foretells(legal);
         self.non_mana_abilities(legal);
@@ -675,9 +746,34 @@ impl Builder<'_, '_> {
 
     fn non_mana_abilities(&mut self, legal: &LegalActions) {
         let view = self.table.view;
+        let standalone = crate::wake::standalone_mana_abilities(view, legal);
+        let reached = reachable_abilities(view, legal);
         for &(source, index) in &legal.abilities {
-            if baylee_ai::only_makes_mana(view, source, index) {
+            let is_standalone_mana = standalone.contains(&(source, Some(index)));
+            if baylee_ai::only_makes_mana(view, source, index) && !is_standalone_mana {
                 continue;
+            }
+            // When an untap ability has both a pool-paid activation and a
+            // tap-paid loop activation (e.g. Basalt Monolith `{3}: Untap` with
+            // 3{C} floating while untapped), emit the tap-paid option first so
+            // repeated `activate #id:n` plans net mana without draining pool.
+            for reach in reached
+                .iter()
+                .filter(|r| r.source == source && r.ability_index == index)
+            {
+                let label = format!(
+                    "{} ({})",
+                    self.ability_label(reach.source, reach.ability_index),
+                    self.taps(&reach.plan.steps)
+                );
+                let act = Act::Taps {
+                    steps: reach.plan.steps.clone(),
+                    then: PlayerAction::ActivateAbility {
+                        source: reach.source,
+                        ability_index: reach.ability_index,
+                    },
+                };
+                self.offer(label, act, reach.card);
             }
             let label = self.ability_label(source, index);
             let act = Act::Now(PlayerAction::ActivateAbility {
@@ -687,7 +783,21 @@ impl Builder<'_, '_> {
             let card = self.card_of(source);
             self.offer(label, act, card);
         }
-        for reach in reachable_abilities(view, legal) {
+        for (source, maybe_index) in standalone {
+            if maybe_index.is_none() {
+                let label = format!("Generate mana with {}", self.table.named(source));
+                let act = Act::Now(PlayerAction::ActivateManaAbility { source });
+                let card = self.card_of(source);
+                self.offer(label, act, card);
+            }
+        }
+        for reach in reached {
+            if legal
+                .abilities
+                .contains(&(reach.source, reach.ability_index))
+            {
+                continue;
+            }
             let label = format!(
                 "{} ({})",
                 self.ability_label(reach.source, reach.ability_index),
@@ -796,10 +906,7 @@ impl Builder<'_, '_> {
                 )),
             }
         } else if !pool.is_empty() {
-            self.line(table.for_decider(
-                "Mana is in your pool (see your seat line); unspent mana empties at the end of \
-                 this step (CR 500.5).",
-            ));
+            self.line(table.for_decider(priority_pool_note(&pool)));
         }
         if let Some(payment) = owed {
             match payment {
@@ -966,42 +1073,54 @@ impl Builder<'_, '_> {
                 || baylee_cards::by_index(reach.card.index)
                     .and_then(|def| def.faces.get(usize::from(reach.card.face)))
                     .is_some_and(|face| face.mana_cost.to_string().contains("{X}")));
+        let display_cost = reach.plan.cost.with_more_generic(reach.delve);
         let mut label = match reach.from {
             _ if reach.way.is_some() => self.way_label(reach),
             ReachFrom::Hand if reach.face_down => format!(
                 "Cast {} face down with {} for {}",
                 table.named(reach.object),
                 crate::wake::face_down_keyword(reach.card).unwrap_or("disguise"),
-                reach.plan.cost
+                display_cost
             ),
-            ReachFrom::Hand => format!("Cast {} {}", table.named(reach.object), reach.plan.cost),
+            ReachFrom::Hand => format!("Cast {} {}", table.named(reach.object), display_cost),
             ReachFrom::CommandZone => format!(
                 "Cast {} commander {} from the command zone for {} (tax included)",
                 table.whose(table.decider()),
                 table.named(reach.object),
-                reach.plan.cost
+                display_cost
             ),
             ReachFrom::Graveyard => format!(
                 "Cast {} from a graveyard for {}",
                 table.named(reach.object),
-                reach.plan.cost
+                display_cost
             ),
             ReachFrom::Exile => format!(
                 "Cast {} from exile for {}",
                 table.named(reach.object),
-                reach.plan.cost
+                display_cost
             ),
             ReachFrom::LibraryTop => format!(
                 "Cast {} from the top of your library",
                 table.named(reach.object)
             ),
         };
-        if !reach.plan.steps.is_empty() || x {
-            let _ = write!(label, " ({}", self.taps(&reach.plan.steps));
-            if x {
-                label.push_str("; X is 0 in this count, and you choose X when you cast it");
+        if !reach.plan.steps.is_empty() || reach.delve > 0 || x {
+            let mut notes = Vec::new();
+            if !reach.plan.steps.is_empty() || (reach.delve == 0 && x) {
+                notes.push(self.taps(&reach.plan.steps));
             }
-            label.push(')');
+            if reach.delve > 0 {
+                notes.push(format!(
+                    "plans {} mana + exiling {} from {} graveyard with delve",
+                    reach.plan.cost,
+                    words::count(usize::try_from(reach.delve).unwrap_or(usize::MAX), "card"),
+                    table.whose(table.decider())
+                ));
+            }
+            if x {
+                notes.push("X is 0 in this count, and you choose X when you cast it".into());
+            }
+            let _ = write!(label, " ({})", notes.join("; "));
         }
         label
     }
@@ -1029,9 +1148,84 @@ impl Builder<'_, '_> {
 
     /// A reach at a price of its own, which the label names whole, with the
     /// way it is cast in the mode question's own words.
+    /// For a delve spell already in `legal.castable`, returns `(total_cost,
+    /// min_delve)` when the current floating pool alone cannot pay `total_cost`
+    /// without exiling graveyard cards for delve (CR 702.66a).
+    fn castable_delve_note(&self, card: ObjectId, legal: &LegalActions) -> Option<(ManaCost, u32)> {
+        let view = self.table.view;
+        let me = baylee_client_core::decision::resource_player(view);
+        let identity = baylee_client_core::decision::known_cards(view)
+            .find(|c| c.id == card)
+            .map(|c| c.card)
+            .or_else(|| view.object(card).and_then(|o| o.card))?;
+        let face = baylee_cards::by_index(identity.index)?
+            .faces
+            .get(usize::from(identity.face))?;
+        if !face.delve {
+            return None;
+        }
+        let in_gy = view.graveyards.iter().flatten().find(|o| o.id == card);
+        let (mut base, mode) = if let Some(fb) = in_gy.and_then(|o| o.flashback) {
+            (fb, CastModeKind::Flashback)
+        } else {
+            (face.mana_cost, CastModeKind::Normal)
+        };
+        let in_command = view
+            .command
+            .get(usize::from(me.get()))
+            .is_some_and(|zone| zone.iter().any(|o| o.id == card));
+        if in_command
+            && let Some(casts) = view
+                .seat(me)
+                .and_then(|seat| seat.commanders.iter().find(|c| c.object == card))
+                .map(|c| c.casts)
+        {
+            base = base.with_more_generic(casts.saturating_mul(2));
+        }
+        let total = baylee_ai::spell_price(view, card, Some(identity), legal, mode, base.with_x(0));
+        let raw_pool = view.seat(me)?.mana_pool;
+        let pool = baylee_ai::spend::pool_for(
+            &raw_pool,
+            legal,
+            baylee_engine::choice::Spend::cast(card, mode),
+        );
+        if manaplan::plan(&total, &pool, &[]).is_some() {
+            return None;
+        }
+        let min_delve = (1..=total.generic_total())
+            .find(|&d| manaplan::plan(&total.with_less_generic(d), &pool, &[]).is_some())?;
+        Some((total, min_delve))
+    }
+
+    fn delve_prompt(&self) -> String {
+        let spell_cost = self.request.note.as_ref().and_then(|n| n.cost).or_else(|| {
+            self.table
+                .view
+                .stack
+                .last()
+                .and_then(|o| o.card)
+                .and_then(|c| {
+                    baylee_cards::by_index(c.index)?
+                        .faces
+                        .get(usize::from(c.face))
+                        .map(|f| f.mana_cost)
+                })
+        });
+        let raw = match spell_cost {
+            Some(cost) => format!(
+                "Choose cards to exile from your graveyard for delve (spell cost {cost}; each exiled card pays {{1}} of the generic cost; if your pool and untapped mana sources cannot pay the remaining cost, the cast is cancelled)"
+            ),
+            None => "Choose cards to exile from your graveyard for delve (each exiled card pays {1} of the spell's generic cost; if your pool and untapped mana sources cannot pay the remaining cost, the cast is cancelled)"
+                .to_string(),
+        };
+        self.table.for_decider(&raw)
+    }
+
     fn way_label(&self, reach: &Reach) -> String {
         let named = self.table.named(reach.object);
-        let cost = self.way_x_cost(reach).unwrap_or(reach.plan.cost);
+        let cost = self
+            .way_x_cost(reach)
+            .unwrap_or_else(|| reach.plan.cost.with_more_generic(reach.delve));
         match reach.way {
             Some(Way::Kicker) => format!("Cast {named} with its kicker for {cost}"),
             Some(Way::KickerMask(mask)) => {
@@ -1365,6 +1559,11 @@ impl Builder<'_, '_> {
             "QUESTION: Keep this opening hand, or take a mulligan? You have taken {}",
             words::count(usize::from(taken), "mulligan")
         );
+        let known_free = if taken == 0 && !free {
+            Some(0)
+        } else {
+            self.free_mulligans
+        };
         if free {
             let standard_free = taken == 0
                 && (self.table.context.seats > 2
@@ -1374,11 +1573,55 @@ impl Builder<'_, '_> {
             } else {
                 intro.push_str("; the next one is free by this table's house rule");
             }
+            if can_take {
+                intro.push_str(
+                    ". Keeping now or after the free mulligan puts no cards on the bottom of \
+                     your library (CR 103.5).",
+                );
+            } else {
+                intro.push_str(
+                    ". Keeping now puts no cards on the bottom of your library (CR 103.5).",
+                );
+            }
+        } else if let Some(free_count) = known_free {
+            use std::fmt::Write as _;
+            if free_count == 0 {
+                intro.push_str("; no mulligans are free at this table");
+            } else {
+                let _ = write!(
+                    intro,
+                    "; {} {} free at this table",
+                    words::count(usize::from(free_count), "mulligan"),
+                    if free_count == 1 { "was" } else { "were" }
+                );
+            }
+            let keep_bottom = usize::from(taken.saturating_sub(free_count));
+            let next_bottom = keep_bottom + 1;
+            let keep_phrase = if keep_bottom == 0 {
+                "no cards".to_string()
+            } else {
+                words::count(keep_bottom, "card")
+            };
+            if can_take {
+                let _ = write!(
+                    intro,
+                    ". Keeping now puts {keep_phrase} on the bottom of your library; if you \
+                     take {}, keeping the next hand will put {} on the bottom (CR 103.5).",
+                    if taken == 0 { "one" } else { "another" },
+                    words::count(next_bottom, "card"),
+                );
+            } else {
+                let _ = write!(
+                    intro,
+                    ". Keeping now puts {keep_phrase} on the bottom of your library (CR 103.5)."
+                );
+            }
+        } else {
+            intro.push_str(
+                ". When you keep, you put one card on the bottom of your library for each \
+                 mulligan that was not free (CR 103.5).",
+            );
         }
-        intro.push_str(
-            ". When you keep, you put one card on the bottom of your library for each \
-             mulligan that was not free (CR 103.5).",
-        );
         self.line(intro);
         self.option(
             "keep",
@@ -1692,7 +1935,7 @@ impl Builder<'_, '_> {
     pub(super) fn yes_no(&mut self, prompt: &YesNoPrompt, source: Option<AbilityRef>) {
         let table = self.table;
         let about = source.and_then(ability_ref_sentence);
-        let (question, yes, no) = yes_no_words(table, prompt);
+        let (question, yes, no) = yes_no_words(table, prompt, source);
         self.line(format!("QUESTION: {question}"));
         let kicker = matches!(
             prompt,
@@ -2664,4 +2907,44 @@ fn combat_division_words(table: &Table<'_>, reason: &NumberPrompt) -> String {
         table.named(*recipient),
         u16::from(*index) + 1
     )
+}
+
+fn priority_pool_note(pool: &baylee_view::ManaPoolView) -> &'static str {
+    let turn_kept = pool.until_end_of_turn_total();
+    let combat_kept = pool.until_end_of_combat_total();
+    let total = pool.total();
+    match (turn_kept > 0, combat_kept > 0) {
+        (true, false) if turn_kept >= total => {
+            "Mana is in your pool (see your seat line); this mana stays in your pool until \
+             end of turn and does not empty at the end of this step (CR 500.5)."
+        }
+        (true, false) => {
+            "Mana is in your pool (see your seat line); ordinary unspent mana empties at the \
+             end of this step, while mana marked as staying until end of turn remains \
+             (CR 500.5)."
+        }
+        (false, true) if combat_kept >= total => {
+            "Mana is in your pool (see your seat line); this mana stays in your pool until \
+             end of combat and empties when the combat phase ends (CR 500.5, 702.189a)."
+        }
+        (false, true) => {
+            "Mana is in your pool (see your seat line); ordinary unspent mana empties at the \
+             end of this step, while mana marked as staying until end of combat remains \
+             until the combat phase ends (CR 500.5, 702.189a)."
+        }
+        (true, true) if turn_kept.saturating_add(combat_kept) >= total => {
+            "Mana is in your pool (see your seat line); mana marked as staying until end of \
+             combat remains until the combat phase ends, and mana marked as staying until \
+             end of turn remains until the turn ends (CR 500.5)."
+        }
+        (true, true) => {
+            "Mana is in your pool (see your seat line); ordinary unspent mana empties at the \
+             end of this step, while mana marked as staying until end of combat or end of \
+             turn remains until then (CR 500.5)."
+        }
+        (false, false) => {
+            "Mana is in your pool (see your seat line); unspent mana empties at the end of \
+             this step (CR 500.5)."
+        }
+    }
 }

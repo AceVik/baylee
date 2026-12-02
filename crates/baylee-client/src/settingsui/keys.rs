@@ -32,11 +32,11 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "display-mode",
         "keep",
         "revert",
-        "monitor",
         "anti-aliasing",
         "vsync",
         "frame-limit",
         "background-limit",
+        "rest-limit",
         "show-frame-rate",
         "backdrop",
         "ambient",
@@ -44,13 +44,14 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "hold-still",
         "sky",
         // Audio
+        "mute-audio",
         "master",
-        "music",
-        "music-theme",
-        "music-samples",
         "effects",
         "mute-unfocused",
         "priority-cue",
+        "music",
+        "music-theme",
+        "music-samples",
         "table-sounds",
         // Display & Interface
         "language",
@@ -73,7 +74,6 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "ability",
         // Account
         "copy-handle",
-        "sign-out",
         "delete-account",
         // Network & Gateway
         "impressum",
@@ -82,6 +82,7 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "card-fill",
         "card-fill-go",
         "card-fill-empty",
+        "card-fill-cancel",
         "card-fill-pace",
         "card-fill-reach",
         "card-fill-budget",
@@ -327,6 +328,80 @@ pub(crate) fn mirror_in_use(
     }
 }
 
+/// Scrolls the settings list so the row a search result jumped to stands in
+/// view, once layout has measured both the list and the row.
+pub(crate) fn scroll_to_jump(
+    mut state: ResMut<LobbyState>,
+    rows: Query<(
+        Entity,
+        &super::rows::RowMark,
+        &ComputedNode,
+        &UiGlobalTransform,
+    )>,
+    parents: Query<&ChildOf>,
+    mut lists: Query<
+        (
+            &crate::lobby::Scrollable,
+            &ComputedNode,
+            &UiGlobalTransform,
+            &mut ScrollPosition,
+        ),
+        Without<super::rows::RowMark>,
+    >,
+    mut scrolled: ResMut<crate::lobby::Scrolled>,
+) {
+    let Some(target) = state.settings_view.jump else {
+        return;
+    };
+    if !state.settings_open()
+        || !state.settings_query().is_empty()
+        || baylee_client_core::settings_map::of(target).section != state.settings_section()
+    {
+        state.bypass_change_detection().settings_view.jump = None;
+        return;
+    }
+    let mut laid_out = false;
+    let mut found = None;
+    for (entity, mark, row_node, at) in &rows {
+        if row_node.size().y > 0.0 {
+            laid_out = true;
+        }
+        if mark.0 == target {
+            found = Some((entity, row_node, at));
+            break;
+        }
+    }
+    let Some((entity, row_node, at)) = found else {
+        if laid_out {
+            state.bypass_change_detection().settings_view.jump = None;
+        }
+        return;
+    };
+    if row_node.size().y <= 0.0 {
+        return;
+    }
+    for ancestor in parents.iter_ancestors(entity) {
+        let Ok((list, view, origin, mut scroll)) = lists.get_mut(ancestor) else {
+            continue;
+        };
+        if list.0 != crate::lobby::List::Settings || view.size().y <= 0.0 {
+            continue;
+        }
+        let scale = view.inverse_scale_factor();
+        let top = (at.translation.y - row_node.size().y * 0.5 - origin.translation.y
+            + view.size().y * 0.5)
+            * scale;
+        let end = ((view.content_size().y - view.size().y) * scale).max(0.0);
+        let want = (scroll.y + top).clamp(0.0, end);
+        if (scroll.y - want).abs() > 0.5 {
+            scroll.y = want;
+        }
+        scrolled.set(list.0, scroll.y);
+        state.bypass_change_detection().settings_view.jump = None;
+        return;
+    }
+}
+
 /// What the graphics rows show: the device's choice, or what is in force.
 #[must_use]
 pub(crate) fn shown_graphics(
@@ -382,6 +457,6 @@ mod tests {
         seen.dedup();
         assert_eq!(seen.len(), SETTINGS.stops.len(), "a stop twice");
         assert!(ROWS.len() > 30);
-        assert!(rows_of(Section::Graphics, Builds::DESKTOP, 1).count() > 8);
+        assert!(rows_of(Section::Graphics, Builds::DESKTOP).count() > 8);
     }
 }

@@ -150,14 +150,21 @@ pub fn of_object(
     let text = card_face.and_then(|(card, face)| texts.face(card, face));
     let mut face = CardFace::from_object(object, cost, printed.map(printed_types), text.as_ref());
     let lang = texts.display_language();
-    if text.is_none()
+    if text.is_none() && card_face.is_none() && baylee_client_core::board::is_emblem(object) {
+        face.name = localized_emblem_name(&object.name, texts);
+        face.type_line = "Emblem".to_string();
+        if object.keywords == 0 && object.ability_sources.is_empty() {
+            face.text_pending = false;
+        }
+    } else if text.is_none()
         && card_face.is_none()
         && (object.status.contains(baylee_view::ObjectStatus::TOKEN) || object.token.is_some())
     {
+        face.name = localized_token_name(&object.name, texts, lang);
         // A Tower potion is a registry object in the command zone and no
         // permanent token (CR 111.1), so only a real token says "Token".
         if object.status.contains(baylee_view::ObjectStatus::TOKEN) {
-            face.type_line = token_type_line(&face.type_line);
+            face.type_line = token_type_line(&face.type_line, lang);
         }
         if let Some(token_id) = object.token
             && let Some(token_def) = baylee_cards::tokens::by_token_id(token_id)
@@ -188,15 +195,47 @@ pub fn of_object(
 }
 
 /// A token's type line as a printed token card writes it: "Token Creature —
-/// Saproling" (CR 111.4 names the token; the card says so first).
-fn token_type_line(line: &str) -> String {
-    if line.starts_with("Token") {
-        line.to_string()
-    } else if line.is_empty() {
-        "Token".to_string()
+/// Saproling" in English, or "Spielstein Kreatur — Saproling" in German
+/// (CR 111.4 names the token; the card says so first).
+fn token_type_line(line: &str, lang: Lang) -> String {
+    let prefix = Phrase::IsToken.text(lang);
+    let translated = baylee_client_core::type_names::type_line(line, lang);
+    if translated.starts_with(prefix) || translated.starts_with("Token") {
+        translated
+    } else if translated.is_empty() {
+        prefix.to_string()
     } else {
-        format!("Token {line}")
+        format!("{prefix} {translated}")
     }
+}
+
+/// Localized display name for a token object whose projected name is English.
+/// Named-card tokens (e.g. `Llanowar Elves`) look up catalog card text first;
+/// ordinary subtype/standard tokens (`Soldier`, `Treasure`, `Food`, `Ally`)
+/// translate via [`baylee_client_core::type_names::token_name`].
+fn localized_token_name(english: &str, texts: &crate::cardtext::CardTexts, lang: Lang) -> String {
+    if lang == Lang::En {
+        return english.to_string();
+    }
+    if let Some((index, face)) = crate::cardart::wearing(english)
+        && let Some(text) = texts.get(index, face)
+        && !text.name.is_empty()
+    {
+        return text.name;
+    }
+    baylee_client_core::type_names::token_name(english, lang)
+}
+
+/// Localized display name for an emblem whose projected name is the source
+/// card's English name (e.g. `"Venser, the Sojourner"`).
+fn localized_emblem_name(english: &str, texts: &crate::cardtext::CardTexts) -> String {
+    if let Some((index, face)) = crate::cardart::wearing(english)
+        && let Some(text) = texts.face(index, face)
+        && !text.name.is_empty()
+    {
+        return text.name;
+    }
+    english.to_string()
 }
 
 /// What a registry token's rules box says: its keywords as a printed token
@@ -288,16 +327,37 @@ pub fn name_of(
     view: &baylee_view::PlayerView,
     texts: &crate::cardtext::CardTexts,
 ) -> String {
+    name_in(object, view, texts, texts.display_language())
+}
+
+/// [`name_of`] using an explicit UI language `lang`, so token localization
+/// follows `ClientSettings::lang` immediately even before `CardTexts` has
+/// synced its catalog language.
+#[must_use]
+pub fn name_in(
+    object: &baylee_view::PublicObject,
+    view: &baylee_view::PlayerView,
+    texts: &crate::cardtext::CardTexts,
+    lang: Lang,
+) -> String {
     let text = card_of(object, Some(view)).and_then(|(card, face)| texts.face(card, face));
     let shown = baylee_client_core::card_face::shown_name(&object.name, text.as_ref());
     if shown.is_empty() || shown == "Face-down" {
         if let Some(text) = &text {
             return text.name.clone();
         }
-        return match texts.display_language() {
+        return match lang {
             Lang::De => "Verdeckt".to_string(),
             Lang::En => "Face-down".to_string(),
         };
+    }
+    if text.is_none() {
+        if baylee_client_core::board::is_emblem(object) {
+            return localized_emblem_name(shown, texts);
+        }
+        if object.token.is_some() || object.status.contains(baylee_view::ObjectStatus::TOKEN) {
+            return localized_token_name(shown, texts, lang);
+        }
     }
     shown.to_string()
 }

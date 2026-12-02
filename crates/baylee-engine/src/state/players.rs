@@ -254,6 +254,7 @@ impl GameState {
                         resolved_name: None,
                         resolved_subtype: fx.filter.chosen_subtype(),
                         reference: None,
+                        event_mana_value: None,
                     },
                 )
         })
@@ -344,13 +345,14 @@ impl GameState {
             return;
         }
         self.change_life(player, -i32::try_from(amount).unwrap_or(i32::MAX), cause);
-        self.record_player_damage_result(source, player, amount, is_combat);
+        self.record_player_damage_result(source, None, player, amount, is_combat);
     }
 
     /// Records damage independently of its life-loss or poison result.
     pub(crate) fn record_player_damage_result(
         &mut self,
         source: ObjectId,
+        source_version: Option<u32>,
         player: PlayerId,
         amount: u32,
         is_combat: bool,
@@ -361,20 +363,31 @@ impl GameState {
         if let Some(tally) = self.per_turn.damage_dealt_to.get_mut(player.get() as usize) {
             *tally = tally.saturating_add(amount);
         }
+        if amount > 0
+            && self
+                .object(source)
+                .is_some_and(|o| o.zone == crate::zone::Zone::Stack)
+        {
+            self.remember_damage_source(source);
+        }
+        let resolved_version = source_version.or_else(|| self.object(source).map(|o| o.version));
         self.log_damage(
             source,
-            None,
+            resolved_version,
             crate::event::DamageTarget::Player(player),
             None,
             amount,
             is_combat,
         );
-        self.journal.record(GameEvent::DamageDealt {
-            source: Some(source),
-            target: crate::event::DamageTarget::Player(player),
-            amount,
-            is_combat,
-        });
+        self.journal.record_damage(
+            GameEvent::DamageDealt {
+                source: Some(source),
+                target: crate::event::DamageTarget::Player(player),
+                amount,
+                is_combat,
+            },
+            resolved_version,
+        );
     }
 
     /// Whether `player` has left the game (CR 800.4a). Nothing is created

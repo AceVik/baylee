@@ -39,8 +39,9 @@ pub(super) fn spawn_tray(
     // here rather than handed out by a constructor the way
     // [`crate::cardart::registry`] is, because this one closes over the view
     // and the texts and so has nowhere to live but the call.
-    let shown =
-        |object: &baylee_view::PublicObject| Some(crate::face::name_of(object, view, faces.texts));
+    let shown = |object: &baylee_view::PublicObject| {
+        Some(crate::face::name_in(object, view, faces.texts, lang))
+    };
     let hand_name = |card: &baylee_view::HandObject| {
         let text = faces.texts.face(card.card.index, card.card.face);
         Some(baylee_client_core::card_face::shown_name(&card.name, text.as_ref()).to_string())
@@ -50,6 +51,7 @@ pub(super) fn spawn_tray(
         hand: &hand_name,
         facts,
         lists,
+        registry: Some(crate::cardart::registry()),
     };
     let mut rows = browser.rows(view, interaction, names);
     // Own-hand arrangement rows are not browser tabs but use the same wording.

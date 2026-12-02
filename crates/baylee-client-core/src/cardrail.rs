@@ -251,8 +251,7 @@ pub struct Strip {
     /// The marks, [`mark_bits`].
     pub marks: u32,
     /// The chip: the swing half of [`crate::cardplate::Corner::packed`]
-    /// without the plate's tone, zero with no swing or where the card shows
-    /// no plate ([`crate::cardplate::Corner::shows_plate`]).
+    /// without the plate's tone, zero with no ±1/±1 counter swing.
     pub swing: u32,
     /// The crests, [`label`].
     pub label: u32,

@@ -82,7 +82,10 @@ pub(super) fn add_present_systems(app: &mut App) {
             table::sync_scene,
             (table::sync_zones, table::sync_pile_counts).chain(),
             (
+                feltmat::sync_ranked_table_theme,
                 table::sync_table,
+                table::sync_table_deco,
+                table::animate_table_deco,
                 dial::turn_the_dial,
                 feltmat::install_the_warp,
             )
@@ -375,7 +378,10 @@ pub(super) fn add_present_systems(app: &mut App) {
     // arrive whenever the last is done: the lobby is open by then.
     app.add_systems(
         Update,
-        sound::collect_the_voices.run_if(resource_exists::<sound::Voicing>),
+        (
+            sound::collect_the_voices.run_if(resource_exists::<sound::Voicing>),
+            sound::silence_effects,
+        ),
     );
 }
 
@@ -529,6 +535,7 @@ impl Plugin for DuelPlugin {
             // Both are written by systems that run every frame; a missing
             // resource here is a panic at the table, not a compile error.
             .init_resource::<table::SceneIndex>()
+            .init_resource::<table::TableDecoState>()
             .init_resource::<table::ZoneWatch>()
             .init_resource::<table::CameraRig>()
             .init_resource::<table::ShownRig>()
@@ -664,8 +671,10 @@ pub(crate) fn tear_the_table_down(app: &mut App) {
         OnEnter(DuelPhase::Closed),
         (
             table::despawn_stage,
+            table::reset_table_deco,
             hud::despawn_overlay,
             textures::reset_game,
+            feltmat::reset_table_theme,
         ),
     );
 }

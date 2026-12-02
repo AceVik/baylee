@@ -140,6 +140,8 @@ mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
 mod opening;
 pub use opening::SeatOpening;
+mod scenario;
+pub use scenario::{BattlefieldSlot, ScenarioSetup, ScenarioStartStep, SeatGraveyard};
 mod supplies;
 pub use supplies::{SeatSupplies, TowerSupply};
 
@@ -734,12 +736,16 @@ impl AIProfile {
     /// Value a Class upgrade as unlocking its next ability and let careful
     /// profiles make mana for it when the engine offers the unpaid upgrade.
     pub const CLASS_UPGRADES: u16 = 32;
+    /// Value Station activations (`TapOther` with `Amount::TappedPower`) up to
+    /// their charge threshold, tap the highest-power helper, and allow
+    /// summoning-sick creatures to pay `TapOther` costs (CR 302.6).
+    pub const STATION_ACTIVATION: u16 = 33;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::CLASS_UPGRADES;
+    pub const GENERATION: u16 = Self::STATION_ACTIVATION;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.
@@ -1063,6 +1069,9 @@ pub enum PresetError {
     /// Native pack references are noncanonical, out of bounds or not custom-mode data.
     #[error("invalid native rule-pack setup")]
     RulePack,
+    /// Tactical scenario overrides are out of bounds or inconsistent.
+    #[error("invalid scenario setup")]
+    Scenario,
     /// Fewer than two seats.
     #[error("preset needs at least 2 seats")]
     TooFewSeats,
@@ -1125,6 +1134,8 @@ pub enum CardList {
     StartingBattlefield,
     /// The seat's commanders.
     Commander,
+    /// Cards seeded into a seat's starting graveyard.
+    StartingGraveyard,
 }
 
 impl core::fmt::Display for CardList {
@@ -1135,6 +1146,7 @@ impl core::fmt::Display for CardList {
             Self::StartingHand => "starting hand",
             Self::StartingBattlefield => "starting battlefield",
             Self::Commander => "commanders",
+            Self::StartingGraveyard => "starting graveyard",
         })
     }
 }
@@ -1181,6 +1193,9 @@ impl GamePreset {
         }
         self.house_rules
             .validate_seat_resources(self.seats.len(), self.format)?;
+        if let Some(scenario) = &self.house_rules.scenario {
+            scenario.validate(&self.seats, self.prints.len(), &self.rules)?;
+        }
         if let Some(starting) = self.house_rules.starting_player
             && usize::from(starting) >= self.seats.len()
         {

@@ -585,3 +585,251 @@ fn a_checked_or_held_duel_says_so_and_a_held_one_offers_its_way_out() {
         assert_eq!(retires, usize::from(retire), "{phase:?}");
     }
 }
+
+#[test]
+fn a_run_back_from_its_finished_duel_waits_for_the_result_and_is_never_resumed() {
+    // F-TOWER-03: until the verifier's result is read, the run still says
+    // it is playing; the duel at this table has ended, so the shelf says the
+    // result is on its way and offers no duel to resume.
+    let mut ui = opened();
+    let mut run = ui.model.run().unwrap().clone();
+    run.phase = api::Phase::Playing;
+    let resumes = |ui: &Ui| {
+        let mut world = World::new();
+        let fonts = crate::hud::UiFonts::default();
+        let kit = test_kit(&fonts, false);
+        let mut commands = world.commands();
+        let root = commands.spawn(Node::default()).id();
+        shelf::draw(
+            &mut commands,
+            root,
+            kit,
+            ui,
+            &run,
+            ui.model.publication().unwrap(),
+        );
+        world.flush();
+        let verifying = world
+            .query::<&Text>()
+            .iter(&world)
+            .any(|text| text.0.contains(Phrase::EchoesVerifying.text(Lang::En)));
+        let resume = world
+            .query::<&Press>()
+            .iter(&world)
+            .any(|press| matches!(press, Press::Echoes(Action::Resume)));
+        (verifying, resume)
+    };
+    assert_eq!(
+        resumes(&ui),
+        (false, true),
+        "a duel left running is resumed"
+    );
+    ui.settling = Some(run.id);
+    assert_eq!(
+        resumes(&ui),
+        (true, false),
+        "a finished duel is being verified"
+    );
+}
+
+#[test]
+fn following_a_run_back_from_its_finished_duel_never_locates_a_table() {
+    // A located table for a duel that has ended is a refused request, and the
+    // refusal was the red error the player saw (F-TOWER-03).
+    let playing = |ui: &mut Ui, phase| {
+        let mut run = ui.model.run().unwrap().clone();
+        run.phase = phase;
+        let work = ui.model.read(Uuid::now_v7(), Read::Run(run.id)).unwrap();
+        ui.model
+            .receive(&work, Some(api::Response::Run { run: Box::new(run) }), None);
+        ui.reads.clear();
+        ui.follow_run();
+        ui.reads.iter().any(|read| matches!(read, Read::Locate))
+    };
+    let mut ui = opened();
+    assert!(
+        playing(&mut ui, api::Phase::Playing),
+        "a duel left running is found"
+    );
+    let id = ui.model.run().unwrap().id;
+    ui.settling = Some(id);
+    assert!(!playing(&mut ui, api::Phase::Playing));
+    assert!(!playing(&mut ui, api::Phase::Verifying));
+    assert_eq!(ui.settling, Some(id), "still waiting for the result");
+    // Verified and back at the shop: the result is read.
+    playing(&mut ui, api::Phase::Shop);
+    assert_eq!(ui.settling, None, "the result is read");
+}
+
+fn opened_with_phase(phase: api::Phase) -> (Ui, api::Run) {
+    let mut ui = opened();
+    let mut run = ui.model.run().unwrap().clone();
+    run.phase = phase;
+    run.revision += 1;
+    let work = ui.model.read(Uuid::now_v7(), Read::Run(run.id)).unwrap();
+    ui.model.receive(
+        &work,
+        Some(api::Response::Run {
+            run: Box::new(run.clone()),
+        }),
+        None,
+    );
+    (ui, run)
+}
+
+fn draw_shelf(ui: &Ui, run: &api::Run, german: bool) -> World {
+    let mut world = World::new();
+    let fonts = crate::hud::UiFonts::default();
+    let kit = test_kit(&fonts, german);
+    let mut commands = world.commands();
+    let root = commands.spawn(Node::default()).id();
+    shelf::draw(
+        &mut commands,
+        root,
+        kit,
+        ui,
+        run,
+        ui.model.publication().unwrap(),
+    );
+    world.flush();
+    world
+}
+
+#[test]
+fn paused_and_quarantined_tower_banners_render_clean_copy_and_rejoin_in_both_languages() {
+    for german in [false, true] {
+        let lang = if german { Lang::De } else { Lang::En };
+        for (phase, expect_abandon) in [(api::Phase::Playing, false), (api::Phase::Reserved, true)]
+        {
+            let (ui, run) = opened_with_phase(phase);
+            let mut world = draw_shelf(&ui, &run, german);
+            let texts: Vec<String> = world
+                .query::<&Text>()
+                .iter(&world)
+                .map(|t| t.0.clone())
+                .collect();
+            for phrase in [
+                Phrase::EchoesDuelPausedTitle,
+                Phrase::EchoesDuelPausedBody,
+                Phrase::EchoesReturnToTable,
+            ] {
+                assert!(
+                    texts.iter().any(|t| t.contains(phrase.text(lang))),
+                    "{lang:?} {phase:?} missing {phrase:?}: {texts:?}"
+                );
+            }
+            let live_resume = world
+                .query::<(&Press, Option<&controls::Disabled>)>()
+                .iter(&world)
+                .any(|(press, disabled)| {
+                    matches!(press, Press::Echoes(Action::Resume)) && disabled.is_none()
+                });
+            assert!(
+                live_resume,
+                "{lang:?} {phase:?} must expose a live Action::Resume button"
+            );
+            let abandons = world
+                .query::<&Press>()
+                .iter(&world)
+                .filter(|press| matches!(press, Press::Echoes(Action::Abandon)))
+                .count();
+            assert_eq!(abandons, usize::from(expect_abandon), "{lang:?} {phase:?}");
+        }
+
+        // Quarantined recovery banner offers both Refresh and Retire cleanly.
+        let (ui, run) = opened_with_phase(api::Phase::Quarantined);
+        let mut world = draw_shelf(&ui, &run, german);
+        let texts: Vec<String> = world
+            .query::<&Text>()
+            .iter(&world)
+            .map(|t| t.0.clone())
+            .collect();
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.contains(Phrase::EchoesQuarantinedTitle.text(lang))),
+            "{lang:?} quarantined banner title"
+        );
+        assert!(
+            world
+                .query::<&Press>()
+                .iter(&world)
+                .any(|press| matches!(press, Press::Echoes(Action::Refresh))),
+            "{lang:?} quarantined banner offers Refresh"
+        );
+    }
+}
+
+#[test]
+fn echoes_modals_attach_distinct_modal_keys_to_avoid_rebuild_flicker() {
+    use std::collections::HashSet;
+
+    let mut keys = HashSet::new();
+    let fonts = crate::hud::UiFonts::default();
+    let kit = test_kit(&fonts, true);
+
+    // 1. Confirmation modal
+    {
+        let mut ui = opened();
+        ui.confirmation = Some(Confirmation::Withdrawal);
+        let mut world = World::new();
+        let mut commands = world.commands();
+        let root = commands.spawn(Node::default()).id();
+        super::super::widgets::confirmation(&mut commands, root, kit, &ui);
+        world.flush();
+        let key = world
+            .query_filtered::<&surfaces::ModalKey, With<surfaces::ModalScrim>>()
+            .single(&world)
+            .expect("confirmation modal must have ModalKey")
+            .0;
+        assert!(keys.insert(key));
+    }
+
+    // 2. Card preview modal
+    {
+        let ui = opened();
+        let card = ui.model.publication().unwrap().catalog.cards[0].card;
+        let mut world = World::new();
+        let mut commands = world.commands();
+        let root = commands.spawn(Node::default()).id();
+        super::super::card::preview(&mut commands, root, kit, &ui, card);
+        world.flush();
+        let key = world
+            .query_filtered::<&surfaces::ModalKey, With<surfaces::ModalScrim>>()
+            .single(&world)
+            .expect("card preview modal must have ModalKey")
+            .0;
+        assert!(keys.insert(key));
+    }
+
+    // 3. Reward modal
+    {
+        let ui = opened();
+        let mut run = ui.model.run().unwrap().clone();
+        let cards: Vec<_> = ui
+            .model
+            .publication()
+            .unwrap()
+            .catalog
+            .cards
+            .iter()
+            .take(3)
+            .map(|entry| entry.card)
+            .collect();
+        run.phase = api::Phase::Reward;
+        run.reward = Some(api::Reward { take: 1, cards });
+        let mut world = World::new();
+        let mut commands = world.commands();
+        let root = commands.spawn(Node::default()).id();
+        super::super::reward::draw(&mut commands, root, kit, &ui, &run, &Scrolled::default());
+        world.flush();
+        let key = world
+            .query_filtered::<&surfaces::ModalKey, With<surfaces::ModalScrim>>()
+            .single(&world)
+            .expect("reward modal must have ModalKey")
+            .0;
+        assert!(keys.insert(key));
+    }
+
+    assert_eq!(keys.len(), 3);
+}

@@ -49,13 +49,21 @@ fn wave27e_shuffle_into_library_instead_of_graveyard_and_refusals() {
     );
     assert!(external.abilities[0].ends_with(", reveal: true })"));
 
-    // Honest refusals:
-    // 1. Origin$ Battlefield ("would die" only, e.g. Saiba Syphoner) — rule is "from anywhere".
-    assert!(refused(
+    // 1. Origin$ Battlefield ("would die" only) lowers via RedirectGraveyard, NOT ShuffleIntoLibraryInsteadOfGraveyard.
+    let die_shuffle = read(
         "Name:DieOnlyShuffle\nManaCost:2 U U\nTypes:Creature\nPT:2/2\n\
          R:Event$ Moved | ValidCard$ Card.Self | Origin$ Battlefield | Destination$ Graveyard | ReplaceWith$ DBShuffle\n\
-         SVar:DBShuffle:DB$ ChangeZone | Destination$ Library | Shuffle$ True | Defined$ ReplacedCard"
-    ));
+         SVar:DBShuffle:DB$ ChangeZone | Destination$ Library | Shuffle$ True | Defined$ ReplacedCard",
+    );
+    assert_eq!(
+        die_shuffle.abilities,
+        [
+            "AbilityDef::Replacement(ReplacementRule::RedirectGraveyard { \
+          filter: &Filter::This, origin: Some(ZoneRef::Battlefield), owner: None, \
+          controller_lki: None, destination: GraveyardRedirectDest::ShuffleIntoLibrary, \
+          reveal: false })"
+        ]
+    );
     // 2. Bottom/top of library without Shuffle$ True (Wheel of Sun and Moon / Nissa's Chosen / Gravebane Zombie).
     assert!(refused(
         "Name:BottomNotShuffle\nManaCost:G G\nTypes:Creature\nPT:2/3\n\

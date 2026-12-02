@@ -133,13 +133,23 @@ fn hints(commands: &mut Commands, env: &Env) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    for (keys, what) in [
-        ("\u{2191}\u{2193}", Phrase::BuildHintMove),
-        ("Enter", Phrase::BuildHintAdd),
-        ("Shift+Enter", Phrase::BuildHintOther),
-        ("/", Phrase::BuildHintSearch),
-        ("Space", Phrase::BuildHintPreview),
-    ] {
+    let pairs: &[(&str, Phrase)] = if kit.m.frame == Frame::Vast {
+        &[
+            ("\u{2191}\u{2193}", Phrase::BuildHintMove),
+            ("Enter", Phrase::BuildHintAdd),
+            ("Shift+Enter", Phrase::BuildHintOther),
+            ("/", Phrase::BuildHintSearch),
+            ("Space", Phrase::BuildHintPreview),
+        ]
+    } else {
+        &[
+            ("\u{2191}\u{2193}", Phrase::BuildHintMove),
+            ("Enter", Phrase::BuildHintAdd),
+            ("/", Phrase::BuildHintSearch),
+            ("Space", Phrase::BuildHintPreview),
+        ]
+    };
+    for &(keys, what) in pairs {
         if let Some(cap) = controls::key_cap(commands, kit, keys) {
             commands.entity(cap).insert(Node {
                 padding: UiRect::axes(kit.m.px(5.0), px_fixed(1.0)),
@@ -239,18 +249,28 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
             m.small,
             tokens::MUTED,
         );
-        commands.entity(hint).insert(Node {
-            flex_shrink: 1.0,
-            min_width: px_fixed(0.0),
-            ..default()
-        });
-        commands.entity(hint).remove::<TextLayout>();
+        commands.entity(hint).insert((
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                ..default()
+            },
+            TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary),
+        ));
         let done = link(
             commands,
             kit,
             Phrase::DoneChoosing.text(lang),
             Press::Build(BuildPress::CancelCommanderPick),
         );
+        commands
+            .entity(done)
+            .entry::<Node>()
+            .and_modify(|mut node| {
+                node.flex_shrink = 0.0;
+            });
         let row = line(commands, kit, &[hint, done]);
         commands.entity(holder).add_child(row);
     }
@@ -850,8 +870,8 @@ pub(super) fn over(commands: &mut Commands, holder: Entity, env: &Env) {
                     width: m.px(320.0),
                     max_width: Val::Percent(100.0),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px_fixed(m.gap),
-                    padding: UiRect::all(px_fixed(m.pad)),
+                    row_gap: m.px(7.0),
+                    padding: UiRect::axes(px_fixed(m.pad), m.px(12.0)),
                     border: UiRect::all(px_fixed(1.0)),
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                     overflow: Overflow::scroll_y(),
@@ -1020,8 +1040,8 @@ fn gear_overlay(
                 flex_direction: FlexDirection::Column,
                 flex_shrink: 1.0,
                 min_height: px_fixed(0.0),
-                padding: UiRect::axes(px_fixed(m.pad), m.px(10.0)),
-                row_gap: m.px(8.0),
+                padding: UiRect::axes(px_fixed(m.pad), m.px(8.0)),
+                row_gap: m.px(6.0),
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
@@ -1217,7 +1237,7 @@ fn filters_body_sections(commands: &mut Commands, env: &Env) -> Vec<Entity> {
                     width: Val::Percent(100.0),
                     flex_wrap: FlexWrap::Wrap,
                     column_gap: kit.m.px(6.0),
-                    row_gap: kit.m.px(6.0),
+                    row_gap: kit.m.px(5.0),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -1357,7 +1377,7 @@ pub(crate) fn filters_body(commands: &mut Commands, env: &Env) -> Vec<Entity> {
                     width: Val::Percent(100.0),
                     flex_wrap: FlexWrap::Wrap,
                     column_gap: kit.m.px(6.0),
-                    row_gap: kit.m.px(6.0),
+                    row_gap: kit.m.px(5.0),
                     ..default()
                 },
                 Pickable::IGNORE,

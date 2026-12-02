@@ -1456,13 +1456,13 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
         Effect::DealDamageToTargetController { amount } => res
             .targets
             .first()
-            .and_then(|id| state.object(*id))
-            .map_or_default(|obj| {
+            .and_then(|id| state.last_known_controller(*id))
+            .map_or_default(|controller| {
                 vec![assignment(
                     state,
                     res,
                     res.source,
-                    DamageTarget::Player(obj.controller),
+                    DamageTarget::Player(controller),
                     amount2(&amount, state, you, res),
                 )]
             }),
@@ -1518,7 +1518,7 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                 .copied()
                 .filter(|id| {
                     state.object(*id).is_some_and(|object| {
-                        eval::matches_with_context(filter, state, object, you, res.rule_context())
+                        super::matches_in_resolution(filter, state, object, you, res, None)
                     })
                 })
                 .map(|id| assignment(state, res, res.source, DamageTarget::Object(id), amount))
@@ -1533,7 +1533,7 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                         o.characteristics()
                             .types
                             .intersects(TypeSet::CREATURE.union(TypeSet::PLANESWALKER))
-                            && eval::matches_with_context(filter, state, o, you, res.rule_context())
+                            && super::matches_in_resolution(filter, state, o, you, res, None)
                     })
                 })
                 .map(|id| assignment(state, res, res.source, DamageTarget::Object(id), n))

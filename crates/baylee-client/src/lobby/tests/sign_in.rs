@@ -3,7 +3,38 @@
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
 
-use super::super::front::{FrontCard, FrontShade, Panel};
+use super::super::front::{CommunityKind, FrontCard, FrontShade, Panel};
+
+#[test]
+fn gateway_probe_keeps_the_community_buttons_alive() {
+    let mut app = headless();
+    sized(&mut app, 1440.0);
+    to_gateway_face(&mut app);
+    app.update();
+    let discord = Press::Front(FrontPress::OpenCommunityDialog(CommunityKind::Discord));
+    let button = |app: &mut App| {
+        let world = app.world_mut();
+        world
+            .query::<(Entity, &Press)>()
+            .iter(world)
+            .find_map(|(entity, press)| (*press == discord).then_some(entity))
+            .expect("Discord control")
+    };
+    let before = button(&mut app);
+    let before_root = roots(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let gateway = state.gateway.clone();
+        state.probes.insert(gateway, Probe::Silent);
+    }
+    app.update();
+    assert_ne!(
+        before_root,
+        roots(&mut app),
+        "the gateway page was repainted"
+    );
+    assert_eq!(before, button(&mut app));
+}
 
 #[test]
 fn the_sign_in_screen_builds_with_its_controls() {
@@ -1278,6 +1309,46 @@ fn enter_in_the_gateway_address_saves_it_and_signs_nothing_in() {
 }
 
 #[test]
+fn empty_sign_in_and_gateway_add_focus_the_missing_field() {
+    let mut app = headless();
+    sized(&mut app, 1400.0);
+    app.update();
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .park_caret();
+    press(&mut app, Press::Front(FrontPress::Submit));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.lobby.focus(), Field::Username);
+        assert!(state.lobby.typing_here());
+    }
+
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.set_field(Field::Username, "alice");
+        state.lobby.park_caret();
+    }
+    press(&mut app, Press::Front(FrontPress::Submit));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.lobby.focus(), Field::Password);
+        assert!(state.lobby.typing_here());
+    }
+
+    to_gateway_face(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.set_field(Field::Gateway, "");
+        state.lobby.park_caret();
+    }
+    press(&mut app, Press::Front(FrontPress::AddGateway));
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.focus(), Field::Gateway);
+    assert!(state.lobby.typing_here());
+}
+
+#[test]
 fn a_gateway_whose_games_would_not_open_is_marked_and_says_why() {
     let mut app = headless();
     to_gateway_face(&mut app);
@@ -2175,7 +2246,7 @@ fn login_cards_mist_plates_and_confirm_modals_use_single_quad_cut_glass() {
         })
         .map(|(entity, ..)| entity)
         .expect("a confirmation in its scrim");
-    check_single_quad_glass(app.world(), confirm_modal, 0.54, 0.70, "confirm modal");
+    check_single_quad_glass(app.world(), confirm_modal, 0.88, 0.95, "confirm modal");
 }
 
 #[test]
@@ -2539,4 +2610,65 @@ fn login_in_progress_replaces_inner_form_and_buttons_with_connection_and_queue_v
         queued_labels.contains(&Phrase::AuthQueueEstimate.fill(Lang::En, &["15"])),
         "Queued state shows estimated wait time: {queued_labels:?}"
     );
+}
+
+#[test]
+fn front_door_controls_carry_click_pulse_and_dialogs_mount_animated_modal_surfaces() {
+    let mut app = headless();
+    sized(&mut app, 1920.0);
+    app.update();
+
+    // Every front-door button using ClickPulse (Submit, Offline, Community pills,
+    // Donate card, etc.) should be present and interactive without requiring scale motion.
+    let pulses = app
+        .world_mut()
+        .query::<&crate::ambience::ClickPulse>()
+        .iter(app.world())
+        .count();
+    assert!(
+        pulses >= 5,
+        "expected front-door buttons to carry ClickPulse, found only {pulses}"
+    );
+
+    // Opening About, Community, and Donate dialogs each mount a ModalScrim + ModalKey + ModalSurface.
+    for (name, action, close) in [
+        (
+            "About",
+            Press::Front(FrontPress::About(true)),
+            Press::Front(FrontPress::About(false)),
+        ),
+        (
+            "Community",
+            Press::Front(FrontPress::OpenCommunityDialog(
+                super::super::front::CommunityKind::Discord,
+            )),
+            Press::Front(FrontPress::CloseCommunityDialog),
+        ),
+        (
+            "Donate",
+            Press::Front(FrontPress::Donate),
+            Press::Front(FrontPress::CloseDonate),
+        ),
+    ] {
+        press(&mut app, action);
+        let scrim_count = app
+            .world_mut()
+            .query_filtered::<&crate::shellkit::surfaces::ModalKey, With<crate::shellkit::surfaces::ModalScrim>>()
+            .iter(app.world())
+            .count();
+        let surface_count = app
+            .world_mut()
+            .query::<&crate::shellkit::surfaces::ModalSurface>()
+            .iter(app.world())
+            .count();
+        assert_eq!(
+            scrim_count, 1,
+            "{name} dialog should mount a keyed ModalScrim"
+        );
+        assert_eq!(
+            surface_count, 1,
+            "{name} dialog should mount an animated ModalSurface"
+        );
+        press(&mut app, close);
+    }
 }

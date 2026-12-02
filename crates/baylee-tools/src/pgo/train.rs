@@ -12,7 +12,7 @@
 //! scene ends by the client closing itself, which is what writes its counts.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
     thread::sleep,
@@ -55,6 +55,7 @@ pub fn scenes(
     work: &Path,
     only: Option<usize>,
 ) -> Result<()> {
+    warm_up(client, work)?;
     for (at, (name, scene)) in SCENES.iter().enumerate() {
         if only.is_some_and(|only| only != at) {
             continue;
@@ -84,6 +85,68 @@ pub fn scenes(
         running.finish(CLOSING)?;
     }
     Ok(())
+}
+
+/// Frames a warming client draws before its shaders count as compiled.
+const WARM_FRAMES: u64 = 240;
+/// How long a fresh build may take to draw them.
+const WARMING: Duration = Duration::from_secs(300);
+
+/// Starts the fresh build once without a scene and waits until it draws
+/// steadily, then stops it. A new binary's first window compiles its shaders,
+/// and on a busy machine that held its first frames past the ten seconds the
+/// harness waits for an answer, so the first scene stopped before it began
+/// (27.11.2026); the scenes then find the shaders cached. Its counts are not
+/// kept: it is stopped, not closed, and writes them nowhere the merge reads.
+fn warm_up(client: &Path, work: &Path) -> Result<()> {
+    let dir = work.join("warm-up");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir)?;
+    let port = std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
+        .port();
+    let mut child = std::process::Command::new(client)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_CACHE_HOME", dir.join("cache"))
+        .env("XDG_DATA_HOME", dir.join("data"))
+        .env("LLVM_PROFILE_FILE", dir.join("%m_%p.profraw"))
+        .env("BAYLEE_DEV_CONTROL", port.to_string())
+        .env("BAYLEE_DEV_PASSIVE", "1")
+        .env("BAYLEE_DEV_SOUND", "")
+        .env("BAYLEE_DEV_IDLE_EXIT", "60")
+        .env("BAYLEE_GATEWAY", "http://127.0.0.1:9")
+        .env("BAYLEE_UPDATE_API", "http://127.0.0.1:9/updates-disabled")
+        .stdin(std::process::Stdio::null())
+        .stdout(fs::File::create(dir.join("client.stdout.log"))?)
+        .stderr(fs::File::create(dir.join("client.stderr.log"))?)
+        .spawn()
+        .with_context(|| format!("starting {}", client.display()))?;
+    let harness = baylee_client_e2e::Devctl::new(port);
+    let started = Instant::now();
+    let warm = loop {
+        let frame = harness
+            .get("health", Duration::from_secs(2))
+            .ok()
+            .and_then(|health| health["frame"].as_u64());
+        if frame.is_some_and(|frame| frame >= WARM_FRAMES) {
+            break Ok(());
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            break Err(anyhow::anyhow!(
+                "the client exited while warming ({status})"
+            ));
+        }
+        if started.elapsed() > WARMING {
+            break Err(anyhow::anyhow!(
+                "the client drew no {WARM_FRAMES} frames within {WARMING:?}"
+            ));
+        }
+        linger(1.0);
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    println!("warmed up in {:.0} s", started.elapsed().as_secs_f32());
+    warm
 }
 
 /// What the client stood at, for a scene's failure.
@@ -135,12 +198,26 @@ fn lobby_and_settings(client: &Client, _root: &Path) -> Result<()> {
     linger(1.5);
     client.click(press("Decks(Tab(Mine))"))?;
     linger(1.0);
-    client.click(press("Header(Nav(3))"))?;
-    linger(2.0);
+    // The pills after Play and Decks: as many as this build's header has (the
+    // replays on a desktop), not a count that a header's polish can outdate.
+    let mut further: Vec<String> = client
+        .screen()?
+        .controls()
+        .iter()
+        .map(|control| control.press.clone())
+        .filter(|press| {
+            press.starts_with("Header(Nav(")
+                && !["Header(Nav(0))", "Header(Nav(1))"].contains(&press.as_str())
+        })
+        .collect();
+    further.sort_unstable();
+    further.dedup();
+    for pill in further {
+        client.click(press(pill))?;
+        linger(2.0);
+    }
     client.click(press("Header(Nav(0))"))?;
     linger(1.5);
-    client.click(press("Front(FrontMenu)"))?;
-    linger(0.8);
     client.click(press("Settings(OpenSettings)"))?;
     client.wait_until("the settings", |s| {
         s.control("Settings(CloseSettings)").is_some()
@@ -261,10 +338,14 @@ fn add_and_take_away(client: &Client) -> Result<()> {
         client.click(press(add))?;
         linger(0.5);
     }
+    // The rows drawn now, not fixed ones: the list scrolls, and since the
+    // builder fits 1280 × 720 (e5642b8a7) the scrolling above leaves its
+    // first rows out of sight, where row 3 stopped 0.2.4-beta.o1's training.
+    let (first, second) = two_rows_drawn(&client.screen()?)?;
     for edit in [
-        "Build(AddRow(3))",
-        "Build(RemoveRow(3))",
-        "Build(RemoveRow(4))",
+        format!("Build(AddRow({first}))"),
+        format!("Build(RemoveRow({first}))"),
+        format!("Build(RemoveRow({second}))"),
     ] {
         client.click(press(edit))?;
         linger(0.5);
@@ -272,9 +353,35 @@ fn add_and_take_away(client: &Client) -> Result<()> {
     Ok(())
 }
 
+/// The two lowest deck rows with both their buttons on screen.
+fn two_rows_drawn(screen: &Screen) -> Result<(u32, u32)> {
+    let row = |prefix: &str, press: &str| -> Option<u32> {
+        press.strip_prefix(prefix)?.strip_suffix("))")?.parse().ok()
+    };
+    let controls = screen.controls();
+    let removable: std::collections::BTreeSet<u32> = controls
+        .iter()
+        .filter_map(|control| row("Build(RemoveRow(", &control.press))
+        .collect();
+    let mut rows = controls
+        .iter()
+        .filter_map(|control| row("Build(AddRow(", &control.press))
+        .filter(|at| removable.contains(at))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter();
+    match (rows.next(), rows.next()) {
+        (Some(first), Some(second)) => Ok((first, second)),
+        _ => bail!("fewer than two deck rows with their buttons on screen"),
+    }
+}
+
 fn long_lists(client: &Client, _root: &Path) -> Result<()> {
     client.play_offline()?;
+    // Offline, the seed stands up the harness's own social session first.
     seed(client, &json!({"friends": 500, "lines": 450}))?;
+    client.wait_until("the contacts in the header", |s| {
+        s.control("Header(Friends)").is_some()
+    })?;
     client.click(press("Header(Friends)"))?;
     linger(1.5);
     if client.screen()?.control("GotIt").is_some() {
@@ -566,7 +673,18 @@ fn whole_game(client: &Client, _root: &Path) -> Result<()> {
         read_the_chat(client)
     })?;
     println!("  ended on {}", last_state(client));
-    client.click(press("End(Replay)"))?;
+    // The end screen shows the whole log (the log's own panel is not opened
+    // during the game: open, it held the game still). Its replay button is
+    // listed twice at one place, so it is pressed where it stands.
+    let (x, y) = client
+        .screen()?
+        .controls()
+        .iter()
+        .find(|control| control.press == "End(Replay)")
+        .map(|control| control.rect.centre())
+        .context("the end screen offers no replay")?;
+    client.click(at(x, y))?;
+    client.wait_until("the replay", |s| s.control("End(Replay)").is_none())?;
     for _ in 0..8 {
         linger(3.0);
         stir(client)?;
@@ -574,8 +692,8 @@ fn whole_game(client: &Client, _root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Opens the chat over the table, reads the lobby's long tab and the log, and
-/// shuts it.
+/// Opens the chat over the table, reads every tab it draws, the lobby's long
+/// one first, and shuts it.
 fn read_the_chat(client: &Client) -> Result<()> {
     client.click(press("ToggleChat"))?;
     linger(1.0);
@@ -583,8 +701,20 @@ fn read_the_chat(client: &Client) -> Result<()> {
         client.click(press("GotIt"))?;
         linger(0.5);
     }
-    let window = client.screen()?.window();
-    for tab in ["Tab(Global)", "Tab(Log)", "Tab(All)"] {
+    let screen = client.screen()?;
+    let window = screen.window();
+    let drawn: BTreeSet<String> = screen
+        .controls()
+        .iter()
+        .map(|control| control.press.clone())
+        .filter(|press| press.starts_with("Tab("))
+        .collect();
+    if !drawn.contains("Tab(Global)") {
+        bail!("the chat draws no lobby tab: {drawn:?}");
+    }
+    let mut tabs: Vec<String> = drawn.into_iter().collect();
+    tabs.sort_by_key(|tab| tab != "Tab(Global)");
+    for tab in tabs {
         client.click(press(tab))?;
         linger(0.8);
         for _ in 0..25 {

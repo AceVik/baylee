@@ -27,3 +27,28 @@ fn empyrial_plate_pumps_equipped_creature_by_your_hand_size() {
     assert_eq!(r.hand_size(), 2);
     assert_eq!(pt(&r.engine, r.host), (3, 3));
 }
+
+#[test]
+fn empyrial_plate_updates_pt_when_a_card_is_drawn_to_hand() {
+    let p0 = PlayerId::new(0);
+    let mut r = rig_vs(
+        empyrial_plate(),
+        llanowar_elves(),
+        2,
+        &[forest()],
+        &[llanowar_elves()],
+        &[],
+    );
+    assert_eq!(r.hand_size(), 1);
+    r.equip(2);
+    assert_eq!(pt(&r.engine, r.host), (2, 2));
+
+    let start_turn = r.engine.state().turn.number;
+    pass_until(&mut r.engine, |e| {
+        e.state().turn.number > start_turn
+            && e.state().turn.active == p0
+            && e.state().turn.phase == Phase::FirstMain
+    });
+    assert_eq!(r.hand_size(), 2);
+    assert_eq!(pt(&r.engine, r.host), (3, 3));
+}

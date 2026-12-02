@@ -316,8 +316,61 @@ fn emptying_the_cache_asks_first() {
     assert!(!state.settings_view.fill.armed, "leaving disarms it");
 }
 
-/// The header's mark stands only while pictures are on their way, says how
-/// far, and opens the block.
+/// While emptying the cache is armed, a Cancel button stands beside
+/// "Yes, delete them", sits in the tab order, and disarms without leaving.
+#[test]
+fn cancelling_empty_cache_disarms_without_leaving_the_section() {
+    use crate::settingsui::keys::SETTINGS;
+    use crate::shellkit::focus::Stop as FocusStop;
+
+    let mut app = settings_at(Section::Network);
+    assert!(!presses(&mut app).contains(&fill_press(FillPress::CancelEmpty)));
+
+    press(&mut app, fill_press(FillPress::Empty));
+    settle(&mut app);
+    assert!(
+        app.world()
+            .resource::<LobbyState>()
+            .settings_view
+            .fill
+            .armed
+    );
+    assert!(presses(&mut app).contains(&fill_press(FillPress::CancelEmpty)));
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|said| said == Phrase::ActCancel.text(Lang::En))
+    );
+    let mut stops = app.world_mut().query::<&FocusStop>();
+    let drawn: HashSet<&str> = stops
+        .iter(app.world())
+        .filter(|stop| stop.id.starts_with("card-fill"))
+        .map(|stop| stop.id)
+        .collect();
+    assert!(drawn.contains("card-fill-cancel"), "{drawn:?}");
+    for id in drawn {
+        assert!(SETTINGS.stops.contains(&id), "{id}");
+    }
+
+    press(&mut app, fill_press(FillPress::CancelEmpty));
+    settle(&mut app);
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.settings_view.fill.armed);
+    assert_eq!(state.settings_section(), Section::Network);
+    assert!(!presses(&mut app).contains(&fill_press(FillPress::CancelEmpty)));
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|said| said == Phrase::CardFillEmpty.text(Lang::En))
+    );
+    assert!(
+        !labels(&mut app)
+            .iter()
+            .any(|said| said == Phrase::CardFillEmptySure.text(Lang::En))
+    );
+}
+
+/// The mark goes quiet during a match and opens the download controls.
 #[test]
 fn the_mark_stands_while_pictures_are_on_their_way() {
     let mut app = headless();
@@ -352,6 +405,41 @@ fn the_mark_stands_while_pictures_are_on_their_way() {
     app.update();
     press(&mut app, Press::Header(HeaderPress::CardFill));
     app.update();
+    let panel_title = |app: &mut App| {
+        let mut text = app.world_mut().query::<(Entity, &Text)>();
+        text.iter(app.world())
+            .find_map(|(entity, text)| {
+                (text.0 == Phrase::CardFillPanelTitle.text(Lang::En)).then_some(entity)
+            })
+            .expect("the download panel is open")
+    };
+    let title = panel_title(&mut app);
+    press(&mut app, fill_press(FillPress::Pause));
+    board(
+        &mut app,
+        Progress {
+            status: Status::Paused(Why::Player),
+            ..running()
+        },
+    );
+    app.update();
+    assert_eq!(shown(&mut app), Display::Flex, "paused by the player");
+    assert_eq!(
+        panel_title(&mut app),
+        title,
+        "status and lobby changes keep the panel"
+    );
+    let mut controls = app.world_mut().query::<(&Press, &Node)>();
+    assert_eq!(
+        controls
+            .iter(app.world())
+            .filter(|(press, node)| {
+                **press == fill_press(FillPress::Pause) && node.display == Display::Flex
+            })
+            .count(),
+        1,
+        "the open panel switches from Pause to Resume"
+    );
     press(&mut app, fill_press(FillPress::Show));
     let state = app.world().resource::<LobbyState>();
     assert!(state.settings.is_open());

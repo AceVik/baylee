@@ -33,6 +33,15 @@ pub fn of(index: CardIndex) -> Option<&'static str> {
         .filter(|s| !s.is_empty())
 }
 
+/// The printed emblem card a source card's emblem wears the picture of.
+///
+/// `None` when the card has no printed emblem card; [`baylee_client_core::images`]
+/// then falls back to [`of`], the source card's own art.
+#[must_use]
+pub fn emblem_of(index: CardIndex) -> Option<&'static str> {
+    baylee_cards::emblems::picture(index)
+}
+
 /// The card in the registry that is printed with `name`, and which of its
 /// faces carries it.
 ///
@@ -133,6 +142,7 @@ pub fn printed_body(wears: Wears) -> Option<(i16, i16)> {
             let token = baylee_cards::tokens::by_token_id(id)?;
             token.power.zip(token.toughness)
         }
+        Wears::Emblem(_) => None,
     }
 }
 
@@ -566,5 +576,40 @@ mod tests {
                 "{name} is used for mana alone"
             );
         }
+    }
+
+    /// Report 01a23115: Venser Emblem (and other printed emblems) resolve
+    /// through `art_in` to `ImageKey::emblem` and `emblem_of` returns the
+    /// official printed emblem Scryfall id rather than a blank box.
+    #[test]
+    fn venser_emblem_resolves_to_emblem_artwork() {
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+        let mut emblem =
+            baylee_client_core::test_support::token(303, 0, "Venser, the Sojourner", 0, 0);
+        emblem.token = None;
+        emblem.types = baylee_core::types::TypeSet::EMPTY;
+        emblem.power = None;
+        emblem.toughness = None;
+        emblem.status = baylee_view::ObjectStatus::from_bits(0);
+        view.command[0].push(emblem.clone());
+
+        let (venser_idx, _) = wearing("Venser, the Sojourner").expect("Venser compiled");
+        let art = baylee_client_core::board::art_in(
+            &emblem,
+            baylee_client_core::images::ArtSize::Normal,
+            registry(),
+            &view,
+        );
+        assert_eq!(
+            art,
+            Some(baylee_client_core::images::ImageKey::emblem(
+                venser_idx,
+                baylee_client_core::images::ArtSize::Normal,
+            ))
+        );
+        assert_eq!(
+            super::emblem_of(venser_idx),
+            Some("c9ad6e7a-8ad8-4a35-b6c9-151720d88af9")
+        );
     }
 }

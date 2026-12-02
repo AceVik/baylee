@@ -147328,9 +147328,9 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[],
     // Forsaken Crossroads
     &[FaceLines {
-        sentences: 4,
+        sentences: 3,
         stackable: 1,
-        lines: &[Some(1), Some(3)],
+        lines: &[Some(1), Some(2)],
         modes: &[],
         alternatives: &[],
     }],
@@ -190556,7 +190556,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Entropic Battlecruiser
+    &[FaceLines {
+        sentences: 4,
+        stackable: 3,
+        lines: &[Some(0), Some(3), None, None, Some(3)],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Eumidian Hatchery
     &[FaceLines {
         sentences: 2,
@@ -191814,7 +191821,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // The Eternity Elevator
+    &[FaceLines {
+        sentences: 3,
+        stackable: 1,
+        lines: &[Some(1), Some(2), Some(2)],
+        modes: &[],
+        alternatives: &[],
+    }],
     // The Seriema
     &[FaceLines {
         sentences: 4,
@@ -210066,7 +210080,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         alternatives: &[],
     }],
     &[],
-    &[],
+    // Borg Cube
+    &[FaceLines {
+        sentences: 4,
+        stackable: 3,
+        lines: &[Some(2), Some(1), Some(1), None, None],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Borg Incursion
     &[FaceLines {
         sentences: 1,

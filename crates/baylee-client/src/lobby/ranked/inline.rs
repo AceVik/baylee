@@ -18,6 +18,7 @@ use bevy::prelude::*;
 pub(super) struct Desk {
     metrics: ShellMetrics,
     queue: Entity,
+    footer: Entity,
 }
 
 /// The Play tile's line under its title. [`patch`] rewrites it as the queue
@@ -25,13 +26,34 @@ pub(super) struct Desk {
 #[derive(Component)]
 pub(in crate::lobby) struct TileCaption;
 
-/// Stands the desk's slot in `parent`. The page's one format choice, in its
-/// head, serves the ladder and the queue alike ([`follow_format`]).
-pub(super) fn desk(commands: &mut Commands, parent: Entity, kit: Kit) {
-    let queue = draw::column(commands, parent, kit);
-    commands.entity(parent).insert(Desk {
+/// Stands the desk's slot in `root`, placing its queue column inside `content`.
+/// The page's one format choice, in its head, serves the ladder and the queue
+/// alike ([`follow_format`]).
+pub(super) fn desk(commands: &mut Commands, root: Entity, content: Entity, kit: Kit) {
+    let queue = draw::column(commands, content, kit);
+    commands.entity(queue).entry::<Node>().and_modify(|mut n| {
+        n.width = percent(100);
+        n.flex_shrink = 0.0;
+    });
+    let compact = !matches!(
+        kit.m.frame,
+        crate::shellkit::Frame::Wide | crate::shellkit::Frame::Vast
+    );
+    let footer = draw::column(commands, root, kit);
+    commands
+        .entity(footer)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.flex_shrink = 0.0;
+            n.display = Display::None;
+            if !compact {
+                n.padding = UiRect::right(crate::shellkit::px_fixed((kit.m.pad - 4.0).max(0.0)));
+            }
+        });
+    commands.entity(root).insert(Desk {
         metrics: kit.m,
         queue,
+        footer,
     });
 }
 
@@ -46,6 +68,17 @@ pub(super) fn follow_format(state: &mut LobbyState, format: Format) {
     state.ranked.deck_id = None;
     state.ranked.deck_page = 0;
     state.ranked.show_decks = false;
+}
+
+/// Aligns the desk with the page's format once no search holds it.
+pub(super) fn sync_format(state: &mut LobbyState) -> bool {
+    let format = state.ranked.format;
+    if locked(state) || format == state.ranked.queue_format {
+        return false;
+    }
+    follow_format(state, format);
+    state.ranked.revision = state.ranked.revision.wrapping_add(1);
+    true
 }
 
 fn locked(state: &LobbyState) -> bool {
@@ -68,7 +101,6 @@ pub(super) fn owns(action: Action) -> bool {
             | Action::Cancel
             | Action::Resume
             | Action::Opponents(_)
-            | Action::PickOpponents(_)
             | Action::PeopleOnly
     )
 }
@@ -76,7 +108,9 @@ pub(super) fn owns(action: Action) -> bool {
 /// The page opened: the account's decks and its queue entry are read again,
 /// as the Play tile's desk read them when it unfolded.
 pub(super) fn opened(state: &mut LobbyState, mailbox: &Mailbox) {
+    follow_format(state, state.ranked.format);
     if state.has_central_account() && state.central_handle().is_some_and(|h| h.is_active()) {
+        crate::lobby::poolfacts::ask(state, mailbox);
         crate::lobby::dispatch(state, mailbox, Some(LobbyRequest::ListDecks));
         native::refresh(state);
     }
@@ -104,21 +138,11 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     if cx.state.hub != Hub::Ranked || !cx.state.has_central_account() {
         return;
     }
-    // The sheet that asks whom a search accepts is the shell's, drawn from
-    // a real change of the lobby's state.
     match action {
-        Action::PickOpponents(choice) => {
-            choice::pick(cx.state, choice);
-            return;
-        }
         Action::Join if !locked(cx.state) || cx.state.ranked_net.needs_deck => {
-            // Read for whoever is signed in now: another account's choice
-            // never searches for this one.
+            // Read for whoever is signed in now and proceed directly — no extra
+            // modal dialog.
             choice::recall(cx.state.bypass_change_detection(), cx.settings.as_deref());
-            if !choice::chosen(cx.state) {
-                choice::ask(cx.state);
-                return;
-            }
         }
         Action::Opponents(choice) => {
             choice::choose(cx.state.bypass_change_detection(), cx.settings, choice);
@@ -134,6 +158,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     let state = cx.state.bypass_change_detection();
     #[cfg(feature = "dev-control")]
     if super::visual_fixture::reply(state, action) {
+        sync_format(state);
         return;
     }
     match action {
@@ -142,6 +167,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         Action::Deck(id) => {
             if Some(id) != state.ranked.deck_id {
                 native::clear_preview(state);
+                state.ranked_net.clear_deck_rejection();
             }
             state.ranked.deck_id = Some(id);
             state.ranked.show_decks = false;
@@ -156,6 +182,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         Action::Resume => native::resume(state),
         _ => return,
     }
+    follow_format(state, state.ranked.format);
     state.ranked.revision = state.ranked.revision.wrapping_add(1);
 }
 
@@ -212,9 +239,16 @@ pub(super) fn reveal_focus(
     }
 }
 
-/// What [`patch`] last painted for: the desk, the tile's line, both
-/// revisions and the account's standing.
-type PaintKey = (Option<Entity>, Option<Entity>, u64, u64, Option<OwnRank>);
+/// What [`patch`] last painted for: the desk, the tile's line, revisions,
+/// deck picker revision and the account's standing.
+type PaintKey = (
+    Option<Entity>,
+    Option<Entity>,
+    u64,
+    u64,
+    u64,
+    Option<OwnRank>,
+);
 
 #[derive(Default)]
 pub(super) struct Painted {
@@ -289,7 +323,7 @@ fn own_rank(book: &Book, format: Format) -> Option<OwnRank> {
 
 pub(super) fn patch(
     mut commands: Commands,
-    state: Res<LobbyState>,
+    mut state: ResMut<LobbyState>,
     // The account's standing, and the device's settings its choice is kept in.
     (book, settings): (
         Option<Res<Book>>,
@@ -306,6 +340,7 @@ pub(super) fn patch(
         *painted = Painted::default();
         return;
     }
+    sync_format(state.bypass_change_detection());
     let format = queue::effective_format(&state);
     let own = book
         .as_deref()
@@ -316,6 +351,7 @@ pub(super) fn patch(
         caption_at,
         state.ranked.revision,
         state.ranked_net.revision,
+        state.deck_picker.revision,
         own,
     );
     if painted.key == Some(key) && !state.is_changed() {
@@ -366,7 +402,18 @@ pub(super) fn patch(
     let view = queue::look(&state, own, settings.as_deref());
     if painted.queue.as_ref() != Some(&view) {
         commands.entity(desk.queue).despawn_children();
-        queue::draw(&mut commands, desk.queue, kit, &state, &view);
+        commands.entity(desk.footer).despawn_children();
+        let has_action = queue::draw(&mut commands, desk.queue, desk.footer, kit, &state, &view);
+        commands
+            .entity(desk.footer)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.display = if has_action {
+                    Display::Flex
+                } else {
+                    Display::None
+                };
+            });
         painted.queue = Some(view);
     }
 }

@@ -34,6 +34,7 @@ fn nodes_the_rebuild_rebuilds(app: &mut App) -> Vec<Entity> {
             With<ledge::menu::MenuPanel>,
             With<ledge::log::LogPanel>,
             With<ledge::ai_log::AiLogPanel>,
+            With<HandScroll>,
         )>>();
         q.iter(app.world()).collect::<Vec<_>>()
     };
@@ -69,6 +70,11 @@ fn the_shelf_and_its_attachments_outlive_a_rebuild_and_nothing_else_does() {
     // so what answers for the overlay is the hand zone.
     let mut duel = duel_with(false);
     duel.statics = Some(baylee_client_core::test_support::statics(8));
+    let mut view = duel.view.take().expect("view");
+    view.stack
+        .push(baylee_client_core::test_support::printed(90, 0, "Opt", 1));
+    duel.view = Some(view);
+    crate::rebuild_board(&mut duel);
     let mut app = bar_of(duel);
 
     let shelf = |app: &mut App| {
@@ -144,12 +150,15 @@ fn the_shelf_and_its_attachments_outlive_a_rebuild_and_nothing_else_does() {
             .world_mut()
             .query_filtered::<Entity, With<ledge::log::LogPanel>>();
         let log = log.iter(app.world()).collect::<Vec<_>>();
+        let mut hand = app.world_mut().query_filtered::<Entity, With<HandScroll>>();
+        let hand = hand.iter(app.world()).collect::<Vec<_>>();
         [
             ("tray", tray),
             ("mana pool", pool),
             ("players' strip", players),
             ("game menu", menu),
             ("game log", log),
+            ("hand zone", hand),
         ]
     };
 
@@ -244,6 +253,11 @@ fn the_shelf_and_its_attachments_outlive_a_rebuild_and_nothing_else_does() {
 fn the_zone_dialog_outlives_a_pointer_move_and_not_a_search() {
     let mut duel = duel_with(false);
     duel.statics = Some(baylee_client_core::test_support::statics(8));
+    let mut view = duel.view.take().expect("view");
+    view.stack
+        .push(baylee_client_core::test_support::printed(91, 0, "Opt", 1));
+    duel.view = Some(view);
+    crate::rebuild_board(&mut duel);
     duel.browser.open();
     let mut app = bar_of(duel);
 
@@ -275,10 +289,14 @@ fn the_zone_dialog_outlives_a_pointer_move_and_not_a_search() {
 
     assert_eq!(panel(&mut app), was_panel, "the dialog was rebuilt");
     assert_eq!(veil(&mut app), was_veil, "and so was the veil behind it");
+    assert_eq!(
+        hand(&mut app),
+        was_hand,
+        "the hand zone was torn down on a pointer move, causing scrollbar flicker"
+    );
     assert!(
-        hand(&mut app).iter().all(|e| !was_hand.contains(e)),
-        "the overlay stopped rebuilding, so the dialog standing still \
-         says nothing about the dialog"
+        !nodes_the_rebuild_rebuilds(&mut app).is_empty(),
+        "the overlay still redraws its own non-retained surfaces (stack/preview)"
     );
 
     // And the counter-half: a letter in the filter box is a different
@@ -379,4 +397,128 @@ fn a_row_is_lit_under_the_pointer_and_never_grows() {
         "nothing in this dialog lifts at all, so the rows standing at zero \
          says nothing about the rows: {tiles:?}"
     );
+}
+
+/// An overflowing hand scrolled to its far end spawns its `HandScrollThumb`
+/// with non-zero exact width/left and its right `HandPage` arrow already
+/// `Visibility::Hidden` on frame 0 — zero 1-frame thumb disappearance or
+/// phantom arrow flash — and hovering cards updates `ZIndex`/`BoxShadow` in
+/// place without despawning `HandScroll` or `HandScrollThumb`.
+#[test]
+fn overflowing_hand_spawns_exact_thumb_and_arrows_and_survives_hover() {
+    use baylee_client_core::test_support::ViewBuilder;
+    let hand_cards: Vec<(&str, u32, u32)> = (1..=28).map(|slot| ("Island", 0, slot)).collect();
+    let view = ViewBuilder::new(2).with_hand(hand_cards).build();
+    let mut duel = Duel {
+        view: Some(view),
+        statics: Some(baylee_client_core::test_support::statics(32)),
+        hand_scroll: 99_999.0, // deliberately past max_scroll to verify frame-0 clamping
+        ..Duel::default()
+    };
+    crate::rebuild_board(&mut duel);
+
+    let mut app = bar_of(duel);
+    // Frame 0 right after sync_overlay (before apply_hand_scroll even ran):
+    // thumb width/left must already be finite positive Px values (never Val::Auto),
+    // and right page arrow must already be Hidden at max_scroll!
+    let (thumb_width, thumb_left) = {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<&Node, With<crate::hud::hand::HandScrollThumb>>();
+        let node = q.single(app.world()).expect("overflowing hand thumb");
+        (node.width, node.left)
+    };
+    assert!(
+        matches!(thumb_width, Val::Px(w) if w >= 20.0),
+        "thumb spawned with zero/auto width: {thumb_width:?}"
+    );
+    assert!(
+        matches!(thumb_left, Val::Px(l) if l > 0.0),
+        "thumb at max_scroll must spawn at right edge: {thumb_left:?}"
+    );
+    let mut pages = app
+        .world_mut()
+        .query::<(&crate::hud::hand::HandPage, &Visibility)>();
+    let page_states: Vec<Visibility> = pages.iter(app.world()).map(|(_, v)| *v).collect();
+    assert_eq!(page_states.len(), 2, "prev and next page arrows");
+    assert!(
+        page_states.contains(&Visibility::Inherited) && page_states.contains(&Visibility::Hidden),
+        "at max_scroll prev must be Inherited and next Hidden on frame 0: {page_states:?}"
+    );
+
+    // Attach a real Window and settle once so available width is stable before
+    // testing pointer hover retention.
+    let mut window = Window::default();
+    window.resolution.set(1200.0, 800.0);
+    app.world_mut().spawn(window);
+    app.add_systems(Update, crate::hud::apply_hand_scroll);
+    app.update();
+
+    let thumb_entity = app
+        .world_mut()
+        .query_filtered::<Entity, With<crate::hud::hand::HandScrollThumb>>()
+        .single(app.world())
+        .expect("overflowing hand thumb");
+
+    let hand_before = {
+        let mut q = app.world_mut().query_filtered::<Entity, With<HandScroll>>();
+        q.single(app.world()).expect("hand root")
+    };
+
+    // Hover a hand card via pointer: HandScroll and HandScrollThumb stay the
+    // exact same entities, and the hovered card's ZIndex lifts to 2 in place.
+    let card_id = ObjectId::new(15, 0);
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.hovered = Some(card_id);
+        duel.hovered_at = Some(crate::HoverSpot::Point(Vec2::new(600.0, 700.0)));
+    }
+    app.update();
+
+    let hand_after = {
+        let mut q = app.world_mut().query_filtered::<Entity, With<HandScroll>>();
+        q.single(app.world()).expect("hand root after hover")
+    };
+    let thumb_after = {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<Entity, With<crate::hud::hand::HandScrollThumb>>();
+        q.single(app.world()).expect("thumb after hover")
+    };
+    assert_eq!(hand_after, hand_before, "HandScroll despawned on hover");
+    assert_eq!(
+        thumb_after, thumb_entity,
+        "HandScrollThumb despawned on hover"
+    );
+
+    let hovered_z = {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&HandCardVisual, &ZIndex), With<HandRowCard>>();
+        q.iter(app.world())
+            .find(|(v, _)| v.object == card_id)
+            .expect("hovered hand card")
+            .1
+            .0
+    };
+    assert_eq!(hovered_z, 2, "hovered card must elevate ZIndex in place");
+
+    // Clear hover: ZIndex returns to rest without despawning the hand.
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.hovered = None;
+        duel.hovered_at = None;
+    }
+    app.update();
+    let rest_z = {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&HandCardVisual, &ZIndex), With<HandRowCard>>();
+        q.iter(app.world())
+            .find(|(v, _)| v.object == card_id)
+            .expect("rest hand card")
+            .1
+            .0
+    };
+    assert_ne!(rest_z, 2, "unhovered card must return to resting ZIndex");
 }

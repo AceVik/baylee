@@ -10,11 +10,15 @@
 //!
 //! The notice is quiet on purpose: one small card in the lobby's corner,
 //! which the player can hide for the session, and one line in the table's
-//! menu. The card names the version, fills a slim bar while the update
-//! downloads (so many of so many MB, the rate, the time left), says when it
+//! menu. The card names the version and the step it is at (download,
+//! verify, unpack, ready), fills a slim bar while the update downloads (so
+//! many of so many MB, the rate, the time left, a small graph of the last
+//! seconds' speed), lets the player pause, resume or cancel it, says when it
 //! verifies and unpacks it, and offers the restart once it is ready
-//! ([`card`]). Nothing interrupts a game, and nothing is installed while one
-//! is open: the swap happens when the program has ended.
+//! ([`card`]). What's new and the technical details fold out under it, and
+//! a failure can be copied as a few lines for a report. Nothing interrupts
+//! a game, and nothing is installed while one is open: the swap happens when
+//! the program has ended.
 
 // A browser or phone build adds no updater, and so none of the systems here.
 #![cfg_attr(
@@ -38,7 +42,7 @@ use serde::{Deserialize, Serialize};
 
 /// What this device lets the updater do. Kept in `update.json` beside the
 /// settings, per device like the music, because it has to hold before
-/// anybody signs in. Both on unless the player said otherwise.
+/// anybody signs in. All on unless the player said otherwise.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpdatePrefs {
@@ -46,6 +50,9 @@ pub struct UpdatePrefs {
     pub check: bool,
     /// Download, verify and install a newer release by itself.
     pub install: bool,
+    /// Share a large download between several connections where the
+    /// server allows it. Off: one connection.
+    pub parallel: bool,
 }
 
 impl Default for UpdatePrefs {
@@ -53,6 +60,7 @@ impl Default for UpdatePrefs {
         Self {
             check: true,
             install: true,
+            parallel: true,
         }
     }
 }
@@ -90,6 +98,8 @@ pub enum Why {
     MoveApp,
     /// The signature or checksum did not verify.
     NotVerified,
+    /// The player cancelled its download.
+    Cancelled,
     /// Anything else.
     Other,
 }
@@ -102,7 +112,54 @@ impl Why {
             Self::Folder => Phrase::UpdateWhyFolder,
             Self::MoveApp => Phrase::UpdateWhyMoveApp,
             Self::NotVerified => Phrase::UpdateWhyNotVerified,
+            Self::Cancelled => Phrase::UpdateWhyCancelled,
             Self::Other => Phrase::UpdateWhyOther,
+        }
+    }
+}
+
+/// What kind of trouble stopped a download, for the hint under it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Fault {
+    /// The line: offline, timed out, stalled, a dropped connection.
+    Network,
+    /// The server answered with an error (a 5xx, a refusal).
+    Server,
+    /// The volume is full: bytes needed and free.
+    Disk {
+        /// Bytes needed free.
+        need: u64,
+        /// Bytes free.
+        free: u64,
+    },
+    /// Anything else.
+    #[default]
+    Other,
+}
+
+impl Fault {
+    /// The kind of trouble a download's reason (a few words from the
+    /// updater: `timed out`, `HTTP 503 (tried 6 times)`) names.
+    #[must_use]
+    pub fn of_reason(reason: &str) -> Self {
+        let lower = reason.to_ascii_lowercase();
+        let any = |words: &[&str]| words.iter().any(|w| lower.contains(w));
+        if any(&["http 5", "http 429", "http 408", "http 425", "server"]) {
+            Self::Server
+        } else if any(&[
+            "timed out",
+            "stalled",
+            "connection",
+            "host not found",
+            "network",
+            "tls",
+            "reset",
+            "closed early",
+            "unreachable",
+        ]) {
+            Self::Network
+        } else {
+            Self::Other
         }
     }
 }
@@ -183,6 +240,8 @@ pub enum Shown {
         page: String,
         /// What went wrong, as the system said it.
         reason: String,
+        /// What kind of trouble it was, for the hint.
+        fault: Fault,
     },
     /// Newer, and only a link.
     Available {
@@ -207,10 +266,51 @@ pub enum Shown {
 pub enum Fetch {
     /// The archive is arriving.
     Downloading,
+    /// The player paused the download; what arrived is kept.
+    Paused,
     /// Its checksum and signature are being checked.
     Verifying,
     /// It is being unpacked beside the installation.
     Unpacking,
+}
+
+impl Fetch {
+    /// Its place in the step indicator: download, verify, unpack, ready.
+    #[must_use]
+    pub fn step(self) -> Step {
+        match self {
+            Self::Downloading | Self::Paused => Step::Download,
+            Self::Verifying => Step::Verify,
+            Self::Unpacking => Step::Unpack,
+        }
+    }
+}
+
+/// The steps an update goes through, as the card's indicator shows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Step {
+    /// The archive arrives.
+    Download,
+    /// Its signature and checksum are checked.
+    Verify,
+    /// It is unpacked beside the installation.
+    Unpack,
+    /// It installs when the client quits.
+    Ready,
+}
+
+impl Step {
+    /// Every step, in order.
+    pub const ALL: [Self; 4] = [Self::Download, Self::Verify, Self::Unpack, Self::Ready];
+
+    fn phrase(self) -> Phrase {
+        match self {
+            Self::Download => Phrase::UpdateStepDownload,
+            Self::Verify => Phrase::UpdateStepVerify,
+            Self::Unpack => Phrase::UpdateStepUnpack,
+            Self::Ready => Phrase::UpdateStepReady,
+        }
+    }
 }
 
 /// How far a download is: the face's copy of the updater's reading (a
@@ -226,6 +326,131 @@ pub struct Progress {
     pub rate: Option<u64>,
     /// Seconds left at that rate.
     pub left: Option<u64>,
+    /// Bytes a second over the whole attempt, once settled.
+    pub average: Option<u64>,
+    /// The highest smoothed rate so far, once settled.
+    pub peak: Option<u64>,
+    /// Milliseconds since this attempt began.
+    pub elapsed_ms: u64,
+    /// Connections sharing the download now.
+    pub streams: u8,
+    /// Bytes that were on disk from an earlier attempt.
+    pub reused: u64,
+    /// Connections tried again in this attempt.
+    pub retries: u32,
+}
+
+/// The last few seconds of a download's speed, one sample every
+/// [`Speeds::SAMPLE`] at most, for the card's small graph: the face's copy
+/// of the updater's `progress::History`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Speeds {
+    samples: std::collections::VecDeque<u64>,
+    /// The reading time of the last sample, in milliseconds.
+    sampled: Option<u64>,
+}
+
+impl Speeds {
+    /// How many samples it keeps: about sixteen seconds.
+    pub const LEN: usize = 32;
+    /// The least time between two samples, in milliseconds.
+    pub const SAMPLE: u64 = 500;
+
+    /// Takes `reading`'s rate when a sample is due. A reading from a new
+    /// attempt (earlier than the last sample) starts it again.
+    pub fn record(&mut self, reading: &Progress) {
+        if self.sampled.is_some_and(|at| reading.elapsed_ms < at) {
+            *self = Self::default();
+        }
+        let Some(rate) = reading.rate else {
+            return;
+        };
+        if self
+            .sampled
+            .is_some_and(|at| reading.elapsed_ms.saturating_sub(at) < Self::SAMPLE)
+        {
+            return;
+        }
+        self.sampled = Some(reading.elapsed_ms);
+        if self.samples.len() == Self::LEN {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(rate);
+    }
+
+    /// The samples, oldest first.
+    pub fn iter(&self) -> impl Iterator<Item = u64> + '_ {
+        self.samples.iter().copied()
+    }
+
+    /// How many there are.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.samples.len()
+    }
+
+    /// Whether there are none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.samples.is_empty()
+    }
+
+    /// The bars of the graph, oldest first, each 0 to 1000 of the tallest
+    /// (at least one, so a still line draws a floor), padded at the front
+    /// to [`Self::LEN`].
+    #[must_use]
+    pub fn bars(&self) -> Vec<u16> {
+        let top = self.iter().max().unwrap_or(0).max(1);
+        let mut bars = vec![0u16; Self::LEN - self.samples.len()];
+        bars.extend(self.iter().map(|rate| {
+            let share = rate.saturating_mul(1000) / top;
+            u16::try_from(share.clamp(1, 1000)).unwrap_or(1000)
+        }));
+        bars
+    }
+}
+
+/// What a check found about a newer release before downloading it: the
+/// face's copy of the updater's `release::Details`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Offered {
+    /// Its version.
+    pub version: String,
+    /// Its release notes (Markdown), trimmed by the updater.
+    pub notes: Option<String>,
+    /// When it was published (RFC 3339).
+    pub published: Option<String>,
+    /// The archive's size, when there is one for this build.
+    pub size: Option<u64>,
+    /// The archive's name.
+    pub asset: Option<String>,
+    /// This build's target triple.
+    pub target: String,
+}
+
+/// A connection the updater is about to try again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Retrying {
+    /// The attempt that comes next, from 2.
+    pub attempt: u32,
+    /// Attempts in all.
+    pub of: u32,
+    /// Whole seconds until then.
+    pub wait_secs: u64,
+    /// What went wrong, in a few words.
+    pub why: String,
+    /// Bytes that had arrived when it was said: a reading past them means
+    /// the line is back.
+    pub at: u64,
+}
+
+/// Which parts of the card are folded out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Folds {
+    /// The release notes.
+    pub notes: bool,
+    /// The technical details.
+    pub details: bool,
 }
 
 impl Shown {
@@ -235,6 +460,7 @@ impl Shown {
         match self {
             Self::Fetching { version, stage, .. } => match stage {
                 Fetch::Downloading => Phrase::UpdateDownloadingLine,
+                Fetch::Paused => Phrase::UpdatePausedLine,
                 Fetch::Verifying => Phrase::UpdateVerifyingLine,
                 Fetch::Unpacking => Phrase::UpdateUnpackingLine,
             }
@@ -306,6 +532,23 @@ pub struct UpdateNotice {
     /// apart from [`Self::shown`], so a reading redraws the bar and the line
     /// under it and never the card or the table's menu.
     pub progress: Option<Progress>,
+    /// The speed's last seconds, for the card's graph.
+    pub speeds: Speeds,
+    /// A connection about to be tried again, until the bytes move on.
+    pub retry: Option<Retrying>,
+    /// The download's last reading once it is over: what the details say
+    /// about how it went.
+    pub last: Option<Progress>,
+    /// What the last check said about the newer release.
+    pub offered: Option<Offered>,
+    /// When the last check ended.
+    pub checked: Option<std::time::SystemTime>,
+    /// The version running now.
+    pub current: String,
+    /// The card's folded-out parts.
+    pub folds: Folds,
+    /// The failure's details were put on the clipboard.
+    pub copied: bool,
 }
 
 impl UpdateNotice {
@@ -319,14 +562,42 @@ impl UpdateNotice {
                 || (matches!(next, Shown::Ready { .. }) && !matches!(now, Shown::Ready { .. }))
         });
         if !matches!(next, Shown::Fetching { .. }) {
-            self.progress = None;
+            if let Some(progress) = self.progress.take() {
+                self.last = Some(progress);
+            }
+            self.retry = None;
         }
         if self.shown.as_ref() != Some(&next) {
+            if self
+                .shown
+                .as_ref()
+                .is_some_and(|now| std::mem::discriminant(now) != std::mem::discriminant(&next))
+            {
+                self.copied = false;
+            }
             self.shown = Some(next);
         }
         if news {
             self.hidden = false;
         }
+    }
+
+    /// The version a details panel says is running: what `native` set, or
+    /// this build's.
+    #[must_use]
+    pub fn running(&self) -> &str {
+        if self.current.is_empty() {
+            baylee_build::VERSION
+        } else {
+            &self.current
+        }
+    }
+
+    /// The reading the details say how the download went by: the one
+    /// under way, else the last.
+    #[must_use]
+    pub fn reading(&self) -> Option<&Progress> {
+        self.progress.as_ref().or(self.last.as_ref())
     }
 }
 
@@ -347,6 +618,15 @@ pub enum UpdateRequest {
     /// and the client starts again where the player is
     /// (`docs/client.md` §"Restarting into an update").
     RestartNow,
+    /// "Pause": stop the download, keeping what has arrived.
+    Pause,
+    /// "Resume" (or "Download" after a cancel): fetch it now.
+    Resume,
+    /// "Cancel": stop the download and throw away what has arrived.
+    Cancel,
+    /// "Remind me later": the ready update stays staged, and this quit
+    /// does not install it; the next start offers it again.
+    Defer,
 }
 
 /// A button of the updater's face, and what it does.
@@ -375,6 +655,27 @@ pub enum UpdateButton {
     /// A failed download's "Try again": checks now, as the settings'
     /// button does.
     TryAgain,
+    /// Flips sharing a download between connections.
+    ToggleParallel,
+    /// [`UpdateRequest::Pause`].
+    Pause,
+    /// [`UpdateRequest::Resume`].
+    Resume,
+    /// [`UpdateRequest::Cancel`].
+    Cancel,
+    /// [`UpdateRequest::Defer`], and the card goes for the session.
+    Defer,
+    /// Puts the failure's details on the clipboard.
+    CopyDetails,
+}
+
+/// A fold of the card: pressing its header folds the part out or in.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateFold {
+    /// The release notes.
+    Notes,
+    /// The technical details.
+    Details,
 }
 
 /// The face: the notice, its buttons, the settings' labels. `native`
@@ -413,13 +714,16 @@ impl Plugin for UpdatePlugin {
 }
 
 /// Answers a click on any of the updater's buttons.
+#[allow(clippy::too_many_arguments)] // one press, and everything a button reaches
 fn press(
     mut clicks: MessageReader<PointerClick>,
     mut keyed: MessageReader<crate::shellkit::focus::Activated>,
     buttons: Query<&UpdateButton>,
+    folds: Query<&UpdateFold>,
     mut notice: ResMut<UpdateNotice>,
     mut prefs: ResMut<UpdatePrefs>,
     mut requests: MessageWriter<UpdateRequest>,
+    mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
 ) {
     // A click, or Enter / Space on a focused button (the settings screen's
     // Updates section walks with the keys, WP5).
@@ -429,6 +733,13 @@ fn press(
         .chain(keyed.read().filter(|hit| hit.by_key).map(|hit| hit.entity))
         .collect();
     for entity in pressed {
+        if let Ok(fold) = folds.get(entity) {
+            match fold {
+                UpdateFold::Notes => notice.folds.notes = !notice.folds.notes,
+                UpdateFold::Details => notice.folds.details = !notice.folds.details,
+            }
+            continue;
+        }
         let Ok(button) = buttons.get(entity) else {
             continue;
         };
@@ -438,14 +749,45 @@ fn press(
             UpdateButton::RestartNow => {
                 requests.write(UpdateRequest::RestartNow);
             }
-            UpdateButton::ToggleCheck | UpdateButton::ToggleInstall => {
-                if *button == UpdateButton::ToggleCheck {
-                    prefs.check = !prefs.check;
-                } else {
-                    prefs.install = !prefs.install;
+            UpdateButton::ToggleCheck
+            | UpdateButton::ToggleInstall
+            | UpdateButton::ToggleParallel => {
+                match button {
+                    UpdateButton::ToggleCheck => prefs.check = !prefs.check,
+                    UpdateButton::ToggleInstall => prefs.install = !prefs.install,
+                    _ => prefs.parallel = !prefs.parallel,
                 }
                 prefs.save();
                 requests.write(UpdateRequest::Prefs(*prefs));
+            }
+            UpdateButton::Pause => {
+                requests.write(UpdateRequest::Pause);
+            }
+            UpdateButton::Resume => {
+                // Said at once: the thread's own reports follow.
+                if let Some(
+                    Shown::Fetching { version, page, .. } | Shown::Available { version, page, .. },
+                ) = notice.shown.clone()
+                {
+                    notice.retry = None;
+                    notice.show(Shown::Fetching {
+                        version,
+                        page,
+                        stage: Fetch::Downloading,
+                    });
+                }
+                requests.write(UpdateRequest::Resume);
+            }
+            UpdateButton::Cancel => {
+                requests.write(UpdateRequest::Cancel);
+            }
+            UpdateButton::Defer => {
+                notice.hidden = true;
+                requests.write(UpdateRequest::Defer);
+            }
+            UpdateButton::CopyDetails => {
+                let text = words::diagnostics(&notice, std::time::SystemTime::now());
+                notice.copied = copy_text(text, clipboard.as_deref_mut());
             }
             UpdateButton::CheckNow | UpdateButton::TryAgain => {
                 notice.asked = Some(Asked::Checking);
@@ -461,6 +803,21 @@ fn press(
                 requests.write(UpdateRequest::KeepOld);
             }
         }
+    }
+}
+
+/// Puts `text` on the system clipboard. In tests, records it in
+/// [`tests::copied`] so headless environments without a display work too.
+fn copy_text(text: String, clipboard: Option<&mut bevy::clipboard::Clipboard>) -> bool {
+    #[cfg(test)]
+    {
+        let _ = clipboard;
+        tests::copied().push(text);
+        true
+    }
+    #[cfg(not(test))]
+    {
+        clipboard.is_some_and(|clipboard| clipboard.set_text(text).is_ok())
     }
 }
 

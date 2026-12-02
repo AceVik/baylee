@@ -236,6 +236,7 @@ impl LobbyState {
         }
         let Some(url) = normalize(self.lobby.field(Field::Gateway)) else {
             self.lobby.tell_refusal(Phrase::GatewayUrlInvalid, &[]);
+            self.lobby.focus_on(Field::Gateway);
             return None;
         };
         self.ask_gateway(url)
@@ -539,9 +540,9 @@ fn toolbar_icon_btn(
     use crate::shellkit::tokens;
 
     let side = kit.m.control;
-    let rest_bg = Color::srgba(0.035, 0.068, 0.115, 0.56);
-    let hot_bg = Color::srgba(0.10, 0.18, 0.27, 0.84);
-    let rest_border = Color::srgba(0.64, 0.70, 0.78, 0.34);
+    let rest_bg = Color::srgba(0.055, 0.095, 0.145, 0.78);
+    let hot_bg = Color::srgba(0.13, 0.23, 0.33, 0.94);
+    let rest_border = Color::srgba(0.46, 0.62, 0.74, 0.48);
     let btn = commands
         .spawn((
             Node {
@@ -552,10 +553,19 @@ fn toolbar_icon_btn(
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(rest_bg),
-            BorderColor::all(rest_border),
+            crate::shellkit::controls::button_surface_gradient(
+                crate::shellkit::controls::Weight::Secondary,
+                !enabled,
+            ),
+            BorderColor::all(if enabled {
+                rest_border
+            } else {
+                tokens::BORDER.with_alpha(0.36)
+            }),
             super::hint::HoverHint(hint),
         ))
         .id();
@@ -567,10 +577,11 @@ fn toolbar_icon_btn(
             crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
             crate::ambience::FeelBorder {
                 rest: rest_border,
-                hot: tokens::PRIMARY_EDGE,
-                press: tokens::ACCENT,
+                hot: tokens::ACCENT.with_alpha(0.82),
+                press: tokens::PRIMARY_EDGE,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
             action,
         ));
     } else {
@@ -590,6 +601,7 @@ fn toolbar_icon_btn(
             } else {
                 tokens::DISABLED
             }),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
@@ -1308,6 +1320,14 @@ fn style_gateway_control(
         .insert((BackgroundColor(rest_bg), BorderColor::all(rest_border)));
     if enabled {
         commands.entity(control).insert((
+            crate::shellkit::controls::button_surface_gradient(
+                if marked {
+                    crate::shellkit::controls::Weight::Primary
+                } else {
+                    crate::shellkit::controls::Weight::Secondary
+                },
+                false,
+            ),
             crate::shellkit::surfaces::elevation_control(),
             crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
             crate::ambience::FeelBorder {
@@ -1316,6 +1336,7 @@ fn style_gateway_control(
                 press: palette::ACCENT,
             },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
         ));
     } else {
         commands.entity(control).insert((

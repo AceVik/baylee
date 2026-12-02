@@ -1,8 +1,9 @@
 //! Wizards' preconstructed decks, offered beside the house decks.
 //!
 //! `cargo run -p xtask -- decks-status` decides which of the precon lists in
-//! `data/decks/precon/` this build can play and embeds exactly those
-//! ([`PLAYABLE`], generated). [`sync`] makes the database agree with that
+//! `data/decks/precon/` this build plays as printed (every card
+//! `Implemented` or `Generated`) and embeds exactly those ([`OFFERED`],
+//! generated). [`sync`] makes the database agree with that
 //! list as the gateway starts, so a precon arrives, changes and leaves with
 //! the build that plays it and never needs a migration of its own
 //! (`docs/precons.md` §"House decks").
@@ -42,7 +43,7 @@ use std::fmt::Write as _;
 use time::OffsetDateTime;
 
 mod generated;
-pub use generated::PLAYABLE;
+pub use generated::OFFERED;
 
 /// One precon list, as the build embeds it.
 #[derive(Clone, Copy, Debug)]
@@ -416,7 +417,7 @@ mod tests {
 
     #[test]
     fn every_list_the_build_offers_reads() {
-        for precon in PLAYABLE {
+        for precon in OFFERED {
             List::read(precon).unwrap_or_else(|e| panic!("{e:#}"));
         }
     }

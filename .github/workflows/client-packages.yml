@@ -12,7 +12,7 @@ on:
         type: string
         default: ''
       # The commit whose client profile a release builds from: the artifact
-      # `client-profile` of this run, for the rows marked `profiled`.
+      # `client-profile` of this run, for the rows with a `profile`.
       client-profile:
         type: string
         default: ''
@@ -37,22 +37,26 @@ env:
   BAYLEE_REPORT_PUBLIC_URL: ${{ vars.BAYLEE_REPORT_PUBLIC_URL }}
 jobs:
   package:
-    name: package (${{ matrix.target }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }})
-    # A promotion runs on Linux. The two macOS rows build on the owner's Mac,
-    # each in a throwaway Tart VM, while the repository variable
-    # `MACOS_RUNNER` is `self-hosted`, and only for a push to main or a
-    # dispatch (which only someone with write access can start): a pull
-    # request, `ci:full` included, never reaches that machine. Any other
-    # value (`github` since 30.10.2026) runs them on GitHub's image
-    # (docs/releasing.md §"The macOS runner").
-    runs-on: ${{ inputs.source-run != '' && 'ubuntu-24.04' || (matrix.mac && vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.os }}
+    name: package (${{ matrix.target }})
+    # A promotion runs on Linux. The macOS rows build on the owner's Mac, each
+    # in a throwaway Tart VM, in two cases. While the repository variable
+    # `MACOS_RUNNER` is `self-hosted`: a push to main or a dispatch (which only
+    # someone with write access can start). While `MACOS_RELEASE_RUNNER` is
+    # `self-hosted`: a `v*` tag, which only an admin can push (the ruleset on
+    # `refs/tags/v*`), and whose cold `dist` build took GitHub's image four to
+    # five hours a row (0.2.2-beta.o1, 27.11.2026). A pull request, `ci:full`
+    # included, never reaches that machine. Any other value runs them on
+    # GitHub's image (docs/releasing.md §"The macOS runner").
+    runs-on: ${{ inputs.source-run != '' && 'ubuntu-24.04' || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.os }}
     # A build's p95 ×1.5 (06.–08.10.2026, before the build was narrowed to the
-    # three shipped binaries). A promotion verifies and copies in 2–3 minutes,
+    # shipped desktop programs). A promotion verifies and copies in 2–3 minutes,
     # so 15 is its bound, not a build's. Those bounds are `package-check`'s: a
     # release builds `dist` cold (no release writes a cache), which took the
     # Windows arm row past its 60 minutes (0.2.0-beta.o1, 27.11.2026: 48 of
-    # them building), so a release has 300.
-    timeout-minutes: ${{ inputs.source-run != '' && 15 || inputs.release && 300 || matrix.timeout }}
+    # them building). A release has 360, GitHub's most for its own runners:
+    # 300 stopped the aarch64 macOS row of 0.2.2-beta.o1 while packing, after
+    # 292 minutes of `dist` build on GitHub's image (x86_64: 230 and 242).
+    timeout-minutes: ${{ inputs.source-run != '' && 15 || inputs.release && 360 || matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
@@ -72,10 +76,16 @@ jobs:
           # A lockfile change gives rust-cache a new key, and the dist build
           # starts cold: 21.10.2026 (Central pin) aarch64 needed 87 of 105
           # minutes and the x86_64 cross build ran past them.
+          # `profile`: the target whose client profile a release row builds
+          # from, always the row's own.
+          # `release.yml` fetches exactly these (`PROFILED_TARGETS`; a test in
+          # baylee-tools holds the two lists together). Mark a row only once
+          # its target has been trained and shipped by hand: a marked row
+          # without its profile stops the release.
           - os: macos-latest
             target: aarch64-apple-darwin
             mac: true
-            profiled: true
+            profile: aarch64-apple-darwin
             timeout: 150
           # Intel Macs: cross-compiled on the arm runner (the macOS SDK
           # carries both slices; `rustup target add` is all it takes), and
@@ -87,33 +97,12 @@ jobs:
             target: x86_64-apple-darwin
             mac: true
             timeout: 150
-          # The fallback for x86-64 CPUs below the main line, which cannot start it: an
-          # archive and nothing else, under a name of its own, which is what its updater
-          # asks for (docs/releasing.md §"The fallback build").
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            variant: v2
-            cpu: x86-64-v2
-            timeout: 50
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            variant: v2
-            cpu: x86-64-v2
-            timeout: 80
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            mac: true
-            variant: v2
-            cpu: x86-64-v2
-            timeout: 150
     env:
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu || 'x86-64-v3' }}
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu || 'x86-64-v3' }}
-      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu || 'x86-64-v3' }}
-      # What a package goes by: its target, and for a fallback its variant. The build
-      # stamps the same name (`baylee_build::TARGET`), and `target/<triple>` stays.
-      BAYLEE_TARGET_VARIANT: ${{ matrix.variant }}
-      PACKAGE_NAME: ${{ matrix.target }}${{ matrix.variant && format('-{0}', matrix.variant) || '' }}
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
+      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
+      PACKAGE_NAME: ${{ matrix.target }}
+      OFFLOAD_PACKAGING: ${{ matrix.mac && inputs.release && github.ref_type == 'tag' && vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.source-run == '' }}
       # The profile the client is built in. A release (a tag: it comes with the
       # client's profile) ships `dist`, thin LTO at one codegen unit, and the
       # Mac arm client profile-guided on top. A main push's packages are never
@@ -175,9 +164,8 @@ jobs:
           shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}
           cache-on-failure: true
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      # The three binaries the package ships, the client, its launcher and the
-      # seat bridge (`baylee-seat`, which seats a language model), and nothing
-      # else (`cargo build-client`, `.cargo/config.toml`). This was
+      # `cargo build-client` builds the renderer, launcher, local engine and
+      # seat bridge shipped in each package (`.cargo/config.toml`). This was
       # `--workspace --bins`: fifteen binaries, each thin-LTO'd at one codegen
       # unit, so on the three-core Mac the workspace crates were compiled two
       # minutes in and the next 48 went to linking servers, trainers and xtask
@@ -189,85 +177,151 @@ jobs:
       # §"The client's profile"), and stops here without one: nothing builds a
       # plain client in its place, unless the release switched the profile off
       # (`BAYLEE_CLIENT_PROFILE`), when no row receives one.
-      - if: inputs.source-run == '' && inputs.client-profile != '' && matrix.profiled
+      - if: inputs.source-run == '' && inputs.release
+        name: Prepare the independently built local engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: cargo tools release engine-prepare "$PACKAGE_TARGET" >> "$GITHUB_ENV"
+      - if: inputs.source-run == '' && inputs.client-profile != '' && matrix.profile
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: client-profile
           path: ${{ runner.temp }}/client-profile
-      - if: inputs.source-run == '' && inputs.client-profile != '' && matrix.profiled
+      # `--target`: the Intel Mac rows cross-compile on an arm runner, where
+      # the host is not the row's target.
+      - if: inputs.source-run == '' && inputs.client-profile != '' && matrix.profile
+        name: Build the profile-guided renderer
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
+          PROFILE_TARGET: ${{ matrix.profile }}
           CLIENT_PROFILE: ${{ inputs.client-profile }}
         run: |
           rustup component add llvm-tools
-          cargo tools pgo client ship "$RUNNER_TEMP/client-profile/client-$PACKAGE_TARGET-$CLIENT_PROFILE.profdata"
-      - if: inputs.source-run == '' && !(inputs.client-profile != '' && matrix.profiled)
+          cargo tools pgo client ship "$RUNNER_TEMP/client-profile/client-$PROFILE_TARGET-$CLIENT_PROFILE.profdata" --target "$PACKAGE_TARGET"
+      # What this row built from, for the release notes' section on rebuilding
+      # it: the profile's name and SHA-256 and this row's own rustc, which no
+      # other job knows (`release profile-notes`). An artifact of its own, so
+      # the row's packages stay as they are.
+      - if: inputs.source-run == '' && inputs.client-profile != '' && matrix.profile
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-build-${{ env.PACKAGE_NAME }}
+          path: target/${{ matrix.target }}/dist/profile-build.json
+          if-no-files-found: error
+          retention-days: 3
+      - if: inputs.source-run == '' && !(inputs.client-profile != '' && matrix.profile)
+        name: Build the desktop programs
         shell: bash
         env:
           BAYLEE_RELEASE_BUILD: '1'
           PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
-      - if: inputs.source-run == '' && !matrix.variant
+        run: |
+          if [[ -n "${BAYLEE_RELEASE_ENGINE_KEY:-}" ]]; then
+            cargo build-client-front --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
+          else
+            cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
+          fi
+      - if: inputs.source-run == '' && env.OFFLOAD_PACKAGING != 'true'
+        name: Check client and engine targets
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo check-client --target "$PACKAGE_TARGET"
-      - if: inputs.source-run == ''
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: |
-          archive=$(cargo tools package client "target/$PACKAGE_TARGET/$PACKAGE_PROFILE" "$PACKAGE_NAME" "$PACKAGE_VERSION")
-          mkdir -p out
-          cp "$archive" out/
-      # The installers wrap the tree `package client` just packed: a dmg, an
-      # Inno Setup installer, an AppImage and a .deb (docs/releasing.md
-      # §"Installers"). They are promoted with the archive, never rebuilt.
-      # The x86_64 client starts in `release check-installers` on an arm runner:
-      # that needs Rosetta 2, which an image may lack. `arch -x86_64` fails
-      # without it.
-      - if: inputs.source-run == '' && matrix.target == 'x86_64-apple-darwin' && !matrix.variant
-        shell: bash
-        run: |
-          if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
-            sudo softwareupdate --install-rosetta --agree-to-license
-          fi
-          /usr/bin/arch -x86_64 /usr/bin/true
-      - if: inputs.source-run == '' && !matrix.variant
+      - if: inputs.source-run == '' && inputs.release && env.OFFLOAD_PACKAGING != 'true'
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo tools installers tools "$RUNNER_TEMP/installer-tools" "$PACKAGE_TARGET" >> "$GITHUB_ENV"
-      - if: inputs.source-run == '' && !matrix.variant
+        run: cargo tools release engine-component "$PACKAGE_TARGET" target/engine-component
+      - if: inputs.source-run == '' && env.OFFLOAD_PACKAGING != 'true'
+        uses: ./.github/actions/package-client
+        with:
+          target: ${{ matrix.target }}
+          version: ${{ steps.version.outputs.value }}
+          cargo-profile: ${{ env.PACKAGE_PROFILE }}
+      - if: env.OFFLOAD_PACKAGING == 'true'
+        name: Send the Mac programs and symbols to a hosted packager
         shell: bash
         env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
           PACKAGE_TARGET: ${{ matrix.target }}
-        run: |
-          cargo tools package installers "$PACKAGE_TARGET" "$PACKAGE_VERSION" | while read -r installer; do
-            cp "$installer" out/
-          done
-      - if: inputs.source-run == ''
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-        run: cargo tools release write out "$PACKAGE_VERSION" "$PACKAGE_NAME"
-      # What a player gets: on this throwaway runner each installer is
-      # installed (the dmg's app copied to /Applications and started from
-      # there), checked and removed again.
-      - if: inputs.source-run == '' && !matrix.variant
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo tools release check-installers --install "$PACKAGE_TARGET" "$PACKAGE_VERSION"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        run: cargo tools release mac-handoff pack "$PACKAGE_TARGET"
+      - if: env.OFFLOAD_PACKAGING == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-binaries-${{ matrix.target }}
+          path: target/mac-binaries.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - if: inputs.source-run == '' && inputs.release && env.OFFLOAD_PACKAGING != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-engine-component-${{ env.PACKAGE_NAME }}
+          path: target/engine-component/*.zip
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
+      - if: env.OFFLOAD_PACKAGING != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-${{ env.PACKAGE_NAME }}
           path: out/*
           if-no-files-found: error
           overwrite: true
+          compression-level: 0
+          retention-days: 14
+
+  package-mac:
+    name: Package the compiled Mac programs (${{ matrix.triple }})
+    if: inputs.release && github.ref_type == 'tag' && vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.source-run == ''
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        triple: [aarch64-apple-darwin, x86_64-apple-darwin]
+    env:
+      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+          targets: ${{ matrix.triple }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-binaries-${{ matrix.triple }}
+          path: ${{ runner.temp }}/mac-binaries
+      - name: Verify the Mac handoff and check client and engine targets
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.triple }}
+        run: |
+          cargo tools release mac-handoff stage "$PACKAGE_TARGET" "$RUNNER_TEMP/mac-binaries/mac-binaries.tar.gz"
+          cargo check-client --target "$PACKAGE_TARGET"
+      - uses: ./.github/actions/package-client
+        with:
+          target: ${{ matrix.triple }}
+          version: ${{ inputs.version }}
+          cargo-profile: dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-engine-component-${{ matrix.triple }}
+          path: target/engine-component/*.zip
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-${{ matrix.triple }}
+          path: out/*
+          if-no-files-found: error
           compression-level: 0
           retention-days: 14

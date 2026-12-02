@@ -19,6 +19,8 @@ use serde::{Deserialize, Serialize};
 pub struct AudioMix {
     master: f32,
     effects: f32,
+    /// Mutes every channel while keeping its level.
+    pub muted: bool,
     /// Silence while another window has the focus.
     pub mute_in_background: bool,
     /// Whether the priority cue (`cue::Cue::YourMove`) is played on this
@@ -37,6 +39,7 @@ impl Default for AudioMix {
         Self {
             master: 1.0,
             effects: 1.0,
+            muted: false,
             mute_in_background: false,
             priority_cue: true,
         }
@@ -83,7 +86,7 @@ impl AudioMix {
     /// What every sound's amplitude is multiplied by, the music's included.
     #[must_use]
     pub fn master_gain(self, focused: bool) -> f32 {
-        if self.mute_in_background && !focused {
+        if self.muted || (self.mute_in_background && !focused) {
             0.0
         } else {
             self.master() * self.master()
@@ -128,8 +131,13 @@ mod tests {
         assert!((mix.master() - 0.5).abs() < f32::EPSILON);
         mix.set_effects(7.0);
         assert!((mix.effects() - 1.0).abs() < f32::EPSILON);
+        mix.muted = true;
+        assert!(mix.master_gain(true).abs() < f32::EPSILON);
+        assert!(mix.effects_gain(true).abs() < f32::EPSILON);
         let kept: AudioMix =
             serde_json::from_str(&serde_json::to_string(&mix).expect("writes")).expect("reads");
         assert_eq!(kept, mix);
+        mix.muted = false;
+        assert!((mix.master_gain(true) - 0.25).abs() < 1e-6);
     }
 }

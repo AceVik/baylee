@@ -27,7 +27,8 @@
 //! the active rate immediately on any input or game event. While visible —
 //! explicitly including when unfocused — the frame rate never drops below
 //! 30 fps. Only when minimised or completely occluded (`WindowOccluded`) does
-//! the window pause at 0 fps (`UpdateMode::reactive_low_power(Duration::MAX)`).
+//! the window pause at 0 fps (`UpdateMode::reactive_low_power(Duration::MAX)`),
+//! and never before it is first shown: nothing would wake it to be shown.
 
 use baylee_client_core::graphics::{
     AntiAliasing, DISPLAY_REVERT_SECS, DisplayMode, Graphics, Pace, Showing, VSync,
@@ -255,6 +256,7 @@ pub struct FrameRateCounter;
 
 /// Shows the counter while the setting asks for it: the frame time and the
 /// rate, averaged over about half a second.
+#[allow(clippy::too_many_arguments)]
 fn show_frame_rate(
     mut commands: Commands,
     time: Res<Time<Real>>,
@@ -267,6 +269,7 @@ fn show_frame_rate(
         &ComputedNode,
         &UiGlobalTransform,
     )>,
+    bars: Query<(&ComputedNode, &UiGlobalTransform), With<crate::shellkit::header::HeaderSurface>>,
 ) {
     let want = in_use.0.show_frame_rate;
     if !want {
@@ -284,13 +287,20 @@ fn show_frame_rate(
     };
     *since += dt;
     let said = format!("{:.1} ms \u{b7} {:.0} fps", *mean * 1000.0, 1.0 / *mean);
-    // Under the front door's top-left tile, never on it (beta.6: the
-    // counter sat on the source tile).
-    let top = tiles
+    // Below any top-left front-door tile or shell header/strip so the counter
+    // never covers the Baylee logo or top-bar controls.
+    let tile_top = tiles
         .iter()
-        .filter(|(tile, ..)| tile.corner == crate::lobby::front::door::Corner::Left)
-        .map(|(_, node, at)| frame_rate_top(node, at))
+        .filter(|(tile, node, _)| {
+            tile.corner == crate::lobby::front::door::Corner::Left && node.size().y > 0.0
+        })
+        .map(|(_, node, at)| frame_rate_top(node, at, 4.0))
         .fold(4.0_f32, f32::max);
+    let top = bars
+        .iter()
+        .filter(|(node, _)| node.size().y > 0.0)
+        .map(|(node, at)| frame_rate_top(node, at, 2.0))
+        .fold(tile_top, f32::max);
     if let Ok((_, mut text, mut node)) = counters.single_mut() {
         if node.top != Val::Px(top) {
             node.top = Val::Px(top);
@@ -322,11 +332,11 @@ fn show_frame_rate(
     ));
 }
 
-/// The counter's top below a tile: the tile's bottom edge in logical
-/// pixels, plus a little air.
-fn frame_rate_top(node: &ComputedNode, at: &UiGlobalTransform) -> f32 {
+/// The counter's top below a tile or header bar: its bottom edge in logical
+/// pixels, plus `air`.
+fn frame_rate_top(node: &ComputedNode, at: &UiGlobalTransform, air: f32) -> f32 {
     let scale = node.inverse_scale_factor;
-    at.translation.y * scale + node.size().y * scale / 2.0 + 4.0
+    at.translation.y * scale + node.size().y * scale / 2.0 + air
 }
 
 /// Whether ambient surfaces stand still: the player asked for no motion, or
@@ -428,15 +438,16 @@ fn table_motion(duel: &crate::Duel) -> TableMotion {
     }
 }
 
-/// Whether the primary window is minimised or hidden: checks OS-level
-/// `winit::Window::is_minimized` on native targets alongside `!window.visible`
-/// and `0 × 0` physical resolution (Windows resizes minimised windows to `0 × 0`
-/// without sending `WindowOccluded`).
+/// Whether the primary window is minimised: checks OS-level
+/// `winit::Window::is_minimized` on native targets alongside `0 × 0` physical
+/// resolution (Windows resizes minimised windows to `0 × 0` without sending
+/// `WindowOccluded`).
+///
+/// A window that is not visible is not minimised, and [`pace`] never parks
+/// it: the only one is the desktop window drawing the frames it will be shown
+/// with (`standalone::show_the_window`).
 fn window_minimised(entity: Entity, window: &Window) -> bool {
-    if !window.visible
-        || window.resolution.physical_width() == 0
-        || window.resolution.physical_height() == 0
-    {
+    if window.resolution.physical_width() == 0 || window.resolution.physical_height() == 0 {
         return true;
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -677,15 +688,22 @@ fn pace(
     let passive = watched_from_behind();
     let menu = phase.is_none_or(|p| *p.get() == crate::DuelPhase::Closed);
     let still = ambient_still(prefs.is_some_and(|p| p.all().reduce_motion), Some(&in_use));
-    let (is_focused, is_min, monitor_mhz) = match windows.single() {
+    let (is_focused, shown, is_min, monitor_mhz) = match windows.single() {
         Ok((entity, w, on_mon)) => (
             w.focused,
+            w.visible,
             window_minimised(entity, w),
             current_monitor_mhz(on_mon, &monitors),
         ),
-        Err(_) => (true, false, current_monitor_mhz(None, &monitors)),
+        Err(_) => (true, true, false, current_monitor_mhz(None, &monitors)),
     };
-    let hidden = !passive && (watch.hidden || is_min);
+    // A window not shown yet is drawing the frames it will be shown with
+    // (`standalone::show_the_window`), whatever the system said about it
+    // meanwhile. Windows sends a hidden window no event at all, not even the
+    // redraw winit asks for, so parked at 0 fps it could sleep before it was
+    // shown: 0.2.3-beta.o1 on Windows played its music with no window on
+    // screen and none in the taskbar (28.11.2026; the pause since 84b743bca).
+    let hidden = !passive && shown && (watch.hidden || is_min);
     if watch.was_hidden != hidden {
         let waking_from_hidden = watch.was_hidden && !hidden;
         watch.was_hidden = hidden;
@@ -851,8 +869,63 @@ mod tests {
         assert_eq!(*app.world().resource::<Resting>(), Resting(false));
     }
 
-    /// A minimised window (`0 × 0` physical pixels or `!visible`) pauses at
-    /// 0 fps (`Duration::MAX`) and resumes at 60 fps when restored.
+    /// A window not shown yet draws at the active rate, also once the system
+    /// called it occluded, and is paced as any other once shown: hidden
+    /// before its first frames is not minimised (`standalone::show_the_window`,
+    /// whose join with this pacer `standalone::tests` holds).
+    #[test]
+    fn a_window_not_shown_yet_is_never_parked() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(bevy::input::InputPlugin)
+            .add_message::<CursorMoved>()
+            .add_message::<WindowOccluded>()
+            .insert_resource(WinitSettings::game())
+            .insert_resource(ClientSettings::default())
+            .add_plugins(QualityPlugin);
+        let win = app
+            .world_mut()
+            .spawn((
+                Window {
+                    visible: false,
+                    focused: true,
+                    ..default()
+                },
+                PrimaryWindow,
+            ))
+            .id();
+        let wait = |app: &App| match app.world().resource::<WinitSettings>().focused_mode {
+            UpdateMode::Reactive { wait, .. } => wait,
+            UpdateMode::Continuous => Duration::ZERO,
+        };
+        app.update();
+        assert_eq!(wait(&app), Duration::from_nanos(16_666_666));
+        assert_eq!(*app.world().resource::<Resting>(), Resting(false));
+
+        app.world_mut().write_message(WindowOccluded {
+            window: win,
+            occluded: true,
+        });
+        app.update();
+        assert_eq!(
+            wait(&app),
+            Duration::from_nanos(16_666_666),
+            "parked while hidden"
+        );
+
+        // Shown while the system still calls it occluded: paused as before.
+        app.world_mut()
+            .entity_mut(win)
+            .get_mut::<Window>()
+            .unwrap()
+            .visible = true;
+        app.update();
+        assert_eq!(wait(&app), Duration::MAX);
+        assert_eq!(*app.world().resource::<Resting>(), Resting(true));
+    }
+
+    /// A minimised window (`0 × 0` physical pixels) pauses at 0 fps
+    /// (`Duration::MAX`) and resumes at 60 fps when restored.
     #[test]
     fn a_minimised_window_draws_no_frames() {
         let mut app = App::new();
@@ -1153,5 +1226,95 @@ mod tests {
             app.update();
         }
         assert!((wait(&app) - rest).abs() < 1e-4, "at rest again");
+    }
+
+    #[test]
+    fn frame_rate_counter_sits_below_header_strip_and_front_corner_tile() {
+        use crate::lobby::front::FrontPress;
+        use crate::lobby::front::door::{Corner, CornerTile};
+        use crate::shellkit::header::HeaderSurface;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        let mut in_use = InUse::default();
+        in_use.0.show_frame_rate = true;
+        app.insert_resource(in_use)
+            .insert_resource(crate::hud::UiFonts::default())
+            .add_systems(Update, show_frame_rate);
+
+        // With a 56 px lobby header at 2x Retina scale (112 physical px tall),
+        // the counter drops below the header instead of covering the brand logo.
+        let header = app
+            .world_mut()
+            .spawn((
+                HeaderSurface(false),
+                ComputedNode {
+                    size: Vec2::new(3200.0, 112.0),
+                    inverse_scale_factor: 0.5,
+                    ..default()
+                },
+                UiGlobalTransform::from(bevy::math::Affine2::from_translation(Vec2::new(
+                    1600.0, 56.0,
+                ))),
+            ))
+            .id();
+        app.update();
+        let top = |app: &mut App| {
+            app.world_mut()
+                .query_filtered::<&Node, With<FrameRateCounter>>()
+                .single(app.world())
+                .expect("FrameRateCounter")
+                .top
+        };
+        assert_eq!(top(&mut app), Val::Px(58.0));
+
+        // When a seated strip stands below the header (56..94), the counter
+        // clears the strip too.
+        let strip = app
+            .world_mut()
+            .spawn((
+                HeaderSurface(true),
+                ComputedNode {
+                    size: Vec2::new(3200.0, 76.0),
+                    inverse_scale_factor: 0.5,
+                    ..default()
+                },
+                UiGlobalTransform::from(bevy::math::Affine2::from_translation(Vec2::new(
+                    1600.0, 150.0,
+                ))),
+            ))
+            .id();
+        app.update();
+        assert_eq!(top(&mut app), Val::Px(96.0));
+
+        // On the front door (no header, left Support Baylee corner tile
+        // ending at y = 94), it clears the corner tile.
+        app.world_mut().despawn(header);
+        app.world_mut().despawn(strip);
+        let corner = app
+            .world_mut()
+            .spawn((
+                CornerTile {
+                    corner: Corner::Left,
+                    press: FrontPress::Donate,
+                },
+                ComputedNode {
+                    size: Vec2::new(160.0, 80.0),
+                    inverse_scale_factor: 1.0,
+                    ..default()
+                },
+                UiGlobalTransform::from(bevy::math::Affine2::from_translation(Vec2::new(
+                    96.0, 54.0,
+                ))),
+            ))
+            .id();
+        app.update();
+        assert_eq!(top(&mut app), Val::Px(98.0));
+
+        // With neither header nor corner tile (e.g. a 3D duel table), it sits
+        // in the top-left corner at 4 px.
+        app.world_mut().despawn(corner);
+        app.update();
+        assert_eq!(top(&mut app), Val::Px(4.0));
     }
 }

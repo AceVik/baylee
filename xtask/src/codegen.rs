@@ -583,7 +583,7 @@ pub(crate) fn codegen(
         &mut changed,
     )?;
 
-    // Playable precons depend on both coverage and behavioral test presence.
+    // Offered precons depend on coverage, playable ones on test presence too.
     // Regenerating card tables must keep that derived registry in step too.
     crate::precons::status(root, check)?;
 

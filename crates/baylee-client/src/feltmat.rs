@@ -116,7 +116,143 @@ pub struct FeltParams {
     /// the priority hand's in `zw` — its own direction when still, so a
     /// settled dial draws no trail and writes nothing.
     pub trail: Vec4,
+    /// Shared table theme hook (`ActiveTableTheme` / `TableTheme::to_uniform`).
+    /// `Vec4::ZERO` is Standard (zero visual change); `x == 1.0` is Advent;
+    /// `x == 2.0` is Ranked (`z` carries the `rank_art` tier index `0..=11`).
+    pub theme: Vec4,
 }
+
+/// Which visual theme the 3D table and sky wear for the currently open game.
+///
+/// Shared hook so seasonal (`Advent`) and competitive (`Ranked`) table
+/// dressings compose cleanly while leaving `Standard` tables pixel-identical.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TableTheme {
+    /// Default unstyled tabletop for casual, Tower, and replay games.
+    #[default]
+    Standard,
+    /// Seasonal Advent puzzle tabletop decoration.
+    Advent {
+        /// Advent calendar door number (`1..=24`).
+        door: u8,
+    },
+    /// Competitive Ranked arena metallic trim and filigree decoration.
+    Ranked {
+        /// Official `rank_art` league palette index (`0..=11`).
+        tier: u8,
+    },
+}
+
+impl TableTheme {
+    /// Encodes this theme into the 16-byte shader uniform shared by
+    /// `felt.wesl` and `sky.wesl`.
+    #[must_use]
+    pub fn to_uniform(self) -> Vec4 {
+        match self {
+            Self::Standard => Vec4::ZERO,
+            Self::Advent { door } => Vec4::new(1.0, 1.0, f32::from(door), 0.0),
+            Self::Ranked { tier } => Vec4::new(2.0, 1.0, f32::from(tier), 0.0),
+        }
+    }
+
+    /// Whether the festive Advent puzzle table Easter egg is active.
+    #[must_use]
+    pub const fn is_advent(self) -> bool {
+        matches!(self, Self::Advent { .. })
+    }
+}
+
+/// Active visual theme for the currently open 3D table.
+#[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActiveTableTheme(pub TableTheme);
+
+/// Maps a ranked [`League`](baylee_account::ranked::League) to the `0..=11`
+/// palette index shared with `rank_art::catalog::STYLES`.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub(crate) fn ranked_tier_index(league: baylee_account::ranked::League) -> u8 {
+    use baylee_account::ranked::League;
+    match league {
+        League::Paper => 0,
+        League::Wood => 1,
+        League::Iron => 2,
+        League::Bronze => 3,
+        League::Silver => 4,
+        League::Gold => 5,
+        League::Platinum => 6,
+        League::Diamond => 7,
+        League::Master => 8,
+        League::Grandmaster => 9,
+        League::Champion => 10,
+        League::Unranked => 11,
+    }
+}
+
+/// Clears any game-mode table theme when returning to the lobby so Ranked or
+/// Advent decorations never leak into subsequent casual or Tower games.
+pub(crate) fn reset_table_theme(theme: Option<ResMut<ActiveTableTheme>>) {
+    let Some(mut theme) = theme else {
+        return;
+    };
+    if theme.0 != TableTheme::Standard {
+        theme.0 = TableTheme::Standard;
+    }
+}
+
+/// Drives [`ActiveTableTheme`] to [`TableTheme::Ranked`] exclusively while a
+/// Ranked match is open, leaving `Advent` and `Standard` games untouched.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn sync_ranked_table_theme(
+    theme: Option<ResMut<ActiveTableTheme>>,
+    socket: Option<Res<crate::lobby::ranked::native::RankedSocket>>,
+    book: Option<Res<crate::lobby::ranked_profile::Book>>,
+    duel: Res<crate::Duel>,
+    phase: Option<Res<State<crate::DuelPhase>>>,
+) {
+    let Some(mut theme) = theme else {
+        return;
+    };
+    if phase
+        .as_deref()
+        .is_some_and(|p| *p.get() == crate::DuelPhase::Closed)
+    {
+        return;
+    }
+    let Some(socket) = socket else {
+        return;
+    };
+    // Choose the highest confirmed league among seated players in this format,
+    // defaulting to `11` (Unranked antique tournament gold) during placements.
+    let mut best_tier: Option<u8> = None;
+    if let Some(book) = book.as_deref() {
+        if let Some(own) = book.own_player(socket.format)
+            && own.rank.league != baylee_account::ranked::League::Unranked
+        {
+            let idx = ranked_tier_index(own.rank.league);
+            best_tier = Some(best_tier.map_or(idx, |prev| prev.max(idx)));
+        }
+        if let Some(statics) = duel.display_statics() {
+            for identity in &statics.seats {
+                if let Some(standing) =
+                    book.arrival_player(&identity.display_name, Some(socket.format))
+                    && standing.rank.league != baylee_account::ranked::League::Unranked
+                {
+                    let idx = ranked_tier_index(standing.rank.league);
+                    best_tier = Some(best_tier.map_or(idx, |prev| prev.max(idx)));
+                }
+            }
+        }
+    }
+    let want = TableTheme::Ranked {
+        tier: best_tier.unwrap_or(11),
+    };
+    if theme.0 != want {
+        theme.0 = want;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn sync_ranked_table_theme() {}
 
 /// Random presentation seed, sampled once when a duel is created.
 /// Kept on `Duel`, so resizing, reconnecting, and card updates retain the surface.
@@ -361,7 +497,8 @@ pub struct FeltMaterialPlugin;
 impl Plugin for FeltMaterialPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "shaders/felt.wesl");
-        app.add_plugins(MaterialPlugin::<FeltMaterial>::default());
+        app.init_resource::<ActiveTableTheme>()
+            .add_plugins(MaterialPlugin::<FeltMaterial>::default());
     }
 }
 
@@ -377,6 +514,103 @@ mod pattern_tests {
         assert!(b.cmpge(Vec4::ZERO).all() && b.cmplt(Vec4::splat(256.0)).all());
         assert_eq!(a, TablePattern::from_seed(0).0);
         assert_eq!(b, TablePattern::from_seed(u64::MAX).0);
+    }
+
+    #[test]
+    fn table_theme_uniform_encodes_standard_advent_and_ranked_distinctly() {
+        assert_eq!(TableTheme::Standard.to_uniform(), Vec4::ZERO);
+        assert_eq!(
+            TableTheme::Advent { door: 12 }.to_uniform(),
+            Vec4::new(1.0, 1.0, 12.0, 0.0)
+        );
+        assert_eq!(
+            TableTheme::Ranked { tier: 7 }.to_uniform(),
+            Vec4::new(2.0, 1.0, 7.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn reset_table_theme_returns_ranked_and_advent_to_standard() {
+        let mut app = App::new();
+        app.insert_resource(ActiveTableTheme(TableTheme::Ranked { tier: 5 }))
+            .add_systems(Update, reset_table_theme);
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActiveTableTheme>().0,
+            TableTheme::Standard
+        );
+
+        app.world_mut().resource_mut::<ActiveTableTheme>().0 = TableTheme::Advent { door: 4 };
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActiveTableTheme>().0,
+            TableTheme::Standard
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn ranked_table_theme_activates_only_when_ranked_socket_is_present() {
+        let mut app = App::new();
+        app.init_resource::<ActiveTableTheme>()
+            .init_resource::<crate::Duel>()
+            .add_systems(Update, sync_ranked_table_theme);
+        // Without RankedSocket, Standard stays Standard and Advent stays Advent.
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActiveTableTheme>().0,
+            TableTheme::Standard
+        );
+        app.world_mut().resource_mut::<ActiveTableTheme>().0 = TableTheme::Advent { door: 3 };
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActiveTableTheme>().0,
+            TableTheme::Advent { door: 3 }
+        );
+
+        // With a live RankedSocket, Ranked theme activates cleanly.
+        app.world_mut()
+            .insert_resource(crate::lobby::ranked::native::RankedSocket {
+                generation: 1,
+                look: None,
+                match_id: [1; 16],
+                game_id: [2; 16],
+                protected: true,
+                seat: 0,
+                opponent_ai: None,
+                format: baylee_account::ranked::Format::Standard,
+                arrival_deck: None,
+            });
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActiveTableTheme>().0,
+            TableTheme::Ranked { tier: 11 }
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn ranked_tier_index_maps_every_league_from_paper_to_champion() {
+        use baylee_account::ranked::League;
+        let expected = [
+            (League::Paper, 0u8),
+            (League::Wood, 1),
+            (League::Iron, 2),
+            (League::Bronze, 3),
+            (League::Silver, 4),
+            (League::Gold, 5),
+            (League::Platinum, 6),
+            (League::Diamond, 7),
+            (League::Master, 8),
+            (League::Grandmaster, 9),
+            (League::Champion, 10),
+            (League::Unranked, 11),
+        ];
+        for (league, idx) in expected {
+            assert_eq!(ranked_tier_index(league), idx);
+            let uniform = TableTheme::Ranked { tier: idx }.to_uniform();
+            assert_eq!(uniform, Vec4::new(2.0, 1.0, f32::from(idx), 0.0));
+        }
     }
 
     #[test]
@@ -416,6 +650,18 @@ mod pattern_tests {
             },
         );
         assert_eq!(replay_seed, Some(s0.surface_seed()));
+    }
+
+    #[test]
+    fn table_theme_uniform_keeps_standard_zero_and_distinguishes_modes() {
+        assert_eq!(TableTheme::Standard.to_uniform(), Vec4::ZERO);
+        assert!(!TableTheme::Standard.is_advent());
+        let advent = TableTheme::Advent { door: 24 };
+        assert!(advent.is_advent());
+        assert_eq!(advent.to_uniform(), Vec4::new(1.0, 1.0, 24.0, 0.0));
+        let ranked = TableTheme::Ranked { tier: 7 };
+        assert!(!ranked.is_advent());
+        assert_eq!(ranked.to_uniform(), Vec4::new(2.0, 1.0, 7.0, 0.0));
     }
 }
 

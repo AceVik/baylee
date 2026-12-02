@@ -394,6 +394,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: None,
             reference: trigger.event_object,
+            event_mana_value: trigger.event_mana_value,
         };
         (
             eval::target_options_in_domain(
@@ -522,6 +523,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: None,
             reference: first_obj.or(t.event_object),
+            event_mana_value: None,
         };
         let object_list =
             eval::target_options_in_domain(&spec, &self.state, t.controller, ctx, None, wall_only);
@@ -563,6 +565,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: None,
             reference: t.event_object,
+            event_mana_value: None,
         };
         let req_satisfied = |req: baylee_cards_dsl::TargetReq| {
             if req.min == 0 {
@@ -851,7 +854,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .filter(|o| {
                         o.zone == crate::zone::Zone::Exile
                             && o.version == version
-                            && o.riders.contains(&crate::object::Rider::Suspend)
+                            && self.object_has_suspend(o)
                     })
                     .map(|o| o.owner)
             {
@@ -902,6 +905,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state.ceased.clear();
         self.state.damage_deaths.clear();
         self.state.ltb_mana_values.clear();
+        self.state.ltb_trigger_grants.clear();
         // A watch whose object has left the battlefield is spent, whether
         // the scan just fired it or the object left some other way: the
         // object it watched no longer exists (CR 400.7, 603.7b). Here and
@@ -1206,6 +1210,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.state.ceased.clear();
             self.state.damage_deaths.clear();
             self.state.ltb_mana_values.clear();
+            self.state.ltb_trigger_grants.clear();
             return;
         }
         self.queue_new_triggers();
@@ -1428,6 +1433,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 resolved_name: None,
                                 resolved_subtype: None,
                                 reference: t.event_object,
+                                event_mana_value: None,
                             };
                             let div = crate::engine::division::effects_divided_spec(
                                 effects,
@@ -1481,6 +1487,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                     resolved_name: None,
                                     resolved_subtype: None,
                                     reference: t.event_object,
+                                    event_mana_value: None,
                                 },
                                 None,
                                 wall_only,
@@ -1587,6 +1594,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                     resolved_name: None,
                                     resolved_subtype: None,
                                     reference: t.event_object,
+                                    event_mana_value: None,
                                 },
                                 None,
                                 self.trigger_wall_only(&t),
@@ -1653,6 +1661,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             resolved_name: None,
                             resolved_subtype: None,
                             reference: None,
+                            event_mana_value: None,
                         },
                         None,
                         self.trigger_wall_only(&t),
@@ -1711,6 +1720,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             resolved_name: None,
                             resolved_subtype: None,
                             reference: None,
+                            event_mana_value: None,
                         },
                         None,
                         self.trigger_wall_only(&t),
@@ -1956,24 +1966,32 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     _ => None,
                 })
             });
-        !crate::eval::intervening_if_for_incarnation(
+        let event_object = obj.event_object.and_then(|object| {
+            obj.riders.iter().find_map(|rider| match rider {
+                crate::object::Rider::EventObjectIdentity(version, _) => {
+                    Some(baylee_core::ids::DamageSourceRef {
+                        object,
+                        version: *version,
+                    })
+                }
+                _ => None,
+            })
+        });
+        let event_amount = obj.riders.iter().find_map(|rider| match rider {
+            crate::object::Rider::EventAmount(amount) => Some(*amount),
+            _ => None,
+        });
+        !crate::eval::intervening_if_for_event(
             &self.state,
             condition,
             obj.controller,
             loc.source,
             version,
             crate::resolve::source_attachment_lki(&self.state, on_stack),
-            obj.event_object.and_then(|object| {
-                obj.riders.iter().find_map(|rider| match rider {
-                    crate::object::Rider::EventObjectIdentity(version, _) => {
-                        Some(baylee_core::ids::DamageSourceRef {
-                            object,
-                            version: *version,
-                        })
-                    }
-                    _ => None,
-                })
-            }),
+            crate::eval::TriggerEventContext {
+                object: event_object,
+                amount: event_amount,
+            },
         )
     }
 

@@ -98,20 +98,35 @@ pub(super) fn preview(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, 
     commands
         .entity(close)
         .insert(super::super::keys::stop(Action::ClosePreview, ui));
-    let surface = surfaces::sheet_box(
+    let footer_row = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                justify_content: JustifyContent::End,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(close)
+        .id();
+    let surface = surfaces::sheet_box_headed(
         commands,
         kit,
         surfaces::SheetWidth::Small,
-        &words::card(id, lang),
+        surfaces::SheetHeader::new(&words::card(id, lang))
+            .close(Press::Echoes(Action::ClosePreview)),
         &[body],
-        &[close],
+        &[footer_row],
+        (),
     );
     commands
         .entity(surface)
         .insert(Press::Shared(crate::lobby::SharedPress::PickerNothing));
     let scrim = surfaces::sheet(commands, surface);
-    commands
-        .entity(scrim)
-        .insert(Press::Echoes(Action::ClosePreview));
+    commands.entity(scrim).insert((
+        surfaces::ModalKey(0xE0C0_0004),
+        Press::Echoes(Action::ClosePreview),
+    ));
     commands.entity(root).add_child(scrim);
 }

@@ -16,8 +16,11 @@ pub(super) fn hero(
     let lang = lobby.lang();
     let phone = kit.m.frame == ShellFrame::Phone;
     let strip_hero = !phone && !matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
+    // Offline play has no contacts drawer competing for the sidebar's width, so
+    // place artwork and deck details side by side instead of leaving a void.
     let stack_deck = !phone
         && !strip_hero
+        && !lobby.offline()
         && crate::shellkit::Platform::current() == crate::shellkit::Platform::Desktop;
     let mut anchors = HeroAnchors::default();
     let panel = commands
@@ -84,7 +87,13 @@ pub(super) fn hero(
                 Pickable::IGNORE,
             ))
             .id();
-        let art_width = if phone || strip_hero { 78.0 } else { 164.0 };
+        let art_width = if phone || strip_hero {
+            78.0
+        } else if stack_deck {
+            164.0
+        } else {
+            136.0
+        };
         if let Some(art) = deck.art() {
             let picture = parts::art_with_credit(commands, kit, lang, &art, art_width);
             commands.entity(line).add_child(picture);
@@ -241,9 +250,10 @@ pub(super) fn hero(
     // a chair — not on a phone, where the header's pill is the way (S4-3).
     let playing = matches!(strips::strip(lobby), Some(Strip::Playing { .. }));
     if !phone && playing {
-        let back = controls::button(
+        let back = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::PLAY,
             Phrase::ShellReturnToGame.text(lang),
             Weight::Gold,
             Live::Yes,
@@ -272,20 +282,22 @@ pub(super) fn hero(
         (None, Some(_)) if lobby.busy() => Live::No(Phrase::VeilTalking.text(lang)),
         (None, Some(_)) => Live::Yes,
     };
-    let house = controls::button(
+    let house = controls::button_with_icon(
         commands,
         kit,
+        crate::hud::glyph::PLAY,
         Phrase::PlayTheHouse.text(lang),
         Weight::Primary,
         house_live,
         None,
         Press::Play(PlayPress::PlayHouse),
     );
-    let caret = parts::menu_button(
+    let caret = parts::menu_button_open(
         commands,
         kit,
         super::super::ai_name(lang, difficulty(state.play.difficulty)),
         Weight::Secondary,
+        state.menu == Some(ShellMenu::Difficulty),
         Press::Shared(SharedPress::OpenMenu(ShellMenu::Difficulty)),
     );
     anchors.caret = Some(caret);
@@ -316,15 +328,23 @@ pub(super) fn hero(
     } else {
         Live::Yes
     };
-    let create = controls::button(
+    let create = controls::button_with_icon(
         commands,
         kit,
-        Phrase::CreateTable.text(lang),
+        crate::hud::glyph::PLUS,
+        Phrase::CreateTableShort.text(lang),
         Weight::Secondary,
         create_live,
         Some("c"),
         Press::Play(PlayPress::CreateTable),
     );
+    if matches!(create_live, Live::Yes) {
+        commands
+            .entity(create)
+            .insert(super::super::hint::HoverHint(
+                Phrase::CreateTable.text(lang).to_string(),
+            ));
+    }
     orders::stop(commands, create, &orders::PLAY, "create");
     commands.entity(buttons).add_children(&[pair, create]);
     let _ = metrics;

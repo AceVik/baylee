@@ -685,6 +685,7 @@ fn a_refused_lookup_is_not_asked_again() {
     let (handle, jobs) = crate::lobby::central::Handle::queued_for_test();
     let mut app = app();
     let near = BTreeSet::from([1, 2, 3]);
+    let strangers = BTreeSet::new();
     let now = crate::social::now_ms();
     app.world_mut()
         .resource_scope(|world, mut work: Mut<PictureWork>| {
@@ -693,7 +694,7 @@ fn a_refused_lookup_is_not_asked_again() {
                 &mut work,
                 Some(handle.clone()),
                 Some(1),
-                &near,
+                (&near, &strangers),
                 now,
                 &mut portraits,
             );
@@ -702,7 +703,7 @@ fn a_refused_lookup_is_not_asked_again() {
                 &mut work,
                 Some(handle.clone()),
                 Some(1),
-                &near,
+                (&near, &strangers),
                 now + 1000,
                 &mut portraits,
             );
@@ -727,7 +728,7 @@ fn a_refused_lookup_is_not_asked_again() {
                     &mut work,
                     Some(handle.clone()),
                     Some(1),
-                    &near,
+                    (&near, &strangers),
                     now + second * 1000,
                     &mut portraits,
                 );

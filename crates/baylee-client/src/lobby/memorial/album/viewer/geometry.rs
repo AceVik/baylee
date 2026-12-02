@@ -1,5 +1,5 @@
 //! Fit and pan geometry is retained before rebuilt image nodes enter layout.
-use super::{LargePhoto, PhotoViewport, photos};
+use super::{LargePhoto, PhotoViewport, ShownPhoto, photos};
 use crate::lobby::LobbyState;
 use bevy::prelude::*;
 #[derive(Resource, Default)]
@@ -26,7 +26,10 @@ pub(in crate::lobby::memorial) fn input(
 ) {
     let amount: f32 = wheel.read().map(|w| w.y).sum();
     if state.memorial.open && state.memorial.viewing && amount.abs() > 0.01 {
-        state.memorial.magnify(amount > 0.0);
+        state
+            .bypass_change_detection()
+            .memorial
+            .magnify(amount > 0.0);
     }
 }
 
@@ -35,7 +38,13 @@ pub(in crate::lobby::memorial) fn layout(
     mut pan: ResMut<PhotoPan>,
     viewports: Query<&ComputedNode, With<PhotoViewport>>,
     mut photos: Query<
-        (&mut Node, &mut UiTransform, &ComputedNode, &mut Visibility),
+        (
+            &mut Node,
+            &mut UiTransform,
+            &ComputedNode,
+            &mut Visibility,
+            &ShownPhoto,
+        ),
         With<LargePhoto>,
     >,
 ) {
@@ -63,34 +72,35 @@ pub(in crate::lobby::memorial) fn layout(
     if pan.room != room {
         pan.room = room;
     }
-    let size = fit_size(room, photos::PHOTOS[state.memorial.photo].1);
+    let Ok((mut node, mut transform, computed, mut visible, shown)) = photos.single_mut() else {
+        return;
+    };
+    let size = fit_size(room, photos::PHOTOS[shown.0].1);
     let zoom = 1.0 + f32::from(state.memorial.zoom) * 0.5;
     let bounds = ((size * zoom - room) * 0.5).max(Vec2::ZERO);
     let offset = pan.offset.clamp(-bounds, bounds);
     if pan.offset != offset {
         pan.offset = offset;
     }
-    for (mut node, mut transform, computed, mut visible) in &mut photos {
-        if (computed.size() * computed.inverse_scale_factor() - size)
-            .abs()
-            .max_element()
-            < 1.0
-            && size.min_element() > 0.0
-        {
-            visible.set_if_neq(Visibility::Inherited);
-        }
-        let wanted = (Val::Px(size.x), Val::Px(size.y));
-        if (node.width, node.height) != wanted {
-            node.width = wanted.0;
-            node.height = wanted.1;
-        }
-        let next = UiTransform {
-            scale: Vec2::splat(zoom),
-            translation: Val2::px(pan.offset.x, pan.offset.y),
-            ..default()
-        };
-        transform.set_if_neq(next);
+    if (computed.size() * computed.inverse_scale_factor() - size)
+        .abs()
+        .max_element()
+        < 1.0
+        && size.min_element() > 0.0
+    {
+        visible.set_if_neq(Visibility::Inherited);
     }
+    let wanted = (Val::Px(size.x), Val::Px(size.y));
+    if (node.width, node.height) != wanted {
+        node.width = wanted.0;
+        node.height = wanted.1;
+    }
+    let next = UiTransform {
+        scale: Vec2::splat(zoom),
+        translation: Val2::px(pan.offset.x, pan.offset.y),
+        ..default()
+    };
+    transform.set_if_neq(next);
 }
 
 fn fit_size(room: Vec2, aspect: f32) -> Vec2 {

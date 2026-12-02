@@ -133,7 +133,7 @@ pub(super) fn build_and_stage(bin_dir: &Path, with_client: bool) -> Result<()> {
     if with_client {
         // Interactive local play deliberately builds WITHOUT `dev-control` so
         // the window never runs harnessed or passive.
-        packages.extend(["-p", "baylee-client"]);
+        packages.extend(["-p", "baylee-client", "-p", "baylee-engine-local"]);
     }
     ensure!(
         run::succeeds(&mut cargo_with(packages)),
@@ -146,7 +146,7 @@ pub(super) fn build_and_stage(bin_dir: &Path, with_client: bool) -> Result<()> {
         "baylee-engine-server",
     ];
     if with_client {
-        names.push("baylee-client");
+        names.extend(["baylee-client", "baylee-engine-local"]);
     }
     for name in names {
         stage_debug_bin(name, name, bin_dir)?;
@@ -246,10 +246,17 @@ pub(super) fn write_private(path: &Path, contents: &[u8]) -> Result<()> {
 pub(super) fn build_and_stage_client(bin_dir: &Path) -> Result<PathBuf> {
     fs::create_dir_all(bin_dir)?;
     ensure!(
-        run::succeeds(&mut cargo_with(["build", "-p", "baylee-client"])),
+        run::succeeds(&mut cargo_with([
+            "build",
+            "-p",
+            "baylee-client",
+            "-p",
+            "baylee-engine-local"
+        ])),
         "building interactive baylee-client failed"
     );
     stage_debug_bin("baylee-client", "baylee-client", bin_dir)?;
+    stage_debug_bin("baylee-engine-local", "baylee-engine-local", bin_dir)?;
     Ok(staged_exe(bin_dir, "baylee-client"))
 }
 

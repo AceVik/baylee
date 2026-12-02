@@ -11,6 +11,7 @@
 //! nobody.
 
 use crate::Duel;
+use crate::lobby::LobbyState;
 use crate::social::SocialHost;
 use baylee_client_core::social::{Body, Social};
 use baylee_core::ids::ObjectId;
@@ -37,12 +38,90 @@ struct Seed {
     stack: usize,
     /// Pictures by tag: `"still"` or `"moving"`.
     portraits: std::collections::BTreeMap<String, String>,
+    /// Optional 3D table theme override: `"standard"` or `"ranked:<0..=11>"`.
+    table_theme: Option<String>,
+    /// Optional pre-table loading preview: `"ranked_1v1"`, `"ffa_3"`, `"ffa_4"` (`"multiplayer_4"`),
+    /// `"teams_4"`, `"ffa_6"`, `"teams_6"`, `"ffa_8"`, `"teams_8"`, or `"clear"`.
+    arrival_preview: Option<String>,
+}
+
+/// Applies optional dev-control visual theme / arrival-preview overrides from `/seed`.
+pub(super) fn apply_visual_overrides(
+    body: &str,
+    theme: Option<&mut crate::feltmat::ActiveTableTheme>,
+    journey: Option<&mut crate::arrival::Journey>,
+    #[cfg(not(target_arch = "wasm32"))] dev_preview: Option<&mut crate::arrival::DevPreview>,
+) {
+    let Ok(seed) = serde_json::from_str::<Seed>(body) else {
+        return;
+    };
+    if let (Some(spec), Some(theme)) = (seed.table_theme.as_deref(), theme) {
+        if spec.eq_ignore_ascii_case("standard") {
+            theme.0 = crate::feltmat::TableTheme::Standard;
+        } else if let Some(rest) = spec.strip_prefix("ranked:")
+            && let Ok(tier) = rest.parse::<u8>()
+        {
+            theme.0 = crate::feltmat::TableTheme::Ranked { tier: tier.min(11) };
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let (Some(spec), Some(journey), Some(preview)) =
+        (seed.arrival_preview.as_deref(), journey, dev_preview)
+    {
+        match spec {
+            "ranked_1v1" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ranked1v1);
+                journey.hold_table_preview(true);
+            }
+            "ffa_3" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa3);
+                journey.hold_table_preview(true);
+            }
+            "ffa_4" | "multiplayer_4" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa4);
+                journey.hold_table_preview(true);
+            }
+            "teams_4" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Teams4);
+                journey.hold_table_preview(true);
+            }
+            "ffa_6" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa6);
+                journey.hold_table_preview(true);
+            }
+            "teams_6" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Teams6);
+                journey.hold_table_preview(true);
+            }
+            "ffa_8" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa8);
+                journey.hold_table_preview(true);
+            }
+            "teams_8" => {
+                preview.mode = Some(crate::arrival::DevPreviewMode::Teams8);
+                journey.hold_table_preview(true);
+            }
+            "clear" => {
+                preview.mode = None;
+                journey.hold_table_preview(false);
+            }
+            _ => {}
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = journey;
 }
 
 /// Answers one `/seed`.
+///
+/// Friends and chat lines go into the social machine there is. Where the
+/// shipped client has none, offline (contacts are for accounts since
+/// 15.11.2026), the seed first stands up the harness's memory-only session
+/// (`SocialHost::start_seeded`), which talks to nobody.
 pub(super) fn answer(
     body: &str,
     host: Option<&mut SocialHost>,
+    lobby: Option<&mut LobbyState>,
     duel: Option<&mut Duel>,
     pictures: Option<&mut Pictures>,
 ) -> String {
@@ -51,6 +130,14 @@ pub(super) fn answer(
     };
     let mut social = 0;
     if seed.friends + seed.lines > 0 {
+        let mut host = host;
+        if let (Some(host), Some(lobby)) = (host.as_deref_mut(), lobby)
+            && host.machine.is_none()
+            && !lobby.can_use_contacts()
+        {
+            lobby.seeded_social = true;
+            host.start_seeded();
+        }
         let Some(machine) = host.and_then(|host| host.machine.as_mut()) else {
             return "{\"error\":\"no social session\"}".to_string();
         };
@@ -273,5 +360,33 @@ mod tests {
         }
         assert_ne!(line_id(1), line_id(2));
         assert_eq!(line_id(3), line_id(3));
+    }
+
+    /// Offline the shipped client has no social machine; a seed of friends
+    /// stands up the harness's own, whose welcome makes it an account's, so
+    /// the contacts open (the training's long lists). Without a seed, offline
+    /// stays without contacts.
+    #[test]
+    fn an_offline_seed_stands_up_the_harness_session_and_opens_the_contacts() {
+        let mut lobby = LobbyState::new();
+        let _ = lobby.lobby.play_offline();
+        let mut host = SocialHost::default();
+        assert!(lobby.lobby.offline());
+        assert!(!lobby.can_use_contacts(), "offline has no contacts");
+        let said = answer(
+            r#"{"friends":5,"lines":3}"#,
+            Some(&mut host),
+            Some(&mut lobby),
+            None,
+            None,
+        );
+        assert!(said.starts_with(r#"{"ok":true,"frames":5,"#), "{said}");
+        assert!(lobby.seeded_social && lobby.can_use_contacts());
+        let machine = host.machine().expect("the seeded session's machine");
+        assert!(
+            !machine.me().guest,
+            "the seed's welcome makes it an account's"
+        );
+        assert!(machine.contacts().friend("1004").is_some());
     }
 }

@@ -814,10 +814,19 @@ pub(super) fn event_in_graveyard(state: &GameState, res: &Resolution) -> Option<
                 .map(|(version, _)| DamageSourceRef { object, version })
         })?;
     let current = state.object(object)?;
-    let expected_version = match state.source_object(before)?.zone {
-        Zone::Battlefield => before.version.wrapping_add(1),
-        Zone::Graveyard => before.version,
-        _ => return None,
+    let expected_version = if let Some(snapshot) = state.source_object(before) {
+        match snapshot.zone {
+            Zone::Battlefield => before.version.wrapping_add(1),
+            Zone::Graveyard => before.version,
+            _ => return None,
+        }
+    } else if let Some(subject) = event_subject(state, res)
+        && subject.object == object
+        && subject.version == before.version.wrapping_add(1)
+    {
+        subject.version
+    } else {
+        return None;
     };
     (current.zone == Zone::Graveyard && current.is_card() && current.version == expected_version)
         .then_some(DamageSourceRef {
@@ -876,6 +885,16 @@ pub(super) fn this(state: &GameState, res: &Resolution) -> Option<DamageSourceRe
     } else {
         source(state, res)
     }
+}
+
+/// The resolving ability's own source, if that exact incarnation is still
+/// current and phased in (`CR 400.7`, `CR 702.26e`). Used by self-named
+/// effects (`PumpFilter` with `Filter::This`, `TapSelf`) that must affect
+/// the source even when the same ability also targets another object.
+pub(crate) fn source_to_affect(state: &GameState, res: &Resolution) -> Option<ObjectId> {
+    source(state, res)
+        .filter(|r| is_current(state, *r))
+        .map(|r| r.object)
 }
 
 /// Whether "this" in the resolving instruction is its object target rather

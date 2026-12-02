@@ -4,6 +4,9 @@ use baylee_client_core::aiplayers::Opponents;
 
 fn frozen() -> deck::Frozen {
     deck::Frozen {
+        name: "Test deck".into(),
+        version: (Uuid::now_v7(), 1),
+        rating_pool: Arc::from([]),
         look: baylee_account::advent::Equipment::default(),
         deck: RankedDeck {
             format: Format::Standard,
@@ -30,6 +33,42 @@ fn assigned(key: Id) -> QueueState {
             opponent_ai: None,
         },
     }
+}
+
+#[test]
+fn switching_league_and_division_keeps_the_last_board_while_loading() {
+    let previous = Response::Board {
+        season: baylee_account::ranked::Season {
+            id: [1; 16],
+            name: "Season".into(),
+            starts: 1,
+            ends: None,
+        },
+        entries: Vec::new(),
+        next: None,
+    };
+    let mut worker = Worker {
+        board: Some(previous.clone()),
+        ..Worker::default()
+    };
+    let filter = |division| Request::Board {
+        season: None,
+        format: Format::Standard,
+        track: baylee_account::ranked::Track::Player,
+        league: baylee_account::ranked::League::Gold,
+        division,
+        after: None,
+        players: baylee_account::ranked::ai::BoardPlayers::Everyone,
+    };
+    public::request(&mut worker, filter(None));
+    public::request(&mut worker, filter(Some(2)));
+
+    assert!(worker.board_busy);
+    assert_eq!(worker.board, Some(previous));
+    assert_eq!(
+        worker.read_wanted,
+        Some(public::BoardJob::Direct(filter(Some(2))))
+    );
 }
 
 #[test]
@@ -167,40 +206,6 @@ fn declining_an_assigned_hosts_terms_only_cancels_that_reserved_match() {
     assert!(!state.terms.up());
 }
 
-/// The first search asks whom it accepts, with nothing picked, and freezes
-/// nothing until the answer is confirmed: Search answers nothing before an
-/// option is picked, every option is offered, and the picked one searches.
-fn answer_the_first_search(app: &mut App, choice: Opponents) {
-    use crate::lobby::{
-        Press, SharedPress,
-        confirm::Destructive,
-        ranked::Action,
-        tests::{press, settle},
-    };
-    {
-        let state = app.world().resource::<LobbyState>();
-        assert!(matches!(
-            state.confirmation,
-            Some(Destructive::RankedOpponents(None))
-        ));
-        assert!(state.ranked_net.selecting.is_none());
-    }
-    let search = Press::Shared(SharedPress::ConfirmDestructive);
-    let mut presses = app.world_mut().query::<&Press>();
-    assert!(
-        !presses.iter(app.world()).any(|press| *press == search),
-        "Search stays grey, and answers nothing, until a choice is picked"
-    );
-    for offered in Opponents::ALL {
-        let option = Press::Ranked(Action::PickOpponents(offered));
-        assert!(presses.iter(app.world()).any(|press| *press == option));
-    }
-    press(app, Press::Ranked(Action::PickOpponents(choice)));
-    settle(app);
-    press(app, search);
-    settle(app);
-}
-
 /// Real Bevy presses through the inline card and native queue worker. Hold the
 /// account job in flight so the test can observe the selected input and linearize
 /// its two authenticated replies without needing a window or live credentials.
@@ -249,8 +254,13 @@ fn inline_play_presses_freeze_the_chosen_deck_once_and_cancel_the_joined_ticket(
     tap(&mut app, Action::Format(Format::Highlander));
     tap(&mut app, Action::ToggleDecks);
     tap(&mut app, Action::Deck(wanted));
+    // Direct two-choice toggle on the desk — no modal dialog opens on Join.
+    tap(&mut app, Action::Opponents(Opponents::Any));
     tap(&mut app, Action::Join);
-    answer_the_first_search(&mut app, Opponents::Local);
+    assert!(
+        app.world().resource::<LobbyState>().confirmation.is_none(),
+        "ranked search must start directly with no extra opponent modal"
+    );
     let ticket = {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         let worker = &mut state.ranked_net;
@@ -277,8 +287,8 @@ fn inline_play_presses_freeze_the_chosen_deck_once_and_cancel_the_joined_ticket(
     assert_eq!(deck, [1; 32]);
     assert_eq!(
         app.world().resource::<LobbyState>().ranked_net.ticket_ai,
-        Some((key, AiOpponents::Local)),
-        "the join carries the confirmed choice, retry after retry"
+        Some((key, AiOpponents::Any)),
+        "the join carries the selected choice, retry after retry"
     );
     tap(&mut app, Action::Back);
     tap(&mut app, Action::Open);
@@ -488,4 +498,433 @@ fn a_match_that_comes_first_is_played_only_if_the_new_choice_takes_it() {
             assert!(matches!(w.shown_queue(), QueueState::Waiting { .. }));
         }
     }
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn desk_follows_the_pages_format_once_a_search_ends_or_is_left() {
+    use crate::lobby::{
+        LobbyEvent, Press,
+        ranked::Action,
+        tests::{headless, press, settle, stocked},
+    };
+    use baylee_account::ranked::{DeckResult, League, Outcome, Rank};
+    use baylee_client_core::lobby::DeckSummary;
+
+    let mut app = headless();
+    stocked(&mut app);
+    let standard = Uuid::now_v7();
+    let commander = Uuid::now_v7();
+    let highlander = Uuid::now_v7();
+    let (handle, _jobs) = central::Handle::queued_for_test();
+    let key = *Uuid::now_v7().as_bytes();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        central::enable(&mut state);
+        state.gateway_selected = true;
+        state.central.as_mut().unwrap().handle = Some(handle.clone());
+        let decks = [
+            (standard, "Morgenrot", Format::Standard),
+            (commander, "Solstice", Format::Commander),
+            (highlander, "Sternenmeer", Format::Highlander),
+        ]
+        .into_iter()
+        .map(|(id, name, format)| DeckSummary {
+            id: id.to_string(),
+            name: name.into(),
+            format: format.as_str().into(),
+            ..Default::default()
+        })
+        .collect();
+        state.lobby.apply(LobbyEvent::Decks(decks));
+        state.ranked_net.session(Some(handle));
+        state.ranked_net.inbox = Some(Arc::default());
+        state.ranked_net.observe(waiting(key, 10, None));
+    }
+    settle(&mut app);
+    press(&mut app, Press::Ranked(Action::Open));
+    settle(&mut app);
+    press(&mut app, Press::Ranked(Action::Format(Format::Commander)));
+    settle(&mut app);
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(
+            super::super::queue::effective_format(state),
+            Format::Standard,
+            "the active search keeps its own format while waiting"
+        );
+    }
+    // Leaving the queue unlocks the desk so it follows the page's Commander format.
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let inbox: Inbox = Arc::default();
+        *inbox.lock().unwrap() = Some(Reply::Queue(Request::Cancel { key }, Ok(QueueState::Idle)));
+        state.ranked_net.inbox = Some(inbox);
+    }
+    settle(&mut app);
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(
+            super::super::queue::effective_format(state),
+            Format::Commander
+        );
+        assert_eq!(
+            super::super::queue::selected(state).map(|(id, _)| id),
+            Some(commander)
+        );
+    }
+    // Same when a search finishes in Commander after the page moved to Highlander.
+    let key2 = *Uuid::now_v7().as_bytes();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.ranked_net.observe(QueueState::Waiting {
+            key: key2,
+            format: Format::Commander,
+            queued_at: 20,
+            ai_fill_in_at: None,
+        });
+    }
+    settle(&mut app);
+    press(&mut app, Press::Ranked(Action::Format(Format::Highlander)));
+    settle(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let rank = Rank {
+            league: League::Gold,
+            division: Some(2),
+            champion_place: None,
+        };
+        let inbox: Inbox = Arc::default();
+        *inbox.lock().unwrap() = Some(Reply::Queue(
+            Request::Status,
+            Ok(QueueState::Finished {
+                key: key2,
+                match_id: *Uuid::now_v7().as_bytes(),
+                format: Format::Commander,
+                outcome: Outcome::FirstWins,
+                seat: 0,
+                elo: 1800,
+                delta: 12,
+                before: rank,
+                after: rank,
+                deck: DeckResult {
+                    before: rank,
+                    after: rank,
+                    elo: 1800,
+                    delta: 10,
+                    placement_games: 10,
+                },
+                opponent_ai: None,
+            }),
+        ));
+        state.ranked_net.inbox = Some(inbox);
+    }
+    settle(&mut app);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(
+        super::super::queue::effective_format(state),
+        Format::Highlander
+    );
+    assert_eq!(
+        super::super::queue::selected(state).map(|(id, _)| id),
+        Some(highlander)
+    );
+}
+
+fn sample_season() -> baylee_account::ranked::Season {
+    baylee_account::ranked::Season {
+        id: [9; 16],
+        name: "Spring".into(),
+        starts: 1,
+        ends: None,
+    }
+}
+
+fn sample_row(
+    account: [u8; 16],
+    league: baylee_account::ranked::League,
+    deck: Option<[u8; 32]>,
+) -> baylee_account::ranked::Row {
+    baylee_account::ranked::Row {
+        account,
+        name: Some("Player".into()),
+        tag: Some(1),
+        standing: baylee_account::ranked::Standing {
+            format: Format::Standard,
+            track: baylee_account::ranked::Track::Player,
+            deck,
+            elo: 1500,
+            games: 10,
+            wins: 6,
+            losses: 4,
+            draws: 0,
+            placement_games: 10,
+            career: baylee_account::ranked::Record::default(),
+            rank: baylee_account::ranked::Rank {
+                league,
+                division: Some(2),
+                champion_place: None,
+            },
+        },
+        ai: None,
+    }
+}
+
+#[test]
+fn resolve_highest_populated_scans_from_champion_down_to_first_nonempty_league() {
+    use baylee_account::ranked::{League, Track, ai::BoardPlayers};
+    let mut probed = Vec::new();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let outcome = public::resolve_highest_populated(
+        None,
+        Format::Standard,
+        Track::Player,
+        BoardPlayers::Everyone,
+        &cancel,
+        |req| {
+            let Request::Board { league, .. } = req else {
+                panic!("unexpected request");
+            };
+            probed.push(league);
+            let entries = if league == League::Silver {
+                vec![sample_row([1; 16], League::Silver, None)]
+            } else {
+                Vec::new()
+            };
+            Ok(Response::Board {
+                season: sample_season(),
+                entries,
+                next: None,
+            })
+        },
+    )
+    .expect("resolve_highest_populated succeeds");
+
+    assert_eq!(
+        probed,
+        vec![
+            League::Champion,
+            League::Grandmaster,
+            League::Master,
+            League::Diamond,
+            League::Platinum,
+            League::Gold,
+            League::Silver,
+        ]
+    );
+    let resolved = outcome.resolved.expect("resolved metadata");
+    assert_eq!(resolved.league, League::Silver);
+    assert_eq!(resolved.division, None);
+    assert!(!resolved.found_self);
+}
+
+#[test]
+fn resolve_highest_populated_falls_back_to_champion_when_empty_and_respects_cancel() {
+    use baylee_account::ranked::{League, Track, ai::BoardPlayers};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let empty_outcome = public::resolve_highest_populated(
+        None,
+        Format::Standard,
+        Track::Player,
+        BoardPlayers::Everyone,
+        &cancel,
+        |_| {
+            Ok(Response::Board {
+                season: sample_season(),
+                entries: Vec::new(),
+                next: None,
+            })
+        },
+    )
+    .expect("empty ladder resolves to Champion");
+    assert_eq!(
+        empty_outcome.resolved.expect("resolved").league,
+        League::Champion
+    );
+
+    cancel.store(true, std::sync::atomic::Ordering::Release);
+    let err = public::resolve_highest_populated(
+        None,
+        Format::Standard,
+        Track::Player,
+        BoardPlayers::Everyone,
+        &cancel,
+        |_| panic!("cancelled job must not fetch"),
+    )
+    .unwrap_err();
+    assert_eq!(err, Error::Busy);
+}
+
+#[test]
+fn resolve_find_self_walks_pages_and_builds_cursor_trail() {
+    use baylee_account::ranked::{Cursor, League, Track, ai::BoardPlayers};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let cursor_page2 = Cursor {
+        elo: 1500,
+        account: [2; 16],
+        deck: None,
+    };
+    let self_id = [42; 16];
+    let outcome = public::resolve_find_self(
+        None,
+        Format::Standard,
+        Track::Player,
+        League::Gold,
+        Some(2),
+        BoardPlayers::Everyone,
+        self_id,
+        None,
+        &cancel,
+        |req| {
+            let Request::Board { after, .. } = req else {
+                panic!("unexpected request");
+            };
+            if after.is_none() {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![
+                        sample_row([1; 16], League::Gold, None),
+                        sample_row([2; 16], League::Gold, None),
+                    ],
+                    next: Some(cursor_page2),
+                })
+            } else {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![sample_row(self_id, League::Gold, None)],
+                    next: None,
+                })
+            }
+        },
+    )
+    .expect("resolve_find_self succeeds");
+    let resolved = outcome.resolved.expect("resolved metadata");
+    assert!(resolved.found_self);
+    assert_eq!(resolved.league, League::Gold);
+    assert_eq!(resolved.division, Some(2));
+    assert_eq!(resolved.pages, vec![(cursor_page2, 2)]);
+}
+
+#[test]
+fn resolve_find_self_matches_deck_digest_and_falls_back_on_miss() {
+    use baylee_account::ranked::{Cursor, League, Track, ai::BoardPlayers};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let cursor_page2 = Cursor {
+        elo: 1500,
+        account: [2; 16],
+        deck: None,
+    };
+    let self_id = [42; 16];
+    let target_deck = [88; 32];
+    let deck_outcome = public::resolve_find_self(
+        None,
+        Format::Standard,
+        Track::Deck,
+        League::Platinum,
+        Some(1),
+        BoardPlayers::Everyone,
+        self_id,
+        Some(target_deck),
+        &cancel,
+        |req| {
+            let Request::Board { after, .. } = req else {
+                panic!("unexpected request");
+            };
+            if after.is_none() {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![sample_row(self_id, League::Platinum, Some([11; 32]))],
+                    next: Some(cursor_page2),
+                })
+            } else {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![sample_row(self_id, League::Platinum, Some(target_deck))],
+                    next: None,
+                })
+            }
+        },
+    )
+    .expect("deck match resolves");
+    let deck_resolved = deck_outcome.resolved.expect("resolved");
+    assert!(deck_resolved.found_self);
+    assert_eq!(deck_resolved.pages, vec![(cursor_page2, 1)]);
+
+    let miss_outcome = public::resolve_find_self(
+        None,
+        Format::Standard,
+        Track::Player,
+        League::Gold,
+        Some(2),
+        BoardPlayers::Everyone,
+        self_id,
+        None,
+        &cancel,
+        |_| {
+            Ok(Response::Board {
+                season: sample_season(),
+                entries: vec![sample_row([5; 16], League::Gold, None)],
+                next: None,
+            })
+        },
+    )
+    .expect("miss falls back to page 1");
+    let miss_resolved = miss_outcome.resolved.expect("resolved");
+    assert!(!miss_resolved.found_self);
+    assert!(miss_resolved.pages.is_empty());
+}
+
+#[test]
+fn resolve_jump_to_last_continues_from_known_cursors_to_final_page() {
+    use baylee_account::ranked::{Cursor, League, Track, ai::BoardPlayers};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let c2 = Cursor {
+        elo: 1600,
+        account: [2; 16],
+        deck: None,
+    };
+    let c3 = Cursor {
+        elo: 1500,
+        account: [3; 16],
+        deck: None,
+    };
+    let mut seen_after = Vec::new();
+    let outcome = public::resolve_jump_to_last(
+        None,
+        Format::Standard,
+        Track::Player,
+        League::Gold,
+        Some(2),
+        BoardPlayers::Everyone,
+        vec![(c2, 2)],
+        &cancel,
+        |req| {
+            let Request::Board { after, .. } = req else {
+                panic!("unexpected request");
+            };
+            seen_after.push(after);
+            if after == Some(c2) {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![
+                        sample_row([3; 16], League::Gold, None),
+                        sample_row([4; 16], League::Gold, None),
+                    ],
+                    next: Some(c3),
+                })
+            } else {
+                Ok(Response::Board {
+                    season: sample_season(),
+                    entries: vec![sample_row([5; 16], League::Gold, None)],
+                    next: None,
+                })
+            }
+        },
+    )
+    .expect("resolve_jump_to_last succeeds");
+    assert_eq!(seen_after, vec![Some(c2), Some(c3)]);
+    let resolved = outcome.resolved.expect("resolved metadata");
+    assert!(resolved.explicit_jump);
+    assert!(!resolved.found_self);
+    assert_eq!(resolved.pages, vec![(c2, 2), (c3, 4)]);
 }

@@ -25,6 +25,13 @@ pub struct Release {
     pub prerelease: bool,
     /// The release's page, with its notes: where a notice links to.
     pub html_url: String,
+    /// The release notes, as written on GitHub (Markdown). What the
+    /// client's "What's new" shows; absent in older answers.
+    #[serde(default)]
+    pub body: Option<String>,
+    /// When it was published (RFC 3339), if it has been.
+    #[serde(default)]
+    pub published_at: Option<String>,
     /// Every file uploaded to it.
     #[serde(default)]
     pub assets: Vec<Asset>,
@@ -73,9 +80,56 @@ pub struct Offer {
     pub tag: String,
     /// The release page, with the notes.
     pub page: String,
+    /// The release notes, trimmed to [`NOTES_LIMIT`] bytes.
+    pub notes: Option<String>,
+    /// When it was published (RFC 3339).
+    pub published: Option<String>,
     /// The three files for this build's target, as far as the release has
     /// them.
     pub files: Option<Files>,
+}
+
+/// The most of a release's notes an offer carries: a long changelog is
+/// cut at a line, and the release page has the rest.
+pub const NOTES_LIMIT: usize = 8 * 1024;
+
+impl Offer {
+    /// What a client shows about the offer before anything is downloaded.
+    #[must_use]
+    pub fn details(&self, target: &str) -> Details {
+        Details {
+            version: self.version.to_string(),
+            tag: self.tag.clone(),
+            page: self.page.clone(),
+            notes: self.notes.clone(),
+            published: self.published.clone(),
+            size: self.files.as_ref().map(|files| files.archive.size),
+            asset: self.files.as_ref().map(|files| files.archive.name.clone()),
+            target: target.to_owned(),
+        }
+    }
+}
+
+/// What a client shows about a newer release: its version, notes and the
+/// archive this build would download.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Details {
+    /// Its version.
+    pub version: String,
+    /// Its tag.
+    pub tag: String,
+    /// Its release page.
+    pub page: String,
+    /// Its release notes (Markdown), trimmed.
+    pub notes: Option<String>,
+    /// When it was published (RFC 3339).
+    pub published: Option<String>,
+    /// The archive's size, when the release has one for this target.
+    pub size: Option<u64>,
+    /// The archive's name.
+    pub asset: Option<String>,
+    /// This build's target triple.
+    pub target: String,
 }
 
 /// The archive for one target and the two files that vouch for it.
@@ -88,6 +142,27 @@ pub struct Files {
     pub signature: Option<Asset>,
     /// Its SHA-256, `sha256sum`'s format.
     pub checksum: Option<Asset>,
+}
+
+/// `notes` cut to at most [`NOTES_LIMIT`] bytes, at the last line break
+/// before it (or a character boundary), with an ellipsis when cut. Blank
+/// notes are none.
+#[must_use]
+pub fn trim_notes(notes: Option<&str>) -> Option<String> {
+    let notes = notes?.trim();
+    if notes.is_empty() {
+        return None;
+    }
+    if notes.len() <= NOTES_LIMIT {
+        return Some(notes.replace("\r\n", "\n"));
+    }
+    let mut cut = NOTES_LIMIT;
+    while !notes.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    let head = &notes[..cut];
+    let head = head.rfind('\n').map_or(head, |at| &head[..at]);
+    Some(format!("{}\n…", head.trim_end().replace("\r\n", "\n")))
 }
 
 /// The newest release a build at `current` for `target` is offered, if any.
@@ -112,6 +187,8 @@ pub fn newest(releases: &[Release], current: &Version, target: &str) -> Option<O
                 version,
                 tag: release.tag_name.clone(),
                 page: release.html_url.clone(),
+                notes: trim_notes(release.body.as_deref()),
+                published: release.published_at.clone(),
                 files,
             }
         })
@@ -146,6 +223,8 @@ mod tests {
             draft,
             prerelease,
             html_url: format!("https://example.test/{tag}"),
+            body: None,
+            published_at: None,
             assets: assets
                 .iter()
                 .map(|name| Asset {
@@ -408,5 +487,29 @@ mod tests {
     fn a_body_that_is_not_a_list_is_an_error() {
         assert!(parse(r#"{"message":"API rate limit exceeded"}"#).is_err());
         assert!(parse("").is_err());
+    }
+
+    /// The notes travel with the offer, trimmed: blank is none, a long
+    /// changelog is cut at a line with an ellipsis, and Windows line ends
+    /// become plain ones.
+    #[test]
+    fn the_notes_travel_with_the_offer_trimmed() {
+        let mut beta = release("v0.1.0-beta.3", true, false, &[]);
+        beta.body = Some("## Fixed\r\n- the updater resumes\r\n".into());
+        beta.published_at = Some("2026-11-29T12:00:00Z".into());
+        let offer = newest(&[beta.clone()], &v("0.1.0-beta.2"), "t").unwrap();
+        assert_eq!(
+            offer.notes.as_deref(),
+            Some("## Fixed\n- the updater resumes")
+        );
+        let details = offer.details("t");
+        assert_eq!(details.version, "0.1.0-beta.3");
+        assert_eq!(details.published.as_deref(), Some("2026-11-29T12:00:00Z"));
+        assert_eq!((details.size, details.asset), (None, None));
+        assert_eq!(trim_notes(Some("  \n ")), None);
+        let long = "- a line of the changelog\n".repeat(1_000);
+        let cut = trim_notes(Some(&long)).unwrap();
+        assert!(cut.len() <= NOTES_LIMIT + 4, "{}", cut.len());
+        assert!(cut.ends_with("changelog\n…"), "{}", &cut[cut.len() - 20..]);
     }
 }

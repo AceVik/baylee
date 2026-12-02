@@ -224,12 +224,18 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://baylee:baylee@127.0.0.1:5432/baylee
+      # What the local gate's test step asks for (`cargo dev gate`): no
+      # commit in the build stamp, so a new commit is no news to the crates
+      # above `baylee-build` (client, gateway, game host, ...) and their
+      # cached builds stay fresh. Only a debug-profile build may ask.
+      BAYLEE_BUILD_STAMP: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - id: toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
       - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -238,6 +244,22 @@ jobs:
           # The nightly writes too: after an eviction a quiet main stayed
           # cold until its next push.
           save-if: ${{ matrix.partition == 1 && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+      # Our own crates, which rust-cache leaves out: the newest main build's,
+      # one entry a commit, set fresh by `ci-cache prepare` where this tree
+      # has not changed them (`crates/baylee-dev/src/ci_cache.rs` says why
+      # that is safe). The repository variable `CI_WORKSPACE_CACHE=off`
+      # turns it off; every crate of ours then builds, as before.
+      - if: vars.CI_WORKSPACE_CACHE != 'off'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/gate/build/baylee-*
+            target/gate/build/xtask
+            target/ci-ws/tests-debug
+          key: ws-tests-debug-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
+          restore-keys: ws-tests-debug-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
+      - if: vars.CI_WORKSPACE_CACHE != 'off'
+        run: cargo dev ci-cache prepare tests-debug
       - uses: taiki-e/install-action@d042af60014eb018fcd01f57f4f62118b69e3ea6 # nextest branch: installs nextest
       # Before the suite, not after: run 40556109917 lost a green 40-minute
       # partition when this install hung behind it. The bounded install
@@ -267,6 +289,24 @@ jobs:
       # running (run 43386609388), while the optimized suite ran all of it in
       # 11.4 min. The timings above and the timeout are from before the
       # change and are due a new measurement.
+      #
+      # Built first by `ci-cache build` with the same arguments, which then
+      # stamps the build for the next run; the cache is saved before any test
+      # runs, so nothing a test writes is kept.
+      - name: Build the suite
+        run: >-
+          cargo dev ci-cache build tests-debug --profile gate --
+          --locked --workspace --lib --bins --tests --examples
+          --exclude baylee-train --exclude baylee-train-ops
+      - if: vars.CI_WORKSPACE_CACHE != 'off' && matrix.partition == 1 && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: |
+            target/gate/build/baylee-*
+            target/gate/build/xtask
+            target/ci-ws/tests-debug
+          key: ws-tests-debug-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
       - run: >-
           cargo nextest run --locked --cargo-profile gate
           --workspace --lib --bins --tests --examples --no-fail-fast
@@ -288,11 +328,21 @@ jobs:
   # compiles took 52–56 min on 29.10.2026, when eviction at the cache limit
   # dropped its cache (docs/releasing.md §"CI"), so 60 min cancelled one
   # eight minutes into the tests.
+  #
+  # Two partitions since 28.11.2026, as the debug suite: the job was the run's
+  # long pole at 67–88 minutes (42–54 of them compiling, 32 running 32 085
+  # tests on four cores) and once hit its 90 (run 46026772395). Each half
+  # builds the whole suite, from the workspace cache below, and runs half.
   test-release:
+    name: test-release (${{ matrix.partition }}/2)
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: [1, 2]
     services:
       postgres:
         image: postgres:18-alpine
@@ -314,15 +364,48 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - id: toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
       - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: tests-optimized
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+          save-if: ${{ matrix.partition == 1 && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+      # Our own crates, as in `test`. A release-profile build stamps its
+      # commit, so the crates above `baylee-build` build again on every
+      # commit here; the engine, the cards and their tests need not.
+      - if: vars.CI_WORKSPACE_CACHE != 'off'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/ci-release/build/baylee-*
+            target/ci-release/build/xtask
+            target/ci-ws/tests-optimized
+          key: ws-tests-optimized-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
+          restore-keys: ws-tests-optimized-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
+      - if: vars.CI_WORKSPACE_CACHE != 'off'
+        run: cargo dev ci-cache prepare tests-optimized
       - uses: taiki-e/install-action@d042af60014eb018fcd01f57f4f62118b69e3ea6 # nextest branch: installs nextest
-      - run: cargo nextest run --locked --workspace --lib --bins --tests --examples --exclude baylee-train --exclude baylee-train-ops --no-fail-fast --cargo-profile ci-release
+      - name: Build the suite
+        run: >-
+          cargo dev ci-cache build tests-optimized --profile ci-release --
+          --locked --workspace --lib --bins --tests --examples
+          --exclude baylee-train --exclude baylee-train-ops
+      - if: vars.CI_WORKSPACE_CACHE != 'off' && matrix.partition == 1 && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: |
+            target/ci-release/build/baylee-*
+            target/ci-release/build/xtask
+            target/ci-ws/tests-optimized
+          key: ws-tests-optimized-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
+      - run: >-
+          cargo nextest run --locked --cargo-profile ci-release
+          --workspace --lib --bins --tests --examples --no-fail-fast
+          --exclude baylee-train --exclude baylee-train-ops
+          --partition count:${{ matrix.partition }}/2
 
   # Main builds the actual dist packages once. Tags promote those exact
   # artifacts. A dispatched or `ci:full` run builds them too, but only a main
@@ -558,7 +641,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
 
   # Main pushes and the nightly: a new advisory arrives without a push, which
   # is what the nightly is for.
@@ -598,4 +681,7 @@ jobs:
           # (the client's AVIF decoder) pulls, no release without it.
           # RUSTSEC-2026-0543: the SeaORM migrator enables chrono. deny.toml
           # limits it to the four existing database adapters.
-          ignore: RUSTSEC-2026-0192,RUSTSEC-2026-0387,RUSTSEC-2024-0436,RUSTSEC-2026-0543
+          # RUSTSEC-2026-0620: curve25519-dalek 5.x is on 5.1.0; remaining 4.1.3
+          # (via central-crypto -> opaque-ke/voprf) is nightly-only and Baylee
+          # builds on stable Rust.
+          ignore: RUSTSEC-2026-0192,RUSTSEC-2026-0387,RUSTSEC-2024-0436,RUSTSEC-2026-0543,RUSTSEC-2026-0620

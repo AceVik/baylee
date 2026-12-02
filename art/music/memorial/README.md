@@ -35,7 +35,8 @@ under `AGPL-3.0-only` and verified against `art/music/avoid.json`.
 The binary event stream (`performance.bin`, `BAY2`) and stereo CC0 chamber bank
 (`crates/baylee-client-core/assets/chamber/`) remain checked in and verified by
 unit tests and `cargo tools art memorial`: a flowing grand-piano performance with
-restrained violin and cello (511.17 seconds).
+restrained violin and cello (511.17 seconds). The shipping orchestra uses
+the login and tavern suites above. Only the chamber tests embed this bank.
 
 ## Repertoire and permissions
 
@@ -103,7 +104,7 @@ allocation, pitch resampling or network activity in the callback.
 The exact CC0 legal texts ship in `crates/baylee-client-core/assets/chamber/`.
 No finished third-party musical performance or Wizards audio is used.
 
-Verify the shipped bank, then optionally reconstruct every recording with:
+Verify the retained bank, then optionally reconstruct every recording with:
 
 ```sh
 cargo tools art memorial bank
@@ -120,7 +121,7 @@ with the client. No Python runtime or subprocess is used.
 
 Downloads require `--download`, use pinned revisions **and source hashes**, and
 cache outside the repository under the chosen `--raw` path. Without `--raw`,
-only the shipped bank is verified and no external program is required.
+only the retained bank is verified and no external program is required.
 The score check needs neither external programs nor network access.
 
 Reconstruction refuses differing PCM. `--output` writes a separate candidate
@@ -152,14 +153,14 @@ cargo run --release -p baylee-client-core --example music_demo -- /tmp/baylee-pi
 cargo test --release -p baylee-client-core music:: --lib
 ```
 
-The demo renders the actual runtime to stereo PCM24/48-kHz WAV, switching from
+The demo renders the current login and tavern suites to stereo PCM24/48-kHz WAV, switching from
 login to lobby at 31.13 seconds. It rejects non-finite or clipped output and
 reports peaks, RMS, sample jumps and transition positions. Tests check source
 bank/PCM integrity, score coverage and tail length, finite output/headroom,
 scalar/block equality, release continuity and fixed voice capacity. Numerical
 checks do not replace the owner's subjective audition of timbre and feeling.
 
-The complete 520-second runtime verification, including the next loop opening,
+The historical 520-second chamber verification, including the next loop opening,
 peaks at 0.7653 (about −2.32 dBFS), with no sample reaching the 0.85 safety knee.
 The mix was revised once after the first climax reached that knee; the final
 piano gain preserves the dynamic arc without limiter coloration. See

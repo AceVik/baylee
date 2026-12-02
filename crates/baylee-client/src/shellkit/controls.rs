@@ -16,6 +16,7 @@ use crate::hud::{UiFonts, icon_tf, tf, tf_bold};
 use crate::lobby::HoverHint;
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
+use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGradient};
 
 mod compact;
 pub use compact::{
@@ -75,10 +76,11 @@ impl Weight {
 
     fn rim(self) -> Color {
         match self {
-            Self::Primary => tokens::PRIMARY_EDGE,
-            Self::Gold | Self::Danger => self.ground(),
-            Self::Secondary => tokens::BORDER,
-            Self::Ghost => Color::NONE,
+            Self::Primary => Color::srgba(0.48, 0.72, 0.86, 0.90),
+            Self::Gold => Color::srgba(0.98, 0.84, 0.44, 0.92),
+            Self::Danger => Color::srgba(0.96, 0.46, 0.48, 0.88),
+            Self::Secondary => Color::srgba(0.46, 0.62, 0.74, 0.48),
+            Self::Ghost => Color::srgba(0.46, 0.64, 0.76, 0.18),
         }
     }
 
@@ -285,7 +287,7 @@ fn shaped(
                 // wrapper of its own size, the whole width where a screen
                 // stretches the wrapper (a full-width primary).
                 flex_grow: 1.0,
-                column_gap: kit.m.px(7.0),
+                column_gap: kit.m.px(7.5),
                 padding: UiRect::axes(kit.m.px(side), px_fixed(0.0)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -295,15 +297,25 @@ fn shaped(
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(if dead { tokens::BORDER } else { weight.rim() }),
+            BorderColor::all(if dead {
+                tokens::BORDER.with_alpha(0.36)
+            } else {
+                weight.rim()
+            }),
         ))
         .id();
+    if dead {
+        commands
+            .entity(face)
+            .insert(button_surface_gradient(weight, true));
+    }
     if let Some(glyph) = lead_icon {
         let icon_node = commands
             .spawn((
                 Text::new(glyph.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small),
+                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.98),
                 TextColor(ink),
+                TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
             .id();
@@ -360,6 +372,48 @@ fn shaped(
     wrapper
 }
 
+/// Subtle top-to-bottom depth and specular sheen overlaid on button surfaces.
+#[must_use]
+pub(crate) fn button_surface_gradient(weight: Weight, dead: bool) -> BackgroundGradient {
+    let stops = if dead {
+        vec![
+            ColorStop::percent(Color::srgba(0.55, 0.65, 0.72, 0.04), 0.0),
+            ColorStop::percent(Color::srgba(0.0, 0.0, 0.0, 0.14), 100.0),
+        ]
+    } else {
+        match weight {
+            Weight::Primary => vec![
+                ColorStop::percent(Color::srgba(0.76, 0.92, 1.0, 0.16), 0.0),
+                ColorStop::percent(Color::srgba(0.28, 0.56, 0.74, 0.05), 42.0),
+                ColorStop::percent(Color::srgba(0.01, 0.04, 0.08, 0.24), 100.0),
+            ],
+            Weight::Gold => vec![
+                ColorStop::percent(Color::srgba(1.0, 0.97, 0.84, 0.24), 0.0),
+                ColorStop::percent(Color::srgba(1.0, 0.90, 0.58, 0.04), 44.0),
+                ColorStop::percent(Color::srgba(0.18, 0.11, 0.02, 0.20), 100.0),
+            ],
+            Weight::Danger => vec![
+                ColorStop::percent(Color::srgba(1.0, 0.86, 0.86, 0.16), 0.0),
+                ColorStop::percent(Color::srgba(0.75, 0.18, 0.22, 0.03), 44.0),
+                ColorStop::percent(Color::srgba(0.14, 0.02, 0.03, 0.22), 100.0),
+            ],
+            Weight::Secondary => vec![
+                ColorStop::percent(Color::srgba(0.72, 0.88, 0.98, 0.11), 0.0),
+                ColorStop::percent(Color::srgba(0.32, 0.50, 0.64, 0.03), 45.0),
+                ColorStop::percent(Color::srgba(0.01, 0.03, 0.06, 0.20), 100.0),
+            ],
+            Weight::Ghost => vec![
+                ColorStop::percent(Color::srgba(0.68, 0.86, 0.98, 0.035), 0.0),
+                ColorStop::percent(Color::NONE, 48.0),
+                ColorStop::percent(Color::srgba(0.0, 0.02, 0.04, 0.05), 100.0),
+            ],
+        }
+    };
+    BackgroundGradient::from(
+        LinearGradient::to_bottom(stops).in_color_space(InterpolationColorSpace::Srgba),
+    )
+}
+
 pub(crate) fn attach_live_feel(
     commands: &mut Commands,
     face: Entity,
@@ -369,7 +423,12 @@ pub(crate) fn attach_live_feel(
     // Button feedback stays within the fixed hit rectangle. Use light and
     // shadow rather than moving the control under the pointer.
     let feel = if ground.alpha() < 0.01 {
-        crate::ambience::Feel::tinting_to(ground, tokens::HOVER)
+        crate::ambience::Feel::tinting_to(ground, Color::srgba(0.14, 0.28, 0.38, 0.56))
+    } else if weight == Weight::Secondary {
+        crate::ambience::Feel {
+            lift: 0.0,
+            ..crate::ambience::Feel::rising_to(ground, Color::srgba(0.13, 0.23, 0.32, 0.95))
+        }
     } else {
         crate::ambience::Feel {
             lift: 0.0,
@@ -379,16 +438,21 @@ pub(crate) fn attach_live_feel(
     let rim = weight.rim();
     let (hot, press) = match weight {
         Weight::Secondary => (
-            tokens::ACCENT.with_alpha(0.55),
-            crate::ambience::lighter(rim, -0.15),
+            tokens::ACCENT.with_alpha(0.78),
+            tokens::PRIMARY_EDGE.with_alpha(0.85),
         ),
         Weight::Ghost => (
-            tokens::BORDER.with_alpha(0.75),
-            tokens::BORDER.with_alpha(0.55),
+            tokens::PRIMARY_EDGE.with_alpha(0.72),
+            tokens::ACCENT.with_alpha(0.65),
         ),
-        Weight::Primary | Weight::Gold | Weight::Danger => (
-            crate::ambience::lighter(rim, 0.35),
-            crate::ambience::lighter(rim, -0.15),
+        Weight::Primary => (Color::srgba(0.70, 0.92, 1.0, 1.0), tokens::PRIMARY_EDGE),
+        Weight::Gold => (
+            Color::srgb(1.0, 0.94, 0.72),
+            crate::ambience::lighter(tokens::GOLD, -0.15),
+        ),
+        Weight::Danger => (
+            Color::srgb(1.0, 0.76, 0.78),
+            crate::ambience::lighter(tokens::DANGER, -0.15),
         ),
     };
     let fb = crate::ambience::FeelBorder {
@@ -396,8 +460,19 @@ pub(crate) fn attach_live_feel(
         hot,
         press,
     };
-    commands.entity(face).insert((feel, fb));
-    if weight != Weight::Ghost {
+    let pulse = match weight {
+        Weight::Primary => crate::ambience::ClickPulse::primary(),
+        Weight::Gold => crate::ambience::ClickPulse::gold(),
+        Weight::Danger => crate::ambience::ClickPulse::danger(),
+        Weight::Secondary => crate::ambience::ClickPulse::secondary(),
+        Weight::Ghost => crate::ambience::ClickPulse::ghost(),
+    };
+    commands
+        .entity(face)
+        .insert((button_surface_gradient(weight, false), feel, fb, pulse));
+    if weight == Weight::Ghost {
+        commands.entity(face).insert(BoxShadow::default());
+    } else {
         commands.entity(face).insert(crate::ambience::FeelShadow);
     }
     if matches!(weight, Weight::Primary | Weight::Gold | Weight::Danger) {
@@ -597,6 +672,7 @@ pub fn pill(
     caret: bool,
     action: impl Bundle,
 ) -> Entity {
+    let rim = Weight::Secondary.rim();
     let face = commands
         .spawn((
             Role::Pill,
@@ -607,14 +683,22 @@ pub fn pill(
                 align_items: AlignItems::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(tokens::CONTROL),
-            BorderColor::all(tokens::BORDER),
+            button_surface_gradient(Weight::Secondary, false),
+            BorderColor::all(rim),
             super::surfaces::elevation_control(),
             UiTransform::default(),
-            crate::ambience::Feel::new(tokens::CONTROL),
+            crate::ambience::Feel::rising_to(tokens::CONTROL, Color::srgba(0.13, 0.23, 0.32, 0.95)),
+            crate::ambience::FeelBorder {
+                rest: rim,
+                hot: tokens::ACCENT.with_alpha(0.78),
+                press: tokens::PRIMARY_EDGE.with_alpha(0.85),
+            },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
         ))
         .id();
     if let Some(colour) = dot {
@@ -778,6 +862,11 @@ pub fn chip(
     } else {
         kit.m.scaled(32.0)
     };
+    let rest_rim = if on {
+        tokens::ACCENT
+    } else {
+        Weight::Secondary.rim()
+    };
     let face = commands
         .spawn((
             Role::Chip,
@@ -788,6 +877,7 @@ pub fn chip(
                 align_items: AlignItems::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(if on {
@@ -795,14 +885,31 @@ pub fn chip(
             } else {
                 tokens::CONTROL
             }),
-            BorderColor::all(if on { tokens::ACCENT } else { tokens::BORDER }),
+            button_surface_gradient(
+                if on {
+                    Weight::Primary
+                } else {
+                    Weight::Secondary
+                },
+                false,
+            ),
+            BorderColor::all(rest_rim),
             super::surfaces::elevation_control(),
-            crate::ambience::Feel::new(if on {
-                tokens::SELECTED
+            if on {
+                crate::ambience::Feel::new(tokens::SELECTED)
             } else {
-                tokens::CONTROL
-            }),
+                crate::ambience::Feel::rising_to(
+                    tokens::CONTROL,
+                    Color::srgba(0.13, 0.23, 0.32, 0.95),
+                )
+            },
+            crate::ambience::FeelBorder {
+                rest: rest_rim,
+                hot: tokens::ACCENT.with_alpha(0.88),
+                press: tokens::PRIMARY_EDGE,
+            },
             crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
         ))
         .id();
     let words = if let Some(rest) = text.strip_prefix("\u{2605} ") {
@@ -1007,6 +1114,10 @@ pub fn segmented<B: Bundle>(
     for (i, text) in items.iter().enumerate() {
         let on = i == selected;
         let face = segment_face(commands, inner_h, kit.m.px(12.0), None, RADIUS_CONTROL, on);
+        commands
+            .entity(face)
+            .entry::<Node>()
+            .and_modify(|mut node| node.flex_grow = 1.0);
         let words = label(
             commands,
             kit,
@@ -1020,6 +1131,10 @@ pub fn segmented<B: Bundle>(
             .entity(wrapper)
             .entry::<Node>()
             .and_modify(|mut node| {
+                // Share the track's full width when a column parent stretches
+                // the control (leaving no empty hollow void), while staying
+                // snug to the labels in an auto-sized row.
+                node.flex_grow = 1.0;
                 // Bleed the hit box 1 px into the outer frame's 1 px border so
                 // the outer track matches `button` height to the pixel while
                 // `Role::Hit` keeps its full `kit.m.hit` vertical span.
@@ -2140,6 +2255,103 @@ mod tests {
         }
     }
 
+    /// In a column parent (`AlignItems::Stretch`), `segmented` segments share
+    /// the full stretched track width with no trailing hollow void; in a row
+    /// parent, the track still hugs its segments.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[test]
+    fn segmented_fills_stretched_column_track_and_hugs_in_row() {
+        use super::super::size::{TextSize, Viewport};
+
+        let (mut app, fonts) = super::super::header::tests::layout_app();
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
+            german: false,
+        };
+        let (col_root, col_seg, row_root, row_seg) = {
+            let mut commands = app.world_mut().commands();
+            let col_root = commands
+                .spawn(Node {
+                    width: px_fixed(600.0),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .id();
+            let col_seg = segmented(
+                &mut commands,
+                kit,
+                &["Off", "Break the loop", "Draw"],
+                0,
+                |_| (),
+            );
+            commands.entity(col_root).add_child(col_seg);
+
+            let row_root = commands
+                .spawn(Node {
+                    width: px_fixed(600.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .id();
+            let row_seg = segmented(
+                &mut commands,
+                kit,
+                &["Off", "Break the loop", "Draw"],
+                0,
+                |_| (),
+            );
+            commands.entity(row_root).add_child(row_seg);
+            (col_root, col_seg, row_root, row_seg)
+        };
+        app.world_mut().flush();
+        app.update();
+        app.update();
+
+        let col_w = app
+            .world()
+            .get::<ComputedNode>(col_seg)
+            .expect("col seg")
+            .size()
+            .x;
+        let seg_sum: f32 = app
+            .world()
+            .get::<Children>(col_seg)
+            .expect("col segments")
+            .iter()
+            .map(|e| {
+                app.world()
+                    .get::<ComputedNode>(e)
+                    .expect("segment")
+                    .size()
+                    .x
+            })
+            .sum();
+        assert!(
+            (col_w - 600.0).abs() < 1.0,
+            "column segmented track stretches to column width ({col_w})"
+        );
+        // 2 px border + 4 px horizontal track padding + 2 * 2 px column gaps = 10 px chrome.
+        assert!(
+            (col_w - seg_sum) <= 12.0,
+            "segments fill stretched track with no trailing void (track {col_w}, segments {seg_sum})"
+        );
+
+        let row_w = app
+            .world()
+            .get::<ComputedNode>(row_seg)
+            .expect("row seg")
+            .size()
+            .x;
+        assert!(
+            row_w < 500.0 && row_w > 0.0,
+            "row segmented track stays snug to its labels ({row_w})"
+        );
+        app.world_mut().entity_mut(col_root).despawn();
+        app.world_mut().entity_mut(row_root).despawn();
+    }
+
     /// Disabled buttons spawn a root-level floating tooltip above sheets and
     /// dialogs (never a squashed column under the button, even under Touch),
     /// trigger on `PickingInteraction`, `HoverMap` over `Disabled` controls, and
@@ -2652,5 +2864,243 @@ mod tests {
             Some(Display::Flex),
             "tooltip owned inside the modal sheet remains active"
         );
+    }
+
+    #[test]
+    fn modal_sheets_and_scrims_share_header_clearing_insets_on_desktop_and_fill_phone() {
+        use super::super::size::{InputClass, Platform, TextSize, Viewport};
+        let (mut app, fonts) = crate::shellkit::header::tests::layout_app();
+        let desktop = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
+            german: false,
+        };
+        let phone = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(
+                Viewport {
+                    width: 844.0,
+                    height: 390.0,
+                    platform: Platform::Desktop,
+                    input: InputClass::Touch,
+                },
+                TextSize::M,
+            ),
+            german: false,
+        };
+        let (desktop_sheet_scrim, desktop_dialog_scrim, phone_sheet_scrim) = {
+            let mut commands = app.world_mut().commands();
+            let sheet_box = super::super::surfaces::sheet_box(
+                &mut commands,
+                desktop,
+                super::super::surfaces::SheetWidth::Medium,
+                "Modal",
+                &[],
+                &[],
+            );
+            let desktop_sheet_scrim = super::super::surfaces::sheet(&mut commands, sheet_box);
+            let dialog = super::super::surfaces::dialog(
+                &mut commands,
+                desktop,
+                desktop.m.px(600.0),
+                tokens::BORDER,
+                (),
+            );
+            let desktop_dialog_scrim =
+                super::super::surfaces::scrim(&mut commands, desktop, tokens::z::SHEET, (), dialog);
+            let phone_box = super::super::surfaces::sheet_box(
+                &mut commands,
+                phone,
+                super::super::surfaces::SheetWidth::Medium,
+                "Phone",
+                &[],
+                &[],
+            );
+            let phone_sheet_scrim = super::super::surfaces::sheet(&mut commands, phone_box);
+            (desktop_sheet_scrim, desktop_dialog_scrim, phone_sheet_scrim)
+        };
+        app.update();
+
+        let expected = super::super::surfaces::modal_insets(desktop);
+        assert_eq!(
+            app.world()
+                .get::<Node>(desktop_sheet_scrim)
+                .unwrap()
+                .padding,
+            expected,
+            "surfaces::sheet adopts the shared desktop modal insets"
+        );
+        assert_eq!(
+            app.world()
+                .get::<Node>(desktop_dialog_scrim)
+                .unwrap()
+                .padding,
+            expected,
+            "surfaces::scrim uses the same shared desktop modal insets"
+        );
+        assert_eq!(
+            expected.top,
+            px_fixed(desktop.m.header + desktop.m.gap),
+            "desktop top inset clears the shell header"
+        );
+        assert_eq!(
+            app.world().get::<Node>(phone_sheet_scrim).unwrap().padding,
+            UiRect::ZERO,
+            "phone sheets keep zero outer margin and fill the viewport"
+        );
+    }
+
+    #[test]
+    fn fitting_sheet_box_hides_scrollbar_for_grid_body() {
+        use super::super::size::{TextSize, Viewport};
+        use super::super::surfaces::{self, SheetScroller, SheetWidth};
+        use bevy::ui_widgets::Scrollbar;
+
+        let (mut app, fonts) = crate::face::tests::layout_app();
+        app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1728.0, 1052.0), TextSize::M),
+            german: false,
+        };
+        {
+            let mut commands = app.world_mut().commands();
+            let root = commands
+                .spawn(Node {
+                    width: px_fixed(1728.0),
+                    height: px_fixed(1052.0),
+                    ..default()
+                })
+                .id();
+            let grid = commands
+                .spawn((
+                    Node {
+                        display: Display::Grid,
+                        width: Val::Percent(100.0),
+                        flex_shrink: 0.0,
+                        grid_template_columns: vec![RepeatedGridTrack::flex(2, 1.0)],
+                        column_gap: kit.m.px(8.0),
+                        row_gap: kit.m.px(5.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            for i in 0..24 {
+                let row = commands
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        min_height: kit.m.px(28.0),
+                        padding: UiRect::axes(kit.m.px(10.0), kit.m.px(3.0)),
+                        ..default()
+                    })
+                    .with_child((
+                        Text::new(format!("Card {i}")),
+                        crate::hud::tf(kit.fonts, kit.m.small),
+                    ))
+                    .id();
+                commands.entity(grid).add_child(row);
+            }
+            let close = button_compact(
+                &mut commands,
+                kit,
+                None,
+                "Close",
+                Weight::Secondary,
+                Live::Yes,
+                (),
+            );
+            let surface = surfaces::sheet_box_listed(
+                &mut commands,
+                kit,
+                SheetWidth::Large,
+                "Starter deck",
+                &[grid],
+                &[close],
+                (),
+            );
+            let scrim = surfaces::sheet(&mut commands, surface);
+            commands.entity(root).add_child(scrim);
+        }
+        app.world_mut().flush();
+        for _ in 0..5 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let (scroller, computed) = world
+            .query_filtered::<(Entity, &ComputedNode), With<SheetScroller>>()
+            .single(world)
+            .expect("sheet scroller");
+        assert!(
+            computed.content_size.y <= computed.size.y + 0.5,
+            "fitting grid sheet must not overhang ({:.1} > {:.1})",
+            computed.content_size.y,
+            computed.size.y
+        );
+        let bar_display = world
+            .query_filtered::<(&Scrollbar, &Node), With<crate::lobby::scrollbars::OnlyWhenNeeded>>()
+            .iter(world)
+            .find(|(bar, _)| bar.target == scroller)
+            .map(|(_, node)| node.display)
+            .expect("sheet scrollbar");
+        assert_eq!(
+            bar_display,
+            Display::None,
+            "fitting sheet_box_listed must keep its OnlyWhenNeeded scrollbar hidden"
+        );
+    }
+
+    #[test]
+    fn modern_buttons_carry_gradient_luminous_border_pulse_and_centered_icon() {
+        let mut world = World::new();
+        let fonts = fonts();
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(
+                super::super::size::Viewport::desktop(1440.0, 900.0),
+                super::super::size::TextSize::M,
+            ),
+            german: false,
+        };
+        let mut wrappers = Vec::new();
+        {
+            let mut commands = world.commands();
+            for weight in [Weight::Primary, Weight::Secondary, Weight::Ghost] {
+                let w = button_with_icon(
+                    &mut commands,
+                    kit,
+                    crate::hud::glyph::PLUS,
+                    "Table",
+                    weight,
+                    Live::Yes,
+                    None,
+                    (),
+                );
+                wrappers.push((weight, w));
+            }
+        }
+        world.flush();
+        for (weight, wrapper) in wrappers {
+            let face = world.get::<Children>(wrapper).unwrap()[0];
+            let node = world.get::<Node>(face).unwrap();
+            assert_eq!(node.align_items, AlignItems::Center, "{weight:?}");
+            assert!(
+                world.get::<BackgroundGradient>(face).is_some(),
+                "{weight:?} button has subtle surface gradient"
+            );
+            assert!(
+                world.get::<crate::ambience::FeelBorder>(face).is_some(),
+                "{weight:?} button has FeelBorder"
+            );
+            assert!(
+                world.get::<crate::ambience::ClickPulse>(face).is_some(),
+                "{weight:?} button has ClickPulse"
+            );
+            let feel = world.get::<crate::ambience::Feel>(face).unwrap();
+            assert!((feel.lift - 0.0).abs() < 1e-6, "{weight:?} keeps lift=0");
+            let icon_child = world.get::<Children>(face).unwrap()[0];
+            let layout = world.get::<TextLayout>(icon_child).unwrap();
+            assert_eq!(layout.linebreak, bevy::text::LineBreak::NoWrap);
+        }
     }
 }

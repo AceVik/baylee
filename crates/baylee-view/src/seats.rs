@@ -2,6 +2,38 @@ use crate::objects::CardIdentity;
 use baylee_core::ids::{ObjectId, PlayerId};
 use serde::{Deserialize, Serialize};
 
+thread_local! {
+    // A frozen native worker can still send the first version-113 layout.
+    static LEGACY_MANA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
+    LEGACY_MANA.get() && matches!(key, "until_end_of_turn" | "until_end_of_combat")
+}
+
+pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LEGACY_MANA.set(self.0);
+        }
+    }
+    let _restore = Restore(LEGACY_MANA.replace(true));
+    read()
+}
+
+fn omit_carried_mana(value: &[u32; 6]) -> bool {
+    LEGACY_MANA.get() || baylee_core::wire::left_out(value)
+}
+
+fn read_carried_mana<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<[u32; 6], D::Error> {
+    if LEGACY_MANA.get() {
+        Ok([0; 6])
+    } else {
+        <[u32; 6]>::deserialize(reader)
+    }
+}
+
 // --------------------------------------------------------------------- seats
 
 /// Mana floating in a seat's pool.
@@ -44,6 +76,24 @@ pub struct ManaPoolView {
     /// already included in the six plain color counts above (`CR 107.4h`).
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub snow: [u32; 6],
+    /// Mana floating per color (`ManaColor::index`) that stays until end of
+    /// turn (`ManaFlags::NO_EMPTY` without `UNTIL_END_OF_COMBAT`), already
+    /// included in the color counts above (`CR 500.5`).
+    #[serde(
+        default,
+        skip_serializing_if = "omit_carried_mana",
+        deserialize_with = "read_carried_mana"
+    )]
+    pub until_end_of_turn: [u32; 6],
+    /// Mana floating per color (`ManaColor::index`) that stays until end of
+    /// combat (`ManaFlags::UNTIL_END_OF_COMBAT`, e.g. firebending CR 702.189a),
+    /// already included in the color counts above (`CR 500.5`).
+    #[serde(
+        default,
+        skip_serializing_if = "omit_carried_mana",
+        deserialize_with = "read_carried_mana"
+    )]
+    pub until_end_of_combat: [u32; 6],
 }
 
 impl ManaPoolView {
@@ -68,6 +118,29 @@ impl ManaPoolView {
             + self.snow[3] as u64
             + self.snow[4] as u64
             + self.snow[5] as u64
+    }
+
+    /// Mana floating across all colors that stays until end of turn (`CR 500.5`).
+    #[must_use]
+    pub const fn until_end_of_turn_total(&self) -> u64 {
+        self.until_end_of_turn[0] as u64
+            + self.until_end_of_turn[1] as u64
+            + self.until_end_of_turn[2] as u64
+            + self.until_end_of_turn[3] as u64
+            + self.until_end_of_turn[4] as u64
+            + self.until_end_of_turn[5] as u64
+    }
+
+    /// Mana floating across all colors that stays until end of combat
+    /// (`CR 500.5`, `CR 702.189a`).
+    #[must_use]
+    pub const fn until_end_of_combat_total(&self) -> u64 {
+        self.until_end_of_combat[0] as u64
+            + self.until_end_of_combat[1] as u64
+            + self.until_end_of_combat[2] as u64
+            + self.until_end_of_combat[3] as u64
+            + self.until_end_of_combat[4] as u64
+            + self.until_end_of_combat[5] as u64
     }
 
     /// Just the restricted mana, whatever colour it is under.

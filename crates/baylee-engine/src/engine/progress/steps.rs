@@ -327,7 +327,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     /// Publish the entered phase and its history before collecting beginning triggers.
-    fn begin_step(&mut self, next_phase: Phase, next_step: Step) {
+    pub(in crate::engine) fn begin_step(&mut self, next_phase: Phase, next_step: Step) {
         if next_step == Step::Main {
             self.state.per_turn.main_phases_begun =
                 self.state.per_turn.main_phases_begun.saturating_add(1);

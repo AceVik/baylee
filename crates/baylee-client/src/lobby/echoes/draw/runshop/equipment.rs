@@ -21,6 +21,8 @@ pub(super) fn draw(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run
         .map(|entry| u16::from(entry.copies))
         .sum::<u16>()
         + u16::from(run.cards.formation.is_some());
+    let locked_in_duel =
+        matches!(run.phase, api::Phase::Reserved | api::Phase::Playing) && !ui.settling(run);
     icon_control(
         commands,
         top,
@@ -32,7 +34,7 @@ pub(super) fn draw(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run
         &Phrase::EchoesDeckButtonTip.fill(lang, &[&deck_total.to_string()]),
         Action::Page(Page::Deck),
         run.phase == api::Phase::Shop,
-        None,
+        locked_in_duel.then(|| Phrase::EchoesShopLockedInDuel.text(lang)),
     );
 
     let equipment = grid(commands, root, kit, 3);
@@ -80,6 +82,9 @@ pub(super) fn draw(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run
     let footer = row(commands, root, kit);
     let lead_space = crate::lobby::parts::grow(commands);
     commands.entity(footer).add_child(lead_space);
+    let can_abandon = can(ui, &Command::Abandon {});
+    let retire_reason = (!can_abandon && run.phase == api::Phase::Playing && !ui.settling(run))
+        .then(|| Phrase::EchoesRetireInDuelTip.text(lang));
     icon_control(
         commands,
         footer,
@@ -90,8 +95,8 @@ pub(super) fn draw(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run
         IconTone::Danger,
         Phrase::EchoesRetireTip.text(lang),
         Action::Abandon,
-        can(ui, &Command::Abandon {}),
-        None,
+        can_abandon,
+        retire_reason,
     );
 }
 

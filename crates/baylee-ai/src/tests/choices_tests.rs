@@ -1334,3 +1334,110 @@ fn void_number_choice_picks_best_hostile_mana_value_instead_of_u32_max() {
         "Void chooses the opponent's 4-drop mana value rather than trading down at 2 or falling through to u32::MAX"
     );
 }
+
+#[test]
+fn choose_first_cost_branch_reads_spell_either_cost_even_when_ability_index_is_spell() {
+    let me = PlayerId::new(0);
+    let mut m1 = carded(permanent(obj(1), me, 0), "Mountain", TypeSet::LAND);
+    m1.subtypes
+        .insert(baylee_core::generated::subtypes::land::MOUNTAIN);
+    let mut m2 = carded(permanent(obj(2), me, 0), "Mountain", TypeSet::LAND);
+    m2.subtypes
+        .insert(baylee_core::generated::subtypes::land::MOUNTAIN);
+    let mut v = view(0, &[5, 20], vec![m1, m2]);
+    v.seats[0].mana_pool.red = 1;
+    let redirect = hand_card(20, "Redirect Lightning");
+    let pending = Pending::YesNo {
+        player: me,
+        prompt: baylee_engine::choice::YesNoPrompt::ChooseFirstCostBranch { index: 0 },
+        source: Some(baylee_core::ids::AbilityRef::new(redirect.card.index, 0)),
+    };
+    let ctx = baylee_engine::engine::DecisionContext {
+        actor: Some(me),
+        source: Some(redirect.id),
+        printed: baylee_engine::object::PrintedFace::new(redirect.card.index, 0),
+        ability_index: Some(0),
+        cost: Some(baylee_core::mana!("{R}")),
+        ..Default::default()
+    };
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(&v, &pending, &ctx),
+        PlayerAction::YesNo(false),
+        "at 5 life with {{R}} floating and two untapped Mountains, house AI pays {{2}} instead of dying to PayLife(5)"
+    );
+}
+
+#[test]
+fn station_activates_below_threshold_stops_when_stationed_and_taps_highest_power_helper() {
+    use baylee_cards_dsl::{Amount, CounterKind, Effect};
+    use baylee_engine::choice::ChoicePrompt;
+
+    static STATION_EFFECTS: &[Effect] = &[Effect::AddCounter {
+        kind: CounterKind::Charge,
+        amount: Amount::TappedPower,
+    }];
+
+    let me = PlayerId::new(0);
+    let mut craft = carded(
+        permanent(obj(1), me, 0),
+        "Atmospheric Greenhouse",
+        TypeSet::ARTIFACT,
+    );
+    craft
+        .subtypes
+        .insert(baylee_core::generated::subtypes::artifact::SPACECRAFT);
+    let wall = permanent(obj(2), me, 0);
+    let pilot = permanent(obj(3), me, 4);
+
+    let mut v = view(0, &[20, 20], vec![craft, wall, pilot]);
+    v.phase = baylee_view::Phase::SecondMain;
+    let legal = baylee_engine::choice::LegalActions {
+        abilities: vec![(obj(1), 0)],
+        ..Default::default()
+    };
+    let priority = Pending::Priority {
+        player: me,
+        legal: Box::new(legal),
+    };
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act(&v, &priority),
+        PlayerAction::ActivateAbility {
+            source: obj(1),
+            ability_index: 0,
+        },
+        "unstationed Spacecraft activates Station in second main when a positive-power creature is untapped"
+    );
+
+    // Paying Station's CostTap picks the 4-power creature ahead of the 0-power Wall.
+    let tap_ctx = baylee_engine::engine::DecisionContext {
+        source: Some(obj(1)),
+        effects: STATION_EFFECTS,
+        ..Default::default()
+    };
+    let tap_pending = Pending::ChooseCards {
+        player: me,
+        options: vec![obj(2), obj(3)],
+        min: 1,
+        max: 1,
+        prompt: ChoicePrompt::CostTap,
+        total: None,
+    };
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(&v, &tap_pending, &tap_ctx),
+        PlayerAction::ChooseObjects {
+            objects: vec![obj(3)]
+        },
+        "Station CostTap selects the highest-power helper instead of a 0-power creature"
+    );
+
+    // Once at or above its 8+ threshold, Station is not activated to waste blockers.
+    v.battlefield[0].counters = vec![baylee_view::CounterEntry {
+        kind: baylee_view::CounterKind::Charge,
+        count: 8,
+    }];
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act(&v, &priority),
+        PlayerAction::PassPriority,
+        "fully stationed Spacecraft without unbounded charge scaling stops tapping creatures"
+    );
+}

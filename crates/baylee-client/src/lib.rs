@@ -40,6 +40,8 @@
 use baylee_cards_pool as _;
 
 pub mod abilities;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod advent_duel;
 mod aibadge;
 pub mod ambience;
 #[cfg(target_os = "macos")]
@@ -158,6 +160,13 @@ use baylee_view::{GameStatic, PlayerView};
 use bevy::prelude::*;
 use host::{DuelHost, HostMessage, LinkState};
 
+#[cfg(any(
+    test,
+    feature = "embedded-host",
+    target_arch = "wasm32",
+    target_os = "android",
+    target_os = "ios"
+))]
 pub use host::LocalHost;
 pub use lobby::{LobbyPlugin, LobbyState};
 pub use net::{NetworkHost, SeatTicket};
@@ -1162,7 +1171,7 @@ fn collect_projection(
 }
 
 /// Drains the host and keeps the client's state current.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn poll_host(
     host: Option<ResMut<InstalledHost>>,
     mut duel: ResMut<Duel>,
@@ -1173,6 +1182,7 @@ fn poll_host(
     mut journey: Option<ResMut<arrival::Journey>>,
     time: Option<Res<Time<Real>>>,
     mut placing: Option<ResMut<table::Placing>>,
+    #[cfg(not(target_arch = "wasm32"))] mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
 ) {
     let Some(mut host) = host else {
         return;
@@ -1212,6 +1222,10 @@ fn poll_host(
                 }
                 if let Some(journey) = journey.as_mut() {
                     journey.changed_scene();
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(advent) = advent.as_deref_mut() {
+                    advent.on_accepted();
                 }
                 duel.receive_view(*view);
                 rebuild_board(&mut duel);
@@ -1264,6 +1278,10 @@ fn poll_host(
                 }
             }
             HostMessage::Choice(pending) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(advent) = advent.as_deref_mut() {
+                    advent.on_accepted();
+                }
                 if matches!(*pending, Pending::GameOver(_)) {
                     next.set(DuelPhase::Finished);
                     reports.write(DuelReport::Finished);
@@ -1271,6 +1289,10 @@ fn poll_host(
                 duel.receive_choice(*pending);
             }
             HostMessage::Failed(reason) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(advent) = advent.as_deref_mut() {
+                    advent.on_refused();
+                }
                 // Gated the way the prompt bar's refusal line is: a game that
                 // has ended keeps none of the things that answer a question,
                 // and a refusal chiming over the end screen would be the
@@ -1648,7 +1670,11 @@ fn link_note(schedule: &Retry, table: Window, here: Option<bool>) -> LinkNote {
 }
 
 /// Sends everything the player has queued.
-fn flush_outbox(host: Option<ResMut<InstalledHost>>, mut duel: ResMut<Duel>) {
+fn flush_outbox(
+    host: Option<ResMut<InstalledHost>>,
+    mut duel: ResMut<Duel>,
+    #[cfg(not(target_arch = "wasm32"))] mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
+) {
     let Some(mut host) = host else {
         return;
     };
@@ -1670,10 +1696,24 @@ fn flush_outbox(host: Option<ResMut<InstalledHost>>, mut duel: ResMut<Duel>) {
         return;
     }
     for action in std::mem::take(&mut duel.outbox) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(advent) = advent.as_deref_mut() {
+            advent.record_submitted(&action);
+        }
         host.0.submit(action);
     }
     // The answer has been sent; the next choice replaces this one.
+    let duel = &mut *duel;
     duel.interaction = None;
+    // A choice-owned zone browser (e.g. ordering triggers on the stack) must
+    // close as soon as its answer is sent, rather than remaining stranded and
+    // un-dismissible while an opponent holds priority (report 01a23111).
+    if let Some(view) = duel.view.as_ref()
+        && duel.browser.for_choice()
+        && view.looking_at.is_empty()
+    {
+        duel.browser.follow(view, None);
+    }
 }
 
 /// What the answer being built proposes for each permanent it names: the
@@ -1758,8 +1798,9 @@ impl Tear {
     }
 }
 
-/// Give back only a genuinely unused strip: consumables, emblems and dungeons
-/// need the same reserved place as designated commanders.
+/// Give back only a genuinely unused strip: consumables and dungeons
+/// need the same reserved place as designated commanders, while rules emblems
+/// stand on their own strip centered above the battlefield.
 fn reclaim_unused_command_space(layout: &mut TableLayout, view: &PlayerView) {
     for slot in &mut layout.slots {
         if view
@@ -1769,7 +1810,7 @@ fn reclaim_unused_command_space(layout: &mut TableLayout, view: &PlayerView) {
             && view
                 .command
                 .get(slot.player.get() as usize)
-                .is_none_or(Vec::is_empty)
+                .is_none_or(|objects| objects.iter().all(baylee_client_core::board::is_emblem))
         {
             slot.reclaim_command_strip();
         }

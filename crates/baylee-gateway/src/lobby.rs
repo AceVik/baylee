@@ -479,6 +479,30 @@ impl LobbyGame {
         self.kept == Kept::Restored
     }
 
+    /// Whether this table is a solo native Tower execution.
+    #[must_use]
+    pub(crate) fn is_tower(&self) -> bool {
+        self.execution
+            .as_ref()
+            .is_some_and(|identity| identity.variant == baylee_protocol::execution::Variant::Tower)
+    }
+
+    /// Whether this game belongs in public lobby listings ([`Lobby::page`] and
+    /// [`Lobby::tables`]).
+    ///
+    /// Finished tables, ranked matches, private Central challenges, solo Tower
+    /// runs, and frozen games restored after a restart (not yet attached to a
+    /// live engine) stay hidden from public lobby listings while remaining
+    /// resumable for their seated players through [`Lobby::resumable`].
+    #[must_use]
+    pub(crate) fn public_in_lobby(&self) -> bool {
+        self.state != LobbyState::Over
+            && self.ranked.is_none()
+            && self.challenge.is_none()
+            && !self.restored()
+            && !self.is_tower()
+    }
+
     /// The protocol this table speaks to its seats and spectators: that of the
     /// engine build it was given, which after an update may be older than this
     /// gateway's (`baylee_protocol::table_refusal`); this build's before an
@@ -1070,7 +1094,7 @@ impl Lobby {
         let mut matched: Vec<&LobbyGame> = self
             .games
             .values()
-            .filter(|g| g.state != LobbyState::Over && g.ranked.is_none())
+            .filter(|g| g.public_in_lobby())
             .filter(|g| {
                 query.matches(
                     g,
@@ -1161,7 +1185,7 @@ impl Lobby {
     pub fn tables(&self, me: &str, names: &crate::namebook::Names) -> Vec<LobbyTable> {
         self.games
             .values()
-            .filter(|g| g.state != LobbyState::Over && g.ranked.is_none())
+            .filter(|g| g.public_in_lobby())
             .map(|g| self.row(g, me, names))
             .collect()
     }
@@ -2204,5 +2228,64 @@ mod tests {
                 "a bridge's chair is nobody's"
             );
         }
+    }
+
+    #[test]
+    fn restored_challenge_and_tower_games_are_hidden_from_public_listings_but_remain_resumable() {
+        use baylee_protocol::execution::{Identity, Variant};
+
+        let (mut lobby, names) = lobby();
+        // Give Amy a live token on every table so `resumable` can see her chairs.
+        for game in lobby.games.values_mut() {
+            if let Some(seat) = game
+                .seats
+                .iter_mut()
+                .find(|s| s.account_id.as_deref() == Some("amy"))
+            {
+                seat.seat_token_hash = Some("tok-hash".into());
+            }
+        }
+        // `e` is Amy's running table: mark it restored (frozen across a restart).
+        lobby.games.get_mut("e").unwrap().kept = Kept::Restored;
+        // `b` is a private Central challenge.
+        lobby.games.get_mut("b").unwrap().challenge = Some([7u8; 16]);
+        // `c` is a solo Tower run.
+        lobby.games.get_mut("c").unwrap().execution = Some(Identity::native(
+            Variant::Tower,
+            baylee_build::short(),
+            baylee_build::COMMIT,
+            1,
+        ));
+
+        let (rows, total) = lobby.page_for("bob", &names, &LobbyQuery::default());
+        assert_eq!(
+            (ids(&rows), total),
+            (vec!["a".to_string(), "d".to_string()], 2),
+            "page() must hide restored, challenge, and tower games"
+        );
+        let mut unpaged = ids(&lobby.list_for("bob", &names));
+        unpaged.sort();
+        assert_eq!(
+            unpaged,
+            vec!["a".to_string(), "d".to_string()],
+            "tables() must hide restored, challenge, and tower games"
+        );
+
+        // Seated player still finds her restored/challenge/tower seats via resumable().
+        let resumable_ids: Vec<String> = lobby
+            .resumable("amy")
+            .into_iter()
+            .map(|seat| seat.game_id)
+            .collect();
+        assert!(
+            resumable_ids.contains(&"e".to_string()),
+            "restored game stays resumable for its seated player: {resumable_ids:?}"
+        );
+
+        // Once the restored game attaches an engine (`Kept::Whole`), it appears again.
+        lobby.games.get_mut("e").unwrap().kept = Kept::Whole;
+        let (rows_after, total_after) = lobby.page_for("bob", &names, &LobbyQuery::default());
+        assert_eq!(total_after, 3);
+        assert!(ids(&rows_after).contains(&"e".to_string()));
     }
 }

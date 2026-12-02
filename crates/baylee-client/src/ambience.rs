@@ -13,11 +13,11 @@
 //! the cheaper of the two — one full-screen pass with no texture to load, no
 //! bytes in the wasm bundle, and nothing to fail to fetch in a browser.
 
-use bevy::picking::hover::PickingInteraction;
+use bevy::picking::hover::{Hovered, PickingInteraction};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
-use bevy::ui::UiTransform;
+use bevy::ui::{Pressed, UiTransform};
 
 use bevy::asset::embedded_asset;
 
@@ -100,6 +100,7 @@ impl Default for Ambient {
 /// node: the animation writes to [`BackgroundColor`] every frame, so after
 /// one hover the node's own colour is no longer the colour it started with.
 #[derive(Component, Clone, Copy)]
+#[require(PickingInteraction)]
 pub struct Feel {
     /// The colour the button rests at.
     pub base: Color,
@@ -227,6 +228,75 @@ impl ClickPulse {
         }
     }
 
+    /// Stationary luminous click pulse for a secondary glass/control button.
+    #[must_use]
+    pub const fn secondary() -> Self {
+        Self {
+            flash_bg: Color::srgba(0.16, 0.30, 0.42, 0.94),
+            flash_border: Color::srgb(0.62, 0.90, 0.96),
+            halo: Color::srgba(0.34, 0.78, 0.86, 0.42),
+            keep_elevation: true,
+            energy: 0.0,
+            was_pressed: false,
+        }
+    }
+
+    /// Stationary luminous click pulse for a warm gold CTA button.
+    #[must_use]
+    pub const fn gold() -> Self {
+        Self {
+            flash_bg: Color::srgb(0.72, 0.56, 0.24),
+            flash_border: Color::srgb(1.0, 0.92, 0.66),
+            halo: Color::srgba(0.96, 0.78, 0.34, 0.48),
+            keep_elevation: true,
+            energy: 0.0,
+            was_pressed: false,
+        }
+    }
+
+    /// Stationary luminous click pulse for a destructive / sign-out button.
+    #[must_use]
+    pub const fn danger() -> Self {
+        Self {
+            flash_bg: Color::srgb(0.68, 0.22, 0.26),
+            flash_border: Color::srgb(1.0, 0.72, 0.74),
+            halo: Color::srgba(0.92, 0.34, 0.38, 0.46),
+            keep_elevation: true,
+            energy: 0.0,
+            was_pressed: false,
+        }
+    }
+
+    /// Stationary luminous click pulse for a transparent ghost button.
+    #[must_use]
+    pub const fn ghost() -> Self {
+        Self {
+            flash_bg: Color::srgba(0.18, 0.34, 0.44, 0.72),
+            flash_border: Color::srgba(0.58, 0.88, 0.96, 0.85),
+            halo: Color::srgba(0.34, 0.78, 0.88, 0.36),
+            keep_elevation: false,
+            energy: 0.0,
+            was_pressed: false,
+        }
+    }
+
+    /// Stationary luminous click pulse derived from a custom button accent
+    /// colour (e.g., community pills, donation card, utility buttons).
+    #[must_use]
+    pub fn accent(accent: Color, keep_elevation: bool) -> Self {
+        let flash_bg = blend(Color::srgba(0.10, 0.17, 0.24, 0.94), accent, 0.42);
+        let flash_border = lighter(accent, 0.38).with_alpha(0.98);
+        let halo = accent.with_alpha(0.46);
+        Self {
+            flash_bg,
+            flash_border,
+            halo,
+            keep_elevation,
+            energy: 0.0,
+            was_pressed: false,
+        }
+    }
+
     /// Stationary luminous click pulse for a compact dialog `×` close button
     /// or inline/chip hyperlink.
     #[must_use]
@@ -239,6 +309,96 @@ impl ClickPulse {
             energy: 0.0,
             was_pressed: false,
         }
+    }
+}
+
+/// Stable logical identity for a [`ClickPulse`] control so active click flares
+/// survive full UI rebuilds (for example when clicking a Login button parks a
+/// text field's caret or toggles a corner switch).
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct PulseKey(pub(crate) u64);
+
+/// Deterministic FNV-1a pulse key derived from a [`crate::shellkit::focus::Stop`],
+/// letting every keyboard-indexed button preserve its click flare across rebuilds
+/// automatically.
+#[must_use]
+pub(crate) fn stop_pulse_key(stop: &crate::shellkit::focus::Stop) -> u64 {
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut h = OFFSET;
+    for byte in stop
+        .table
+        .as_bytes()
+        .iter()
+        .chain(std::iter::once(&0xff))
+        .chain(stop.id.as_bytes())
+    {
+        h ^= u64::from(*byte);
+        h = h.wrapping_mul(PRIME);
+    }
+    h ^= u64::from(stop.item) | 0x100;
+    h = h.wrapping_mul(PRIME);
+    h
+}
+
+/// Remembers in-flight [`ClickPulse`] energies across UI tree rebuilds and
+/// decays them quietly to zero with zero allocations or writes at rest.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct ClickPulseMemory {
+    active: Vec<(u64, f32)>,
+}
+
+impl ClickPulseMemory {
+    /// Triggers a full-energy stationary click pulse for logical control `key`.
+    pub(crate) fn trigger(&mut self, key: u64) {
+        if let Some((_, energy)) = self.active.iter_mut().find(|(k, _)| *k == key) {
+            *energy = 1.0;
+        } else {
+            if self.active.len() >= 16 {
+                self.active.remove(0);
+            }
+            self.active.push((key, 1.0));
+        }
+    }
+
+    /// Records the current energy of a live control so a rebuild mid-pulse
+    /// resumes smoothly rather than vanishing.
+    fn record(&mut self, key: u64, energy: f32) {
+        if energy <= 0.004 {
+            if let Some(pos) = self.active.iter().position(|(k, _)| *k == key) {
+                self.active.swap_remove(pos);
+            }
+            return;
+        }
+        if let Some((_, stored)) = self.active.iter_mut().find(|(k, _)| *k == key) {
+            *stored = stored.max(energy);
+        } else {
+            if self.active.len() >= 16 {
+                self.active.remove(0);
+            }
+            self.active.push((key, energy));
+        }
+    }
+
+    fn get(&self, key: u64) -> f32 {
+        self.active
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map_or(0.0, |(_, e)| *e)
+    }
+
+    fn decay(&mut self, factor: f32, still: bool) {
+        if self.active.is_empty() {
+            return;
+        }
+        if still {
+            self.active.clear();
+            return;
+        }
+        for (_, energy) in &mut self.active {
+            *energy *= factor;
+        }
+        self.active.retain(|(_, energy)| *energy >= 0.004);
     }
 }
 
@@ -256,7 +416,8 @@ impl Plugin for AmbiencePlugin {
         // The button animation is arithmetic over components and runs
         // anywhere, including in the headless tests that build the lobby's
         // node tree without a renderer.
-        app.add_systems(Update, (feel, click_pulse).chain())
+        app.init_resource::<ClickPulseMemory>()
+            .add_systems(Update, (feel, click_pulse).chain())
             .add_systems(PostUpdate, breathe.after(bevy::ui::UiSystems::Layout));
         // The surface is not: embedding a shader needs an asset server, and a
         // UI material needs a render world. A test app has neither, and
@@ -268,7 +429,10 @@ impl Plugin for AmbiencePlugin {
         embedded_asset!(app, "shaders/ambience.wesl");
         // The shell kit's primary-button light (`shellkit::sheen`).
         embedded_asset!(app, "shaders/kit_sheen.wesl");
+        // The front door's unified support/funding card shimmer & liquid progress bar.
+        embedded_asset!(app, "shaders/donate_aura.wesl");
         embedded_asset!(app, "shaders/chat_glass.wesl");
+        embedded_asset!(app, "shaders/ranked_aura.wesl");
         app.add_plugins(UiMaterialPlugin::<AmbienceMaterial>::default());
     }
 }
@@ -348,6 +512,8 @@ pub(crate) fn feel(
     mut buttons: Query<(
         &mut Feel,
         Option<&PickingInteraction>,
+        Option<&Hovered>,
+        Has<Pressed>,
         Option<&Pickable>,
         Option<&ChildOf>,
         &mut BackgroundColor,
@@ -355,7 +521,7 @@ pub(crate) fn feel(
         Option<(&FeelBorder, &mut BorderColor)>,
         Option<(&FeelShadow, &mut BoxShadow)>,
     )>,
-    held: Query<&PickingInteraction>,
+    held: Query<(Option<&PickingInteraction>, Option<&Hovered>, Has<Pressed>)>,
 ) {
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let raw_dt = time.delta_secs();
@@ -369,19 +535,35 @@ pub(crate) fn feel(
     } else {
         1.0 - (-FEEL_RATE * dt).exp()
     };
-    for (mut feel, own, pickable, parent, mut colour, mut transform, border_opt, shadow_opt) in
-        &mut buttons
+    for (
+        mut feel,
+        own,
+        own_hovered,
+        own_pressed,
+        pickable,
+        parent,
+        mut colour,
+        mut transform,
+        border_opt,
+        shadow_opt,
+    ) in &mut buttons
     {
         let ignored = pickable.is_some_and(|p| !p.is_hoverable && !p.should_block_lower);
-        let interaction = if ignored {
-            parent.and_then(|p| held.get(p.parent()).ok())
+        let (interaction, hovered, pressed) = if ignored {
+            parent
+                .and_then(|p| held.get(p.parent()).ok())
+                .map_or((None, false, false), |(p, h, pr)| {
+                    (p, h.is_some_and(Hovered::get), pr)
+                })
         } else {
-            own
+            (own, own_hovered.is_some_and(Hovered::get), own_pressed)
         };
-        let target = match interaction {
-            Some(PickingInteraction::Pressed) => -1.0,
-            Some(PickingInteraction::Hovered) => 1.0,
-            _ => 0.0,
+        let target = if pressed || matches!(interaction, Some(PickingInteraction::Pressed)) {
+            -1.0
+        } else if hovered || matches!(interaction, Some(PickingInteraction::Hovered)) {
+            1.0
+        } else {
+            0.0
         };
         // `is_changed` and not `is_added`: a control whose resting tone was
         // changed in place (the report's boxes, `report::form::retick`) has
@@ -431,17 +613,25 @@ pub(crate) fn feel(
 }
 
 /// Drives stationary [`ClickPulse`] flares without touching `UiTransform`.
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+#[allow(
+    clippy::type_complexity,
+    clippy::too_many_arguments,
+    clippy::too_many_lines
+)]
 pub(crate) fn click_pulse(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     clicks: Option<Res<Messages<bevy::picking::events::PointerClick>>>,
+    mut memory: Option<ResMut<ClickPulseMemory>>,
     mut click_cursor: Local<bevy::ecs::message::MessageCursor<bevy::picking::events::PointerClick>>,
     mut controls: Query<(
         Entity,
         Ref<Feel>,
         &mut ClickPulse,
+        Option<&PulseKey>,
+        Option<&crate::shellkit::focus::Stop>,
         Option<&PickingInteraction>,
+        Has<Pressed>,
         Option<&Pickable>,
         Option<&ChildOf>,
         &mut BackgroundColor,
@@ -449,7 +639,12 @@ pub(crate) fn click_pulse(
         Option<&mut BoxShadow>,
         Option<&crate::shellkit::sheen::SheenSurface>,
     )>,
-    held: Query<&PickingInteraction>,
+    held: Query<(
+        Option<&PickingInteraction>,
+        Has<Pressed>,
+        Option<&PulseKey>,
+        Option<&crate::shellkit::focus::Stop>,
+    )>,
     mut sheen_materials: Option<ResMut<Assets<crate::shellkit::sheen::SheenMaterial>>>,
 ) {
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
@@ -468,11 +663,19 @@ pub(crate) fn click_pulse(
         }
     }
     let decay = (-11.0 * dt).exp();
+    if let Some(mem) = memory.as_deref_mut()
+        && !mem.active.is_empty()
+    {
+        mem.decay(decay, still);
+    }
     for (
         entity,
         feel,
         mut pulse,
+        own_key,
+        own_stop,
         own,
+        own_pressed,
         pickable,
         parent,
         mut colour,
@@ -487,27 +690,47 @@ pub(crate) fn click_pulse(
         } else {
             entity
         };
-        let interaction = if ignored {
-            parent.and_then(|p| held.get(p.parent()).ok())
+        let (interaction, native_pressed, parent_key, parent_stop) = if ignored {
+            parent
+                .and_then(|p| held.get(p.parent()).ok())
+                .unwrap_or((None, false, None, None))
         } else {
-            own
+            (own, own_pressed, None, None)
         };
-        let pressed = matches!(interaction, Some(PickingInteraction::Pressed));
+        let key = own_key
+            .or(parent_key)
+            .map(|k| k.0)
+            .or_else(|| own_stop.or(parent_stop).map(stop_pulse_key));
+        let remembered = key
+            .and_then(|k| memory.as_deref().map(|m| m.get(k)))
+            .unwrap_or(0.0);
+        let pressed = native_pressed || matches!(interaction, Some(PickingInteraction::Pressed));
         let just_clicked =
             clicked_entities.contains(&entity) || clicked_entities.contains(&hit_target);
         let prev_energy = pulse.energy;
+        let seeded = prev_energy.max(remembered);
         let next_energy = if still {
             if pressed { 1.0 } else { 0.0 }
         } else if (pressed && !pulse.was_pressed) || just_clicked {
             1.0
         } else if pressed {
-            prev_energy.max(0.72)
-        } else if prev_energy > 0.0 {
-            let next = prev_energy * decay;
+            seeded.max(0.72)
+        } else if seeded > 0.0 {
+            let next = if remembered > prev_energy {
+                remembered
+            } else {
+                prev_energy * decay
+            };
             if next < 0.004 { 0.0 } else { next }
         } else {
             0.0
         };
+
+        if let (Some(k), Some(mem)) = (key, memory.as_deref_mut())
+            && (pressed || just_clicked || next_energy > 0.004)
+        {
+            mem.record(k, next_energy);
+        }
 
         if pulse.was_pressed == pressed
             && prev_energy == 0.0
@@ -560,7 +783,7 @@ fn paint_pulse_state(
     }
     if let Some(mut shadow) = shadow_opt {
         let mut layers = if pulse.keep_elevation {
-            crate::shellkit::surfaces::elevation_control().0
+            crate::shellkit::surfaces::elevation_control_at(feel.warmth).0
         } else {
             Vec::new()
         };
@@ -1016,6 +1239,64 @@ struct Globals { time: f32 };
                     .last_changed()
                     .is_newer_than(tick, now),
             "settled ClickPulse must write zero components at rest"
+        );
+    }
+
+    #[test]
+    fn feel_requires_picking_interaction_and_click_pulse_survives_rebuild_via_memory() {
+        use std::time::Duration;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ClickPulseMemory>()
+            .add_systems(Update, (feel, click_pulse).chain());
+
+        let stop = crate::shellkit::focus::Stop::new("front", "submit");
+        let base = Color::srgb(0.10, 0.25, 0.36);
+        // Spawning Feel without explicitly adding PickingInteraction must auto-insert it.
+        let btn = app
+            .world_mut()
+            .spawn((
+                Node::default(),
+                BackgroundColor(base),
+                BorderColor::all(Color::WHITE),
+                BoxShadow::default(),
+                Feel::tinting_to(base, Color::srgb(0.20, 0.42, 0.56)),
+                ClickPulse::primary(),
+                stop,
+            ))
+            .id();
+        assert!(
+            app.world().get::<PickingInteraction>(btn).is_some(),
+            "Feel must require PickingInteraction so Bevy picking drives hover/press"
+        );
+
+        // Press triggers ClickPulse and stores energy in ClickPulseMemory.
+        *app.world_mut().get_mut::<PickingInteraction>(btn).unwrap() = PickingInteraction::Pressed;
+        app.update();
+        assert!(app.world().get::<ClickPulse>(btn).unwrap().energy >= 0.99);
+
+        // Simulate a UI tree rebuild (despawn old button, spawn a fresh one with same Stop).
+        app.world_mut().despawn(btn);
+        let rebuilt = app
+            .world_mut()
+            .spawn((
+                Node::default(),
+                BackgroundColor(base),
+                BorderColor::all(Color::WHITE),
+                BoxShadow::default(),
+                Feel::tinting_to(base, Color::srgb(0.20, 0.42, 0.56)),
+                ClickPulse::primary(),
+                stop,
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(16));
+        app.update();
+        let carried = app.world().get::<ClickPulse>(rebuilt).unwrap().energy;
+        assert!(
+            carried > 0.5,
+            "rebuilt control must inherit decaying ClickPulse energy, got {carried}"
         );
     }
 }

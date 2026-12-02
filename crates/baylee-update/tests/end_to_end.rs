@@ -396,6 +396,7 @@ fn with_automatic_checks_off_no_request_is_made() {
         Settings {
             check: false,
             install: true,
+            parallel: true,
         },
         false,
         Duration::from_millis(30),
@@ -449,6 +450,7 @@ fn a_check_reports_each_stage_of_staging_in_order() {
         Settings {
             check: true,
             install: true,
+            parallel: true,
         },
         false,
         Duration::from_hours(1),
@@ -457,6 +459,12 @@ fn a_check_reports_each_stage_of_staging_in_order() {
     let reports = until_done(&service);
     let mut stages = reports.iter();
     assert!(matches!(stages.next(), Some(Report::Checking { .. })));
+    // What is offered comes first, before anything is fetched.
+    let Some(Report::Stage(Stage::Offered(details))) = stages.next() else {
+        panic!("offered first: {reports:?}");
+    };
+    assert_eq!(details.version, NEWER);
+    assert_eq!(details.target, support::target(os));
     let Some(Report::Stage(Stage::Found {
         version,
         page,
@@ -487,7 +495,7 @@ fn a_check_reports_each_stage_of_staging_in_order() {
     let rest: Vec<_> = reports
         .iter()
         .filter(|r| !matches!(r, Report::Stage(Stage::Downloading(_))))
-        .skip(2)
+        .skip(3)
         .collect();
     assert!(
         matches!(
@@ -508,12 +516,12 @@ fn a_check_reports_each_stage_of_staging_in_order() {
         .iter()
         .rposition(|r| matches!(r, Report::Stage(Stage::Downloading(_))))
         .unwrap();
-    assert!(first == 2 && final_reading < verifying, "{reports:?}");
+    assert!(first == 3 && final_reading < verifying, "{reports:?}");
     assert_eq!(apply::staged(&install).unwrap().version, NEWER);
 }
 
-/// A release that is staged already, or only linked to, reports no stage:
-/// it begins and ends.
+/// A release that is staged already, or only linked to, reports no stage
+/// but what it offers: it begins, says what is there, and ends.
 #[test]
 fn a_check_with_nothing_to_download_reports_no_stage() {
     let os = Os::Linux;
@@ -526,6 +534,7 @@ fn a_check_with_nothing_to_download_reports_no_stage() {
         Settings {
             check: true,
             install: true,
+            parallel: true,
         },
         false,
         Duration::from_hours(1),
@@ -537,6 +546,7 @@ fn a_check_with_nothing_to_download_reports_no_stage() {
             reports.as_slice(),
             [
                 Report::Checking { .. },
+                Report::Stage(Stage::Offered(_)),
                 Report::Done(Outcome::Available {
                     why: Manual::Unsigned,
                     ..
@@ -563,6 +573,7 @@ fn the_first_check_leaves_as_soon_as_the_service_starts() {
         Settings {
             check: true,
             install: true,
+            parallel: true,
         },
         false,
         Duration::from_hours(1),
@@ -582,7 +593,8 @@ fn the_first_check_leaves_as_soon_as_the_service_starts() {
 }
 
 /// A client that stops listening in the middle of a download stops it:
-/// nothing is staged and no part of the archive is left behind.
+/// nothing is staged and no archive is left behind, only its part and the
+/// part's record, which the next check resumes from.
 #[test]
 fn a_download_nobody_waits_for_stops() {
     let os = Os::Linux;
@@ -606,7 +618,7 @@ fn a_download_nobody_waits_for_stops() {
         ),
         "{outcome:?}"
     );
-    assert_eq!(said.len(), 2, "found and one reading: {said:?}");
+    assert_eq!(said.len(), 3, "offered, found and one reading: {said:?}");
     assert_eq!(apply::staged(&install), None);
     let left: Vec<_> = std::fs::read_dir(install.stage()).map_or_default(|d| {
         d.flatten()
@@ -614,14 +626,23 @@ fn a_download_nobody_waits_for_stops() {
             .collect()
     });
     assert!(
-        left.iter().all(|n| {
-            std::path::Path::new(n)
-                .extension()
-                .is_none_or(|e| e != "part")
-                && !n.ends_with(".tar.gz")
-        }),
-        "left behind: {left:?}"
+        left.iter().all(|n| !n.ends_with(".tar.gz")),
+        "no archive left behind: {left:?}"
     );
+    assert!(left.iter().any(|n| n.ends_with(".tar.gz.part")), "{left:?}");
+    assert!(
+        left.iter().any(|n| n.ends_with(".tar.gz.part.json")),
+        "{left:?}"
+    );
+    // The next check finishes it, and stages it.
+    let again = checker.run(&context(os, &install, vec![test_key().verifying_key()]));
+    assert!(matches!(again, Outcome::Staged { .. }), "{again:?}");
+    let left: Vec<_> = std::fs::read_dir(install.stage()).map_or_default(|d| {
+        d.flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect()
+    });
+    assert!(left.iter().all(|n| !n.contains(".part")), "{left:?}");
 }
 
 /// On: at start, and again every period, the second time with the `ETag`.
@@ -637,6 +658,7 @@ fn with_automatic_checks_on_it_asks_at_start_and_every_period() {
         Settings {
             check: true,
             install: true,
+            parallel: true,
         },
         false,
         Duration::from_millis(100),
@@ -654,6 +676,7 @@ fn with_automatic_checks_on_it_asks_at_start_and_every_period() {
     service.send(Command::Settings(Settings {
         check: false,
         install: true,
+        parallel: true,
     }));
     std::thread::sleep(Duration::from_millis(150));
     let settled = stub.count();

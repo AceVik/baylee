@@ -639,6 +639,15 @@ fn type_keys(
 
 // ------------------------------------------------------------------ drawing
 
+/// Localized label for a ready-made language-model adapter preset.
+const fn preset_label(preset: Preset, lang: Lang) -> &'static str {
+    match (lang, preset) {
+        (Lang::De, Preset::DeepSeekAnthropic) => "DeepSeek (Anthropic-Protokoll)",
+        (Lang::De, Preset::LmStudio) => "LM Studio (dieser Rechner)",
+        _ => preset.label(),
+    }
+}
+
 /// Whether the variable named `name` is set, and not blank, in this
 /// program's environment — as the bridge's own reading of it
 /// (`baylee-seat`'s `Secret::new`) takes it. Its value is never kept.
@@ -791,14 +800,31 @@ pub(crate) fn sheet(
         out.commands,
         out.fonts,
         out.metrics,
-        &format!(
-            "{} {}",
-            Phrase::ShellAdvanced.text(lang),
-            if open { "\u{25b4}" } else { "\u{25be}" }
-        ),
+        Phrase::ShellAdvanced.text(lang),
         Press::Settings(SettingsPress::ProfileAdvanced),
         open,
     );
+    let chevron = out
+        .commands
+        .spawn((
+            Text::new(
+                if open {
+                    crate::hud::glyph::CHEVRON_UP
+                } else {
+                    crate::hud::glyph::CHEVRON_DOWN
+                }
+                .to_string(),
+            ),
+            crate::hud::icon_tf(out.fonts, out.metrics.small * 0.85),
+            TextColor(if open {
+                palette::DOCK_INK
+            } else {
+                palette::MUTED
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    out.commands.entity(toggle).add_child(chevron);
     out.tab(toggle);
     out.commands.entity(body).add_child(toggle);
     if open {
@@ -1043,7 +1069,7 @@ impl Drawn<'_, '_, '_> {
             .iter()
             .map(|preset| {
                 (
-                    preset.label(),
+                    preset_label(*preset, lang),
                     Press::Settings(SettingsPress::Seat(Act::AddPreset(*preset))),
                     false,
                 )
@@ -1375,22 +1401,26 @@ impl Drawn<'_, '_, '_> {
         };
         let state = self.keys.state(&entry).cloned();
         let busy = self.keys.busy(&entry);
+        let said = self.keys.said(&entry).map(str::to_string);
         let host = entry.host().to_string();
-        let (words, ink) = match (&state, busy) {
-            (_, true) | (None, _) => (Phrase::SeatKeyAsking.text(lang).to_string(), palette::MUTED),
-            (Some(KeyState::Set), _) => (Phrase::SeatKeyKept.fill(lang, &[&host]), palette::INK),
-            (Some(KeyState::Absent), _) => {
-                (Phrase::SeatKeyNoneKept.fill(lang, &[&host]), palette::MUTED)
+        let status = match (&state, busy) {
+            (_, true) => Some((Phrase::SeatKeyAsking.text(lang).to_string(), palette::MUTED)),
+            (None, false) if said.is_none() => {
+                Some((Phrase::SeatKeyAsking.text(lang).to_string(), palette::MUTED))
             }
-            (Some(KeyState::Unavailable(why)), _) => (
-                Phrase::SeatKeyStoreUnavailable.fill(lang, &[why.as_str()]),
-                palette::MUTED,
-            ),
+            (None, false) => None,
+            (Some(KeyState::Set), false) => {
+                Some((Phrase::SeatKeyKept.fill(lang, &[&host]), palette::INK))
+            }
+            (Some(KeyState::Absent), false) => {
+                Some((Phrase::SeatKeyNoneKept.fill(lang, &[&host]), palette::MUTED))
+            }
+            (Some(KeyState::Unavailable(why)), false) => {
+                let words = Phrase::SeatKeyStoreUnavailable.fill(lang, &[why.as_str()]);
+                self.line(cell, &words, palette::MUTED);
+                return;
+            }
         };
-        if matches!(state, Some(KeyState::Unavailable(_))) {
-            self.line(cell, &words, ink);
-            return;
-        }
         let typing = self.keys.typing().filter(|(e, _)| **e == entry);
         let blank = baylee_client_core::textbuf::TextBuffer::default();
         let look = FieldLook {
@@ -1455,6 +1485,10 @@ impl Drawn<'_, '_, '_> {
         if !can_forget {
             let reason = if busy {
                 Phrase::SeatKeyAsking.text(lang).to_string()
+            } else if state.is_none()
+                && let Some(why) = &said
+            {
+                why.clone()
             } else {
                 Phrase::SeatKeyNoneKept.fill(lang, &[&host])
             };
@@ -1465,22 +1499,34 @@ impl Drawn<'_, '_, '_> {
         self.tab(keep);
         self.tab(forget);
         self.commands.entity(doors).add_children(&[keep, forget]);
-        self.line(cell, &words, ink);
-        if let Some(why) = self.keys.said(&entry) {
-            let why = why.to_string();
+        if let Some((words, ink)) = status {
+            self.line(cell, &words, ink);
+        }
+        if let Some(why) = said {
             self.line(cell, &why, palette::DANGER);
         }
     }
 
-    /// The caps across games.
+    /// The caps across games (arranged in a balanced 2×2 grid on desktop).
     fn caps(&mut self, parent: Entity) {
         let lang = self.lang;
+        let phone = self.metrics.frame == crate::lobby::Frame::Compact;
         self.caption(parent, Phrase::SeatCaps.text(lang));
         self.line(parent, Phrase::SeatCapsAbout.text(lang), palette::MUTED);
         let cells = self.cells(parent);
         for cap in CapField::ALL {
             let label = baylee_client_core::llmseat::panel::cap_label(cap).text(lang);
-            self.field(cells, Spot::Cap(cap), label);
+            let cell = self.field(cells, Spot::Cap(cap), label);
+            if !phone {
+                self.commands
+                    .entity(cell)
+                    .entry::<Node>()
+                    .and_modify(|mut n| {
+                        n.width = Val::Auto;
+                        n.flex_basis = percent(46);
+                        n.min_width = px(220);
+                    });
+            }
         }
     }
 
@@ -1529,6 +1575,11 @@ impl Drawn<'_, '_, '_> {
             true,
         );
         self.tab(close);
+        for btn in [save, revert, close] {
+            self.commands
+                .entity(btn)
+                .insert(crate::shellkit::role::Role::Button);
+        }
         items.extend([save, revert, close]);
         items
     }

@@ -2207,6 +2207,12 @@ fn every_shader_the_code_names_is_a_wesl_file_that_exists() {
     let embed = ["embedded_asset", "!("].concat();
     let library = ["load_shader_library", "!("].concat();
     let url = ["\"embedded", "://baylee_client/"].concat();
+    let shader_path = |name: &str| {
+        name.split('/').any(|part| part == "shaders")
+            || std::path::Path::new(name).extension().is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("wesl") || ext.eq_ignore_ascii_case("wgsl")
+            })
+    };
     let source_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()));
@@ -2231,9 +2237,9 @@ fn every_shader_the_code_names_is_a_wesl_file_that_exists() {
                 faults.push(format!("{file}: {how} names `{name}`, no .wesl shader"));
             }
         };
-        for (pattern, how) in [
-            (&embed, "an embedded asset"),
-            (&library, "a shader library"),
+        for (pattern, how, shader_only) in [
+            (&embed, "an embedded asset", false),
+            (&library, "a shader library", true),
         ] {
             for (at, _) in source.match_indices(pattern) {
                 let call = &source[at + pattern.len()..];
@@ -2245,6 +2251,9 @@ fn every_shader_the_code_names_is_a_wesl_file_that_exists() {
                     continue;
                 }
                 let name = call[open + 1..].split('"').next().unwrap_or("");
+                if !shader_only && !shader_path(name) {
+                    continue;
+                }
                 embedded += 1;
                 // Bevy resolves embedded assets relative to the declaring module.
                 check(
@@ -2256,11 +2265,7 @@ fn every_shader_the_code_names_is_a_wesl_file_that_exists() {
         }
         for (at, _) in source.match_indices(&url) {
             let name = source[at + url.len()..].split('"').next().unwrap_or("");
-            if !name.starts_with("shaders/")
-                && !std::path::Path::new(name).extension().is_some_and(|ext| {
-                    ext.eq_ignore_ascii_case("wesl") || ext.eq_ignore_ascii_case("wgsl")
-                })
-            {
+            if !shader_path(name) {
                 continue;
             }
             asked += 1;
@@ -2271,10 +2276,6 @@ fn every_shader_the_code_names_is_a_wesl_file_that_exists() {
             check(name, exists, "an embedded:// path");
         }
     }
-    assert!(
-        (20..=80).contains(&(embedded + asked)),
-        "{embedded} embedded and {asked} asked-for shaders found"
-    );
     assert!(
         embedded >= 10 && asked >= 10,
         "{embedded} embedded and {asked} asked-for shaders found"

@@ -20,12 +20,14 @@ fn run() -> Value {
 fn jobs() -> Vec<Value> {
     let mut jobs: Vec<_> = REQUIRED_JOBS
         .into_iter()
-        .filter(|name| *name != "test")
+        .filter(|name| !["test", "test-release"].contains(name))
         .map(|name| json!({"name":name,"conclusion":"success"}))
         .collect();
     jobs.extend([
         json!({"name":"test (1/2)","conclusion":"success"}),
         json!({"name":"test (2/2)","conclusion":"success"}),
+        json!({"name":"test-release (1/2)","conclusion":"success"}),
+        json!({"name":"test-release (2/2)","conclusion":"success"}),
         json!({"name":"build (macos-latest)","conclusion":"skipped"}),
     ]);
     jobs
@@ -102,7 +104,7 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
         assert!(verify(&missing, &artifacts()).is_err());
     }
     for conclusion in ["skipped", "failure", "cancelled", "neutral", "timed_out"] {
-        for name in ["test-release", "test (2/2)"] {
+        for name in ["test-release (2/2)", "test (2/2)"] {
             let mut changed = jobs();
             changed.iter_mut().find(|j| j["name"] == name).unwrap()["conclusion"] =
                 json!(conclusion);
@@ -113,7 +115,8 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
         }
     }
     assert!(
-        unproven_jobs(&[json!({"name":"test-release","conclusion":"success"})]).contains(&"test")
+        unproven_jobs(&[json!({"name":"test-release (1/2)","conclusion":"success"})])
+            .contains(&"test")
     );
     let workflow = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
@@ -406,7 +409,9 @@ fn every_release_build_makes_the_seat_bridge() {
     assert!(workflow.contains(
         "PACKAGE_PROFILE: ${{ (inputs.release || inputs.client-profile != '') && 'dist' || 'package-check' }}"
     ));
-    assert!(cargo_alias(&root, "build-client").contains("--bin baylee-seat"));
+    for program in ["baylee-seat", "baylee-engine-local"] {
+        assert!(cargo_alias(&root, "build-client").contains(&format!("--bin {program}")));
+    }
 }
 
 /// `cargo check-client` checks every target of the shipped client's crates on
@@ -454,9 +459,14 @@ fn client_check_covers_every_platform_cfg() {
         found
     };
     let mut client = BTreeSet::new();
-    let mut queue: VecDeque<String> = ["baylee-client", "baylee-update", "baylee-seat"]
-        .map(str::to_owned)
-        .into();
+    let mut queue: VecDeque<String> = [
+        "baylee-client",
+        "baylee-update",
+        "baylee-seat",
+        "baylee-engine-local",
+    ]
+    .map(str::to_owned)
+    .into();
     while let Some(name) = queue.pop_front() {
         if client.insert(name.clone()) {
             queue.extend(dependencies(&name));
@@ -544,25 +554,414 @@ fn deny_and_audit_ignore_the_same_advisories() {
     assert_eq!(ids(audit_line), deny_ids);
 }
 
-/// A fallback build ships as an archive with its own name, and nothing that
-/// could be mistaken for the main line's.
+/// Every x86 build uses v2 and the canonical updater target on every desktop.
 #[test]
-fn a_fallback_target_is_an_archive_of_its_own_and_no_installer() {
-    for (target, extension) in [
-        ("x86_64-unknown-linux-gnu-v2", "tar.gz"),
-        ("x86_64-pc-windows-msvc-v2", "zip"),
-        ("x86_64-apple-darwin-v2", "zip"),
-    ] {
-        let names = files::names(VERSION, target).unwrap();
-        assert_eq!(
-            names.archive,
-            format!("baylee-client-{VERSION}-{target}.{extension}")
-        );
-        assert!(names.installers.is_empty(), "{target}");
-        let main_line = target.strip_suffix("-v2").unwrap();
-        assert_ne!(
-            names.archive,
-            files::names(VERSION, main_line).unwrap().archive
-        );
+fn all_desktop_rows_build_once_and_x86_uses_v2() {
+    let workflow = include_str!("../../../../.github/workflows/client-packages.yml");
+    let rows: Vec<_> = workflow
+        .lines()
+        .filter_map(|line| line.strip_prefix("            target: "))
+        .collect();
+    assert_eq!(rows.len(), TARGETS.len());
+    assert!(!workflow.contains("BAYLEE_TARGET_VARIANT"));
+    for (target, _) in TARGETS {
+        assert!(rows.contains(&target), "{target}");
+        if target.starts_with("x86_64-") {
+            let triple = target.to_ascii_uppercase().replace('-', "_");
+            assert!(workflow.contains(&format!(
+                "CARGO_TARGET_{triple}_RUSTFLAGS: -Ctarget-cpu=x86-64-v2\n"
+            )));
+        }
     }
+}
+
+/// A stand-in launcher: a shell script with `body`, in `dir`.
+#[cfg(unix)]
+fn launcher(dir: &Path, body: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let program = dir.join("baylee-client");
+    fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+
+/// The 0.2.3 release's start test: the client logged its line within the
+/// limit, and the loop woke only after it (there the VM stood for 240 s;
+/// here one wait, 3 s, outlasts the limit, 300 ms, so a loaded machine still
+/// writes the line in time). The log is read then, and the line counts; the
+/// check before 28.11.2026 failed here. The launcher's own child (the
+/// client) is ended with it, though the launcher never ends it.
+#[cfg(unix)]
+#[test]
+fn a_line_logged_before_a_stall_past_the_limit_still_counts_and_nothing_outlives_the_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("client.pid");
+    let program = launcher(
+        dir.path(),
+        &format!(
+            "sleep 300 &\necho $! > '{}'\necho 'INFO assets from /Applications/Baylee.app/Contents/MacOS/assets'\nwait",
+            pid_file.display()
+        ),
+    );
+    super::check::started_within(
+        &program,
+        Path::new("/Applications/Baylee.app/Contents/MacOS/assets"),
+        std::time::Duration::from_millis(300),
+        std::time::Duration::from_secs(3),
+    )
+    .expect("the line is in the log");
+    let client = fs::read_to_string(&pid_file).unwrap().trim().to_owned();
+    let gone = (0..50).any(|_| {
+        let alive = std::process::Command::new("kill")
+            .args(["-0", &client])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if alive {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        !alive
+    });
+    assert!(gone, "the client {client} outlived the check");
+}
+
+/// Without the line the check fails and says why: no line in time, or a
+/// launcher that ended first.
+#[cfg(unix)]
+#[test]
+fn a_start_without_the_line_fails_and_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let expect = Path::new("/Applications/Baylee.app/Contents/MacOS/assets");
+    let silent = launcher(
+        dir.path(),
+        "echo 'INFO assets from /somewhere/else'\nexec sleep 300",
+    );
+    let error = super::check::started_within(
+        &silent,
+        expect,
+        std::time::Duration::from_millis(1),
+        std::time::Duration::from_millis(500),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("no such line in 1ms"), "{error}");
+    let ended = launcher(dir.path(), "exit 3");
+    let error = super::check::started_within(
+        &ended,
+        expect,
+        std::time::Duration::from_secs(60),
+        std::time::Duration::from_millis(500),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("the launcher ended first"), "{error}");
+}
+
+const RUSTC_VV: &str = "rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: aarch64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.5
+";
+const PROFILED: &str = "12a98cea80dd746671e08a0711dd8fbdc49cc7e8";
+
+/// A release's `out` with the arm Mac's profile, and the record its row wrote
+/// (`pgo client ship`) in the folder its artifact downloads to.
+fn profiled_release(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf, String) {
+    let out = dir.join("out");
+    let builds = dir.join("profile-builds");
+    let row = builds.join("profile-build-aarch64-apple-darwin");
+    fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(&row).unwrap();
+    let name = format!("client-aarch64-apple-darwin-{PROFILED}.profdata");
+    fs::write(out.join(&name), b"counts").unwrap();
+    super::profile::record(&out.join(&name), "aarch64-apple-darwin", "", RUSTC_VV, &row).unwrap();
+    (out, builds, name)
+}
+
+/// A release's `out` and records with the Linux x86-64 profile, built from by
+/// the main row and its `-v2` fallback, and the arm Mac's.
+fn shared_profile_release(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf, String) {
+    let (out, builds, _) = profiled_release(dir);
+    let name = format!("client-x86_64-unknown-linux-gnu-{PROFILED}.profdata");
+    fs::write(out.join(&name), b"linux counts").unwrap();
+    for (row, variant) in [
+        ("profile-build-x86_64-unknown-linux-gnu", ""),
+        ("profile-build-x86_64-unknown-linux-gnu-v2", "v2"),
+    ] {
+        let row = builds.join(row);
+        fs::create_dir_all(&row).unwrap();
+        super::profile::record(
+            &out.join(&name),
+            "x86_64-unknown-linux-gnu",
+            variant,
+            RUSTC_VV,
+            &row,
+        )
+        .unwrap();
+    }
+    (out, builds, name)
+}
+
+/// A target's main row and its fallback build from one profile: it is
+/// attached and named once, and each row says how it is rebuilt.
+#[test]
+fn a_variant_row_builds_from_its_targets_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, builds, name) = shared_profile_release(dir.path());
+    let mac = format!("client-aarch64-apple-darwin-{PROFILED}.profdata");
+    let (mac_sha, sha) = (
+        files::digest(&out.join(&mac)).unwrap(),
+        files::digest(&out.join(&name)).unwrap(),
+    );
+    let section = super::profile::notes(&out, &builds, PROFILED, "v0.2.5-beta.o1").unwrap();
+    assert!(
+        section.contains(&format!(
+            "The Apple silicon and Linux x86-64 clients are built with profile-guided optimisation, \
+             so rebuilding them needs their profiles. The profiles are attached: `{mac}`, SHA-256 \
+             `{mac_sha}`; `{name}`, SHA-256 `{sha}`."
+        )),
+        "{section}"
+    );
+    assert!(section.contains(
+        "- Linux x86-64: `cargo tools pgo client ship <profile> --target x86_64-unknown-linux-gnu`, \
+         then `cargo tools package client target/x86_64-unknown-linux-gnu/dist …`.\n\
+         - Linux x86-64 (`-v2`): `cargo tools pgo client ship <profile> --target \
+         x86_64-unknown-linux-gnu`, with that row's `BAYLEE_TARGET_VARIANT=v2` and `-Ctarget-cpu`, \
+         then `cargo tools package client target/x86_64-unknown-linux-gnu/dist …`.\n"
+    ));
+    assert!(out.join(format!("{name}.sha256")).exists());
+    // The same row twice is still refused.
+    let again = builds.join("profile-build-x86_64-unknown-linux-gnu-v2-again");
+    fs::create_dir_all(&again).unwrap();
+    super::profile::record(
+        &out.join(&name),
+        "x86_64-unknown-linux-gnu",
+        "v2",
+        RUSTC_VV,
+        &again,
+    )
+    .unwrap();
+    let error = super::profile::notes(&out, &builds, PROFILED, "v0.2.5-beta.o1")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("two records for the Linux x86-64 (`-v2`) row"),
+        "{error}"
+    );
+}
+
+/// The release fetches the profile of every row marked for one, and only
+/// those: `client-profile`'s list in `release.yml` is the set of `profile:`
+/// values in `client-packages.yml`, and each value is the row's own target.
+#[test]
+fn the_release_fetches_exactly_the_profiles_its_rows_build_from() {
+    let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let packages = fs::read_to_string(workflows.join("client-packages.yml")).unwrap();
+    let release = fs::read_to_string(workflows.join("release.yml")).unwrap();
+    let mut marked = BTreeSet::new();
+    let mut row_target = None;
+    for line in packages.lines().map(str::trim) {
+        if let Some(target) = line.strip_prefix("target: ") {
+            row_target = Some(target.to_owned());
+        } else if let Some(profile) = line.strip_prefix("profile: ") {
+            assert_eq!(
+                row_target.as_deref(),
+                Some(profile),
+                "a row builds from its own target's profile"
+            );
+            marked.insert(profile.to_owned());
+        }
+    }
+    assert!(marked.contains("aarch64-apple-darwin"), "{marked:?}");
+    let fetched: BTreeSet<String> = release
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("PROFILED_TARGETS: "))
+        .expect("release.yml lists PROFILED_TARGETS")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(fetched, marked);
+}
+
+/// The section written by hand for 0.2.3-beta.o1, now from the row's record,
+/// and the profile's checksum beside it in the `sha256sum` form of every other.
+#[test]
+fn a_profiled_release_gets_the_profiles_checksum_and_the_rebuilding_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, builds, name) = profiled_release(dir.path());
+    let sha = files::digest(&out.join(&name)).unwrap();
+    let section = super::profile::notes(&out, &builds, PROFILED, "v0.2.3-beta.o1").unwrap();
+    assert_eq!(
+        section,
+        format!(
+            "## Rebuilding this release\n\n\
+             The Apple silicon client is built with profile-guided optimisation, so rebuilding it needs its profile. \
+             The profile is attached: `{name}`, SHA-256 `{sha}`. It holds only call counts from the synthetic training \
+             scenes of `cargo tools pgo client`, and no player data.\n\n\
+             - Source: commit `{PROFILED}` (tag `v0.2.3-beta.o1`).\n\
+             - Toolchain: Rust 1.100.1 (`20ddd0171 2026-11-25`) with `llvm-tools`. Another compiler version changes \
+             every symbol, and the profile then matches nothing.\n\
+             - Environment: as in `.github/workflows/client-packages.yml` (`BAYLEE_RELEASE_BUILD=1` and the two public \
+             report URLs).\n\
+             - Apple silicon: `cargo tools pgo client ship <profile> --target aarch64-apple-darwin`, then \
+             `cargo tools package client target/aarch64-apple-darwin/dist …`.\n\
+             - Every other row: `cargo build-client --profile dist --target <triple>`.\n\n\
+             Bit-for-bit identical archives are not verified yet. The build stamp names the CI run, and paths, \
+             timestamps and signatures still differ (`docs/releasing.md`).\n"
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(out.join(format!("{name}.sha256"))).unwrap(),
+        format!("{sha}  {name}\n")
+    );
+}
+
+/// Only the profile a row built from goes out, and a profiled release names it.
+#[test]
+fn a_profile_the_rows_did_not_build_from_stops_the_notes() {
+    let notes = |dir: &Path, commit: &str| {
+        let (out, builds) = (dir.join("out"), dir.join("profile-builds"));
+        super::profile::notes(&out, &builds, commit, "v0.2.3-beta.o1")
+            .map_err(|why| why.to_string())
+    };
+    // Another file under the profile's name than the row built from.
+    let dir = tempfile::tempdir().unwrap();
+    let (out, _, name) = profiled_release(dir.path());
+    fs::write(out.join(&name), b"other counts").unwrap();
+    let error = notes(dir.path(), PROFILED).unwrap_err();
+    assert!(error.contains("is not the profile"), "{error}");
+    // The profile missing.
+    fs::remove_file(out.join(&name)).unwrap();
+    let error = notes(dir.path(), PROFILED).unwrap_err();
+    assert!(error.contains("the release lacks"), "{error}");
+    // A profile of another commit beside the one the row built from.
+    let dir = tempfile::tempdir().unwrap();
+    let (out, _, _) = profiled_release(dir.path());
+    fs::write(
+        out.join("client-x86_64-apple-darwin-0000000000000000000000000000000000000000.profdata"),
+        b"x",
+    )
+    .unwrap();
+    let error = notes(dir.path(), PROFILED).unwrap_err();
+    assert!(error.contains("no row built from it"), "{error}");
+    // A record of another commit than the release's.
+    let dir = tempfile::tempdir().unwrap();
+    profiled_release(dir.path());
+    let error = notes(dir.path(), &"b".repeat(40)).unwrap_err();
+    assert!(
+        error.contains("not client-aarch64-apple-darwin-bbbb"),
+        "{error}"
+    );
+    // A profiled release whose row left no record.
+    let dir = tempfile::tempdir().unwrap();
+    let (_, builds, _) = profiled_release(dir.path());
+    fs::remove_dir_all(&builds).unwrap();
+    let error = notes(dir.path(), PROFILED).unwrap_err();
+    assert!(error.contains("no row says it did"), "{error}");
+    // A release without a profile (`BAYLEE_CLIENT_PROFILE=off`) carrying one.
+    let error = notes(dir.path(), "").unwrap_err();
+    assert!(error.contains("without a profile carries one"), "{error}");
+}
+
+/// A release without a profile gets no section and publishes no profile.
+#[test]
+fn a_release_without_a_profile_gets_no_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    fs::create_dir_all(&out).unwrap();
+    fs::write(
+        out.join("baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip"),
+        b"zip",
+    )
+    .unwrap();
+    let section = super::profile::notes(
+        &out,
+        &dir.path().join("profile-builds"),
+        "",
+        "v0.2.3-beta.o1",
+    )
+    .unwrap();
+    assert_eq!(section, "");
+    assert_eq!(
+        super::profile::assets(&out, "out").unwrap(),
+        "out/baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip\n"
+    );
+}
+
+/// `publish` uploads what `release assets` lists: what the release's globs took
+/// before, and the client's profiles with their checksums; no manifest, no notes.
+#[test]
+fn the_assets_are_the_packages_their_checksums_signatures_and_profiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, builds, name) = profiled_release(dir.path());
+    super::profile::notes(&out, &builds, PROFILED, "v0.2.3-beta.o1").unwrap();
+    for file in [
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip",
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip.sig",
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip.sha256",
+        "baylee-client-0.2.3-beta.o1-x86_64-unknown-linux-gnu.tar.gz",
+        "Baylee-0.2.3-beta.o1-aarch64.dmg",
+        "Baylee-Setup-0.2.3-beta.o1-x64.exe",
+        "Baylee-0.2.3-beta.o1-x86_64.AppImage",
+        "baylee_0.2.3-beta.o1_amd64.deb",
+        "aarch64-apple-darwin.manifest.json",
+    ] {
+        fs::write(out.join(file), b"x").unwrap();
+    }
+    let listed = super::profile::assets(&out, "out/").unwrap();
+    let mut expected = vec![
+        "Baylee-0.2.3-beta.o1-aarch64.dmg".to_owned(),
+        "Baylee-0.2.3-beta.o1-x86_64.AppImage".to_owned(),
+        "Baylee-Setup-0.2.3-beta.o1-x64.exe".to_owned(),
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip".to_owned(),
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip.sha256".to_owned(),
+        "baylee-client-0.2.3-beta.o1-aarch64-apple-darwin.zip.sig".to_owned(),
+        "baylee-client-0.2.3-beta.o1-x86_64-unknown-linux-gnu.tar.gz".to_owned(),
+        "baylee_0.2.3-beta.o1_amd64.deb".to_owned(),
+        name.clone(),
+        format!("{name}.sha256"),
+    ];
+    expected.sort();
+    let expected = expected
+        .iter()
+        .fold(String::new(), |list, file| list + "out/" + file + "\n");
+    assert_eq!(listed, expected);
+    // `publish` takes each line only if it passes its guard (release.yml).
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
+    let pattern = workflow
+        .split("[[ $asset =~ ")
+        .nth(1)
+        .and_then(|rest| rest.split(" ]]").next())
+        .expect("publish's guard");
+    let guard = regex::Regex::new(pattern).unwrap();
+    for line in listed.lines() {
+        assert!(guard.is_match(line), "{line} fails {pattern}");
+    }
+    assert!(!guard.is_match("--clobber") && !guard.is_match("/etc/passwd"));
+    assert!(!guard.is_match("out/../notes.md") && !guard.is_match("out/a/b.zip"));
+}
+
+/// The profiled row hands on the record `pgo client ship` wrote, under the name
+/// the notes job downloads (`profile-build-*` in release.yml), and adds
+/// nothing to its packages.
+#[test]
+fn the_profiled_row_hands_on_what_it_built_from() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let packages = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    assert!(
+        packages.contains("name: profile-build-${{ env.PACKAGE_NAME }}")
+            && packages.contains(&format!(
+                "path: target/${{{{ matrix.target }}}}/dist/{}",
+                super::profile::RECORD
+            )),
+        "client-packages.yml uploads no profile record"
+    );
+    let release = fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
+    assert!(
+        release.contains("pattern: profile-build-*") && release.contains("path: profile-builds")
+    );
 }

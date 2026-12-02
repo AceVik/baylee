@@ -117,7 +117,7 @@ fn a_dealt_card_reuses_the_printing_the_deck_already_named() {
     );
 }
 
-/// The table a player is given ([`LocalHost::install`]) has the
+/// The table a player is given ([`install`]) has the
 /// house search, as a hosted table's does; a table built for a test plays
 /// the level as its heuristics do unless it asks.
 #[cfg(not(target_arch = "wasm32"))]
@@ -130,20 +130,20 @@ fn a_players_table_searches_and_a_tests_table_does_not() {
     let played = |mut host: LocalHost| {
         for _ in 0..2_000 {
             let _ = host.poll();
-            if host.session.needs_pump() {
+            if host.game.session().needs_pump() {
                 continue;
             }
-            if host.session.state().turn.number > 6
-                || matches!(host.session.pending(), Pending::GameOver(_))
+            if host.game.session().state().turn.number > 6
+                || matches!(host.game.session().pending(), Pending::GameOver(_))
             {
                 break;
             }
-            let Some(action) = host.session.house_action(me) else {
+            let Some(action) = host.game.session().house_action(me) else {
                 break;
             };
             host.submit(action);
         }
-        host.session.foresight_stats().clone()
+        host.game.session().foresight_stats().clone()
     };
     let plain = played(LocalHost::new(&preset, me, &names).expect("it starts"));
     assert_eq!(plain.asked, 0, "a test's table searched");
@@ -326,6 +326,66 @@ fn a_frame_that_will_not_place_asks_for_a_whole_view_once() {
     assert_eq!(*got, view);
 }
 
+/// While `SeatViews` is waiting for a snapshot after an unapplied `StateDelta`,
+/// incoming `ChoiceRequest` frames must not be forwarded against the stale view
+/// (otherwise client autopilot evaluates a green main phase against a stale red
+/// upkeep/draw step and skips the player's main phase). Once the recovery
+/// snapshot arrives, the choice behind it is delivered normally.
+#[test]
+fn choice_request_is_suppressed_while_waiting_for_a_whole_view() {
+    use baylee_engine::choice::{LegalActions, Pending};
+    use baylee_view::{Phase, Step};
+
+    let mut sender = baylee_view::ViewSender::default();
+    let mut views = SeatViews::default();
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    view.phase = Phase::Beginning;
+    view.step = Step::Upkeep;
+    host_message(told(&mut sender, &view), &mut views).expect("initial upkeep snapshot");
+
+    // Lose one intermediate patch so the next patch (entering Main 1) fails to apply.
+    view.seq += 1;
+    let _lost = told(&mut sender, &view);
+    view.seq += 1;
+    view.phase = Phase::FirstMain;
+    view.step = Step::Main;
+    assert!(host_message(told(&mut sender, &view), &mut views).is_none());
+    assert!(
+        views.take_lost(),
+        "the table must be asked for a whole view"
+    );
+
+    let choice = |seq| Envelope {
+        msg: Some(v1::envelope::Msg::ChoiceRequest(v1::ChoiceRequest {
+            game_id: "g".to_string(),
+            seq,
+            pending: baylee_core::wire::encode(&Pending::Priority {
+                player: PlayerId::new(0),
+                legal: Box::new(LegalActions::default()),
+            }),
+            context: Vec::new(),
+        })),
+    };
+    assert!(
+        host_message(choice(view.seq), &mut views).is_none(),
+        "choice must wait for the fresh view instead of firing against stale Upkeep"
+    );
+
+    sender.forget();
+    let Some(HostMessage::View(got, None)) = host_message(told(&mut sender, &view), &mut views)
+    else {
+        panic!("recovery snapshot restores the view stream");
+    };
+    assert_eq!(got.phase, Phase::FirstMain);
+    assert!(
+        matches!(
+            host_message(choice(view.seq), &mut views),
+            Some(HostMessage::Choice(_))
+        ),
+        "choice delivered once the snapshot restores view sync"
+    );
+}
+
 #[test]
 fn split_log_frames_sharing_a_seq_fold_into_one_view_message() {
     use baylee_view::{LogEntry, LogEvent};
@@ -488,14 +548,13 @@ fn a_house_game_restarted_in_process_resumes_to_the_same_hash() {
     let me = PlayerId::new(0);
     let folder = std::env::temp_dir().join(format!("baylee-resume-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(&folder).expect("scratch");
-    let name = baylee_client_core::bugreport::record_file_name(1_000, 7);
     let names = vec!["You".to_string(), "Steady 1".to_string()];
     let mut host = LocalHost::new(&duel_preset(), me, &["You", "Steady 1"]).expect("host");
+    let name = host.game.record_name().to_owned();
     host.live = crate::records::LiveRecord::in_folder(Some(folder.clone()), &name);
-    host.record_name.clone_from(&name);
     host.poll();
     for _ in 0..12 {
-        let Some(action) = host.session.house_action(me) else {
+        let Some(action) = host.game.session().house_action(me) else {
             break;
         };
         host.submit(action);
@@ -510,7 +569,7 @@ fn a_house_game_restarted_in_process_resumes_to_the_same_hash() {
         .split(|b| *b == b'\n')
         .count();
     assert!(inputs > 10, "the game was played: {inputs} lines");
-    let asked = format!("{:?}", host.session.pending());
+    let asked = format!("{:?}", host.game.session().pending());
     drop(host); // the old client ends; its record is finished on disk
 
     let record = crate::records::read_kept_in(&folder, &name).expect("the kept record");
@@ -518,7 +577,7 @@ fn a_house_game_restarted_in_process_resumes_to_the_same_hash() {
     again.live =
         crate::records::LiveRecord::continuing_in(Some(folder.clone()), &name, record.len());
     assert_eq!(again.hash(), point.hash, "the same game");
-    assert_eq!(format!("{:?}", again.session.pending()), asked);
+    assert_eq!(format!("{:?}", again.game.session().pending()), asked);
     let opening = again.poll();
     assert!(matches!(opening.first(), Some(HostMessage::Static(_))));
     assert!(opening.iter().any(|m| matches!(m, HostMessage::View(..))));
@@ -526,7 +585,7 @@ fn a_house_game_restarted_in_process_resumes_to_the_same_hash() {
 
     // It plays on, in the same file, which is still one record.
     for _ in 0..3 {
-        let Some(action) = again.session.house_action(me) else {
+        let Some(action) = again.game.session().house_action(me) else {
             break;
         };
         again.submit(action);

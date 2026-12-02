@@ -1754,3 +1754,59 @@ fn tower_potion_emblem_has_rules_text_without_claiming_to_be_a_permanent_token()
     assert!(face.body.iter().any(|b| b.text().contains("gain 5 life")));
     assert!(!face.type_line.contains("Token"), "{}", face.type_line);
 }
+
+#[test]
+fn tokens_localize_names_and_type_lines_in_german_and_emblems_read_as_emblem() {
+    use baylee_client_core::test_support::{ViewBuilder, token};
+
+    let soldier_id =
+        baylee_cards::tokens::token_id(&baylee_cards::generated_tokens::SOLDIER_ARTIFACT_1_1);
+    let treasure_id = baylee_cards::tokens::token_id(&baylee_cards::tokens::TREASURE);
+
+    let mut soldier = token(240, 1, "Soldier", 1, 1);
+    soldier.token = Some(soldier_id);
+    soldier.types = TypeSet::ARTIFACT.union(TypeSet::CREATURE);
+    soldier.subtypes =
+        baylee_core::types::SubtypeSet::from_slice(&[baylee_core::generated::subtypes::by_name(
+            "Soldier",
+        )
+        .expect("Soldier subtype")]);
+    soldier.status = baylee_view::ObjectStatus::TOKEN;
+
+    let mut treasure = token(241, 0, "Treasure", 0, 0);
+    treasure.token = Some(treasure_id);
+    treasure.types = TypeSet::ARTIFACT;
+    treasure.power = None;
+    treasure.toughness = None;
+    treasure.status = baylee_view::ObjectStatus::TOKEN;
+
+    let mut emblem = token(303, 0, "Venser, the Sojourner", 0, 0);
+    emblem.token = None;
+    emblem.types = TypeSet::EMPTY;
+    emblem.power = None;
+    emblem.toughness = None;
+    emblem.status = baylee_view::ObjectStatus::from_bits(0);
+
+    let view = ViewBuilder::new(2)
+        .with_battlefield(1, vec![soldier.clone()])
+        .with_battlefield(0, vec![treasure.clone()])
+        .build();
+    let texts = crate::cardtext::CardTexts::default();
+
+    assert_eq!(name_in(&soldier, &view, &texts, Lang::De), "Soldat");
+    assert_eq!(name_in(&soldier, &view, &texts, Lang::En), "Soldier");
+    assert_eq!(name_in(&treasure, &view, &texts, Lang::De), "Schatz");
+    assert_eq!(name_in(&treasure, &view, &texts, Lang::En), "Treasure");
+
+    let emblem_face = of_object(&emblem, Some(&view), &texts);
+    assert_eq!(emblem_face.type_line, "Emblem");
+    assert!(!emblem_face.text_pending);
+    assert_eq!(
+        token_type_line("Artifact Creature — Soldier", Lang::De),
+        "Spielstein Artefaktkreatur — Soldat"
+    );
+    assert_eq!(
+        token_type_line("Artifact Creature — Soldier", Lang::En),
+        "Token Artifact Creature — Soldier"
+    );
+}

@@ -116,6 +116,9 @@ pub(crate) struct Pairing {
     pub(crate) stage: Stage,
     /// When the question came up: a yes is heard only [`ARMED_AFTER`] later.
     asked_at: Option<Instant>,
+    /// Optional target gateway origin carried by the `baylee://pair` link:
+    /// saved into the account's list and entered once pairing completes.
+    pub(crate) gateway: Option<String>,
 }
 
 /// How a pairing ended without a sign-in: what the sign-in form says.
@@ -249,6 +252,9 @@ pub(crate) fn start(state: &mut LobbyState, mailbox: &Mailbox, link: PairLink) {
         return;
     };
     let handle = zeroize::Zeroizing::new(*link.handle());
+    let gateway = link
+        .gateway()
+        .map(|origin| super::super::gateway_list::moved(origin).to_string());
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (answers, heard) = mpsc::sync_channel(1);
     let steps = Sdk {
@@ -277,6 +283,7 @@ pub(crate) fn start(state: &mut LobbyState, mailbox: &Mailbox, link: PairLink) {
         answers,
         stage: Stage::Claiming,
         asked_at: None,
+        gateway,
     });
     state.lobby.clear_status();
 }
@@ -426,9 +433,13 @@ pub(in crate::lobby) fn receive(
             }
         }
         News::SignedIn(result, username) => {
+            let target_gateway = pairing.gateway.clone();
             end(state);
             if result.is_ok() {
                 state.lobby.set_field(Field::Username, &username);
+                if let Some(gateway) = target_gateway {
+                    super::bind_gateway(state, gateway);
+                }
             }
             super::receive(state, prefs, mailbox, result);
         }

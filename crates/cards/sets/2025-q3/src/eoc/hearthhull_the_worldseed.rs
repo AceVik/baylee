@@ -15,7 +15,7 @@ card!(
     scryfall_id = "6b913e79-a9f6-44d4-bb37-c4f6f66b8151",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hearthhull, the Worldseed",
         mana_cost = mana!("{1}{B}{R}{G}"),

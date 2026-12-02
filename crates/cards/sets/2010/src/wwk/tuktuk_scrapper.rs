@@ -26,11 +26,18 @@ card!(
         Trigger::EntersBattlefield(&YOUR_ALLIES),
         &[
             Effect::destroy(TargetSpec::Object(&Filter::ARTIFACT)),
-            Effect::DealDamageToTargetController {
-                amount: Amount::CountOf {
-                    filter: &YOUR_ALLY,
-                    zone: ZoneSel::Battlefield,
-                },
+            Effect::IfCondition {
+                condition: Condition::AmountAtLeast(
+                    Amount::ThisWay(ThisWay::Died(&Filter::ARTIFACT)),
+                    1,
+                ),
+                then: &[Effect::DealDamageToTargetController {
+                    amount: Amount::CountOf {
+                        filter: &YOUR_ALLY,
+                        zone: ZoneSel::Battlefield,
+                    },
+                }],
+                otherwise: &[],
             },
         ],
         targets = Some(TargetReq::up_to_one(TargetSpec::Object(&Filter::ARTIFACT)))

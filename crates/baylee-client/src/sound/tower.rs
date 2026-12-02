@@ -270,6 +270,7 @@ fn play_tower_sounds(
             handle
         };
         commands.spawn((
+            super::EffectPlayback,
             AudioPlayer::new(handle),
             PlaybackSettings::DESPAWN.with_volume(Volume::Linear(level.gain() * mix)),
         ));

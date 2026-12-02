@@ -403,6 +403,8 @@ fn competing_process_cannot_activate_while_the_first_owns_staging() {
         version: "2.0.0".parse().unwrap(),
         tag: "v2.0.0".into(),
         page: String::new(),
+        notes: None,
+        published: None,
         files: Some(baylee_update::release::Files {
             archive: asset.clone(),
             signature: Some(asset),

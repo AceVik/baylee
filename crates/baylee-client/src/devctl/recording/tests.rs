@@ -218,6 +218,7 @@ fn headless() -> (App, PathBuf) {
         shell_jobs: Vec::new(),
         reveal_jobs: Vec::new(),
         seed_jobs: Vec::new(),
+        advent_jobs: Vec::new(),
         frame: 0,
         virtual_cursor: None,
         served: 0,

@@ -121,6 +121,32 @@ fn run_house_shape_admits_six_slots_but_retained_builds_keep_their_limits() {
 }
 
 #[test]
+fn run_house_shape_admits_runic_relics() {
+    use baylee_tower::{
+        cards::Formation,
+        v2::catalog::{Definition, Family, Rarity, RunicRecipe},
+    };
+    // The calibrated ladder's builds carry relics of the current generation:
+    // the outer shape check must not stop them before the store's own check.
+    let runic = Definition {
+        family: Family::Runic(RunicRecipe::from_index(0).expect("a first recipe")),
+        rarity: Rarity::Common,
+    };
+    let mut house = input(json!({
+        "action": "publish_house", "publisher": "22".repeat(32),
+        "cohort": Uuid::now_v7(), "stage": 1, "archetype": 1,
+        "build": {
+            "formation": Formation { commander: baylee_core::ids::CardIndex::new(5), sideboard: vec![] },
+            "deck": [], "active": [runic], "potions": [0, 0]
+        }
+    }));
+    assert!(parses(&house));
+    // A retained build of the third generation never had one.
+    house["operation"]["build"]["formation"] = json!(null);
+    assert!(!parses(&house));
+}
+
+#[test]
 fn supervision_is_three_closed_transitions_on_one_run() {
     let run = Uuid::now_v7();
     let supervise = |recovery: serde_json::Value| {
@@ -160,4 +186,49 @@ fn modes_never_accept_credentials_or_extra_arguments() {
         assert!(mode([name.to_owned(), "PRIVATE_ARGUMENT_CANARY".into()].into_iter()).is_err());
     }
     assert!(mode(["--admin=PRIVATE_ARGUMENT_CANARY".into()].into_iter()).is_err());
+}
+
+#[test]
+fn erase_accounts_takes_a_bounded_list_of_v7_accounts_and_nothing_else() {
+    let erase =
+        input(json!({ "action": "erase_accounts", "accounts": [Uuid::now_v7(), Uuid::now_v7()] }));
+    assert!(parses(&erase));
+    let mut extra = erase.clone();
+    extra["operation"]["cohort"] = json!(Uuid::now_v7());
+    assert!(!parses(&extra));
+    let mut v4 = erase.clone();
+    v4["operation"]["accounts"][1] = json!("2f1a6e3c-8b1d-4c7e-9a2b-3c4d5e6f7a8b");
+    assert!(!parses(&v4));
+    let mut empty = erase.clone();
+    empty["operation"]["accounts"] = json!([]);
+    assert!(!parses(&empty));
+    let mut most = erase.clone();
+    most["operation"]["accounts"] = json!(vec![Uuid::now_v7(); MAX_ERASED]);
+    assert!(parses(&most));
+    most["operation"]["accounts"] = json!(vec![Uuid::now_v7(); MAX_ERASED + 1]);
+    assert!(!parses(&most));
+}
+
+#[test]
+fn an_erasure_that_met_a_duel_under_way_is_not_complete() {
+    let erased = |busy| Reply::Erased {
+        removed: 1,
+        absent: 1,
+        busy,
+    };
+    assert!(erased(0).complete());
+    assert!(!erased(1).complete());
+    assert!(Reply::Done.complete());
+}
+
+#[test]
+fn every_listed_action_is_one_this_build_parses() {
+    for action in ACTIONS {
+        let error = serde_json::from_value::<Operation>(json!({ "action": action }))
+            .err()
+            .map_or_else(String::new, |error| error.to_string());
+        assert!(!error.contains("unknown variant"), "{action}: {error}");
+    }
+    let unknown = serde_json::from_value::<Operation>(json!({ "action": "erase_everything" }));
+    assert!(unknown.is_err_and(|error| error.to_string().contains("unknown variant")));
 }

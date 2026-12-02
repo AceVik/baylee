@@ -67,6 +67,19 @@ pub(super) fn menu_button(
     weight: controls::Weight,
     action: impl Bundle,
 ) -> Entity {
+    menu_button_open(commands, kit, text, weight, false, action)
+}
+
+/// Like [`menu_button`], flipping the chevron up while the disclosure or menu
+/// it controls is `open`.
+pub(super) fn menu_button_open(
+    commands: &mut Commands,
+    kit: Kit,
+    text: &str,
+    weight: controls::Weight,
+    open: bool,
+    action: impl Bundle,
+) -> Entity {
     let wrapper = controls::button(
         commands,
         kit,
@@ -76,9 +89,14 @@ pub(super) fn menu_button(
         None,
         action,
     );
+    let glyph = if open {
+        crate::hud::glyph::CHEVRON_UP
+    } else {
+        crate::hud::glyph::CHEVRON_DOWN
+    };
     let caret = commands
         .spawn((
-            Text::new(CARET.to_string()),
+            Text::new(glyph.to_string()),
             icon_tf(kit.fonts, kit.m.small * 0.85),
             TextColor(tokens::MUTED),
             Node {
@@ -299,26 +317,30 @@ pub(super) fn place_cell(
             Pickable::IGNORE,
         ))
         .id();
-    if let Some(metal) = medal(place) {
-        let mark = commands
-            .spawn((
-                Text::new(crate::hud::glyph::MEDAL.to_string()),
-                icon_tf(kit.fonts, size * 0.9),
-                TextColor(metal),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(cell).add_child(mark);
-    }
+    let metal = medal(place);
+    let mark = commands
+        .spawn((
+            Text::new(metal.map_or_else(String::new, |_| crate::hud::glyph::MEDAL.to_string())),
+            icon_tf(kit.fonts, size * 0.9),
+            TextColor(metal.unwrap_or(Color::NONE)),
+            Node {
+                width: px(size),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(cell).add_child(mark);
     let number = commands
         .spawn((
             Text::new(place.to_string()),
-            if medal(place).is_some() {
+            if metal.is_some() {
                 tf_bold(kit.fonts, size)
             } else {
                 tf(kit.fonts, size)
             },
-            TextColor(medal(place).unwrap_or(ink)),
+            TextColor(metal.unwrap_or(ink)),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -345,6 +367,7 @@ pub(super) fn stat(
                 min_width: px_fixed(0.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
                 row_gap: kit.m.px(2.0),
                 padding: UiRect::axes(kit.m.space(1), kit.m.space(1)),
                 border: UiRect::all(px_fixed(1.0)),

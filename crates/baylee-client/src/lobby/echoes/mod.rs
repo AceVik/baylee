@@ -120,6 +120,14 @@ struct Bag {
     grouped: bool,
 }
 
+/// A duel's phases before its verified result: reserved, played, replayed.
+const fn awaiting_result(phase: api::Phase) -> bool {
+    matches!(
+        phase,
+        api::Phase::Reserved | api::Phase::Playing | api::Phase::Verifying
+    )
+}
+
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // Independent panel expansion toggles across shop & reward views.
 pub(crate) struct Ui {
@@ -134,7 +142,7 @@ pub(crate) struct Ui {
     queued: Option<(Uuid, Command)>,
     choices: choices::Draft,
     bag: Bag,
-    spare_cards_open: bool,
+    pub(super) spare_cards_open: bool,
     reward_gold_open: bool,
     reward_deck_open: bool,
     pub(super) preview: Option<baylee_core::ids::CardIndex>,
@@ -149,6 +157,10 @@ pub(crate) struct Ui {
     pub(super) playing: Option<(Uuid, Uuid)>,
     /// An authenticated gateway seat may arrive before the first Central worker.
     returning: Option<Uuid>,
+    /// The run whose duel just ended at this table. Until its result is read
+    /// the gateway seals and the verifier replays it: it shows as being
+    /// verified, never as a duel to resume or to locate.
+    settling: Option<Uuid>,
     #[cfg(not(target_arch = "wasm32"))]
     sounds: Vec<crate::sound::tower::TowerSound>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -166,6 +178,11 @@ impl Ui {
     /// must not open onto an error). Not yet known is not there. The browser
     /// build cannot ask and keeps the tile as it was.
     /// What Central said about its Tower, for a test that needs the tile.
+    #[cfg(test)]
+    pub(crate) fn seat_for_test(&mut self, run: Uuid, game: Uuid) {
+        self.playing = Some((run, game));
+    }
+
     #[cfg(test)]
     pub(crate) fn tower_answered(&mut self, live: bool) {
         #[cfg(not(target_arch = "wasm32"))]
@@ -214,7 +231,7 @@ pub(super) fn install(app: &mut App) {
     let _ = app;
 }
 
-pub(super) fn current(state: &LobbyState) -> bool {
+pub(crate) fn current(state: &LobbyState) -> bool {
     matches!(state.lobby.screen(), Screen::Seated(seat)
         if state.echoes.playing.is_some_and(|(_, game)| game.to_string() == seat.game_id))
 }
@@ -389,16 +406,29 @@ impl Ui {
         if self.model.publication().is_none() {
             self.reads.push_back(Read::Cohort(run.cohort));
         }
+        let settling = self.settling == Some(run.id);
         match run.phase {
             api::Phase::Shop if self.model.hosts().is_empty() => {
                 self.reads.push_back(Read::Hosts(None));
             }
-            api::Phase::Reserved | api::Phase::Playing if self.model.location().is_none() => {
+            // A duel that ended here has no table left to find.
+            api::Phase::Reserved | api::Phase::Playing
+                if self.model.location().is_none() && !settling =>
+            {
                 self.reads.push_back(Read::Locate);
             }
             _ => {}
         }
+        if settling && !awaiting_result(run.phase) {
+            self.settling = None;
+        }
         self.choices.bind(run);
+    }
+
+    /// Whether `run` is the one whose duel just ended at this table and whose
+    /// result has not been read yet: shown as being verified.
+    pub(super) fn settling(&self, run: &api::Run) -> bool {
+        self.settling == Some(run.id) && awaiting_result(run.phase)
     }
 
     /// A mutation is out, or a press already waits for a read to end: further

@@ -137,6 +137,9 @@ pub struct BarLook {
     /// What the right column reserves: more by the chat's door with a
     /// social session, which the bar keeps clear of as the shelf does.
     right: f32,
+    /// `HudRoot` when standing on the table, so the bar and its sheets attach
+    /// inside the HUD tree above [`LedgeShelf`] and below [`Z_PREVIEW`] / [`G_FINISH`].
+    on_hud: Option<Entity>,
 }
 
 /// The bar's revision.
@@ -147,7 +150,14 @@ pub struct ReplayBarRevision(Option<BarLook>);
 type BarParts = Or<(With<ReplayBar>, With<ReplaySheet>)>;
 
 impl BarLook {
-    fn of(status: &ReplayStatus, ui: &BarUi, lang: Lang, window_w: i32, chat_door: bool) -> Self {
+    fn of(
+        status: &ReplayStatus,
+        ui: &BarUi,
+        lang: Lang,
+        window_w: i32,
+        chat_door: bool,
+        on_hud: Option<Entity>,
+    ) -> Self {
         let (stopped, play_on) = stop_words(status, lang);
         let choices = status
             .choices()
@@ -180,6 +190,7 @@ impl BarLook {
                 } else {
                     0.0
                 },
+            on_hud,
         }
     }
 }
@@ -257,6 +268,7 @@ pub fn sync_replay_bar(
     ui: Res<BarUi>,
     mut revision: ResMut<ReplayBarRevision>,
     bars: Query<Entity, BarParts>,
+    hud_root: Query<Entity, With<HudRoot>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
     social: Option<Res<crate::social::SocialHost>>,
 ) {
@@ -268,7 +280,8 @@ pub fn sync_replay_bar(
     // the next opens: a closed table draws no bar.
     let closed = phase.is_some_and(|p| *p.get() == crate::DuelPhase::Closed);
     let status = duel.replay.as_ref().filter(|_| !closed);
-    let look = status.map(|status| BarLook::of(status, &ui, lang, window_w, chat_door));
+    let on_hud = hud_root.single().ok();
+    let look = status.map(|status| BarLook::of(status, &ui, lang, window_w, chat_door, on_hud));
     let standing = !bars.is_empty();
     if revision.0 == look && standing == look.is_some() {
         return;
@@ -297,7 +310,6 @@ fn spawn_bar(
     let root = commands
         .spawn((
             ReplayBar,
-            DetachedHud,
             crate::hud::hand_drawer::RidesTheHand,
             Node {
                 position_type: PositionType::Absolute,
@@ -312,9 +324,17 @@ fn spawn_bar(
                 ..default()
             },
             UiTransform::default(),
-            GlobalZIndex(G_REPLAY_BAR),
+            Pickable::IGNORE,
         ))
         .id();
+    if let Some(hud) = look.on_hud {
+        commands.entity(root).insert(ZIndex(Z_LEDGE));
+        commands.entity(hud).add_child(root);
+    } else {
+        commands
+            .entity(root)
+            .insert((DetachedHud, GlobalZIndex(G_REPLAY_BAR)));
+    }
     let timeline = spawn_timeline(commands, fonts, duel, look, status);
     let controls = spawn_controls(commands, fonts, look);
     commands.entity(root).add_children(&[timeline, controls]);
@@ -916,7 +936,6 @@ fn spawn_picker(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) {
     let panel = commands
         .spawn((
             ReplaySheet,
-            DetachedHud,
             crate::hud::hand_drawer::RidesTheHand,
             Node {
                 position_type: PositionType::Absolute,
@@ -934,9 +953,16 @@ fn spawn_picker(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) {
             BackgroundColor(palette::DIALOG),
             BorderColor::all(palette::DIALOG_LINE),
             palette::elevation_sheet(),
-            GlobalZIndex(G_REPLAY_SHEET),
         ))
         .id();
+    if let Some(hud) = look.on_hud {
+        commands.entity(panel).insert(ZIndex(Z_MENU));
+        commands.entity(hud).add_child(panel);
+    } else {
+        commands
+            .entity(panel)
+            .insert((DetachedHud, GlobalZIndex(G_REPLAY_SHEET)));
+    }
     let head = commands
         .spawn((
             Text::new(ReplayPhrase::WatchFrom.text(lang)),
@@ -1038,7 +1064,6 @@ fn spawn_sheet(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) {
     let sheet = commands
         .spawn((
             ReplaySheet,
-            DetachedHud,
             Node {
                 position_type: PositionType::Absolute,
                 bottom: px(HAND_ZONE_H + TIMELINE_H + 24.0),
@@ -1055,9 +1080,16 @@ fn spawn_sheet(commands: &mut Commands, fonts: &UiFonts, look: &BarLook) {
             BackgroundColor(palette::DIALOG),
             BorderColor::all(palette::DIALOG_LINE),
             palette::elevation_sheet(),
-            GlobalZIndex(G_REPLAY_SHEET),
         ))
         .id();
+    if let Some(hud) = look.on_hud {
+        commands.entity(sheet).insert(ZIndex(Z_MENU));
+        commands.entity(hud).add_child(sheet);
+    } else {
+        commands
+            .entity(sheet)
+            .insert((DetachedHud, GlobalZIndex(G_REPLAY_SHEET)));
+    }
     let text = commands
         .spawn((
             Text::new(words),

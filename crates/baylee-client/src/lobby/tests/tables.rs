@@ -195,6 +195,70 @@ fn return_to_game_is_compact_in_both_languages_and_desktop_sizes() {
     }
 }
 
+#[test]
+fn waiting_table_says_return_to_table_while_playing_table_says_return_to_game() {
+    for (lang, expected_waiting, expected_playing) in [
+        (
+            Lang::En,
+            Phrase::ShellReturnToTable.text(Lang::En),
+            Phrase::ShellReturnToGame.text(Lang::En),
+        ),
+        (
+            Lang::De,
+            Phrase::ShellReturnToTable.text(Lang::De),
+            Phrase::ShellReturnToGame.text(Lang::De),
+        ),
+    ] {
+        for (state_name, expected, forbidden) in [
+            ("waiting", expected_waiting, expected_playing),
+            ("playing", expected_playing, expected_waiting),
+        ] {
+            let mut app = headless();
+            {
+                let mut state = app.world_mut().resource_mut::<LobbyState>();
+                state.lobby.set_lang(lang);
+                state.lobby.apply(LobbyEvent::LoggedIn {
+                    token: "tok".into(),
+                    username: None,
+                });
+                state
+                    .lobby
+                    .apply(LobbyEvent::Games(GameListing::of(vec![GameSummary {
+                        id: "table-1".into(),
+                        name: "Test table".into(),
+                        state: state_name.into(),
+                        yours: true,
+                        seats: vec![
+                            GameSeat {
+                                seat: 0,
+                                taken: true,
+                                you: true,
+                                ready: true,
+                                ..GameSeat::default()
+                            },
+                            GameSeat {
+                                seat: 1,
+                                taken: false,
+                                ..GameSeat::default()
+                            },
+                        ],
+                        ..GameSummary::default()
+                    }])));
+            }
+            settle(&mut app);
+            let words = labels(&mut app);
+            assert!(
+                words.iter().any(|w| w == expected),
+                "{lang:?} {state_name}: expected '{expected}' in {words:?}"
+            );
+            assert!(
+                !words.iter().any(|w| w == forbidden),
+                "{lang:?} {state_name}: unexpected '{forbidden}' in {words:?}"
+            );
+        }
+    }
+}
+
 /// Offline play, pressed all the way through to a table.
 ///
 /// Every decision in this sequence has a test of its own — the lobby's
@@ -989,9 +1053,9 @@ fn protected_table_password_is_requested_only_after_selecting_it() {
             .password_for
             .is_none()
     );
-    assert_eq!(
-        app.world().resource::<LobbyState>().lobby.focus(),
-        Field::Search
+    assert!(
+        !app.world().resource::<LobbyState>().lobby.typing_here(),
+        "closing the password sheet parks the caret instead of trapping focus in search"
     );
 }
 
@@ -1121,4 +1185,191 @@ fn a_named_gateway_keeps_its_name_and_address_in_the_connection_popover() {
     app.update();
     assert_eq!(said(&mut app, "The Back Room"), 1);
     assert_eq!(said(&mut app, address), 1);
+}
+
+/// Active filter chips hiding every table show the filter empty state with a
+/// clear-filters action, use the chair glyph, avoid a duplicate Create table
+/// button, and capitalise the search no-match sentence.
+#[test]
+fn filtered_tables_empty_state_offers_clear_filters_and_no_second_create_table() {
+    use baylee_client_core::lobby::play::{Chip, TableFilter};
+
+    let mut app = headless();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "tok".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Decks(Vec::new()));
+        state
+            .lobby
+            .apply(LobbyEvent::Games(GameListing::of(vec![GameSummary {
+                id: "0123456789abcdef".to_string(),
+                state: "waiting".to_string(),
+                seats: vec![
+                    GameSeat {
+                        seat: 0,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                    GameSeat {
+                        seat: 1,
+                        taken: false,
+                        ..GameSeat::default()
+                    },
+                ],
+                ..GameSummary::default()
+            }])));
+    }
+    app.update();
+
+    press(&mut app, Press::Play(PlayPress::Chip(Chip::Commander)));
+    app.update();
+    let shown = labels(&mut app);
+    assert!(
+        shown.contains(&Phrase::NoTableMatchesFilters.text(Lang::En).to_owned()),
+        "filtered empty state should say no table matches these filters: {shown:?}"
+    );
+    assert!(
+        !shown.contains(&Phrase::ShellNoOneWaiting.text(Lang::En).to_owned()),
+        "filtered empty state must not claim no one is waiting"
+    );
+    assert!(
+        !shown.contains(&crate::hud::glyph::HOUSE.to_string()),
+        "tables empty state must not use the robot icon"
+    );
+    assert!(shown.contains(&crate::hud::glyph::CHAIR.to_string()));
+    let drawn = presses(&mut app);
+    assert!(drawn.contains(&Press::Play(PlayPress::ClearFilters)));
+    assert_eq!(
+        drawn
+            .iter()
+            .filter(|p| **p == Press::Play(PlayPress::CreateTable))
+            .count(),
+        1,
+        "only the header Create table button should appear"
+    );
+
+    press(&mut app, Press::Play(PlayPress::ClearFilters));
+    app.update();
+    assert_eq!(
+        app.world().resource::<LobbyState>().play.filter,
+        TableFilter::default()
+    );
+    assert!(
+        !labels(&mut app).contains(&Phrase::NoTableMatchesFilters.text(Lang::En).to_owned()),
+        "clearing filters brings the waiting table back"
+    );
+    assert!(
+        Phrase::NoTableMatches
+            .fill(Lang::En, &["Abend"])
+            .starts_with("No table matches")
+    );
+    assert!(
+        Phrase::NoTableMatches
+            .fill(Lang::De, &["Abend"])
+            .starts_with("Kein Tisch passt")
+    );
+}
+
+#[test]
+fn frozen_and_unwatchable_stranger_tables_are_hidden_while_mine_and_watchable_remain() {
+    let mut app = headless();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "tok".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Games(GameListing::of(vec![
+            GameSummary {
+                id: "frozen-play".into(),
+                name: "Frozen Ghost".into(),
+                state: "playing".into(),
+                spectators_allowed: false,
+                seats: vec![
+                    GameSeat {
+                        seat: 0,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                    GameSeat {
+                        seat: 1,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                ],
+                ..GameSummary::default()
+            },
+            GameSummary {
+                id: "over-table".into(),
+                name: "Ended Table".into(),
+                state: "over".into(),
+                yours: true,
+                seats: vec![GameSeat {
+                    seat: 0,
+                    taken: true,
+                    you: true,
+                    ..GameSeat::default()
+                }],
+                ..GameSummary::default()
+            },
+            GameSummary {
+                id: "live-watch".into(),
+                name: "Watchable Match".into(),
+                state: "playing".into(),
+                spectators_allowed: true,
+                seats: vec![
+                    GameSeat {
+                        seat: 0,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                    GameSeat {
+                        seat: 1,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                ],
+                ..GameSummary::default()
+            },
+            GameSummary {
+                id: "open-room".into(),
+                name: "Open Room".into(),
+                state: "waiting".into(),
+                seats: vec![
+                    GameSeat {
+                        seat: 0,
+                        taken: true,
+                        ..GameSeat::default()
+                    },
+                    GameSeat {
+                        seat: 1,
+                        taken: false,
+                        ..GameSeat::default()
+                    },
+                ],
+                ..GameSummary::default()
+            },
+        ])));
+    }
+    app.update();
+    let shown = labels(&mut app);
+    assert!(
+        !shown.iter().any(|l| l.contains("Frozen Ghost")),
+        "unwatchable stranger playing table must be hidden: {shown:?}"
+    );
+    assert!(
+        !shown.iter().any(|l| l.contains("Ended Table")),
+        "over table must be hidden: {shown:?}"
+    );
+    assert!(
+        shown.iter().any(|l| l.contains("Watchable Match")),
+        "watchable playing table stays visible: {shown:?}"
+    );
+    assert!(
+        shown.iter().any(|l| l.contains("Open Room")),
+        "open waiting room stays visible: {shown:?}"
+    );
 }

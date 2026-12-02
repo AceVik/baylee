@@ -14,7 +14,7 @@ card!(
     scryfall_id = "5c0848dc-dd4c-48d0-a22f-bd1fba070b21",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soul Collector",
         mana_cost = mana!("{3}{B}{B}"),

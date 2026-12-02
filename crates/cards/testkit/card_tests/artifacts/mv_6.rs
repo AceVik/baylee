@@ -8,6 +8,7 @@ mod chronicle_of_victory;
 mod doom_cannon;
 mod eternity_vessel;
 mod feroz_s_ban;
+mod galvanizing_sawship;
 mod gate_to_the_aether;
 mod hair_strung_koto;
 mod jandor_s_ring;

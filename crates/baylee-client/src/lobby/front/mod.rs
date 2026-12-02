@@ -86,12 +86,6 @@ const SHADE: f32 = 0.45;
 /// A panel's corner radius, all four corners: the kit's.
 pub(super) const CARD_RADIUS: f32 = crate::shellkit::tokens::RADIUS_PANEL;
 
-/// The room above a panel's first row.
-const HEADER_TOP: f32 = 6.0;
-
-/// A panel's first row: its title, and the gear.
-const HEADER_HEIGHT: f32 = 36.0;
-
 /// The notice the Fan Content Policy asks of fan content, word for word.
 ///
 /// Not a `Phrase`: it is quoted, not written, and a translation of it would
@@ -813,6 +807,12 @@ pub(super) fn fade_front(
 #[derive(Component)]
 pub(super) struct FadedPrimary(f32);
 
+/// Marks a [`crate::shellkit::sheen::SheenMaterial`] surface currently dimmed
+/// by a panel passage so [`fade_primary_surfaces`] restores it once on arrival
+/// and never overwrites [`crate::ambience::ClickPulse`] glow surges at rest.
+#[derive(Component)]
+pub(super) struct FadedSheen;
+
 /// Primary buttons normally share a material. Clone it only when a panel
 /// fades, so its surface follows the text without fading another panel or
 /// a stationary button that happens to share the original handle.
@@ -828,7 +828,11 @@ pub(super) fn fade_primary_surfaces(
         Option<&FadedPrimary>,
     )>,
     materials: Option<ResMut<Assets<crate::ambience::AmbienceMaterial>>>,
-    sheens: Query<&MaterialNode<crate::shellkit::sheen::SheenMaterial>>,
+    sheens: Query<(
+        Entity,
+        &MaterialNode<crate::shellkit::sheen::SheenMaterial>,
+        Has<FadedSheen>,
+    )>,
     mut sheen_materials: Option<ResMut<Assets<crate::shellkit::sheen::SheenMaterial>>>,
 ) {
     let mut materials = materials;
@@ -836,7 +840,8 @@ pub(super) fn fade_primary_surfaces(
         let alpha = pose(&motion, panel.0, 0.0).alpha;
         for node in children.iter_descendants(card) {
             if let Some(sheen_materials) = sheen_materials.as_mut()
-                && let Ok(sheen) = sheens.get(node)
+                && let Ok((sheen_entity, sheen, was_faded)) = sheens.get(node)
+                && (alpha < 1.0 || was_faded)
             {
                 let want = crate::shellkit::sheen::GLOW * alpha;
                 if sheen_materials
@@ -848,6 +853,11 @@ pub(super) fn fade_primary_surfaces(
                     if alpha < 1.0 {
                         material.params.hover = 0.0;
                     }
+                }
+                if alpha < 1.0 && !was_faded {
+                    commands.entity(sheen_entity).try_insert(FadedSheen);
+                } else if alpha >= 1.0 && was_faded {
+                    commands.entity(sheen_entity).try_remove::<FadedSheen>();
                 }
             }
             let Some(materials) = materials.as_mut() else {
@@ -1027,282 +1037,6 @@ fn card(
     card
 }
 
-/// The gear's menu, under the gear: the language, by each language's own
-/// name, and the way to the whole settings screen.
-///
-/// A veil over the rest of the page closes it when pressed, as any press
-/// outside a menu does.
-#[allow(clippy::too_many_lines)] // header + language pills + audio card + primary settings action
-pub(super) fn gear_menu(
-    commands: &mut Commands,
-    state: &LobbyState,
-    fonts: &UiFonts,
-    metrics: Metrics,
-    side: f32,
-) -> Entity {
-    let lang = state.lobby.lang();
-    let holder = commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: px_fixed(0.0),
-                right: px_fixed(0.0),
-                top: px_fixed(0.0),
-                bottom: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let veil = commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: px_fixed(-4000.0),
-                right: px_fixed(-4000.0),
-                top: px_fixed(-4000.0),
-                bottom: px_fixed(-4000.0),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            GlobalZIndex(crate::shellkit::tokens::z::POPOVER - 2),
-            Press::Front(FrontPress::FrontMenu),
-        ))
-        .id();
-    let menu = commands
-        .spawn((
-            crate::shellkit::role::Role::Opaque,
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(HEADER_TOP + HEADER_HEIGHT + 6.0),
-                right: px(side - 6.0),
-                width: px_fixed(312.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: px_fixed(12.0),
-                padding: UiRect::all(px_fixed(16.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(crate::shellkit::tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            crate::shellkit::glass::pane(crate::shellkit::glass::Density::Solid),
-            UiTransform::default(),
-            GlobalZIndex(600),
-            // A press on the menu's own ground is not a press outside it.
-            Press::Shared(SharedPress::PickerNothing),
-        ))
-        .id();
-    let nipple = super::header::spawn_popover_nipple(commands);
-    commands.entity(menu).insert((
-        super::header::HeaderPopover {
-            trigger: crate::shellkit::header::HeaderTrigger::Gear,
-            nipple,
-        },
-        Visibility::Hidden,
-    ));
-    let head = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::bottom(px_fixed(4.0)),
-                border: UiRect::bottom(px_fixed(1.0)),
-                ..default()
-            },
-            BorderColor::all(palette::DOCK_EDGE.with_alpha(0.35)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head_left = commands
-        .spawn((
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: px_fixed(10.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head_badge = commands
-        .spawn((
-            Node {
-                width: px_fixed(28.0),
-                height: px_fixed(28.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(8.0)),
-                ..default()
-            },
-            BackgroundColor(crate::shellkit::tokens::ACCENT.with_alpha(0.14)),
-            BorderColor::all(crate::shellkit::tokens::ACCENT.with_alpha(0.38)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head_icon = commands
-        .spawn((
-            Text::new("\u{f013}"),
-            crate::hud::icon_tf(fonts, metrics.small),
-            TextColor(crate::shellkit::tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head_badge).add_child(head_icon);
-    let head_title = commands
-        .spawn((
-            Text::new(Phrase::SettingsQuickTitle.text(lang)),
-            crate::hud::tf_bold(fonts, metrics.text),
-            TextColor(palette::INK),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands
-        .entity(head_left)
-        .add_children(&[head_badge, head_title]);
-    let close_btn = commands
-        .spawn((
-            Role::Button,
-            Node {
-                width: px_fixed(28.0),
-                height: px_fixed(28.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(8.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.04)),
-            BorderColor::all(palette::DOCK_EDGE.with_alpha(0.35)),
-            crate::ambience::Feel::tinting_to(
-                Color::srgba(1.0, 1.0, 1.0, 0.04),
-                crate::shellkit::tokens::HOVER,
-            ),
-            UiTransform::default(),
-            Press::Front(FrontPress::FrontMenu),
-        ))
-        .id();
-    let close_icon = commands
-        .spawn((
-            Text::new("\u{f00d}"),
-            crate::hud::icon_tf(fonts, metrics.small),
-            TextColor(palette::MUTED),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(close_btn).add_child(close_icon);
-    commands.entity(head).add_children(&[head_left, close_btn]);
-
-    let lang_box = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px_fixed(10.0)),
-                row_gap: px_fixed(8.0),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(10.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.03, 0.06, 0.10, 0.72)),
-            BorderColor::all(palette::DOCK_EDGE.with_alpha(0.32)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let caption = note(commands, fonts, metrics, Phrase::Language.text(lang));
-    let mut chips = Vec::new();
-    for offered in Lang::ALL {
-        let active = offered == lang;
-        let bg = if active {
-            Color::srgba(0.09, 0.22, 0.26, 0.92)
-        } else {
-            Color::srgba(0.06, 0.10, 0.16, 0.88)
-        };
-        let chip = button(
-            commands,
-            fonts,
-            metrics,
-            offered.name(),
-            Press::Shared(SharedPress::PickLang(offered)),
-            bg,
-            true,
-        );
-        let flag = door::flag_icon(commands, offered);
-        commands
-            .entity(chip)
-            .insert(crate::shellkit::surfaces::elevation_control())
-            .insert_children(0, &[flag]);
-        if active {
-            commands.entity(chip).insert((
-                BackgroundColor(bg),
-                BorderColor::all(crate::shellkit::tokens::ACCENT.with_alpha(0.65)),
-                crate::ambience::Feel::tinting_to(bg, crate::shellkit::tokens::HOVER),
-            ));
-        }
-        chips.push(chip);
-    }
-    let languages = halves(commands, metrics, &chips);
-    commands
-        .entity(lang_box)
-        .add_children(&[caption, languages]);
-
-    let audio_box = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px_fixed(10.0)),
-                row_gap: px_fixed(6.0),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(10.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.03, 0.06, 0.10, 0.72)),
-            BorderColor::all(palette::DOCK_EDGE.with_alpha(0.32)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let music = crate::music::controls(commands, fonts, metrics, lang);
-    commands.entity(audio_box).add_child(music);
-
-    let actions_col = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: px_fixed(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let all = button(
-        commands,
-        fonts,
-        metrics,
-        Phrase::AllSettings.text(lang),
-        Press::Settings(SettingsPress::OpenSettings),
-        crate::shellkit::tokens::PRIMARY,
-        true,
-    );
-    commands.entity(all).insert((
-        BorderColor::all(crate::shellkit::tokens::PRIMARY_EDGE),
-        crate::shellkit::surfaces::elevation_control(),
-        crate::ambience::Feel::new(crate::shellkit::tokens::PRIMARY),
-        crate::ambience::FeelShadow,
-        crate::shellkit::sheen::Sheen,
-    ));
-    commands.entity(all).entry::<Node>().and_modify(|mut node| {
-        node.justify_content = JustifyContent::Center;
-    });
-    let report = crate::report::button(commands, fonts, metrics, lang);
-    commands.entity(actions_col).add_children(&[all, report]);
-    commands
-        .entity(menu)
-        .add_children(&[nipple, head, lang_box, audio_box, actions_col]);
-    commands.entity(holder).add_children(&[veil, menu]);
-    holder
-}
-
 /// Where the source is, for the colophon.
 ///
 /// The AGPL's §13 makes whoever runs a modified gateway offer its players
@@ -1328,32 +1062,27 @@ pub(crate) fn impressum_link(state: &LobbyState) -> Option<(String, String)> {
     }
 }
 
-/// Two controls sharing a row in equal halves.
-fn halves(commands: &mut Commands, metrics: Metrics, controls: &[Entity]) -> Entity {
-    let halves = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                align_items: AlignItems::Center,
-                column_gap: px(metrics.gap * 1.5),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    for &control in controls {
-        commands
-            .entity(control)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.flex_basis = px_fixed(0.0);
-                node.flex_grow = 1.0;
-                node.min_width = px_fixed(0.0);
-                node.justify_content = JustifyContent::Center;
-            });
-        commands.entity(halves).add_child(control);
-    }
-    halves
+/// Aspect ratio of the shipped `brand/baylee-logo.png` emblem.
+pub(super) const LOGO_ASPECT: f32 = 1942.0 / 809.0;
+
+/// Width of the front-door logo, bounded by both the width class and the
+/// available vertical room so the sign-in card and community pills fit at
+/// `1280×720` and leave headroom for an inline banner at `1600×938`.
+pub(super) fn logo_width(m: crate::shellkit::ShellMetrics, height: f32, full: bool) -> f32 {
+    let by_width: f32 = match m.frame {
+        Frame::Phone => return 185.0,
+        Frame::Compact | Frame::Narrow => 350.0,
+        Frame::Wide => 520.0,
+        Frame::Vast => 580.0,
+    };
+    let chrome = if full {
+        108.0 + m.body * 2.0
+    } else {
+        48.0 + 8.0
+    };
+    let stack = m.scaled(if full { 606.0 } else { 548.0 });
+    let max_logo_h = (height - chrome - stack).max(88.0);
+    by_width.min(max_logo_h * LOGO_ASPECT)
 }
 
 /// The front door (§3): the logo, the tagline and the card, the text row
@@ -1374,6 +1103,7 @@ pub(super) fn front_door(
     cloud: Option<&super::memorial::CloudArt>,
     music_on: bool,
     height: f32,
+    kept_community: Option<&crate::shellkit::retain::Kept>,
 ) {
     let phone = kit.m.frame == Frame::Phone;
     let full = door::full_colophon(kit, height);
@@ -1408,25 +1138,28 @@ pub(super) fn front_door(
         .entity(root)
         .entry::<Node>()
         .and_modify(|mut node| node.overflow = Overflow::clip());
-    // A page taller than the window scrolls, and a bar at its edge says so
-    // (owner, 09.10.2026); one that fits shows none.
-    let bar = super::scrollbars::attach(commands, root, page, faces::field_metrics(kit));
-    commands
-        .entity(bar)
-        .insert(super::scrollbars::OnlyWhenNeeded)
-        .entry::<Node>()
-        .and_modify(|mut node| node.display = Display::None);
+    // A page taller than the window scrolls, and a bar overlaid at its right
+    // edge says so (owner, 09.10.2026) without ever shifting the centred column
+    // sideways when a banner appears.
+    let (host, _) = super::scrollbars::attach_overlay_host(
+        commands,
+        root,
+        page,
+        faces::field_metrics(kit).frame == Frame::Compact,
+    );
     let _ = cloud;
     let logo = assets.map_or_else(Handle::default, |a| a.load("brand/baylee-logo.png"));
-    let logo_width = match kit.m.frame {
-        Frame::Phone => 185.0,
-        Frame::Compact | Frame::Narrow => 350.0,
-        Frame::Wide => 520.0,
-        Frame::Vast => 580.0,
-    };
-    let brand = door::front_logo(commands, state, logo, logo_width, phone, full);
+    let logo_width = logo_width(kit.m, height, full);
+    let brand = door::front_logo(commands, state, logo, logo_width);
     let stage = stage(commands, state, cast, kit, scrolled_to, music_on);
-    let community = door::community_row(commands, state, kit, full);
+    let community = |commands: &mut Commands, parent| {
+        if let Some(kept) = kept_community {
+            kept.attach(commands, parent);
+        } else {
+            let row = door::community_row(commands, state, kit, height);
+            commands.entity(parent).add_child(row);
+        }
+    };
     let version = door::version_line(commands, state, kit);
     let info = door::info_line(commands, state, kit);
     let in_lobby = state.central_ready();
@@ -1459,14 +1192,9 @@ pub(super) fn front_door(
             .id();
         if in_lobby {
             commands.entity(brand).despawn();
-            commands
-                .entity(left)
-                .add_children(&[community, version, info]);
         } else {
-            let controls = door::header_controls(commands, state, kit, music_on, false);
-            commands
-                .entity(left)
-                .add_children(&[brand, controls, community, version, info]);
+            let controls = door::header_controls(commands, state, kit, music_on);
+            commands.entity(left).add_children(&[brand, controls]);
         }
         commands
             .entity(stage)
@@ -1478,6 +1206,8 @@ pub(super) fn front_door(
             });
         commands.entity(panes).add_children(&[left, stage]);
         commands.entity(page).add_child(panes);
+        community(commands, left);
+        commands.entity(left).add_children(&[version, info]);
     } else {
         // Flexible top and bottom spacers position the front-door stack (logo,
         // tagline, sign-in card, and the four community pills) ~116 px below
@@ -1485,7 +1215,11 @@ pub(super) fn front_door(
         // shrinking smoothly down to zero before ever triggering a scrollbar.
         let compact = kit.m.frame == Frame::Compact;
         let top_basis = if in_lobby {
-            0.0
+            if donate::showing(state) && matches!(kit.m.frame, Frame::Compact | Frame::Narrow) {
+                116.0
+            } else {
+                0.0
+            }
         } else if compact {
             135.0
         } else {
@@ -1532,24 +1266,23 @@ pub(super) fn front_door(
             .id();
         if in_lobby {
             commands.entity(brand).despawn();
-            commands
-                .entity(composition)
-                .add_children(&[stage, community]);
+            commands.entity(composition).add_child(stage);
         } else {
             let tagline = door::tagline(commands, state, kit);
             commands
                 .entity(composition)
-                .add_children(&[brand, tagline, stage, community]);
+                .add_children(&[brand, tagline, stage]);
             let top_right = door::top_right_controls(commands, state, kit, music_on);
             commands.entity(root).add_child(top_right);
-            if donate::showing(state) {
-                let corner = donate::corner(commands, state, kit);
-                commands.entity(root).add_child(corner);
-            }
+        }
+        if donate::showing(state) {
+            let corner = donate::corner(commands, state, kit);
+            commands.entity(host).add_child(corner);
         }
         commands
             .entity(page)
             .add_children(&[top_spacer, composition, bottom_spacer]);
+        community(commands, composition);
         commands.entity(root).add_children(&[version, info]);
     }
     let colophon = if full {
@@ -1602,15 +1335,12 @@ pub(super) fn front_door(
         commands.entity(root).add_child(veil);
     }
     door::community_dialog(commands, root, state, kit);
-    donate::sheet(commands, root, state, kit);
 }
 
 /// A control of the front door: the saved gateways, the account form,
 /// guests, offline play and the source link.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum FrontPress {
-    #[cfg(not(target_arch = "wasm32"))]
-    CentralSignOut,
     /// Past Central's sign-in to the device's own gateways, no account needed.
     WithoutAccount,
     /// From the device's own gateways back to Central's sign-in.
@@ -1621,7 +1351,7 @@ pub(crate) enum FrontPress {
     ForgetGateway(usize),
     /// Back from the account form to the gateway form.
     LeaveGateway,
-    /// Opens or closes the front door's gear menu.
+    /// Opens or closes the front door's language picker.
     FrontMenu,
     /// Opens the QR-code modal dialog for one of the four community/web pills.
     OpenCommunityDialog(CommunityKind),
@@ -1633,6 +1363,11 @@ pub(crate) enum FrontPress {
     CloseDonate,
     /// Opens one of the places to give in the browser.
     OpenGiving(baylee_client_core::funding::Platform),
+    /// Copies one of the places to give to the clipboard.
+    CopyGiving(baylee_client_core::funding::Platform),
+    /// Asks Central for fresh funding figures right away.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    RefreshGiving,
     /// Swap the form between log-in and sign-up.
     ToggleRegistering,
     /// Send the sign-in form.
@@ -1698,11 +1433,6 @@ impl FrontPress {
             settings,
         } = cx;
         match self {
-            #[cfg(not(target_arch = "wasm32"))]
-            FrontPress::CentralSignOut => {
-                super::central::logout(state, prefs);
-                super::central::enable(state);
-            }
             FrontPress::WithoutAccount => {
                 #[cfg(not(target_arch = "wasm32"))]
                 super::central::without_account(state);
@@ -1742,9 +1472,21 @@ impl FrontPress {
             FrontPress::Donate => {
                 state.front_menu = false;
                 state.community_dialog = None;
+                state.header_menu = None;
+                scrolled.set(List::Donate, 0.0);
                 state.giving.open = true;
             }
-            FrontPress::CloseDonate => state.giving.open = false,
+            FrontPress::CloseDonate => {
+                state.giving.open = false;
+                state.giving.copied = None;
+            }
+            FrontPress::CopyGiving(platform) => {
+                state.clipboard_out = Some(platform.address().to_string());
+                state.giving.mark_copied(platform);
+            }
+            FrontPress::RefreshGiving => {
+                state.giving.request_refresh();
+            }
             FrontPress::Nothing => {}
             FrontPress::BackToSignIn => {
                 state.back_a_face();
@@ -2055,5 +1797,115 @@ mod tests {
         assert_eq!(pose(&rest, Panel::SignIn, 520.0), Pose::REST);
         let door = moving(Panel::Gateway, Panel::SignIn, 0.5);
         assert_eq!(pose(&door, Panel::Create, 520.0), Pose::REST);
+    }
+
+    fn front_door_state(lang: Lang) -> LobbyState {
+        let mut state = LobbyState::default();
+        state.lobby.set_lang(lang);
+        #[cfg(not(target_arch = "wasm32"))]
+        super::super::central::enable(&mut state);
+        #[cfg(target_arch = "wasm32")]
+        let _ = state.lobby.choose_gateway("https://gateway.example");
+        state.source_code = Some(super::super::source::Code {
+            url: "https://github.com/AceVik/baylee".to_string(),
+            image: Handle::default(),
+            side: 29,
+        });
+        state
+    }
+
+    #[test]
+    fn front_door_fits_at_1280x720_without_clipping_community_pills() {
+        use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+        use bevy::ui_widgets::Scrollbar;
+
+        for lang in [Lang::En, Lang::De] {
+            let (mut app, fonts) = crate::face::tests::layout_app();
+            app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
+            let state = front_door_state(lang);
+            let cast = FrontCast::default();
+            let scrolled = Scrolled::default();
+            let kit = Kit {
+                fonts: &fonts,
+                m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
+                german: lang == Lang::De,
+            };
+            let mut commands = app.world_mut().commands();
+            let root = commands
+                .spawn(Node {
+                    width: px_fixed(1280.0),
+                    height: px_fixed(720.0),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .id();
+            front_door(
+                &mut commands,
+                root,
+                &state,
+                &cast,
+                kit,
+                &scrolled,
+                None,
+                None,
+                false,
+                720.0,
+                None,
+            );
+            app.world_mut().flush();
+            for _ in 0..4 {
+                app.update();
+            }
+
+            let world = app.world_mut();
+            let (page_entity, page_size, page_content, page_rect) = world
+                .query::<(
+                    Entity,
+                    &Scrollable,
+                    &ComputedNode,
+                    &bevy::ui::UiGlobalTransform,
+                )>()
+                .iter(world)
+                .find(|(_, s, ..)| s.0 == List::Table)
+                .map(|(e, _, c, t)| {
+                    (
+                        e,
+                        c.size(),
+                        c.content_size(),
+                        Rect::from_center_size(t.translation, c.size()),
+                    )
+                })
+                .expect("front-door scroll viewport");
+            assert!(
+                page_content.y <= page_size.y + 2.0,
+                "{lang:?} at 1280x720 should fit without vertical overflow (content {} vs view {})",
+                page_content.y,
+                page_size.y
+            );
+
+            let bar_display = world
+                .query::<(&Scrollbar, &Node)>()
+                .iter(world)
+                .find(|(bar, _)| bar.target == page_entity)
+                .map(|(_, n)| n.display)
+                .expect("front-door scrollbar");
+            assert_eq!(bar_display, Display::None);
+
+            let mut pills = 0;
+            for (press, computed, at) in world
+                .query::<(&Press, &ComputedNode, &bevy::ui::UiGlobalTransform)>()
+                .iter(world)
+            {
+                if matches!(press, Press::Front(FrontPress::OpenCommunityDialog(_))) {
+                    pills += 1;
+                    let rect = Rect::from_center_size(at.translation, computed.size());
+                    assert!(
+                        rect.max.y <= page_rect.max.y + 0.5,
+                        "{lang:?} community pill {press:?} {rect:?} clipped past viewport {page_rect:?}"
+                    );
+                }
+            }
+            assert_eq!(pills, 4, "all four community pills laid out cleanly");
+        }
     }
 }

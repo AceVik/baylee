@@ -2102,11 +2102,16 @@ fn an_empty_table_is_no_table() {
 fn the_table_is_asked_for_once_and_forgotten_with_the_pool() {
     let mut b = builder();
     assert!(b.ask_pool_facts());
+    assert!(b.pool_facts_pending());
     assert!(!b.ask_pool_facts(), "once a session");
     b.set_pool_facts(pool_facts());
+    assert!(!b.pool_facts_pending());
     b.forget_pool();
     assert!(b.pool_facts().is_none());
     assert!(b.ask_pool_facts(), "and again in the next one");
+    b.pool_facts_unavailable();
+    assert!(!b.pool_facts_pending());
+    assert!(b.pool_facts().is_none());
 }
 
 #[test]

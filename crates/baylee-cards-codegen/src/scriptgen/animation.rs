@@ -250,6 +250,28 @@ impl Tx<'_> {
             }
             return None;
         }
+        if target.is_some_and(|t| t.starts_with("TargetSpec::Spell("))
+            && p.peek("TargetType") == Some("Spell")
+        {
+            p.take("TargetType");
+        }
+        // Pure AI end-of-turn marker (`sVars$ <name>` where the referenced SVar only sets
+        // `SVar:EndOfTurnLeavePlay:...` and carries no rule modifications).
+        if let Some(svar_name) = p.peek("sVars")
+            && (defined.is_some() || target.is_some())
+            && self
+                .svars
+                .get(svar_name.trim())
+                .is_some_and(|b| b.trim_start().starts_with("SVar:EndOfTurnLeavePlay:"))
+        {
+            let mut probe = p.clone();
+            probe.take("sVars");
+            probe.take("IsCurse");
+            if probe.exhausted() {
+                *p = probe;
+                return Some(Vec::new());
+            }
+        }
         let (filter, source_only) = match (defined.as_deref(), target) {
             (None | Some("Self"), None) if !self.on_a_spell => ("&Filter::This", true),
             (None | Some("Targeted" | "ParentTarget" | "ParentTargeted"), Some(t))
@@ -258,6 +280,9 @@ impl Tx<'_> {
                 ("&Filter::This", false)
             }
             (Some("Enchanted" | "Equipped"), None) => ("&Filter::AttachedToBySource", false),
+            (Some("Remembered"), None) if self.capture_scope.is_some() => {
+                ("&Filter::IsRemembered", false)
+            }
             (Some(def), None) if self.animate_triggered_subject(def) => {
                 ("&Filter::Reference", false)
             }
@@ -381,6 +406,7 @@ impl Tx<'_> {
         allow_stack_enter_grants: bool,
     ) -> Option<Vec<String>> {
         let _ = self.take_true_flag(p, "IsCurse")?;
+        let _ = self.take_true_flag(p, "AITgtsStrict")?;
         let optional = self.take_true_flag(p, "Optional")?;
         if optional {
             p.take("OptionQuestion");
@@ -422,12 +448,16 @@ impl Tx<'_> {
                 &mut out,
             )?;
         }
+        let allow_leave_exile_replacement = controlled_by.is_none()
+            && filter == "&Filter::This"
+            && target.is_some_and(|t| t.starts_with("TargetSpec::Object("));
         self.animate_colors_and_keywords(
             p,
             filter,
             controlled_by,
             duration,
             allow_stack_enter_grants,
+            allow_leave_exile_replacement,
             &mut out,
         )?;
         let dynamic_subject = if source_only {
@@ -465,7 +495,7 @@ impl Tx<'_> {
         Some(out)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     fn animate_pt_block(
         &mut self,
         p: &mut Params,
@@ -496,6 +526,27 @@ impl Tx<'_> {
                     ));
                 } else if controlled_by.is_none()
                     && !force_this_dynamic_pt
+                    && power.trim() == toughness.trim()
+                    && let Some((cond_filter, bound, hi, lo)) =
+                        self.animate_pt_compare_branch(&power)
+                {
+                    let then_eff = Self::animate_modifier_expr(
+                        filter,
+                        None,
+                        &format!("Modifier::SetPT({hi}, {hi})"),
+                        duration,
+                    );
+                    let else_eff = Self::animate_modifier_expr(
+                        filter,
+                        None,
+                        &format!("Modifier::SetPT({lo}, {lo})"),
+                        duration,
+                    );
+                    out.push(format!(
+                        "Effect::IfCondition {{ condition: Condition::BattlefieldCount(&{cond_filter}, {bound}),                          then: &[{then_eff}], otherwise: &[{else_eff}] }}"
+                    ));
+                } else if controlled_by.is_none()
+                    && !force_this_dynamic_pt
                     && let (Some(p_amt), Some(t_amt)) = (
                         self.animate_pt_amount(&power, has_target),
                         self.animate_pt_amount(&toughness, has_target),
@@ -507,8 +558,8 @@ impl Tx<'_> {
                 } else if controlled_by.is_none()
                     && let Some(subject) = dynamic_subject
                     && let (Some((p_amt, p_off)), Some((t_amt, t_off))) = (
-                        self.animate_pt_amount_offset(&power, has_target),
-                        self.animate_pt_amount_offset(&toughness, has_target),
+                        self.animate_pt_amount_offset(&power, has_target, false),
+                        self.animate_pt_amount_offset(&toughness, has_target, false),
                     )
                 {
                     out.push(format!(
@@ -530,7 +581,8 @@ impl Tx<'_> {
                     ));
                 } else if controlled_by.is_none()
                     && let Some(subject) = dynamic_subject
-                    && let Some((p_amt, p_off)) = self.animate_pt_amount_offset(&power, has_target)
+                    && let Some((p_amt, p_off)) =
+                        self.animate_pt_amount_offset(&power, has_target, true)
                 {
                     out.push(format!(
                         "Effect::SetDynamicPT {{ subject: {subject}, power: Some({p_amt}), toughness: None, power_offset: {p_off}, toughness_offset: 0, duration: {duration} }}"
@@ -553,7 +605,7 @@ impl Tx<'_> {
                 } else if controlled_by.is_none()
                     && let Some(subject) = dynamic_subject
                     && let Some((t_amt, t_off)) =
-                        self.animate_pt_amount_offset(&toughness, has_target)
+                        self.animate_pt_amount_offset(&toughness, has_target, true)
                 {
                     out.push(format!(
                         "Effect::SetDynamicPT {{ subject: {subject}, power: None, toughness: Some({t_amt}), power_offset: 0, toughness_offset: {t_off}, duration: {duration} }}"
@@ -568,8 +620,13 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn animate_pt_amount_offset(&mut self, raw: &str, has_target: bool) -> Option<(String, i16)> {
-        self.animate_pt_offset_depth(raw, has_target, 0)
+    fn animate_pt_amount_offset(
+        &mut self,
+        raw: &str,
+        has_target: bool,
+        allow_plain_valid_count: bool,
+    ) -> Option<(String, i16)> {
+        self.animate_pt_offset_depth(raw, has_target, 0, allow_plain_valid_count)
     }
 
     fn animate_pt_offset_depth(
@@ -577,6 +634,7 @@ impl Tx<'_> {
         raw: &str,
         has_target: bool,
         depth: u8,
+        allow_plain_valid_count: bool,
     ) -> Option<(String, i16)> {
         if depth > 4 {
             return None;
@@ -600,7 +658,12 @@ impl Tx<'_> {
                 .trim()
                 .strip_prefix("SVar$")
                 .map_or(lhs.trim(), str::trim);
-            let (base, base_off) = self.animate_pt_offset_depth(base_raw, has_target, depth + 1)?;
+            let (base, base_off) = self.animate_pt_offset_depth(
+                base_raw,
+                has_target,
+                depth + 1,
+                allow_plain_valid_count,
+            )?;
             return Some((base, base_off.checked_add(delta)?));
         }
         if let Some((lhs, rhs)) = def.rsplit_once("/Minus.")
@@ -611,10 +674,18 @@ impl Tx<'_> {
                 .trim()
                 .strip_prefix("SVar$")
                 .map_or(lhs.trim(), str::trim);
-            let (base, base_off) = self.animate_pt_offset_depth(base_raw, has_target, depth + 1)?;
+            let (base, base_off) = self.animate_pt_offset_depth(
+                base_raw,
+                has_target,
+                depth + 1,
+                allow_plain_valid_count,
+            )?;
             return Some((base, base_off.checked_sub(delta)?));
         }
-        Some((self.animate_pt_amount_depth(trimmed, has_target, depth)?, 0))
+        Some((
+            self.animate_pt_amount_depth(trimmed, has_target, depth, allow_plain_valid_count)?,
+            0,
+        ))
     }
 
     fn animate_static_abilities(
@@ -675,8 +746,41 @@ impl Tx<'_> {
         None
     }
 
+    /// Lower `Count$Compare <var> GE<n>.<hi>.<lo>` where `<var>` is a battlefield
+    /// `Count$Valid <filter>` (`Genemorph Imago`).
+    fn animate_pt_compare_branch(&mut self, raw: &str) -> Option<(String, u32, i16, i16)> {
+        let trimmed = raw.trim();
+        let def = if trimmed.starts_with("Count$Compare ") {
+            trimmed.to_string()
+        } else {
+            self.svars.get(trimmed)?.trim().to_string()
+        };
+        let rest = def.strip_prefix("Count$Compare ")?;
+        let (var_name, spec) = rest.split_once(' ')?;
+        let (cmp, outcomes) = spec.trim().split_once('.')?;
+        let bound = cmp.strip_prefix("GE")?.parse::<u32>().ok()?;
+        let (hi_raw, lo_raw) = outcomes.split_once('.')?;
+        let hi = hi_raw.trim().parse::<i16>().ok()?;
+        let lo = lo_raw.trim().parse::<i16>().ok()?;
+        let var_def = self.svars.get(var_name.trim())?.trim();
+        let valid = var_def.strip_prefix("Count$Valid ")?.trim();
+        if valid.is_empty()
+            || valid.contains(['$', '/'])
+            || valid.contains("Remembered")
+            || valid.contains("Imprinted")
+            || valid.contains("Targeted")
+            || valid.contains("Triggered")
+            || valid.contains("ExiledWith")
+        {
+            return None;
+        }
+        let expr = self.filter_expr(valid)?;
+        let filter_static = self.body.filter_static("ANIMATE_COND", &expr);
+        Some((filter_static, bound, hi, lo))
+    }
+
     fn animate_pt_amount(&mut self, raw: &str, has_target: bool) -> Option<String> {
-        self.animate_pt_amount_depth(raw, has_target, 0)
+        self.animate_pt_amount_depth(raw, has_target, 0, false)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -685,6 +789,7 @@ impl Tx<'_> {
         raw: &str,
         has_target: bool,
         depth: u8,
+        allow_plain_valid_count: bool,
     ) -> Option<String> {
         if depth > 4 {
             return None;
@@ -711,7 +816,12 @@ impl Tx<'_> {
         if let Some((lhs, rhs)) = def.rsplit_once("/Plus.")
             && let Ok(offset) = rhs.trim().parse::<u32>()
             && let Some(var) = lhs.trim().strip_prefix("SVar$")
-            && let Some(base) = self.animate_pt_amount_depth(var.trim(), has_target, depth + 1)
+            && let Some(base) = self.animate_pt_amount_depth(
+                var.trim(),
+                has_target,
+                depth + 1,
+                allow_plain_valid_count,
+            )
         {
             return Some(format!(
                 "Amount::Plus {{ base: &{base}, offset: {offset} }}"
@@ -720,7 +830,12 @@ impl Tx<'_> {
         if let Some((lhs, rhs)) = def.rsplit_once("/Minus.")
             && let Ok(subtract) = rhs.trim().parse::<u32>()
             && let Some(var) = lhs.trim().strip_prefix("SVar$")
-            && let Some(base) = self.animate_pt_amount_depth(var.trim(), has_target, depth + 1)
+            && let Some(base) = self.animate_pt_amount_depth(
+                var.trim(),
+                has_target,
+                depth + 1,
+                allow_plain_valid_count,
+            )
         {
             return Some(format!(
                 "Amount::SaturatingSub {{ base: &{base}, subtract: {subtract} }}"
@@ -730,7 +845,12 @@ impl Tx<'_> {
             && let Ok(factor) = rhs.trim().parse::<u32>()
             && factor >= 1
             && let Some(var) = lhs.trim().strip_prefix("SVar$")
-            && let Some(base) = self.animate_pt_amount_depth(var.trim(), has_target, depth + 1)
+            && let Some(base) = self.animate_pt_amount_depth(
+                var.trim(),
+                has_target,
+                depth + 1,
+                allow_plain_valid_count,
+            )
         {
             return Some(format!(
                 "Amount::Times {{ base: &{base}, factor: {factor} }}"
@@ -738,19 +858,34 @@ impl Tx<'_> {
         }
         if let Some(lhs) = def.strip_suffix("/Twice")
             && let Some(var) = lhs.trim().strip_prefix("SVar$")
-            && let Some(base) = self.animate_pt_amount_depth(var.trim(), has_target, depth + 1)
+            && let Some(base) = self.animate_pt_amount_depth(
+                var.trim(),
+                has_target,
+                depth + 1,
+                allow_plain_valid_count,
+            )
         {
             return Some(format!("Amount::Times {{ base: &{base}, factor: 2 }}"));
         }
         if let Some(lhs) = def.strip_suffix("/HalfDown")
             && let Some(var) = lhs.trim().strip_prefix("SVar$")
-            && let Some(base) = self.animate_pt_amount_depth(var.trim(), has_target, depth + 1)
+            && let Some(base) = self.animate_pt_amount_depth(
+                var.trim(),
+                has_target,
+                depth + 1,
+                allow_plain_valid_count,
+            )
         {
             return Some(format!("Amount::Half {{ base: &{base}, round_up: false }}"));
         }
         if let Some(lhs) = def.strip_suffix("/HalfUp")
             && let Some(var) = lhs.trim().strip_prefix("SVar$")
-            && let Some(base) = self.animate_pt_amount_depth(var.trim(), has_target, depth + 1)
+            && let Some(base) = self.animate_pt_amount_depth(
+                var.trim(),
+                has_target,
+                depth + 1,
+                allow_plain_valid_count,
+            )
         {
             return Some(format!("Amount::Half {{ base: &{base}, round_up: true }}"));
         }
@@ -774,20 +909,56 @@ impl Tx<'_> {
         {
             return Some(format!("Amount::CountersOnSource({kind})"));
         }
-        if let Some(valid_body) = def.strip_prefix("Count$Valid ")
-            && let Some((raw_filter, metric)) = valid_body.rsplit_once('$')
-        {
-            let variant = match metric.trim() {
-                "GreatestCardPower" => Some("Amount::GreatestPowerAmong"),
-                "GreatestCardManaCost" => Some("Amount::GreatestManaValueAmong"),
-                "TotalCardPower" => Some("Amount::TotalPowerAmong"),
-                _ => None,
-            };
-            if let Some(variant) = variant {
-                let expr = self.filter_expr(raw_filter.trim())?;
+        if let Some(valid_body) = def.strip_prefix("Count$Valid ") {
+            if let Some((raw_filter, metric)) = valid_body.rsplit_once('$') {
+                let variant = match metric.trim() {
+                    "GreatestCardPower" => Some("Amount::GreatestPowerAmong"),
+                    "GreatestCardManaCost" => Some("Amount::GreatestManaValueAmong"),
+                    "TotalCardPower" => Some("Amount::TotalPowerAmong"),
+                    _ => None,
+                };
+                if let Some(variant) = variant {
+                    let expr = self.filter_expr(raw_filter.trim())?;
+                    let filter_static = self.body.filter_static("ANIMATE_PT", &expr);
+                    return Some(format!("{variant}(&{filter_static})"));
+                }
+            } else if allow_plain_valid_count
+                && !valid_body.contains(['$', '/'])
+                && !valid_body.contains("Remembered")
+                && !valid_body.contains("Imprinted")
+                && !valid_body.contains("Targeted")
+                && !valid_body.contains("Triggered")
+                && !valid_body.contains("ExiledWith")
+            {
+                let expr = self.filter_expr(valid_body.trim())?;
                 let filter_static = self.body.filter_static("ANIMATE_PT", &expr);
-                return Some(format!("{variant}(&{filter_static})"));
+                return Some(format!(
+                    "Amount::CountOf {{ filter: &{filter_static}, zone: ZoneSel::Battlefield }}"
+                ));
             }
+        }
+        if let Some(valid_body) = def
+            .strip_prefix("Count$ValidExile,Graveyard ")
+            .or_else(|| def.strip_prefix("Count$ValidGraveyard,Exile "))
+            && !valid_body.contains(['$', '/'])
+            && !valid_body.contains("YouCtrl")
+            && !valid_body.contains("OppCtrl")
+            && !valid_body.contains("OppOwn")
+            && !valid_body.contains("YouDontOwn")
+            && !valid_body.contains("Remembered")
+            && !valid_body.contains("Imprinted")
+            && !valid_body.contains("ExiledWith")
+            && valid_body.split(',').all(|b| {
+                b.split('.')
+                    .nth(1)
+                    .is_some_and(|a| a.split('+').any(|x| x.trim() == "YouOwn"))
+            })
+        {
+            let expr = self.filter_expr_in_zone(valid_body.trim(), true)?;
+            let filter_static = self.body.filter_static("ANIMATE_PT", &expr);
+            return Some(format!(
+                "Amount::Sum {{ left: &Amount::CountOf {{ filter: &{filter_static}, zone: ZoneSel::ExileAll }},                  right: &Amount::CountOf {{ filter: &{filter_static}, zone: ZoneSel::GraveyardYou }} }}"
+            ));
         }
         match def.as_str() {
             "Count$xPaid" if can_read_x => Some("Amount::X".to_string()),
@@ -1037,13 +1208,17 @@ impl Tx<'_> {
         if let Some(removed) = p.take("RemoveTypes") {
             for word in removed.split(',') {
                 let word = word.trim();
-                let Some(supertype) = supertype_const(word) else {
+                let modifier = if let Some(supertype) = supertype_const(word) {
+                    format!("Modifier::RemoveSupertype({supertype})")
+                } else if let Some(card_type) = card_type_const(word) {
+                    format!("Modifier::RemoveType({card_type})")
+                } else {
                     return self.deny(format!("`Animate` removing type `{word}`"));
                 };
                 out.push(Self::animate_modifier_expr(
                     filter,
                     controlled_by,
-                    &format!("Modifier::RemoveSupertype({supertype})"),
+                    &modifier,
                     duration,
                 ));
             }
@@ -1052,6 +1227,7 @@ impl Tx<'_> {
     }
 
     /// Fixed color changes and keyword grants retain their distinct layers.
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     fn animate_colors_and_keywords(
         &mut self,
         p: &mut Params,
@@ -1059,17 +1235,30 @@ impl Tx<'_> {
         controlled_by: Option<&str>,
         duration: &str,
         allow_stack_enter_grants: bool,
+        allow_leave_exile_replacement: bool,
         out: &mut Vec<String>,
     ) -> Option<()> {
         // Layer 5: colour. Without `OverwriteColors$ True` the card keeps
         // the colours it had, which is `AddColor` (CR 105.3).
         if let Some(raw) = p.take("Colors") {
-            let overwrite = p.take("OverwriteColors").as_deref() == Some("True");
-            if raw.trim() == "Colorless" && overwrite {
+            let overwrite_raw = p.take("OverwriteColors");
+            let overwrite = match overwrite_raw.as_deref() {
+                None | Some("False") => false,
+                Some("True") => true,
+                Some(_) => return None,
+            };
+            if raw.trim() == "Colorless" && overwrite_raw.as_deref() != Some("False") {
                 out.push(Self::animate_modifier_expr(
                     filter,
                     controlled_by,
                     "Modifier::SetColor(ColorSet::EMPTY)",
+                    duration,
+                ));
+            } else if raw.trim() == "All" && overwrite_raw.as_deref() != Some("False") {
+                out.push(Self::animate_modifier_expr(
+                    filter,
+                    controlled_by,
+                    "Modifier::SetColor(ColorSet::from_slice(&[Color::White, Color::Blue, Color::Black, Color::Red, Color::Green]))",
                     duration,
                 ));
             } else {
@@ -1152,6 +1341,29 @@ impl Tx<'_> {
                 ));
             }
         }
+        if allow_leave_exile_replacement && let Some(raw) = p.peek("Replacements") {
+            let names: Vec<&str> = raw
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            let count = names.len();
+            if count > 0
+                && names
+                    .iter()
+                    .all(|n| self.wave28_leave_battlefield_exile_replacement(n))
+            {
+                p.take("Replacements");
+                for _ in 0..count {
+                    out.push(Self::animate_modifier_expr(
+                        filter,
+                        controlled_by,
+                        "Modifier::ExileInsteadOfLeavingBattlefield",
+                        duration,
+                    ));
+                }
+            }
+        }
         Some(())
     }
 
@@ -1177,6 +1389,37 @@ impl Tx<'_> {
                 extra_mods.push(format!("Modifier::GrantBloodthirst({n})"));
             } else if atom == "Sunburst" && allow_stack_enter_grants {
                 extra_mods.push("Modifier::GrantSunburst".to_string());
+            } else if let Some(rest) = atom.strip_prefix("Ward:")
+                && !rest.contains(':')
+                && let Ok(n) = rest.trim().parse::<u16>()
+                && n <= 10
+            {
+                extra_mods.push(format!(
+                    "Modifier::GrantTriggered {{ trigger: Trigger::Ward, effects: &[Effect::PlayerMayPayOr {{                      player: PlayerRel::ControllerOfTarget, mana: Amount::Fixed({n}),                      effect: &Effect::CounterTargetSpellOrAbility }}], target: None }}"
+                ));
+            } else if let Some(rest) = atom.strip_prefix("Crew:")
+                && !rest.contains(':')
+                && let Ok(n) = rest.trim().parse::<u8>()
+            {
+                let ab = self
+                    .body
+                    .ability_static("GRANTED_CREW_", &format!("crew!({n})"));
+                extra_mods.push(format!("Modifier::GrantActivatedDefinition(&{ab})"));
+            } else if let Some(rest) = atom.strip_prefix("Equip:")
+                && !rest.contains(':')
+                && let Some(cost) = self.cost_expr(rest.trim())
+                && cost != "Cost::TAP"
+                && !cost.contains("TapSelf")
+            {
+                let ab = self
+                    .body
+                    .ability_static("GRANTED_EQUIP_", &format!("equip!({cost})"));
+                extra_mods.push(format!("Modifier::GrantActivatedDefinition(&{ab})"));
+            } else if atom.starts_with("Protection from ")
+                && let Some(expr) = self.protection_filter(atom)
+            {
+                let prot = self.body.filter_static("PROT", &expr);
+                extra_mods.push(format!("Modifier::ProtectionFrom(&{prot})"));
             } else if let Some(bit) = keyword_const(atom) {
                 kw_bits.push(bit);
             } else {
@@ -1268,19 +1511,54 @@ impl Tx<'_> {
                 {
                     return self.deny(format!("`RemoveLandTypes$` into `{word}`"));
                 }
-                let Some(path) = self.cats.const_path(word) else {
+                if let Some(path) = self.cats.const_path(word) {
+                    let creature_type = self
+                        .cats
+                        .const_path_of(baylee_core::types::SubtypeKind::Creature, word)
+                        .is_some();
+                    if replace_creature_types && creature_type && !replaced {
+                        replaced = true;
+                        format!("Modifier::ReplaceCreatureTypes({path})")
+                    } else {
+                        format!("Modifier::AddSubtype({path})")
+                    }
+                } else if !set_land_type && word.contains(' ') {
+                    let parts: Vec<&str> = word.split_whitespace().collect();
+                    let paths: Option<Vec<String>> = (parts.len() >= 2)
+                        .then(|| {
+                            parts
+                                .iter()
+                                .map(|sub| {
+                                    self.cats.const_path_of(
+                                        baylee_core::types::SubtypeKind::Creature,
+                                        sub,
+                                    )
+                                })
+                                .collect()
+                        })
+                        .flatten();
+                    let Some(paths) = paths else {
+                        self.note(format!("`Animate` into `{word}`"));
+                        return None;
+                    };
+                    for path in paths {
+                        let modifier = if replace_creature_types && !replaced {
+                            replaced = true;
+                            format!("Modifier::ReplaceCreatureTypes({path})")
+                        } else {
+                            format!("Modifier::AddSubtype({path})")
+                        };
+                        out.push(Self::animate_modifier_expr(
+                            filter,
+                            controlled_by,
+                            &modifier,
+                            duration,
+                        ));
+                    }
+                    continue;
+                } else {
                     self.note(format!("`Animate` into `{word}`"));
                     return None;
-                };
-                let creature_type = self
-                    .cats
-                    .const_path_of(baylee_core::types::SubtypeKind::Creature, word)
-                    .is_some();
-                if replace_creature_types && creature_type && !replaced {
-                    replaced = true;
-                    format!("Modifier::ReplaceCreatureTypes({path})")
-                } else {
-                    format!("Modifier::AddSubtype({path})")
                 }
             };
             out.push(Self::animate_modifier_expr(

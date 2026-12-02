@@ -50,6 +50,7 @@ use crate::{DuelCommand, DuelPhase, InstalledHost};
 pub(crate) mod central;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod deck_appearance;
+pub(crate) mod deck_picker;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod ranked_profile;
 
@@ -197,6 +198,8 @@ pub struct LobbyState {
     pub(crate) transfer_asks: Vec<crate::buildui::transfer::Ask>,
     pub(crate) commander_pick: Option<bool>, // false: primary; true: compatible partner
     pub(crate) hub: Hub,
+    /// Shared search/filter/sort state for the reusable `DeckPicker` widget.
+    pub(crate) deck_picker: deck_picker::State,
     pub(crate) room_deck_seat: Option<u32>,
     /// The seat whose optional starting-position editor is expanded.
     pub(crate) room_setup_seat: Option<u8>,
@@ -243,6 +246,11 @@ pub struct LobbyState {
     /// session; `Some(friends)` with one, `friends` for a registered
     /// account. Written by `social` only when it changes.
     pub(crate) chat_header: Option<bool>,
+    /// The harness's memory-only social session, which a `/seed` of friends
+    /// or chat lines stands up where the shipped client has none, offline
+    /// (`devctl::seed`): contacts are then open, as for a signed-in account.
+    #[cfg(feature = "dev-control")]
+    pub(crate) seeded_social: bool,
     /// One successful sign-in password, consumed by the local vault worker.
     pub(crate) vault_login: Option<crate::social::vault_access::Login>,
     /// The terms sheet (WG-1, `DESIGN-v5` §11): up after a sign-in the
@@ -311,6 +319,8 @@ pub struct LobbyState {
 pub(crate) struct SettingsView {
     /// The section shown.
     pub(crate) section: baylee_client_core::settings_map::Section,
+    /// The row a search result jumped to, waiting for layout to scroll it into view.
+    pub(crate) jump: Option<baylee_client_core::settings_map::Row>,
     /// A shortcut's rebind refused: the action, the chord and why.
     pub(crate) refused: Option<(
         baylee_client_core::shellkeys::ShellAction,
@@ -613,6 +623,7 @@ impl LobbyState {
             transfer_asks: Vec::new(),
             commander_pick: None,
             hub: Hub::Play,
+            deck_picker: deck_picker::State::default(),
             room_deck_seat: None,
             room_setup_seat: None,
             room_card_edit: None,
@@ -630,6 +641,8 @@ impl LobbyState {
             social_notices: Vec::new(),
             shell_asks: Vec::new(),
             chat_header: None,
+            #[cfg(feature = "dev-control")]
+            seeded_social: false,
             vault_login: None,
             terms: client_core::terms::Terms::default(),
             terms_stale: None,
@@ -877,13 +890,16 @@ impl LobbyState {
     /// Whether Contacts, Friends, and Social chat are available in this session.
     #[must_use]
     pub(crate) fn can_use_contacts(&self) -> bool {
+        #[cfg(feature = "dev-control")]
+        if self.seeded_social {
+            return true;
+        }
         self.lobby.can_use_contacts(self.central_ready())
     }
 
     /// Whether Central-account features (Daily/Weekly Challenges, Tower Echoes,
     /// Central E2EE Vault) are available in this session.
     #[must_use]
-    #[allow(dead_code)]
     pub(crate) fn has_central_account(&self) -> bool {
         self.lobby.has_central_account(self.central_ready())
     }
@@ -906,7 +922,6 @@ impl LobbyState {
 
     /// Whether Tower Echoes expeditions can be entered.
     #[must_use]
-    #[allow(dead_code)]
     pub(crate) fn can_enter_tower(&self) -> bool {
         self.lobby.can_enter_tower(self.central_ready())
     }
@@ -1127,6 +1142,7 @@ pub(crate) mod entrance;
 mod feed;
 mod field;
 mod focusing;
+pub(crate) use focusing::Primary;
 mod header;
 pub(crate) use header::Notice;
 #[cfg(not(target_arch = "wasm32"))]

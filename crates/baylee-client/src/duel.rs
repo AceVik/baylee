@@ -395,6 +395,12 @@ impl Duel {
         let was_choosing = self.browser.for_choice();
         if let Some(v) = self.view.as_ref() {
             self.browser.saw_reveal(v);
+            // If no decision is pending and no cards are being shown to this
+            // seat, a `ForChoice` browser has nothing left to answer and must
+            // not stay stranded un-dismissible on screen (report 01a23111).
+            if self.interaction.is_none() && v.looking_at.is_empty() && self.browser.for_choice() {
+                self.browser.follow(v, None);
+            }
         }
         self.clear_hover_for_new_browser(was_choosing);
         // The view and the question arrive in either order; capping only

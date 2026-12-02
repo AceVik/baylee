@@ -91,6 +91,8 @@ pub(crate) enum SettingsPress {
     Ambient(baylee_client_core::graphics::Effects),
     /// Audio: silent behind other windows.
     MuteUnfocused,
+    /// Audio: silence all playback on this device.
+    MuteAudio,
     /// Audio: the priority cue's own switch (D22).
     PriorityCue,
     /// Graphics: the ring's lean (D20).
@@ -227,6 +229,10 @@ impl SettingsPress {
                 graphics(state, settings, |g| g.backdrop = backdrop)
             }
             SettingsPress::Ambient(effects) => graphics(state, settings, |g| g.effects = effects),
+            SettingsPress::MuteAudio => device(settings, |s| {
+                s.audio.muted = !s.audio.muted;
+                true
+            }),
             SettingsPress::MuteUnfocused => device(settings, |s| {
                 s.audio.mute_in_background = !s.audio.mute_in_background;
                 true
@@ -323,10 +329,18 @@ impl SettingsPress {
             SettingsPress::Jump(row) => {
                 crate::settingsui::show(state, baylee_client_core::settings_map::of(row).section);
                 scrolled.set(List::Settings, 0.0);
+                state.settings_view.jump = Some(row);
             }
             SettingsPress::ResetSection(section) => {
-                crate::settingsui::reset_section(section, prefs, settings.as_deref_mut());
-                state.set_changed();
+                let signed_in = state.lobby.token().is_some();
+                if crate::settingsui::section_has_editable_rows(
+                    section,
+                    signed_in,
+                    crate::settingsui::builds(),
+                ) {
+                    state.confirmation =
+                        Some(super::confirm::Destructive::ResetSettingsSection(section));
+                }
             }
             SettingsPress::KeepDisplay(keep) => {
                 state.settings_view.display_answer = Some(keep);
@@ -382,8 +396,8 @@ impl SettingsPress {
             SettingsPress::Seat(act) => {
                 use baylee_client_core::llmseat::panel::Act;
                 state.seat.act(act);
-                // A new profile is filled in on its sheet; a removed one's
-                // sheet has nothing left to show.
+                // A new profile is filled in on its sheet; a removed one or
+                // anything that leaves no profile selected closes the sheet.
                 match act {
                     Act::Add | Act::AddPreset(_) | Act::Duplicate(_) => {
                         state.settings_view.profile_sheet = true;
@@ -391,6 +405,14 @@ impl SettingsPress {
                     }
                     Act::Remove(_) => state.settings_view.profile_sheet = false,
                     _ => {}
+                }
+                if state
+                    .seat
+                    .panel()
+                    .is_none_or(|panel| panel.selected().is_none())
+                {
+                    state.seat.blur();
+                    state.settings_view.profile_sheet = false;
                 }
             }
             _ => return false,
@@ -423,6 +445,12 @@ impl SettingsPress {
                 state.settings = SettingsPane::Open;
             }
             SettingsPress::CloseSettings if state.settings.is_open() => {
+                if matches!(
+                    state.confirmation,
+                    Some(super::confirm::Destructive::ResetSettingsSection(_))
+                ) {
+                    state.confirmation = None;
+                }
                 state.settings = SettingsPane::Closed;
             }
             SettingsPress::ClearSearch => {
@@ -505,6 +533,7 @@ impl SettingsPress {
             | SettingsPress::ShowFrameRate
             | SettingsPress::Backdrop(_)
             | SettingsPress::Ambient(_)
+            | SettingsPress::MuteAudio
             | SettingsPress::MuteUnfocused
             | SettingsPress::PriorityCue
             | SettingsPress::PickMusicSamples(_)

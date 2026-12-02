@@ -1835,3 +1835,15 @@ their meaning: nothing is sold and nobody is charged. Donations that go
 towards costs do not change that, and the policy this project depends on
 says so itself. This records the change and the reading it rests on; it is
 not legal or tax advice.
+
+### Generated token & emblem printing identifiers · 1 December 2026
+
+Extended `crates/cards/src/tokens/printing_rows.rs` (398 of 597 generated
+tokens, via `cargo xtask token-pictures --scryfall ... --write`, keeping the
+exact-characteristic match rule and never borrowing a mismatched token's
+picture) and added `crates/cards/src/emblems.rs` (45 official printed emblem
+identifiers matched to compiled `CreateEmblem` cards). Only Scryfall UUIDs,
+set codes and collector numbers are committed — no images, rules text or
+prices — and the client fetches whole images at runtime from
+`cards.scryfall.io` under the existing §3 rules and Fan Content Policy notices.
+This records the change; it is not a broader legal approval.

@@ -50,6 +50,9 @@ pub(crate) struct PlayUi {
     /// The Create-table sheet, when it is up; `true` beside it when it
     /// edits the room this client hosts (**Apply**) rather than opening one.
     pub(crate) sheet: Option<(TableDraft, bool)>,
+    /// The stop that opened the Create-table sheet, so focus returns there
+    /// when it closes.
+    pub(crate) sheet_opener: Option<crate::shellkit::focus::Stop>,
     /// The deck picker sheet (Change deck) is up.
     pub(crate) picker: bool,
     /// Stable room identity while its password prompt is open.
@@ -64,6 +67,7 @@ impl Default for PlayUi {
             // `steady`: the one-tap game's own, as before the caret.
             difficulty: 2,
             sheet: None,
+            sheet_opener: None,
             picker: false,
             password_for: None,
         }
@@ -137,6 +141,8 @@ pub(crate) enum PlayPress {
     ClearSearch,
     /// Clear the table search from the search field's inline tail button.
     ClearSearchField,
+    /// Clear the active table filter chips from the filtered empty state.
+    ClearFilters,
     /// Take the chair kept for this player at a listed rematch room.
     PlayAgain(usize),
 }
@@ -230,10 +236,12 @@ fn activity_lane(
 ) -> Entity {
     let phone = kit.m.frame == ShellFrame::Phone;
     let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
+    let side = phone || wide;
     let lane = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
+                height: if side { percent(100) } else { Val::Auto },
                 row_gap: px_fixed(kit.m.body),
                 overflow: Overflow::scroll_y(),
                 min_height: px(0),
@@ -250,6 +258,13 @@ fn activity_lane(
             .insert(crate::vista::Framed(crate::vista::Vista::Interior));
     }
     let band = super::scrollbars::band_stable(commands, lane, phone);
+    // Let the hidden stable scrollbar gutter sit inside the column gap between
+    // the Play tiles and the Tables panel instead of doubling that gap.
+    let fold_gap = if side {
+        super::scrollbars::band_gutter(phone).min(kit.m.body)
+    } else {
+        0.0
+    };
     commands
         .entity(band)
         .entry::<Node>()
@@ -266,11 +281,14 @@ fn activity_lane(
                 percent(100)
             };
             n.max_width = if wide { kit.m.px(560.0) } else { Val::Auto };
-            n.max_height = if phone || wide {
-                percent(100)
-            } else {
-                Val::Vh(42.0)
-            };
+            if side {
+                n.height = percent(100);
+                n.align_self = AlignSelf::Stretch;
+            }
+            n.max_height = if side { percent(100) } else { Val::Vh(42.0) };
+            if fold_gap > 0.0 {
+                n.margin.right = px_fixed(-fold_gap);
+            }
             n.flex_shrink = 0.0;
         });
     commands.entity(body).add_child(band);
@@ -553,13 +571,14 @@ fn picker(
 ) {
     let lobby = &state.lobby;
     let lang = lobby.lang();
+    let bar = super::deck_picker::toolbar(commands, kit, state, lang, None, true);
     let grid = commands
         .spawn((
             Node {
                 display: Display::Grid,
                 grid_template_columns: vec![RepeatedGridTrack::minmax(
                     GridTrackRepetition::AutoFill,
-                    MinTrackSizingFunction::Px(kit.m.scaled(200.0)),
+                    MinTrackSizingFunction::Px(kit.m.scaled(260.0)),
                     MaxTrackSizingFunction::Fraction(1.0),
                 )],
                 column_gap: px_fixed(kit.m.gap),
@@ -569,76 +588,35 @@ fn picker(
             Pickable::IGNORE,
         ))
         .id();
-    for (walked, index) in shelf::order(
+    let shown = super::deck_picker::filter_and_sort(
         lobby.decks(),
-        "",
-        shelf::Sort::LastSaved,
         lobby.staged_delete(),
-    )
-    .into_iter()
-    .enumerate()
-    {
+        None,
+        lobby.field(Field::DeckSearch),
+        &state.deck_picker,
+    );
+    for (walked, index) in shown.into_iter().enumerate() {
         let deck = &lobby.decks()[index];
         let chosen = lobby.selected() == Some(index);
-        let extra = if chosen { 1.0 } else { 0.0 };
-        let tile = commands
-            .spawn((
-                Role::Tile,
-                Node {
-                    column_gap: kit.m.px(10.0),
-                    align_items: AlignItems::Center,
-                    padding: UiRect::all(px_fixed((kit.m.scaled(8.0) - extra).max(0.0))),
-                    border: UiRect::all(px_fixed(if chosen { 2.0 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                    ..default()
-                },
-                BorderColor::all(if chosen {
-                    tokens::ACCENT
-                } else {
-                    tokens::BORDER
-                }),
-                parts::identity_gradient(&deck.identity),
-                surfaces::elevation_control(),
-                Press::Play(PlayPress::PickDeck(index)),
-                crate::ambience::Feel::new(Color::NONE),
-                crate::ambience::FeelShadow,
-            ))
-            .id();
-        if let Some(art) = deck.art() {
-            let picture = parts::art_with_credit(commands, kit, lang, &art, 78.0);
-            commands.entity(tile).add_child(picture);
-        }
-        let words = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    min_width: px(0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let name = parts::line(commands, kit, &deck.name, kit.m.text, tokens::INK);
-        let format = parts::line(
+        let tile = super::deck_picker::deck_tile(
             commands,
             kit,
-            &shelf::format_label(lang, &deck.format),
-            kit.m.small,
-            tokens::MUTED,
+            lang,
+            deck,
+            super::deck_picker::TileConfig {
+                selected: chosen,
+                enabled: true,
+                press: Press::Play(PlayPress::PickDeck(index)),
+                disabled_hint: None,
+                rank_badge: None,
+                extra_badge: None,
+                compact: false,
+            },
         );
-        commands.entity(words).add_children(&[name, format]);
-        if let Some(said) = shelf::blocked_badge(lang, &deck.blocked) {
-            let blocked = parts::line(commands, kit, &said, kit.m.small, tokens::DANGER);
-            commands.entity(words).add_child(blocked);
-        }
-        commands.entity(tile).add_child(words);
         orders::item(commands, tile, &orders::PICKER, "tiles", walked);
-        commands
-            .entity(tile)
-            .insert(crate::shellkit::focus::Current(chosen));
         commands.entity(grid).add_child(tile);
     }
-    let mut sheet_body = vec![grid];
+    let mut sheet_body = vec![bar, grid];
     let house = &lobby.library().house;
     if !house.is_empty() {
         let head = parts::caption(commands, kit, Phrase::ShellHouseDecks.text(lang));
@@ -648,7 +626,7 @@ fn picker(
                     display: Display::Grid,
                     grid_template_columns: vec![RepeatedGridTrack::minmax(
                         GridTrackRepetition::AutoFill,
-                        MinTrackSizingFunction::Px(kit.m.scaled(200.0)),
+                        MinTrackSizingFunction::Px(kit.m.scaled(240.0)),
                         MaxTrackSizingFunction::Fraction(1.0),
                     )],
                     column_gap: px_fixed(kit.m.gap),
@@ -663,11 +641,13 @@ fn picker(
                 .spawn((
                     Role::Tile,
                     Node {
-                        column_gap: kit.m.px(10.0),
-                        align_items: AlignItems::Center,
+                        flex_direction: FlexDirection::Column,
+                        row_gap: kit.m.px(4.0),
+                        align_items: AlignItems::Stretch,
                         padding: UiRect::all(px_fixed(kit.m.scaled(8.0))),
                         border: UiRect::all(px_fixed(1.0)),
                         border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
                     BorderColor::all(tokens::BORDER),
@@ -678,30 +658,16 @@ fn picker(
                     crate::ambience::FeelShadow,
                 ))
                 .id();
-            if let Some(art) = deck.art() {
-                let picture = parts::art_with_credit(commands, kit, lang, &art, 78.0);
-                commands.entity(tile).add_child(picture);
-            }
-            let words = commands
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        min_width: px(0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let name = parts::line(commands, kit, &deck.name, kit.m.text, tokens::INK);
-            let format = parts::line(
+            let art = deck.art();
+            let format = shelf::format_label(lang, &deck.format);
+            picker_tile_body(
                 commands,
                 kit,
-                &shelf::format_label(lang, &deck.format),
-                kit.m.small,
-                tokens::MUTED,
+                lang,
+                tile,
+                art.as_ref(),
+                (&deck.name, &format, None),
             );
-            commands.entity(words).add_children(&[name, format]);
-            commands.entity(tile).add_child(words);
             commands.entity(house_grid).add_child(tile);
         }
         sheet_body.push(head);
@@ -741,6 +707,84 @@ fn picker(
     commands.entity(root).add_child(scrim);
 }
 
+/// Fills one Change-deck tile: artwork beside the eliding title/format lines,
+/// with the artist credit on its own full-width line underneath so a long
+/// artist name never pushes the format label outside the tile's border.
+fn picker_tile_body(
+    commands: &mut Commands,
+    kit: Kit,
+    lang: Lang,
+    tile: Entity,
+    art: Option<&shelf::DeckArt>,
+    (name, format, blocked): (&str, &str, Option<&str>),
+) {
+    let top = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(10.0),
+                min_width: px_fixed(0.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    if let Some(art) = art {
+        let picture = parts::art_picture(commands, kit, art, 74.0);
+        commands.entity(top).add_child(picture);
+    }
+    let words = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let line_node = || Node {
+        min_width: px_fixed(0.0),
+        flex_shrink: 1.0,
+        ..default()
+    };
+    let name_node = parts::line(commands, kit, name, kit.m.text, tokens::INK);
+    commands.entity(name_node).insert((
+        line_node(),
+        TextLayout::no_wrap(),
+        crate::buildui::ElideText::new(name),
+    ));
+    let format_node = parts::line(commands, kit, format, kit.m.small, tokens::MUTED);
+    commands.entity(format_node).insert((
+        line_node(),
+        TextLayout::no_wrap(),
+        crate::buildui::ElideText::new(format),
+    ));
+    commands
+        .entity(words)
+        .add_children(&[name_node, format_node]);
+    if let Some(said) = blocked {
+        let blocked_node = parts::line(commands, kit, said, kit.m.small, tokens::DANGER);
+        commands.entity(blocked_node).insert((
+            line_node(),
+            TextLayout::no_wrap(),
+            crate::buildui::ElideText::new(said),
+        ));
+        commands.entity(words).add_child(blocked_node);
+    }
+    commands.entity(top).add_child(words);
+    commands.entity(tile).add_child(top);
+    if let Some(art) = art {
+        let credit = parts::art_credit(commands, kit, lang, art);
+        commands.entity(tile).add_child(credit);
+    }
+}
+
 /// The Create-table sheet where it is up: over Play, and over the room for
 /// Edit rules.
 pub(super) fn sheet_over(
@@ -765,6 +809,7 @@ pub(super) fn open_sheet(
     scrolled: &mut Scrolled,
     draft: TableDraft,
     editing: bool,
+    opener: crate::shellkit::focus::Stop,
 ) {
     scrolled.set(List::TableRules, 0.0);
     if !editing {
@@ -782,6 +827,7 @@ pub(super) fn open_sheet(
         state.lobby.set_field(Field::RoomPassword, "");
     }
     state.lobby.focus_on(Field::RoomName);
+    state.play.sheet_opener = Some(opener);
     state.play.sheet = Some((draft, editing));
 }
 
@@ -805,7 +851,13 @@ impl PlayPress {
             PlayPress::Difficulty(at) => state.play.difficulty = at,
             PlayPress::CreateTable => {
                 if starts_off(state, state.lobby.lang()).is_none() {
-                    open_sheet(state, scrolled, TableDraft::default(), false);
+                    open_sheet(
+                        state,
+                        scrolled,
+                        TableDraft::default(),
+                        false,
+                        crate::shellkit::focus::Stop::new(orders::PLAY.name, "create"),
+                    );
                 }
             }
             PlayPress::ChangeDeck => state.play.picker = true,
@@ -895,7 +947,17 @@ impl PlayPress {
                 } else {
                     Template::Commander
                 };
-                open_sheet(state, scrolled, TableDraft::of(template, chairs), false);
+                open_sheet(
+                    state,
+                    scrolled,
+                    TableDraft::of(template, chairs),
+                    false,
+                    crate::shellkit::focus::Stop::item(
+                        orders::PLAY.name,
+                        "recent",
+                        u8::try_from(2 * at + 1).unwrap_or(u8::MAX),
+                    ),
+                );
             }
             PlayPress::Players(n) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
@@ -953,9 +1015,9 @@ impl PlayPress {
                     // Refused (the status line says why): the sheet stays.
                     state.play.sheet = Some((draft, editing));
                 } else {
-                    // The name box is gone with the sheet; the caret must
-                    // not stay in a field nothing draws.
-                    state.lobby.focus_on(Field::Search);
+                    // The name box is gone with the sheet; park the caret so
+                    // focus returns to the opener without trapping shortcuts.
+                    state.lobby.park_caret();
                 }
                 dispatch(state, mailbox, request);
             }
@@ -964,13 +1026,23 @@ impl PlayPress {
                 state.play.picker = false;
                 state.play.password_for = None;
                 if matches!(state.lobby.focus(), Field::RoomName | Field::RoomPassword) {
-                    state.lobby.focus_on(Field::Search);
+                    state.lobby.park_caret();
                 }
             }
-            PlayPress::ClearSearch | PlayPress::ClearSearchField => {
+            PlayPress::ClearSearch => {
+                state.play.filter = TableFilter::default();
                 state.lobby.set_field(Field::Search, "");
                 let request = state.lobby.search_again();
                 dispatch(state, mailbox, request);
+            }
+            PlayPress::ClearSearchField => {
+                state.lobby.set_field(Field::Search, "");
+                let request = state.lobby.search_again();
+                dispatch(state, mailbox, request);
+            }
+            PlayPress::ClearFilters => {
+                state.play.filter = TableFilter::default();
+                scrolled.set(List::Games, 0.0);
             }
             PlayPress::PlayAgain(index) => {
                 let game = state.lobby.games().get(index).map(|g| g.id.clone());
@@ -1033,7 +1105,7 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
         state.lobby.awaiting().is_some() || !state.lobby.games().iter().any(|game| &game.id == id)
     }) {
         state.play.password_for = None;
-        state.lobby.focus_on(Field::Search);
+        state.lobby.park_caret();
     }
     if state.lobby.awaiting().is_some() {
         return;

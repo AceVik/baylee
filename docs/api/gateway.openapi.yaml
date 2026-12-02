@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: Baylee gateway
-  version: 0.2.2-beta.o1
+  version: 0.3.0-beta.o1
   description: "A Baylee gateway: accounts, decks, the lobby, and the games its agents host. The gateway runs no rules; a game's engine speaks to its seats over the WebSocket routes, which this document lists but does not describe frame by frame (`docs/protocol.md`)."
   license:
     name: AGPL-3.0-only
@@ -1179,7 +1179,8 @@ paths:
         waiting room at once, and every running casual game it sits in is told the
         player left: the house takes the chair if another player is at the
         table, and the game ends if none is. `204` whether or not there was
-        anything to leave. Ranked games use their own game connection for departure.
+        anything to leave. Ranked games use their own game connection for departure,
+        and solo Tower runs stay paused for rejoin unless conceded inside the duel.
       operationId: depart
       tags:
       - Lobby
@@ -1781,6 +1782,72 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "500":
           description: The house deck is missing from this build
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /v1/advent/complete:
+    post:
+      summary: Verify a local Advent puzzle solution and claim its reward
+      description: |-
+        Replays the submitted `PlayerAction` trace against the deterministic
+        `baylee-engine` Advent preset (`1..=24`). Only on a verified win does the official
+        gateway attest completion for the caller's Central session and return the unlocked
+        cosmetic reward.
+      operationId: complete_advent_puzzle
+      tags:
+      - Central
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdventCompleteRequest"
+        required: true
+      responses:
+        "200":
+          description: >-
+            Verification outcome and, when verified, the updated door state and cosmetic
+            reward
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdventCompleteResponse"
+        "400":
+          description: Invalid campaign year, door number, or oversized action trace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - Not the official host or no Central session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: Advent door is locked, expired, or unavailable at Central
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Too many advent attempts or verification service busy
           content:
             application/json:
               schema:
@@ -6284,6 +6351,101 @@ components:
       - open
       - held
       description: "Whether a new game may start: `unmanaged` (no hold configured), `open`, or `held` (a deploy holds new games back)."
+    AdventCompleteRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - year
+      - door
+      - actions
+      properties:
+        year:
+          type: integer
+          minimum: 2020
+          maximum: 2100
+        door:
+          type: integer
+          minimum: 1
+          maximum: 24
+        actions:
+          type: array
+          maxItems: 256
+          description: >-
+            Serialized `baylee_engine::choice::PlayerAction` sequence recorded during the
+            local Advent puzzle match.
+          items: {}
+    AdventCompleteResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - verified
+      - door_state
+      - reward
+      properties:
+        verified:
+          type: boolean
+        door_state:
+          oneOf:
+          - $ref: "#/components/schemas/AdventDoorState"
+          - type: "null"
+        reward:
+          oneOf:
+          - $ref: "#/components/schemas/AdventReward"
+          - type: "null"
+    AdventDoorState:
+      type: string
+      enum:
+      - locked
+      - open
+      - solved
+      - claimed
+      - expired
+    AdventReward:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - kind
+      - title
+      - asset
+      - year
+      - door
+      - earned_at
+      properties:
+        id:
+          type: array
+          minItems: 16
+          maxItems: 16
+          items:
+            $ref: "#/components/schemas/EventOctet"
+        kind:
+          $ref: "#/components/schemas/Kind"
+        title:
+          $ref: "#/components/schemas/AdventText"
+        asset:
+          $ref: "#/components/schemas/AssetMeta"
+        year:
+          type: integer
+          minimum: 2020
+          maximum: 2100
+        door:
+          type: integer
+          minimum: 1
+          maximum: 24
+        earned_at:
+          type: integer
+          format: int64
+    AdventText:
+      type: object
+      additionalProperties: false
+      required:
+      - de
+      - en
+      properties:
+        de:
+          type: string
+        en:
+          type: string
     AssetMeta:
       type: object
       additionalProperties: false

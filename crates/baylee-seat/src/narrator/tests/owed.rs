@@ -241,3 +241,213 @@ fn a_payment_the_pool_covers_is_one_option() {
     assert_eq!(pays.len(), 1, "{}", wake.text);
     assert!(pays[0].contains("from your pool"), "{}", wake.text);
 }
+
+fn lazotep_quarry_payment_request() -> (baylee_core::ids::ObjectId, Request) {
+    use super::carbon_b4::asked_with_note;
+    use crate::wake::tests::played::position;
+
+    let (mut session, view, _) = position(
+        &["Lazotep Quarry", "Cactus Preserve", "Forest", "Forest"],
+        &["Walking Ballista"],
+        &[],
+    );
+    let quarry = view
+        .battlefield
+        .iter()
+        .find(|o| o.name.as_ref() == "Lazotep Quarry")
+        .unwrap()
+        .id;
+    let preserve = view
+        .battlefield
+        .iter()
+        .find(|o| o.name.as_ref() == "Cactus Preserve")
+        .unwrap()
+        .id;
+    let ballista = view.hand[0].id;
+    // Put Walking Ballista into our graveyard by casting it for X = 0.
+    session
+        .act_slice(ME, PlayerAction::CastSpell { card: ballista }, 0)
+        .unwrap();
+    session
+        .act_slice(ME, PlayerAction::ChooseNumber(0), 0)
+        .unwrap();
+    let mut ready = false;
+    for _ in 0..4 {
+        if let Pending::Priority { player, legal } = session.pending()
+            && *player == ME
+            && legal.abilities.contains(&(quarry, 2))
+        {
+            ready = true;
+            break;
+        }
+        session
+            .act_slice(
+                session.pending().asked().unwrap(),
+                PlayerAction::PassPriority,
+                0,
+            )
+            .unwrap();
+    }
+    assert!(
+        ready,
+        "expected quarry ability 2 in legal.abilities; phase={:?}, pending={:?}",
+        session.observe_view(ME).phase,
+        session.pending(),
+    );
+    let ballista_gy = session.observe_view(ME).graveyards[0]
+        .iter()
+        .find(|o| o.name.as_ref() == "Walking Ballista")
+        .expect("Walking Ballista should be in our graveyard")
+        .id;
+    session
+        .act_slice(
+            ME,
+            PlayerAction::ActivateAbility {
+                source: quarry,
+                ability_index: 2,
+            },
+            0,
+        )
+        .unwrap();
+    session
+        .act_slice(ME, PlayerAction::ChooseNumber(0), 0)
+        .unwrap();
+    session
+        .act_slice(
+            ME,
+            PlayerAction::ChooseTargets {
+                objects: vec![ballista_gy],
+                players: vec![],
+            },
+            0,
+        )
+        .unwrap();
+    if let Pending::ChooseCards { .. } = session.pending() {
+        session
+            .act_slice(
+                ME,
+                PlayerAction::ChooseObjects {
+                    objects: vec![preserve],
+                },
+                0,
+            )
+            .unwrap();
+    }
+    (quarry, asked_with_note(&session))
+}
+
+/// A10: While paying an activated ability whose cost still owes `TapSelf`
+/// (`Lazotep Quarry`'s `{X}{2}, {T}, Sacrifice a Desert`), the payment window
+/// must exclude the source permanent itself from the suggested mana sources.
+#[test]
+fn lazotep_quarry_payment_window_excludes_itself_from_mana_sources() {
+    let (quarry, pay_req) = lazotep_quarry_payment_request();
+    assert!(
+        matches!(pay_req.view.owed, Some(ManaPayment::Fixed(_))),
+        "expected Fixed payment window, got pending={:?} owed={:?}",
+        pay_req.pending,
+        pay_req.view.owed
+    );
+    let wake = Narrator::new(&pay_req.context).wake(&pay_req, &[], None);
+    let pay_lines: Vec<_> = wake
+        .text
+        .lines()
+        .filter(|line| line.contains("Pay {2} ("))
+        .collect();
+    assert!(
+        !pay_lines.is_empty(),
+        "expected Pay {{2}} options:\n{}",
+        wake.text
+    );
+    assert!(
+        pay_lines
+            .iter()
+            .all(|line| !line.contains("Lazotep Quarry")),
+        "payment window must not tap Lazotep Quarry to pay its own activation:\n{}",
+        wake.text
+    );
+    assert!(
+        pay_lines.iter().any(|line| line.contains("Forest")),
+        "payment window must tap the Forests instead:\n{}",
+        wake.text
+    );
+
+    // And if only one Forest is available beside the Quarry, the window
+    // cannot plan paying {2} by tapping the Quarry itself.
+    let mut insufficient = pay_req.clone();
+    if let Pending::Priority { legal, .. } = &mut insufficient.pending {
+        let first_forest = legal
+            .mana_abilities
+            .iter()
+            .copied()
+            .find(|&id| id != quarry)
+            .unwrap();
+        legal
+            .mana_abilities
+            .retain(|&id| id == quarry || id == first_forest);
+        legal
+            .abilities
+            .retain(|&(id, _)| id == quarry || id == first_forest);
+    }
+    let wake_short = Narrator::new(&insufficient.context).wake(&insufficient, &[], None);
+    assert!(
+        wake_short
+            .text
+            .contains("cannot pay it from what you have untapped"),
+        "single Forest + Lazotep Quarry must not claim {{2}} is payable:\n{}",
+        wake_short.text
+    );
+}
+
+/// A12: At 1 life, a painland's lethal colored tap (`Yavimaya Coast`'s
+/// `{T}: Add {G} or {U}. This land deals 1 damage to you`) is filtered out
+/// for the house AI (`mana_sources`), but remains available in
+/// `seat_mana_sources` and the player/LLM seat menu.
+#[test]
+fn painland_at_one_life_stays_offered_in_seat_menu_but_not_house_sources() {
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(0, [card(10, "Yavimaya Coast")])
+        .build();
+    view.seats[0].life = 1;
+    view.hand = vec![in_hand(20, "Unsummon")];
+    let pending = Pending::Priority {
+        player: ME,
+        legal: Box::new(LegalActions {
+            can_pass: true,
+            abilities: vec![(id(10), 0), (id(10), 1)],
+            payable: vec![id(20)],
+            ..LegalActions::default()
+        }),
+    };
+    let Pending::Priority { legal, .. } = &pending else {
+        unreachable!();
+    };
+    let house = baylee_ai::mana_sources(&view, legal);
+    assert!(
+        house.iter().all(|s| {
+            !s.colors.contains(&baylee_core::mana::ManaColor::Blue)
+                && s.dear
+                    .as_ref()
+                    .is_none_or(|d| !d.colors.contains(&baylee_core::mana::ManaColor::Blue))
+        }),
+        "house AI must exclude lethal colored painland tap at 1 life: {house:?}"
+    );
+    let seat_sources = baylee_ai::seat_mana_sources(&view, legal);
+    assert!(
+        seat_sources.iter().any(|s| {
+            s.colors.contains(&baylee_core::mana::ManaColor::Blue)
+                || s.dear
+                    .as_ref()
+                    .is_some_and(|d| d.colors.contains(&baylee_core::mana::ManaColor::Blue))
+        }),
+        "seat menu must keep colored painland tap offered at 1 life: {seat_sources:?}"
+    );
+
+    let req = request(view, pending, LogTail::default());
+    let wake = Narrator::new(&req.context).wake(&req, &[], None);
+    assert!(
+        wake.text.contains("Cast Unsummon #20") && wake.text.contains("Yavimaya Coast #10"),
+        "1-life seat menu must offer casting Unsummon via Yavimaya Coast:\n{}",
+        wake.text
+    );
+}

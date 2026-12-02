@@ -272,7 +272,7 @@ fn the_countdown_stands_in_the_button_the_clock_presses() {
     });
     assert_eq!(
         placed(&priority, true, false),
-        (Clock::InButton, Some(PromptAction::Confirm)),
+        (Clock::InButton, Some(Says::Answer(PromptAction::Confirm))),
         "at priority the clock passes, and the Pass button says so"
     );
     for (pending, button) in [
@@ -298,10 +298,26 @@ fn the_countdown_stands_in_the_button_the_clock_presses() {
             PromptAction::DeclareNothing,
         ),
         (yes_no(YesNoPrompt::Kicker), PromptAction::No),
+        (
+            Pending::ChooseNumber {
+                player: me,
+                min: 0,
+                max: 3,
+                reason: baylee_engine::choice::NumberPrompt::CombatDamage {
+                    source: ObjectId::new(3, 0),
+                    recipient: ObjectId::new(4, 0),
+                    index: 0,
+                    of: 2,
+                    left: 3,
+                    lethal: None,
+                },
+            },
+            PromptAction::AutoDamage,
+        ),
     ] {
         assert_eq!(
             placed(&asked(pending.clone()), true, false),
-            (Clock::InButton, Some(button)),
+            (Clock::InButton, Some(Says::Answer(button))),
             "{pending:?}"
         );
     }
@@ -334,6 +350,28 @@ fn the_countdown_stands_in_the_button_the_clock_presses() {
     assert_eq!(
         clock_placement(&theirs, true, false, &answers),
         (Clock::Beside, None)
+    );
+}
+
+#[test]
+fn the_cast_countdown_stands_in_cancel_cast() {
+    use baylee_core::ids::PlayerId;
+    use baylee_engine::choice::{LegalActions, Pending};
+    let player = PlayerId::new(0);
+    let duel = Duel {
+        interaction: Some(baylee_client_core::interaction::Interaction::new(
+            Pending::Priority {
+                player,
+                legal: Box::new(LegalActions::default()),
+            },
+            player,
+        )),
+        ..Duel::default()
+    };
+    let cancel = Says::Command(crate::hud::MenuAction::CancelCast);
+    assert_eq!(
+        clock_placement(&duel, true, false, &[(cancel, "Cancel cast".into())]),
+        (Clock::InButton, Some(cancel))
     );
 }
 

@@ -113,3 +113,29 @@ fn a_hand_at_rest_leaves_the_duel_unchanged() {
         "the hand's scroll wrote the duel at rest"
     );
 }
+
+#[test]
+fn hand_scroll_metrics_clamps_and_computes_exact_thumb_and_arrows() {
+    use crate::hud::hand::HandScrollMetrics;
+    let (layout, available) = crowded();
+    assert!(layout.scrollable);
+
+    let at_start = HandScrollMetrics::compute(layout, available, -50.0);
+    assert_eq!(at_start.scroll, 0.0);
+    assert!(!at_start.show_prev);
+    assert!(at_start.show_next);
+    assert!(at_start.thumb_width >= 20.0 && at_start.thumb_width < available);
+    assert_eq!(at_start.thumb_left, 0.0);
+
+    let at_mid = HandScrollMetrics::compute(layout, available, at_start.max_scroll * 0.5);
+    assert!(at_mid.show_prev);
+    assert!(at_mid.show_next);
+    assert!(at_mid.thumb_left > 0.0);
+    assert!(at_mid.thumb_left + at_mid.thumb_width < available);
+
+    let at_end = HandScrollMetrics::compute(layout, available, at_start.max_scroll + 500.0);
+    assert!((at_end.scroll - at_start.max_scroll).abs() < 1e-4);
+    assert!(at_end.show_prev);
+    assert!(!at_end.show_next);
+    assert!((at_end.thumb_left + at_end.thumb_width - available).abs() < 1e-3);
+}

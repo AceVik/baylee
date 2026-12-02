@@ -131,18 +131,12 @@ pub(crate) enum DecksPress {
     Sort(Sort),
     /// The phone's search icon: the box over the tabs.
     OpenSearch,
-    /// This deck is the next game's.
-    #[allow(dead_code)]
-    Use(usize),
     /// Open the builder on it.
     Edit(usize),
     /// A copy of it, kept on the shelf.
     Duplicate(usize),
     /// Its history, in a sheet.
     History(usize),
-    /// A house deck's history, read-only (`DESIGN` §C.3, Q-C4).
-    #[allow(dead_code)]
-    HouseHistory(usize),
     /// Star or unstar it.
     Favourite(usize),
     /// Off the shelf, with an Undo.
@@ -290,9 +284,10 @@ pub(super) fn draw(
 
     // What went wrong last, in the panel: a library failure with its retry.
     if let Some(error) = lobby.library().error.as_deref() {
-        let retry = controls::button(
+        let retry = controls::button_with_icon(
             commands,
             kit,
+            crate::hud::glyph::REFRESH,
             Phrase::ShellRetry.text(lang),
             Weight::Secondary,
             Live::Yes,
@@ -475,7 +470,7 @@ fn grid(commands: &mut Commands, kit: Kit, view: DecksView) -> Entity {
             .id();
     }
     let track_width = match view {
-        DecksView::Compact => 236.0,
+        DecksView::Compact => 256.0,
         DecksView::Gallery | DecksView::List => TILE_WIDTH,
     };
     let vast = kit.m.frame == ShellFrame::Vast;
@@ -653,11 +648,12 @@ fn toolbar(
     let mut format_anchor = None;
     if phone {
         let (_, fmt_label) = format_filter_display(lang, ui.format);
-        let fmt_btn = parts::menu_button(
+        let fmt_btn = parts::menu_button_open(
             commands,
             kit,
             fmt_label,
             Weight::Ghost,
+            state.menu == Some(ShellMenu::DeckFormat),
             Press::Shared(SharedPress::OpenMenu(ShellMenu::DeckFormat)),
         );
         orders::item(commands, fmt_btn, &orders::DECKS, "formats", 0);
@@ -674,11 +670,12 @@ fn toolbar(
                 Press::Shared(SharedPress::OpenMenu(ShellMenu::DeckSort)),
             )
         } else {
-            parts::menu_button(
+            parts::menu_button_open(
                 commands,
                 kit,
                 &label,
                 Weight::Ghost,
+                state.menu == Some(ShellMenu::DeckSort),
                 Press::Shared(SharedPress::OpenMenu(ShellMenu::DeckSort)),
             )
         };
@@ -687,23 +684,29 @@ fn toolbar(
         let new = controls::button_with_icon(
             commands,
             kit,
-            '\u{f067}',
-            Phrase::NewDeck.text(lang),
+            crate::hud::glyph::PLUS,
+            Phrase::NewDeckShort.text(lang),
             Weight::Primary,
             Live::Yes,
             Some("n"),
             Press::Decks(DecksPress::NewDeck),
         );
+        commands.entity(new).insert(super::hint::HoverHint(
+            Phrase::NewDeck.text(lang).to_string(),
+        ));
         let import = controls::button_with_icon(
             commands,
             kit,
-            '\u{f56f}',
+            crate::hud::glyph::DOWNLOAD,
             Phrase::ImportDeck.text(lang),
             Weight::Secondary,
             Live::Yes,
             None,
             Press::Decks(DecksPress::Import),
         );
+        commands.entity(import).insert(super::hint::HoverHint(
+            Phrase::ImportDeck.text(lang).to_string(),
+        ));
         orders::stop(commands, new, &orders::DECKS, "new");
         orders::stop(commands, import, &orders::DECKS, "import");
         // Sort, New deck and Import go to the next line together where the
@@ -955,6 +958,21 @@ fn format_dropdown_pill(
     active: bool,
     press: Press,
 ) -> Entity {
+    let rest_bg = if active {
+        tokens::SELECTED
+    } else {
+        tokens::CONTROL.with_alpha(0.76)
+    };
+    let hot_bg = if active {
+        Color::srgba(0.15, 0.28, 0.39, 0.96)
+    } else {
+        Color::srgba(0.12, 0.22, 0.31, 0.92)
+    };
+    let rest_rim = if active {
+        tokens::ACCENT.with_alpha(0.75)
+    } else {
+        Color::srgba(0.46, 0.62, 0.74, 0.44)
+    };
     let face = commands
         .spawn((
             Role::Button,
@@ -966,27 +984,29 @@ fn format_dropdown_pill(
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(if active {
-                tokens::SELECTED
-            } else {
-                tokens::CONTROL.with_alpha(0.55)
-            }),
-            BorderColor::all(if active {
-                tokens::ACCENT.with_alpha(0.65)
-            } else {
-                tokens::BORDER
-            }),
-            UiTransform::default(),
-            crate::ambience::Feel::tinting_to(
+            BackgroundColor(rest_bg),
+            controls::button_surface_gradient(
                 if active {
-                    tokens::SELECTED
+                    Weight::Primary
                 } else {
-                    tokens::CONTROL.with_alpha(0.55)
+                    Weight::Secondary
                 },
-                tokens::HOVER,
+                false,
             ),
+            BorderColor::all(rest_rim),
+            crate::shellkit::surfaces::elevation_control(),
+            UiTransform::default(),
+            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
+            crate::ambience::FeelBorder {
+                rest: rest_rim,
+                hot: tokens::ACCENT.with_alpha(0.85),
+                press: tokens::PRIMARY_EDGE,
+            },
+            crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
             Pickable::IGNORE,
         ))
         .id();
@@ -999,6 +1019,7 @@ fn format_dropdown_pill(
             } else {
                 tokens::MUTED
             }),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
@@ -1016,6 +1037,7 @@ fn format_dropdown_pill(
             Text::new(parts::CARET.to_string()),
             crate::hud::icon_tf(kit.fonts, kit.m.small * 0.8),
             TextColor(tokens::MUTED),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
@@ -1039,6 +1061,21 @@ fn quick_filter_pill(
     active: bool,
     press: Press,
 ) -> Entity {
+    let rest_bg = if active {
+        tokens::SELECTED
+    } else {
+        tokens::CONTROL.with_alpha(0.76)
+    };
+    let hot_bg = if active {
+        Color::srgba(0.15, 0.28, 0.39, 0.96)
+    } else {
+        Color::srgba(0.12, 0.22, 0.31, 0.92)
+    };
+    let rest_rim = if active {
+        tokens::ACCENT.with_alpha(0.75)
+    } else {
+        Color::srgba(0.46, 0.62, 0.74, 0.44)
+    };
     let face = commands
         .spawn((
             Role::Button,
@@ -1050,27 +1087,29 @@ fn quick_filter_pill(
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(if active {
-                tokens::SELECTED
-            } else {
-                tokens::CONTROL.with_alpha(0.55)
-            }),
-            BorderColor::all(if active {
-                tokens::ACCENT.with_alpha(0.65)
-            } else {
-                tokens::BORDER
-            }),
-            UiTransform::default(),
-            crate::ambience::Feel::tinting_to(
+            BackgroundColor(rest_bg),
+            controls::button_surface_gradient(
                 if active {
-                    tokens::SELECTED
+                    Weight::Primary
                 } else {
-                    tokens::CONTROL.with_alpha(0.55)
+                    Weight::Secondary
                 },
-                tokens::HOVER,
+                false,
             ),
+            BorderColor::all(rest_rim),
+            crate::shellkit::surfaces::elevation_control(),
+            UiTransform::default(),
+            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
+            crate::ambience::FeelBorder {
+                rest: rest_rim,
+                hot: tokens::ACCENT.with_alpha(0.85),
+                press: tokens::PRIMARY_EDGE,
+            },
+            crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
             Pickable::IGNORE,
         ))
         .id();
@@ -1080,6 +1119,7 @@ fn quick_filter_pill(
                 Text::new(glyph.to_string()),
                 crate::hud::icon_tf(kit.fonts, kit.m.small * 0.85),
                 TextColor(if active { tokens::GOLD } else { tokens::MUTED }),
+                TextLayout::no_wrap(),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1225,19 +1265,48 @@ fn mine(
     let any_filter =
         state.decks.has_active_filters() || !lobby.field(Field::DeckSearch).trim().is_empty();
     if lobby.decks().is_empty() || (order.is_empty() && !any_filter) {
+        commands
+            .entity(grid)
+            .entry::<Node>()
+            .and_modify(|mut n| n.display = Display::None);
         let empty = empty_shelf(commands, state, kit);
         commands.entity(scroll).add_child(empty);
         return;
     }
     if order.is_empty() {
+        commands
+            .entity(grid)
+            .entry::<Node>()
+            .and_modify(|mut n| n.display = Display::None);
+        commands
+            .entity(scroll)
+            .entry::<Node>()
+            .and_modify(|mut n| n.justify_content = JustifyContent::Center);
         let query = lobby.field(Field::DeckSearch).trim();
         let said = if query.is_empty() {
             Phrase::DecksNoneMatchFilters.text(lang).to_string()
         } else {
             Phrase::DecksNoMatch.fill(lang, &[query])
         };
-        let none = parts::line(commands, kit, &said, kit.m.text, tokens::MUTED);
-        commands.entity(scroll).add_child(none);
+        let reset = controls::button_with_icon(
+            commands,
+            kit,
+            crate::hud::glyph::CLOSE,
+            Phrase::DecksResetFilters.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            Press::Decks(DecksPress::ClearFilters),
+        );
+        let empty = crate::shellkit::states::empty(
+            commands,
+            kit,
+            crate::hud::glyph::MAGNIFIER,
+            &said,
+            Some(reset),
+        );
+        commands.entity(scroll).add_child(empty);
+        return;
     }
     let now = parts::now_secs();
     let view = state.decks.view;
@@ -1389,9 +1458,11 @@ fn mine(
             menus::draw(commands, root, kit, more, items);
         }
     }
-    let new = new_tile(commands, kit, lang, view);
-    orders::item(commands, new, &orders::DECKS, "tiles", walked);
-    commands.entity(grid).add_child(new);
+    if !any_filter {
+        let new = new_tile(commands, kit, lang, view);
+        orders::item(commands, new, &orders::DECKS, "tiles", walked);
+        commands.entity(grid).add_child(new);
+    }
 }
 
 /// Polished empty state when no decks exist yet: hero icon badge, inviting
@@ -1471,23 +1542,29 @@ fn empty_shelf(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity 
     let new = controls::button_with_icon(
         commands,
         kit,
-        '\u{f067}',
-        Phrase::NewDeck.text(lang),
+        crate::hud::glyph::PLUS,
+        Phrase::NewDeckShort.text(lang),
         Weight::Primary,
         Live::Yes,
         None,
         Press::Decks(DecksPress::NewDeck),
     );
+    commands.entity(new).insert(super::hint::HoverHint(
+        Phrase::NewDeck.text(lang).to_string(),
+    ));
     let import = controls::button_with_icon(
         commands,
         kit,
-        '\u{f56f}',
+        crate::hud::glyph::DOWNLOAD,
         Phrase::ImportDeck.text(lang),
         Weight::Secondary,
         Live::Yes,
         None,
         Press::Decks(DecksPress::Import),
     );
+    commands.entity(import).insert(super::hint::HoverHint(
+        Phrase::ImportDeck.text(lang).to_string(),
+    ));
     let actions = parts::row(commands, kit, true);
     commands.entity(actions).add_children(&[new, import]);
 
@@ -1531,6 +1608,7 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
             },
             BorderColor::all(rest_border),
             BackgroundColor(rest_bg),
+            controls::button_surface_gradient(Weight::Secondary, false),
             UiTransform::default(),
             Press::Decks(DecksPress::NewDeck),
             crate::ambience::Feel::new(rest_bg),
@@ -1539,6 +1617,7 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
                 hot: tokens::ACCENT,
                 press: tokens::ACCENT,
             },
+            crate::ambience::ClickPulse::secondary(),
         ))
         .id();
     let plus_disc = commands
@@ -1614,7 +1693,7 @@ fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> E
 
 /// The Vorlagen (house decks) shelf: tiles with artwork, commander/signature,
 /// blurb, **Ansehen** (`Preview`) and **Hinzufügen** (`Add`). No `AddAndUse`
-/// and no `HouseHistory`.
+/// and no house-deck history action.
 #[allow(clippy::too_many_lines)] // one shelf, read in order
 fn house(
     commands: &mut Commands,
@@ -1644,14 +1723,38 @@ fn house(
     }
     let order = filtered_house_indices(state);
     if order.is_empty() {
+        commands
+            .entity(grid)
+            .entry::<Node>()
+            .and_modify(|mut n| n.display = Display::None);
+        commands
+            .entity(scroll)
+            .entry::<Node>()
+            .and_modify(|mut n| n.justify_content = JustifyContent::Center);
         let query = lobby.field(Field::DeckSearch).trim();
         let said = if query.is_empty() {
             Phrase::DecksNoTemplatesMatchFilters.text(lang).to_string()
         } else {
             Phrase::DecksNoMatch.fill(lang, &[query])
         };
-        let none = parts::line(commands, kit, &said, kit.m.text, tokens::MUTED);
-        commands.entity(scroll).add_child(none);
+        let reset = controls::button_with_icon(
+            commands,
+            kit,
+            crate::hud::glyph::CLOSE,
+            Phrase::DecksResetFilters.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            Press::Decks(DecksPress::ClearFilters),
+        );
+        let empty = crate::shellkit::states::empty(
+            commands,
+            kit,
+            crate::hud::glyph::MAGNIFIER,
+            &said,
+            Some(reset),
+        );
+        commands.entity(scroll).add_child(empty);
         return;
     }
     let view = state.decks.view;
@@ -1663,7 +1766,7 @@ fn house(
             actions.push(controls::button_compact(
                 commands,
                 kit,
-                Some('\u{f06e}'),
+                Some(crate::hud::glyph::EYE),
                 Phrase::HousePreview.text(lang),
                 Weight::Secondary,
                 Live::Yes,
@@ -1673,7 +1776,7 @@ fn house(
         let add = controls::button_compact(
             commands,
             kit,
-            Some('\u{f067}'),
+            Some(crate::hud::glyph::PLUS),
             Phrase::HouseAdd.text(lang),
             Weight::Primary,
             if lib.loading {
@@ -2384,7 +2487,7 @@ fn tile_compact(
             Pickable::IGNORE,
         ))
         .id();
-    let art = tile_art(commands, kit, lang, look, 58.0);
+    let art = tile_art(commands, kit, lang, look, 50.0);
     if let Some((picture, _)) = art {
         commands.entity(head).add_child(picture);
     }
@@ -2414,17 +2517,6 @@ fn tile_compact(
         let discs = parts::identity_discs(commands, kit, look.identity);
         commands.entity(words).add_child(discs);
     }
-    let meta = parts::line(
-        commands,
-        kit,
-        &shortened(&look.meta, 32),
-        kit.m.small * 0.94,
-        tokens::MUTED,
-    );
-    commands.entity(words).add_child(meta);
-    if let Some(stat_lbl) = stats_label(commands, kit, look, 28, kit.m.small * 0.90) {
-        commands.entity(words).add_child(stat_lbl);
-    }
     commands.entity(head).add_child(words);
     let tools = commands
         .spawn((
@@ -2444,8 +2536,19 @@ fn tile_compact(
     commands.entity(tools).add_child(more);
     commands.entity(head).add_child(tools);
     commands.entity(card).add_child(head);
-    // The credit is a line of the card, under the picture and the words: a
-    // 58-px thumbnail holds no artist's name.
+    // Keep metadata and art credit full-width below the header so narrow
+    // columns beside the thumbnail never wrap them into tall multi-line slits.
+    let meta = parts::line(
+        commands,
+        kit,
+        &shortened(&look.meta, 40),
+        kit.m.small * 0.92,
+        tokens::MUTED,
+    );
+    commands.entity(card).add_child(meta);
+    if let Some(stat_lbl) = stats_label(commands, kit, look, 36, kit.m.small * 0.88) {
+        commands.entity(card).add_child(stat_lbl);
+    }
     if let Some((_, credit)) = art {
         commands.entity(card).add_child(credit);
     }
@@ -2637,6 +2740,7 @@ fn spawn_preview_card_entry(
                         padding: UiRect::all(kit.m.px(6.0)),
                         border: UiRect::all(px_fixed(1.0)),
                         border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
                     BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
@@ -2660,6 +2764,8 @@ fn spawn_preview_card_entry(
                         width: percent(100),
                         align_items: AlignItems::Center,
                         column_gap: kit.m.px(5.0),
+                        min_width: px_fixed(0.0),
+                        overflow: Overflow::clip_x(),
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -2681,16 +2787,37 @@ fn spawn_preview_card_entry(
                     .id();
                 commands.entity(foot).add_child(dot);
             }
-            let lbl = commands
+            let full_label = format!("{count}× {card_name}");
+            let lbl_clip = commands
                 .spawn((
-                    Text::new(format!("{count}× {}", shortened(&card_name, 16))),
-                    crate::hud::tf_bold(kit.fonts, kit.m.small * 0.90),
-                    TextColor(tokens::INK),
-                    TextLayout::no_wrap(),
+                    Node {
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        flex_basis: px_fixed(0.0),
+                        min_width: px_fixed(0.0),
+                        overflow: Overflow::clip_x(),
+                        ..default()
+                    },
                     Pickable::IGNORE,
                 ))
                 .id();
-            commands.entity(foot).add_child(lbl);
+            let lbl = commands
+                .spawn((
+                    Text::new(full_label.clone()),
+                    crate::hud::tf_bold(kit.fonts, kit.m.small * 0.90),
+                    TextColor(tokens::INK),
+                    TextLayout::no_wrap(),
+                    Node {
+                        min_width: px_fixed(0.0),
+                        flex_shrink: 1.0,
+                        ..default()
+                    },
+                    crate::buildui::ElideText::new(full_label),
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(lbl_clip).add_child(lbl);
+            commands.entity(foot).add_child(lbl_clip);
             commands.entity(tile).add_child(foot);
             tile
         }
@@ -2816,6 +2943,7 @@ pub(in crate::lobby) fn spawn_preview_section_container(
             .spawn((
                 Node {
                     width: percent(100),
+                    flex_shrink: 0.0,
                     flex_direction: FlexDirection::Row,
                     flex_wrap: FlexWrap::Wrap,
                     column_gap: kit.m.px(8.0),
@@ -2830,6 +2958,7 @@ pub(in crate::lobby) fn spawn_preview_section_container(
                 Node {
                     display: Display::Grid,
                     width: percent(100),
+                    flex_shrink: 0.0,
                     grid_template_columns: vec![RepeatedGridTrack::flex(2, 1.0)],
                     column_gap: kit.m.px(8.0),
                     row_gap: kit.m.px(5.0),
@@ -2842,6 +2971,7 @@ pub(in crate::lobby) fn spawn_preview_section_container(
             .spawn((
                 Node {
                     width: percent(100),
+                    flex_shrink: 0.0,
                     flex_direction: FlexDirection::Column,
                     row_gap: kit.m.px(5.0),
                     ..default()
@@ -3109,7 +3239,7 @@ fn preview_sheet(
     let add = controls::button_with_icon(
         commands,
         kit,
-        '\u{f067}',
+        crate::hud::glyph::PLUS,
         Phrase::HouseAdd.text(lang),
         Weight::Primary,
         Live::Yes,
@@ -3223,7 +3353,6 @@ impl DecksPress {
                 state.decks.searching = true;
                 state.lobby.focus_on(Field::DeckSearch);
             }
-            DecksPress::Use(index) => state.lobby.select_deck(index),
             DecksPress::Edit(index) => {
                 let request = state.lobby.flush_delete();
                 dispatch(state, mailbox, request);
@@ -3242,18 +3371,6 @@ impl DecksPress {
                 }
                 if let Some(id) = state.lobby.decks().get(index).map(|d| d.id.clone()) {
                     state.decks.show_all = false;
-                    let request = state.lobby.browse_deck_history(&id);
-                    dispatch(state, mailbox, request);
-                }
-            }
-            DecksPress::HouseHistory(index) => {
-                if !state.can_use_deck_history() {
-                    return;
-                }
-                let id = state.lobby.library().house.get(index).map(|d| d.id.clone());
-                if let Some(id) = id {
-                    state.decks.show_all = false;
-                    state.menu = None;
                     let request = state.lobby.browse_deck_history(&id);
                     dispatch(state, mailbox, request);
                 }
@@ -3631,4 +3748,101 @@ pub(super) fn flush_on_exit(mut exits: MessageReader<AppExit>, mut state: ResMut
         "a deletion waiting for its Undo was sent on the way out: {}",
         outcome.map_or_else(|e| e, |r| r.status.to_string())
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+
+    #[test]
+    fn decks_toolbar_places_new_and_import_right_of_search_with_short_label() {
+        for (lang, expected_hint) in [(Lang::En, "New deck"), (Lang::De, "Neues Deck")] {
+            let (mut app, fonts) = crate::face::tests::layout_app();
+            let mut state = LobbyState::default();
+            state.lobby.set_lang(lang);
+            state.lobby.apply(LobbyEvent::LoggedIn {
+                token: "tok".into(),
+                username: None,
+            });
+            let kit = Kit {
+                fonts: &fonts,
+                m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
+                german: lang == Lang::De,
+            };
+            let mut commands = app.world_mut().commands();
+            let root = commands
+                .spawn(Node {
+                    width: px_fixed(1440.0),
+                    height: px_fixed(900.0),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .id();
+            toolbar(&mut commands, root, &state, Metrics::of(1440.0), kit);
+            app.world_mut().flush();
+            for _ in 0..4 {
+                app.update();
+            }
+
+            let world = app.world_mut();
+            let search_ent = world
+                .query::<(Entity, &Press)>()
+                .iter(world)
+                .find_map(|(e, p)| {
+                    (*p == Press::Shared(SharedPress::Focus(Field::DeckSearch))).then_some(e)
+                })
+                .expect("deck search");
+            let (new_ent, new_hint) = world
+                .query::<(Entity, &Press, Option<&super::hint::HoverHint>)>()
+                .iter(world)
+                .find_map(|(e, p, hint)| {
+                    (*p == Press::Decks(DecksPress::NewDeck))
+                        .then(|| (e, hint.map(|h| h.0.clone())))
+                })
+                .expect("new deck button");
+            let import_ent = world
+                .query::<(Entity, &Press)>()
+                .iter(world)
+                .find_map(|(e, p)| (*p == Press::Decks(DecksPress::Import)).then_some(e))
+                .expect("import deck button");
+
+            assert_eq!(new_hint.as_deref(), Some(expected_hint));
+
+            let search_x = world
+                .get::<bevy::ui::UiGlobalTransform>(search_ent)
+                .unwrap()
+                .translation
+                .x;
+            let new_x = world
+                .get::<bevy::ui::UiGlobalTransform>(new_ent)
+                .unwrap()
+                .translation
+                .x;
+            let import_x = world
+                .get::<bevy::ui::UiGlobalTransform>(import_ent)
+                .unwrap()
+                .translation
+                .x;
+            assert!(
+                search_x < new_x && new_x < import_x,
+                "{lang:?}: search ({search_x}) < new ({new_x}) < import ({import_x})"
+            );
+
+            let new_face = world.get::<Children>(new_ent).unwrap()[0];
+            let new_kids = world.get::<Children>(new_face).unwrap();
+            assert_eq!(
+                world.get::<Text>(new_kids[0]).unwrap().0,
+                crate::hud::glyph::PLUS.to_string()
+            );
+            assert_eq!(world.get::<Text>(new_kids[1]).unwrap().0, "Deck");
+
+            let import_face = world.get::<Children>(import_ent).unwrap()[0];
+            let import_kids = world.get::<Children>(import_face).unwrap();
+            assert_eq!(
+                world.get::<Text>(import_kids[0]).unwrap().0,
+                crate::hud::glyph::DOWNLOAD.to_string()
+            );
+        }
+    }
 }

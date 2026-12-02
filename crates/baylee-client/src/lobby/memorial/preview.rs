@@ -1,4 +1,5 @@
 //! Cached preview materials. Cropping and decoration never touch the full photos.
+use crate::lobby::LobbyState;
 use baylee_client_core::memorial::PHOTOS;
 use bevy::{prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
 
@@ -16,13 +17,22 @@ impl UiMaterial for PreviewMaterial {
     }
 }
 #[derive(Resource, Default)]
-struct Previews([Option<Handle<PreviewMaterial>>; PHOTOS]);
+struct Previews(Option<[Preview; PHOTOS]>);
+
+struct Preview {
+    image: Handle<Image>,
+    material: Handle<PreviewMaterial>,
+}
+#[derive(Component)]
+pub(super) struct Photo;
+
 pub(super) struct PreviewPlugin;
 impl Plugin for PreviewPlugin {
     fn build(&self, app: &mut App) {
         if app.world().contains_resource::<AssetServer>() {
             app.add_plugins(UiMaterialPlugin::<PreviewMaterial>::default())
-                .init_resource::<Previews>();
+                .init_resource::<Previews>()
+                .add_systems(Update, show.after(super::album::sync));
         }
     }
 }
@@ -39,28 +49,41 @@ const FOCAL: [(f32, f32); PHOTOS] = [
     (0.5, 0.58),
     (0.5, 0.54),
 ];
-pub(super) fn attach(c: &mut Commands, entity: Entity, photo: usize, available: bool) {
-    if !available {
+/// Keep the displayed preview until its replacement is ready. Request the
+/// small album together on first use so moving in either direction stays local.
+fn show(
+    mut commands: Commands,
+    state: Res<LobbyState>,
+    server: Res<AssetServer>,
+    mut previews: ResMut<Previews>,
+    mut materials: ResMut<Assets<PreviewMaterial>>,
+    targets: Query<(Entity, Option<&MaterialNode<PreviewMaterial>>), With<Photo>>,
+) {
+    let Ok((entity, current)) = targets.single() else {
+        return;
+    };
+    let photo = state.memorial.photo;
+    if previews.0.is_none() {
+        previews.0 = Some(std::array::from_fn(|i| {
+            let image = server.load(format!("memorial/baylee-{}.jpg", i + 1));
+            let (x, y) = FOCAL[i];
+            let material = materials.add(PreviewMaterial {
+                focal: Vec4::new(x, y, 12.0, 0.15),
+                photo: image.clone(),
+            });
+            Preview { image, material }
+        }));
+    }
+    let Some(ready) = previews.0.as_ref() else {
+        return;
+    };
+    let preview = &ready[photo];
+    if !server.is_loaded_with_dependencies(preview.image.id()) {
         return;
     }
-    c.queue(move |world: &mut World| {
-        let cached = world.resource::<Previews>().0[photo].clone();
-        let material = cached.unwrap_or_else(|| {
-            let image = world
-                .resource::<AssetServer>()
-                .load(format!("memorial/baylee-{}.jpg", photo + 1));
-            let (x, y) = FOCAL[photo];
-            let handle = world
-                .resource_mut::<Assets<PreviewMaterial>>()
-                .add(PreviewMaterial {
-                    focal: Vec4::new(x, y, 12.0, 0.15),
-                    photo: image,
-                });
-            world.resource_mut::<Previews>().0[photo] = Some(handle.clone());
-            handle
-        });
-        if let Ok(mut node) = world.get_entity_mut(entity) {
-            node.insert(MaterialNode(material));
-        }
-    });
+    if current.is_none_or(|current| current.0 != preview.material) {
+        commands
+            .entity(entity)
+            .try_insert(MaterialNode(preview.material.clone()));
+    }
 }

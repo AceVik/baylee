@@ -90,13 +90,6 @@ pub(super) fn draw_panel(
         .entity(title)
         .insert(crate::hud::tf_bold(kit.fonts, kit.m.text));
     commands.entity(head).add_child(title);
-    label(
-        commands,
-        head,
-        kit,
-        Phrase::EchoesSpareCardsLead.text(lang),
-        tokens::MUTED,
-    );
     let spacer = crate::lobby::parts::grow(commands);
     commands.entity(head).add_child(spacer);
     icon_control(
@@ -111,6 +104,13 @@ pub(super) fn draw_panel(
         Action::ToggleSpareCards,
         true,
         None,
+    );
+    widgets::paragraph(
+        commands,
+        frame,
+        kit,
+        Phrase::EchoesSpareCardsLead.text(lang),
+        tokens::MUTED,
     );
 
     let list = row(commands, frame, kit);

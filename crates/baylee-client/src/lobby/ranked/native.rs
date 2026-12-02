@@ -22,12 +22,12 @@ pub(in crate::lobby) mod consent;
 mod deck;
 mod host_documents;
 mod preview;
-pub(crate) use preview::{clear_preview, preview};
-mod public;
+pub(crate) use preview::{clear_preview, matches_deck, preview};
+pub(crate) mod public;
 mod replication;
 
 enum Reply {
-    Frozen(u64, Result<deck::Frozen, Error>),
+    Frozen(u64, Result<deck::Frozen, deck::FreezeError>),
     Queue(Request, Result<QueueState, Error>),
     Seat(Box<SeatReply>),
     Accepted(Result<(), Error>),
@@ -59,6 +59,15 @@ pub(crate) struct RankedSocket {
     /// Central's list of participants confirms it.
     pub(crate) seat: u8,
     pub(crate) opponent_ai: Option<baylee_account::ranked::ai::AiBadge>,
+    pub(crate) format: Format,
+    pub(crate) arrival_deck: Option<ArrivalDeck>,
+}
+
+/// The local player's own frozen deck only. Other seats never receive it.
+pub(crate) struct ArrivalDeck {
+    pub(crate) name: String,
+    pub(crate) rating: Option<baylee_account::ranked::DeckPreview>,
+    pub(crate) pool: Arc<[baylee_account::ranked::PoolEntry]>,
 }
 
 pub(crate) fn close_game_transport(mut commands: Commands, live: Option<Res<RankedSocket>>) {
@@ -84,9 +93,13 @@ pub(crate) struct Worker {
     pub(crate) needs_deck: bool,
     pub(crate) busy: bool,
     pub(crate) error: Option<Error>,
+    /// Specific client-side ranked deck rejection reason (e.g. shape, coverage
+    /// or legality) discovered before queuing.
+    pub(crate) deck_rejection: Option<String>,
     pub(crate) board: Option<Response>,
     pub(crate) board_busy: bool,
     pub(crate) board_error: Option<Error>,
+    pub(crate) board_resolved: Option<public::ResolvedBoard>,
     pub(crate) preview: Option<(Format, Uuid, baylee_account::ranked::DeckPreview)>,
     pub(crate) preview_busy: bool,
     pub(crate) preview_error: Option<Error>,
@@ -104,15 +117,18 @@ pub(crate) struct Worker {
     displayed_documents: Option<Arc<baylee_account::RankedHostDocuments>>,
     host_choice: Option<bool>,
     accepting: bool,
+    pending_accepted_terms: Vec<(String, String)>,
+    auto_approved_fence: Option<baylee_account::ranked::replica::Fence>,
+    auto_approved_single: bool,
     renew_at: Option<Instant>,
     intent: Option<Request>,
     next: Option<Instant>,
     delay: Duration,
     play_paused: bool,
     recheck: bool,
-    read_wanted: Option<Request>,
-    read_shown: Option<Request>,
+    read_wanted: Option<public::BoardJob>,
     reading: Option<public::Inbox>,
+    read_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     discard_read: bool,
     /// Whom the next ticket this worker mints accepts, as the person chose.
     pub(crate) ai: AiOpponents,
@@ -163,9 +179,11 @@ impl Default for Worker {
             needs_deck: false,
             busy: false,
             error: None,
+            deck_rejection: None,
             board: None,
             board_busy: false,
             board_error: None,
+            board_resolved: None,
             preview: None,
             preview_busy: false,
             preview_error: None,
@@ -183,6 +201,9 @@ impl Default for Worker {
             displayed_documents: None,
             host_choice: None,
             accepting: false,
+            pending_accepted_terms: Vec::new(),
+            auto_approved_fence: None,
+            auto_approved_single: false,
             renew_at: None,
             intent: None,
             next: None,
@@ -190,8 +211,8 @@ impl Default for Worker {
             play_paused: false,
             recheck: false,
             read_wanted: None,
-            read_shown: None,
             reading: None,
+            read_cancel: None,
             discard_read: false,
             ai: AiOpponents::None,
             ticket_ai: None,
@@ -301,7 +322,17 @@ impl Worker {
     /// The opponent of the match the desk shows, once Central named it.
     pub(super) fn opponent(&self) -> Option<&Opponent> {
         let (shown, _) = self.shown_match()?;
-        self.opponent.as_ref().filter(|o| o.match_id == shown)
+        self.opponent_in(shown)
+    }
+
+    pub(crate) fn opponent_in(&self, match_id: Id) -> Option<&Opponent> {
+        self.opponent.as_ref().filter(|o| o.match_id == match_id)
+    }
+
+    /// Handle of the currently assigned or shown ranked opponent, used to
+    /// prefetch their public profile/awards before the pre-table loading cover opens.
+    pub(crate) fn active_opponent_handle(&self) -> Option<&str> {
+        self.opponent()?.name.as_deref()
     }
 
     /// The rendering fixture names its match's opponent (`visual_fixture`).
@@ -353,13 +384,30 @@ impl Worker {
     }
 
     fn failed(&mut self, error: Error) {
-        if self.error != Some(error) || self.busy {
+        if self.error != Some(error) || self.deck_rejection.is_some() || self.busy {
             self.error = Some(error);
+            self.deck_rejection = None;
             self.busy = false;
             self.changed();
         }
         self.next = Some(Instant::now() + self.delay);
         self.delay = (self.delay * 2).min(MAX_DELAY);
+    }
+
+    fn failed_deck(&mut self, reason: String) {
+        self.error = Some(Error::Rejected);
+        self.deck_rejection = Some(reason);
+        self.busy = false;
+        self.changed();
+    }
+
+    pub(crate) fn clear_deck_rejection(&mut self) {
+        if self.deck_rejection.take().is_some() {
+            if self.error == Some(Error::Rejected) {
+                self.error = None;
+            }
+            self.changed();
+        }
     }
 
     fn submit(&mut self, operation: impl FnOnce(&mut Account) -> Reply + Send + 'static) -> bool {
@@ -441,6 +489,7 @@ impl Worker {
         if self.consent.as_ref().is_some_and(|c| !c.matches(&queue)) {
             self.consent = None;
             self.accepting = false;
+            self.auto_approved_single = false;
             self.host = None;
         }
         if self.queue != queue {
@@ -468,13 +517,16 @@ impl Worker {
             }
         };
         if self.busy
-            || (self.error.is_some() && !self.play_paused)
+            || (self.error.is_some() && !self.play_paused && self.deck_rejection.is_none())
             || self.queue != queue
             || self.needs_deck != old_needs
         {
             self.busy = false;
-            if !self.play_paused {
+            if !self.play_paused && self.deck_rejection.is_none() {
                 self.error = None;
+            }
+            if self.queue != queue {
+                self.deck_rejection = None;
             }
             self.queue = queue;
             self.changed();
@@ -505,10 +557,14 @@ impl Worker {
             self.documents = None;
             self.displayed_documents = None;
             self.host_choice = None;
+            self.pending_accepted_terms.clear();
+            self.auto_approved_fence = None;
+            self.auto_approved_single = false;
             self.recheck = false;
             self.needs_deck = false;
             self.busy = false;
             self.error = None;
+            self.deck_rejection = None;
             self.played = None;
             self.renew_at = None;
             self.preview = None;
@@ -532,9 +588,89 @@ pub(crate) fn board(state: &mut LobbyState, request: Request) {
     public::request(&mut state.ranked_net, request);
 }
 
-/// [`board`], keeping the rows on screen until the new ones arrive.
-pub(crate) fn board_keeping(state: &mut LobbyState, request: Request) {
-    public::request_keeping(&mut state.ranked_net, request);
+pub(crate) fn board_highest_populated(
+    state: &mut LobbyState,
+    season: Option<Id>,
+    format: Format,
+    track: baylee_account::ranked::Track,
+    players: baylee_account::ranked::ai::BoardPlayers,
+) {
+    public::request_highest_populated(&mut state.ranked_net, season, format, track, players);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn board_find_self(
+    state: &mut LobbyState,
+    season: Option<Id>,
+    format: Format,
+    track: baylee_account::ranked::Track,
+    league: baylee_account::ranked::League,
+    division: Option<u8>,
+    players: baylee_account::ranked::ai::BoardPlayers,
+    account: Id,
+    deck: Option<[u8; 32]>,
+) {
+    public::request_find_self(
+        &mut state.ranked_net,
+        season,
+        format,
+        track,
+        league,
+        division,
+        players,
+        account,
+        deck,
+        false,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn board_jump_to_self(
+    state: &mut LobbyState,
+    season: Option<Id>,
+    format: Format,
+    track: baylee_account::ranked::Track,
+    league: baylee_account::ranked::League,
+    division: Option<u8>,
+    players: baylee_account::ranked::ai::BoardPlayers,
+    account: Id,
+    deck: Option<[u8; 32]>,
+) {
+    public::request_find_self(
+        &mut state.ranked_net,
+        season,
+        format,
+        track,
+        league,
+        division,
+        players,
+        account,
+        deck,
+        true,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn board_jump_to_last(
+    state: &mut LobbyState,
+    season: Option<Id>,
+    format: Format,
+    track: baylee_account::ranked::Track,
+    league: baylee_account::ranked::League,
+    division: Option<u8>,
+    players: baylee_account::ranked::ai::BoardPlayers,
+    known: Vec<(baylee_account::ranked::Cursor, usize)>,
+) {
+    public::request_jump_to_last(
+        &mut state.ranked_net,
+        season,
+        format,
+        track,
+        league,
+        division,
+        players,
+        known,
+    );
 }
 
 pub(crate) fn refresh(state: &mut LobbyState) {
@@ -542,6 +678,7 @@ pub(crate) fn refresh(state: &mut LobbyState) {
     let worker = &mut state.ranked_net;
     worker.session(handle);
     worker.play_paused = false;
+    worker.deck_rejection = None;
     worker.next = Some(Instant::now());
 }
 
@@ -579,6 +716,7 @@ pub(crate) fn join(state: &mut LobbyState, format: Format, id: &str, ai: AiOppon
     let worker = &mut state.ranked_net;
     worker.busy = true;
     worker.error = None;
+    worker.deck_rejection = None;
     worker.changed();
     worker.selecting = Some((epoch, format, source));
     worker.next = Some(Instant::now());
@@ -690,22 +828,25 @@ fn ready(state: &LobbyState) -> bool {
         && state.lobby.awaiting().is_none()
 }
 
+#[allow(clippy::too_many_lines)]
 pub(crate) fn poll(
     mut lobby: ResMut<LobbyState>,
     mut commands: Commands,
     mut opening: MessageWriter<DuelCommand>,
     phase: Option<Res<State<DuelPhase>>>,
     mut scrolled: Option<ResMut<crate::lobby::Scrolled>>,
+    mut settings: Option<ResMut<crate::settings::ClientSettings>>,
     socket: Option<Res<RankedSocket>>,
 ) {
     let handle = lobby
         .central_handle()
         .filter(|h| h.is_active() && lobby.has_central_account());
     lobby.bypass_change_detection().ranked_net.session(handle);
+    super::inline::sync_format(lobby.bypass_change_detection());
     let closed = phase
         .as_deref()
         .is_none_or(|p| *p.get() == DuelPhase::Closed);
-    consent::sync(&mut lobby, scrolled.as_mut(), closed);
+    consent::sync(&mut lobby, scrolled.as_mut(), settings.as_deref(), closed);
     let state = lobby.bypass_change_detection();
     public::poll(&mut state.ranked_net);
     if !state.has_central_account() || state.central_terms_pending() {
@@ -724,15 +865,57 @@ pub(crate) fn poll(
     });
     let can_play = ready(state) && closed;
     let epoch = state.gateway_epoch;
-    let worker = &mut state.ranked_net;
-    let reply = worker
+    let reply = state
+        .ranked_net
         .inbox
         .as_ref()
         .and_then(|inbox| inbox.try_lock().ok()?.take());
     if let Some(reply) = reply {
-        let notify = !can_play && live.is_none() && replication::new_assignment(worker, &reply);
-        worker.inbox = None;
-        if let Some(play) = finish(worker, epoch, reply) {
+        let notify =
+            !can_play && live.is_none() && replication::new_assignment(&state.ranked_net, &reply);
+        let accepted_ok = matches!(&reply, Reply::Accepted(Ok(())));
+        state.ranked_net.inbox = None;
+        let play = finish(&mut state.ranked_net, epoch, reply);
+        if accepted_ok
+            && !state.ranked_net.pending_accepted_terms.is_empty()
+            && let Some(settings) = settings.as_deref_mut()
+            && let Some(account_key) = state
+                .central_handle()
+                .and_then(|h| h.public_id)
+                .map(|id| Uuid::from_bytes(id).to_string())
+        {
+            let tokens = std::mem::take(&mut state.ranked_net.pending_accepted_terms);
+            let entry = settings
+                .ranked_gateway_terms
+                .entry(account_key)
+                .or_default();
+            let mut dirty = false;
+            for (origin, token) in tokens {
+                if entry.get(&origin) != Some(&token) {
+                    entry.insert(origin, token);
+                    dirty = true;
+                }
+            }
+            if dirty {
+                settings.save();
+            }
+        }
+        if let Some(play_ref) = &play
+            && let Some(settings) = settings.as_deref_mut()
+        {
+            let key = state
+                .central_handle()
+                .and_then(|h| h.public_id)
+                .map_or_else(|| "_".to_owned(), |id| Uuid::from_bytes(id).to_string());
+            let fmt = play_ref.assignment.format.as_str().to_owned();
+            if settings.ranked_last_format.get(&key) != Some(&fmt) {
+                settings.ranked_last_format.insert(key, fmt);
+                settings.save();
+            }
+        }
+        super::inline::sync_format(state);
+        let worker = &mut state.ranked_net;
+        if let Some(play) = play {
             let taking_over = live.is_some_and(|live| live.match_id == play.assignment.match_id);
             if !can_play && !taking_over {
                 worker.played = None;
@@ -785,6 +968,7 @@ pub(crate) fn poll(
     }
     if can_play {
         rejoin(state);
+        super::inline::sync_format(state);
     }
     let worker = &mut state.ranked_net;
     if worker.session.is_none()
@@ -795,7 +979,11 @@ pub(crate) fn poll(
     {
         return;
     }
-    dispatch(worker, can_play, socket.is_some());
+    let builder = state.lobby.builder();
+    if worker.selecting.is_some() && builder.pool_facts_pending() {
+        return;
+    }
+    dispatch(worker, can_play, socket.is_some(), builder.pool_facts());
 }
 
 fn ticket(mut play: RankedPlay) -> SeatTicket {
@@ -808,7 +996,13 @@ fn ticket(mut play: RankedPlay) -> SeatTicket {
     }
 }
 
-fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
+#[allow(clippy::too_many_lines)]
+fn dispatch(
+    worker: &mut Worker,
+    can_play: bool,
+    playing: bool,
+    facts: Option<&Arc<baylee_client_core::cardquery::PoolFacts>>,
+) {
     if let Some(presence) = worker.table.take_presence(Instant::now()) {
         let documents = worker.documents.clone();
         worker.submit(move |account| {
@@ -851,8 +1045,11 @@ fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
     if worker.accepting
         && let Some(consent) = worker.consent.clone()
     {
+        let origin = host_documents::canonical_origin(consent.origin());
+        let token = host_documents::version_token(&consent.document().version);
         if worker.submit(move |account| Reply::Accepted(consent.accept(account))) {
             worker.accepting = false;
+            worker.pending_accepted_terms = vec![(origin, token)];
         }
         return;
     }
@@ -867,7 +1064,9 @@ fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
         return;
     }
     if let Some((epoch, format, source)) = worker.selecting {
-        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format))) {
+        let facts = facts.cloned();
+        if worker.submit(move |account| Reply::Frozen(epoch, source.freeze(account, format, facts)))
+        {
             worker.selecting = None;
         }
         return;
@@ -912,6 +1111,7 @@ fn dispatch(worker: &mut Worker, can_play: bool, playing: bool) {
     });
 }
 
+#[allow(clippy::too_many_lines)]
 fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
     let now = Instant::now();
     worker.next = Some(now + POLL);
@@ -935,9 +1135,14 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
                     worker.failed(Error::Conflict);
                     return None;
                 }
-                Err(error) => {
+                Err(deck::FreezeError::Account(error)) => {
                     worker.switch = None;
                     worker.failed(error);
+                    return None;
+                }
+                Err(deck::FreezeError::InvalidDeck(reason)) => {
+                    worker.switch = None;
+                    worker.failed_deck(reason);
                     return None;
                 }
             };
@@ -1012,7 +1217,10 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
             worker.recheck = true;
             match result {
                 Ok(()) => worker.next = Some(now),
-                Err(error) => worker.failed(error),
+                Err(error) => {
+                    worker.pending_accepted_terms.clear();
+                    worker.failed(error);
+                }
             }
         }
         Reply::Seat(seat) => return finish_seat(worker, now, *seat),
@@ -1066,6 +1274,7 @@ fn finish_seat(worker: &mut Worker, now: Instant, seat: SeatReply) -> Option<Ran
             None
         }
         Err(error) => {
+            bevy::log::debug!(?error, "ranked seat acquisition failed");
             worker.recheck = true;
             worker.play_paused =
                 !matches!(error, Error::Unavailable | Error::Busy | Error::Conflict);

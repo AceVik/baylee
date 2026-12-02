@@ -10,6 +10,7 @@ use baylee_core::types::SubtypeKind;
 pub(super) enum EffectSubject {
     Unbound,
     Targets,
+    TargetsAndSource,
     Source,
     Event,
     Player(&'static str),
@@ -724,6 +725,9 @@ impl Tx<'_> {
         target: &str,
         second: bool,
     ) -> Option<Vec<String>> {
+        if let Some(effs) = self.wave28_pump_pre(p, target, second) {
+            return Some(effs);
+        }
         if p.peek("KW").map(str::trim) == Some("HIDDEN CARDNAME's power and toughness are switched")
             && !p.has("NumAtt")
             && !p.has("NumDef")
@@ -1835,7 +1839,12 @@ impl Tx<'_> {
         {
             return Some(effs);
         }
-        self.wave29a_change_zone_all_extra(p, target, targets_a_player, prior_target_used)
+        if let Some(effs) =
+            self.wave29a_change_zone_all_extra(p, target, targets_a_player, prior_target_used)
+        {
+            return Some(effs);
+        }
+        self.wave28_zones_change_zone_all(p, target, targets_a_player, prior_target_used)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -2436,6 +2445,12 @@ impl Tx<'_> {
             (*self.unclaimed.borrow_mut()).clone_from(&saved_unclaimed);
             self.body.statics.truncate(saved_statics_len);
             if let Some(effects) = self.wave30a_effect_api(p, target) {
+                return Some(effects);
+            }
+            p.clone_from(&snap);
+            (*self.unclaimed.borrow_mut()).clone_from(&saved_unclaimed);
+            self.body.statics.truncate(saved_statics_len);
+            if let Some(effects) = self.wave28_effects_effect_api(p, target) {
                 return Some(effects);
             }
             *p = snap;
@@ -3509,7 +3524,14 @@ impl Tx<'_> {
         }
         match mode {
             "CantBlockBy" => self.effect_cant_block_by(st, subject, duration),
-            "MustAttack" => self.wave27d_effect_must_attack(st, subject, target, duration),
+            "MustAttack" => {
+                if let Some(az) = st.peek("AffectedZone")
+                    && az == "Battlefield"
+                {
+                    st.take("AffectedZone");
+                }
+                self.wave27d_effect_must_attack(st, subject, target, duration)
+            }
             "MustBlock" => {
                 let valid = st.take("ValidCreature")?;
                 st.exhausted().then_some(())?;
@@ -3676,6 +3698,34 @@ impl Tx<'_> {
                     "Effect::continuous(&Filter::Any, {mod_str}, {duration})"
                 )])
             }
+            "CantAttack,CantBlock" | "CantAttack,CantBlock,CantBeActivated"
+                if matches!(
+                    subject,
+                    EffectSubject::Targets
+                        | EffectSubject::Source
+                        | EffectSubject::Event
+                        | EffectSubject::TargetsAndSource
+                ) =>
+            {
+                let valid = st.take("ValidCard")?;
+                let valid_sa = st.take("ValidSA");
+                st.exhausted().then_some(())?;
+                let mut mods = Vec::new();
+                for part in mode.split(',').map(str::trim) {
+                    let m = match part {
+                        "CantAttack" => "Modifier::CantAttack",
+                        "CantBlock" => "Modifier::CantBlock(&Filter::Any)",
+                        "CantBeActivated" => match valid_sa.as_deref() {
+                            None => "Modifier::CantActivate",
+                            Some("Activated.!ManaAbility") => "Modifier::CantActivateNonMana",
+                            Some(_) => return None,
+                        },
+                        _ => return None,
+                    };
+                    mods.push(m.to_string());
+                }
+                self.emit_effect_modifiers(subject, &valid, &mods, duration)
+            }
             "CantBlock"
             | "CantAttack"
             | "AssignNoCombatDamage"
@@ -3764,10 +3814,13 @@ impl Tx<'_> {
         subject: EffectSubject,
         duration: &str,
     ) -> Option<Vec<String>> {
-        let target_ok = matches!(
-            st.take("Target").as_deref(),
-            Some("You,Planeswalker.YouCtrl" | "Planeswalker.YouCtrl,You")
-        );
+        let raw_target = st.take("Target");
+        let you_only = raw_target.as_deref() == Some("You");
+        let target_ok = you_only
+            || matches!(
+                raw_target.as_deref(),
+                Some("You,Planeswalker.YouCtrl" | "Planeswalker.YouCtrl,You")
+            );
         if !target_ok {
             return None;
         }
@@ -3776,7 +3829,15 @@ impl Tx<'_> {
         let modifier = if let Ok(mana) = cost.trim().parse::<u32>()
             && mana > 0
         {
-            format!("Modifier::AttackTaxMana {{ mana: {mana} }}")
+            if you_only {
+                format!(
+                    "Modifier::AttackManaTax {{ target: AttackTaxTarget::You, amount: Amount::Fixed({mana}) }}"
+                )
+            } else {
+                format!("Modifier::AttackTaxMana {{ mana: {mana} }}")
+            }
+        } else if you_only {
+            return None;
         } else {
             let life = cost
                 .trim()
@@ -4039,6 +4100,9 @@ impl Tx<'_> {
             Some("Targeted" | "ParentTarget" | "ThisTargetedCard") if obj_target => {
                 EffectSubject::Targets
             }
+            Some("Targeted & Self" | "Self & Targeted") if obj_target && !self.on_a_spell => {
+                EffectSubject::TargetsAndSource
+            }
             Some("Targeted" | "ParentTarget") if player_target => {
                 EffectSubject::Player("PlayerRel::Chosen")
             }
@@ -4108,7 +4172,11 @@ impl Tx<'_> {
                 if matches!(
                     self.trigger_mode.as_deref(),
                     Some("Attacks" | "AttackerUnblocked" | "AttackerBlocked")
-                ) =>
+                ) || (self.trigger_mode.as_deref() == Some("AttackerBlockedByCreature")
+                    && self
+                        .block_line
+                        .as_ref()
+                        .is_some_and(|(r, _, _)| *r == super::BlockRole::Blocks)) =>
             {
                 EffectSubject::Event
             }
@@ -4145,6 +4213,18 @@ impl Tx<'_> {
             return None;
         }
         let target_kind = match (subject, valid) {
+            (EffectSubject::TargetsAndSource, "Card.IsRemembered" | "Creature.IsRemembered") => {
+                let mut out = Vec::with_capacity(modifiers.len() * 2);
+                for m in modifiers {
+                    out.push(format!(
+                        "Effect::ModifyTargets {{ modifier: {m}, duration: {duration} }}"
+                    ));
+                    out.push(format!(
+                        "Effect::ModifySource {{ modifier: {m}, duration: {duration} }}"
+                    ));
+                }
+                return Some(out);
+            }
             (EffectSubject::Targets, "Card.IsRemembered" | "Creature.IsRemembered") => 0u8,
             (EffectSubject::Source, "Card.IsRemembered" | "Creature.IsRemembered") => 1u8,
             (EffectSubject::Event, "Card.IsRemembered" | "Creature.IsRemembered") => 2u8,
@@ -4379,6 +4459,11 @@ impl Tx<'_> {
         match st.take("RemoveAllAbilities").as_deref() {
             None => {}
             Some("True") => mods.push("Modifier::LoseAllAbilities".to_string()),
+            Some(_) => return None,
+        }
+        match st.take("Goad").as_deref() {
+            None => {}
+            Some("True") => mods.push("Modifier::Goaded".to_string()),
             Some(_) => return None,
         }
         if let Some(types) = st.take("AddType") {
@@ -5325,6 +5410,7 @@ impl Tx<'_> {
             || spec.free
             || spec.mana != "ExileMana::Exact"
             || spec.spell_types.is_some()
+            || spec.caster.is_some()
             || (!spec.cast_only && !nonland_valid)
         {
             return self.deny(
@@ -5613,6 +5699,12 @@ impl Tx<'_> {
         target: Option<&str>,
         targets_here: bool,
     ) -> Option<Vec<String>> {
+        if targets_here
+            && p.peek("RememberChanged") == Some("True")
+            && let Some(effs) = self.wave28_zones_reanimate_conditional_counter(p, sub, target)
+        {
+            return Some(effs);
+        }
         let gy_target = target.filter(|t| t.starts_with("TargetSpec::CardInGraveyard"));
         if p.has("Hidden")
             || p.take("Origin").as_deref() != Some("Graveyard")
@@ -5715,6 +5807,17 @@ impl Tx<'_> {
                 counters = Some((kind, amt));
                 consumed_any = true;
                 cursor = next;
+                continue;
+            }
+            if self.wave28_reanimate_animate_step(
+                &s_api,
+                &mut sp,
+                remembered_changed,
+                gy_target.is_some(),
+                &mut modifiers,
+                &mut cursor,
+            ) {
+                consumed_any = true;
                 continue;
             }
             if remembered_changed
@@ -6283,6 +6386,13 @@ impl Tx<'_> {
                 }
             }
         };
+        let caster = match sp.take("MayPlayPlayer").as_deref() {
+            None | Some("You") => None,
+            Some("CardOwner") => Some("PlayerRel::OwnerOfTarget"),
+            Some(other) => {
+                return self.deny(format!("exile play `MayPlayPlayer$ {other}`"));
+            }
+        };
         if let Some(key) = sp.first_key() {
             return self.deny(format!("unclaimed parameter `StaticAbility.{key}`"));
         }
@@ -6293,6 +6403,7 @@ impl Tx<'_> {
             extra_filter,
             free,
             mana,
+            caster,
         })
     }
 
@@ -6846,6 +6957,11 @@ impl Tx<'_> {
             {
                 p.take("RememberChanged");
             }
+            if let Some(fx) =
+                self.wave28_zones_search_library_extra(p, &destination, target, targets_here)
+            {
+                return Some(fx);
+            }
             return self.search_library(p, &destination, target, targets_here);
         }
         if matches!(origin.as_str(), "Library,Graveyard" | "Graveyard,Library") {
@@ -6906,6 +7022,19 @@ impl Tx<'_> {
                     "ZoneRef::Graveyard"
                 };
                 return Some(vec![format!("Effect::ReturnLinkedExile {{ to: {to} }}")]);
+            }
+            Some("Remembered" | "DirectRemembered")
+                if !self.on_a_spell
+                    && origin == "Exile"
+                    && target == "TargetSpec::AnyPlayer"
+                    && self.wave28_zones_has_linked_remembered_return_pair() =>
+            {
+                if let Some(fx) =
+                    self.wave28_zones_defined_remembered_return(p, &origin, &destination, target)
+                {
+                    return Some(fx);
+                }
+                return self.deny("`ChangeZone` of `Defined$ Remembered`".to_string());
             }
             Some("Enchanted" | "Equipped")
                 if !self.on_a_spell
@@ -7031,6 +7160,7 @@ impl Tx<'_> {
         if !itself
             && origin == "Hand"
             && destination == "Library"
+            && !p.has("DestinationAlternative")
             && (matches!(
                 target,
                 "TargetSpec::AnyPlayer" | "TargetSpec::Player(PlayerRel::Chosen)"
@@ -7043,6 +7173,7 @@ impl Tx<'_> {
         if !itself
             && origin == "Hand"
             && destination == "Library"
+            && !p.has("DestinationAlternative")
             && (matches!(
                 target,
                 "TargetSpec::AnyPlayer" | "TargetSpec::Player(PlayerRel::Chosen)"
@@ -7081,6 +7212,8 @@ impl Tx<'_> {
             )
             && p.peek("Hidden") == Some("True")
             && p.has("ChangeType")
+            && !p.has("DifferentNames")
+            && !p.has("AtRandom")
             && (p.peek("Mandatory") == Some("True")
                 || p.peek("Optional") == Some("True")
                 || (!p.has("Mandatory")
@@ -7200,6 +7333,15 @@ impl Tx<'_> {
             ) {
                 return Some(fx);
             }
+            if let Some(fx) = self.wave28_zones_change_zone_no_target(
+                p,
+                &origin,
+                &destination,
+                Some(target),
+                targets_here,
+            ) {
+                return Some(fx);
+            }
             return self.deny("`ChangeZone` with neither a target nor `Defined$`".to_string());
         }
         // Targeted `ChangeZone` in MTG is mandatory by default unless `Optional$`
@@ -7210,6 +7352,7 @@ impl Tx<'_> {
                 p.take("Mandatory");
             }
             p.take("SelectPrompt");
+            p.take("AITgtOwnCards");
         }
         // "Its owner puts it on the top or bottom of their library"
         // (`Subtlety`, `Aether Gust`, `Horned Loch-Whale`, `Lost in Space`).
@@ -7303,7 +7446,16 @@ impl Tx<'_> {
                     )]
                 }
             }
-            ("Battlefield", "Hand", false) => vec![format!("Effect::bounce({target})")],
+            ("Battlefield", "Hand", false) => match p.take("ThisDefinedAndTgts").as_deref() {
+                None => vec![format!("Effect::bounce({target})")],
+                Some("Self") if !self.on_a_spell => vec![
+                    "Effect::bounce(TargetSpec::ThisObject)".to_string(),
+                    format!("Effect::bounce({target})"),
+                ],
+                Some(other) => {
+                    return self.deny(format!("`ChangeZone` with `ThisDefinedAndTgts$ {other}`"));
+                }
+            },
             ("Stack", "Hand", false) if target.starts_with("TargetSpec::Spell(") => {
                 p.take("IsCurse");
                 if !matches!(
@@ -7437,7 +7589,21 @@ impl Tx<'_> {
                         return self.deny(format!("`ChangeZone` with `Imprint$ {other}`"));
                     }
                 };
-                let reads_imprinted_exile = self.has_linked_exile_reader()
+                let linked_rem_pair = !self.on_a_spell
+                    && !imprint
+                    && !p.has("ThisDefinedAndTgts")
+                    && (p.peek("RememberChanged") == Some("True")
+                        || p.peek("RememberTargets") == Some("True"))
+                    && self.wave28_zones_has_linked_remembered_return_pair();
+                if linked_rem_pair {
+                    p.take("RememberChanged");
+                    p.take("RememberTargets");
+                    if p.peek("ForgetOtherRemembered") == Some("True") {
+                        p.take("ForgetOtherRemembered");
+                    }
+                }
+                let reads_imprinted_exile = linked_rem_pair
+                    || self.has_linked_exile_reader()
                     || (imprint && self.oracle.to_ascii_lowercase().contains("the exiled card"));
                 if imprint
                     && (!single_target || p.has("ThisDefinedAndTgts") || !reads_imprinted_exile)
@@ -7462,6 +7628,7 @@ impl Tx<'_> {
                 }
             }
             ("Graveyard", "Exile", false) if target.starts_with("TargetSpec::CardInGraveyard") => {
+                p.take("IsCurse");
                 if let Some(num) = p.take("ChangeNum")
                     && num != "1"
                 {
@@ -7496,35 +7663,73 @@ impl Tx<'_> {
             // (Regrowth): the target is a `CardInGraveyard`, which the chain
             // read off `Origin$` before it read the valid-string.
             ("Graveyard", "Hand", false) if target.starts_with("TargetSpec::CardInGraveyard") => {
-                if let Some(num) = p.take("ChangeNum")
-                    && num != "1"
+                if let Some(fx) =
+                    self.wave28_zones_destination_alt(p, "Graveyard", "Hand", target, single_target)
                 {
-                    return self.deny(format!("`ChangeZone` with `ChangeNum$ {num}`"));
+                    fx
+                } else {
+                    if let Some(num) = p.take("ChangeNum")
+                        && num != "1"
+                    {
+                        return self.deny(format!("`ChangeZone` with `ChangeNum$ {num}`"));
+                    }
+                    let opt_you = p.peek("Optional") == Some("You");
+                    if opt_you {
+                        p.take("Optional");
+                        vec![format!(
+                            "Effect::MayDo {{ effects: &[Effect::GraveyardToHand {{ target: {target} }}] }}"
+                        )]
+                    } else {
+                        vec![format!("Effect::GraveyardToHand {{ target: {target} }}")]
+                    }
                 }
-                vec![format!("Effect::GraveyardToHand {{ target: {target} }}")]
             }
             ("Graveyard", "Library", false)
                 if target.starts_with("TargetSpec::CardInGraveyard") =>
             {
-                match (
-                    p.take("Shuffle").as_deref(),
-                    p.take("LibraryPosition").as_deref(),
+                if let Some(fx) = self.wave28_zones_destination_alt(
+                    p,
+                    "Graveyard",
+                    "Library",
+                    target,
+                    single_target,
                 ) {
-                    (Some("True"), None) => {
-                        vec!["Effect::ShuffleTargetsIntoOwnersLibraries".to_string()]
-                    }
-                    (None, None | Some("0")) => {
-                        if single_target {
-                            vec![format!("Effect::GraveyardToTop {{ target: {target} }}")]
-                        } else {
-                            vec!["Effect::PutTargetOnTopOfLibrary".to_string()]
+                    fx
+                } else {
+                    match (
+                        p.take("Shuffle").as_deref(),
+                        p.take("LibraryPosition").as_deref(),
+                    ) {
+                        (Some("True"), None) => {
+                            let non_mandatory = p.peek("ShuffleNonMandatory") == Some("True");
+                            if non_mandatory {
+                                p.take("ShuffleNonMandatory");
+                            }
+                            if non_mandatory
+                                && self.oracle.to_ascii_lowercase().contains("you may shuffle")
+                            {
+                                vec![
+                                "Effect::MayDo { effects: &[Effect::ShuffleTargetsIntoOwnersLibraries] }"
+                                    .to_string(),
+                            ]
+                            } else {
+                                vec!["Effect::ShuffleTargetsIntoOwnersLibraries".to_string()]
+                            }
                         }
-                    }
-                    (None, Some("-1")) => vec![format!(
-                        "Effect::PutOnBottomOfLibraryFromGraveyard {{ target: {target} }}"
-                    )],
-                    _ => {
-                        return self.deny("`ChangeZone` from `Graveyard` to `Library`".to_string());
+                        (None, None | Some("0")) => {
+                            if single_target {
+                                vec![format!("Effect::GraveyardToTop {{ target: {target} }}")]
+                            } else {
+                                vec!["Effect::PutTargetOnTopOfLibrary".to_string()]
+                            }
+                        }
+                        (None, Some("-1")) => vec![format!(
+                            "Effect::PutOnBottomOfLibraryFromGraveyard {{ target: {target} }}"
+                        )],
+                        _ => {
+                            return self
+                                .deny("`ChangeZone` from `Graveyard` to `Library`".to_string());
+                        }
                     }
                 }
             }
@@ -7598,7 +7803,20 @@ impl Tx<'_> {
                     }
                 }
             }
-            _ => return self.deny(format!("`ChangeZone` {origin} to {destination}")),
+            _ => {
+                if let Some(fx) = self.wave28_zones_change_zone_extra(
+                    p,
+                    &origin,
+                    &destination,
+                    target,
+                    itself,
+                    targets_here,
+                    single_target,
+                ) {
+                    return Some(fx);
+                }
+                return self.deny(format!("`ChangeZone` {origin} to {destination}"));
+            }
         })
     }
 
@@ -9613,7 +9831,7 @@ impl Tx<'_> {
     ) -> Option<Vec<String>> {
         if targets_here
             || p.peek("Origin") != Some("Library")
-            || p.peek("Shuffle") != Some("False")
+            || (p.peek("Shuffle") != Some("False") && p.peek("NoShuffle") != Some("True"))
             || p.has("RememberChanged")
             || p.has("Imprint")
             || !matches!(p.peek("DefinedPlayer"), None | Some("You"))
@@ -9625,6 +9843,7 @@ impl Tx<'_> {
         let destination = p.take("Destination")?;
         p.claim_label("ChangeTypeDesc", "ChangeType");
         p.take("Shuffle");
+        p.take("NoShuffle");
         let mut effects = self.search_library(p, &destination, target, targets_here)?;
         if effects.len() != 1 || !effects[0].starts_with("Effect::SearchLibrary {") {
             return None;
@@ -9665,6 +9884,7 @@ impl Tx<'_> {
                 )
                 && matches!(p.peek("DefinedPlayer"), None | Some("You"))
                 && p.peek("Shuffle") != Some("False")
+                && p.peek("NoShuffle") != Some("True")
             {
                 return true;
             }
@@ -10250,6 +10470,8 @@ impl Tx<'_> {
         }
         let effect = if next_api == "Attach" && np.has("Choices") {
             self.wave27b_token_then_attach_chosen(&mut np, &token)?
+        } else if next_api == "Attach" && np.peek("Optional") == Some("True") {
+            self.wave29_top_optional_token_attach(&mut np, &token)?
         } else if next_api == "Attach" {
             let obj_ok = match np.take("Object").as_deref() {
                 None | Some("Self") => true,
@@ -10411,6 +10633,9 @@ impl Tx<'_> {
             ("Graveyard", "Library") if p.peek("Shuffle") == Some("True") => self
                 .wave28a_self_dies_shuffle_into_library(p, defined, Some("Graveyard"), "Library"),
             ("Graveyard", "Library") if !p.has("Shuffle") => {
+                if let Some(fx) = Self::wave28_zones_event_graveyard_library_alt(p) {
+                    return Some(fx);
+                }
                 match p.take("LibraryPosition").as_deref() {
                     None | Some("0") => Some(vec![
                         "Effect::GraveyardToTop { target: TargetSpec::EventObject }".to_string(),
@@ -10567,6 +10792,12 @@ impl Tx<'_> {
             return Some(expr);
         }
         if let Some(expr) = self.wave30a_amount_ext(trimmed, &resolved) {
+            return Some(expr);
+        }
+        if let Some(expr) = self.wave28_effects_amount_ext(&resolved) {
+            return Some(expr);
+        }
+        if let Some(expr) = self.wave28_damage_draw_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
         *self.unclaimed.borrow_mut() = after_unclaimed;
@@ -11096,7 +11327,9 @@ impl Tx<'_> {
                 paths.join(", ")
             ));
         }
+        self.wave28_copy_mods_pre(p, &mut mods)?;
         Self::copy_mods_extra(p, allow_keep_self_name, &mut mods)?;
+        self.wave28_copy_mods_post(p, allow_keep_self_name, &mut mods)?;
         Some(mods)
     }
 
@@ -11203,7 +11436,7 @@ impl Tx<'_> {
         (!colors.is_empty()).then(|| format!("ColorSet::from_slice(&[{}])", colors.join(", ")))
     }
 
-    fn format_mana_cost_braced(raw: &str) -> Option<String> {
+    pub(super) fn format_mana_cost_braced(raw: &str) -> Option<String> {
         let mut mana = String::new();
         for tok in raw.split_whitespace() {
             if tok.starts_with('{') && tok.ends_with('}') {
@@ -11262,6 +11495,11 @@ impl Tx<'_> {
         targets_here: bool,
         targets_a_player: bool,
     ) -> Option<Vec<String>> {
+        if let Some(effs) =
+            self.wave28_copy_permanent_pre(p, target, targets_here, targets_a_player)
+        {
+            return Some(effs);
+        }
         p.take("AITgts");
         let kicked_copies = p.peek("NumCopies").and_then(|raw| {
             if !self.has_single_kicker {
@@ -11364,8 +11602,10 @@ impl Tx<'_> {
                 )
             }));
         }
-        let controller =
-            self.wave11_player_of_line(p.take("Controller").as_deref(), target, targets_a_player)?;
+        let controller = match p.take("Controller").as_deref() {
+            None => "PlayerRel::You",
+            Some(raw) => self.wave11_player_of_line(Some(raw), target, targets_a_player)?,
+        };
         let obj_target = target.filter(|t| {
             t.starts_with("TargetSpec::Object(")
                 || t.starts_with("TargetSpec::ObjectOfEachOpponent(")
@@ -11673,9 +11913,16 @@ impl Tx<'_> {
             Some(raw) => raw.trim().parse::<i8>().ok()?,
         };
         let result_svar = p.take("ResultSVar");
+        let table_replace = result_svar
+            .as_deref()
+            .map(|v| (v.trim(), "Count$LastDieRoll"));
         let table = match p.take("ResultSubAbilities") {
             None => None,
-            Some(raw) => Some(self.parse_die_result_table(&raw, chain.target.as_deref())?),
+            Some(raw) => Some(self.parse_die_result_table_with_var(
+                &raw,
+                chain.target.as_deref(),
+                table_replace,
+            )?),
         };
         if let Some(sub_name) = sub.as_deref()
             && self.is_dummy_zero_mana_svar(sub_name)
@@ -11685,10 +11932,13 @@ impl Tx<'_> {
         let mut out = vec![format!(
             "Effect::RollDice {{ count: {count}, sides: {sides}, modifier: {modifier} }}"
         )];
+        let has_table = table.is_some();
         if let Some(branch_effect) = table {
             out.push(branch_effect);
         }
-        if let Some(var) = result_svar {
+        if let Some(var) = result_svar
+            && (sub.is_some() || !has_table)
+        {
             let sub_name = sub.take()?;
             let body = self.svars.get(&sub_name)?.clone();
             let rewritten = self.rewrite_svar_placeholder(&body, var.trim(), "Count$LastDieRoll");
@@ -11740,7 +11990,12 @@ impl Tx<'_> {
         Some(branch.effects)
     }
 
-    fn parse_die_result_table(&mut self, raw: &str, parent_target: Option<&str>) -> Option<String> {
+    fn parse_die_result_table_with_var(
+        &mut self,
+        raw: &str,
+        parent_target: Option<&str>,
+        replace_var: Option<(&str, &str)>,
+    ) -> Option<String> {
         let mut ranges: Vec<(u8, u8, Vec<String>)> = Vec::new();
         let mut else_branch: Option<Vec<String>> = None;
         let parts: Vec<&str> = raw
@@ -11754,7 +12009,7 @@ impl Tx<'_> {
         for (idx, part) in parts.iter().enumerate() {
             let (range_str, svar_name) = part.split_once(':')?;
             let range_str = range_str.trim();
-            let effects = self.parse_branch_svar(svar_name, parent_target, None)?;
+            let effects = self.parse_branch_svar(svar_name, parent_target, replace_var)?;
             if range_str == "Else" {
                 if idx + 1 != parts.len() {
                     return None;
@@ -16492,6 +16747,9 @@ impl Tx<'_> {
         let remember_peeked = take_bool(&mut p, "RememberPeeked")
             .map_err(|e| self.note(e))
             .ok()?;
+        let imprint_revealed = take_bool(&mut p, "ImprintRevealed")
+            .map_err(|e| self.note(e))
+            .ok()?;
         let reveal_valid = p.take("RevealValid");
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `PeekAndReveal.{key}`"));
@@ -16512,7 +16770,12 @@ impl Tx<'_> {
                     chain,
                 );
             }
-            if no_reveal || reveal_optional || remember_peeked || reveal_valid.is_some() {
+            if no_reveal
+                || reveal_optional
+                || remember_peeked
+                || imprint_revealed
+                || reveal_valid.is_some()
+            {
                 return self.deny(format!("`PeekAndReveal` for multi-seat `{library}`"));
             }
             return self.peek_multi_seat_reveal(
@@ -16524,7 +16787,12 @@ impl Tx<'_> {
                 chain,
             );
         }
-        let (effect, trailing_sub) = if no_reveal
+        let saved_reason = self.unclaimed.borrow().clone();
+        let saved_statics = self.body.statics.len();
+        let existing: Option<(String, Option<String>)> = if imprint_revealed {
+            self.note("unclaimed parameter `PeekAndReveal.ImprintRevealed`".to_string());
+            None
+        } else if no_reveal
             && !no_peek
             && !remember_revealed
             && !remember_peeked
@@ -16532,7 +16800,7 @@ impl Tx<'_> {
             && !reveal_optional
         {
             // Pure private look (e.g. "Look at the top N cards of your library").
-            (
+            Some((
                 format!(
                     "Effect::PeekAndReveal {{ library: {library}, count: {count}, \
                      reveal_all: false, reveal_chosen: false, filter: &Filter::Any, \
@@ -16540,7 +16808,7 @@ impl Tx<'_> {
                      rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
                 ),
                 sub.map(str::to_string),
-            )
+            ))
         } else if count == "Amount::Fixed(1)"
             && !no_peek
             && !no_reveal
@@ -16548,13 +16816,13 @@ impl Tx<'_> {
             && remember_revealed
         {
             // Kinship & optional top-1 reveal (`RevealValid$ <F> | RevealOptional$ True`).
-            let sub_name = sub
-                .ok_or_else(|| {
-                    self.note("`PeekAndReveal` `RevealOptional` with no `SubAbility$`".to_string());
-                })
-                .ok()?;
-            let eff = self.peek_optional_top_one(library, reveal_valid.as_deref(), sub_name)?;
-            (eff, None)
+            if let Some(sub_name) = sub {
+                self.peek_optional_top_one(library, reveal_valid.as_deref(), sub_name)
+                    .map(|eff| (eff, None))
+            } else {
+                self.note("`PeekAndReveal` `RevealOptional` with no `SubAbility$`".to_string());
+                None
+            }
         } else if no_peek
             && !no_reveal
             && reveal_optional
@@ -16562,9 +16830,10 @@ impl Tx<'_> {
             && !remember_peeked
             && library == "PlayerRel::You"
         {
-            let (inner, trailing) =
-                self.peek_public_reveal_top(library, &count, remember_revealed, sub)?;
-            (format!("Effect::MayDo {{ effects: &[{inner}] }}"), trailing)
+            self.peek_public_reveal_top(library, &count, remember_revealed, sub)
+                .map(|(inner, trailing)| {
+                    (format!("Effect::MayDo {{ effects: &[{inner}] }}"), trailing)
+                })
         } else if !no_reveal
             && !reveal_optional
             && matches!(reveal_valid.as_deref(), None | Some("Card"))
@@ -16575,22 +16844,47 @@ impl Tx<'_> {
             && let Some(sub_name) = sub
             && let Some((eff, trailing)) = self.wave28d_peek_reveal_one_play_or_bottom(sub_name)
         {
-            (eff, trailing)
+            Some((eff, trailing))
         } else if !no_reveal && !reveal_optional && reveal_valid.is_none() && !remember_peeked {
             // Public reveal of top N cards (`Effect::RevealTop` or pick/rest `PeekAndReveal`),
             // whether or not `NoPeek$ True` is spelled explicitly.
-            self.peek_public_reveal_top(library, &count, remember_revealed, sub)?
+            self.peek_public_reveal_top(library, &count, remember_revealed, sub)
         } else if no_reveal && !no_peek && remember_peeked && reveal_valid.is_none() {
             // Private multi-card peek -> ChangeZone pick + rest placement.
-            let sub_name = sub
-                .ok_or_else(|| {
-                    self.note("`PeekAndReveal` `RememberPeeked` with no `SubAbility$`".to_string());
-                })
-                .ok()?;
-            let eff = self.peek_multi_pick_rest(library, &count, false, sub_name)?;
-            (eff, None)
+            if let Some(sub_name) = sub {
+                self.peek_multi_pick_rest(library, &count, false, sub_name)
+                    .map(|eff| (eff, None))
+            } else {
+                self.note("`PeekAndReveal` `RememberPeeked` with no `SubAbility$`".to_string());
+                None
+            }
         } else {
-            return self.deny("unsupported `PeekAndReveal` combination".to_string());
+            self.note("unsupported `PeekAndReveal` combination".to_string());
+            None
+        };
+        let (effect, trailing_sub) = if let Some(pair) = existing {
+            pair
+        } else {
+            let failure_reason = self.unclaimed.borrow().clone();
+            *self.unclaimed.borrow_mut() = saved_reason;
+            self.body.statics.truncate(saved_statics);
+            if let Some(pair) = self.wave28_zones_peek_and_reveal(
+                library,
+                &count,
+                no_peek,
+                no_reveal,
+                reveal_optional,
+                reveal_valid.as_deref(),
+                remember_revealed,
+                remember_peeked,
+                imprint_revealed,
+                sub,
+            ) {
+                pair
+            } else {
+                *self.unclaimed.borrow_mut() = failure_reason;
+                return None;
+            }
         };
         if (chain.target.is_some() || chain.second_target.is_some())
             && effect.contains("Filter::Reference")
@@ -18876,6 +19170,17 @@ impl Tx<'_> {
         if let Some(effs) =
             self.wave30a_remembered_chain(api, p, sub, target, targets_here, single_target)
         {
+            return Some(effs);
+        }
+        if let Some(effs) = self.wave28_zones_remembered_chain(
+            api,
+            p,
+            sub,
+            target,
+            targets_here,
+            single_target,
+            flags,
+        ) {
             return Some(effs);
         }
         if api == "ChangeZone"
@@ -23667,9 +23972,14 @@ pub(super) struct ExilePermissionSpec {
     extra_filter: Option<String>,
     free: bool,
     mana: &'static str,
+    caster: Option<&'static str>,
 }
 
 impl ExilePermissionSpec {
+    pub(super) fn has_extra_filter(&self) -> bool {
+        self.extra_filter.is_some()
+    }
+
     pub(super) fn to_expr(&self) -> String {
         let mut expr = if self.cast_only || self.spell_types.is_some() {
             format!("ExilePermission::cast({})", self.window)
@@ -23686,6 +23996,11 @@ impl ExilePermissionSpec {
             "ExileMana::AnyColor" => expr.push_str(".spend_mana_as_any_color()"),
             "ExileMana::AnyType" => expr.push_str(".spend_mana_as_any_type()"),
             _ => {}
+        }
+        if let Some(caster) = self.caster {
+            expr.push_str(".for_player(");
+            expr.push_str(caster);
+            expr.push(')');
         }
         expr
     }

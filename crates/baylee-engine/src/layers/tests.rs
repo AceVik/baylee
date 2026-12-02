@@ -887,6 +887,7 @@ fn text_filter_snapshot_uses_the_ability_words_after_source_changes_again() {
         resolved_name: None,
         resolved_subtype: None,
         reference: None,
+        event_mana_value: None,
     };
     assert!(state.text_changes.replace(
         identity,

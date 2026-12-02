@@ -162,11 +162,11 @@ See [the host protocol](protocol.md#gateway-hosted-ranked-duels) and
   memory and kills through the owned child handle, retaining capacity until wait
   confirms exit. A technical interruption never supplies a game result. The
   deterministic kernel has no wall clock, resource meter or progress I/O.
-- Desktop local games use the same budget outside an owned headless client
-  process (`--local-engine`). Its private command reader also watches owner
+- Desktop local games use the same budget outside the bundled `baylee-engine-local`
+  process. One executable hosts both loop policies. Its private command reader also watches owner
   liveness, independent of the synchronous rules thread. Bounded private IPC
   preserves the `DuelHost` seam, records, restart hashes and static loop policy;
-  a technical closure cannot enter deck or recent-game statistics. See
+  a technical closure cannot enter deck or recent-game statistics.
   Local replay jobs share the same owner and stream bounded tape frames;
   cancellation reaps their worker before returning. See `docs/client.md`
   §"Hosts" for these boundaries and experimental mobile limitations.

@@ -1719,3 +1719,107 @@ fn effect_play_copies_from_graveyard_and_supports_opponent_alternative_cost() {
     );
     assert_eq!(e.state().players[1].mana_pool.total(), 0);
 }
+
+#[test]
+fn effect_play_free_cast_with_untapped_mana_sources_opens_no_payment_window() {
+    static PLAY_CHAIN: &[Effect] = &[Effect::Play {
+        source: PlaySource::Zone {
+            zone: ZoneRef::Hand,
+            owner: PlayerRel::You,
+        },
+        filter: &NONLAND_CARD_FILTER,
+        controller: PlayerRel::You,
+        count: PlayCount::One,
+        cost: PlayCostMode::WithoutPayingManaCost,
+        cast_only: true,
+        copy: false,
+        exile_instead_of_graveyard: true,
+        optional: true,
+    }];
+    static PLAY_ABILITIES: &[AbilityDef] = &[AbilityDef::Spell {
+        effects: PLAY_CHAIN,
+        targets: None,
+        second_targets: None,
+        third_targets: None,
+        condition: None,
+    }];
+    static PAYOFF_FX: &[Effect] = &[Effect::GainLife {
+        amount: Amount::Fixed(10),
+    }];
+    static PAYOFF_ABILITIES: &[AbilityDef] = &[AbilityDef::Spell {
+        effects: PAYOFF_FX,
+        targets: None,
+        second_targets: None,
+        third_targets: None,
+        condition: None,
+    }];
+
+    let defs = vec![
+        card(
+            PLAY_HAND_SUBABILITY,
+            face("Free Cast Enabler", "{0}", TypeSet::SORCERY),
+            KeywordSet::EMPTY,
+            PLAY_ABILITIES,
+        ),
+        card(
+            BIG_PAYOFF_SORCERY,
+            face("Expensive Payoff", "{5}{G}{G}", TypeSet::SORCERY),
+            KeywordSet::EMPTY,
+            PAYOFF_ABILITIES,
+        ),
+    ];
+    let mut e = bench(
+        9612,
+        defs,
+        [
+            Seat::with(&[forest()]).holding(&[PLAY_HAND_SUBABILITY, BIG_PAYOFF_SORCERY]),
+            Seat::default(),
+        ],
+    );
+    to_main(&mut e, me());
+
+    let enabler = first_of(&e, me(), PLAY_HAND_SUBABILITY, Zone::Hand);
+    let payoff = first_of(&e, me(), BIG_PAYOFF_SORCERY, Zone::Hand);
+    let land = first_of(&e, me(), forest(), Zone::Battlefield);
+
+    e.apply(me(), PlayerAction::CastSpell { card: enabler })
+        .unwrap();
+    e.apply(me(), PlayerAction::PassPriority).unwrap();
+    e.apply(them(), PlayerAction::PassPriority).unwrap();
+
+    let Pending::ChooseCards { options, .. } = e.pending().clone() else {
+        panic!("expected PlayCards ChooseCards, got {:?}", e.pending());
+    };
+    assert_eq!(options, vec![payoff]);
+    e.apply(
+        me(),
+        PlayerAction::ChooseObjects {
+            objects: vec![payoff],
+        },
+    )
+    .unwrap();
+
+    // Even with an untapped Forest in play, casting WithoutPayingManaCost must NOT
+    // open a PaymentWindow — the spell goes straight onto the stack.
+    assert_eq!(
+        e.state().object(payoff).unwrap().zone,
+        Zone::Stack,
+        "free cast skips PaymentWindow and moves directly to Stack"
+    );
+    assert!(
+        matches!(e.pending(), Pending::Priority { .. }),
+        "expected Priority after free cast, not PaymentWindow: {:?}",
+        e.pending()
+    );
+    assert!(
+        !e.state()
+            .object(land)
+            .unwrap()
+            .status
+            .contains(crate::object::Status::TAPPED)
+    );
+
+    resolve_all_stack(&mut e);
+    assert_eq!(e.state().players[0].life, 30);
+    assert_eq!(e.state().object(payoff).unwrap().zone, Zone::Exile);
+}

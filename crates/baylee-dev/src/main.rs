@@ -5,6 +5,7 @@
 mod api;
 mod central;
 mod changes;
+mod ci_cache;
 mod deploy;
 mod e2e;
 mod features;
@@ -59,6 +60,12 @@ enum Task {
     },
     /// Classifies changed paths read from stdin for `ci.yml` (`key=true|false`).
     CiChanges,
+    /// The workspace's own crates CI keeps from one main run to the next
+    /// (`ci.yml`'s test jobs; `docs/releasing.md` §"CI").
+    CiCache {
+        #[command(subcommand)]
+        which: CiCache,
+    },
     /// Deploys the committed HEAD to `BAYLEE_DEPLOY_HOST`.
     Deploy {
         /// End open games instead of waiting for them.
@@ -209,6 +216,26 @@ enum Central {
 }
 
 #[derive(Subcommand)]
+enum CiCache {
+    /// After the restore: sets every file the restored crates' commit shares
+    /// with this checkout back in time, so only what changed builds again.
+    Prepare {
+        /// The cache, as `build` named it (`tests-debug`, `tests-optimized`).
+        name: String,
+    },
+    /// `cargo test --no-run` in this profile with these arguments; after a
+    /// green build, removes what it no longer has and stamps the commit.
+    Build {
+        name: String,
+        #[arg(long)]
+        profile: String,
+        /// The test step's own arguments, after `--`.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
 enum Gate {
     /// What the full gate would test for this diff, and why; runs nothing.
     Reach {
@@ -255,6 +282,17 @@ fn main() -> ExitCode {
             } => gate_task(gate::Scope::asked(workspace, all), which),
             Task::Land { check, locked } => ("land", land::run(check, locked)),
             Task::CiChanges => ("ci-changes", changes::run()),
+            Task::CiCache {
+                which: CiCache::Prepare { name },
+            } => ("ci-cache prepare", ci_cache::prepare(&name)),
+            Task::CiCache {
+                which:
+                    CiCache::Build {
+                        name,
+                        profile,
+                        args,
+                    },
+            } => ("ci-cache build", ci_cache::build(&name, &profile, &args)),
             Task::Api { which } => (
                 "api",
                 Ok(match which {

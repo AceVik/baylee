@@ -168,6 +168,11 @@ pub enum ImageSource {
     /// Like [`Self::Token`], it needs the registry to become a URL, which is
     /// why [`resolve`] is handed the lookup instead of linking it.
     Card(baylee_core::ids::CardIndex),
+    /// A rules emblem (CR 114), keyed by the source card that created it.
+    ///
+    /// Resolves to the card's printed emblem art when recorded, falling back
+    /// to the source card's own art so an emblem never draws as a blank box.
+    Emblem(baylee_core::ids::CardIndex),
     /// The printed back every card in the game shares.
     ///
     /// It carries nothing because there is nothing to carry: one back, one
@@ -241,6 +246,18 @@ impl ImageKey {
         }
     }
 
+    /// Builds a key for a rules emblem's picture at a size.
+    ///
+    /// Always the front: an emblem has one side.
+    #[must_use]
+    pub const fn emblem(index: CardIndex, size: ArtSize) -> Self {
+        Self {
+            source: ImageSource::Emblem(index),
+            face: Face::Front,
+            size,
+        }
+    }
+
     /// Builds a key for the printed card back.
     ///
     /// Always the front: the back of a card has no back of its own.
@@ -264,7 +281,10 @@ impl ImageKey {
     pub const fn printing(self) -> Option<PrintRef> {
         match self.source {
             ImageSource::Print(print) => Some(print),
-            ImageSource::Token(_) | ImageSource::Card(_) | ImageSource::Back => None,
+            ImageSource::Token(_)
+            | ImageSource::Card(_)
+            | ImageSource::Emblem(_)
+            | ImageSource::Back => None,
         }
     }
 
@@ -549,6 +569,19 @@ pub fn resolve(
     token_art: impl Fn(u16) -> Option<&'static str>,
     card_art: impl Fn(baylee_core::ids::CardIndex) -> Option<&'static str>,
 ) -> Option<ImageRequest> {
+    resolve_with_emblems(statics, key, token_art, card_art, |_| None)
+}
+
+/// [`resolve`], also resolving [`ImageSource::Emblem`] through `emblem_art`
+/// before falling back to `card_art`.
+#[must_use]
+pub fn resolve_with_emblems(
+    statics: &GameStatic,
+    key: ImageKey,
+    token_art: impl Fn(u16) -> Option<&'static str>,
+    card_art: impl Fn(baylee_core::ids::CardIndex) -> Option<&'static str>,
+    emblem_art: impl Fn(baylee_core::ids::CardIndex) -> Option<&'static str>,
+) -> Option<ImageRequest> {
     match key.source {
         ImageSource::Print(print) => {
             let entry = statics.print(print)?;
@@ -575,6 +608,16 @@ pub fn resolve(
             url: art_url_at(&art_base(), card_art(index)?, key.face, key.size)?,
             treatment: FinishTreatment::Plain,
         }),
+        // An emblem wears its printed emblem card when one is known, and falls
+        // back to the source card's art otherwise.
+        ImageSource::Emblem(index) => {
+            let scryfall_id = emblem_art(index).or_else(|| card_art(index))?;
+            Some(ImageRequest {
+                key,
+                url: art_url_at(&art_base(), scryfall_id, key.face, key.size)?,
+                treatment: FinishTreatment::Plain,
+            })
+        }
         // The back needs no table to be looked up in and can never fail to
         // resolve: it is one known id, and the only card in the game that is
         // the same picture for everybody.
@@ -1196,5 +1239,42 @@ mod tests {
         }
         assert_eq!(budget.len(), 320, "no eviction should have been needed");
         assert!(budget.used() < MOBILE_BUDGET_BYTES);
+    }
+
+    #[test]
+    fn emblem_key_resolves_emblem_art_and_falls_back_to_source_card() {
+        let statics = statics();
+        let venser = CardIndex::new(11480);
+        let unprinted = CardIndex::new(42);
+        let emblem_id = "c9ad6e7a-8ad8-4a35-b6c9-151720d88af9";
+        let fallback_id = "11111111-2222-3333-4444-555555555555";
+
+        let resolved = resolve_with_emblems(
+            &statics,
+            ImageKey::emblem(venser, ArtSize::Normal),
+            |_| None,
+            |_| Some(fallback_id),
+            |c| (c == venser).then_some(emblem_id),
+        )
+        .expect("emblem art resolves");
+        assert!(
+            resolved.url.contains(emblem_id),
+            "expected emblem id in {}",
+            resolved.url
+        );
+
+        let fallback = resolve_with_emblems(
+            &statics,
+            ImageKey::emblem(unprinted, ArtSize::Small),
+            |_| None,
+            |c| (c == unprinted).then_some(fallback_id),
+            |_| None,
+        )
+        .expect("unprinted emblem falls back to source card art");
+        assert!(
+            fallback.url.contains(fallback_id),
+            "expected source card fallback id in {}",
+            fallback.url
+        );
     }
 }

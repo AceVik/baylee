@@ -5,7 +5,7 @@ use baylee_account::{
     advent::{
         self as api, AssetMeta, AssetScope, DoorState, Id,
         collection::Item,
-        puzzle::{Line, Move, Puzzle},
+        puzzle::{Line, Puzzle},
     },
 };
 use bevy::prelude::*;
@@ -17,6 +17,8 @@ use std::{
 mod assets;
 mod calendar;
 pub(in crate::lobby) mod collection;
+#[cfg(feature = "dev-control")]
+mod dev_seed;
 mod draw;
 mod puzzle;
 mod seasonal;
@@ -24,6 +26,28 @@ pub(crate) use draw::ORDER;
 pub(super) use draw::entry;
 #[cfg(feature = "dev-control")]
 pub(crate) use seasonal::ShaderProbe;
+
+/// Duration of the hinged door-opening animation before entering the 3D puzzle table.
+pub(super) const DOOR_OPEN_DURATION: f32 = 0.50;
+
+/// Active door-opening animation sequence running right inside the calendar mosaic.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct OpeningDoor {
+    pub(super) door: u8,
+    pub(super) elapsed: f32,
+    pub(super) duration: f32,
+    pub(super) replay: bool,
+}
+
+impl OpeningDoor {
+    pub(super) fn progress(self) -> f32 {
+        if self.duration <= 0.0 {
+            1.0
+        } else {
+            (self.elapsed / self.duration).clamp(0.0, 1.0)
+        }
+    }
+}
 
 /// An owned item looked up for a preview.
 #[derive(Message)]
@@ -48,6 +72,9 @@ pub(crate) struct RefreshInventory;
 #[derive(Message)]
 pub(crate) struct ShowReward(pub Id);
 
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) struct DrawSet;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Screen {
     Closed,
@@ -63,12 +90,9 @@ enum Action {
     Close,
     Calendar,
     Door(u8),
+    PlayDoor { door: u8, replay: bool },
     Gallery,
     Item(Id),
-    Choose(Move),
-    Hint(u8),
-    Reset,
-    Submit,
     Claim,
     Deck,
     Prev,
@@ -82,6 +106,7 @@ pub(crate) struct Book {
     calendar: Option<Calendar>,
     refresh: Instant,
     screen: Screen,
+    opening: Option<OpeningDoor>,
     just_closed: bool,
     puzzle: Option<Challenge>,
     revision: u64,
@@ -126,6 +151,7 @@ impl Default for Book {
             calendar: None,
             refresh: Instant::now(),
             screen: Screen::Closed,
+            opening: None,
             just_closed: false,
             puzzle: None,
             revision: 0,
@@ -156,7 +182,7 @@ impl Book {
     pub(crate) fn inventory(&self) -> &[Item] {
         &self.inventory
     }
-    pub(super) fn inventory_revision(&self) -> u64 {
+    pub(crate) fn inventory_revision(&self) -> u64 {
         self.inventory_revision
     }
     pub(crate) fn inventory_loaded(&self) -> bool {
@@ -185,8 +211,58 @@ impl Book {
     pub(crate) fn holds_keys(&self) -> bool {
         self.visible() || self.just_closed
     }
-    fn touch(&mut self) {
+    pub(super) fn touch(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+    }
+    pub(super) fn begin_opening(&mut self, door: u8, replay: bool) {
+        self.opening = Some(OpeningDoor {
+            door,
+            elapsed: 0.0,
+            duration: DOOR_OPEN_DURATION,
+            replay,
+        });
+    }
+    pub(super) fn cancel_opening(&mut self) {
+        self.opening = None;
+    }
+    pub(super) fn door_reward(&self, door: u8) -> Option<&Item> {
+        let year = self.year();
+        if year == 0 {
+            return None;
+        }
+        let source = api::collection::Source::Advent { year, door };
+        self.inventory.iter().find(|item| item.source == source)
+    }
+    pub(crate) fn close_for_duel(&mut self) {
+        self.opening = None;
+        if self.screen != Screen::Closed {
+            self.screen = Screen::Closed;
+            self.touch();
+        }
+    }
+    pub(crate) fn reopen_after_duel(&mut self, target: crate::advent_duel::ReturnTarget) {
+        use crate::advent_duel::ReturnTarget;
+        self.opening = None;
+        match target {
+            ReturnTarget::Calendar if self.released() => {
+                self.screen = Screen::Calendar;
+                self.load_hero();
+            }
+            ReturnTarget::Calendar => {
+                self.screen = Screen::Closed;
+            }
+            ReturnTarget::Gallery => {
+                self.screen = Screen::Gallery;
+                self.inventory_page = 0;
+                self.request_inventory();
+            }
+            ReturnTarget::Item(id) => {
+                self.screen = Screen::Item(id);
+                self.load_owned(id);
+                self.request_inventory();
+            }
+        }
+        self.touch();
     }
     fn push(&mut self, request: api::Request) {
         if self.work.len() < 12 {
@@ -220,6 +296,18 @@ impl Book {
             .doors
             .iter()
             .find(|d| d.door == number)
+    }
+    fn max_page(&self) -> usize {
+        match self.screen {
+            Screen::Gallery => self.inventory.len().saturating_sub(1) / 6,
+            Screen::Door(door) => self
+                .puzzle
+                .as_ref()
+                .filter(|p| p.door == door)
+                .and_then(|p| p.puzzle.choices(&p.line).ok())
+                .map_or(0, |choices| choices.len().saturating_sub(1) / 8),
+            _ => 0,
+        }
     }
     fn request_inventory(&mut self) {
         if self
@@ -256,13 +344,21 @@ pub(super) fn install(app: &mut App) {
         .add_message::<DecodeCasual>()
         .add_message::<ForgetMatch>()
         .add_message::<RefreshInventory>()
-        .add_message::<ShowReward>();
+        .add_message::<ShowReward>()
+        .add_message::<crate::advent_duel::AdventCommand>();
     seasonal::install(app);
     app.add_systems(Update, (tick, assets::poll).chain().after(super::poll));
     app.add_systems(
         Update,
-        (draw::actions, draw::render, draw::entries)
+        (
+            draw::actions,
+            seasonal::advance_opening,
+            draw::render,
+            draw::entries,
+            seasonal::animate_doors,
+        )
             .chain()
+            .in_set(DrawSet)
             .after(assets::poll)
             .run_if(resource_exists::<crate::hud::UiFonts>)
             .run_if(in_state(crate::DuelPhase::Closed)),
@@ -304,6 +400,7 @@ fn tick(
         b.request_inventory();
     }
     for event in show.read() {
+        b.opening = None;
         b.screen = Screen::Item(event.0);
         b.request_inventory();
         b.touch();
@@ -313,6 +410,7 @@ fn tick(
             .as_ref()
             .is_some_and(|p| *p.get() != crate::DuelPhase::Closed)
     {
+        b.opening = None;
         b.screen = Screen::Closed;
         b.touch();
     }

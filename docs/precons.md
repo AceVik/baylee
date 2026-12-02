@@ -1,19 +1,21 @@
 # Preconstructed decks
 
-**Status: [Implemented] (30.09.2026).** Wizards' retail decks, as lists this
-repository holds, a status that says which of them this build can play, and
-the rule that unlocks one. The owner's plan (30.09): train the house AI's
-successor on real decks instead of random ones, offer the same decks to
-players among the house decks, and later add community decks from sources
-that allow it.
+**Status: [Implemented] (30.09.2026; the offer rule 02.12.2026).** Wizards'
+retail decks, as lists this repository holds, a status that says which of
+them this build can play, and the two rules that unlock one. The owner's plan
+(30.09): train the house AI's successor on real decks instead of random ones,
+offer the same decks to players among the house decks, and later add
+community decks from sources that allow it. Owner, 02.12.2026: every deck
+whose cards are all `Implemented` or `Generated` is offered to players as a
+template, whether or not a test has played each card.
 
 | What | Where |
 |---|---|
-| the importer, the status, the rule | `xtask/src/precons.rs` (`decks-import`, `decks-status`) |
+| the importer, the status, the rules | `xtask/src/precons.rs` (`decks-import`, `decks-status`) |
 | "which cards work" | `crates/baylee-train/src/working.rs` (the trained AI's rule) |
 | the lists | `data/decks/precon/<set>/<slug>.txt` |
-| the status | `data/decks/precon/STATUS.tsv` |
-| the gateway's embedded playable list | `crates/baylee-db/src/precons/generated.rs` |
+| the training status | `data/decks/precon/STATUS.tsv` |
+| the gateway's embedded offered list | `crates/baylee-db/src/precons/generated.rs` |
 | the licence | `NOTICE`, `docs/legal.md` clause 11 |
 
 ```bash
@@ -131,25 +133,42 @@ SB: …
   bytes, and a second run writes nothing. Nothing in a test touches the
   network; the tests build MTGJSON-shaped JSON in memory.
 
-## Which decks are playable: the rule and the status
+## Which decks are offered and which are playable: the rules and the status
 
-A deck is **playable** when every card in it passes `precons::verdict`, and
-`deck-check` prints the same verdict for any deck file:
+Two rules, because two readers ask two questions, and `deck-check` prints
+both verdicts for any deck file.
+
+A deck is **offered** to players as a template when every card in it passes
+`precons::offer_verdict` (owner, 02.12.2026):
 
 1. the name is a card of this pool (`decks::by_name`), else `pool` (a real
    card the ledger knows) or `ledger` (no card at all);
+2. it claims every printed sentence: `Coverage::Implemented` or
+   `Coverage::Generated` (`CardDef::is_fully_read`), else `stub` (a stub or
+   a `Partial` card);
+3. a commander may lead (CR 903.3), and two may lead together, else `leader`.
+
+A deck is **playable** in training when every card in it passes
+`precons::verdict`:
+
+1. as above;
 2. it is `Coverage::Implemented`, else `stub`;
 3. the engine's test code names it — `card_index("<oracle id>")`, its oracle
    id as a literal, or its `index::` constant, anywhere in the engine's test
    code — else `untested`. This is the trained AI's rule,
    `baylee_train::working`, which xtask links without `play`;
-4. a commander may lead (CR 903.3), and two may lead together, else `leader`.
+4. as the offer's third.
+
+Every playable deck is offered; an offered deck that holds a `Generated`
+card is not playable, and the builder marks such a card as one no test has
+played yet.
 
 `decks-status` writes `data/decks/precon/STATUS.tsv`, one line per deck in
 key order: `deck` (the key, `<set>/<slug>`), `set`, `type`, `released`,
 `name`, `cards` (commanders and sideboard included) and `playable`
-(`yes`/`no`). It also writes the gateway's embedded list of the playable
-decks. Both are a function of the lists, the pool and the engine's tests,
+(`yes`/`no`) — the training's table, whose shape the offer rule left alone.
+It also writes the gateway's embedded list of the **offered** decks. Both
+are a function of the lists, the pool and the engine's tests,
 and `the_precon_status_is_the_pools` (an xtask test, so `cargo dev gate` and CI's
 test job run it) fails when either differs from what they say today, naming
 the file, the first line that differs and the command to run:
@@ -158,10 +177,16 @@ the file, the first line that differs and the command to run:
 cargo run -p xtask -- decks-status
 ```
 
-Only `playable` depends on the pool, so the check asks for that run only
-when a deck's offer changes: when the last missing card of a deck lands (it
-unlocks in that commit) or a card in an offered deck stops passing (it is
-withdrawn in that commit). **Which** cards a deck lacks is deliberately not
+`codegen` runs the same step at its end, so a card batch that promotes cards
+through codegen brings both files along. Only the two verdicts depend on the
+pool, so the check asks for that run only when a deck's offer or training
+status changes: when the last missing card of a deck lands (it unlocks in
+that commit) or a card in an offered deck stops passing (it is withdrawn in
+that commit). Since the offer counts `Generated` cards, a card commit
+unlocks an offer more often than a training deck: a card branch forked
+before such an unlock merges with a stale list and fails the test until it
+reruns `decks-status`; regenerate, never merge the generated file by hand.
+**Which** cards a deck lacks is deliberately not
 in the table: that moves with nearly every card commit (142 of the 328
 commits on main from 27.09. to 30.09.2026 touched a card or a card test),
 and a checked table holding it would ask each of those commits, and every
@@ -176,13 +201,19 @@ card and deck, 28 248 missing cards are simply not in the pool yet, 639 are
 stubs, 2 are untested, 18 are not in the ledger and 1 commander may not
 lead.
 
+**On 02.12.2026: 274 of 1203 decks are offered, 92 of them playable in
+training.** The pool has 26 686 cards, 11 686 of them implemented and
+tested; the rest of the offered decks' cards are `Generated`. Counted once
+per card and deck, an offer still misses 4215 cards that are not in the pool
+and 531 stubs.
+
 ## House decks
 
-The playable precons are offered to players on the house-deck page
-(Hausdecks), beside the decks this project seeded by hand, as decks of kind
+The offered precons are shown to players on the house-deck page
+(Vorlagen), beside the decks this project seeded by hand, as decks of kind
 `preconstructed` that belong to nobody. No precon ever needs a migration:
 
-- `decks-status` embeds the playable lists in the gateway
+- `decks-status` embeds the offered lists in the gateway
   (`crates/baylee-db/src/precons/generated.rs`, `include_str!` of each
   file), so a deployed gateway needs no file beside it and offers exactly
   what its build plays.
@@ -197,20 +228,20 @@ The playable precons are offered to players on the house-deck page
   save does, with the source's build as the change's summary; a copy names
   the version it came from, and that version stays readable. A rename or a
   new description is not a version.
-- A precon the build no longer plays — its list left, or a card in it is no
-  longer implemented or tested — is **withdrawn**: `offered` goes false, the
-  listing stops showing it and a copy of it is refused (410), but the deck
-  stays readable and is never deleted, so the copies players took keep
-  playing and keep naming their deck. When it is playable again it is
+- A precon the build no longer offers — its list left, or a card in it no
+  longer claims every printed sentence — is **withdrawn**: `offered` goes
+  false, the listing stops showing it and a copy of it is refused (410), but
+  the deck stays readable and is never deleted, so the copies players took
+  keep playing and keep naming their deck. When it passes again it is
   offered again as the same deck, history and all.
 - A deck with no `source` — a player's, or a house deck a migration seeded —
   is never read or written by a sync, and a `CHECK` keeps `source` and
   `offered = false` off a player's deck.
 - The listing (`precons::shared_decks`, the gateway's `GET /decks/shared`)
   shows the house's own decks first, then the precons. The client shows
-  both on its one house-deck page, unchanged; with none playable today the
-  page needs no grouping. Grouping by set and type is the client's next step
-  once the list grows long, and is not built.
+  both on its one house-deck page, with its search and filters. Grouping by
+  set and type is the client's next step now that the list runs to a few
+  hundred, and is not built.
 
 A precon's description is what the product was: its type, set and release
 date (`Theme Deck · E02 · 2017-11-24`).

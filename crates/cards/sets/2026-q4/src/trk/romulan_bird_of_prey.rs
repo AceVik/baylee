@@ -22,7 +22,7 @@ card!(
     oracle_id = "e614f97b-da8e-4569-9bdd-f76371c66836",
     scryfall_id = "6a461d90-6b7b-4777-958a-8a5d8365ad8c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Romulan Bird-of-Prey",
         mana_cost = mana!("{1}{U}"),

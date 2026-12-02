@@ -84,7 +84,7 @@ cross-read
 cr-check
 pool-dump --out <path>            # refactor diffs
 decks-import [--archive <path>] [--refresh]   # MTGJSON precons → data/decks/precon (docs/precons.md)
-decks-status [--check]            # STATUS.tsv + the gateway's playable list; rerun when a precon unlocks or is withdrawn (the xtask test says so)
+decks-status [--check]            # STATUS.tsv (training) + the gateway's offered list; rerun when a precon unlocks or is withdrawn (the xtask test says so)
 dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted|anthropic[:<model>]|openai:<model>|profile:<name>]
 ```
 
@@ -145,6 +145,7 @@ cargo dev stack up --central ../baylee-central   # the same, with Central, its w
 cargo dev stack status                        # check liveness of the local stack
 cargo dev stack client [--monitor 2]          # open an interactive client against the running local stack
 cargo dev stack down                          # stop the local stack and verify its ports closed
+cargo build -p baylee-engine-local            # build the sibling engine before running a desktop client directly
 cargo run -p baylee-client
 BAYLEE_REPLAY=<record or tape file> cargo run -p baylee-client   # a replay, every perspective (report records: never commit them)
 BAYLEE_DEV_CONTROL=28770 cargo run -p baylee-client --features dev-control

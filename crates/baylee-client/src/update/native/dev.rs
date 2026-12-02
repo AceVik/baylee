@@ -4,25 +4,34 @@
 //! the thread's own path, so what the harness photographs is what a player
 //! sees (`docs/client.md` §"Updating").
 //!
+//! - `{"stage":"offered","version":"0.1.0-beta.9","size":150000000,"notes":"…"}`:
+//!   release details & notes for the card's "What's new" and "Details" folds
 //! - `{"stage":"found","version":"0.1.0-beta.9","size":150000000}`
 //! - `{"stage":"downloading","received":45000000,"total":150000000,
-//!   "rate":3200000,"left":33}` (`rate` and `left` optional)
+//!   "rate":3200000,"left":33,"streams":4,"reused":0,"retries":0,"sparkline":true}`
+//!   (all fields optional except `stage`)
+//! - `{"stage":"retrying","attempt":2,"of":6,"wait_secs":2,"why":"HTTP 503"}`
+//! - `{"stage":"paused","version":…,"received":45000000,"total":150000000}`
+//! - `{"stage":"cancelled","version":…}`
 //! - `{"stage":"verifying"}`, `{"stage":"unpacking"}`
 //! - `{"stage":"staged","version":…}`: ready to install
 //! - `{"stage":"failed","version":…,"reason":…}`: the download stopped
-//! - `{"stage":"available","version":…,"why":"dev|off|unsigned|folder|other"}`
+//! - `{"stage":"nospace","version":…,"need":420000000,"free":180000000}`
+//! - `{"stage":"available","version":…,"why":"dev|off|unsigned|folder|cancelled|other"}`
 //! - `{"stage":"updated","version":…}`, `{"stage":"moved"}`,
 //!   `{"stage":"kept"}`: the cards the start shows, set directly
 //! - `{"stage":"simulate","version":…,"size":150000000,"ms":8000}`: a whole
 //!   download in real time on a line whose speed wanders, its readings from
-//!   the updater's own [`Meter`], then verifying, unpacking and ready.
+//!   the updater's own [`Meter`] (with sparkline + a brief retry), then
+//!   verifying, unpacking and ready.
 //!
 //! The release page it names is a loopback address, which the face opens
 //! only as a stub's; nothing here asks the network.
 
 use crate::update::{Shown, UpdateNotice, UpdatePlace};
-use baylee_update::check::{Manual, Outcome};
-use baylee_update::progress::{Meter, Stage, Transfer};
+use baylee_update::check::{Interrupt, Manual, Outcome};
+use baylee_update::progress::{Meter, Retry, Stage, Transfer};
+use baylee_update::release::{Details, archive_name};
 use baylee_update::service::Report;
 use bevy::prelude::*;
 use serde_json::Value;
@@ -38,6 +47,13 @@ const VERSION: &str = "0.1.0-beta.9";
 
 /// A download's size when the harness gives none: about a release's.
 const SIZE: u64 = 150_000_000;
+
+/// Sample release notes for preview states.
+const SAMPLE_NOTES: &str = "\
+## What's new
+- Resumable, parallel updates with live speed graph and pause/resume controls
+- Streaming SHA-256 + Ed25519 signature verification before unpacking
+- Disk-space pre-flight checks and copyable error details";
 
 type Feed = (Mutex<Sender<Report>>, Mutex<Receiver<Report>>);
 
@@ -63,31 +79,109 @@ pub(super) fn fed() -> Vec<Report> {
         .map_or_default(|receiver| receiver.try_iter().collect())
 }
 
+fn sample_details(version: &str, size: u64, notes: Option<&str>) -> Details {
+    let target = baylee_build::TARGET.to_owned();
+    Details {
+        version: version.to_owned(),
+        tag: format!("v{version}"),
+        page: PAGE.to_owned(),
+        notes: Some(notes.unwrap_or(SAMPLE_NOTES).to_owned()),
+        published: Some("2026-11-29T18:00:00Z".to_owned()),
+        size: Some(size),
+        asset: Some(archive_name(version, &target)),
+        target,
+    }
+}
+
 /// `/shell`'s `"update"` knob: feeds the report it describes and answers a
 /// JSON member for the reply; `None` when the body has no such knob.
+#[allow(clippy::too_many_lines)] // one arm per preview stage
 pub(crate) fn feed(body: &str) -> Option<String> {
     let value: Value = serde_json::from_str(body).ok()?;
     let knob = value.get("update")?;
     let text = |key: &str| knob.get(key).and_then(Value::as_str);
     let number = |key: &str| knob.get(key).and_then(Value::as_u64);
+    let flag = |key: &str| knob.get(key).and_then(Value::as_bool).unwrap_or(false);
     let version = text("version").unwrap_or(VERSION).to_owned();
     let page = PAGE.to_owned();
     let stage = text("stage").unwrap_or_default();
     let report = match stage {
-        "found" => Report::Stage(Stage::Found {
-            version,
-            page,
-            size: number("size").unwrap_or(SIZE),
-        }),
+        "offered" => Report::Stage(Stage::Offered(sample_details(
+            &version,
+            number("size").unwrap_or(SIZE),
+            text("notes"),
+        ))),
+        "found" => {
+            let size = number("size").unwrap_or(SIZE);
+            if text("notes").is_some() {
+                send(Report::Stage(Stage::Offered(sample_details(
+                    &version,
+                    size,
+                    text("notes"),
+                ))));
+            }
+            Report::Stage(Stage::Found {
+                version,
+                page,
+                size,
+            })
+        }
         "downloading" => {
             let total = number("total").unwrap_or(SIZE);
+            let received = number("received").unwrap_or(total / 3).min(total);
+            let rate = number("rate");
+            let streams = u8::try_from(number("streams").unwrap_or(4)).unwrap_or(4);
+            let reused = number("reused").unwrap_or(0);
+            let retries = u32::try_from(number("retries").unwrap_or(0)).unwrap_or(0);
+            if flag("sparkline") {
+                let base = rate.unwrap_or(3_200_000);
+                for step in 0..16u64 {
+                    let wave = 70 + ((step * 17) % 45);
+                    let sample = base.saturating_mul(wave) / 100;
+                    send(Report::Stage(Stage::Downloading(Transfer {
+                        received: received.saturating_mul(step + 1) / 16,
+                        total,
+                        rate: Some(sample),
+                        left: number("left"),
+                        average: Some(base),
+                        peak: Some(base.saturating_mul(115) / 100),
+                        elapsed_ms: (step + 1) * 500,
+                        streams,
+                        reused_bytes: reused,
+                        retries,
+                    })));
+                }
+            }
             Report::Stage(Stage::Downloading(Transfer {
-                received: number("received").unwrap_or(total / 3).min(total),
+                received,
                 total,
-                rate: number("rate"),
+                rate,
                 left: number("left"),
+                average: number("average").or(rate),
+                peak: number("peak").or_else(|| rate.map(|r| r.saturating_mul(115) / 100)),
+                elapsed_ms: number("elapsed_ms").unwrap_or(14_000),
+                streams,
+                reused_bytes: reused,
+                retries,
             }))
         }
+        "retrying" => Report::Stage(Stage::Retrying(Retry {
+            attempt: u32::try_from(number("attempt").unwrap_or(2)).unwrap_or(2),
+            of: u32::try_from(number("of").unwrap_or(6)).unwrap_or(6),
+            wait_secs: number("wait_secs").unwrap_or(2),
+            why: text("why").unwrap_or("HTTP 503").to_owned(),
+        })),
+        "paused" => {
+            let total = number("total").unwrap_or(SIZE);
+            let received = number("received").unwrap_or(total / 3).min(total);
+            Report::Done(Outcome::Paused {
+                version,
+                page,
+                received,
+                total,
+            })
+        }
+        "cancelled" => Report::Done(Outcome::Cancelled { version, page }),
         "verifying" => Report::Stage(Stage::Verifying),
         "unpacking" => Report::Stage(Stage::Unpacking),
         "staged" => Report::Done(Outcome::Staged { version, page }),
@@ -100,6 +194,14 @@ pub(crate) fn feed(body: &str) -> Option<String> {
                     .to_owned(),
             ),
         }),
+        "nospace" => Report::Done(Outcome::Available {
+            version,
+            page,
+            why: Manual::NoSpace {
+                need: number("need").unwrap_or(420_000_000),
+                free: number("free").unwrap_or(180_000_000),
+            },
+        }),
         "available" => Report::Done(Outcome::Available {
             version,
             page,
@@ -107,6 +209,7 @@ pub(crate) fn feed(body: &str) -> Option<String> {
                 Some("off") => Manual::Off,
                 Some("unsigned") => Manual::Unsigned,
                 Some("folder") => Manual::NotWritable("permission denied".into()),
+                Some("cancelled") => Manual::Interrupted(Interrupt::Cancelled),
                 Some("other") => Manual::NoArchive,
                 _ => Manual::DevBuild,
             },
@@ -135,8 +238,8 @@ pub(crate) fn feed(body: &str) -> Option<String> {
         }
         _ => {
             return Some(
-                "\"update\":\"unknown stage: found downloading verifying unpacking staged \
-                 failed available updated moved kept simulate\""
+                "\"update\":\"unknown stage: offered found downloading retrying paused cancelled \
+                 verifying unpacking staged failed nospace available updated moved kept simulate\""
                     .to_owned(),
             );
         }
@@ -184,14 +287,17 @@ pub(super) fn apply_direct(mut notice: ResMut<UpdateNotice>, mut place: ResMut<U
 }
 
 /// A whole download of `size` bytes over about `length`, on a thread of its
-/// own as the updater's is: begun, found, the readings of the updater's
-/// [`Meter`] on a line whose speed wanders by a quarter, then verifying,
-/// unpacking and ready.
+/// own as the updater's is: begun, offered, found, the readings of the
+/// updater's [`Meter`] on a line whose speed wanders (filling the sparkline,
+/// with one simulated retry around 40%), then verifying, unpacking and ready.
 fn simulate(version: String, size: u64, length: Duration) -> std::io::Result<()> {
     std::thread::Builder::new()
         .name("update-simulation".into())
         .spawn(move || {
             send(Report::Checking { at: Instant::now() });
+            send(Report::Stage(Stage::Offered(sample_details(
+                &version, size, None,
+            ))));
             send(Report::Stage(Stage::Found {
                 version: version.clone(),
                 page: PAGE.to_owned(),
@@ -199,15 +305,30 @@ fn simulate(version: String, size: u64, length: Duration) -> std::io::Result<()>
             }));
             let began = Instant::now();
             let mut meter = Meter::new(size);
+            meter.set_streams(4);
             if let Some(reading) = meter.feed(Duration::ZERO, 0) {
                 send(Report::Stage(Stage::Downloading(reading)));
             }
             #[allow(clippy::cast_precision_loss)] // a simulated line's speed
             let mean = size as f64 / length.as_secs_f64();
             let (mut received, mut last) = (0_u64, Duration::ZERO);
+            let mut retried = false;
             while received < size {
                 std::thread::sleep(Duration::from_millis(16));
                 let at = began.elapsed();
+                if !retried && received >= size * 2 / 5 {
+                    retried = true;
+                    meter.set_retries(1);
+                    send(Report::Stage(Stage::Retrying(Retry {
+                        attempt: 2,
+                        of: 6,
+                        wait_secs: 1,
+                        why: "HTTP 503".into(),
+                    })));
+                    std::thread::sleep(Duration::from_millis(600));
+                    last = began.elapsed();
+                    continue;
+                }
                 let wander = 1.0 + 0.25 * (at.as_secs_f64() * 1.3).sin();
                 let step = mean * wander * at.saturating_sub(last).as_secs_f64();
                 last = at;

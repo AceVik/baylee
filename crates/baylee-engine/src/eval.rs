@@ -37,10 +37,12 @@ pub(crate) use amounts::{
     permanents_sacrificed_for_seats, snow_mana_spent_on, spells_cast_matching_for_seats,
     tokens_created_this_turn_for_seats, turn_history_seats,
 };
+#[cfg(test)]
+pub(crate) use conditions::intervening_if_for_incarnation;
 pub(crate) use conditions::{
-    attached_for_ability, condition_reads_event, condition_with_event,
-    counters_placed_on_source_this_turn, discarded_for_cost, evolve_holds,
-    intervening_if_for_incarnation, sacrificed_for_cost,
+    TriggerEventContext, attached_for_ability, condition_reads_event, condition_with_event,
+    condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
+    evolve_holds, intervening_if_for_event, sacrificed_for_cost,
 };
 pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
@@ -91,6 +93,7 @@ pub fn live_context(state: &GameState, source: ObjectId) -> RuleContext {
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         };
     }
     RuleContext {
@@ -106,6 +109,7 @@ pub fn live_context(state: &GameState, source: ObjectId) -> RuleContext {
         resolved_name: None,
         resolved_subtype: None,
         reference: None,
+        event_mana_value: None,
     }
 }
 
@@ -949,6 +953,14 @@ pub(crate) fn matches_projected_with_choices(
                     .ltb_attachments
                     .iter()
                     .any(|(host, worn)| *host == obj.id && worn.contains(&this))
+                || (obj.zone == Zone::Battlefield
+                    && state
+                        .object(obj.id)
+                        .is_none_or(|live| live.version != obj.version)
+                    && state
+                        .journal
+                        .departure_attachments(obj.id, obj.version)
+                        .is_some_and(|worn| worn.contains(&this)))
         }
         // CR 303.4b: what the source enchants, equips or fortifies is what
         // the object is attached to, read from the attachment's side.
@@ -984,7 +996,7 @@ pub(crate) fn matches_projected_with_choices(
                     .any(|r| matches!(r, crate::object::Rider::WarpedInExile(_)))
         }
         Filter::CmcAtMostSnowManaSpent => {
-            chars.mana_value() <= amounts::snow_mana_spent_on(state, this)
+            chars.mana_value() <= amounts::snow_mana_spent_on(state, this, None)
         }
         Filter::Monstrous => {
             obj.zone == Zone::Battlefield
@@ -1682,7 +1694,11 @@ fn object_is_modified(
 ) -> bool {
     use baylee_core::generated::subtypes::{artifact::EQUIPMENT, enchantment::AURA};
     use baylee_core::types::TypeSet;
-    if obj.zone == Zone::Battlefield {
+    let is_live_battlefield = obj.zone == Zone::Battlefield
+        && state
+            .object(obj.id)
+            .is_some_and(|live| live.zone == Zone::Battlefield && live.version == obj.version);
+    if is_live_battlefield {
         if obj.status.contains(crate::object::Status::PHASED_OUT)
             || !chars.types.contains(TypeSet::CREATURE)
         {
@@ -1700,51 +1716,76 @@ fn object_is_modified(
             })
         });
     }
-    let departed_battlefield = state
-        .ltb_versions
-        .iter()
-        .any(|&(id, v)| id == obj.id && (v == obj.version || v.wrapping_add(1) == obj.version));
+    let is_departed_snapshot = obj.zone == Zone::Battlefield;
+    let departed_battlefield = is_departed_snapshot
+        || state
+            .ltb_versions
+            .iter()
+            .any(|&(id, v)| id == obj.id && (v == obj.version || v.wrapping_add(1) == obj.version));
     if !departed_battlefield {
         return false;
     }
-    let lki_chars = state.last_known_characteristics(obj.id).unwrap_or(chars);
+    let lki_chars = if is_departed_snapshot {
+        chars
+    } else {
+        state.last_known_characteristics(obj.id).unwrap_or(chars)
+    };
     if !lki_chars.types.contains(TypeSet::CREATURE) {
         return false;
     }
     if obj.counters.iter().any(|(_, n)| n > 0)
-        || state
-            .ltb_counters
-            .iter()
-            .any(|(id, c)| *id == obj.id && c.iter().any(|(_, n)| n > 0))
+        || (!is_departed_snapshot
+            && state
+                .ltb_counters
+                .iter()
+                .any(|(id, c)| *id == obj.id && c.iter().any(|(_, n)| n > 0)))
     {
         return true;
     }
-    let host_ctrl = state
-        .last_known_controller(obj.id)
-        .unwrap_or(obj.controller);
-    state
-        .ltb_attachments
-        .iter()
-        .find(|(host, _)| *host == obj.id)
-        .is_some_and(|(_, worn)| {
-            worn.iter().any(|&att_id| {
-                if let Some(live) = state.object(att_id).filter(|o| o.zone == Zone::Battlefield) {
-                    let sub = live.characteristics().subtypes;
-                    return sub.contains(EQUIPMENT)
-                        || (sub.contains(AURA) && live.controller == host_ctrl);
-                }
-                let Some(att_chars) = state.last_known_characteristics(att_id).or_else(|| {
-                    state
-                        .object_or_departed(att_id)
-                        .map(GameObject::characteristics)
-                }) else {
-                    return false;
-                };
-                att_chars.subtypes.contains(EQUIPMENT)
-                    || (att_chars.subtypes.contains(AURA)
-                        && state.last_known_controller(att_id) == Some(host_ctrl))
+    let host_ctrl = if is_departed_snapshot {
+        obj.controller
+    } else {
+        state
+            .last_known_controller(obj.id)
+            .unwrap_or(obj.controller)
+    };
+    let worn_attachments = if is_departed_snapshot {
+        state
+            .journal
+            .departure_attachments(obj.id, obj.version)
+            .or_else(|| {
+                state
+                    .ltb_attachments
+                    .iter()
+                    .find(|(host, _)| *host == obj.id)
+                    .map(|(_, worn)| worn.as_slice())
             })
+    } else {
+        state
+            .ltb_attachments
+            .iter()
+            .find(|(host, _)| *host == obj.id)
+            .map(|(_, worn)| worn.as_slice())
+    };
+    worn_attachments.is_some_and(|worn| {
+        worn.iter().any(|&att_id| {
+            if let Some(live) = state.object(att_id).filter(|o| o.zone == Zone::Battlefield) {
+                let sub = live.characteristics().subtypes;
+                return sub.contains(EQUIPMENT)
+                    || (sub.contains(AURA) && live.controller == host_ctrl);
+            }
+            let Some(att_chars) = state.last_known_characteristics(att_id).or_else(|| {
+                state
+                    .object_or_departed(att_id)
+                    .map(GameObject::characteristics)
+            }) else {
+                return false;
+            };
+            att_chars.subtypes.contains(EQUIPMENT)
+                || (att_chars.subtypes.contains(AURA)
+                    && state.last_known_controller(att_id) == Some(host_ctrl))
         })
+    })
 }
 
 #[must_use]

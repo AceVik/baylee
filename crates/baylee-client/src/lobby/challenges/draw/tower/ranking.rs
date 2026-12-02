@@ -99,19 +99,23 @@ fn standings(commands: &mut Commands, section: Entity, kit: Kit, lang: Lang, mod
             || standing.name.clone(),
             |tag| format!("{}#{tag:04x}", standing.name),
         );
-        label(
+        let who = crate::shellkit::controls::label(
             commands,
-            line,
             kit,
             &format!("#{}  {name}", standing.rank),
+            kit.m.text,
             if standing.own {
                 tokens::GOLD
             } else {
                 tokens::INK
             },
         );
-        let spacer = crate::lobby::parts::grow(commands);
-        commands.entity(line).add_child(spacer);
+        commands.entity(who).entry::<Node>().and_modify(|mut n| {
+            n.flex_grow = 1.0;
+            n.flex_shrink = 1.0;
+            n.min_width = px_fixed(0.0);
+        });
+        commands.entity(line).add_child(who);
         if model.tower.board == tower_api::Board::Sprint {
             presentation::metric(
                 commands,

@@ -9,6 +9,8 @@
 )]
 // MIDI pitches, buffer indices and bounded audio amplitudes.
 use super::{RATE, score::arrangement::Instrument};
+// Retain the historical Debussy/Satie edition for its recording and score tests.
+#[cfg(test)]
 pub(in crate::music) mod chamber;
 mod sampled;
 mod synth;
@@ -20,7 +22,6 @@ use sampled::Voice;
 pub(super) fn prepare() {
     sampled::prepare();
     synth::prepare();
-    chamber::prepare();
 }
 /// How a note is touched beyond its pitch, length and level.
 #[derive(Clone, Copy, Debug)]
@@ -113,7 +114,6 @@ const PLUCK_ROOM: f32 = 0.18;
 pub(super) struct Orchestra {
     voices: Vec<Voice>,
     synth: synth::Synth,
-    chamber: chamber::Ensemble,
     strings: [Lute; STRINGS],
     guitar: TavernGuitar,
     harp: ConcertHarp,
@@ -132,7 +132,6 @@ impl Default for Orchestra {
         Self {
             voices: Vec::with_capacity(POLYPHONY),
             synth: synth::Synth::default(),
-            chamber: chamber::Ensemble::default(),
             strings: std::array::from_fn(|_| Lute::new()),
             guitar: TavernGuitar::new(),
             harp: ConcertHarp::new(),
@@ -166,10 +165,6 @@ fn panned(gain: f32, pan: f32) -> [f32; 2] {
     ]
 }
 impl Orchestra {
-    #[allow(dead_code)]
-    pub(in crate::music) fn chamber_note(&mut self, note: chamber::Note) {
-        self.chamber.note(note);
-    }
     #[cfg(test)]
     pub(super) fn note(
         &mut self,
@@ -262,7 +257,6 @@ impl Orchestra {
     /// Never rewind a release envelope when a second change follows quickly.
     pub(super) fn release_notes(&mut self) {
         self.synth.release();
-        self.chamber.release();
         self.guitar.release();
         self.harp.release();
         for voice in &mut self.voices {
@@ -314,7 +308,6 @@ impl Orchestra {
         self.guitar.frame(&mut dry, &mut feed);
         self.harp.frame(&mut dry, &mut feed);
         self.synth.frame(&mut dry, &mut feed);
-        self.chamber.frame(&mut dry, &mut feed);
         self.finish(dry, feed)
     }
     /// Voice-major blocks, with exactly the reference's summation order.
@@ -351,7 +344,6 @@ impl Orchestra {
         self.guitar.render(out, feed);
         self.harp.render(out, feed);
         self.synth.render(out, feed);
-        self.chamber.render(out, feed);
         for (frame, send) in out.iter_mut().zip(feed.iter()) {
             *frame = self.finish(*frame, *send);
         }

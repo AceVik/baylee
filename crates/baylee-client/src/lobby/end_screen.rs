@@ -43,6 +43,7 @@ pub(crate) struct DuelExit;
 /// player with no way out of a finished table is the one outcome worth a
 /// fallback.
 #[allow(clippy::too_many_lines)] // one row of ways, and the consent over it
+#[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_leave_button(
     mut commands: Commands,
     mut state: ResMut<LobbyState>,
@@ -50,7 +51,12 @@ pub(super) fn spawn_leave_button(
     placed: Query<Entity, With<DuelExit>>,
     exits: Query<Entity, With<crate::hud::FinishExits>>,
     parents: Query<&ChildOf>,
+    #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<crate::advent_duel::AdventDuel>>,
 ) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if advent.is_some_and(|a| a.is_active()) {
+        return;
+    }
     let Some(fonts) = fonts else {
         return;
     };
@@ -190,10 +196,11 @@ pub(super) fn spawn_leave_button(
     }
 }
 
-/// The end sheet's consent: a box and its words, on the parchment.
+/// The end sheet's consent: a box and its words, on Reading glass.
 fn share_toggle(commands: &mut Commands, fonts: &UiFonts, lang: Lang, shared: bool) -> Entity {
+    use crate::shellkit::tokens;
     use baylee_client_core::replay::words::ReplayPhrase;
-    let ink = crate::hud::palette::PARCHMENT_INK;
+    let ink = tokens::INK;
     commands
         .spawn((
             UiButton,
@@ -207,10 +214,7 @@ fn share_toggle(commands: &mut Commands, fonts: &UiFonts, lang: Lang, shared: bo
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::ambience::Feel::tinting_to(
-                Color::NONE,
-                crate::hud::palette::PARCHMENT_EDGE.with_alpha(0.25),
-            ),
+            crate::ambience::Feel::tinting_to(Color::NONE, tokens::HOVER),
         ))
         .with_children(|row| {
             // A drawn box: the icon face has a filled square only, which
@@ -225,8 +229,12 @@ fn share_toggle(commands: &mut Commands, fonts: &UiFonts, lang: Lang, shared: bo
                     justify_content: JustifyContent::Center,
                     ..default()
                 },
-                BorderColor::all(ink),
-                BackgroundColor(if shared { ink } else { Color::NONE }),
+                BorderColor::all(if shared {
+                    tokens::ACCENT
+                } else {
+                    tokens::MUTED
+                }),
+                BackgroundColor(if shared { tokens::ACCENT } else { Color::NONE }),
                 Pickable::IGNORE,
             ))
             .with_children(|tick| {
@@ -234,7 +242,7 @@ fn share_toggle(commands: &mut Commands, fonts: &UiFonts, lang: Lang, shared: bo
                     tick.spawn((
                         Text::new("\u{f00c}"),
                         crate::hud::icon_tf(fonts, 9.0),
-                        TextColor(crate::hud::palette::PARCHMENT),
+                        TextColor(tokens::INK_ON_LIGHT),
                         Pickable::IGNORE,
                     ));
                 }

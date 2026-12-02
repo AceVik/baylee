@@ -3,6 +3,8 @@
 //! `release resolve|verify-run|write|verify|installer-sums` replaces
 //! `scripts/release/ci_artifacts.py`, with the same positional arguments.
 //! `release pe-icon FILE...` replaces `scripts/release/pe_icon.py`.
+//! `release profile-notes|assets` write the client profile's part of the
+//! release notes and the list `publish` uploads (`release::profile`).
 //! API reads use the authenticated `gh` CLI; these commands never publish,
 //! tag, sign, or execute a downloaded package.
 
@@ -11,10 +13,15 @@ use std::{env, path::Path};
 
 mod artifacts;
 mod check;
+mod engine;
+mod legacy;
+mod mac_handoff;
 mod pe;
 mod policy;
+pub(crate) mod profile;
 #[cfg(test)]
 mod tests;
+mod timing;
 
 const HELP: &str = "Usage: baylee-tools release <COMMAND>
 
@@ -23,7 +30,21 @@ Commands:
   verify-run ID                   Check CI identity, jobs and six artifacts
   write DIR VERSION TARGET        Write package manifest and SHA-256 sidecars
   verify DIR VERSION TARGET RUN   Verify exact package contents and provenance
+  legacy-archives DIR OUT VERSION RUN
+                                  Rewrap verified x86 packages for pre-0.2.6 updaters
   installer-sums DIR VERSION      Print all eight verified installer checksums
+  engine-prepare TARGET           Prepare the dist engine and print its key for the release build
+  engine-component TARGET DIR     Pack the prepared engine for reuse by later releases
+  check-engine TARGET VERSION     Start the renderer and sibling engine from the package tree
+  mac-handoff pack TARGET         Archive the four Mac programs and their symbols
+  mac-handoff stage TARGET FILE   Restore those build inputs for the hosted packager
+  profile-notes DIR BUILDS COMMIT TAG
+                                  Check DIR's client profiles against the records of
+                                  the rows built from them (under BUILDS), write their
+                                  .sha256 and print the notes on rebuilding; an empty
+                                  COMMIT is a release without a profile
+  assets DIR                      List what a release publishes from DIR, a path a line
+  timings OWNER/REPO RUN [ATTEMPT] Show workflow, queue, job and step durations
   pe-icon FILE...                 Verify Windows executable icon resources
   check-installers [--install] TARGET VERSION
                                   Open the installers and check what a player gets
@@ -39,6 +60,15 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let words: Vec<_> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["--help" | "-h"] => println!("{HELP}"),
+        ["engine-prepare", target] => engine::prepare(root, target)?,
+        ["check-engine", target, version] => engine::check_pair(root, target, version)?,
+        ["mac-handoff", "pack", target] => mac_handoff::pack(root, target)?,
+        ["mac-handoff", "stage", target, archive] => {
+            mac_handoff::stage(root, target, &root.join(archive))?;
+        }
+        ["engine-component", target, directory] => {
+            engine::component(root, target, &root.join(directory))?;
+        }
         ["resolve"] => println!(
             "{}",
             policy::resolve(&policy::Identity::environment()?, &mut policy::gh)?
@@ -64,6 +94,22 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             "{}",
             artifacts::installer_sums(&root.join(directory), version)?
         ),
+        ["legacy-archives", directory, out, version, run] => legacy::write(
+            &root.join(directory),
+            &root.join(out),
+            version,
+            run,
+            &policy::Identity::environment()?,
+        )?,
+        ["profile-notes", directory, builds, commit, tag] => print!(
+            "{}",
+            profile::notes(&root.join(directory), &root.join(builds), commit, tag)?
+        ),
+        ["assets", directory] => print!("{}", profile::assets(&root.join(directory), directory)?),
+        ["timings", repository, run] => print!("{}", timing::write(repository, run, None)?),
+        ["timings", repository, run, attempt] => {
+            print!("{}", timing::write(repository, run, Some(attempt))?);
+        }
         ["check-installers", "--install", target, version] => {
             check::run(root, true, target, version)?;
         }
@@ -75,7 +121,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|pe-icon FILE..."
+            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|assets DIR|pe-icon FILE..."
         ),
     }
     Ok(())

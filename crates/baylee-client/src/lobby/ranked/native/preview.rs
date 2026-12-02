@@ -17,6 +17,20 @@ struct Query {
 
 type Inbox = Arc<Mutex<Option<(Query, Result<(u64, DeckPreview), Error>)>>>;
 
+pub(super) fn for_frozen(worker: &Worker, frozen: &deck::Frozen) -> Option<DeckPreview> {
+    let (format, _, preview) = worker.preview?;
+    (format == frozen.deck.format && worker.preview_jobs.shown == Some(frozen.version))
+        .then_some(preview)
+}
+
+/// Whether the already-cached deck preview belongs to `(format, deck_id)`.
+pub(crate) fn matches_deck(state: &LobbyState, format: Format, id: Uuid) -> bool {
+    state
+        .ranked_net
+        .preview
+        .is_some_and(|(cached_format, cached_id, _)| cached_format == format && cached_id == id)
+}
+
 #[derive(Default)]
 pub(super) struct Jobs {
     generation: u64,

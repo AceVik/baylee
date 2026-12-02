@@ -49,6 +49,7 @@ pub fn resume_native<R: SessionRegistry>(
         resources.limits()?,
         deadline,
     )?;
+    rebuilt.session.earn_what_was_told();
     rebuilt.session.record = Some(Recorder::resumed(rebuilt.next, rebuilt.ended));
     rebuilt.session.tell_time(rebuilt.at);
     Ok(Resumed {

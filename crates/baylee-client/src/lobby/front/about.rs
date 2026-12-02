@@ -65,8 +65,6 @@ pub(crate) fn about(
                 node.width = Val::Percent(100.0);
                 node.max_width = Val::Percent(100.0);
                 node.max_height = Val::Percent(100.0);
-            } else {
-                node.max_height = Val::Vh(86.0);
             }
         });
 
@@ -127,6 +125,7 @@ pub(crate) fn about(
         Press::Front(FrontPress::About(false)),
         surface,
     );
+    commands.entity(scrim).insert(surfaces::ModalKey(0xAB07));
     commands.entity(root).add_child(scrim);
 }
 

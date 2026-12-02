@@ -62,6 +62,7 @@ struct Programs {
     launcher: String,
     runtime: String,
     seat: String,
+    engine: String,
 }
 
 impl Programs {
@@ -76,6 +77,7 @@ impl Programs {
             launcher: format!("baylee-launch{exe}"),
             runtime: format!("baylee-runtime{exe}"),
             seat: format!("baylee-seat{exe}"),
+            engine: format!("baylee-engine-local{exe}"),
         }
     }
 }
@@ -93,7 +95,7 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
     // The seat bridge travels beside the client: the client seats a language
     // model only by running it from its own folder (seatbin.rs), and without
     // it the room offers no language-model chair (beta.6 shipped without it).
-    for program in [&p.client, &p.launcher, &p.seat] {
+    for program in [&p.client, &p.launcher, &p.seat, &p.engine] {
         ensure!(
             bin.join(program).is_file(),
             "no {}",
@@ -109,6 +111,7 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
         fs::copy(bin.join(&p.client), stage.join(&p.runtime))?;
         fs::copy(bin.join(&p.launcher), stage.join(&p.client))?;
         fs::copy(bin.join(&p.seat), stage.join(&p.seat))?;
+        fs::copy(bin.join(&p.engine), stage.join(&p.engine))?;
         copy_tree(&assets, &stage.join("assets"))?;
         // MSVC keeps the line tables in a .pdb beside the .exe.
         if bin.join("baylee_client.pdb").is_file() {
@@ -165,6 +168,7 @@ fn mac_bundle(
     fs::copy(bin.join(&p.client), app.join("MacOS").join(&p.runtime))?;
     fs::copy(bin.join(&p.launcher), app.join("MacOS").join(&p.client))?;
     fs::copy(bin.join(&p.seat), app.join("MacOS").join(&p.seat))?;
+    fs::copy(bin.join(&p.engine), app.join("MacOS").join(&p.engine))?;
     copy_tree(assets, &app.join("Resources/assets"))?;
     fs::copy(
         root.join("crates/baylee-client/assets/brand/baylee.icns"),
@@ -178,6 +182,7 @@ fn mac_bundle(
     for path in [
         app.join("MacOS").join(&p.runtime),
         app.join("MacOS").join(&p.seat),
+        app.join("MacOS").join(&p.engine),
         stage.join("Baylee.app"),
     ] {
         exec(
@@ -660,7 +665,12 @@ mod tests {
         for name in ["LICENSE", "NOTICE"] {
             fs::write(root.join(name), name).unwrap();
         }
-        for name in ["baylee-client", "baylee-launch", "baylee-seat"] {
+        for name in [
+            "baylee-client",
+            "baylee-launch",
+            "baylee-seat",
+            "baylee-engine-local",
+        ] {
             fs::write(root.join("bins").join(name), name).unwrap();
         }
         let target = "x86_64-unknown-linux-gnu";
@@ -674,6 +684,7 @@ mod tests {
             "baylee-client",
             "baylee-runtime",
             "baylee-seat",
+            "baylee-engine-local",
             "assets/fonts/a.ttf",
             "LICENSE",
             "README.txt",

@@ -2,6 +2,7 @@
 //! builds the router from them; everything they share (the state, the
 //! answers, the session check) stays there.
 
+pub(crate) mod advent;
 mod catalog;
 pub(super) mod deck_export;
 mod deck_lines;

@@ -49,7 +49,7 @@ mod statics_stream;
 mod status;
 mod turn;
 
-pub use combat::{AttackerView, BlockerView, CombatView};
+pub use combat::{AttackerView, BlockerView, CombatView, DEATHTOUCH_BIT};
 pub use counters::{CounterEntry, CounterKind};
 pub use game_static::{Finish, GameStatic, PrintEntry, SeatIdentity};
 pub use log::{
@@ -345,7 +345,11 @@ pub use turn::{DayNight, Phase, Step};
 /// generation. `NumberPrompt` has bounded payment amounts for mana, energy
 /// and life.
 /// Version 113 adds excluded printed supertypes to card-name choices.
-pub const VIEW_VERSION: u32 = 113;
+/// Frozen workers may send the first version-113 mana layout. A seat reader
+/// recognises it on the initial snapshot and follows that layout for its patches.
+/// Version 114 adds `ManaPoolView::until_end_of_combat` so combat-scoped mana
+/// (such as firebending, CR 702.189a) is distinguished from turn-scoped mana.
+pub const VIEW_VERSION: u32 = 114;
 
 // ------------------------------------------------------------------- targets
 

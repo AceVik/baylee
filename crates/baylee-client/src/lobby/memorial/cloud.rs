@@ -31,8 +31,7 @@ pub(crate) struct CloudArt {
 pub(crate) struct CloudPlugin;
 impl Plugin for CloudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CloudGeometry>()
-            .add_systems(Update, super::album::reading_keys);
+        app.add_systems(Update, super::album::reading_keys);
         if !app.world().contains_resource::<AssetServer>() {
             return;
         }
@@ -64,7 +63,7 @@ fn animate(
     resting: Option<Res<crate::quality::Resting>>,
     focus: Res<InputFocus>,
     ring: Res<InputFocusVisible>,
-    mut clouds: Query<(Entity, &Hovered, &Cloud, Option<&mut UiTransform>)>,
+    clouds: Query<(Entity, &Hovered, &Cloud)>,
     art: Res<CloudArt>,
     mut materials: ResMut<Assets<CloudMaterial>>,
     mut glow: Local<f32>,
@@ -72,7 +71,7 @@ fn animate(
     let active = !state.memorial.open
         && clouds
             .iter()
-            .any(|(e, h, c, _)| !c.front && (h.0 || (ring.0 && focus.get() == Some(e))));
+            .any(|(e, h, c)| !c.front && (h.0 || (ring.0 && focus.get() == Some(e))));
     let still = crate::quality::ambient_still(prefs.all().reduce_motion, quality.as_deref());
     let target = if active { 1.0 } else { 0.0 };
     *glow = if still || (*glow - target).abs() < 0.001 {
@@ -80,7 +79,6 @@ fn animate(
     } else {
         *glow + (target - *glow) * (1.0 - (-7.5 * time.delta_secs()).exp())
     };
-    let _ = &mut clouds;
     let moving = !still && !resting.is_some_and(|r| r.0);
     let motion = if moving { 1.0 } else { 0.0 };
     for (handle, is_logo) in [(&art.cloud, 0.0), (&art.logo, 1.0)] {
@@ -100,7 +98,6 @@ fn layout(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
     mut clouds: Query<(&Cloud, &mut Node, &mut Visibility)>,
-    mut geometry: ResMut<CloudGeometry>,
 ) {
     let Ok(window) = windows.single() else { return };
     let (width, height) = crate::hud::scale::desktop_dimensions(window, scale.as_deref());
@@ -111,9 +108,6 @@ fn layout(
         let size = ((super::CLOUD_FOOTER - 44.0) * 1.5).min(width - 24.0);
         let (left, top) = (12.0, height - size / 1.5 - 44.0);
         let wanted = (Val::Px(left), Val::Px(top), Val::Px(size));
-        if geometry.0 != Some(wanted) {
-            geometry.0 = Some(wanted);
-        }
         if (node.left, node.top, node.width) == wanted {
             visible.set_if_neq(Visibility::Inherited);
         }
@@ -123,25 +117,4 @@ fn layout(
             node.width = wanted.2;
         }
     }
-}
-
-/// Rebuilds start at the last measured position, avoiding a one-frame jump
-/// through percentage-based fallback geometry whenever the focus changes.
-#[derive(Resource, Default)]
-struct CloudGeometry(Option<(Val, Val, Val)>);
-#[allow(dead_code)]
-pub(super) fn restore_layout(commands: &mut Commands, entity: Entity) {
-    commands.queue(move |world: &mut World| {
-        let position = world.get_resource::<CloudGeometry>().and_then(|g| g.0);
-        if let Some((left, top, width)) = position
-            && let Ok(mut cloud) = world.get_entity_mut(entity)
-        {
-            if let Some(mut node) = cloud.get_mut::<Node>() {
-                node.left = left;
-                node.top = top;
-                node.width = width;
-            }
-            cloud.insert(Visibility::Inherited);
-        }
-    });
 }

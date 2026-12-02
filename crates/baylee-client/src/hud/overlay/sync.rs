@@ -17,7 +17,7 @@ pub fn sync_overlay(
     mut commands: Commands,
     duel: Res<Duel>,
     mut revision: ResMut<HudRevision>,
-    tree: OverlayTree,
+    mut tree: OverlayTree,
     mut textures: ResMut<CardTextures>,
     assets: Res<AssetServer>,
     windows: Query<&Window>,
@@ -218,6 +218,7 @@ pub fn sync_overlay(
         for (root, _) in &tree.root {
             commands.entity(root).try_despawn();
         }
+        *tree.hand_key = None;
         return;
     };
 
@@ -281,7 +282,9 @@ pub fn sync_overlay(
                 && !tree.menu.contains(*child)
                 && !tree.log.contains(*child)
                 && !tree.ai_log.contains(*child)
+                && !tree.replay.contains(*child)
                 && !tree.reveal.contains(*child)
+                && !tree.hand.contains(*child)
             {
                 commands.entity(*child).try_despawn();
             }
@@ -370,44 +373,110 @@ pub fn sync_overlay(
 
     // ---- bottom: the hand zone (always on top) ---------------------------
     if let Some(statics) = duel.display_statics() {
-        let available = crate::hud::scale::window_space(&windows, ui.as_deref())
-            .map_or(1200.0, |w| hand_available(w.x));
-        let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
-        let hand_zone = spawn_hand_zone(
-            &mut commands,
-            lang,
-            board,
-            view,
-            statics,
-            hovered,
-            &selected,
-            &selectable,
-            duel.armed.as_ref(),
-            layout,
-            duel.hand_scroll,
-            duel.hand_order,
-            &duel.hand_groups,
-            &mut textures,
-            &assets,
-            &fonts,
-            &faces,
-            &motion.sheen,
-            &motion.touch,
-            cards.as_mut(),
-            skirt,
+        let available = hand_available(
+            crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200.0, |w| w.x),
         );
-        // Shown from a controlled player's chair (CR 724.5): the hand says
-        // whose it is, in a frame of its own, under the cards.
-        if let Some(player) = duel.perspective.other() {
-            let name = baylee_client_core::i18n::seat_name(lang, duel.display_statics(), player);
-            let frame = crate::hud::hand::control_frame(
+        let layout = grouped_hand_layout(board.hand.len(), available, &duel.hand_groups);
+        let hand_selected: Vec<ObjectId> = selected
+            .iter()
+            .copied()
+            .filter(|id| board.hand.iter().any(|c| c.id == *id))
+            .collect();
+        let hand_selectable: Vec<ObjectId> = selectable
+            .iter()
+            .copied()
+            .filter(|id| board.hand.iter().any(|c| c.id == *id))
+            .collect();
+        let hand_armed = duel
+            .armed
+            .as_ref()
+            .map(|a| a.object)
+            .filter(|id| board.hand.iter().any(|c| c.id == *id));
+        let faces_always = faces.always();
+        let needs_face_snapshot =
+            faces_always || board.hand.iter().any(|c| !textures.has_arrived(c.art));
+        let face_snapshot = if needs_face_snapshot {
+            view.hand
+                .iter()
+                .map(|h| (h.id, h.name.clone(), h.commander))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let next_hand_key = crate::hud::hand::HandZoneKey {
+            cards: board
+                .hand
+                .iter()
+                .map(|c| {
+                    (
+                        c.id,
+                        c.art,
+                        c.playable,
+                        c.reachable,
+                        motion.sheen.of(c.id, crate::sheen::Surface::Hand),
+                    )
+                })
+                .collect(),
+            selected: hand_selected,
+            selectable: hand_selectable,
+            armed: hand_armed,
+            order: duel.hand_order,
+            groups: duel.hand_groups.iter().map(|g| (g.start, g.key)).collect(),
+            available_bits: available.to_bits(),
+            perspective_other: duel.perspective.other(),
+            perspective_epoch: duel.perspective_epoch,
+            lang,
+            face_step: mode.step,
+            faces_always,
+            texts_gen: texts.generation(),
+            textures_epoch: textures.epoch(),
+            has_cloth: skirt.is_some(),
+            face_snapshot,
+        };
+        let hand_live = !tree.hand.is_empty();
+        if !hand_live || tree.hand_key.as_ref() != Some(&next_hand_key) {
+            for old_hand in &tree.hand {
+                commands.entity(old_hand).try_despawn();
+            }
+            *tree.hand_key = Some(next_hand_key);
+            let hand_zone = spawn_hand_zone(
                 &mut commands,
+                lang,
+                board,
+                view,
+                statics,
+                hovered,
+                &selected,
+                &selectable,
+                duel.armed.as_ref(),
+                layout,
+                available,
+                duel.hand_scroll,
+                duel.hand_order,
+                &duel.hand_groups,
+                &mut textures,
+                &assets,
                 &fonts,
-                &Phrase::ControlHandOf.fill(lang, &[&name]),
+                &faces,
+                &motion.sheen,
+                &motion.touch,
+                cards.as_mut(),
+                skirt,
             );
-            commands.entity(hand_zone).insert_children(1, &frame);
+            // Shown from a controlled player's chair (CR 724.5): the hand says
+            // whose it is, in a frame of its own, under the cards.
+            if let Some(player) = duel.perspective.other() {
+                let name =
+                    baylee_client_core::i18n::seat_name(lang, duel.display_statics(), player);
+                let frame = crate::hud::hand::control_frame(
+                    &mut commands,
+                    &fonts,
+                    &Phrase::ControlHandOf.fill(lang, &[&name]),
+                );
+                commands.entity(hand_zone).insert_children(1, &frame);
+            }
+            crate::hud::add_child_if_alive(&mut commands, root, hand_zone);
         }
-        crate::hud::add_child_if_alive(&mut commands, root, hand_zone);
 
         // ---- card preview: a speech-bubble tooltip over the hovered
         // card (hand, own battlefield, or command zone). No title text —

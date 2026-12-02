@@ -742,3 +742,91 @@ fn wave19_effect_damage_redirection_and_riders() {
          SVar:Split:DB$ ReplaceEffect | VarName$ Affected | VarValue$ EffectSource | VarType$ Card",
     ));
 }
+
+#[test]
+fn wave28_damage_set_to_dynamic_adder_and_chosen_source_redirect() {
+    // 1. Fixed DamageAmount replacement (`DamageAmountReplacement::SetTo`).
+    let equal = read(
+        "Name:Equalizer Shape\nManaCost:1 W\nTypes:Instant\n\
+         A:SP$ Effect | ReplacementEffects$ R | SubAbility$ D\n\
+         SVar:R:Event$ DamageDone | ActiveZones$ Battlefield | ValidSource$ Card,Emblem | ValidTarget$ Permanent,Player | ReplaceWith$ SetTwo\n\
+         SVar:SetTwo:DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ 2\n\
+         SVar:D:DB$ Draw",
+    );
+    assert!(
+        equal.abilities[0].contains("DamageAmountReplacement::SetTo(2)")
+            && equal.abilities[0].contains("Effect::draw(1)"),
+        "{:?}",
+        equal.abilities
+    );
+
+    // 2. Dynamic damage adder (`Modifier::AddDamageDynamic`) from counters & power.
+    let firepower = read(
+        "Name:Firepower Shape\nManaCost:X R R R\nTypes:Enchantment\n\
+         K:etbCounter:FIRE:X\n\
+         R:Event$ DamageDone | ActiveZones$ Battlefield | ValidSource$ Card.YouCtrl,Emblem.YouCtrl | ValidTarget$ Opponent,Permanent.OppCtrl | ReplaceWith$ PlusC\n\
+         SVar:PlusC:DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ ReplaceCount$DamageAmount/Plus.Y\n\
+         SVar:X:Count$xPaid\n\
+         SVar:Y:Count$CardCounters.FIRE",
+    );
+    assert!(
+        firepower.abilities[0].contains("Modifier::AddDamageDynamic {")
+            && firepower.abilities[0].contains("Amount::CountersOnSource(counters::FIRE)")
+            && firepower.abilities[0].contains("combat_only: false, noncombat_only: false"),
+        "{:?}",
+        firepower.abilities
+    );
+
+    let hawkeye = read(
+        "Name:Archer Amp Shape\nManaCost:3 R\nTypes:Creature Human Archer\nPT:2/4\n\
+         R:Event$ DamageDone | ActiveZones$ Battlefield | ValidSource$ Card.YouCtrl,Emblem.YouCtrl | ValidTarget$ Permanent.OppCtrl,Opponent | IsCombat$ False | ReplaceWith$ PlusP\n\
+         SVar:PlusP:DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ X\n\
+         SVar:X:ReplaceCount$DamageAmount/Plus.Y\n\
+         SVar:Y:Count$CardPower",
+    );
+    assert!(
+        hawkeye.abilities[0].contains("Modifier::AddDamageDynamic {")
+            && hawkeye.abilities[0].contains("Amount::SourcePower")
+            && hawkeye.abilities[0].contains("noncombat_only: true"),
+        "{:?}",
+        hawkeye.abilities
+    );
+
+    // 3. Chosen-source next-damage redirect to targeted permanent you control.
+    let regalia = read(
+        "Name:Regalia Shape\nManaCost:3\nTypes:Artifact\n\
+         A:AB$ ChooseSource | Cost$ 3 | Choices$ Card,Emblem | SubAbility$ Sh\n\
+         SVar:Sh:DB$ Effect | ValidTgts$ Creature.YouCtrl | ReplacementEffects$ R | ExileOnMoved$ Battlefield | RememberObjects$ Targeted | SubAbility$ Clean\n\
+         SVar:R:Event$ DamageDone | ValidSource$ Card.ChosenCardStrict,Emblem.ChosenCard | ValidTarget$ You | DamageTarget$ Remembered | ReplaceWith$ Rep\n\
+         SVar:Rep:DB$ ReplaceEffect | VarName$ Affected | VarValue$ Remembered | VarType$ Card | SubAbility$ Ex\n\
+         SVar:Ex:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile\n\
+         SVar:Clean:DB$ Cleanup | ClearChosenCard$ True",
+    );
+    assert!(
+        regalia.abilities[0].contains("Effect::RedirectNextChosenSourceDamageToTarget"),
+        "{:?}",
+        regalia.abilities
+    );
+
+    // Refusal guards: runtime roll result on damage adder, Battlefield-zone regular prevention, combat-only chosen-source reflect.
+    for bad in [
+        "Name:BadRollAdder\nManaCost:3 R\nTypes:Creature Goblin\nPT:1/1\n\
+         R:Event$ DamageDone | ActiveZones$ Battlefield | ValidSource$ Card.Self | ReplaceWith$ Roll\n\
+         SVar:Roll:DB$ RollDice | ResultSVar$ RRes | SubAbility$ PlusR\n\
+         SVar:PlusR:DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ ReplaceCount$DamageAmount/Plus.RRes",
+        "Name:BadZeroSet\nManaCost:W\nTypes:Instant\n\
+         A:SP$ Effect | ReplacementEffects$ R\n\
+         SVar:R:Event$ DamageDone | ActiveZones$ Battlefield | ValidTarget$ You | ReplaceWith$ SetZero\n\
+         SVar:SetZero:DB$ ReplaceEffect | VarName$ DamageAmount | VarValue$ 0",
+        "Name:BadBattlefieldPrevent\nManaCost:W\nTypes:Instant\n\
+         A:SP$ Effect | ReplacementEffects$ R\n\
+         SVar:R:Event$ DamageDone | ActiveZones$ Battlefield | ValidTarget$ You | Prevent$ True",
+        "Name:BadRedirectNoExile\nManaCost:3\nTypes:Artifact\n\
+         A:AB$ ChooseSource | Cost$ 3 | Choices$ Card,Emblem | SubAbility$ Sh\n\
+         SVar:Sh:DB$ Effect | ValidTgts$ Creature.YouCtrl | ReplacementEffects$ R | RememberObjects$ Targeted\n\
+         SVar:R:Event$ DamageDone | ValidSource$ Card.ChosenCardStrict,Emblem.ChosenCard | ValidTarget$ You | DamageTarget$ Remembered | ReplaceWith$ Rep\n\
+         SVar:Rep:DB$ ReplaceEffect | VarName$ Affected | VarValue$ Remembered | VarType$ Card",
+    ] {
+        assert!(refused(bad), "must refuse:\n{bad}");
+    }
+}

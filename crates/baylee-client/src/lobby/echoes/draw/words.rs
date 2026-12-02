@@ -63,6 +63,22 @@ pub(super) const fn phase(phase: api::Phase) -> Phrase {
     }
 }
 
+/// Concise one-line status for compact run list rows (never a multi-sentence
+/// recovery explanation that overflows row headers).
+pub(super) const fn phase_short(phase: api::Phase) -> Phrase {
+    match phase {
+        api::Phase::Shop => Phrase::EchoesShopReady,
+        api::Phase::Reserved | api::Phase::Playing => Phrase::EchoesPhasePlayingShort,
+        api::Phase::Verifying => Phrase::EchoesPhaseVerifyingShort,
+        api::Phase::Reward => Phrase::EchoesRewardReady,
+        api::Phase::Quarantined => Phrase::EchoesPhaseQuarantinedShort,
+        api::Phase::Conquered => Phrase::TowerConquered,
+        api::Phase::Exhausted => Phrase::TowerExhausted,
+        api::Phase::Abandoned => Phrase::TowerAbandoned,
+        api::Phase::Interrupted => Phrase::EchoesInterrupted,
+    }
+}
+
 pub(super) const fn outcome(result: Outcome) -> Phrase {
     match result {
         Outcome::Victory => Phrase::EchoesWon,
@@ -75,7 +91,7 @@ pub(super) const fn failure(error: baylee_client_core::echoes::Error) -> Phrase 
     use baylee_client_core::echoes::Error;
     match error {
         Error::Rejected => Phrase::EchoesRejected,
-        Error::Unavailable | Error::Busy => Phrase::ChallengeFailed,
+        Error::Unavailable | Error::Busy => Phrase::EchoesUnreachable,
         Error::Conflict => Phrase::EchoesConflict,
         Error::TermsRequired => Phrase::EchoesTerms,
         Error::UpdateRequired => Phrase::EchoesUpdate,

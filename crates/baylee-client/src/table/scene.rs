@@ -166,7 +166,10 @@ pub fn sync_scene(
         stale,
         visible,
         last_visible,
+        row_shifts,
+        next_row_shifts,
     } = &mut *work;
+    next_row_shifts.clear();
     placements_into(&duel, wanted);
     live.clear();
     hidden.clear();
@@ -208,6 +211,9 @@ pub fn sync_scene(
     // The scene owns entities only for its visible scroll window.
     for placement in wanted.iter().filter(|p| p.shown) {
         live.insert(placement.object);
+        if let Some((row_key, shift)) = placement.row_shift {
+            next_row_shifts.insert(row_key, shift);
+        }
 
         // A card either wears its art or its own text, never both — text on
         // top of artwork is unreadable at any zoom.
@@ -440,6 +446,20 @@ pub fn sync_scene(
                                 }),
                             &transform,
                         )
+                    } else if !still
+                        && let Some((row_key, shift)) = placement.row_shift
+                        && let Some(&prev_shift) = row_shifts.get(&row_key)
+                        && (shift - prev_shift).abs() > 1e-4
+                    {
+                        // Scrolling reveals a card already on the table: start it
+                        // at its pre-scroll slot so the whole row glides as one
+                        // ribbon without popping on top of a gliding neighbor.
+                        let delta = shift - prev_shift;
+                        let along =
+                            Vec2::new(placement.slot.facing.cos(), -placement.slot.facing.sin());
+                        let mut start = transform;
+                        start.translation += to_world(along * (-delta * placement.slot.scale), 0.0);
+                        start
                     } else {
                         // Scrolling reveals a card already on the table; it
                         // must not replay a battlefield entrance.
@@ -461,12 +481,13 @@ pub fn sync_scene(
         // What the strip and the plate say. The plate shows only where the
         // print cannot say it (`Corner::shows_plate`): a card showing its
         // text face has no printed box, and one showing its art has, unless
-        // the next card of the row lies over it. The chip goes with it.
+        // the next card of the row lies over it. The counter chip on the strip
+        // stays visible whenever the permanent carries ±1/±1 counters (CR
+        // 122.1a), even on a noncreature that has no P/T plate.
         let print = !show_face && placement.art.is_some();
         let corner = placement.corner;
         let plated = corner.shows_plate(print, placement.covered);
-        let strip =
-            cardrail::Strip::new(placement.marks, plated.then_some(corner), placement.crests);
+        let strip = cardrail::Strip::new(placement.marks, Some(corner), placement.crests);
         sync_strip(
             &mut commands,
             &mut index,
@@ -664,6 +685,7 @@ pub fn sync_scene(
     if !index.fanned.is_empty() || !fanned.is_empty() {
         std::mem::swap(&mut index.fanned, fanned);
     }
+    std::mem::swap(row_shifts, next_row_shifts);
 
     // Tell the cache what is on screen so the next fetch evicts something
     // else. The placements are the table's own cards; `required_images` is

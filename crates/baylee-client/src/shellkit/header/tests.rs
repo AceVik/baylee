@@ -425,7 +425,7 @@ fn narrow_desktop_with_large_german_text_wraps_without_losing_actions() {
 fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
     use crate::buildui::{Env, Layout};
     use crate::lobby::{
-        BuildPress, FrontPress, HeaderPress, LibraryPress, LobbyState, Press, Scrolled,
+        BuildPress, HeaderPress, LibraryPress, LobbyState, Press, Scrolled, SettingsPress,
     };
 
     let (mut app, fonts) = layout_app();
@@ -509,7 +509,7 @@ fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
                 Press::Library(LibraryPress::BrowseHistory),
                 Press::Build(BuildPress::ToggleHeaderMenu),
                 Press::Build(BuildPress::SaveDeck),
-                Press::Front(FrontPress::FrontMenu),
+                Press::Settings(SettingsPress::OpenSettings),
                 Press::Header(HeaderPress::Friends),
                 Press::Header(HeaderPress::Bell),
                 Press::Header(HeaderPress::Account),
@@ -583,4 +583,112 @@ fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
         "Guest builder header must not leak unavailable Friends/Contacts button"
     );
     app.world_mut().entity_mut(root).despawn();
+}
+
+fn assert_before_account_order(width: f32, step: TextSize, lang: Lang) {
+    #[derive(Component)]
+    struct BeforeAccountProbe;
+
+    let (mut app, fonts) = layout_app();
+    let kit = Kit {
+        fonts: &fonts,
+        m: ShellMetrics::of(Viewport::desktop(width, 800.0), step),
+        german: lang == Lang::De,
+    };
+    let nav = [
+        Phrase::ShellPlay.text(lang),
+        Phrase::ShellDecks.text(lang),
+        ReplayPhrase::NavReplays.text(lang),
+    ];
+    let mut commands = app.world_mut().commands();
+    let root = commands
+        .spawn(Node {
+            width: px_fixed(width),
+            height: px_fixed(800.0),
+            flex_direction: FlexDirection::Column,
+            ..default()
+        })
+        .id();
+    let tools = [
+        tool(&mut commands, kit, Action::Gear, '\u{f013}', None, false),
+        tool(
+            &mut commands,
+            kit,
+            Action::Friends,
+            crate::hud::glyph::FRIENDS,
+            None,
+            true,
+        ),
+    ];
+    let probe = tool(&mut commands, kit, Action::Back, '\u{f004}', None, false);
+    commands.entity(probe).insert(BeforeAccountProbe);
+    let bar = header_with_before_account(
+        &mut commands,
+        kit,
+        &HeaderLook {
+            brand: "Baylee",
+            build: "0.1.0-beta.8",
+            nav: &nav,
+            active: Some(0),
+            reach: Reach::Up,
+            gateway: "alpha.baylee.invalid",
+            counts: "0 Tische",
+            unread: 2,
+            handle: Some(HANDLE),
+            return_pill: None,
+            tools: &tools,
+        },
+        HeaderActions {
+            nav: |i| {
+                let action = Action::Nav(u8::try_from(i).expect("nav"));
+                (action, action.stop())
+            },
+            gateway: (Action::Gateway, Action::Gateway.stop()),
+            bell: (Action::Bell, Action::Bell.stop()),
+            account: (Action::Account, Action::Account.stop()),
+            back: (Action::Back, Action::Back.stop()),
+        },
+        Some(probe),
+    );
+    commands.entity(root).add_child(bar);
+    app.world_mut().flush();
+    app.update();
+    app.update();
+
+    let children: Vec<Entity> = app
+        .world()
+        .get::<Children>(bar)
+        .expect("header children")
+        .iter()
+        .collect();
+    let bell_idx = children
+        .iter()
+        .position(|&e| app.world().get::<HeaderTrigger>(e) == Some(&HeaderTrigger::Bell))
+        .expect("bell");
+    let probe_idx = children
+        .iter()
+        .position(|&e| e == probe)
+        .expect("before_account probe");
+    let account_idx = children
+        .iter()
+        .position(|&e| app.world().get::<HeaderTrigger>(e) == Some(&HeaderTrigger::Account))
+        .expect("account");
+    assert!(bell_idx < probe_idx && probe_idx + 1 == account_idx);
+
+    let r_bell = bounds(app.world(), children[bell_idx]);
+    let r_probe = bounds(app.world(), probe);
+    let r_account = bounds(app.world(), children[account_idx]);
+    assert!(r_bell.max.x <= r_probe.min.x + 0.5);
+    assert!(r_probe.max.x <= r_account.min.x + 0.5);
+    assert!(r_account.max.x <= width + 0.5);
+}
+
+#[test]
+fn before_account_control_sits_immediately_left_of_account_across_desktop_widths() {
+    for (width, step, lang) in [
+        (1280.0, TextSize::M, Lang::En),
+        (1440.0, TextSize::Xl, Lang::De),
+    ] {
+        assert_before_account_order(width, step, lang);
+    }
 }

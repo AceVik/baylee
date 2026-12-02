@@ -2364,6 +2364,7 @@ fn the_card_texts_a_model_was_told_are_kept_for_the_game() {
     }
 }
 
+mod bugfix_regressions;
 mod carbon;
 mod carbon_b3;
 mod carbon_b4;
@@ -2372,10 +2373,14 @@ mod carbon_b6;
 mod carbon_b7;
 mod carbon_b8;
 pub(crate) mod controlled;
+mod either_cost;
 mod event_object;
 mod foretell;
+mod hybrid_colors;
 mod land_triggers;
+mod llm_triage_027;
 mod log_cap;
+mod mana_bugs_027;
 mod naming;
 mod owed;
 mod pay_life;
@@ -2546,5 +2551,29 @@ fn board_shows_chosen_card_type_second_subtype_number_linked_exile_and_held_choi
             "Choices held so far: P2 to sacrifice Serra Angel #45, you to discard a card."
         ),
         "{text}"
+    );
+}
+
+/// C65: Multi-face cards like Pompous Battlemage // Improvised Act (Prepared)
+/// show all their faces under "New cards" on first sight.
+#[test]
+fn pompous_battlemage_new_cards_includes_prepared_spell_half() {
+    let (mut view, log) = board();
+    let mut battlemage = card(77, "Pompous Battlemage");
+    battlemage.controller = THEM;
+    battlemage.owner = THEM;
+    battlemage.stack_item = Some(baylee_view::StackItem::Spell);
+    view.stack.push(battlemage);
+    let req = request(view, priority(&board().0), log);
+    let text = Narrator::new(&req.context).wake(&req, &[], None).text;
+    assert!(
+        text.contains("Pompous Battlemage"),
+        "expected front face in New cards:
+{text}"
+    );
+    assert!(
+        text.contains("Improvised Act"),
+        "expected prepared spell half Improvised Act in New cards:
+{text}"
     );
 }

@@ -164,12 +164,13 @@ fn enough(cost: &ManaCost, pool: &ManaPoolView, sources: &[Source]) -> bool {
             } else {
                 source.units()
             };
-            free.max(
-                source
-                    .converter
-                    .as_ref()
-                    .map_or(0, |c| c.gain() + source.bonus.len()),
-            )
+            free.max(source.dear.as_ref().map_or(0, |d| usize::from(d.amount)))
+                .max(
+                    source
+                        .converter
+                        .as_ref()
+                        .map_or(0, |c| c.gain() + source.bonus.len()),
+                )
         })
         .sum();
     u64::try_from(made)
@@ -518,7 +519,7 @@ pub fn made_by(step: &Step, sources: &[Source]) -> Vec<(ManaColor, u32)> {
                     (None, [only]) => *only,
                     _ => return Vec::new(),
                 };
-                vec![(color, 1)]
+                vec![(color, u32::from(dear.amount.max(1)))]
             }
             _ => return Vec::new(),
         }

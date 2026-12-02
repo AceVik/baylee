@@ -25,11 +25,9 @@ same tree in the same CI job.
 A release's binaries are built with `--profile dist` (`Cargo.toml`), which is
 `release` plus line tables and no strip, so a crash report keeps file and line.
 Fat LTO was measured and does not fit: it needs 17 GB at link time, and a free
-runner has at most 16 GB. On x86_64 the target CPU is `x86-64-v3` (owner,
-7.11.2026: AVX2 may be assumed, a step above what Windows 11 24H2 needs). Nothing
-checks for it: a CPU below it cannot start the client and is told nothing, and
-that goes for a player the updater brings to such a build too. Such a player takes
-the fallback by hand (§"The fallback build").
+runner has at most 16 GB. From 0.2.6 all x86_64 desktop packages target
+`x86-64-v2` (owner, 30.11.2026). Each of the six OS/architecture pairs
+builds the client, launcher and seat once.
 
 The builds are **not code-signed**. Signing and notarisation cost money, so
 that is the owner's decision. Until then macOS and Windows warn on first
@@ -37,27 +35,18 @@ start, and each `README.txt` explains how to get past the warning.
 
 ## The fallback build
 
-`x86-64-v3` is the main line. For a CPU that cannot start it the release also carries a
-fallback built for `x86-64-v2`, on Linux, Windows and Intel Macs (owner, 7.11.2026).
-It is meant for the player who has no newer CPU, and that player finds it: it is an
-archive and nothing else, no setup, dmg, AppImage or `.deb`, and nothing detects the
-CPU or points the way but the site.
+Through 0.2.5 the primary x86_64 desktop rows used v3 and the fallback rows
+used v2. A fallback updater asks for a target ending in `-v2` and verifies
+the same suffix on the signed archive's inner folder. Renaming just the file
+would fail that check.
 
-A fallback is a row of `client-packages.yml` with a `variant` and a `cpu`. Its package
-name is the target with the variant after it, `x86_64-pc-windows-msvc-v2`, and
-`BAYLEE_TARGET_VARIANT` stamps the same name into the build as `baylee_build::TARGET`,
-while the target triple and `target/<triple>/dist` stay as they are. Everything else
-follows from that one name: the archive `baylee-client-<version>-<package name>`, its
-artifact, and what the updater asks for.
-
-So a fallback client never takes the main line's archive, which would not start on its
-CPU. It looks for its own name and finds nothing else, a release without its archive
-offers it the page and no file, and the folder inside the signed archive has to carry
-the same name, so an authentic main line archive relabelled as the fallback's is
-refused like any other relabelled archive. No check was added or loosened for this.
-
-These rows do not start what they build: `release check-installers` has nothing to
-install there. A fallback row builds no profile either (§"The client's profile").
+From 0.2.6 the six builds stamp the plain target triple. Before signing,
+`cargo tools release legacy-archives` on hosted Linux verifies the three x86
+package manifests and copies each archive under its historical `-v2` name,
+changing its top folder too. The executables and Mac bundle seal are identical.
+The release signs both archive names. Retain both in each release supporting
+direct updates from 0.2.5, including skipped releases. After that upgrade,
+the runtime asks for the plain target on both old lines.
 
 ## Version numbers
 
@@ -105,6 +94,13 @@ installed `0.2.0-beta.o1` is offered each of them.
 
 ## Cutting one
 
+Before a gateway rollout that changes positional game views, check the
+opening snapshot against the live Ranked runners, including `baylee-seat`
+and `seat4`. Update the runners to builds that can read the new view and
+drain their existing matches during rollout. Test a real Ranked seat from
+the opening through the first decision on the gateway before publishing
+the client release.
+
 1. On `main`, bump `version` in `[workspace.package]`, rewrite the API
    documents (`cargo dev api`: they name the version, and the gate's `api`
    step refuses stale ones) and measure the card status
@@ -145,9 +141,71 @@ release.
 
 ## Build reuse and caches
 
+Use `cargo tools release timings AceVik/baylee RUN [ATTEMPT]` to compare
+workflow attempts. It reports runner queue time separately from execution and
+names the longest step for each job. With no attempt specified it reads the
+latest attempt. Record the main CI and tag release runs independently for
+each version, then measure gateway staging and the switch on the deploy host.
+
+The successful 0.2.5 release attempt (run 46342492538, attempt 2) took
+7 h 08 min. Its Apple Silicon row waited 4 h 36 min and ran for 2 h 22 min.
+The profile-guided build step itself took 2 h. The Intel v2 row occupied the
+same runner for 2 h 38 min. From 0.2.6 the Intel Mac needs one build for both
+archive names and Mac packaging can run on GitHub's runners.
+The 0.2.5 release tag reached the gateway at 04:11 CET on 30 November 2026.
+Staging reached the admission hold after 1 h 43 min. Existing games then took
+6 h 14 min to drain, and the final hook completed 6 s after the switch began.
+
+On the same Apple Silicon development Mac, the local 0.2.6 candidate
+`4c35bb929` took 1 h 14 min for the full workspace gate. Clippy took 13 min
+28 s. The nextest step took 55 min 32 s, with 30 min 12 s in the test build
+and 25 min running 32,805 tests. These are local gate times, measured alongside
+the profile training build.
+
+The 0.2.6-beta.o1 main push (run 46566156319) passed in 1 h 22 min 36 s.
+The optimized test partitions spent 53 min 38 s and 55 min 25 s building
+their suites. All six package checks finished within 41 min of the push.
+The tagged package build then caught a release-only manifest parse failure
+in `engine-prepare`. The regression test now opens both real Cargo documents
+before the package workflow. On the 0.2.6-beta.o2 candidate, local
+`engine-prepare` took 13 min 38 s on a cache miss on Apple Silicon, and
+`engine-component` packed the resulting engine with the same input key.
+The 0.2.6-beta.o2 main push (run 46586918191) passed in 1 h 07 min 19 s.
+The optimized test builds took 41 min 33 s and 43 min 19 s.
+The successful tag run (46595712681) took 2 h 44 min 23 s. The Apple Silicon
+PGO build took 42 min 08 s. The Intel Mac waited 59 min 55 s for the shared
+runner, ran there for 1 h 07 min 44 s, then spent 22 min 23 s on hosted
+packaging. The gateway staged the same tag in 1 h 18 min 13 s, waited
+18 min 08 s for games, and switched in 4 s.
+
+The native Central integration job reached its 20-minute limit during the
+gateway scenarios. On the 0.2.6 candidate it spent about 6 minutes compiling
+the gateway and its fixture before those scenarios. The job now restores a
+main-owned Rust cache and budgets for the fixture's existing 35-minute bound,
+including on a cold runner.
+
+Release rows prepare `baylee-engine-local` before building the renderer.
+`cargo tools release engine-prepare` hashes the target, compiler, build
+configuration, and tracked inputs. Renderer source, renderer assets and the
+workspace version label can change across a hit. The generated API documents
+and website card status are publication outputs outside the engine build.
+From 0.2.7 they also stay outside the key. Its new format requires one fresh
+component per target before later tags can reuse it. A matching engine component
+comes from a previous published release, and its archive signature and embedded
+input key must match before the executable is staged. A miss builds the engine
+in `dist`. Each tag publishes the signed engine components alongside its full
+installers. Both executables carry the same engine input key for the local pipe
+handshake. Before uploading packages, `release check-engine` checks the built
+pair in both playing modes from the packaged directory.
+
+Self-hosted Mac release rows send the four compiled programs and any dSYM in
+one archive per architecture. The hosted Mac jobs check the source commit,
+run and target, then create and check the app, ZIP, DMG and standalone engine
+component. The Tart VM can finish after sending the compile outputs.
+
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
-links the three shipped binaries (`baylee-client`, `baylee-launch`,
-`baylee-seat`: `cargo build-client`) on each of the six shipping
+builds the four desktop programs (`baylee-client`, `baylee-launch`,
+`baylee-engine-local`, and `baylee-seat`, selected by `cargo build-client`) on each of the six shipping
 targets, with `--workspace` as the selection so their dependencies' features
 unify exactly as a whole-workspace build would, checks every target of the
 client crates that carry a platform `cfg` (`cargo check-client`), and uploads
@@ -191,21 +249,66 @@ nothing (§"CI"). The limit is 25 GB since 29.10.2026.
 
 The first debug-test partition writes a shared cache consumed read-only by
 Clippy, `shipped-features` and validation. One writer avoids an
-immutable key being filled first by an incomplete Clippy-only build. Workspace
-crates are not added to every compiler cache, because larger duplicated caches
-would evict each other. Exact
-finished client packages instead live in the 14-day artifact store. Cache
+immutable key being filled first by an incomplete Clippy-only build. Exact
+finished client packages live in the 14-day artifact store. Cache
 eviction or compiler/profile changes can still cause cold builds. No signing
 key enters a cache, and reuse never skips Cargo's freshness checks.
 The [rust-cache inputs](https://github.com/Swatinem/rust-cache#example-usage) and
 [GitHub cache scoping](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
 describe the underlying behavior.
 
+**The workspace's own crates** (since 28.11.2026). rust-cache keeps only
+third-party crates, and its key changes only with the lockfile or the
+toolchain, so it could never hold ours: every run compiled all of them again,
+20 minutes of each debug partition and 42 to 54 of `test-release`, on a full
+cache hit (runs 46126600625 and 46137558980). The two test jobs now also keep
+`target/<profile>/build/baylee-*` and `…/xtask` (Cargo's per-unit
+directories) in a cache of their own, `ws-tests-debug-…` and
+`ws-tests-optimized-…`: one entry per main commit, written by the first
+partition of a main push or the nightly, the newest restored by every run.
+Three steps make that safe (`crates/baylee-dev/src/ci_cache.rs`):
+
+- `cargo dev ci-cache build <name> --profile <p> -- <args>` builds the suite
+  with `cargo test --no-run` and the test step's own arguments, so the test
+  step finds it fresh. After a green build it removes the units of our crates
+  this build no longer has (a version bump renames all of them) and records
+  the commit it built (`target/ci-ws/<name>`); before the build it deletes the
+  old record, so a failed build leaves none.
+- The cache is saved before any test runs, so nothing a test writes is kept.
+- `cargo dev ci-cache prepare <name>`, after the restore: a fresh checkout makes
+  every file newer than any cached build, so Cargo would rebuild everything.
+  It compares the recorded commit's tree with this one (`git diff`, by
+  content, so a merged branch of older commits is no special case) and sets
+  every tracked file both share, and every directory with no changed path
+  under it, to 2001-01-01, and what differs to now, so it builds again with
+  what is above it. Now and not the checkout's own time: what the restore
+  brings may have been compiled after this job's checkout (a nightly or a
+  main run saving meanwhile), and a changed file older than its crate's build
+  would pass for fresh. No record, a commit git cannot fetch, or a git that
+  fails date every tracked file now: a full build. A file that has to be new
+  and cannot be dated stops the job.
+
+The debug suite builds without a commit in its stamp (`BAYLEE_BUILD_STAMP=none`,
+as the local gate), so a commit is no news to the crates above `baylee-build`.
+A `ci-release` build stamps its commit, so there the game host, client,
+gateway and the other stamped crates build every time, and the engine, the
+cards and their tests do not. The repository variable `CI_WORKSPACE_CACHE=off`
+turns all of it off without a commit. Each entry's size is in the `build`
+step's last line; the entries share the repository's 35 GB with the package
+caches (about 13.5 GB) and are evicted oldest first.
+
 `ci-release` inherits release optimization (`opt-level=3`) and explicitly keeps
 debug assertions and overflow checks disabled, but disables LTO and uses 16
 codegen units. This avoids whole-program optimization for every test executable.
 It is a release-semantics regression check, not a claim to test the exact shipping
 link configuration: `dist` packages retain thin LTO and one codegen unit.
+The crates that are only tests or developer tools (the card-test crates and
+their kit, the client's e2e harness, `xtask`, `cargo dev`, `cargo tools`, the
+monitor, the Mac runner and codegen) build at opt-level 1 there since
+28.11.2026: what they test stays at opt-level 3, and the release semantics
+hold for them as for everything else. The card tests' 18 crates of test bodies
+started 31 minutes into the job's 54-minute compile at opt-level 3 and ran to
+its end (an estimate from the log's start lines, not a unit timing).
 See [Cargo profiles](https://doc.rust-lang.org/cargo/reference/profiles.html).
 
 Baseline for beta.3: CI's optimized test job took 55 minutes (actual tests: 110
@@ -237,7 +340,7 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×2, test-release, shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages ×6 |
+| main push (code or CI changed) | everything: fmt, clippy, test ×2, test-release ×2, shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages ×6 |
 | main push (docs only) | fmt, test ×2 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×2, shipped-features, validate, deny, web-feedback |
 | pull request labelled `ci:full`, or changing CI | as a main push (its packages are never promotable) |
@@ -265,7 +368,21 @@ The same job validates the exact dependency scope of the reviewed
 `timeout-minutes` of about 1.5× its measured p95. The debug suite runs in two
 nextest partitions (`--partition count:i/2`), each compiling for itself, in
 the profile `gate` since 13.11.2026 (the local gate's: hot crates at
-opt-level 1, no debug info).
+opt-level 1, no debug info); the optimized suite (`test-release`) in two as
+well since 28.11.2026. Both build from the workspace cache (§"Build reuse and
+caches").
+
+Measured before that (main pushes 25.–28.11.2026, the first attempt of 23
+runs that finished): a run took 65–91 minutes from its first job to its last
+(p50 76), and waited 0–48 minutes before its first job (p50 7) behind the run
+in progress, since a main push never cancels one; 13 more were superseded
+while they waited. So a push had its verdict after up to two hours. The long
+pole was `test-release`, 67–88 minutes: 42–54 compiling our crates on a full
+cache hit (the card tests' crates, at opt-level 3, from minute 31 on) and 32
+running 32 085 tests on four cores, the slowest alone 9 minutes
+(`every_file_decodes_whole_and_finite`). The debug partitions took 38–62 (20–26
+compiling), the package rows were all done by minute 36.
+
 The training crates are not CI's. The owner on 30.10.2026: „Der ganze train
 Bereich gehört nicht in die CI, das ist nur um lokal die Tests etc. aus zu
 führen" (on 24.10.2026 it was `baylee-train`'s tests alone). Every CI cargo
@@ -334,13 +451,23 @@ GitHub's own CodeQL workflow names its actions by tag and still runs.
 
 ### The macOS runner
 
-The two macOS package rows can build on the owner's MacBook (M1 Max, ten
+The three macOS package rows can build on the owner's MacBook (M1 Max, ten
 cores, 64 GB) instead of GitHub's three-core macOS image. While the
 repository variable `MACOS_RUNNER` is `self-hosted`, a **push to main** (or a
 dispatch, which only someone with write access can start) sends them to the
-label `baylee-vm`. Every other run, a `ci:full` pull request included, and
-the other macOS job (the nightly `build` row) stays on GitHub; with any
-other value, nothing differs from before.
+label `baylee-vm`; while `MACOS_RELEASE_RUNNER` is `self-hosted`, a **`v*`
+tag** does, which only an admin can push (the ruleset on `refs/tags/v*`).
+Every other run, a `ci:full` pull request included, and the other macOS job
+(the nightly `build` row) stays on GitHub; with any other value, nothing
+differs from before.
+
+Releases build there since 27.11.2026: a tag builds every row fresh in `dist`
+(§"The client's profile"), and on GitHub's image (three cores, 7 GB) that
+step took 3 h 50 min (x86_64), 4 h 02 (x86_64-v2) and 4 h 52 (aarch64, which
+then ran out of its 300 minutes while packing) for `0.2.2-beta.o1`, against
+33–78 minutes for the Linux and Windows rows. Main pushes build the quicker
+`package-check` and stay on GitHub (11–29 minutes a Mac row), so the switch
+for them is a variable of its own.
 
 Since 30.10.2026 the variable is `github` (owner): with GitHub Pro's larger
 cache the rows no longer start cold, and the runner's cargo lock had kept
@@ -364,8 +491,10 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
   contributors** (set 22.10.2026). Approve a fork's run only after reading it,
   and never one that changes `.github/` unread. Since 29.10.2026 two more
   checks stand behind it: the runner counts only this repository's pushes
-  to main and its dispatches when it decides to start a VM, and every VM runs
-  a job-started hook that fails any other job before its first step.
+  to main, its dispatches and (since 27.11.2026) its `release.yml` runs of a
+  `v*` tag when it decides to start a VM, and every VM runs a job-started hook
+  that fails any other job before its first step (`push` of
+  `refs/tags/v*` is the one tag it admits).
 - **No secrets.** The package jobs hold only the read-only `github.token`, and
   release signing stays on GitHub's Ubuntu runner, so no key touches the Mac.
   The runner registers with a fine-grained token of its own (this repository;
@@ -377,6 +506,18 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
   cannot clean up, so `serve` first deletes stopped `baylee-vm-*` VMs and the
   label's offline registrations (29.10.2026). Softnet (`--net-softnet`) lets
   the VM reach the internet and not the home network.
+- **No sound.** The VM runs with `--no-audio` (28.11.2026). With Tart's audio
+  passed through, a VM takes the host's default input, the owner's
+  microphone, and the VM process waits on the host's sound server. In the
+  `0.2.3-beta.o1` release (run 46097931272) that server answered none of its
+  calls as soon as the installed client opened its sound: eight 30-second
+  timeouts, and for those 240 seconds the whole guest stood still (its
+  WindowServer logged `Timer delayed by 240.07s`, its GPU `Host command
+  timeout`, its network retransmits). Both Mac rows failed their start test,
+  and a re-run passed. The next client started in such a VM hung before its
+  window at 0 % CPU (in `NSApplication` init), while the guest's
+  WindowServer still logged host timeouts. Without audio the same installers
+  started in 10 to 46 seconds, four times in a row.
 - **The cargo lock.** The runner holds `with-cargo-lock.sh` while jobs are
   queued for it, so a CI build and a `cargo dev land` never share the CPU
   (under load the e2e timing tests fail): a land waits for both packages of a
@@ -401,14 +542,18 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
   together both stayed offline for twelve minutes, while the second one,
   started once the first reached github.com, had the network in two seconds
   (measured 29.10.2026).
-- **Release trust.** The macOS archives a dry run promotes were built on that
-  Mac; a tag builds on GitHub's runner. `release verify-run` checks that they come from a main push run, not
-  where the run built them.
+- **Release trust.** The macOS archives a dry run promotes were built where
+  that main push built them; `release verify-run` checks that they come from
+  a main push run, not where the run built them. A tag's macOS archives are
+  built on that Mac while `MACOS_RELEASE_RUNNER` is `self-hosted`, in the same
+  throwaway VM from the image pinned by digest, and are signed afterwards on
+  GitHub's Ubuntu runner like every other row.
 
-When the Mac is away, `gh variable delete MACOS_RUNNER`. A job already queued
-for `baylee-vm` keeps waiting (up to 24 hours, and a push run is never
-cancelled), so cancel the run and re-run it: a re-run reads the variable anew.
-Back with `gh variable set MACOS_RUNNER --body self-hosted`.
+When the Mac is away, `gh variable delete MACOS_RUNNER` (and
+`MACOS_RELEASE_RUNNER` before a tag). A job already queued for `baylee-vm`
+keeps waiting (up to 24 hours, and a push run is never cancelled), so cancel
+the run and re-run it: a re-run reads the variable anew. Back with
+`gh variable set MACOS_RUNNER --body self-hosted`.
 
 Setting it up, once: `brew trust --formula openai/tools/softnet && brew install
 openai/tools/tart`; Softnet's SUID bit (`sudo chown root:wheel` and `chmod
@@ -420,6 +565,12 @@ adds rustup and the pinned actions runner, and `cargo run -p baylee-runner --
 install`, which copies the native binary to `~/baylee-ci` and loads the
 LaunchAgent `org.baylee.macos-runner` (log:
 `~/Library/Logs/baylee-macos-runner.log`).
+A `brew upgrade` installs Softnet anew **without** its SUID bit (0.25.0 on
+2.11.2026): every VM then stops at once, the runner's log says `the guest
+agent never answered` round after round, and the VM's own log
+(`~/Library/Logs/baylee-vm-<name>.log`) says root privileges are required.
+Set the bit again on the new binary (`$(brew --prefix softnet)/bin/softnet`)
+before the next run that needs the Mac.
 The installer stages the executable beside its destination and replaces it
 atomically, including when invoked through the already installed binary. It
 creates the log directory and XML-escapes home paths in the LaunchAgent plist.
@@ -441,7 +592,7 @@ They stand **beside** the archives, never instead of them: the updater only
 ever downloads `baylee-client-<version>-<target>.{zip,tar.gz}`, checks its
 `.sig` and the signed root folder's name (§"Desktop launcher and
 recovery"), and an installed client updates itself from there. So the
-installers get no `.sig`; each has a `.sha256` beside it, and the publish
+installers get no `.sig`; each has a `.sha256` beside it, and the `notes`
 job writes a table of them into the release notes
 (`baylee-tools release installer-sums`, which also refuses a release missing one).
 
@@ -458,7 +609,10 @@ Windows/Linux tools (each download pinned by version and SHA-256), `cargo tools 
 `cargo tools release check-installers --install` installs each one on the
 throwaway runner, checks it and removes it again: the dmg's app is copied to
 `/Applications` and started from there until it logs `assets from
-/Applications/Baylee.app/…`; the setup installs for the runner's user and
+/Applications/Baylee.app/…` (60 seconds; the log is read once more after the
+limit, so a runner that stalls past it does not fail a client that logged
+the line, and the launcher's whole process group is killed afterwards, so the
+client never outlives the check); the setup installs for the runner's user and
 uninstalls; the `.deb` goes in with `apt`, which proves its dependencies
 resolve. Without `--install` the check only mounts, extracts and lists,
 which also works on a Mac. The pictures (dmg background, `.ico`, Linux icon)
@@ -575,14 +729,14 @@ script runs beside the seed, and it alone enters the environment `release`,
 which admits a `v*` tag and `main` (29.10.2026); the secret belongs there, not
 at repository level, where every workflow on every branch could read it. The
 release notes are written in `notes`, which compiles `cargo tools` without
-the write token; `publish` only uploads. A secret that is not the client's
-key therefore fails the release, not every player's updater. On a tag, a
-missing secret fails the job and nothing is published; `notes` also refuses
-an archive without its `.sig`. A dry run from `main` without the secret warns
-and goes on unsigned; one dispatched from another branch is refused before
-anything is built. Only the build step sets `BAYLEE_RELEASE_BUILD=1`, which is what
-lets a client replace itself; a build made anywhere else only checks and
-links.
+the write token; `publish` only uploads, and only the files `notes` listed.
+A secret that is not the client's key therefore fails the release, not every
+player's updater. On a tag, a missing secret fails the job and nothing is
+published; `notes` also refuses an archive without its `.sig`. A dry run from
+`main` without the secret warns in `sign` and stops at `notes`, which needs the
+signatures; one dispatched from another branch is refused before anything is
+built. Only the build step sets `BAYLEE_RELEASE_BUILD=1`, which is what lets a
+client replace itself; a build made anywhere else only checks and links.
 
 `crates/baylee-update/tests/sign_script.rs` runs `release` against a test
 key and holds the workflow's wiring; `cargo run -p baylee-update --bin
@@ -623,12 +777,11 @@ older builds update by hand once.
 
 ## Desktop launcher and recovery
 
-`cargo tools package client` requires the Bevy client, `baylee-launch` and
-`baylee-seat` in its input directory. The main CI package workflow builds all
-three with the dist profile (`cargo build-client`).
-On macOS both live in `Baylee.app/Contents/MacOS`; `CFBundleExecutable`
-continues to name `baylee-client`, now the launcher. The runtime is signed
-before the enclosing bundle. Automatic updates never alter this original
+`cargo tools package client` requires the renderer, launcher, local engine and
+seat bridge in its input directory. Main CI builds them in `package-check` and
+a tag uses `dist`. On macOS all four live in `Baylee.app/Contents/MacOS`; `CFBundleExecutable`
+names the launcher `baylee-client`. The runtime, local engine and seat bridge are
+signed before the enclosing bundle. Automatic updates never alter this original
 bundle, its resource seal, or the normal launch executable.
 
 The launcher stores each user's state under `$XDG_STATE_HOME/baylee` (or
@@ -703,9 +856,8 @@ variable and its record, the attempts file, and where a generation keeps its
 launcher. A package from before the first stage goes on using its own logic, and
 a player gets this by installing a new package by hand once.
 
-The release lines are fixed at compile time: a v2 package and every generation it
-installs are v2 builds, launcher included, and a v3 package and its generations
-are v3. Nothing reads the CPU (§"The fallback build").
+The updater's target is fixed at compile time. Both historical x86 target
+names can install the common v2 build (§"The fallback build").
 
 Permanent OS file locks serialize mutations. An admission lock and shared
 lifetime leases in both launcher and client prevent simultaneous launches,
@@ -975,30 +1127,40 @@ instrumentation, counts, profiled output and plain comparison directories.
 All three invocations for a variant use exactly the same package and feature
 selection. `engine_perf`'s `without-loop-detection` feature instantiates the
 ordinary `Session<NoLoopDetection>`; standard-loops uses `Session<DetectLoops>`.
-Its `tower` feature instead instantiates `NativeLookup<RegistryLookup, Pack>`
-with no detection, matching the shipping Tower session. Its admitted two-seat
-presets exercise native Grove rarities, Heartwood and table charges, a human
-seat and the frozen Expert opponent. Tower trains and compares `frames` only;
-its fixed human seat cannot run in an AI-only pumping workload. Unsupported
-Tower modes/four seats and mismatched server/workload features are refused.
-The regular variants retain their existing training and comparison shapes.
+Its `tower` feature instead instantiates the shipping Tower session itself,
+`engine_server::variant::Registry` (`NativeLookup<RegistryLookup, RunPack>`)
+with no detection, and seats no house deck: its sixteen duels are pairs of the
+fifty frozen Commander starters (`baylee_tower_content::runic`), made into a
+preset through the executor's own `Package::preset` at the current generation,
+so the run pack admits them as it admits a live duel. Every seat carries four
+relics from across the generation's catalog at every rarity, every other table
+its table charges, against a human seat and the frozen Expert. Tower trains
+and compares `frames` only; its fixed human seat cannot run in an AI-only
+pumping workload. Unsupported Tower modes/four seats and mismatched
+server/workload features are refused. The regular variants retain their
+existing training and comparison shapes.
 
-Focused tests establish this wiring, not a completed profile-guided release.
-**Tower release acceptance remains open until its actual release build, count
-coverage and plain/profiled comparison pass.** A plain comparison using a
-different registry or variant is not a valid semantic proof, and profiling does
-not certify Tower balance.
+The Tower variant's whole run passed by hand on 27.11.2026 on Linux (Ryzen 9
+3900X, `cargo tools pgo engine-server tower`): 2 708 of 27 698 functions without
+counts (9.8 %), all in `baylee-engine-server`'s own crates, and the profiled
+build played the sixteen duels byte for byte as the plain one. A plain
+comparison using a different registry or variant is not a valid semantic proof,
+and profiling does not certify Tower balance.
+
+The coverage check holds on Linux, where the servers are built. On a Mac the
+same Tower run left 9 874 of 20 482 without counts (48 %) and stopped: the
+profile took effect there too (the engine's and the gamehost's crates matched),
+but it held 7 216 fewer function records than the Linux one: records of code the
+workload never reaches do not survive the link on macOS, while Linux keeps them
+with zero counts. Run the engine's steps on Linux.
 
 Server staging requires the full set:
 `baylee-engine-server` (standard), `baylee-engine-standard-loops`, and
 `baylee-engine-tower`. All proofs must pass before any is handed to staging.
-Since 27.11.2026 the Tower engine is built plain, without a profile, and the
-deployer says so in its log (`UNPROFILED` in `crates/baylee-ops/src/deploy/engine.rs`):
-its workload still plays the retained generation-three pack, which the shipping
-Tower engine's run pack refuses, so its training stopped at the first game. The
-other two variants are profiled and proven as before. The Tower variant returns
-to the profile once `engine_perf`'s `tower` feature plays the run pack, a
-Commander deck from the Tower content.
+The releases of 27.11.2026 (`0.2.0-beta.o1`, `0.2.2-beta.o1`) built the Tower
+engine plain: its workload still played the retained generation-three pack,
+which the run pack refuses. Since the workload seats the run pack's own
+starters, all three are profiled and proven again.
 Finishing checks that every staged executable exists before stopping the
 drained agent. The default agent discovers only these known siblings and
 probes their exact metadata; explicit operator paths take precedence
@@ -1010,47 +1172,88 @@ back to another engine. No real deployment is part of the local tests.
 The owner decided on 7.11.2026 that the client is built from a profile too, with
 the weight on where it stutters. The engine's games say nothing about rendering, so
 it has steps of its own (`baylee_pgo::ClientPlan`), and it needs a machine with a
-screen and a GPU: `cargo tools pgo client` on a real Mac, one command, about 45
-minutes under load. It builds what `cargo build-client` selects for this machine's
-target, instrumented and with the harness; plays the scenes of
+screen and a GPU. For a full local build, run `cargo tools pgo client` on a real
+Mac. Training builds only the instrumented `baylee-client` binary with the harness.
+Cargo selects the workspace so dependencies have the same features as in the
+release build. The harness plays the scenes of
 `crates/baylee-tools/src/pgo/train.rs` (lobby and settings, the deck builder on a list
 of 500 cards, 500 friends and 450 chat lines, whole games with spells, attacks,
-blocks and questions, a stack of 80, a replay, a full board); merges the counts; and
-builds what ships from them, without the harness. It prints where the binaries are.
+blocks and questions, a stack of 80, the chat's tabs, a replay, a full board).
+The scenes start the separately built local engine beside the instrumented renderer.
+The local command merges the renderer counts, builds the client, launcher and seat with
+the profile, checks the compiler's coverage and prints the output directory.
+Offline the shipped client has no social session, so the friends and
+chat lines stand in the harness's own (`docs/client.md` §"Large data for a scene").
+Before the scenes it starts the fresh build once without one and waits until it
+draws steadily (`warm_up`): a new binary's first window compiles its shaders, and
+on 27.11.2026, with other agents' test clients and builds holding the load near
+40 to 60, that held the first frames past the harness's ten seconds and the first
+scene stopped before it began. Warming took 111 s then; a quiet Mac is faster.
 `cargo tools pgo client ship <profile>` is that last step alone: it builds in
-`target/pgo-client/profiled`, emptied first, and stands the three binaries and their
+`target/pgo-client/profiled`, emptied first, and stages the binaries, local engine and renderer
 symbols in `target/<triple>/dist`, where `cargo tools package client` reads them.
 
 A release with a profile, from the top:
 
 1. On a real Mac, at the commit the tag will name, with no changes in the checkout:
-   `cargo tools pgo client --publish`. It trains, proves the build, and uploads the
-   profile to the draft release `client-profiles` as
+   `cargo tools pgo client --publish`. It trains the client, checks that the merged
+   profile meets the minimum function count and contains the client's own functions,
+   and uploads the profile to the draft release `client-profiles` as
    `client-aarch64-apple-darwin-<commit>.profdata` (about 100 MB; `gh` must be signed
-   in with write access). A draft, because the site and the updater read the
-   published list.
+   in with write access). The release runner builds the shipping binaries and
+   checks their coverage in step 4.
 2. Tag that commit. `release.yml` still requires the green CI run, but a tag no
    longer promotes it: no CI run has the profile, so `source-run` stays empty and
-   **every row builds fresh** in the release, about as long as a CI package run.
+   **every row builds fresh** in `dist`: Linux and Windows in 33–78 minutes,
+   GitHub's macOS image in four to five hours a row (0.2.2-beta.o1), which is
+   why a release row has 360 minutes.
    The checks a row runs on its packages run there as on a CI run.
-3. The job `client-profile` fetches the profile, the one job with write access and
-   no dependency's build script in it, and passes it on as an artifact. No profile
-   for this commit fails that job, and the release stops.
-4. The rows marked `profiled` (today `aarch64-apple-darwin`) run
-   `cargo tools pgo client ship`, which stops the row when the counts did not reach
-   the build. The others run `cargo build-client`. Packing and signing are unchanged.
+3. The job `client-profile` fetches the profiles, the one job with write access and
+   no dependency's build script in it, and passes them on as an artifact: one for
+   each target in its `PROFILED_TARGETS`, which is the set of `profile:` values in
+   `client-packages.yml` (a test in `baylee-tools` holds the two together). A
+   missing profile for this commit fails that job, and the release stops.
+4. The rows with a `profile` (today `aarch64-apple-darwin`) run
+   `cargo tools pgo client ship <profile> --target <row's target>`, which stops the
+   row when the counts did not reach the build, and writes `profile-build.json`
+   beside the binaries: the profile's name and SHA-256, the row's variant and its
+   own `rustc -vV`. The row hands that on as the artifact `profile-build-<row>`, not
+   in its packages. The others run `cargo build-client`. Packing and signing are
+   unchanged. Compatibility archives carry the same already-built binaries.
+5. `notes` runs `cargo tools release profile-notes`: each profile in the release
+   must be the one its rows' records name (same file name, same SHA-256), every
+   profile needs a row, each row one record, and a profiled release needs a record.
+   It writes
+   `<profile>.sha256` beside the profile and the section "Rebuilding this release"
+   (the profile and its SHA-256, the commit, the row's exact compiler, the
+   commands). `cargo tools release assets` then lists what `publish` uploads, the
+   profile and its checksum included; `publish` uploads that list and nothing else.
+   For `0.2.3-beta.o1` (28.11.2026) the asset and the section were added by hand;
+   the command writes the same section and the same `.sha256` from that profile,
+   and its list is that release's 45 assets.
 
 The repository variable `BAYLEE_CLIENT_PROFILE` set to `off` makes a tag skip
 steps 1 and 3: every row, the profiled ones too, runs `cargo build-client` in
 `dist`, and the run says so in a warning. Unset is the rule above. It was set for
-`0.2.0-beta.o1` (27.11.2026), when the training stopped at its first scene: the
-header has three tabs since the client's polish and the lobby scene still pressed
-a fourth, and an offline client has no social session for the friends and chat
-lines the long lists and the whole game seed. Unset it once the scenes play.
+`0.2.0-beta.o1` and `0.2.2-beta.o1` (27.11.2026), when the training stopped at its
+first scene: the header has three tabs since the client's polish and the lobby
+scene still pressed a fourth, and an offline client has no social session for the
+friends and chat lines the long lists and the whole game seed. The scenes play
+again since the same day's fix (every scene on the M1 Max); unset it for the next
+release with a profile.
 
-A dry run (`promote-ci`) still promotes the CI run and builds no profile, and CI
-itself never builds one. To profile another row: `profiled: true` on it in
-`client-packages.yml`, and its file in the `client-profile` job.
+A dry run builds no profile, with `promote-ci` or without, and CI itself never
+builds one. Its `notes` run all the same and write the notes and the list of
+assets into the run's summary, what a tag at that commit would publish; without
+a profile there is no section on rebuilding (tests in
+`crates/baylee-tools/src/release/tests.rs` hold its text to the 0.2.3 one).
+To profile another row: train its target at the release commit
+(`cargo tools pgo client --target <triple> --publish` on a machine that runs it),
+then `profile: <triple>` on the row in `client-packages.yml`,
+and the triple in `PROFILED_TARGETS` in `release.yml`. Only after a run of
+`train` and `ship` for that target has passed by hand: a marked row without its
+profile stops every release, and a profile has to come from the tag's commit and
+the row's exact compiler.
 
 The flags reach every crate built for the target, through `RUSTC_WRAPPER`, because a
 frame's time is in `bevy` and `wgpu` as much as in this workspace; a build script or
@@ -1075,12 +1278,24 @@ build stopped; the engine's 25 % would have let that through.
 What it gains on the Mac, before the scenes grew: `docs/perf-client.md`
 §"A client built from a profile".
 
-What the other targets need:
+What the other targets need (28.11.2026: only `aarch64-apple-darwin` ships from a
+profile; every target needs a machine that runs its client, because the scenes
+run the instrumented build):
 
-- `x86_64-apple-darwin` is cross-compiled on an arm Mac, so nothing there can run it
-  but Rosetta, which would train the wrong processor. It stays generic.
+- `x86_64-apple-darwin`: `cargo tools pgo client --target
+  x86_64-apple-darwin` on the arm Mac builds the Intel client and trains it under
+  Rosetta 2. This used to be ruled out as training "the wrong processor", but the
+  counts are which branches and calls the program took, which Rosetta does not
+  change; what it changes is speed, so the scenes run slower and time-based ones
+  weigh a little differently, as on a slower Mac. Not run yet: the scenes' limits
+  (the harness's 10 s answer, the 45 s standstill) under Rosetta, and the time it
+  adds to a release (an instrumented and a profiled Intel build beside the arm
+  ones), are the first things to read when it is.
 - Linux needs a desktop with a GPU, and `llvm-tools`. The steps are the same; nothing
-  has been run there.
+  has been run there. bigace has the GPU (RTX 4070 Ti) but no desktop session; a
+  headless compositor or a GitHub runner with a software renderer (Mesa's lavapipe
+  under Xvfb) would have to be tried first, against the same limits, and Linux on
+  Arm has no machine at all.
 - `x86_64-pc-windows-msvc` needs a desktop with a GPU and `rustup component add
   llvm-tools`, and `BAYLEE_E2E_MONITOR` to keep the window on the screen meant for it.
   The tool reads the argument files cargo uses for a long command line there. Run on
@@ -1091,7 +1306,9 @@ What the other targets need:
   builds with: 3 525 and 77. So a profile trained without that target applies, and
   what it gains is in `docs/perf-client.md` §"On Windows". A build of the client took
   up to 15.45 GB here, close to a free runner's 16 GB; no row has run it yet, and the
-  row is not marked `profiled`. Whether
-  `profiler_builtins` and `llvm-tools` exist on `aarch64-pc-windows-msvc` is unknown.
+  row has no `profile`. The machine is bigace's Windows, which the owner boots by
+  hand, so each release would wait for that. Whether
+  `profiler_builtins` and `llvm-tools` exist on `aarch64-pc-windows-msvc` is unknown,
+  and there is no Arm Windows machine.
 - Every row until then stays a plain build; a row without a profile is not a
   failed row. Only a row that was asked for a profile stops without one.

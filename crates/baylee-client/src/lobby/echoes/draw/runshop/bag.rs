@@ -96,13 +96,18 @@ fn toolbar(commands: &mut Commands, bag: Entity, kit: Kit, ui: &Ui, run: &api::R
 }
 
 fn spawn_bag_grid(commands: &mut Commands, bag: Entity, kit: Kit) -> Entity {
+    let cols = if kit.m.frame == crate::shellkit::Frame::Phone {
+        5
+    } else {
+        9
+    };
     let cells = row(commands, bag, kit);
     commands
         .entity(cells)
         .entry::<Node>()
         .and_modify(move |mut node| {
             node.display = Display::Grid;
-            node.grid_template_columns = vec![RepeatedGridTrack::flex(9, 1.0)];
+            node.grid_template_columns = vec![RepeatedGridTrack::flex(cols, 1.0)];
             node.justify_items = JustifyItems::Center;
             node.column_gap = kit.m.px(6.0);
             node.row_gap = kit.m.px(8.0);

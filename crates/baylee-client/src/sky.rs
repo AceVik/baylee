@@ -95,6 +95,8 @@ pub struct SkyParams {
     pub motion: f32,
     /// Atmosphere preference: scales aurora and suspended sparks.
     pub budget: f32,
+    /// Shared table theme uniform (`ActiveTableTheme` / `TableTheme::to_uniform`).
+    pub theme: Vec4,
 }
 
 /// The sky.
@@ -154,6 +156,7 @@ pub fn hang_sky(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SkyMaterial>>,
     prefs: Res<crate::prefs::Prefs>,
+    theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
     cameras: Query<Entity, With<crate::table::TableCamera>>,
     hung: Query<(), With<Sky>>,
 ) {
@@ -168,10 +171,21 @@ pub fn hang_sky(
     // `WIDEST` sideways.
     let half = SKY_DISTANCE * (crate::table::FOV * 0.5).tan();
     let quad = meshes.add(Rectangle::new(half * 2.0 * WIDEST, half * 2.0));
+    let active_theme = theme
+        .as_deref()
+        .map_or(crate::feltmat::TableTheme::Standard, |t| t.0);
     // The hour it actually is, at the setting the player actually keeps —
     // the same call `sync_sky` makes every frame, made once here so the first
-    // frame is already right.
-    let start = baylee_client_core::sky::phase(prefs.all().sky, local_hour());
+    // frame is already right. Advent puzzle tables open directly under a
+    // cozy winter starlight night with zero frame-1 flash.
+    let start = if active_theme.is_advent() {
+        SkyPhase {
+            day: 0.0,
+            glow: 0.22,
+        }
+    } else {
+        baylee_client_core::sky::phase(prefs.all().sky, local_hour())
+    };
     let sky = commands
         .spawn((
             Sky { shown: start },
@@ -182,6 +196,7 @@ pub fn hang_sky(
                     glow: start.glow,
                     motion: crate::cardmat::MOVING,
                     budget: 1.0,
+                    theme: active_theme.to_uniform(),
                 },
             })),
             // The camera looks down its own −z, so the sky stands there,
@@ -247,6 +262,7 @@ pub fn light_the_table(
 /// and went on writing would touch a material — and so a uniform upload —
 /// every frame for the rest of the game, which is the same garbage
 /// `sync_zones` exists to avoid.
+#[allow(clippy::too_many_arguments)] // Bevy system with injected table theme & lighting resources
 pub fn sync_sky(
     time: Res<Time>,
     prefs: Res<crate::prefs::Prefs>,
@@ -255,16 +271,28 @@ pub fn sync_sky(
     mut materials: ResMut<Assets<SkyMaterial>>,
     mut sky: Query<(&mut Sky, &MeshMaterial3d<SkyMaterial>)>,
     quality: Option<Res<crate::quality::InUse>>,
+    theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
 ) {
     let Ok((mut sky, handle)) = sky.single_mut() else {
         return;
     };
     let settings = prefs.all();
-    let (want, fade_rate) = sky_target(
-        settings.sky,
-        duel.view.as_ref().and_then(|view| view.day_night),
-        local_hour(),
-    );
+    let active_theme = theme
+        .as_deref()
+        .map_or(crate::feltmat::TableTheme::Standard, |t| t.0);
+    let theme_uniform = active_theme.to_uniform();
+    let designation = duel.view.as_ref().and_then(|view| view.day_night);
+    let (want, fade_rate) = if active_theme.is_advent() && designation.is_none() {
+        (
+            SkyPhase {
+                day: 0.0,
+                glow: 0.22,
+            },
+            RULES_FADE_RATE,
+        )
+    } else {
+        sky_target(settings.sky, designation, local_hour())
+    };
     let motion = if crate::quality::ambient_still(settings.reduce_motion, quality.as_deref()) {
         crate::cardmat::STILL
     } else {
@@ -308,7 +336,8 @@ pub fn sync_sky(
     let still = (next.day - sky.shown.day).abs() <= f32::EPSILON
         && (next.glow - sky.shown.glow).abs() <= f32::EPSILON
         && (material.params.motion - motion).abs() <= f32::EPSILON
-        && (material.params.budget - budget).abs() <= f32::EPSILON;
+        && (material.params.budget - budget).abs() <= f32::EPSILON
+        && (material.params.theme - theme_uniform).abs().max_element() <= 1e-4;
     if still {
         return;
     }
@@ -317,6 +346,7 @@ pub fn sync_sky(
     material.params.glow = next.glow;
     material.params.motion = motion;
     material.params.budget = budget;
+    material.params.theme = theme_uniform;
 }
 
 /// The player's own local hour, with its minutes as a fraction.

@@ -105,6 +105,7 @@ fn granted_enchant_restriction(state: &GameState, aura: &GameObject) -> Option<E
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         };
         restriction_from_target_spec(spec, context)
     })
@@ -135,6 +136,7 @@ pub(crate) fn printed_restriction_with(
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
             effects.iter().find_map(|effect| match effect {
                 Effect::AttachSelf { target } => restriction_from_target_spec(*target, context),
@@ -342,6 +344,7 @@ pub(crate) fn can_attach_prospective_object(
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         },
     ));
     let permitted = match restriction {

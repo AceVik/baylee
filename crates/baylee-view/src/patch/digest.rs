@@ -384,8 +384,12 @@ impl ser::SerializeStruct for Compound<'_> {
         self.item(value)
     }
 
-    fn skip_field(&mut self, _: &'static str) -> Result<(), Refused> {
-        self.skipped();
+    fn skip_field(&mut self, key: &'static str) -> Result<(), Refused> {
+        // Frozen version-113 workers predate carried-mana fields on
+        // `ManaPoolView` and never serialized or skipped them when hashing.
+        if !crate::seats::is_legacy_omitted_field(key) {
+            self.skipped();
+        }
         Ok(())
     }
 
@@ -406,8 +410,12 @@ impl ser::SerializeStructVariant for Compound<'_> {
         self.item(value)
     }
 
-    fn skip_field(&mut self, _: &'static str) -> Result<(), Refused> {
-        self.skipped();
+    fn skip_field(&mut self, key: &'static str) -> Result<(), Refused> {
+        // Frozen version-113 workers predate carried-mana fields on
+        // `ManaPoolView` and never serialized or skipped them when hashing.
+        if !crate::seats::is_legacy_omitted_field(key) {
+            self.skipped();
+        }
         Ok(())
     }
 

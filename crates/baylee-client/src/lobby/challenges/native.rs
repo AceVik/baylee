@@ -113,7 +113,11 @@ pub(in crate::lobby) fn ask(state: &mut LobbyState, action: Action) {
                 .map(|attempt| account.play_challenge(attempt.id))
             {
                 Some(Ok(seat)) => finished.seat = Some(seat),
-                _ => finished.failed = true,
+                Some(Err(error)) => {
+                    finished.failed = true;
+                    finished.refusal = Some(error);
+                }
+                None => finished.failed = true,
             }
         }
         if let Ok(mut slot) = inbox.lock() {
@@ -146,6 +150,9 @@ pub(in crate::lobby) fn tick(
         .and_then(|mut slot| slot.take());
     if let Some(reply) = reply {
         if let Some(error) = reply.refusal {
+            if error == baylee_account::Error::TermsRequired {
+                central::require_terms(&mut state);
+            }
             state.challenges.model.tower.refused(error);
         }
         state

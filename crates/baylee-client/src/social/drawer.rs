@@ -830,8 +830,10 @@ fn presses(
 }
 
 /// The friends button in the bottom-right corner on screens without a top
-/// header (`Screen::Build`, `Screen::Seated`, `DuelPhase::Opening`): online
-/// friends and a dot for anything waiting (requests, invites).
+/// header: online friends and a dot for anything waiting (requests, invites).
+/// Hidden while the arrival cover stands (`Journey::active()`,
+/// `DuelPhase::Opening`, `Screen::Seated`) so it never floats over the loading
+/// portal.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // a Bevy system: what it reads
 fn sync_door(
     mut commands: Commands,
@@ -841,6 +843,7 @@ fn sync_door(
     settings: Option<Res<crate::settings::ClientSettings>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
+    journey: Option<Res<crate::arrival::Journey>>,
     doors: Query<(Entity, &mut Visibility), With<FriendsDoor>>,
     mut drawn: Local<Option<(usize, bool, bool, u8)>>,
     zoom: Res<super::zoom::Zoom>,
@@ -852,19 +855,21 @@ fn sync_door(
             crate::DuelPhase::Playing | crate::DuelPhase::Finished
         )
     });
-    let loading = phase
-        .as_ref()
-        .is_some_and(|p| *p.get() == crate::DuelPhase::Opening)
-        || lobby.as_ref().is_some_and(|l| {
-            matches!(
-                l.lobby.screen(),
-                baylee_client_core::lobby::Screen::Seated(_)
-            )
-        });
-    // The header has the friends button (including the deck builder's
-    // header); only the loading screen has none, so there the button floats
-    // bottom-right.
-    let shell = loading;
+    let arriving = journey.as_ref().is_some_and(|j| j.active())
+        || phase
+            .as_ref()
+            .is_some_and(|p| *p.get() == crate::DuelPhase::Opening)
+        || (!on_table
+            && lobby.as_ref().is_some_and(|l| {
+                matches!(
+                    l.lobby.screen(),
+                    baylee_client_core::lobby::Screen::Seated(_)
+                )
+            }));
+    // Every lobby screen, waiting room, and deck builder wears the header's
+    // Contacts button, and the arrival cover hides floating social pills; only
+    // a headerless standalone shell outside loading shows this door.
+    let shell = !arriving && lobby.is_none();
     // The panel's head has the friends button while the panel stands.
     let panel = ui.open && !ui.minimised;
     let machine = host
@@ -1075,7 +1080,15 @@ fn small_button(
     label: &str,
     press: DrawerPress,
 ) -> Entity {
-    kit_button(commands, fonts, label, Weight::Secondary, Some(press), None)
+    kit_button_icon(
+        commands,
+        fonts,
+        None,
+        label,
+        Weight::Secondary,
+        Some(press),
+        None,
+    )
 }
 
 /// A drawer action on the shell kit's compact button, the face every strip
@@ -1094,12 +1107,24 @@ fn kit_button(
     press: Option<DrawerPress>,
     why: Option<&str>,
 ) -> Entity {
+    kit_button_icon(commands, fonts, None, label, weight, press, why)
+}
+
+fn kit_button_icon(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    icon: Option<char>,
+    label: &str,
+    weight: Weight,
+    press: Option<DrawerPress>,
+    why: Option<&str>,
+) -> Entity {
     let kit = super::zoom::kit(fonts);
     let button = match press {
         Some(press) => controls::button_compact(
             commands,
             kit,
-            None,
+            icon,
             label,
             weight,
             Live::Yes,
@@ -1108,7 +1133,7 @@ fn kit_button(
         None => controls::button_compact(
             commands,
             kit,
-            None,
+            icon,
             label,
             weight,
             Live::No(why.unwrap_or(label)),
@@ -1580,7 +1605,7 @@ fn sync_drawer(
             });
         kids.extend([caption, field_line, btn_line]);
     }
-    // Find or add.
+    // Find or add: search left, Add button to the right when a full handle is typed.
     if !me.guest {
         let field = text_box(
             &mut commands,
@@ -1590,19 +1615,26 @@ fn sync_drawer(
             ChatPhrase::FindOrAdd.text(lang),
             DrawerPress::Find,
         );
+        commands
+            .entity(field)
+            .entry::<Node>()
+            .and_modify(|mut n| n.min_width = zpx(96.0));
         let line = row(&mut commands);
         commands.entity(line).add_child(field);
-        kids.push(line);
         let typed = ui.find.text().trim().to_string();
         if typed.contains('#') && typed.len() > 2 {
-            let add = small_button(
+            let add = kit_button_icon(
                 &mut commands,
                 &fonts,
+                Some(glyph::PLUS),
                 &ChatPhrase::AddHandle.fill(lang, &[&typed]),
-                DrawerPress::Add(typed),
+                Weight::Primary,
+                Some(DrawerPress::Add(typed)),
+                None,
             );
-            kids.push(add);
+            commands.entity(line).add_child(add);
         }
+        kids.push(line);
     }
     // What the list holds below the boxes: nothing there is an empty state.
     let boxes = kids.len();
@@ -1997,6 +2029,13 @@ fn sync_drawer(
                     BackgroundColor(Color::NONE),
                 ))
                 .id();
+            let member_count = group.members.len();
+            let members_text = match (lang, member_count) {
+                (Lang::De, 1) => "1 Mitglied".to_owned(),
+                (Lang::De, n) => format!("{n} Mitglieder"),
+                (Lang::En, 1) => "1 member".to_owned(),
+                (Lang::En, n) => format!("{n} members"),
+            };
             let text_col = commands
                 .spawn((
                     Node {
@@ -2015,7 +2054,7 @@ fn sync_drawer(
                             Pickable::IGNORE,
                         ),
                         (
-                            Text::new(format!("{} members", group.members.len())),
+                            Text::new(members_text),
                             tf(&fonts, z(10.5)),
                             TextColor(tokens::MUTED),
                             Pickable::IGNORE,
@@ -2099,11 +2138,14 @@ fn sync_drawer(
                     false,
                 )
             } else {
-                small_button(
+                kit_button_icon(
                     &mut commands,
                     &fonts,
+                    Some(glyph::USER_PLUS),
                     ChatPhrase::AddFriendButton.text(lang),
-                    DrawerPress::AddRecent(player.handle.clone()),
+                    Weight::Secondary,
+                    Some(DrawerPress::AddRecent(player.handle.clone())),
+                    None,
                 )
             };
             commands.entity(line).add_children(&[avatar, name, add]);
@@ -2215,11 +2257,14 @@ fn sync_drawer(
     let top_row = surfaces::dialog_button_row(&mut commands, kit, &[status_btn, privacy_btn]);
     commands.entity(foot).add_child(top_row);
     if !me.guest {
-        let new = small_button(
+        let new = kit_button_icon(
             &mut commands,
             &fonts,
+            Some(glyph::PLUS),
             ChatPhrase::NewGroupButton.text(lang),
-            DrawerPress::NewGroup,
+            Weight::Primary,
+            Some(DrawerPress::NewGroup),
+            None,
         );
         // Friend invites are Baylee Central's, and their sheet the lobby's:
         // beside New group, sharing its row.
@@ -2843,4 +2888,84 @@ fn nothing_listed(
         commands.entity(empty).add_child(words);
     }
     empty
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+    use baylee_client_core::social::{ChatPrefs, Me, Social};
+    use baylee_client_core::textbuf::TextBuffer;
+    use bevy::ecs::system::RunSystemOnce;
+
+    #[test]
+    fn friends_search_places_add_handle_button_right_of_find_field() {
+        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (machine, _) = Social::start(
+            Me {
+                tag: "AB12".into(),
+                handle: "Alice#AB12".into(),
+                guest: false,
+                gateway: "https://example.test".into(),
+            },
+            None,
+            None,
+            ChatPrefs::default(),
+            1_000,
+            &mut crate::social::OsEntropy,
+        );
+        app.insert_resource(fonts)
+            .init_resource::<crate::social::zoom::Zoom>()
+            .init_resource::<ChatUi>()
+            .insert_resource(SocialHost {
+                machine: Some(machine),
+                ..default()
+            });
+        {
+            let mut ui = app.world_mut().resource_mut::<ChatUi>();
+            ui.drawer = true;
+            ui.find = TextBuffer::new("Bob#4321");
+        }
+        app.world_mut().run_system_once(sync_drawer).unwrap();
+        for _ in 0..4 {
+            app.update();
+        }
+
+        let world = app.world_mut();
+        let find_ent = world
+            .query::<(Entity, &DrawerPress)>()
+            .iter(world)
+            .find_map(|(e, p)| (*p == DrawerPress::Find).then_some(e))
+            .expect("find field");
+        let add_ent = world
+            .query::<(Entity, &DrawerPress)>()
+            .iter(world)
+            .find_map(|(e, p)| matches!(p, DrawerPress::Add(h) if h == "Bob#4321").then_some(e))
+            .expect("add handle button");
+
+        let find_parent = world.get::<ChildOf>(find_ent).unwrap().parent();
+        let add_parent = world.get::<ChildOf>(add_ent).unwrap().parent();
+        assert_eq!(
+            find_parent, add_parent,
+            "Find field and Add handle button share one row"
+        );
+        let row_kids = world.get::<Children>(find_parent).unwrap();
+        let find_idx = row_kids.iter().position(|c| c == find_ent).unwrap();
+        let add_idx = row_kids.iter().position(|c| c == add_ent).unwrap();
+        assert!(find_idx < add_idx, "Find precedes Add on the row");
+
+        let find_x = world
+            .get::<bevy::ui::UiGlobalTransform>(find_ent)
+            .unwrap()
+            .translation
+            .x;
+        let add_x = world
+            .get::<bevy::ui::UiGlobalTransform>(add_ent)
+            .unwrap()
+            .translation
+            .x;
+        assert!(
+            find_x < add_x,
+            "Find ({find_x}) must sit left of Add ({add_x})"
+        );
+    }
 }

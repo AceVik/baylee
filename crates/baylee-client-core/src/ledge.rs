@@ -222,17 +222,19 @@ pub enum PromptAction {
     /// the arms belong in the same row as every other answer. It also keeps
     /// `input::pointer` off Bevy's system-parameter limit.
     Step(i32),
+    /// Set a displayed combat-damage share to a value without submitting it.
+    DamageAmount(u32),
 }
 
 impl PromptAction {
     /// Every answer a button can carry, with the stepper's two arms spelled
     /// out.
     ///
-    /// [`Self::Step`] is the one variant with a payload, and the only two
-    /// values anything builds are `+1` and `-1` — a stepper moves by one.
+    /// [`Self::Step`] moves by one and [`Self::DamageAmount`] represents
+    /// any of the quick values on the damage sheet.
     /// Listing them is what lets [`shortcut_for`] be tested over the whole
     /// enum rather than over the variants somebody remembered.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Yes,
         Self::YesBatch,
         Self::No,
@@ -247,6 +249,7 @@ impl PromptAction {
         Self::SkipTurn,
         Self::Step(1),
         Self::Step(-1),
+        Self::DamageAmount(0),
     ];
 }
 
@@ -278,6 +281,7 @@ pub const fn shortcut_for(action: PromptAction) -> Option<Action> {
         PromptAction::Step(-1) => Action::NumberDown,
         PromptAction::YesBatch
         | PromptAction::AutoDamage
+        | PromptAction::DamageAmount(_)
         | PromptAction::KeepTargets
         | PromptAction::Step(_) => return None,
     })
@@ -296,7 +300,16 @@ pub const fn shortcut_for(action: PromptAction) -> Option<Action> {
 /// ahead of time. The countdown then stays beside the question.
 #[must_use]
 pub fn clock_answer(pending: &baylee_engine::choice::Pending) -> Option<PromptAction> {
-    use baylee_engine::choice::PlayerAction;
+    use baylee_engine::choice::{NumberPrompt, Pending, PlayerAction};
+    if matches!(
+        pending,
+        Pending::ChooseNumber {
+            reason: NumberPrompt::CombatDamage { .. },
+            ..
+        }
+    ) {
+        return Some(PromptAction::AutoDamage);
+    }
     match baylee_engine::choice::timeout_answer(pending)? {
         // The order of triggers: the offer sent back. A client that moved the
         // rows shows the countdown beside them instead (`hud::ledge::clock`),
@@ -602,7 +615,10 @@ mod tests {
         for action in PromptAction::ALL {
             if matches!(
                 action,
-                PromptAction::YesBatch | PromptAction::AutoDamage | PromptAction::KeepTargets
+                PromptAction::YesBatch
+                    | PromptAction::AutoDamage
+                    | PromptAction::DamageAmount(_)
+                    | PromptAction::KeepTargets
             ) {
                 continue;
             }

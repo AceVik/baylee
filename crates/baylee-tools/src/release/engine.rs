@@ -1,0 +1,426 @@
+//! Reuse a signed, previously released local engine on an exact input match.
+use anyhow::{Context, Result, ensure};
+use baylee_update::sign::{Verifier, VerifyingKey, trusted_keys};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    env, fs,
+    io::{self, Read, Seek, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+pub(super) const KEY: &str = "BAYLEE_RELEASE_ENGINE_KEY";
+const PACKAGE: &str = "baylee-engine-local";
+const MANIFEST: &str = "engine.json";
+const MAX_ENGINE: u64 = 512 * 1024 * 1024;
+
+pub(super) fn check_pair(root: &Path, target: &str, version: &str) -> Result<()> {
+    super::artifacts::names(version, target)?;
+    let base = root.join(format!("target/package/baylee-client-{version}-{target}"));
+    let runtime = if target.ends_with("-apple-darwin") {
+        base.join("Baylee.app/Contents/MacOS/baylee-runtime")
+    } else if target.ends_with("-windows-msvc") {
+        base.join("baylee-runtime.exe")
+    } else {
+        base.join("baylee-runtime")
+    };
+    ensure!(
+        Command::new(runtime)
+            .arg("--check-local-engine")
+            .status()
+            .context("starting the packaged renderer")?
+            .success(),
+        "the packaged renderer and engine could not agree"
+    );
+    Ok(())
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Component<'a> {
+    target: &'a str,
+    inputs: &'a str,
+}
+
+impl Component<'_> {
+    fn name(&self) -> String {
+        format!("{PACKAGE}-{}-{}.zip", self.target, self.inputs)
+    }
+
+    fn program(&self) -> &'static str {
+        if self.target.ends_with("-windows-msvc") {
+            "baylee-engine-local.exe"
+        } else {
+            PACKAGE
+        }
+    }
+}
+
+pub(super) fn prepare(root: &Path, target: &str) -> Result<()> {
+    let inputs = input_key(root, target)?;
+    let component = Component {
+        target,
+        inputs: &inputs,
+    };
+    let bin = dist(root, target).join(component.program());
+    fs::create_dir_all(bin.parent().context("missing engine output directory")?)?;
+    if let Err(why) = reuse(root, &component, &bin) {
+        eprintln!("local engine cache miss: {why:#}");
+        ensure!(
+            Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+                .args([
+                    "build",
+                    "--locked",
+                    "--workspace",
+                    "--bin",
+                    PACKAGE,
+                    "--profile",
+                    "dist",
+                    "--target",
+                    target
+                ])
+                .current_dir(root)
+                .env_remove("GH_TOKEN")
+                .env(KEY, &inputs)
+                .env("BAYLEE_RELEASE_BUILD", "1")
+                .stdout(Stdio::null())
+                .status()?
+                .success(),
+            "building the local engine failed"
+        );
+        ensure!(bin.is_file(), "the dist engine was not built");
+    }
+    println!("{KEY}={inputs}");
+    Ok(())
+}
+
+pub(super) fn component(root: &Path, target: &str, out: &Path) -> Result<()> {
+    let inputs = input_key(root, target)?;
+    ensure!(
+        env::var(KEY).as_deref() == Ok(inputs.as_str()),
+        "engine inputs changed during the build"
+    );
+    component_from_prepared(root, target, out, &inputs)
+}
+
+pub(super) fn component_from_prepared(
+    root: &Path,
+    target: &str,
+    out: &Path,
+    inputs: &str,
+) -> Result<()> {
+    ensure!(
+        inputs.len() == 64
+            && inputs
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "invalid engine input key"
+    );
+    let component = Component { target, inputs };
+    let mut engine = fs::File::open(dist(root, target).join(component.program()))?;
+    fs::create_dir_all(out)?;
+    let archive = fs::File::create(out.join(component.name()))?;
+    pack(&component, archive, &mut engine)
+}
+
+fn pack(component: &Component<'_>, file: fs::File, engine: &mut impl Read) -> Result<()> {
+    let mut archive = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    archive.start_file(MANIFEST, options)?;
+    archive.write_all(&serde_json::to_vec(&component)?)?;
+    archive.start_file(component.program(), options.unix_permissions(0o755))?;
+    io::copy(engine, &mut archive)?;
+    archive.finish()?;
+    Ok(())
+}
+
+pub(super) fn dist(root: &Path, target: &str) -> PathBuf {
+    let cargo_target =
+        env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), |dir| root.join(dir));
+    cargo_target.join(target).join("dist")
+}
+
+fn input_key(root: &Path, target: &str) -> Result<String> {
+    ensure!(
+        super::policy::TARGETS
+            .iter()
+            .any(|(name, _)| name == &target),
+        "unsupported engine target"
+    );
+    let git = || {
+        let mut git = Command::new("git");
+        git.current_dir(root);
+        git
+    };
+    let dirty = capture(git().args(["status", "--porcelain", "--untracked-files=normal"]))?;
+    ensure!(dirty.is_empty(), "engine reuse needs a clean checkout");
+    let mut hash = Sha256::new();
+    feed(&mut hash, b"baylee desktop dist engine v2");
+    feed(&mut hash, target.as_bytes());
+    feed(
+        &mut hash,
+        &capture(Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into())).arg("-vV"))?,
+    );
+    feed(
+        &mut hash,
+        &capture(Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into())).arg("-V"))?,
+    );
+    if target.ends_with("-apple-darwin") {
+        feed(
+            &mut hash,
+            &capture(Command::new("xcrun").args(["--sdk", "macosx", "--show-sdk-build-version"]))?,
+        );
+    }
+    for (name, value) in env::vars_os().collect::<std::collections::BTreeMap<_, _>>() {
+        let label = name.to_string_lossy();
+        if (label.starts_with("CARGO_TARGET_") && label != "CARGO_TARGET_DIR")
+            || label.starts_with("CARGO_PROFILE_")
+            || matches!(
+                label.as_ref(),
+                "RUSTFLAGS"
+                    | "CARGO_ENCODED_RUSTFLAGS"
+                    | "RUSTC_WRAPPER"
+                    | "RUSTC_WORKSPACE_WRAPPER"
+                    | "CC"
+                    | "CXX"
+                    | "CFLAGS"
+                    | "CXXFLAGS"
+                    | "AR"
+                    | "SDKROOT"
+                    | "MACOSX_DEPLOYMENT_TARGET"
+                    | "ImageOS"
+                    | "ImageVersion"
+                    | "VCToolsVersion"
+            )
+        {
+            feed(&mut hash, name.as_encoded_bytes());
+            feed(&mut hash, value.as_encoded_bytes());
+        }
+    }
+    let tree = capture(git().args(["ls-tree", "-rz", "HEAD"]))?;
+    for entry in tree
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+    {
+        let tab = entry
+            .iter()
+            .position(|byte| *byte == b'\t')
+            .context("invalid git tree entry")?;
+        let path = &entry[tab + 1..];
+        if engine_input(path) {
+            feed(&mut hash, entry);
+        }
+    }
+    workspace_inputs(root, &mut hash)?;
+    Ok(super::artifacts::hex(&hash.finalize()))
+}
+
+fn engine_input(path: &[u8]) -> bool {
+    // Keep manifests, shared crates and out-of-crate engine assets. Exclude
+    // the renderer and the generated publication outputs that change every
+    // release even when the engine's inputs stay the same.
+    !(path.starts_with(b"crates/baylee-client/src/")
+        || path.starts_with(b"crates/baylee-client/assets/")
+        || path.starts_with(b"web/site/data/sets/set-") && path.ends_with(b".json")
+        || matches!(
+            path,
+            b"Cargo.toml"
+                | b"Cargo.lock"
+                | b"docs/api/feedback.openapi.yaml"
+                | b"docs/api/gateway-admin.openapi.yaml"
+                | b"docs/api/gateway.asyncapi.yaml"
+                | b"docs/api/gateway.openapi.yaml"
+                | b"web/site/data/sets.json"
+        ))
+}
+
+fn feed(hash: &mut Sha256, bytes: &[u8]) {
+    hash.update((bytes.len() as u64).to_le_bytes());
+    hash.update(bytes);
+}
+
+fn workspace_inputs(root: &Path, hash: &mut Sha256) -> Result<()> {
+    let mut manifest: toml::Table = toml::from_str(&fs::read_to_string(root.join("Cargo.toml"))?)
+        .context("reading workspace Cargo.toml")?;
+    let package = manifest
+        .get_mut("workspace")
+        .and_then(|v| v.get_mut("package"))
+        .and_then(toml::Value::as_table_mut)
+        .context("Cargo workspace package")?;
+    let stable = toml::Value::String("0.0.0".into());
+    let version = package
+        .insert("version".into(), stable.clone())
+        .context("Cargo workspace version")?;
+    feed(hash, toml::to_string(&manifest)?.as_bytes());
+    let mut lock: toml::Table = toml::from_str(&fs::read_to_string(root.join("Cargo.lock"))?)
+        .context("reading workspace Cargo.lock")?;
+    let locked = lock
+        .get_mut("package")
+        .and_then(toml::Value::as_array_mut)
+        .context("Cargo lockfile packages")?;
+    for package in locked {
+        let package = package.as_table_mut().context("Cargo lockfile package")?;
+        if !package.contains_key("source") && package.get("version") == Some(&version) {
+            package.insert("version".into(), stable.clone());
+        }
+    }
+    feed(hash, toml::to_string(&lock)?.as_bytes());
+    Ok(())
+}
+
+fn reuse(root: &Path, component: &Component<'_>, bin: &Path) -> Result<()> {
+    let repository = env::var("GITHUB_REPOSITORY")?;
+    let name = component.name();
+    let signature = format!("{name}.sig");
+    let mut gh = Command::new("gh");
+    gh.current_dir(root);
+    let releases: serde_json::Value = serde_json::from_slice(&capture(gh.args([
+        "release",
+        "list",
+        "-R",
+        &repository,
+        "--exclude-drafts",
+        "--limit",
+        "12",
+        "--json",
+        "tagName",
+    ]))?)?;
+    let directory = tempfile::tempdir()?;
+    for release in releases.as_array().context("invalid release list")? {
+        let tag = release["tagName"].as_str().context("missing release tag")?;
+        let mut gh = Command::new("gh");
+        let release: serde_json::Value =
+            serde_json::from_slice(&capture(gh.current_dir(root).args([
+                "release",
+                "view",
+                "-R",
+                &repository,
+                "--json",
+                "assets",
+                "--",
+                tag,
+            ]))?)?;
+        let assets = release["assets"]
+            .as_array()
+            .context("invalid release assets")?;
+        if ![&name, &signature].iter().all(|file| {
+            assets
+                .iter()
+                .any(|asset| asset["name"].as_str() == Some(file.as_str()))
+        }) {
+            continue;
+        }
+        ensure!(
+            Command::new("gh")
+                .current_dir(root)
+                .args([
+                    "release",
+                    "download",
+                    "-R",
+                    &repository,
+                    "--pattern",
+                    &name,
+                    "--pattern",
+                    &signature,
+                    "--dir",
+                ])
+                .arg(directory.path())
+                .args(["--", tag])
+                .stdout(Stdio::null())
+                .status()?
+                .success(),
+            "engine component download failed"
+        );
+        extract(
+            component,
+            &directory.path().join(&name),
+            &directory.path().join(&signature),
+            bin,
+            &trusted_keys(),
+        )?;
+        eprintln!("using the verified local engine from {tag}");
+        return Ok(());
+    }
+    anyhow::bail!("no released engine with these inputs");
+}
+
+fn extract(
+    component: &Component<'_>,
+    archive: &Path,
+    signature: &Path,
+    bin: &Path,
+    keys: &[VerifyingKey],
+) -> Result<()> {
+    let mut archive = fs::File::open(archive)?;
+    ensure!(
+        archive.metadata()?.len() <= MAX_ENGINE,
+        "oversized engine component"
+    );
+    let mut sig = Vec::new();
+    fs::File::open(signature)?.take(128).read_to_end(&mut sig)?;
+    let mut verifier = Verifier::new(&sig, keys);
+    let mut chunk = vec![0; 65_536];
+    loop {
+        let read = archive.read(&mut chunk)?;
+        if read == 0 {
+            break;
+        }
+        verifier.update(&chunk[..read]);
+    }
+    verifier.finish().1?;
+    archive.rewind()?;
+    let mut archive = zip::ZipArchive::new(archive)?;
+    ensure!(archive.len() == 2, "unexpected engine component contents");
+    let mut descriptor = Vec::new();
+    archive
+        .by_name(MANIFEST)?
+        .take(1024)
+        .read_to_end(&mut descriptor)?;
+    let kept: Component<'_> = serde_json::from_slice(&descriptor)?;
+    ensure!(
+        &kept == component,
+        "engine component names different inputs"
+    );
+    let mut engine = archive.by_name(component.program())?;
+    ensure!(
+        engine.is_file() && (1..=MAX_ENGINE).contains(&engine.size()),
+        "invalid local engine binary"
+    );
+    let mut file =
+        tempfile::NamedTempFile::new_in(bin.parent().context("missing engine directory")?)?;
+    let size = engine.size();
+    ensure!(
+        io::copy(
+            &mut engine.by_ref().take(MAX_ENGINE + 1),
+            file.as_file_mut()
+        )? == size,
+        "the local engine was truncated"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o755))?;
+    }
+    file.persist(bin)?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "engine_tests.rs"]
+mod tests;
+
+fn capture(command: &mut Command) -> Result<Vec<u8>> {
+    let output = command
+        .output()
+        .with_context(|| format!("Running {}", Path::new(command.get_program()).display()))?;
+    ensure!(
+        output.status.success(),
+        "{} failed: {}",
+        Path::new(command.get_program()).display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(output.stdout)
+}

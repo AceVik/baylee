@@ -163,14 +163,16 @@ pub(crate) fn named(
             Pickable::IGNORE,
         ))
         .id();
+    let name = aiplayers::display_name(name);
     let words = commands
         .spawn((
             Text::new(name),
-            crate::hud::tf(kit.fonts, size),
+            tf_bold(kit.fonts, size),
             TextColor(tokens::INK),
             TextLayout::no_wrap(),
+            crate::buildui::ElideText::new(name),
             Node {
-                flex_shrink: 0.0,
+                min_width: px_fixed(0.0),
                 ..default()
             },
             Pickable::IGNORE,

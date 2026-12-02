@@ -158,6 +158,7 @@ pub fn sync_table(
         &MeshMaterial3d<FeltMaterial>,
     )>,
     quality: Option<Res<crate::quality::InUse>>,
+    theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
 ) {
     // Cut to the table the tear ends on: a slab that followed its stages
     // would be re-cut three times in a second.
@@ -187,6 +188,7 @@ pub fn sync_table(
     } else {
         0.0
     };
+    let want_theme = theme.as_deref().map_or(Vec4::ZERO, |t| t.0.to_uniform());
 
     // Where the light enters: the active seat's own shore, running inward
     // round the rail. At two seats that is the reference photograph —
@@ -237,6 +239,7 @@ pub fn sync_table(
                     tail: Vec4::new(0.0, up.x, up.y, 0.0),
                     motion,
                     flat,
+                    theme: want_theme,
                 },
                 // The floor of the scene answers no clicks: a pointer on bare
                 // cloth means the table, not the thing under it.
@@ -273,6 +276,7 @@ pub fn sync_table(
                         rift: Vec4::ZERO,
                         warp: Vec4::ZERO,
                         trail: Vec4::ZERO,
+                        theme: want_theme,
                     },
                     veins: images.add(veins),
                     warp: images.add(crate::feltmat::no_warp()),
@@ -310,7 +314,8 @@ pub fn sync_table(
         && (next_tail - slab.tail).abs().max_element() <= 1e-4
         && (slab.source - source).abs().max_element() <= 1e-4
         && (slab.motion - motion).abs() <= f32::EPSILON
-        && (slab.flat - flat).abs() <= f32::EPSILON;
+        && (slab.flat - flat).abs() <= f32::EPSILON
+        && (slab.theme - want_theme).abs().max_element() <= 1e-4;
     if still && !recut && !repattern {
         return;
     }
@@ -320,6 +325,7 @@ pub fn sync_table(
     slab.source = source;
     slab.motion = motion;
     slab.flat = flat;
+    slab.theme = want_theme;
 
     if recut {
         slab.cut = span;
@@ -352,6 +358,7 @@ pub fn sync_table(
         material.params.source = source;
         material.params.motion = motion;
         material.params.flat = flat;
+        material.params.theme = want_theme;
     }
 }
 
@@ -380,10 +387,12 @@ pub(super) fn slab_mesh(span: Vec2) -> Mesh {
 /// every frame would be four meshes and four materials of pure garbage per
 /// frame for a table nobody is looking at that hard.
 #[allow(clippy::too_many_lines)] // one seat's ground, glow and piles in one pass
+#[allow(clippy::too_many_arguments)]
 pub fn sync_zones(
     mut commands: Commands,
     duel: Res<Duel>,
     prefs: Res<crate::prefs::Prefs>,
+    active_theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
     mut index: ResMut<SceneIndex>,
     mut meshes: ResMut<Assets<Mesh>>,
     (mut mats, mut materials): (
@@ -411,7 +420,15 @@ pub fn sync_zones(
         };
         seen.insert(pod.player);
         let mood = Mood::of(pod);
-        let accent = seat_accent(slot);
+        let accent = if active_theme.as_deref().is_some_and(|t| t.0.is_advent()) {
+            if slot.is_local {
+                Color::srgb(0.86, 0.69, 0.34)
+            } else {
+                Color::srgb(0.76, 0.23, 0.27)
+            }
+        } else {
+            seat_accent(slot)
+        };
         // Cut to the pod's own size and drawn at its scale (`lying_flat`),
         // so the mat's bands are the duel's on a side mat too.
         let size = slot.reach() * 2.0 + Vec2::splat(ZONE_MARGIN * 2.0);

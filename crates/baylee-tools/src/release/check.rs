@@ -13,7 +13,6 @@ use crate::package::LINUX_ICON_SIZES;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs,
-    io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -69,49 +68,70 @@ fn output(command: &mut Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// How long a started client has to log the folder it reads.
+const START_LIMIT: Duration = Duration::from_secs(60);
+
 /// The launcher logs `assets from <dir>` once the client is up; that line is
 /// how a smoke test sees which folder the started client reads
 /// (`docs/client.md` §"Where a packaged desktop build finds its fonts").
+///
+/// The verdict is the whole log, read once more after the wait. On 28.11.2026
+/// the release VMs froze for 240 s while the client was starting (the host's
+/// audio, `docs/releasing.md` §"The macOS runner"): the client had logged the
+/// line, but the loop woke past its limit and failed without reading again.
+///
+/// The launcher starts in a process group of its own, and the whole group is
+/// ended: the client it starts, and their helpers, end with it even when the
+/// launcher is gone first. Ending only the launcher's children by `pgrep` left
+/// the client running after the job.
 fn started_from(program: &Path, expect: &Path) -> Result<()> {
-    let log_path = std::env::temp_dir().join(format!("baylee-start-{}.log", std::process::id()));
-    let log = fs::File::create(&log_path)?;
-    let mut child = Command::new(program)
+    started_within(program, expect, START_LIMIT, Duration::from_millis(500))
+}
+
+/// [`started_from`] with its time limit, and the wait between two looks, given.
+pub(super) fn started_within(
+    program: &Path,
+    expect: &Path,
+    limit: Duration,
+    poll: Duration,
+) -> Result<()> {
+    let log = tempfile::Builder::new()
+        .prefix("baylee-start-")
+        .suffix(".log")
+        .tempfile()?;
+    let mut command = Command::new(program);
+    command
         .env("RUST_LOG", "info")
-        .stdout(log.try_clone()?)
-        .stderr(log)
-        .spawn()?;
+        // Its own group is not the terminal's: a read from it would stop it.
+        .stdin(Stdio::null())
+        .stdout(log.as_file().try_clone()?)
+        .stderr(log.as_file().try_clone()?);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command.spawn()?;
     let wanted = format!("assets from {}", expect.display());
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let mut seen = false;
-    while Instant::now() < deadline {
-        let mut text = String::new();
-        fs::File::open(&log_path)?.read_to_string(&mut text)?;
-        if text.contains(&wanted) {
-            seen = true;
-            break;
-        }
-        if child.try_wait()?.is_some() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(500));
+    let read = || String::from_utf8_lossy(&fs::read(log.path()).unwrap_or_default()).into_owned();
+    let deadline = Instant::now() + limit;
+    let mut ended = None;
+    while ended.is_none() && !read().contains(&wanted) && Instant::now() < deadline {
+        std::thread::sleep(poll);
+        ended = child.try_wait()?;
     }
-    // The launcher's child is the client: end both.
-    if let Ok(children) = Command::new("pgrep")
-        .args(["-P", &child.id().to_string()])
-        .output()
-    {
-        for pid in String::from_utf8_lossy(&children.stdout).split_whitespace() {
-            let _ = Command::new("kill").arg(pid).status();
-        }
-    }
+    let _ = Command::new("kill")
+        .args(["-KILL", "--", &format!("-{}", child.id())])
+        .status();
     let _ = child.kill();
     let _ = child.wait();
-    let log = fs::read_to_string(&log_path).unwrap_or_default();
-    let _ = fs::remove_file(&log_path);
-    if !seen {
-        eprintln!("{log}");
+    let text = read();
+    drop(log);
+    if !text.contains(&wanted) {
+        eprintln!("{text}");
+        let why = ended.map_or_else(
+            || format!("no such line in {limit:?}"),
+            |status| format!("the launcher ended first ({status})"),
+        );
         bail!(
-            "{} did not start a client reading {}",
+            "{} did not start a client reading {}: {why}",
             program.display(),
             expect.display()
         );
@@ -183,7 +203,12 @@ fn mac_mounted(root: &Path, mnt: &Path, install: bool, arch: &str) -> Result<()>
     // Each program is the target's one slice: an Intel dmg holding an arm
     // build (or the reverse) would install and then refuse to start.
     let slice = if arch == "x86_64" { "x86_64" } else { "arm64" };
-    for program in ["baylee-client", "baylee-runtime", "baylee-seat"] {
+    for program in [
+        "baylee-client",
+        "baylee-runtime",
+        "baylee-seat",
+        "baylee-engine-local",
+    ] {
         need(&macos.join(program))?;
         let archs = output(Command::new("lipo").arg("-archs").arg(macos.join(program)))?;
         ensure!(
@@ -276,6 +301,7 @@ fn windows(
         "baylee-client.exe",
         "baylee-runtime.exe",
         "baylee-seat.exe",
+        "baylee-engine-local.exe",
         "baylee.ico",
         "LICENSE",
         "NOTICE",
@@ -365,6 +391,70 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
         .current_dir(tmp.path())
         .stdout(Stdio::null()))?;
     let root = tmp.path().join("squashfs-root");
+    appimage_layout(&root)?;
+    println!("AppImage: layout ok");
+    output(Command::new("dpkg-deb").arg("--info").arg(&deb))?;
+    let contents = output(Command::new("dpkg-deb").arg("--contents").arg(&deb))?;
+    let has = |suffix: &str| contents.lines().any(|l| l.ends_with(suffix));
+    for program in ["baylee-runtime", "baylee-engine-local", "baylee-seat"] {
+        ensure!(
+            has(&format!("./opt/baylee/{program}")),
+            ".deb has no {program}"
+        );
+    }
+    for n in LINUX_ICON_SIZES {
+        ensure!(
+            has(&format!(
+                "./usr/share/icons/hicolor/{n}x{n}/apps/baylee.png"
+            )),
+            ".deb has no {n}px icon"
+        );
+    }
+    println!(".deb: readable");
+    if !install {
+        return Ok(());
+    }
+    ok(Command::new("sudo")
+        .args(["apt-get", "install", "-y", "--no-install-recommends"])
+        .arg(fs::canonicalize(&deb)?)
+        .arg("desktop-file-utils"))?;
+    ensure!(
+        fs::canonicalize("/usr/bin/baylee").ok().as_deref()
+            == Some(Path::new("/opt/baylee/baylee-client")),
+        "/usr/bin/baylee does not lead to the launcher"
+    );
+    for file in [
+        "/opt/baylee/baylee-runtime",
+        "/opt/baylee/baylee-seat",
+        "/opt/baylee/baylee-engine-local",
+        "/usr/share/applications/baylee.desktop",
+    ] {
+        need(Path::new(file))?;
+    }
+    for n in LINUX_ICON_SIZES {
+        need(&PathBuf::from(format!(
+            "/usr/share/icons/hicolor/{n}x{n}/apps/baylee.png"
+        )))?;
+    }
+    ok(Command::new("desktop-file-validate").arg("/usr/share/applications/baylee.desktop"))?;
+    deb_takes_links()?;
+    // Root-owned, so the launcher will not install updates here; the client
+    // only links to the release (`docs/releasing.md` §"Installers").
+    let writable = Command::new("test")
+        .args(["-w", "/opt/baylee"])
+        .status()
+        .is_ok_and(|s| s.success());
+    ensure!(!writable, "/opt/baylee is writable for this user");
+    ok(Command::new("sudo").args(["apt-get", "remove", "-y", "baylee"]))?;
+    ensure!(
+        !Path::new("/opt/baylee/baylee-client").exists(),
+        "removing the package left /opt/baylee"
+    );
+    println!(".deb: installed and removed");
+    Ok(())
+}
+
+fn appimage_layout(root: &Path) -> Result<()> {
     ensure!(
         link_target(&root.join("AppRun")) == "opt/baylee/baylee-client",
         "AppRun is not the launcher"
@@ -373,6 +463,7 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
         "baylee-client",
         "baylee-runtime",
         "baylee-seat",
+        "baylee-engine-local",
         "LICENSE",
         "NOTICE",
         "README.txt",
@@ -401,59 +492,5 @@ fn linux(out: &Path, install: bool, version: &str, arch: &str) -> Result<()> {
             && entry.lines().any(|l| l == "Exec=baylee-client %u"),
         "the AppImage's desktop entry claims no baylee: links"
     );
-    println!("AppImage: layout ok");
-    output(Command::new("dpkg-deb").arg("--info").arg(&deb))?;
-    let contents = output(Command::new("dpkg-deb").arg("--contents").arg(&deb))?;
-    let has = |suffix: &str| contents.lines().any(|l| l.ends_with(suffix));
-    ensure!(has("./opt/baylee/baylee-runtime"), ".deb has no runtime");
-    ensure!(has("./opt/baylee/baylee-seat"), ".deb has no seat bridge");
-    for n in LINUX_ICON_SIZES {
-        ensure!(
-            has(&format!(
-                "./usr/share/icons/hicolor/{n}x{n}/apps/baylee.png"
-            )),
-            ".deb has no {n}px icon"
-        );
-    }
-    println!(".deb: readable");
-    if !install {
-        return Ok(());
-    }
-    ok(Command::new("sudo")
-        .args(["apt-get", "install", "-y", "--no-install-recommends"])
-        .arg(fs::canonicalize(&deb)?)
-        .arg("desktop-file-utils"))?;
-    ensure!(
-        fs::canonicalize("/usr/bin/baylee").ok().as_deref()
-            == Some(Path::new("/opt/baylee/baylee-client")),
-        "/usr/bin/baylee does not lead to the launcher"
-    );
-    for file in [
-        "/opt/baylee/baylee-runtime",
-        "/opt/baylee/baylee-seat",
-        "/usr/share/applications/baylee.desktop",
-    ] {
-        need(Path::new(file))?;
-    }
-    for n in LINUX_ICON_SIZES {
-        need(&PathBuf::from(format!(
-            "/usr/share/icons/hicolor/{n}x{n}/apps/baylee.png"
-        )))?;
-    }
-    ok(Command::new("desktop-file-validate").arg("/usr/share/applications/baylee.desktop"))?;
-    deb_takes_links()?;
-    // Root-owned, so the launcher will not install updates here; the client
-    // only links to the release (`docs/releasing.md` §"Installers").
-    let writable = Command::new("test")
-        .args(["-w", "/opt/baylee"])
-        .status()
-        .is_ok_and(|s| s.success());
-    ensure!(!writable, "/opt/baylee is writable for this user");
-    ok(Command::new("sudo").args(["apt-get", "remove", "-y", "baylee"]))?;
-    ensure!(
-        !Path::new("/opt/baylee/baylee-client").exists(),
-        "removing the package left /opt/baylee"
-    );
-    println!(".deb: installed and removed");
     Ok(())
 }

@@ -17,6 +17,7 @@ baylee-cards-codegen.workspace = true
 # holds nothing of the client.
 baylee-client-e2e.workspace = true
 baylee-pgo.workspace = true
+baylee-update.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true
@@ -30,7 +31,7 @@ base64.workspace = true
 flate2.workspace = true
 tar.workspace = true
 zip.workspace = true
-time = { workspace = true, features = ["formatting"] }
+time = { workspace = true, features = ["formatting", "parsing"] }
 getrandom.workspace = true
 regex.workspace = true
 libloading = "0.9.1"
@@ -45,3 +46,4 @@ proc-macro2.workspace = true
 qrcodegen.workspace = true
 
 tempfile.workspace = true
+toml = "1.2"

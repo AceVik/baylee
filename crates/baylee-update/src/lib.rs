@@ -27,6 +27,8 @@
 //!   second launcher knocks on instead of opening a second window.
 //! - [`check`]: the HTTP half: asking GitHub, downloading, verifying,
 //!   staging.
+//! - [`download`]: fetching an archive: resumable, retried with backoff,
+//!   over several connections where the server honours ranges, pausable.
 //! - [`progress`]: how far staging has got, and the meter that turns a
 //!   download's bytes into a few readings a second.
 //! - [`service`]: the thread that checks at start and every six hours, and
@@ -46,6 +48,7 @@ pub mod apply;
 pub mod archive;
 pub mod bootstrap;
 pub mod check;
+pub mod download;
 pub mod launch;
 pub mod link;
 pub mod plan;

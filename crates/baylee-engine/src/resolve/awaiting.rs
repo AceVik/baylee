@@ -595,16 +595,28 @@ pub enum AwaitingOp {
     HandToTopChoice {
         /// Hand owner and chooser.
         player: PlayerId,
+        /// Subsequent players in APNAP order (empty for single-player effects).
+        remaining: Vec<PlayerId>,
+        /// Number of cards each remaining player must put on top.
+        count: u8,
     },
     /// Ordering the selected hand cards on top of this player's library.
     HandToTop {
         /// Hand owner and chooser.
         player: PlayerId,
+        /// Subsequent players in APNAP order (empty for single-player effects).
+        remaining: Vec<PlayerId>,
+        /// `Some(n)` for `PutFromHandOnTopFor`, `None` for `PutHandOnTop`.
+        count: Option<u8>,
     },
     /// Ordered hand-to-library movement after a commander replacement decision.
     HandToTopPlace {
         /// Owner of the hand and library.
         player: PlayerId,
+        /// Subsequent players in APNAP order (empty for single-player effects).
+        remaining: Vec<PlayerId>,
+        /// `Some(n)` for `PutFromHandOnTopFor`, `None` for `PutHandOnTop`.
+        count: Option<u8>,
     },
     /// A dynamic search that gathers all choices before moving cards.
     DirectedSearch(Box<super::directed_search::Selection>),
@@ -2073,12 +2085,38 @@ impl AwaitingOp {
             Self::PrivateTopPick { looked } => {
                 crate::state::structural_fingerprint(&(31u8, looked))
             }
-            Self::HandToTopChoice { player } => {
-                crate::state::structural_fingerprint(&(32u8, player))
+            Self::HandToTopChoice {
+                player,
+                remaining,
+                count,
+            } => {
+                if remaining.is_empty() {
+                    crate::state::structural_fingerprint(&(32u8, player))
+                } else {
+                    crate::state::structural_fingerprint(&(32u8, player, remaining, count))
+                }
             }
-            Self::HandToTop { player } => crate::state::structural_fingerprint(&(33u8, player)),
-            Self::HandToTopPlace { player } => {
-                crate::state::structural_fingerprint(&(70u8, player))
+            Self::HandToTop {
+                player,
+                remaining,
+                count,
+            } => {
+                if remaining.is_empty() {
+                    crate::state::structural_fingerprint(&(33u8, player))
+                } else {
+                    crate::state::structural_fingerprint(&(33u8, player, remaining, count))
+                }
+            }
+            Self::HandToTopPlace {
+                player,
+                remaining,
+                count,
+            } => {
+                if remaining.is_empty() {
+                    crate::state::structural_fingerprint(&(70u8, player))
+                } else {
+                    crate::state::structural_fingerprint(&(70u8, player, remaining, count))
+                }
             }
             Self::DirectedSearch(selection) => {
                 crate::state::structural_fingerprint(&(71u8, selection.fingerprint()))

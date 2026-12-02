@@ -10,6 +10,10 @@ fn card(name: &str) -> Result<&str, Error> {
 
 pub(crate) fn play_rows(rows: &[String]) -> Result<Vec<String>, Error> {
     rows.iter()
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            (!trimmed.is_empty()).then_some(trimmed)
+        })
         .map(|line| {
             let mut row = baylee_core::deckrow::parse(line).map_err(|_| Error::Rejected)?;
             card(&row.name)?;
@@ -22,6 +26,10 @@ pub(crate) fn play_rows(rows: &[String]) -> Result<Vec<String>, Error> {
 pub(crate) fn play_commanders(names: &[String]) -> Result<Vec<String>, Error> {
     names
         .iter()
+        .filter_map(|name| {
+            let trimmed = name.trim();
+            (!trimmed.is_empty()).then_some(trimmed)
+        })
         .map(|name| card(name).map(str::to_owned))
         .collect()
 }

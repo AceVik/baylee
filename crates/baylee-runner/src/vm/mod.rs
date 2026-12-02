@@ -12,18 +12,20 @@ use std::time::{Duration, Instant, SystemTime};
 const RUNNER_DIR: &str = "/Users/admin/actions-runner";
 const GUARD: &str = "/Users/admin/job-guard.sh";
 
-/// The job-started hook: only `repo`'s pushes to main and its dispatches run
-/// in a VM. GitHub hands a just-in-time runner whichever queued job names its
-/// label, and a fork's pull request writes its own `runs-on`; the fork policy
-/// asks for approval, and this refuses the job even then (29.10.2026). A
+/// The job-started hook: only `repo`'s pushes to main, its `v*` tags and its
+/// dispatches run in a VM. GitHub hands a just-in-time runner whichever queued
+/// job names its label, and a fork's pull request writes its own `runs-on`;
+/// the fork policy asks for approval, and this refuses the job even then
+/// (29.10.2026). A `v*` tag is a release, and only an admin can push one (the
+/// ruleset on `refs/tags/v*`); its macOS rows build here since 27.11.2026. A
 /// hook that fails stops the job before its first step.
 fn job_guard(repo: &str) -> String {
     format!(
         "#!/bin/sh\n\
          case \"$GITHUB_REPOSITORY:$GITHUB_EVENT_NAME:$GITHUB_REF\" in\n\
-         {repo}:push:refs/heads/main | {repo}:workflow_dispatch:*) exit 0 ;;\n\
+         {repo}:push:refs/heads/main | {repo}:push:refs/tags/v* | {repo}:workflow_dispatch:*) exit 0 ;;\n\
          esac\n\
-         echo \"baylee-vm runs only main pushes and dispatches of {repo}, not $GITHUB_REPOSITORY $GITHUB_EVENT_NAME $GITHUB_REF\" >&2\n\
+         echo \"baylee-vm runs only main pushes, v* tags and dispatches of {repo}, not $GITHUB_REPOSITORY $GITHUB_EVENT_NAME $GITHUB_REF\" >&2\n\
          exit 1\n"
     )
 }
@@ -64,10 +66,23 @@ impl<'a> Vm<'a> {
         })
     }
 
+    /// `--no-audio`: a job has nothing to hear or say, and with Tart's audio
+    /// passed through, the VM took the host's microphone as its input. On
+    /// 28.11.2026 the host's sound server answered none of its calls (eight
+    /// 30-second timeouts) as soon as the installed client opened its sound
+    /// in `release check-installers`, and the whole VM stood for those 240 s:
+    /// its GPU, its network, its window server. Both Mac rows of the 0.2.3
+    /// release failed their start test on it.
     fn start(&mut self, log: Option<PathBuf>) -> Result<()> {
         let mut spec = Spec::new(
             "tart",
-            ["run", &self.name, "--no-graphics", "--net-softnet"],
+            [
+                "run",
+                &self.name,
+                "--no-graphics",
+                "--no-audio",
+                "--net-softnet",
+            ],
         );
         if let Some(path) = log {
             spec = spec.with_log(path);

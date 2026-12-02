@@ -67778,7 +67778,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Forsaken Crossroads
     &[
-        "Forsaken Crossroads enters the battlefield tapped.\nAs Forsaken Crossroads enters the battlefield, choose a color.\nWhen Forsaken Crossroads enters the battlefield, scry 1. If you weren't the starting player, you may untap Forsaken Crossroads instead.\n{T}: Add one mana of the chosen color.",
+        "This land enters tapped. As it enters, choose a color.\nWhen this land enters, scry 1. If you weren't the starting player, you may untap this land instead.\n{T}: Add one mana of the chosen color.",
     ],
     &[],
     &[],
@@ -68792,7 +68792,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Forceful Cultivator
     &[
-        "This spell costs {2} less to cast if there are no land cards in your hand.\nWhen Forceful Cultivator enters the battlefield, search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+        "This spell costs {2} less to cast if there are no land cards in your hand.\nWhen this creature enters, search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
     ],
     &[],
     &[],
@@ -74683,7 +74683,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Surgical Metamorph
     &[
-        "This spell costs {1} less to cast if you weren't the starting player.\nYou may have Surgical Metamorph enter as a copy of any permanent on the battlefield, except it's an artifact in addition to its other types.",
+        "This spell costs {1} less to cast if you weren't the starting player.\nYou may have this creature enter as a copy of any permanent on the battlefield, except it's an artifact in addition to its other types.",
     ],
     &[],
     &[],
@@ -79700,7 +79700,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Radiant Smite
     &[
-        "Destroy target creature with power 4 or greater. If you weren't the starting player, you gain 4 life.\nCycling {W}\nWhen you cycle Radiant Smite, if you weren't the starting player, you gain 2 life.",
+        "Destroy target creature with power 4 or greater. If you weren't the starting player, you gain 4 life.\nCycling {W}\nWhen you cycle this card, if you weren't the starting player, you gain 2 life.",
     ],
     &[],
     &[],
@@ -85536,7 +85536,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Eager Flameguide
     &[
-        "When Eager Flameguide enters, add {C}{C}{C}. Spend this mana only to cast creature spells.\nWhen Eager Flameguide dies, exile the top two cards of your library. Until the end of your next turn, you may cast creature spells from among the exiled cards.",
+        "When this creature enters, add {C}{C}{C}. Spend this mana only to cast creature spells.\nWhen this creature dies, exile the top two cards of your library. Until the end of your next turn, you may cast creature spells from among the exiled cards.",
     ],
     &[],
     &[],
@@ -89449,7 +89449,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "This creature gets +X/+0, where X is the greatest mana value among other artifacts you control.",
     ],
-    &[],
+    // Entropic Battlecruiser
+    &[
+        "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n1+ | Whenever an opponent discards a card, they lose 3 life.\n8+ | Flying, deathtouch\nWhenever this Spacecraft attacks, each opponent discards a card. Each opponent who can't loses 3 life.",
+    ],
     // Eumidian Hatchery
     &[
         "{T}, Pay 1 life: Add {B}. Put a hatchling counter on this land.\nWhen this land is put into a graveyard from the battlefield, for each hatchling counter on it, create a 1/1 black Insect creature token with flying.",
@@ -90067,7 +90070,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever you play a land or cast a spell, draw a card.\nAt the beginning of your end step, your life total becomes half your starting life total, rounded up.",
     ],
-    &[],
+    // The Eternity Elevator
+    &[
+        "{T}: Add {C}{C}{C}.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery.)\n20+ | {T}: Add X mana of any one color, where X is the number of charge counters on The Eternity Elevator.",
+    ],
     // The Seriema
     &[
         "When The Seriema enters, search your library for a legendary creature card, reveal it, put it into your hand, then shuffle.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 7+.)\n7+ | Flying\nOther tapped legendary creatures you control have indestructible.",
@@ -99022,7 +99028,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Kicker {2} (You may pay an additional {2} as you cast this spell.)\nDeathtouch\nWhen this creature enters, if it was kicked, other creatures you control gain deathtouch until end of turn.",
     ],
     &[],
-    &[],
+    // Borg Cube
+    &[
+        "Affinity for artifact creatures\nWhenever this Spacecraft enters or attacks, assimilate a creature card exiled with it. If you can't, exile up to one target creature. (To assimilate a card, put it onto the battlefield under your control with a +1/+1 counter. It's a Borg artifact creature and loses all other creature types.)\nStation\n12+ | Artifact creatures you control have flying.",
+    ],
     // Borg Incursion
     &[
         "Create two 1/1 colorless Borg artifact creature tokens, then artifact creatures you control gain protection from the color of your choice until end of turn. (They can't be blocked, targeted, dealt damage, enchanted, or equipped by anything of that color.)",

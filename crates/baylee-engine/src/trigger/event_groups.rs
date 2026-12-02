@@ -79,11 +79,12 @@ pub(super) fn first_matching_damage(
             };
             recipient == *target
                 && amount > 0
-                && state.object(source).is_some_and(|object| {
-                    crate::eval::matches_damage_source_with_context(
-                        filter, state, object, you, context,
-                    )
-                })
+                && super::matching::damage_source_at_event(state, Some(entry), batch, source)
+                    .is_some_and(|object| {
+                        crate::eval::matches_damage_source_with_context(
+                            filter, state, object, you, context,
+                        )
+                    })
         })
         .is_some_and(|first| std::ptr::eq(&raw const first.event, event))
 }
@@ -191,7 +192,14 @@ pub(super) fn zone_batch_count(
             return false;
         }
         if from == crate::zone::Zone::Battlefield && looks_back {
-            return super::matching::departed_matches(filter, state, object, you, context);
+            return super::matching::departed_matches(
+                filter,
+                state,
+                Some(entry),
+                object,
+                you,
+                context,
+            );
         }
         let Some(current) = state.object_or_departed(object) else {
             return false;
@@ -563,6 +571,7 @@ mod tests {
                 },
                 tap_observation: None,
                 departure: None,
+                damage_source_version: None,
                 excess_damage: 0,
             })
             .collect();

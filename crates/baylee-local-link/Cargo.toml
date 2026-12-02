@@ -1,0 +1,21 @@
+[package]
+name = "baylee-local-link"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Desktop engine pipe messages and seat-view decoding"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-build.workspace = true
+baylee-record.workspace = true
+baylee-core.workspace = true
+baylee-engine.workspace = true
+baylee-protocol.workspace = true
+baylee-view.workspace = true
+prost.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

@@ -34,6 +34,12 @@ ignore = [
     # even with its own defaults off. Remove this when the migrator drops
     # that feature. The ban below restricts chrono to its database adapters.
     "RUSTSEC-2026-0543",
+    # `curve25519-dalek 5.0.0` is upgraded to `5.1.0` in Cargo.lock; only
+    # `curve25519-dalek 4.1.3` remains, pinned to `^4` by `central-crypto` ->
+    # `opaque-ke 4.0.1` / `voprf 0.5.0` with no patched stable 4.x release.
+    # The advisory affects 4.0.0-4.1.3 only when compiled with nightly Rust on
+    # AVX-512 CPUs, and Baylee compiles exclusively on stable Rust.
+    "RUSTSEC-2026-0620",
 ]
 
 [licenses]

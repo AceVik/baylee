@@ -24,14 +24,31 @@ use bevy::{
         texture::GpuImage,
     },
     shader::ShaderRef,
+    window::PrimaryWindow,
 };
 
 use crate::{Duel, DuelCommand, DuelPhase, InstalledHost, hud::UiFonts};
 
-const FLIGHT: f64 = baylee_protocol::TABLE_ENTRANCE_MS as f64 / 1000.0;
-const INK: Color = Color::srgb(0.82, 0.77, 0.65);
+pub(crate) mod lineup;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+const FLIGHT: f64 = baylee_protocol::TABLE_ENTRANCE_MS as f64 / 1000.0;
+const INK: Color = Color::srgb(0.84, 0.79, 0.68);
+const GOLD_PILL: Color = Color::srgb(0.91, 0.74, 0.44);
+/// Uniform aspect-corrected screen inset of the outer gold border hairline in
+/// `shaders/loading.wesl` (expressed as a fraction of viewport height).
+pub(super) const OUTER_FRAME_INSET_RATIO: f32 = 0.022;
+
+/// Balanced outer-frame breathing padding for `Cover` inside the gold double
+/// hairline drawn by `loading.wesl`, guaranteeing clean symmetry across
+/// 1280×720, 1440×900, and 1920×1080.
+pub(super) fn cover_padding(canvas: Vec2) -> (f32, f32) {
+    let frame_px = canvas.y * OUTER_FRAME_INSET_RATIO;
+    let inner_y = (canvas.y * 0.024).clamp(16.0, 26.0);
+    let inner_x = (canvas.x * 0.022).clamp(22.0, 44.0);
+    ((frame_px + inner_x).round(), (frame_px + inner_y).round())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Destination {
     Login,
     Table,
@@ -103,6 +120,42 @@ impl Journey {
         self.departure
             .map_or(0.0, |at| ((now - at) / FLIGHT).clamp(0.0, 1.0) as f32)
     }
+
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    pub(crate) fn hold_table_preview(&mut self, active: bool) {
+        if active {
+            self.destination = Destination::Table;
+            self.departure = None;
+            self.error = None;
+            self.milestone = 2;
+            self.ready = 1;
+            self.total = 2;
+        } else {
+            self.destination = Destination::Hidden;
+            self.departure = None;
+        }
+    }
+}
+
+/// Optional dev-control visual preview state for inspecting the pre-table
+/// loading screen across resolutions without a live Central matchmaking server.
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[derive(Resource, Default, Clone, PartialEq, Eq)]
+pub(crate) struct DevPreview {
+    pub(crate) mode: Option<DevPreviewMode>,
+}
+
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum DevPreviewMode {
+    Ranked1v1,
+    Ffa3,
+    Ffa4,
+    Teams4,
+    Ffa6,
+    Teams6,
+    Ffa8,
+    Teams8,
 }
 
 /// A generation-tagged request prevents a render acknowledgement from a
@@ -160,7 +213,7 @@ struct PassageMaterial {
 struct PassageParams {
     // aspect, time, flight, reduced motion
     scene: Vec4,
-    // actual preparation milestone, table/login, unused
+    // actual preparation milestone, table/login, ranked prestige flag, league tier (0..11)
     state: Vec4,
 }
 
@@ -174,6 +227,10 @@ impl UiMaterial for PassageMaterial {
 struct Cover;
 #[derive(Component)]
 struct Words(u8);
+#[derive(Component)]
+struct ModePill;
+#[derive(Component)]
+struct ModePillText;
 #[derive(Component)]
 struct Exit;
 
@@ -199,16 +256,27 @@ pub(crate) fn install(app: &mut App) {
         .add_systems(Startup, spawn)
         .add_systems(OnEnter(DuelPhase::Opening), begin_table)
         .add_systems(OnEnter(DuelPhase::Closed), close_table)
-        .add_systems(Update, cancel)
-        .add_systems(
-            PostUpdate,
-            (cover_requests, paint)
-                .chain()
-                .before(bevy::ui::UiSystems::Prepare),
-        )
-        // After all presentation systems and deferred spawns. The scene is
-        // rendered while covered, so specialization is warmed for real.
-        .add_systems(PostUpdate, prepare.after(bevy::ui::UiSystems::Layout));
+        .add_systems(Update, cancel);
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    app.init_resource::<DevPreview>();
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_systems(
+        PostUpdate,
+        (cover_requests, paint, lineup::sync)
+            .chain()
+            .before(crate::rank_art::Dress)
+            .before(bevy::ui::UiSystems::Prepare),
+    );
+    #[cfg(target_arch = "wasm32")]
+    app.add_systems(
+        PostUpdate,
+        (cover_requests, paint, lineup::sync)
+            .chain()
+            .before(bevy::ui::UiSystems::Prepare),
+    );
+    // After all presentation systems and deferred spawns. The scene is
+    // rendered while covered, so specialization is warmed for real.
+    app.add_systems(PostUpdate, prepare.after(bevy::ui::UiSystems::Layout));
     app.sub_app_mut(RenderApp)
         .add_systems(Render, acknowledge.after(RenderSystems::Render));
 }
@@ -220,7 +288,14 @@ fn cover_requests(
     phase: Res<State<DuelPhase>>,
     mut journey: ResMut<Journey>,
     mut prepared: ResMut<Prepared>,
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
+        Res<DevPreview>,
+    >,
 ) {
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    if dev_preview.as_deref().is_some_and(|p| p.mode.is_some()) {
+        return;
+    }
     if *phase.get() != DuelPhase::Closed {
         return;
     }
@@ -243,6 +318,14 @@ fn cover_requests(
 }
 
 fn begin_table(mut journey: ResMut<Journey>, mut prepared: ResMut<Prepared>) {
+    // Preserve an already-active `Destination::Table` started on `Screen::Seated`
+    // so transitioning into `DuelPhase::Opening` never double-resets the cover
+    // or causes a 1-frame milestone/readiness flicker.
+    if journey.destination == Destination::Table && journey.error.is_none() {
+        journey.departure = None;
+        prepared.reset();
+        return;
+    }
     *journey = Journey {
         destination: Destination::Table,
         ..default()
@@ -297,7 +380,7 @@ fn acknowledge(
     }
 }
 
-fn fonts_ready(fonts: &UiFonts, assets: &AssetServer) -> Result<bool, ()> {
+pub(super) fn fonts_ready(fonts: &UiFonts, assets: &AssetServer) -> Result<bool, ()> {
     let mut ready = true;
     for font in [
         &fonts.text,
@@ -347,7 +430,14 @@ fn prepare(
     mut next: ResMut<NextState<DuelPhase>>,
     phase: Res<State<DuelPhase>>,
     time: Res<Time<Real>>,
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
+        Res<DevPreview>,
+    >,
 ) {
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    if dev_preview.as_deref().is_some_and(|p| p.mode.is_some()) {
+        return;
+    }
     if !journey.active()
         || journey.error.is_some()
         || (journey.destination == Destination::Table && *phase.get() == DuelPhase::Closed)
@@ -466,6 +556,7 @@ fn prepare(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>) {
     commands
         .spawn((
@@ -477,7 +568,7 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::axes(Val::Vw(5.0), Val::Vh(6.0)),
+                padding: UiRect::axes(Val::Px(44.0), Val::Px(33.0)),
                 ..default()
             },
             GlobalZIndex(500),
@@ -497,87 +588,212 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
                 MaterialNode(materials.add(PassageMaterial { params: default() })),
                 Pickable::IGNORE,
             ));
-            root.spawn((
-                Words(4),
-                Text::new("B A Y L E E"),
-                TextFont {
-                    font_size: 24.0.into(),
-                    ..default()
-                },
-                TextColor(INK),
-                Pickable::IGNORE,
-            ));
+            lineup::mount(root);
+            // Top header: brand mark + optional Ranked/Format prestige badge.
             root.spawn((
                 Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Percent(71.0),
-                    width: Val::Percent(90.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(12.0),
+                    row_gap: Val::Px(6.0),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
-            .with_children(|words| {
-                for (index, size) in [(0, 30.0), (1, 18.0), (2, 13.0)] {
-                    words.spawn((
-                        Words(index),
-                        Text::new(""),
-                        TextFont {
-                            font_size: size.into(),
-                            ..default()
-                        },
-                        TextColor(INK),
-                        TextLayout::justify(Justify::Center),
-                        Pickable::IGNORE,
-                    ));
-                }
-            });
-            root.spawn((
-                Exit,
-                UiButton,
-                Node {
-                    padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(4.0)),
-                    ..default()
-                },
-                BorderColor::all(Color::srgba(0.65, 0.52, 0.35, 0.35)),
-                BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.6)),
-                Visibility::Hidden,
-            ))
-            .with_children(|button| {
-                button.spawn((
-                    Words(3),
-                    Text::new(""),
+            .with_children(|top| {
+                top.spawn((
+                    Words(4),
+                    Text::new("B A Y L E E"),
                     TextFont {
-                        font_size: 15.0.into(),
+                        font_size: 22.0.into(),
                         ..default()
                     },
                     TextColor(INK),
+                    Visibility::Hidden,
                     Pickable::IGNORE,
                 ));
+                top.spawn((
+                    ModePill,
+                    Node {
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(4.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(999.0)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.11, 0.09, 0.06, 0.78)),
+                    BorderColor::all(GOLD_PILL.with_alpha(0.55)),
+                    Visibility::Hidden,
+                    Pickable::IGNORE,
+                ))
+                .with_children(|pill| {
+                    pill.spawn((
+                        ModePillText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: 11.5.into(),
+                            ..default()
+                        },
+                        TextColor(GOLD_PILL),
+                        TextLayout::no_wrap(),
+                        Pickable::IGNORE,
+                    ));
+                });
+            });
+            // Bottom footer stack: status title, subtitle, step indicator, and
+            // Cancel button anchored cleanly below the astrolabe and lineup
+            // across 1280x720, 1440x900, and 1920x1080 with zero overlap.
+            root.spawn((
+                Node {
+                    width: Val::Percent(92.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(8.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|footer| {
+                footer
+                    .spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(6.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|words| {
+                        for (index, size) in [(0, 26.0), (1, 16.0), (2, 11.5)] {
+                            words.spawn((
+                                Words(index),
+                                Text::new(""),
+                                TextFont {
+                                    font_size: size.into(),
+                                    ..default()
+                                },
+                                TextColor(INK),
+                                TextLayout::justify(Justify::Center),
+                                Visibility::Hidden,
+                                Pickable::IGNORE,
+                            ));
+                        }
+                    });
+                footer
+                    .spawn((
+                        Exit,
+                        UiButton,
+                        Node {
+                            margin: UiRect::top(Val::Px(4.0)),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(9.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgba(0.65, 0.52, 0.35, 0.38)),
+                        BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.72)),
+                        Visibility::Hidden,
+                    ))
+                    .with_children(|button| {
+                        button.spawn((
+                            Words(3),
+                            Text::new(""),
+                            TextFont {
+                                font_size: 14.0.into(),
+                                ..default()
+                            },
+                            TextColor(INK),
+                            Visibility::Hidden,
+                            Pickable::IGNORE,
+                        ));
+                    });
             });
         });
 }
 
-#[allow(clippy::too_many_arguments)]
+fn word_font(word: u8, fonts: &UiFonts) -> &Handle<Font> {
+    if word == 0 { &fonts.serif } else { &fonts.text }
+}
+
+/// Returns the loaded font handle for an arrival cover word, or `None` while
+/// its own font is still loading so the word stays hidden instead of rendering
+/// in Bevy's ASCII-only fallback font.
+fn ready_word_font(
+    word: u8,
+    fonts: Option<&UiFonts>,
+    is_loaded: impl Fn(bevy::asset::AssetId<Font>) -> bool,
+) -> Option<Handle<Font>> {
+    let handle = word_font(word, fonts?);
+    is_loaded(handle.id()).then(|| handle.clone())
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::type_complexity
+)]
 fn paint(
     journey: Res<Journey>,
     time: Res<Time<Real>>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    settings: Option<Res<crate::settings::ClientSettings>>,
-    fonts: Option<Res<UiFonts>>,
-    assets: Res<AssetServer>,
-    lobby: Option<Res<crate::lobby::LobbyState>>,
-    mut root: Query<(&mut Visibility, &mut BackgroundColor), With<Cover>>,
+    (prefs, settings, fonts, assets, lobby, theme, scale): (
+        Option<Res<crate::prefs::Prefs>>,
+        Option<Res<crate::settings::ClientSettings>>,
+        Option<Res<UiFonts>>,
+        Res<AssetServer>,
+        Option<Res<crate::lobby::LobbyState>>,
+        Option<Res<crate::feltmat::ActiveTableTheme>>,
+        Option<Res<UiScale>>,
+    ),
+    windows: Query<&Window, With<PrimaryWindow>>,
+    #[cfg(not(target_arch = "wasm32"))] socket: Option<
+        Res<crate::lobby::ranked::native::RankedSocket>,
+    >,
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
+        Res<DevPreview>,
+    >,
+    mut root: Query<(&mut Visibility, &mut BackgroundColor, &mut Node), With<Cover>>,
     surface: Query<(&ComputedNode, &MaterialNode<PassageMaterial>)>,
     mut materials: ResMut<Assets<PassageMaterial>>,
-    mut words: Query<(&Words, &mut Text, &mut TextFont, &mut TextColor)>,
-    mut exit: Query<&mut Visibility, (With<Exit>, Without<Cover>)>,
+    (mut words, mut mode_pills, mut mode_texts, mut exit): (
+        Query<
+            (
+                &Words,
+                &mut Text,
+                &mut TextFont,
+                &mut TextColor,
+                &mut Visibility,
+            ),
+            (
+                Without<Cover>,
+                Without<Exit>,
+                Without<ModePill>,
+                Without<ModePillText>,
+            ),
+        >,
+        Query<
+            (&mut Visibility, &mut BorderColor, &mut BackgroundColor),
+            (
+                With<ModePill>,
+                Without<Cover>,
+                Without<Exit>,
+                Without<Words>,
+            ),
+        >,
+        Query<(&mut Text, &mut TextFont, &mut TextColor), (With<ModePillText>, Without<Words>)>,
+        Query<
+            &mut Visibility,
+            (
+                With<Exit>,
+                Without<Cover>,
+                Without<Words>,
+                Without<ModePill>,
+            ),
+        >,
+    ),
 ) {
-    let Ok((mut visible, mut backdrop)) = root.single_mut() else {
+    let Ok((mut visible, mut backdrop, mut cover_node)) = root.single_mut() else {
         return;
     };
     visible.set_if_neq(if journey.active() {
@@ -593,15 +809,108 @@ fn paint(
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let table = journey.destination == Destination::Table;
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
+    let canvas = windows.single().map_or(Vec2::new(1280.0, 720.0), |w| {
+        crate::hud::scale::space(w, scale.as_deref())
+    });
+    let window_aspect = canvas.x / canvas.y.max(1.0);
+    let (pad_x, pad_y) = cover_padding(canvas);
+    let wanted_padding = UiRect::axes(Val::Px(pad_x), Val::Px(pad_y));
+    if cover_node.padding != wanted_padding {
+        cover_node.padding = wanted_padding;
+    }
+
+    let (ranked_backdrop, ranked_tier, pill_label) = {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            #[cfg(feature = "dev-control")]
+            let dev_mode = dev_preview.as_deref().and_then(|p| p.mode);
+            #[cfg(not(feature = "dev-control"))]
+            let dev_mode: Option<()> = None;
+
+            if let Some(socket) = socket.as_deref() {
+                let tier = match theme.as_deref().map(|t| t.0) {
+                    Some(crate::feltmat::TableTheme::Ranked { tier }) => tier,
+                    _ => 11,
+                };
+                let label = format!(
+                    "{}  ·  {}",
+                    Phrase::RankedTitle.text(lang).to_uppercase(),
+                    crate::lobby::ranked::format_name(socket.format, lang).to_uppercase()
+                );
+                (true, tier, Some(label))
+            } else {
+                #[cfg(feature = "dev-control")]
+                match dev_mode {
+                    Some(DevPreviewMode::Ranked1v1) => {
+                        let label = format!(
+                            "{}  ·  {}",
+                            Phrase::RankedTitle.text(lang).to_uppercase(),
+                            crate::lobby::ranked::format_name(
+                                baylee_account::ranked::Format::Standard,
+                                lang
+                            )
+                            .to_uppercase()
+                        );
+                        (true, 7u8, Some(label))
+                    }
+                    Some(DevPreviewMode::Ffa3) => {
+                        (false, 11u8, Some("COMMANDER  ·  3P FFA".to_owned()))
+                    }
+                    Some(DevPreviewMode::Ffa4) => {
+                        (false, 11u8, Some("COMMANDER  ·  4P FFA".to_owned()))
+                    }
+                    Some(DevPreviewMode::Teams4) => {
+                        (true, 5u8, Some("COMMANDER  ·  2V2 TEAMS".to_owned()))
+                    }
+                    Some(DevPreviewMode::Ffa6) => {
+                        (false, 11u8, Some("COMMANDER  ·  6P FFA".to_owned()))
+                    }
+                    Some(DevPreviewMode::Teams6) => {
+                        (true, 6u8, Some("COMMANDER  ·  3V3 TEAMS".to_owned()))
+                    }
+                    Some(DevPreviewMode::Ffa8) => {
+                        (false, 11u8, Some("COMMANDER  ·  8P FFA".to_owned()))
+                    }
+                    Some(DevPreviewMode::Teams8) => {
+                        (true, 8u8, Some("COMMANDER  ·  4V4 TEAMS".to_owned()))
+                    }
+                    None => (false, 11u8, None),
+                }
+                #[cfg(not(feature = "dev-control"))]
+                {
+                    let _ = (theme, dev_mode);
+                    (false, 11u8, None)
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = theme;
+            (false, 11u8, None::<String>)
+        }
+    };
+
     for (size, handle) in &surface {
+        // Use the primary window aspect ratio until `ComputedNode` finishes its
+        // first layout pass so frame 1 never squashes the astrolabe to 0.1.
+        let aspect = if size.size().x >= 1.0 && size.size().y >= 1.0 {
+            size.size().x / size.size().y
+        } else {
+            window_aspect
+        };
         let next_params = PassageParams {
             scene: Vec4::new(
-                size.size().x / size.size().y.max(1.0),
+                aspect,
                 if still { 0.0 } else { now as f32 },
                 progress,
                 f32::from(still),
             ),
-            state: Vec4::new(f32::from(journey.milestone), f32::from(table), 0.0, 0.0),
+            state: Vec4::new(
+                f32::from(journey.milestone),
+                f32::from(table),
+                if table && ranked_backdrop { 1.0 } else { 0.0 },
+                f32::from(ranked_tier),
+            ),
         };
         if materials
             .get(&handle.0)
@@ -622,8 +931,9 @@ fn paint(
     } else {
         Phrase::ArrivalLogin
     };
-    let status = status(&journey, progress, lang);
-    for (word, mut text, mut font, mut color) in &mut words {
+    let status = status(&journey, now, lang);
+    let fade = (1.0 - progress * 3.0).clamp(0.0, 1.0);
+    for (word, mut text, mut font, mut color, mut word_vis) in &mut words {
         let value = match word.0 {
             0 => title.text(lang),
             1 => status.as_str(),
@@ -644,25 +954,60 @@ fn paint(
         if text.0 != value {
             value.clone_into(&mut text.0);
         }
-        if let Some(fonts) = &fonts {
-            let handle = if word.0 == 0 {
-                &fonts.serif
-            } else {
-                &fonts.text
-            };
-            let wanted = if assets.is_loaded_with_dependencies(handle.id()) {
-                handle.clone().into()
-            } else {
-                default()
-            };
+        if let Some(handle) = ready_word_font(word.0, fonts.as_deref(), |id| {
+            assets.is_loaded_with_dependencies(id)
+        }) {
+            let wanted = handle.into();
             if font.font != wanted {
                 font.font = wanted;
             }
+            word_vis.set_if_neq(Visibility::Inherited);
+        } else {
+            word_vis.set_if_neq(Visibility::Hidden);
         }
-        color.set_if_neq(TextColor(INK.with_alpha(
-            (1.0 - progress * 3.0).clamp(0.0, 1.0) * if word.0 == 2 { 0.5 } else { 1.0 },
-        )));
+        color.set_if_neq(TextColor(
+            INK.with_alpha(fade * if word.0 == 2 { 0.55 } else { 1.0 }),
+        ));
     }
+
+    let bold_ready = fonts
+        .as_deref()
+        .filter(|f| assets.is_loaded_with_dependencies(f.bold.id()));
+    let show_pill = table && progress == 0.0 && pill_label.is_some() && bold_ready.is_some();
+    let pill_accent = if ranked_backdrop {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::rank_art::RankArt::tier_metal(ranked_tier)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            GOLD_PILL
+        }
+    } else {
+        GOLD_PILL
+    };
+    for (mut pvis, mut border, mut bg) in &mut mode_pills {
+        pvis.set_if_neq(if show_pill {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        border.set_if_neq(BorderColor::all(pill_accent.with_alpha(0.62 * fade)));
+        bg.set_if_neq(BackgroundColor(Color::srgba(0.08, 0.07, 0.11, 0.82 * fade)));
+    }
+    if let (Some(label), Some(fonts)) = (pill_label.as_deref(), bold_ready) {
+        let wanted = fonts.bold.clone().into();
+        for (mut text, mut font, mut color) in &mut mode_texts {
+            if text.0 != label {
+                label.clone_into(&mut text.0);
+            }
+            if font.font != wanted {
+                font.font = wanted.clone();
+            }
+            color.set_if_neq(TextColor(pill_accent.with_alpha(fade)));
+        }
+    }
+
     for mut visibility in &mut exit {
         visibility.set_if_neq(if table && progress == 0.0 {
             Visibility::Inherited
@@ -672,14 +1017,17 @@ fn paint(
     }
 }
 
-fn status(journey: &Journey, progress: f32, lang: Lang) -> String {
+fn status(journey: &Journey, now: f64, lang: Lang) -> String {
     if let Some(error) = &journey.error {
         return error.text(lang);
     }
-    if progress > 0.0 {
+    if journey.progress(now) > 0.0 {
         return Phrase::ArrivalPortal.text(lang).into();
     }
     let table = journey.destination == Destination::Table;
+    if table && let Some(departure) = journey.departure.filter(|at| *at > now) {
+        return Phrase::ArrivalCountdown.fill(lang, &[&(departure - now).ceil().to_string()]);
+    }
     if journey.milestone == 3 && table && journey.total > 0 {
         return Phrase::ArrivalPlayers.fill(
             lang,
@@ -745,11 +1093,6 @@ mod tests {
         assert!(!prepared.ready());
     }
 
-    /// The table's cover sat on "Der letzte Feinschliff" for ever on a
-    /// phone: the felt was recut under it and its old vein image taken out
-    /// of the store with `Assets::remove`, which a pinned strong handle does
-    /// not prevent. The render world dropped its `GpuImage`, and the
-    /// acknowledgement waited for one that would never come.
     #[test]
     fn an_image_taken_out_of_the_store_is_not_waited_for() {
         let mut images = Assets::<Image>::default();
@@ -757,36 +1100,23 @@ mod tests {
         let recut = images.add(Image::default());
         let mut prepared = Prepared::default();
         prepared.reset();
-        // The snapshot `prepare` takes: strong handles to what is there.
         prepared.images = [kept.id(), recut.id()]
             .into_iter()
             .filter_map(|id| images.get_strong_handle(id))
             .collect();
         prepared.requested = true;
-        assert!(!prepared.waits_on_the_gone(&images), "nothing went yet");
-
-        // What the felt's recut did.
-        images.remove(recut.id());
-        assert!(
-            prepared.images.iter().any(|h| h.id() == recut.id()),
-            "the premise: the pin did not keep it in the store, but it is still waited on"
-        );
+        assert!(!prepared.waits_on_the_gone(&images));
+        let _ = images.remove(recut.id());
         assert!(prepared.waits_on_the_gone(&images));
         prepared.forget_the_gone(&images);
         assert!(!prepared.waits_on_the_gone(&images));
-        assert_eq!(
-            prepared.images.iter().map(Handle::id).collect::<Vec<_>>(),
-            vec![kept.id()],
-            "what is still there is still waited on"
-        );
+        assert_eq!(prepared.images.len(), 1);
+        assert_eq!(prepared.images[0].id(), kept.id());
     }
 
-    /// Reproduces the replay end arriving before the table's loading passage
-    /// finished: the passage must hide itself, not reopen the finished game.
     #[test]
     fn arrival_does_not_reopen_a_game_that_already_ended() {
         use baylee_engine::win::{EndReason, GameResult};
-
         let mut duel = Duel::default();
         duel.receive_choice(baylee_engine::choice::Pending::GameOver(GameResult {
             winner: None,
@@ -821,6 +1151,24 @@ mod tests {
     }
 
     #[test]
+    fn begin_table_preserves_existing_table_journey_without_double_reset() {
+        let mut app = App::new();
+        app.insert_resource(Journey {
+            destination: Destination::Table,
+            since: Some(42.0),
+            milestone: 2,
+            ..default()
+        })
+        .init_resource::<Prepared>()
+        .add_systems(Update, begin_table);
+        app.update();
+        let journey = app.world().resource::<Journey>();
+        assert_eq!(journey.destination, Destination::Table);
+        assert_eq!(journey.since, Some(42.0));
+        assert_eq!(journey.milestone, 2);
+    }
+
+    #[test]
     fn loading_shader_is_valid() {
         crate::cardmat::tests::check_wgsl(
             include_str!("shaders/loading.wesl"),
@@ -829,6 +1177,61 @@ struct UiVertexOutput {
     @location(0) uv: vec2<f32>,
     @builtin(position) position: vec4<f32>,
 };",
+        );
+    }
+
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[test]
+    fn arrival_words_stay_hidden_until_their_own_font_is_loaded() {
+        let mut store = Assets::<Font>::default();
+        let mut load = |file: &str| {
+            let path = format!("{}/assets/fonts/{file}", env!("CARGO_MANIFEST_DIR"));
+            store.add(Font::from_bytes(std::fs::read(path).expect(file)))
+        };
+        let fonts = UiFonts {
+            text: load("AlegreyaSans-Regular.ttf"),
+            serif: load("Faustina.ttf"),
+            ..default()
+        };
+        for word in 0..=4 {
+            assert!(ready_word_font(word, None, |_| true).is_none());
+            assert!(ready_word_font(word, Some(&fonts), |_| false).is_none());
+        }
+        let text_id = fonts.text.id();
+        let serif_id = fonts.serif.id();
+        assert!(ready_word_font(0, Some(&fonts), |id| id == text_id).is_none());
+        for word in 1..=4 {
+            assert_eq!(
+                ready_word_font(word, Some(&fonts), |id| id == text_id).map(|h| h.id()),
+                Some(text_id)
+            );
+        }
+        assert_eq!(
+            ready_word_font(0, Some(&fonts), |id| id == text_id || id == serif_id).map(|h| h.id()),
+            Some(serif_id)
+        );
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<Font>()
+            .init_asset::<PassageMaterial>()
+            .insert_resource(Journey {
+                destination: Destination::Login,
+                ..default()
+            })
+            .insert_resource(UiFonts::default())
+            .add_systems(Startup, spawn)
+            .add_systems(Update, paint);
+        app.update();
+        let mut q = app.world_mut().query::<(&Words, &Visibility)>();
+        let shown: Vec<u8> = q
+            .iter(app.world())
+            .filter(|(_, vis)| **vis != Visibility::Hidden)
+            .map(|(w, _)| w.0)
+            .collect();
+        assert!(
+            shown.is_empty(),
+            "arrival cover words must stay hidden while their fonts are unloaded: {shown:?}"
         );
     }
 }

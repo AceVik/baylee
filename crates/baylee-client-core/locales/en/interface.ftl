@@ -438,6 +438,9 @@ ChooseDeck = Choose a deck
 # Hub navigation.
 CreateTable = Create table
 
+# Concise button label for creating a table (paired with a + icon).
+CreateTableShort = Table
+
 # Hub navigation.
 # Arguments: count
 PlayerCount = { $count } players
@@ -912,6 +915,8 @@ EffectsVolume = Game sounds
 
 # Silence while another window has the focus.
 MuteInBackground = Silent in the background
+MuteAllAudio = Mute all audio
+HelpMuteAllAudio = Silence music and sound effects while keeping their volume levels
 
 # A newer release is downloaded, verified and waiting. `$version` its version.
 # Arguments: version
@@ -981,6 +986,9 @@ UpdateTrashFailed = It could not be moved to the Trash ({ $error }); drag it the
 # Why: the download's signature or checksum did not verify.
 UpdateWhyNotVerified = The download could not be verified as ours, so it was not installed.
 
+# Why: the player cancelled the download.
+UpdateWhyCancelled = You cancelled this download.
+
 # Why: anything else (no archive for this system, no signature, a
 # failed download or install).
 UpdateWhyOther = This update cannot be installed automatically.
@@ -996,8 +1004,11 @@ UpdateRestartOffer = Restart now and carry on right where you are – or later: 
 # The ready update's button: restart into it now.
 UpdateRestartNow = Restart to update
 
-# The ready update's other button: not now, for this session.
-UpdateLater = Later
+# The ready update's other button: hide for this session, install when quitting.
+UpdateLater = Install on quit
+
+# The ready update's third button: keep staged, skip installing on this exit.
+UpdateRemindLater = Remind me later
 
 # The restart could not be started. `$error` what the system said.
 # Arguments: error
@@ -1122,6 +1133,151 @@ UpdateFailedWhy = The download stopped ({ $error }). Baylee tries again at the n
 # The failed card's button: check, and download, again now.
 UpdateTryAgain = Try again
 
+# Settings: the per-device switch for parallel connections while updating.
+UpdateParallel = Parallel downloads
+
+# Under it.
+UpdateParallelWhy = Splits large updates across multiple connections for faster downloads. Off: single connection.
+
+# Step indicator: downloading the archive.
+UpdateStepDownload = Download
+
+# Step indicator: verifying checksum and signature.
+UpdateStepVerify = Verify
+
+# Step indicator: unpacking the archive.
+UpdateStepUnpack = Unpack
+
+# Step indicator: staged and ready to install.
+UpdateStepReady = Ready
+
+# Above the bar while paused.
+UpdatePaused = Paused
+
+# Table menu and settings status while paused. `$version` its version.
+# Arguments: version
+UpdatePausedLine = Update { $version } paused
+
+# Downloading card: pause the download, keeping what arrived.
+UpdatePause = Pause
+
+# Paused card: continue where the download stopped.
+UpdateResume = Resume
+
+# Downloading or paused card: stop and discard partial download.
+UpdateCancel = Cancel
+
+# Cancelled card: start downloading again.
+UpdateDownloadAgain = Download
+
+# Fold header: release notes.
+UpdateWhatsNew = What's new
+
+# Fold header: technical details.
+UpdateDetails = Details
+
+# Failed card: copy diagnostic details to clipboard.
+UpdateCopyDetails = Copy details
+
+# Failed card: confirmation once copied.
+UpdateCopied = Copied
+
+# Failed card: disk space pre-flight check refused.
+# Arguments: need, free
+UpdateNoSpace = Not enough free space to install this update ({ $need } needed, { $free } free).
+
+# Failed card hint: network issue.
+UpdateHintNetwork = Check your connection; Baylee resumes where it stopped.
+
+# Failed card hint: server error.
+UpdateHintServer = The download server returned an error; trying again shortly usually helps.
+
+# Under the speed graph: average rate.
+# Arguments: rate
+UpdateStatAverage = avg { $rate }
+
+# Under the speed graph: peak rate.
+# Arguments: rate
+UpdateStatPeak = peak { $rate }
+
+# Under the speed graph: parallel connections count.
+# Arguments: count
+UpdateStatStreams =
+    { $count ->
+        [one] { $count } connection
+       *[other] { $count } connections
+    }
+
+# Under the speed graph: resumed bytes already on disk.
+# Arguments: size
+UpdateStatResumed = resumed at { $size }
+
+# Beside the speed graph while retrying a failed connection.
+# Arguments: why, secs, attempt, of
+UpdateRetrying = Connection trouble ({ $why }) – retrying in { $secs } s, attempt { $attempt } of { $of }
+
+# Duration under a minute.
+# Arguments: secs
+UpdateTookSeconds = { $secs } s
+
+# Duration of a minute or more.
+# Arguments: mins, secs
+UpdateTookMinutes = { $mins } min { $secs } s
+
+# Relative time under a minute.
+UpdateAgoNow = just now
+
+# Relative time in minutes.
+# Arguments: count
+UpdateAgoMinutes = { $count } min ago
+
+# Relative time in hours.
+# Arguments: count
+UpdateAgoHours = { $count } h ago
+
+# Relative time in days.
+# Arguments: count
+UpdateAgoDays =
+    { $count ->
+        [one] { $count } day ago
+       *[other] { $count } days ago
+    }
+
+# Settings status: when the last update check finished.
+# Arguments: when
+UpdateLastChecked = Last checked { $when }
+
+# Details fold: version transition.
+# Arguments: from, to
+UpdateDetailVersion = Version: { $from } → { $to }
+
+# Details fold: target triple.
+# Arguments: target
+UpdateDetailTarget = Target: { $target }
+
+# Details fold: archive size.
+# Arguments: size
+UpdateDetailSize = Size: { $size }
+
+# Details fold: release publication date.
+# Arguments: date
+UpdateDetailPublished = Published: { $date }
+
+# Details fold: signature verified badge.
+UpdateDetailVerified = Signature verified (Ed25519 + SHA-256)
+
+# Details fold: transfer timing and speed summary.
+# Arguments: elapsed, avg, peak
+UpdateDetailTook = Transfer: { $elapsed } · avg { $avg } · peak { $peak }
+
+# Details fold: connection retry count.
+# Arguments: count
+UpdateDetailRetries =
+    { $count ->
+        [one] { $count } retry
+       *[other] { $count } retries
+    }
+
 # Leaves the account.
 SignOut = Sign out
 
@@ -1153,6 +1309,9 @@ YourDecks = Your decks
 
 # Opens the builder on a new deck.
 NewDeck = New deck
+
+# Concise button label for creating a new deck (paired with a + icon).
+NewDeckShort = Deck
 
 # Saves the acceptance file's starter deck.
 AddStarterDeck = Add the starter deck
@@ -1221,7 +1380,13 @@ NoNewGames = No new games can start right now — the server may be updating. Ga
 
 # Shown when a search matched nothing. `$query` is what was searched for.
 # Arguments: query
-NoTableMatches = no table matches “{ $query }”
+NoTableMatches = No table matches “{ $query }”
+
+# Shown when active filter chips hide every table.
+NoTableMatchesFilters = No table matches these filters
+
+# Clears the table list's active filter chips from its empty state.
+PlayClearFilters = Clear filters
 
 # Sits down at a table.
 Join = Join
@@ -1855,6 +2020,27 @@ NoMaxHandSize = No maximum hand size
 
 # Finish only the current creature's remaining damage division.
 AutoCombatDamage = Assign the rest automatically
+CombatShareTitle = Assign combat damage
+CombatShareRecipient = Creature receiving damage
+CombatShareConfirm = Assign this damage
+# Arguments: current, total
+CombatShareProgress = Recipient { $current } of { $total }
+# Arguments: amount
+CombatSharePool = { $amount } damage available
+# Arguments: amount
+CombatShareRemaining = { $amount } damage left after this
+# Arguments: amount
+CombatShareMinimum = Minimum · { $amount }
+# Arguments: amount
+CombatShareLethal = Lethal · { $amount }
+# Arguments: amount
+CombatShareAll = All · { $amount }
+# Arguments: target
+CombatShareTrampleTarget = Trample → { $target }
+# Arguments: amount
+CombatShareTrampleExact = { $amount } damage reaches this target
+CombatShareTramplePending = Excess goes through after all blockers have lethal damage
+CombatShareTrampleBlocked = This assignment prevents damage from trampling through
 
 # No
 ActAnswerNo = No
@@ -4307,6 +4493,12 @@ LeaveTableCost = The house plays on for you.
 # Under it in a game this client hosts offline: it ends with it.
 LeaveTableCostOffline = This game ends.
 
+# Under it in a Tower Mode duel: leaving pauses the table without conceding.
+LeaveTableCostTower = The duel pauses. You can return anytime.
+
+# The lobby’s note after a player stepped away from an active Tower duel.
+LeftTowerTable = Tower duel paused — you can return to the table anytime.
+
 # The game log panel's title (#262). Not a `Log…` phrase: those are the
 # book's own sentences, which `gamelog` writes; these are the panel's.
 GameLogTitle = Game log
@@ -5023,6 +5215,32 @@ ArrivalPortal = The portal opens
 # Counts human seats that have acknowledged render readiness.
 # Arguments: count, total
 ArrivalPlayers = Waiting for the table  ·  { $count } / { $total } ready
+
+# Time until the synchronized portal departure.
+# Arguments: seconds
+ArrivalCountdown = Table ready · Entering in { $seconds } s
+
+ArrivalPreparing = Preparing
+
+ArrivalSeatReady = Ready
+
+ArrivalSeatAi = AI player
+
+# Public team number.
+# Arguments: number
+ArrivalTeam = Team { $number }
+
+ArrivalPrivateDeck = Deck details private
+
+ArrivalDeckUndisclosed = Deck details unavailable
+
+ArrivalDeckRating = Deck rating estimate
+
+ArrivalWaiting = At the table
+
+# Second line of the card when a format has a confirmed player rating.
+# Arguments: rank, elo
+ArrivalStanding = { $rank } · { $elo } Elo
 
 # Required fonts and local assets.
 ArrivalWorld = Awakening the world
@@ -7015,6 +7233,9 @@ ShellAddAndUse = Add and use
 # The gold primary while the player holds a seat.
 ShellReturnToGame = Return to game
 
+# The gold primary while the player holds a chair at a waiting table.
+ShellReturnToTable = Return to table
+
 # Why a control is off while there is no gateway.
 ShellNeedsGateway = Needs the gateway
 
@@ -7049,6 +7270,9 @@ DiscoveryConnecting = Connecting live updates…
 
 # Localized table-discovery interface text.
 DiscoveryRefresh = Refresh tables
+
+# Concise button label for refreshing tables (paired with a refresh icon).
+DiscoveryRefreshShort = Refresh
 
 # Localized table-discovery interface text.
 DiscoveryDetails = Gateway details
@@ -7096,6 +7320,11 @@ ShellDeckDeleted = Deck deleted
 
 # The account popover.
 ShellCopyHandle = Copy my handle
+ShellDeckRecord = Deck record
+ShellProfileGames = Games
+ShellProfileStreak = Best streak
+ShellProfileNoGames = No games recorded yet
+ShellProfileActions = Click your handle for account actions
 
 # The text-size row (Display & Interface).
 ShellTextSize = Text size
@@ -8429,7 +8658,18 @@ BuildPaneDeck = Deck
 BuildNoCatalog = This gateway has no card search — the pool shows the compiled cards only
 
 # The settings section: graphics.
-SectionGraphics = Graphics
+SectionGraphics = Graphics & performance
+SectionGraphicsShort = Graphics
+SettingsPersonalGroup = Play and appearance
+SettingsServiceGroup = Account and services
+SettingsWindowAndQuality = Window and image quality
+SettingsFramePacing = Frame rates
+SettingsTableCamera = Table and camera
+SettingsGameAtmosphere = Atmosphere
+SettingsOutput = Sound output
+SettingsSoundtrack = Soundtrack
+SettingsConnectionUnchecked = Not checked yet
+SettingsConnectionChecking = Checking reachability…
 
 # The settings section: sound.
 SectionAudio = Audio
@@ -8447,7 +8687,7 @@ SectionGameplay = Gameplay
 SectionAccount = Account
 
 # The settings section: the gateway.
-SectionNetwork = Network & Gateway
+SectionNetwork = Gateway & downloads
 
 # The settings section: the language-model seat.
 SectionLanguageModels = Language models
@@ -8475,6 +8715,16 @@ SettingsNoMatch = Nothing matches
 
 # Puts the shown section's rows back.
 SettingsResetSection = Reset this section
+
+# Confirming Reset this section. `$name` is the section's name.
+# Arguments: name
+SettingsResetSectionQuestion = Reset { $name }?
+
+# Under it: what resetting a section does.
+SettingsResetSectionHint = This puts every setting in this section back to its default.
+
+# The confirmation button for Reset this section.
+SettingsResetSectionConfirm = Reset
 
 # Display & Interface, on a chip.
 SectionDisplayShort = Display
@@ -8895,6 +9145,12 @@ RowInstallUpdates = Install automatically
 
 # Updates: installing.
 HelpInstallUpdates = Downloads a signed update and installs it when you quit
+
+# Updates: parallel connections while downloading.
+RowParallelDownloads = Parallel downloads
+
+# Updates: parallel downloads help.
+HelpParallelDownloads = Splits large updates across multiple connections for faster downloads
 
 # Updates: asking now.
 RowCheckNow = Check now
@@ -9403,15 +9659,27 @@ CheckUnknown = Can't say whether this is legal for { $name }
 
 # The deck's size against a format that takes this many or more.
 # Arguments: have, need
-CheckCountAtLeast = { $have } cards, at least { $need }
+CheckCountAtLeast =
+    { $have } { $have ->
+        [one] card
+       *[other] cards
+    }, at least { $need }
 
 # The deck's size against a format that takes exactly this many.
 # Arguments: have, need
-CheckCountExactly = { $have } of { $need } cards
+CheckCountExactly =
+    { $have } of { $need } { $need ->
+        [one] card
+       *[other] cards
+    }
 
 # The deck's size where no size is known.
 # Arguments: have
-CheckCount = { $have } cards
+CheckCount =
+    { $have } { $have ->
+        [one] card
+       *[other] cards
+    }
 
 # Rows read from a stored deck are waiting for the pool.
 CheckWaitsForPool = The check waits for the card pool.
@@ -9735,7 +10003,11 @@ BuildVariantLegal = Legal
 
 # A saved variant has problems in its format.
 # Arguments: count
-BuildVariantIssues = { $count } issues
+BuildVariantIssues =
+    { $count } { $count ->
+        [one] issue
+       *[other] issues
+    }
 
 # A saved variant has not been checked.
 BuildVariantUnchecked = Unchecked
@@ -9748,7 +10020,11 @@ BuildStatAvgMana = AVG MANA VALUE
 
 # Under the average mana value: the total and the number of spells.
 # Arguments: total, spells
-BuildStatManaSub = Σ { $total } mana · { $spells } spells
+BuildStatManaSub =
+    Σ { $total } mana · { $spells } { $spells ->
+        [one] spell
+       *[other] spells
+    }
 
 # The statistics tile: the lands' share of the deck.
 BuildStatLandShare = LAND SHARE
@@ -9758,7 +10034,11 @@ BuildStatInstantSpeed = INSTANT SPEED
 
 # Under the instant-speed tile: the legendary cards.
 # Arguments: count
-BuildStatLegendary = { $count } legendary cards
+BuildStatLegendary =
+    { $count } { $count ->
+        [one] legendary card
+       *[other] legendary cards
+    }
 
 # The statistics tile: the deck's record and rank.
 BuildStatRecord = RECORD & RANK
@@ -9779,7 +10059,14 @@ BuildPipsVsSources = Cost pips vs. mana sources
 
 # One colour's detail on the colour pips card.
 # Arguments: pips, sources
-BuildPipsDetail = { $pips } pips · { $sources } sources
+BuildPipsDetail =
+    { $pips } { $pips ->
+        [one] pip
+       *[other] pips
+    } · { $sources } { $sources ->
+        [one] source
+       *[other] sources
+    }
 
 # The statistics heading over the rarity pills.
 BuildRarityDistribution = Rarity distribution
@@ -9793,19 +10080,33 @@ BuildOddsText = ≥ 2 lands: { $two_plus }% · 2–4 lands: { $two_to_four }% ·
 
 # The simulated hand's summary.
 # Arguments: lands, spells
-BuildHandSummary = Drawn hand: { $lands } lands · { $spells } non-lands
+BuildHandSummary =
+    Drawn hand: { $lands } { $lands ->
+        [one] land
+       *[other] lands
+    } · { $spells } { $spells ->
+        [one] non-land
+       *[other] non-lands
+    }
 
 # The card download popover: the number of cards downloaded.
-CardFillTileCards = Cards downloaded
+CardFillTileCards = Pictures cached
 
 # The card download popover: the download speed.
 CardFillTileSpeed = Speed
 
 # The card download popover: the size downloaded.
-CardFillTileDownloaded = Downloaded
+CardFillTileDownloaded = Downloaded this run
 
 # The card download popover: the estimated total size.
-CardFillTileTotal = Total size (est.)
+CardFillTileActive = Active time
+CardFillTileMissing = Unavailable pictures
+CardFillPanelTitle = Card pictures
+CardFillSpeedChart = Download speed over the last 24 seconds
+# Arguments: value
+CardFillChartPeak = Peak { $value }
+CardFillChartNow = Now
+CardFillPanelActions = Click the download icon for controls
 
 # The card download popover: the estimated time left.
 CardFillTileRemaining = Remaining (est.)
@@ -9941,6 +10242,7 @@ DonateButton = Support Baylee
 DonateCovered = { $have } of { $goal } a month
 # The donation sheet's title.
 DonateTitle = Keep Baylee in development
+DonateNav = Support Baylee
 # The donation sheet's lead.
 DonateLead = Baylee is free and stays free: no paywall, no paid features, no ads. It is built in spare time, and it still costs money every month. If you like it, you can help carry that.
 # The monthly goal's caption.
@@ -9990,6 +10292,31 @@ DonateOpen = Open { $platform }
 DonateNothing = A donation buys nothing, on purpose: no feature, no advantage in a game, no earlier access, no badge and no name on a list. It is a gift to a private person and not tax-deductible.
 # Where the money goes through.
 DonatePrivacy = Payment happens on the platform you choose. Baylee takes no payment and learns nothing about who gave.
+# The unified corner donation card's subtitle before figures arrive.
+# Arguments: goal
+DonateCornerTagline = 100% free · { $goal }/mo goal
+# Caption for the transparent cost-coverage milestones in the donation sheet.
+DonateMilestonesTitle = Cost coverage milestones
+# First cost milestone (100 EUR): servers and hosting.
+DonateMilestoneServers = Servers & hosting
+# Second cost milestone (280 EUR): servers, fees, media and tools.
+DonateMilestoneOps = Infrastructure & tools
+# Third cost milestone (800 EUR): full monthly goal.
+DonateMilestoneFull = Full monthly goal
+# Status tag when a cost milestone is already covered.
+DonateMilestoneReached = Covered
+# Status tag showing how much remains to reach a cost milestone.
+# Arguments: amount
+DonateMilestoneLeft = { $amount } left
+# Button to copy a donation platform's link to the clipboard.
+DonateCopyLink = Copy link
+# Confirmation label after copying a donation platform's link.
+DonateCopied = Copied
+# Label for refreshing live funding figures from Central.
+DonateRefresh = Refresh figures
+# Per-month badge on a donation platform card that reports a figure.
+# Arguments: amount
+DonatePlatformMonth = { $amount }/mo
 
 # The gateway list when no community gateway is saved.
 GatewayNoneSaved = No community gateways saved yet
@@ -10140,7 +10467,7 @@ ReplaysPerkPerspectives = All perspectives & hands
 ReplaysPerkDeterministic = Deterministic engine check
 
 # The empty replay list's button.
-ReplaysPlayNow = Play a match now
+ReplaysPlayNow = Play now
 
 # The replay list's count badge.
 # Arguments: shown, total
@@ -10548,13 +10875,23 @@ EchoesNoEnrollment = No new expedition is available right now. You can continue 
 EchoesStarterLead = Choose your commander and a playstyle. Every expedition starts fresh; your choice opens the first shop.
 # Arguments: number
 EchoesStarter = Starting deck { $number }
-# Arguments: number, revision
-EchoesConsent = Begin with starting deck { $number }? Confirm echo sharing (explanation { $revision }): your verified pre-duel builds may face other players at the same stage, played by Expert AI. Your public player identity may accompany them. You can withdraw future echo use below; private rules evidence is retained. This creates a new expedition, not a table.
+# Arguments: starter
+EchoesConsent = Begin with { $starter }? Confirm echo sharing: your verified pre-duel builds may face other players at the same stage, played by Expert AI. Your public player identity may accompany them. You can withdraw future echo use at any time on this page; private rules evidence is retained. This creates a new expedition, not a table.
 EchoesStartSharing = Choose a deck to begin a fresh run. Your verified builds and public player name may appear as Expert-AI opponents for players at the same stage. You can withdraw future echo sharing below; private rules evidence is retained.
 EchoesShopReady = Prepare your next duel
 EchoesVerifying = Your duel is being verified. Gold and the next shop appear after confirmation.
 EchoesQuarantined = This duel is paused for technical recovery. No defeat or income has been assigned.
 EchoesQuarantinedChoice = You may wait for the recovery, or retire the expedition: it then ends here, without a result.
+EchoesReturnToTable = Return to table
+EchoesDuelPausedTitle = Active Tower duel paused
+EchoesDuelPausedBody = Your Tower table is still running and waiting for you. Return to the table to continue playing, or concede from the in-duel menu. The merchant reopens once the duel ends.
+EchoesVerifyingTitle = Verifying duel result
+EchoesQuarantinedTitle = Recovering Tower duel
+EchoesPhasePlayingShort = Duel paused
+EchoesPhaseVerifyingShort = Verifying result
+EchoesPhaseQuarantinedShort = Recovering duel
+EchoesShopLockedInDuel = Locked while a Tower duel is active — return to the table to continue.
+EchoesRetireInDuelTip = Duel in progress — return to the table and concede from the in-duel menu.
 EchoesInterrupted = This expedition was closed after a technical interruption. No duel outcome was invented.
 EchoesWon = Victory
 EchoesLost = Defeat
@@ -10576,6 +10913,8 @@ EchoesConflict = Your expedition changed elsewhere. Refresh to see its current s
 EchoesTerms = Accept the current account terms before continuing.
 EchoesUpdate = Update Baylee before continuing this expedition.
 EchoesUnavailable = This choice is not currently available.
+# A Tower request found the service busy or out of reach.
+EchoesUnreachable = Tower Echoes did not answer just now. Try again in a moment.
 EchoesUnsaved = Your deck has unsaved changes. Save or discard them before entering a duel.
 EchoesInspect = Select
 EchoesTiersShow = Compare upgrade tiers
@@ -10801,9 +11140,17 @@ RunicEventEcho = Whenever you discard a card
 RunicEventWraith = Whenever a creature an opponent controls dies
 RunicEventStar = Whenever you cast or copy an instant or sorcery spell
 # Arguments: event, count
-RunicCharge = { $event }, put { $count } charge counters on this item.
+RunicCharge =
+    { $count ->
+        [one] { $event }, put { $count } charge counter on this item.
+       *[other] { $event }, put { $count } charge counters on this item.
+    }
 # Arguments: mana, charges, reward
-RunicActivate = { $mana }Remove { $charges } charge counters from this item: { $reward }. Activate from the command zone.
+RunicActivate =
+    { $charges ->
+        [one] { $mana }Remove { $charges } charge counter from this item: { $reward }. Activate from the command zone.
+       *[other] { $mana }Remove { $charges } charge counters from this item: { $reward }. Activate from the command zone.
+    }
 RunicOnce = Activate only once each turn.
 # Arguments: count
 RunicLimit = Activate only { $count } times each turn.
@@ -10816,10 +11163,18 @@ RunicRewardDrain = Each opponent loses { $count } life
 # Arguments: count
 RunicRewardScry = Scry { $count }
 # Arguments: count
-RunicRewardPlant = Create { $count } 1/1 green Plant creature tokens
+RunicRewardPlant =
+    { $count ->
+        [one] Create { $count } 1/1 green Plant creature token
+       *[other] Create { $count } 1/1 green Plant creature tokens
+    }
 RunicRewardDraw = Draw a card
 # Arguments: count
-RunicRewardSoldier = Create { $count } 1/1 white Soldier creature tokens
+RunicRewardSoldier =
+    { $count ->
+        [one] Create { $count } 1/1 white Soldier creature token
+       *[other] Create { $count } 1/1 white Soldier creature tokens
+    }
 RunicRewardMana = Add one mana of any color
 # Arguments: count
 RunicRewardGuard = Creatures you control get +0/+{ $count } until end of turn
@@ -10924,6 +11279,11 @@ ProfileAwardsFailed = Some medals could not be refreshed.
 RankedTitle = Ranked play
 RankedModeEntry = Play a 1v1 match for player and deck Elo.
 RankedBoard = Leaderboards
+RankedStandings = Standings
+RankedStandingOpenProfile = Click to open the full profile
+RankedBoardLoading = Updating…
+# Arguments: league
+RankedLeagueSelection = League: { $league }
 RankedQueue = Find a ranked opponent
 RankedPlayers = Players
 RankedDecks = Decks
@@ -11025,14 +11385,14 @@ RankedPreviewInherited = { $changed } of { $compared } copies changed · edit de
 # The ranked desk's choice of whom a search accepts (docs/proposals/ai-players.md).
 RankedOpponents = Opponents
 # The choice that keeps AI players out of a search.
-RankedOpponentsPeople = People only
+RankedOpponentsPeople = Humans only
 # The choice that lets the house AI and Baylee AI fill a search.
 RankedOpponentsLocal = Local AIs
 # The choice that also lets language models fill a search.
-RankedOpponentsAny = All AIs
+RankedOpponentsAny = Humans and all AIs
 RankedOpponentsPeopleHelp = You wait for a person, however long it takes.
 RankedOpponentsLocalHelp = If nobody comes, the house AI or Baylee AI plays you. Your moves stay on Baylee's servers.
-RankedOpponentsAnyHelp = Language models may play you too. A language model's provider receives this game's moves.
+RankedOpponentsAnyHelp = If nobody comes, AIs and language models may play you too. A language model's provider receives this game's moves.
 # Under the choice before a person has made it.
 RankedOpponentsUnset = Choose who may play you. Nothing is chosen until you do.
 # The sheet the first search opens.
@@ -11056,6 +11416,24 @@ RankedBoardPeople = People
 # The ladder's groups: AI players only.
 RankedBoardAi = AIs
 RankedBoardEmptyAi = No AI player stands in this group yet.
+# Switch label on the Ranked desk: only match against human players.
+RankedHumanOnly = Human players only
+# Compact current page out of total or discovered pages on the Ranked ladder.
+# Arguments: page, total
+RankedPageOf = Page { $page } / { $total }
+# Quick-jump button on the Ranked ladder to locate the signed-in player.
+RankedJumpToSelf = To me
+# Tooltip for the quick-jump button on the Ranked ladder.
+# Arguments: rank
+RankedJumpToSelfHint = Jump to your rank ({ $rank })
+# Pagination tooltip: jump to the first page of standings.
+RankedFirstPage = First page
+# Pagination tooltip: go to the previous page of standings.
+RankedPrevPage = Previous page
+# Pagination tooltip: go to the next page of standings.
+RankedNextPage = Next page
+# Pagination tooltip: jump to the last page of standings.
+RankedLastPage = Last page
 # What kind of mind an AI player is, inside its badge's spoken words.
 AiKindHouse = house AI
 AiKindModel = language model
@@ -11151,6 +11529,34 @@ AdventChoose = Your decision · { $mana } mana
 # Arguments: number
 AdventHint = Free hint { $number }
 AdventReset = Restart puzzle
+# Arguments: door
+AdventStartDoor = Start door { $door }
+AdventPlayAgain = Play again
+AdventRestartTable = Restart
+AdventBackCalendar = Calendar
+# Arguments: shown, total
+AdventHintToggle = Hint { $shown } / { $total }
+AdventHintShort = Hint
+AdventHideHints = Hide hints
+# Arguments: door
+AdventDoorTitle = Door { $door }
+# Arguments: turns
+AdventTurnLimit = Turn limit: { $turns }
+AdventDifficultyBeginner = Beginner
+AdventDifficultyKeywords = Keywords
+AdventDifficultySynergy = Synergy
+AdventDifficultyMaster = Master
+# Arguments: door
+AdventVictoryTitle = Door { $door } solved!
+AdventDefeatTitle = Not quite yet!
+AdventDefeatBody = Try a different line — you can restart the puzzle right away or reveal a hint.
+AdventSubmittingReward = Unlocking your reward…
+AdventRewardUnlocked = New reward unlocked!
+AdventRewardAlreadyClaimed = This door is already collected — thanks for replaying!
+AdventRewardOffline = Puzzle solved locally! Connect to the official gateway to unlock your collection reward.
+AdventRewardVerifyFailed = The gateway couldn’t verify this solution. Feel free to try again.
+AdventOpenCollection = View in My collection
+AdventLaunchFailed = The local puzzle couldn’t be started.
 
 ## A friend invite from a link (docs/client.md §"Taking up an invite from a link")
 

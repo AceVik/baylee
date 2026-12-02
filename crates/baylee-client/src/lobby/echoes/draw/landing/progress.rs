@@ -175,13 +175,29 @@ fn play(commands: &mut Commands, root: Entity, kit: Kit, ui: &Ui, run: &api::Run
                 );
             }
         }
+        api::Phase::Reserved | api::Phase::Playing if ui.settling(run) => {
+            label(
+                commands,
+                root,
+                kit,
+                Phrase::EchoesVerifying.text(lang),
+                tokens::ACCENT,
+            );
+        }
         api::Phase::Reserved | api::Phase::Playing => {
+            widgets::paragraph(
+                commands,
+                root,
+                kit,
+                Phrase::EchoesDuelPausedBody.text(lang),
+                tokens::INK,
+            );
             control(
                 commands,
                 root,
                 kit,
                 ui,
-                Phrase::TowerResume.text(lang),
+                Phrase::EchoesReturnToTable.text(lang),
                 Action::Resume,
                 !ui.model.uncertain(),
             );

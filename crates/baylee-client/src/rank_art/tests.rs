@@ -130,6 +130,7 @@ fn only_confirmed_climbs_and_new_podium_places_are_promotions() {
 fn rank_shader_entry_points_validate_on_native_frontend() {
     let ui = "struct UiVertexOutput { @location(0) uv: vec2<f32>, @builtin(position) position: vec4<f32> }; struct Globals { time: f32 };";
     crate::cardmat::tests::check_wgsl(include_str!("corona.wesl"), ui);
+    crate::cardmat::tests::check_wgsl(include_str!("../shaders/rank_glow.wesl"), ui);
     // The real WESL linker strips module prefixes. Use distinct names here for the
     // standalone gallery entry points and the portrait library's private helpers.
     let gallery = include_str!("../../../../art/baylee/ranks/finish.wgsl");
@@ -172,4 +173,48 @@ fn profile_rows_share_frame_material_and_standing_idle_uploads_nothing() {
             .last_changed()
             .is_newer_than(tick, app.world().read_change_tick())
     );
+}
+
+#[test]
+fn rank_glow_shares_material_handles_and_honors_reduce_motion() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Material>()
+        .init_asset::<GlowMaterial>()
+        .init_asset::<Image>()
+        .init_resource::<Paints>()
+        .add_systems(Update, dress);
+    let diamond = RankArt::badge("diamond", Some(2), false, None).unwrap();
+    let a = app.world_mut().spawn(RankGlow(diamond)).id();
+    let b = app.world_mut().spawn(RankGlow(diamond)).id();
+    app.update();
+    let ha = app
+        .world()
+        .get::<MaterialNode<GlowMaterial>>(a)
+        .unwrap()
+        .0
+        .id();
+    let hb = app
+        .world()
+        .get::<MaterialNode<GlowMaterial>>(b)
+        .unwrap()
+        .0
+        .id();
+    assert_eq!(ha, hb);
+    let mat = app
+        .world()
+        .resource::<Assets<GlowMaterial>>()
+        .get(ha)
+        .unwrap();
+    assert!(mat.params.timing.y > 0.5, "animated by default");
+    let mut prefs = crate::prefs::Prefs::default();
+    prefs.edit().reduce_motion = true;
+    app.insert_resource(prefs);
+    app.update();
+    let mat = app
+        .world()
+        .resource::<Assets<GlowMaterial>>()
+        .get(ha)
+        .unwrap();
+    assert_eq!(mat.params.timing.y, 0.0, "static when reduce_motion is on");
 }

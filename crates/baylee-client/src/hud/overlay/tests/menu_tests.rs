@@ -679,3 +679,55 @@ fn a_spectator_is_offered_no_way_to_sort_a_hand() {
     let mut watching = bar_of(duel);
     assert_eq!(sorts(&mut watching), 0);
 }
+
+#[test]
+fn tower_game_menu_says_leaving_pauses_the_duel_in_both_languages() {
+    let run_id = uuid::Uuid::now_v7();
+    let game_id = uuid::Uuid::now_v7();
+    let mut app = bar_of(duel_with(false));
+    let mut lobby = crate::LobbyState::from_settings(crate::settings::ClientSettings::default());
+    lobby.echoes.seat_for_test(run_id, game_id);
+    lobby
+        .lobby
+        .enter_challenge(baylee_client_core::lobby::SeatHandover {
+            game_id: game_id.to_string(),
+            seat: 0,
+            seat_token: "st".into(),
+            local: false,
+        });
+    app.insert_resource(lobby);
+
+    open_the_menu(&mut app);
+    let en_lines = said(&mut app);
+    assert!(
+        en_lines
+            .iter()
+            .any(|l| l == Phrase::LeaveTableCostTower.text(Lang::En)),
+        "EN Tower menu must explain leaving pauses the duel: {en_lines:?}"
+    );
+    assert!(
+        !en_lines
+            .iter()
+            .any(|l| l == Phrase::LeaveTableCost.text(Lang::En)),
+        "EN Tower menu must not claim the house plays on: {en_lines:?}"
+    );
+
+    app.world_mut()
+        .resource_mut::<crate::settings::ClientSettings>()
+        .lang = Lang::De.code().to_string();
+    open_the_menu(&mut app);
+    open_the_menu(&mut app);
+    let de_lines = said(&mut app);
+    assert!(
+        de_lines
+            .iter()
+            .any(|l| l == Phrase::LeaveTableCostTower.text(Lang::De)),
+        "DE Tower menu must explain leaving pauses the duel: {de_lines:?}"
+    );
+    assert!(
+        !de_lines
+            .iter()
+            .any(|l| l == Phrase::LeaveTableCost.text(Lang::De)),
+        "DE Tower menu must not claim the house plays on: {de_lines:?}"
+    );
+}

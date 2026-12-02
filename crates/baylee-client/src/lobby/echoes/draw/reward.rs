@@ -86,6 +86,9 @@ pub(super) fn draw(
         .entity(surface)
         .insert(Press::Shared(crate::lobby::SharedPress::PickerNothing));
     let scrim = surfaces::sheet(commands, surface);
+    commands
+        .entity(scrim)
+        .insert(surfaces::ModalKey(0xE0C0_0001));
     commands.entity(root).add_child(scrim);
 }
 

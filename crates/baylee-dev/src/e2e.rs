@@ -39,8 +39,10 @@ pub fn run(options: &E2e) -> Result<i32> {
             "build",
             "-p",
             "baylee-client",
+            "-p",
+            "baylee-engine-local",
             "--features",
-            "dev-control",
+            "baylee-client/dev-control",
         ]));
         if !built.is_some_and(|s| s.success()) {
             bail!("the dev-control client did not build");
@@ -97,6 +99,9 @@ fn copy_client(dir: &Path) -> Result<PathBuf> {
             built.display()
         )
     })?;
+    let engine = format!("baylee-engine-local{}", std::env::consts::EXE_SUFFIX);
+    fs::copy(Path::new("target/debug").join(&engine), bin.join(&engine))
+        .context("staging the local engine beside the e2e client")?;
     copy.canonicalize().context("the copied client")
 }
 

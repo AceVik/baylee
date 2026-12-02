@@ -1,6 +1,6 @@
 use super::{SeatKind, Session};
 use baylee_core::ids::{PlayerId, SeatSet};
-use baylee_engine::choice::PlayerAction;
+use baylee_engine::choice::{NumberPrompt, Pending, PlayerAction};
 
 impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry> Session<D, R> {
     /// How long a seat may sit on a decision, per the table's house rules
@@ -187,7 +187,44 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     #[must_use]
     pub fn timeout_action(&self, seat: PlayerId) -> Option<PlayerAction> {
         let pending = self.engine.pending_for(seat)?;
-        baylee_engine::choice::timeout_answer(pending).or_else(|| self.house_action(seat))
+        self.explicit_timeout_action(seat, pending)
+            .or_else(|| baylee_engine::choice::timeout_answer(pending))
+            .or_else(|| self.house_action(seat))
+    }
+
+    /// Cancel an in-progress cast or assign combat damage when this seat's
+    /// countdown reaches zero. These actions have a matching visible button.
+    #[must_use]
+    pub fn explicit_timeout_for(&self, seat: PlayerId) -> Option<PlayerAction> {
+        self.explicit_timeout_action(seat, self.engine.pending_for(seat)?)
+    }
+
+    pub(super) fn explicit_timeout_action(
+        &self,
+        seat: PlayerId,
+        pending: &Pending,
+    ) -> Option<PlayerAction> {
+        if self.engine.cancellable_cast(seat).is_some() {
+            return Some(PlayerAction::CancelCast);
+        }
+        let Pending::ChooseNumber {
+            player,
+            min,
+            max,
+            reason:
+                NumberPrompt::CombatDamage {
+                    source,
+                    recipient,
+                    lethal,
+                    ..
+                },
+        } = *pending
+        else {
+            return None;
+        };
+        let view = self.table().agent_view(seat, pending);
+        view.automatic_combat_share(player, source, recipient, min..=max, lethal)
+            .map(PlayerAction::ChooseNumber)
     }
 
     /// What the house answers for `seat`, if it is being asked anything.

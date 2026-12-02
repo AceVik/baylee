@@ -103,10 +103,34 @@ impl Table {
     /// A pending ACK, refused boundary or exhausted bounded output batch.
     pub fn handle(
         &mut self,
-        envelope: Envelope,
+        mut envelope: Envelope,
         remaining: &[(Clock, u32)],
     ) -> Result<Vec<Envelope>, Refusal> {
-        self.perform(|driver| driver.handle(envelope, remaining))
+        // Leaving a Tower table pauses the human seat for seamless rejoin rather
+        // than closing the engine without a rules GameOver (which would seal an
+        // unterminated record and quarantine the run). Conceding happens through
+        // PlayerAction::Concede inside the rules.
+        if let Some(v1::envelope::Msg::SeatDetached(detached)) = envelope.msg.as_mut() {
+            detached.left = false;
+        }
+        self.perform(|driver| {
+            // A resumed Tower table starts behind a fresh presentation curtain while
+            // carrying any lost human seat from the retained record. Record the return
+            // before `driver.attach` builds the opening snapshot so the seat's view no
+            // longer advertises itself as disconnected.
+            if let Some(v1::envelope::Msg::SeatAttached(attached)) = envelope.msg.as_ref()
+                && !driver.ended
+                && driver.curtain.is_some()
+                && let Ok(seat) = u8::try_from(attached.seat)
+                && driver.lost.contains(&seat)
+            {
+                if let Some(session) = driver.session.as_mut() {
+                    session.connection_back(baylee_core::ids::PlayerId::new(seat));
+                }
+                driver.lost.retain(|s| *s != seat);
+            }
+            driver.handle(envelope, remaining)
+        })
     }
 
     /// One frozen Expert decision, with exactly the same persistence barrier.
@@ -150,10 +174,18 @@ impl Table {
         self.perform(Driver::finish_entrance)
     }
 
-    /// True only after terminal output has crossed the committed record barrier.
+    /// True only after terminal rules output has crossed the committed record barrier.
     #[must_use]
     pub fn finished(&self) -> bool {
-        !self.refused && !self.barrier.waiting() && self.driver.finished()
+        !self.refused
+            && !self.barrier.waiting()
+            && self.driver.finished()
+            && self.driver.session().is_some_and(|session| {
+                matches!(
+                    session.pending(),
+                    baylee_engine::choice::Pending::GameOver(_)
+                )
+            })
     }
 
     fn perform(

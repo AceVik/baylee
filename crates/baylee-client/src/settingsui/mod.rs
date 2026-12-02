@@ -58,8 +58,6 @@ pub(crate) struct View<'a> {
     pub(crate) graphics: Graphics,
     /// The display mode's trial: seconds left.
     pub(crate) trial: Option<u32>,
-    /// How many monitors the window can stand on.
-    pub(crate) monitors: usize,
     /// What this build has.
     pub(crate) builds: Builds,
     /// The lobby's metrics, for the panels this screen hosts as they are
@@ -79,7 +77,7 @@ fn sidebar_width(kit: Kit) -> Val {
         // A phone's is narrow on purpose, but its longest word has to fit
         // at the largest step (German "Sprachmodelle" at XL).
         Frame::Phone => px_fixed(180.0 * kit.m.factor.max(1.0)),
-        _ => kit.m.px(260.0),
+        _ => kit.m.px(284.0),
     }
 }
 
@@ -219,10 +217,39 @@ fn nav(commands: &mut Commands, view: &View, kit: Kit, side: bool) -> Entity {
         .into_iter()
         .filter(|s| s.offered(view.builds) && state.settings_offered(*s))
         .collect();
+    let mut previous_group = None;
     for (i, section) in offered.iter().enumerate() {
+        let services = matches!(
+            section,
+            Section::Account
+                | Section::Network
+                | Section::Updates
+                | Section::Privacy
+                | Section::LanguageModels
+        );
+        if side && previous_group != Some(services) {
+            let caption = if services {
+                Phrase::SettingsServiceGroup
+            } else {
+                Phrase::SettingsPersonalGroup
+            };
+            let label = controls::label(
+                commands,
+                kit,
+                caption.text(lang),
+                kit.m.small,
+                tokens::MUTED,
+            );
+            commands.entity(label).insert(Node {
+                margin: UiRect::top(kit.m.px(8.0)),
+                ..default()
+            });
+            commands.entity(holder).add_child(label);
+            previous_group = Some(services);
+        }
         let on = *section == shown && state.settings_query().is_empty();
         let entry = if side {
-            nav_item(commands, kit, section.name().text(lang), on)
+            nav_item(commands, kit, *section, on)
         } else {
             controls::chip(
                 commands,
@@ -336,7 +363,7 @@ fn nav_holder(commands: &mut Commands, kit: Kit, side: bool, scroll: f32) -> (En
 }
 
 /// One section in the sidebar: a full-width row, lit when shown.
-fn nav_item(commands: &mut Commands, kit: Kit, text: &str, on: bool) -> Entity {
+fn nav_item(commands: &mut Commands, kit: Kit, section: Section, on: bool) -> Entity {
     let face = commands
         .spawn((
             Role::MenuItem,
@@ -345,6 +372,7 @@ fn nav_item(commands: &mut Commands, kit: Kit, text: &str, on: bool) -> Entity {
                 width: Val::Percent(100.0),
                 padding: UiRect::axes(kit.m.px(12.0), px_fixed(0.0)),
                 align_items: AlignItems::Center,
+                column_gap: kit.m.px(10.0),
                 border: UiRect::left(px_fixed(3.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
@@ -360,14 +388,15 @@ fn nav_item(commands: &mut Commands, kit: Kit, text: &str, on: bool) -> Entity {
     let words = controls::label(
         commands,
         kit,
-        text,
+        section.name().text(kit.lang()),
         kit.m.text,
         if on { tokens::INK } else { tokens::MUTED },
     );
     commands
         .entity(words)
         .insert(TextLayout::new(Justify::Left, LineBreak::WordBoundary));
-    commands.entity(face).add_child(words);
+    let icon = section_icon(commands, kit, section_glyph(section), kit.m.text, on);
+    commands.entity(face).add_children(&[icon, words]);
     let wrapper = controls::hit(commands, kit, face, ());
     commands
         .entity(wrapper)
@@ -388,6 +417,38 @@ fn nav_item(commands: &mut Commands, kit: Kit, text: &str, on: bool) -> Entity {
     wrapper
 }
 
+const fn section_glyph(section: Section) -> char {
+    match section {
+        Section::Graphics => '\u{f108}',
+        Section::Audio => '\u{f028}',
+        Section::Display => '\u{f031}',
+        Section::Controls => '\u{f11c}',
+        Section::Gameplay => '\u{f11b}',
+        Section::Account => '\u{f007}',
+        Section::Network => '\u{f0ac}',
+        Section::LanguageModels => crate::hud::glyph::AI_MODEL,
+        Section::Updates => crate::hud::glyph::DOWNLOAD,
+        Section::Privacy => '\u{f023}',
+    }
+}
+
+fn section_icon(commands: &mut Commands, kit: Kit, glyph: char, size: f32, active: bool) -> Entity {
+    commands
+        .spawn((
+            Node {
+                width: px_fixed(size + kit.m.scaled(5.0)),
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Text::new(glyph.to_string()),
+            crate::hud::icon_tf(kit.fonts, size * 0.88),
+            TextColor(if active { tokens::GOLD } else { tokens::MUTED }),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
 /// Whether a section has rows a reset puts back.
 const fn resettable(section: Section) -> bool {
     matches!(
@@ -398,6 +459,14 @@ const fn resettable(section: Section) -> bool {
             | Section::Controls
             | Section::Gameplay
     )
+}
+
+/// Whether `section` currently has at least one offered row the player may
+/// change (for example, Controls holds only account rows and stays disabled
+/// while signed out).
+#[must_use]
+pub(crate) fn section_has_editable_rows(section: Section, signed_in: bool, builds: Builds) -> bool {
+    settings_map::rows_of(section, builds).any(|def| rows::row_answers(def.row, signed_in))
 }
 
 /// The panel: the section's head and rows, or the search's results.
@@ -533,7 +602,13 @@ fn panel_head(commands: &mut Commands, view: &View, kit: Kit, lang: Lang) -> Ent
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(head).add_child(title);
+    let glyph = if query.is_empty() {
+        section_glyph(section)
+    } else {
+        crate::hud::glyph::MAGNIFIER
+    };
+    let icon = section_icon(commands, kit, glyph, kit.m.h1, true);
+    commands.entity(head).add_children(&[icon, title]);
     if query.is_empty() {
         let badge = scope_badge(commands, kit, section.scope(), lang);
         commands.entity(head).add_child(badge);
@@ -548,12 +623,19 @@ fn panel_head(commands: &mut Commands, view: &View, kit: Kit, lang: Lang) -> Ent
             .id();
         commands.entity(head).add_child(gap);
         if resettable(section) {
+            let signed_in = view.state.lobby.token().is_some();
+            let editable = section_has_editable_rows(section, signed_in, view.builds);
+            let live = if editable {
+                controls::Live::Yes
+            } else {
+                controls::Live::No(Phrase::SettingsSignInToChange.text(lang))
+            };
             let reset = controls::button(
                 commands,
                 kit,
                 Phrase::SettingsResetSection.text(lang),
                 controls::Weight::Ghost,
-                controls::Live::Yes,
+                live,
                 None,
                 (
                     Press::Settings(SettingsPress::ResetSection(section)),
@@ -600,7 +682,7 @@ fn scope_badge(commands: &mut Commands, kit: Kit, scope: Scope, lang: Lang) -> E
 /// shows that section.
 fn results(out: &mut Out, view: &View, query: &str) {
     let lang = out.lang;
-    let mut found = settings_map::search(query, lang, view.builds, view.monitors);
+    let mut found = settings_map::search(query, lang, view.builds);
     // A row in a section not offered here (over a table) is not found.
     found.retain(|row| view.state.settings_offered(settings_map::of(*row).section));
     if found.is_empty() {
@@ -630,6 +712,7 @@ fn results(out: &mut Out, view: &View, query: &str) {
 /// The section a press of the search's results or the nav shows, and the
 /// query cleared.
 pub(crate) fn show(state: &mut LobbyState, section: Section) {
+    state.settings_view.jump = None;
     if state.settings_section() != section {
         state.set_settings_section(section);
         state.settings_view.fill.armed = false;
@@ -688,6 +771,7 @@ pub(crate) fn reset_section(
             edit.auto = defaults.auto;
             edit.orders = defaults.orders;
             edit.ability_orders.clear();
+            edit.trigger_order = defaults.trigger_order;
         }
         Section::Account
         | Section::Network

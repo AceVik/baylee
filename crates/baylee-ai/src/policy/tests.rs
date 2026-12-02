@@ -815,3 +815,358 @@ fn optional_flash_cost_is_paid_only_when_the_ordinary_timing_is_closed() {
         ManaCost::parse("{5}{W}{W}")
     ));
 }
+
+#[test]
+fn kinnan_and_talisman_of_curiosity_plan_crop_rotation_dramatic_reversal_and_thrasios() {
+    use baylee_client_core::manaplan::{self, Step, Tap};
+    use baylee_core::mana::{ManaColor, ManaCost};
+    use baylee_engine::choice::LegalActions;
+
+    let mut view = base_view();
+    let kinnan = test_public_object(1, "Kinnan, Bonder Prodigy", 0, None);
+    let talisman = test_public_object(2, "Talisman of Curiosity", 0, None);
+    let mut legal = LegalActions {
+        abilities: vec![(talisman.id, 0), (talisman.id, 1)],
+        ..LegalActions::default()
+    };
+    view.battlefield = vec![kinnan, talisman.clone()];
+
+    let srcs = crate::seat_mana_sources(&view, &legal);
+    assert_eq!(srcs.len(), 1);
+
+    // 1) Crop Rotation ({G}) taps Talisman's colored Dear mode for Green.
+    let crop = manaplan::plan(&ManaCost::parse("{G}"), &view.seats[0].mana_pool, &srcs)
+        .expect("Crop Rotation ({G}) must plan with Kinnan + Talisman");
+    assert_eq!(
+        crop.steps,
+        vec![Step {
+            source: talisman.id,
+            tap: Tap::Ability(1),
+            color: Some(ManaColor::Green),
+            second: None,
+        }]
+    );
+
+    // 2) Dramatic Reversal ({1}{U}) taps Talisman alone for {U}{U} (with Kinnan's bonus),
+    // including when Phyrexian Metamorph copies Talisman of Curiosity.
+    let mut metamorph = test_public_object(3, "Phyrexian Metamorph", 0, None);
+    metamorph.rules = talisman.rules;
+    view.battlefield = vec![
+        test_public_object(1, "Kinnan, Bonder Prodigy", 0, None),
+        metamorph.clone(),
+    ];
+    legal.abilities = vec![(metamorph.id, 0), (metamorph.id, 1)];
+    let meta_srcs = crate::seat_mana_sources(&view, &legal);
+    let reversal = manaplan::plan(
+        &ManaCost::parse("{1}{U}"),
+        &view.seats[0].mana_pool,
+        &meta_srcs,
+    )
+    .expect("Dramatic Reversal ({1}{U}) must plan tapping Metamorph-Talisman for {U}{U}");
+    assert_eq!(
+        reversal.steps,
+        vec![Step {
+            source: metamorph.id,
+            tap: Tap::Ability(1),
+            color: Some(ManaColor::Blue),
+            second: None,
+        }]
+    );
+
+    // Talisman alone cannot pay two distinct colors ({G}{U}).
+    assert!(
+        manaplan::plan(
+            &ManaCost::parse("{G}{U}"),
+            &view.seats[0].mana_pool,
+            &meta_srcs,
+        )
+        .is_none()
+    );
+
+    // 3) Thrasios ({G}{U}) plans cleanly alongside Tropical Island.
+    let trop = test_public_object(4, "Tropical Island", 0, None);
+    view.battlefield = vec![
+        test_public_object(1, "Kinnan, Bonder Prodigy", 0, None),
+        trop.clone(),
+        talisman.clone(),
+    ];
+    legal.mana_abilities = vec![trop.id];
+    legal.abilities = vec![(talisman.id, 0), (talisman.id, 1)];
+    let thrasios_srcs = crate::seat_mana_sources(&view, &legal);
+    let thrasios = manaplan::plan(
+        &ManaCost::parse("{G}{U}"),
+        &view.seats[0].mana_pool,
+        &thrasios_srcs,
+    )
+    .expect("Thrasios ({G}{U}) must plan with Tropical Island + Talisman + Kinnan");
+    assert_eq!(thrasios.taps(), 2);
+}
+
+#[test]
+fn lions_eye_diamond_is_not_offered_to_pay_for_a_spell_in_hand() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::{CastModeKind, LegalActions};
+    use baylee_view::HandObject;
+
+    let mut view = base_view();
+    let led = test_public_object(10, "Lion's Eye Diamond", 0, None);
+    let lion = test_public_object(11, "Diamond Lion", 0, None);
+    let bolt_card = test_identity("Lightning Bolt");
+    let bolt_face = super::face(bolt_card).expect("Lightning Bolt face");
+    let bolt_id = super::ObjectId::new(50, 0);
+    view.battlefield = vec![led.clone(), lion.clone()];
+    view.hand = vec![HandObject {
+        id: bolt_id,
+        card: bolt_card,
+        name: "Lightning Bolt".into(),
+        mana_value: bolt_face.mana_cost.cmc(),
+        colors: baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::Red]),
+        types: bolt_face.types,
+        commander: false,
+    }];
+    let legal = LegalActions {
+        abilities: vec![(led.id, 0), (lion.id, 0)],
+        payable: vec![bolt_id],
+        ..LegalActions::default()
+    };
+
+    assert!(
+        crate::mana_sources(&view, &legal).is_empty(),
+        "LED and Diamond Lion must not be offered as payment sources"
+    );
+    assert!(
+        crate::seat_mana_sources(&view, &legal).is_empty(),
+        "seat_mana_sources must not plan tapping LED for a spell in hand"
+    );
+    assert!(
+        crate::plan_for_spell(
+            &ManaCost::parse("{R}"),
+            &view.seats[0].mana_pool,
+            &view,
+            &legal,
+            bolt_id,
+            CastModeKind::Normal,
+        )
+        .is_none(),
+        "Lightning Bolt in hand must not plan via Lion's Eye Diamond"
+    );
+    assert!(
+        crate::mana_sources_in_view_for(&view, bolt_id).0.is_empty(),
+        "mid-cast view estimate must also exclude PriorityOnly / DiscardHand mana abilities"
+    );
+    assert!(
+        !crate::only_makes_mana(&view, led.id, 0),
+        "LED remains offered standalone at Priority via !only_makes_mana"
+    );
+}
+
+#[test]
+fn only_makes_mana_is_false_for_the_great_henge_and_true_for_plain_or_pain_sources() {
+    let mut view = base_view();
+    let henge = test_public_object(1, "The Great Henge", 0, None);
+    let forest = test_public_object(2, "Forest", 0, None);
+    let mystic = test_public_object(3, "Elvish Mystic", 0, None);
+    let wastes = test_public_object(4, "Llanowar Wastes", 0, None);
+    view.battlefield = vec![
+        henge.clone(),
+        forest.clone(),
+        mystic.clone(),
+        wastes.clone(),
+    ];
+
+    assert!(
+        !crate::only_makes_mana(&view, henge.id, 1),
+        "The Great Henge's {{T}}: Add {{G}}{{G}}. You gain 2 life. has a beneficial non-mana effect"
+    );
+    assert!(crate::only_makes_mana(&view, forest.id, 0));
+    assert!(crate::only_makes_mana(&view, mystic.id, 0));
+    assert!(crate::only_makes_mana(&view, wastes.id, 0));
+    assert!(crate::only_makes_mana(&view, wastes.id, 1));
+}
+
+#[test]
+fn marwyn_source_power_mana_dork_scales_and_saturates_at_u8_max() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::LegalActions;
+
+    let mut view = base_view();
+    let mut marwyn = test_public_object(1, "Marwyn, the Nurturer", 0, None);
+    marwyn.power = Some(9);
+    marwyn.toughness = Some(9);
+    view.battlefield = vec![marwyn.clone()];
+    let ezuri = test_public_object(2, "Ezuri, Renegade Leader", 0, None);
+    view.battlefield.push(ezuri.clone());
+
+    let legal = LegalActions {
+        abilities: vec![(marwyn.id, 1), (ezuri.id, 1)],
+        ..LegalActions::default()
+    };
+
+    let sources = crate::seat_mana_sources(&view, &legal);
+    assert_eq!(sources.len(), 1, "Marwyn must be offered as a mana source");
+    assert_eq!(
+        sources[0].amount, 9,
+        "Marwyn at 9 power must project 9 green mana"
+    );
+
+    let plan = crate::seat_plan_for_ability(
+        &ManaCost::parse("{2}{G}{G}{G}"),
+        &view.seats[0].mana_pool,
+        &view,
+        &legal,
+        ezuri.id,
+        1,
+        false,
+    )
+    .expect("9-power Marwyn pays Ezuri overrun {2}{G}{G}{G}");
+    assert_eq!(plan.steps.len(), 1);
+    assert_eq!(plan.steps[0].source, marwyn.id);
+
+    // Extreme power > u8::MAX must saturate cleanly rather than dropping the source.
+    view.battlefield[0].power = Some(300);
+    let saturated = crate::seat_mana_sources(&view, &legal);
+    assert_eq!(saturated.len(), 1);
+    assert_eq!(saturated[0].amount, u8::MAX);
+}
+
+#[test]
+fn tinker_cost_guard_preserves_sole_black_lotus() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::{CastModeKind, LegalActions};
+    use baylee_view::HandObject;
+
+    let tinker_card = test_identity("Tinker");
+    let tinker_face = super::face(tinker_card).expect("Tinker face");
+    let tinker_id = super::ObjectId::new(10, 0);
+    let tinker_hand = HandObject {
+        id: tinker_id,
+        card: tinker_card,
+        name: "Tinker".into(),
+        mana_value: tinker_face.mana_cost.cmc(),
+        colors: baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::Blue]),
+        types: tinker_face.types,
+        commander: false,
+    };
+
+    // 1) Sole Black Lotus + Ancient Tomb + Underground Sea -> Tinker taps lands, never Lotus.
+    let mut view = base_view();
+    let lotus = test_public_object(1, "Black Lotus", 0, None);
+    let tomb = test_public_object(2, "Ancient Tomb", 0, None);
+    let sea = test_public_object(3, "Underground Sea", 0, None);
+    view.battlefield = vec![lotus.clone(), tomb.clone(), sea.clone()];
+    view.hand = vec![tinker_hand.clone()];
+    let legal = LegalActions {
+        mana_abilities: vec![tomb.id, sea.id],
+        abilities: vec![(lotus.id, 0), (tomb.id, 0)],
+        ..LegalActions::default()
+    };
+
+    let plan = crate::plan_for_spell(
+        &ManaCost::parse("{2}{U}"),
+        &view.seats[0].mana_pool,
+        &view,
+        &legal,
+        tinker_id,
+        CastModeKind::Normal,
+    )
+    .expect("Tinker must plan with Ancient Tomb + Underground Sea");
+    assert!(
+        plan.steps.iter().all(|s| s.source != lotus.id),
+        "Tinker must not sacrifice sole artifact Black Lotus for mana: {:?}",
+        plan.steps
+    );
+
+    // 2) Sole Black Lotus alone -> Tinker is unpayable.
+    let mut solo = base_view();
+    solo.battlefield = vec![lotus.clone()];
+    solo.hand = vec![tinker_hand.clone()];
+    let solo_legal = LegalActions {
+        abilities: vec![(lotus.id, 0)],
+        ..LegalActions::default()
+    };
+    assert!(
+        crate::plan_for_spell(
+            &ManaCost::parse("{2}{U}"),
+            &solo.seats[0].mana_pool,
+            &solo,
+            &solo_legal,
+            tinker_id,
+            CastModeKind::Normal,
+        )
+        .is_none(),
+        "sole Black Lotus cannot both pay Tinker mana and be sacrificed to Tinker"
+    );
+}
+
+#[test]
+fn tinker_cost_guard_retries_multi_lotus_petal_exhaustion() {
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::choice::{CastModeKind, LegalActions};
+    use baylee_view::HandObject;
+
+    let tinker_card = test_identity("Tinker");
+    let tinker_face = super::face(tinker_card).expect("Tinker face");
+    let tinker_id = super::ObjectId::new(10, 0);
+    let tinker_hand = HandObject {
+        id: tinker_id,
+        card: tinker_card,
+        name: "Tinker".into(),
+        mana_value: tinker_face.mana_cost.cmc(),
+        colors: baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::Blue]),
+        types: tinker_face.types,
+        commander: false,
+    };
+    let tomb = test_public_object(2, "Ancient Tomb", 0, None);
+    // Two Lotus Petals + Island -> cannot pay {2}{U} and still leave 1 artifact.
+    let petal1 = test_public_object(4, "Lotus Petal", 0, None);
+    let petal2 = test_public_object(5, "Lotus Petal", 0, None);
+    let island = test_public_object(6, "Island", 0, None);
+    let mut petals_only = base_view();
+    petals_only.battlefield = vec![petal1.clone(), petal2.clone(), island.clone()];
+    petals_only.hand = vec![tinker_hand.clone()];
+    let petals_legal = LegalActions {
+        mana_abilities: vec![island.id],
+        abilities: vec![(petal1.id, 0), (petal2.id, 0)],
+        ..LegalActions::default()
+    };
+    assert!(
+        crate::plan_for_spell(
+            &ManaCost::parse("{2}{U}"),
+            &petals_only.seats[0].mana_pool,
+            &petals_only,
+            &petals_legal,
+            tinker_id,
+            CastModeKind::Normal,
+        )
+        .is_none(),
+        "two Lotus Petals + Island cannot pay {{2}}{{U}} while leaving an artifact for Tinker"
+    );
+
+    // 4) Two Lotus Petals + Ancient Tomb + Island -> retries and leaves at least 1 Petal.
+    let mut petals_plus_tomb = petals_only;
+    petals_plus_tomb.battlefield.push(tomb.clone());
+    let petals_tomb_legal = LegalActions {
+        mana_abilities: vec![island.id, tomb.id],
+        abilities: vec![(petal1.id, 0), (petal2.id, 0), (tomb.id, 0)],
+        ..LegalActions::default()
+    };
+    let retry_plan = crate::plan_for_spell(
+        &ManaCost::parse("{2}{U}"),
+        &petals_plus_tomb.seats[0].mana_pool,
+        &petals_plus_tomb,
+        &petals_tomb_legal,
+        tinker_id,
+        CastModeKind::Normal,
+    )
+    .expect("two Petals + Ancient Tomb + Island pays Tinker while leaving an artifact");
+    let petals_sacrificed = retry_plan
+        .steps
+        .iter()
+        .filter(|s| s.source == petal1.id || s.source == petal2.id)
+        .count();
+    assert!(
+        petals_sacrificed <= 1,
+        "at least one Lotus Petal must stay on the battlefield for Tinker: {:?}",
+        retry_plan.steps
+    );
+}

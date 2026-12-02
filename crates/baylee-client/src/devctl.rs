@@ -126,6 +126,92 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
         .then_some((f32::from(width), f32::from(height)))
 }
 
+/// `/advent {"action":"calendar"}` or `{"action":"launch","door":1}` (or `"hint"`, `"restart"`,
+/// `"leave"`, `"victory"`): drives the offline Advent calendar dialog, 3D table, and HUD during
+/// `dev-control` verification.
+#[cfg(not(target_arch = "wasm32"))]
+fn stage_advent(
+    mut control: ResMut<DevControl>,
+    mut out: MessageWriter<crate::advent_duel::AdventCommand>,
+    mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
+    mut book: Option<ResMut<crate::lobby::advent::Book>>,
+    mut images: Option<ResMut<Assets<Image>>>,
+    mut next: Option<ResMut<NextState<crate::DuelPhase>>>,
+) {
+    #[derive(serde::Deserialize)]
+    struct Ask {
+        action: String,
+        #[serde(default = "default_door")]
+        door: u8,
+        #[serde(default = "default_year")]
+        year: u16,
+    }
+    const fn default_door() -> u8 {
+        1
+    }
+    const fn default_year() -> u16 {
+        2026
+    }
+    if control.advent_jobs.is_empty() {
+        return;
+    }
+    for job in std::mem::take(&mut control.advent_jobs) {
+        let answer = match serde_json::from_str::<Ask>(&job.body) {
+            Ok(ask) => match ask.action.as_str() {
+                "calendar" => {
+                    if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
+                    {
+                        book.seed_dev_calendar(images);
+                        r#"{"ok":true,"screen":"calendar"}"#.to_string()
+                    } else {
+                        r#"{"error":"advent book unavailable"}"#.to_string()
+                    }
+                }
+                "launch" => {
+                    out.write(crate::advent_duel::AdventCommand::Launch {
+                        year: ask.year,
+                        door: ask.door,
+                        already_claimed: false,
+                    });
+                    format!("{{\"ok\":true,\"door\":{}}}", ask.door)
+                }
+                "hint" => {
+                    out.write(crate::advent_duel::AdventCommand::ToggleHint);
+                    "{\"ok\":true}".to_string()
+                }
+                "restart" => {
+                    out.write(crate::advent_duel::AdventCommand::Restart);
+                    "{\"ok\":true}".to_string()
+                }
+                "leave" => {
+                    out.write(crate::advent_duel::AdventCommand::Leave(
+                        crate::advent_duel::ReturnTarget::Calendar,
+                    ));
+                    "{\"ok\":true}".to_string()
+                }
+                "victory" => {
+                    if let Some(adv) = advent.as_deref_mut()
+                        && let Some(active) = adv.active.as_mut()
+                    {
+                        active.outcome = Some(crate::advent_duel::PuzzleOutcome::Victory);
+                        active.submission = crate::advent_duel::SubmissionState::OfflineLocal;
+                        adv.touch();
+                        if let Some(next) = next.as_deref_mut() {
+                            next.set(crate::DuelPhase::Finished);
+                        }
+                        "{\"ok\":true}".to_string()
+                    } else {
+                        "{\"error\":\"no active advent puzzle\"}".to_string()
+                    }
+                }
+                other => format!("{{\"error\":\"unknown action {other}\"}}"),
+            },
+            Err(why) => format!("{{\"error\":\"{why}\"}}"),
+        };
+        let _ = job.reply.send(answer);
+    }
+}
+
 /// `/reveal {"count":3}`: a reveal by another seat of this seat's first
 /// hand cards, stood up as a host's line would (`reveal.rs`).
 fn stage_reveals(mut control: ResMut<DevControl>, duel: Option<ResMut<Duel>>) {
@@ -144,24 +230,37 @@ fn stage_reveals(mut control: ResMut<DevControl>, duel: Option<ResMut<Duel>>) {
 
 /// `/seed`: large data for a fixed scenario (`seed.rs`); `/images`: what the
 /// image assets hold (`images.rs`).
+#[allow(clippy::too_many_arguments)]
 fn seed_the_scenario(
     mut control: ResMut<DevControl>,
     host: Option<ResMut<crate::social::SocialHost>>,
+    lobby: Option<ResMut<crate::lobby::LobbyState>>,
     duel: Option<ResMut<Duel>>,
     images: Res<Assets<Image>>,
     mut pictures: Option<ResMut<seed::Pictures>>,
+    mut theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
+    mut journey: Option<ResMut<crate::arrival::Journey>>,
+    #[cfg(not(target_arch = "wasm32"))] mut dev_preview: Option<ResMut<crate::arrival::DevPreview>>,
 ) {
     if control.seed_jobs.is_empty() {
         return;
     }
-    let (mut host, mut duel) = (host, duel);
+    let (mut host, mut lobby, mut duel) = (host, lobby, duel);
     for job in std::mem::take(&mut control.seed_jobs) {
         let answer = if job.path == "/images" {
             images::answer(&images)
         } else {
+            seed::apply_visual_overrides(
+                &job.body,
+                theme.as_deref_mut(),
+                journey.as_deref_mut(),
+                #[cfg(not(target_arch = "wasm32"))]
+                dev_preview.as_deref_mut(),
+            );
             seed::answer(
                 &job.body,
                 host.as_deref_mut(),
+                lobby.as_deref_mut(),
                 duel.as_deref_mut(),
                 pictures.as_deref_mut(),
             )
@@ -515,6 +614,8 @@ impl Plugin for DevControlPlugin {
             shell_jobs: Vec::new(),
             reveal_jobs: Vec::new(),
             seed_jobs: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            advent_jobs: Vec::new(),
             frame: 0,
             virtual_cursor: None,
             served: 0,
@@ -525,7 +626,14 @@ impl Plugin for DevControlPlugin {
         // for exactly the frame that follows, the way a real one is.
         .add_systems(
             PreUpdate,
-            (pump, shell_knobs, stage_reveals, seed_the_scenario)
+            (
+                pump,
+                shell_knobs,
+                stage_reveals,
+                seed_the_scenario,
+                #[cfg(not(target_arch = "wasm32"))]
+                stage_advent,
+            )
                 .chain()
                 .after(bevy::input::InputSystems),
         );
@@ -560,6 +668,9 @@ struct DevControl {
     /// `/seed` requests, answered by `seed_the_scenario` (they write the social
     /// machine and the duel).
     seed_jobs: Vec<Job>,
+    /// `/advent` requests, answered by `stage_advent` (drives local Advent table tests).
+    #[cfg(not(target_arch = "wasm32"))]
+    advent_jobs: Vec<Job>,
     frame: u64,
     /// Client-only pointer, hidden from winit before its window synchronisation.
     virtual_cursor: Option<Vec2>,
@@ -578,6 +689,13 @@ impl DevControl {
             self.reveal_jobs.push(job);
         } else if job.path == "/seed" || job.path == "/images" {
             self.seed_jobs.push(job);
+        } else if job.path == "/advent" {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.advent_jobs.push(job);
+            #[cfg(target_arch = "wasm32")]
+            let _ = job
+                .reply
+                .send("{\"error\":\"unsupported on wasm\"}".to_string());
         } else {
             self.shell_jobs.push(job);
         }
@@ -1153,7 +1271,7 @@ fn pump(
             }
             "/timescale" | "/pause" => set_clock(&job.path, &job.body, &mut clock),
             "/replay" => queue_replay_ask(&job.body, &mut commands),
-            "/shell" | "/reveal" | "/seed" | "/images" => {
+            "/shell" | "/reveal" | "/seed" | "/images" | "/advent" => {
                 control.answer_later(job);
                 continue;
             }

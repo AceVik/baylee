@@ -334,7 +334,10 @@ impl Account {
     /// As [`Account::admit`].
     pub fn admit_saying(&self, gateway: &str) -> Result<crate::Admission, crate::Turned> {
         let (source, token) = self.gateway_token(gateway)?;
-        source.admit(&token)
+        source.admit(&token).map_err(|mut turned| {
+            turned.error = gateway_refusal(turned.error);
+            turned
+        })
     }
 
     /// Carries a gateway's session on with a later token: it lasts as long as
@@ -348,10 +351,7 @@ impl Account {
         // Only Central, asked above, can say its terms are due. A `403` from
         // the gateway says nothing about them, and a client must not offer
         // Central's sheet, whose *Later* signs out of Central, on its word.
-        source.refresh(&token).map_err(|error| match error {
-            Error::TermsRequired => Error::Rejected,
-            other => other,
-        })
+        source.refresh(&token).map_err(gateway_refusal)
     }
 
     /// A token for `gateway`, with the transport to present it there.
@@ -506,6 +506,14 @@ impl Account {
 
 // A typed settings form cannot represent fields added by a newer client.
 // Overlay recursively so submitting known fields never deletes unknown siblings.
+fn gateway_refusal(error: Error) -> Error {
+    // Only Central can require acceptance of Central's own terms.
+    match error {
+        Error::TermsRequired => Error::Rejected,
+        other => other,
+    }
+}
+
 fn overlay(target: &mut serde_json::Value, submitted: serde_json::Value) {
     if let (Some(target), Some(fields)) = (target.as_object_mut(), submitted.as_object()) {
         for (key, value) in fields {

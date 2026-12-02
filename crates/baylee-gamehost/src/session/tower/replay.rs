@@ -3,6 +3,7 @@ use super::{
     AIProfile, Checker, FormatId, GamePreset, Instant, Line, MAX_LINE_BYTES, MAX_RECORD_BYTES,
     MAX_RECORD_LINES, Pending, PlayerId, Refused, SeatController, Session,
 };
+use crate::record::ConnectionChange;
 use crate::session::SessionRegistry;
 use baylee_engine::engine::LoopDetection;
 
@@ -67,7 +68,7 @@ pub(super) fn apply<D: LoopDetection, R: SessionRegistry>(
             action,
             hash,
             seen,
-            ..
+            sealed,
         } if n == next => {
             if matches!(session.engine.pending(), Pending::GameOver(_)) {
                 return Err(Refused::Invalid);
@@ -81,6 +82,7 @@ pub(super) fn apply<D: LoopDetection, R: SessionRegistry>(
             {
                 return Err(Refused::Invalid);
             }
+            session.seal_as_recorded(sealed);
             session.tell_time(at);
             if !session.replayed(PlayerId::new(seat), by, action) {
                 return Err(Refused::Invalid);
@@ -103,6 +105,13 @@ pub(super) fn apply<D: LoopDetection, R: SessionRegistry>(
             super::metadata::declaration(session, mind)?;
             Ok(at)
         }
+        Line::Connection {
+            n,
+            at,
+            seat: 0,
+            change,
+            sealed,
+        } if n == next => apply_connection(session, at, change, sealed),
         Line::End {
             n,
             at,
@@ -132,4 +141,35 @@ pub(super) fn apply<D: LoopDetection, R: SessionRegistry>(
         }
         _ => Err(Refused::Invalid),
     }
+}
+
+/// Leaving/disconnecting and rejoining a solo Tower table pauses and resumes
+/// without changing the rules state or Expert policy; replaying the log note
+/// keeps live recovery's log folding and lost-seat state aligned.
+fn apply_connection<D: LoopDetection, R: SessionRegistry>(
+    session: &mut Session<D, R>,
+    at: u64,
+    change: ConnectionChange,
+    sealed: Option<u32>,
+) -> Result<u64, Refused> {
+    if matches!(session.engine.pending(), Pending::GameOver(_)) {
+        return Err(Refused::Invalid);
+    }
+    let lost = !session.lost_seats().is_empty();
+    session.seal_as_recorded(sealed);
+    session.tell_time(at);
+    match change {
+        ConnectionChange::Lost { wait_secs: None } if !lost => {
+            if !session.connection_lost(PlayerId::new(0), None) {
+                return Err(Refused::Invalid);
+            }
+        }
+        ConnectionChange::Back if lost => {
+            session.connection_back(PlayerId::new(0));
+        }
+        ConnectionChange::Lost { .. } | ConnectionChange::Back => {
+            return Err(Refused::Invalid);
+        }
+    }
+    Ok(at)
 }

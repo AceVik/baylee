@@ -51,6 +51,7 @@ fn painland(n: u32) -> Source {
         dear: Some(Dear {
             tap: Tap::Ability(1),
             colors: vec![ManaColor::White, ManaColor::Blue],
+            amount: 1,
         }),
         ..Source::fixed(id(n), Tap::Ability(0), ManaColor::Colorless)
     }

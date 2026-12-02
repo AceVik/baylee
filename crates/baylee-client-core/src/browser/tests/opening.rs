@@ -380,3 +380,138 @@ fn a_mixed_craft_exile_cost_exposes_both_graveyard_and_battlefield_tabs() {
     assert!(zones.contains(&BrowseZone::Battlefield));
     assert!(zones.contains(&BrowseZone::Graveyard(me())));
 }
+
+/// Report 01a23111: closing a choice-opened browser clears choice-pinned tabs
+/// (such as `BrowseZone::Stack` from ordering triggers) so opening the browser
+/// later by hand never lands back on the stack tab, and stack ability rows
+/// resolve their source/token/rules artwork instead of rendering blank boxes.
+#[test]
+#[allow(clippy::too_many_lines)]
+fn stack_ability_rows_carry_art_and_choice_close_clears_stack_tab() {
+    use baylee_core::ids::{CardIndex, PrintRef};
+    use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt};
+    use baylee_view::{OrderedTrigger, RulesFace, StackItem, TokenAbility};
+
+    let mut source = printed(10, 0, "Wartime Protestors", 42);
+    source.card = Some(baylee_view::CardIdentity {
+        index: CardIndex::new(500),
+        print: PrintRef::new(42),
+        face: 0,
+    });
+
+    let mut live_ability = crate::test_support::token(20, 0, "Wartime Protestors", 0, 0);
+    live_ability.token = None;
+    live_ability.stack_item = Some(StackItem::Ability {
+        source: obj(10),
+        ability: None,
+        text: None,
+        rules: Some(RulesFace {
+            card: CardIndex::new(500),
+            face: 0,
+        }),
+        token: None,
+    });
+
+    let mut gone_ability = crate::test_support::token(21, 0, "Wartime Protestors", 0, 0);
+    gone_ability.token = None;
+    gone_ability.stack_item = Some(StackItem::Ability {
+        source: obj(999),
+        ability: None,
+        text: None,
+        rules: Some(RulesFace {
+            card: CardIndex::new(500),
+            face: 0,
+        }),
+        token: None,
+    });
+
+    let mut token_ability = crate::test_support::token(22, 0, "Food", 0, 0);
+    token_ability.token = None;
+    token_ability.stack_item = Some(StackItem::Ability {
+        source: obj(998),
+        ability: None,
+        text: None,
+        rules: None,
+        token: Some(TokenAbility { token: 7, index: 0 }),
+    });
+
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![source])
+        .with_stack(vec![live_ability, gone_ability, token_ability])
+        .build();
+    let trigger_handle = ObjectId::queued_trigger(0);
+    view.trigger_order = vec![OrderedTrigger {
+        handle: trigger_handle,
+        name: "Wartime Protestors".to_string(),
+        twin: 0,
+        about_object: None,
+        about_name: Some("Ally".to_string()),
+        about_player: None,
+        amount: None,
+        asks_targets: false,
+        modal: false,
+        item: StackItem::Ability {
+            source: obj(10),
+            ability: None,
+            text: None,
+            rules: Some(RulesFace {
+                card: CardIndex::new(500),
+                face: 0,
+            }),
+            token: None,
+        },
+    }];
+
+    let arrange = Interaction::new(
+        Pending::Arrange {
+            player: me(),
+            cards: vec![trigger_handle],
+            piles: vec![ArrangePile::all_of(ArrangePlace::Stack, 1)],
+            prompt: ArrangePrompt::TriggerOrder,
+        },
+        me(),
+    );
+
+    let mut browser = Browser::new();
+    browser.follow(&view, Some(&arrange));
+    assert!(browser.for_choice());
+    assert_eq!(browser.locked(), Some(BrowseZone::Stack));
+
+    // Once the trigger order is submitted, `follow(view, None)` closes the
+    // modal and clears the choice-pinned Stack tab.
+    view.trigger_order.clear();
+    browser.follow(&view, None);
+    assert!(!browser.is_open());
+    assert!(!browser.for_choice());
+    assert_eq!(browser.locked(), None);
+    assert!(
+        browser.ticked().is_empty(),
+        "choice-pinned Stack tab must not persist after closing"
+    );
+
+    // If the player inspects the stack rows, every ability carries artwork.
+    browser.open_at(BrowseZone::Stack);
+    let rows = browser.rows(&view, None, Names::projected());
+    assert_eq!(rows.len(), 3);
+    let art_of = |id: u32| {
+        rows.iter()
+            .find(|r| r.id == obj(id))
+            .expect("stack row present")
+            .art
+    };
+    assert_eq!(
+        art_of(20),
+        Some(ImageKey::new(PrintRef::new(42), 0, ArtSize::Small)),
+        "live source ability borrows source printing"
+    );
+    assert_eq!(
+        art_of(21),
+        Some(ImageKey::card(CardIndex::new(500), 0, ArtSize::Small)),
+        "ability whose source left falls back to rules card art"
+    );
+    assert_eq!(
+        art_of(22),
+        Some(ImageKey::token(7, ArtSize::Small)),
+        "token ability carries its captured token art"
+    );
+}

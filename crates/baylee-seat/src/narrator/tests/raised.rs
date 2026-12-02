@@ -393,3 +393,89 @@ fn a_mouth_of_ronom_is_offered_with_another_mouth_to_pay_the_snow() {
         lines(&request)
     );
 }
+
+/// A11 + A14: Fanning the Flames (`{X}{R}{R}`, Buyback `{3}`) with 6
+/// Mountains: choosing the Buyback cast route (`Way::Buyback`) bounds X to
+/// `0..=1` (`payable_x` includes Buyback `{3}`), and once X = 1 is chosen, the
+/// payment window displays `(X is 1)` rather than misreading `{4}{R}{R}` as
+/// `(X is 4)`.
+#[test]
+fn fanning_the_flames_buyback_bounds_payable_x_and_shows_chosen_x_in_payment_window() {
+    use super::carbon_b4::asked_with_note;
+    const SIX_MOUNTAINS: [&str; 6] = ["Mountain"; 6];
+
+    let (mut session, _, _) = position(&SIX_MOUNTAINS, &["Fanning the Flames"], &["Grizzly Bears"]);
+    let req0 = asked_with_note(&session);
+    let mut narrator = Narrator::new(&req0.context);
+    let wake0 = narrator.wake(&req0, &[], None);
+    let buyback_line = wake0
+        .text
+        .lines()
+        .find(|line| line.contains("with its buyback"))
+        .unwrap_or_else(|| panic!("expected buyback offer:\n{}", wake0.text));
+    let pick = buyback_line.split_whitespace().next().unwrap().to_string();
+    let resolved = wake0
+        .menu
+        .resolve(&Decision {
+            ask: Some("q12".into()),
+            pick: vec![pick],
+            ..Decision::default()
+        })
+        .expect("buyback option resolves");
+    narrator.note_way(&req0.view, resolved.way);
+    let Act::Taps { steps, then } = resolved.act else {
+        panic!("expected taps before cast, got {:?}", resolved.act);
+    };
+    for step in &steps {
+        session.act_slice(ME, tap(step), 0).expect("tap succeeds");
+    }
+    session.act_slice(ME, then, 0).expect("cast succeeds");
+
+    // Step 1 (A11): X question must account for Buyback {3} -> from 0 to 1.
+    let x_req = asked_with_note(&session);
+    assert!(matches!(x_req.pending, Pending::ChooseNumber { .. }));
+    let x_wake = narrator.wake(&x_req, &[], None);
+    assert!(
+        x_wake.text.contains("(from 0 to 1)"),
+        "Buyback {{3}} must bound payable X to 1 with 6 Mountains:\n{}",
+        x_wake.text
+    );
+
+    session
+        .act_slice(ME, PlayerAction::ChooseNumber(1), 0)
+        .unwrap();
+    assert!(matches!(
+        session.pending(),
+        Pending::YesNo {
+            prompt: YesNoPrompt::Buyback { .. },
+            ..
+        }
+    ));
+    session.act_slice(ME, PlayerAction::YesNo(true), 0).unwrap();
+    session
+        .act_slice(
+            ME,
+            PlayerAction::ChooseTargets {
+                objects: vec![],
+                players: vec![THEM],
+            },
+            0,
+        )
+        .unwrap();
+
+    // Step 2 (A14): Payment window owes {4}{R}{R} with 1 Mountain still
+    // untapped; the label must name `(X is 1)`, not `(X is 4)`.
+    let pay_req = asked_with_note(&session);
+    assert!(pay_req.view.owed.is_some(), "expected payment window");
+    let pay_wake = narrator.wake(&pay_req, &[], None);
+    assert!(
+        pay_wake.text.contains("(X is 1)"),
+        "payment window must display chosen X = 1, not 4:\n{}",
+        pay_wake.text
+    );
+    assert!(
+        !pay_wake.text.contains("(X is 4)"),
+        "payment window must not misread Buyback {{3}} as X = 4:\n{}",
+        pay_wake.text
+    );
+}

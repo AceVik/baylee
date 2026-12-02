@@ -25,15 +25,15 @@ shell kit's empty state, and the pager offers its arrows only when there is a
 second page. Guests can read it immediately. One format choice, in the page's head,
 serves the ladder and the desk (the queue keeps its own while an entry waits
 or is seated). Standard, Highlander and Commander each
-have separate player and deck standings. The league menu offers the
-divisions that exist in that league. The season button also lists past seasons.
-The list keeps its scroll position during a refresh and starts at the top
-after a league, division, season or page change. Whom it lists is a segmented
-control of its own row under the track, Everyone, People or AIs (Central's
-`players`, protocol 3): switching it keeps the rows on screen until the
-group's own arrive (`native::board_keeping`, no skeleton between two full
-lists) and leaves the scroll where it was, and an empty AI group says so in
-its own words. Each row opens its player's public profile.
+have separate player and deck standings. The league badges share one size,
+and the selected league and its available divisions have their own line.
+The season button also lists past seasons. Everyone, People or AIs selects
+whose standings appear (Central's `players`, protocol 3).
+The current list and its scroll position stay visible while a new selection
+loads. The replacement starts at the top, and a refresh of the same selection
+keeps its scroll position. An empty AI group has its own message.
+Each row opens its player's public profile. Hovering over a row previews the
+rank, Elo, placement progress and public record beside the pointer.
 An unnamed account stays anonymous in the profile.
 
 ### AI players
@@ -330,7 +330,10 @@ Those three collections use the owner's existing authenticated account worker.
 
 Avatar discs and social hover cards share a bounded memory cache keyed by full
 Central handle. The highest confirmed player standing across formats supplies
-the portrait frame. Each public reply must match the complete name and tag.
+the portrait frame. The account hover card adds the player's recorded deck
+games, win rate and best streak. Clicking the handle opens account actions,
+including copying the full handle and opening the profile or Tower medals
+when they are available. Each public reply must match the complete name and tag.
 Only one background public read runs at a time, and a confirmed match receipt
 refreshes the owner's record. Account changes detach the previous mailboxes.
 An unavailable read preserves the last confirmed record, while a rejected

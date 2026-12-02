@@ -150,6 +150,9 @@ pub(super) struct Placement {
     /// Whether the card is drawn: false for the cards of a scrolled row
     /// outside the run it shows (`LanePacking::window`).
     pub(super) shown: bool,
+    /// When this card belongs to a battlefield row, its row key and current
+    /// scroll shift so newly scrolled-in cards glide in lockstep with neighbors.
+    pub(super) row_shift: Option<(baylee_client_core::rowscroll::RowKey, f32)>,
 }
 
 /// The place a pile stands for, for the zone machinery that speaks in places.
@@ -248,6 +251,7 @@ fn tuck(
     lift: f32,
     tapped: bool,
     shown: bool,
+    row_shift: Option<(baylee_client_core::rowscroll::RowKey, f32)>,
 ) -> bool {
     if host.attached.is_empty() {
         return false;
@@ -308,6 +312,7 @@ fn tuck(
             rung: drop,
             tucked: true,
             shown,
+            row_shift,
         });
     }
     folded
@@ -412,6 +417,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                     room: packing.plate_room(i, &window, &tapped, &staged),
                     tucked: false,
                     shown,
+                    row_shift: Some(((pod.player, lane.kind), window.shift)),
                     rung: LANE_RISE / steps,
                     tapped: turned,
                     // A group is one card standing for several and every
@@ -461,7 +467,16 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                 });
                 let host = out.len() - 1;
                 if tuck(
-                    out, duel, slot, lane.kind, group, position, lift, turned, shown,
+                    out,
+                    duel,
+                    slot,
+                    lane.kind,
+                    group,
+                    position,
+                    lift,
+                    turned,
+                    shown,
+                    Some(((pod.player, lane.kind), window.shift)),
                 ) {
                     out[host].badge = cardplate::attached_word(group.attached.len());
                 }
@@ -536,6 +551,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
                         room: cardplate::PlateRoom::OPEN,
                         tucked: false,
                         shown: true,
+                        row_shift: None,
                         rung: 0.0,
                     });
                 }
@@ -616,6 +632,7 @@ fn resting(
         room: cardplate::PlateRoom::OPEN,
         tucked: false,
         shown: true,
+        row_shift: None,
         rung: 0.0,
     }
 }

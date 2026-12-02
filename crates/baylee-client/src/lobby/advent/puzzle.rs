@@ -1,11 +1,16 @@
 use super::{
-    Action, Book, Screen, api,
-    draw::{label, pages, tile_action},
+    Action, Book, Screen, api, collection,
+    draw::{
+        action_row, advent_badge, back_to_calendar, inline_icon_size, kind_glyph, kind_phrase,
+        label, row_line_height, tile_action,
+    },
 };
-use crate::shellkit::{controls::Kit, tokens};
-use api::puzzle::{Goal, Keyword, Move, Phase, Side, Spell, Target};
-use baylee_client_core::{Lang, Phrase};
-use bevy::prelude::*;
+use crate::{
+    advent_duel::{difficulty_phrase, pick_text, puzzle_meta},
+    shellkit::{controls::Kit, px_fixed, surfaces, tokens},
+};
+use baylee_client_core::Phrase;
+use bevy::{prelude::*, text::LineHeight};
 
 pub(super) fn act(book: &mut Book, action: Action) {
     let Screen::Door(door) = book.screen else {
@@ -28,433 +33,351 @@ pub(super) fn act(book: &mut Book, action: Action) {
         return;
     }
     if matches!(action, Action::Claim)
-        && book
-            .door(door)
-            .is_some_and(|d| matches!(d.state, api::DoorState::Solved | api::DoorState::Claimed))
+        && let Some(state) = book.door(door).map(|d| d.state)
+        && matches!(state, api::DoorState::Solved | api::DoorState::Claimed)
     {
-        book.push(api::Request::Claim { year, door });
-        return;
-    }
-    let Some(p) = book.puzzle.as_mut().filter(|p| p.door == door) else {
-        return;
-    };
-    match action {
-        Action::Choose(m)
-            if p.submitted.is_none()
-                && p.puzzle
-                    .choices(&p.line)
-                    .is_ok_and(|choices| choices.contains(&m)) =>
-        {
-            p.line.0.push(m);
-            book.inventory_page = 0;
-        }
-        Action::Reset => {
-            p.line.0.clear();
-            p.submitted = None;
-            book.inventory_page = 0;
-        }
-        Action::Hint(number)
-            if matches!(number, 1 | 2) && p.hints[usize::from(number - 1)].is_none() =>
-        {
-            book.push(api::Request::Hint { year, door, number });
-        }
-        Action::Submit
-            if p.submitted.is_none()
-                && p.puzzle
-                    .position(&p.line)
-                    .is_ok_and(|pos| pos.result.is_some()) =>
-        {
-            let line = p.line.clone();
-            book.push(api::Request::Submit { year, door, line });
-        }
-        _ => {}
-    }
-}
-fn spell(s: Spell) -> (Phrase, Phrase) {
-    match s {
-        Spell::Might => (Phrase::AdventMight, Phrase::AdventMightRule),
-        Spell::Spark => (Phrase::AdventSpark, Phrase::AdventSparkRule),
-        Spell::Bolt => (Phrase::AdventBolt, Phrase::AdventBoltRule),
-        Spell::Frost => (Phrase::AdventFrost, Phrase::AdventFrostRule),
-        Spell::Wings => (Phrase::AdventWings, Phrase::AdventWingsRule),
-        Spell::Edge => (Phrase::AdventEdge, Phrase::AdventEdgeRule),
-        Spell::Rally => (Phrase::AdventRally, Phrase::AdventRallyRule),
-        Spell::Mend => (Phrase::AdventMend, Phrase::AdventMendRule),
-    }
-}
-fn word(k: Keyword) -> Phrase {
-    match k {
-        Keyword::Flying => Phrase::AdventFlying,
-        Keyword::Reach => Phrase::AdventReach,
-        Keyword::FirstStrike => Phrase::AdventFirstStrike,
-        Keyword::Deathtouch => Phrase::AdventDeathtouch,
-        Keyword::Trample => Phrase::AdventTrample,
-        Keyword::Lifelink => Phrase::AdventLifelink,
-        Keyword::Vigilance => Phrase::AdventVigilance,
-    }
-}
-fn side(s: Side) -> Phrase {
-    if s == Side::You {
-        Phrase::AdventYou
-    } else {
-        Phrase::AdventOpponent
-    }
-}
-fn slot(n: u8) -> char {
-    char::from(b'A' + n.min(2))
-}
-fn selected(mask: u8) -> String {
-    (0..3)
-        .filter(|&i| (mask & (1 << i)) != 0)
-        .map(|i| slot(i).to_string())
-        .collect::<Vec<_>>()
-        .join(" + ")
-}
-fn pairs(assignments: [Option<u8>; 3]) -> String {
-    assignments
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| Some(format!("{} → {}", slot(i as u8), slot((*a)?))))
-        .collect::<Vec<_>>()
-        .join(" · ")
-}
-fn move_name(m: Move, lang: Lang) -> String {
-    match m {
-        Move::Pass => Phrase::AdventPass.text(lang).to_owned(),
-        Move::Cast { spell: s, target } => {
-            let name = spell(s).0.text(lang);
-            match target {
-                None => name.to_owned(),
-                Some(Target::Player(s)) => format!("{name} → {}", side(s).text(lang)),
-                Some(Target::Unit { side: s, slot: i }) => {
-                    format!("{name} → {} {}", side(s).text(lang), slot(i))
-                }
+        if state == api::DoorState::Claimed {
+            let source = api::collection::Source::Advent { year, door };
+            if let Some(id) = book
+                .inventory
+                .iter()
+                .find(|item| item.source == source)
+                .map(|r| r.id)
+            {
+                book.screen = Screen::Item(id);
+                book.load_owned(id);
+                return;
             }
         }
-        Move::Attack { attackers: 0 } => Phrase::AdventNoAttack.text(lang).to_owned(),
-        Move::Attack { attackers } => Phrase::AdventAttackWith.fill(lang, &[&selected(attackers)]),
-        Move::Block { assignments } if assignments == [None; 3] => {
-            Phrase::AdventNoBlocks.text(lang).to_owned()
-        }
-        Move::Block { assignments } => pairs(assignments),
-    }
-}
-fn plan(phase: Phase, lang: Lang) -> String {
-    match phase {
-        Phase::Cast => Phrase::AdventCast.text(lang).to_owned(),
-        Phase::Attack {
-            guards: [None, None, None],
-        } => Phrase::AdventUnguarded.text(lang).to_owned(),
-        Phase::Attack { guards } => Phrase::AdventGuards.fill(lang, &[&pairs(guards)]),
-        Phase::Block { attackers } => Phrase::AdventAttackers.fill(lang, &[&selected(attackers)]),
+        book.push(api::Request::Claim { year, door });
     }
 }
 
-pub(super) fn draw(cmd: &mut Commands, parent: Entity, kit: Kit, b: &Book, door: u8) {
+fn door_badge(cmd: &mut Commands, kit: Kit, door: u8) -> Entity {
     let lang = kit.lang();
-    // The door as a gold badge, its star the calendar's own.
-    let badge = crate::lobby::parts::badge_with(
+    advent_badge(
         cmd,
         kit,
-        crate::lobby::parts::STAR,
         &Phrase::AdventDoor.fill(lang, &[&door.to_string()]),
         tokens::GOLD,
+    )
+}
+
+pub(super) fn draw(cmd: &mut Commands, parent: Entity, kit: Kit, b: &Book, door: u8) {
+    let Some(state) = b.door(door).map(|d| d.state) else {
+        locked_card(cmd, parent, kit, b, door);
+        return;
+    };
+    match state {
+        api::DoorState::Open | api::DoorState::Solved | api::DoorState::Claimed => {
+            door_intro_card(cmd, parent, kit, b, door, state);
+        }
+        api::DoorState::Locked | api::DoorState::Expired => {
+            locked_card(cmd, parent, kit, b, door);
+        }
+    }
+}
+
+fn locked_card(cmd: &mut Commands, parent: Entity, kit: Kit, b: &Book, door: u8) {
+    let lang = kit.lang();
+    let head = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let badge = door_badge(cmd, kit, door);
+    cmd.entity(head).add_child(badge);
+    if b.released() {
+        let back = back_to_calendar(cmd, kit);
+        cmd.entity(head).add_child(back);
+    }
+    cmd.entity(parent).add_child(head);
+    label(
+        cmd,
+        parent,
+        kit,
+        Phrase::AdventLocked.text(lang),
+        tokens::MUTED,
     );
-    cmd.entity(badge).entry::<Node>().and_modify(|mut n| {
-        n.align_self = AlignSelf::FlexStart;
-    });
-    cmd.entity(parent).add_child(badge);
-    match b.door(door).map(|d| d.state) {
-        Some(api::DoorState::Solved | api::DoorState::Claimed) => {
-            if b.puzzle
-                .as_ref()
-                .is_some_and(|p| p.door == door && p.submitted == Some(true))
-                || b.door(door)
-                    .is_some_and(|d| d.state == api::DoorState::Solved)
-            {
-                label(cmd, parent, kit, Phrase::AdventWon.text(lang), tokens::INK);
-            }
+}
+
+#[allow(clippy::too_many_lines)]
+fn door_intro_card(
+    cmd: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    b: &Book,
+    door: u8,
+    state: api::DoorState,
+) {
+    let lang = kit.lang();
+    let card = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
+                row_gap: kit.m.px(12.),
+                padding: UiRect::all(kit.m.px(16.)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(10.0)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.10, 0.060, 0.034, 0.90)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.52)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    cmd.entity(parent).add_child(card);
+
+    let head_row = cmd
+        .spawn((
+            Node {
+                width: percent(100),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(8.),
+                row_gap: kit.m.px(6.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let badges = cmd
+        .spawn((
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(6.),
+                row_gap: kit.m.px(4.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let door_tag = door_badge(cmd, kit, door);
+    cmd.entity(badges).add_child(door_tag);
+
+    let meta = puzzle_meta(door);
+    if let Some(meta) = meta {
+        let diff_tag = advent_badge(
+            cmd,
+            kit,
+            difficulty_phrase(meta.difficulty).text(lang),
+            tokens::ACCENT,
+        );
+        let turns_tag = advent_badge(
+            cmd,
+            kit,
+            &Phrase::AdventTurnLimit.fill(lang, &[&meta.max_turns.to_string()]),
+            tokens::MUTED,
+        );
+        cmd.entity(badges).add_children(&[diff_tag, turns_tag]);
+    }
+    let status_phrase = match state {
+        api::DoorState::Open => Phrase::AdventAvailable,
+        api::DoorState::Solved => Phrase::AdventSolved,
+        api::DoorState::Claimed => Phrase::AdventClaimed,
+        api::DoorState::Locked => Phrase::AdventLocked,
+        api::DoorState::Expired => Phrase::AdventExpired,
+    };
+    let status_color = if state == api::DoorState::Open {
+        tokens::GOLD
+    } else {
+        Color::srgb(0.46, 0.88, 0.64)
+    };
+    let status_tag = advent_badge(cmd, kit, status_phrase.text(lang), status_color);
+    cmd.entity(badges).add_child(status_tag);
+    cmd.entity(head_row).add_child(badges);
+    if b.released() {
+        let back = back_to_calendar(cmd, kit);
+        cmd.entity(head_row).add_child(back);
+    }
+    cmd.entity(card).add_child(head_row);
+
+    if let Some(meta) = meta {
+        let title_nom = surfaces::whole_pixels(kit.m.h1 * 0.85);
+        let title = cmd
+            .spawn((
+                Text::new(pick_text(meta.title, lang)),
+                crate::hud::tf_bold(kit.fonts, title_nom),
+                LineHeight::Px(row_line_height(title_nom)),
+                TextColor(tokens::GOLD),
+                Node {
+                    max_width: percent(100),
+                    ..default()
+                },
+                bevy::ui::LayoutConfig {
+                    use_rounding: false,
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        cmd.entity(card).add_child(title);
+
+        let text_nom = surfaces::whole_pixels(kit.m.text);
+        let line_h = row_line_height(text_nom);
+        let goal_row = cmd
+            .spawn((
+                Node {
+                    width: percent(100),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(7.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let goal_icon = cmd
+            .spawn((
+                Text::new(crate::hud::glyph::BULLSEYE.to_string()),
+                crate::hud::icon_tf(kit.fonts, inline_icon_size(text_nom)),
+                LineHeight::Px(line_h),
+                TextColor(tokens::GOLD),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let goal_text = cmd
+            .spawn((
+                Text::new(pick_text(meta.goal, lang)),
+                crate::hud::tf(kit.fonts, text_nom),
+                LineHeight::Px(line_h),
+                TextColor(tokens::INK),
+                Node {
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    flex_basis: px_fixed(0.0),
+                    min_width: px_fixed(0.0),
+                    ..default()
+                },
+                bevy::ui::LayoutConfig {
+                    use_rounding: false,
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        cmd.entity(goal_row).add_children(&[goal_icon, goal_text]);
+        cmd.entity(card).add_child(goal_row);
+    }
+
+    if state == api::DoorState::Solved {
+        label(cmd, card, kit, Phrase::AdventWon.text(lang), tokens::INK);
+    } else if state == api::DoorState::Claimed
+        && let Some(item) = b.door_reward(door)
+    {
+        reward_summary_strip(cmd, card, kit, item);
+    }
+
+    let actions = action_row(cmd, card, kit);
+    match state {
+        api::DoorState::Open => {
             tile_action(
                 cmd,
-                parent,
+                actions,
+                kit,
+                &Phrase::AdventStartDoor.fill(lang, &[&door.to_string()]),
+                Action::PlayDoor {
+                    door,
+                    replay: false,
+                },
+                "play",
+                door,
+            );
+        }
+        api::DoorState::Solved | api::DoorState::Claimed => {
+            tile_action(
+                cmd,
+                actions,
                 kit,
                 Phrase::AdventReveal.text(lang),
                 Action::Claim,
                 "claim",
                 0,
             );
-            return;
-        }
-        Some(api::DoorState::Open) => {}
-        _ => {
-            label(
-                cmd,
-                parent,
-                kit,
-                Phrase::AdventLocked.text(lang),
-                tokens::MUTED,
-            );
-            return;
-        }
-    }
-    let Some(challenge) = b.puzzle.as_ref().filter(|p| p.door == door) else {
-        label(
-            cmd,
-            parent,
-            kit,
-            Phrase::AdventLoading.text(lang),
-            tokens::MUTED,
-        );
-        return;
-    };
-    let Ok(pos) = challenge.puzzle.position(&challenge.line) else {
-        return;
-    };
-    let goal = crate::lobby::parts::marked_line(
-        cmd,
-        kit,
-        crate::hud::glyph::BULLSEYE,
-        match challenge.puzzle.goal {
-            Goal::Survive => Phrase::AdventSurvive,
-            Goal::Defeat => Phrase::AdventDefeat,
-        }
-        .text(lang),
-        kit.m.head,
-        tokens::INK,
-    );
-    cmd.entity(parent).add_child(goal);
-    battlefield(cmd, parent, kit, &pos.board);
-    timeline(cmd, parent, kit, &challenge.puzzle, pos.step);
-    decisions(cmd, parent, kit, challenge, &pos, b.inventory_page);
-    utilities(cmd, parent, kit, challenge);
-}
-fn battlefield(cmd: &mut Commands, parent: Entity, kit: Kit, board: &api::puzzle::Board) {
-    let lang = kit.lang();
-    let row = cmd
-        .spawn(Node {
-            width: percent(100),
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: kit.m.px(10.),
-            row_gap: kit.m.px(4.),
-            ..default()
-        })
-        .id();
-    cmd.entity(parent).add_child(row);
-    for (s, side_id) in [Side::You, Side::Opponent].into_iter().enumerate() {
-        let col = crate::shellkit::surfaces::panel(cmd, kit, Val::Auto);
-        cmd.entity(col)
-            .entry::<Node>()
-            .and_modify(move |mut panel| {
-                panel.flex_grow = 1.;
-                panel.flex_basis = px(0);
-                panel.min_width = kit.m.px(160.);
-                panel.row_gap = kit.m.px(4.);
-                panel.padding = UiRect::all(kit.m.px(9.));
-            });
-        cmd.entity(row).add_child(col);
-        let head = Phrase::AdventLife.fill(
-            lang,
-            &[side(side_id).text(lang), &board.life[s].to_string()],
-        );
-        // Each side's life behind a heart, as the table's plates say it.
-        let life = crate::lobby::parts::marked_line(
-            cmd,
-            kit,
-            crate::hud::glyph::HEART,
-            &head,
-            kit.m.text,
-            if side_id == Side::You {
-                tokens::ACCENT
-            } else {
-                tokens::DANGER
-            },
-        );
-        cmd.entity(col).add_child(life);
-        for (i, piece) in board.units[s].iter().enumerate().filter(|(_, c)| c.alive) {
-            let mut words = vec![format!(
-                "{}  {}/{}",
-                slot(i as u8),
-                piece.power,
-                piece.toughness
-            )];
-            words.extend(
-                piece
-                    .keywords
-                    .iter()
-                    .map(|&k| word(k).text(lang).to_owned()),
-            );
-            if piece.tapped {
-                words.push(Phrase::AdventTapped.text(lang).to_owned());
-            }
-            if piece.damage > 0 {
-                words.push(Phrase::AdventDamage.fill(lang, &[&piece.damage.to_string()]));
-            }
-            let unit = crate::lobby::parts::glyph_line(
-                cmd,
-                kit,
-                crate::hud::glyph::SHIELD,
-                &words.join(" · "),
-                tokens::INK,
-            );
-            cmd.entity(col).add_child(unit);
-        }
-    }
-    if !board.hand.is_empty() {
-        let mut seen = Vec::new();
-        for &s in &board.hand {
-            if seen.contains(&s) {
-                continue;
-            }
-            seen.push(s);
-            let (name, rule) = spell(s);
-            label(
-                cmd,
-                parent,
-                kit,
-                &format!(
-                    "{} ×{} · {} {} · {}",
-                    name.text(lang),
-                    board.hand.iter().filter(|&&v| v == s).count(),
-                    s.cost(),
-                    Phrase::AdventMana.text(lang),
-                    rule.text(lang)
-                ),
-                tokens::MUTED,
-            );
-        }
-    }
-}
-fn timeline(
-    cmd: &mut Commands,
-    parent: Entity,
-    kit: Kit,
-    puzzle: &api::puzzle::Puzzle,
-    step: usize,
-) {
-    let lang = kit.lang();
-    let step_info = puzzle
-        .steps
-        .iter()
-        .skip(step)
-        .enumerate()
-        .map(|(offset, s)| {
-            let mut words = vec![format!("{}. {}", step + offset + 1, plan(s.phase, lang))];
-            if let Some(turn) = s.new_turn {
-                words.push(format!(
-                    "{} · {} {}",
-                    side(turn.active).text(lang),
-                    turn.mana,
-                    Phrase::AdventMana.text(lang)
-                ));
-            }
-            if let Some(card) = s.draw {
-                words.push(Phrase::AdventDraw.fill(lang, &[spell(card).0.text(lang)]));
-            }
-            words.join(" · ")
-        })
-        .collect::<Vec<_>>();
-    if !step_info.is_empty() {
-        label(cmd, parent, kit, &step_info.join("   /   "), tokens::MUTED);
-    }
-}
-fn decisions(
-    cmd: &mut Commands,
-    parent: Entity,
-    kit: Kit,
-    challenge: &super::Challenge,
-    pos: &api::puzzle::Position,
-    current_page: usize,
-) {
-    let lang = kit.lang();
-    if pos.result.is_some() {
-        if challenge.submitted == Some(false) {
-            label(cmd, parent, kit, Phrase::AdventLost.text(lang), tokens::INK);
-        } else {
             tile_action(
                 cmd,
-                parent,
+                actions,
                 kit,
-                Phrase::AdventSubmit.text(lang),
-                Action::Submit,
-                "submit",
-                0,
+                Phrase::AdventPlayAgain.text(lang),
+                Action::PlayDoor { door, replay: true },
+                "play",
+                door,
             );
         }
-    } else if let Ok(choices) = challenge.puzzle.choices(&challenge.line) {
-        label(
-            cmd,
-            parent,
-            kit,
-            &Phrase::AdventChoose.fill(lang, &[&pos.board.mana.to_string()]),
-            tokens::GOLD,
-        );
-        let page = current_page.min(choices.len().saturating_sub(1) / 8);
-        let choices_row = cmd
-            .spawn(Node {
+        api::DoorState::Locked | api::DoorState::Expired => {}
+    }
+}
+
+/// Compact inline reward highlight inside an opened/claimed door card so the
+/// player sees what they earned right next to View reward / Play again.
+fn reward_summary_strip(
+    cmd: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    item: &api::collection::Item,
+) {
+    let lang = kit.lang();
+    let text_nom = surfaces::whole_pixels(kit.m.text);
+    let line_h = row_line_height(text_nom);
+    let strip = cmd
+        .spawn((
+            Node {
                 width: percent(100),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
                 flex_wrap: FlexWrap::Wrap,
-                column_gap: kit.m.px(4.),
+                column_gap: kit.m.px(8.),
                 row_gap: kit.m.px(4.),
+                padding: UiRect::axes(kit.m.px(10.), kit.m.px(7.)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
                 ..default()
-            })
-            .id();
-        cmd.entity(parent).add_child(choices_row);
-        for (i, &m) in choices.iter().skip(8 * page).take(8).enumerate() {
-            tile_action(
-                cmd,
-                choices_row,
-                kit,
-                &move_name(m, lang),
-                Action::Choose(m),
-                "move",
-                i as u8,
-            );
-        }
-        pages(cmd, parent, kit, page, choices.len().div_ceil(8));
-    }
-}
-fn utilities(cmd: &mut Commands, parent: Entity, kit: Kit, challenge: &super::Challenge) {
-    let lang = kit.lang();
-    let utility = cmd
-        .spawn(Node {
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: kit.m.px(5.),
-            ..default()
-        })
+            },
+            BackgroundColor(Color::srgba(0.15, 0.090, 0.040, 0.76)),
+            BorderColor::all(tokens::GOLD.with_alpha(0.48)),
+            Pickable::IGNORE,
+        ))
         .id();
-    cmd.entity(parent).add_child(utility);
-    for n in 1..=2 {
-        if let Some(t) = &challenge.hints[usize::from(n - 1)] {
-            // A seen hint stands behind the bulb its button wore.
-            let hint = crate::lobby::parts::glyph_line(
-                cmd,
-                kit,
-                '\u{f0eb}',
-                if lang == Lang::De { &t.de } else { &t.en },
-                tokens::GOLD,
-            );
-            cmd.entity(parent).add_child(hint);
-        } else {
-            tile_action(
-                cmd,
-                utility,
-                kit,
-                &Phrase::AdventHint.fill(lang, &[&n.to_string()]),
-                Action::Hint(n),
-                "hint",
-                n,
-            );
-        }
-    }
-    if !challenge.line.0.is_empty() {
-        tile_action(
-            cmd,
-            utility,
-            kit,
-            Phrase::AdventReset.text(lang),
-            Action::Reset,
-            "reset",
-            0,
-        );
-    }
+    let icon = cmd
+        .spawn((
+            Text::new(kind_glyph(item.kind).to_string()),
+            crate::hud::icon_tf(kit.fonts, inline_icon_size(text_nom)),
+            LineHeight::Px(line_h),
+            TextColor(tokens::GOLD),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let title = cmd
+        .spawn((
+            Text::new(collection::title(item, lang)),
+            crate::hud::tf_bold(kit.fonts, text_nom),
+            LineHeight::Px(line_h),
+            TextColor(tokens::INK),
+            TextLayout::no_wrap(),
+            bevy::ui::LayoutConfig {
+                use_rounding: false,
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let kind = advent_badge(cmd, kit, kind_phrase(item.kind).text(lang), tokens::GOLD);
+    cmd.entity(strip).add_children(&[icon, title, kind]);
+    cmd.entity(parent).add_child(strip);
 }

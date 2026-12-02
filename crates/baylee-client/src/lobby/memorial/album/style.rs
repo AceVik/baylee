@@ -56,6 +56,10 @@ pub(super) const fn dialog_border() -> BorderColor {
 }
 
 pub(super) fn pill_counter(c: &mut Commands, kit: Kit, text: &str) -> Entity {
+    counter(c, kit, text).0
+}
+
+pub(super) fn counter(c: &mut Commands, kit: Kit, text: &str) -> (Entity, Entity) {
     let pill = c
         .spawn((
             Role::Count,
@@ -84,7 +88,7 @@ pub(super) fn pill_counter(c: &mut Commands, kit: Kit, text: &str) -> Entity {
         ))
         .id();
     c.entity(pill).add_child(words);
-    pill
+    (pill, words)
 }
 
 /// Compact equal-width chapter step pill (`1`..`8`) for the centered chapter ribbon.

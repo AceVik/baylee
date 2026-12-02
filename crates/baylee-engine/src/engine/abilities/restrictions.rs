@@ -307,6 +307,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
         }
         let text = self
@@ -323,6 +324,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         }
     }
 

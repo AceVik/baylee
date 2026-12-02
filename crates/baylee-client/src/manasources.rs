@@ -14,7 +14,7 @@ use std::borrow::Cow;
 
 use baylee_client_core::manaplan::{Source, Tap, basic_land_color};
 use baylee_core::mana::{ManaColor, ManaCost};
-use baylee_engine::choice::{CastModeKind, LegalActions, Spend};
+use baylee_engine::choice::{CastModeKind, LegalActions, Spend, cost_part_needs_choice};
 use baylee_view::PlayerView;
 
 use baylee_cards_dsl::{AbilityDef, Cost, CostPart, Effect};
@@ -260,19 +260,28 @@ fn plan_spend(
         Spend::Activate(source) => baylee_ai::spend::keepers(view, legal, Some(source)),
         _ => Vec::new(),
     };
-    baylee_ai::spend::plan_keeping(
-        spend,
-        cost,
-        baylee_ai::spend::Mana {
-            pool,
-            plain: &plain,
-            restricted: &restricted,
-        },
-        legal,
-        life,
-        except,
-        &keep,
-    )
+    let run = |plain_slice: &[Source], restricted_slice: &[Source]| {
+        baylee_ai::spend::plan_keeping(
+            spend,
+            cost,
+            baylee_ai::spend::Mana {
+                pool,
+                plain: plain_slice,
+                restricted: restricted_slice,
+            },
+            legal,
+            life,
+            except,
+            &keep,
+        )
+    };
+    if let Spend::Cast(spell, way) = spend
+        && let Some(guard) = baylee_ai::spend::CostGuard::for_spell(view, spell, way)
+    {
+        guard.plan_with(view, &plain, &restricted, run)
+    } else {
+        run(&plain, &restricted)
+    }
 }
 
 /// The taps that cast `spell` the way `way` says at `cost`: the ordinary
@@ -657,6 +666,12 @@ fn read_mana_ability_with_restrictions<T>(
     else {
         return None;
     };
+    // A plan and a mana pip carry colour choices only. Activating a source
+    // such as Urza still belongs in the ability sheet, where the normal
+    // activation can ask which permanent to tap.
+    if cost.parts.iter().any(cost_part_needs_choice) {
+        return None;
+    }
     // The single-clause reader and bundles are disjoint: `mana_written`
     // refuses a second AddMana, and `mana_bundle` requires multiple. Ask the
     // common question first, avoiding a bundle Vec that a plain land would
@@ -869,17 +884,19 @@ pub fn offers(
                         mana_ability: true,
                         ..
                     },
-                ) => baylee_cards_dsl::mana_offer(cost, effects)
-                    .and_then(|(source, amount)| {
-                        Some((
-                            produced_colors(view, object, index, source)?,
-                            amount.is_some(),
-                        ))
-                    })
-                    .or_else(|| {
-                        baylee_cards_dsl::mana_branched(cost, effects)?;
-                        Some((host_colors(view, object, index)?.to_vec(), true))
-                    }),
+                ) if !cost.parts.iter().any(cost_part_needs_choice) => {
+                    baylee_cards_dsl::mana_offer(cost, effects)
+                        .and_then(|(source, amount)| {
+                            Some((
+                                produced_colors(view, object, index, source)?,
+                                amount.is_some(),
+                            ))
+                        })
+                        .or_else(|| {
+                            baylee_cards_dsl::mana_branched(cost, effects)?;
+                            Some((host_colors(view, object, index)?.to_vec(), true))
+                        })
+                }
                 _ => None,
             },
         };
@@ -1117,6 +1134,42 @@ mod tests {
     use baylee_engine::choice::{GRANTED_ABILITY, RestrictedTaps};
 
     mod borrowed;
+
+    #[test]
+    fn urzas_mana_is_an_ordinary_activation_with_an_object_choice() {
+        use baylee_client_core::{Lang, interaction::Interaction};
+        use baylee_core::ids::PlayerId;
+        use baylee_engine::choice::{Pending, PlayerAction};
+
+        let urza = card(1, 0, "Urza, Lord High Artificer");
+        let id = urza.id;
+        let view = ViewBuilder::new(2).with_battlefield(0, [urza]).build();
+        let legal = LegalActions {
+            abilities: vec![(id, 1)],
+            ..Default::default()
+        };
+        assert!(sources(&view, &legal).is_empty());
+        assert!(offers(&view, &legal, id).is_empty());
+
+        let seat = PlayerId::new(0);
+        let interaction = Interaction::new(
+            Pending::Priority {
+                player: seat,
+                legal: Box::new(legal),
+            },
+            seat,
+        );
+        let options = crate::abilities::options_for(Lang::En, &view, &interaction, id, None);
+        assert_eq!(options.len(), 1);
+        assert!(options[0].mana && options[0].pour.is_none());
+        assert_eq!(
+            options[0].action,
+            PlayerAction::ActivateAbility {
+                source: id,
+                ability_index: 1
+            },
+        );
+    }
 
     #[test]
     fn intrinsic_mana_reads_hacked_land_colors_from_the_host() {
@@ -2285,5 +2338,44 @@ mod tests {
         .expect("the only coloured tap is the restricted Ally tap");
         assert_eq!(plan.steps.len(), 1);
         assert_eq!(plan.steps[0].tap, Tap::Ability(1));
+    }
+
+    #[test]
+    fn tinker_auto_tap_preserves_sole_black_lotus_and_taps_lands() {
+        let mut view = ViewBuilder::new(2)
+            .with_battlefield(
+                0,
+                [
+                    card(1, 0, "Black Lotus"),
+                    card(2, 0, "Ancient Tomb"),
+                    card(3, 0, "Underground Sea"),
+                ],
+            )
+            .build();
+        view.hand = vec![hand_card(
+            10,
+            "Tinker",
+            3,
+            &[baylee_core::color::Color::Blue],
+        )];
+        let legal = LegalActions {
+            mana_abilities: vec![ObjectId::new(2, 0), ObjectId::new(3, 0)],
+            abilities: vec![(ObjectId::new(1, 0), 0), (ObjectId::new(2, 0), 0)],
+            ..LegalActions::default()
+        };
+        let plan = plan_for_spell(
+            &mana_cost("{2}{U}"),
+            &baylee_view::ManaPoolView::default(),
+            &view,
+            &legal,
+            ObjectId::new(10, 0),
+            CastModeKind::Normal,
+        )
+        .expect("Tinker must auto-tap Ancient Tomb + Underground Sea");
+        assert!(
+            plan.steps.iter().all(|s| s.source != ObjectId::new(1, 0)),
+            "client auto-tap must not sacrifice sole artifact Black Lotus for Tinker: {:?}",
+            plan.steps
+        );
     }
 }

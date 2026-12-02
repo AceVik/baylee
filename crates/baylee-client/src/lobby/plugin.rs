@@ -33,6 +33,7 @@ impl Plugin for LobbyPlugin {
         crate::social::install(app);
         crate::loading::install(app);
         crate::shellkit::install(app);
+        front::donate::install(app);
         header::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         ranked_profile::install(app);
@@ -49,6 +50,8 @@ impl Plugin for LobbyPlugin {
         app.add_systems(Update, http::submitted::worn::renew.after(poll));
         #[cfg(not(target_arch = "wasm32"))]
         advent_table::install(app);
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::advent_duel::install(app);
         echoes::install(app);
         install_builder(app);
         // A `baylee:` link the lobby follows once it can (`links`): after
@@ -141,6 +144,7 @@ impl Plugin for LobbyPlugin {
                     (
                         source::keep_the_code,
                         front::donate::read,
+                        front::donate::tick_copied,
                         front::donate::keep_the_codes,
                         front::move_front,
                         front::progress::tick_auth_progress,
@@ -156,6 +160,7 @@ impl Plugin for LobbyPlugin {
                         front::door::beckon,
                         front::door::animate_front_logo,
                         front::donate::beat,
+                        front::donate::dress_aura,
                         front::links::animate_hyperlinks,
                         front::progress::paint_auth_progress,
                     )
@@ -184,6 +189,8 @@ impl Plugin for LobbyPlugin {
                             crate::buildui::focus::light_the_cursor,
                             crate::buildui::focus::scroll_to_the_cursor,
                             crate::buildui::focus::place_menus,
+                            crate::buildui::focus::place_set_popup,
+                            crate::buildui::focus::elide_cells,
                         ),
                         (
                             thumbnails::load,
@@ -222,7 +229,12 @@ impl Plugin for LobbyPlugin {
             // After layout, which is what says whether a page runs over.
             .add_systems(
                 PostUpdate,
-                scrollbars::show_when_needed.after(bevy::ui::UiSystems::Layout),
+                (
+                    scrollbars::show_when_needed.after(bevy::ui::UiSystems::Layout),
+                    field::keep_caret_in_view
+                        .after(bevy::ui::UiSystems::Layout)
+                        .before(bevy::ui::UiSystems::PostLayout),
+                ),
             )
             .add_systems(
                 Update,
@@ -349,13 +361,21 @@ impl Plugin for LobbyPlugin {
                         crate::buildui::focus::place_menus
                             .after(bevy::ui::UiSystems::Layout)
                             .before(bevy::ui::UiSystems::PostLayout),
+                        crate::buildui::focus::place_set_popup
+                            .after(bevy::ui::UiSystems::Layout)
+                            .before(bevy::ui::UiSystems::PostLayout),
+                        crate::buildui::focus::elide_cells.after(bevy::ui::UiSystems::Layout),
                         crate::buildui::sample_hand::reveal.after(bevy::ui::UiSystems::Layout),
                         memorial::return_focus
                             .after(focusing::follow_focus)
                             .before(crate::shellkit::focus::FocusVisuals),
                     )
                         .run_if(in_state(DuelPhase::Closed)),
-                    focusing::follow_focus.run_if(table_settings::lobby_or_over_table),
+                    (
+                        focusing::follow_focus,
+                        crate::settingsui::keys::scroll_to_jump.after(bevy::ui::UiSystems::Layout),
+                    )
+                        .run_if(table_settings::lobby_or_over_table),
                 ),
             )
             // The keyboard on the stops the screens draw (WP2, WP3): Enter
@@ -387,10 +407,14 @@ impl Plugin for LobbyPlugin {
                 Update,
                 (
                     card_fill::steer.after(art_follows_the_session),
+                    card_fill::stand_panel
+                        .after(card_fill::show_mark)
+                        .before(card_fill::show),
                     (
                         card_fill::read,
                         card_fill::show.after(card_fill::read).after(ui),
                         card_fill::show_mark.after(card_fill::read).after(ui),
+                        card_fill::update_panel.after(card_fill::stand_panel),
                     )
                         .run_if(in_state(DuelPhase::Closed)),
                 ),

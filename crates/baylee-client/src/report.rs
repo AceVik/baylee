@@ -26,7 +26,6 @@
 //! other seats or the room's players ([`gather`], `refs`), and a finished
 //! reference previews its card.
 
-use crate::ui_button::UiButton;
 use std::sync::{Arc, Mutex};
 
 use baylee_client_core::bugreport::{
@@ -1142,44 +1141,6 @@ fn send_the_crash(
             |status, _| Answer::Crash(status),
         );
     }
-}
-
-/// The lobby's "report a problem" button, beside the music controls.
-pub(crate) fn button(
-    commands: &mut Commands,
-    fonts: &crate::hud::UiFonts,
-    metrics: crate::lobby::Metrics,
-    lang: Lang,
-) -> Entity {
-    let id = crate::lobby::button(
-        commands,
-        fonts,
-        metrics,
-        baylee_client_core::i18n::Phrase::ReportButton.text(lang),
-        crate::lobby::Press::Shared(crate::lobby::SharedPress::PickerNothing),
-        crate::hud::palette::PANEL,
-        true,
-    );
-    let bug = commands
-        .spawn((
-            Text::new(corner::BUG.to_string()),
-            crate::hud::icon_tf(fonts, metrics.small),
-            TextColor(crate::hud::palette::DOCK_INK),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands
-        .entity(id)
-        .insert_children(0, &[bug])
-        .remove::<crate::lobby::Press>()
-        .insert((UiButton, crate::shellkit::sheen::Sheen))
-        .observe(
-            |mut click: On<PointerClick>, mut desk: ResMut<ReportDesk>| {
-                click.propagate(false);
-                desk.asked = true;
-            },
-        );
-    id
 }
 
 /// The consent this device keeps, as the form edits it.

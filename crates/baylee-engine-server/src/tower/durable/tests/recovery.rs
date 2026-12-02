@@ -282,3 +282,55 @@ fn native_verification_accepts_legal_concession_before_expert_opening() {
     assert_eq!(settlement.outcome, Outcome::Defeat);
     assert_eq!(settlement.turns, 1);
 }
+
+#[test]
+fn recovery_after_human_leave_restores_paused_table_and_clears_lost_on_rejoin() {
+    let (package, catalog) = fixture();
+    let digest = package.digest(&catalog).unwrap();
+    let (mut live, mut record) = fresh(&package, &catalog);
+    live.tell_time(5_000).unwrap();
+    live.handle(
+        Envelope {
+            msg: Some(v1::envelope::Msg::SeatDetached(v1::SeatDetached {
+                seat: 0,
+                left: true,
+            })),
+        },
+        &[],
+    )
+    .unwrap();
+    commit(&mut live, &mut record, digest);
+    assert!(!live.finished());
+
+    let mut restored = recover(&package, &catalog, live.acknowledged(), &record).unwrap();
+    assert!(!restored.finished());
+    assert!(
+        !restored.driver.session().unwrap().lost_seats().is_empty(),
+        "recovered table preserves the paused human seat until reconnect"
+    );
+
+    restored.tell_time(10_000).unwrap();
+    open(&mut restored, &mut record, digest);
+    assert!(
+        restored.driver.session().unwrap().lost_seats().is_empty(),
+        "rejoining a recovered paused Tower table clears the lost-seat flag"
+    );
+    play(&mut restored, &PlayerAction::Concede);
+    commit(&mut restored, &mut record, digest);
+    assert!(restored.finished());
+
+    let settlement = super::super::super::verification::verify_record(
+        &package,
+        &catalog,
+        Binding {
+            package: digest,
+            fence: 9,
+            prefix: restored.acknowledged(),
+        },
+        record.as_slice(),
+        ReplayBudget::default(),
+        Instant::now() + Duration::from_secs(10),
+    )
+    .unwrap();
+    assert_eq!(settlement.outcome, Outcome::Defeat);
+}

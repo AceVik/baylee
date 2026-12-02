@@ -43,16 +43,16 @@ pub enum Section {
 impl Section {
     /// Every section, in the sidebar's order.
     pub const ALL: [Self; 10] = [
+        Self::Display,
         Self::Graphics,
         Self::Audio,
-        Self::Display,
         Self::Controls,
         Self::Gameplay,
         Self::Account,
         Self::Network,
-        Self::LanguageModels,
         Self::Updates,
         Self::Privacy,
+        Self::LanguageModels,
     ];
 
     /// The section's name on a chip (the narrow chip row), within a
@@ -60,6 +60,7 @@ impl Section {
     #[must_use]
     pub const fn short(self) -> Phrase {
         match self {
+            Self::Graphics => Phrase::SectionGraphicsShort,
             Self::Display => Phrase::SectionDisplayShort,
             Self::Network => Phrase::SectionNetworkShort,
             Self::LanguageModels => Phrase::SectionModelsShort,
@@ -212,7 +213,6 @@ pub enum Row {
     /// Windowed · Borderless · Fullscreen, with the 15-s revert.
     DisplayMode,
     /// Which monitor (shown with more than one).
-    Monitor,
     /// Edge smoothing.
     AntiAliasing,
     /// Whether frames wait for the display.
@@ -260,6 +260,8 @@ pub enum Row {
     /// The table's cues, under the account's ceiling.
     Effects,
     /// Silent behind other windows.
+    MuteAudio,
+    /// Hide sounds while Baylee is not focused.
     MuteUnfocused,
     /// The priority cue's own switch (DESIGN-v7 D22).
     PriorityCue,
@@ -292,7 +294,6 @@ pub enum Row {
     /// The handle, and copying it.
     Handle,
     /// Signing out.
-    SignOut,
     /// Deleting the account.
     DeleteAccount,
     // Network & Gateway
@@ -318,6 +319,8 @@ pub enum Row {
     CheckAutomatically,
     /// Install them on its own.
     InstallAutomatically,
+    /// Share a large update download between several connections.
+    ParallelDownloads,
     /// Ask now; what was found; why it does not install.
     CheckNow,
     // Privacy & Data
@@ -374,7 +377,6 @@ pub const ROWS: &[RowDef] = &[
         P::RowDisplayMode,
         P::HelpDisplayMode,
     ),
-    def(Row::Monitor, S::Graphics, D, P::RowMonitor, P::HelpMonitor),
     def(
         Row::AntiAliasing,
         S::Graphics,
@@ -482,6 +484,13 @@ pub const ROWS: &[RowDef] = &[
         P::HelpHoldStill,
     ),
     def(Row::Sky, S::Graphics, A, P::Sky, P::HelpSky),
+    def(
+        Row::MuteAudio,
+        S::Audio,
+        D,
+        P::MuteAllAudio,
+        P::HelpMuteAllAudio,
+    ),
     def(Row::Master, S::Audio, D, P::MasterVolume, P::HelpMaster),
     def(Row::Music, S::Audio, D, P::RowMusic, P::HelpMusic),
     def(
@@ -579,7 +588,6 @@ pub const ROWS: &[RowDef] = &[
         P::HelpTriggerOrder,
     ),
     def(Row::Handle, S::Account, A, P::RowHandle, P::HelpHandle),
-    def(Row::SignOut, S::Account, A, P::RowSignOut, P::HelpSignOut),
     def(
         Row::DeleteAccount,
         S::Account,
@@ -652,6 +660,13 @@ pub const ROWS: &[RowDef] = &[
         P::HelpInstallUpdates,
     ),
     def(
+        Row::ParallelDownloads,
+        S::Updates,
+        D,
+        P::RowParallelDownloads,
+        P::HelpParallelDownloads,
+    ),
+    def(
         Row::CheckNow,
         S::Updates,
         D,
@@ -709,16 +724,18 @@ pub fn of(row: Row) -> &'static RowDef {
 }
 
 /// Whether a build draws `row` (principle 5: no control without its
-/// mechanism). `monitors` is how many the window can be put on.
+/// mechanism).
 #[must_use]
-pub fn offered(row: Row, builds: Builds, monitors: usize) -> bool {
+pub fn offered(row: Row, builds: Builds) -> bool {
     match row {
         // The browser presents frames and owns the window.
         Row::DisplayMode | Row::VSync | Row::FrameLimit | Row::BackgroundLimit | Row::RestLimit => {
             !builds.web && !builds.phone
         }
-        Row::Monitor => builds.desktop && monitors > 1,
-        Row::CheckAutomatically | Row::InstallAutomatically | Row::CheckNow => builds.desktop,
+        Row::CheckAutomatically
+        | Row::InstallAutomatically
+        | Row::ParallelDownloads
+        | Row::CheckNow => builds.desktop,
         // A browser caches for itself, and a phone's disk and data plan are
         // not filled behind its owner's back.
         Row::CardFill | Row::CardFillPace | Row::CardFillReach | Row::CardFillBudget => {
@@ -729,13 +746,9 @@ pub fn offered(row: Row, builds: Builds, monitors: usize) -> bool {
 }
 
 /// A section's rows a build draws, in order.
-pub fn rows_of(
-    section: Section,
-    builds: Builds,
-    monitors: usize,
-) -> impl Iterator<Item = &'static RowDef> {
+pub fn rows_of(section: Section, builds: Builds) -> impl Iterator<Item = &'static RowDef> {
     ROWS.iter()
-        .filter(move |d| d.section == section && offered(d.row, builds, monitors))
+        .filter(move |d| d.section == section && offered(d.row, builds))
 }
 
 /// Lower-case, umlauts folded, so a search finds "Schrift" in "schrift"
@@ -757,13 +770,13 @@ fn fold(text: &str) -> String {
 /// The rows whose label, help or section holds every word of `query`, in
 /// the map's order; nothing for a blank query.
 #[must_use]
-pub fn search(query: &str, lang: Lang, builds: Builds, monitors: usize) -> Vec<Row> {
+pub fn search(query: &str, lang: Lang, builds: Builds) -> Vec<Row> {
     let words: Vec<String> = query.split_whitespace().map(fold).collect();
     if words.is_empty() {
         return Vec::new();
     }
     ROWS.iter()
-        .filter(|d| offered(d.row, builds, monitors))
+        .filter(|d| offered(d.row, builds))
         .filter(|d| {
             let hay = fold(&format!(
                 "{} {} {}",
@@ -785,7 +798,7 @@ mod tests {
     fn every_section_has_rows_and_every_row_one_entry() {
         for section in Section::ALL {
             assert!(
-                rows_of(section, Builds::DESKTOP, 2).next().is_some(),
+                rows_of(section, Builds::DESKTOP).next().is_some(),
                 "{section:?} is empty"
             );
         }
@@ -806,7 +819,6 @@ mod tests {
     #[test]
     fn over_a_table_the_rows_that_end_the_session_stay_in_the_lobby() {
         let away = [
-            Row::SignOut,
             Row::DeleteAccount,
             Row::SwitchGateway,
             Row::Gateway,
@@ -874,20 +886,19 @@ mod tests {
             Row::BackgroundLimit,
             Row::RestLimit,
         ] {
-            assert!(!offered(row, Builds::WEB, 1), "{row:?} on the web");
-            assert!(offered(row, Builds::DESKTOP, 1), "{row:?} on a desktop");
+            assert!(!offered(row, Builds::WEB), "{row:?} on the web");
+            assert!(offered(row, Builds::DESKTOP), "{row:?} on a desktop");
         }
-        assert!(!offered(Row::Monitor, Builds::DESKTOP, 1));
-        assert!(offered(Row::Monitor, Builds::DESKTOP, 2));
-        assert_eq!(rows_of(Section::Updates, Builds::WEB, 1).count(), 0);
+        assert_eq!(rows_of(Section::Updates, Builds::WEB).count(), 0);
         // One rule for sound, and no interface slider: no lobby cue exists
         // (S4-4).
-        let audio: Vec<Row> = rows_of(Section::Audio, Builds::DESKTOP, 1)
+        let audio: Vec<Row> = rows_of(Section::Audio, Builds::DESKTOP)
             .map(|d| d.row)
             .collect();
         assert_eq!(
             audio,
             [
+                Row::MuteAudio,
                 Row::Master,
                 Row::Music,
                 Row::MusicTheme,
@@ -902,19 +913,19 @@ mod tests {
 
     #[test]
     fn search_finds_rows_by_their_words_in_either_language() {
-        let found = search("frame", Lang::En, Builds::DESKTOP, 1);
+        let found = search("frame", Lang::En, Builds::DESKTOP);
         assert!(
             found.contains(&Row::FrameLimit) && found.contains(&Row::ShowFrameRate),
             "{found:?}"
         );
-        assert!(search("", Lang::En, Builds::DESKTOP, 1).is_empty());
-        assert!(search("zzzz", Lang::En, Builds::DESKTOP, 1).is_empty());
-        let german = search("textgroesse", Lang::De, Builds::DESKTOP, 1);
+        assert!(search("", Lang::En, Builds::DESKTOP).is_empty());
+        assert!(search("zzzz", Lang::En, Builds::DESKTOP).is_empty());
+        let german = search("textgroesse", Lang::De, Builds::DESKTOP);
         assert_eq!(german, vec![Row::TextSize], "folded umlauts");
         // A section's name finds its rows.
-        assert!(search("audio", Lang::En, Builds::DESKTOP, 1).contains(&Row::Master));
+        assert!(search("audio", Lang::En, Builds::DESKTOP).contains(&Row::Master));
         // Rows a build does not draw are not found.
-        assert!(search("vsync", Lang::En, Builds::WEB, 1).is_empty());
+        assert!(search("vsync", Lang::En, Builds::WEB).is_empty());
     }
 
     /// A chip holds fourteen characters (the kit's label budget): every
@@ -959,12 +970,12 @@ mod tests {
         assert_eq!(of(Row::ChatPrivacy).label, Phrase::ShellChatPrivacy);
         assert_eq!(of(Row::ChatPrivacy).help, Phrase::HelpChatPrivacy);
         assert!(
-            rows_of(Section::Privacy, Builds::DESKTOP, 1).any(|d| d.row == Row::ChatPrivacy),
+            rows_of(Section::Privacy, Builds::DESKTOP).any(|d| d.row == Row::ChatPrivacy),
             "drawn in the Privacy section"
         );
         for lang in [Lang::En, Lang::De] {
             assert!(
-                search("chat", lang, Builds::DESKTOP, 1).contains(&Row::ChatPrivacy),
+                search("chat", lang, Builds::DESKTOP).contains(&Row::ChatPrivacy),
                 "{lang:?}"
             );
         }
@@ -973,10 +984,10 @@ mod tests {
             Phrase::ShellChatPrivacy.text(Lang::De),
             "Chat & Privatsph\u{e4}re"
         );
-        assert!(search("privatsphaere", Lang::De, Builds::DESKTOP, 1).contains(&Row::ChatPrivacy));
+        assert!(search("privatsphaere", Lang::De, Builds::DESKTOP).contains(&Row::ChatPrivacy));
         // The browser and the phone draw it too: it needs no desktop mechanism.
         for builds in [Builds::WEB, Builds::PHONE] {
-            assert!(search("chat", Lang::En, builds, 1).contains(&Row::ChatPrivacy));
+            assert!(search("chat", Lang::En, builds).contains(&Row::ChatPrivacy));
         }
     }
 }

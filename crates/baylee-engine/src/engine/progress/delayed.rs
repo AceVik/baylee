@@ -291,7 +291,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return false;
                 };
                 let owner = object.owner;
-                let from_suspend = object.riders.contains(&crate::object::Rider::Suspend);
+                let from_suspend = self.object_has_suspend(object);
                 let _ = self.start_exile_free_cast(owner, card, from_suspend);
                 self.awaiting_answer
             }
@@ -520,14 +520,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .object
                     .zip(identity.map(|(v, _)| v))
                     .map(|(object, version)| baylee_core::ids::DamageSourceRef { object, version });
-                if !crate::eval::intervening_if_for_incarnation(
+                if !crate::eval::intervening_if_for_event(
                     &self.state,
                     spec.condition.copied(),
                     controller,
                     spec.source,
                     Some(spec.source_version),
                     None,
-                    event_ref,
+                    crate::eval::TriggerEventContext {
+                        object: event_ref,
+                        amount: rem.amount,
+                    },
                 ) {
                     return false;
                 }

@@ -1,19 +1,14 @@
-//! Finite slides preserve their progress when the shell rebuilds for input.
+//! The modal settles once on opening. Turning photos keeps its frame fixed.
 use crate::{lobby::LobbyState, prefs::Prefs};
 use bevy::prelude::*;
 
 #[derive(Component)]
-struct Slide {
-    photo: bool,
-}
+struct Slide;
 #[derive(Resource, Default)]
 struct Motion {
     open: bool,
     viewing: bool,
-    photo: usize,
     surface: f32,
-    preview: f32,
-    direction: f32,
 }
 pub(super) struct MotionPlugin;
 impl Plugin for MotionPlugin {
@@ -29,26 +24,17 @@ impl Plugin for MotionPlugin {
         );
     }
 }
-pub(super) fn attach(c: &mut Commands, entity: Entity, photo: bool) {
+pub(super) fn attach(c: &mut Commands, entity: Entity) {
     c.queue(move |world: &mut World| {
-        let transform = pose(world.resource::<Motion>(), photo);
+        let transform = pose(world.resource::<Motion>());
         if let Ok(mut node) = world.get_entity_mut(entity) {
-            node.insert((Slide { photo }, transform));
+            node.insert((Slide, transform));
         }
     });
 }
-fn pose(motion: &Motion, photo: bool) -> UiTransform {
-    let t = if photo {
-        motion.preview
-    } else {
-        motion.surface
-    };
-    let remaining = (1.0 - t).powi(3);
-    UiTransform::from_translation(if photo {
-        Val2::px(12.0 * remaining * motion.direction, 0.0)
-    } else {
-        Val2::px(0.0, 14.0 * remaining)
-    })
+fn pose(motion: &Motion) -> UiTransform {
+    let remaining = (1.0 - motion.surface).powi(3);
+    UiTransform::from_translation(Val2::px(0.0, 14.0 * remaining))
 }
 #[allow(clippy::float_cmp)] // Exact retained state prevents idle ECS writes.
 fn animate(
@@ -56,7 +42,7 @@ fn animate(
     state: Res<LobbyState>,
     prefs: Res<Prefs>,
     mut motion: ResMut<Motion>,
-    mut nodes: Query<(&Slide, &mut UiTransform)>,
+    mut nodes: Query<&mut UiTransform, With<Slide>>,
 ) {
     let album = state.memorial;
     if !album.open {
@@ -70,26 +56,17 @@ fn animate(
         motion.open = true;
         motion.viewing = album.viewing;
     }
-    if motion.photo != album.photo {
-        motion.direction = if album.photo_forward { 1.0 } else { -1.0 };
-        motion.photo = album.photo;
-        motion.preview = 0.0;
-    }
     let step = time.delta_secs() / 0.3;
     let next = if prefs.all().reduce_motion {
-        (1.0, 1.0)
+        1.0
     } else {
-        (
-            (motion.surface + step).min(1.0),
-            (motion.preview + step).min(1.0),
-        )
+        (motion.surface + step).min(1.0)
     };
-    if (motion.surface, motion.preview) != next {
-        motion.surface = next.0;
-        motion.preview = next.1;
+    if motion.surface != next {
+        motion.surface = next;
     }
-    for (slide, mut transform) in &mut nodes {
-        transform.set_if_neq(pose(&motion, slide.photo));
+    for mut transform in &mut nodes {
+        transform.set_if_neq(pose(&motion));
     }
 }
 
@@ -97,14 +74,14 @@ fn animate(
 mod tests {
     use super::*;
     #[test]
-    fn wrapping_keeps_the_requested_slide_direction() {
+    fn turning_a_photo_keeps_the_settled_surface_in_place() {
         let mut app = App::new();
         app.init_resource::<Time>()
             .init_resource::<Prefs>()
             .init_resource::<LobbyState>()
             .insert_resource(Motion {
                 open: true,
-                photo: 9,
+                surface: 1.0,
                 ..default()
             })
             .add_systems(Update, animate);
@@ -115,12 +92,9 @@ mod tests {
             state.memorial.turn(true);
         }
         app.update();
-        assert!(app.world().resource::<Motion>().direction > 0.0);
-        app.world_mut()
-            .resource_mut::<LobbyState>()
-            .memorial
-            .turn(false);
-        app.update();
-        assert!(app.world().resource::<Motion>().direction < 0.0);
+        assert_eq!(
+            pose(app.world().resource::<Motion>()),
+            UiTransform::default()
+        );
     }
 }

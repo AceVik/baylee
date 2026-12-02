@@ -46,6 +46,8 @@ pub enum LobbyEvent {
     /// What the gateway says about its cards beyond their text (`GET
     /// /pool/facts`), asked beside the pool; never offline.
     PoolFacts(std::sync::Arc<crate::cardquery::PoolFacts>),
+    /// The gateway returned no usable catalog.
+    PoolFactsUnavailable,
     /// Every printing of one card.
     Printings {
         /// Which card was asked about.

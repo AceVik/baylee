@@ -1663,6 +1663,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                         resolved_name: None,
                                         resolved_subtype: None,
                                         reference: trigger.event_object,
+                                        event_mana_value: None,
                                     },
                                 );
                                 match self.ask_next_opponent_with_context(
@@ -1877,6 +1878,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                         resolved_name: None,
                                         resolved_subtype: None,
                                         reference: None,
+                                        event_mana_value: None,
                                     },
                                     None,
                                     self.trigger_wall_only(&trigger),
@@ -2149,6 +2151,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 if let Some(obj) = self.state.object_mut(object) {
                     obj.chosen_color = Some(color);
                 }
+                // `Filter::OfSourceChosenColor` reads `chosen_color` through the
+                // layer system without mutating the effect table (CR 614.12a), so
+                // projections must be invalidated before SBAs run.
+                self.state.invalidate_projections();
                 Ok(())
             }
             (Pending::ChooseColor { player: p, .. }, PlayerAction::ChooseColor(color))

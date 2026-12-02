@@ -1,0 +1,25 @@
+[package]
+name = "baylee-local-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Desktop supervisor for private local game and replay workers"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-client-core.workspace = true
+baylee-core.workspace = true
+baylee-engine.workspace = true
+baylee-local-link.workspace = true
+baylee-view.workspace = true
+baylee-worker.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+tokio = { workspace = true, features = ["io-util", "process", "rt", "sync", "time", "macros"] }
+tracing.workspace = true
+
+[dev-dependencies]
+baylee-build.workspace = true
+uuid.workspace = true

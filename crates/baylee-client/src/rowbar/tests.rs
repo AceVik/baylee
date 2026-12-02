@@ -236,3 +236,95 @@ fn a_wide_duels_scrollbar_uses_its_clearance_instead_of_a_subpixel_hairline() {
         }
     }
 }
+
+/// Scrolling an overflowing row glides `Part::Thumb` smoothly across frames
+/// instead of snapping in 1 frame, settles with zero writes, and cuts in 1
+/// frame when `reduce_motion` is enabled.
+#[test]
+fn row_bar_thumb_glides_smoothly_and_cuts_under_reduce_motion() {
+    let mut app = App::new();
+    app.init_resource::<Time>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .insert_resource(long_rows(2, 80))
+        .add_systems(Update, sync_row_bars);
+
+    let thumb_x = |app: &mut App| -> f32 {
+        let mut q = app.world_mut().query::<(&RowBar, &Transform)>();
+        q.iter(app.world())
+            .find(|(b, _)| b.row == (PlayerId::new(0), LaneKind::Lands) && b.part == Part::Thumb)
+            .expect("land row thumb")
+            .1
+            .translation
+            .x
+    };
+
+    // Frame 0: thumb spawns directly at the scroll=0 target.
+    app.update();
+    let start_x = thumb_x(&mut app);
+
+    // Scroll the row by 20 cards.
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        let board = duel.board.clone().expect("board");
+        let layout = duel.layout.clone().expect("layout");
+        assert!(duel.rows.wheel(
+            &board,
+            &layout,
+            (PlayerId::new(0), LaneKind::Lands),
+            baylee_client_core::rowscroll::ROW_STEP * 20.0,
+        ));
+    }
+
+    // One 16 ms frame moves partway toward the target (smooth glide, not snap).
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(16));
+    app.update();
+    let mid_x = thumb_x(&mut app);
+
+    // Converge to settled target.
+    for _ in 0..80 {
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(16));
+        app.update();
+    }
+    let end_x = thumb_x(&mut app);
+    assert!(
+        (end_x - start_x).abs() > 0.05,
+        "thumb moved meaningfully ({start_x} -> {end_x})"
+    );
+    let progress = (mid_x - start_x) / (end_x - start_x);
+    assert!(
+        progress > 0.05 && progress < 0.95,
+        "thumb should glide smoothly on frame 1, got progress={progress}"
+    );
+
+    // With reduce_motion enabled, scrolling back snaps in a single frame.
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        let board = duel.board.clone().expect("board");
+        let layout = duel.layout.clone().expect("layout");
+        assert!(duel.rows.wheel(
+            &board,
+            &layout,
+            (PlayerId::new(0), LaneKind::Lands),
+            -baylee_client_core::rowscroll::ROW_STEP * 20.0,
+        ));
+    }
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(16));
+    app.update();
+    let snapped_x = thumb_x(&mut app);
+    assert!(
+        (snapped_x - start_x).abs() < 1e-4,
+        "reduce_motion must snap thumb back to start ({snapped_x} vs {start_x})"
+    );
+}

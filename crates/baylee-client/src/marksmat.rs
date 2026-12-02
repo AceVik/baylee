@@ -72,9 +72,9 @@ impl MarksParams {
 /// The table builds the same strip from the permanent's group, and both come
 /// from the same doors — [`cardrail::mark_bits`], `Corner::of_object` and
 /// [`cardcrest::marks`](baylee_client_core::cardcrest::marks) — so a card
-/// held up in the preview says what it says on the table. The preview shows
-/// the whole print, so the chip is on it only where the plate is: where the
-/// print cannot say the numbers.
+/// held up in the preview says what it says on the table. The counter chip
+/// shows whenever the permanent has ±1/±1 counters (CR 122.1a), even when the
+/// permanent is not a creature and shows no P/T plate.
 #[must_use]
 pub fn strip_of(object: &baylee_view::PublicObject) -> cardrail::Strip {
     use baylee_client_core::{board, cardcrest, cardplate::Corner};
@@ -83,7 +83,7 @@ pub fn strip_of(object: &baylee_view::PublicObject) -> cardrail::Strip {
     let provenance = board::provenance_of(object, crate::cardart::registry());
     cardrail::Strip::new(
         cardrail::mark_bits(object.keywords),
-        corner.shows_plate(true, false).then_some(corner),
+        Some(corner),
         cardcrest::marks(provenance, object.commander),
     )
 }
@@ -361,6 +361,46 @@ struct Globals { time: f32 };
             assets.get(&flying).map(|m| m.params.quad),
             Some(quad_size()),
             "the quad the shader lays the strip out in"
+        );
+    }
+
+    /// A noncreature permanent (e.g. Library of Leng given +1/+1 counters by
+    /// Inspirit, Flagship Vessel — CR 122.1a) has no P/T plate, yet its +1/+1
+    /// counters stay on it and must still render as the strip's counter chip.
+    #[test]
+    fn strip_of_shows_counter_chip_on_noncreature_permanent_without_pt_plate() {
+        use baylee_client_core::{board::KeywordBadge, cardplate, cardrail::Item};
+        use baylee_core::types::TypeSet;
+        use baylee_view::{CounterEntry, CounterKind};
+
+        let mut leng = baylee_client_core::test_support::printed(48, 0, "Library of Leng", 1);
+        leng.types = TypeSet::ARTIFACT;
+        leng.power = None;
+        leng.toughness = None;
+        leng.base_power = None;
+        leng.base_toughness = None;
+        leng.keywords = KeywordBadge::Hexproof.bit() | KeywordBadge::Indestructible.bit();
+        leng.counters = vec![CounterEntry {
+            kind: CounterKind::Plus {
+                power: 1,
+                toughness: 1,
+            },
+            count: 3,
+        }];
+
+        assert!(
+            crate::platemat::words_of(&leng).is_none(),
+            "noncreature permanent must not draw a P/T plate"
+        );
+        let strip = strip_of(&leng);
+        assert_ne!(
+            strip.swing & cardplate::SWING_SET,
+            0,
+            "noncreature permanent with +1/+1 counters must carry the counter chip"
+        );
+        assert!(
+            strip.cells().iter().any(|cell| cell.item == Item::Chip),
+            "strip layout must include the chip cell alongside keyword marks"
         );
     }
 }

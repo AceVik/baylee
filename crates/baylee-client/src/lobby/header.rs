@@ -17,6 +17,9 @@ use crate::shellkit::{Frame as ShellFrame, ShellMetrics, px_fixed, tokens};
 use client_core::lobby::strips::{self, Strip};
 use std::fmt::Write as _;
 
+#[derive(Component)]
+struct OfflineQuit;
+
 /// A header popover that is open.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum HeaderMenu {
@@ -75,6 +78,8 @@ pub(crate) enum HeaderPress {
     TowerBadges,
     #[cfg(not(target_arch = "wasm32"))]
     PlayerProfile,
+    /// Copy the signed-in player's public handle, including its discriminator.
+    CopyHandle,
     /// The account menu: quit / close the client.
     Quit,
 }
@@ -175,8 +180,8 @@ pub(super) fn offered_nav(_state: &LobbyState) -> &'static [NavTab] {
     NAV
 }
 
-/// The press of a nav pill in the full desktop order (for Central-ready callers and tests).
-#[allow(dead_code)]
+/// The press of a nav pill in the full desktop order (for tests).
+#[cfg(test)]
 pub(super) fn nav_press(tab: NavTab) -> Press {
     let at = NAV.iter().position(|t| *t == tab).unwrap_or(0);
     Press::Header(HeaderPress::Nav(u8::try_from(at).unwrap_or(0)))
@@ -263,14 +268,30 @@ pub(crate) fn handle(state: &LobbyState) -> Option<String> {
         .or_else(|| Some("\u{2026}".to_string()))
 }
 
-/// Draws the header (where the screen wears one), the strips and an open
-/// popover at the top of `root`.
+/// The public identity, excluding the placeholder drawn while it loads.
+fn copyable_handle(state: &LobbyState) -> Option<&str> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(handle) = state
+        .central
+        .as_ref()
+        .and_then(|c| c.profile_handle.as_deref())
+        && !handle.is_empty()
+    {
+        return Some(handle);
+    }
+    state
+        .lobby
+        .me()
+        .map(|me| me.handle.as_str())
+        .filter(|h| !h.is_empty())
+}
+
+/// Draws the header, its strips and its transient menus.
 pub(super) fn draw(
     commands: &mut Commands,
     root: Entity,
     state: &LobbyState,
     kit: Kit,
-    metrics: Metrics,
     retained: Option<&crate::shellkit::retain::Kept>,
 ) {
     let seated = seated(state);
@@ -283,15 +304,14 @@ pub(super) fn draw(
         }
     }
     let builder = matches!(state.lobby.screen(), Screen::Build);
-    if state.front_menu && (wears_header(state) || builder) {
-        let menu = super::front::gear_menu(commands, state, kit.fonts, metrics, metrics.pad);
-        commands.entity(root).add_child(menu);
-    }
     strips(commands, root, state, kit, seated);
     // The builder wears a header of its own (`buildui::header`) with the
     // same tools, bell and account, and their popovers are these.
-    if let Some(menu) = state.header_menu.filter(|_| wears_header(state) || builder) {
-        let popover = popover(commands, state, kit, menu);
+    if let Some(menu) = state
+        .header_menu
+        .filter(|menu| *menu != HeaderMenu::CardFill && (wears_header(state) || builder))
+    {
+        let popover = popover(commands, state, kit, menu, true);
         commands.entity(root).add_child(popover);
     }
 }
@@ -336,6 +356,17 @@ fn sync_retained_nav(commands: &mut Commands, now: Option<usize>, table: &'stati
         for mut stop in brands.iter_mut(world) {
             if *stop != target_stop {
                 *stop = target_stop;
+            }
+        }
+        let mut quit = world.query_filtered::<&mut crate::shellkit::focus::Stop, With<OfflineQuit>>();
+        for mut stop in quit.iter_mut(world) {
+            stop.set_if_neq(crate::shellkit::focus::Stop::new(table, "quit"));
+        }
+        let donate_stop = crate::shellkit::focus::Stop::new(table, "donate");
+        let mut support = world.query_filtered::<&mut crate::shellkit::focus::Stop, With<super::front::donate::NavSupport>>();
+        for mut stop in support.iter_mut(world) {
+            if stop.table != super::front::keys::GATEWAY.name && *stop != donate_stop {
+                *stop = donate_stop;
             }
         }
         let mut faces = world.query::<(
@@ -404,7 +435,7 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
     let gateway = Phrase::ChallengeConnection.text(lobby.lang());
     let counts = "";
     format!(
-        "{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
         lobby.offline(),
         state.central_without_gateway(),
         state.feed_down,
@@ -422,7 +453,8 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
         kit.m.text,
         kit.m.header,
         kit.m.hit,
-        kit.german
+        kit.german,
+        state.showing_gateway_hub()
     )
 }
 
@@ -456,6 +488,10 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
             bar_tools.push(header_lang_pill(commands, state, kit));
         }
         bar_tools.extend(tools(commands, state, kit));
+        let support = (!state.showing_gateway_hub() && super::front::donate::available(state))
+            .then(|| {
+                super::front::donate::nav_button(commands, state, kit, brand_table(state), false)
+            });
         let nav_labels = offered_nav(state)
             .iter()
             .map(|tab| match tab {
@@ -485,7 +521,7 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
         } else {
             Press::Header(HeaderPress::Gateway)
         };
-        let bar = kit_header::header(
+        let bar = kit_header::header_with_before_account(
             commands,
             kit,
             &look,
@@ -499,6 +535,7 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
                 account: Press::Header(HeaderPress::Account),
                 back: Press::Header(HeaderPress::Return),
             },
+            support,
         );
         if crate::settingsui::builds().desktop {
             let fill_mark = super::card_fill::mark(commands, kit);
@@ -592,7 +629,7 @@ fn header_lang_pill(commands: &mut Commands, state: &LobbyState, kit: Kit) -> En
     )
 }
 
-/// The quick settings and social tools shared by the lobby and builder.
+/// The settings and social tools shared by the lobby and builder.
 pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entity> {
     let lang = state.lobby.lang();
     let gear_face = commands
@@ -627,12 +664,27 @@ pub(crate) fn tools(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ve
         kit,
         gear_face,
         (
-            Press::Front(FrontPress::FrontMenu),
+            Press::Settings(SettingsPress::OpenSettings),
             kit_header::HeaderTrigger::Gear,
             hint::HoverHint(Phrase::Settings.text(lang).to_string()),
         ),
     );
     let mut tools = vec![gear];
+    if cfg!(not(target_arch = "wasm32")) && state.lobby.offline() {
+        let quit = super::front::door::header_icon_btn(
+            commands,
+            kit,
+            '\u{f011}',
+            false,
+            Phrase::ShellQuit.text(lang),
+            (
+                Press::Header(HeaderPress::Quit),
+                crate::shellkit::focus::Stop::new(brand_table(state), "quit"),
+                OfflineQuit,
+            ),
+        );
+        tools.push(quit);
+    }
     if crate::settingsui::builds().desktop && matches!(state.lobby.screen(), Screen::Build) {
         tools.insert(0, super::card_fill::mark(commands, kit));
     }
@@ -1138,7 +1190,13 @@ fn language_popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> En
 /// An open header popover, centered under its trigger button with a
 /// speech-bubble pointer (`Sprechblasen-Nippel`) and full-screen click-catcher.
 #[allow(clippy::too_many_lines)]
-fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMenu) -> Entity {
+pub(super) fn popover(
+    commands: &mut Commands,
+    state: &LobbyState,
+    kit: Kit,
+    menu: HeaderMenu,
+    interactive: bool,
+) -> Entity {
     let lang = state.lobby.lang();
     let trigger = match menu {
         HeaderMenu::Gateway => kit_header::HeaderTrigger::Gateway,
@@ -1177,12 +1235,17 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
         HeaderMenu::Gateway => gateway_popover(commands, state, kit),
         HeaderMenu::Language => language_popover(commands, state, kit),
         HeaderMenu::CardFill => {
-            let body = super::card_fill::popover(commands, state, kit);
+            let body = super::card_fill::popover(commands, lang, kit, interactive);
             let card = commands
                 .spawn((
                     crate::shellkit::role::Role::Opaque,
                     Node {
-                        width: kit.m.px(320.0),
+                        width: px_fixed(if kit.m.frame == ShellFrame::Phone {
+                            282.0
+                        } else {
+                            522.0
+                        }),
+                        max_width: percent(100),
                         flex_direction: FlexDirection::Column,
                         padding: UiRect::all(px_fixed(kit.m.pad)),
                         border: UiRect::all(px_fixed(1.0)),
@@ -1220,6 +1283,14 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
                     action: Press::Header(HeaderPress::TowerBadges),
                 });
             }
+            if copyable_handle(state).is_some() {
+                items.push(MenuItem {
+                    text: Phrase::ShellCopyHandle.text(lang),
+                    keys: None,
+                    destructive: false,
+                    action: Press::Header(HeaderPress::CopyHandle),
+                });
+            }
             items.extend([
                 MenuItem {
                     text: Phrase::ShellKeyOverlay.text(lang),
@@ -1248,18 +1319,22 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
                     action: Press::Header(HeaderPress::SwitchGateway),
                 });
             }
-            items.push(MenuItem {
-                text: Phrase::ShellSignOut.text(lang),
-                keys: None,
-                destructive: true,
-                action: Press::Header(HeaderPress::SignOut),
-            });
-            items.push(MenuItem {
-                text: Phrase::ShellQuit.text(lang),
-                keys: None,
-                destructive: true,
-                action: Press::Header(HeaderPress::Quit),
-            });
+            if state.central_ready() || state.can_play_online() {
+                items.push(MenuItem {
+                    text: Phrase::ShellSignOut.text(lang),
+                    keys: None,
+                    destructive: true,
+                    action: Press::Header(HeaderPress::SignOut),
+                });
+            }
+            if cfg!(not(target_arch = "wasm32")) {
+                items.push(MenuItem {
+                    text: Phrase::ShellQuit.text(lang),
+                    keys: None,
+                    destructive: true,
+                    action: Press::Header(HeaderPress::Quit),
+                });
+            }
             surfaces::menu(commands, kit, items)
         }
     };
@@ -1276,21 +1351,28 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
             Pickable::IGNORE,
         ))
         .id();
-    let veil = commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: px_fixed(-4000.0),
-                right: px_fixed(-4000.0),
-                top: px_fixed(-4000.0),
-                bottom: px_fixed(-4000.0),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            GlobalZIndex(tokens::z::POPOVER - 2),
-            Press::Header(HeaderPress::CloseMenu),
-        ))
-        .id();
+    if interactive {
+        let veil = commands
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px_fixed(-4000.0),
+                    right: px_fixed(-4000.0),
+                    top: px_fixed(-4000.0),
+                    bottom: px_fixed(-4000.0),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+                GlobalZIndex(tokens::z::POPOVER - 2),
+                Press::Header(HeaderPress::CloseMenu),
+            ))
+            .id();
+        commands.entity(root).add_child(veil);
+    } else {
+        commands
+            .entity(surface)
+            .insert_recursive::<Children>(Pickable::IGNORE);
+    }
     let nipple = spawn_popover_nipple(commands);
     commands.entity(surface).insert_children(0, &[nipple]);
     let holder = commands
@@ -1300,6 +1382,7 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
                 position_type: PositionType::Absolute,
                 top: px_fixed(kit.m.header + 8.0),
                 right: px_fixed(kit.m.body),
+                max_width: percent(100),
                 ..default()
             },
             UiTransform::default(),
@@ -1309,7 +1392,7 @@ fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit, menu: HeaderMe
         ))
         .id();
     commands.entity(holder).add_child(surface);
-    commands.entity(root).add_children(&[veil, holder]);
+    commands.entity(root).add_child(holder);
     root
 }
 
@@ -1456,10 +1539,14 @@ impl LobbyState {
     /// (or address), the address, its version with the verdict.
     pub(crate) fn gateway_facts(&self, lang: Lang) -> String {
         let words = super::gateway::row_words(&self.gateway, self.probes.get(&self.gateway), lang);
-        let verdict = words.warning.map_or_else(
-            || Phrase::FrontCompatible.text(lang).to_string(),
-            |w| w.explain(lang),
-        );
+        let verdict = match self.probes.get(&self.gateway) {
+            None => Phrase::SettingsConnectionUnchecked.text(lang).to_string(),
+            Some(Probe::Asking) => Phrase::SettingsConnectionChecking.text(lang).to_string(),
+            Some(_) => words.warning.map_or_else(
+                || Phrase::FrontCompatible.text(lang).to_string(),
+                |w| w.explain(lang),
+            ),
+        };
         let mut said = words.title.clone();
         if let Some(address) = &words.address {
             said.push_str(" \u{b7} ");
@@ -1483,7 +1570,8 @@ impl LobbyState {
             Some(Probe::Known(info)) => format!("answering, {}", info.version),
             Some(Probe::Older) => "answering, older than /info".to_string(),
             Some(Probe::Silent) => "not answering".to_string(),
-            Some(Probe::Asking) | None => "not asked".to_string(),
+            Some(Probe::Asking) => "checking".to_string(),
+            None => "not checked".to_string(),
         };
         format!(
             "gateway {} ({reach}); feed {}; session {}; client {}",
@@ -1492,13 +1580,21 @@ impl LobbyState {
             } else {
                 &self.gateway
             },
-            if self.feed_down { "down" } else { "up" },
+            if self.feed_down {
+                "down"
+            } else if self.can_play_online() {
+                "up"
+            } else {
+                "not connected"
+            },
             if self.lobby.offline() {
                 "offline"
             } else if self.lobby.guest() {
                 "guest"
             } else if self.lobby.token().is_some() {
-                "account"
+                "gateway account"
+            } else if self.central_ready() {
+                "Central account"
             } else {
                 "none"
             },
@@ -2004,7 +2100,8 @@ pub(super) fn toast_lane(
 pub(crate) struct ToastLane;
 
 /// Where a desktop lane rests in the bottom-right corner with nothing under
-/// it: `edge` from the window's right and bottom, its toasts `gap` apart.
+/// it: `edge` from the window's right, clear of the bottom-right `About` pill
+/// (one `gap` above it), its toasts `gap` apart.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub(super) struct LaneRest {
     pub(super) edge: f32,
@@ -2012,24 +2109,28 @@ pub(super) struct LaneRest {
 }
 
 impl LaneRest {
-    /// The lane's `right` and `bottom` clear of an update card alone.
+    /// The lane's `right` and `bottom` clear of the footer pill and an update
+    /// card alone.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn place(self, card: Option<(f32, f32)>) -> (Val, Val) {
         self.place_above(card, None)
     }
 
-    /// The lane's `right` and `bottom`. The update card holds the same
-    /// corner (`update::card`), and a modal dialog's footer (`ModalFoot`,
-    /// such as the terms sheet's Accept button) spans the lower band: with
-    /// either standing, the lane rests one gap above its top edge.
+    /// The lane's `right` and `bottom`. The bottom-right `About` pill sits at
+    /// `FOOTER_BOTTOM` with height `FOOTER_PILL_H`, the update card holds the
+    /// same corner (`update::card`), and a modal dialog's footer (`ModalFoot`,
+    /// such as the terms sheet's Accept button) spans the lower band: the lane
+    /// rests one gap above whichever of them stands highest.
     pub(super) fn place_above(
         self,
         card: Option<(f32, f32)>,
         modal_foot: Option<f32>,
     ) -> (Val, Val) {
+        let footer_clear =
+            super::front::door::FOOTER_BOTTOM + super::front::door::FOOTER_PILL_H + self.gap;
         let (right, mut bottom) = match card {
-            Some((right, top)) => (right, top + self.gap),
-            None => (self.edge, self.edge),
+            Some((right, top)) => (right, (top + self.gap).max(footer_clear)),
+            None => (self.edge, self.edge.max(footer_clear)),
         };
         if let Some(foot_top) = modal_foot {
             bottom = bottom.max(foot_top + self.gap);

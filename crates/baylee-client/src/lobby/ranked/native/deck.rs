@@ -2,12 +2,92 @@
 use super::{Account, Error, Format, LobbyState};
 use baylee_account::RankedDeck;
 use baylee_account::decks::DeckSnapshot;
+use baylee_client_core::cardquery::PoolFacts;
+use std::sync::Arc;
 use uuid::Uuid;
 
 pub(super) struct Frozen {
+    pub(super) name: String,
+    pub(super) version: (Uuid, u64),
     pub(super) look: baylee_account::advent::Equipment,
     pub(super) deck: RankedDeck,
     pub(super) digest: [u8; 32],
+    pub(super) rating_pool: Arc<[baylee_account::ranked::PoolEntry]>,
+}
+
+pub(super) enum FreezeError {
+    Account(Error),
+    InvalidDeck(String),
+}
+
+impl From<Error> for FreezeError {
+    fn from(error: Error) -> Self {
+        Self::Account(error)
+    }
+}
+
+/// Validates ranked deck shape, card rules coverage, commander identity and
+/// (when catalog `PoolFacts` are available) full format legality BEFORE sending
+/// a queue ticket, preventing late gateway HTTP 400 -> `Error::Rejected` failures.
+pub(super) fn validate_ranked_deck(
+    format: Format,
+    deck: &baylee_cards::decks::LoadedDeck,
+    facts: Option<&PoolFacts>,
+) -> Result<(), String> {
+    if let Some(facts) = facts.filter(|f| !f.is_empty()) {
+        return baylee_cards::ranked::admit(format.as_str(), deck, facts);
+    }
+    // Even without catalog PoolFacts loaded yet, verify format shape, commander
+    // rules and ranked card rules coverage locally against the compiled registry.
+    let report = baylee_cards::formats::validate_loaded(
+        deck,
+        baylee_cards::formats::Rules {
+            format: format.as_str(),
+            facts: None,
+            list: None,
+        },
+    );
+    if report.standing() == baylee_cards::formats::Standing::Illegal {
+        return Err(
+            "deck has an invalid shape, copy count or commander identity for this ranked format"
+                .into(),
+        );
+    }
+    for card in deck
+        .main
+        .iter()
+        .chain(&deck.sideboard)
+        .chain(&deck.commanders)
+    {
+        let def = baylee_cards::by_index(card.index).ok_or("unknown ranked card")?;
+        if !matches!(
+            def.coverage,
+            baylee_cards::dsl::Coverage::Implemented | baylee_cards::dsl::Coverage::Generated
+        ) {
+            return Err(format!(
+                "{} has incomplete ranked rules coverage",
+                def.faces[0].name
+            ));
+        }
+    }
+    if format == Format::Commander {
+        let allowed = deck
+            .commanders
+            .iter()
+            .filter_map(|c| baylee_cards::print_rules::identity(c.index, c.choices))
+            .fold(
+                baylee_core::color::ColorSet::EMPTY,
+                baylee_core::color::ColorSet::union,
+            );
+        if deck
+            .main
+            .iter()
+            .any(|c| !c.choices.colors().difference(allowed).is_empty())
+        {
+            return Err("circled colors exceed commander identity".into());
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -17,6 +97,7 @@ pub(super) struct Source {
 }
 
 pub(super) struct Snapshot {
+    name: String,
     pub(super) look: baylee_account::advent::Equipment,
     pub(super) revision: u64,
     pub(super) deck: RankedDeck,
@@ -46,12 +127,25 @@ impl Source {
         Ok(Self::at_revision(id, revision))
     }
 
-    pub(super) fn freeze(self, account: &mut Account, format: Format) -> Result<Frozen, Error> {
+    pub(super) fn freeze(
+        self,
+        account: &mut Account,
+        format: Format,
+        facts: Option<Arc<PoolFacts>>,
+    ) -> Result<Frozen, FreezeError> {
         let snapshot = self.read(account, format)?;
+        validate_ranked_deck(format, &snapshot.registration.deck, facts.as_deref())
+            .map_err(FreezeError::InvalidDeck)?;
         Ok(Frozen {
+            name: snapshot.name,
+            version: (self.id, snapshot.revision),
             look: snapshot.look,
             deck: snapshot.deck,
             digest: snapshot.registration.digest,
+            rating_pool: baylee_cards::ranked::rating_pool(&snapshot.registration)
+                .into_iter()
+                .map(|(card, copies)| baylee_account::ranked::PoolEntry { card, copies })
+                .collect(),
         })
     }
 
@@ -85,6 +179,7 @@ impl Source {
         let [cards, sideboard, commanders] =
             baylee_cards::ranked::playable_rows(&registration.deck).map_err(|_| Error::Rejected)?;
         Ok(Snapshot {
+            name: draft.name,
             look: draft.look,
             revision: snapshot.revision,
             deck: RankedDeck {
@@ -143,5 +238,37 @@ mod tests {
             baylee_cards::ranked::rating_pool(&a.registration),
             baylee_cards::ranked::rating_pool(&b.registration)
         );
+    }
+
+    #[test]
+    fn pre_queue_validation_rejects_short_standard_decks_and_accepts_legal_ones() {
+        let short = baylee_cards::ranked::registration("standard", &["59 Forest".into()], &[], &[])
+            .unwrap();
+        assert!(validate_ranked_deck(Format::Standard, &short.deck, None).is_err());
+        let valid = baylee_cards::ranked::registration("standard", &["60 Forest".into()], &[], &[])
+            .unwrap();
+        assert!(validate_ranked_deck(Format::Standard, &valid.deck, None).is_ok());
+    }
+
+    #[test]
+    fn blank_lines_in_saved_deck_rows_do_not_trigger_ranked_rejection() {
+        let id = Uuid::now_v7();
+        let source = Source::at_revision(id, 1);
+        let draft = DeckDraft {
+            format: "standard".into(),
+            cards: vec![String::new(), "  ".into(), "60 Forest".into()],
+            ..DeckDraft::default()
+        };
+        let snap = source
+            .project(
+                DeckSnapshot {
+                    id,
+                    revision: 1,
+                    draft,
+                },
+                Format::Standard,
+            )
+            .unwrap();
+        assert_eq!(snap.deck.cards.len(), 1);
     }
 }

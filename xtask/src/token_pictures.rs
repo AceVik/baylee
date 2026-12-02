@@ -25,13 +25,12 @@ use crate::{BTreeMap, Path, write_verbatim};
 use anyhow::{Context, bail};
 use baylee_cards::dsl::{KeywordSet, TokenDef};
 use baylee_cards::generated_tokens::GENERATED;
-#[cfg(test)]
-use baylee_cards::tokens::ALL;
-use baylee_cards::tokens::token_id;
+use baylee_cards::tokens::{ALL, token_id};
 use baylee_core::color::ColorSet;
 use baylee_core::generated::subtypes;
 use baylee_core::types::{SubtypeSet, SupertypeSet, TypeSet};
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 /// The table this command writes, from the repository root.
 pub(crate) const ROWS_FILE: &str = "crates/cards/src/tokens/printing_rows.rs";
@@ -107,6 +106,52 @@ fn printed_in_archive(archive: &Path) -> anyhow::Result<(Vec<Printed>, String)> 
         by_id.into_values().collect(),
         build.unwrap_or_else(|| "?".to_string()),
     ))
+}
+
+/// One Scryfall token card JSON record, if it carries a canonical Scryfall id
+/// and scanned image URIs (`highres_scan` or `lowres`).
+pub(crate) fn printed_from_scryfall(card: &Value) -> Option<Printed> {
+    let image_status = card["image_status"].as_str().unwrap_or_default();
+    if image_status != "highres_scan" && image_status != "lowres" {
+        return None;
+    }
+    card["image_uris"].as_object()?;
+    let text = |key: &str| card[key].as_str().map(str::to_string);
+    let scryfall_id = text("id")?;
+    Some(Printed {
+        name: text("name")?,
+        layout: text("layout").unwrap_or_default(),
+        type_line: text("type_line").unwrap_or_default(),
+        colors: card["colors"].as_array().map_or_default(|c| {
+            c.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        }),
+        power: text("power"),
+        toughness: text("toughness"),
+        loyalty: text("loyalty"),
+        defense: text("defense"),
+        text: text("oracle_text").unwrap_or_default(),
+        scryfall_id,
+        set: text("set").unwrap_or_default().to_ascii_lowercase(),
+        number: text("collector_number").unwrap_or_default(),
+        released: text("released_at").unwrap_or_default(),
+    })
+}
+
+/// Every printed token card in a local Scryfall JSON array file, one per id.
+fn printed_in_scryfall(path: &Path) -> anyhow::Result<Vec<Printed>> {
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let cards: Vec<Value> = serde_json::from_slice(&bytes)
+        .with_context(|| format!("{}: expected JSON array of Scryfall cards", path.display()))?;
+    let mut by_id: BTreeMap<String, Printed> = BTreeMap::new();
+    for card in &cards {
+        let Some(printed) = printed_from_scryfall(card) else {
+            continue;
+        };
+        by_id.entry(printed.scryfall_id.clone()).or_insert(printed);
+    }
+    Ok(by_id.into_values().collect())
 }
 
 /// One MTGJSON token record, if it carries a Scryfall id.
@@ -248,16 +293,33 @@ pub(crate) fn choose(printed: &[Printed]) -> Vec<Outcome> {
     for p in printed {
         by_name.entry(p.name.as_str()).or_default().push(p);
     }
+    let mut used_ids: BTreeSet<String> = ALL
+        .iter()
+        .filter(|t| !t.scryfall_id.is_empty())
+        .map(|t| t.scryfall_id.to_string())
+        .collect();
     let mut generated: Vec<(u16, &'static TokenDef)> =
         GENERATED.iter().map(|t| (token_id(t), *t)).collect();
     generated.sort_by_key(|(id, _)| *id);
     generated
         .into_iter()
-        .map(|(id, token)| outcome(id, token, by_name.get(token.name).map(Vec::as_slice)))
+        .map(|(id, token)| {
+            outcome(
+                id,
+                token,
+                by_name.get(token.name).map(Vec::as_slice),
+                &mut used_ids,
+            )
+        })
         .collect()
 }
 
-fn outcome(id: u16, token: &'static TokenDef, named: Option<&[&Printed]>) -> Outcome {
+fn outcome(
+    id: u16,
+    token: &'static TokenDef,
+    named: Option<&[&Printed]>,
+    used_ids: &mut BTreeSet<String>,
+) -> Outcome {
     let unmatched = |why: String| Outcome::Unmatched {
         token: id,
         name: token.name,
@@ -287,12 +349,22 @@ fn outcome(id: u16, token: &'static TokenDef, named: Option<&[&Printed]>) -> Out
             .then_with(|| a.number.cmp(&b.number))
             .then_with(|| a.scryfall_id.cmp(&b.scryfall_id))
     });
-    match fits.first() {
-        Some(best) => Outcome::Matched(Box::new(Choice {
-            token: id,
-            name: token.name,
-            printed: (*best).clone(),
-        })),
+    match fits
+        .iter()
+        .copied()
+        .find(|p| !used_ids.contains(&p.scryfall_id))
+    {
+        Some(best) => {
+            used_ids.insert(best.scryfall_id.clone());
+            Outcome::Matched(Box::new(Choice {
+                token: id,
+                name: token.name,
+                printed: best.clone(),
+            }))
+        }
+        None if !fits.is_empty() => {
+            unmatched("every matching printing is already claimed by another token".to_string())
+        }
         None => unmatched(format!(
             "{} printed {}, none matches: {}",
             named.len(),
@@ -313,12 +385,12 @@ pub(crate) fn render(choices: &[&Choice], source: &str) -> String {
         "// Written by `cargo xtask token-pictures --write` — change it through the\n\
          // tool, never by hand (`docs/client.md` §\"Where a token's picture comes\n\
          // from\").\n//\n\
-         // Source: the token printings MTGJSON's `AllDeckFiles.tar.gz` lists beside\n\
-         // each product's deck (MIT; `NOTICE`), read as an automated lookup from\n\
-         // the local cache. Only the Scryfall identifier, set code and collector\n\
+         // Source: exact-characteristic token printing identifiers from MTGJSON's\n\
+         // `AllDeckFiles.tar.gz` (MIT; `NOTICE`) and/or Scryfall token metadata\n\
+         // (`docs/legal.md`). Only the Scryfall identifier, set code and collector\n\
          // number are kept: no image, rules text or other field.\n",
     );
-    let _ = writeln!(out, "// MTGJSON build: {source}\n");
+    let _ = writeln!(out, "// Source build: {source}\n");
     out.push_str("&[\n");
     for choice in choices {
         let p = &choice.printed;
@@ -336,18 +408,39 @@ pub(crate) fn render(choices: &[&Choice], source: &str) -> String {
 ///
 /// # Errors
 /// When the archive is missing or unreadable, or the table cannot be written.
-pub(crate) fn run(root: &Path, archive: Option<&Path>, write: bool) -> anyhow::Result<()> {
-    let path = archive.map_or_else(
+pub(crate) fn run(
+    root: &Path,
+    archive: Option<&Path>,
+    scryfall: Option<&Path>,
+    write: bool,
+) -> anyhow::Result<()> {
+    let mut by_id: BTreeMap<String, Printed> = BTreeMap::new();
+    let mut sources: Vec<String> = Vec::new();
+    let archive_path = archive.map_or_else(
         || root.join(crate::precons::ARCHIVE_CACHE),
         Path::to_path_buf,
     );
-    if !path.exists() {
-        bail!(
-            "{} is missing: run `cargo xtask decks-import` once to cache it, or pass --archive",
-            path.display()
-        );
+    if archive.is_some() || scryfall.is_none() || archive_path.exists() {
+        if !archive_path.exists() {
+            bail!(
+                "{} is missing: run `cargo xtask decks-import` once to cache it, pass --archive, or pass --scryfall",
+                archive_path.display()
+            );
+        }
+        let (arch_printed, build) = printed_in_archive(&archive_path)?;
+        for p in arch_printed {
+            by_id.insert(p.scryfall_id.clone(), p);
+        }
+        sources.push(format!("MTGJSON {build}"));
     }
-    let (printed, build) = printed_in_archive(&path)?;
+    if let Some(scry_path) = scryfall {
+        for p in printed_in_scryfall(scry_path)? {
+            by_id.entry(p.scryfall_id.clone()).or_insert(p);
+        }
+        sources.push("Scryfall layout:token".to_string());
+    }
+    let printed: Vec<Printed> = by_id.into_values().collect();
+    let build = sources.join(" + ");
     let outcomes = choose(&printed);
     let choices: Vec<&Choice> = outcomes
         .iter()

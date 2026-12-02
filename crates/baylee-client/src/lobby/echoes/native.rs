@@ -117,6 +117,18 @@ pub(in crate::lobby) fn ask(state: &mut LobbyState, action: Action) {
             ui.sounds.push(crate::sound::tower::TowerSound::Open);
         }
         ui.opened = true;
+        let active = ui.model.run().is_some_and(|run| {
+            !matches!(
+                run.phase,
+                api::Phase::Conquered
+                    | api::Phase::Exhausted
+                    | api::Phase::Abandoned
+                    | api::Phase::Interrupted
+            )
+        });
+        ui.page = if active { Page::Shop } else { Page::Overview };
+        ui.preview = None;
+        ui.starter_preview = None;
         if !ui.model.busy() {
             ui.refresh();
         }
@@ -702,6 +714,7 @@ fn resume_active(ui: &mut Ui) {
                     | api::Phase::Reserved
                     | api::Phase::Playing
                     | api::Phase::Verifying
+                    | api::Phase::Quarantined
             )
         })
         .map(|run| run.id)
@@ -735,6 +748,9 @@ fn socket_updates(state: &mut ResMut<'_, LobbyState>, showing: bool) {
             }
         }
         if let Some(done) = updates.finished {
+            if done.failure == Some(Error::TermsRequired) {
+                super::super::central::require_terms(state);
+            }
             if done.failure.is_none() && done.work.play().is_some() {
                 admit(state, done);
             } else if let Ok(mut inbox) = state.echoes.worker.inbox.lock() {
@@ -806,13 +822,18 @@ fn enter(state: &mut LobbyState, mut play: TowerPlay) {
         });
 }
 
-pub(in crate::lobby) fn returned(mut state: ResMut<LobbyState>) {
+pub(in crate::lobby) fn returned(mut state: ResMut<LobbyState>, duel: Option<Res<crate::Duel>>) {
     if matches!(state.lobby.screen(), Screen::Replay(_)) {
         return;
     }
     let Some((run, _)) = state.echoes.playing.take() else {
         return;
     };
+    // A duel with a verdict is sealed and verified next: its run waits for
+    // that result and has no table left to resume (F-TOWER-03).
+    if crate::lobby::systems::ended_as(duel.as_deref()).is_some() {
+        state.echoes.settling = Some(run);
+    }
     state.echoes.opened = true;
     state.echoes.returning = Some(run);
     state.echoes.collection.refresh();

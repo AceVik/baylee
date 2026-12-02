@@ -247,6 +247,17 @@ pub struct ClientSettings {
         skip_serializing_if = "baylee_client_core::aiplayers::Records::is_empty"
     )]
     pub ranked_against_ai: baylee_client_core::aiplayers::Records,
+    /// Version-dependent Gateway AGB acceptances remembered per Central account
+    /// and canonical gateway origin (`"version:hex_digest"`), so Ranked skips
+    /// re-prompting when the player has already accepted that gateway's current
+    /// terms version.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub ranked_gateway_terms:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    /// Last ranked format played or viewed on this device, keyed by Central
+    /// account (or `"_"` when signed out).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub ranked_last_format: std::collections::BTreeMap<String, String>,
 }
 
 fn yes() -> bool {
@@ -282,6 +293,8 @@ impl Default for ClientSettings {
             card_fill: baylee_client_core::cachefill::FillChoices::default(),
             ranked_opponents: baylee_client_core::aiplayers::Remembered::default(),
             ranked_against_ai: baylee_client_core::aiplayers::Records::default(),
+            ranked_gateway_terms: std::collections::BTreeMap::new(),
+            ranked_last_format: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -915,6 +928,17 @@ mod tests {
                 );
                 records
             },
+            ranked_gateway_terms: std::collections::BTreeMap::from([(
+                "0193-ann".to_string(),
+                std::collections::BTreeMap::from([(
+                    "https://play.example".to_string(),
+                    "2026.11:0101".to_string(),
+                )]),
+            )]),
+            ranked_last_format: std::collections::BTreeMap::from([(
+                "0193-ann".to_string(),
+                "commander".to_string(),
+            )]),
         };
         let text = serde_json::to_string_pretty(&written).expect("serializes");
         let read: ClientSettings = serde_json::from_str(&text).expect("decodes");
@@ -932,6 +956,8 @@ mod tests {
         assert_eq!(read.chat_window_at, written.chat_window_at);
         assert_eq!(read.ranked_opponents, written.ranked_opponents);
         assert_eq!(read.ranked_against_ai, written.ranked_against_ai);
+        assert_eq!(read.ranked_gateway_terms, written.ranked_gateway_terms);
+        assert_eq!(read.ranked_last_format, written.ranked_last_format);
         let unknown: ClientSettings = serde_json::from_str(r#"{"ranked_opponents":[1]}"#)
             .expect("a choice it cannot read costs the choices and not the file");
         assert!(unknown.ranked_opponents.is_empty(), "and asks again");

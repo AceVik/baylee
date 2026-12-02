@@ -59,6 +59,15 @@ impl Library {
         }
         self.errors.push_back((scope, error));
     }
+    #[cfg(any(test, feature = "dev-control"))]
+    pub(super) fn insert_ready_for_test(
+        &mut self,
+        scope: AssetScope,
+        meta: AssetMeta,
+        image: Handle<Image>,
+    ) {
+        self.ready.push_back(Ready { scope, meta, image });
+    }
     pub(super) fn image(&self, scope: &AssetScope, meta: &AssetMeta) -> Option<&Handle<Image>> {
         self.ready
             .iter()
@@ -238,10 +247,13 @@ pub(super) fn poll(
             }
             Err(error) => book.media.failed(p.scope, error),
         }
-        book.touch();
-        b.set_changed();
+        if matches!(
+            p.scope,
+            AssetScope::Calendar { .. } | AssetScope::Owned { .. }
+        ) {
+            book.touch();
+            b.set_changed();
+        }
     }
-    if b.bypass_change_detection().media.start(account.as_ref()) {
-        b.touch();
-    }
+    let _ = b.bypass_change_detection().media.start(account.as_ref());
 }

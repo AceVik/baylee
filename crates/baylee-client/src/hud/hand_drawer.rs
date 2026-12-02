@@ -159,7 +159,8 @@ pub fn slide_the_hand(
 pub fn register(app: &mut App) {
     app.add_systems(
         PostUpdate,
-        slide_the_hand
+        (crate::hud::apply_hand_scroll, slide_the_hand)
+            .chain()
             .before(bevy::ui::UiSystems::Prepare)
             .run_if(not(in_state(DuelPhase::Closed))),
     );
@@ -256,8 +257,13 @@ pub fn sync_hand_tab(
         );
     }
     put(
-        if next.open { "\u{25be}" } else { "\u{25b4}" }.to_string(),
-        tf_bold(&fonts, 12.0),
+        if next.open {
+            crate::hud::glyph::CHEVRON_DOWN
+        } else {
+            crate::hud::glyph::CHEVRON_UP
+        }
+        .to_string(),
+        icon_tf(&fonts, 10.0),
         palette::DIALOG_SOFT,
     );
 }

@@ -150,6 +150,7 @@ HubDecks = Meine Sammlung
 SelectedDeck = Dein nächstes Spiel
 ChooseDeck = Deck auswählen
 CreateTable = Tisch erstellen
+CreateTableShort = Tisch
 PlayerCount = { $count } Spieler
 NoOwnDecks = Starte mit einem Hausdeck oder baue dein eigenes.
 FirstDeck = Dein erstes Deck
@@ -316,6 +317,8 @@ Audio = Lautstärke
 MasterVolume = Gesamt
 EffectsVolume = Spielklänge
 MuteInBackground = Im Hintergrund stumm
+MuteAllAudio = Alles stummschalten
+HelpMuteAllAudio = Schaltet Musik und Effekte stumm und behält die eingestellten Lautstärken
 UpdateReady = Update { $version } bereit – wird beim Beenden installiert
 UpdateAvailable = Update { $version } verfügbar – hier herunterladen
 UpdatedTo = Aktualisiert auf { $version }
@@ -335,11 +338,13 @@ UpdateTrashOld = Alte Kopie in den Papierkorb
 UpdateKeepOld = Behalten
 UpdateTrashFailed = Sie ließ sich nicht in den Papierkorb legen ({ $error }); zieh sie selbst hinein, wenn du magst.
 UpdateWhyNotVerified = Der Download ließ sich nicht als unserer bestätigen und wurde nicht installiert.
+UpdateWhyCancelled = Du hast diesen Download abgebrochen.
 UpdateWhyOther = Dieses Update lässt sich nicht automatisch installieren.
 ReleaseNotes = Versionshinweise
 UpdateRestartOffer = Starte jetzt neu und mach genau hier weiter – oder später: Es wird beim Beenden installiert.
 UpdateRestartNow = Jetzt neu starten
-UpdateLater = Später
+UpdateLater = Beim Beenden
+UpdateRemindLater = Später erinnern
 UpdateRestartFailed = Neustart nicht möglich: { $error }
 ResumeFailed = Konnte nicht dort weitermachen, wo du warst – normaler Start.
 ResumeGameDiffers = Die Partie ließ sich nicht genau so wiederherstellen und wurde nicht fortgesetzt.
@@ -373,6 +378,56 @@ UpdateUnpackingLine = Update { $version } wird entpackt…
 UpdateFailedLine = Update { $version } nicht heruntergeladen – neuer Versuch bei der nächsten Suche
 UpdateFailedWhy = Der Download ist abgebrochen ({ $error }). Baylee versucht es bei der nächsten Suche erneut.
 UpdateTryAgain = Erneut versuchen
+UpdateParallel = Parallele Downloads
+UpdateParallelWhy = Teilt große Updates auf mehrere Verbindungen für schnellere Downloads auf. Aus: eine Verbindung.
+UpdateStepDownload = Download
+UpdateStepVerify = Prüfen
+UpdateStepUnpack = Entpacken
+UpdateStepReady = Bereit
+UpdatePaused = Pausiert
+UpdatePausedLine = Update { $version } pausiert
+UpdatePause = Pause
+UpdateResume = Fortsetzen
+UpdateCancel = Abbrechen
+UpdateDownloadAgain = Herunterladen
+UpdateWhatsNew = Neuigkeiten
+UpdateDetails = Details
+UpdateCopyDetails = Details kopieren
+UpdateCopied = Kopiert
+UpdateNoSpace = Nicht genug freier Speicherplatz für dieses Update ({ $need } benötigt, { $free } frei).
+UpdateHintNetwork = Prüfe deine Verbindung; Baylee macht dort weiter, wo es aufgehört hat.
+UpdateHintServer = Der Download-Server hat einen Fehler gemeldet; ein neuer Versuch hilft meist gleich.
+UpdateStatAverage = Ø { $rate }
+UpdateStatPeak = Spitze { $rate }
+UpdateStatStreams =
+    { $count ->
+        [one] { $count } Verbindung
+       *[other] { $count } Verbindungen
+    }
+UpdateStatResumed = fortgesetzt bei { $size }
+UpdateRetrying = Verbindungsproblem ({ $why }) – neuer Versuch in { $secs } s, Versuch { $attempt } von { $of }
+UpdateTookSeconds = { $secs } s
+UpdateTookMinutes = { $mins } min { $secs } s
+UpdateAgoNow = gerade eben
+UpdateAgoMinutes = vor { $count } min
+UpdateAgoHours = vor { $count } h
+UpdateAgoDays =
+    { $count ->
+        [one] vor { $count } Tag
+       *[other] vor { $count } Tagen
+    }
+UpdateLastChecked = Zuletzt geprüft: { $when }
+UpdateDetailVersion = Version: { $from } → { $to }
+UpdateDetailTarget = Ziel: { $target }
+UpdateDetailSize = Größe: { $size }
+UpdateDetailPublished = Veröffentlicht: { $date }
+UpdateDetailVerified = Signatur bestätigt (Ed25519 + SHA-256)
+UpdateDetailTook = Übertragung: { $elapsed } · Ø { $avg } · Spitze { $peak }
+UpdateDetailRetries =
+    { $count ->
+        [one] { $count } Wiederholung
+       *[other] { $count } Wiederholungen
+    }
 SignOut = Abmelden
 DeleteAccount = Account löschen
 DeleteAccountQuestion = Den Account { $account } löschen?
@@ -383,6 +438,7 @@ DeleteAccountNeedsPassword = bitte dein Passwort
 AccountDeleted = Account gelöscht
 YourDecks = Deine Decks
 NewDeck = Neues Deck
+NewDeckShort = Deck
 AddStarterDeck = Starterdeck hinzufügen
 NoDecksYet = noch keine Decks – füge das Starterdeck hinzu
 Edit = Bearbeiten
@@ -402,7 +458,9 @@ OfflineReadyToPlay = Dein Deck ist bereit. Spiele direkt gegen die Haus-KI oder 
 GatewayUnreachable = Das Gateway antwortet nicht. Neuer Versuch läuft…
 GatewayBack = Das Gateway ist wieder da.
 NoNewGames = Gerade können keine neuen Spiele beginnen – vielleicht wird der Server aktualisiert. Laufende Spiele gehen weiter.
-NoTableMatches = kein Tisch passt zu „{ $query }“
+NoTableMatches = Kein Tisch passt zu „{ $query }“
+NoTableMatchesFilters = Kein Tisch passt zu diesen Filtern
+PlayClearFilters = Filter zurücksetzen
 Join = Mitspielen
 Ready = Bereit
 NotReady = Nicht bereit
@@ -599,6 +657,19 @@ ActAnswerYes = Ja
 AnswerYesBatch = Ja für alle { $count } gleichen Fähigkeiten
 NoMaxHandSize = Keine maximale Handkartenzahl
 AutoCombatDamage = Rest automatisch verteilen
+CombatShareTitle = Kampfschaden verteilen
+CombatShareRecipient = Kreatur, die Schaden erhält
+CombatShareConfirm = Schaden zuweisen
+CombatShareProgress = Ziel { $current } von { $total }
+CombatSharePool = { $amount } Schaden verfügbar
+CombatShareRemaining = Danach bleiben { $amount } Schaden übrig
+CombatShareMinimum = Minimum · { $amount }
+CombatShareLethal = Tödlich · { $amount }
+CombatShareAll = Alles · { $amount }
+CombatShareTrampleTarget = Trampelschaden → { $target }
+CombatShareTrampleExact = { $amount } Schaden erreicht dieses Ziel
+CombatShareTramplePending = Überschüssiger Schaden trifft das Ziel, sobald jedem Blocker tödlicher Schaden zugewiesen ist
+CombatShareTrampleBlocked = Bei dieser Zuweisung geht kein Trampelschaden durch
 ActAnswerNo = Nein
 ActNumberUp = Zahl hoch
 ActNumberDown = Zahl runter
@@ -1481,6 +1552,8 @@ LeftTheTable = Du hast den Tisch verlassen
 LeaveTableConfirm = Verlassen? Nochmal drücken
 LeaveTableCost = Das Haus spielt für dich weiter.
 LeaveTableCostOffline = Die Partie endet.
+LeaveTableCostTower = Die Partie pausiert. Du kannst zurückkehren.
+LeftTowerTable = Turm-Partie pausiert — du kannst jederzeit zum Tisch zurückkehren.
 GameLogTitle = Spielprotokoll
 GameLogEmpty = Noch ist nichts passiert
 GameLogNewBelow = Neue Zeilen unten
@@ -1669,6 +1742,16 @@ ArrivalTable = Ein Tisch. Eine neue Geschichte.
 ArrivalHeld = Die Reise wartet
 ArrivalPortal = Das Portal öffnet sich
 ArrivalPlayers = Warte auf die Runde  ·  { $count } / { $total } bereit
+ArrivalCountdown = Tisch bereit · Eintritt in { $seconds } s
+ArrivalPreparing = Bereitet sich vor
+ArrivalSeatReady = Bereit
+ArrivalSeatAi = KI-Spieler
+ArrivalTeam = Team { $number }
+ArrivalPrivateDeck = Deckdetails privat
+ArrivalDeckUndisclosed = Deckdetails nicht verfügbar
+ArrivalDeckRating = Deckwertung geschätzt
+ArrivalWaiting = Am Tisch
+ArrivalStanding = { $rank } · { $elo } Elo
 ArrivalWorld = Die Welt erwacht
 ArrivalGateways = Gateways werden geprüft
 ArrivalCards = Karten und Tisch werden vorbereitet
@@ -2355,6 +2438,7 @@ ShellUseForNextGame = Fürs nächste Spiel
 ShellEdit = Bearbeiten
 ShellAddAndUse = Hinzufügen & nutzen
 ShellReturnToGame = Zurück zum Spiel
+ShellReturnToTable = Zurück zum Tisch
 ShellNeedsGateway = Braucht das Gateway
 ShellSeatedAt = Du sitzt an { $table }
 ShellCouldNotReach = { $gateway } ist nicht erreichbar
@@ -2366,6 +2450,7 @@ DiscoveryPlaying = Im Spiel
 DiscoveryLive = Live-Updates verbunden
 DiscoveryConnecting = Live-Updates werden verbunden…
 DiscoveryRefresh = Tische aktualisieren
+DiscoveryRefreshShort = Aktualisieren
 DiscoveryDetails = Gateway-Details
 DiscoveryChoose = Finde deinen nächsten Tisch
 DiscoveryHelp = Tritt einem Tisch bei und wähle dort dein Deck. Der Gastgeber legt Format und Spieltempo fest.
@@ -2384,6 +2469,11 @@ ShellMyDecks = Meine Decks
 ShellHouseDecks = Vorlagen
 ShellDeckDeleted = Deck gelöscht
 ShellCopyHandle = Mein Handle kopieren
+ShellDeckRecord = Deckstatistik
+ShellProfileGames = Partien
+ShellProfileStreak = Beste Serie
+ShellProfileNoGames = Noch keine Partien erfasst
+ShellProfileActions = Klick auf deinen Handle für Kontoaktionen
 ShellTextSize = Textgröße
 ShellTextSizeHelp = Strg/Cmd + und − ändern sie überall außerhalb eines Spiels.
 ShellMasterVolume = Gesamtlautstärke
@@ -2816,13 +2906,24 @@ BuildLastAdded = Zuletzt hinzugefügt
 BuildPanePool = Pool
 BuildPaneDeck = Deck
 BuildNoCatalog = Dieses Gateway hat keine Kartensuche – der Pool zeigt nur die eingebauten Karten
-SectionGraphics = Grafik
+SectionGraphics = Grafik & Leistung
+SectionGraphicsShort = Grafik
+SettingsPersonalGroup = Spiel und Darstellung
+SettingsServiceGroup = Konto und Dienste
+SettingsWindowAndQuality = Fenster und Bildqualität
+SettingsFramePacing = Bildraten
+SettingsTableCamera = Tisch und Kamera
+SettingsGameAtmosphere = Atmosphäre
+SettingsOutput = Tonausgabe
+SettingsSoundtrack = Musik
+SettingsConnectionUnchecked = Noch nicht geprüft
+SettingsConnectionChecking = Erreichbarkeit wird geprüft…
 SectionAudio = Audio
 SectionDisplay = Anzeige & Oberfläche
 SectionControls = Steuerung
 SectionGameplay = Spielablauf
 SectionAccount = Account
-SectionNetwork = Netzwerk & Gateway
+SectionNetwork = Gateway & Downloads
 SectionLanguageModels = Sprachmodelle
 SectionUpdates = Updates
 SectionPrivacy = Datenschutz & Daten
@@ -2832,6 +2933,9 @@ TagMachine = dieser Rechner
 SettingsSearch = Einstellungen suchen…
 SettingsNoMatch = Nichts gefunden
 SettingsResetSection = Bereich zurücksetzen
+SettingsResetSectionQuestion = { $name } zurücksetzen?
+SettingsResetSectionHint = Alle Einstellungen in diesem Bereich werden auf ihre Standardwerte zurückgesetzt.
+SettingsResetSectionConfirm = Zurücksetzen
 SectionDisplayShort = Anzeige
 SectionNetworkShort = Netzwerk
 SectionModelsShort = Modelle
@@ -2974,6 +3078,8 @@ RowCheckUpdates = Automatisch prüfen
 HelpCheckUpdates = Fragt GitHub beim Start und alle sechs Stunden; GitHub sieht deine IP-Adresse und diese Version. Aus: gar keine Anfrage
 RowInstallUpdates = Automatisch installieren
 HelpInstallUpdates = Lädt ein signiertes Update und installiert es beim Beenden
+RowParallelDownloads = Parallele Downloads
+HelpParallelDownloads = Teilt große Updates auf mehrere Verbindungen für schnellere Downloads auf
 RowCheckNow = Jetzt prüfen
 HelpCheckNow = Was die letzte Prüfung fand, und warum sich ein Update nicht selbst installiert
 RowWhatIsKept = Was gespeichert und gesendet wird
@@ -3221,9 +3327,21 @@ CheckIllegal =
        *[other] Nicht legal für { $name }: { $count } Probleme
     }
 CheckUnknown = Ob das für { $name } legal ist, lässt sich nicht sagen
-CheckCountAtLeast = { $have } Karten, mindestens { $need }
-CheckCountExactly = { $have } von { $need } Karten
-CheckCount = { $have } Karten
+CheckCountAtLeast =
+    { $have } { $have ->
+        [one] Karte
+       *[other] Karten
+    }, mindestens { $need }
+CheckCountExactly =
+    { $have } von { $need } { $need ->
+        [one] Karte
+       *[other] Karten
+    }
+CheckCount =
+    { $have } { $have ->
+        [one] Karte
+       *[other] Karten
+    }
 CheckWaitsForPool = Die Prüfung wartet auf den Kartenpool.
 CheckNoStatuses = Bann, Beschränkung und welche Karten das Format kennt, konnten nicht geprüft werden: Dafür braucht es die Kartentabelle des Gateways.
 CheckNoShape = Deckgröße, Kopien und Anführer dieses Formats werden hier nicht geprüft.
@@ -3369,30 +3487,59 @@ BuildSortDirDescTip = Sortierung: Absteigend (klicken für Zurücksetzen)
 BuildSortDirUnsetTip = Sortierung: Standardreihenfolge (klicken für Aufsteigend)
 BuildVariantsTitle = Format-Varianten dieses Decks
 BuildVariantSave = + Stand als { $format }-Variante sichern
-BuildVariantsNote = Speichere angepasste Kartenlisten dieses Decks für mehrere Formate gleichzeitig. Jede Variante wird gegen ihr Format und ihre Banlist validiert.
+BuildVariantsNote = Speichere angepasste Kartenlisten dieses Decks für mehrere Formate gleichzeitig. Jede Variante wird gegen ihr Format und ihre Bannliste validiert.
 BuildVariantLegal = Gültig
-BuildVariantIssues = { $count } Probleme
+BuildVariantIssues =
+    { $count } { $count ->
+        [one] Problem
+       *[other] Probleme
+    }
 BuildVariantUnchecked = Ungeprüft
 BuildVariantActivate = Aktivieren
 BuildStatAvgMana = Ø MANABETRAG
 BuildStatManaSub = Σ { $total } Mana · { $spells } Zauber
 BuildStatLandShare = LÄNDER-ANTEIL
-BuildStatInstantSpeed = INSTANT-TEMPO
-BuildStatLegendary = { $count } Legendäre Karten
+BuildStatInstantSpeed = SPONTAN-TEMPO
+BuildStatLegendary =
+    { $count } { $count ->
+        [one] legendäre Karte
+       *[other] legendäre Karten
+    }
 BuildStatRecord = BILANZ & RANG
 BuildStatNoGames = 0 Spiele
 BuildStatRecordLine = { $wins }S / { $games }Sp ({ $percent }%)
 BuildStatTierLine = Stufe { $level }/11 · { $title }
 BuildPipsVsSources = Symbole in Kosten vs. Mana-Quellen
-BuildPipsDetail = { $pips } Pips · { $sources } Quellen
+BuildPipsDetail =
+    { $pips } { $pips ->
+        [one] Pip
+       *[other] Pips
+    } · { $sources } { $sources ->
+        [one] Quelle
+       *[other] Quellen
+    }
 BuildRarityDistribution = Seltenheits-Verteilung
 BuildOddsHead = Starthand-Chancen (7 Karten) & Simulator
 BuildOddsText = ≥ 2 Länder: { $two_plus }% · 2–4 Länder: { $two_to_four }% · Spielzug MV ≤ 2: { $early }%
-BuildHandSummary = Gezogene Hand: { $lands } Länder · { $spells } Nichtländer
-CardFillTileCards = Karten geladen
+BuildHandSummary =
+    Gezogene Hand: { $lands } { $lands ->
+        [one] Land
+       *[other] Länder
+    } · { $spells } { $spells ->
+        [one] Nichtland
+       *[other] Nichtländer
+    }
+CardFillTileCards = Bilder im Cache
 CardFillTileSpeed = Geschwindigkeit
-CardFillTileDownloaded = Heruntergeladen
-CardFillTileTotal = Gesamtgröße (gesch.)
+CardFillTileDownloaded = In diesem Lauf geladen
+CardFillTileActive = Aktive Zeit
+CardFillTileMissing = Fehlende Bilder
+CardFillPanelTitle = Kartenbilder
+CardFillSpeedChart = Downloadtempo der letzten 24 Sekunden
+# Arguments: value
+CardFillChartPeak = Spitze { $value }
+CardFillChartNow = Jetzt
+CardFillPanelActions = Klick auf das Downloadsymbol für Optionen
 CardFillTileRemaining = Restzeit (gesch.)
 PlayFormatHighlander = Highlander
 DecksAllFormats = Alle Formate
@@ -3436,6 +3583,7 @@ CommunityWebsiteOpen = baylee.app im Browser öffnen
 DonateButton = Baylee unterstützen
 DonateCovered = { $have } von { $goal } im Monat
 DonateTitle = Baylee am Laufen halten
+DonateNav = Baylee unterstützen
 DonateLead = Baylee ist kostenlos und bleibt es: keine Bezahlschranke, keine bezahlten Funktionen, keine Werbung. Es entsteht in der Freizeit und kostet trotzdem jeden Monat Geld. Wenn es dir gefällt, kannst du helfen, das zu tragen.
 DonateGoalTitle = Das Monatsziel
 DonateGoalAmount = etwa { $amount } im Monat
@@ -3458,6 +3606,17 @@ DonateKofiLead = Ein einmaliges Trinkgeld, ohne Account, per Karte oder PayPal.
 DonateOpen = { $platform } öffnen
 DonateNothing = Eine Spende kauft nichts, und das ist Absicht: keine Funktion, keinen Vorteil im Spiel, keinen früheren Zugang, kein Abzeichen und keinen Namen auf einer Liste. Sie ist ein Geschenk an eine Privatperson und steuerlich nicht absetzbar.
 DonatePrivacy = Bezahlt wird auf der Plattform, die du wählst. Baylee nimmt keine Zahlung an und erfährt nicht, wer gespendet hat.
+DonateCornerTagline = 100 % kostenlos · Ziel { $goal }/Monat
+DonateMilestonesTitle = Kostendeckungs-Meilensteine
+DonateMilestoneServers = Server & Hosting
+DonateMilestoneOps = Infrastruktur & Werkzeuge
+DonateMilestoneFull = Volles Monatsziel
+DonateMilestoneReached = Gedeckt
+DonateMilestoneLeft = noch { $amount }
+DonateCopyLink = Link kopieren
+DonateCopied = Kopiert
+DonateRefresh = Zahlen aktualisieren
+DonatePlatformMonth = { $amount }/Monat
 GatewayNoneSaved = Noch kein Community-Gateway gespeichert
 GatewayNoneSavedHint = Füge unten eine Gateway-Adresse hinzu, um dich zu verbinden und online zu spielen.
 CreateTemplateCommander = 40 Leben · Legendärer Kommandeur
@@ -3509,7 +3668,7 @@ ReplaysNoneYet = Noch keine Spielaufzeichnungen vorhanden
 ReplaysPerkTimeline = Zug-für-Zug Zeitachse
 ReplaysPerkPerspectives = Alle Perspektiven & Hände
 ReplaysPerkDeterministic = Deterministische Engine-Prüfung
-ReplaysPlayNow = Jetzt eine Partie starten
+ReplaysPlayNow = Jetzt spielen
 ReplaysCount = { $shown } / { $total } Partien
 ReplaysViewDetailed = Detail-Ansicht
 ReplaysPlayers = { $count } Spieler
@@ -3865,12 +4024,22 @@ EchoesNoRuns = Deine erste Expedition wartet. Wähle unten ein Startdeck.
 EchoesNoEnrollment = Zurzeit beginnt keine neue Expedition. Deine gespeicherten Expeditionen kannst du fortsetzen.
 EchoesStarterLead = Wähle deinen Commander und Spielstil. Jede Expedition beginnt von vorn; deine Wahl öffnet den ersten Shop.
 EchoesStarter = Startdeck { $number }
-EchoesConsent = Mit Startdeck { $number } beginnen? Bestätige die Echo-Freigabe (Erklärung { $revision }): Deine geprüften Builds vor einer Partie dürfen anderen Spielern auf derselben Etappe begegnen, gespielt von der Experten-KI. Deine öffentliche Spieleridentität kann dabei erscheinen. Die zukünftige Echo-Nutzung kannst du unten widerrufen; private Regelbelege bleiben erhalten. Hiermit beginnt eine neue Expedition, noch keine Partie.
+EchoesConsent = Mit { $starter } beginnen? Bestätige die Echo-Freigabe: Deine geprüften Builds vor einer Partie dürfen anderen Spielern auf derselben Etappe begegnen, gespielt von der Experten-KI. Deine öffentliche Spieleridentität kann dabei erscheinen. Die zukünftige Echo-Nutzung kannst du jederzeit auf dieser Seite widerrufen; private Regelbelege bleiben erhalten. Hiermit beginnt eine neue Expedition, noch keine Partie.
 EchoesStartSharing = Wähle ein Deck und beginne einen neuen Run. Deine geprüften Builds dürfen mit deinem öffentlichen Spielernamen als Experten-KI-Gegner auf derselben Etappe erscheinen. Die zukünftige Echo-Freigabe kannst du unten widerrufen; private Regelbelege bleiben erhalten.
 EchoesShopReady = Bereite deine nächste Partie vor
 EchoesVerifying = Deine Partie wird geprüft. Gold und der nächste Händler erscheinen nach der Bestätigung.
 EchoesQuarantined = Diese Partie pausiert zur technischen Wiederherstellung. Es wurden weder Niederlage noch Einkommen vergeben.
 EchoesQuarantinedChoice = Du kannst auf die Wiederherstellung warten oder die Expedition aufgeben: Sie endet dann hier, ohne Ergebnis.
+EchoesReturnToTable = Zurück zum Tisch
+EchoesDuelPausedTitle = Aktive Turm-Partie pausiert
+EchoesDuelPausedBody = Dein Turm-Tisch läuft noch und wartet auf dich. Kehre zum Tisch zurück, um weiterzuspielen, oder gib dort im Spielmenü auf. Der Händler öffnet nach der Partie wieder.
+EchoesVerifyingTitle = Partie wird ausgewertet
+EchoesQuarantinedTitle = Turm-Partie wird wiederhergestellt
+EchoesPhasePlayingShort = Partie pausiert
+EchoesPhaseVerifyingShort = Wird ausgewertet
+EchoesPhaseQuarantinedShort = Wird wiederhergestellt
+EchoesShopLockedInDuel = Während einer aktiven Turm-Partie gesperrt — kehre zum Tisch zurück.
+EchoesRetireInDuelTip = Partie läuft noch — kehre zum Tisch zurück und gib dort im Spielmenü auf.
 EchoesInterrupted = Diese Expedition wurde nach einer technischen Unterbrechung beendet. Es wurde kein Spielergebnis erfunden.
 EchoesWon = Sieg
 EchoesLost = Niederlage
@@ -3889,6 +4058,7 @@ EchoesConflict = Deine Expedition wurde anderswo verändert. Aktualisiere die An
 EchoesTerms = Akzeptiere die aktuellen Kontobedingungen, bevor du fortfährst.
 EchoesUpdate = Aktualisiere Baylee, bevor du diese Expedition fortsetzt.
 EchoesUnavailable = Diese Auswahl ist momentan nicht verfügbar.
+EchoesUnreachable = Tower Echoes hat gerade nicht geantwortet. Versuche es gleich noch einmal.
 EchoesUnsaved = Dein Deck enthält ungespeicherte Änderungen. Speichere oder verwerfe sie vor der nächsten Partie.
 EchoesInspect = Auswählen
 EchoesTiersShow = Aufwertungsstufen vergleichen
@@ -4071,25 +4241,49 @@ RunicEventEcho = Immer wenn du eine Karte abwirfst
 RunicEventWraith = Immer wenn eine Kreatur unter gegnerischer Kontrolle stirbt
 RunicEventStar = Immer wenn du einen Spontanzauber oder eine Hexerei wirkst oder kopierst
 # Arguments: event, count
-RunicCharge = { $event }, lege { $count } Ladungsmarken auf diesen Gegenstand.
+RunicCharge =
+    { $count ->
+        [one] { $event }, lege { $count } Ladungsmarke auf diesen Gegenstand.
+       *[other] { $event }, lege { $count } Ladungsmarken auf diesen Gegenstand.
+    }
 # Arguments: mana, charges, reward
-RunicActivate = { $mana }Entferne { $charges } Ladungsmarken von diesem Gegenstand: { $reward }. Aktiviere dies aus der Kommandozone.
+RunicActivate =
+    { $charges ->
+        [one] { $mana }Entferne { $charges } Ladungsmarke von diesem Gegenstand: { $reward }. Aktiviere dies aus der Kommandozone.
+       *[other] { $mana }Entferne { $charges } Ladungsmarken von diesem Gegenstand: { $reward }. Aktiviere dies aus der Kommandozone.
+    }
 RunicOnce = Aktiviere dies nur einmal pro Zug.
 # Arguments: count
 RunicLimit = Aktiviere dies nur { $count } Mal pro Zug.
 # Arguments: reward
 RunicLegend = Zu Beginn deines Versorgungssegments: { $reward }.
 # Arguments: count
-RunicRewardLife = Du erhältst { $count } Lebenspunkte dazu
+RunicRewardLife =
+    { $count ->
+        [one] Du erhältst { $count } Lebenspunkt dazu
+       *[other] Du erhältst { $count } Lebenspunkte dazu
+    }
 # Arguments: count
-RunicRewardDrain = Jeder Gegner verliert { $count } Lebenspunkte
+RunicRewardDrain =
+    { $count ->
+        [one] Jeder Gegner verliert { $count } Lebenspunkt
+       *[other] Jeder Gegner verliert { $count } Lebenspunkte
+    }
 # Arguments: count
 RunicRewardScry = Hellsicht { $count }
 # Arguments: count
-RunicRewardPlant = Erzeuge { $count } grüne 1/1 Pflanzen-Kreaturenspielsteine
+RunicRewardPlant =
+    { $count ->
+        [one] Erzeuge { $count } grünen 1/1 Pflanzen-Kreaturenspielstein
+       *[other] Erzeuge { $count } grüne 1/1 Pflanzen-Kreaturenspielsteine
+    }
 RunicRewardDraw = Ziehe eine Karte
 # Arguments: count
-RunicRewardSoldier = Erzeuge { $count } weiße 1/1 Soldaten-Kreaturenspielsteine
+RunicRewardSoldier =
+    { $count ->
+        [one] Erzeuge { $count } weißen 1/1 Soldaten-Kreaturenspielstein
+       *[other] Erzeuge { $count } weiße 1/1 Soldaten-Kreaturenspielsteine
+    }
 RunicRewardMana = Erzeuge ein Mana einer beliebigen Farbe
 # Arguments: count
 RunicRewardGuard = Kreaturen unter deiner Kontrolle erhalten +0/+{ $count } bis zum Ende des Zuges
@@ -4296,7 +4490,7 @@ EchoesRetireTip = Aufgeben — diese Expedition vorzeitig beenden
 EchoesNotEnoughGold = Nicht genug Gold
 EchoesSpareCardsToggle = Übrige Karten ({ $count })
 EchoesSpareCardsTitle = Übrige Karten verkaufen
-EchoesSpareCardsLead = Nicht im aktiven Deck oder Sideboard verbaute Karten können hier direkt für Gold verkaufen werden.
+EchoesSpareCardsLead = Nicht im aktiven Deck oder Sideboard verbaute Karten können hier direkt für Gold verkauft werden.
 EchoesSpareCardsNoneTip = Keine ungenutzten Nichtstandardkarten außerhalb deines Decks
 EchoesConfirmSellCard = { $card } für { $price } Gold verkaufen? Ein ungenutztes Exemplar wird aus deiner Run-Sammlung entfernt.
 EchoesRewardClaimProgress = Beute nehmen ({ $selected } / { $required })
@@ -4339,6 +4533,10 @@ ProfileAwardsFailed = Einige Medaillen konnten nicht aktualisiert werden.
 RankedTitle = Ranglistenspiel
 RankedModeEntry = Spiele im 1-gegen-1 um Spieler- und Deck-Elo.
 RankedBoard = Bestenlisten
+RankedStandings = Rangliste
+RankedStandingOpenProfile = Zum vollständigen Profil klicken
+RankedBoardLoading = Wird aktualisiert …
+RankedLeagueSelection = Liga: { $league }
 RankedQueue = Ranglistengegner finden
 RankedPlayers = Spieler
 RankedDecks = Decks
@@ -4422,12 +4620,12 @@ RankedPreviewRecorded = Diese exakte Deckversion behält ihre gespeicherte Wertu
 RankedPreviewInherited = { $changed } von { $compared } Kopien geändert · Änderungsabzug { $loss } Elo
 
 RankedOpponents = Gegner
-RankedOpponentsPeople = Nur Menschen
+RankedOpponentsPeople = Nur gegen Menschen
 RankedOpponentsLocal = Lokale KIs
-RankedOpponentsAny = Alle KIs
+RankedOpponentsAny = Gegen Menschen und alle KIs
 RankedOpponentsPeopleHelp = Du wartest auf einen Menschen, so lange es dauert.
 RankedOpponentsLocalHelp = Kommt niemand, spielt die Haus-KI oder Baylee AI gegen dich. Deine Züge bleiben auf Baylees Servern.
-RankedOpponentsAnyHelp = Auch Sprachmodelle dürfen gegen dich spielen. Der Anbieter eines Sprachmodells erhält die Züge dieser Partie.
+RankedOpponentsAnyHelp = Findet sich kein Mensch, spielen auch KIs und Sprachmodelle gegen dich. Der Anbieter eines Sprachmodells erhält die Züge dieser Partie.
 RankedOpponentsUnset = Wähle, wer gegen dich spielen darf. Bis dahin ist nichts gewählt.
 RankedOpponentsQuestion = Wer darf gegen dich spielen?
 RankedOpponentsIntro = Findet sich eine Weile kein Mensch, kann ein KI-Spieler den anderen Platz einnehmen. KI-Spieler sind immer als KI gekennzeichnet. Du kannst das jederzeit neben der Suche ändern, auch während du suchst.
@@ -4440,6 +4638,16 @@ RankedBoardEveryone = Alle
 RankedBoardPeople = Menschen
 RankedBoardAi = KIs
 RankedBoardEmptyAi = In dieser Gruppe steht noch kein KI-Spieler.
+RankedHumanOnly = Nur gegen menschliche Spieler
+# Arguments: page, total
+RankedPageOf = Seite { $page } / { $total }
+RankedJumpToSelf = Zu mir
+# Arguments: rank
+RankedJumpToSelfHint = Zu meinem Rang springen ({ $rank })
+RankedFirstPage = Erste Seite
+RankedPrevPage = Vorherige Seite
+RankedNextPage = Nächste Seite
+RankedLastPage = Letzte Seite
 AiKindHouse = Haus-KI
 AiKindModel = Sprachmodell
 AiKindNet = Baylee AI
@@ -4527,6 +4735,34 @@ AdventChoose = Deine Entscheidung · { $mana } Mana
 # Arguments: number
 AdventHint = Kostenloser Hinweis { $number }
 AdventReset = Rätsel neu beginnen
+# Arguments: door
+AdventStartDoor = Türchen { $door } starten
+AdventPlayAgain = Nochmal spielen
+AdventRestartTable = Neu starten
+AdventBackCalendar = Kalender
+# Arguments: shown, total
+AdventHintToggle = Hinweis { $shown } / { $total }
+AdventHintShort = Hinweis
+AdventHideHints = Hinweise ausblenden
+# Arguments: door
+AdventDoorTitle = Türchen { $door }
+# Arguments: turns
+AdventTurnLimit = Zuglimit: { $turns }
+AdventDifficultyBeginner = Einstieg
+AdventDifficultyKeywords = Kampf-Stichwörter
+AdventDifficultySynergy = Synergie
+AdventDifficultyMaster = Meister
+# Arguments: door
+AdventVictoryTitle = Türchen { $door } gelöst!
+AdventDefeatTitle = Noch nicht ganz!
+AdventDefeatBody = Versuche eine andere Zugfolge — du kannst das Rätsel jederzeit neu starten oder einen Hinweis öffnen.
+AdventSubmittingReward = Belohnung wird freigeschaltet …
+AdventRewardUnlocked = Neue Belohnung freigeschaltet!
+AdventRewardAlreadyClaimed = Dieses Türchen ist bereits eingesammelt — danke fürs erneute Spielen!
+AdventRewardOffline = Rätsel lokal gelöst! Verbinde dich mit dem offiziellen Gateway, um deine Sammelbelohnung freizuschalten.
+AdventRewardVerifyFailed = Das Gateway konnte diese Lösung nicht bestätigen. Versuch es gern noch einmal.
+AdventOpenCollection = In Meine Sammlung ansehen
+AdventLaunchFailed = Das lokale Rätsel konnte nicht gestartet werden.
 InviteLinkTitle = { $player } möchte mit dir befreundet sein
 InviteLinkBody = Als Freunde seht ihr, wann der andere da ist, und könnt chatten und zusammen spielen. Nimm nur an, wenn du weißt, von wem der Link ist.
 InviteLinkNote = Der Gruß dazu

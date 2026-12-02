@@ -81,6 +81,9 @@ pub(crate) struct Link {
     /// Where a pasted token talks to: `BAYLEE_CENTRAL_ENDPOINT`, `live`
     /// unless an explicitly selected numeric-loopback development origin.
     endpoint: Endpoint,
+    /// Whether heartbeats report live activity counts via `GatewayPulse`
+    /// (default true; opt out with `BAYLEE_CENTRAL_PULSE=0`).
+    pulse: bool,
 }
 
 impl Link {
@@ -93,11 +96,18 @@ impl Link {
             Ok(value) => Endpoint::development(&value).map_err(|_| ())?,
         };
         let bridge = Bridge::from_env()?;
+        let pulse = pulse_enabled(std::env::var("BAYLEE_CENTRAL_PULSE").ok().as_deref());
         Ok(Self {
             file: bridge.is_some(),
             slot: std::sync::RwLock::new(bridge),
             endpoint,
+            pulse,
         })
+    }
+
+    /// Whether periodic and immediate beats report live activity (`GatewayPulse`).
+    pub(crate) const fn pulse_enabled(&self) -> bool {
+        self.pulse
     }
 
     /// The bridge in use now, if any.
@@ -138,6 +148,21 @@ impl Link {
     }
 }
 
+#[derive(serde::Serialize)]
+struct CentralAdventCompleteRequest {
+    account_id: [u8; 16],
+    year: u16,
+    door: u8,
+}
+
+/// Gateway-attested Advent door completion reply from Central `POST /v1/advent/complete`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CentralAdventCompletion {
+    pub(crate) door_state: central_api::advent::DoorState,
+    pub(crate) reward: central_api::advent::Reward,
+}
+
 impl Bridge {
     /// The host credential can present only an owner's time-limited invitation.
     pub(crate) async fn casual_appearance(
@@ -159,6 +184,64 @@ impl Bridge {
             wire::Response::RankedHost { response } => Ok(response),
             _ => Err(StatusCode::SERVICE_UNAVAILABLE),
         }
+    }
+
+    /// Gateway-attested Advent puzzle completion (`POST /v1/advent/complete`),
+    /// restricted strictly to the official gateway bridge (`self.official()`).
+    pub(crate) async fn complete_advent(
+        &self,
+        account_id: [u8; 16],
+        year: u16,
+        door: u8,
+        accept_framing: bool,
+    ) -> Result<CentralAdventCompletion, StatusCode> {
+        if !self.official() {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        let queued = self
+            .pending
+            .try_acquire()
+            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+        let turn = tokio::time::timeout(Duration::from_secs(2), self.in_flight.acquire())
+            .await
+            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        let payload = CentralAdventCompleteRequest {
+            account_id,
+            year,
+            door,
+        };
+        let answer = self
+            .transport
+            .post_json(
+                "/v1/advent/complete",
+                &payload,
+                &self.credential,
+                accept_framing,
+            )
+            .await;
+        drop((turn, queued));
+        answer.map_err(|error| match error {
+            baylee_account::Error::Conflict => StatusCode::CONFLICT,
+            baylee_account::Error::Busy => StatusCode::TOO_MANY_REQUESTS,
+            baylee_account::Error::Rejected => StatusCode::UNAUTHORIZED,
+            baylee_account::Error::UpdateRequired | baylee_account::Error::Unavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
+            baylee_account::Error::TermsRequired => StatusCode::FORBIDDEN,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(endpoint: Endpoint, credential: Token, official: bool) -> Arc<Self> {
+        Arc::new(Self::on(
+            endpoint,
+            credential,
+            None,
+            None,
+            official,
+            Vec::new(),
+        ))
     }
 
     /// Official challenge authority, never available to an ordinary gateway token.
@@ -325,12 +408,11 @@ impl Bridge {
         // gateway's bridge beats with the bridge credential, for the
         // official directory entry alone (baylee-central
         // `docs/gateway-registry.md` §"Discovery, heartbeats and administrators").
-        let credential =
-            if matches!(&request, wire::Request::GatewayHeartbeat { .. }) && !self.legacy {
-                self.heartbeat.as_ref().ok_or(StatusCode::UNAUTHORIZED)?
-            } else {
-                &self.credential
-            };
+        let credential = if uses_heartbeat_credential(&request, self.legacy) {
+            self.heartbeat.as_ref().ok_or(StatusCode::UNAUTHORIZED)?
+        } else {
+            &self.credential
+        };
         let answer = self.transport.exchange(&request, Some(credential)).await;
         drop((turn, queued));
         answer.map_err(|error| match error {
@@ -447,9 +529,7 @@ impl Heartbeat {
                 };
                 // Network errors contain no operator-supplied diagnostics and never alter
                 // authorization: directory liveness expires centrally if heartbeats stop.
-                let beat = bridge
-                    .exchange(wire::Request::GatewayHeartbeat { metadata })
-                    .await;
+                let beat = bridge.exchange(beat_request(&state, metadata)).await;
                 // The answer names the last revocation: behind it, catch up now.
                 if let Ok(wire::Response::GatewayHeartbeat { last_revocation }) = beat
                     && last_revocation > bridge.trust.applied()
@@ -472,6 +552,123 @@ impl Drop for Heartbeat {
         }
         self.task.abort();
     }
+}
+
+/// Whether `BAYLEE_CENTRAL_PULSE` allows reporting live activity counts.
+/// Default is enabled; explicit `0`/`false`/`off`/`no` opts out to plain
+/// `GatewayHeartbeat`.
+fn pulse_enabled(raw: Option<&str>) -> bool {
+    !raw.map(str::trim).is_some_and(|value| {
+        value == "0"
+            || value.eq_ignore_ascii_case("false")
+            || value.eq_ignore_ascii_case("off")
+            || value.eq_ignore_ascii_case("no")
+    })
+}
+
+/// Registered gateways send both `GatewayHeartbeat` and `GatewayPulse` under
+/// their separate heartbeat credential; the official legacy bridge uses its
+/// bridge credential.
+const fn uses_heartbeat_credential(request: &wire::Request, legacy: bool) -> bool {
+    !legacy
+        && matches!(
+            request,
+            wire::Request::GatewayHeartbeat { .. } | wire::Request::GatewayPulse { .. }
+        )
+}
+
+/// Extracts lobby activity sets/counts while holding only the lobby lock.
+fn lobby_activity_parts(
+    lobby: &crate::lobby::Lobby,
+) -> (
+    std::collections::BTreeSet<String>,
+    std::collections::BTreeSet<String>,
+    usize,
+    usize,
+) {
+    (
+        lobby.playing_accounts(),
+        lobby.bridging_accounts(),
+        lobby
+            .waiting()
+            .filter(|game| game.public_in_lobby())
+            .count(),
+        lobby.running().count(),
+    )
+}
+
+/// Combines open presence sockets and lobby sets into bounded activity counts.
+fn activity_from_parts(
+    presence: &crate::presence::Presence,
+    playing_accounts: &std::collections::BTreeSet<String>,
+    bridging: &std::collections::BTreeSet<String>,
+    tables: usize,
+    games: usize,
+) -> central_api::gateway::GatewayActivity {
+    let mut online = presence.accounts();
+    online.extend(bridging.iter().cloned());
+    let playing = playing_accounts
+        .iter()
+        .filter(|account| online.contains(*account))
+        .count();
+    clamp_activity(online.len(), playing, tables, games)
+}
+
+/// Clamps raw counts to Central's `GatewayActivity::MOST` cap and enforces
+/// `playing <= players`.
+fn clamp_activity(
+    players: usize,
+    playing: usize,
+    tables: usize,
+    games: usize,
+) -> central_api::gateway::GatewayActivity {
+    use central_api::gateway::GatewayActivity;
+    let cap = |count: usize| {
+        u32::try_from(count)
+            .unwrap_or(u32::MAX)
+            .min(GatewayActivity::MOST)
+    };
+    let players = cap(players);
+    let playing = cap(playing).min(players);
+    GatewayActivity {
+        players,
+        playing,
+        tables: cap(tables),
+        games: cap(games),
+    }
+}
+
+/// Reads the gateway's live activity snapshot for Central's `GatewayPulse`
+/// without nesting the lobby and presence locks.
+pub(crate) fn activity_snapshot(state: &Shared) -> central_api::gateway::GatewayActivity {
+    let (playing_accounts, bridging, tables, games) = lobby_activity_parts(&state.lobby.lock());
+    activity_from_parts(&state.presence, &playing_accounts, &bridging, tables, games)
+}
+
+fn build_beat_request(
+    pulse: bool,
+    metadata: baylee_account::gateway::GatewayMetadata,
+    activity: impl FnOnce() -> central_api::gateway::GatewayActivity,
+) -> wire::Request {
+    if pulse {
+        wire::Request::GatewayPulse {
+            metadata,
+            activity: activity(),
+        }
+    } else {
+        wire::Request::GatewayHeartbeat { metadata }
+    }
+}
+
+/// Builds either `GatewayPulse` (default) or `GatewayHeartbeat` (when opted
+/// out via `BAYLEE_CENTRAL_PULSE=0`) for periodic and immediate link beats.
+pub(super) fn beat_request(
+    state: &Shared,
+    metadata: baylee_account::gateway::GatewayMetadata,
+) -> wire::Request {
+    build_beat_request(state.central.pulse_enabled(), metadata, || {
+        activity_snapshot(state)
+    })
 }
 
 /// At a socket's door: the state the socket watches from here on, for a
@@ -838,5 +1035,141 @@ mod tests {
         let mut foreign = official("http://127.0.0.1:45126/");
         foreign.origin = Some("http://127.0.0.1:45125".into());
         assert!(foreign.validate(&development).is_err());
+    }
+
+    #[test]
+    fn activity_clamps_to_most_and_keeps_playing_at_most_players() {
+        use central_api::gateway::GatewayActivity;
+
+        let clamped = clamp_activity(2, 7, 150_000, usize::MAX);
+        assert_eq!(
+            clamped,
+            GatewayActivity {
+                players: 2,
+                playing: 2,
+                tables: GatewayActivity::MOST,
+                games: GatewayActivity::MOST,
+            }
+        );
+        clamped.validate().expect("clamped activity must validate");
+
+        let saturated = clamp_activity(usize::MAX, usize::MAX, 0, 1);
+        assert_eq!(
+            saturated,
+            GatewayActivity {
+                players: GatewayActivity::MOST,
+                playing: GatewayActivity::MOST,
+                tables: 0,
+                games: 1,
+            }
+        );
+        saturated
+            .validate()
+            .expect("saturated activity must validate");
+
+        let zero_players = clamp_activity(0, 4, 3, 2);
+        assert_eq!(zero_players.players, 0);
+        assert_eq!(zero_players.playing, 0);
+        zero_players
+            .validate()
+            .expect("zero-player clamped activity must validate");
+    }
+
+    #[test]
+    fn activity_snapshot_counts_online_playing_public_tables_and_running_games() {
+        use crate::lobby::{Delegate, Lobby, LobbyGame, LobbySeat, LobbyState};
+        use crate::presence::Presence;
+
+        let mut lobby = Lobby::default();
+
+        // Running game with: alice (connected), bob (bridged via delegate),
+        // carol (disconnected human).
+        let mut running = LobbyGame::blank("running-1".into(), 0);
+        running.state = LobbyState::Playing;
+        let mut s0 = LobbySeat::open(0);
+        s0.account_id = Some("alice".into());
+        let mut s1 = LobbySeat::open(1);
+        s1.delegate = Some(Delegate {
+            by: "bob".into(),
+            name: "LLM-bot".into(),
+            ready: true,
+            reported: false,
+        });
+        let mut s2 = LobbySeat::open(2);
+        s2.account_id = Some("carol".into());
+        running.seats = vec![s0, s1, s2];
+        lobby.games.insert(running.id.clone(), running);
+
+        // Public waiting table -> counted in `tables`.
+        let public_waiting = LobbyGame::blank("waiting-public".into(), 0);
+        lobby
+            .games
+            .insert(public_waiting.id.clone(), public_waiting);
+
+        // Private challenge waiting table -> excluded from public `tables`.
+        let mut challenge_waiting = LobbyGame::blank("waiting-challenge".into(), 0);
+        challenge_waiting.challenge = Some([9; 16]);
+        lobby
+            .games
+            .insert(challenge_waiting.id.clone(), challenge_waiting);
+
+        // Finished game -> excluded from both `tables` and `games`.
+        let mut finished = LobbyGame::blank("over-1".into(), 0);
+        finished.state = LobbyState::Over;
+        lobby.games.insert(finished.id.clone(), finished);
+
+        // Presence: alice (in running game) and dave (in lobby); carol is disconnected;
+        // bob is counted via seat bridge even without a direct presence socket.
+        let presence = Presence::default();
+        let _alice = presence.enter("alice");
+        let _dave = presence.enter("dave");
+
+        let (playing_accounts, bridging, tables, games) = lobby_activity_parts(&lobby);
+        let activity = activity_from_parts(&presence, &playing_accounts, &bridging, tables, games);
+        assert_eq!(
+            activity,
+            central_api::gateway::GatewayActivity {
+                players: 3, // alice + dave (presence) + bob (bridged)
+                playing: 2, // alice + bob (carol is disconnected)
+                tables: 1,  // only waiting-public
+                games: 1,   // only running-1
+            }
+        );
+        activity.validate().expect("snapshot must validate");
+    }
+
+    #[test]
+    fn pulse_opt_out_and_heartbeat_credential_routing() {
+        assert!(pulse_enabled(None));
+        assert!(pulse_enabled(Some("1")));
+        assert!(pulse_enabled(Some("true")));
+        assert!(!pulse_enabled(Some("0")));
+        assert!(!pulse_enabled(Some(" false ")));
+        assert!(!pulse_enabled(Some("OFF")));
+        assert!(!pulse_enabled(Some("No")));
+
+        let metadata = baylee_account::gateway::GatewayMetadata {
+            name: "Synthetic".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            website: "https://gateway.example/".into(),
+        };
+        let sample = central_api::gateway::GatewayActivity {
+            players: 4,
+            playing: 2,
+            tables: 1,
+            games: 1,
+        };
+        let pulse = build_beat_request(true, metadata.clone(), || sample);
+        assert!(matches!(
+            &pulse,
+            wire::Request::GatewayPulse { activity, .. } if *activity == sample
+        ));
+        assert!(uses_heartbeat_credential(&pulse, false));
+        assert!(!uses_heartbeat_credential(&pulse, true));
+
+        let plain = build_beat_request(false, metadata, || unreachable!("pulse disabled"));
+        assert!(matches!(&plain, wire::Request::GatewayHeartbeat { .. }));
+        assert!(uses_heartbeat_credential(&plain, false));
+        assert!(!uses_heartbeat_credential(&plain, true));
     }
 }

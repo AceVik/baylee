@@ -39,6 +39,7 @@ impl Book {
             (Request::CurrentCalendar {}, Response::NoCalendar {}) => {
                 let changed = self.calendar.take().is_some();
                 self.refresh = Instant::now() + Duration::from_secs(3600);
+                self.opening = None;
                 if matches!(self.screen, Screen::Calendar | Screen::Door(_)) {
                     self.screen = Screen::Closed;
                 }
@@ -185,6 +186,7 @@ impl Book {
             }
         }
         if !self.released() && matches!(self.screen, Screen::Calendar | Screen::Door(_)) {
+            self.opening = None;
             self.screen = Screen::Closed;
         }
         self.load_hero();
@@ -302,6 +304,30 @@ impl Book {
             Screen::Closed => {}
         }
     }
+    pub(crate) fn record_engine_completion(
+        &mut self,
+        year: u16,
+        door: u8,
+        door_state: Option<api::DoorState>,
+        reward: Option<api::Reward>,
+    ) {
+        if let Some(reward) = reward {
+            self.receive_reward(reward);
+            self.touch();
+            return;
+        }
+        if self.year() == year {
+            let next = door_state.unwrap_or(api::DoorState::Claimed);
+            self.mark_door(door, next);
+            if next == api::DoorState::Solved {
+                self.push(api::Request::Claim { year, door });
+            }
+            self.request_inventory();
+            self.push(api::Request::CurrentCalendar {});
+            self.touch();
+        }
+    }
+
     pub(super) fn open_door(&mut self, door: u8) {
         let Some(state) = self.door(door).map(|d| d.state) else {
             return;
@@ -309,34 +335,20 @@ impl Book {
         if matches!(state, api::DoorState::Locked | api::DoorState::Expired) {
             return;
         }
+        self.opening = None;
         self.screen = Screen::Door(door);
         self.work
             .retain(|job| !matches!(job, api::Request::Puzzle { .. } | api::Request::Hint { .. }));
         self.puzzle = None;
         self.inventory_page = 0;
-        match state {
-            api::DoorState::Open => self.push(api::Request::Puzzle {
+        if state == api::DoorState::Claimed {
+            let source = api::collection::Source::Advent {
                 year: self.year(),
                 door,
-            }),
-            api::DoorState::Claimed => {
-                let source = api::collection::Source::Advent {
-                    year: self.year(),
-                    door,
-                };
-                if let Some(id) = self
-                    .inventory
-                    .iter()
-                    .find(|item| item.source == source)
-                    .map(|r| r.id)
-                {
-                    self.screen = Screen::Item(id);
-                    self.load_owned(id);
-                } else {
-                    self.request_inventory();
-                }
+            };
+            if !self.inventory.iter().any(|item| item.source == source) {
+                self.request_inventory();
             }
-            _ => {}
         }
     }
 }

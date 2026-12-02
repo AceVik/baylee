@@ -749,6 +749,7 @@ impl Resolution {
             // triggering event's object (Glyph of Doom's delayed trigger
             // remembers its Wall as that).
             reference: self.targets.first().copied().or(self.event_object),
+            event_mana_value: None,
         }
     }
 
@@ -939,7 +940,7 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             {
                 return paid.mana_spent;
             }
-            eval::mana_spent_on(state, id)
+            eval::mana_spent_on(state, id, None)
         }
         Amount::EventManaSpentToCast => state
             .object(res.on_stack)
@@ -1006,27 +1007,35 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .and_then(|o| o.paid.as_ref())
             .map(|p| p.mana_spent)
             .filter(|&n| n > 0 || res.on_stack == res.source)
-            .unwrap_or_else(|| eval::mana_spent_on(state, res.source)),
+            .unwrap_or_else(|| eval::mana_spent_on(state, res.source, source_version(state, res))),
         Amount::SnowManaSpentToCast => state
             .object(res.on_stack)
             .map(eval::object_snow_mana_spent)
             .filter(|&n| n > 0)
-            .unwrap_or_else(|| eval::snow_mana_spent_on(state, res.source)),
+            .unwrap_or_else(|| {
+                eval::snow_mana_spent_on(state, res.source, source_version(state, res))
+            }),
         Amount::ManaColorSpentToCast(color) => state
             .object(res.on_stack)
             .map(|o| eval::object_mana_color_spent(o, *color))
             .filter(|&n| n > 0 || res.on_stack == res.source)
-            .unwrap_or_else(|| eval::mana_color_spent_on(state, res.source, *color)),
+            .unwrap_or_else(|| {
+                eval::mana_color_spent_on(state, res.source, source_version(state, res), *color)
+            }),
         Amount::ColorsOfManaSpentToCast => state
             .object(res.on_stack)
             .map(eval::object_colors_of_mana_spent)
             .filter(|&n| n > 0 || res.on_stack == res.source)
-            .unwrap_or_else(|| eval::colors_of_mana_spent_on(state, res.source)),
+            .unwrap_or_else(|| {
+                eval::colors_of_mana_spent_on(state, res.source, source_version(state, res))
+            }),
         Amount::ConvokedCount => state
             .object(res.on_stack)
             .map(eval::object_convoked_count)
             .filter(|&n| n > 0 || res.on_stack == res.source)
-            .unwrap_or_else(|| eval::convoked_count_on(state, res.source)),
+            .unwrap_or_else(|| {
+                eval::convoked_count_on(state, res.source, source_version(state, res))
+            }),
         Amount::EntrySacrifices => state
             .object(res.on_stack)
             .and_then(|o| {
@@ -1401,6 +1410,20 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                         .object(id)
                         .is_some_and(|o| matches_in_resolution(filter, state, o, you, res, None))
                 })
+                .count() as u32
+        }
+        Amount::BasicLandTypesAmong(filter) if filter_reads_resolution_player(filter) => {
+            let mut seen = baylee_core::types::SubtypeSet::EMPTY;
+            for id in state.battlefield_seen() {
+                if let Some(obj) = state.object(id)
+                    && matches_in_resolution(filter, state, obj, you, res, None)
+                {
+                    seen.union_with(obj.characteristics().subtypes);
+                }
+            }
+            baylee_core::types::SubtypeSet::BASIC_LANDS
+                .iter()
+                .filter(|t| seen.contains(*t))
                 .count() as u32
         }
         Amount::GreatestPowerAmong(filter) => {
@@ -2345,7 +2368,15 @@ pub(super) fn players_of(
             }
             out
         }
-        PlayerRel::Chosen => res.chosen_player.into_iter().collect(),
+        PlayerRel::Chosen => res
+            .chosen_player
+            .or_else(|| {
+                (res.target_players.len() == 1)
+                    .then(|| res.target_players.iter().next())
+                    .flatten()
+            })
+            .into_iter()
+            .collect(),
         // Only an instruction applying to each player names one, and it
         // reads its amounts through `amount_for_player`.
         PlayerRel::Recipient => Vec::new(),
@@ -2750,6 +2781,9 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
             }
         }
         if let Some(flow) = order_before_continuing(state, res, pending) {
+            if matches!(flow, Flow::Wait(_)) {
+                state.refresh_characteristics();
+            }
             return flow;
         }
     }
@@ -2830,6 +2864,7 @@ pub(crate) fn resume_entries(state: &mut GameState, res: &mut Resolution) -> Flo
         debug_assert!(next.is_none(), "post-entry work owns its next decision");
         if let Some(pending) = after_entry::resume(state, res, after) {
             state.active_exiler = prev_exiler;
+            state.refresh_characteristics();
             return Flow::Wait(pending);
         }
         advance_program(res);
@@ -2840,6 +2875,7 @@ pub(crate) fn resume_entries(state: &mut GameState, res: &mut Resolution) -> Flo
     if let Some(next) = next {
         let (awaiting, pending) = *next;
         res.awaiting = Some(awaiting);
+        state.refresh_characteristics();
         Flow::Wait(pending)
     } else {
         run(state, res)

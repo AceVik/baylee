@@ -374,14 +374,31 @@ pub(super) fn create_sheet(
                 } else {
                     tokens::CONTROL
                 }),
+                controls::button_surface_gradient(
+                    if on {
+                        Weight::Primary
+                    } else {
+                        Weight::Secondary
+                    },
+                    false,
+                ),
                 BorderColor::all(if on { tokens::ACCENT } else { tokens::BORDER }),
                 surfaces::elevation_control(),
-                crate::ambience::Feel::new(if on {
-                    tokens::SELECTED
-                } else {
-                    tokens::CONTROL
-                }),
+                crate::ambience::Feel {
+                    lift: 0.0,
+                    ..crate::ambience::Feel::new(if on {
+                        tokens::SELECTED
+                    } else {
+                        tokens::CONTROL
+                    })
+                },
+                crate::ambience::FeelBorder {
+                    rest: if on { tokens::ACCENT } else { tokens::BORDER },
+                    hot: tokens::ACCENT.with_alpha(0.88),
+                    press: tokens::PRIMARY_EDGE,
+                },
                 crate::ambience::FeelShadow,
+                crate::ambience::ClickPulse::secondary(),
             ))
             .id();
         let icon_badge = commands
@@ -494,11 +511,12 @@ pub(super) fn create_sheet(
         tokens::MUTED,
     );
     let gap = parts::grow(commands);
-    let adjust = parts::menu_button(
+    let adjust = parts::menu_button_open(
         commands,
         kit,
         Phrase::SheetAdjust.text(lang),
         Weight::Ghost,
+        draft.adjust,
         Press::Play(PlayPress::Adjust),
     );
     orders::stop(commands, adjust, &orders::CREATE, "adjust");
@@ -765,7 +783,11 @@ pub(super) fn create_sheet(
     let open = controls::button_with_icon(
         commands,
         kit,
-        if editing { '\u{f00c}' } else { '\u{f067}' },
+        if editing {
+            crate::hud::glyph::CHECK
+        } else {
+            crate::hud::glyph::PLUS
+        },
         if editing {
             Phrase::SheetApply
         } else {

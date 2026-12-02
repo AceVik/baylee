@@ -7220,6 +7220,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2024_q4::electroduplicate::CARD,
     ),
     (
+        "11323af4-b8b8-4ca9-932f-377c7fd77dea",
+        &baylee_cards_2025_q3::the_eternity_elevator::CARD,
+    ),
+    (
         "11332981-f06a-48c7-a7b4-fce68e629e82",
         &baylee_cards_2010::transcendent_master::CARD,
     ),
@@ -60140,6 +60144,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2016::stone_quarry::CARD,
     ),
     (
+        "90c5ea2b-d004-4219-b60c-d51bc1a5ee6b",
+        &baylee_cards_2025_q3::entropic_battlecruiser::CARD,
+    ),
+    (
         "90c62b27-027a-44a3-8d21-3c62701b18a8",
         &baylee_cards_2023_q4::redemption_choir::CARD,
     ),
@@ -68754,6 +68762,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "a59a23f2-158f-4dea-8593-75fe7b31b726",
         &baylee_cards_2008::cursecatcher::CARD,
+    ),
+    (
+        "a59b854c-0e04-4581-b9d3-1516263d7ace",
+        &baylee_cards_2026_q4::borg_cube::CARD,
     ),
     (
         "a59f147b-3e03-4e82-aa34-48c220ea32e6",
@@ -137435,7 +137447,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q3::embrace_oblivion::CARD),
     Some(&baylee_cards_2025_q3::emergency_eject::CARD),
     Some(&baylee_cards_2025_q3::emissary_escort::CARD),
-    None,
+    Some(&baylee_cards_2025_q3::entropic_battlecruiser::CARD),
     Some(&baylee_cards_2025_q3::eumidian_hatchery::CARD),
     Some(&baylee_cards_2025_q3::eumidian_terrabotanist::CARD),
     None,
@@ -137622,7 +137634,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2025_q3::thawbringer::CARD),
     None,
     Some(&baylee_cards_2025_q3::the_endstone::CARD),
-    None,
+    Some(&baylee_cards_2025_q3::the_eternity_elevator::CARD),
     Some(&baylee_cards_2025_q3::the_seriema::CARD),
     Some(&baylee_cards_2025_q3::thrumming_hivepool::CARD),
     Some(&baylee_cards_2025_q3::timeline_culler::CARD),
@@ -140640,7 +140652,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q4::blastoneuron::CARD),
     Some(&baylee_cards_2026_q4::blood_sport_champion::CARD),
     None,
-    None,
+    Some(&baylee_cards_2026_q4::borg_cube::CARD),
     Some(&baylee_cards_2026_q4::borg_incursion::CARD),
     Some(&baylee_cards_2026_q4::borg_scout_sphere::CARD),
     None,
@@ -140999,7 +141011,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x7a92d3ae913131c9;
+pub const POOL_HASH: u64 = 0x33a248fa2ff1cb81;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

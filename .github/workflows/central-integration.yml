@@ -43,7 +43,9 @@ permissions:
 jobs:
   migration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The five-scenario fixture can run for 35 minutes. Leave room for a
+    # cold build, the separate database suite, and the cleanup regression.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +54,10 @@ jobs:
       # libsecret for the native credential store, installed the bounded way
       # every other job does it (a slow mirror ran a bare 300 s past twice).
       - uses: ./.github/actions/linux-deps
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: central-native-integration
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Native account schema and real transport
         run: cargo test --locked -p baylee-account --all-features
       - name: Source cutover against owned PostgreSQL 18

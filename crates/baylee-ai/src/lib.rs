@@ -598,6 +598,29 @@ impl HeuristicAgent {
                         objects: enlist_choice(view, &options),
                     };
                 }
+                // Station / `TappedPower` tap costs (CR 702.184a): tap the
+                // highest-power creature among `options` so a 0-power creature
+                // is never chosen ahead of a creature that adds counters.
+                if self.profile.plays(AIProfile::STATION_ACTIVATION)
+                    && prompt == ChoicePrompt::CostTap
+                    && min == 1
+                    && max == 1
+                    && context.effects.iter().any(|e| {
+                        matches!(
+                            e,
+                            baylee_cards_dsl::Effect::AddCounter {
+                                amount: baylee_cards_dsl::Amount::TappedPower,
+                                ..
+                            } | baylee_cards_dsl::Effect::AddMana {
+                                amount: baylee_cards_dsl::Amount::TappedPower,
+                                ..
+                            }
+                        )
+                    })
+                    && let Some(id) = tapped_power_choice(view, &options)
+                {
+                    return PlayerAction::ChooseObjects { objects: vec![id] };
+                }
                 if let ChoicePrompt::TappedForCounters { kind } = prompt {
                     return PlayerAction::ChooseObjects {
                         objects: options
@@ -1470,23 +1493,30 @@ pub fn plan_for_spell(
         });
     }
     let restricted = policy::seat_restricted_sources(view, legal);
-    spend::plan_for(
-        baylee_engine::choice::Spend::cast(spell, way),
-        cost,
-        spend::Mana {
-            pool,
-            plain: &plain,
-            restricted: &restricted,
-        },
-        legal,
-        // A Phyrexian symbol the mana cannot pay is paid with 2 life where
-        // the seat has it (CR 107.4f, 119.4), as the engine takes it, and
-        // never its last: Dismember at 20 life beside a Mountain was never
-        // offered.
-        view.seat(baylee_client_core::decision::resource_player(view))
-            .map(|seat| seat.life.saturating_sub(1)),
-        None,
-    )
+    let spend = baylee_engine::choice::Spend::cast(spell, way);
+    let life = view
+        .seat(baylee_client_core::decision::resource_player(view))
+        .map(|seat| seat.life.saturating_sub(1));
+    let run = |plain_slice: &[baylee_client_core::manaplan::Source],
+               restricted_slice: &[baylee_client_core::manaplan::Source]| {
+        spend::plan_for(
+            spend,
+            cost,
+            spend::Mana {
+                pool,
+                plain: plain_slice,
+                restricted: restricted_slice,
+            },
+            legal,
+            life,
+            None,
+        )
+    };
+    if let Some(guard) = spend::CostGuard::for_spell(view, spell, way) {
+        guard.plan_with(view, &plain, &restricted, run)
+    } else {
+        run(&plain, &restricted)
+    }
 }
 
 fn spell_x_colors(
@@ -1564,6 +1594,42 @@ pub fn seat_plan_for_activation(
     source: ObjectId,
     taps_self: bool,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    seat_plan_for_activation_inner(cost, pool, view, legal, source, None, taps_self)
+}
+
+/// [`seat_plan_for_activation`] with `ability_index` so permanent-consuming
+/// or permanent-tapping non-mana costs on the ability (e.g. sacrificing an
+/// artifact) are preserved by the mana plan (CR 602.2b).
+#[must_use]
+pub fn seat_plan_for_ability(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    source: ObjectId,
+    ability_index: u32,
+    taps_self: bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    seat_plan_for_activation_inner(
+        cost,
+        pool,
+        view,
+        legal,
+        source,
+        Some(ability_index),
+        taps_self,
+    )
+}
+
+fn seat_plan_for_activation_inner(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    source: ObjectId,
+    ability_index: Option<u32>,
+    taps_self: bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
     let mut pool = *pool;
     pool.spending = view
         .object(source)
@@ -1571,23 +1637,36 @@ pub fn seat_plan_for_activation(
     let spend = baylee_engine::choice::Spend::Activate(source);
     let mut all = policy::seat_sources_keeping(view, legal, &[]);
     spend::repeat_counter_sources(view, &mut all);
-    let others: Vec<baylee_client_core::manaplan::Source> =
-        all.iter().filter(|s| s.id != source).cloned().collect();
     let restricted = policy::seat_restricted_sources(view, legal);
-    let mana = |plain| spend::Mana {
-        pool: &pool,
-        plain,
-        restricted: &restricted,
-    };
     let keep = spend::keepers(view, legal, Some(source));
-    spend::plan_keeping(spend, cost, mana(&others), legal, None, Some(source), &keep).or_else(
-        || {
-            if taps_self {
-                return None;
-            }
-            spend::plan_keeping(spend, cost, mana(&all), legal, None, None, &keep)
-        },
-    )
+    let run = |all_slice: &[baylee_client_core::manaplan::Source],
+               restricted_slice: &[baylee_client_core::manaplan::Source]| {
+        let others: Vec<baylee_client_core::manaplan::Source> = all_slice
+            .iter()
+            .filter(|s| s.id != source)
+            .cloned()
+            .collect();
+        let mana = |plain| spend::Mana {
+            pool: &pool,
+            plain,
+            restricted: restricted_slice,
+        };
+        spend::plan_keeping(spend, cost, mana(&others), legal, None, Some(source), &keep).or_else(
+            || {
+                if taps_self {
+                    return None;
+                }
+                spend::plan_keeping(spend, cost, mana(all_slice), legal, None, None, &keep)
+            },
+        )
+    };
+    if let Some(index) = ability_index
+        && let Some(guard) = spend::CostGuard::for_ability(view, source, index)
+    {
+        guard.plan_with(view, &all, &restricted, run)
+    } else {
+        run(&all, &restricted)
+    }
 }
 
 /// Every card of `legal.unpaid_suspend` whose suspend cost the seat's
@@ -1656,6 +1735,22 @@ pub fn spell_price(
     policy::spell_price(view, id, card, legal, mode, cost)
 }
 
+/// Mandatory additional mana owed when `card`'s `behold_or_pay` or
+/// `CostPart::Either` has no non-mana branch payable on `view` (CR 118.8,
+/// 119.4).
+#[must_use]
+pub fn spell_mandatory_mana_floor(
+    view: &PlayerView,
+    id: ObjectId,
+    card: baylee_view::CardIdentity,
+) -> baylee_core::mana::ManaCost {
+    baylee_cards::by_index(card.index)
+        .and_then(|def| def.faces.get(usize::from(card.face)).or(def.faces.first()))
+        .map_or(baylee_core::mana::ManaCost::ZERO, |face| {
+            policy::mandatory_mana_floor(view, id, face)
+        })
+}
+
 /// `cost` less what the graveyard pays, where `card` has delve (CR 702.66a).
 /// Apart from [`spell_price`] because that price is `LegalActions`', and delve
 /// is read off the card and the view.
@@ -1718,22 +1813,85 @@ pub fn only_makes_mana(view: &PlayerView, object: ObjectId, index: u32) -> bool 
         Some(
             baylee_cards_dsl::AbilityDef::Activated {
                 cost,
+                effects,
                 mana_ability: true,
                 ..
             }
             | baylee_cards_dsl::AbilityDef::ActivatedConditional {
                 cost,
-                mana_ability: true,
-                ..
-            }
-            | baylee_cards_dsl::AbilityDef::ModalActivated {
-                cost,
+                effects,
                 mana_ability: true,
                 ..
             },
-        ) => !policy::priced(cost) && cost.mana == baylee_core::mana::ManaCost::ZERO,
+        ) => {
+            !policy::priced(cost)
+                && cost.mana == baylee_core::mana::ManaCost::ZERO
+                && effects_only_make_mana(effects)
+        }
+        Some(baylee_cards_dsl::AbilityDef::ModalActivated {
+            cost,
+            modes,
+            mana_ability: true,
+            ..
+        }) => {
+            !policy::priced(cost)
+                && cost.mana == baylee_core::mana::ManaCost::ZERO
+                && modes.iter().all(|m| effects_only_make_mana(m.effects))
+        }
         _ => false,
     }
+}
+
+/// Whether `effects` do nothing beneficial beyond adding mana (allowing pure
+/// self-drawback riders such as painland self-damage or depletion counters,
+/// while rejecting life gain, card draw, scry, or beneficial counters).
+fn effects_only_make_mana(effects: &[baylee_cards_dsl::Effect]) -> bool {
+    use baylee_cards_dsl::{Effect, PlayerRel, TargetSpec};
+    effects.iter().all(|effect| match effect {
+        Effect::AddMana { .. }
+        | Effect::AddCombatMana { .. }
+        | Effect::Firebend(_)
+        | Effect::AddManaUnlessAnyPlayerPays { .. }
+        | Effect::AddManaFor {
+            who: PlayerRel::You,
+            ..
+        }
+        | Effect::AddManaAmountFor {
+            who: PlayerRel::You,
+            ..
+        }
+        | Effect::AddManaLikeEvent { .. }
+        | Effect::ManaForColorsAmong(_)
+        | Effect::DealDamage {
+            target: TargetSpec::Player(PlayerRel::You),
+            ..
+        }
+        | Effect::LoseLife {
+            target: PlayerRel::You,
+            ..
+        }
+        | Effect::GainLifeFor {
+            who: PlayerRel::Opponent | PlayerRel::EachOpponent,
+            ..
+        }
+        | Effect::Poison {
+            who: PlayerRel::You,
+            ..
+        }
+        | Effect::CreateContinuousEffect {
+            modifier: baylee_cards_dsl::Modifier::DoesNotUntap,
+            ..
+        }
+        | Effect::ReturnSelfDuringNextUntap => true,
+        Effect::AddCounter { kind, .. } => *kind == baylee_cards_dsl::counters::DEPLETION,
+        Effect::IfNoCountersOnSelf { then, .. } => {
+            then.iter().all(|e| matches!(e, Effect::SacrificeSelf))
+        }
+        Effect::IfCondition {
+            then, otherwise, ..
+        } => effects_only_make_mana(then) && effects_only_make_mana(otherwise),
+        _ => false,
+    })
 }
 
 /// Whether ability `index` of `source` is a mana ability (CR 605.1a), as its
@@ -1858,6 +2016,18 @@ fn enlist_choice(view: &PlayerView, options: &[ObjectId]) -> Vec<ObjectId> {
         Some((id, power, _)) if power > 0 || has_payoff => vec![id],
         _ => Vec::new(),
     }
+}
+
+fn tapped_power_choice(view: &PlayerView, options: &[ObjectId]) -> Option<ObjectId> {
+    options
+        .iter()
+        .copied()
+        .filter_map(|id| {
+            let o = view.object(id)?;
+            Some((id, o.power.unwrap_or(0), o.summoning_sick, o.mana_value))
+        })
+        .max_by_key(|&(_, power, sick, mv)| (power, sick, std::cmp::Reverse(mv)))
+        .map(|(id, _, _, _)| id)
 }
 
 #[cfg(test)]

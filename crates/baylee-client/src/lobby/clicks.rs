@@ -1,27 +1,9 @@
 //! The pointer: a click on a lobby control turned into an intent.
 
-use super::press::{Cx, in_lineage, in_lineage_entity};
+use super::press::{Cx, in_lineage_entity};
 use super::systems::forget_the_guest;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
-
-/// Whether `press` picks an option on the question that stands, which
-/// answers it no more than its own Search does: whom a first ranked search
-/// accepts has three options before its Search (`confirm::draw_opponents`).
-fn picks_on_the_sheet(state: &LobbyState, press: &Press) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
-    if matches!(
-        state.confirmation,
-        Some(super::confirm::Destructive::RankedOpponents(_))
-    ) && matches!(
-        press,
-        Press::Ranked(super::ranked::Action::PickOpponents(_))
-    ) {
-        return true;
-    }
-    let _ = (state, press);
-    false
-}
 
 /// Signs out of everything: the session here ([`end_the_session`]), and
 /// Baylee Central's behind it.
@@ -158,15 +140,28 @@ impl Pressing<'_, '_> {
 
     /// The controls whose click a rebuild ate this frame: the button came up
     /// over a control drawn in place of the one pressed, which no longer
-    /// exists, with the same `Press`.
-    fn eaten(&mut self, presses: &Query<&Press>, parents: &Query<&ChildOf>) -> Vec<Entity> {
+    /// exists, with the same `Press`. Also returns any entity pressed this
+    /// frame so [`crate::ambience::ClickPulseMemory`] preserves its flare if
+    /// caret-parking rebuilds the tree before release.
+    fn eaten(
+        &mut self,
+        presses: &Query<&Press>,
+        parents: &Query<&ChildOf>,
+    ) -> (Vec<Entity>, Vec<Entity>) {
         use bevy::picking::pointer::PointerAction;
-        for down in self.downs.read() {
-            if down.button != PointerButton::Primary {
-                continue;
+        let mut pressed_now = Vec::new();
+        let raw_downs: Vec<Entity> = self
+            .downs
+            .read()
+            .filter(|down| down.button == PointerButton::Primary)
+            .map(|down| down.entity)
+            .collect();
+        for entity in deepest_entities(&raw_downs, parents) {
+            let target = in_lineage_entity(entity, presses, parents);
+            if let Some(e) = target {
+                pressed_now.push(e);
             }
-            *self.held = in_lineage_entity(down.entity, presses, parents)
-                .and_then(|e| presses.get(e).ok().map(|p| (e, *p)));
+            *self.held = target.and_then(|e| presses.get(e).ok().map(|p| (e, *p)));
         }
         let mut eaten = Vec::new();
         for input in self.inputs.read() {
@@ -193,7 +188,30 @@ impl Pressing<'_, '_> {
                 eaten.push(now);
             }
         }
-        eaten
+        (eaten, pressed_now)
+    }
+}
+
+/// Triggers a rebuild-safe [`crate::ambience::ClickPulseMemory`] flare for
+/// `entity` when it carries a [`crate::ambience::PulseKey`] or
+/// [`crate::shellkit::focus::Stop`].
+fn remember_click_pulse(
+    entity: Entity,
+    pulse_targets: &Query<(
+        Option<&crate::ambience::PulseKey>,
+        Option<&crate::shellkit::focus::Stop>,
+    )>,
+    pulse_memory: &mut Option<ResMut<crate::ambience::ClickPulseMemory>>,
+) {
+    let Some(mem) = pulse_memory.as_deref_mut() else {
+        return;
+    };
+    if let Ok((key, stop)) = pulse_targets.get(entity)
+        && let Some(id) = key
+            .map(|k| k.0)
+            .or_else(|| stop.map(crate::ambience::stop_pulse_key))
+    {
+        mem.trigger(id);
     }
 }
 
@@ -201,7 +219,7 @@ impl Pressing<'_, '_> {
 ///
 /// What every press passes through is here; what one press does is in its
 /// screen's handler (`FrontPress::handle`, `HubPress::handle`, …).
-#[allow(clippy::too_many_arguments)] // two pointer streams, then the usual
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // two pointer streams, then the usual
 pub(super) fn clicks(
     (mut pointer, mut pressing): (MessageReader<PointerClick>, Pressing),
     mut ends: MessageReader<PointerDragEnd>,
@@ -225,8 +243,16 @@ pub(super) fn clicks(
     motion: Res<super::front::FrontMotion>,
     entrance: Res<super::entrance::Entrance>,
     journey: Option<Res<crate::arrival::Journey>>,
-    // Shift on a pool row's `+` sends the card to the other list (§7).
-    codes: Option<Res<ButtonInput<KeyCode>>>,
+    // Shift on a pool row's `+` sends the card to the other list (§7), paired
+    // with rebuild-safe click-pulse tracking to stay within Bevy's system-param tuple cap.
+    (codes, pulse_targets, mut pulse_memory): (
+        Option<Res<ButtonInput<KeyCode>>>,
+        Query<(
+            Option<&crate::ambience::PulseKey>,
+            Option<&crate::shellkit::focus::Stop>,
+        )>,
+        Option<ResMut<crate::ambience::ClickPulseMemory>>,
+    ),
 ) {
     // A panel on its way out or in answers nothing: what is under the
     // pointer is half of a form that is going, or not yet there.
@@ -236,7 +262,12 @@ pub(super) fn clicks(
         pressing.clear();
         return;
     }
-    let eaten = pressing.eaten(&presses, &parents);
+    let (eaten, pressed_now) = pressing.eaten(&presses, &parents);
+    for pressed_entity in pressed_now {
+        if !disabled.contains(pressed_entity) {
+            remember_click_pulse(pressed_entity, &pulse_targets, &mut pulse_memory);
+        }
+    }
     // A release always fires a click, drag or no drag, so a swipe down the
     // card list would add whichever card it started on. The scroll it already
     // performed is what the gesture meant.
@@ -250,29 +281,7 @@ pub(super) fn clicks(
         .filter(|click| click.button == PointerButton::Primary)
         .map(|click| click.entity)
         .collect();
-    // If both a child control (e.g. a button inside a deck tile) and its
-    // ancestor tile received a click event in the same frame, only the most
-    // specific (deepest) entity handles the click — never propagate to the
-    // outer container.
-    let is_strict_ancestor = |ancestor: Entity, child: Entity| -> bool {
-        let mut cur = parents.get(child).ok().map(ChildOf::parent);
-        while let Some(e) = cur {
-            if e == ancestor {
-                return true;
-            }
-            cur = parents.get(e).ok().map(ChildOf::parent);
-        }
-        false
-    };
-    let clicked: Vec<Entity> = raw_clicked
-        .iter()
-        .copied()
-        .filter(|&e| {
-            !raw_clicked
-                .iter()
-                .any(|&other| other != e && is_strict_ancestor(e, other))
-        })
-        .collect();
+    let clicked = deepest_entities(&raw_clicked, &parents);
     for target in clicked.into_iter().chain(eaten) {
         // The builder's buttons first: its rows sit inside the deck builder's
         // own panel, so a `Press` above them would otherwise swallow a click
@@ -287,12 +296,7 @@ pub(super) fn clicks(
             }
             continue;
         }
-        // A kit control that is drawn but off keeps its press so it can take
-        // focus and say why; a click on it does nothing (§2.4).
-        if in_lineage_entity(target, &presses, &parents).is_some_and(|e| disabled.contains(e)) {
-            continue;
-        }
-        let Some(&press) = in_lineage(target, &presses, &parents) else {
+        let Some(press_entity) = in_lineage_entity(target, &presses, &parents) else {
             if state.front_menu {
                 state.front_menu = false;
             }
@@ -305,6 +309,13 @@ pub(super) fn clicks(
             if state.build.menu.is_some() {
                 state.build.menu = None;
             }
+            continue;
+        };
+        if disabled.contains(press_entity) {
+            continue;
+        }
+        remember_click_pulse(press_entity, &pulse_targets, &mut pulse_memory);
+        let Ok(&press) = presses.get(press_entity) else {
             continue;
         };
         let shift = codes
@@ -411,7 +422,11 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
             && !matches!(
                 press,
                 Press::Front(
-                    FrontPress::Donate | FrontPress::CloseDonate | FrontPress::OpenGiving(_)
+                    FrontPress::Donate
+                        | FrontPress::CloseDonate
+                        | FrontPress::OpenGiving(_)
+                        | FrontPress::CopyGiving(_)
+                        | FrontPress::RefreshGiving
                 ) | Press::Shared(SharedPress::PickerNothing)
             )
         {
@@ -422,11 +437,10 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
                 press,
                 Press::Shared(SharedPress::ConfirmDestructive | SharedPress::CancelDestructive)
             )
-            && !picks_on_the_sheet(state, press)
         {
             return;
         }
-        // Anything pressed but the menu's own controls closes the gear menu,
+        // Anything pressed but the menu's own controls closes the language picker,
         // the veil around it included.
         if state.front_menu
             && !matches!(
@@ -446,7 +460,11 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         if state.header_menu.is_some()
             && !matches!(
                 *press,
-                Press::Header(_) | Press::Shared(SharedPress::PickerNothing)
+                Press::Header(_)
+                    | Press::Shared(SharedPress::PickerNothing)
+                    | Press::Settings(SettingsPress::Fill(
+                        super::card_fill::FillPress::Pause | super::card_fill::FillPress::TryAgain
+                    ))
             )
         {
             state.header_menu = None;
@@ -512,4 +530,28 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
 /// How far a pointer has to travel before the gesture is a scroll rather than
 /// a tap. Below it a shaky finger would still add a card; above it, a swipe
 /// down a list would.
+/// Keeps only the most specific (deepest) entities from a frame's pointer batch
+/// so a child button's press/click is never superseded by an ancestor surface.
+fn deepest_entities(entities: &[Entity], parents: &Query<&ChildOf>) -> Vec<Entity> {
+    let is_strict_ancestor = |ancestor: Entity, child: Entity| -> bool {
+        let mut cur = parents.get(child).ok().map(ChildOf::parent);
+        while let Some(e) = cur {
+            if e == ancestor {
+                return true;
+            }
+            cur = parents.get(e).ok().map(ChildOf::parent);
+        }
+        false
+    };
+    entities
+        .iter()
+        .copied()
+        .filter(|&e| {
+            !entities
+                .iter()
+                .any(|&other| other != e && is_strict_ancestor(e, other))
+        })
+        .collect()
+}
+
 const DRAG_SLOP: f32 = 8.0;

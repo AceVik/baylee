@@ -339,8 +339,40 @@ fn the_carousel_waits_are_jittered_and_tomorrow_is_past_midnight() {
     }
     let tomorrow = until_midnight_utc();
     assert!(tomorrow > Duration::ZERO && tomorrow <= Duration::from_secs(86_405));
+    // A cap raised during the day is seen within the hour, not at midnight.
+    let wait = tomorrow_wait();
+    assert!(
+        wait > Duration::ZERO && wait <= Duration::from_hours(1),
+        "{wait:?}"
+    );
+    assert_eq!(wait, tomorrow.min(Duration::from_hours(1)));
     assert!(
         Settings::default().carousel,
         "the carousel is asked by default"
+    );
+}
+
+#[test]
+fn the_carousel_asks_first_in_the_format_with_the_fewest_matches() {
+    let offered = [Format::Standard, Format::Highlander, Format::Commander];
+    // Nothing played yet: the offers' order.
+    assert_eq!(fewest_first(offered, &BTreeMap::new()), offered);
+    // Standard far ahead, as when every slot went to it: it comes last.
+    let started = BTreeMap::from([(Format::Standard, 9), (Format::Highlander, 1)]);
+    assert_eq!(
+        fewest_first(offered, &started),
+        [Format::Commander, Format::Highlander, Format::Standard]
+    );
+    // Equal counts keep the offers' order.
+    let even = BTreeMap::from([
+        (Format::Standard, 2),
+        (Format::Highlander, 2),
+        (Format::Commander, 2),
+    ]);
+    assert_eq!(fewest_first(offered, &even), offered);
+    // Only what is offered is asked, a count for another format or not.
+    assert_eq!(
+        fewest_first([Format::Standard, Format::Commander], &started),
+        [Format::Commander, Format::Standard]
     );
 }

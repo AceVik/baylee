@@ -78,19 +78,19 @@ pub(super) fn keyboard(
         } else if state.memorial.viewing
             && codes.any_just_pressed([KeyCode::Equal, KeyCode::NumpadAdd])
         {
-            state.memorial.magnify(true);
+            state.bypass_change_detection().memorial.magnify(true);
         } else if state.memorial.viewing
             && codes.any_just_pressed([KeyCode::Minus, KeyCode::NumpadSubtract])
         {
-            state.memorial.magnify(false);
+            state.bypass_change_detection().memorial.magnify(false);
         } else if state.memorial.viewing && codes.just_pressed(KeyCode::Digit0) {
-            state.memorial.zoom = 0;
+            state.bypass_change_detection().memorial.zoom = 0;
         } else if codes.just_pressed(KeyCode::ArrowRight) {
             if !state.memorial.viewing
                 && (codes.pressed(KeyCode::AltLeft) || codes.pressed(KeyCode::AltRight))
             {
                 let before = state.memorial.chapter;
-                state.memorial.read(true);
+                state.bypass_change_detection().memorial.read(true);
                 if state.memorial.chapter != before {
                     scrolled.set(List::Memorial, 0.0);
                 }
@@ -99,14 +99,14 @@ pub(super) fn keyboard(
                 .and_then(|e| stops.get(e).ok())
                 .is_some_and(|(_, s)| s.table == memorial::ALBUM_ORDER.name && s.id == "chapters")
             {
-                state.memorial.turn(true);
+                state.bypass_change_detection().memorial.turn(true);
             }
         } else if codes.just_pressed(KeyCode::ArrowLeft) {
             if !state.memorial.viewing
                 && (codes.pressed(KeyCode::AltLeft) || codes.pressed(KeyCode::AltRight))
             {
                 let before = state.memorial.chapter;
-                state.memorial.read(false);
+                state.bypass_change_detection().memorial.read(false);
                 if state.memorial.chapter != before {
                     scrolled.set(List::Memorial, 0.0);
                 }
@@ -115,7 +115,7 @@ pub(super) fn keyboard(
                 .and_then(|e| stops.get(e).ok())
                 .is_some_and(|(_, s)| s.table == memorial::ALBUM_ORDER.name && s.id == "chapters")
             {
-                state.memorial.turn(false);
+                state.bypass_change_detection().memorial.turn(false);
             }
         }
         return;
@@ -161,8 +161,13 @@ pub(super) fn keyboard(
             state.echoes.starter_preview = None;
         } else if state.echoes.preview.is_some() {
             state.echoes.preview = None;
+        } else if state.echoes.spare_cards_open {
+            state.echoes.spare_cards_open = false;
         } else {
             state.echoes.close();
+            state.hub = Hub::Play;
+            scrolled.set(List::Table, 0.0);
+            scrolled.set(List::EchoesInspector, 0.0);
         }
         return;
     }
@@ -180,9 +185,10 @@ pub(super) fn keyboard(
     }
     // A header popover is a menu: Esc closes it, and nothing under it
     // takes the key (`KEYBOARD.md` §2.5).
-    if state.header_menu.is_some() && codes.just_pressed(KeyCode::Escape) {
+    if (state.header_menu.is_some() || state.front_menu) && codes.just_pressed(KeyCode::Escape) {
         keys.clear();
         state.header_menu = None;
+        state.front_menu = false;
         return;
     }
     // A rebinding in progress takes every key, including the ones that mean
@@ -281,30 +287,32 @@ pub(super) fn keyboard(
             state.settings_view.profile_sheet = false;
             return;
         }
-        // The search, a lobby field like the username (owner, 09.10.2026):
-        // its keys, and Esc empties it before it closes anything.
-        if state.lobby.typing_here() && state.lobby.focus() == Field::SettingsSearch {
-            if codes.just_pressed(KeyCode::Escape) && !state.settings_query().is_empty() {
-                keys.clear();
-                state.set_settings_query(String::new());
-                return;
+        // A search with words in it: Esc clears it before closing anything,
+        // whether the caret is still in the box or was parked by Tab.
+        if codes.just_pressed(KeyCode::Escape) && !state.settings_query().is_empty() {
+            keys.clear();
+            state.set_settings_query(String::new());
+            return;
+        }
+        // The search, a lobby field like the username (owner, 09.10.2026).
+        if state.lobby.typing_here()
+            && state.lobby.focus() == Field::SettingsSearch
+            && !codes.just_pressed(KeyCode::Escape)
+        {
+            if !keys.is_empty() && !SoftKeyboard::owns_typing() {
+                text_field_keys(
+                    &mut keys,
+                    &codes,
+                    &mut state,
+                    &mut prefs,
+                    &mailbox,
+                    Form::Settings,
+                    clipboard.as_deref_mut(),
+                    &mut form_paste,
+                );
             }
-            if !codes.just_pressed(KeyCode::Escape) {
-                if !keys.is_empty() && !SoftKeyboard::owns_typing() {
-                    text_field_keys(
-                        &mut keys,
-                        &codes,
-                        &mut state,
-                        &mut prefs,
-                        &mailbox,
-                        Form::Settings,
-                        clipboard.as_deref_mut(),
-                        &mut form_paste,
-                    );
-                }
-                keys.clear();
-                return;
-            }
+            keys.clear();
+            return;
         }
         // Opened from the front door, no header stands over it: Esc is its
         // way back (signed in, the nav is).
@@ -328,12 +336,7 @@ pub(super) fn keyboard(
         && matches!(state.lobby.screen(), Screen::Table | Screen::SignIn { .. })
     {
         keys.clear();
-        if codes.just_pressed(KeyCode::Escape)
-            && focus
-                .get()
-                .and_then(|e| stops.get(e).ok())
-                .is_some_and(|(_, s)| s.table == super::ranked::ORDER.name)
-        {
+        if codes.just_pressed(KeyCode::Escape) {
             super::ranked::escape(&mut state);
         }
         return;
@@ -372,7 +375,10 @@ pub(super) fn keyboard(
     // The Decks and Play screens' menus and sheets (WP2, WP3): Esc closes
     // the innermost one and nothing behind it hears the key (`KEYBOARD.md`
     // §2.5); a room is never left by Esc.
-    if matches!(state.lobby.screen(), Screen::Table) && shell_layer_keys(&codes, &mut state) {
+    if matches!(state.lobby.screen(), Screen::Table)
+        && state.lobby.builder().picker().is_none()
+        && shell_layer_keys(&codes, &mut state)
+    {
         keys.clear();
         return;
     }
@@ -525,7 +531,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
     if (state.play.sheet.is_some() || state.play.password_for.is_some()) && escape {
         state.play.sheet = None;
         state.play.password_for = None;
-        state.lobby.focus_on(Field::Search);
+        state.lobby.park_caret();
         return true;
     }
     false
@@ -538,7 +544,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
 pub(super) fn field_drawn(state: &LobbyState) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked && !state.settings.is_open() {
-        return false;
+        return state.ranked.show_decks && state.lobby.focus() == Field::DeckSearch;
     }
     let sheet = state.play.sheet.is_some() || state.play.password_for.is_some();
     let room = state.lobby.awaiting().is_some() && !state.room_away;
@@ -547,7 +553,8 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::RoomPassword => sheet,
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
-        Field::Search | Field::DeckSearch | Field::ReplaySearch => !room && !sheet,
+        Field::DeckSearch => (!room && !sheet) || state.room_deck_seat.is_some(),
+        Field::Search | Field::ReplaySearch => !room && !sheet,
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,
     }
@@ -842,20 +849,24 @@ fn text_field_keys(
                 let focus = state.lobby.focus();
                 state.lobby.set_field(focus, "");
             }
-            // A search box with text: Esc clears it (HTML's search input).
+            // A search box: Esc clears its text first, then parks the caret so
+            // shell shortcuts work again.
             Key::Escape
                 if table
                     && matches!(
                         state.lobby.focus(),
                         Field::Search | Field::DeckSearch | Field::ReplaySearch
-                    )
-                    && !state.lobby.field(state.lobby.focus()).is_empty() =>
+                    ) =>
             {
                 let focus = state.lobby.focus();
-                state.lobby.set_field(focus, "");
-                if focus == Field::Search {
-                    let request = state.lobby.search_again();
-                    dispatch(state, mailbox, request);
+                if state.lobby.field(focus).is_empty() {
+                    state.lobby.park_caret();
+                } else {
+                    state.lobby.set_field(focus, "");
+                    if focus == Field::Search {
+                        let request = state.lobby.search_again();
+                        dispatch(state, mailbox, request);
+                    }
                 }
             }
             // The Create-table sheet's default button (`KEYBOARD.md` §7.4).
@@ -875,7 +886,7 @@ fn text_field_keys(
                     if request.is_none() {
                         state.play.sheet = Some((draft, editing));
                     } else {
-                        state.lobby.focus_on(Field::Search);
+                        state.lobby.park_caret();
                     }
                     dispatch(state, mailbox, request);
                 }

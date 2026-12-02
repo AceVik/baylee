@@ -686,12 +686,26 @@ fn seat_card(
             .hosted
             .as_ref()
             .is_some_and(client_core::lobby::hosted::HostedChair::standing);
+    let identity = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(10.0),
+                width: kit.m.px(if phone { 156.0 } else { 212.0 }),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     let who = commands
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                width: kit.m.px(if phone { 120.0 } else { 170.0 }),
-                flex_shrink: 0.0,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: px(0),
                 ..default()
             },
             Pickable::IGNORE,
@@ -759,7 +773,7 @@ fn seat_card(
             ));
             let portrait =
                 crate::shellkit::avatar::disc(commands, kit.fonts, &handle, kit.m.scaled(32.0));
-            commands.entity(line).add_child(portrait);
+            commands.entity(identity).add_child(portrait);
         }
         commands.entity(title).insert((
             Pickable::default(),
@@ -776,16 +790,18 @@ fn seat_card(
         }
         commands.entity(who).add_child(l);
     }
-    commands.entity(line).add_child(who);
+    commands.entity(identity).add_child(who);
+    commands.entity(line).add_child(identity);
 
     if empty {
         // An open chair: the host may give it to the house or a model.
         if game.yours && !lobby.offline() {
-            let ai = super::parts::menu_button(
+            let ai = super::parts::menu_button_open(
                 commands,
                 kit,
                 Phrase::RoomAi.text(lang),
                 Weight::Secondary,
+                state.menu == Some(ShellMenu::SeatAi(at)),
                 Press::Shared(SharedPress::OpenMenu(ShellMenu::SeatAi(at))),
             );
             walk(commands, ai);
@@ -905,6 +921,7 @@ fn seat_card(
     } else if !seat.deck.is_empty()
         && !seat.format.is_empty()
         && let Some(theirs) = table_format
+        && theirs != client_core::lobby::play::DUEL
     {
         let chip = if client_core::lobby::play::fits(theirs, &seat.format) {
             super::parts::badge(commands, kit, Phrase::RoomFits.text(lang), tokens::ACCENT)
@@ -997,26 +1014,90 @@ fn seat_card(
         anchor = Some((at, more, false));
         commands.entity(line).add_child(more);
     }
-    // The deck choices, unfolded under the card.
+    // Rich reusable DeckPicker unfolded under the seat card.
     if mine && state.room_deck_seat == Some(seat.seat) {
-        let picks = super::parts::row(commands, kit, true);
-        for (at, deck) in lobby.decks().iter().enumerate() {
+        let picker_box = commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: kit.m.px(8.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let bar = super::deck_picker::toolbar(commands, kit, state, lang, None, true);
+        commands.entity(picker_box).add_child(bar);
+        let grid = commands
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    display: Display::Grid,
+                    grid_template_columns: vec![RepeatedGridTrack::minmax(
+                        GridTrackRepetition::AutoFill,
+                        MinTrackSizingFunction::Px(kit.m.scaled(240.0)),
+                        MaxTrackSizingFunction::Fraction(1.0),
+                    )],
+                    column_gap: kit.m.px(8.0),
+                    row_gap: kit.m.px(8.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let shown = super::deck_picker::filter_and_sort(
+            lobby.decks(),
+            lobby.staged_delete(),
+            None,
+            lobby.field(Field::DeckSearch),
+            &state.deck_picker,
+        );
+        for at in shown {
+            let deck = &lobby.decks()[at];
             // A deck holding a card blocked on this gateway is shown and
             // not offered: the gateway would refuse it, and says why here.
             let blocked = deck.blocked.first().map(|card| card.sentence(lang));
-            let b = controls::button(
+            let fit_badge = table_format
+                .filter(|&theirs| theirs != client_core::lobby::play::DUEL)
+                .map(|theirs| {
+                    if client_core::lobby::play::fits(theirs, &deck.format) {
+                        super::deck_picker::StatusBadge {
+                            icon: None,
+                            text: Phrase::RoomFits.text(lang).to_owned(),
+                            color: tokens::ACCENT,
+                        }
+                    } else {
+                        super::deck_picker::StatusBadge {
+                            icon: Some(super::parts::WARNING),
+                            text: Phrase::RoomOtherFormat.fill(
+                                lang,
+                                &[&client_core::lobby::shelf::format_label(lang, theirs)],
+                            ),
+                            color: tokens::GOLD,
+                        }
+                    }
+                });
+            let tile = super::deck_picker::deck_tile(
                 commands,
                 kit,
-                &deck.name,
-                Weight::Secondary,
-                blocked.as_deref().map_or(Live::Yes, Live::No),
-                None,
-                Press::Room(RoomPress::RoomDeck(index, seat.seat, at)),
+                lang,
+                deck,
+                super::deck_picker::TileConfig {
+                    selected: !seat.deck.is_empty() && seat.deck == deck.name,
+                    enabled: blocked.is_none(),
+                    press: Press::Room(RoomPress::RoomDeck(index, seat.seat, at)),
+                    disabled_hint: blocked,
+                    rank_badge: None,
+                    extra_badge: fit_badge,
+                    compact: true,
+                },
             );
-            walk(commands, b);
-            commands.entity(picks).add_child(b);
+            walk(commands, tile);
+            commands.entity(grid).add_child(tile);
         }
-        commands.entity(card).add_child(picks);
+        commands.entity(picker_box).add_child(grid);
+        commands.entity(card).add_child(picker_box);
     }
     // A language model of this client's in this chair: what it plays.
     if let Some(planned) = state.llm.planned(seat.seat).filter(|_| game.yours) {
@@ -1720,7 +1801,13 @@ impl RoomPress {
             }
             RoomPress::EditRules => {
                 if let Some(draft) = state.lobby.room_as_draft() {
-                    super::play::open_sheet(state, scrolled, draft, true);
+                    super::play::open_sheet(
+                        state,
+                        scrolled,
+                        draft,
+                        true,
+                        crate::shellkit::focus::Stop::new(orders::ROOM.name, "edit-rules"),
+                    );
                 }
             }
             // Each seat shows its side as a chip that steps through the

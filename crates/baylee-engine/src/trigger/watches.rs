@@ -71,6 +71,7 @@ fn collect_granted_state_triggers(
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         };
         if in_flight(permanent, key)
             || !eval::condition_holds_with_context(state, obj.controller, context, **condition)
@@ -761,7 +762,12 @@ pub(super) fn damage_watch_triggers(
                     if recipient != card || amount == 0 {
                         continue;
                     }
-                    let Some(dealer) = state.object_or_departed(damager) else {
+                    let Some(dealer) = super::matching::damage_source_at_event(
+                        state,
+                        Some(entry),
+                        events,
+                        damager,
+                    ) else {
                         continue;
                     };
                     if eval::matches(by, state, dealer, watch.controller, base.source) {
@@ -790,7 +796,13 @@ pub(super) fn damage_watch_triggers(
                         continue;
                     };
                     if !damaged_players.contains(&damaged_player)
-                        && state.object_or_departed(damager).is_some_and(|dealer| {
+                        && super::matching::damage_source_at_event(
+                            state,
+                            Some(entry),
+                            events,
+                            damager,
+                        )
+                        .is_some_and(|dealer| {
                             eval::matches(filter, state, dealer, watch.controller, base.source)
                         })
                     {
@@ -816,6 +828,7 @@ pub(super) fn damage_watch_triggers(
 /// action's events once, so a scan triggers each watch at most once; a
 /// creature put onto the battlefield attacking journals no `BecameAttacker`
 /// (CR 508.3a).
+#[allow(clippy::too_many_lines)]
 pub(super) fn attack_watch_triggers(
     state: &GameState,
     events: &[crate::event::JournalEntry],
@@ -873,6 +886,7 @@ pub(super) fn attack_watch_triggers(
                     resolved_name: None,
                     resolved_subtype: None,
                     reference: None,
+                    event_mana_value: None,
                 };
                 for entry in events.iter().filter(|entry| entry.seq > after) {
                     let GameEvent::ManaProduced {

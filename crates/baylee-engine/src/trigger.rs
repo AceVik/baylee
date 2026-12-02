@@ -195,6 +195,7 @@ fn ability_context(
         resolved_name: None,
         resolved_subtype: None,
         reference: None,
+        event_mana_value: None,
     }
 }
 
@@ -962,13 +963,29 @@ fn collect_for_objects(
             _ => None,
         })
         .collect();
+    let newly_departed: smallvec::SmallVec<[ObjectId; 4]> = if all_kinds {
+        smallvec::SmallVec::new()
+    } else {
+        events
+            .iter()
+            .filter_map(|entry| match entry.event {
+                GameEvent::ZoneChanged {
+                    object,
+                    from: Zone::Battlefield,
+                    ..
+                } => Some(object),
+                _ => None,
+            })
+            .collect()
+    };
     let batch_has_phasing = events
         .iter()
         .any(|entry| matches!(entry.event, GameEvent::PhaseChanged { .. }));
     // Most temporary effects only change stats or keywords. Select grants
     // once per scan, not once for every permanent in a token army. On the
     // look-back pass, include newly-parked static grants whose grantor phased
-    // out in this batch (CR 603.10b).
+    // out (CR 603.10b) and departed grants whose grantor left the battlefield
+    // in this batch (CR 603.10a).
     let is_grant_triggered = |fx: &crate::effects::ContinuousEffect| {
         matches!(
             fx.modifier,
@@ -978,9 +995,9 @@ fn collect_for_objects(
         )
     };
     let granted: smallvec::SmallVec<[&crate::effects::ContinuousEffect; 4]> =
-        if !state.effects.may_grant_triggered() {
+        if !state.effects.may_grant_triggered() && state.ltb_trigger_grants.is_empty() {
             smallvec::SmallVec::new()
-        } else if !all_kinds && !newly_phased_out.is_empty() {
+        } else if !all_kinds && (!newly_phased_out.is_empty() || !newly_departed.is_empty()) {
             state
                 .effects
                 .iter()
@@ -991,6 +1008,10 @@ fn collect_for_objects(
                         .iter()
                         .filter(|fx| fx.source.is_some_and(|s| newly_phased_out.contains(&s))),
                 )
+                .chain(state.ltb_trigger_grants.iter().filter(|fx| {
+                    !state.effects.contains(fx.id)
+                        && fx.source.is_some_and(|s| newly_departed.contains(&s))
+                }))
                 .filter(|fx| is_grant_triggered(fx))
                 .collect()
         } else {
@@ -1308,6 +1329,7 @@ fn collect_for_objects(
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
             let is_phase_out_trigger = matches!(
                 trigger,
@@ -1551,6 +1573,7 @@ fn collect_for_objects(
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
             for entry in events {
                 let hit = departure_hit(&blitz_trigger, entry, permanent).unwrap_or_else(|| {
@@ -1728,6 +1751,7 @@ fn collect_for_objects(
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
             let condition_reads_event = firing.condition.is_some_and(eval::condition_reads_event);
             let obj_condition_holds = !condition_reads_event

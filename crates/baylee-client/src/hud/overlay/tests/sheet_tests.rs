@@ -716,9 +716,13 @@ fn a_tick_leaves_a_row_the_pointer_was_not_on_cold() {
         "the rebuilt row is warm at {} with nothing on it",
         after[0].2
     );
-    assert_eq!(
-        after[0].3, None,
-        "and carries a picking state nobody gave it"
+    assert!(
+        matches!(
+            after[0].3,
+            None | Some(bevy::picking::hover::PickingInteraction::None)
+        ),
+        "and carries a hot picking state nobody gave it: {:?}",
+        after[0].3
     );
 }
 

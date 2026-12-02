@@ -1,5 +1,45 @@
-use baylee_core::ids::{Defender, ObjectId};
+use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use serde::{Deserialize, Serialize};
+use std::ops::RangeInclusive;
+
+/// Deathtouch in a projected object's keyword bitset.
+pub const DEATHTOUCH_BIT: u128 = 1 << 3;
+
+impl crate::PlayerView {
+    /// Lethal combat damage for a named creature, with deathtouch and
+    /// marked damage. A trample question can carry its own authoritative floor.
+    #[must_use]
+    pub fn combat_lethal(&self, source: ObjectId, recipient: ObjectId) -> Option<u32> {
+        let target = self.object(recipient)?;
+        if self
+            .object(source)
+            .is_some_and(|object| object.keywords & DEATHTOUCH_BIT != 0)
+        {
+            return Some(1);
+        }
+        Some(u32::try_from(i32::from(target.toughness?) - i32::from(target.damage)).unwrap_or(0))
+    }
+
+    /// The automatic share offered by the client and the decision clock.
+    /// Concentrate damage on a creature the assigning player controls
+    /// (banding); otherwise assign lethal within the given bounds.
+    #[must_use]
+    pub fn automatic_combat_share(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        recipient: ObjectId,
+        bounds: RangeInclusive<u32>,
+        lethal: Option<u32>,
+    ) -> Option<u32> {
+        if self.object(recipient)?.controller == player {
+            return Some(*bounds.end());
+        }
+        lethal
+            .or_else(|| self.combat_lethal(source, recipient))
+            .map(|damage| damage.clamp(*bounds.start(), *bounds.end()))
+    }
+}
 
 // -------------------------------------------------------------------- combat
 
