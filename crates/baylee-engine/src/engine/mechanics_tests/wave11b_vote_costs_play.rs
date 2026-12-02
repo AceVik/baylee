@@ -1543,6 +1543,7 @@ fn effect_play_copies_from_graveyard_and_supports_opponent_alternative_cost() {
             min: 1,
             max: 1,
             count_is_x: false,
+            count_is_times_kicked: false,
             distinct_mana_values: false,
             chooser: TargetChooser::Controller,
         }),

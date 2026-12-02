@@ -39,6 +39,8 @@ pub mod alibou_ancient_witness;
 pub mod angel_of_the_ruins;
 #[path = "stx/arcane_subtraction.rs"]
 pub mod arcane_subtraction;
+#[path = "mh2/arcbound_javelineer.rs"]
+pub mod arcbound_javelineer;
 #[path = "mh2/arcbound_mouser.rs"]
 pub mod arcbound_mouser;
 #[path = "mh2/arcbound_prototype.rs"]

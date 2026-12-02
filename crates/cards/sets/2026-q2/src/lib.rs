@@ -127,6 +127,8 @@ pub mod aziza_mage_tower_captain;
 pub mod banishing_betrayal;
 #[path = "msc/bast_panther_goddess.rs"]
 pub mod bast_panther_goddess;
+#[path = "msc/batroc_the_leaper.rs"]
+pub mod batroc_the_leaper;
 #[path = "msh/baxter_building.rs"]
 pub mod baxter_building;
 #[path = "msh/beast_erudite_aerialist.rs"]

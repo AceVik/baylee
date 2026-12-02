@@ -1369,7 +1369,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     && second_req.min > 0
                 {
                     if Self::trigger_second_depends_on_first(second_req.spec) {
-                        if req.max == 1 && !req.count_is_x {
+                        if req.max == 1 && !req.count_is_x && !req.count_is_times_kicked {
                             options.retain(|&id| {
                                 self.trigger_second_satisfied_for_first(
                                     &t,
@@ -1468,7 +1468,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                         _ => (0, None),
                     };
-                let (min, mut max) = req.bounds(etb_x);
+                let etb_kicks = self
+                    .state
+                    .damage_source(t.source, t.source_version)
+                    .map_or(0, |o| u32::from(o.times_kicked));
+                let (min, mut max) = req.bounds_with_kicks(etb_x, etb_kicks);
                 if let Some(total) = div_total {
                     max = max.min(total);
                 }

@@ -201,6 +201,8 @@ pub mod claws_of_valakut;
 pub mod cloud_crusader;
 #[path = "m11/combust.rs"]
 pub mod combust;
+#[path = "p10/comet_storm.rs"]
+pub mod comet_storm;
 #[path = "roe/conquering_manticore.rs"]
 pub mod conquering_manticore;
 #[path = "roe/consume_the_meek.rs"]
@@ -667,6 +669,8 @@ pub mod manic_vandal;
 pub mod maritime_guard;
 #[path = "wwk/marsh_threader.rs"]
 pub mod marsh_threader;
+#[path = "wwk/marshal_s_anthem.rs"]
+pub mod marshal_s_anthem;
 #[path = "m11/mass_polymorph.rs"]
 pub mod mass_polymorph;
 #[path = "som/melt_terrain.rs"]
@@ -1019,6 +1023,8 @@ pub mod stone_idol_trap;
 pub mod stoneforge_mystic;
 #[path = "m11/stormtide_leviathan.rs"]
 pub mod stormtide_leviathan;
+#[path = "wwk/strength_of_the_tajuru.rs"]
+pub mod strength_of_the_tajuru;
 #[path = "som/strider_harness.rs"]
 pub mod strider_harness;
 #[path = "roe/student_of_warfare.rs"]
@@ -1161,6 +1167,8 @@ pub mod viscera_seer;
 pub mod volcanic_strength;
 #[path = "som/volition_reins.rs"]
 pub mod volition_reins;
+#[path = "wwk/voyager_drake.rs"]
+pub mod voyager_drake;
 #[path = "som/vulshok_heartstoker.rs"]
 pub mod vulshok_heartstoker;
 #[path = "som/vulshok_replica.rs"]

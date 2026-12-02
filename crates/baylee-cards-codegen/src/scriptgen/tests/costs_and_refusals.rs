@@ -3962,6 +3962,7 @@ fn wave13a_backup_variants_and_refusals() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn wave13a_pruned_statics_non_mana_counter_x_and_atoms() {
     let each_opp = read(
         "Name:SweepOpp\nManaCost:2 W\nTypes:Sorcery\n\
@@ -4017,17 +4018,26 @@ fn wave13a_pruned_statics_non_mana_counter_x_and_atoms() {
         "expected RemoveCounterSelfX(Time) + ExileSelf, got {:?}",
         stack_time.abilities
     );
-    for bad in [
+    let stack_targeted = read(
         "Name:StackTimeTargeted\nManaCost:2 W\nTypes:Artifact\n\
          A:AB$ Destroy | ValidTgts$ Artifact | Cost$ T SubCounter<X/TIME> Exile<1/CARDNAME>\n\
          SVar:X:Count$xPaid",
+    );
+    assert!(
+        stack_targeted.abilities[0].contains("RemoveCounterSelfX")
+            && stack_targeted.abilities[0].contains("CounterKind::Time")
+            && stack_targeted.abilities[0].contains("TargetSpec::Object(&Filter::ARTIFACT)"),
+        "expected targeted RemoveCounterSelfX(Time), got {:?}",
+        stack_targeted.abilities
+    );
+    for bad in [
         "Name:StackGain\nManaCost:2\nTypes:Artifact\n\
          A:AB$ GainLife | Cost$ SubCounter<X/CHARGE> | LifeAmount$ X\nSVar:X:Count$xPaid",
         "Name:StackCharm\nManaCost:2\nTypes:Artifact\n\
          A:AB$ Charm | Cost$ SubCounter<X/CHARGE> | Choices$ D,G\n\
          SVar:D:DB$ Draw | NumCards$ 1\nSVar:G:DB$ GainLife | LifeAmount$ 1\nSVar:X:Count$xPaid",
     ] {
-        assert!(refused(bad), "must refuse non-mana counter X: {bad}");
+        assert!(refused(bad), "must refuse free-loop counter X: {bad}");
     }
 
     let max_ctr = read(

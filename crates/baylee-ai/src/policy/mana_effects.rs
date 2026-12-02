@@ -557,7 +557,7 @@ impl TargetMatchCtx<'_> {
     }
 
     fn clause_matches(&self, req: &TargetReq) -> bool {
-        if !req.count_is_x && req.max == 0 {
+        if !req.count_is_x && !req.count_is_times_kicked && req.max == 0 {
             return false;
         }
         match req.spec {

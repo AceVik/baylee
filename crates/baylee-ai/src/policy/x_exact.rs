@@ -38,8 +38,12 @@ impl HeuristicAgent {
                         TargetSpec::Spell(filter) if spells => (filter, ZoneRef::Stack),
                         _ => return None,
                     };
-                    (req.min == 1 && !req.count_is_x && !req.distinct_mana_values && exact(filter))
-                        .then_some((filter, zone))
+                    (req.min == 1
+                        && !req.count_is_x
+                        && !req.count_is_times_kicked
+                        && !req.distinct_mana_values
+                        && exact(filter))
+                    .then_some((filter, zone))
                 })?;
         let candidates: Vec<&baylee_view::PublicObject> = if zone == ZoneRef::Stack {
             view.stack

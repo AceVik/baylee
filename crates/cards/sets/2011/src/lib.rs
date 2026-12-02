@@ -627,6 +627,8 @@ pub mod metallic_mastery;
 pub mod midnight_haunting;
 #[path = "v11/mikaeus_the_lunarch.rs"]
 pub mod mikaeus_the_lunarch;
+#[path = "m12/mind_unbound.rs"]
+pub mod mind_unbound;
 #[path = "nph/mindcrank.rs"]
 pub mod mindcrank;
 #[path = "nph/mindculling.rs"]

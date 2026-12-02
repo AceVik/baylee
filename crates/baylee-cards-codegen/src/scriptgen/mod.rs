@@ -433,6 +433,8 @@ struct Chain {
     target: Option<String>,
     target_is_x: bool,
     target_up_to_x: bool,
+    target_times_kicked_plus: Option<u8>,
+    target_up_to_times_kicked: bool,
     target_up_to: Option<u8>,
     target_exact: Option<u8>,
     target_range: Option<(u8, u8)>,
@@ -450,6 +452,12 @@ struct Chain {
     third_target_constraint: Option<&'static str>,
     could_add_mana: bool,
     moves_library: bool,
+}
+
+impl Chain {
+    fn has_times_kicked_target(&self) -> bool {
+        self.target_times_kicked_plus.is_some() || self.target_up_to_times_kicked
+    }
 }
 
 /// "… unless <a player> pays <a price>" (CR 118.12a), read off one line.

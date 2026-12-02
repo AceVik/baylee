@@ -4459,6 +4459,16 @@ pub enum Effect {
         /// Number of counters placed on the exiled card.
         n: u16,
     },
+    /// Exile each targeted object and put `n` counters of `kind` on each card
+    /// that reaches exile (Zethi, Arcane Blademaster / Chun-Li).
+    ExileTargetsWithCounters {
+        /// Which targets to exile.
+        target: TargetSpec,
+        /// Counter kind placed on each exiled card.
+        kind: CounterKind,
+        /// Number of counters placed on each exiled card.
+        n: u16,
+    },
     /// Choose one card in exile whose owner stands in `owner` to the
     /// resolving controller and remove `n` counters of `kind` from it. This
     /// is a choice during resolution, not a target (CR 115.10a).

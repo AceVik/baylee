@@ -765,3 +765,129 @@ fn p1p1_on(view: &PlayerView, id: ObjectId) -> u16 {
         },
     )
 }
+
+/// #166's first targeted lore-counter arrival (`Keldon Warcaller`) plus the
+/// two self-only clock arrivals (`Mind Unbound`, `Hourglass of the Lost`):
+/// - When `Keldon Warcaller` attacks with a friendly non-final Saga
+///   (`History of Benalia` at 1 lore counter), `HeuristicAgent::EXPERT`
+///   chooses that Saga through `tactics::clock_score`, advancing it to chapter
+///   II.
+/// - `Mind Unbound` adds a lore counter on its own upkeep and draws equal to
+///   its lore count without ever asking for a target.
+/// - `Hourglass of the Lost` adds `{W}` and puts a time counter on itself as
+///   a mana ability without targeting.
+#[test]
+#[allow(clippy::too_many_lines)]
+fn keldon_warcaller_advances_friendly_saga_and_mind_unbound_and_hourglass_are_self_only() {
+    let (me, _them) = (PlayerId::new(0), PlayerId::new(1));
+    let preset = position(
+        &[],
+        &[
+            "Keldon Warcaller",
+            "History of Benalia",
+            "Mind Unbound",
+            "Hourglass of the Lost",
+        ],
+    );
+    let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+    let main = advance_to_step(&mut engine, me, 1, baylee_view::Step::Main);
+
+    let mind = find_named_on_side(&main, me, "Mind Unbound");
+    assert_eq!(
+        time_counters_on(&main, mind, baylee_view::CounterKind::Lore),
+        1,
+        "Mind Unbound ticks its own lore counter on upkeep without targeting"
+    );
+
+    let hourglass = find_named_on_side(&main, me, "Hourglass of the Lost");
+    engine
+        .apply(
+            me,
+            PlayerAction::ActivateAbility {
+                source: hourglass,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+    let after_mana = asked_view(engine.state(), me, 0, engine.pending());
+    assert_eq!(
+        time_counters_on(&after_mana, hourglass, baylee_view::CounterKind::Time),
+        1,
+        "Hourglass of the Lost puts a time counter on itself as a mana ability"
+    );
+
+    let saga = find_named_on_side(&after_mana, me, "History of Benalia");
+    let warcaller = find_named_on_side(&after_mana, me, "Keldon Warcaller");
+    let before_lore = time_counters_on(&after_mana, saga, baylee_view::CounterKind::Lore);
+    assert!(
+        before_lore < 3,
+        "History of Benalia must be non-final before Warcaller attacks"
+    );
+
+    let mut in_attackers = false;
+    for seq in 0..40 {
+        let pending = engine.pending().clone();
+        let seat = pending_player(&pending).expect("live game");
+        if matches!(pending, Pending::ChooseAttackers { .. }) && seat == me {
+            in_attackers = true;
+            break;
+        }
+        let action = match pending {
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            other => panic!("unexpected prompt before attackers: {other:?}"),
+        };
+        let _ = asked_view(engine.state(), seat, seq, &pending);
+        engine.apply(seat, action).unwrap();
+    }
+    assert!(in_attackers, "must reach DeclareAttackers");
+    engine
+        .apply(
+            me,
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(
+                    warcaller,
+                    baylee_core::ids::Defender::Player(PlayerId::new(1)),
+                )],
+            },
+        )
+        .unwrap();
+
+    let agent = HeuristicAgent::new(AIProfile::EXPERT);
+    let mut chosen_objects = None;
+    for seq in 0..40 {
+        let pending = engine.pending().clone();
+        let seat = pending_player(&pending).expect("live game");
+        let view = asked_view(engine.state(), seat, seq, &pending);
+        if matches!(pending, Pending::ChooseTargets { .. }) && seat == me {
+            let action = agent.act_with_context(&view, &pending, &engine.decision_context());
+            if let PlayerAction::ChooseTargets { ref objects, .. } = action {
+                chosen_objects = Some(objects.clone());
+            }
+            engine.apply(seat, action).unwrap();
+            continue;
+        }
+        if matches!(pending, Pending::Priority { .. }) && view.stack.is_empty() {
+            break;
+        }
+        let action = match pending {
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            Pending::ChooseBlockers { .. } => PlayerAction::DeclareBlockers { blockers: vec![] },
+            _ => agent.act_with_context(&view, &pending, &engine.decision_context()),
+        };
+        engine.apply(seat, action).unwrap();
+    }
+    assert_eq!(
+        chosen_objects,
+        Some(vec![saga]),
+        "AI must target the friendly non-final Saga to advance its lore counter"
+    );
+    // History of Benalia started at lore 2 (1 ETB + 1 precombat main), so advancing it
+    // triggers Chapter III and then sacrifices the Saga as a state-based action.
+    assert_eq!(before_lore, 2);
+    let after = asked_view(engine.state(), me, 0, engine.pending());
+    assert!(
+        after.battlefield.iter().all(|o| o.id != saga)
+            && after.graveyards[0].iter().any(|o| o.id == saga),
+        "History of Benalia completed Chapter III and moved to the graveyard"
+    );
+}

@@ -383,7 +383,7 @@ const FULL_CORPUS_OTHER_PERMANENTS: Bounds = Bounds {
     routes: 317,
     promises: 310..=310,
     creature_promises: 136..=136,
-    unparsed: 164..=164,
+    unparsed: 165..=165,
     fully_read: 663,
     costly_lines: 219..=219,
     triggered_lines: 87..=87,
@@ -423,7 +423,7 @@ fn check_other_permanent_population(tally: &Tally) {
     );
     assert_eq!(
         eligible,
-        [473, 352, 12],
+        [474, 352, 12],
         "the coverage-tier population changed"
     );
     assert_eq!(
@@ -452,7 +452,7 @@ fn check_other_permanent_population(tally: &Tally) {
         (789, 317, 310, 3)
     );
     assert_eq!((tally.creatures, tally.creature_promises), (470, 136));
-    assert_eq!((tally.triggered_lines, tally.unparsed.len()), (87, 164));
+    assert_eq!((tally.triggered_lines, tally.unparsed.len()), (87, 165));
     assert_eq!(
         (
             tally.conditional,
@@ -461,7 +461,7 @@ fn check_other_permanent_population(tally: &Tally) {
             tally.dual_typed,
             tally.self_typed
         ),
-        (15, 166, 169, 0, 0),
+        (15, 166, 170, 0, 0),
         "the measured skip categories changed"
     );
 }

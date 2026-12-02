@@ -627,6 +627,8 @@ pub mod lyev_decree;
 pub mod madcap_skills;
 #[path = "m14/manaweft_sliver.rs"]
 pub mod manaweft_sliver;
+#[path = "c13/marath_will_of_the_wild.rs"]
+pub mod marath_will_of_the_wild;
 #[path = "m14/marauding_maulhorn.rs"]
 pub mod marauding_maulhorn;
 #[path = "ths/march_of_the_returned.rs"]
@@ -995,6 +997,8 @@ pub mod simic_fluxmage;
 pub mod simic_guildgate;
 #[path = "gtc/simic_keyrune.rs"]
 pub mod simic_keyrune;
+#[path = "gtc/simic_manipulator.rs"]
+pub mod simic_manipulator;
 #[path = "f13/sin_collector.rs"]
 pub mod sin_collector;
 #[path = "dgm/sinister_possession.rs"]

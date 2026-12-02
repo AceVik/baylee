@@ -300,6 +300,9 @@ pub const ISOLATION: CounterKind = CounterKind::Custom(84);
 /// Brick counters (Sunset Pyramid).
 pub const BRICK: CounterKind = CounterKind::Custom(85);
 
+/// Kick counters (Zethi, Arcane Blademaster / Chun-Li, Countless Kicks).
+pub const KICK: CounterKind = CounterKind::Custom(86);
+
 /// Every id this module assigns, with the word it stands for.
 ///
 /// It exists so the ids can be checked rather than trusted, which is the
@@ -391,6 +394,7 @@ pub const ASSIGNED: &[(&str, CounterKind)] = &[
     ("crystal", CRYSTAL),
     ("isolation", ISOLATION),
     ("brick", BRICK),
+    ("kick", KICK),
 ];
 
 #[cfg(test)]

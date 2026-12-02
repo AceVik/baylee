@@ -646,7 +646,10 @@ fn the_table_reads_most_of_what_the_pool_activates() {
     // and unlocking Entropic Battlecruiser, The Eternity Elevator, and Borg Cube
     // adds 3 readable Station activations (+3 read, +3 total).
     // Held-back pure-paper unblocks (+40 cards) add 3 read and 7 total non-mana activations.
-    assert_eq!((read, of), (6159, 8097), "activated/loyalty reader census");
+    // Wave 29 engine-gap unlock (23 pure-paper cards incl. Cruel Sadist, Geistflame
+    // Reservoir, Hourglass of the Lost, and RemoveCounterSelfX cards) adds 10 read
+    // and 15 total non-mana activations.
+    assert_eq!((read, of), (6169, 8112), "activated/loyalty reader census");
 
     // Pin the new readable rows to their cards rather than only to the census.
     for (name, label) in [

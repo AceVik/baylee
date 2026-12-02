@@ -144,6 +144,7 @@ impl Tx<'_> {
                 || chain.target_is_x
                 || chain.target_up_to.is_some()
                 || chain.target_up_to_x
+                || chain.has_times_kicked_target()
                 || chain.target_constraint.is_some()
             {
                 return None;

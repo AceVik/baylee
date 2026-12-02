@@ -44,7 +44,11 @@ impl HeuristicAgent {
                 else {
                     return false;
                 };
-                if req.min == 0 || req.count_is_x || req.distinct_mana_values {
+                if req.min == 0
+                    || req.count_is_x
+                    || req.count_is_times_kicked
+                    || req.distinct_mana_values
+                {
                     return false;
                 }
                 let TargetSpec::CardInGraveyard(filter, relation) = req.spec else {

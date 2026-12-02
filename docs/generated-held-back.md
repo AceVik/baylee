@@ -45,14 +45,7 @@ never a reason to edit a card by hand.
 
 ## Engine gaps
 
-- Comet Storm, Strength of the Tajuru, Zethi: a target count that grows with the kicks. `Amount::TimesKicked` reaches effects and entries, not `TargetReq`.
-
-- Kolaghan's Command, Silumgar's Command: target in more than two modes.
-- Behold the Beyond: a quantity-only search (CR 701.23d) that may not settle for fewer.
-- Keldon Warcaller, Mind Unbound: lore counters; the AI guard wants a regression first (#166).
-- Cruel Sadist, Geistflame Reservoir: `RemoveCounterSelfX` paired with a target asks for X before showing legal targets (CR 601.2b/c; flagged by `lints::tests::costs::no_cost_announces_a_number_on_an_ability_that_also_targets`).
-- Ayula, Queen Among Bears: mode 1 of `ModalTriggered` uses `second_targets` (`Target Bear you control fights target creature you don't control`), which triggered stack selection does not yet read (`tests::no_modal_trigger_mode_prints_a_second_target`).
-- Hourglass of the Lost: uses `RemoveCounterSelfX` on a stack-using activated ability (needs an engine test verifying announced `x_value` before release; flagged by `offer_tests::every_counter_x_cost_in_the_pool_is_on_a_mana_ability`).
+- All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
 
 ## Identity clashes
 

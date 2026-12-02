@@ -3,7 +3,7 @@ fn encode_target_req(req: Option<&TargetReq>) -> [f32; 8] {
         return [0.0; 8];
     };
     let min_t = unit(f32::from(req.min), 4.0);
-    let max_t = if req.max == u8::MAX || req.count_is_x {
+    let max_t = if req.max == u8::MAX || req.count_is_x || req.count_is_times_kicked {
         1.0
     } else {
         unit(f32::from(req.max), 4.0)

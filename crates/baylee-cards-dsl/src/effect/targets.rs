@@ -386,6 +386,11 @@ pub struct TargetReq {
     pub max: u8,
     /// Whether the count is exactly X (Curse of the Swine).
     pub count_is_x: bool,
+    /// Whether the count scales with the number of times the spell was kicked
+    /// (Comet Storm, Strength of the Tajuru, Zethi, Marshal's Anthem).
+    /// When `max == 254`, the range is `0..=times_kicked`; otherwise it is
+    /// `(min + times_kicked)..=(max + times_kicked)`.
+    pub count_is_times_kicked: bool,
     /// Every chosen object must have a different mana value (Agadeem's Awakening).
     pub distinct_mana_values: bool,
 }
@@ -430,6 +435,7 @@ impl TargetReq {
             min: 1,
             max: 1,
             count_is_x: false,
+            count_is_times_kicked: false,
             distinct_mana_values: false,
             chooser: crate::TargetChooser::Controller,
         }
@@ -442,6 +448,7 @@ impl TargetReq {
             min: n,
             max: n,
             count_is_x: false,
+            count_is_times_kicked: false,
             distinct_mana_values: false,
             chooser: crate::TargetChooser::Controller,
         }
@@ -455,7 +462,23 @@ impl TargetReq {
     /// full announced value; boards may contain more than 255 objects.
     #[must_use]
     pub const fn bounds(self, x: u32) -> (u32, u32) {
-        if self.count_is_x {
+        self.bounds_with_kicks(x, 0)
+    }
+
+    /// How many targets may be chosen once both `x` and `times_kicked` have
+    /// been announced (CR 601.2b–c, CR 702.33d).
+    #[must_use]
+    pub const fn bounds_with_kicks(self, x: u32, times_kicked: u32) -> (u32, u32) {
+        if self.count_is_times_kicked {
+            if self.is_up_to_times_kicked() {
+                (0, times_kicked)
+            } else {
+                (
+                    (self.min as u32).saturating_add(times_kicked),
+                    (self.max as u32).saturating_add(times_kicked),
+                )
+            }
+        } else if self.count_is_x {
             (if self.is_up_to_x() { 0 } else { x }, x)
         } else {
             (
@@ -475,6 +498,13 @@ impl TargetReq {
         self.count_is_x && self.max == 254
     }
 
+    /// Whether a kick-scaled count is "up to K" (`0..=times_kicked`) rather
+    /// than "exactly `base + times_kicked`".
+    #[must_use]
+    pub const fn is_up_to_times_kicked(self) -> bool {
+        self.count_is_times_kicked && self.max == 254
+    }
+
     /// Up to one target.
     pub const fn up_to_one(spec: TargetSpec) -> Self {
         Self {
@@ -482,6 +512,7 @@ impl TargetReq {
             min: 0,
             max: 1,
             count_is_x: false,
+            count_is_times_kicked: false,
             distinct_mana_values: false,
             chooser: crate::TargetChooser::Controller,
         }
@@ -494,6 +525,7 @@ impl TargetReq {
             min: 0,
             max,
             count_is_x: false,
+            count_is_times_kicked: false,
             distinct_mana_values: false,
             chooser: crate::TargetChooser::Controller,
         }
@@ -506,6 +538,7 @@ impl TargetReq {
             min: 0,
             max: 255,
             count_is_x: true,
+            count_is_times_kicked: false,
             distinct_mana_values: false,
             chooser: crate::TargetChooser::Controller,
         }
@@ -518,6 +551,33 @@ impl TargetReq {
             min: 0,
             max: 254,
             count_is_x: true,
+            count_is_times_kicked: false,
+            distinct_mana_values: false,
+            chooser: crate::TargetChooser::Controller,
+        }
+    }
+
+    /// Exactly `base + times_kicked` targets (Comet Storm, Strength of the Tajuru).
+    pub const fn times_kicked_plus(spec: TargetSpec, base: u8) -> Self {
+        Self {
+            spec,
+            min: base,
+            max: base,
+            count_is_x: false,
+            count_is_times_kicked: true,
+            distinct_mana_values: false,
+            chooser: crate::TargetChooser::Controller,
+        }
+    }
+
+    /// Up to `times_kicked` targets (`0..=times_kicked`, Zethi, Marshal's Anthem).
+    pub const fn up_to_times_kicked(spec: TargetSpec) -> Self {
+        Self {
+            spec,
+            min: 0,
+            max: 254,
+            count_is_x: false,
+            count_is_times_kicked: true,
             distinct_mana_values: false,
             chooser: crate::TargetChooser::Controller,
         }

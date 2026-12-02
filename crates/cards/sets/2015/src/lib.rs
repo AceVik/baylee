@@ -699,6 +699,8 @@ pub mod kolaghan_aspirant;
 pub mod kolaghan_forerunners;
 #[path = "dtk/kolaghan_monument.rs"]
 pub mod kolaghan_monument;
+#[path = "dtk/kolaghan_s_command.rs"]
+pub mod kolaghan_s_command;
 #[path = "dtk/kolaghan_skirmisher.rs"]
 pub mod kolaghan_skirmisher;
 #[path = "dtk/kolaghan_stormsinger.rs"]
@@ -1163,6 +1165,8 @@ pub mod silumgar_assassin;
 pub mod silumgar_butcher;
 #[path = "dtk/silumgar_monument.rs"]
 pub mod silumgar_monument;
+#[path = "dtk/silumgar_s_command.rs"]
+pub mod silumgar_s_command;
 #[path = "dtk/silumgar_sorcerer.rs"]
 pub mod silumgar_sorcerer;
 #[path = "dtk/silumgar_spell_eater.rs"]

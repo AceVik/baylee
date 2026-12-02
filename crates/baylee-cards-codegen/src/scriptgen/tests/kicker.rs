@@ -382,30 +382,31 @@ fn kicked_second_target_and_growing_target_counts_are_refused() {
         Some("a kicked-only second target")
     );
 
-    let comet = parse(
+    let comet = read(
         "Name:X\nManaCost:X R R\nTypes:Instant\n\
          K:Multikicker:1\n\
          A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ X | TargetMin$ T | TargetMax$ T\n\
          SVar:T:Count$TimesKicked/Plus.1\n\
          SVar:X:Count$xPaid",
     );
-    assert!(transcode(&comet, &cats(), None).is_none());
-    assert_eq!(
-        refusal_reason(&comet, &cats(), None).as_deref(),
-        Some("a target count of `Count$TimesKicked/Plus.1`")
+    assert!(
+        comet.abilities[0].contains("TargetReq::times_kicked_plus(TargetSpec::AnyTarget, 1)"),
+        "expected TargetReq::times_kicked_plus, got {:?}",
+        comet.abilities
     );
 
-    let etb_growing = parse(
+    let etb_growing = read(
         "Name:X\nManaCost:3 U\nTypes:Creature\nPT:3/3\n\
          K:Multikicker:U\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Trig\n\
          SVar:Trig:DB$ Pump | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ K | KW$ Flying\n\
          SVar:K:Count$TimesKicked",
     );
-    assert!(transcode(&etb_growing, &cats(), None).is_none());
-    assert_eq!(
-        refusal_reason(&etb_growing, &cats(), None).as_deref(),
-        Some("a target count of `Count$TimesKicked`")
+    assert!(
+        etb_growing.abilities[0]
+            .contains("TargetReq::up_to_times_kicked(TargetSpec::Object(&Filter::CREATURE))"),
+        "expected TargetReq::up_to_times_kicked, got {:?}",
+        etb_growing.abilities
     );
 
     assert!(refused(
