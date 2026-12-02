@@ -724,6 +724,9 @@ impl Tx<'_> {
         target: &str,
         second: bool,
     ) -> Option<Vec<String>> {
+        if let Some(effs) = self.wave28_pump_pre(p, target, second) {
+            return Some(effs);
+        }
         if p.peek("KW").map(str::trim) == Some("HIDDEN CARDNAME's power and toughness are switched")
             && !p.has("NumAtt")
             && !p.has("NumDef")
@@ -5715,6 +5718,17 @@ impl Tx<'_> {
                 counters = Some((kind, amt));
                 consumed_any = true;
                 cursor = next;
+                continue;
+            }
+            if self.wave28_reanimate_animate_step(
+                &s_api,
+                &mut sp,
+                remembered_changed,
+                gy_target.is_some(),
+                &mut modifiers,
+                &mut cursor,
+            ) {
+                consumed_any = true;
                 continue;
             }
             if remembered_changed
@@ -11096,7 +11110,9 @@ impl Tx<'_> {
                 paths.join(", ")
             ));
         }
+        self.wave28_copy_mods_pre(p, &mut mods)?;
         Self::copy_mods_extra(p, allow_keep_self_name, &mut mods)?;
+        self.wave28_copy_mods_post(p, allow_keep_self_name, &mut mods)?;
         Some(mods)
     }
 
@@ -11262,6 +11278,11 @@ impl Tx<'_> {
         targets_here: bool,
         targets_a_player: bool,
     ) -> Option<Vec<String>> {
+        if let Some(effs) =
+            self.wave28_copy_permanent_pre(p, target, targets_here, targets_a_player)
+        {
+            return Some(effs);
+        }
         p.take("AITgts");
         let kicked_copies = p.peek("NumCopies").and_then(|raw| {
             if !self.has_single_kicker {
@@ -11364,8 +11385,10 @@ impl Tx<'_> {
                 )
             }));
         }
-        let controller =
-            self.wave11_player_of_line(p.take("Controller").as_deref(), target, targets_a_player)?;
+        let controller = match p.take("Controller").as_deref() {
+            None => "PlayerRel::You",
+            Some(raw) => self.wave11_player_of_line(Some(raw), target, targets_a_player)?,
+        };
         let obj_target = target.filter(|t| {
             t.starts_with("TargetSpec::Object(")
                 || t.starts_with("TargetSpec::ObjectOfEachOpponent(")

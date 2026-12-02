@@ -94,6 +94,7 @@ mod wave27b;
 mod wave27c;
 mod wave27d;
 mod wave27e;
+mod wave28_pump_copy;
 mod wave28a;
 mod wave28b;
 mod wave28c;
