@@ -22,7 +22,7 @@ pub(super) fn write(
         if !target.starts_with("x86_64-") {
             continue;
         }
-        let directory = packages.join(format!("client-{target}"));
+        let directory = package_dir(packages, target);
         artifacts::verify(&directory, version, target, run, identity)?;
         let source = format!("baylee-client-{version}-{target}");
         let legacy = format!("{source}-v2");
@@ -42,6 +42,20 @@ pub(super) fn write(
     }
     fs::rename(staging.path(), out)?;
     Ok(())
+}
+
+/// Where `download-artifact` left one target's package: each artifact in a
+/// folder of its name when the pattern matches several, but the only one it
+/// matches straight into `packages` (0.3.1-beta.o1 shipped one x86-64 row,
+/// run 46955961619). `artifacts::verify` then still demands exactly that
+/// package's files.
+fn package_dir(packages: &Path, target: &str) -> std::path::PathBuf {
+    let nested = packages.join(format!("client-{target}"));
+    if nested.is_dir() {
+        nested
+    } else {
+        packages.to_path_buf()
+    }
 }
 
 /// Change only the first component. Preserve ZIP's trailing directory slash.
@@ -169,6 +183,17 @@ mod tests {
         file.read_to_end(&mut bytes)?;
         assert_eq!(&bytes, content);
         assert!(entries.next().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_package_is_found_in_its_own_folder_or_alone_in_the_download() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let target = "x86_64-pc-windows-msvc";
+        assert_eq!(package_dir(dir.path(), target), dir.path());
+        let nested = dir.path().join(format!("client-{target}"));
+        fs::create_dir(&nested)?;
+        assert_eq!(package_dir(dir.path(), target), nested);
         Ok(())
     }
 
