@@ -663,6 +663,14 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::UnlockThisDoor(_) => &["unlock this door"],
         T::Ward => &["ward"],
         T::ExiledFromBattlefield(_) => &["exiled"],
+        T::DiesOrExiled(_) => &[
+            "die",
+            "put into a graveyard",
+            "put into your graveyard",
+            "put into their graveyard",
+            "put into an opponent's graveyard",
+            "exile",
+        ],
         T::DealsCombatDamageToCreature(_)
         | T::DealsCombatDamageToPlayer(_)
         | T::DealsCombatDamageToPlayerOrPlaneswalker(_)
@@ -862,6 +870,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::BecomesTapped(filter)
         | Trigger::TappedForMana { filter, .. }
         | Trigger::ExiledFromBattlefield(filter)
+        | Trigger::DiesOrExiled(filter)
         | Trigger::DealsCombatDamageToCreature(filter)
         | Trigger::DealsCombatDamageToPlayer(filter)
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter)

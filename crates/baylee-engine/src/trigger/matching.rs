@@ -112,17 +112,32 @@ pub(super) fn departure_hit(
     entry: &crate::event::JournalEntry,
     source: ObjectId,
 ) -> Option<u32> {
-    if matches!(
-        *trigger,
-        Trigger::Dies(&baylee_cards_dsl::Filter::AttachedToBySource)
-    ) && matches!(
-        entry.event,
-        GameEvent::ZoneChanged {
-            from: Zone::Battlefield,
-            to: Zone::Graveyard,
-            ..
-        }
-    ) {
+    let attached_departure = matches!(
+        (*trigger, &entry.event),
+        (
+            Trigger::Dies(&baylee_cards_dsl::Filter::AttachedToBySource),
+            GameEvent::ZoneChanged {
+                from: Zone::Battlefield,
+                to: Zone::Graveyard,
+                ..
+            },
+        ) | (
+            Trigger::ExiledFromBattlefield(&baylee_cards_dsl::Filter::AttachedToBySource),
+            GameEvent::ZoneChanged {
+                from: Zone::Battlefield,
+                to: Zone::Exile,
+                ..
+            },
+        ) | (
+            Trigger::DiesOrExiled(&baylee_cards_dsl::Filter::AttachedToBySource),
+            GameEvent::ZoneChanged {
+                from: Zone::Battlefield,
+                to: Zone::Graveyard | Zone::Exile,
+                ..
+            },
+        )
+    );
+    if attached_departure {
         return entry
             .departure
             .as_ref()
@@ -148,6 +163,8 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
     match trigger {
         Trigger::Dies(_)
         | Trigger::DiesNotSacrificed(_)
+        | Trigger::ExiledFromBattlefield(_)
+        | Trigger::DiesOrExiled(_)
         | Trigger::LeavesBattlefield(_)
         | Trigger::LinkedCreatureLeaves
         | Trigger::Sacrificed { .. }
@@ -949,6 +966,15 @@ fn matches(
                 object,
                 from: Zone::Battlefield,
                 to: Zone::Exile,
+                ..
+            },
+        )
+        | (
+            Trigger::DiesOrExiled(filter),
+            GameEvent::ZoneChanged {
+                object,
+                from: Zone::Battlefield,
+                to: Zone::Graveyard | Zone::Exile,
                 ..
             },
         )

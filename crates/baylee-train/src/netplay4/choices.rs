@@ -1423,7 +1423,10 @@ fn dies_self_damage_amount(obj: &PublicObject) -> i32 {
     let mut dmg = 0_i32;
     for ab in abs {
         if let AbilityDef::Triggered {
-            trigger: Trigger::Dies(Filter::This) | Trigger::LeavesBattlefield(Filter::This),
+            trigger:
+                Trigger::Dies(Filter::This)
+                | Trigger::DiesOrExiled(Filter::This)
+                | Trigger::LeavesBattlefield(Filter::This),
             effects,
             ..
         } = ab
@@ -1460,7 +1463,10 @@ fn is_protected_engine_or_catastrophic_ltb(view: &PlayerView, obj: &PublicObject
     let p = i32::from(obj.power.unwrap_or(0)).max(0);
     abs.iter().any(|ab| match ab {
         AbilityDef::Triggered {
-            trigger: Trigger::LeavesBattlefield(Filter::This) | Trigger::Dies(Filter::This),
+            trigger:
+                Trigger::LeavesBattlefield(Filter::This)
+                | Trigger::Dies(Filter::This)
+                | Trigger::DiesOrExiled(Filter::This),
             effects,
             ..
         } => effects.iter().any(|e| {
@@ -3406,7 +3412,8 @@ pub(super) fn active_source_fixed_damage(
             };
             for ab in abs {
                 if let AbilityDef::Triggered {
-                    trigger: Trigger::Dies(_) | Trigger::LeavesBattlefield(_),
+                    trigger:
+                        Trigger::Dies(_) | Trigger::DiesOrExiled(_) | Trigger::LeavesBattlefield(_),
                     effects,
                     targets: Some(_),
                     ..

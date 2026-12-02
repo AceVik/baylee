@@ -953,6 +953,7 @@ impl Tx<'_> {
             )),
             Rest::Top => Some("PeekRestDest::TopAnyOrder".to_string()),
             Rest::StayInOrder => Some("PeekRestDest::StayInOrder".to_string()),
+            Rest::Move("SearchDest::Hand") => Some("PeekRestDest::Hand".to_string()),
             Rest::Move("SearchDest::Graveyard") => Some("PeekRestDest::Graveyard".to_string()),
             Rest::Move("SearchDest::Exile") => Some("PeekRestDest::Exile".to_string()),
             Rest::Move(_) => None,
@@ -963,7 +964,7 @@ impl Tx<'_> {
     /// `Amount`: a number, the X announced, or a count read as it resolves.
     /// Domain is read as the other readers read it, the basic land types
     /// among lands you control.
-    fn dig_count(&mut self, raw: &str) -> Option<String> {
+    pub(super) fn dig_count(&mut self, raw: &str) -> Option<String> {
         if let Some(def) = self.svars.get(raw.trim()).map(|d| d.trim()) {
             if def == "Count$Domain" {
                 return Some("Amount::BasicLandTypesAmong(&Filter::YOUR_LAND)".to_string());
@@ -4901,7 +4902,7 @@ impl Tx<'_> {
         )])
     }
 
-    fn wave26e_dig_rest_dest(
+    pub(super) fn wave26e_dig_rest_dest(
         dest2: Option<&str>,
         pos2: Option<&str>,
         rest_random: bool,
@@ -4913,6 +4914,7 @@ impl Tx<'_> {
             (None | Some("Library"), Some("0")) if !rest_random => {
                 Some("PeekRestDest::TopAnyOrder".to_string())
             }
+            (Some("Hand"), None) if !rest_random => Some("PeekRestDest::Hand".to_string()),
             (Some("Graveyard"), None) if !rest_random => {
                 Some("PeekRestDest::Graveyard".to_string())
             }
@@ -5972,6 +5974,7 @@ impl super::Tx<'_> {
             (None | Some("Library"), Some("0"), None, false) if count_raw.trim() == "1" => {
                 "PeekRestDest::StayInOrder".to_string()
             }
+            (Some("Hand"), None, None, false) => "PeekRestDest::Hand".to_string(),
             (Some("Graveyard"), None, None, false) => "PeekRestDest::Graveyard".to_string(),
             _ => return None,
         };

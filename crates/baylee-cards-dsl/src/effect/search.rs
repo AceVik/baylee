@@ -325,6 +325,10 @@ pub enum PeekRestDest {
     Graveyard,
     /// Exile unchosen card(s).
     Exile,
+    /// Put unchosen card(s) into their owner's hand (or the resolving
+    /// controller's hand when looking at their own library). Appended to
+    /// preserve replay identities.
+    Hand,
 }
 
 /// Destination for matching card(s) found by [`super::Effect::RevealUntilThen`]

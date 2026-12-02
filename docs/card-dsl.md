@@ -5726,6 +5726,9 @@ registers one or more delayed triggered abilities during resolution:
   fires when a matching permanent phases out, looking back in time immediately
   prior to phasing out (CR 702.26b, CR 603.10b — Teferi's Imp) without firing
   leaves-the-battlefield triggers (CR 702.26d).
+- `Trigger::DiesOrExiled(&'static Filter)` fires when a matching permanent dies
+  or is exiled from the battlefield, looking back in time at its last-known
+  battlefield characteristics and counters (`CR 603.10a`).
 - `Trigger::PhasesOutOrLeavesBattlefield(&'static Filter)` fires when a matching
   permanent either phases out or leaves the battlefield (CR 702.26d, CR 603.10a,
   CR 603.10b — Ertai's Familiar).
@@ -5803,7 +5806,7 @@ registers one or more delayed triggered abilities during resolution:
     `min_pick..=max_pick` matching `filter` into
     `PeekPickDest::{StayOnTop, Hand, Battlefield { tapped }, TopOfLibrary, Graveyard, Exile}`,
     places unchosen cards per
-    `PeekRestDest::{StayInOrder, TopAnyOrder, BottomOfLibrary { random }, Graveyard, Exile}`,
+    `PeekRestDest::{StayInOrder, TopAnyOrder, BottomOfLibrary { random }, Graveyard, Exile, Hand}`,
     and runs `if_picked` when at least one card was selected.
   - `Effect::RevealFromHand { who, filter, min, max, if_revealed }` reveals
     `min..=max` matching cards in place from `who`'s hand (`CR 701.20a`, `CR 701.20b`),

@@ -2149,6 +2149,7 @@ fn is_spell_worth_casting_now_inner(view: &PlayerView, id: ObjectId) -> bool {
                     AbilityDef::Triggered {
                         trigger: Trigger::ETB
                             | Trigger::Dies(Filter::This)
+                            | Trigger::DiesOrExiled(Filter::This)
                             | Trigger::LeavesBattlefield(Filter::This),
                         ..
                     }
@@ -3830,7 +3831,8 @@ pub(super) fn classify_active_target_intent(
             };
             for ab in abs {
                 if let AbilityDef::Triggered {
-                    trigger: Trigger::Dies(_) | Trigger::LeavesBattlefield(_),
+                    trigger:
+                        Trigger::Dies(_) | Trigger::DiesOrExiled(_) | Trigger::LeavesBattlefield(_),
                     effects,
                     targets: Some(_),
                     ..
