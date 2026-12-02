@@ -107,7 +107,7 @@ pub(super) fn basic_land(
     )
 }
 
-fn search_matches(
+pub(super) fn search_matches(
     state: &GameState,
     res: &Resolution,
     searcher: PlayerId,

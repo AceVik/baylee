@@ -382,6 +382,11 @@ fn collect_named_from_effects(
         | Effect::SearchLibraryUpTo { filter, .. } => {
             collect_named_from_filter(filter, out, snow);
         }
+        Effect::SearchLibraryEach { filters, .. } => {
+            for f in *filters {
+                collect_named_from_filter(f, out, snow);
+            }
+        }
         _ => {}
     });
 }

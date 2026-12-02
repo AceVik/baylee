@@ -326,7 +326,7 @@ fn place_rest_cards(
             res.awaiting = Some(AwaitingOp::PeekBottom { player: lib_owner });
             let n = u32::try_from(rest_cards.len()).unwrap_or(u32::MAX);
             Some(Pending::Arrange {
-                player: res.controller,
+                player: lib_owner,
                 cards: rest_cards,
                 piles: vec![ArrangePile::all_of(ArrangePlace::LibraryBottom, n)],
                 prompt: ArrangePrompt::Order,

@@ -532,7 +532,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
         | Effect::RevealLibrarySearch { .. }
-        | Effect::OptionalBasicLandSearchFor { .. } => {
+        | Effect::OptionalBasicLandSearchFor { .. }
+        | Effect::SearchLibraryEach { .. } => {
             facts.deeds.add(Deeds::SEARCHES);
             facts.deeds.add(Deeds::SHUFFLES);
         }
@@ -540,7 +541,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ShuffleIntoLibrary { .. }
         | Effect::ShuffleGraveyardIntoLibrary
         | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
-        | Effect::ShuffleTargetsIntoOwnersLibraries => facts.deeds.add(Deeds::SHUFFLES),
+        | Effect::ShuffleTargetsIntoOwnersLibraries
+        | Effect::ShuffleTargetsIntoYourLibrary => facts.deeds.add(Deeds::SHUFFLES),
         Effect::Mill { amount, target } => {
             facts.reads.add(counted(amount));
             if reading.players(target).contains(&reading.me) {
@@ -552,7 +554,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
         | Effect::MayDoOnceEachTurn { .. }
-        | Effect::RepeatProcess { optional: true, .. } => {
+        | Effect::RepeatProcess { optional: true, .. }
+        | Effect::RepeatProcessFor { .. } => {
             facts.deeds.add(Deeds::ASKS);
             facts.deeds.add(Deeds::MAY);
         }

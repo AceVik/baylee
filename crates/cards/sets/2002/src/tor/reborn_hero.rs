@@ -12,11 +12,7 @@ static GRANTED_TRIGGER_1: AbilityDef = triggered!(
     &[Effect::PlayerMayPayManaThen {
         player: PlayerRel::You,
         cost: mana!("{W}{W}"),
-        effects: &[Effect::GraveyardToBattlefield {
-            target: TargetSpec::EventObject,
-            owner_control: true,
-            counters: None
-        }]
+        effects: &[Effect::reanimate(TargetSpec::EventObject)]
     }]
 );
 
@@ -26,7 +22,7 @@ card!(
     scryfall_id = "b4acbc7f-c86e-4285-a66d-d7b03fe44377",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reborn Hero",
         mana_cost = mana!("{2}{W}"),

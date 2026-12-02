@@ -376,6 +376,16 @@ impl Tx<'_> {
         param_name: &str,
         stem: &str,
     ) -> Option<String> {
+        if let Some(raw) = raw
+            && raw.trim() == "LifePaidOnETB"
+            && self
+                .body
+                .enter_modifiers
+                .iter()
+                .any(|m| m.starts_with("EnterModifier::PayLifeUpTo("))
+        {
+            return Some("Amount::EntrySacrifices".to_string());
+        }
         match raw {
             Some(raw) => match self.amount_or_count_ext(raw) {
                 Some(expr) if !expr.starts_with("Amount::Neg") && !expr.contains("Amount::Neg") => {
@@ -4442,7 +4452,7 @@ impl Tx<'_> {
         }
         if let Some(hidden) = st.take("AddHiddenKeyword") {
             let m = match hidden.trim() {
-                "CARDNAME can't block." => "Modifier::AddKeyword(KeywordSet::CANT_BLOCK)",
+                "CARDNAME can't block." => "Modifier::CantBlock(&Filter::Any)",
                 "CARDNAME can't attack." => "Modifier::CantAttack",
                 "CARDNAME can't attack or block." => {
                     "Modifier::AddKeyword(KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK))"
@@ -7773,6 +7783,14 @@ impl Tx<'_> {
                                 "Effect::MayDo { effects: &[Effect::ShuffleTargetsIntoOwnersLibraries] }"
                                     .to_string(),
                             ]
+                            } else if target.starts_with("TargetSpec::CardInGraveyard(")
+                                && target.contains("PlayerRel::You")
+                                && !self
+                                    .oracle
+                                    .to_ascii_lowercase()
+                                    .contains("owners of those cards")
+                            {
+                                vec!["Effect::ShuffleTargetsIntoYourLibrary".to_string()]
                             } else {
                                 vec!["Effect::ShuffleTargetsIntoOwnersLibraries".to_string()]
                             }
@@ -8225,9 +8243,9 @@ impl Tx<'_> {
                 p.take("Mandatory").as_deref(),
             ) {
                 (None | Some("False"), Some("True")) => false,
+                (None, None) if self.oracle.to_ascii_lowercase().contains("you may exile") => true,
                 (None | Some("False"), None) if is_imprint => false,
                 (Some("True"), None | Some("False")) => true,
-                (None, None) if self.oracle.to_ascii_lowercase().contains("you may exile") => true,
                 _ => return None,
             };
             let valid = p.take("ChangeType")?;
@@ -8292,9 +8310,9 @@ impl Tx<'_> {
                 p.take("Mandatory").as_deref(),
             ) {
                 (None | Some("False"), Some("True")) => false,
+                (None, None) if self.oracle.to_ascii_lowercase().contains("may exile") => true,
                 (None | Some("False"), None) if is_imprint => false,
                 (Some("True"), None | Some("False")) => true,
-                (None, None) if self.oracle.to_ascii_lowercase().contains("may exile") => true,
                 _ => return None,
             };
             let max_expr = self.amount_or_count_ext(&num_raw)?;
@@ -8951,6 +8969,7 @@ impl Tx<'_> {
         p.take("IsCurse");
         p.claim_label("ChangeTypeDesc", "ChangeType");
         let targets_a_player = target == "TargetSpec::Player(PlayerRel::Chosen)";
+        let explicit_chooser = p.has("Chooser");
         let (chooser, defined_owner) =
             self.parse_graveyard_chooser_and_owner(p, target, targets_a_player)?;
         let optional = self.parse_graveyard_optional(p, destination)?;
@@ -9100,6 +9119,17 @@ impl Tx<'_> {
             }
             (n, format!("Amount::Fixed({n})"))
         };
+        if !explicit_chooser
+            && owner_rel == "PlayerRel::EachPlayer"
+            && self.oracle.to_ascii_lowercase().contains("their graveyard")
+        {
+            return Some(vec![format!(
+                "Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer, effects: &[\
+                 Effect::ChooseCard {{ chooser: PlayerRel::EventPlayer, \
+                 zone: ChooseZone::Graveyard(PlayerRel::EventPlayer), filter: &{filter}, \
+                 min: {min}, max: {max}, movement: {movement}, then: &[] }}] }}"
+            )]);
+        }
         Some(vec![format!(
             "Effect::ChooseCard {{ chooser: {chooser}, \
              zone: ChooseZone::Graveyard({owner_rel}), filter: &{filter}, \
@@ -10712,6 +10742,15 @@ impl Tx<'_> {
             }
             ("Graveyard", "Battlefield") => {
                 let owner_control = match p.take("GainControl").as_deref() {
+                    None if self.trigger_is_self
+                        && self
+                            .oracle
+                            .to_ascii_lowercase()
+                            .contains("under your control")
+                        && !self.oracle.to_ascii_lowercase().contains("owner's control") =>
+                    {
+                        false
+                    }
                     None | Some("False") => true,
                     Some("True") => false,
                     Some(_) => return None,
@@ -14005,7 +14044,7 @@ impl Tx<'_> {
             many => format!("Effect::Sequence(&[{}])", many.join(", ")),
         };
         if sac_valid.as_deref().is_none_or(|v| v == "Self") {
-            return (count == 1
+            let ok = count == 1
                 && !optional
                 && on_sac
                 && matches!(
@@ -14013,13 +14052,23 @@ impl Tx<'_> {
                     None | Some("Card" | "Permanent" | "Card.Self" | "Self")
                 )
                 && who == "PlayerRel::You"
-                && !self.on_a_spell)
-                .then(|| {
+                && !self.on_a_spell;
+            if !ok {
+                return None;
+            }
+            let oracle_lower = self.oracle.to_ascii_lowercase();
+            return Some(
+                if !oracle_lower.is_empty() && !oracle_lower.contains("if you do") {
+                    let mut out = vec!["Effect::SacrificeSelf".to_string()];
+                    out.extend(body_effects);
+                    out
+                } else {
                     vec![format!(
                         "Effect::SacrificeSelfThen {{ then: &[{}] }}",
                         body_effects.join(", ")
                     )]
-                });
+                },
+            );
         }
         let valid = sac_valid?;
         let sac_filter = if valid == "Permanent" {
@@ -20433,7 +20482,12 @@ impl Tx<'_> {
             | RememberedThisWay::ReturnedToHand
             | RememberedThisWay::ExiledFromGraveyard
             | RememberedThisWay::RevealedTopToHand => {
+                let oracle_lower = self.oracle.to_ascii_lowercase();
+                let destroyed_died = kind == RememberedThisWay::Destroyed
+                    && !oracle_lower.is_empty()
+                    && oracle_lower.contains("died this way");
                 let (variant, card_zone, prefix) = match kind {
+                    RememberedThisWay::Destroyed if destroyed_died => ("Died", false, "DIED"),
                     RememberedThisWay::Destroyed => ("Destroyed", false, "DESTROYED"),
                     RememberedThisWay::Milled => ("Milled", true, "MILLED"),
                     RememberedThisWay::Exiled => ("Exiled", true, "EXILED"),
@@ -20448,7 +20502,14 @@ impl Tx<'_> {
                     _ => return None,
                 };
                 let filter_ref = if is_unrestricted {
-                    "&Filter::Any".to_string()
+                    if destroyed_died
+                        && (oracle_lower.contains("creature that died this way")
+                            || oracle_lower.contains("creatures that died this way"))
+                    {
+                        "&Filter::CREATURE".to_string()
+                    } else {
+                        "&Filter::Any".to_string()
+                    }
                 } else {
                     let expr = self.filter_expr_in_zone(cleaned.as_deref()?, card_zone)?;
                     let name = self.body.filter_static(prefix, &expr);

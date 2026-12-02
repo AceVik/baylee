@@ -331,7 +331,7 @@ fn counters_proliferate_transform_and_pump_extensions() {
          SVar:NoBlock:Mode$ Continuous | Affected$ Creature | AddHiddenKeyword$ CARDNAME can't block.",
     );
     assert!(
-        chaos.abilities[0].contains("Modifier::AddKeyword(KeywordSet::CANT_BLOCK)"),
+        chaos.abilities[0].contains("Modifier::CantBlock(&Filter::Any)"),
         "{}",
         chaos.abilities[0]
     );

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "63f7cf94-78f6-4f30-ab24-8b90231520f1",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Merieke Ri Berit",
         mana_cost = mana!("{W}{U}{B}"),
@@ -35,30 +35,17 @@ card!(
                 ),
                 Effect::IfCondition {
                     condition: Condition::BattlefieldCount(&Filter::This, 1),
-                    then: &[
-                        Effect::RegisterDelayedTrigger {
-                            when: DelayedTriggerWhen::OnTrigger {
-                                trigger: &Trigger::LeavesBattlefield(&Filter::This),
-                                watch: TriggerRemember::Source,
-                                duration: DelayedDuration::OneShot
-                            },
-                            condition: None,
-                            targets: None,
-                            remember: TriggerRemember::None,
-                            effects: &[Effect::destroy_no_regen(TargetSpec::EventObject)]
+                    then: &[Effect::RegisterDelayedTrigger {
+                        when: DelayedTriggerWhen::OnObservation {
+                            watch: TriggerRemember::Source,
+                            observation: DelayedObservation::LeavesBattlefieldOrUntaps,
+                            this_turn_only: false
                         },
-                        Effect::RegisterDelayedTrigger {
-                            when: DelayedTriggerWhen::OnTrigger {
-                                trigger: &Trigger::BecomesUntapped(&Filter::This),
-                                watch: TriggerRemember::Source,
-                                duration: DelayedDuration::OneShot
-                            },
-                            condition: None,
-                            targets: None,
-                            remember: TriggerRemember::Source,
-                            effects: &[Effect::destroy_no_regen(TargetSpec::EventObject)]
-                        }
-                    ],
+                        condition: None,
+                        targets: None,
+                        remember: TriggerRemember::FirstTarget,
+                        effects: &[Effect::destroy_no_regen(TargetSpec::EventObject)]
+                    }],
                     otherwise: &[]
                 }
             ],

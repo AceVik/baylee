@@ -823,6 +823,15 @@ impl Effect {
                 optional_before_first: _,
                 per_pass_this_way: _,
             }
+            | Effect::RepeatProcessFor {
+                decider: _,
+                effects: then,
+                max_times: _,
+                pre_condition: _,
+                post_condition: _,
+                optional_before_first: _,
+                per_pass_this_way: _,
+            }
             | Effect::ChooseCard {
                 chooser: _,
                 zone: _,
@@ -1337,6 +1346,7 @@ impl Effect {
             | Effect::PutSelfOntoBattlefield
             | Effect::PutSourceFromHandOntoBattlefield
             | Effect::ShuffleTargetsIntoOwnersLibraries
+            | Effect::ShuffleTargetsIntoYourLibrary
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::ShuffleIntoLibrary { .. }
             | Effect::ShuffleLibrary { .. }
@@ -1346,6 +1356,7 @@ impl Effect {
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }
             | Effect::SearchLibraryBeforeShuffle { .. }
+            | Effect::SearchLibraryEach { .. }
             | Effect::SearchSharedLandType
             | Effect::SearchWithManaDifference { .. }
             | Effect::EachPlayerSearchBeforeShuffle { .. }

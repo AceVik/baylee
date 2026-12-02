@@ -681,29 +681,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ShuffleTargetsIntoOwnersLibraries => {
-            let moves: Vec<_> = res
-                .targets
-                .iter()
-                .filter_map(|&card| {
-                    state
-                        .object(card)
-                        .map(|object| (card, ZoneLocation::Library(object.owner)))
-                })
-                .collect();
-            if let Some(pending) = ask_commander_replace(state, res, &moves) {
-                return Some(pending);
-            }
-            let mut owners = baylee_core::ids::SeatSet::new();
-            for (card, destination) in moves {
-                if let ZoneLocation::Library(owner) = destination {
-                    owners.insert(owner);
-                }
-                let _ = state.move_object(card, destination, ZonePosition::Top, Cause::Effect);
-            }
-            for owner in owners.iter() {
-                state.shuffle_library(owner);
-            }
-            None
+            shuffle_targets_into_libraries(state, res, None)
+        }
+        Effect::ShuffleTargetsIntoYourLibrary => {
+            shuffle_targets_into_libraries(state, res, Some(you))
         }
         Effect::ShuffleGraveyardIntoLibrary => {
             let graveyard: Vec<ObjectId> = state.zones.list(ZoneLocation::Graveyard(you)).clone();
@@ -841,6 +822,22 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             }
             let host_version = super::source_version(state, res)
                 .or_else(|| state.object(res.source).map(|o| o.version));
+            let exile_source = until.is_none().then(|| {
+                let source = state
+                    .recorded_ability_source(res.on_stack)
+                    .or_else(|| super::subjects::source(state, res))
+                    .or_else(|| {
+                        host_version.map(|version| baylee_core::ids::DamageSourceRef {
+                            object: res.source,
+                            version,
+                        })
+                    })
+                    .unwrap_or(baylee_core::ids::DamageSourceRef {
+                        object: res.source,
+                        version: 0,
+                    });
+                (source, super::subjects::acquisition(state, res))
+            });
             for target_id in moving_objects(state, res, target) {
                 let components = state.merged_components(target_id);
                 let owner = state.object(target_id).map_or(you, |o| o.owner);
@@ -850,6 +847,12 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                         host: res.source,
                         until,
                     });
+                    if let Some((source, _)) = exile_source {
+                        obj.riders.push(crate::object::Rider::ExiledWith {
+                            host: source.object,
+                            version: u16::try_from(source.version).unwrap_or(u16::MAX),
+                        });
+                    }
                 }
                 let _ = state.move_object(
                     target_id,
@@ -857,12 +860,28 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                     ZonePosition::Top,
                     Cause::Effect,
                 );
-                if let Some(version) = host_version {
-                    for component in components {
-                        if let Some(object) = state
-                            .object_mut(component)
-                            .filter(|o| o.zone == crate::zone::Zone::Exile)
-                        {
+                for component in components {
+                    if let Some(object) = state
+                        .object_mut(component)
+                        .filter(|o| o.zone == crate::zone::Zone::Exile)
+                    {
+                        if let Some((source, acquisition)) = exile_source {
+                            let with = crate::object::Rider::ExiledWith {
+                                host: source.object,
+                                version: u16::try_from(source.version).unwrap_or(u16::MAX),
+                            };
+                            if !object.riders.contains(&with) {
+                                object.riders.push(with);
+                            }
+                            let linked_exile = crate::object::Rider::LinkedExile {
+                                source,
+                                acquisition,
+                            };
+                            if !object.riders.contains(&linked_exile) {
+                                object.riders.push(linked_exile);
+                            }
+                        }
+                        if let Some(version) = host_version {
                             let link = crate::object::Rider::Linked {
                                 host: res.source,
                                 until,
@@ -2255,6 +2274,39 @@ pub(super) fn put_targets_in_library_advance(
                 let _ = state.move_object(card, library, ZonePosition::Bottom, Cause::Effect);
             }
         }
+    }
+    None
+}
+
+fn shuffle_targets_into_libraries(
+    state: &mut GameState,
+    res: &mut Resolution,
+    always_shuffle: Option<PlayerId>,
+) -> Option<Pending> {
+    let moves: Vec<_> = res
+        .targets
+        .iter()
+        .filter_map(|&card| {
+            state
+                .object(card)
+                .map(|object| (card, ZoneLocation::Library(object.owner)))
+        })
+        .collect();
+    if let Some(pending) = ask_commander_replace(state, res, &moves) {
+        return Some(pending);
+    }
+    let mut owners = baylee_core::ids::SeatSet::new();
+    if let Some(player) = always_shuffle {
+        owners.insert(player);
+    }
+    for (card, destination) in moves {
+        if let ZoneLocation::Library(owner) = destination {
+            owners.insert(owner);
+        }
+        let _ = state.move_object(card, destination, ZonePosition::Top, Cause::Effect);
+    }
+    for owner in owners.iter() {
+        state.shuffle_library(owner);
     }
     None
 }

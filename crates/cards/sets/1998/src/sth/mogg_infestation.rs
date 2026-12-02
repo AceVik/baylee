@@ -11,7 +11,7 @@ card!(
     oracle_id = "cfd61b53-83c6-4886-8503-ddcb92dc7f85",
     scryfall_id = "bfeb1145-3729-481e-a314-c325ed2f2a35",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mogg Infestation",
         mana_cost = mana!("{3}{R}{R}"),
@@ -28,7 +28,7 @@ card!(
                 player: PlayerRel::Chosen,
                 token: &generated_tokens::GOBLIN_1_1_RED,
                 amount: Amount::Times {
-                    base: &Amount::ThisWay(ThisWay::Destroyed(&Filter::Any)),
+                    base: &Amount::ThisWay(ThisWay::Died(&Filter::CREATURE)),
                     factor: 2
                 }
             }

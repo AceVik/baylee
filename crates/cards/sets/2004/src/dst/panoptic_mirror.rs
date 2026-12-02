@@ -15,7 +15,7 @@ card!(
     index = index::PANOPTIC_MIRROR,
     oracle_id = "505cb78d-b292-4d16-b3f2-110164b4cc93",
     scryfall_id = "50e945b0-e919-41bb-9bc5-f71ad531e8f1",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Panoptic Mirror",
         mana_cost = mana!("{5}"),
@@ -24,7 +24,9 @@ card!(
     abilities = &[
         activated!(
             cost!("{X}", TapSelf),
-            &[Effect::ExileChosenFromHandWithSource(&IMPRINT1)]
+            &[Effect::MayDo {
+                effects: &[Effect::ExileChosenFromHandWithSource(&IMPRINT1)]
+            }]
         ),
         triggered!(
             Trigger::StepBegin {

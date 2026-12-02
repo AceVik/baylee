@@ -10,14 +10,14 @@ card!(
     oracle_id = "1ed80dd0-0980-4830-aad2-5b78ca373098",
     scryfall_id = "642ea1f9-49f0-4e0d-8122-c3a305c149e9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Piper's Melody",
         mana_cost = mana!("{G}"),
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(
-        &[Effect::ShuffleTargetsIntoOwnersLibraries],
+        &[Effect::ShuffleTargetsIntoYourLibrary],
         targets = Some(TargetReq::up_to(
             TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::You),
             255

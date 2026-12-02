@@ -583,6 +583,11 @@ pub(super) fn exec_choice(
         Effect::EachPlayerSearchBeforeShuffle { filter, find } => {
             search_group::begin(state, res, filter, find)
         }
+        Effect::SearchLibraryEach {
+            filters,
+            find,
+            optional,
+        } => each_search::begin(state, res, filters, find, optional),
         Effect::SearchLibrary {
             filter,
             finds,

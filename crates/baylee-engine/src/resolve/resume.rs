@@ -205,6 +205,9 @@ pub(super) fn resume_inner(
         AwaitingOp::SharedLandSearch(selection) => {
             return shared_land::resume(state, res, *selection, chosen);
         }
+        AwaitingOp::SearchLibraryEach(selection) => {
+            return each_search::resume(state, res, *selection, chosen);
+        }
         AwaitingOp::SearchGroup(selection) => {
             if let Some(question) = search_group::resume(state, res, *selection, chosen) {
                 return next_choice(state, res, since, question);

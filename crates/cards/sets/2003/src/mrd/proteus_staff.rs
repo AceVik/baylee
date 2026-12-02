@@ -10,7 +10,7 @@ card!(
     oracle_id = "97024e8e-dfde-4769-bc27-c3d6fad19e7c",
     scryfall_id = "e6fcedb4-4152-47c3-a97e-34f4483ff94d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Proteus Staff",
         mana_cost = mana!("{3}"),

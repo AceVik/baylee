@@ -558,6 +558,7 @@ pub(super) fn exec_immediate(
         | Effect::PutSelfOntoBattlefield
         | Effect::PutSourceFromHandOntoBattlefield
         | Effect::ShuffleTargetsIntoOwnersLibraries
+        | Effect::ShuffleTargetsIntoYourLibrary
         | Effect::ShuffleGraveyardIntoLibrary
         | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
         | Effect::PhaseOut { .. }
@@ -2154,11 +2155,33 @@ pub(super) fn exec_immediate(
             state,
             res,
             op,
+            PlayerRel::You,
             effects,
             max_times,
             pre_condition,
             post_condition,
             optional,
+            optional_before_first,
+            per_pass_this_way,
+        ),
+        Effect::RepeatProcessFor {
+            decider,
+            effects,
+            max_times,
+            pre_condition,
+            post_condition,
+            optional_before_first,
+            per_pass_this_way,
+        } => repeat_process(
+            state,
+            res,
+            op,
+            decider,
+            effects,
+            max_times,
+            pre_condition,
+            post_condition,
+            true,
             optional_before_first,
             per_pass_this_way,
         ),
@@ -4356,6 +4379,7 @@ pub(super) fn exec_immediate(
         Effect::GrantSubtype { .. } => None, // M2 (continuous effects)
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
         | Effect::TargetedGraveyardToTop
@@ -5765,11 +5789,12 @@ fn resolve_additional_combat_phase(state: &mut GameState, followed_by_main_phase
     state.per_turn.extra_phases.0.push(Phase::Combat);
 }
 
-#[allow(clippy::too_many_arguments)] // Direct unpack of Effect::RepeatProcess fields.
+#[allow(clippy::too_many_arguments)] // Direct unpack of Effect::RepeatProcess / RepeatProcessFor fields.
 fn repeat_process(
     state: &mut GameState,
     res: &mut Resolution,
     op: Effect,
+    decider: PlayerRel,
     effects: &'static [Effect],
     max_times: Option<Amount>,
     pre_condition: Option<baylee_cards_dsl::Condition>,
@@ -5819,16 +5844,24 @@ fn repeat_process(
         return None;
     }
     if optional && (frame.completed > 0 || optional_before_first) {
-        if state.has_left(res.controller) {
+        let Some(decider_id) = players_of(decider, state, res.controller, res)
+            .first()
+            .copied()
+        else {
+            finish_repeat_process(res);
+            return None;
+        };
+        if state.has_left(decider_id) {
             finish_repeat_process(res);
             return None;
         }
         res.awaiting = Some(AwaitingOp::RepeatProcess {
+            decider: decider_id,
             completed: frame.completed,
             max_times: max_times.map(|_| frame.limit),
         });
         return Some(Pending::YesNo {
-            player: res.controller,
+            player: decider_id,
             prompt: YesNoPrompt::MayDo,
             source: super::resolving_ability(state, res),
         });

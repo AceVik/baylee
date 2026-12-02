@@ -12,7 +12,7 @@ card!(
     oracle_id = "2677c0d9-1251-478e-b157-072859c593a9",
     scryfall_id = "acfcd559-374e-4e6f-9333-2e5c855abff5",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gravegouger",
         mana_cost = mana!("{2}{B}"),

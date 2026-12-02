@@ -11,7 +11,7 @@ card!(
     oracle_id = "558568a6-5e22-482f-9096-e76682965c21",
     scryfall_id = "f9b6338c-3ddf-47e2-8e03-ad536bcf474c",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nullmage Advocate",
         mana_cost = mana!("{2}{G}"),
@@ -31,10 +31,13 @@ card!(
                 no_regen: false
             }
         ],
-        targets = Some(TargetReq::exactly(
-            TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::Opponent),
-            2
-        )),
+        targets = Some(
+            TargetReq::exactly(
+                TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::Opponent),
+                2
+            )
+            .with_constraint(TargetConstraint::SameController)
+        ),
         second_targets = Some(TargetReq::one(TargetSpec::Object(
             &Filter::ARTIFACT_OR_ENCHANTMENT
         )))

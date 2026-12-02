@@ -2943,6 +2943,25 @@ impl Tx<'_> {
             for clause in present_clauses {
                 tagged_clauses.push((true, clause));
             }
+            if mode == "Phase"
+                && zone == ", zone = TriggerZone::Graveyard"
+                && tagged_clauses.is_empty()
+                && always_trigger_only_clauses.is_empty()
+            {
+                let oracle_lower = self.oracle.to_ascii_lowercase();
+                let self_name = self.script_name.to_ascii_lowercase();
+                if !oracle_lower.contains("in your graveyard or")
+                    && (oracle_lower.contains("if this card is in your graveyard")
+                        || (!self_name.is_empty()
+                            && oracle_lower
+                                .contains(&format!("if {self_name} is in your graveyard"))))
+                {
+                    tagged_clauses.push((
+                        false,
+                        "Condition::SourceInZone(ZoneRef::Graveyard)".to_string(),
+                    ));
+                }
+            }
             trigger
         };
         if let Some(clause) = self.trigger_self_spell_cond.take() {
@@ -6813,8 +6832,23 @@ impl Tx<'_> {
             }
         }
 
+        let trig_names: Vec<&str> = triggers
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if let Some(combined) = self.try_effect_leaves_or_untaps_pair(
+            &trig_names,
+            ends.as_deref(),
+            oneshot_dur,
+            base_watch,
+        ) {
+            out.push(combined);
+            return Some(out);
+        }
+
         let mut trigger_count = 0usize;
-        for svar_name in triggers.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        for svar_name in trig_names {
             let body = self.svars.get(svar_name)?.clone();
             let (mode, mut tp) = Params::parse(&body)?;
             tp.drop_prose();
@@ -7005,6 +7039,92 @@ impl Tx<'_> {
             trigger_count += 1;
         }
         (trigger_count > 0).then_some(out)
+    }
+
+    fn try_effect_leaves_or_untaps_pair(
+        &mut self,
+        names: &[&str],
+        ends: Option<&str>,
+        oneshot_dur: Option<&'static str>,
+        base_watch: &'static str,
+    ) -> Option<String> {
+        let [a, b] = names else {
+            return None;
+        };
+        if self.on_a_spell || ends == Some("Graveyard") {
+            return None;
+        }
+        let this_turn_only = match oneshot_dur {
+            Some("DelayedDuration::OneShot") => false,
+            Some("DelayedDuration::OneShotThisTurn") => true,
+            _ => return None,
+        };
+        let b0 = self.svars.get(*a)?.clone();
+        let b1 = self.svars.get(*b)?.clone();
+        let (m0, mut tp0) = Params::parse(&b0)?;
+        let (m1, mut tp1) = Params::parse(&b1)?;
+        tp0.drop_prose();
+        tp1.drop_prose();
+        let (mut ltb, mut untap) = match (m0.as_str(), m1.as_str()) {
+            ("ChangesZone", "Untaps") => (tp0, tp1),
+            ("Untaps", "ChangesZone") => (tp1, tp0),
+            _ => return None,
+        };
+        if ltb.take("Origin").as_deref() != Some("Battlefield")
+            || ltb.take("Destination").as_deref() != Some("Any")
+            || ltb.take("ValidCard").as_deref() != Some("Card.EffectSource")
+            || ltb.take("OneOff").as_deref() != Some("True")
+            || !matches!(
+                ltb.take("TriggerZones").as_deref(),
+                None | Some("Command" | "Battlefield")
+            )
+            || !matches!(ltb.take("Secondary").as_deref(), None | Some("True"))
+        {
+            return None;
+        }
+        let exec_l = ltb.take("Execute")?;
+        let opt_l = ltb.take("OptionalDecider");
+        let cond_l = self.delayed_optional_condition(&mut ltb)?;
+        if !ltb.exhausted() {
+            return None;
+        }
+        if untap.take("ValidCard").as_deref() != Some("Card.EffectSource")
+            || untap.take("OneOff").as_deref() != Some("True")
+            || !matches!(
+                untap.take("TriggerZones").as_deref(),
+                None | Some("Command" | "Battlefield")
+            )
+            || !matches!(untap.take("Secondary").as_deref(), None | Some("True"))
+        {
+            return None;
+        }
+        let exec_u = untap.take("Execute")?;
+        let opt_u = untap.take("OptionalDecider");
+        let cond_u = self.delayed_optional_condition(&mut untap)?;
+        if !untap.exhausted()
+            || exec_l.trim() != exec_u.trim()
+            || opt_l != opt_u
+            || !matches!(opt_l.as_deref(), None | Some("You"))
+            || cond_l != cond_u
+        {
+            return None;
+        }
+        let exec_raw = self.svars.get(exec_l.trim())?.clone();
+        let (effects, targets, remember) = self.parse_effect_trigger_execute(
+            &exec_raw,
+            "Untaps",
+            opt_l.is_some(),
+            true,
+            "TriggerRemember::Source",
+            base_watch,
+        )?;
+        let targets_expr = targets.map_or_else(|| "None".to_string(), |req| format!("Some({req})"));
+        Some(format!(
+            "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::OnObservation {{ \
+             watch: TriggerRemember::Source, observation: DelayedObservation::LeavesBattlefieldOrUntaps, \
+             this_turn_only: {this_turn_only} }}, condition: {cond_l}, targets: {targets_expr}, \
+             remember: {remember}, effects: &[{effects}] }}"
+        ))
     }
 
     fn effect_phase_delayed_trigger(
@@ -7325,7 +7445,9 @@ impl Tx<'_> {
                         "Defined$ DelayTriggerRememberedLKI",
                     )
                     .replace("Defined$ Remembered", "Defined$ DelayTriggerRemembered");
-                let rem = if mode == "ChangesZone" {
+                let rem = if trigger_watch == "TriggerRemember::Source" {
+                    base_watch
+                } else if mode == "ChangesZone" {
                     "TriggerRemember::None"
                 } else {
                     trigger_watch

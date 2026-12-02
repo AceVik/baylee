@@ -9,7 +9,7 @@ card!(
     index = index::EYE_OF_YAWGMOTH,
     oracle_id = "e0af613a-05ba-438d-ba74-3f6a9958576c",
     scryfall_id = "9c258aa1-cd9f-45e9-b478-d689b78850cd",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Eye of Yawgmoth",
         mana_cost = mana!("{3}"),
@@ -20,7 +20,7 @@ card!(
         &[Effect::PeekAndReveal {
             library: PlayerRel::You,
             count: Amount::SacrificedPower,
-            reveal_all: false,
+            reveal_all: true,
             reveal_chosen: false,
             filter: &Filter::Any,
             min_pick: 1,

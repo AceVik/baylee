@@ -642,6 +642,18 @@ fn reads_event(effect: &Effect) -> bool {
                 || pre_condition.as_ref().is_some_and(reads_condition)
                 || post_condition.as_ref().is_some_and(reads_condition)
         }
+        Effect::RepeatProcessFor {
+            decider,
+            max_times,
+            pre_condition,
+            post_condition,
+            ..
+        } => {
+            reads_player(*decider)
+                || max_times.is_some_and(reads_amount)
+                || pre_condition.as_ref().is_some_and(reads_condition)
+                || post_condition.as_ref().is_some_and(reads_condition)
+        }
         Effect::SoulbondPair { with_event_object } => *with_event_object,
         Effect::ReduceNextSpellCost { who, generic, .. } => {
             reads_player(*who) || reads_amount(*generic)

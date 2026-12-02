@@ -623,7 +623,21 @@ impl Tx<'_> {
             }
             Some(())
         } else {
-            let effects = format!("&[{}]", extracted.chain.effects.join(", "));
+            let mut spell_effects = extracted.chain.effects.clone();
+            if spell_effects.len() >= 2
+                && spell_effects[0].starts_with("Effect::DiscardHand {")
+                && spell_effects[1] == "Effect::ExileSource"
+            {
+                let lower = self.oracle.to_ascii_lowercase();
+                let self_prefix = format!("exile {}.", self.script_name.to_ascii_lowercase());
+                if lower.starts_with(&self_prefix)
+                    || lower.starts_with("exile cardname.")
+                    || lower.starts_with("exile this spell.")
+                {
+                    spell_effects.swap(0, 1);
+                }
+            }
+            let effects = format!("&[{}]", spell_effects.join(", "));
             let second_targets = Self::second_target_req_expr(&extracted.chain)
                 .map_or_default(|req| format!(", second_targets = Some({req})"));
             self.push_spell_ability(
@@ -2590,11 +2604,34 @@ impl Tx<'_> {
     /// Unified `CheckSVar$` + `SVarCompare$` entry point across activated,
     /// static, and cost-reduction readers.
     pub(super) fn svar_condition_clause(&mut self, var: &str, cmp: &str) -> Option<String> {
+        if let Some(cond) = self.all_match_share_color_condition(var, cmp) {
+            return Some(cond);
+        }
         self.svar_condition(var, cmp)
             .or_else(|| self.inline_valid_count_condition(var.trim(), cmp))
             .or_else(|| self.extra_svar_condition_clause(var, cmp))
             .or_else(|| self.inline_svar_condition(var, cmp))
             .or_else(|| self.wave16a_turn_scalar_condition(var, cmp))
+    }
+
+    fn all_match_share_color_condition(&mut self, var: &str, cmp: &str) -> Option<String> {
+        let rhs_var = cmp.trim().strip_prefix("EQ")?.trim();
+        if rhs_var.is_empty() || rhs_var.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let lhs_def = self.resolve_svar_or_inline(var)?;
+        let rhs_def = self.svars.get(rhs_var)?.clone();
+        let lhs_valid = lhs_def.trim().strip_prefix("Count$Valid ")?;
+        let rhs_valid = rhs_def.trim().strip_prefix("Count$Valid ")?;
+        let base_match = lhs_valid.strip_suffix("+SharesColorWith MostProminentColor")
+            == Some(rhs_valid)
+            || lhs_valid.strip_suffix(".SharesColorWith MostProminentColor") == Some(rhs_valid);
+        if !base_match {
+            return None;
+        }
+        let rhs_expr = self.filter_expr(rhs_valid)?;
+        let name = self.body.filter_static("COMMON_COLOR", &rhs_expr);
+        Some(format!("Condition::AllMatchShareColor(&{name})"))
     }
 
     fn wave16a_turn_scalar_condition(&mut self, var: &str, cmp: &str) -> Option<String> {

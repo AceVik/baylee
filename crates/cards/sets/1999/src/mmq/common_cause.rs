@@ -5,20 +5,15 @@
 
 use baylee_cards_dsl::prelude::*;
 
-static COUNT1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::LacksType(TypeSet::ARTIFACT),
-    Filter::SharesColorWithMostCommon(&Filter::Any),
-]);
-
-static COUNT2: Filter = Filter::And(&[Filter::CREATURE, Filter::LacksType(TypeSet::ARTIFACT)]);
+static COMMON_COLOR1: Filter =
+    Filter::And(&[Filter::CREATURE, Filter::LacksType(TypeSet::ARTIFACT)]);
 
 card!(
     index = index::COMMON_CAUSE,
     oracle_id = "d1dac139-de12-46ba-94b1-42e107c2c95f",
     scryfall_id = "eae4c25f-2005-4ac0-a5f0-2fc250520995",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Common Cause",
         mana_cost = mana!("{2}{W}"),
@@ -27,16 +22,6 @@ card!(
     abilities = &[static_ability!(
         Filter::And(&[Filter::CREATURE, Filter::LacksType(TypeSet::ARTIFACT)]),
         Modifier::ModifyPT(2, 2),
-        condition = Some(Condition::AmountCompare {
-            left: &Amount::CountOf {
-                filter: &COUNT1,
-                zone: ZoneSel::Battlefield
-            },
-            op: AmountCmp::Equal,
-            right: &Amount::CountOf {
-                filter: &COUNT2,
-                zone: ZoneSel::Battlefield
-            }
-        })
+        condition = Some(Condition::AllMatchShareColor(&COMMON_COLOR1))
     ),],
 );
