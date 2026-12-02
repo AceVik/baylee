@@ -642,6 +642,26 @@ fn title_beside(commands: &mut Commands, kit: Kit, title: Entity, beside: Entity
 #[derive(Component, Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct SheetScroller;
 
+/// A lobby page's column: the whole width up to `max_width`, centred under
+/// the header whatever its parent's direction (by `align_self` in a column,
+/// by its margins in a row such as a scroll band's), and growing into the
+/// height it is given. Callers add their padding, gaps and overflow with
+/// `..page_column(max)`. The friends list takes its room from such a column
+/// and gives it back, margins included (`social::drawer::Squeezed`).
+#[must_use]
+pub fn page_column(max_width: Val) -> Node {
+    Node {
+        width: Val::Percent(100.0),
+        max_width,
+        align_self: AlignSelf::Center,
+        margin: UiRect::horizontal(Val::Auto),
+        flex_grow: 1.0,
+        min_height: px_fixed(0.0),
+        flex_direction: FlexDirection::Column,
+        ..default()
+    }
+}
+
 /// Outer padding carried from a [`sheet_box`] or [`dialog`] surface to
 /// [`sheet`] so every modal shares one viewport inset without requiring every
 /// `surfaces::sheet` caller to pass `kit` a second time.

@@ -170,13 +170,6 @@ fn page_root(commands: &mut Commands, root: Entity, kit: Kit, compact: bool) -> 
     let page = commands
         .spawn((
             Node {
-                width: percent(100),
-                max_width: px(kit.m.body_max),
-                min_height: px(0),
-                flex_grow: 1.0,
-                align_self: AlignSelf::Center,
-                margin: UiRect::horizontal(Val::Auto),
-                flex_direction: FlexDirection::Column,
                 padding: UiRect::axes(px(kit.m.body), kit.m.px(10.0)),
                 row_gap: kit.m.px(10.0),
                 overflow: if compact {
@@ -184,7 +177,7 @@ fn page_root(commands: &mut Commands, root: Entity, kit: Kit, compact: bool) -> 
                 } else {
                     Overflow::clip()
                 },
-                ..default()
+                ..surfaces::page_column(px(kit.m.body_max))
             },
             Pickable::default(),
         ))

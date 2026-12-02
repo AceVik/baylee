@@ -96,11 +96,6 @@ pub(crate) fn screen(commands: &mut Commands, root: Entity, view: &View, kit: Ki
     let body = commands
         .spawn((
             Node {
-                width: Val::Percent(100.0),
-                max_width: px_fixed(kit.m.body_max),
-                align_self: AlignSelf::Center,
-                flex_grow: 1.0,
-                min_height: px_fixed(0.0),
                 flex_direction: if side {
                     FlexDirection::Row
                 } else {
@@ -109,7 +104,7 @@ pub(crate) fn screen(commands: &mut Commands, root: Entity, view: &View, kit: Ki
                 padding: UiRect::all(px_fixed(kit.m.body)),
                 column_gap: px_fixed(kit.m.body),
                 row_gap: px_fixed(kit.m.gap),
-                ..default()
+                ..crate::shellkit::surfaces::page_column(px_fixed(kit.m.body_max))
             },
             Pickable::IGNORE,
         ))

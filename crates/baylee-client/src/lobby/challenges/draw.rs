@@ -32,17 +32,10 @@ pub(in crate::lobby) fn draw(
     let lang = state.lobby.lang();
     let body = commands
         .spawn((
+            // Centred in the scroll band's row too: the page stands under
+            // the header's middle as the Tower's does, not against the left
+            // edge.
             Node {
-                width: percent(100),
-                max_width: px_fixed(kit.m.body_max),
-                align_self: AlignSelf::Center,
-                // Centred in the scroll band's row too, where `align_self`
-                // is the vertical axis: the page stands under the header's
-                // middle as the Tower's does, not against the left edge.
-                margin: UiRect::horizontal(Val::Auto),
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                min_height: px(0),
                 row_gap: px_fixed(kit.m.gap),
                 padding: UiRect::axes(px_fixed(kit.m.body), kit.m.px(14.0)),
                 overflow: if metrics.frame == Frame::Compact {
@@ -50,7 +43,7 @@ pub(in crate::lobby) fn draw(
                 } else {
                     Overflow::scroll_y()
                 },
-                ..default()
+                ..crate::shellkit::surfaces::page_column(px_fixed(kit.m.body_max))
             },
             Pickable::default(),
         ))
