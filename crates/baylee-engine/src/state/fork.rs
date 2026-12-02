@@ -94,6 +94,7 @@ impl GameState {
             // gone into a hidden zone was seen going there.
             ltb_abilities: _,
             ltb_mana_values: _,
+            ltb_trigger_grants: _,
             ltb_controllers: _,
             ltb_powers: _,
             ltb_attachments: _,

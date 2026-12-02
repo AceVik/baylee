@@ -65,6 +65,7 @@ impl GameState {
             commander_redirect,
             pending_copied_faces,
             ltb_mana_values,
+            ltb_trigger_grants,
             ltb_controllers,
             ltb_powers,
             ltb_abilities,
@@ -293,6 +294,12 @@ impl GameState {
         ltb_attachments.hash(&mut h);
         ltb_counters.hash(&mut h);
         ltb_mana_values.hash(&mut h);
+        if !ltb_trigger_grants.is_empty() {
+            h.usize(ltb_trigger_grants.len());
+            for fx in ltb_trigger_grants {
+                hash_effect(&mut h, fx);
+            }
+        }
         h.usize(ltb_characteristics.len());
         for (object, was) in ltb_characteristics {
             object.hash(&mut h);

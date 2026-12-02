@@ -1447,6 +1447,27 @@ impl GameState {
         // table: a blink is back before any pass runs, and what returns is a
         // new object (CR 400.7) that the effect never named.
         if from_zone == Zone::Battlefield {
+            if self.effects.may_grant_triggered() {
+                for fx in self.effects.iter() {
+                    if fx.source == Some(id)
+                        && matches!(
+                            fx.duration,
+                            baylee_cards_dsl::Duration::WhileSourceOnBattlefield
+                                | baylee_cards_dsl::Duration::WhileYouControlSource
+                                | baylee_cards_dsl::Duration::WhileSourceTapped { .. }
+                        )
+                        && matches!(
+                            fx.modifier,
+                            baylee_cards_dsl::Modifier::GrantTriggered { .. }
+                                | baylee_cards_dsl::Modifier::GrantTriggeredUpToOne { .. }
+                                | baylee_cards_dsl::Modifier::GrantTriggeredDefinition(_)
+                        )
+                        && !self.ltb_trigger_grants.iter().any(|g| g.id == fx.id)
+                    {
+                        self.ltb_trigger_grants.push(fx.clone());
+                    }
+                }
+            }
             self.effects.remove_where(|fx| {
                 (matches!(
                     fx.duration,

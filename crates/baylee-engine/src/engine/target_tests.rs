@@ -578,8 +578,8 @@ const REACHES_FURTHER: &[(&str, &str)] = &[
     (
         "Seismic Wave",
         "\"Seismic Wave deals 2 damage to any target and 1 damage to each nonartifact \
-         creature target opponent controls\": the second-target damage sweep kills \
-         bystanding opposing 1/1 Llanowar Elves",
+         creature that player or that permanent's controller controls\": the 1 damage \
+         sweep kills bystanding 1/1 Llanowar Elves controlled by the target's controller",
     ),
     (
         "Fated Clash",

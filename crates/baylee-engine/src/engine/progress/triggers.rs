@@ -905,6 +905,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state.ceased.clear();
         self.state.damage_deaths.clear();
         self.state.ltb_mana_values.clear();
+        self.state.ltb_trigger_grants.clear();
         // A watch whose object has left the battlefield is spent, whether
         // the scan just fired it or the object left some other way: the
         // object it watched no longer exists (CR 400.7, 603.7b). Here and
@@ -1209,6 +1210,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.state.ceased.clear();
             self.state.damage_deaths.clear();
             self.state.ltb_mana_values.clear();
+            self.state.ltb_trigger_grants.clear();
             return;
         }
         self.queue_new_triggers();
