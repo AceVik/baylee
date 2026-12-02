@@ -9468,7 +9468,7 @@ MemorialZoomMaximum = Maximum zoom reached.
 RowCardFill = Card pictures in the background
 
 # Under it: what it does and what it costs.
-HelpCardFill = Downloads the pictures of every fully implemented card straight from Scryfall, so the deck builder and the table show them at once. Scryfall sees this device's address, as for any picture. Rests during a game. Off keeps what is already here.
+HelpCardFill = Downloads the pictures of every card straight from Scryfall, the playable ones first, so the deck builder and the table show them at once. Scryfall sees this device's address, as for any picture. Rests during a game. Off keeps what is already here.
 
 # Settings › Network: how fast it goes.
 RowCardFillPace = Download pace
@@ -9489,7 +9489,7 @@ CardFillPaceBrisk = Brisk
 RowCardFillReach = Pictures to keep
 
 # Under it: what each choice costs and gives.
-HelpCardFillReach = Thumbnails are about 150 MB for the whole pool and make the lists quick. Large pictures add about 1.1 GB and make the previews quick.
+HelpCardFillReach = Thumbnails are about 370 MB for the whole pool and make the lists quick. Large pictures add about 2.6 GB and make the previews quick; a 2 GB limit holds them for the playable cards.
 
 # Only the small pictures.
 CardFillReachThumbnails = Thumbnails

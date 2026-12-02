@@ -2832,15 +2832,19 @@ its own, the HTTP and the disk. It fetches what the deck builder and the table
 will ask for before they ask, so a first scroll through the pool and a first
 hover find their pictures on disk.
 
-*What it fetches*, read off what a draw reads: every card with
-`Coverage::Implemented` in the compiled registry (10 754 today, 110 of them
-with a second picture), at the printing a row that picks nothing shows, in two
-rounds. First `small`, front and back, which is what a row and the table draw;
-then `normal`, which is what a preview and the card window draw. And the printed
-back at `normal`. That is 21 729 pictures. One card measured 13.6 kB `small` and
-97 kB `normal`, so about 150 MB and 1.1 GB. Inside a round it is the basic lands
-and then the builder's own list (`Sort::Name`); the registry holds no date and
-no count of decks, so "newest" and "most used" are not to be had cheaply.
+*What it fetches*, read off what a draw reads: every card in the compiled
+registry, the ones this build does not play yet too (owner, 02.12.2026: the
+builder lists them and a player looks them up; until then it was
+`Coverage::Implemented` only), at the printing a row that picks nothing shows,
+in two rounds. First `small`, front and back, which is what a row and the table
+draw; then `normal`, which is what a preview and the card window draw. And the
+printed back at `normal`. One card measured 13.6 kB `small` and 97 kB `normal`,
+so for about 27 000 cards some 370 MB and 2.6 GB. Inside a round it is the
+basic lands, then the cards this build plays (`Source::playable`), then the
+rest, each in the builder's own list order (`Sort::Name`): the default 2 GB
+`Budget` holds every thumbnail and the large pictures of the playable cards, and
+only `Five` the whole pool. The registry holds no date and no count of decks, so
+"newest" and "most used" are not to be had cheaply.
 
 Left out, with the reason. `GET /printings` and `GET /pool` are a gateway's, and
 none of the fill reaches a gateway, so the builder's first opening still waits

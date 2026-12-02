@@ -82,12 +82,13 @@ impl Reach {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Budget {
-    /// One gigabyte: every thumbnail and most of the large pictures.
+    /// One gigabyte: every thumbnail and part of the large pictures.
     One,
-    /// Two: the whole pool, and room for what a player looks at.
+    /// Two: every thumbnail and the large pictures of the cards this build
+    /// plays, which the plan puts first, and room for what a player looks at.
     #[default]
     Two,
-    /// Five.
+    /// Five: the whole pool, every card at both sizes.
     Five,
 }
 
