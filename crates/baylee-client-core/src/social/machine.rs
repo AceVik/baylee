@@ -114,6 +114,12 @@ pub struct RecentPlayer {
     /// Whether they sat there as a guest, whom nobody can add.
     #[serde(default)]
     pub guest: bool,
+    /// A game was played with them, not only a waiting room shared. A
+    /// client before 02.12.2026 kept both and wrote no flag: those entries
+    /// are dropped at load (owner: "nur die Spieler ..., mit denen man zu
+    /// tun hatte, z.B. gespielt").
+    #[serde(default)]
+    pub played: bool,
 }
 
 /// A send not yet answered.
@@ -227,6 +233,8 @@ pub struct Social {
     retry_register_at: Option<u64>,
     registering: bool,
     table: Option<TableContext>,
+    /// Whether a game ran at `table` while this player sat at it.
+    played_here: bool,
     composer: Composer,
     card_candidates: Vec<CardRef>,
     active: Option<ConvId>,
@@ -288,7 +296,7 @@ impl Social {
             ))));
             device
         };
-        let state = stored
+        let mut state = stored
             .and_then(|bytes| {
                 at_rest_open(device.vault_key(), RestKind::State, STATE_FILE, &bytes).ok()
             })
@@ -299,6 +307,8 @@ impl Social {
                 device_id: device.device_id().to_string(),
                 ..StoredState::default()
             });
+        // An older client kept the people of a waiting room too (`played`).
+        state.recent.retain(|r| r.played);
         let (choice, quiet) = kept_choice(state.choice, state.quiet, state.status);
         let mut social = Self {
             me,
@@ -329,6 +339,7 @@ impl Social {
             retry_register_at: None,
             registering: false,
             table: None,
+            played_here: false,
             composer: Composer::new(),
             card_candidates: Vec::new(),
             active: None,
@@ -658,7 +669,8 @@ impl Social {
                 self.pump(now_ms, rng, &mut out);
             }
             HttpTag::AddFriend(handle) => match status {
-                200 | 201 | 409 => {}
+                200 | 201 => self.asked_out(&handle, body),
+                409 => {}
                 404 => out.push(toast(ChatPhrase::ToastNoSuchPlayer, vec![handle])),
                 429 => out.push(toast(ChatPhrase::ToastSlowDown, vec![])),
                 _ => out.push(toast(ChatPhrase::ToastRefused, vec![])),
@@ -1024,14 +1036,21 @@ impl Social {
         out
     }
 
-    /// The table the player is at, or none (§10.2). Leaving a table takes
-    /// its people into the recent players.
+    /// The table the player is at, or none (§10.2). Leaving a table where a
+    /// game ran while this player sat at it takes its people into the
+    /// recent players, newest first; a waiting room left before its game
+    /// began takes nobody (owner, 02.12.2026).
     pub fn on_table(&mut self, table: Option<TableContext>) -> Vec<Effect> {
         if self.table == table {
             return Vec::new();
         }
-        if let Some(old) = &self.table
-            && table.as_ref().is_none_or(|t| t.game != old.game)
+        let left = self
+            .table
+            .as_ref()
+            .is_some_and(|old| table.as_ref().is_none_or(|t| t.game != old.game));
+        if left
+            && std::mem::take(&mut self.played_here)
+            && let Some(old) = &self.table
         {
             let me = self.me.tag.clone();
             let people: Vec<(String, String, bool)> = old
@@ -1047,11 +1066,18 @@ impl Social {
                         handle,
                         at: self.last_now,
                         guest,
+                        played: true,
                     },
                 );
             }
             self.state.recent.truncate(RECENT_KEPT);
             self.dirty = true;
+        }
+        if left {
+            self.played_here = false;
+        }
+        if table.as_ref().is_some_and(|t| t.playing && !t.watching) {
+            self.played_here = true;
         }
         if let Some(new) = &table {
             let table_conv = new.table_conv();
@@ -1565,6 +1591,36 @@ impl Social {
 
     fn bump(&mut self) {
         self.revision += 1;
+    }
+
+    /// A request to a recent player stands at once, before the server's own
+    /// `RequestOut` arrives: the drawer stops offering them (owner,
+    /// 02.12.2026: a sent request is not offered again until withdrawn).
+    fn asked_out(&mut self, handle: &str, body: &[u8]) {
+        #[derive(Deserialize)]
+        struct Answer {
+            state: String,
+        }
+        if !serde_json::from_slice::<Answer>(body).is_ok_and(|a| a.state == "pending") {
+            return;
+        }
+        let Some(person) = self
+            .state
+            .recent
+            .iter()
+            .find(|r| r.handle == handle)
+            .map(|r| Person {
+                tag: r.tag.clone(),
+                handle: r.handle.clone(),
+                guest: r.guest,
+            })
+        else {
+            return;
+        };
+        if !self.contacts.outgoing.iter().any(|p| p.tag == person.tag) {
+            self.contacts.outgoing.push(person);
+            self.bump();
+        }
     }
 
     fn finish(&mut self, out: &mut Vec<Effect>, rng: &mut dyn Entropy) {

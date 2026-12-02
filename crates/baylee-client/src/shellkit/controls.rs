@@ -20,7 +20,8 @@ use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGra
 
 mod compact;
 pub use compact::{
-    attach_tooltip, button_compact, button_compact_with, segmented_compact, segmented_icons_compact,
+    attach_tooltip, button_compact, button_compact_squared, button_compact_with, segmented_compact,
+    segmented_icons_compact,
 };
 
 /// What every maker needs: the fonts, the sizes, and whether the labels are

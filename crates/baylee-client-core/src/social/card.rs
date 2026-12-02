@@ -149,12 +149,19 @@ impl PersonCard {
         if self.relation == Relation::Me {
             return None;
         }
-        let days = now.saturating_sub(self.played?) / DAY_MS;
-        Some(match usize::try_from(days) {
-            Ok(0) => ChatPhrase::CardPlayedToday.text(lang).to_owned(),
-            Ok(days) => ChatPhrase::CardPlayedDays.text_count(lang, days),
-            Err(_) => ChatPhrase::CardPlayedDays.text_count(lang, usize::MAX),
-        })
+        Some(played_since(lang, self.played?, now))
+    }
+}
+
+/// "Played together 3 days ago" for a game at `at`: the person card's fact,
+/// and the line under a recent player in the drawer.
+#[must_use]
+pub fn played_since(lang: Lang, at: u64, now: u64) -> String {
+    let days = now.saturating_sub(at) / DAY_MS;
+    match usize::try_from(days) {
+        Ok(0) => ChatPhrase::CardPlayedToday.text(lang).to_owned(),
+        Ok(days) => ChatPhrase::CardPlayedDays.text_count(lang, days),
+        Err(_) => ChatPhrase::CardPlayedDays.text_count(lang, usize::MAX),
     }
 }
 

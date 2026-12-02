@@ -1694,16 +1694,97 @@ fn a_guest_is_remembered_as_a_guest_among_the_recent_players() {
     let (_gw, mut alice, _bob, _carol) = table_of_three();
     let mut bob = seat(1, "Bob#0012");
     bob.guest = true;
-    alice.social.on_table(Some(waiting_room(vec![
-        seat(0, "Alice#af03"),
-        bob,
-        seat(2, "Carol#0034"),
-    ])));
+    let room = waiting_room(vec![seat(0, "Alice#af03"), bob, seat(2, "Carol#0034")]);
+    alice.social.on_table(Some(room.clone()));
+    alice.social.on_table(Some(TableContext {
+        playing: true,
+        ..room
+    }));
     alice.social.on_table(None);
     let recent = alice.social.recent_players();
     let guest = |handle: &str| recent.iter().find(|r| r.handle == handle).map(|r| r.guest);
     assert_eq!(guest("Bob#0012"), Some(true));
     assert_eq!(guest("Carol#0034"), Some(false));
+}
+
+/// Only people a game was played with are suggested, newest first: a
+/// waiting room left before its game began, or a game only watched, takes
+/// nobody (owner, 02.12.2026: "nur die Spieler ..., mit denen man zu tun
+/// hatte, z.B. gespielt").
+#[test]
+fn only_people_a_game_was_played_with_become_recent_players_newest_first() {
+    let (_gw, mut alice, _bob, _carol) = table_of_three();
+    let first = waiting_room(vec![seat(0, "Alice#af03"), seat(1, "Bob#0012")]);
+    alice.social.on_table(Some(first.clone()));
+    alice.social.on_table(None);
+    assert!(
+        alice.social.recent_players().is_empty(),
+        "a waiting room only"
+    );
+
+    alice.social.on_table(Some(TableContext {
+        game: "g2".into(),
+        playing: true,
+        watching: true,
+        me_seat: None,
+        ..first.clone()
+    }));
+    alice.social.on_table(None);
+    assert!(alice.social.recent_players().is_empty(), "a game watched");
+
+    for (game, handle) in [("g3", "Bob#0012"), ("g4", "Carol#0034")] {
+        let at = |playing| TableContext {
+            game: game.into(),
+            playing,
+            roster: vec![seat(0, "Alice#af03"), seat(1, handle)],
+            ..first.clone()
+        };
+        alice.social.on_table(Some(at(true)));
+        // The game over, the table waits again before it is left.
+        alice.social.on_table(Some(at(false)));
+        alice.social.on_table(None);
+    }
+    let recent: Vec<_> = alice
+        .social
+        .recent_players()
+        .iter()
+        .map(|r| (r.handle.as_str(), r.played))
+        .collect();
+    assert_eq!(recent, [("Carol#0034", true), ("Bob#0012", true)]);
+}
+
+/// A request sent to a recent player stands at once, before the server's
+/// own `RequestOut`, so the drawer stops offering them; its withdrawal
+/// takes it away again.
+#[test]
+fn a_request_to_a_recent_player_stands_until_it_is_withdrawn() {
+    let (mut gw, mut alice, _bob, _carol) = table_of_three();
+    let room = waiting_room(vec![seat(0, "Alice#af03"), seat(1, "Bob#0012")]);
+    alice.social.on_table(Some(TableContext {
+        playing: true,
+        ..room
+    }));
+    alice.social.on_table(None);
+    let bob = alice.social.recent_players()[0].tag.clone();
+    let effects = alice.social.on_http(
+        HttpTag::AddFriend("Bob#0012".into()),
+        201,
+        br#"{"state":"pending"}"#,
+        alice.now,
+        &mut alice.rng,
+    );
+    alice.run(&mut gw, effects);
+    let asked = alice.social.contacts().outgoing.clone();
+    assert_eq!(asked.iter().map(|p| &p.tag).collect::<Vec<_>>(), [&bob]);
+    alice.feed(
+        &mut gw,
+        Down::Friend {
+            event: FriendEvent::RequestGone,
+            person: asked[0].clone(),
+            presence: None,
+        },
+    );
+    assert!(alice.social.contacts().outgoing.is_empty());
 }
 
 /// A guest reads the lobby's chat and does not write in it. The box gives way

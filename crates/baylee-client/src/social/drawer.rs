@@ -1121,7 +1121,7 @@ fn kit_button_icon(
 ) -> Entity {
     let kit = super::zoom::kit(fonts);
     let button = match press {
-        Some(press) => controls::button_compact(
+        Some(press) => controls::button_compact_squared(
             commands,
             kit,
             icon,
@@ -1130,7 +1130,7 @@ fn kit_button_icon(
             Live::Yes,
             (UiButton, press),
         ),
-        None => controls::button_compact(
+        None => controls::button_compact_squared(
             commands,
             kit,
             icon,
@@ -1169,7 +1169,7 @@ fn invites_here(_: Option<&crate::LobbyState>, _: bool) -> bool {
 #[cfg(not(target_arch = "wasm32"))]
 fn invite_button(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
     let kit = super::zoom::kit(fonts);
-    let button = controls::button_compact(
+    let button = controls::button_compact_squared(
         commands,
         kit,
         Some(crate::hud::glyph::USER_PLUS),
@@ -1284,6 +1284,36 @@ fn heading(commands: &mut Commands, fonts: &UiFonts, text: String) -> Entity {
         .id()
 }
 
+/// The recent players the drawer offers: at most eight, the latest first,
+/// and nobody who is you, a friend, blocked, or on either side of a request.
+fn suggested(
+    machine: &baylee_client_core::social::Social,
+) -> Vec<&baylee_client_core::social::RecentPlayer> {
+    let contacts = machine.contacts();
+    let me = &machine.me().tag;
+    let pending = |tag: &str| {
+        contacts
+            .incoming
+            .iter()
+            .chain(&contacts.outgoing)
+            .any(|p| p.tag == tag)
+    };
+    machine
+        .recent_players()
+        .iter()
+        .filter(|r| {
+            &r.tag != me
+                && !contacts.is_friend(&r.tag)
+                && !contacts.is_blocked(&r.tag)
+                && !pending(&r.tag)
+        })
+        .take(8)
+        .collect()
+}
+
+/// One line of the list. It never wraps: its words give way to its buttons,
+/// which stay beside them (owner, 02.12.2026: "so dass line wrap nicht
+/// entsteht und nicht zu ugly ui führt").
 fn row(commands: &mut Commands) -> Entity {
     commands
         .spawn((
@@ -1292,12 +1322,63 @@ fn row(commands: &mut Commands) -> Entity {
                 align_items: AlignItems::Center,
                 column_gap: zpx(6.0),
                 padding: UiRect::vertical(zpx(3.0)),
-                flex_wrap: FlexWrap::Wrap,
+                flex_wrap: FlexWrap::NoWrap,
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id()
+}
+
+/// A person's name on one line, ended with "…" where the row is too narrow
+/// for it, and under it what stands between the two of you (a request, a
+/// game played) in the muted small words.
+fn person_text(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    name: &str,
+    ink: Color,
+    under: Option<String>,
+) -> Entity {
+    let column = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: zpx(0.0),
+                row_gap: zpx(1.0),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let words = commands
+        .spawn((
+            Text::new(name),
+            crate::buildui::ElideText::new(name),
+            tf(fonts, z(12.0)),
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(column).add_child(words);
+    if let Some(under) = under {
+        let small = commands
+            .spawn((
+                Text::new(under.as_str()),
+                crate::buildui::ElideText::new(under),
+                tf(fonts, z(10.5)),
+                TextColor(tokens::MUTED),
+                TextLayout::no_wrap(),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(column).add_child(small);
+    }
+    column
 }
 
 fn label(
@@ -1667,12 +1748,12 @@ fn sync_drawer(
                 Shown::Online,
                 person.guest,
             );
-            let name = label(
+            let name = person_text(
                 &mut commands,
                 &fonts,
-                person.handle.clone(),
+                &person.handle,
                 tokens::INK,
-                true,
+                Some(ChatPhrase::CardAskedYou.text(lang).to_owned()),
             );
             let yes = small_button(
                 &mut commands,
@@ -1702,16 +1783,12 @@ fn sync_drawer(
                 Shown::Offline,
                 person.guest,
             );
-            let name = label(
+            let name = person_text(
                 &mut commands,
                 &fonts,
-                format!(
-                    "{}  · {}",
-                    person.handle,
-                    ChatPhrase::RequestSent.text(lang)
-                ),
-                tokens::MUTED,
-                true,
+                &person.handle,
+                tokens::INK,
+                Some(ChatPhrase::CardAsked.text(lang).to_owned()),
             );
             let undo = small_button(
                 &mut commands,
@@ -2095,19 +2172,17 @@ fn sync_drawer(
         &view.offline,
         ChatPhrase::SectionOffline,
     );
-    // Recent players.
-    let recent: Vec<_> = machine
-        .recent_players()
-        .iter()
-        .filter(|r| !machine.contacts().is_friend(&r.tag) && r.tag != me.tag)
-        .take(8)
-        .collect();
+    // Recent players: the people a game was played with, the latest first,
+    // offered only while nothing stands between you yet (owner, 02.12.2026:
+    // a request sent is not offered again until it is withdrawn).
+    let recent = suggested(machine);
     if !me.guest && !recent.is_empty() {
         kids.push(heading(
             &mut commands,
             &fonts,
             ChatPhrase::RecentPlayers.text(lang).to_string(),
         ));
+        let now = super::now_ms();
         for player in recent {
             let line = row(&mut commands);
             // The row answers the pointer only so that their card can open.
@@ -2122,23 +2197,21 @@ fn sync_drawer(
                 Shown::Offline,
                 player.guest,
             );
-            let name = label(
+            let under = if player.guest {
+                ChatPhrase::CardGuest.text(lang).to_owned()
+            } else {
+                baylee_client_core::social::card::played_since(lang, player.at, now)
+            };
+            let name = person_text(
                 &mut commands,
                 &fonts,
-                player.handle.clone(),
+                &player.handle,
                 tokens::INK,
-                true,
+                Some(under),
             );
-            let add = if player.guest {
-                label(
-                    &mut commands,
-                    &fonts,
-                    ChatPhrase::GuestNoContact.text(lang).to_string(),
-                    tokens::MUTED,
-                    false,
-                )
-            } else {
-                kit_button_icon(
+            commands.entity(line).add_children(&[avatar, name]);
+            if !player.guest {
+                let add = kit_button_icon(
                     &mut commands,
                     &fonts,
                     Some(glyph::USER_PLUS),
@@ -2146,9 +2219,9 @@ fn sync_drawer(
                     Weight::Secondary,
                     Some(DrawerPress::AddRecent(player.handle.clone())),
                     None,
-                )
-            };
-            commands.entity(line).add_children(&[avatar, name, add]);
+                );
+                commands.entity(line).add_child(add);
+            }
             kids.push(line);
         }
     }
@@ -2165,13 +2238,7 @@ fn sync_drawer(
                 Pickable::default(),
                 crate::shellkit::avatar::PersonLink::row(person.handle.clone(), person.guest),
             ));
-            let name = label(
-                &mut commands,
-                &fonts,
-                person.handle.clone(),
-                tokens::MUTED,
-                true,
-            );
+            let name = person_text(&mut commands, &fonts, &person.handle, tokens::MUTED, None);
             let undo = small_button(
                 &mut commands,
                 &fonts,

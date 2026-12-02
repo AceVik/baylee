@@ -21,6 +21,29 @@ pub fn button_compact(
     button_compact_with(commands, kit, icon, text, weight, live, &[], action)
 }
 
+/// [`button_compact`] with a control's corner instead of a pill's, the
+/// corner the dialogs' buttons have: for the rows of a list, where a pill
+/// reads as a tag (owner, 02.12.2026, the contacts: "etwas weniger border
+/// radius").
+pub fn button_compact_squared(
+    commands: &mut Commands,
+    kit: Kit,
+    icon: Option<char>,
+    text: &str,
+    weight: Weight,
+    live: Live,
+    action: impl Bundle,
+) -> Entity {
+    compact(
+        commands,
+        kit,
+        (icon, text, weight, live),
+        &[],
+        RADIUS_CONTROL,
+        action,
+    )
+}
+
 /// A compact button with caller-provided decorations after its label, such
 /// as the builder's unsaved mark and keyboard shortcut.
 #[allow(clippy::too_many_arguments)] // same control plus optional trailing decorations
@@ -32,6 +55,24 @@ pub fn button_compact_with(
     weight: Weight,
     live: Live,
     trailing: &[Entity],
+    action: impl Bundle,
+) -> Entity {
+    compact(
+        commands,
+        kit,
+        (icon, text, weight, live),
+        trailing,
+        RADIUS_PILL,
+        action,
+    )
+}
+
+fn compact(
+    commands: &mut Commands,
+    kit: Kit,
+    (icon, text, weight, live): (Option<char>, &str, Weight, Live<'_>),
+    trailing: &[Entity],
+    radius: f32,
     action: impl Bundle,
 ) -> Entity {
     let dead = matches!(live, Live::No(_));
@@ -51,7 +92,7 @@ pub fn button_compact_with(
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
+                border_radius: BorderRadius::all(px_fixed(radius)),
                 overflow: Overflow::clip(),
                 ..default()
             },
