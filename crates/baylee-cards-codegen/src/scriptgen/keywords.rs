@@ -3770,6 +3770,7 @@ impl Tx<'_> {
                             .or_else(|| self.wave26f_moved_replacement(spec))
                             .or_else(|| self.wave27e_replacement(spec))
                             .or_else(|| self.wave16c_replacement(spec))
+                            .or_else(|| self.wave28_filters_trig_replacement(spec))
                             .is_some()
                         {
                             return Some(());
@@ -3777,7 +3778,8 @@ impl Tx<'_> {
                         self.body.statics.truncate(saved_statics);
                         self.body.enter_modifiers.truncate(saved_enter_mods);
                         self.body.abilities.truncate(saved_abilities);
-                        *self.unclaimed.borrow_mut() = extra_unclaimed;
+                        let next_unclaimed = self.unclaimed.borrow().clone().or(extra_unclaimed);
+                        *self.unclaimed.borrow_mut() = next_unclaimed;
                         None
                     }
                     super::saga_ward_convoke::ExtraOutcome::Pass => self.replacement(spec),
@@ -3944,6 +3946,7 @@ impl Tx<'_> {
                 .or_else(|| self.wave26f_moved_replacement(spec))
                 .or_else(|| self.wave16c_replacement(spec))
                 .or_else(|| self.enters_under_chosen_opponent_control(spec))
+                .or_else(|| self.wave28_filters_trig_replacement(spec))
                 .is_some()
             {
                 return Some(());
@@ -3970,6 +3973,7 @@ impl Tx<'_> {
                 .wave24e_self_etb_moved_replacement(spec)
                 .or_else(|| self.wave26f_moved_replacement(spec))
                 .or_else(|| self.wave16c_replacement(spec))
+                .or_else(|| self.wave28_filters_trig_replacement(spec))
                 .is_some()
             {
                 return Some(());
