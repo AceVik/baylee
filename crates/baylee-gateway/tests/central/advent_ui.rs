@@ -1,4 +1,6 @@
 //! The native calendar fixture only runs inside the owned, disposable integration DB.
+#[path = "advent_ui/attested.rs"]
+mod attested;
 #[path = "advent_ui/table.rs"]
 mod table;
 use super::{Account, Endpoint, PASSWORD, Runtime, common, ui_fixture};
@@ -209,6 +211,8 @@ pub(super) fn exercise(
         }
         check_captures();
     } else {
+        // The engine puzzle's door 1, credited through the official gateway.
+        attested::exercise(rt, operator, host, origin, &account, year, reward);
         // Same signed API and fixed synthetic choices as the UI path.
         for (attackers, expected) in [(0, false), (1, true)] {
             let line = Line(vec![Move::Attack { attackers }]);
