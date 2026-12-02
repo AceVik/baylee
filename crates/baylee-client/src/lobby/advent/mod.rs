@@ -202,6 +202,22 @@ impl Default for Book {
         }
     }
 }
+/// For a lobby test that counts the account's jobs and is not about the
+/// calendar: the book of the account the lobby holds has asked and been
+/// answered, so `tick` sends nothing for an hour. Since the sign-in ask
+/// (`Season::Unasked`) the book otherwise asks in the first frame, whatever
+/// hub is open, and fills the test's four-slot job queue.
+#[cfg(test)]
+pub(crate) fn answered_for_test(app: &mut App) {
+    let owner = app.world().resource::<LobbyState>().central_handle();
+    *app.world_mut().resource_mut::<Book>() = Book {
+        owner,
+        refresh: Instant::now() + std::time::Duration::from_secs(3600),
+        inventory_loaded: true,
+        season: Season::Answered,
+        ..Default::default()
+    };
+}
 impl Book {
     pub(crate) fn belongs_to(&self, handle: &AccountHandle) -> bool {
         handle.is_active()

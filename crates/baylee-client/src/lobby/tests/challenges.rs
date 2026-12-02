@@ -19,6 +19,9 @@ fn screen(lang: Lang) -> (App, std::sync::mpsc::Receiver<central::Job>) {
         state.hub = Hub::Challenges;
         state.ensure_central_lobby(&Mailbox::default());
     }
+    // These tests count the challenge's own jobs; the calendar's sign-in ask
+    // is not one of them.
+    crate::lobby::advent::answered_for_test(&mut app);
     app.update();
     settle(&mut app);
     let id = *uuid::Uuid::now_v7().as_bytes();
