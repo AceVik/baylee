@@ -1,0 +1,55 @@
+//! Zero-gate promotion wave 4 shard B (`promo-crea-2`): 50 creature tests.
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+mod agrus_kos_wojek_veteran;
+mod autochthon_wurm;
+mod blazing_archon;
+mod centaur_safeguard;
+mod civic_wayfinder;
+mod coalhauler_swine;
+mod conclave_equenaut;
+mod conclave_phalanx;
+mod dark_confidant;
+mod dimir_house_guard;
+mod divebomber_griffin;
+mod drift_of_phantasms;
+mod drooling_groodion;
+mod ethereal_usher;
+mod firemane_angel;
+mod flame_kin_zealot;
+mod gate_hound;
+mod ghost_lit_raider;
+mod ghosts_of_the_innocent;
+mod golgari_grave_troll;
+mod grave_shell_scarab;
+mod greater_mossdog;
+mod grozoth;
+mod guardian_of_vitu_ghazi;
+mod hunted_dragon;
+mod hunted_horror;
+mod hunted_lammasu;
+mod hunted_phantasm;
+mod hunted_troll;
+mod indentured_oaf;
+mod kiyomaro_first_to_stand;
+mod lurking_informant;
+mod mortipede;
+mod necroplasm;
+mod netherborn_phalanx;
+mod ordruun_commando;
+mod phytohydra;
+mod root_kin_ally;
+mod sanguine_praetor;
+mod savage_thallid;
+mod scab_clan_mauler;
+mod selesnya_guildmage;
+mod skyrider_trainee;
+mod sporesower_thallid;
+mod stalking_vengeance;
+mod thallid_germinator;
+mod thallid_shell_dweller;
+mod thelonite_hermit;
+mod twilight_drover;
+mod vedalken_dismisser;
