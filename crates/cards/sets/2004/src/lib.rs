@@ -773,6 +773,8 @@ pub mod shizo_death_s_storehouse;
 pub mod shriveling_rot;
 #[path = "dst/shunt.rs"]
 pub mod shunt;
+#[path = "chk/sideswipe.rs"]
+pub mod sideswipe;
 #[path = "chk/sift_through_sands.rs"]
 pub mod sift_through_sands;
 #[path = "5dn/silent_arbiter.rs"]

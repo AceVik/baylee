@@ -256,6 +256,13 @@ fn acts_on_target(effect: &Effect) -> bool {
         effect,
         Effect::PumpTarget { .. }
             | Effect::PutCountersDivided { .. }
+            | Effect::Destroy { .. }
+            | Effect::Fight { .. }
+            | Effect::GraveyardToHand { .. }
+            | Effect::CounterTargetSpell
+            | Effect::CounterTargetSpellOrAbility
+            | Effect::AddCounter { .. }
+            | Effect::CreateTokenCopy { .. }
             | Effect::CreateContinuousEffect {
                 filter: Filter::This,
                 ..
@@ -281,16 +288,25 @@ pub(super) fn target_reuse(ability: &AbilityDef) -> Option<&'static Filter> {
         for effect in branch.effects {
             // A sibling conditional upgrade ("up to one target creature
             // can't block; if you're the monarch, creatures can't block")
-            // or a team keyword/pump grant following divided counters
-            // ("Distribute four +1/+1 counters among up to four target
-            // creatures you control. Creatures you control gain vigilance...")
-            // is intentional when another top-level effect already uses
-            // the target. A lone conditional or pump sweep without a targeted
-            // effect is still caught.
+            // or a team sweep/follow-up clause beside an effect that already
+            // acts on the target (e.g. Fight + team PumpFilter, Destroy +
+            // SacrificeFilter/PumpFilter, CounterSpell + PlayersCantCast,
+            // CreateTokenCopy + PumpFilter, or IfKicked AddCounterFilter)
+            // is intentional. A lone sweep without a targeted effect is
+            // still caught.
             if (has_target_effect
                 && matches!(
                     effect,
-                    Effect::IfCondition { .. } | Effect::DealDamageEach { .. }
+                    Effect::IfCondition { .. }
+                        | Effect::IfKicked { .. }
+                        | Effect::DealDamageEach { .. }
+                        | Effect::PumpFilter { .. }
+                        | Effect::SacrificeFilter { .. }
+                        | Effect::AddCounterFilter { .. }
+                        | Effect::CreateContinuousEffect {
+                            modifier: Modifier::PlayersCantCast { .. },
+                            ..
+                        }
                 ))
                 || (has_divided_counters && matches!(effect, Effect::PumpFilter { .. }))
                 || matches!(effect, Effect::WithSecondTarget(_))

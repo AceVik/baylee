@@ -110,6 +110,20 @@ fn conditional_sweep_beside_targeted_effect_is_allowed_but_lone_conditional_swee
         then: &MONARCH_UPGRADE,
         otherwise: &[],
     }];
+    static DESTROY_AND_SWEEP: [Effect; 2] = [
+        Effect::Destroy {
+            target: TargetSpec::Object(&Filter::CREATURE),
+            no_regen: false,
+        },
+        Effect::PumpFilter {
+            filter: &Filter::CREATURE,
+            controlled_by: None,
+            power: Amount::Fixed(1),
+            toughness: Amount::Fixed(1),
+            keywords: KeywordSet::EMPTY,
+            duration: Duration::UntilEndOfTurn,
+        },
+    ];
 
     let allowed = AbilityDef::Triggered {
         trigger: Trigger::Attacks(&Filter::This),
@@ -142,6 +156,18 @@ fn conditional_sweep_beside_targeted_effect_is_allowed_but_lone_conditional_swee
         target_reuse(&lone_broken),
         Some(&Filter::CREATURE),
         "a lone conditional sweep without a targeted effect is still caught"
+    );
+
+    let sibling_sweep = AbilityDef::Spell {
+        effects: &DESTROY_AND_SWEEP,
+        targets: Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+        second_targets: None,
+        third_targets: None,
+        condition: None,
+    };
+    assert!(
+        target_reuse(&sibling_sweep).is_none(),
+        "a sibling sweep beside a targeted Destroy is intentional"
     );
 }
 

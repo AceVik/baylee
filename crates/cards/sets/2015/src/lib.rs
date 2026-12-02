@@ -1125,6 +1125,8 @@ pub mod shape_the_sands;
 pub mod shatterskull_recruit;
 #[path = "ddp/sheer_drop.rs"]
 pub mod sheer_drop;
+#[path = "dtk/sheltered_aerie.rs"]
+pub mod sheltered_aerie;
 #[path = "c15/shielded_by_faith.rs"]
 pub mod shielded_by_faith;
 #[path = "dtk/shieldhide_dragon.rs"]

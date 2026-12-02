@@ -873,6 +873,8 @@ pub mod peggy_carter_secret_agent;
 pub mod pest_mascot;
 #[path = "soc/pest_rescuer.rs"]
 pub mod pest_rescuer;
+#[path = "sos/pestbrood_sloth.rs"]
+pub mod pestbrood_sloth;
 #[path = "msh/pet_avengers.rs"]
 pub mod pet_avengers;
 #[path = "psos/petrified_hamlet.rs"]
@@ -1021,6 +1023,8 @@ pub mod scolding_administrator;
 pub mod scorched_geyser;
 #[path = "msc/secure_detention.rs"]
 pub mod secure_detention;
+#[path = "sos/send_in_the_pest.rs"]
+pub mod send_in_the_pest;
 #[path = "msh/serpent_specialist.rs"]
 pub mod serpent_specialist;
 #[path = "msc/shang_chi_martial_mentor.rs"]

@@ -645,7 +645,8 @@ fn the_table_reads_most_of_what_the_pool_activates() {
     // Unerring Sling, Keldon Battlewagon, and Impelled Giant readable (+3 read),
     // and unlocking Entropic Battlecruiser, The Eternity Elevator, and Borg Cube
     // adds 3 readable Station activations (+3 read, +3 total).
-    assert_eq!((read, of), (6156, 8090), "activated/loyalty reader census");
+    // Held-back pure-paper unblocks (+40 cards) add 3 read and 7 total non-mana activations.
+    assert_eq!((read, of), (6159, 8097), "activated/loyalty reader census");
 
     // Pin the new readable rows to their cards rather than only to the census.
     for (name, label) in [

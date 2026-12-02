@@ -357,6 +357,8 @@ pub mod splatter_goblin;
 pub mod sprouting_goblin;
 #[path = "dmu/stall_for_time.rs"]
 pub mod stall_for_time;
+#[path = "dmu/strength_of_the_coalition.rs"]
+pub mod strength_of_the_coalition;
 #[path = "dmu/stronghold_arena.rs"]
 pub mod stronghold_arena;
 #[path = "dmu/sunbathing_rootwalla.rs"]

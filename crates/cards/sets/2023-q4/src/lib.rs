@@ -501,6 +501,8 @@ pub mod river_herald_scout;
 pub mod rms_titanic;
 #[path = "lci/roaming_throne.rs"]
 pub mod roaming_throne;
+#[path = "who/romana_ii.rs"]
+pub mod romana_ii;
 #[path = "lci/ruin_lurker_bat.rs"]
 pub mod ruin_lurker_bat;
 #[path = "who/run_for_your_life.rs"]
@@ -609,6 +611,8 @@ pub mod terror_tide;
 pub mod the_belligerent;
 #[path = "lci/the_everflowing_well.rs"]
 pub mod the_everflowing_well;
+#[path = "who/the_fifth_doctor.rs"]
+pub mod the_fifth_doctor;
 #[path = "who/the_flux.rs"]
 pub mod the_flux;
 #[path = "who/the_fugitive_doctor.rs"]
@@ -617,6 +621,12 @@ pub mod the_fugitive_doctor;
 pub mod the_indomitable;
 #[path = "who/the_master_mesmerist.rs"]
 pub mod the_master_mesmerist;
+#[path = "who/the_sixth_doctor.rs"]
+pub mod the_sixth_doctor;
+#[path = "who/the_third_doctor.rs"]
+pub mod the_third_doctor;
+#[path = "who/the_thirteenth_doctor.rs"]
+pub mod the_thirteenth_doctor;
 #[path = "lci/thousand_moons_crackshot.rs"]
 pub mod thousand_moons_crackshot;
 #[path = "lci/thousand_moons_smithy.rs"]

@@ -7918,6 +7918,33 @@ pub static KRAKEN_1_1_BLUE_TRAMPLE: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 1/1 black Skeleton.
+pub static SKELETON_1_1_BLACK_A308A7E94: TokenDef = TokenDef {
+    name: "Skeleton",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SKELETON],
+    power: Some(1),
+    toughness: Some(1),
+    abilities: &[activated!(
+        cost!("{B}"),
+        &[Effect::regenerate(TargetSpec::ThisObject)]
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 colorless enchantment artifact Golem.
+pub static GOLEM_ENCHANTMENT_ARTIFACT_3_3: TokenDef = TokenDef {
+    name: "Golem",
+    types: TypeSet::ENCHANTMENT
+        .union(TypeSet::ARTIFACT)
+        .union(TypeSet::CREATURE),
+    subtypes: &[creature::GOLEM],
+    power: Some(3),
+    toughness: Some(3),
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9309,6 +9336,8 @@ pub static ALL: &[&TokenDef] = &[
     &OGRE_3_3_RED,
     &GOBLIN_WARRIOR_1_1_RED_GREEN,
     &KRAKEN_1_1_BLUE_TRAMPLE,
+    &SKELETON_1_1_BLACK_A308A7E94,
+    &GOLEM_ENCHANTMENT_ARTIFACT_3_3,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -9911,6 +9940,8 @@ pub static GENERATED: &[&TokenDef] = &[
     &OGRE_3_3_RED,
     &GOBLIN_WARRIOR_1_1_RED_GREEN,
     &KRAKEN_1_1_BLUE_TRAMPLE,
+    &SKELETON_1_1_BLACK_A308A7E94,
+    &GOLEM_ENCHANTMENT_ARTIFACT_3_3,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

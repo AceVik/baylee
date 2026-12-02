@@ -93,6 +93,8 @@ pub mod bitter_reunion;
 pub mod bladecoil_serpent;
 #[path = "bro/blanchwood_prowler.rs"]
 pub mod blanchwood_prowler;
+#[path = "40k/blight_grenade.rs"]
+pub mod blight_grenade;
 #[path = "bro/blitz_automaton.rs"]
 pub mod blitz_automaton;
 #[path = "40k/blood_for_the_blood_god.rs"]

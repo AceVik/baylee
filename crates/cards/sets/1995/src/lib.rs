@@ -229,6 +229,8 @@ pub mod dreams_of_the_dead;
 pub mod drift_of_the_dead;
 #[path = "ice/drought.rs"]
 pub mod drought;
+#[path = "hml/drudge_spell.rs"]
+pub mod drudge_spell;
 #[path = "hml/dry_spell.rs"]
 pub mod dry_spell;
 #[path = "ice/dwarven_armory.rs"]

@@ -321,6 +321,8 @@ pub mod flesh_burrower;
 pub mod floodfarm_verge;
 #[path = "blc/flubs_the_fool.rs"]
 pub mod flubs_the_fool;
+#[path = "blb/for_the_common_good.rs"]
+pub mod for_the_common_good;
 #[path = "dsc/formless_genesis.rs"]
 pub mod formless_genesis;
 #[path = "blc/fortune_teller_s_talent.rs"]

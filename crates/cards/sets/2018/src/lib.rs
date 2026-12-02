@@ -1547,10 +1547,14 @@ pub mod two_headed_zombie;
 pub mod uncomfortable_chill;
 #[path = "grn/undercity_necrolisk.rs"]
 pub mod undercity_necrolisk;
+#[path = "grn/undercity_uprising.rs"]
+pub mod undercity_uprising;
 #[path = "grn/unexplained_disappearance.rs"]
 pub mod unexplained_disappearance;
 #[path = "dom/untamed_kavu.rs"]
 pub mod untamed_kavu;
+#[path = "grn/urban_utopia.rs"]
+pub mod urban_utopia;
 #[path = "dom/urgoros_the_empty_one.rs"]
 pub mod urgoros_the_empty_one;
 #[path = "m19/ursine_champion.rs"]

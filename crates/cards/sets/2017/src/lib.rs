@@ -567,6 +567,8 @@ pub mod gideon_s_defeat;
 pub mod gideon_s_intervention;
 #[path = "akh/gideon_s_resolve.rs"]
 pub mod gideon_s_resolve;
+#[path = "akh/gift_of_paradise.rs"]
+pub mod gift_of_paradise;
 #[path = "hou/gift_of_strength.rs"]
 pub mod gift_of_strength;
 #[path = "aer/gifted_aetherborn.rs"]
@@ -941,6 +943,8 @@ pub mod neheb_the_worthy;
 pub mod nest_robber;
 #[path = "akh/never.rs"]
 pub mod never;
+#[path = "xln/new_horizons.rs"]
+pub mod new_horizons;
 #[path = "hou/nicol_bolas_god_pharaoh.rs"]
 pub mod nicol_bolas_god_pharaoh;
 #[path = "hou/nicol_bolas_the_deceiver.rs"]
@@ -1411,6 +1415,8 @@ pub mod tattered_mummy;
 pub mod teferi_s_protection;
 #[path = "akh/temmet_vizier_of_naktamun.rs"]
 pub mod temmet_vizier_of_naktamun;
+#[path = "xln/tempest_caller.rs"]
+pub mod tempest_caller;
 #[path = "hou/tenacious_hunter.rs"]
 pub mod tenacious_hunter;
 #[path = "xln/territorial_hammerskull.rs"]
@@ -1459,6 +1465,8 @@ pub mod torment_of_hailfire;
 pub mod torment_of_scarabs;
 #[path = "hou/torment_of_venom.rs"]
 pub mod torment_of_venom;
+#[path = "hou/tragic_lesson.rs"]
+pub mod tragic_lesson;
 #[path = "c17/traverse_the_outlands.rs"]
 pub mod traverse_the_outlands;
 #[path = "aer/treasure_keeper.rs"]
@@ -1483,6 +1491,8 @@ pub mod trophy_mage;
 pub mod trueheart_duelist;
 #[path = "akh/trueheart_twins.rs"]
 pub mod trueheart_twins;
+#[path = "aer/unbridled_growth.rs"]
+pub mod unbridled_growth;
 #[path = "hou/uncage_the_menagerie.rs"]
 pub mod uncage_the_menagerie;
 #[path = "pxln/unclaimed_territory.rs"]

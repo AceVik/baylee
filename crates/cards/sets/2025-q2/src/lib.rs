@@ -573,6 +573,8 @@ pub mod nightblade_brigade;
 pub mod ninja_s_blades;
 #[path = "fic/o_aka_traveling_merchant.rs"]
 pub mod o_aka_traveling_merchant;
+#[path = "fin/omega_heartless_evolution.rs"]
+pub mod omega_heartless_evolution;
 #[path = "tdm/osseous_exhale.rs"]
 pub mod osseous_exhale;
 #[path = "fin/overkill.rs"]
@@ -947,6 +949,8 @@ pub mod vivi_ornitier;
 pub mod vivi_s_persistence;
 #[path = "ptdm/voice_of_victory.rs"]
 pub mod voice_of_victory;
+#[path = "tdm/wail_of_war.rs"]
+pub mod wail_of_war;
 #[path = "tdm/war_effort.rs"]
 pub mod war_effort;
 #[path = "fic/warrior_s_resolve.rs"]

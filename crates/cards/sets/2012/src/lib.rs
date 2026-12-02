@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "rtr/abrupt_decay.rs"]
 pub mod abrupt_decay;
+#[path = "avr/abundant_growth.rs"]
+pub mod abundant_growth;
 #[path = "rtr/aerial_predation.rs"]
 pub mod aerial_predation;
 #[path = "m13/ajani_caller_of_the_pride.rs"]
@@ -411,6 +413,8 @@ pub mod explosive_impact;
 pub mod exquisite_blood;
 #[path = "rtr/eyes_in_the_skies.rs"]
 pub mod eyes_in_the_skies;
+#[path = "rtr/faerie_impostor.rs"]
+pub mod faerie_impostor;
 #[path = "m13/faerie_invaders.rs"]
 pub mod faerie_invaders;
 #[path = "dka/faithless_looting.rs"]

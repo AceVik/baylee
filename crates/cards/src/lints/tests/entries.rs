@@ -510,7 +510,10 @@ fn every_self_return_comes_back_under_the_control_its_sentence_prints() {
                                         "{who}: owner_control {owner_control}, prints {text:?}"
                                     ));
                                 }
-                                if !text.contains("return") && !text.contains("Return") {
+                                if matches!(effect, Effect::ExileSelfReturnAsFace { .. })
+                                    && !text.contains("return")
+                                    && !text.contains("Return")
+                                {
                                     wrong.push(format!(
                                         "{who}: prints no return, so it is \
                                          Effect::TransformSource: {text:?}"

@@ -1367,6 +1367,8 @@ pub mod stalking_drone;
 pub mod stallion_of_ashmouth;
 #[path = "kld/start_your_engines.rs"]
 pub mod start_your_engines;
+#[path = "psoi/startled_awake.rs"]
+pub mod startled_awake;
 #[path = "emn/steadfast_cathar.rs"]
 pub mod steadfast_cathar;
 #[path = "emn/stensia_banquet.rs"]
@@ -1637,6 +1639,8 @@ pub mod weapons_trainer;
 pub mod weaver_of_lightning;
 #[path = "emn/weirded_vampire.rs"]
 pub mod weirded_vampire;
+#[path = "soi/weirding_wood.rs"]
+pub mod weirding_wood;
 #[path = "kld/weldfast_monitor.rs"]
 pub mod weldfast_monitor;
 #[path = "kld/weldfast_wingsmith.rs"]

@@ -1289,10 +1289,27 @@ pub fn upkeep_bounce_board(
     pay: bool,
 ) -> (Engine<RegistryLookup>, ObjectId, [ObjectId; 4]) {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(if pay { 940 } else { 941 }, island())
-        .battlefield(0, &[card, island(), island(), plains()])
-        .battlefield(1, &[island()])
-        .start();
+    let is_aura = baylee_cards::by_index(card).is_some_and(|def| {
+        def.faces[0]
+            .subtypes
+            .contains(&baylee_core::generated::subtypes::enchantment::AURA)
+    });
+    let mut duel = Duel::new(if pay { 940 } else { 941 }, island())
+        .battlefield(0, &[card, island(), island(), plains()]);
+    if is_aura {
+        duel = duel.battlefield(1, &[island(), gray_ogre()]);
+    } else {
+        duel = duel.battlefield(1, &[island()]);
+    }
+    let mut engine = duel.start();
+    if is_aura {
+        let aura = on_battlefield(&engine, p0, card).expect("the upkeep Aura is out");
+        let host = on_battlefield(&engine, p1, gray_ogre()).expect("host creature is out");
+        engine
+            .dev_state_mut(p0)
+            .expect("harness")
+            .attach(aura, host);
+    }
     keep_mulligans(&mut engine);
     pass_until(&mut engine, |e| {
         e.state().turn.active == p0
@@ -1417,6 +1434,108 @@ pub fn upkeep_bounce_is_paid_or_sacrificed(
             "{}: only the paid land leaves",
             def.name()
         );
+    }
+}
+
+/// Plays a non-land card whose ETB trigger or spell resolution asks
+/// `PlayerMayPayCostOr { cost: ReturnToHand(..), .. }` with both paying
+/// (returning a matching permanent to hand) and declining (taking the
+/// fallback: sacrifice or discard).
+pub fn non_land_return_payment_is_paid_or_declined(def: &baylee_cards_dsl::CardDef) {
+    let p0 = PlayerId::new(0);
+    let is_permanent = def.faces[0].types.intersects(
+        TypeSet::CREATURE
+            .union(TypeSet::ARTIFACT)
+            .union(TypeSet::ENCHANTMENT)
+            .union(TypeSet::PLANESWALKER),
+    );
+    for pay in [true, false] {
+        let mut engine = Duel::new(if pay { 950 } else { 951 }, island())
+            .battlefield(
+                0,
+                &[
+                    plains(),
+                    plains(),
+                    island(),
+                    island(),
+                    island(),
+                    gray_ogre(),
+                    ornithopter(),
+                    sol_ring(),
+                ],
+            )
+            .hand(0, &[def.index])
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, p0);
+        tap_all_mana(&mut engine, p0);
+        cast_from_hand(&mut engine, p0, def.index);
+        pass_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseCards { .. })
+        });
+        let Pending::ChooseCards {
+            player,
+            options,
+            prompt,
+            min,
+            max,
+            ..
+        } = engine.pending().clone()
+        else {
+            panic!("{}: expected CostReturn prompt", def.name());
+        };
+        assert_eq!(player, p0, "{}: controller answers", def.name());
+        assert_eq!(prompt, ChoicePrompt::CostReturn, "{}", def.name());
+        assert_eq!((min, max), (0, 1), "{}: return one or decline", def.name());
+        assert!(
+            !options.is_empty(),
+            "{}: legal permanent to return",
+            def.name()
+        );
+        let chosen = options[0];
+        engine
+            .apply(
+                p0,
+                PlayerAction::ChooseObjects {
+                    objects: if pay { vec![chosen] } else { Vec::new() },
+                },
+            )
+            .unwrap();
+        if !pay
+            && let Pending::ChooseCards {
+                player,
+                options: disc,
+                ..
+            } = engine.pending().clone()
+        {
+            engine
+                .apply(
+                    player,
+                    PlayerAction::ChooseObjects {
+                        objects: vec![disc[0]],
+                    },
+                )
+                .unwrap();
+        }
+        pass_until(&mut engine, stack_is_empty);
+        assert_eq!(
+            engine
+                .state()
+                .zones
+                .list(ZoneLocation::Hand(p0))
+                .contains(&chosen),
+            pay,
+            "{}: paid permanent returns to hand iff paid",
+            def.name()
+        );
+        if is_permanent {
+            assert_eq!(
+                on_battlefield(&engine, p0, def.index).is_some(),
+                pay,
+                "{}: paying keeps permanent; declining sacrifices it",
+                def.name()
+            );
+        }
     }
 }
 
