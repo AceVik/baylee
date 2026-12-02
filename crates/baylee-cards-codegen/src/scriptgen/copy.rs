@@ -17,9 +17,11 @@ impl Tx<'_> {
     ) -> Option<Vec<String>> {
         p.claim_label("ChoiceTitle", "Choices");
         let choices_raw = p.take("Choices")?;
-        if p.has("ExcludeChosen") {
-            return None;
-        }
+        let exclude_chosen = match p.take("ExcludeChosen").as_deref() {
+            None | Some("False") => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
         let choice_zone_raw = p.take("ChoiceZone");
         let (choose_zone, filter_expr) = match choice_zone_raw.as_deref() {
             None | Some("Battlefield") => (
@@ -79,13 +81,25 @@ impl Tx<'_> {
         if second_target_here {
             return None;
         }
-        let subject = if clone_target.as_deref() == Some("Targeted") && obj_target.is_some() {
-            "TargetSlot::First"
+        let (subject, subject_filter) = if let Some(valid) = clone_target
+            .as_deref()
+            .and_then(|s| s.strip_prefix("Valid "))
+        {
+            if !exclude_chosen || choose_zone != "ChooseZone::Battlefield" || obj_target.is_some() {
+                return None;
+            }
+            let subj_expr = self.filter_expr(valid.trim())?;
+            let subj_name = self.body.filter_static("COPY_SUBJ", &subj_expr);
+            ("TargetSlot::This", format!("Some(&{subj_name})"))
+        } else if exclude_chosen {
+            return None;
+        } else if clone_target.as_deref() == Some("Targeted") && obj_target.is_some() {
+            ("TargetSlot::First", "None".to_string())
         } else if matches!(clone_target.as_deref(), None | Some("Self")) {
             if !self.on_a_spell && obj_target.is_none() {
-                "TargetSlot::This"
+                ("TargetSlot::This", "None".to_string())
             } else if self.on_a_spell && obj_target.is_some() {
-                "TargetSlot::First"
+                ("TargetSlot::First", "None".to_string())
             } else {
                 return None;
             }
@@ -97,7 +111,7 @@ impl Tx<'_> {
             "Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: {choose_zone}, \
              filter: &{filter_name}, min: {min}, max: Amount::Fixed(1), reveal_chosen: false, \
              movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, \
-             then: &[Effect::BecomeCopy {{ subject: {subject}, subject_filter: None, \
+             then: &[Effect::BecomeCopy {{ subject: {subject}, subject_filter: {subject_filter}, \
              original: TargetSpec::EventObject, original_is_second_target: false, \
              until_eot: {until_eot}, mods: &[{}] }}], for_unchosen: &[] }}",
             mods.join(", ")

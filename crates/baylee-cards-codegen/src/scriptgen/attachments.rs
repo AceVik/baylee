@@ -124,7 +124,34 @@ impl Tx<'_> {
         {
             return Some(eff);
         }
-        self.attach_object_effect(p, target, targets_here, optional)
+        if let Some(eff) = self.attach_object_effect(p, target, targets_here, optional) {
+            return Some(eff);
+        }
+        // Self-attach targeting a permanent with AI hint `IsCurse$ True` (e.g., attaching an
+        // Equipment to an opponent's creature).
+        if targets_here
+            && p.peek("IsCurse") == Some("True")
+            && matches!(p.peek("Object"), None | Some("Self"))
+            && !p.has("Defined")
+            && !p.has("Choices")
+            && !p.has("PlayerChoices")
+            && !p.has("RememberAttached")
+            && let Some(tgt) = target.filter(|t| t.starts_with("TargetSpec::Object("))
+        {
+            p.take("Object");
+            p.take("IsCurse");
+            if optional {
+                if self.on_a_spell || !single_target {
+                    return None;
+                }
+                return Some(vec![
+                    "Effect::AttachSlot { object: TargetSlot::This, to: TargetSlot::First, optional: true }"
+                        .to_string(),
+                ]);
+            }
+            return Some(vec![format!("Effect::AttachSelf {{ target: {tgt} }}")]);
+        }
+        None
     }
 
     fn take_attach_optional(p: &mut Params) -> Option<bool> {
