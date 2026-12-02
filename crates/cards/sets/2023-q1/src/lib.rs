@@ -69,6 +69,8 @@ pub mod branchblight_stalker;
 pub mod cacophony_scamp;
 #[path = "one/cankerbloom.rs"]
 pub mod cankerbloom;
+#[path = "one/capricious_hellraiser.rs"]
+pub mod capricious_hellraiser;
 #[path = "one/carnivorous_canopy.rs"]
 pub mod carnivorous_canopy;
 #[path = "one/cephalopod_sentry.rs"]
@@ -191,6 +193,8 @@ pub mod infested_fleshcutter;
 pub mod jawbone_duelist;
 #[path = "one/jor_kadeen_first_goldwarden.rs"]
 pub mod jor_kadeen_first_goldwarden;
+#[path = "one/kemba_kha_enduring.rs"]
+pub mod kemba_kha_enduring;
 #[path = "onc/kemba_s_banner.rs"]
 pub mod kemba_s_banner;
 #[path = "one/kethek_crucible_goliath.rs"]
@@ -275,6 +279,8 @@ pub mod predation_steward;
 pub mod prologue_to_phyresis;
 #[path = "one/quicksilver_fisher.rs"]
 pub mod quicksilver_fisher;
+#[path = "one/rebel_salvo.rs"]
+pub mod rebel_salvo;
 #[path = "one/resistance_reunited.rs"]
 pub mod resistance_reunited;
 #[path = "one/resistance_skywarden.rs"]

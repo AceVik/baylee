@@ -211,6 +211,8 @@ pub mod joint_exploration;
 pub mod juniper_order_rootweaver;
 #[path = "dmu/karn_living_legacy.rs"]
 pub mod karn_living_legacy;
+#[path = "dmu/keldon_flamesage.rs"]
+pub mod keldon_flamesage;
 #[path = "dmu/keldon_strike_team.rs"]
 pub mod keldon_strike_team;
 #[path = "dmu/king_darien_xlviii.rs"]
@@ -243,6 +245,8 @@ pub mod meria_scholar_of_antiquity;
 pub mod mesa_cavalier;
 #[path = "dmu/micromancer.rs"]
 pub mod micromancer;
+#[path = "dmc/moira_urborg_haunt.rs"]
+pub mod moira_urborg_haunt;
 #[path = "dmu/molten_monstrosity.rs"]
 pub mod molten_monstrosity;
 #[path = "dmu/molten_tributary.rs"]
@@ -255,6 +259,8 @@ pub mod najal_the_storm_runner;
 pub mod nishoba_brawler;
 #[path = "dmc/obsidian_obelisk.rs"]
 pub mod obsidian_obelisk;
+#[path = "dmc/ohabi_caleria.rs"]
+pub mod ohabi_caleria;
 #[path = "dmu/phyrexian_espionage.rs"]
 pub mod phyrexian_espionage;
 #[path = "dmu/phyrexian_missionary.rs"]
@@ -297,6 +303,8 @@ pub mod ratadrabik_of_urborg;
 pub mod relic_of_legends;
 #[path = "dmu/resolute_reinforcements.rs"]
 pub mod resolute_reinforcements;
+#[path = "dmu/rivaz_of_the_claw.rs"]
+pub mod rivaz_of_the_claw;
 #[path = "dmc/robaran_mercenaries.rs"]
 pub mod robaran_mercenaries;
 #[path = "dmc/rohgahh_kher_keep_overlord.rs"]
@@ -403,6 +411,8 @@ pub mod the_world_spell;
 pub mod thran_portal;
 #[path = "dmu/tidepool_turtle.rs"]
 pub mod tidepool_turtle;
+#[path = "dmc/tiller_engine.rs"]
+pub mod tiller_engine;
 #[path = "dmu/timeless_lotus.rs"]
 pub mod timeless_lotus;
 #[path = "dmu/timely_interference.rs"]

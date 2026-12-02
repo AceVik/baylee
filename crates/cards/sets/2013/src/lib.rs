@@ -133,6 +133,8 @@ pub mod benthic_giant;
 pub mod bident_of_thassa;
 #[path = "gtc/biomass_mutation.rs"]
 pub mod biomass_mutation;
+#[path = "gtc/bioshift.rs"]
+pub mod bioshift;
 #[path = "gtc/biovisionary.rs"]
 pub mod biovisionary;
 #[path = "dgm/blast_of_genius.rs"]
@@ -143,6 +145,10 @@ pub mod blightcaster;
 pub mod blind_obedience;
 #[path = "m14/blood_bairn.rs"]
 pub mod blood_bairn;
+#[path = "dgm/blood_baron_of_vizkopa.rs"]
+pub mod blood_baron_of_vizkopa;
+#[path = "dgm/blood_scrivener.rs"]
+pub mod blood_scrivener;
 #[path = "ths/blood_toll_harpy.rs"]
 pub mod blood_toll_harpy;
 #[path = "m14/blur_sliver.rs"]
@@ -153,6 +159,8 @@ pub mod bogbrew_witch;
 pub mod bomber_corps;
 #[path = "pdp14/bonescythe_sliver.rs"]
 pub mod bonescythe_sliver;
+#[path = "ths/boon_of_erebos.rs"]
+pub mod boon_of_erebos;
 #[path = "ths/boon_satyr.rs"]
 pub mod boon_satyr;
 #[path = "gtc/borborygmos_enraged.rs"]
@@ -231,6 +239,8 @@ pub mod clear_a_path;
 pub mod clinging_anemones;
 #[path = "gtc/cloudfin_raptor.rs"]
 pub mod cloudfin_raptor;
+#[path = "ths/coastline_chimera.rs"]
+pub mod coastline_chimera;
 #[path = "gtc/coerced_confession.rs"]
 pub mod coerced_confession;
 #[path = "pm14/colossal_whale.rs"]
@@ -307,6 +317,8 @@ pub mod derevi_empyrial_tactician;
 pub mod destructive_revelry;
 #[path = "gtc/devour_flesh.rs"]
 pub mod devour_flesh;
+#[path = "m14/devout_invocation.rs"]
+pub mod devout_invocation;
 #[path = "f13/dimir_charm.rs"]
 pub mod dimir_charm;
 #[path = "dgm/dimir_cluestone.rs"]
@@ -317,6 +329,8 @@ pub mod dimir_guildgate;
 pub mod dimir_keyrune;
 #[path = "gtc/dinrova_horror.rs"]
 pub mod dinrova_horror;
+#[path = "ths/disciple_of_phenax.rs"]
+pub mod disciple_of_phenax;
 #[path = "gtc/disciple_of_the_old_ways.rs"]
 pub mod disciple_of_the_old_ways;
 #[path = "m14/dismiss_into_dream.rs"]
@@ -385,6 +399,8 @@ pub mod fate_foretold;
 pub mod favored_hoplite;
 #[path = "ths/felhide_minotaur.rs"]
 pub mod felhide_minotaur;
+#[path = "c13/fell_shepherd.rs"]
+pub mod fell_shepherd;
 #[path = "ths/feral_invocation.rs"]
 pub mod feral_invocation;
 #[path = "m14/festering_newt.rs"]
@@ -441,6 +457,8 @@ pub mod giant_adephage;
 pub mod gideon_champion_of_justice;
 #[path = "gtc/gift_of_orzhova.rs"]
 pub mod gift_of_orzhova;
+#[path = "dgm/give.rs"]
+pub mod give;
 #[path = "ths/glare_of_heresy.rs"]
 pub mod glare_of_heresy;
 #[path = "dgm/gleam_of_battle.rs"]
@@ -461,6 +479,8 @@ pub mod gray_merchant_of_asphodel;
 pub mod greenside_watcher;
 #[path = "gtc/gridlock.rs"]
 pub mod gridlock;
+#[path = "m14/grim_return.rs"]
+pub mod grim_return;
 #[path = "gtc/grisly_spectacle.rs"]
 pub mod grisly_spectacle;
 #[path = "gtc/ground_assault.rs"]
@@ -831,6 +851,8 @@ pub mod profit;
 pub mod progenitor_mimic;
 #[path = "ths/prognostic_sphinx.rs"]
 pub mod prognostic_sphinx;
+#[path = "ths/prophet_of_kruphix.rs"]
+pub mod prophet_of_kruphix;
 #[path = "dgm/protect.rs"]
 pub mod protect;
 #[path = "ths/prowler_s_helm.rs"]
@@ -867,6 +889,8 @@ pub mod razortip_whip;
 pub mod read_the_bones;
 #[path = "dgm/ready.rs"]
 pub mod ready;
+#[path = "gtc/realmwright.rs"]
+pub mod realmwright;
 #[path = "ths/reaper_of_the_wilds.rs"]
 pub mod reaper_of_the_wilds;
 #[path = "m14/regathan_firecat.rs"]
@@ -1119,6 +1143,8 @@ pub mod temple_of_triumph;
 pub mod tenacious_dead;
 #[path = "c13/terra_ravager.rs"]
 pub mod terra_ravager;
+#[path = "dgm/teysa_envoy_of_ghosts.rs"]
+pub mod teysa_envoy_of_ghosts;
 #[path = "ths/thassa_god_of_the_sea.rs"]
 pub mod thassa_god_of_the_sea;
 #[path = "ths/thassa_s_bounty.rs"]
@@ -1131,6 +1157,8 @@ pub mod thespian_s_stage;
 pub mod thorncaster_sliver;
 #[path = "dgm/thrashing_mossdog.rs"]
 pub mod thrashing_mossdog;
+#[path = "gtc/thrull_parasite.rs"]
+pub mod thrull_parasite;
 #[path = "c13/tidal_force.rs"]
 pub mod tidal_force;
 #[path = "ths/time_to_feed.rs"]
@@ -1211,6 +1239,8 @@ pub mod vanquish_the_foul;
 pub mod vaporkin;
 #[path = "dgm/varolz_the_scar_striped.rs"]
 pub mod varolz_the_scar_striped;
+#[path = "gtc/verdant_haven.rs"]
+pub mod verdant_haven;
 #[path = "m14/vial_of_poison.rs"]
 pub mod vial_of_poison;
 #[path = "dgm/viashino_firstblade.rs"]
@@ -1227,6 +1257,8 @@ pub mod voice_of_resurgence;
 pub mod voidwalk;
 #[path = "m14/voracious_wurm.rs"]
 pub mod voracious_wurm;
+#[path = "dgm/vorel_of_the_hull_clade.rs"]
+pub mod vorel_of_the_hull_clade;
 #[path = "ths/voyage_s_end.rs"]
 pub mod voyage_s_end;
 #[path = "ths/voyaging_satyr.rs"]

@@ -69,6 +69,8 @@ pub mod badgermole_cub;
 pub mod barrels_of_blasting_jelly;
 #[path = "tla/beetle_headed_merchants.rs"]
 pub mod beetle_headed_merchants;
+#[path = "tla/bender_s_waterskin.rs"]
+pub mod bender_s_waterskin;
 #[path = "tla/benevolent_river_spirit.rs"]
 pub mod benevolent_river_spirit;
 #[path = "tla/bitter_work.rs"]
@@ -427,6 +429,8 @@ pub mod platypus_bear;
 pub mod pretending_poxbearers;
 #[path = "tla/price_of_freedom.rs"]
 pub mod price_of_freedom;
+#[path = "tle/princess_yue.rs"]
+pub mod princess_yue;
 #[path = "tla/professor_zei_anthropologist.rs"]
 pub mod professor_zei_anthropologist;
 #[path = "tle/purple_pentapus.rs"]
@@ -483,6 +487,8 @@ pub mod shared_roots;
 pub mod sledding_otter_penguin;
 #[path = "tle/smellerbee_rebel_fighter.rs"]
 pub mod smellerbee_rebel_fighter;
+#[path = "tle/sokka_and_suki.rs"]
+pub mod sokka_and_suki;
 #[path = "tla/sokka_lateral_strategist.rs"]
 pub mod sokka_lateral_strategist;
 #[path = "tle/sokka_s_charge.rs"]
@@ -513,6 +519,8 @@ pub mod sozin_s_comet;
 pub mod spirit_water_revival;
 #[path = "tle/stand_united.rs"]
 pub mod stand_united;
+#[path = "tle/storm_of_memories.rs"]
+pub mod storm_of_memories;
 #[path = "ptla/suki_courageous_rescuer.rs"]
 pub mod suki_courageous_rescuer;
 #[path = "tle/suki_kyoshi_captain.rs"]
@@ -527,6 +535,8 @@ pub mod sun_warriors;
 pub mod swampbenders;
 #[path = "tla/swampsnare_trap.rs"]
 pub mod swampsnare_trap;
+#[path = "tle/tale_of_momo.rs"]
+pub mod tale_of_momo;
 #[path = "tla/team_avatar.rs"]
 pub mod team_avatar;
 #[path = "tla/teo_spirited_glider.rs"]

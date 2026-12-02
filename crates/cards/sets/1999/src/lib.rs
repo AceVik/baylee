@@ -685,6 +685,8 @@ pub mod lithophage;
 pub mod liu_bei_lord_of_shu;
 #[path = "ptk/loyal_retainers.rs"]
 pub mod loyal_retainers;
+#[path = "s99/loyal_sentry.rs"]
+pub mod loyal_sentry;
 #[path = "pptk/lu_bu_master_at_arms.rs"]
 pub mod lu_bu_master_at_arms;
 #[path = "ptk/lu_meng_wu_general.rs"]
@@ -717,6 +719,8 @@ pub mod mantis_engine;
 pub mod mark_of_fury;
 #[path = "uds/marker_beetles.rs"]
 pub mod marker_beetles;
+#[path = "ptk/marshaling_the_troops.rs"]
+pub mod marshaling_the_troops;
 #[path = "ulg/martyr_s_cause.rs"]
 pub mod martyr_s_cause;
 #[path = "uds/mask_of_law_and_grace.rs"]

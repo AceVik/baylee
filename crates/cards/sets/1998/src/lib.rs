@@ -43,6 +43,8 @@ pub mod alaborn_musketeer;
 pub mod alaborn_trooper;
 #[path = "p02/alaborn_veteran.rs"]
 pub mod alaborn_veteran;
+#[path = "p02/alaborn_zealot.rs"]
+pub mod alaborn_zealot;
 #[path = "usg/albino_troll.rs"]
 pub mod albino_troll;
 #[path = "exo/allay.rs"]
@@ -499,6 +501,8 @@ pub mod grollub;
 pub mod guma;
 #[path = "sth/hammerhead_shark.rs"]
 pub mod hammerhead_shark;
+#[path = "p02/harmony_of_nature.rs"]
+pub mod harmony_of_nature;
 #[path = "exo/hatred.rs"]
 pub mod hatred;
 #[path = "usg/hawkeater_moth.rs"]

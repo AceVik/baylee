@@ -13,6 +13,8 @@
 // What a card file names as `crate::…`.
 pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
+#[path = "hob/along_the_crooked_way.rs"]
+pub mod along_the_crooked_way;
 #[path = "hob/an_unexpected_party.rs"]
 pub mod an_unexpected_party;
 #[path = "hob/attercop.rs"]
@@ -69,6 +71,8 @@ pub mod chief_of_the_wilds;
 pub mod confusticate_and_bebother;
 #[path = "hob/crude_bent_blade.rs"]
 pub mod crude_bent_blade;
+#[path = "hob/dain_lord_of_the_iron_hills.rs"]
+pub mod dain_lord_of_the_iron_hills;
 #[path = "hoc/dain_of_the_ancient_halls.rs"]
 pub mod dain_of_the_ancient_halls;
 #[path = "hob/dain_s_company.rs"]
@@ -127,16 +131,22 @@ pub mod fili_and_kili_joyous;
 pub mod fili_the_pathfinder;
 #[path = "hob/front_porch_sentries.rs"]
 pub mod front_porch_sentries;
+#[path = "hob/galion_elvenking_s_butler.rs"]
+pub mod galion_elvenking_s_butler;
 #[path = "hoc/gandalf_party_guest.rs"]
 pub mod gandalf_party_guest;
 #[path = "hoc/gandalf_shadow_s_foe.rs"]
 pub mod gandalf_shadow_s_foe;
 #[path = "hob/gathering_of_darkness.rs"]
 pub mod gathering_of_darkness;
+#[path = "hob/getaway_barrel.rs"]
+pub mod getaway_barrel;
 #[path = "hob/giant_s_boulder.rs"]
 pub mod giant_s_boulder;
 #[path = "hob/gigantic_big_bear.rs"]
 pub mod gigantic_big_bear;
+#[path = "hob/glamdring_foe_hammer.rs"]
+pub mod glamdring_foe_hammer;
 #[path = "hob/gloin_the_mighty.rs"]
 pub mod gloin_the_mighty;
 #[path = "hob/gnashing_of_teeth.rs"]

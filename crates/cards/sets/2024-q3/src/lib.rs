@@ -31,6 +31,8 @@ pub mod agate_instigator;
 pub mod alania_s_pathmaker;
 #[path = "dsk/altanak_the_thrice_called.rs"]
 pub mod altanak_the_thrice_called;
+#[path = "dsc/aminatou_veil_piercer.rs"]
+pub mod aminatou_veil_piercer;
 #[path = "dsk/anthropede.rs"]
 pub mod anthropede;
 #[path = "dsk/appendage_amalgam.rs"]
@@ -103,6 +105,8 @@ pub mod blooming_blast;
 pub mod boilerbilges_ripper;
 #[path = "blb/bonebind_orator.rs"]
 pub mod bonebind_orator;
+#[path = "blb/bonecache_overseer.rs"]
+pub mod bonecache_overseer;
 #[path = "dsk/bottomless_pool.rs"]
 pub mod bottomless_pool;
 #[path = "blb/brambleguard_captain.rs"]
@@ -207,6 +211,8 @@ pub mod darkstar_augur;
 pub mod dawn_s_truce;
 #[path = "blb/dazzling_denial.rs"]
 pub mod dazzling_denial;
+#[path = "dsk/dazzling_theater.rs"]
+pub mod dazzling_theater;
 #[path = "dsk/defiant_survivor.rs"]
 pub mod defiant_survivor;
 #[path = "dsk/defiled_crypt.rs"]
@@ -273,6 +279,8 @@ pub mod enter_the_enigma;
 pub mod escape_detection;
 #[path = "acr/escarpment_fortress.rs"]
 pub mod escarpment_fortress;
+#[path = "blb/essence_channeler.rs"]
+pub mod essence_channeler;
 #[path = "dsk/etched_cornfield.rs"]
 pub mod etched_cornfield;
 #[path = "blc/evercoat_ursine.rs"]
@@ -289,6 +297,8 @@ pub mod fear_of_abduction;
 pub mod fear_of_exposure;
 #[path = "dsk/fear_of_failed_tests.rs"]
 pub mod fear_of_failed_tests;
+#[path = "dsk/fear_of_falling.rs"]
+pub mod fear_of_falling;
 #[path = "dsk/fear_of_immobility.rs"]
 pub mod fear_of_immobility;
 #[path = "dsk/fear_of_isolation.rs"]
@@ -389,6 +399,8 @@ pub mod harnesser_of_storms;
 pub mod harvestrite_host;
 #[path = "dsk/haunted_screen.rs"]
 pub mod haunted_screen;
+#[path = "dsk/hauntwoods_shrieker.rs"]
+pub mod hauntwoods_shrieker;
 #[path = "acr/havi_the_all_father.rs"]
 pub mod havi_the_all_father;
 #[path = "acr/haystack.rs"]
@@ -611,14 +623,20 @@ pub mod nowhere_to_run;
 pub mod oakhollow_village;
 #[path = "blc/octomancer.rs"]
 pub mod octomancer;
+#[path = "dsk/omnivorous_flytrap.rs"]
+pub mod omnivorous_flytrap;
 #[path = "acr/origin_of_the_hidden_ones.rs"]
 pub mod origin_of_the_hidden_ones;
+#[path = "dsk/orphans_of_the_wheat.rs"]
+pub mod orphans_of_the_wheat;
 #[path = "dsk/overlord_of_the_balemurk.rs"]
 pub mod overlord_of_the_balemurk;
 #[path = "dsk/overlord_of_the_boilerbilges.rs"]
 pub mod overlord_of_the_boilerbilges;
 #[path = "dsk/overlord_of_the_floodpits.rs"]
 pub mod overlord_of_the_floodpits;
+#[path = "dsk/overlord_of_the_hauntwoods.rs"]
+pub mod overlord_of_the_hauntwoods;
 #[path = "dsk/overlord_of_the_mistmoors.rs"]
 pub mod overlord_of_the_mistmoors;
 #[path = "acr/overpowering_attack.rs"]
@@ -881,6 +899,8 @@ pub mod the_mindskinner;
 pub mod the_odd_acorn_gang;
 #[path = "acr/the_revelations_of_ezio.rs"]
 pub mod the_revelations_of_ezio;
+#[path = "dsk/the_rollercrusher_ride.rs"]
+pub mod the_rollercrusher_ride;
 #[path = "acr/the_spear_of_leonidas.rs"]
 pub mod the_spear_of_leonidas;
 #[path = "dsk/the_swarmweaver.rs"]
@@ -973,6 +993,8 @@ pub mod value_town;
 pub mod vanish_from_sight;
 #[path = "dsk/vengeful_possession.rs"]
 pub mod vengeful_possession;
+#[path = "dsk/veteran_survivor.rs"]
+pub mod veteran_survivor;
 #[path = "dsk/vicious_clown.rs"]
 pub mod vicious_clown;
 #[path = "acr/viewpoint_synchronization.rs"]
@@ -1013,6 +1035,8 @@ pub mod wildfire_wickerfolk;
 pub mod wildsear_scouring_maw;
 #[path = "dsk/winter_s_intervention.rs"]
 pub mod winter_s_intervention;
+#[path = "mb2/wisedrafter_s_will.rs"]
+pub mod wisedrafter_s_will;
 #[path = "dsk/withering_torment.rs"]
 pub mod withering_torment;
 #[path = "mb2/wrenn_and_one.rs"]

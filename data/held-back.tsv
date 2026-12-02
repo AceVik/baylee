@@ -77,3 +77,44 @@ a26288bc-3bb2-483d-80a1-fb99961be971	A-Mightstone's Animation	identity-clash: Al
 9726cf0e-5fd2-4699-8192-2fafa2b36963	Padishah Emperor Shaddam IV	reference-script defect: adds trample absent from Oracle text
 7abbd5af-a04b-476d-aee5-2b2f5114b019	Thief of Existence	The cast trigger must grant a leaves-the-battlefield ability to the source spell and its permanent successor (CR 400.7a). The generated effect targeted the exiled card.
 18ca77d9-4740-4be4-913a-e21c9ed9e43f	Hollow Warrior	Pending::ChooseAttackers does not yet expose CantAttackUnlessYouTap cross-creature non-attacking tap constraints for the house AI.
+
+# Batch drain holds
+1b92501c-80fe-4ae7-834e-72f57ba41a6a	Sekki, Seasons' Guide	reader-gap: RemoveCounterSelf emits Amount::ThisWay into u16 field n
+8143642e-ce93-47f1-a601-3a4f5731e1d7	Cerebral Eruption	reader-gap: ForEachRemembered omits required filter field
+87837a94-05db-48fe-b810-26d8f92cfc58	Corrupted Resolve	reader-gap: emits nonexistent PlayerRel::TargetController instead of ControllerOfTarget
+21570481-190e-4cfa-a5fd-a0642e2af569	Glaring Spotlight	lint-gap: validate check_text requires ControlledByOpponent beside IgnoreOpponentsHexproofMatching
+33510024-b1ff-428a-8ccd-2ca2a332d53c	Gremlin Mine	lint-gap: validate check_target_counts misreads "up to four charge counters from target" as target count
+8c9164b5-10ed-4cad-af33-7d4b5d3d6bf2	Specter's Shriek	reader-gap: ForEachRemembered omits required filter field
+4d23b22b-31a5-4eec-b894-2dd5a7138c5a	The Kami War // O-Kagachi Made Manifest	reader-gap: ForEachRemembered omits required filter field
+42bccda5-1754-4619-b94f-7a72f934a718	Titania, Voice of Gaea	reader-gap: meld TokenDef emits ManaColor instead of Color in ColorSet::from_slice
+402c3afe-7041-41a3-8fcd-64a060c12d4a	Anoint with Affliction	reader-gap: emits nonexistent PlayerRel::TargetController instead of ControllerOfTarget
+57b37690-0fb6-4e78-9210-4a529a6ade7c	Bring the Ending	reader-gap: emits nonexistent PlayerRel::TargetController instead of ControllerOfTarget
+3dce6c6c-599f-4e35-ae15-728c5e78dee1	Arni Brokenbrow	reader-gap: Boast SetDynamicPT omits "you may" optionality wrapper
+939e8448-013a-4aef-9a92-7c883a77a1a0	Cavern-Hoard Dragon	lint-gap: validate check_text requires Filter::ControlledByOpponent beside HighestControlledCount(EachOpponent)
+ccdf3399-b836-47ab-802d-af5a9c24d759	Draugr Necromancer	lint-gap: validate check_optional flags "you may" on ZonePlayGrant
+27065d34-b22a-47af-aea2-980f47bafcea	Glimpse the Cosmos	lint-gap: validate check_optional flags "you may" on ZonePlayGrant
+29d58aa4-9a7e-4052-9b0d-fc282f1be40e	Kaya, Bane of the Dead	lint-gap: validate check_text requires ControlledByYou/ControlledByOpponent beside IgnoreOpponentsHexproofMatching
+2fa681b2-ca94-4f0c-83a4-98f00b8e1af8	Knight Rampager	reader-gap: "target opponent chosen at random" emits ChoosePlayerAtRandom without targeting
+535916f8-b51a-4414-8ab0-fdccdefd9433	Kumano Faces Kakkazan // Etching of Kumano	lint-gap: validate check_text requires Filter::ControlledByYou beside DamagedByScope::SourceControllerThisTurn
+d1438681-241b-4d53-9470-4d04a7797ea8	Maestros Ascendancy	lint-gap: validate check_optional flags "you may" on ZonePlayGrant
+ecd8d7f4-7b11-4097-afc0-ef3c81edd90c	Serra Paragon	lint-gap: validate check_optional flags "you may" on ZonePlayGrant
+577725ae-290f-4081-8352-3317521a096f	Vanille, Cheerful l'Cie	reader-gap: meld TokenDef emits ManaColor instead of Color in ColorSet::from_slice
+295cd8e1-0830-46c1-9957-556afd4bcee6	Aetheric Amplifier	lint-gap: validate activation-cost check misses modal_activated! cost
+36596e3b-786c-40b7-94e7-333513e393ac	Flanking Licid	reader-gap: MB2 pre-revision "Summon Licid" type line parses as TypeSet::EMPTY
+d6026309-aae9-43e7-938b-69db7af7139c	Intrepid Paleontologist	lint-gap: validate check_optional flags "you may" on ZonePlayGrant
+2d44bdd2-aa31-415a-be71-d9e98ef12334	Noctis, Prince of Lucis	lint-gap: validate check_optional flags "you may" on ZonePlayGrant
+080df9eb-c26b-494a-96b4-d7e47e501866	Onakke Oathkeeper	lint-gap: validate check_text requires ControlledByYou beside AttackTaxTarget::PlaneswalkersYouControl
+0956bc16-ff04-4e96-8059-ef62afa2405f	The Eighth Doctor	lint-gap: validate check_optional flags "you may" on ZonePlayGrant
+5a848c1f-d11a-42fb-b9ce-663901fc9555	Revival of the Ancestors	lint-gap: division_fault flags AbilityDef::Chapter PutCountersDivided
+351988f0-59c6-492d-8a39-efa0329e1447	Maelstrom Djinn	engine-gap: time counter placement requires real AI/game regression before extending ai_coverage_guards (#166)
+b1c38b70-575d-4d87-bc50-0b77b48ee823	Clash of the Eikons	engine-gap: lore counter placement requires real AI/game regression before extending ai_coverage_guards (#166)
+852edc00-9d98-427c-9869-7d0c8c121118	Graf Rats	reader-gap: meld card defines inline TokenDef { which fails tokens::tests::no_card_file_defines_its_own_token
+14221c18-7801-49c9-a2c8-53b8c5181d63	Cytoshape	engine-gap: BecomeCopy { subject: First, original: EventObject } unread by engine in this_object_tests
+64720167-b88b-47f7-bfc1-d5e005c9fd68	Geier Reach Bandit // Vildin-Pack Alpha	engine-gap: SetState { subject: StateSubject::EventObject } unread by engine in this_object_tests
+4f5f2792-0cc4-4caa-b798-2ee9597f2524	Sigarda's Aid	engine-gap: AttachObject { object: EventObject } unread by engine in this_object_tests
+e3955573-3db5-490e-903e-65e0172a9202	Hammer of Nazahn	engine-gap: AttachObject { object: EventObject } unread by engine in this_object_tests
+06607cba-76ba-4145-a5b5-24d3428142ac	Rhuk, Hexgold Nabber	engine-gap: AttachLtbAttachments { of: EventObject } unread by engine in this_object_tests
+f4497af5-8b81-46b3-bb52-eaed1999809b	Unexpected Request	engine-gap: Unattach { target: EventObject } unread by engine in this_object_tests
+57098671-016e-4adb-ba7d-ab2dd2bc34e3	Valleymaker	reader-gap: mana sheet row cannot name its printed sentence
+be8b36ce-52c1-4ca0-9141-4c9a80dca3ea	Victory Chimes	reader-gap: mana sheet row cannot name its printed sentence
+fc25ca51-f351-4877-a092-525fb48524a1	Captive Audience	lint-gap: departed_control_tests flags "enters under the control of an opponent" as player control

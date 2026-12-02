@@ -91,6 +91,8 @@ pub mod dauntless_veteran;
 pub mod dawnwing_marshal;
 #[path = "fdn/dazzling_angel.rs"]
 pub mod dazzling_angel;
+#[path = "j25/delightful_discovery.rs"]
+pub mod delightful_discovery;
 #[path = "j25/dionus_elvish_archdruid.rs"]
 pub mod dionus_elvish_archdruid;
 #[path = "fdn/divine_resilience.rs"]
@@ -111,6 +113,8 @@ pub mod eidolon_of_astral_winds;
 pub mod electroduplicate;
 #[path = "fdn/elementalist_adept.rs"]
 pub mod elementalist_adept;
+#[path = "fdn/elenda_saint_of_dusk.rs"]
+pub mod elenda_saint_of_dusk;
 #[path = "fdn/elfsworn_giant.rs"]
 pub mod elfsworn_giant;
 #[path = "fdn/elvish_regrower.rs"]
@@ -339,5 +343,7 @@ pub mod wardens_of_the_cycle;
 pub mod woodland_liege;
 #[path = "j25/wriggling_grub.rs"]
 pub mod wriggling_grub;
+#[path = "fdn/zimone_paradox_sculptor.rs"]
+pub mod zimone_paradox_sculptor;
 #[path = "fdn/zul_ashur_lich_lord.rs"]
 pub mod zul_ashur_lich_lord;

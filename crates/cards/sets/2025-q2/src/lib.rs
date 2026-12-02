@@ -71,6 +71,8 @@ pub mod arashin_sunshield;
 pub mod ardbert_warrior_of_darkness;
 #[path = "fin/ardyn_the_usurper.rs"]
 pub mod ardyn_the_usurper;
+#[path = "tdm/armament_dragon.rs"]
+pub mod armament_dragon;
 #[path = "fin/ashe_princess_of_dalmasca.rs"]
 pub mod ashe_princess_of_dalmasca;
 #[path = "fin/astrologian_s_planisphere.rs"]
@@ -115,6 +117,10 @@ pub mod black_mage_s_rod;
 pub mod black_waltz_no_3;
 #[path = "fin/blitzball_shot.rs"]
 pub mod blitzball_shot;
+#[path = "fic/blitzball_stadium.rs"]
+pub mod blitzball_stadium;
+#[path = "ptdm/bloomvine_regent.rs"]
+pub mod bloomvine_regent;
 #[path = "tdm/bone_cairn_butcher.rs"]
 pub mod bone_cairn_butcher;
 #[path = "tdc/bone_devourer.rs"]
@@ -145,6 +151,8 @@ pub mod cargo_ship;
 pub mod caustic_exhale;
 #[path = "fin/cecil_dark_knight.rs"]
 pub mod cecil_dark_knight;
+#[path = "fic/celes_rune_knight.rs"]
+pub mod celes_rune_knight;
 #[path = "tdm/champion_of_dusan.rs"]
 pub mod champion_of_dusan;
 #[path = "fic/chaos_shrine_s_black_crystal.rs"]
@@ -235,8 +243,12 @@ pub mod descendant_of_storms;
 pub mod devoted_duelist;
 #[path = "fin/diamond_weapon.rs"]
 pub mod diamond_weapon;
+#[path = "tdm/dirgur_island_dragon.rs"]
+pub mod dirgur_island_dragon;
 #[path = "tdm/dispelling_exhale.rs"]
 pub mod dispelling_exhale;
+#[path = "tdm/disruptive_stormbrood.rs"]
+pub mod disruptive_stormbrood;
 #[path = "tdc/diviner_of_mist.rs"]
 pub mod diviner_of_mist;
 #[path = "ptdm/dracogenesis.rs"]
@@ -253,6 +265,8 @@ pub mod dragonback_lancer;
 pub mod dragonbroods_relic;
 #[path = "tdm/dragonclaw_strike.rs"]
 pub mod dragonclaw_strike;
+#[path = "ptdm/dragonfire_blade.rs"]
+pub mod dragonfire_blade;
 #[path = "ptdm/dragonologist.rs"]
 pub mod dragonologist;
 #[path = "tdm/dragonstorm_forecaster.rs"]
@@ -263,6 +277,8 @@ pub mod dragoon_s_lance;
 pub mod dragoon_s_wyvern;
 #[path = "fin/dreams_of_laguna.rs"]
 pub mod dreams_of_laguna;
+#[path = "fic/duelist_s_flame.rs"]
+pub mod duelist_s_flame;
 #[path = "tdm/dusyut_earthcarver.rs"]
 pub mod dusyut_earthcarver;
 #[path = "tdm/duty_beyond_death.rs"]
@@ -297,6 +313,8 @@ pub mod equilibrium_adept;
 pub mod eshki_dragonclaw;
 #[path = "tdc/eshki_temur_s_roar.rs"]
 pub mod eshki_temur_s_roar;
+#[path = "tdm/essence_anchor.rs"]
+pub mod essence_anchor;
 #[path = "fin/ether.rs"]
 pub mod ether;
 #[path = "fin/evil_reawakened.rs"]
@@ -307,6 +325,8 @@ pub mod excalibur_ii;
 pub mod exdeath_void_warlock;
 #[path = "fic/fandaniel_telophoroi_ascian.rs"]
 pub mod fandaniel_telophoroi_ascian;
+#[path = "fin/fang_fearless_l_cie.rs"]
+pub mod fang_fearless_l_cie;
 #[path = "ptdm/fangkeeper_s_familiar.rs"]
 pub mod fangkeeper_s_familiar;
 #[path = "fin/fate_of_the_sun_cryst.rs"]
@@ -317,6 +337,8 @@ pub mod fated_clash;
 pub mod felothar_dawn_of_the_abzan;
 #[path = "tdc/felothar_the_steadfast.rs"]
 pub mod felothar_the_steadfast;
+#[path = "tdm/feral_deathgorger.rs"]
+pub mod feral_deathgorger;
 #[path = "fin/fight_on.rs"]
 pub mod fight_on;
 #[path = "tdm/fire_rim_form.rs"]
@@ -475,12 +497,16 @@ pub mod kheru_goldkeeper;
 pub mod kin_tree_nurturer;
 #[path = "tdm/kin_tree_severance.rs"]
 pub mod kin_tree_severance;
+#[path = "tdm/kishla_skimmer.rs"]
+pub mod kishla_skimmer;
 #[path = "tdm/kishla_trawlers.rs"]
 pub mod kishla_trawlers;
 #[path = "ptdm/kishla_village.rs"]
 pub mod kishla_village;
 #[path = "tdm/knockout_maneuver.rs"]
 pub mod knockout_maneuver;
+#[path = "tdc/kotis_sibsig_champion.rs"]
+pub mod kotis_sibsig_champion;
 #[path = "ptdm/kotis_the_fangkeeper.rs"]
 pub mod kotis_the_fangkeeper;
 #[path = "tdm/krotiq_nestguard.rs"]
@@ -529,6 +555,8 @@ pub mod magitek_infantry;
 pub mod magmatic_hellkite;
 #[path = "fin/malboro.rs"]
 pub mod malboro;
+#[path = "ptdm/marang_river_regent.rs"]
+pub mod marang_river_regent;
 #[path = "tdm/mardu_devotee.rs"]
 pub mod mardu_devotee;
 #[path = "tdm/mardu_monument.rs"]
@@ -567,6 +595,8 @@ pub mod narset_jeskai_waymaster;
 pub mod narset_s_rebuke;
 #[path = "ptdm/neriv_heart_of_the_storm.rs"]
 pub mod neriv_heart_of_the_storm;
+#[path = "ptdm/new_way_forward.rs"]
+pub mod new_way_forward;
 #[path = "tdm/nightblade_brigade.rs"]
 pub mod nightblade_brigade;
 #[path = "fin/ninja_s_blades.rs"]
@@ -595,6 +625,8 @@ pub mod poised_practitioner;
 pub mod poison_the_waters;
 #[path = "fic/protection_magic.rs"]
 pub mod protection_magic;
+#[path = "tdm/purging_stormbrood.rs"]
+pub mod purging_stormbrood;
 #[path = "ptdm/qarsi_revenant.rs"]
 pub mod qarsi_revenant;
 #[path = "fin/qiqirn_merchant.rs"]
@@ -649,6 +681,8 @@ pub mod resentful_revelation;
 pub mod reverberating_summons;
 #[path = "fin/ride_the_shoopuf.rs"]
 pub mod ride_the_shoopuf;
+#[path = "tdm/riling_dawnbreaker.rs"]
+pub mod riling_dawnbreaker;
 #[path = "fin/ring_of_the_lucii.rs"]
 pub mod ring_of_the_lucii;
 #[path = "tdm/ringing_strike_mastery.rs"]
@@ -669,6 +703,8 @@ pub mod rook_turret;
 pub mod rosa_resolute_white_mage;
 #[path = "fin/rufus_shinra.rs"]
 pub mod rufus_shinra;
+#[path = "tdm/runescale_stormbrood.rs"]
+pub mod runescale_stormbrood;
 #[path = "fin/rydia_s_return.rs"]
 pub mod rydia_s_return;
 #[path = "fin/rydia_summoner_of_mist.rs"]
@@ -681,6 +717,8 @@ pub mod sage_of_the_fang;
 pub mod sage_s_nouliths;
 #[path = "tdm/sagu_pummeler.rs"]
 pub mod sagu_pummeler;
+#[path = "tdm/sagu_wildling.rs"]
+pub mod sagu_wildling;
 #[path = "tdm/salt_road_packbeast.rs"]
 pub mod salt_road_packbeast;
 #[path = "tdm/salt_road_skirmish.rs"]
@@ -699,6 +737,8 @@ pub mod sarkhan_s_resolve;
 pub mod sazh_katzroy;
 #[path = "fin/sazh_s_chocobo.rs"]
 pub mod sazh_s_chocobo;
+#[path = "ptdm/scavenger_regent.rs"]
+pub mod scavenger_regent;
 #[path = "fin/scorpion_sentinel.rs"]
 pub mod scorpion_sentinel;
 #[path = "fic/search_for_dagger.rs"]
@@ -785,6 +825,8 @@ pub mod stormbeacon_blade;
 pub mod stormplain_detainment;
 #[path = "ptdm/stormscale_scion.rs"]
 pub mod stormscale_scion;
+#[path = "tdm/stormshriek_feral.rs"]
+pub mod stormshriek_feral;
 #[path = "fin/stuck_in_summoner_s_sanctum.rs"]
 pub mod stuck_in_summoner_s_sanctum;
 #[path = "tdm/sultai_devotee.rs"]
@@ -807,6 +849,8 @@ pub mod summon_fenrir;
 pub mod summon_g_f_cerberus;
 #[path = "fin/summon_g_f_ifrit.rs"]
 pub mod summon_g_f_ifrit;
+#[path = "fic/summon_good_king_mog_xii.rs"]
+pub mod summon_good_king_mog_xii;
 #[path = "fic/summon_ixion.rs"]
 pub mod summon_ixion;
 #[path = "fin/summon_knights_of_round.rs"]
@@ -819,6 +863,8 @@ pub mod summon_primal_garuda;
 pub mod summon_shiva;
 #[path = "fin/summon_titan.rs"]
 pub mod summon_titan;
+#[path = "fic/summoner_s_sending.rs"]
+pub mod summoner_s_sending;
 #[path = "fic/summoning_materia.rs"]
 pub mod summoning_materia;
 #[path = "tdm/sunpearl_kirin.rs"]
@@ -889,12 +935,16 @@ pub mod thief_s_knife;
 pub mod thunder_of_unity;
 #[path = "fin/tidus_blitzball_star.rs"]
 pub mod tidus_blitzball_star;
+#[path = "tdc/tip_the_scales.rs"]
+pub mod tip_the_scales;
 #[path = "fin/tonberry.rs"]
 pub mod tonberry;
 #[path = "fin/town_greeter.rs"]
 pub mod town_greeter;
 #[path = "tdm/trade_route_envoy.rs"]
 pub mod trade_route_envoy;
+#[path = "tdc/transcendent_dragon.rs"]
+pub mod transcendent_dragon;
 #[path = "fic/transpose.rs"]
 pub mod transpose;
 #[path = "fin/travel_the_overworld.rs"]
@@ -905,6 +955,8 @@ pub mod traveling_botanist;
 pub mod traveling_chocobo;
 #[path = "fin/treno_dark_city.rs"]
 pub mod treno_dark_city;
+#[path = "tdm/twinmaw_stormbrood.rs"]
+pub mod twinmaw_stormbrood;
 #[path = "ptdm/ugin_eye_of_the_storms.rs"]
 pub mod ugin_eye_of_the_storms;
 #[path = "fin/ultima_weapon.rs"]
@@ -929,6 +981,8 @@ pub mod unrooted_ancestor;
 pub mod unsparing_boltcaster;
 #[path = "tdc/ureni_of_the_unwritten.rs"]
 pub mod ureni_of_the_unwritten;
+#[path = "fin/vaan_street_thief.rs"]
+pub mod vaan_street_thief;
 #[path = "fin/valkyrie_aerial_unit.rs"]
 pub mod valkyrie_aerial_unit;
 #[path = "fin/vayne_s_treachery.rs"]
@@ -943,6 +997,8 @@ pub mod venerated_stormsinger;
 pub mod veteran_ice_climber;
 #[path = "fin/vincent_valentine.rs"]
 pub mod vincent_valentine;
+#[path = "fic/vincent_vengeful_atoner.rs"]
+pub mod vincent_vengeful_atoner;
 #[path = "fin/vivi_ornitier.rs"]
 pub mod vivi_ornitier;
 #[path = "fic/vivi_s_persistence.rs"]
@@ -963,6 +1019,8 @@ pub mod watcher_of_the_wayside;
 pub mod wayspeaker_bodyguard;
 #[path = "tdc/welcome_the_dead.rs"]
 pub mod welcome_the_dead;
+#[path = "tdm/whirlwing_stormbrood.rs"]
+pub mod whirlwing_stormbrood;
 #[path = "fin/white_auracite.rs"]
 pub mod white_auracite;
 #[path = "fin/white_mage_s_staff.rs"]

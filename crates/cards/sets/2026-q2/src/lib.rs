@@ -83,6 +83,8 @@ pub mod arc_reactor;
 pub mod arcane_omens;
 #[path = "sos/archaic_s_agony.rs"]
 pub mod archaic_s_agony;
+#[path = "msc/archnemesis.rs"]
+pub mod archnemesis;
 #[path = "msh/ares_god_of_war.rs"]
 pub mod ares_god_of_war;
 #[path = "msc/armed_assailant.rs"]
@@ -213,6 +215,8 @@ pub mod captain_america_super_soldier;
 pub mod captain_america_team_leader;
 #[path = "msc/captain_america_unbowed.rs"]
 pub mod captain_america_unbowed;
+#[path = "msh/captain_america_wings_of_freedom.rs"]
+pub mod captain_america_wings_of_freedom;
 #[path = "msh/captain_mar_vell_space_born.rs"]
 pub mod captain_mar_vell_space_born;
 #[path = "msh/captain_marvel_earth_s_protector.rs"]
@@ -263,6 +267,8 @@ pub mod conciliator_s_duelist;
 pub mod contract_hero;
 #[path = "sos/cost_of_brilliance.rs"]
 pub mod cost_of_brilliance;
+#[path = "msc/count_nefaria.rs"]
+pub mod count_nefaria;
 #[path = "msc/criminal_enterprise.rs"]
 pub mod criminal_enterprise;
 #[path = "msc/crimson_cowl_master_of_evil.rs"]
@@ -315,6 +321,8 @@ pub mod director_nick_fury;
 pub mod dismissive_denial;
 #[path = "sos/dissection_practice.rs"]
 pub mod dissection_practice;
+#[path = "sos/divergent_equation.rs"]
+pub mod divergent_equation;
 #[path = "msh/doc_samson_super_psychiatrist.rs"]
 pub mod doc_samson_super_psychiatrist;
 #[path = "msh/doctor_doom.rs"]
@@ -333,6 +341,8 @@ pub mod doctor_strange_surgeon;
 pub mod donald_blake_guise_of_thor;
 #[path = "msc/doom_s_servo_guards.rs"]
 pub mod doom_s_servo_guards;
+#[path = "msc/doombot_harbinger.rs"]
+pub mod doombot_harbinger;
 #[path = "msc/doorman.rs"]
 pub mod doorman;
 #[path = "msc/dora_milaje_elite.rs"]
@@ -361,6 +371,8 @@ pub mod embrace_the_paradox;
 pub mod emeritus_of_ideation;
 #[path = "psos/emeritus_of_woe.rs"]
 pub mod emeritus_of_woe;
+#[path = "sos/emil_vastlands_roamer.rs"]
+pub mod emil_vastlands_roamer;
 #[path = "sos/end_of_the_hunt.rs"]
 pub mod end_of_the_hunt;
 #[path = "msc/endless_ranks_of_hydra.rs"]
@@ -431,6 +443,8 @@ pub mod flatman;
 pub mod flora_colossus;
 #[path = "sos/flow_state.rs"]
 pub mod flow_state;
+#[path = "msc/flying_drone.rs"]
+pub mod flying_drone;
 #[path = "msc/foggy_nelson_on_retainer.rs"]
 pub mod foggy_nelson_on_retainer;
 #[path = "msc/fogwell_s_gym.rs"]
@@ -681,6 +695,8 @@ pub mod kingpin_s_enforcers;
 pub mod kingpin_wilson_fisk;
 #[path = "sos/kirol_history_buff.rs"]
 pub mod kirol_history_buff;
+#[path = "msh/klaw_sonic_subjugator.rs"]
+pub mod klaw_sonic_subjugator;
 #[path = "msh/kree_commandos.rs"]
 pub mod kree_commandos;
 #[path = "msh/kree_sentinel.rs"]
@@ -715,6 +731,8 @@ pub mod loki_the_deceiver;
 pub mod lorehold_archivist;
 #[path = "sos/lorehold_charm.rs"]
 pub mod lorehold_charm;
+#[path = "psos/lorehold_the_historian.rs"]
+pub mod lorehold_the_historian;
 #[path = "msh/los_diablos_missile_base.rs"]
 pub mod los_diablos_missile_base;
 #[path = "msc/lucky_the_pizza_dog.rs"]
@@ -777,6 +795,8 @@ pub mod minion_missile;
 pub mod minotaur_roxxon_ceo;
 #[path = "msh/mister_fantastic_reed_richards.rs"]
 pub mod mister_fantastic_reed_richards;
+#[path = "msh/mister_hyde_monster_within.rs"]
+pub mod mister_hyde_monster_within;
 #[path = "msh/misty_knight_hero_for_hire.rs"]
 pub mod misty_knight_hero_for_hire;
 #[path = "msc/mjolnir_s_might.rs"]
@@ -787,6 +807,8 @@ pub mod mockingbird_ace_agent;
 pub mod mockingbird_bobbi_morse;
 #[path = "msh/mole_man_moloid_master.rs"]
 pub mod mole_man_moloid_master;
+#[path = "msc/molecule_man.rs"]
+pub mod molecule_man;
 #[path = "msc/molly_hayes_runaway.rs"]
 pub mod molly_hayes_runaway;
 #[path = "psos/molten_core_maestro.rs"]
@@ -955,6 +977,8 @@ pub mod quintorius_history_chaser;
 pub mod rabid_attack;
 #[path = "msc/radioactive_man.rs"]
 pub mod radioactive_man;
+#[path = "msh/raft_security_officer.rs"]
+pub mod raft_security_officer;
 #[path = "sos/rancorous_archaic.rs"]
 pub mod rancorous_archaic;
 #[path = "msh/rapid_rescue.rs"]
@@ -969,6 +993,8 @@ pub mod red_ghost_intangible_genius;
 pub mod red_guardian_super_soldier;
 #[path = "msh/red_room_recruit.rs"]
 pub mod red_room_recruit;
+#[path = "msc/reed_richards_smartest_man.rs"]
+pub mod reed_richards_smartest_man;
 #[path = "sos/rehearsed_debater.rs"]
 pub mod rehearsed_debater;
 #[path = "soc/relic_retriever.rs"]
@@ -1009,6 +1035,8 @@ pub mod s_h_i_e_l_d_deployment_drone;
 pub mod s_h_i_e_l_d_flying_car;
 #[path = "msh/s_h_i_e_l_d_helicarrier.rs"]
 pub mod s_h_i_e_l_d_helicarrier;
+#[path = "msh/s_h_i_e_l_d_spy_kit.rs"]
+pub mod s_h_i_e_l_d_spy_kit;
 #[path = "msc/sadistic_slash.rs"]
 pub mod sadistic_slash;
 #[path = "sos/sanar_unfinished_genius.rs"]
@@ -1141,6 +1169,8 @@ pub mod storm_shaker_of_skies;
 pub mod strategic_intervention;
 #[path = "sos/stress_dream.rs"]
 pub mod stress_dream;
+#[path = "soc/striding_shotcaller.rs"]
+pub mod striding_shotcaller;
 #[path = "sos/strife_scholar.rs"]
 pub mod strife_scholar;
 #[path = "sos/strixhaven_skycoach.rs"]
@@ -1215,6 +1245,8 @@ pub mod the_serpent_society;
 pub mod the_squadron_sinister;
 #[path = "msc/the_thanos_copter.rs"]
 pub mod the_thanos_copter;
+#[path = "msc/the_thing.rs"]
+pub mod the_thing;
 #[path = "msh/the_unbeatable_squirrel_girl.rs"]
 pub mod the_unbeatable_squirrel_girl;
 #[path = "msh/the_vision.rs"]
@@ -1401,6 +1433,8 @@ pub mod white_widow_yelena_belova;
 pub mod wiccan_rising_magician;
 #[path = "sos/wild_hypothesis.rs"]
 pub mod wild_hypothesis;
+#[path = "sos/wilt_in_the_heat.rs"]
+pub mod wilt_in_the_heat;
 #[path = "msc/winter_soldier_bucky_barnes.rs"]
 pub mod winter_soldier_bucky_barnes;
 #[path = "msh/winter_soldier_icy_assassin.rs"]
@@ -1417,6 +1451,8 @@ pub mod withering_curse;
 pub mod wolfsbane_highland_hero;
 #[path = "msc/wolverine_claws_out.rs"]
 pub mod wolverine_claws_out;
+#[path = "msh/wolverine_fierce_fighter.rs"]
+pub mod wolverine_fierce_fighter;
 #[path = "msc/wondrous_revival.rs"]
 pub mod wondrous_revival;
 #[path = "msc/x_23_deadly_weapon.rs"]

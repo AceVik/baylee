@@ -43,6 +43,8 @@ pub mod barrow_naughty;
 pub mod battle_at_the_helvault;
 #[path = "woe/beanstalk_wurm.rs"]
 pub mod beanstalk_wurm;
+#[path = "woe/become_brutes.rs"]
+pub mod become_brutes;
 #[path = "woe/belligerent_of_the_ball.rs"]
 pub mod belligerent_of_the_ball;
 #[path = "woe/bellowing_bruiser.rs"]
@@ -113,6 +115,8 @@ pub mod cut_in;
 pub mod darksteel_monolith;
 #[path = "cmm/demon_of_fate_s_design.rs"]
 pub mod demon_of_fate_s_design;
+#[path = "pwoe/devouring_sugarmaw.rs"]
+pub mod devouring_sugarmaw;
 #[path = "woe/diminisher_witch.rs"]
 pub mod diminisher_witch;
 #[path = "woe/discerning_financier.rs"]
@@ -221,6 +225,8 @@ pub mod hopeful_vigil;
 pub mod hopeless_nightmare;
 #[path = "pwoe/horned_loch_whale.rs"]
 pub mod horned_loch_whale;
+#[path = "woe/howling_galefang.rs"]
+pub mod howling_galefang;
 #[path = "pwoe/hylda_s_crown_of_winter.rs"]
 pub mod hylda_s_crown_of_winter;
 #[path = "woe/imodane_s_recruiter.rs"]

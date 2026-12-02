@@ -117,6 +117,8 @@ pub mod braids_conjurer_adept;
 pub mod brain_gorgers;
 #[path = "lrw/briarhorn.rs"]
 pub mod briarhorn;
+#[path = "fut/bridge_from_below.rs"]
+pub mod bridge_from_below;
 #[path = "lrw/brion_stoutarm.rs"]
 pub mod brion_stoutarm;
 #[path = "lrw/broken_ambitions.rs"]
@@ -329,6 +331,8 @@ pub mod giant_harbinger;
 pub mod giant_s_ire;
 #[path = "fut/gift_of_granite.rs"]
 pub mod gift_of_granite;
+#[path = "lrw/gilt_leaf_ambush.rs"]
+pub mod gilt_leaf_ambush;
 #[path = "lrw/gilt_leaf_palace.rs"]
 pub mod gilt_leaf_palace;
 #[path = "lrw/gilt_leaf_seer.rs"]
@@ -547,6 +551,8 @@ pub mod merrow_harbinger;
 pub mod merrow_reejerey;
 #[path = "plc/mesa_enchantress.rs"]
 pub mod mesa_enchantress;
+#[path = "fut/mesmeric_sliver.rs"]
+pub mod mesmeric_sliver;
 #[path = "plc/midnight_charm.rs"]
 pub mod midnight_charm;
 #[path = "lrw/militia_s_pride.rs"]
@@ -595,6 +601,8 @@ pub mod nectar_faerie;
 pub mod needlepeak_spider;
 #[path = "fut/nessian_courser.rs"]
 pub mod nessian_courser;
+#[path = "lrw/nettlevine_blight.rs"]
+pub mod nettlevine_blight;
 #[path = "fut/new_benalia.rs"]
 pub mod new_benalia;
 #[path = "lrw/nightshade_stinger.rs"]
@@ -643,6 +651,8 @@ pub mod plover_knights;
 pub mod ponder;
 #[path = "plc/pongify.rs"]
 pub mod pongify;
+#[path = "fut/pooling_venom.rs"]
+pub mod pooling_venom;
 #[path = "plc/poultice_sliver.rs"]
 pub mod poultice_sliver;
 #[path = "plc/pouncing_wurm.rs"]
@@ -785,6 +795,8 @@ pub mod spellstutter_sprite;
 pub mod spellwild_ouphe;
 #[path = "lrw/spiderwig_boggart.rs"]
 pub mod spiderwig_boggart;
+#[path = "fut/spin_into_myth.rs"]
+pub mod spin_into_myth;
 #[path = "lrw/spinerock_knoll.rs"]
 pub mod spinerock_knoll;
 #[path = "fut/spirit_en_dal.rs"]
@@ -849,6 +861,8 @@ pub mod tarmogoyf;
 pub mod tarox_bladewing;
 #[path = "plc/teneb_the_harvester.rs"]
 pub mod teneb_the_harvester;
+#[path = "lrw/thieving_sprite.rs"]
+pub mod thieving_sprite;
 #[path = "lrw/thorn_of_amethyst.rs"]
 pub mod thorn_of_amethyst;
 #[path = "lrw/thorntooth_witch.rs"]
@@ -859,6 +873,8 @@ pub mod thornweald_archer;
 pub mod thoughtseize;
 #[path = "lrw/thoughtweft_trio.rs"]
 pub mod thoughtweft_trio;
+#[path = "fut/thunderblade_charge.rs"]
+pub mod thunderblade_charge;
 #[path = "lrw/thundercloud_shaman.rs"]
 pub mod thundercloud_shaman;
 #[path = "lrw/tideshaper_mystic.rs"]
@@ -955,6 +971,8 @@ pub mod woodland_changeling;
 pub mod woodland_guidance;
 #[path = "lrw/wort_boggart_auntie.rs"]
 pub mod wort_boggart_auntie;
+#[path = "fut/wrap_in_vigor.rs"]
+pub mod wrap_in_vigor;
 #[path = "plrw/wren_s_run_packmaster.rs"]
 pub mod wren_s_run_packmaster;
 #[path = "lrw/wren_s_run_vanquisher.rs"]

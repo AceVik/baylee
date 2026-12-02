@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "thb/acolyte_of_affliction.rs"]
 pub mod acolyte_of_affliction;
+#[path = "znr/acquisitions_expert.rs"]
+pub mod acquisitions_expert;
 #[path = "iko/adaptive_shimmerer.rs"]
 pub mod adaptive_shimmerer;
 #[path = "m21/adherent_of_hope.rs"]
@@ -95,6 +97,8 @@ pub mod archon_of_falling_stars;
 pub mod archon_of_sun_s_grace;
 #[path = "pznr/archpriest_of_iona.rs"]
 pub mod archpriest_of_iona;
+#[path = "cmr/ardenn_intrepid_archaeologist.rs"]
+pub mod ardenn_intrepid_archaeologist;
 #[path = "znr/ardent_electromancer.rs"]
 pub mod ardent_electromancer;
 #[path = "thb/arena_trickster.rs"]
@@ -103,6 +107,8 @@ pub mod arena_trickster;
 pub mod armix_filigree_thrasher;
 #[path = "pznr/ashaya_soul_of_the_wild.rs"]
 pub mod ashaya_soul_of_the_wild;
+#[path = "pthb/ashiok_nightmare_muse.rs"]
+pub mod ashiok_nightmare_muse;
 #[path = "thb/ashiok_s_forerunner.rs"]
 pub mod ashiok_s_forerunner;
 #[path = "thb/ashiok_sculptor_of_fears.rs"]
@@ -159,6 +165,8 @@ pub mod blessed_sanctuary;
 pub mod blight_breath_catoblepas;
 #[path = "iko/blisterspit_gremlin.rs"]
 pub mod blisterspit_gremlin;
+#[path = "iko/blitz_leech.rs"]
+pub mod blitz_leech;
 #[path = "iko/blitz_of_the_thunder_raptor.rs"]
 pub mod blitz_of_the_thunder_raptor;
 #[path = "thb/blood_aspirant.rs"]
@@ -493,6 +501,8 @@ pub mod expedition_skulker;
 pub mod experimental_overload;
 #[path = "cmr/exquisite_huntmaster.rs"]
 pub mod exquisite_huntmaster;
+#[path = "iko/exuberant_wolfbear.rs"]
+pub mod exuberant_wolfbear;
 #[path = "cmr/eyeblight_cullers.rs"]
 pub mod eyeblight_cullers;
 #[path = "iko/facet_reader.rs"]
@@ -553,6 +563,8 @@ pub mod flicker_of_fate;
 pub mod flourishing_fox;
 #[path = "iko/footfall_crater.rs"]
 pub mod footfall_crater;
+#[path = "iko/forbidden_friendship.rs"]
+pub mod forbidden_friendship;
 #[path = "cmr/forceful_denial.rs"]
 pub mod forceful_denial;
 #[path = "m21/forgotten_sentinel.rs"]
@@ -585,6 +597,8 @@ pub mod gallia_of_the_endless_dance;
 pub mod garrison_cat;
 #[path = "m21/garruk_s_gorehorn.rs"]
 pub mod garruk_s_gorehorn;
+#[path = "m21/garruk_s_harbinger.rs"]
+pub mod garruk_s_harbinger;
 #[path = "m21/garruk_s_uprising.rs"]
 pub mod garruk_s_uprising;
 #[path = "m21/garruk_s_warsteed.rs"]
@@ -671,6 +685,8 @@ pub mod hamza_guardian_of_arashin;
 pub mod havoc_jester;
 #[path = "m21/heartfire_immolator.rs"]
 pub mod heartfire_immolator;
+#[path = "iko/heartless_act.rs"]
+pub mod heartless_act;
 #[path = "iko/heightened_reflexes.rs"]
 pub mod heightened_reflexes;
 #[path = "pthb/heliod_s_intervention.rs"]
@@ -707,6 +723,8 @@ pub mod hullbreacher;
 pub mod humble_naturalist;
 #[path = "m21/hunter_s_edge.rs"]
 pub mod hunter_s_edge;
+#[path = "thb/hydra_s_growth.rs"]
+pub mod hydra_s_growth;
 #[path = "thb/hyrax_tower_scout.rs"]
 pub mod hyrax_tower_scout;
 #[path = "cmr/ich_tekik_salvage_splicer.rs"]
@@ -751,6 +769,8 @@ pub mod inspired_ultimatum;
 pub mod invigorating_surge;
 #[path = "thb/iroas_s_blessing.rs"]
 pub mod iroas_s_blessing;
+#[path = "thb/ironscale_hydra.rs"]
+pub mod ironscale_hydra;
 #[path = "thb/irreverent_revelers.rs"]
 pub mod irreverent_revelers;
 #[path = "cmr/jeska_s_will.rs"]
@@ -835,6 +855,8 @@ pub mod kogla_the_titan_ape;
 pub mod kor_blademaster;
 #[path = "znr/kor_celebrant.rs"]
 pub mod kor_celebrant;
+#[path = "cmr/krark_the_thumbless.rs"]
+pub mod krark_the_thumbless;
 #[path = "pthb/kunoros_hound_of_athreos.rs"]
 pub mod kunoros_hound_of_athreos;
 #[path = "pthb/labyrinth_of_skophos.rs"]
@@ -853,6 +875,8 @@ pub mod leafkin_avenger;
 pub mod leonin_of_the_lost_pride;
 #[path = "m21/library_larcenist.rs"]
 pub mod library_larcenist;
+#[path = "cmr/liesa_shroud_of_dusk.rs"]
+pub mod liesa_shroud_of_dusk;
 #[path = "iko/light_of_hope.rs"]
 pub mod light_of_hope;
 #[path = "m21/light_of_promise.rs"]
@@ -891,6 +915,8 @@ pub mod loathsome_chimera;
 pub mod lofty_denial;
 #[path = "iko/lore_drakkis.rs"]
 pub mod lore_drakkis;
+#[path = "znr/lullmage_s_domination.rs"]
+pub mod lullmage_s_domination;
 #[path = "znr/lullmage_s_familiar.rs"]
 pub mod lullmage_s_familiar;
 #[path = "pznr/luminarch_aspirant.rs"]
@@ -899,6 +925,8 @@ pub mod luminarch_aspirant;
 pub mod luminous_broodmoth;
 #[path = "iko/lurking_deadeye.rs"]
 pub mod lurking_deadeye;
+#[path = "pznr/maddening_cacophony.rs"]
+pub mod maddening_cacophony;
 #[path = "cmr/maelstrom_colossus.rs"]
 pub mod maelstrom_colossus;
 #[path = "pznr/magmatic_channeler.rs"]
@@ -1033,6 +1061,8 @@ pub mod nesting_grounds;
 pub mod netherborn_altar;
 #[path = "iko/neutralize.rs"]
 pub mod neutralize;
+#[path = "cmr/nevinyrral_urborg_tyrant.rs"]
+pub mod nevinyrral_urborg_tyrant;
 #[path = "thb/nexus_wardens.rs"]
 pub mod nexus_wardens;
 #[path = "m21/niambi_esteemed_speaker.rs"]
@@ -1135,6 +1165,8 @@ pub mod peer_into_the_abyss;
 pub mod pelakka_predation;
 #[path = "iko/perimeter_sergeant.rs"]
 pub mod perimeter_sergeant;
+#[path = "m21/pestilent_haze.rs"]
+pub mod pestilent_haze;
 #[path = "thb/phalanx_tactics.rs"]
 pub mod phalanx_tactics;
 #[path = "thb/pharika_s_libation.rs"]
@@ -1397,6 +1429,8 @@ pub mod shoal_kraken;
 pub mod shredded_sails;
 #[path = "cmr/siani_eye_of_the_storm.rs"]
 pub mod siani_eye_of_the_storm;
+#[path = "m21/siege_striker.rs"]
+pub mod siege_striker;
 #[path = "m21/sigiled_contender.rs"]
 pub mod sigiled_contender;
 #[path = "znr/silundi_vision.rs"]
@@ -1441,6 +1475,8 @@ pub mod slaughter_priest_of_mogis;
 pub mod sleep_of_the_dead;
 #[path = "iko/sleeper_dart.rs"]
 pub mod sleeper_dart;
+#[path = "c20/slippery_bogbonder.rs"]
+pub mod slippery_bogbonder;
 #[path = "iko/slitherwisp.rs"]
 pub mod slitherwisp;
 #[path = "cmr/slurrk_all_ingesting.rs"]
@@ -1465,6 +1501,8 @@ pub mod sonorous_howlbonder;
 pub mod soul_guide_lantern;
 #[path = "cmr/soul_of_eternity.rs"]
 pub mod soul_of_eternity;
+#[path = "m21/soul_sear.rs"]
+pub mod soul_sear;
 #[path = "anb/soulhunter_rakshasa.rs"]
 pub mod soulhunter_rakshasa;
 #[path = "thb/soulreaper_of_mogis.rs"]
@@ -1501,6 +1539,8 @@ pub mod splendor_mare;
 pub mod spoils_of_adventure;
 #[path = "iko/spontaneous_flight.rs"]
 pub mod spontaneous_flight;
+#[path = "m21/sporeweb_weaver.rs"]
+pub mod sporeweb_weaver;
 #[path = "iko/springjaw_trap.rs"]
 pub mod springjaw_trap;
 #[path = "znr/springmantle_cleric.rs"]
@@ -1623,6 +1663,8 @@ pub mod the_binding_of_the_titans;
 pub mod the_birth_of_meletis;
 #[path = "pthb/the_first_iroan_games.rs"]
 pub mod the_first_iroan_games;
+#[path = "iko/the_ozolith.rs"]
+pub mod the_ozolith;
 #[path = "thb/the_triumph_of_anax.rs"]
 pub mod the_triumph_of_anax;
 #[path = "m21/thieves_guild_enforcer.rs"]
@@ -1765,6 +1807,8 @@ pub mod vastwood_surge;
 pub mod vault_of_champions;
 #[path = "thb/venomous_hierophant.rs"]
 pub mod venomous_hierophant;
+#[path = "pznr/verazol_the_split_current.rs"]
+pub mod verazol_the_split_current;
 #[path = "c20/verge_rangers.rs"]
 pub mod verge_rangers;
 #[path = "znr/veteran_adventurer.rs"]
@@ -1809,6 +1853,8 @@ pub mod wavebreak_hippocamp;
 pub mod wayward_guide_beast;
 #[path = "iko/weaponize_the_monsters.rs"]
 pub mod weaponize_the_monsters;
+#[path = "cmr/wheel_of_misfortune.rs"]
+pub mod wheel_of_misfortune;
 #[path = "iko/whirlwind_of_thought.rs"]
 pub mod whirlwind_of_thought;
 #[path = "iko/whisper_squad.rs"]

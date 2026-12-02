@@ -43,6 +43,8 @@ pub mod akoum_boulderfoot;
 pub mod all_is_dust;
 #[path = "som/alpha_tyrranax.rs"]
 pub mod alpha_tyrranax;
+#[path = "wwk/amulet_of_vigor.rs"]
+pub mod amulet_of_vigor;
 #[path = "pm11/ancient_hellkite.rs"]
 pub mod ancient_hellkite;
 #[path = "roe/ancient_stirrings.rs"]
@@ -113,6 +115,8 @@ pub mod bear_umbra;
 pub mod beastbreaker_of_bala_ged;
 #[path = "som/bellowing_tanglewurm.rs"]
 pub mod bellowing_tanglewurm;
+#[path = "wwk/bestial_menace.rs"]
+pub mod bestial_menace;
 #[path = "som/blackcleave_cliffs.rs"]
 pub mod blackcleave_cliffs;
 #[path = "som/blackcleave_goblin.rs"]
@@ -457,6 +461,8 @@ pub mod grasp_of_darkness;
 pub mod grave_titan;
 #[path = "roe/gravitational_shift.rs"]
 pub mod gravitational_shift;
+#[path = "roe/gravity_well.rs"]
+pub mod gravity_well;
 #[path = "wwk/graypelt_hunter.rs"]
 pub mod graypelt_hunter;
 #[path = "m11/greater_basilisk.rs"]
@@ -549,6 +555,8 @@ pub mod jace_s_erasure;
 pub mod jace_s_ingenuity;
 #[path = "wwk/jace_the_mind_sculptor.rs"]
 pub mod jace_the_mind_sculptor;
+#[path = "roe/jaddi_lifestrider.rs"]
+pub mod jaddi_lifestrider;
 #[path = "wwk/jagwasp_swarm.rs"]
 pub mod jagwasp_swarm;
 #[path = "wwk/join_the_ranks.rs"]
@@ -677,6 +685,8 @@ pub mod mass_polymorph;
 pub mod melt_terrain;
 #[path = "som/memnite.rs"]
 pub mod memnite;
+#[path = "psom/memoricide.rs"]
+pub mod memoricide;
 #[path = "roe/merfolk_observer.rs"]
 pub mod merfolk_observer;
 #[path = "roe/merfolk_skyscout.rs"]
@@ -687,6 +697,8 @@ pub mod merfolk_spy;
 pub mod might_of_the_masses;
 #[path = "m11/mighty_leap.rs"]
 pub mod mighty_leap;
+#[path = "wwk/mire_s_toll.rs"]
+pub mod mire_s_toll;
 #[path = "roe/mnemonic_wall.rs"]
 pub mod mnemonic_wall;
 #[path = "som/molder_beast.rs"]
@@ -755,6 +767,8 @@ pub mod nirkana_cutthroat;
 pub mod nirkana_revenant;
 #[path = "roe/nomads_assembly.rs"]
 pub mod nomads_assembly;
+#[path = "roe/not_of_this_world.rs"]
+pub mod not_of_this_world;
 #[path = "wwk/novablast_wurm.rs"]
 pub mod novablast_wurm;
 #[path = "roe/ogre_s_cleaver.rs"]
@@ -841,6 +855,8 @@ pub mod pyretic_ritual;
 pub mod quag_sickness;
 #[path = "wwk/quag_vampires.rs"]
 pub mod quag_vampires;
+#[path = "wwk/quest_for_renewal.rs"]
+pub mod quest_for_renewal;
 #[path = "wwk/quest_for_the_goblin_lord.rs"]
 pub mod quest_for_the_goblin_lord;
 #[path = "wwk/quest_for_the_nihil_stone.rs"]
@@ -901,6 +917,8 @@ pub mod runed_servitor;
 pub mod rust_tick;
 #[path = "som/rusted_relic.rs"]
 pub mod rusted_relic;
+#[path = "wwk/ruthless_cullblade.rs"]
+pub mod ruthless_cullblade;
 #[path = "som/saberclaw_golem.rs"]
 pub mod saberclaw_golem;
 #[path = "m11/sacred_wolf.rs"]
@@ -1133,6 +1151,8 @@ pub mod umbra_mystic;
 pub mod unified_will;
 #[path = "som/untamed_might.rs"]
 pub mod untamed_might;
+#[path = "wwk/urge_to_feed.rs"]
+pub mod urge_to_feed;
 #[path = "roe/valakut_fireboar.rs"]
 pub mod valakut_fireboar;
 #[path = "wwk/vapor_snare.rs"]
@@ -1159,6 +1179,8 @@ pub mod vent_sentinel;
 pub mod veteran_s_reflexes;
 #[path = "som/vigil_for_the_lost.rs"]
 pub mod vigil_for_the_lost;
+#[path = "som/viridian_revel.rs"]
+pub mod viridian_revel;
 #[path = "roe/virulent_swipe.rs"]
 pub mod virulent_swipe;
 #[path = "m11/viscera_seer.rs"]
@@ -1203,6 +1225,8 @@ pub mod withstand_death;
 pub mod wolfbriar_elemental;
 #[path = "roe/wrap_in_flames.rs"]
 pub mod wrap_in_flames;
+#[path = "psom/wurmcoil_engine.rs"]
+pub mod wurmcoil_engine;
 #[path = "roe/zof_shade.rs"]
 pub mod zof_shade;
 #[path = "roe/zulaport_enforcer.rs"]

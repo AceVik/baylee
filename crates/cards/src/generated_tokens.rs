@@ -7945,6 +7945,327 @@ pub static GOLEM_ENCHANTMENT_ARTIFACT_3_3: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 3/3 colorless artifact Phyrexian Wurm with deathtouch.
+pub static PHYREXIAN_WURM_ARTIFACT_3_3_DEATHTOUCH: TokenDef = TokenDef {
+    name: "Phyrexian Wurm",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::PHYREXIAN, creature::WURM],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::DEATHTOUCH,
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 colorless artifact Phyrexian Wurm with lifelink.
+pub static PHYREXIAN_WURM_ARTIFACT_3_3_LIFELINK: TokenDef = TokenDef {
+    name: "Phyrexian Wurm",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::PHYREXIAN, creature::WURM],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::LIFELINK,
+    ..TokenDef::DEFAULT
+};
+
+/// */* colorless artifact Twin.
+pub static TWIN_ARTIFACT_X_X: TokenDef = TokenDef {
+    name: "Twin",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::CONSTRUCT],
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 black Zombie with decayed.
+pub static ZOMBIE_2_2_BLACK_DECAYED: TokenDef = TokenDef {
+    name: "Zombie",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ZOMBIE],
+    power: Some(2),
+    toughness: Some(2),
+    keywords: KeywordSet::DECAYED,
+    ..TokenDef::DEFAULT
+};
+
+/// */* black Nightmare Horror.
+pub static NIGHTMARE_HORROR_X_X_BLACK: TokenDef = TokenDef {
+    name: "Nightmare Horror",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::NIGHTMARE, creature::HORROR],
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 colorless artifact Golem with flying.
+pub static GOLEM_ARTIFACT_3_3_FLYING: TokenDef = TokenDef {
+    name: "Golem",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::GOLEM],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::FLYING,
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 colorless artifact Golem with trample.
+pub static GOLEM_ARTIFACT_3_3_TRAMPLE: TokenDef = TokenDef {
+    name: "Golem",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::GOLEM],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::TRAMPLE,
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 colorless artifact Golem with vigilance.
+pub static GOLEM_ARTIFACT_3_3_VIGILANCE: TokenDef = TokenDef {
+    name: "Golem",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::GOLEM],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::VIGILANCE,
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 white green Phyrexian Hydra with lifelink.
+pub static PHYREXIAN_HYDRA_3_3_WHITE_GREEN_LIFELINK: TokenDef = TokenDef {
+    name: "Phyrexian Hydra",
+    colors: ColorSet::from_slice(&[Color::White, Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::PHYREXIAN, creature::HYDRA],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::LIFELINK,
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 white green Phyrexian Hydra with reach.
+pub static PHYREXIAN_HYDRA_3_3_WHITE_GREEN_REACH: TokenDef = TokenDef {
+    name: "Phyrexian Hydra",
+    colors: ColorSet::from_slice(&[Color::White, Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::PHYREXIAN, creature::HYDRA],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::REACH,
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 black green legendary Keimi.
+pub static KEIMI_LEGENDARY_3_3_BLACK_GREEN_A8545548A: TokenDef = TokenDef {
+    name: "Keimi",
+    colors: ColorSet::from_slice(&[Color::Black, Color::Green]),
+    types: TypeSet::CREATURE,
+    supertypes: SupertypeSet::LEGENDARY,
+    subtypes: &[creature::FROG],
+    power: Some(3),
+    toughness: Some(3),
+    abilities: &[triggered!(
+        Trigger::SpellCast(&Filter::And(&[
+            Filter::ENCHANTMENT,
+            Filter::ControlledByYou
+        ])),
+        &[
+            Effect::LoseLife {
+                amount: Amount::Fixed(1),
+                target: PlayerRel::Opponent
+            },
+            Effect::gain_life(1)
+        ]
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 0/0 red artifact Gremlin.
+pub static GREMLIN_ARTIFACT_0_0_RED: TokenDef = TokenDef {
+    name: "Gremlin",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::GREMLIN],
+    power: Some(0),
+    toughness: Some(0),
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 red Dinosaur with haste.
+pub static DINOSAUR_1_1_RED_HASTE: TokenDef = TokenDef {
+    name: "Dinosaur",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::DINOSAUR],
+    power: Some(1),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE,
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 white red artifact Golem.
+pub static GOLEM_ARTIFACT_4_4_WHITE_RED: TokenDef = TokenDef {
+    name: "Golem",
+    colors: ColorSet::from_slice(&[Color::White, Color::Red]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::GOLEM],
+    power: Some(4),
+    toughness: Some(4),
+    ..TokenDef::DEFAULT
+};
+
+/// red Smoke Blessing with enchant creature.
+pub static SMOKE_BLESSING_RED_ENCHANT_CREATURE_A18C6AFCC: TokenDef = TokenDef {
+    name: "Smoke Blessing",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::ENCHANTMENT,
+    subtypes: &[enchantment::AURA],
+    abilities: &[
+        spell!(
+            &[Effect::AttachSelf {
+                target: TargetSpec::Object(&Filter::CREATURE)
+            }],
+            targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
+        ),
+        triggered!(
+            Trigger::Dies(&Filter::AttachedToBySource),
+            &[
+                Effect::EventObjectDealsDamage {
+                    amount: Amount::Fixed(1),
+                    target: TargetSpec::Player(PlayerRel::ControllerOfEvent)
+                },
+                Effect::CreateToken {
+                    token: &tokens::TREASURE
+                }
+            ]
+        ),
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 blue Elemental Bird with flying.
+pub static ELEMENTAL_BIRD_4_4_BLUE_FLYING: TokenDef = TokenDef {
+    name: "Elemental Bird",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELEMENTAL, creature::BIRD],
+    power: Some(4),
+    toughness: Some(4),
+    keywords: KeywordSet::FLYING,
+    ..TokenDef::DEFAULT
+};
+
+/// 2/3 blue black Nightmare.
+pub static NIGHTMARE_2_3_BLUE_BLACK_A55126790: TokenDef = TokenDef {
+    name: "Nightmare",
+    colors: ColorSet::from_slice(&[Color::Blue, Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::NIGHTMARE],
+    power: Some(2),
+    toughness: Some(3),
+    abilities: &[
+        triggered!(
+            Trigger::Attacks(&Filter::This),
+            &[Effect::ExileTop {
+                who: PlayerRel::Opponent,
+                count: Amount::Fixed(2)
+            }]
+        ),
+        triggered!(
+            Trigger::Blocks(&Filter::This),
+            &[Effect::ExileTop {
+                who: PlayerRel::Opponent,
+                count: Amount::Fixed(2)
+            }]
+        ),
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 1/2 black artifact Phyrexian Wurm with deathtouch.
+pub static PHYREXIAN_WURM_ARTIFACT_1_2_BLACK_DEATHTOUCH: TokenDef = TokenDef {
+    name: "Phyrexian Wurm",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::PHYREXIAN, creature::WURM],
+    power: Some(1),
+    toughness: Some(2),
+    keywords: KeywordSet::DEATHTOUCH,
+    ..TokenDef::DEFAULT
+};
+
+/// 2/1 black artifact Phyrexian Wurm with lifelink.
+pub static PHYREXIAN_WURM_ARTIFACT_2_1_BLACK_LIFELINK: TokenDef = TokenDef {
+    name: "Phyrexian Wurm",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::PHYREXIAN, creature::WURM],
+    power: Some(2),
+    toughness: Some(1),
+    keywords: KeywordSet::LIFELINK,
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Everywhere.
+pub static EVERYWHERE: TokenDef = TokenDef {
+    name: "Everywhere",
+    types: TypeSet::LAND,
+    subtypes: &[
+        land::PLAINS,
+        land::ISLAND,
+        land::SWAMP,
+        land::MOUNTAIN,
+        land::FOREST,
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 green Mutant with deathtouch.
+pub static MUTANT_3_3_GREEN_DEATHTOUCH: TokenDef = TokenDef {
+    name: "Mutant",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::MUTANT],
+    power: Some(3),
+    toughness: Some(3),
+    keywords: KeywordSet::DEATHTOUCH,
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 red Imp.
+pub static IMP_2_2_RED_AE50D3D6F: TokenDef = TokenDef {
+    name: "Imp",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::IMP],
+    power: Some(2),
+    toughness: Some(2),
+    abilities: &[triggered!(
+        Trigger::Dies(&Filter::This),
+        &[Effect::DealDamage {
+            amount: Amount::Fixed(2),
+            target: TargetSpec::Player(PlayerRel::Opponent)
+        }]
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 white Human.
+pub static HUMAN_1_1_WHITE_AB7642BA5: TokenDef = TokenDef {
+    name: "Human",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::HUMAN],
+    power: Some(1),
+    toughness: Some(1),
+    abilities: &[static_ability!(
+        Filter::And(&[
+            Filter::HasSubtype(creature::DOCTOR),
+            Filter::ControlledByYou
+        ]),
+        Modifier::SpellsCostLess(1)
+    )],
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9338,6 +9659,29 @@ pub static ALL: &[&TokenDef] = &[
     &KRAKEN_1_1_BLUE_TRAMPLE,
     &SKELETON_1_1_BLACK_A308A7E94,
     &GOLEM_ENCHANTMENT_ARTIFACT_3_3,
+    &PHYREXIAN_WURM_ARTIFACT_3_3_DEATHTOUCH,
+    &PHYREXIAN_WURM_ARTIFACT_3_3_LIFELINK,
+    &TWIN_ARTIFACT_X_X,
+    &ZOMBIE_2_2_BLACK_DECAYED,
+    &NIGHTMARE_HORROR_X_X_BLACK,
+    &GOLEM_ARTIFACT_3_3_FLYING,
+    &GOLEM_ARTIFACT_3_3_TRAMPLE,
+    &GOLEM_ARTIFACT_3_3_VIGILANCE,
+    &PHYREXIAN_HYDRA_3_3_WHITE_GREEN_LIFELINK,
+    &PHYREXIAN_HYDRA_3_3_WHITE_GREEN_REACH,
+    &KEIMI_LEGENDARY_3_3_BLACK_GREEN_A8545548A,
+    &GREMLIN_ARTIFACT_0_0_RED,
+    &DINOSAUR_1_1_RED_HASTE,
+    &GOLEM_ARTIFACT_4_4_WHITE_RED,
+    &SMOKE_BLESSING_RED_ENCHANT_CREATURE_A18C6AFCC,
+    &ELEMENTAL_BIRD_4_4_BLUE_FLYING,
+    &NIGHTMARE_2_3_BLUE_BLACK_A55126790,
+    &PHYREXIAN_WURM_ARTIFACT_1_2_BLACK_DEATHTOUCH,
+    &PHYREXIAN_WURM_ARTIFACT_2_1_BLACK_LIFELINK,
+    &EVERYWHERE,
+    &MUTANT_3_3_GREEN_DEATHTOUCH,
+    &IMP_2_2_RED_AE50D3D6F,
+    &HUMAN_1_1_WHITE_AB7642BA5,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -9942,6 +10286,29 @@ pub static GENERATED: &[&TokenDef] = &[
     &KRAKEN_1_1_BLUE_TRAMPLE,
     &SKELETON_1_1_BLACK_A308A7E94,
     &GOLEM_ENCHANTMENT_ARTIFACT_3_3,
+    &PHYREXIAN_WURM_ARTIFACT_3_3_DEATHTOUCH,
+    &PHYREXIAN_WURM_ARTIFACT_3_3_LIFELINK,
+    &TWIN_ARTIFACT_X_X,
+    &ZOMBIE_2_2_BLACK_DECAYED,
+    &NIGHTMARE_HORROR_X_X_BLACK,
+    &GOLEM_ARTIFACT_3_3_FLYING,
+    &GOLEM_ARTIFACT_3_3_TRAMPLE,
+    &GOLEM_ARTIFACT_3_3_VIGILANCE,
+    &PHYREXIAN_HYDRA_3_3_WHITE_GREEN_LIFELINK,
+    &PHYREXIAN_HYDRA_3_3_WHITE_GREEN_REACH,
+    &KEIMI_LEGENDARY_3_3_BLACK_GREEN_A8545548A,
+    &GREMLIN_ARTIFACT_0_0_RED,
+    &DINOSAUR_1_1_RED_HASTE,
+    &GOLEM_ARTIFACT_4_4_WHITE_RED,
+    &SMOKE_BLESSING_RED_ENCHANT_CREATURE_A18C6AFCC,
+    &ELEMENTAL_BIRD_4_4_BLUE_FLYING,
+    &NIGHTMARE_2_3_BLUE_BLACK_A55126790,
+    &PHYREXIAN_WURM_ARTIFACT_1_2_BLACK_DEATHTOUCH,
+    &PHYREXIAN_WURM_ARTIFACT_2_1_BLACK_LIFELINK,
+    &EVERYWHERE,
+    &MUTANT_3_3_GREEN_DEATHTOUCH,
+    &IMP_2_2_RED_AE50D3D6F,
+    &HUMAN_1_1_WHITE_AB7642BA5,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.
