@@ -669,13 +669,18 @@ hand (acenb on 02.12.2026; bigace's is being set up):
 acenb also trains the x86_64 Linux client profile (§"The client's profile")
 on its Radeon 780M with the lid closed. `baylee-gpu-session.service` is a
 headless Sway (wlroots' headless backend, Vulkan renderer on
-`/dev/dri/renderD128`, socket `/run/baylee-gpu/wayland-1`) without a monitor,
-a desktop or an install target: `baylee-pgo-client.service` requires it and
-runs `cargo tools pgo client` as user `baylee-pgo` in
-`/var/lib/baylee-pgo/baylee` (check out the commit there first), in the same
-slice, and the session stops with it. `vkcube` drew through RADV there, not
-llvmpipe (02.12.2026). The panel's backlight stays at 0 behind the closed
-lid (`/etc/udev/rules.d/81-backlight-no-clamp.rules` lets systemd restore 0).
+`/dev/dri/renderD128`, socket `/run/baylee-gpu/wayland-1`, one output of
+3840×2160, the harness's largest viewport) without a monitor, a desktop or an
+install target. Every window floats there: tiled, Sway stretched the client to
+the whole output and the first scene stopped ("the window stays 1920×1080
+where laptop (1440×900) was asked for", 02.12.2026).
+`baylee-pgo-client.service` requires it and runs `cargo tools pgo client` as
+user `baylee-pgo` in `/var/lib/baylee-pgo/baylee` (check out the commit there
+first), in the same slice, and the session stops with it. `vkcube` drew
+through RADV there, not llvmpipe, and the client's first window was steady
+after 10 seconds (02.12.2026). The panel's backlight stays at 0 behind the
+closed lid (`/etc/udev/rules.d/81-backlight-no-clamp.rules` lets systemd
+restore 0).
 
 ## Installers
 
