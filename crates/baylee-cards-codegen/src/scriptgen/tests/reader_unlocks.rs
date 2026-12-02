@@ -8544,7 +8544,7 @@ fn exile_present_and_linked_exile_soundness_refusal_guards() {
     ));
 
     // Suspended self-present, Redemptor ExiledWithSource$CardPower, Intrepid CastSa Spell.MayPlaySource,
-    // Kaldring TgtZone$ Graveyard + tapped land, Deathmist FaceDown GY return, Surveil GY trigger, Discard.UnlessType stay refused.
+    // Kaldring TgtZone$ Graveyard + tapped land, Deathmist FaceDown GY return, Surveil GY trigger stay refused.
     for script in [
         "Name:Curse of the Cabal\nManaCost:9 B\nTypes:Sorcery\nK:Suspend:2:2 B B\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | Execute$ TrigCurse | TriggerZones$ Exile | IsPresent$ Card.suspended+Self | PresentZone$ Exile\n\
@@ -8564,9 +8564,6 @@ fn exile_present_and_linked_exile_soundness_refusal_guards() {
         "Name:Blood Operative\nManaCost:1 B B\nTypes:Creature Vampire Assassin\nPT:3/1\n\
          T:Mode$ Surveil | ValidPlayer$ You | Execute$ TrigReturn | TriggerZones$ Graveyard | IsPresent$ Card.StrictlySelf | PresentZone$ Graveyard | PresentPlayer$ You\n\
          SVar:TrigReturn:DB$ ChangeZone | Defined$ Self | Origin$ Graveyard | Destination$ Hand",
-        "Name:Compulsive Research\nManaCost:2 U\nTypes:Sorcery\n\
-         A:SP$ Draw | NumCards$ 3 | SubAbility$ DBDiscard\n\
-         SVar:DBDiscard:DB$ Discard | NumCards$ 2 | Mode$ TgtChoose | UnlessType$ Land",
     ] {
         assert!(refused(script), "must refuse: {script}");
     }

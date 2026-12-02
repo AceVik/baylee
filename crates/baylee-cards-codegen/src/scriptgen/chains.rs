@@ -48,9 +48,17 @@ impl Tx<'_> {
         let saved_removed_counters = self.chain_prev_removed_counters;
         let saved_countered = self.countered_this_way;
         let saved_rem_cmc = self.remembered_cmc;
+        let saved_wave28_obj_tgt = self.wave28_chain_has_object_target;
+        let saved_wave28_rem_player = self.wave28_remembered_target_player;
+        if !self.in_chain_resolution {
+            self.wave28_chain_has_object_target = self.wave28_tree_may_target_object(spec);
+            self.wave28_remembered_target_player = false;
+        }
         let saved_in_chain = std::mem::replace(&mut self.in_chain_resolution, true);
         let result = self.chain_inner(spec, chain);
         self.in_chain_resolution = saved_in_chain;
+        self.wave28_remembered_target_player = saved_wave28_rem_player;
+        self.wave28_chain_has_object_target = saved_wave28_obj_tgt;
         self.remembered_cmc = saved_rem_cmc;
         self.countered_this_way = saved_countered;
         self.chain_prev_removed_counters = saved_removed_counters;
@@ -65,7 +73,7 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     pub(super) fn chain_inner(&mut self, spec: &str, chain: &mut Chain) -> Option<()> {
-        let Some((api, mut p)) = Params::parse(spec) else {
+        let Some((mut api, mut p)) = Params::parse(spec) else {
             return self.deny("an ability spec with no `$` in it".to_string());
         };
         let starts_whenever = api == "ImmediateTrigger"
@@ -79,6 +87,9 @@ impl Tx<'_> {
                 None
             };
         p.drop_prose();
+        if api == "Pump" && Self::is_bare_target_only_pump(&p) {
+            api = "TargetOnly".to_string();
+        }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
         if api == "UntapAll"
@@ -1009,6 +1020,21 @@ impl Tx<'_> {
         {
             effects
         } else if !second_target_here
+            && api == "ChangeZone"
+            && matches!(p.peek("Origin"), Some("Battlefield" | "Graveyard"))
+            && p.peek("Destination") == Some("Exile")
+            && !p.has("RememberChanged")
+            && !p.has("Imprint")
+            && self.sub_is_api(sub.as_deref(), "Effect")
+            && let Some(effects) = self.wave28_effects_change_zone_exile_play(
+                &mut p,
+                &mut sub,
+                target.as_deref(),
+                targets_here,
+            )
+        {
+            effects
+        } else if !second_target_here
             && !targets_here
             && api == "ChangeZone"
             && self.is_etb_self_trigger
@@ -1478,7 +1504,9 @@ impl Tx<'_> {
                     return self.deny("`TargetOnly` modifier with `SubAbility$`".to_string());
                 }
                 p.take("IsCurse");
-                if self.wave27c_is_chained_target_only_slot2(sub.as_deref()) {
+                if self.wave27c_is_chained_target_only_slot2(sub.as_deref())
+                    || self.wave28_effects_is_chained_target_only_slot2(sub.as_deref())
+                {
                     if !p.exhausted() {
                         if let Some(key) = p.first_key() {
                             self.note(format!("unclaimed parameter `TargetOnly.{key}`"));
@@ -1969,6 +1997,39 @@ impl Tx<'_> {
                 special_effects = Some(effects);
             }
             if special_effects.is_none()
+                && !second_target_here
+                && api == "Counter"
+                && p.peek("Destination") == Some("Exile")
+                && p.peek("RememberCountered") == Some("True")
+                && sub.is_some()
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !optional_counter
+                && let Some(effects) =
+                    self.wave28_effects_counter_exile_play(&mut p, &mut sub, target.as_deref())
+            {
+                special_effects = Some(effects);
+            }
+            if special_effects.is_none()
+                && !second_target_here
+                && api == "Counter"
+                && p.peek("Destination").is_none()
+                && p.peek("RememberCountered") == Some("True")
+                && sub.is_some()
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !optional_counter
+                && let Some(effects) = self.wave28_effects_counter_source_loses_abilities(
+                    &mut p,
+                    &mut sub,
+                    target.as_deref(),
+                )
+            {
+                special_effects = Some(effects);
+            }
+            if special_effects.is_none()
                 && api == "Counter"
                 && sub.is_none()
                 && (p.peek("RememberCountered") == Some("True")
@@ -2370,6 +2431,40 @@ impl Tx<'_> {
                     self.wave30b_surtland_flinger_deal_damage(&mut p, &mut sub, target.as_deref())
             {
                 effects
+            } else if !second_target_here
+                && !third_target_here
+                && had_second_target
+                && !had_third_target
+                && !targets_here
+                && api == "Effect"
+                && p.peek("RememberObjects") == Some("Targeted")
+                && matches!(
+                    chain.target.as_deref(),
+                    Some("TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent")
+                )
+                && chain
+                    .second_target
+                    .as_deref()
+                    .is_some_and(|t| t.starts_with("TargetSpec::Object("))
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !optional_counter
+                && let Some(second_spec) = chain.second_target.clone()
+                && let Some(inner) = self.effect_of_inner(
+                    &api,
+                    &mut p,
+                    Some(&second_spec),
+                    LineFlags {
+                        targets_here: false,
+                        targets_a_player: false,
+                        single_target: chain.second_target_up_to.is_none_or(|n| n <= 1)
+                            && chain.second_target_range.is_none(),
+                        prior_target_used: true,
+                    },
+                )
+            {
+                vec![format!("Effect::WithSecondTarget(&[{}])", inner.join(", "))]
             } else {
                 self.claim_followed_remember_flag(&api, &mut p, sub.as_deref());
                 if matches!(api.as_str(), "CopyPermanent" | "Token") {
@@ -2467,7 +2562,19 @@ impl Tx<'_> {
                                 self.wave29b_bite_effect(&mut p, target.as_deref())
                             }
                         }
-                        "EachDamage" => self.wave29b_each_damage_effect(&mut p, target.as_deref()),
+                        "EachDamage" => self
+                            .wave29b_each_damage_effect(&mut p, target.as_deref())
+                            .or_else(|| {
+                                self.wave28_effects_each_damage_valid_effect(
+                                    &mut p,
+                                    target.as_deref(),
+                                )
+                            }),
+                        "Effect"
+                            if p.peek("RememberObjects") == Some("ParentTarget & Targeted") =>
+                        {
+                            self.wave28_effects_must_attack_second_target(&mut p, chain)
+                        }
                         "MoveCounter"
                             if (p.peek("RememberPut") == Some("True")
                                 || p.peek("RememberAmount") == Some("True"))
@@ -3073,21 +3180,52 @@ impl Tx<'_> {
                 )]);
             }
             if (self.on_a_spell || self.is_etb_self_trigger)
-                && let Some(spent_raw) = p.peek("ConditionManaSpent")
-                && let Some(color) = super::mana_color_const(spent_raw.trim())
+                && let Some(spent_raw) = p.peek("ConditionManaSpent").map(str::to_string)
             {
-                p.take("ConditionManaSpent");
-                p.take("ConditionDescription");
-                if !p.exhausted() {
-                    if let Some(key) = p.first_key() {
-                        self.note(format!("unclaimed parameter `{api}.{key}`"));
+                let mut counts: Vec<(&'static str, u32)> = Vec::new();
+                let mut all_colors = true;
+                for tok in spent_raw.split_whitespace() {
+                    if let Some(color) = super::mana_color_const(tok) {
+                        if let Some((_, n)) = counts.iter_mut().find(|(c, _)| *c == color) {
+                            *n += 1;
+                        } else {
+                            counts.push((color, 1));
+                        }
+                    } else {
+                        all_colors = false;
+                        break;
                     }
-                    return None;
                 }
-                return Some(vec![format!(
-                    "Effect::IfCondition {{ condition: Condition::AmountAtLeast(Amount::ManaColorSpentToCast({color}), 1), then: &[{}], otherwise: &[] }}",
-                    effects.join(", ")
-                )]);
+                if all_colors && !counts.is_empty() {
+                    p.take("ConditionManaSpent");
+                    p.take("ConditionDescription");
+                    if !p.exhausted() {
+                        if let Some(key) = p.first_key() {
+                            self.note(format!("unclaimed parameter `{api}.{key}`"));
+                        }
+                        return None;
+                    }
+                    let cond = if counts.len() == 1 {
+                        let (color, n) = counts[0];
+                        format!(
+                            "Condition::AmountAtLeast(Amount::ManaColorSpentToCast({color}), {n})"
+                        )
+                    } else {
+                        let parts: Vec<String> = counts
+                            .into_iter()
+                            .map(|(color, n)| {
+                                format!(
+                                    "Condition::AmountAtLeast(Amount::ManaColorSpentToCast({color}), {n})"
+                                )
+                            })
+                            .collect();
+                        format!("Condition::All(&[{}])", parts.join(", "))
+                    };
+                    return Some(vec![format!(
+                        "Effect::IfCondition {{ condition: {cond}, then: &[{}], otherwise: &[] }}",
+                        effects.join(", ")
+                    )]);
+                }
             }
             if let (Some(var), Some(cmp), Some(sub_name)) = (
                 p.peek("ConditionCheckSVar").map(str::to_string),
@@ -3581,6 +3719,7 @@ impl Tx<'_> {
         Some(())
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn resolve_target_spec(
         &mut self,
         api: &str,
@@ -3662,6 +3801,22 @@ impl Tx<'_> {
                         let another =
                             format!("Filter::And(&[{expr}, Filter::Not(&Filter::Reference)])");
                         let name = self.body.filter_static("TARGET", &another);
+                        Some(format!("TargetSpec::Object(&{name})"))
+                    } else if p.peek("TargetsWithDefinedController")
+                        == Some("TriggeredDefendingPlayer")
+                        && matches!(
+                            self.trigger_mode.as_deref(),
+                            Some("Attacks" | "AttackerBlocked" | "AttackerUnblocked")
+                        )
+                    {
+                        p.take("TargetsWithDefinedController");
+                        let expr = self.filter_expr(valid)?;
+                        let full = if expr == "Filter::Any" {
+                            "Filter::ControlledByDefendingPlayer".to_string()
+                        } else {
+                            format!("Filter::And(&[{expr}, Filter::ControlledByDefendingPlayer])")
+                        };
+                        let name = self.body.filter_static("TARGET", &full);
                         Some(format!("TargetSpec::Object(&{name})"))
                     } else {
                         self.target_spec(valid, api)
@@ -3780,7 +3935,9 @@ impl Tx<'_> {
             // A fresh ValidTgts declares another target instance even
             // when its restriction is identical. Never alias it to the
             // earlier list.
-            if self.wave27c_chain_extra_target(api, p, valid, &spec, chain)? {
+            if self.wave27c_chain_extra_target(api, p, valid, &spec, chain)?
+                || self.wave28_effects_chain_extra_target(api, p, valid, &spec, chain)
+            {
                 return Some(());
             }
             if chain.second_target.is_some() {
@@ -3812,8 +3969,19 @@ impl Tx<'_> {
                             .all(|key| p.peek(key).is_none_or(|value| value.parse::<i16>().is_ok()))
                 }
                 "Fight" => {
+                    let fight_first_ok = single_object_first
+                        || (chain
+                            .target
+                            .as_deref()
+                            .is_some_and(|t| t.starts_with("TargetSpec::Object("))
+                            && chain.target_exact.is_none()
+                            && chain.target_range.is_none()
+                            && !chain.target_is_x
+                            && !chain.target_up_to_x
+                            && chain.target_constraint.is_none()
+                            && chain.target_up_to == Some(1));
                     is_obj_spec
-                        && single_object_first
+                        && fight_first_ok
                         && p.peek("Defined") == Some("ParentTarget")
                         && (no_riders(p)
                             || (p.peek("UnlessCost").is_none()
@@ -3904,7 +4072,8 @@ impl Tx<'_> {
                                 && p.peek("Defined").is_none()))
                 }
                 _ => false,
-            } || self.wave26c_general_second_target_allowed(api, p, chain, &spec);
+            } || self.wave26c_general_second_target_allowed(api, p, chain, &spec)
+                || self.wave28_effects_second_target_allowed(api, p, chain, &spec);
             if !allowed {
                 return self.deny("unsupported independent target in one chain".to_string());
             }
@@ -3964,7 +4133,8 @@ impl Tx<'_> {
             ) {
                 chain.second_target_range = Some(r);
             }
-            if api == "MoveCounter" && p.peek("TargetUnique") == Some("True") {
+            if matches!(api, "MoveCounter" | "EachDamage") && p.peek("TargetUnique") == Some("True")
+            {
                 p.take("TargetUnique");
                 chain.second_target_constraint =
                     Some("TargetConstraint::DistinctFromPriorTargetGroups");
@@ -5032,6 +5202,12 @@ impl Tx<'_> {
                 ) {
                     return Some(fx);
                 }
+                self.wave28_damage_draw_prepare_deal_damage(
+                    p,
+                    target,
+                    targets_a_player,
+                    single_target,
+                );
                 let to = if turn_start_hand.is_some() {
                     "TargetSpec::Player(PlayerRel::You)".to_string()
                 } else {
@@ -5150,7 +5326,14 @@ impl Tx<'_> {
                     "DealDamage"
                 };
                 let dmg = if let Some(src) = damage_source {
-                    if src == "Self" {
+                    if let Some(grantor_dmg) = self.wave28_damage_draw_deal_damage_source(
+                        &src,
+                        no_prevention,
+                        &num_dmg,
+                        &to,
+                    ) {
+                        grantor_dmg
+                    } else if src == "Self" {
                         let n = self.amount_or_count_ext(&num_dmg)?;
                         format!("Effect::{damage_effect} {{ amount: {n}, target: {to} }}")
                     } else if src == "Targeted"
@@ -5504,6 +5687,11 @@ impl Tx<'_> {
             "Discard" if p.peek("Mode") == Some("TgtChoose") => {
                 if let Some(effs) =
                     self.wave28d_discard_tgt_choose_extra(p, target, targets_a_player)
+                {
+                    return Some(effs);
+                }
+                if let Some(effs) =
+                    self.wave28_damage_draw_discard_unless_type(p, target, targets_a_player)
                 {
                     return Some(effs);
                 }
@@ -6289,6 +6477,9 @@ impl Tx<'_> {
             // line targets, or on the player `Defined$` names. With
             // neither, nothing is shielded, and that is not a card.
             "PreventDamage" => {
+                if let Some(fx) = self.wave28_damage_draw_prevent_damage(p, target) {
+                    return Some(fx);
+                }
                 let raw_amount = p.take("Amount")?;
                 let n = if self.svars.get(raw_amount.trim()).map(|d| d.trim())
                     == Some("Count$Domain")
@@ -7538,7 +7729,16 @@ impl Tx<'_> {
     pub(super) fn sub_is_api(&self, sub: Option<&str>, expected: &str) -> bool {
         sub.and_then(|name| self.svars.get(name.trim()))
             .and_then(|body| Params::parse(body))
-            .is_some_and(|(api, _)| api == expected)
+            .is_some_and(|(api, mut sp)| {
+                if api == expected {
+                    true
+                } else if expected == "TargetOnly" && api == "Pump" {
+                    sp.drop_prose();
+                    Self::is_bare_target_only_pump(&sp)
+                } else {
+                    false
+                }
+            })
     }
 
     /// Wave-7/9b/16c/21b named conditions (`Condition$ Surge/Prowl/Blitz/AltCost/Bargain/Prototype/Warp/Monarch/Initiative/CompletedDungeon`).

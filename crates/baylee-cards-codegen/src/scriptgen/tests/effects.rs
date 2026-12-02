@@ -7522,3 +7522,589 @@ fn effect_moved_entry_and_graveyard_replacements_and_refusals() {
         assert!(refused(bad), "must refuse:\n{bad}");
     }
 }
+
+#[test]
+fn wave28_effects_phase_checksvar_active_player_amounts() {
+    let domain_upkeep = read(
+        "Name:Domain Upkeep Probe\nManaCost:2 G\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | CheckSVar$ X | SVarCompare$ GE3 | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
+         SVar:TrigDraw:DB$ Draw | Defined$ TriggeredPlayer | NumCards$ 1\n\
+         SVar:X:Count$DomainActivePlayer",
+    );
+    assert!(
+        domain_upkeep
+            .abilities
+            .iter()
+            .any(|a| a.contains("Amount::Domain(PlayerRel::ActivePlayer)")),
+        "expected Domain(ActivePlayer): {:?}",
+        domain_upkeep.abilities
+    );
+
+    let hand_upkeep = read(
+        "Name:Hand Size Upkeep Probe\nManaCost:2 U\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | CheckSVar$ X | SVarCompare$ EQ0 | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
+         SVar:TrigDraw:DB$ Draw | Defined$ TriggeredPlayer | NumCards$ 1\n\
+         SVar:X:Count$ValidHand Card.ActivePlayerCtrl",
+    );
+    assert!(
+        hand_upkeep
+            .abilities
+            .iter()
+            .any(|a| a.contains("Amount::HandSize(PlayerRel::ActivePlayer)")),
+        "expected HandSize(ActivePlayer): {:?}",
+        hand_upkeep.abilities
+    );
+
+    let typed_hand_and_gy = read(
+        "Name:Active Zone Count Probe\nManaCost:3 B\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ Player | CheckSVar$ H | SVarCompare$ GE2 | TriggerZones$ Battlefield | Execute$ TrigLose\n\
+         SVar:TrigLose:DB$ LoseLife | Defined$ TriggeredPlayer | LifeAmount$ G\n\
+         SVar:H:Count$ValidHand Instant.ActivePlayerOwn\n\
+         SVar:G:Count$ValidGraveyard Creature.ActivePlayerOwn",
+    );
+    assert!(
+        typed_hand_and_gy
+            .abilities
+            .iter()
+            .any(|a| a.contains("ZoneSel::HandActivePlayer")
+                && a.contains("ZoneSel::GraveyardOf(PlayerRel::ActivePlayer)")),
+        "expected HandActivePlayer + GraveyardOf(ActivePlayer): {:?}",
+        typed_hand_and_gy.abilities
+    );
+
+    let cast_this_turn = read(
+        "Name:Active Cast Count Probe\nManaCost:2 R\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ Player | CheckSVar$ C | SVarCompare$ EQ0 | TriggerZones$ Battlefield | Execute$ TrigDmg\n\
+         SVar:TrigDmg:DB$ DealDamage | Defined$ TriggeredPlayer | NumDmg$ 2\n\
+         SVar:C:Count$ThisTurnCast_Creature.ActivePlayerCtrl",
+    );
+    assert!(
+        cast_this_turn.abilities.iter().any(|a| {
+            a.contains("Amount::SpellsCastMatchingThisTurn")
+                && a.contains("caster: PlayerRel::ActivePlayer")
+        }),
+        "expected SpellsCastMatchingThisTurn(ActivePlayer): {:?}",
+        cast_this_turn.abilities
+    );
+
+    let any_cast = read(
+        "Name:Active Any Cast Probe\nManaCost:2 R\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ Player | CheckSVar$ C | SVarCompare$ GE2 | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
+         SVar:TrigDraw:DB$ Draw | Defined$ TriggeredPlayer | NumCards$ 1\n\
+         SVar:C:Count$ThisTurnCast_Card.ActivePlayerCtrl",
+    );
+    assert!(
+        any_cast
+            .abilities
+            .iter()
+            .any(|a| a.contains("Amount::SpellsCastThisTurn(PlayerRel::ActivePlayer)")),
+        "expected SpellsCastThisTurn(ActivePlayer): {:?}",
+        any_cast.abilities
+    );
+
+    // Refusal boundary: TriggeredPlayer hand count outside Mode$ Phase must stay refused.
+    assert!(refused(
+        "Name:Bad NonPhase Active Hand\nManaCost:2 U\nTypes:Enchantment\n\
+         T:Mode$ Drawn | ValidCard$ Card | TriggerZones$ Battlefield | CheckSVar$ X | SVarCompare$ GE2 | Execute$ TrigDraw\n\
+         SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1\n\
+         SVar:X:Count$ValidHand Card.OwnedBy TriggeredPlayer"
+    ));
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn wave28_effects_independent_targets_and_bare_pump_target_only() {
+    // 1. Bare targeting-only Pump -> TargetOnly normalization (2-slot ExchangeControl & 3-slot Destroy).
+    let swap = read(
+        "Name:Bare Pump Swap Probe\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ Pump | ValidTgts$ Creature.YouCtrl | SubAbility$ DBSwap\n\
+         SVar:DBSwap:DB$ ExchangeControl | Defined$ ParentTarget | ValidTgts$ Creature.OppCtrl",
+    );
+    assert!(
+        swap.abilities[0].contains("Effect::ExchangeControl"),
+        "expected ExchangeControl via bare-Pump normalization: {}",
+        swap.abilities[0]
+    );
+
+    let triple_destroy = read(
+        "Name:Triple Bare Pump Probe\nManaCost:4 B G\nTypes:Sorcery\n\
+         A:SP$ Pump | ValidTgts$ Artifact | TargetMin$ 0 | TargetMax$ 1 | IsCurse$ True | SubAbility$ S2\n\
+         SVar:S2:DB$ Pump | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 1 | IsCurse$ True | SubAbility$ S3\n\
+         SVar:S3:DB$ Pump | ValidTgts$ Land | TargetMin$ 0 | TargetMax$ 1 | IsCurse$ True | SubAbility$ DBDestroy\n\
+         SVar:DBDestroy:DB$ Destroy | Defined$ Targeted",
+    );
+    assert!(
+        triple_destroy.abilities[0].contains("Effect::WithAllTargets(&[Effect::destroy("),
+        "expected 3-slot bare-Pump WithAllTargets destroy: {}",
+        triple_destroy.abilities[0]
+    );
+
+    // 2. TargetsWithDefinedController$ TriggeredDefendingPlayer on attack trigger.
+    let atk_tap = read(
+        "Name:Defending Controller Probe\nManaCost:2 W\nTypes:Creature Soldier\nPT:2/2\n\
+         T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigTap\n\
+         SVar:TrigTap:DB$ Tap | ValidTgts$ Creature | TargetsWithDefinedController$ TriggeredDefendingPlayer",
+    );
+    assert!(
+        atk_tap
+            .statics
+            .contains("Filter::ControlledByDefendingPlayer"),
+        "expected ControlledByDefendingPlayer: {}\n{:?}",
+        atk_tap.statics,
+        atk_tap.abilities
+    );
+
+    // 3. Fight with Slot-1 0..=1 target.
+    let opt_fight = read(
+        "Name:Optional First Fight Probe\nManaCost:1 G\nTypes:Sorcery\n\
+         A:SP$ TargetOnly | ValidTgts$ Creature.YouCtrl | TargetMin$ 0 | TargetMax$ 1 | SubAbility$ DBFight\n\
+         SVar:DBFight:DB$ Fight | Defined$ ParentTarget | ValidTgts$ Creature.OppCtrl",
+    );
+    assert!(
+        opt_fight.abilities[0].contains("Effect::Fight"),
+        "expected Fight with 0..=1 first slot: {}",
+        opt_fight.abilities[0]
+    );
+
+    // 4. EachDamage after battlefield-preserving Slot-1 Tap + TargetUnique$ True.
+    let tap_and_bite = read(
+        "Name:Tap Then Bite Probe\nManaCost:2 G\nTypes:Instant\n\
+         A:SP$ Tap | ValidTgts$ Creature.YouCtrl | SubAbility$ DBDmg\n\
+         SVar:DBDmg:DB$ EachDamage | DefinedDamagers$ ParentTarget | ValidTgts$ Creature | TargetUnique$ True | NumDmg$ Count$CardPower",
+    );
+    assert!(
+        tap_and_bite.abilities[0].contains("TargetConstraint::DistinctFromPriorTargetGroups"),
+        "expected DistinctFromPriorTargetGroups on EachDamage: {}",
+        tap_and_bite.abilities[0]
+    );
+
+    // 5. EachDamage with DefinedDamagers$ Valid <Filter> AND Support$ 2 -> ValidCards$ <Filter>.
+    let support_pack = read(
+        "Name:Support Pack Damage Probe\nManaCost:4 G\nTypes:Sorcery\n\
+         A:SP$ PutCounter | Support$ 2 | SubAbility$ DBPack\n\
+         SVar:DBPack:DB$ EachDamage | ValidCards$ Creature.YouCtrl+counters_GE1_P1P1 | NumDmg$ X | ValidTgts$ Creature.OppCtrl | TargetMin$ 0 | TargetMax$ 1\n\
+         SVar:X:Count$CardPower",
+    );
+    assert!(
+        support_pack.abilities[0].contains("Effect::ForEachMatching")
+            && support_pack.abilities[0]
+                .contains("Effect::WithSecondTarget(&[Effect::EventObjectDealsDamageEqualToPower"),
+        "expected ForEachMatching + WithSecondTarget EventObjectDealsDamageEqualToPower: {}",
+        support_pack.abilities[0]
+    );
+
+    // 6. Paired Slot-1 creature + Slot-2 opponent MustAttackPlayer.
+    let lure_opp = read(
+        "Name:Paired Must Attack Probe\nManaCost:2 U\nTypes:Creature\nPT:1/3\n\
+         A:AB$ TargetOnly | Cost$ U T | ValidTgts$ Creature | SubAbility$ DBEff\n\
+         SVar:DBEff:DB$ Effect | ValidTgts$ Opponent | RememberObjects$ ParentTarget & Targeted | StaticAbilities$ STMust\n\
+         SVar:STMust:Mode$ MustAttack | ValidCreature$ Creature.IsRemembered | MustAttack$ Player.IsRemembered",
+    );
+    assert!(
+        lure_opp.abilities[0].contains(
+            "Effect::ModifyTargets { modifier: Modifier::MustAttackPlayer(PlayerRel::SecondTargetPlayerOrController), duration: Duration::UntilEndOfTurn }"
+        ) && !lure_opp.abilities[0].contains("WithSecondTarget"),
+        "expected unwrapped ModifyTargets(MustAttackPlayer(SecondTargetPlayerOrController)): {}",
+        lure_opp.abilities[0]
+    );
+
+    // 7. Follow-up Effect on Slot-2 objects after Slot-1 player target.
+    let player_then_unblockable = read(
+        "Name:Player Then Second Effect Probe\nManaCost:3 U\nTypes:Instant\n\
+         A:SP$ TargetOnly | ValidTgts$ Player | SubAbility$ DBUntap\n\
+         SVar:DBUntap:DB$ Untap | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 2 | SubAbility$ DBEff\n\
+         SVar:DBEff:DB$ Effect | RememberObjects$ Targeted | StaticAbilities$ STCantBlock\n\
+         SVar:STCantBlock:Mode$ CantBlock | ValidCard$ Card.IsRemembered",
+    );
+    assert!(
+        player_then_unblockable.abilities[0]
+            .contains("Effect::WithSecondTarget(&[Effect::ModifyTargets"),
+        "expected WithSecondTarget on Slot-2 Effect follow-up: {}",
+        player_then_unblockable.abilities[0]
+    );
+
+    // Refusal boundaries.
+    for bad in [
+        // Bare Pump with an unknown parameter must not be normalized to TargetOnly.
+        "Name:Bad Bare Pump\nManaCost:1 G\nTypes:Instant\n\
+         A:SP$ Pump | ValidTgts$ Creature | BogusParam$ 1 | SubAbility$ DBSwap\n\
+         SVar:DBSwap:DB$ ExchangeControl | Defined$ ParentTarget | ValidTgts$ Creature.OppCtrl",
+        // Non-preserving Destroy in Slot 1 before EachDamage ParentTarget must stay refused.
+        "Name:Bad Destroy Bite\nManaCost:2 G\nTypes:Sorcery\n\
+         A:SP$ Destroy | ValidTgts$ Creature.YouCtrl | SubAbility$ DBDmg\n\
+         SVar:DBDmg:DB$ EachDamage | DefinedDamagers$ ParentTarget | ValidTgts$ Creature.OppCtrl | NumDmg$ Count$CardPower",
+        // TargetsWithDefinedController$ TriggeredDefendingPlayer outside attack trigger.
+        "Name:Bad Defending Ctrl\nManaCost:2 W\nTypes:Instant\n\
+         A:SP$ Tap | ValidTgts$ Creature | TargetsWithDefinedController$ TriggeredDefendingPlayer",
+        // Four independent targets must stay refused.
+        "Name:Bad Four Targets\nManaCost:4 G\nTypes:Sorcery\n\
+         A:SP$ Pump | ValidTgts$ Artifact | SubAbility$ S2\n\
+         SVar:S2:DB$ Pump | ValidTgts$ Creature | SubAbility$ S3\n\
+         SVar:S3:DB$ Pump | ValidTgts$ Enchantment | SubAbility$ S4\n\
+         SVar:S4:DB$ Pump | ValidTgts$ Land | SubAbility$ DBDestroy\n\
+         SVar:DBDestroy:DB$ Destroy | Defined$ Targeted",
+    ] {
+        assert!(refused(bad), "must refuse:\n{bad}");
+    }
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn wave28_effects_special_effects_and_exile_play_chains() {
+    // 1. TargetPlayersCreaturesDontUntapNextUntap.
+    let freeze_player = read(
+        "Name:Freeze Player Creatures Probe\nManaCost:2 W\nTypes:Instant\n\
+         A:SP$ Effect | ValidTgts$ Player | Duration$ Permanent | RememberObjects$ Targeted | ReplacementEffects$ RepFreeze | Triggers$ TrigEnd\n\
+         SVar:RepFreeze:Event$ Untap | ValidCard$ Creature | ValidStepTurnToController$ Player.IsRemembered | Layer$ CantHappen\n\
+         SVar:TrigEnd:Mode$ Phase | Phase$ Untap | ValidPlayer$ Player.IsRemembered | TriggerZones$ Command | Static$ True | Execute$ DBExile\n\
+         SVar:DBExile:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile",
+    );
+    assert!(
+        freeze_player.abilities[0].contains("Effect::TargetPlayersCreaturesDontUntapNextUntap"),
+        "expected TargetPlayersCreaturesDontUntapNextUntap: {}",
+        freeze_player.abilities[0]
+    );
+
+    // 2. PreventDamageFromTargetingCausesThisTurn.
+    let ward_dmg = read(
+        "Name:Targeting Prevent Probe\nManaCost:1 U\nTypes:Instant\n\
+         A:SP$ Effect | ValidTgts$ Creature | RememberObjects$ Targeted | ReplacementEffects$ RepTarget\n\
+         SVar:RepTarget:Event$ DamageDone | ValidCause$ SpellAbility.IsTargeting Remembered | ValidTarget$ Card.IsRemembered | Prevent$ True",
+    );
+    assert!(
+        ward_dmg.abilities[0].contains("Effect::PreventDamageFromTargetingCausesThisTurn"),
+        "expected PreventDamageFromTargetingCausesThisTurn: {}",
+        ward_dmg.abilities[0]
+    );
+
+    // 3. RedirectTargetSourceDamageThisTurn (spell -> controller AND creature -> ThisObject).
+    let reflect_spell = read(
+        "Name:Spell Redirect Probe\nManaCost:2 U U\nTypes:Instant\n\
+         A:SP$ Effect | ValidTgts$ Card.Sorcery | TgtZone$ Stack | TargetType$ Spell | RememberObjects$ TargetedSource | ReplacementEffects$ RepRefl\n\
+         SVar:RepRefl:Event$ DamageDone | ValidSource$ Card.IsRemembered | DamageTarget$ ReplacedSourceController | ReplaceWith$ DBRefl\n\
+         SVar:DBRefl:DB$ ReplaceEffect | VarName$ Affected | VarValue$ ReplacedSourceController | VarType$ Player",
+    );
+    assert!(
+        reflect_spell.abilities[0].contains("Effect::RedirectTargetSourceDamageThisTurn")
+            && reflect_spell.abilities[0].contains("only_to_you: false")
+            && reflect_spell.abilities[0].contains("DamageRedirectTo::DamagingSourceController"),
+        "expected spell RedirectTargetSourceDamageThisTurn: {}",
+        reflect_spell.abilities[0]
+    );
+
+    let bodyguard_redirect = read(
+        "Name:Bodyguard Redirect Probe\nManaCost:3 B\nTypes:Creature\nPT:4/4\n\
+         A:AB$ Effect | Cost$ B T | ValidTgts$ Creature.attacking | RememberObjects$ Targeted | ReplacementEffects$ RepBody\n\
+         SVar:RepBody:Event$ DamageDone | ValidSource$ Creature.IsRemembered | ValidTarget$ You | DamageTarget$ EffectSource | ReplaceWith$ DBBody\n\
+         SVar:DBBody:DB$ ReplaceEffect | VarName$ Affected | VarValue$ EffectSource | VarType$ Card",
+    );
+    assert!(
+        bodyguard_redirect.abilities[0].contains("Effect::RedirectTargetSourceDamageThisTurn")
+            && bodyguard_redirect.abilities[0].contains("only_to_you: true")
+            && bodyguard_redirect.abilities[0].contains("DamageRedirectTo::ThisObject"),
+        "expected bodyguard RedirectTargetSourceDamageThisTurn: {}",
+        bodyguard_redirect.abilities[0]
+    );
+
+    // 4. SuppressUntap { steps: 2 }.
+    let two_untaps = read(
+        "Name:Two Untap Lock Probe\nManaCost:U U\nTypes:Instant\n\
+         A:SP$ Tap | ValidTgts$ Creature | SubAbility$ DBEff\n\
+         SVar:DBEff:DB$ Effect | RememberObjects$ Targeted | Duration$ Permanent | ReplacementEffects$ RepTwo | Triggers$ TrigTwo\n\
+         SVar:RepTwo:Event$ Untap | ValidCard$ Card.IsRemembered | ValidStepTurnToController$ You | Layer$ CantHappen\n\
+         SVar:TrigTwo:Mode$ Phase | Phase$ Untap | ValidPlayer$ Player.controlsCard.IsRemembered | TriggerZones$ Command | Static$ True | Execute$ DBCheck\n\
+         SVar:DBCheck:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile | ConditionCheckSVar$ Count$ActivatedThisGame | ConditionSVarCompare$ GE1",
+    );
+    assert!(
+        two_untaps.abilities[0].contains("Effect::SuppressUntap")
+            && two_untaps.abilities[0].contains("steps: 2"),
+        "expected SuppressUntap(steps: 2): {}",
+        two_untaps.abilities[0]
+    );
+
+    // 5. Permanent emblem with Mode$ Phase | Static$ True.
+    let phase_emblem = read(
+        "Name:Phase Emblem Probe\nManaCost:2 W U\nTypes:Legendary Planeswalker\nLoyalty:4\n\
+         A:AB$ Effect | Cost$ SubCounter<7/LOYALTY> | Planeswalker$ True | Ultimate$ True | Name$ Emblem — Phase Probe | Triggers$ TrigPhase | Duration$ Permanent\n\
+         SVar:TrigPhase:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Opponent | TriggerZones$ Command | Static$ True | Execute$ DBDraw\n\
+         SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 1",
+    );
+    assert!(
+        phase_emblem.abilities[0].contains("Effect::CreateEmblem"),
+        "expected CreateEmblem with Static$ True Phase trigger: {}",
+        phase_emblem.abilities[0]
+    );
+
+    // 6. Counter -> Exile + DB$ Effect MayPlay (CaptureAffected).
+    let steal_spell = read(
+        "Name:Counter Steal Probe\nManaCost:3 U U U\nTypes:Instant\n\
+         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | Destination$ Exile | RememberCountered$ True | SubAbility$ DBPlay\n\
+         SVar:DBPlay:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ STPlay | Duration$ Permanent | ExileOnMoved$ Exile | SubAbility$ DBClean\n\
+         SVar:STPlay:Mode$ Continuous | MayPlay$ True | MayPlayWithoutManaCost$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile\n\
+         SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        steal_spell.abilities[0].contains("Effect::CaptureAffected")
+            && steal_spell.abilities[0].contains("Effect::CounterTargetSpellToExile")
+            && steal_spell.abilities[0].contains("Effect::GrantRememberedExilePermission"),
+        "expected CaptureAffected CounterTargetSpellToExile + GrantRememberedExilePermission: {}",
+        steal_spell.abilities[0]
+    );
+
+    // 7. Counter ability -> TargetSourceLosesAbilities.
+    let hush_permanent = read(
+        "Name:Counter Source Lose Probe\nManaCost:2 U\nTypes:Creature Wizard\nPT:3/2\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigHush\n\
+         SVar:TrigHush:DB$ Counter | TargetType$ Activated,Triggered | ValidTgts$ Card,Emblem | TargetMin$ 0 | TargetMax$ 1 | RememberCountered$ True | SubAbility$ DBLose\n\
+         SVar:DBLose:DB$ Effect | StaticAbilities$ STLose | RememberObjects$ Remembered | ForgetOnMoved$ Battlefield | ConditionDefined$ Remembered | ConditionPresent$ Artifact.inZoneBattlefield,Creature.inZoneBattlefield,Planeswalker.inZoneBattlefield | Duration$ AsLongAsInPlay | SubAbility$ DBClean\n\
+         SVar:STLose:Mode$ Continuous | Affected$ Card.IsRemembered | RemoveAllAbilities$ True | AffectedZone$ Battlefield\n\
+         SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        hush_permanent.abilities[0].contains("Effect::CounterTargetAbility")
+            && hush_permanent.abilities[0].contains("Effect::TargetSourceLosesAbilities"),
+        "expected CounterTargetAbility + TargetSourceLosesAbilities: {}",
+        hush_permanent.abilities[0]
+    );
+
+    // 8. ChangeZone -> Exile (no RememberChanged) + DB$ Effect MayPlayPlayer$ CardOwner.
+    let owner_cast_exile = read(
+        "Name:Owner Exile Play Probe\nManaCost:X U U\nTypes:Sorcery\n\
+         A:SP$ ChangeZone | Origin$ Battlefield | Destination$ Exile | ValidTgts$ Creature | SubAbility$ DBEff\n\
+         SVar:DBEff:DB$ Effect | RememberObjects$ Targeted | StaticAbilities$ STPlay | Duration$ Permanent | ExileOnMoved$ Exile\n\
+         SVar:STPlay:Mode$ Continuous | MayPlay$ True | MayPlayPlayer$ CardOwner | Affected$ Card.IsRemembered | AffectedZone$ Exile",
+    );
+    assert!(
+        owner_cast_exile.abilities[0].contains("Effect::ExileWithPermission")
+            && owner_cast_exile.abilities[0].contains(".for_player(PlayerRel::OwnerOfTarget)"),
+        "expected ExileWithPermission for OwnerOfTarget: {}",
+        owner_cast_exile.abilities[0]
+    );
+
+    // 9. TargetsAndSource + Goad$ True, multi-color ConditionManaSpent + multi-mode CantAttack,CantBlock,CantBeActivated, AttackManaTax Target$ You.
+    let mutual_goad = read(
+        "Name:Mutual Goad Probe\nManaCost:3 R\nTypes:Creature Warrior\nPT:4/4\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigGoad\n\
+         SVar:TrigGoad:DB$ Effect | ValidTgts$ Creature.OppCtrl | StaticAbilities$ STGoad | RememberObjects$ Targeted & Self | Duration$ AsLongAsControl\n\
+         SVar:STGoad:Mode$ Continuous | Affected$ Card.IsRemembered | Goad$ True",
+    );
+    assert!(
+        mutual_goad.abilities[0].contains("Effect::ModifyTargets { modifier: Modifier::Goaded")
+            && mutual_goad.abilities[0]
+                .contains("Effect::ModifySource { modifier: Modifier::Goaded"),
+        "expected both ModifyTargets and ModifySource Goaded: {}",
+        mutual_goad.abilities[0]
+    );
+
+    let multicolor_lock = read(
+        "Name:Multicolor Lock Probe\nManaCost:2 R R\nTypes:Sorcery\n\
+         A:SP$ DealDamage | ValidTgts$ Creature | NumDmg$ 3 | SubAbility$ DBEff\n\
+         SVar:DBEff:DB$ Effect | RememberObjects$ Targeted | StaticAbilities$ STLock | ConditionManaSpent$ W U | Duration$ UntilYourNextTurn\n\
+         SVar:STLock:Mode$ CantAttack,CantBlock,CantBeActivated | ValidCard$ Card.IsRemembered | ValidSA$ Activated.!ManaAbility",
+    );
+    assert!(
+        multicolor_lock.abilities[0].contains("Modifier::CantAttack")
+            && multicolor_lock.abilities[0].contains("Modifier::CantBlock(&Filter::Any)")
+            && multicolor_lock.abilities[0].contains("Modifier::CantActivateNonMana")
+            && multicolor_lock.abilities[0].contains("Condition::All"),
+        "expected multicolor Condition::All + triple lock: {}",
+        multicolor_lock.abilities[0]
+    );
+
+    let you_attack_tax = read(
+        "Name:You Attack Tax Probe\nManaCost:2 W\nTypes:Instant\n\
+         A:SP$ Effect | StaticAbilities$ STTax | Duration$ UntilYourNextTurn\n\
+         SVar:STTax:Mode$ CantAttackUnless | ValidCard$ Creature | Target$ You | Cost$ 2",
+    );
+    assert!(
+        you_attack_tax.abilities[0].contains(
+            "Modifier::AttackManaTax { target: AttackTaxTarget::You, amount: Amount::Fixed(2) }"
+        ),
+        "expected AttackManaTax(You, Fixed(2)): {}",
+        you_attack_tax.abilities[0]
+    );
+
+    // 10. AttackerBlockedByCreature Blocks role with TriggeredAttackerLKICopy.
+    let block_no_regen = read(
+        "Name:Block No Regen Probe\nManaCost:1 B B\nTypes:Creature Zombie\nPT:2/3\n\
+         T:Mode$ AttackerBlockedByCreature | ValidCard$ Creature | ValidBlocker$ Card.Self | Execute$ TrigNoRegen\n\
+         T:Mode$ AttackerBlockedByCreature | ValidCard$ Card.Self | ValidBlocker$ Creature | Secondary$ True | Execute$ TrigNoRegenB\n\
+         SVar:TrigNoRegen:DB$ Effect | RememberObjects$ TriggeredAttackerLKICopy | StaticAbilities$ STNoRegen\n\
+         SVar:TrigNoRegenB:DB$ Effect | RememberObjects$ TriggeredBlockerLKICopy | StaticAbilities$ STNoRegen\n\
+         SVar:STNoRegen:Mode$ CantRegenerate | ValidCard$ Card.IsRemembered",
+    );
+    assert!(
+        block_no_regen.abilities[0]
+            .contains("Effect::ModifyEvent { modifier: Modifier::CantBeRegenerated"),
+        "expected ModifyEvent(CantBeRegenerated) on Blocks trigger: {}",
+        block_no_regen.abilities[0]
+    );
+
+    // Refusal boundaries.
+    for bad in [
+        // Variable X AttackManaTax (War Tax) must stay refused.
+        "Name:Bad Variable Tax\nManaCost:2 U\nTypes:Enchantment\n\
+         A:AB$ Effect | Cost$ X U | StaticAbilities$ STTax | SetChosenNumber$ X\n\
+         SVar:STTax:Mode$ CantAttackUnless | ValidCard$ Creature | Target$ You | Cost$ XChosen\n\
+         SVar:X:Count$xPaid",
+        // TargetSourceLosesAbilities on a spell (cannot stay on battlefield) must stay refused.
+        "Name:Bad Spell Source Lose\nManaCost:1 U\nTypes:Instant\n\
+         A:SP$ Counter | TargetType$ Activated,Triggered | ValidTgts$ Card,Emblem | RememberCountered$ True | SubAbility$ DBLose\n\
+         SVar:DBLose:DB$ Effect | StaticAbilities$ STLose | RememberObjects$ Remembered | ConditionDefined$ Remembered | ConditionPresent$ Creature.inZoneBattlefield | Duration$ AsLongAsInPlay\n\
+         SVar:STLose:Mode$ Continuous | Affected$ Card.IsRemembered | RemoveAllAbilities$ True | AffectedZone$ Battlefield",
+    ] {
+        assert!(refused(bad), "must refuse:\n{bad}");
+    }
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn wave28_effects_special_actions_and_combat_watches() {
+    // 1. GrantSpecialActionUntilEndOfTurn (life -> colorless mana AND mana -> prevent 1 damage).
+    let life_mana = read(
+        "Name:Life For Mana Probe\nManaCost:G G\nTypes:Sorcery\n\
+         A:SP$ Effect | Abilities$ ABMana\n\
+         SVar:ABMana:AB$ Mana | Cost$ PayLife<1> | ActivationZone$ Command | Produced$ C | Amount$ 1 | AILifeThreshold$ 5",
+    );
+    assert!(
+        life_mana.abilities[0].contains("Effect::GrantSpecialActionUntilEndOfTurn")
+            && life_mana.abilities[0].contains("SpecialActionTiming::ManaAbility")
+            && life_mana.abilities[0].contains("SpecialActionCost::Life(1)")
+            && life_mana.abilities[0].contains("ManaColor::Colorless"),
+        "expected life-to-mana special action: {}",
+        life_mana.abilities[0]
+    );
+
+    let mana_prevent = read(
+        "Name:Mana Shield Probe\nManaCost:X W\nTypes:Instant\n\
+         A:SP$ PreventDamage | ValidTgts$ Any | Amount$ X | SubAbility$ DBShield\n\
+         SVar:DBShield:DB$ Effect | Abilities$ ABShield | RememberObjects$ Targeted | ForgetOnMoved$ Battlefield\n\
+         SVar:ABShield:AB$ PreventDamage | ActivationZone$ Command | Cost$ 1 | InstantSpeed$ True | Defined$ Remembered | Amount$ 1\n\
+         SVar:X:Count$xPaid",
+    );
+    assert!(
+        mana_prevent.abilities[0].contains("Effect::GrantSpecialActionUntilEndOfTurn")
+            && mana_prevent.abilities[0].contains("SpecialActionTiming::Priority")
+            && mana_prevent.abilities[0].contains("SpecialActionCost::Mana(mana!(\"{1}\"))")
+            && mana_prevent.abilities[0].contains("SpecialActionEffect::PreventNextDamage"),
+        "expected mana-to-prevent special action: {}",
+        mana_prevent.abilities[0]
+    );
+
+    // 2. WheneverTargetDealtDamageThisTurn.
+    let dmg_gain = read(
+        "Name:Target Damaged Gain Probe\nManaCost:W\nTypes:Instant\n\
+         A:SP$ Effect | ValidTgts$ Creature | Triggers$ TrigDmg | RememberObjects$ Targeted | ExileOnMoved$ Battlefield\n\
+         SVar:TrigDmg:Mode$ DamageDone | ValidSource$ Creature.attacking | ValidTarget$ Creature.IsRemembered | Execute$ TrigGain\n\
+         SVar:TrigGain:DB$ GainLife | LifeAmount$ X | Defined$ You\n\
+         SVar:X:TriggerCount$DamageAmount",
+    );
+    assert!(
+        dmg_gain.abilities[0].contains("Effect::WheneverTargetDealtDamageThisTurn")
+            && dmg_gain.abilities[0].contains("Amount::EventAmount"),
+        "expected WheneverTargetDealtDamageThisTurn: {}",
+        dmg_gain.abilities[0]
+    );
+
+    // 3. WhenTargetAttacksAndIsntBlockedThisTurn (optional gain life + mandatory counter on source).
+    let unblocked_opt = read(
+        "Name:Unblocked Life Probe\nManaCost:0\nTypes:Artifact\n\
+         A:AB$ Effect | Cost$ T Sac<1/CARDNAME> | ValidTgts$ Creature.YouCtrl | Triggers$ TrigUnb | RememberObjects$ Targeted | ForgetOnMoved$ Battlefield\n\
+         SVar:TrigUnb:Mode$ AttackerUnblocked | ValidCard$ Card.IsRemembered | Execute$ DBGain | OptionalDecider$ You\n\
+         SVar:DBGain:DB$ GainLife | Defined$ You | LifeAmount$ Pow | SubAbility$ DBNoDmg\n\
+         SVar:DBNoDmg:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ STNoDmg | ForgetOnMoved$ Battlefield\n\
+         SVar:STNoDmg:Mode$ AssignNoCombatDamage | ValidCard$ Card.IsRemembered\n\
+         SVar:Pow:Remembered$CardPower",
+    );
+    assert!(
+        unblocked_opt.abilities[0].contains("Effect::WhenTargetAttacksAndIsntBlockedThisTurn")
+            && unblocked_opt.abilities[0].contains("Effect::MayDo")
+            && unblocked_opt.abilities[0].contains("Amount::EventPower")
+            && unblocked_opt.abilities[0].contains("Modifier::AssignsNoCombatDamage"),
+        "expected optional WhenTargetAttacksAndIsntBlockedThisTurn: {}",
+        unblocked_opt.abilities[0]
+    );
+
+    let unblocked_ctr = read(
+        "Name:Unblocked Counter Probe\nManaCost:1\nTypes:Artifact\n\
+         A:AB$ Effect | Cost$ 2 T | ValidTgts$ Creature.YouCtrl | Triggers$ TrigUnb | RememberObjects$ Targeted | ExileOnMoved$ Battlefield\n\
+         SVar:TrigUnb:Mode$ AttackerUnblocked | ValidCard$ Card.IsRemembered | Execute$ DBNoDmg\n\
+         SVar:DBNoDmg:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ STNoDmg | ForgetOnMoved$ Battlefield | SubAbility$ DBAdd\n\
+         SVar:STNoDmg:Mode$ AssignNoCombatDamage | ValidCard$ Card.IsRemembered\n\
+         SVar:DBAdd:DB$ PutCounter | Defined$ EffectSource | CounterType$ CUBE | CounterNum$ 1",
+    );
+    assert!(
+        unblocked_ctr.abilities[0].contains("Effect::WhenTargetAttacksAndIsntBlockedThisTurn")
+            && unblocked_ctr.abilities[0].contains(
+                "Effect::AddCounterSource { kind: counters::CUBE, amount: Amount::Fixed(1) }"
+            ),
+        "expected counter WhenTargetAttacksAndIsntBlockedThisTurn: {}",
+        unblocked_ctr.abilities[0]
+    );
+
+    // 4. TargetDamagedCreaturesCantRegenerateThisTurn + ExileCreaturesDamagedByTargetIfTheyDieThisTurn.
+    let runes = read(
+        "Name:Target Damaged Riders Probe\nManaCost:6\nTypes:Artifact\n\
+         A:AB$ Pump | Cost$ 3 T | NumAtt$ +2 | ValidTgts$ Creature.attacking | SubAbility$ DBRune\n\
+         SVar:DBRune:DB$ Effect | ReplacementEffects$ RepExile | StaticAbilities$ STNoRegen | RememberObjects$ Targeted\n\
+         SVar:STNoRegen:Mode$ CantRegenerate | ValidCard$ Creature.DamagedBy Remembered\n\
+         SVar:RepExile:Event$ Moved | ValidLKI$ Creature.DamagedBy Remembered | Destination$ Graveyard | ReplaceWith$ DBExile\n\
+         SVar:DBExile:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile",
+    );
+    assert!(
+        runes.abilities[0].contains("Effect::TargetDamagedCreaturesCantRegenerateThisTurn")
+            && runes.abilities[0]
+                .contains("Effect::ExileCreaturesDamagedByTargetIfTheyDieThisTurn"),
+        "expected target-damaged no-regen + exile riders: {}",
+        runes.abilities[0]
+    );
+
+    // 5. Watched combat-damage-to-player delayed trigger with TargetsForEachPlayer$ True -> EachTarget.
+    let watched_draw = read(
+        "Name:Each Target Combat Draw Probe\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ Tap | ValidTgts$ Creature.OppCtrl | TargetMin$ 0 | TargetMax$ OneEach | TargetsForEachPlayer$ True | SubAbility$ DBEff\n\
+         SVar:DBEff:DB$ Effect | Triggers$ TrigCombat | RememberObjects$ Targeted | Duration$ UntilYourNextTurn\n\
+         SVar:TrigCombat:Mode$ DamageDone | ValidSource$ Card.IsRemembered | ValidTarget$ Player | Execute$ DBDraw | CombatDamage$ True\n\
+         SVar:DBDraw:DB$ Draw\n\
+         SVar:OneEach:PlayerCountOpponents$Amount",
+    );
+    assert!(
+        watched_draw.abilities[0].contains("Trigger::DealsCombatDamageToPlayer(&Filter::This)")
+            && watched_draw.abilities[0].contains("watch: TriggerRemember::EachTarget")
+            && watched_draw.abilities[0].contains("duration: DelayedDuration::UntilYourNextTurn"),
+        "expected watched EachTarget delayed combat draw trigger: {}",
+        watched_draw.abilities[0]
+    );
+
+    // 6. Unbound combat-damage-to-player delayed trigger with ObjectOfEventPlayer target + EventObjectDealsDamage.
+    let combat_ping = read(
+        "Name:Combat Ping Creature Probe\nManaCost:2 G\nTypes:Sorcery\n\
+         A:SP$ Effect | Triggers$ TrigCombat\n\
+         SVar:TrigCombat:Mode$ DamageDone | ValidSource$ Creature | ValidTarget$ Player | CombatDamage$ True | Execute$ DBPing\n\
+         SVar:DBPing:DB$ DealDamage | ValidTgts$ Creature.ControlledBy TriggeredTarget | DamageSource$ TriggeredSource | NumDmg$ X\n\
+         SVar:X:TriggerCount$DamageAmount",
+    );
+    assert!(
+        combat_ping.abilities[0].contains("TargetSpec::ObjectOfEventPlayer(")
+            && combat_ping.abilities[0].contains(
+                "Effect::EventObjectDealsDamage { amount: Amount::EventAmount, target: TargetSpec::Target }"
+            ),
+        "expected ObjectOfEventPlayer + EventObjectDealsDamage: {}",
+        combat_ping.abilities[0]
+    );
+
+    // Refusal boundaries.
+    for bad in [
+        // Special action without ActivationZone$ Command must stay refused.
+        "Name:Bad Special Zone\nManaCost:G\nTypes:Sorcery\n\
+         A:SP$ Effect | Abilities$ ABMana\n\
+         SVar:ABMana:AB$ Mana | Cost$ PayLife<1> | Produced$ C | Amount$ 1",
+        // Unblocked counter on source cannot apply on a spell.
+        "Name:Bad Spell Unblocked Counter\nManaCost:1 U\nTypes:Instant\n\
+         A:SP$ Effect | ValidTgts$ Creature.YouCtrl | Triggers$ TrigUnb | RememberObjects$ Targeted\n\
+         SVar:TrigUnb:Mode$ AttackerUnblocked | ValidCard$ Card.IsRemembered | Execute$ DBAdd\n\
+         SVar:DBAdd:DB$ PutCounter | Defined$ EffectSource | CounterType$ CUBE | CounterNum$ 1",
+    ] {
+        assert!(refused(bad), "must refuse:\n{bad}");
+    }
+}
