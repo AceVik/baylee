@@ -186,7 +186,7 @@ pub(super) fn draw(
         .id();
     commands.entity(root).add_child(body);
     let lane = activity_lane(commands, body, metrics, kit, scrolled);
-    let activities = state.can_play_online() && !state.lobby.guest();
+    let activities = state.draws_activities();
     // A guest at a gateway has the ranked tile alone; an account has it in
     // the modes' rows (`activities::draw`).
     #[cfg(not(target_arch = "wasm32"))]

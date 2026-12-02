@@ -140,6 +140,7 @@ fn stage_advent(
     mut book: Option<ResMut<crate::lobby::advent::Book>>,
     mut images: Option<ResMut<Assets<Image>>>,
     mut next: Option<ResMut<NextState<crate::DuelPhase>>>,
+    mut lobby: Option<ResMut<crate::lobby::LobbyState>>,
 ) {
     #[derive(serde::Deserialize)]
     struct Ask {
@@ -176,6 +177,9 @@ fn stage_advent(
                     if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
                     {
                         book.seed_dev_lobby(images);
+                        if let Some(lobby) = lobby.as_deref_mut() {
+                            lobby.seeded_activities = true;
+                        }
                         r#"{"ok":true,"screen":"lobby"}"#.to_string()
                     } else {
                         r#"{"error":"advent book unavailable"}"#.to_string()

@@ -251,6 +251,11 @@ pub struct LobbyState {
     /// (`devctl::seed`): contacts are then open, as for a signed-in account.
     #[cfg(feature = "dev-control")]
     pub(crate) seeded_social: bool,
+    /// The harness's offline stand-in for an account's play hub
+    /// (`/advent {"action":"lobby"}`): the modes' rows and the season's
+    /// plaque are drawn as for a signed-in account, with no gateway.
+    #[cfg(feature = "dev-control")]
+    pub(crate) seeded_activities: bool,
     /// One successful sign-in password, consumed by the local vault worker.
     pub(crate) vault_login: Option<crate::social::vault_access::Login>,
     /// The terms sheet (WG-1, `DESIGN-v5` §11): up after a sign-in the
@@ -643,6 +648,8 @@ impl LobbyState {
             chat_header: None,
             #[cfg(feature = "dev-control")]
             seeded_social: false,
+            #[cfg(feature = "dev-control")]
+            seeded_activities: false,
             vault_login: None,
             terms: client_core::terms::Terms::default(),
             terms_stale: None,
@@ -885,6 +892,17 @@ impl LobbyState {
     #[must_use]
     pub(crate) fn can_play_online(&self) -> bool {
         self.lobby.can_play_online()
+    }
+
+    /// Whether the play hub draws the modes' rows (and a season's plaque):
+    /// an account at a gateway, never a guest.
+    #[must_use]
+    pub(crate) fn draws_activities(&self) -> bool {
+        #[cfg(feature = "dev-control")]
+        if self.seeded_activities {
+            return true;
+        }
+        self.can_play_online() && !self.lobby.guest()
     }
 
     /// Whether Contacts, Friends, and Social chat are available in this session.
