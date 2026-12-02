@@ -19,11 +19,16 @@ fn oxidda_golem_affinity_for_own_mountains_and_haste() {
 
     // Only own Mountains reduce cost: 2 Mountains -> {4}, uncastable on 2 lands.
     let golem_hand = in_hand(&engine, p0, oxidda_golem()).unwrap();
+    tap_all_mana(&mut engine, p0);
     assert!(!priority_offer(&engine).castable.contains(&golem_hand));
 
-    let _ = play_land(&mut engine, p0, mountain());
+    let third = play_land(&mut engine, p0, mountain());
+    assert!(!priority_offer(&engine).castable.contains(&golem_hand));
+    engine
+        .apply(p0, PlayerAction::ActivateManaAbility { source: third })
+        .unwrap();
     assert!(priority_offer(&engine).castable.contains(&golem_hand));
-    cast_from_hand(&mut engine, p0, oxidda_golem());
+    cast_with_floating(&mut engine, p0, oxidda_golem());
     pass_until(&mut engine, stack_is_empty);
 
     let golem = on_battlefield(&engine, p0, oxidda_golem()).unwrap();

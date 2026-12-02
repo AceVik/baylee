@@ -19,8 +19,10 @@ fn spitting_gourna_reach_blocks_flyers_and_morph_turns_face_up_for_4g() {
     // Cast face down for {3}: as a 2/2 without reach it cannot block Air Elemental.
     lk::float(&mut e, lk::P0, &[(ManaColor::Green, 3)]);
     cast_with_floating(&mut e, lk::P0, spitting_gourna());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let gourna = lk::obj(&e, lk::P0, spitting_gourna());

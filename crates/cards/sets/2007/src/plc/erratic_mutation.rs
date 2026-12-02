@@ -10,7 +10,7 @@ card!(
     oracle_id = "26e01261-2cf1-4746-b066-c2e65e7882d7",
     scryfall_id = "3ac93762-9377-49c3-9593-6d02bfb66903",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Erratic Mutation",
         mana_cost = mana!("{2}{U}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "fd6ffa00-170b-46d2-810a-f255de62b9d7",
     scryfall_id = "7ff3241b-49ba-4243-b8fc-fef600836c8c",
     keywords = KeywordSet::FIRST_STRIKE.union(KeywordSet::MODULAR),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Lancer",
         mana_cost = mana!("{7}"),

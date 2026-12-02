@@ -33,9 +33,19 @@ fn mirari_s_wake_pumps_your_creatures_and_doubles_your_land_mana_only() {
     engine
         .apply(p0, PlayerAction::ActivateManaAbility { source: my_forest })
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 2);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        2
+    );
     activate(&mut engine, p0, llanowar_elves(), 0);
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 3);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        3
+    );
 
     // P1 tapping P1's Forest gets only 1 {G}.
     reach_their_main_phase(&mut engine, p1);
@@ -48,5 +58,10 @@ fn mirari_s_wake_pumps_your_creatures_and_doubles_your_land_mana_only() {
             },
         )
         .unwrap();
-    assert_eq!(engine.state().players[1].mana_pool.available(ManaColor::Green), 1);
+    assert_eq!(
+        engine.state().players[1]
+            .mana_pool
+            .available(ManaColor::Green),
+        1
+    );
 }

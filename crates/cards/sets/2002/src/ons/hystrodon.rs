@@ -14,7 +14,7 @@ card!(
     scryfall_id = "1c964473-7c54-4c2d-a3eb-dba01c842103",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hystrodon",
         mana_cost = mana!("{4}{G}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "f1fad5ab-d087-4912-b1b9-42733fa34707",
     scryfall_id = "0ea5c6e0-8361-4214-997b-32a66b19fae9",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Words of Worship",
         mana_cost = mana!("{2}{W}"),

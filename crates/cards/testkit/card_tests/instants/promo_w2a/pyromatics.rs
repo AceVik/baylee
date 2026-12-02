@@ -15,13 +15,7 @@ fn pyromatics() -> CardIndex {
 /// remaining copy and original hit a player.
 #[test]
 fn pyromatics_replicates_to_split_damage_between_creature_and_player() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[index::LLANOWAR_ELVES],
-        &[pyromatics()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[index::LLANOWAR_ELVES], &[pyromatics()], &[]);
     let elves = lk::obj(&engine, P1, index::LLANOWAR_ELVES);
 
     // Base {1}{R} + two replicates of {1}{R} = {3}{R}{R}{R}.

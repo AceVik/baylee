@@ -37,9 +37,10 @@ fn willbender_morph_redirects_single_target_spell_to_opponent() {
     cast_with_floating(&mut e, lk::P1, lightning_bolt());
     lk::aim(&mut e, &[bears], &[]);
 
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let bolt_spell = on_stack(&e, lightning_bolt()).unwrap();
 
     lk::float(

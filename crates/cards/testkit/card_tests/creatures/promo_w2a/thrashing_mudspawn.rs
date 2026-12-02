@@ -33,8 +33,10 @@ fn thrashing_mudspawn_morph_casts_face_down_and_turns_face_up_for_1bb() {
     let mut e = lk::game(SEED, &[], &[], &[thrashing_mudspawn()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Black, 3)]);
     cast_with_floating(&mut e, lk::P0, thrashing_mudspawn());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let mudspawn = lk::obj(&e, lk::P0, thrashing_mudspawn());

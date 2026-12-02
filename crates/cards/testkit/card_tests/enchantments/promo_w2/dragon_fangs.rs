@@ -12,7 +12,7 @@ fn dragon_fangs() -> CardIndex {
 /// graveyard attached when a creature with mana value 6 or greater enters.
 #[test]
 fn dragon_fangs_pumps_with_trample_and_returns_for_mv_six_plus() {
-    let p0 = PlayerId::new(0);
+    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
@@ -28,7 +28,15 @@ fn dragon_fangs_pumps_with_trample_and_returns_for_mv_six_plus() {
                 llanowar_elves(),
             ],
         )
-        .hand(0, &[dragon_fangs(), shock(), earth_elemental(), rootbreaker_wurm()])
+        .hand(
+            0,
+            &[
+                dragon_fangs(),
+                shock(),
+                earth_elemental(),
+                rootbreaker_wurm(),
+            ],
+        )
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -38,7 +46,12 @@ fn dragon_fangs_pumps_with_trample_and_returns_for_mv_six_plus() {
     tap_mana_where(&mut engine, p0, |id| id == forests[0] || id == forests[1]);
     cast_with_floating(&mut engine, p0, dragon_fangs());
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![elves] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![elves],
+            },
+        )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -61,6 +74,7 @@ fn dragon_fangs_pumps_with_trample_and_returns_for_mv_six_plus() {
     assert!(in_graveyard(&engine, p0, dragon_fangs()).is_some());
 
     // MV 5 Earth Elemental does not trigger return from graveyard.
+    reach_their_main_phase(&mut engine, p1);
     reach_their_main_phase(&mut engine, p0);
     let forests = all_on_battlefield(&engine, p0, forest());
     let mountains = all_on_battlefield(&engine, p0, mountain());
@@ -76,6 +90,7 @@ fn dragon_fangs_pumps_with_trample_and_returns_for_mv_six_plus() {
     assert!(in_graveyard(&engine, p0, dragon_fangs()).is_some());
 
     // MV 7 Rootbreaker Wurm triggers graveyard return attached -> 7/7 with trample.
+    reach_their_main_phase(&mut engine, p1);
     reach_their_main_phase(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, rootbreaker_wurm());

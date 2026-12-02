@@ -96,9 +96,7 @@ fn chromeshell_crab_exchanges_control_when_turned_face_up_and_respects_may() {
     });
     lk::aim(&mut e_no, &[bears_no], &[]);
     lk::aim(&mut e_no, &[giant_no], &[]);
-    pass_until(&mut e_no, |e| {
-        matches!(e.pending(), Pending::YesNo { .. })
-    });
+    pass_until(&mut e_no, |e| matches!(e.pending(), Pending::YesNo { .. }));
     lk::yes_no(&mut e_no, false);
     lk::settle(&mut e_no);
 

@@ -22,7 +22,7 @@ card!(
     scryfall_id = "52311be7-b484-4b14-a091-904c6b0c83d1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Freyalise, Llanowar's Fury",
         mana_cost = mana!("{3}{G}{G}"),

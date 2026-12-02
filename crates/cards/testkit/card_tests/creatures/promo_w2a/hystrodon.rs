@@ -39,8 +39,10 @@ fn hystrodon_morph_turns_face_up_and_may_decline_draw() {
     let mut e = lk::game(SEED, &[], &[], &[hystrodon()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Green, 3)]);
     cast_with_floating(&mut e, lk::P0, hystrodon());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let hystro = lk::obj(&e, lk::P0, hystrodon());

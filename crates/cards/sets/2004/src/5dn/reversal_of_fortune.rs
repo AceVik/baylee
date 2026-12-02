@@ -15,7 +15,7 @@ card!(
     oracle_id = "938ba053-35f6-4424-a978-bf915709572c",
     scryfall_id = "19cf87c0-369e-4ec2-bb9f-e8e29d63d448",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reversal of Fortune",
         mana_cost = mana!("{4}{R}{R}"),

@@ -112,7 +112,10 @@ pub(super) fn cast_replicated(
         reason,
     } = engine.pending().clone()
     else {
-        panic!("expected replicate ChooseNumber, got {:?}", engine.pending());
+        panic!(
+            "expected replicate ChooseNumber, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(player, seat);
     assert_eq!(min, 0);
@@ -173,11 +176,7 @@ pub(super) fn splice_onto_arcane(
 }
 
 #[track_caller]
-pub(super) fn cast_flashback(
-    engine: &mut Engine<RegistryLookup>,
-    seat: PlayerId,
-    card: ObjectId,
-) {
+pub(super) fn cast_flashback(engine: &mut Engine<RegistryLookup>, seat: PlayerId, card: ObjectId) {
     engine
         .apply(seat, PlayerAction::CastSpell { card })
         .expect("start flashback cast");

@@ -10,7 +10,7 @@ card!(
     oracle_id = "81641cf1-2dcf-4cd3-ab92-7f5e8e20cb84",
     scryfall_id = "f7f77c7e-d35f-477e-acc4-a393044319ea",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fistful of Force",
         mana_cost = mana!("{1}{G}"),

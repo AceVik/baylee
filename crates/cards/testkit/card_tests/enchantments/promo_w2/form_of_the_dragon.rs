@@ -21,9 +21,10 @@ fn form_of_the_dragon_burns_sets_life_to_five_and_bars_ground_attackers() {
     keep_mulligans(&mut engine);
 
     // Turn 1 upkeep: deal 5 damage to P1 (20 -> 15).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -43,9 +44,10 @@ fn form_of_the_dragon_burns_sets_life_to_five_and_bars_ground_attackers() {
     // P1 combat: ground Grizzly Bears refused; flying Serra Angel attacks for 4 (5 -> 1).
     let bears = on_battlefield(&engine, p1, grizzly_bears()).unwrap();
     let angel = on_battlefield(&engine, p1, serra_angel()).unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     assert!(
         engine
             .apply(
@@ -77,8 +79,13 @@ fn form_of_the_dragon_burns_sets_life_to_five_and_bars_ground_attackers() {
     assert_eq!(life_of(&engine, p0), 1);
 
     // P1's end step sets P0's life total back to 5! (P0 turn 2 upkeep handles target then enters Main).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0)
-    });
-    assert_eq!(life_of(&engine, p0), 5, "end step reset P0 from 1 back to 5");
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0),
+    );
+    assert_eq!(
+        life_of(&engine, p0),
+        5,
+        "end step reset P0 from 1 back to 5"
+    );
 }

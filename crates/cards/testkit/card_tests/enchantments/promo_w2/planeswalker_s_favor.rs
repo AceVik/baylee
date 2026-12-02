@@ -14,7 +14,17 @@ fn planeswalker_s_favor() -> CardIndex {
 fn planeswalker_s_favor_pumps_target_creature_by_revealed_mana_value_until_eot() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[planeswalker_s_favor(), forest(), forest(), forest(), forest(), grizzly_bears()])
+        .battlefield(
+            0,
+            &[
+                planeswalker_s_favor(),
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+                grizzly_bears(),
+            ],
+        )
         .hand(1, &[earth_elemental()])
         .start();
     keep_mulligans(&mut engine);

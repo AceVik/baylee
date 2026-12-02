@@ -11,7 +11,7 @@ card!(
     oracle_id = "6f3ed8a1-ff5f-411b-9d87-0cce52f42344",
     scryfall_id = "f525d7ce-37d3-4989-beb4-173447cb5294",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Treespring Lorian",
         mana_cost = mana!("{5}{G}"),

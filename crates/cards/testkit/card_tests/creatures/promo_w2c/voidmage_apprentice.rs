@@ -13,13 +13,7 @@ fn voidmage_apprentice() -> CardIndex {
 /// "When this creature is turned face up, counter target spell."
 #[test]
 fn voidmage_apprentice_morph_counters_target_spell() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[voidmage_apprentice()],
-        &[grizzly_bears()],
-    );
+    let mut e = lk::game(SEED, &[], &[], &[voidmage_apprentice()], &[grizzly_bears()]);
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);
     cast_with_floating(&mut e, lk::P0, voidmage_apprentice());
@@ -37,9 +31,10 @@ fn voidmage_apprentice_morph_counters_target_spell() {
         &[(ManaColor::Green, 1), (ManaColor::Colorless, 1)],
     );
     cast_with_floating(&mut e, lk::P1, grizzly_bears());
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let bears_spell = on_stack(&e, grizzly_bears()).unwrap();
 
     lk::float(

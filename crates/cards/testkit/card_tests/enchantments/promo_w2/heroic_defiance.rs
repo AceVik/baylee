@@ -12,7 +12,7 @@ fn heroic_defiance() -> CardIndex {
 /// color among all permanents (or a color tied for most common).
 #[test]
 fn heroic_defiance_pumps_only_when_no_most_common_color_is_shared() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
+    let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, plains())
         .battlefield(
             0,

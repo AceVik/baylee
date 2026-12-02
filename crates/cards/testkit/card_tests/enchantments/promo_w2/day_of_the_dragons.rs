@@ -44,7 +44,10 @@ fn day_of_the_dragons_swaps_your_creatures_for_dragons_and_restores_on_ltb() {
 
     assert!(on_battlefield(&engine, p0, grizzly_bears()).is_none());
     assert!(on_battlefield(&engine, p0, llanowar_elves()).is_none());
-    assert!(on_battlefield(&engine, p1, gray_ogre()).is_some(), "opponents' creatures unaffected");
+    assert!(
+        on_battlefield(&engine, p1, gray_ogre()).is_some(),
+        "opponents' creatures unaffected"
+    );
     assert_eq!(engine.state().zones.list(ZoneLocation::Exile(p0)).len(), 2);
 
     let dragons = tokens_of(&engine, p0);
@@ -60,15 +63,18 @@ fn day_of_the_dragons_swaps_your_creatures_for_dragons_and_restores_on_ltb() {
     cast_with_floating(&mut engine, p0, naturalize());
     let day = on_battlefield(&engine, p0, day_of_the_dragons()).unwrap();
     engine
-        .apply(
-            p0,
-            PlayerAction::ChooseObjects { objects: vec![day] },
-        )
+        .apply(p0, PlayerAction::ChooseObjects { objects: vec![day] })
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     assert!(tokens_of(&engine, p0).is_empty());
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .is_empty()
+    );
     assert!(on_battlefield(&engine, p0, grizzly_bears()).is_some());
     assert!(on_battlefield(&engine, p0, llanowar_elves()).is_some());
 }

@@ -12,7 +12,7 @@ fn dragon_wings() -> CardIndex {
 /// returns from graveyard attached to MV 6+ creature granting flying.
 #[test]
 fn dragon_wings_cycles_ignores_mv_five_and_attaches_flying_to_mv_six_plus() {
-    let p0 = PlayerId::new(0);
+    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, island())
         .battlefield(
             0,
@@ -43,12 +43,15 @@ fn dragon_wings_cycles_ignores_mv_five_and_attaches_flying_to_mv_six_plus() {
     // MV 5 Earth Elemental does not return Dragon Wings from graveyard.
     let mountains = all_on_battlefield(&engine, p0, mountain());
     let forests = all_on_battlefield(&engine, p0, forest());
-    tap_mana_where(&mut engine, p0, |id| mountains.contains(&id) || forests.contains(&id));
+    tap_mana_where(&mut engine, p0, |id| {
+        mountains.contains(&id) || forests.contains(&id)
+    });
     cast_with_floating(&mut engine, p0, earth_elemental());
     pass_until(&mut engine, stack_is_empty);
     assert!(in_graveyard(&engine, p0, dragon_wings()).is_some());
 
     // Untap -> MV 7 Rootbreaker Wurm triggers graveyard return attached with flying!
+    reach_their_main_phase(&mut engine, p1);
     reach_their_main_phase(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, rootbreaker_wurm());

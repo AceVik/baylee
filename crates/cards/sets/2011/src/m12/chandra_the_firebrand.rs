@@ -18,7 +18,7 @@ card!(
     oracle_id = "536c1112-694f-42f8-a7b1-604389e54a95",
     scryfall_id = "beb039db-7367-4af1-8d85-4951f58e2732",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chandra, the Firebrand",
         mana_cost = mana!("{3}{R}"),

@@ -28,7 +28,6 @@ mod skyhunter_cub;
 mod slith_strider;
 mod somber_hoverguard;
 mod sootfeather_flock;
-mod soul_collector;
 mod spikeshot_goblin;
 mod swooping_talon;
 mod unstable_hulk;

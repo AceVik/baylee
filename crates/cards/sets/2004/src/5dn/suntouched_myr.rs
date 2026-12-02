@@ -10,7 +10,7 @@ card!(
     index = index::SUNTOUCHED_MYR,
     oracle_id = "75d4f61a-8276-43ad-99e6-0d756a597e4b",
     scryfall_id = "4c5d4ae3-bc7e-4e60-a5e6-c3ae349fe6fc",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Suntouched Myr",
         mana_cost = mana!("{3}"),

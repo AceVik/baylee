@@ -9,7 +9,7 @@ card!(
     index = index::IVORY_CRANE_NETSUKE,
     oracle_id = "ab151429-0890-4231-a3a7-34e8455dac70",
     scryfall_id = "dfd84d1a-1e74-4779-996f-f8518f0b5f8c",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ivory Crane Netsuke",
         mana_cost = mana!("{2}"),

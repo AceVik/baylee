@@ -36,15 +36,7 @@ fn tibalt_loots_randomly_burns_by_hand_size_and_insurrects_all_creatures() {
     cross_into_the_next_own_main(&mut engine, p0);
     add_loyalty(&mut engine, p0, tibalt, 2);
     activate(&mut engine, p0, tibalt_the_fiend_blooded(), 1);
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(engine.state().players[1].life, 17);
 

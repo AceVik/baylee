@@ -27,7 +27,7 @@ card!(
     scryfall_id = "0c875bb6-55bb-41cc-8825-8011581ff001",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::SWAMPWALK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slithery Stalker",
         mana_cost = mana!("{1}{B}{B}"),

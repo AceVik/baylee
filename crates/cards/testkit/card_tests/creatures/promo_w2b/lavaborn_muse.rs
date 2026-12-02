@@ -15,14 +15,12 @@ fn lavaborn_muse() -> CardIndex {
 fn lavaborn_muse_burns_opponent_only_with_two_or_fewer_cards_and_never_burns_you() {
     // Opponent has 2 cards in hand -> takes 3 damage on their upkeep;
     // controller has 0 cards -> never takes damage on controller's own upkeep.
-    let mut e_hit = lk::game(
-        SEED,
-        &[lavaborn_muse()],
-        &[],
-        &[],
-        &[plains(), plains()],
+    let mut e_hit = lk::game(SEED, &[lavaborn_muse()], &[], &[], &[plains(), plains()]);
+    assert_eq!(
+        lk::life(&e_hit, lk::P0),
+        20,
+        "never triggers on your own upkeep"
     );
-    assert_eq!(lk::life(&e_hit, lk::P0), 20, "never triggers on your own upkeep");
 
     reach_their_main_phase(&mut e_hit, lk::P1);
     assert_eq!(

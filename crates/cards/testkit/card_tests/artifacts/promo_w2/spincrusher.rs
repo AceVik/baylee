@@ -29,7 +29,7 @@ fn spincrusher_gains_counter_when_blocking_and_spends_it_to_be_unblockable() {
     assert!(in_graveyard(&engine, p1, llanowar_elves()).is_some());
 
     // P0 turn 3: remove +1/+1 counter -> becomes 0/2 unblockable until end of turn.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     activate(&mut engine, p0, spincrusher(), 1);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(counters_on(&engine, crusher, CounterKind::P1P1), 0);
@@ -45,7 +45,7 @@ fn spincrusher_gains_counter_when_blocking_and_spends_it_to_be_unblockable() {
     legends_kit::through_combat(&mut engine);
 
     // Unblockable wears off at end of turn.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let blocks_next = attack_and_collect_blocks(&mut engine, crusher, p1);
     assert!(legends_kit::may_block(&blocks_next, ogre, crusher));
 }

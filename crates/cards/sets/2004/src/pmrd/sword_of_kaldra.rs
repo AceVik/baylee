@@ -12,7 +12,7 @@ card!(
     index = index::SWORD_OF_KALDRA,
     oracle_id = "35f63c60-b0a1-459d-bf51-a8549fb06930",
     scryfall_id = "3a665bff-b57a-450c-9310-932b0686a03e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sword of Kaldra",
         mana_cost = mana!("{4}"),

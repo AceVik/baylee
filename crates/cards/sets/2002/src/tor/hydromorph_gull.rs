@@ -15,7 +15,7 @@ card!(
     scryfall_id = "06b1c8fc-e09b-479b-ac15-f659acb2f50f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hydromorph Gull",
         mana_cost = mana!("{3}{U}{U}"),

@@ -37,7 +37,10 @@ fn schismotivate_pumps_one_and_shrinks_another_distinct_creature() {
     lk::aim(&mut engine, &[bears], &[]);
 
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected second creature target, got {:?}", engine.pending());
+        panic!(
+            "expected second creature target, got {:?}",
+            engine.pending()
+        );
     };
     assert!(
         !options.contains(&bears),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "306593b0-6ea8-476f-a3f2-e17876c1bab4",
     scryfall_id = "5f28d4a2-6c75-44c2-93ac-e7159c1c623f",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ancient Grudge",
         mana_cost = mana!("{1}{R}"),

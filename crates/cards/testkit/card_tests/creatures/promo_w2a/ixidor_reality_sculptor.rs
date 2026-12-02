@@ -29,8 +29,10 @@ fn ixidor_buffs_face_down_creatures_and_turns_target_face_up() {
     // Cast Exalted Angel face down as a 2/2 morph.
     lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 3)]);
     cast_with_floating(&mut e, lk::P0, exalted_angel());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let angel = lk::obj(&e, lk::P0, exalted_angel());

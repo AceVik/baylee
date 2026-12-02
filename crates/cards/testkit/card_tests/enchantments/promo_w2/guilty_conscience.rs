@@ -41,14 +41,20 @@ fn guilty_conscience_mirrors_enchanted_creatures_damage_back_onto_itself() {
     tap_mana_where(&mut engine, p0, |id| id == plains_ids[1]);
     cast_with_floating(&mut engine, p0, guilty_conscience());
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![bears] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![bears],
+            },
+        )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     // 4/5 Earth Elemental deals 4 combat damage to P1 -> takes 4 from Conscience and survives.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -70,9 +76,10 @@ fn guilty_conscience_mirrors_enchanted_creatures_damage_back_onto_itself() {
     assert!(on_battlefield(&engine, p0, earth_elemental()).is_some());
 
     // Opponent's 2/2 Grizzly Bears attacks P0 -> deals 2, Conscience deals 2 back and kills Bears.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

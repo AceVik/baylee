@@ -10,7 +10,7 @@ card!(
     oracle_id = "2e482522-2eef-4f6c-887a-fcc51be61dc2",
     scryfall_id = "6fa09e3a-bc7e-4292-aa5d-ce97c1b1f79f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Planeswalker's Fury",
         mana_cost = mana!("{2}{R}"),

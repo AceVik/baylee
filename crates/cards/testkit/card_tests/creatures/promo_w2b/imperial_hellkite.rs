@@ -40,10 +40,20 @@ fn imperial_hellkite_turns_face_up_and_may_tutor_a_dragon_to_hand() {
     {
         let state = e.dev_state_mut(lk::P0).unwrap();
         state
-            .move_object(dragon, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                dragon,
+                ZoneLocation::Library(lk::P0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
         state
-            .move_object(giant, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                giant,
+                ZoneLocation::Library(lk::P0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
     }
     e.refresh_offer();

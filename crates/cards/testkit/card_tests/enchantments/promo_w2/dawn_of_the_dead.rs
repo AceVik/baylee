@@ -69,9 +69,10 @@ fn dawn_of_the_dead_loses_life_and_reanimates_with_haste_then_exiles() {
 
     reach_their_main_phase(&mut engine, p0);
     assert_eq!(life_of(&engine, p0), 18);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

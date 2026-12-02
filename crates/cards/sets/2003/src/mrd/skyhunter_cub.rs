@@ -11,7 +11,7 @@ card!(
     oracle_id = "1e9ebdf3-306a-48e1-8096-6a1d289e108c",
     scryfall_id = "cd46bfba-0685-4dcb-9b63-f90da8fb0ce7",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skyhunter Cub",
         mana_cost = mana!("{2}{W}"),

@@ -30,7 +30,9 @@ fn think_twice_draws_a_card_and_flashback_draws_again_then_exiles() {
         .unwrap();
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let slot = choose_cast_kind(&engine, CastModeKind::Flashback);
-        engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+        engine
+            .apply(lk::P0, PlayerAction::ChooseMode(slot))
+            .unwrap();
     }
     lk::settle(&mut engine);
 

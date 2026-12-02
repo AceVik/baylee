@@ -24,7 +24,7 @@ fn drill_skimmer_gains_shroud_only_with_another_own_artifact_creature() {
     );
 
     // Cast own Ornithopter -> now another artifact creature you control grants Shroud.
-    cast_from_hand(&mut engine, p0, ornithopter());
+    cast_with_floating(&mut engine, p0, ornithopter());
     pass_until(&mut engine, stack_is_empty);
     assert!(keywords(&engine, skimmer).contains(KeywordSet::SHROUD));
 

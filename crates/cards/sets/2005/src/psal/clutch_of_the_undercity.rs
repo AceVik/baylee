@@ -12,7 +12,7 @@ card!(
     scryfall_id = "24437641-85a1-4fcd-93dc-bd19a7abf969",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     keywords = KeywordSet::TRANSMUTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clutch of the Undercity",
         mana_cost = mana!("{1}{U}{U}{B}"),

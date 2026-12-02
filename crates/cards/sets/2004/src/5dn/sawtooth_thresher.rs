@@ -11,7 +11,7 @@ card!(
     index = index::SAWTOOTH_THRESHER,
     oracle_id = "3a8f382e-0bc6-4e79-87e2-9f99d907d234",
     scryfall_id = "3c36de4a-807d-471d-ba59-0462d7bb028a",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sawtooth Thresher",
         mana_cost = mana!("{6}"),

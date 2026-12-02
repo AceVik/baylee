@@ -16,13 +16,7 @@ fn wall_of_deceit() -> CardIndex {
 /// "Whenever a permanent is turned face up, you may draw a card."
 #[test]
 fn aphetto_runecaster_may_draw_whenever_permanent_turns_face_up() {
-    let mut e = lk::game(
-        SEED,
-        &[aphetto_runecaster()],
-        &[],
-        &[wall_of_deceit()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[aphetto_runecaster()], &[], &[wall_of_deceit()], &[]);
     let hand_before = e.state().zones.list(ZoneLocation::Hand(lk::P0)).len();
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);

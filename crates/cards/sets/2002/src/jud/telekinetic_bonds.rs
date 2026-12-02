@@ -10,7 +10,7 @@ card!(
     oracle_id = "708a76cc-d4ab-4dfd-98dd-815f5bc99364",
     scryfall_id = "d68fad1d-a517-433a-b939-d0635e8f5535",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Telekinetic Bonds",
         mana_cost = mana!("{2}{U}{U}{U}"),

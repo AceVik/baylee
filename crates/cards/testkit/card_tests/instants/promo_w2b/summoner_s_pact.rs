@@ -48,8 +48,7 @@ fn summoner_s_pact_searches_green_creature_and_survives_when_upkeep_paid() {
     let cast_turn = engine.state().turn.number;
 
     pass_until(&mut engine, |e| {
-        e.state().turn.number > cast_turn
-            && matches!(e.pending(), Pending::YesNo { .. })
+        e.state().turn.number > cast_turn && matches!(e.pending(), Pending::YesNo { .. })
     });
     assert_eq!(engine.state().turn.step, Step::Upkeep);
     engine.apply(lk::P0, PlayerAction::YesNo(true)).unwrap();
@@ -64,13 +63,7 @@ fn summoner_s_pact_searches_green_creature_and_survives_when_upkeep_paid() {
 
 #[test]
 fn summoner_s_pact_declining_upkeep_payment_loses_the_game() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[summoner_s_pact(), index::CRAW_WURM],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[], &[summoner_s_pact(), index::CRAW_WURM], &[]);
     let lib = kit::replace_library(&mut engine, lk::P0, &[index::CRAW_WURM]);
     let wurm_id = lib[0];
 
@@ -90,8 +83,7 @@ fn summoner_s_pact_declining_upkeep_payment_loses_the_game() {
     let cast_turn = engine.state().turn.number;
 
     pass_until(&mut engine, |e| {
-        e.state().turn.number > cast_turn
-            && matches!(e.pending(), Pending::YesNo { .. })
+        e.state().turn.number > cast_turn && matches!(e.pending(), Pending::YesNo { .. })
     });
     engine.apply(lk::P0, PlayerAction::YesNo(false)).unwrap();
     assert!(engine.state().players[0].has_lost());

@@ -11,7 +11,14 @@ fn sawtooth_thresher_sunbursts_and_removes_two_counters_for_plus_four_until_eot(
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[plains(), island(), swamp(), mountain(), mountain(), mountain()],
+            &[
+                plains(),
+                island(),
+                swamp(),
+                mountain(),
+                mountain(),
+                mountain(),
+            ],
         )
         .hand(0, &[sawtooth_thresher()])
         .start();

@@ -10,7 +10,7 @@ card!(
     oracle_id = "3196e1f4-7f94-4eb6-ae2b-ed11ba392552",
     scryfall_id = "0b140a36-6686-4781-a432-cb2ef58afa81",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Last Rites",
         mana_cost = mana!("{2}{B}"),

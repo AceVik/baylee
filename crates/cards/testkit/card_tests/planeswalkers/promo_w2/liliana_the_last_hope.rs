@@ -18,8 +18,7 @@ fn liliana_the_last_hope_shrinks_until_next_turn_raises_dead_and_spawns_zombies(
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
-    let liliana =
-        on_battlefield(&engine, p0, liliana_the_last_hope()).expect("Liliana deployed");
+    let liliana = on_battlefield(&engine, p0, liliana_the_last_hope()).expect("Liliana deployed");
     let ogre = on_battlefield(&engine, p1, gray_ogre()).expect("ogre deployed");
 
     // +1 gives -2/-1 until your next turn.

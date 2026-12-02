@@ -56,7 +56,9 @@ fn dermoplasm_puts_morph_creature_face_up_and_bounces_self_only_if_chosen() {
     )
     .unwrap();
     assert!(keywords(&e, dermo).contains(KeywordSet::FLYING));
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
 
     let Pending::ChooseCards {
         options, min, max, ..
@@ -66,7 +68,10 @@ fn dermoplasm_puts_morph_creature_face_up_and_bounces_self_only_if_chosen() {
     };
     assert_eq!((min, max), (0, 1));
     assert!(options.contains(&angel), "creature with morph is eligible");
-    assert!(!options.contains(&giant), "creature without morph is excluded");
+    assert!(
+        !options.contains(&giant),
+        "creature without morph is excluded"
+    );
 
     e.apply(
         lk::P0,
@@ -91,13 +96,7 @@ fn dermoplasm_puts_morph_creature_face_up_and_bounces_self_only_if_chosen() {
     assert!(in_hand(&e, lk::P0, dermoplasm()).is_some());
 
     // Declining: leaves Exalted Angel in hand and keeps Dermoplasm on the battlefield.
-    let mut e_no = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[dermoplasm(), index::EXALTED_ANGEL],
-        &[],
-    );
+    let mut e_no = lk::game(SEED, &[], &[], &[dermoplasm(), index::EXALTED_ANGEL], &[]);
     let dermo_no = cast_dermoplasm_face_down(&mut e_no);
     lk::float(
         &mut e_no,

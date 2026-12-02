@@ -46,9 +46,10 @@ fn extra_arms_enchanted_attacker_deals_two_damage_to_any_target() {
     pass_until(&mut engine, stack_is_empty);
 
     // Attack with enchanted Bears -> trigger targets opponent's 2/2 Bears and kills it before blockers.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -57,9 +58,10 @@ fn extra_arms_enchanted_attacker_deals_two_damage_to_any_target() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -78,9 +80,10 @@ fn extra_arms_enchanted_attacker_deals_two_damage_to_any_target() {
 
     // Second attack targeting player P1: 2 trigger damage + 2 combat damage (18 -> 14).
     reach_their_main_phase(&mut engine, p0);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -89,9 +92,10 @@ fn extra_arms_enchanted_attacker_deals_two_damage_to_any_target() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

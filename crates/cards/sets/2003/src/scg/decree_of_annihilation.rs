@@ -14,7 +14,7 @@ card!(
     oracle_id = "6679b462-3c90-418c-8727-acd1a61d988b",
     scryfall_id = "73744717-518c-478e-9da9-201c49124f37",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Decree of Annihilation",
         mana_cost = mana!("{8}{R}{R}"),

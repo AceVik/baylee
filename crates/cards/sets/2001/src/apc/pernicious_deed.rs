@@ -10,7 +10,7 @@ card!(
     oracle_id = "62e44e0d-eda0-4275-8367-49dab9a087c3",
     scryfall_id = "8652e3a1-bcd4-4c0c-a085-34f19702df26",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pernicious Deed",
         mana_cost = mana!("{1}{B}{G}"),

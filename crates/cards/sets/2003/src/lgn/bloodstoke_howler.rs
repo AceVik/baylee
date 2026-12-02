@@ -18,7 +18,7 @@ card!(
     oracle_id = "41fa3954-119b-4ff2-ad56-9105482f6b7c",
     scryfall_id = "743779d4-fee8-4b8d-a5ac-27f355e006e5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bloodstoke Howler",
         mana_cost = mana!("{5}{R}"),

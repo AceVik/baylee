@@ -57,13 +57,7 @@ fn stand_together_puts_two_counters_on_two_distinct_creatures() {
 /// Negative control: cannot be cast when fewer than two creatures exist.
 #[test]
 fn stand_together_requires_two_creatures() {
-    let mut engine = lk::game(
-        SEED,
-        &[index::GRIZZLY_BEARS],
-        &[],
-        &[stand_together()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[index::GRIZZLY_BEARS], &[], &[stand_together()], &[]);
     let spell = in_hand(&engine, P0, stand_together()).expect("Stand Together in hand");
 
     lk::float(

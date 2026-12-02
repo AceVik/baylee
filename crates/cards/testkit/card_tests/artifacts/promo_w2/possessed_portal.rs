@@ -24,9 +24,10 @@ fn possessed_portal_skips_draws_and_forces_discard_or_sacrifice_each_end_step() 
     let p0_lib_before = library_size(&engine, p0);
 
     // P0 turn 1 end step: P0 chooses to discard Plains; P1 declines discard then sacrifices Gray Ogre.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -35,9 +36,10 @@ fn possessed_portal_skips_draws_and_forces_discard_or_sacrifice_each_end_step() 
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     engine
         .apply(p1, PlayerAction::ChooseObjects { objects: vec![] })
         .unwrap();
@@ -45,7 +47,10 @@ fn possessed_portal_skips_draws_and_forces_discard_or_sacrifice_each_end_step() 
         player, min, max, ..
     } = engine.pending().clone()
     else {
-        panic!("expected permanent sacrifice choice, got {:?}", engine.pending());
+        panic!(
+            "expected permanent sacrifice choice, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(player, p1);
     assert_eq!((min, max), (1, 1));

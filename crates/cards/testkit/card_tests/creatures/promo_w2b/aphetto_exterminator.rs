@@ -35,7 +35,13 @@ fn aphetto_exterminator_morphs_and_gives_target_creature_minus_three_minus_three
     lk::settle(&mut e);
 
     let exterm = lk::obj(&e, lk::P0, aphetto_exterminator());
-    assert!(e.state().object(exterm).unwrap().status.contains(Status::FACE_DOWN));
+    assert!(
+        e.state()
+            .object(exterm)
+            .unwrap()
+            .status
+            .contains(Status::FACE_DOWN)
+    );
     assert_eq!(pt(&e, exterm), (2, 2));
 
     // Turn face up for {3}{B}: triggers -3/-3 until EOT and kills the 3/3 Hill Giant.
@@ -58,7 +64,13 @@ fn aphetto_exterminator_morphs_and_gives_target_creature_minus_three_minus_three
     lk::aim(&mut e, &[giant], &[]);
     lk::settle(&mut e);
 
-    assert!(!e.state().object(exterm).unwrap().status.contains(Status::FACE_DOWN));
+    assert!(
+        !e.state()
+            .object(exterm)
+            .unwrap()
+            .status
+            .contains(Status::FACE_DOWN)
+    );
     assert_eq!(pt(&e, exterm), (3, 1));
     assert_eq!(lk::pool_total(&e, lk::P0), 0);
     assert!(in_graveyard(&e, lk::P1, index::HILL_GIANT).is_some());

@@ -20,18 +20,18 @@ fn sudden_death_split_second_gives_minus_four_minus_four_until_eot() {
     );
     let angel = lk::obj(&engine, lk::P1, index::EXALTED_ANGEL);
     let wurm = lk::obj(&engine, lk::P1, index::CRAW_WURM);
-    let p1_shock = in_hand(&engine, lk::P1, shock()).unwrap();
 
     // First Sudden Death kills 6/4 Craw Wurm and blocks P1's Shock via Split second.
     lk::float(&mut engine, lk::P0, &[(ManaColor::Black, 6)]);
     cast_with_floating(&mut engine, lk::P0, sudden_death());
     lk::aim(&mut engine, &[wurm], &[]);
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1),
+    );
     lk::float(&mut engine, lk::P1, &[(ManaColor::Red, 1)]);
-    assert!(!lk::castable(&engine, lk::P1, p1_shock));
+    assert!(!lk::castable(&engine, lk::P1, shock()));
     lk::settle(&mut engine);
     assert!(in_graveyard(&engine, lk::P1, index::CRAW_WURM).is_some());
 

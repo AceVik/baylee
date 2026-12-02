@@ -10,7 +10,7 @@ card!(
     oracle_id = "00181784-9213-492a-ba8c-2028969b049e",
     scryfall_id = "feeee859-f64a-4cd8-be0b-ad60cff8812e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Torrent of Fire",
         mana_cost = mana!("{3}{R}{R}"),

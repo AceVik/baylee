@@ -28,7 +28,15 @@ fn dragon_shadow_grants_fear_plus_one_zero_and_returns_on_mv_six_plus() {
             ],
         )
         .battlefield(1, &[grizzly_bears(), ornithopter()])
-        .hand(0, &[dragon_shadow(), shock(), earth_elemental(), rootbreaker_wurm()])
+        .hand(
+            0,
+            &[
+                dragon_shadow(),
+                shock(),
+                earth_elemental(),
+                rootbreaker_wurm(),
+            ],
+        )
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -38,7 +46,12 @@ fn dragon_shadow_grants_fear_plus_one_zero_and_returns_on_mv_six_plus() {
     tap_mana_where(&mut engine, p0, |id| swamps.contains(&id));
     cast_with_floating(&mut engine, p0, dragon_shadow());
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![elves] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![elves],
+            },
+        )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -59,6 +72,7 @@ fn dragon_shadow_grants_fear_plus_one_zero_and_returns_on_mv_six_plus() {
     assert!(in_graveyard(&engine, p0, dragon_shadow()).is_some());
 
     // MV 5 Earth Elemental does not return Shadow; MV 7 Rootbreaker Wurm does.
+    reach_their_main_phase(&mut engine, p1);
     reach_their_main_phase(&mut engine, p0);
     let forests = all_on_battlefield(&engine, p0, forest());
     let mountains = all_on_battlefield(&engine, p0, mountain());
@@ -69,6 +83,7 @@ fn dragon_shadow_grants_fear_plus_one_zero_and_returns_on_mv_six_plus() {
     pass_until(&mut engine, stack_is_empty);
     assert!(in_graveyard(&engine, p0, dragon_shadow()).is_some());
 
+    reach_their_main_phase(&mut engine, p1);
     reach_their_main_phase(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, rootbreaker_wurm());
@@ -110,13 +125,19 @@ fn dragon_shadow_fear_blocks_green_defender_but_allows_artifact() {
 
     cast_from_hand(&mut engine, p0, dragon_shadow());
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![bears] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![bears],
+            },
+        )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -125,9 +146,10 @@ fn dragon_shadow_fear_blocks_green_defender_but_allows_artifact() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     assert!(
         engine
             .apply(

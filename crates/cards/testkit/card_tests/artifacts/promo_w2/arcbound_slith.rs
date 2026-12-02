@@ -25,7 +25,7 @@ fn arcbound_slith_grows_on_combat_damage_to_player_and_modulars_accumulated() {
     assert_eq!(counters_on(&engine, slith, CounterKind::P1P1), 1);
 
     // Next turn: unblocked attack deals 1 -> Slith grows to 2 counters.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let _ = attack_and_collect_blocks(&mut engine, slith, p1);
     legends_kit::block(&mut engine, &[]);
     legends_kit::through_combat(&mut engine);
@@ -33,7 +33,7 @@ fn arcbound_slith_grows_on_combat_damage_to_player_and_modulars_accumulated() {
     assert_eq!(counters_on(&engine, slith, CounterKind::P1P1), 2);
 
     // Following turn: blocked by Canopy Spider (1/3) -> no combat damage to player, no counter added.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let _ = attack_and_collect_blocks(&mut engine, slith, p1);
     legends_kit::block(&mut engine, &[(spider, slith)]);
     legends_kit::through_combat(&mut engine);

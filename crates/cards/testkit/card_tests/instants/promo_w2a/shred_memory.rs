@@ -42,7 +42,10 @@ fn shred_memory_exiles_up_to_four_cards_from_a_single_graveyard() {
     cast_with_floating(&mut engine, P0, shred_memory());
     // Both graveyards have cards -> SameController asks which player's graveyard first.
     let Pending::ChoosePlayer { player, options } = engine.pending().clone() else {
-        panic!("expected graveyard owner choice, got {:?}", engine.pending());
+        panic!(
+            "expected graveyard owner choice, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(player, P0);
     assert!(options.contains(&P0) && options.contains(&P1));
@@ -52,7 +55,10 @@ fn shred_memory_exiles_up_to_four_cards_from_a_single_graveyard() {
         options, min, max, ..
     } = engine.pending().clone()
     else {
-        panic!("expected graveyard target choice, got {:?}", engine.pending());
+        panic!(
+            "expected graveyard target choice, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!((min, max), (0, 4));
     assert!(

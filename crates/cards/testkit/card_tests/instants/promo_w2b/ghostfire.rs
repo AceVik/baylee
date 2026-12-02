@@ -34,6 +34,7 @@ fn ghostfire_is_colorless_and_deals_three_through_protection_from_red() {
     // Silver Knight has Protection from Red, yet colorless Ghostfire targets and kills it.
     lk::float(&mut engine, lk::P0, &[(ManaColor::Red, 3)]);
     cast_with_floating(&mut engine, lk::P0, ghostfire());
+    lk::aim(&mut engine, &[knight], &[]);
     let gf_stack = on_stack(&engine, ghostfire()).unwrap();
     assert!(
         engine
@@ -45,7 +46,6 @@ fn ghostfire_is_colorless_and_deals_three_through_protection_from_red() {
             .is_empty(),
         "Ghostfire is colorless on the stack"
     );
-    lk::aim(&mut engine, &[knight], &[]);
     lk::settle(&mut engine);
     assert!(in_graveyard(&engine, lk::P1, index::SILVER_KNIGHT).is_some());
 

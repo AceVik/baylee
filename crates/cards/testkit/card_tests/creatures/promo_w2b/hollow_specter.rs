@@ -49,7 +49,10 @@ fn hollow_specter_pays_x_reveals_x_cards_and_discards_chosen_one() {
         player, min, max, ..
     } = e.pending().clone()
     else {
-        panic!("expected ChooseNumber for Hollow Specter X, got {:?}", e.pending());
+        panic!(
+            "expected ChooseNumber for Hollow Specter X, got {:?}",
+            e.pending()
+        );
     };
     assert_eq!(player, lk::P0);
     assert_eq!((min, max), (0, 2));
@@ -84,12 +87,18 @@ fn hollow_specter_pays_x_reveals_x_cards_and_discards_chosen_one() {
         ..
     } = e.pending().clone()
     else {
-        panic!("expected P0 discard choice among revealed cards, got {:?}", e.pending());
+        panic!(
+            "expected P0 discard choice among revealed cards, got {:?}",
+            e.pending()
+        );
     };
     assert_eq!(chooser, lk::P0);
     assert_eq!((c_min, c_max), (1, 1));
     assert!(revealed.contains(&opp_bolt) && revealed.contains(&opp_bears));
-    assert!(!revealed.contains(&opp_plains), "unrevealed card cannot be chosen");
+    assert!(
+        !revealed.contains(&opp_plains),
+        "unrevealed card cannot be chosen"
+    );
     e.apply(
         lk::P0,
         PlayerAction::ChooseObjects {
@@ -100,7 +109,7 @@ fn hollow_specter_pays_x_reveals_x_cards_and_discards_chosen_one() {
     lk::through_combat(&mut e);
 
     assert_eq!(lk::life(&e, lk::P1), 18);
-    assert_eq!(lk::pool_total(&e, lk::P0), 0, "spent {2} for X = 2");
+    assert_eq!(lk::pool_total(&e, lk::P0), 0, "spent {{2}} for X = 2");
     assert!(in_graveyard(&e, lk::P1, index::LIGHTNING_BOLT).is_some());
     assert!(in_hand(&e, lk::P1, index::GRIZZLY_BEARS).is_some());
     assert!(in_hand(&e, lk::P1, plains()).is_some());

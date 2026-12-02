@@ -12,7 +12,7 @@ card!(
     oracle_id = "6ef46fd7-82db-45d3-b02e-7312384577f3",
     scryfall_id = "14dcae36-a1a7-4fe2-a1ef-974ca1558a7f",
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Junktroller",
         mana_cost = mana!("{4}"),

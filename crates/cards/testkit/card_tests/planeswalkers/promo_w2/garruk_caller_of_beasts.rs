@@ -12,7 +12,10 @@ fn garruk_caller_of_beasts_reveals_creatures_drops_green_and_emblem_tutors_on_ca
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(7_100, forest())
         .battlefield(0, &[garruk_caller_of_beasts()])
-        .hand(0, &[llanowar_elves(), gray_ogre(), serra_angel(), gray_ogre()])
+        .hand(
+            0,
+            &[llanowar_elves(), gray_ogre(), serra_angel(), gray_ogre()],
+        )
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -24,6 +27,9 @@ fn garruk_caller_of_beasts_reveals_creatures_drops_green_and_emblem_tutors_on_ca
     // +1 reveals top 5, puts all creature cards into hand (2 here), bottoms the 3 Forests.
     let lib_before = library_size(&engine, p0);
     activate(&mut engine, p0, garruk_caller_of_beasts(), 0);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::Arrange { .. }) || stack_is_empty(e)
+    });
     if let Pending::Arrange { cards, .. } = engine.pending().clone() {
         assert_eq!(cards.len(), 3);
         engine
@@ -41,6 +47,9 @@ fn garruk_caller_of_beasts_reveals_creatures_drops_green_and_emblem_tutors_on_ca
     let hand_elf = in_hand(&engine, p0, llanowar_elves()).expect("elf in hand");
     let hand_ogre = in_hand(&engine, p0, gray_ogre()).expect("ogre in hand");
     activate(&mut engine, p0, garruk_caller_of_beasts(), 1);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
         panic!("expected ChooseCards, got {:?}", engine.pending());
     };
@@ -67,7 +76,9 @@ fn garruk_caller_of_beasts_reveals_creatures_drops_green_and_emblem_tutors_on_ca
     float_mana(&mut engine, p0, ManaColor::Red, 1);
     float_mana(&mut engine, p0, ManaColor::Colorless, 1);
     cast_from_hand(&mut engine, p0, gray_ogre());
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })

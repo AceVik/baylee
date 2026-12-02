@@ -80,7 +80,10 @@ fn veil_of_secrecy_splices_by_bouncing_blue_creature() {
     lk::aim(&mut engine, &[bears], &[]);
 
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
-        panic!("expected blue creature bounce cost, got {:?}", engine.pending());
+        panic!(
+            "expected blue creature bounce cost, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(
         options,

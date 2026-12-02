@@ -12,7 +12,7 @@ card!(
     oracle_id = "dc55e69e-e1b8-4129-902c-c71bcb952418",
     scryfall_id = "0452d78d-eafc-4ccb-a478-d1f46bcefffe",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lightning Surge",
         mana_cost = mana!("{3}{R}{R}"),

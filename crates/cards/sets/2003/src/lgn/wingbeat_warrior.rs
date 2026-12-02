@@ -14,7 +14,7 @@ card!(
     scryfall_id = "cd58d164-861d-4c80-ad2f-6283ed82faa1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wingbeat Warrior",
         mana_cost = mana!("{2}{W}"),

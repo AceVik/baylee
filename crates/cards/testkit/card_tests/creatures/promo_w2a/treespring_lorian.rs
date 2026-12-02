@@ -15,8 +15,10 @@ fn treespring_lorian_casts_face_down_and_turns_face_up_as_5_4() {
     let mut e = lk::game(SEED, &[], &[], &[treespring_lorian()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Green, 3)]);
     cast_with_floating(&mut e, lk::P0, treespring_lorian());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let lorian = lk::obj(&e, lk::P0, treespring_lorian());

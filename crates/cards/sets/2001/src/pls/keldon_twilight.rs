@@ -20,7 +20,7 @@ card!(
     oracle_id = "c886a076-dbe2-4d80-8dab-537b84d0837a",
     scryfall_id = "e071665e-bb72-42e0-a42d-0d0ff02abd2b",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Keldon Twilight",
         mana_cost = mana!("{1}{B}{R}"),

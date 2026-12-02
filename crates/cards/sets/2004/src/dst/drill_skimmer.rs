@@ -19,7 +19,7 @@ card!(
     oracle_id = "45657f7f-9760-41f9-bcf7-9fbd2bbdb918",
     scryfall_id = "3b60dc6a-3b38-4dde-9dd4-aa49a53f29ae",
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Drill-Skimmer",
         mana_cost = mana!("{4}"),

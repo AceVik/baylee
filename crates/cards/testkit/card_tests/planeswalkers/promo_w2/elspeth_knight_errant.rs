@@ -13,12 +13,7 @@ fn elspeth_knight_errant_makes_soldier_pumps_with_flying_and_grants_indestructib
     let mut engine = Duel::new(7_060, forest())
         .battlefield(
             0,
-            &[
-                elspeth_knight_errant(),
-                forest(),
-                sol_ring(),
-                knighthood(),
-            ],
+            &[elspeth_knight_errant(), forest(), sol_ring(), knighthood()],
         )
         .battlefield(1, &[gray_ogre()])
         .start();

@@ -11,7 +11,7 @@ card!(
     oracle_id = "68d7f338-c6e7-4372-b41c-901e39e08bde",
     scryfall_id = "83ad2ba9-ab54-4abc-805d-dc9fe31bac7f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dreamborn Muse",
         mana_cost = mana!("{2}{U}{U}"),

@@ -23,7 +23,11 @@ fn dark_withering_destroys_nonblack_creature_and_supports_madness() {
     let withering = in_hand(&engine, lk::P0, dark_withering()).unwrap();
 
     // Cast Careful Study, floating {B} for Madness {B}, then discard Dark Withering into exile.
-    lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 1), (ManaColor::Black, 1)]);
+    lk::float(
+        &mut engine,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::Black, 1)],
+    );
     cast_with_floating(&mut engine, lk::P0, index::CAREFUL_STUDY);
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })

@@ -16,7 +16,13 @@ fn planeswalker_s_mirth_gains_life_equal_to_revealed_mana_value_at_instant_speed
     let mut engine = Duel::new(SEED, earth_elemental())
         .battlefield(
             0,
-            &[planeswalker_s_mirth(), plains(), plains(), plains(), plains()],
+            &[
+                planeswalker_s_mirth(),
+                plains(),
+                plains(),
+                plains(),
+                plains(),
+            ],
         )
         .hand(1, &[earth_elemental()])
         .start();

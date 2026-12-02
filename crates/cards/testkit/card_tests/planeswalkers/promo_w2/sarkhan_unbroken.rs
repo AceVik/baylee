@@ -22,6 +22,9 @@ fn sarkhan_unbroken_draws_makes_any_mana_spawns_dragon_and_tutors_dragons() {
     // +1 draws a card and adds one mana of any color.
     let lib_before = library_size(&engine, p0);
     activate(&mut engine, p0, sarkhan_unbroken(), 0);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseColor { .. })
+    });
     let Pending::ChooseColor { options, .. } = engine.pending().clone() else {
         panic!("expected ChooseColor, got {:?}", engine.pending());
     };
@@ -32,7 +35,12 @@ fn sarkhan_unbroken_draws_makes_any_mana_spawns_dragon_and_tutors_dragons() {
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(counters_on(&engine, sarkhan, CounterKind::Loyalty), 5);
     assert_eq!(library_size(&engine, p0), lib_before - 1);
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Black), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Black),
+        1
+    );
 
     // -2 creates a 4/4 red Dragon creature token with flying.
     cross_into_the_next_own_main(&mut engine, p0);
@@ -56,6 +64,9 @@ fn sarkhan_unbroken_draws_makes_any_mana_spawns_dragon_and_tutors_dragons() {
     let lib_dragon = hand_to_library_top(&mut engine, p0, volcanic_dragon());
     let lib_angel = hand_to_library_top(&mut engine, p0, serra_angel());
     activate(&mut engine, p0, sarkhan_unbroken(), 2);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
         panic!("expected SearchLibrary, got {:?}", engine.pending());
     };

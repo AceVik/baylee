@@ -64,7 +64,12 @@ fn freyalise_creates_mana_elf_destroys_artifact_or_enchantment_and_draws_for_gre
             },
         )
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        1
+    );
 
     activate(&mut engine, p0, freyalise_llanowar_s_fury(), 1);
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {

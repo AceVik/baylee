@@ -12,7 +12,7 @@ card!(
     scryfall_id = "e69d760c-48fb-4e7f-8611-547b0c22928c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::TRANSMUTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Muddle the Mixture",
         mana_cost = mana!("{U}{U}"),

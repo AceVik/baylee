@@ -11,7 +11,7 @@ card!(
     oracle_id = "703ab192-7e0a-4f02-8381-568ad2d999ca",
     scryfall_id = "4f3c1e1a-bd75-4bfb-b44b-05b94f64c634",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krosan Colossus",
         mana_cost = mana!("{6}{G}{G}{G}"),

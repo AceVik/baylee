@@ -12,7 +12,7 @@ card!(
     oracle_id = "8cbac2e8-5755-433b-9f42-7fd5c214aab3",
     scryfall_id = "c91cf95f-5007-409c-b891-00e10a3477e0",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chromeshell Crab",
         mana_cost = mana!("{4}{U}"),

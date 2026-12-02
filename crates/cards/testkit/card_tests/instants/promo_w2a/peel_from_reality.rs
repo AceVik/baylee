@@ -35,7 +35,11 @@ fn peel_from_reality_bounces_one_yours_and_one_theirs() {
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
         panic!("expected first target prompt, got {:?}", engine.pending());
     };
-    assert_eq!(options, vec![bears], "first target must be a creature you control");
+    assert_eq!(
+        options,
+        vec![bears],
+        "first target must be a creature you control"
+    );
     lk::aim(&mut engine, &[bears], &[]);
 
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
@@ -56,13 +60,7 @@ fn peel_from_reality_bounces_one_yours_and_one_theirs() {
 /// Negative control: uncastable without a creature you control.
 #[test]
 fn peel_from_reality_requires_creature_on_both_sides() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[index::HILL_GIANT],
-        &[peel_from_reality()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[index::HILL_GIANT], &[peel_from_reality()], &[]);
     let peel = in_hand(&engine, P0, peel_from_reality()).expect("Peel in hand");
 
     lk::float(

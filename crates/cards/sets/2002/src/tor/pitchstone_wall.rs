@@ -13,7 +13,7 @@ card!(
     scryfall_id = "9bfea263-6ff0-41be-9755-03bcdebfb255",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pitchstone Wall",
         mana_cost = mana!("{2}{R}"),

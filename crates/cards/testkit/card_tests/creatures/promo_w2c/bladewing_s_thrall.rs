@@ -17,7 +17,11 @@ fn bladewing_s_thrall_returns_on_dragon_etb_and_flies_only_with_your_dragon() {
         SEED,
         &[],
         &[],
-        &[bladewing_s_thrall(), shivan_dragon(), swords_to_plowshares()],
+        &[
+            bladewing_s_thrall(),
+            shivan_dragon(),
+            swords_to_plowshares(),
+        ],
         &[],
     );
     hand_to_graveyard(&mut e, lk::P0, bladewing_s_thrall());
@@ -44,13 +48,7 @@ fn bladewing_s_thrall_returns_on_dragon_etb_and_flies_only_with_your_dragon() {
 
 #[test]
 fn bladewing_s_thrall_triggers_on_opponent_dragon_and_respects_decline() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[bladewing_s_thrall()],
-        &[shivan_dragon()],
-    );
+    let mut e = lk::game(SEED, &[], &[], &[bladewing_s_thrall()], &[shivan_dragon()]);
     hand_to_graveyard(&mut e, lk::P0, bladewing_s_thrall());
 
     reach_their_main_phase(&mut e, lk::P1);

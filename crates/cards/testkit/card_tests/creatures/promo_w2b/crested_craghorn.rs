@@ -42,7 +42,10 @@ fn crested_craghorn_attacks_with_haste_and_provokes_tapped_defender() {
     assert!(lk::tapped(&e, elves));
 
     let able = lk::attackers_offered(&mut e);
-    assert!(able.contains(&horn), "Haste lets Crested Craghorn attack immediately");
+    assert!(
+        able.contains(&horn),
+        "Haste lets Crested Craghorn attack immediately"
+    );
     e.apply(
         lk::P0,
         PlayerAction::DeclareAttackers {

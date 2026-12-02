@@ -52,7 +52,10 @@ fn liege_of_the_axe_taps_face_down_and_untaps_when_turned_face_up() {
     .unwrap();
     lk::settle(&mut e);
 
-    assert!(!lk::tapped(&e, liege), "turned-face-up trigger untapped Liege");
+    assert!(
+        !lk::tapped(&e, liege),
+        "turned-face-up trigger untapped Liege"
+    );
     assert_eq!(pt(&e, liege), (2, 3));
     assert!(keywords(&e, liege).contains(KeywordSet::VIGILANCE));
     assert_eq!(lk::pool_total(&e, lk::P0), 0);

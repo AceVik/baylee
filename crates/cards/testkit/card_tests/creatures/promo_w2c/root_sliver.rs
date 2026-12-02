@@ -26,9 +26,10 @@ fn root_sliver_and_other_sliver_spells_cannot_be_countered() {
         &[(ManaColor::Green, 1), (ManaColor::Colorless, 3)],
     );
     cast_with_floating(&mut e, lk::P0, root_sliver());
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1)
-    });
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1),
+    );
     let root_spell = on_stack(&e, root_sliver()).unwrap();
     lk::float(&mut e, lk::P1, &[(ManaColor::Blue, 2)]);
     lk::cast_at(&mut e, lk::P1, counterspell(), &[root_spell], &[]);
@@ -42,9 +43,10 @@ fn root_sliver_and_other_sliver_spells_cannot_be_countered() {
         &[(ManaColor::Green, 1), (ManaColor::Colorless, 1)],
     );
     cast_with_floating(&mut e, lk::P0, muscle_sliver());
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1)
-    });
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1),
+    );
     let muscle_spell = on_stack(&e, muscle_sliver()).unwrap();
     lk::float(&mut e, lk::P1, &[(ManaColor::Blue, 2)]);
     lk::cast_at(&mut e, lk::P1, counterspell(), &[muscle_spell], &[]);

@@ -15,7 +15,7 @@ card!(
     scryfall_id = "c99d116c-41c0-41af-9a68-9ac995f3000b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Into the Fray",
         mana_cost = mana!("{R}"),

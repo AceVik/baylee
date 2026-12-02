@@ -10,7 +10,7 @@ card!(
     oracle_id = "447de961-106c-4189-83ce-ca63d487e1cd",
     scryfall_id = "17d1a10f-ce21-4914-9984-c7c559161230",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Biorhythm",
         mana_cost = mana!("{6}{G}{G}"),

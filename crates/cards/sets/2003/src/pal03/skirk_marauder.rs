@@ -12,7 +12,7 @@ card!(
     oracle_id = "8ba0e831-054a-4e01-92ed-2845bd2fa12f",
     scryfall_id = "b0a0cc70-ac86-4e52-a785-6209cbec29dc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skirk Marauder",
         mana_cost = mana!("{1}{R}"),

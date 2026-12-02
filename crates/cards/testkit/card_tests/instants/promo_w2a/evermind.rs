@@ -43,7 +43,9 @@ fn evermind_uncastable_directly_but_splices_onto_arcane_to_draw() {
         "Evermind has no mana cost and cannot be cast directly"
     );
     assert!(
-        engine.apply(P0, PlayerAction::CastSpell { card: ev }).is_err(),
+        engine
+            .apply(P0, PlayerAction::CastSpell { card: ev })
+            .is_err(),
         "direct cast of Evermind must fail"
     );
 

@@ -13,7 +13,7 @@ card!(
     oracle_id = "14c4ad24-7f38-409b-8ef0-341f233982da",
     scryfall_id = "1bce111b-b07c-4589-9b6d-f0b5f320808c",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Romulus",
         types = TypeSet::LAND,

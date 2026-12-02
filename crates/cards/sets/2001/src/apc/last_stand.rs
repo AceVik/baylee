@@ -43,7 +43,7 @@ card!(
         Color::Blue,
         Color::White
     ]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Last Stand",
         mana_cost = mana!("{W}{U}{B}{R}{G}"),

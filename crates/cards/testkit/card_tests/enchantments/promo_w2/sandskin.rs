@@ -37,9 +37,10 @@ fn sandskin_prevents_combat_damage_both_ways_but_not_spell_damage() {
     pass_until(&mut engine, stack_is_empty);
 
     // Attack with 4/5 Earth Elemental, blocked by 2/2 Bears -> neither takes combat damage.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -48,9 +49,10 @@ fn sandskin_prevents_combat_damage_both_ways_but_not_spell_damage() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

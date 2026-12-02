@@ -12,7 +12,7 @@ card!(
     oracle_id = "ba4c9337-4cdf-44d8-849b-ffd808e5407d",
     scryfall_id = "c7284e32-de54-4c83-a7de-7b249c47319a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ironfist Crusher",
         mana_cost = mana!("{4}{W}"),

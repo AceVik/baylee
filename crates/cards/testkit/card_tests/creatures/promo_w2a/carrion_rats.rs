@@ -80,8 +80,9 @@ fn carrion_rats_deals_damage_when_declined_and_triggers_on_block() {
     lk::through_combat(&mut e);
     assert_eq!(lk::life(&e, lk::P1), 18);
 
-    // Turn 2: P1 attacks with Grizzly Bears, P0 blocks with Carrion Rats,
-    // P1 exiles a card from their graveyard so Rats assigns no combat damage.
+    // Advance through P1 and P0 turns so Carrion Rats untaps, then P1 attacks with Bears.
+    reach_their_main_phase(&mut e, lk::P1);
+    reach_their_main_phase(&mut e, lk::P0);
     reach_their_main_phase(&mut e, lk::P1);
     let _ = lk::attack(&mut e, &[bear]);
     let gy_card = e.state().zones.list(ZoneLocation::Graveyard(lk::P1))[0];

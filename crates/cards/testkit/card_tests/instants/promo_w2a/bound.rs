@@ -47,9 +47,16 @@ fn bound_sacrifices_multicolor_creature_returns_cards_and_exiles_self() {
         options, min, max, ..
     } = engine.pending().clone()
     else {
-        panic!("expected graveyard return choice, got {:?}", engine.pending());
+        panic!(
+            "expected graveyard return choice, got {:?}",
+            engine.pending()
+        );
     };
-    assert_eq!((min, max), (0, 2), "2 colors -> up to 2 cards from graveyard");
+    assert_eq!(
+        (min, max),
+        (0, 2),
+        "2 colors -> up to 2 cards from graveyard"
+    );
     assert!(options.contains(&gy_opt) && options.contains(&gy_shock));
     assert!(options.contains(&gy_island) && options.contains(&troll));
     choose_objects(&mut engine, &[gy_opt, gy_shock]);
@@ -59,7 +66,10 @@ fn bound_sacrifices_multicolor_creature_returns_cards_and_exiles_self() {
     assert_eq!(lk::zone_of(&engine, gy_shock), Zone::Hand);
     assert_eq!(lk::zone_of(&engine, gy_island), Zone::Graveyard);
     assert_eq!(lk::zone_of(&engine, troll), Zone::Graveyard);
-    assert!(is_exiled(&engine, spell), "Bound exiles itself on resolution");
+    assert!(
+        is_exiled(&engine, spell),
+        "Bound exiles itself on resolution"
+    );
 }
 
 /// Determined ({G}{U}): draws a card and prevents your other spells from being
@@ -75,7 +85,11 @@ fn determined_draws_and_makes_other_spells_uncounterable() {
     );
     let hand_before = hand_count(&engine, P0);
 
-    lk::float(&mut engine, P0, &[(ManaColor::Green, 1), (ManaColor::Blue, 1)]);
+    lk::float(
+        &mut engine,
+        P0,
+        &[(ManaColor::Green, 1), (ManaColor::Blue, 1)],
+    );
     cast_split_face(&mut engine, P0, bound(), 1);
     lk::settle(&mut engine);
 

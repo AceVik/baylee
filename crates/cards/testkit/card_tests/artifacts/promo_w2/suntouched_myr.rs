@@ -50,10 +50,7 @@ fn suntouched_myr_with_zero_colors_dies_immediately_as_0_0() {
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
-    let monolith = on_battlefield(&engine, p0, basalt_monolith()).unwrap();
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: monolith })
-        .unwrap();
+    activate(&mut engine, p0, basalt_monolith(), 1);
     cast_with_floating(&mut engine, p0, suntouched_myr());
     pass_until(&mut engine, stack_is_empty);
 

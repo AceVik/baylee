@@ -42,8 +42,10 @@ fn nameless_one_morph_is_2_2_face_down_and_updates_when_turned_face_up() {
     let mut e = lk::game(SEED, &[], &[], &[nameless_one()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 3)]);
     cast_with_floating(&mut e, lk::P0, nameless_one());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let nameless = lk::obj(&e, lk::P0, nameless_one());

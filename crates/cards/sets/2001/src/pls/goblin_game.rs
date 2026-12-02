@@ -10,7 +10,7 @@ card!(
     oracle_id = "4a10c945-ad8b-47b6-8cbd-7b4e2612a9b0",
     scryfall_id = "cbe6e7e5-ffea-4c6c-8a42-28e695029f24",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Goblin Game",
         mana_cost = mana!("{5}{R}{R}"),

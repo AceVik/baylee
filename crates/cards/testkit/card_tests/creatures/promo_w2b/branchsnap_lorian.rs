@@ -35,7 +35,13 @@ fn branchsnap_lorian_morphs_and_tramples_for_excess_damage() {
     lk::settle(&mut e);
 
     let lorian = lk::obj(&e, lk::P0, branchsnap_lorian());
-    assert!(e.state().object(lorian).unwrap().status.contains(Status::FACE_DOWN));
+    assert!(
+        e.state()
+            .object(lorian)
+            .unwrap()
+            .status
+            .contains(Status::FACE_DOWN)
+    );
     assert_eq!(pt(&e, lorian), (2, 2));
     assert!(!keywords(&e, lorian).contains(KeywordSet::TRAMPLE));
 
@@ -54,7 +60,13 @@ fn branchsnap_lorian_morphs_and_tramples_for_excess_damage() {
         },
     )
     .unwrap();
-    assert!(!e.state().object(lorian).unwrap().status.contains(Status::FACE_DOWN));
+    assert!(
+        !e.state()
+            .object(lorian)
+            .unwrap()
+            .status
+            .contains(Status::FACE_DOWN)
+    );
     assert_eq!(pt(&e, lorian), (4, 1));
     assert!(keywords(&e, lorian).contains(KeywordSet::TRAMPLE));
 

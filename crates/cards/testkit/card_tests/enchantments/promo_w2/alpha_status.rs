@@ -17,7 +17,7 @@ fn fyndhorn_elves() -> CardIndex {
 /// types, and updates dynamically when shared creatures leave.
 #[test]
 fn alpha_status_grants_two_two_per_other_creature_sharing_a_type() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
+    let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,

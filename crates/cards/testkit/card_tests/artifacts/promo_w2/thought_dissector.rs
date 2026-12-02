@@ -5,12 +5,7 @@ fn thought_dissector() -> CardIndex {
     card_index("6702fcdb-0b06-4b17-966a-3c5e033c3341")
 }
 
-fn activate_dissector(
-    engine: &mut Engine<RegistryLookup>,
-    p0: PlayerId,
-    p1: PlayerId,
-    x: u32,
-) {
+fn activate_dissector(engine: &mut Engine<RegistryLookup>, p0: PlayerId, p1: PlayerId, x: u32) {
     activate(engine, p0, thought_dissector(), 0);
     let mut saw_player_target = false;
     for _ in 0..8 {

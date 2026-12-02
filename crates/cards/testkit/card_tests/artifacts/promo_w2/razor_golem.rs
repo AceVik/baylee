@@ -19,22 +19,30 @@ fn razor_golem_affinity_for_own_plains_and_vigilance() {
 
     // 2 own Plains -> {4}, uncastable on 2 lands; 3rd Plains -> {3}, castable!
     let golem_hand = in_hand(&engine, p0, razor_golem()).unwrap();
+    tap_all_mana(&mut engine, p0);
     assert!(!priority_offer(&engine).castable.contains(&golem_hand));
 
-    let _ = play_land(&mut engine, p0, plains());
+    let third = play_land(&mut engine, p0, plains());
+    assert!(!priority_offer(&engine).castable.contains(&golem_hand));
+    engine
+        .apply(p0, PlayerAction::ActivateManaAbility { source: third })
+        .unwrap();
     assert!(priority_offer(&engine).castable.contains(&golem_hand));
-    cast_from_hand(&mut engine, p0, razor_golem());
+    cast_with_floating(&mut engine, p0, razor_golem());
     pass_until(&mut engine, stack_is_empty);
 
     let golem = on_battlefield(&engine, p0, razor_golem()).unwrap();
     assert!(keywords(&engine, golem).contains(KeywordSet::VIGILANCE));
     assert_eq!(pt(&engine, golem), (3, 4));
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let _ = attack_and_collect_blocks(&mut engine, golem, p1);
     legends_kit::block(&mut engine, &[]);
     legends_kit::through_combat(&mut engine);
 
     assert_eq!(legends_kit::life(&engine, p1), 17);
-    assert!(!is_tapped(&engine, golem), "Vigilance keeps Razor Golem untapped");
+    assert!(
+        !is_tapped(&engine, golem),
+        "Vigilance keeps Razor Golem untapped"
+    );
 }

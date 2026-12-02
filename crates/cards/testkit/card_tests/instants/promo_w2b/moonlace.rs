@@ -52,7 +52,11 @@ fn moonlace_turns_permanent_or_stack_spell_colorless_indefinitely() {
     );
 
     // Moonlace a red spell (Shock) on the stack -> becomes colorless on the stack and kills Silver Knight.
-    lk::float(&mut engine, lk::P0, &[(ManaColor::Red, 1), (ManaColor::Blue, 1)]);
+    lk::float(
+        &mut engine,
+        lk::P0,
+        &[(ManaColor::Red, 1), (ManaColor::Blue, 1)],
+    );
     cast_with_floating(&mut engine, lk::P0, shock());
     lk::aim(&mut engine, &[], &[lk::P1]);
     let shock_spell = on_stack(&engine, shock()).unwrap();

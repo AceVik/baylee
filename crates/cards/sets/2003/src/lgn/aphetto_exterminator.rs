@@ -12,7 +12,7 @@ card!(
     oracle_id = "a3bf5d18-77d5-4881-916c-cc125e621b6e",
     scryfall_id = "06be8f63-daf2-4dbe-bb07-2b246145cdab",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aphetto Exterminator",
         mana_cost = mana!("{2}{B}"),

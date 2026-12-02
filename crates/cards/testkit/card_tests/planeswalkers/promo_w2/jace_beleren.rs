@@ -32,15 +32,7 @@ fn jace_beleren_draws_each_draws_target_and_mills_twenty() {
     let lib0_before = library_size(&engine, p0);
     let lib1_before = library_size(&engine, p1);
     activate(&mut engine, p0, jace_beleren(), 1);
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(library_size(&engine, p0), lib0_before);
     assert_eq!(library_size(&engine, p1), lib1_before - 1);
@@ -51,15 +43,7 @@ fn jace_beleren_draws_each_draws_target_and_mills_twenty() {
     let mill_lib_before = library_size(&engine, p1);
     let gy_before = engine.state().zones.list(ZoneLocation::Graveyard(p1)).len();
     activate(&mut engine, p0, jace_beleren(), 2);
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(library_size(&engine, p1), mill_lib_before - 20);
     assert_eq!(

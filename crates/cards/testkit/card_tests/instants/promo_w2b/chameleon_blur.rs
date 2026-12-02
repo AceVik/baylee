@@ -13,11 +13,7 @@ fn chameleon_blur() -> CardIndex {
 fn chameleon_blur_prevents_creature_damage_to_players_only() {
     let mut engine = lk::game(
         SEED,
-        &[
-            index::CRAW_WURM,
-            grizzly_bears(),
-            index::PRODIGAL_SORCERER,
-        ],
+        &[index::CRAW_WURM, grizzly_bears(), index::PRODIGAL_SORCERER],
         &[grizzly_bears()],
         &[chameleon_blur(), shock()],
         &[],

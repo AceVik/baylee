@@ -38,7 +38,7 @@ card!(
     scryfall_id = "0b4dc1d3-53a1-411b-abf9-f5e4e80edc63",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Celestial Gatekeeper",
         mana_cost = mana!("{3}{W}{W}"),

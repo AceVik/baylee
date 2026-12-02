@@ -11,7 +11,7 @@ card!(
     oracle_id = "ae896d87-59c7-4d8d-a137-9e471d3e174e",
     scryfall_id = "9b0f860c-029c-4856-a999-05b3306c7d46",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spirit Cairn",
         mana_cost = mana!("{2}{W}"),

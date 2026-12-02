@@ -32,15 +32,16 @@ fn testament_of_faith_animates_with_defender_blocks_then_reverts_or_dies_at_zero
 
     assert_eq!(
         types(&engine, test_id),
-        TypeSet::ENCHANTMENT | TypeSet::CREATURE
+        TypeSet::ENCHANTMENT.union(TypeSet::CREATURE)
     );
     assert_eq!(pt(&engine, test_id), (3, 3));
     assert!(keywords(&engine, test_id).contains(KeywordSet::DEFENDER));
 
     // Defender forbids attacking.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     assert!(
         engine
             .apply(

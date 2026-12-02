@@ -24,9 +24,10 @@ fn junktroller_defends_and_tucks_graveyard_cards_to_owners_library_bottom() {
     let opp_dis = hand_to_graveyard(&mut engine, p1, disenchant());
 
     // Defender cannot attack.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     let Pending::ChooseAttackers { attackers, .. } = engine.pending().clone() else {
         unreachable!();
     };
@@ -34,9 +35,10 @@ fn junktroller_defends_and_tucks_graveyard_cards_to_owners_library_bottom() {
     engine
         .apply(p0, PlayerAction::DeclareAttackers { attackers: vec![] })
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == p0),
+    );
 
     // Put opponent's graveyard card on the bottom of opponent's library.
     activate(&mut engine, p0, junktroller(), 0);
@@ -52,7 +54,7 @@ fn junktroller_defends_and_tucks_graveyard_cards_to_owners_library_bottom() {
     );
 
     // Next own turn: put own graveyard card on bottom of own library.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     activate(&mut engine, p0, junktroller(), 0);
     let _ = aim_at(&mut engine, p0, own_bolt);
     pass_until(&mut engine, stack_is_empty);

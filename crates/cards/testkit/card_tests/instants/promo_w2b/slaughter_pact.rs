@@ -32,8 +32,7 @@ fn slaughter_pact_destroys_nonblack_creature_and_survives_when_upkeep_paid() {
     let cast_turn = engine.state().turn.number;
 
     pass_until(&mut engine, |e| {
-        e.state().turn.number > cast_turn
-            && matches!(e.pending(), Pending::YesNo { .. })
+        e.state().turn.number > cast_turn && matches!(e.pending(), Pending::YesNo { .. })
     });
     assert_eq!(engine.state().turn.step, Step::Upkeep);
     engine.apply(lk::P0, PlayerAction::YesNo(true)).unwrap();
@@ -48,21 +47,14 @@ fn slaughter_pact_destroys_nonblack_creature_and_survives_when_upkeep_paid() {
 
 #[test]
 fn slaughter_pact_declining_upkeep_payment_loses_the_game() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[grizzly_bears()],
-        &[slaughter_pact()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[grizzly_bears()], &[slaughter_pact()], &[]);
     let bears = lk::obj(&engine, lk::P1, grizzly_bears());
 
     lk::cast_at(&mut engine, lk::P0, slaughter_pact(), &[bears], &[]);
     let cast_turn = engine.state().turn.number;
 
     pass_until(&mut engine, |e| {
-        e.state().turn.number > cast_turn
-            && matches!(e.pending(), Pending::YesNo { .. })
+        e.state().turn.number > cast_turn && matches!(e.pending(), Pending::YesNo { .. })
     });
     engine.apply(lk::P0, PlayerAction::YesNo(false)).unwrap();
     assert!(engine.state().players[0].has_lost());

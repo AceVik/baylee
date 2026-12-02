@@ -21,18 +21,18 @@ fn angel_s_grace_split_second_blocks_responses_and_floors_damage_at_one() {
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, lk::P0);
 
-    let shock_id = in_hand(&engine, lk::P1, shock()).unwrap();
     let prodigal = lk::obj(&engine, lk::P1, index::PRODIGAL_SORCERER);
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::White, 1)]);
     cast_with_floating(&mut engine, lk::P0, angel_s_grace());
 
     // While Angel's Grace (Split second) is on the stack, P1 cannot cast spells or use non-mana abilities.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1),
+    );
     lk::float(&mut engine, lk::P1, &[(ManaColor::Red, 1)]);
-    assert!(!lk::castable(&engine, lk::P1, shock_id));
+    assert!(!lk::castable(&engine, lk::P1, shock()));
     assert!(kit::offered(&engine, prodigal).is_empty());
 
     lk::settle(&mut engine);

@@ -10,7 +10,7 @@ card!(
     oracle_id = "7f7c204f-be1a-47e4-91c6-ba6f906d9012",
     scryfall_id = "df8a0a8c-1953-46e6-9da5-b4c20909ce1c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Insurrection",
         mana_cost = mana!("{5}{R}{R}{R}"),

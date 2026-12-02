@@ -11,7 +11,7 @@ card!(
     index = index::SPINCRUSHER,
     oracle_id = "1932a19a-0c2b-4d16-a2ba-34ed136d8e70",
     scryfall_id = "b1269a34-cec6-4978-a109-592723cd80dc",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spincrusher",
         mana_cost = mana!("{2}"),

@@ -13,13 +13,7 @@ fn torrent_of_stone() -> CardIndex {
 /// Torrent of Stone ({3}{R}): deals 4 damage to target creature (not players).
 #[test]
 fn torrent_of_stone_deals_4_damage_to_target_creature() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[index::SERRA_ANGEL],
-        &[torrent_of_stone()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[index::SERRA_ANGEL], &[torrent_of_stone()], &[]);
     let angel = lk::obj(&engine, P1, index::SERRA_ANGEL);
 
     lk::float(
@@ -34,10 +28,16 @@ fn torrent_of_stone_deals_4_damage_to_target_creature() {
         ..
     } = engine.pending().clone()
     else {
-        panic!("expected creature target choice, got {:?}", engine.pending());
+        panic!(
+            "expected creature target choice, got {:?}",
+            engine.pending()
+        );
     };
     assert!(options.contains(&angel));
-    assert!(player_options.is_empty(), "targets creatures only, not players");
+    assert!(
+        player_options.is_empty(),
+        "targets creatures only, not players"
+    );
     lk::aim(&mut engine, &[angel], &[]);
     lk::settle(&mut engine);
 
@@ -68,14 +68,23 @@ fn torrent_of_stone_splices_by_sacrificing_two_mountains() {
 
     // Two sequential Mountain sacrifices (Forest must never be offered).
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
-        panic!("expected first Mountain sacrifice, got {:?}", engine.pending());
+        panic!(
+            "expected first Mountain sacrifice, got {:?}",
+            engine.pending()
+        );
     };
-    assert!(!options.contains(&forest_id), "only Mountains can pay splice cost");
+    assert!(
+        !options.contains(&forest_id),
+        "only Mountains can pay splice cost"
+    );
     assert_eq!(options.len(), 2);
     choose_objects(&mut engine, &[mountains[0]]);
 
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
-        panic!("expected second Mountain sacrifice, got {:?}", engine.pending());
+        panic!(
+            "expected second Mountain sacrifice, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(options, vec![mountains[1]]);
     choose_objects(&mut engine, &[mountains[1]]);

@@ -10,13 +10,7 @@ fn sprout_swarm() -> CardIndex {
 
 #[test]
 fn sprout_swarm_convokes_with_buyback_creates_saproling_and_returns_to_hand() {
-    let mut engine = lk::game(
-        SEED,
-        &[grizzly_bears(); 5],
-        &[],
-        &[sprout_swarm()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[grizzly_bears(); 5], &[], &[sprout_swarm()], &[]);
     let bears = all_on_battlefield(&engine, lk::P0, grizzly_bears());
     assert_eq!(bears.len(), 5);
 

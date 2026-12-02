@@ -10,7 +10,7 @@ card!(
     index = index::PENTAD_PRISM,
     oracle_id = "72e8d67a-41e6-4074-bcbd-b54ead995237",
     scryfall_id = "e4beb84e-9eb9-48a2-932a-91fbbf218b5b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pentad Prism",
         mana_cost = mana!("{2}"),

@@ -55,9 +55,10 @@ fn coral_net_enchants_green_or_white_and_requires_discard_at_upkeep() {
             )
     });
     engine.apply(p1, PlayerAction::YesNo(true)).unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

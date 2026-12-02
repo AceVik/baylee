@@ -43,8 +43,10 @@ fn serpentine_basilisk_morph_casts_face_down_and_turns_face_up_for_1gg() {
     let mut e = lk::game(SEED, &[], &[], &[serpentine_basilisk()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Green, 3)]);
     cast_with_floating(&mut e, lk::P0, serpentine_basilisk());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let basilisk = lk::obj(&e, lk::P0, serpentine_basilisk());

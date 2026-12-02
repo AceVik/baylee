@@ -11,7 +11,7 @@ card!(
     oracle_id = "a50be01d-821f-4fdc-b12a-4a1a76432a21",
     scryfall_id = "0881f8bf-5c28-4f54-9080-9612790ffa83",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Toils of Night and Day",
         mana_cost = mana!("{2}{U}"),

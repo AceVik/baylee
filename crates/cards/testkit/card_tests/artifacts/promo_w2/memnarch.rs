@@ -57,7 +57,7 @@ fn memnarch_turns_permanent_into_artifact_and_steals_artifacts_indefinitely() {
     assert!(types(&engine, elves).contains(TypeSet::ARTIFACT.union(TypeSet::CREATURE)));
 
     // Next turn: steal the artifactized Llanowar Elves indefinitely, even after Memnarch dies.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, memnarch(), 1);
     let _ = aim_at(&mut engine, p0, elves);
@@ -65,7 +65,7 @@ fn memnarch_turns_permanent_into_artifact_and_steals_artifacts_indefinitely() {
     assert!(on_battlefield(&engine, p0, llanowar_elves()).is_some());
 
     kill(&mut engine, mem);
-    assert!(walk_to_own_main(&mut engine, p1));
+    advance_to_next_own_main(&mut engine, p1);
     assert!(
         on_battlefield(&engine, p0, llanowar_elves()).is_some(),
         "Memnarch's control-change effect lasts indefinitely"

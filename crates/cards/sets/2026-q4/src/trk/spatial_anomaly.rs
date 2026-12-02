@@ -12,7 +12,7 @@ card!(
     oracle_id = "a4f31512-a91c-42e0-9929-5069386c3c71",
     scryfall_id = "2f683f37-4291-410d-b179-ed6139c06877",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(name = "Spatial Anomaly", types = TypeSet::LAND,),],
     abilities = &[
         mana_ability!(&[Effect::mana(ManaColor::Colorless, 1)]),

@@ -10,23 +10,17 @@ fn familiar_s_ruse() -> CardIndex {
 
 #[test]
 fn familiar_s_ruse_requires_returning_controlled_creature_and_counters_spell() {
-    let mut no_creature = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[familiar_s_ruse()],
-        &[grizzly_bears()],
-    );
-    let ruse_unpayable = in_hand(&no_creature, lk::P0, familiar_s_ruse()).unwrap();
-    reach_their_main_phase(&mut no_creature, lk::P0);
+    let mut no_creature = lk::game(SEED, &[], &[], &[familiar_s_ruse()], &[grizzly_bears()]);
+    reach_their_main_phase(&mut no_creature, lk::P1);
     lk::float(&mut no_creature, lk::P1, &[(ManaColor::Green, 2)]);
     cast_with_floating(&mut no_creature, lk::P1, grizzly_bears());
-    pass_until(&mut no_creature, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut no_creature,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     lk::float(&mut no_creature, lk::P0, &[(ManaColor::Blue, 2)]);
     assert!(
-        !lk::castable(&no_creature, lk::P0, ruse_unpayable),
+        !lk::castable(&no_creature, lk::P0, familiar_s_ruse()),
         "uncastable without a creature to return"
     );
 
@@ -38,13 +32,14 @@ fn familiar_s_ruse_requires_returning_controlled_creature_and_counters_spell() {
         &[grizzly_bears()],
     );
     let elves = lk::obj(&engine, lk::P0, llanowar_elves());
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
 
     lk::float(&mut engine, lk::P1, &[(ManaColor::Green, 2)]);
     cast_with_floating(&mut engine, lk::P1, grizzly_bears());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let spell = on_stack(&engine, grizzly_bears()).unwrap();
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 2)]);

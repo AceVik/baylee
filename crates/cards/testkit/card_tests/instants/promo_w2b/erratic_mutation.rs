@@ -44,12 +44,7 @@ fn erratic_mutation_reveals_until_nonland_pumps_and_bottoms_revealed_cards() {
                 let arrangement =
                     baylee_engine::choice::default_arrangement(&cards, &piles).unwrap();
                 engine
-                    .apply(
-                        lk::P0,
-                        PlayerAction::Arrange {
-                            piles: arrangement,
-                        },
-                    )
+                    .apply(lk::P0, PlayerAction::Arrange { piles: arrangement })
                     .unwrap();
             }
             _ => break,

@@ -11,7 +11,7 @@ card!(
     oracle_id = "dab6de91-29c1-4bbc-987f-b0e613999d7f",
     scryfall_id = "c39f3e91-571a-4990-b1e8-db2a5bac34af",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Walking Desecration",
         mana_cost = mana!("{2}{B}"),

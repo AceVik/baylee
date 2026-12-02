@@ -22,7 +22,7 @@ card!(
     index = index::POTENTIAL_HORIZON,
     oracle_id = "2f231560-0222-4916-a91c-1b7cd744c494",
     scryfall_id = "b9a24075-31e3-42cb-a187-ff108890aa48",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Potential Horizon",
         types = TypeSet::LAND,

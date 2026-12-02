@@ -15,7 +15,7 @@ card!(
     oracle_id = "0c4a2c42-0874-40b4-8d12-47eeadc3e976",
     scryfall_id = "9a7a5bbc-9d5a-461b-a5d7-a3f2e9b383be",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Domri Rade",
         mana_cost = mana!("{1}{R}{G}"),

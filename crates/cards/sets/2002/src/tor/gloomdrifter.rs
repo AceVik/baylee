@@ -30,7 +30,7 @@ card!(
     scryfall_id = "baaf8c24-3f5e-4ea5-941b-40ad1299af39",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gloomdrifter",
         mana_cost = mana!("{3}{B}"),

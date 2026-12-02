@@ -13,13 +13,7 @@ fn echo_tracer() -> CardIndex {
 /// "When this creature is turned face up, return target creature to its owner's hand."
 #[test]
 fn echo_tracer_turns_face_up_and_bounces_target_creature() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[index::HILL_GIANT],
-        &[echo_tracer()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[], &[index::HILL_GIANT], &[echo_tracer()], &[]);
     let giant = lk::obj(&e, lk::P1, index::HILL_GIANT);
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);

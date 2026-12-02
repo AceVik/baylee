@@ -26,7 +26,7 @@ fn churning_eddy_bounces_target_creature_and_target_land() {
     let eddy_unplayable = in_hand(&no_creature, p0, churning_eddy()).unwrap();
     assert!(
         !priority_offer(&no_creature)
-            .spells
+            .castable
             .contains(&eddy_unplayable),
         "cannot cast Churning Eddy without a legal creature target"
     );

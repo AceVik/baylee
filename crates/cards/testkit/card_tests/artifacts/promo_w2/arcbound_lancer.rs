@@ -39,7 +39,7 @@ fn arcbound_lancer_strikes_first_in_combat_and_modulars_four() {
     assert_eq!(pt(&engine, lancer), (4, 4));
 
     // Next turn attack: 4/4 First Strike kills blocking 3/3 Hill Giant before it deals combat damage back.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let giant = on_battlefield(&engine, p1, hill_giant()).unwrap();
     let _ = attack_and_collect_blocks(&mut engine, lancer, p1);
     legends_kit::block(&mut engine, &[(giant, lancer)]);

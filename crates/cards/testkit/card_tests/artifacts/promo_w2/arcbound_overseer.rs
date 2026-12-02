@@ -45,7 +45,7 @@ fn arcbound_overseer_grows_only_your_modular_creatures_each_upkeep() {
     pass_until(&mut engine, stack_is_empty);
     let p1_worker = on_battlefield(&engine, p1, arcbound_worker()).unwrap();
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     cast_from_hand(&mut engine, p0, arcbound_overseer());
     pass_until(&mut engine, stack_is_empty);
     let overseer = on_battlefield(&engine, p0, arcbound_overseer()).unwrap();
@@ -53,7 +53,7 @@ fn arcbound_overseer_grows_only_your_modular_creatures_each_upkeep() {
 
     // P0's next upkeep puts a +1/+1 counter on Overseer (6 -> 7) and P0's Worker (1 -> 2),
     // but NOT on Ornithopter (no modular) or P1's Worker.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     assert_eq!(counters_on(&engine, overseer, CounterKind::P1P1), 7);
     assert_eq!(counters_on(&engine, p0_worker, CounterKind::P1P1), 2);
     assert_eq!(counters_on(&engine, thopter, CounterKind::P1P1), 0);

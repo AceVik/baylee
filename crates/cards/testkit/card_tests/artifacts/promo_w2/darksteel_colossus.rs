@@ -60,9 +60,10 @@ fn darksteel_colossus_survives_destruction_tramples_and_shuffles_instead_of_grav
         }
         other => panic!("expected player target prompt, got {other:?}"),
     }
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

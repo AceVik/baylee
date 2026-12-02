@@ -20,18 +20,20 @@ fn sudden_spoiling_split_second_strips_abilities_sets_zero_two_for_target_player
     );
     let bears = lk::obj(&engine, lk::P0, grizzly_bears());
     let angel = lk::obj(&engine, lk::P1, index::EXALTED_ANGEL);
-    let p1_shock = in_hand(&engine, lk::P1, shock()).unwrap();
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Black, 3)]);
     cast_with_floating(&mut engine, lk::P0, sudden_spoiling());
-    lk::aim(&mut engine, &[], &[lk::P1]);
+    engine
+        .apply(lk::P0, PlayerAction::ChoosePlayer(lk::P1))
+        .unwrap();
 
     // Split second blocks responses while on stack.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1),
+    );
     lk::float(&mut engine, lk::P1, &[(ManaColor::Red, 1)]);
-    assert!(!lk::castable(&engine, lk::P1, p1_shock));
+    assert!(!lk::castable(&engine, lk::P1, shock()));
     lk::settle(&mut engine);
 
     assert_eq!(pt(&engine, angel), (0, 2));

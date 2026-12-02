@@ -14,13 +14,7 @@ fn brontotherium() -> CardIndex {
 /// and Trample carries the 4 excess combat damage through to the defending player.
 #[test]
 fn brontotherium_provokes_tapped_blocker_and_tramples_excess_damage() {
-    let mut e = lk::game(
-        SEED,
-        &[brontotherium()],
-        &[index::LLANOWAR_ELVES],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[brontotherium()], &[index::LLANOWAR_ELVES], &[], &[]);
     let bronto = lk::obj(&e, lk::P0, brontotherium());
     let elves = lk::obj(&e, lk::P1, index::LLANOWAR_ELVES);
     assert!(keywords(&e, bronto).contains(KeywordSet::TRAMPLE));
@@ -45,7 +39,10 @@ fn brontotherium_provokes_tapped_blocker_and_tramples_excess_damage() {
     lk::aim(&mut e, &[elves], &[]);
     pass_until(&mut e, |e| matches!(e.pending(), Pending::YesNo { .. }));
     lk::yes_no(&mut e, true);
-    assert!(!lk::tapped(&e, elves), "Provoke untapped the target creature");
+    assert!(
+        !lk::tapped(&e, elves),
+        "Provoke untapped the target creature"
+    );
 
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseBlockers { .. })
@@ -60,5 +57,9 @@ fn brontotherium_provokes_tapped_blocker_and_tramples_excess_damage() {
 
     assert!(in_graveyard(&e, lk::P1, index::LLANOWAR_ELVES).is_some());
     assert!(on_battlefield(&e, lk::P0, brontotherium()).is_some());
-    assert_eq!(lk::life(&e, lk::P1), 16, "5/3 Trample deals 4 excess over 1/1");
+    assert_eq!(
+        lk::life(&e, lk::P1),
+        16,
+        "5/3 Trample deals 4 excess over 1/1"
+    );
 }

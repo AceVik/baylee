@@ -20,7 +20,7 @@ fn cradle_to_grave_destroys_only_nonblack_creature_that_entered_this_turn() {
     let old_bears = lk::obj(&engine, lk::P1, grizzly_bears());
 
     // Advance to P1's main phase (Turn 2) and cast Gray Ogre (nonblack) and Scathe Zombies (black).
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
     lk::float(
         &mut engine,
         lk::P1,
@@ -34,9 +34,10 @@ fn cradle_to_grave_destroys_only_nonblack_creature_that_entered_this_turn() {
     let new_ogre = lk::obj(&engine, lk::P1, gray_ogre());
     let new_zombie = lk::obj(&engine, lk::P1, scathe_zombies());
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     lk::float(&mut engine, lk::P0, &[(ManaColor::Black, 2)]);
     cast_with_floating(&mut engine, lk::P0, cradle_to_grave());
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {

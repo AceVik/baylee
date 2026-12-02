@@ -38,7 +38,7 @@ fn suncrusher_sunbursts_destroys_creature_and_bounces_itself_to_hand() {
     assert_eq!(pt(&engine, crusher), (5, 5));
 
     // Next turn: {4}, {T}, remove +1/+1 -> destroy target creature; {2}, remove +1/+1 -> bounce self.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let elemental = on_battlefield(&engine, p1, earth_elemental()).unwrap();
     let mut mana_lands = all_on_battlefield(&engine, p0, island());
     for _ in 0..4 {

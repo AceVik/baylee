@@ -12,7 +12,7 @@ card!(
     oracle_id = "1470f614-88eb-4d3c-bc4f-270dfb512b6c",
     scryfall_id = "28efa11c-6aeb-4c22-bbb3-b41f26d65c65",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Extra Arms",
         mana_cost = mana!("{4}{R}"),

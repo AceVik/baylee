@@ -18,14 +18,15 @@ fn wild_ricochet_redirects_original_spell_and_copies_with_new_target() {
         &[lightning_bolt()],
     );
     let bears = lk::obj(&engine, lk::P1, grizzly_bears());
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
 
     lk::float(&mut engine, lk::P1, &[(ManaColor::Red, 1)]);
     cast_with_floating(&mut engine, lk::P1, lightning_bolt());
     lk::aim(&mut engine, &[], &[lk::P0]);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let bolt_spell = on_stack(&engine, lightning_bolt()).unwrap();
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Red, 4)]);

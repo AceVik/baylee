@@ -16,7 +16,7 @@ card!(
     index = index::SPELLBINDER,
     oracle_id = "da50989e-4fd4-4353-afd5-9c1354330ec2",
     scryfall_id = "4d193d4f-1beb-4938-b3fb-b2e96d0c9ec4",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spellbinder",
         mana_cost = mana!("{3}"),

@@ -66,7 +66,10 @@ fn crypt_sliver_grants_sliver_regeneration_to_all_slivers_and_not_non_slivers() 
         on_battlefield(&e, lk::P0, index::METALLIC_SLIVER).is_some(),
         "regeneration shield saved Metallic Sliver from lethal Lightning Bolt"
     );
-    assert!(lk::tapped(&e, my_sliver), "regeneration tapped Metallic Sliver");
+    assert!(
+        lk::tapped(&e, my_sliver),
+        "regeneration tapped Metallic Sliver"
+    );
 
     // Symmetric: opponent's Sliver also receives the granted ability.
     lk::pass_once(&mut e);

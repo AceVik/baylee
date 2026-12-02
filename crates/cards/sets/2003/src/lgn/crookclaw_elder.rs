@@ -24,7 +24,7 @@ card!(
     scryfall_id = "8ced7275-3935-4bba-877d-81282bd171fd",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crookclaw Elder",
         mana_cost = mana!("{5}{U}"),

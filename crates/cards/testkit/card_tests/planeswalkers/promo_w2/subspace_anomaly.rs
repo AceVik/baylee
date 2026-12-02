@@ -21,7 +21,9 @@ fn subspace_anomaly_taps_for_c_makes_two_officers_and_creates_tapped_new_planet(
 
     activate(&mut engine, p0, subspace_anomaly(), 0);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 
@@ -48,7 +50,11 @@ fn subspace_anomaly_taps_for_c_makes_two_officers_and_creates_tapped_new_planet(
     assert_eq!(officers.len(), 2);
     assert_eq!(planets.len(), 1);
     assert_eq!(pt(&engine, officers[0]), (1, 1));
-    let o_chars = engine.state().object(officers[0]).unwrap().characteristics();
+    let o_chars = engine
+        .state()
+        .object(officers[0])
+        .unwrap()
+        .characteristics();
     assert!(o_chars.colors.contains(baylee_core::color::Color::Red));
     assert!(
         o_chars

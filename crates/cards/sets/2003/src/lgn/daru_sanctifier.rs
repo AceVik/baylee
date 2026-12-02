@@ -12,7 +12,7 @@ card!(
     oracle_id = "7e81539e-b790-41eb-bd5e-d1de130b46a1",
     scryfall_id = "38b14a24-c74a-4465-9b36-8f5309e0a333",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Daru Sanctifier",
         mana_cost = mana!("{3}{W}"),

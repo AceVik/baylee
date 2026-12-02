@@ -12,7 +12,7 @@ card!(
     index = index::VOLTAIC_CONSTRUCT,
     oracle_id = "f5677831-6ca9-4c7b-b02d-f44079c3f663",
     scryfall_id = "a1ca55ec-d262-40d8-b654-40e177bcfd6e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Voltaic Construct",
         mana_cost = mana!("{4}"),

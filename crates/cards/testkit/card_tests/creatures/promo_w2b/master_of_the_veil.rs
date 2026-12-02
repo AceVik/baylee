@@ -61,7 +61,10 @@ fn master_of_the_veil_turns_target_morph_creature_face_down_and_respects_may() {
     };
     assert!(options.contains(&angel), "face-up morph creature is legal");
     assert!(options.contains(&master), "face-up Master itself is legal");
-    assert!(!options.contains(&bears), "creature without morph is excluded");
+    assert!(
+        !options.contains(&bears),
+        "creature without morph is excluded"
+    );
 
     lk::aim(&mut e, &[angel], &[]);
     pass_until(&mut e, |e| matches!(e.pending(), Pending::YesNo { .. }));
@@ -108,9 +111,7 @@ fn master_of_the_veil_turns_target_morph_creature_face_down_and_respects_may() {
         matches!(e.pending(), Pending::ChooseTargets { .. })
     });
     lk::aim(&mut e_no, &[angel_no], &[]);
-    pass_until(&mut e_no, |e| {
-        matches!(e.pending(), Pending::YesNo { .. })
-    });
+    pass_until(&mut e_no, |e| matches!(e.pending(), Pending::YesNo { .. }));
     lk::yes_no(&mut e_no, false);
     lk::settle(&mut e_no);
 

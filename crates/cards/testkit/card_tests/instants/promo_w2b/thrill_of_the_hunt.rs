@@ -10,13 +10,7 @@ fn thrill_of_the_hunt() -> CardIndex {
 
 #[test]
 fn thrill_of_the_hunt_pumps_and_flashbacks_for_white_then_exiles() {
-    let mut engine = lk::game(
-        SEED,
-        &[grizzly_bears()],
-        &[],
-        &[thrill_of_the_hunt()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[grizzly_bears()], &[], &[thrill_of_the_hunt()], &[]);
     let bears = lk::obj(&engine, lk::P0, grizzly_bears());
     let thrill_id = in_hand(&engine, lk::P0, thrill_of_the_hunt()).unwrap();
 
@@ -31,7 +25,9 @@ fn thrill_of_the_hunt_pumps_and_flashbacks_for_white_then_exiles() {
         .unwrap();
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let slot = choose_cast_kind(&engine, CastModeKind::Flashback);
-        engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+        engine
+            .apply(lk::P0, PlayerAction::ChooseMode(slot))
+            .unwrap();
     }
     lk::aim(&mut engine, &[bears], &[]);
     lk::settle(&mut engine);

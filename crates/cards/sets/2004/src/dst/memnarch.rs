@@ -13,7 +13,7 @@ card!(
     scryfall_id = "9203fde4-dbc1-449f-9618-4656f0e25e3c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Memnarch",
         mana_cost = mana!("{7}"),

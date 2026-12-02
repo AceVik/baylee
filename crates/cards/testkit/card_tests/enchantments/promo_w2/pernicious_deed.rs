@@ -32,12 +32,7 @@ fn pernicious_deed_destroys_artifacts_creatures_and_enchantments_up_to_x() {
         )
         .battlefield(
             1,
-            &[
-                peace_of_mind(),
-                earth_elemental(),
-                mirari_s_wake(),
-                swamp(),
-            ],
+            &[peace_of_mind(), earth_elemental(), mirari_s_wake(), swamp()],
         )
         .start();
     keep_mulligans(&mut engine);

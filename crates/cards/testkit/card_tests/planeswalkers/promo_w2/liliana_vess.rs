@@ -25,15 +25,7 @@ fn liliana_vess_discards_tutors_to_top_and_reanimates_all_graveyard_creatures() 
 
     // +1 makes target player discard a card.
     activate(&mut engine, p0, liliana_vess(), 0);
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })
     });
@@ -53,6 +45,9 @@ fn liliana_vess_discards_tutors_to_top_and_reanimates_all_graveyard_creatures() 
     cross_into_the_next_own_main(&mut engine, p0);
     let tutored_ring = hand_to_library_top(&mut engine, p0, sol_ring());
     activate(&mut engine, p0, liliana_vess(), 1);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
         panic!("expected SearchLibrary, got {:?}", engine.pending());
     };

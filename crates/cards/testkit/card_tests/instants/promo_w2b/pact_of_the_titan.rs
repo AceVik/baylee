@@ -26,8 +26,7 @@ fn pact_of_the_titan_creates_four_four_giant_and_survives_when_upkeep_paid() {
     let cast_turn = engine.state().turn.number;
 
     pass_until(&mut engine, |e| {
-        e.state().turn.number > cast_turn
-            && matches!(e.pending(), Pending::YesNo { .. })
+        e.state().turn.number > cast_turn && matches!(e.pending(), Pending::YesNo { .. })
     });
     assert_eq!(engine.state().turn.active, lk::P0);
     assert_eq!(engine.state().turn.step, Step::Upkeep);
@@ -50,8 +49,7 @@ fn pact_of_the_titan_declining_upkeep_payment_loses_the_game() {
     let cast_turn = engine.state().turn.number;
 
     pass_until(&mut engine, |e| {
-        e.state().turn.number > cast_turn
-            && matches!(e.pending(), Pending::YesNo { .. })
+        e.state().turn.number > cast_turn && matches!(e.pending(), Pending::YesNo { .. })
     });
     engine.apply(lk::P0, PlayerAction::YesNo(false)).unwrap();
     assert!(engine.state().players[0].has_lost());

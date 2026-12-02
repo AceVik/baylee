@@ -26,7 +26,7 @@ fn arcbound_stinger_flies_over_ground_and_modulars_one_counter() {
     assert!(keywords(&engine, stinger).contains(KeywordSet::FLYING));
     assert_eq!(counters_on(&engine, stinger, CounterKind::P1P1), 1);
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let blocks = attack_and_collect_blocks(&mut engine, stinger, p1);
     assert!(!legends_kit::may_block(&blocks, ogre, stinger));
     legends_kit::block(&mut engine, &[]);

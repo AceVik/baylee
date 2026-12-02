@@ -35,7 +35,13 @@ fn daru_mender_turns_face_up_and_regenerates_target_creature() {
     lk::settle(&mut e);
 
     let mender = lk::obj(&e, lk::P0, daru_mender());
-    assert!(e.state().object(mender).unwrap().status.contains(Status::FACE_DOWN));
+    assert!(
+        e.state()
+            .object(mender)
+            .unwrap()
+            .status
+            .contains(Status::FACE_DOWN)
+    );
     assert_eq!(pt(&e, mender), (2, 2));
 
     // Turn face up for {W}: trigger puts a regeneration shield on Grizzly Bears.

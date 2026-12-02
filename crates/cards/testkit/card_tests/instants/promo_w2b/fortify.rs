@@ -24,7 +24,9 @@ fn fortify_mode_zero_pumps_power_only_for_your_creatures_until_eot() {
     lk::float(&mut engine, lk::P0, &[(ManaColor::White, 3)]);
     cast_with_floating(&mut engine, lk::P0, fortify());
     let slot = choose_cast_kind(&engine, CastModeKind::Mode(0));
-    engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    engine
+        .apply(lk::P0, PlayerAction::ChooseMode(slot))
+        .unwrap();
     lk::settle(&mut engine);
 
     assert_eq!(pt(&engine, my_bears), (4, 2));
@@ -51,7 +53,9 @@ fn fortify_mode_one_pumps_toughness_only_for_your_creatures_until_eot() {
     lk::float(&mut engine, lk::P0, &[(ManaColor::White, 3)]);
     cast_with_floating(&mut engine, lk::P0, fortify());
     let slot = choose_cast_kind(&engine, CastModeKind::Mode(1));
-    engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    engine
+        .apply(lk::P0, PlayerAction::ChooseMode(slot))
+        .unwrap();
     lk::settle(&mut engine);
 
     assert_eq!(pt(&engine, my_bears), (2, 4));

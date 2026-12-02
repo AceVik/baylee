@@ -12,7 +12,7 @@ card!(
     oracle_id = "dd3d4d96-1e88-49e1-8276-7f62c22ad91a",
     scryfall_id = "bfa1ac13-adbd-439a-90b2-9c506aec0836",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Seeds of Strength",
         mana_cost = mana!("{G}{W}"),

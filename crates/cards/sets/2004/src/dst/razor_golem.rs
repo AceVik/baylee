@@ -17,7 +17,7 @@ card!(
     oracle_id = "c7b2188a-7571-48b8-ac66-ca741bf2e779",
     scryfall_id = "64a86ec3-378f-4fca-b5f7-6dc02d47f7b9",
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Razor Golem",
         mana_cost = mana!("{6}"),

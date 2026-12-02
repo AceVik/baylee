@@ -18,7 +18,11 @@ fn wear_away_splices_for_artifact_then_casts_for_enchantment() {
     let mut engine = lk::game(
         SEED,
         &[],
-        &[index::SOL_RING, index::GLORIOUS_ANTHEM, index::GRIZZLY_BEARS],
+        &[
+            index::SOL_RING,
+            index::GLORIOUS_ANTHEM,
+            index::GRIZZLY_BEARS,
+        ],
         &[wear_away(), index::ETHEREAL_HAZE],
         &[],
     );
@@ -42,7 +46,10 @@ fn wear_away_splices_for_artifact_then_casts_for_enchantment() {
         panic!("expected spliced target choice, got {:?}", engine.pending());
     };
     assert!(options.contains(&ring) && options.contains(&anthem));
-    assert!(!options.contains(&bears), "creature is not artifact or enchantment");
+    assert!(
+        !options.contains(&bears),
+        "creature is not artifact or enchantment"
+    );
     lk::aim(&mut engine, &[ring], &[]);
     lk::settle(&mut engine);
 

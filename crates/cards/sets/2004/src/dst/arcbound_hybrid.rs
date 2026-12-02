@@ -12,7 +12,7 @@ card!(
     oracle_id = "4bd7b380-ed4b-46a1-8211-1c4b651a52c6",
     scryfall_id = "a2f33f9d-dffd-4742-92c6-be7fe6463dca",
     keywords = KeywordSet::HASTE.union(KeywordSet::MODULAR),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Hybrid",
         mana_cost = mana!("{4}"),

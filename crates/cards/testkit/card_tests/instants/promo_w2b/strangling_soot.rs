@@ -43,7 +43,9 @@ fn strangling_soot_destroys_toughness_three_or_less_and_flashbacks_to_exile() {
         .unwrap();
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let slot = choose_cast_kind(&engine, CastModeKind::Flashback);
-        engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+        engine
+            .apply(lk::P0, PlayerAction::ChooseMode(slot))
+            .unwrap();
     }
     lk::aim(&mut engine, &[ogre], &[]);
     lk::settle(&mut engine);

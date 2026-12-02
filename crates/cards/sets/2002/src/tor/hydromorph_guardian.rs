@@ -13,7 +13,7 @@ card!(
     oracle_id = "c426c2b0-82fa-4ea0-bbdb-3a40e60c495e",
     scryfall_id = "40e4ace0-421d-4e8e-ab85-8f74757e99c7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hydromorph Guardian",
         mana_cost = mana!("{2}{U}"),

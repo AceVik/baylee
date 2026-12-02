@@ -43,9 +43,10 @@ fn steam_vines_destroys_tapped_land_pings_controller_and_relocates() {
     engine
         .apply(p1, PlayerAction::ActivateManaAbility { source: p1_forest })
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     let Pending::ChooseCards {
         options,
         min,
@@ -58,7 +59,10 @@ fn steam_vines_destroys_tapped_land_pings_controller_and_relocates() {
     };
     assert_eq!((min, max), (1, 1));
     assert!(matches!(prompt, ChoicePrompt::NewHost { aura } if aura == vines));
-    assert!(!options.contains(&p1_forest), "destroyed land is not an option");
+    assert!(
+        !options.contains(&p1_forest),
+        "destroyed land is not an option"
+    );
     assert!(options.contains(&p1_plains));
     engine
         .apply(

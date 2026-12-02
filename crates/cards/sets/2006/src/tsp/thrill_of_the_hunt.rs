@@ -11,7 +11,7 @@ card!(
     oracle_id = "7b1f0b78-806f-4a7d-809b-d2bc60cf1b01",
     scryfall_id = "6bed96ea-f509-40eb-80b7-71a02d9ac69f",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thrill of the Hunt",
         mana_cost = mana!("{G}"),

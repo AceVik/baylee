@@ -16,7 +16,7 @@ card!(
     oracle_id = "e04f151a-66bb-4bc3-a625-91cd23cb1b18",
     scryfall_id = "11e78f75-bf58-4c61-9654-c5d355b5e526",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Plow Through Reito",
         mana_cost = mana!("{1}{W}"),

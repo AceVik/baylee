@@ -12,7 +12,7 @@ card!(
     oracle_id = "1e687c04-b573-425d-b2d1-0e0cbe02bb52",
     scryfall_id = "d3936053-b2ed-49b8-ab69-fe47a972cfe4",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Steam Vines",
         mana_cost = mana!("{1}{R}{R}"),

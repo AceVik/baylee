@@ -62,7 +62,10 @@ fn the_unicomplex_untaps_returns_creature_to_top_or_surveils_and_makes_black() {
     assert!(in_graveyard(&top, p0, llanowar_elves()).is_none());
 
     activate(&mut top, p0, the_unicomplex(), 1);
-    assert_eq!(top.state().players[0].mana_pool.available(ManaColor::Black), 1);
+    assert_eq!(
+        top.state().players[0].mana_pool.available(ManaColor::Black),
+        1
+    );
 
     cross_into_the_next_own_main(&mut top, p0);
     assert!(in_hand(&top, p0, llanowar_elves()).is_some());

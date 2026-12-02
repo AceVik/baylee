@@ -11,7 +11,7 @@ card!(
     index = index::PHYREXIAN_IRONFOOT,
     oracle_id = "83b4acd0-751d-4882-a32d-6c089bc652ee",
     scryfall_id = "49ff9859-92a4-4732-94bf-6c02b0a57338",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phyrexian Ironfoot",
         mana_cost = mana!("{3}"),

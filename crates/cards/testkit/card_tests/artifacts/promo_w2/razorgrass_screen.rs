@@ -21,9 +21,10 @@ fn razorgrass_screen_defends_and_must_block_if_able() {
     assert!(keywords(&engine, screen).contains(KeywordSet::DEFENDER));
 
     // Defender cannot attack.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     let Pending::ChooseAttackers { attackers, .. } = engine.pending().clone() else {
         unreachable!();
     };
@@ -36,12 +37,7 @@ fn razorgrass_screen_defends_and_must_block_if_able() {
     let _ = attack_and_collect_blocks(&mut engine, elves, p0);
     assert!(
         engine
-            .apply(
-                p0,
-                PlayerAction::DeclareBlockers {
-                    blockers: vec![]
-                }
-            )
+            .apply(p0, PlayerAction::DeclareBlockers { blockers: vec![] })
             .is_err(),
         "must block each combat if able"
     );

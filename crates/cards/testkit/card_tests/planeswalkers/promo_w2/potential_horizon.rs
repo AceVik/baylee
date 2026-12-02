@@ -7,6 +7,10 @@ fn potential_horizon() -> CardIndex {
     card_index("2f231560-0222-4916-a91c-1b7cd744c494")
 }
 
+fn wastes() -> CardIndex {
+    lands::wastes()
+}
+
 #[test]
 fn potential_horizon_checks_starting_player_and_fetches_basic_land_typed_land() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
@@ -28,6 +32,9 @@ fn potential_horizon_checks_starting_player_and_fetches_basic_land_typed_land() 
     let untyped = hand_to_library_top(&mut starter, p0, wastes());
 
     activate(&mut starter, p0, potential_horizon(), 0);
+    pass_until(&mut starter, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = starter.pending().clone() else {
         panic!("expected SearchLibrary, got {:?}", starter.pending());
     };

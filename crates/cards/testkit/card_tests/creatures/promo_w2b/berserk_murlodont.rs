@@ -63,7 +63,10 @@ fn berserk_murlodont_pumps_any_blocked_beast_by_blocker_count_and_ignores_non_be
 
     reach_their_main_phase(&mut e_opp, lk::P1);
     let _ = lk::attack(&mut e_opp, &[opp_baloth, opp_bears]);
-    lk::block(&mut e_opp, &[(my_merfolk, opp_baloth), (my_murlodont, opp_bears)]);
+    lk::block(
+        &mut e_opp,
+        &[(my_merfolk, opp_baloth), (my_murlodont, opp_bears)],
+    );
     lk::settle(&mut e_opp);
 
     assert_eq!(pt(&e_opp, opp_baloth), (5, 6), "opponent's Beast got +1/+1");

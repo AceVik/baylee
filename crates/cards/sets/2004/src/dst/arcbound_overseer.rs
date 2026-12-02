@@ -18,7 +18,7 @@ card!(
     oracle_id = "d57eb294-9707-4f93-82ad-b22d5f68c6c9",
     scryfall_id = "8b64717e-0e7b-4b4c-ba82-48498ee87aad",
     keywords = KeywordSet::MODULAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Overseer",
         mana_cost = mana!("{8}"),

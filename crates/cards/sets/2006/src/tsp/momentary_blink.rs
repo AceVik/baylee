@@ -11,7 +11,7 @@ card!(
     oracle_id = "a3ec6b5d-08ec-4ae0-b1db-c4b87a1849c7",
     scryfall_id = "619c620d-1920-40d1-98d4-df5607f84d26",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Momentary Blink",
         mana_cost = mana!("{1}{W}"),

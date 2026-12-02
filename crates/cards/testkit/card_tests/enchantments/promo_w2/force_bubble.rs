@@ -47,9 +47,10 @@ fn force_bubble_replaces_damage_clears_at_end_and_sacrifices_at_four() {
 
     // On P1's next turn, Bears (2) + Lightning Bolt (3) reach 5 >= 4 counters -> sacrificed!
     reach_their_main_phase(&mut engine, p1);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

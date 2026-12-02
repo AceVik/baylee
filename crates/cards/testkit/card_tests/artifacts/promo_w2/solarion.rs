@@ -33,14 +33,14 @@ fn solarion_sunbursts_and_doubles_p1p1_counters() {
     assert_eq!(counters_on(&engine, sol, CounterKind::P1P1), 3);
     assert_eq!(pt(&engine, sol), (3, 3));
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     activate(&mut engine, p0, solarion(), 0);
     pass_until(&mut engine, stack_is_empty);
     assert!(is_tapped(&engine, sol));
     assert_eq!(counters_on(&engine, sol, CounterKind::P1P1), 6);
     assert_eq!(pt(&engine, sol), (6, 6));
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     activate(&mut engine, p0, solarion(), 0);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(counters_on(&engine, sol, CounterKind::P1P1), 12);

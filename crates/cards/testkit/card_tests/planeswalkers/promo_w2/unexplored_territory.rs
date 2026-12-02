@@ -25,7 +25,9 @@ fn unexplored_territory_taps_for_c_and_fetches_a_basic_land_tapped() {
 
     activate(&mut engine, p0, unexplored_territory(), 0);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 
@@ -35,6 +37,9 @@ fn unexplored_territory_taps_for_c_and_fetches_a_basic_land_tapped() {
 
     float_mana(&mut engine, p0, ManaColor::Colorless, 1);
     activate(&mut engine, p0, unexplored_territory(), 1);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
         panic!("expected SearchLibrary, got {:?}", engine.pending());
     };

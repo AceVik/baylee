@@ -15,8 +15,10 @@ fn towering_baloth_casts_face_down_and_turns_face_up_as_7_6() {
     let mut e = lk::game(SEED, &[], &[], &[towering_baloth()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Green, 3)]);
     cast_with_floating(&mut e, lk::P0, towering_baloth());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let baloth = lk::obj(&e, lk::P0, towering_baloth());

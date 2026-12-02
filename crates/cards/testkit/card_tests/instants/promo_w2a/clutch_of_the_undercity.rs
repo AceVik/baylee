@@ -35,7 +35,11 @@ fn clutch_of_the_undercity_bounces_permanent_and_controller_loses_3() {
     lk::cast_at(&mut engine, P0, clutch_of_the_undercity(), &[giant], &[]);
 
     assert_eq!(lk::zone_of(&engine, giant), Zone::Hand);
-    assert_eq!(lk::life(&engine, P1), 17, "bounced permanent's controller loses 3");
+    assert_eq!(
+        lk::life(&engine, P1),
+        17,
+        "bounced permanent's controller loses 3"
+    );
     assert_eq!(lk::life(&engine, P0), 20);
 }
 

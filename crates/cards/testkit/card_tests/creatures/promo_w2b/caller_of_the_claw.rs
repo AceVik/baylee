@@ -32,10 +32,15 @@ fn caller_of_the_claw_counts_only_your_nontoken_creatures_that_died_this_turn() 
     lk::float(
         &mut e,
         lk::P0,
-        &[(ManaColor::White, 3), (ManaColor::Colorless, 3)],
+        &[(ManaColor::White, 1), (ManaColor::Colorless, 1)],
     );
     cast_with_floating(&mut e, lk::P0, index::RAISE_THE_ALARM);
     lk::settle(&mut e);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 2), (ManaColor::Colorless, 2)],
+    );
     cast_with_floating(&mut e, lk::P0, index::WRATH_OF_GOD);
     lk::settle(&mut e);
 

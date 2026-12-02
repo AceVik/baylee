@@ -30,13 +30,7 @@ fn pardic_arsonist_deals_three_on_etb_only_with_threshold() {
     assert_eq!(lk::life(&e_low, lk::P1), 20, "no trigger below threshold");
 
     // At threshold (7 cards in graveyard): ETB trigger deals 3 damage to target creature or player.
-    let mut e_hit = lk::game(
-        SEED,
-        &[],
-        &[index::HILL_GIANT],
-        &[pardic_arsonist()],
-        &[],
-    );
+    let mut e_hit = lk::game(SEED, &[], &[index::HILL_GIANT], &[pardic_arsonist()], &[]);
     seed_graveyard(&mut e_hit, lk::P0, 7);
     let giant = lk::obj(&e_hit, lk::P1, index::HILL_GIANT);
     lk::float(

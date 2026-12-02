@@ -15,9 +15,23 @@ fn lashknife_barrier() -> CardIndex {
 fn lashknife_barrier_draws_on_etb_and_reduces_damage_to_your_creatures_by_one() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, mountain())
-        .battlefield(0, &[plains(), plains(), plains(), mountain(), mountain(), mountain(), grizzly_bears()])
+        .battlefield(
+            0,
+            &[
+                plains(),
+                plains(),
+                plains(),
+                mountain(),
+                mountain(),
+                mountain(),
+                grizzly_bears(),
+            ],
+        )
         .battlefield(1, &[grizzly_bears()])
-        .hand(0, &[lashknife_barrier(), shock(), shock(), lightning_bolt()])
+        .hand(
+            0,
+            &[lashknife_barrier(), shock(), shock(), lightning_bolt()],
+        )
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);

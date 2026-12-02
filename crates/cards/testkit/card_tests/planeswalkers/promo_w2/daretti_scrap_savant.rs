@@ -19,7 +19,7 @@ fn daretti_scrap_savant_loots_swaps_graveyard_artifact_and_emblem_recurs() {
 
     let mut engine = Duel::new(7_040, forest())
         .battlefield(0, &[daretti_scrap_savant(), sol_ring(), sol_ring()])
-        .hand(0, &[forest(), plains(), darksteel_forge(), shatter()])
+        .hand(0, &[forest(), plains(), ornithopter(), shatter()])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -33,6 +33,9 @@ fn daretti_scrap_savant_loots_swaps_graveyard_artifact_and_emblem_recurs() {
 
     // +2 discards up to 2 and draws that many.
     activate(&mut engine, p0, daretti_scrap_savant(), 0);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     engine
         .apply(
             p0,
@@ -48,7 +51,7 @@ fn daretti_scrap_savant_loots_swaps_graveyard_artifact_and_emblem_recurs() {
 
     // -2 sacrifices an artifact and returns target artifact card from graveyard.
     cross_into_the_next_own_main(&mut engine, p0);
-    let dead_forge = hand_to_graveyard(&mut engine, p0, darksteel_forge());
+    let dead_forge = hand_to_graveyard(&mut engine, p0, ornithopter());
     activate(&mut engine, p0, daretti_scrap_savant(), 1);
     engine
         .apply(
@@ -59,6 +62,9 @@ fn daretti_scrap_savant_loots_swaps_graveyard_artifact_and_emblem_recurs() {
             },
         )
         .unwrap();
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     engine
         .apply(
             p0,
@@ -68,7 +74,7 @@ fn daretti_scrap_savant_loots_swaps_graveyard_artifact_and_emblem_recurs() {
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
-    assert!(on_battlefield(&engine, p0, darksteel_forge()).is_some());
+    assert!(on_battlefield(&engine, p0, ornithopter()).is_some());
     assert!(in_graveyard(&engine, p0, sol_ring()).is_some());
 
     // -10 emblem returns artifacts put into your graveyard from the battlefield at next end step.

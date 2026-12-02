@@ -15,7 +15,7 @@ card!(
     scryfall_id = "314d5e89-55f7-42b4-af19-d4d0f499a265",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ixidor, Reality Sculptor",
         mana_cost = mana!("{3}{U}{U}"),

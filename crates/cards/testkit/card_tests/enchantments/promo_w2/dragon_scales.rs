@@ -12,7 +12,7 @@ fn dragon_scales() -> CardIndex {
 /// graveyard attached when an MV 6+ creature enters.
 #[test]
 fn dragon_scales_grants_plus_one_two_and_vigilance_and_returns_for_mv_six_plus() {
-    let p0 = PlayerId::new(0);
+    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, plains())
         .battlefield(
             0,
@@ -27,7 +27,15 @@ fn dragon_scales_grants_plus_one_two_and_vigilance_and_returns_for_mv_six_plus()
                 llanowar_elves(),
             ],
         )
-        .hand(0, &[dragon_scales(), shock(), earth_elemental(), rootbreaker_wurm()])
+        .hand(
+            0,
+            &[
+                dragon_scales(),
+                lightning_bolt(),
+                earth_elemental(),
+                rootbreaker_wurm(),
+            ],
+        )
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -37,7 +45,12 @@ fn dragon_scales_grants_plus_one_two_and_vigilance_and_returns_for_mv_six_plus()
     tap_mana_where(&mut engine, p0, |id| plains_ids.contains(&id));
     cast_with_floating(&mut engine, p0, dragon_scales());
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![elves] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![elves],
+            },
+        )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(pt(&engine, elves), (2, 3));
@@ -45,7 +58,7 @@ fn dragon_scales_grants_plus_one_two_and_vigilance_and_returns_for_mv_six_plus()
 
     let mountains = all_on_battlefield(&engine, p0, mountain());
     tap_mana_where(&mut engine, p0, |id| id == mountains[0]);
-    cast_with_floating(&mut engine, p0, shock());
+    cast_with_floating(&mut engine, p0, lightning_bolt());
     engine
         .apply(
             p0,
@@ -59,6 +72,7 @@ fn dragon_scales_grants_plus_one_two_and_vigilance_and_returns_for_mv_six_plus()
     assert!(in_graveyard(&engine, p0, dragon_scales()).is_some());
 
     // MV 5 Earth Elemental leaves Dragon Scales in graveyard.
+    reach_their_main_phase(&mut engine, p1);
     reach_their_main_phase(&mut engine, p0);
     let forests = all_on_battlefield(&engine, p0, forest());
     let mountains = all_on_battlefield(&engine, p0, mountain());
@@ -75,6 +89,7 @@ fn dragon_scales_grants_plus_one_two_and_vigilance_and_returns_for_mv_six_plus()
     assert!(in_graveyard(&engine, p0, dragon_scales()).is_some());
 
     // MV 7 Rootbreaker Wurm returns Dragon Scales attached -> 7/8 with vigilance.
+    reach_their_main_phase(&mut engine, p1);
     reach_their_main_phase(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, rootbreaker_wurm());

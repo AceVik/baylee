@@ -17,7 +17,7 @@ card!(
     oracle_id = "336d51cf-dcb3-4257-bd6c-926820a2f9de",
     scryfall_id = "1df2f4fd-b96a-4537-93a4-38141b0fa577",
     keywords = KeywordSet::FEAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dross Golem",
         mana_cost = mana!("{5}"),

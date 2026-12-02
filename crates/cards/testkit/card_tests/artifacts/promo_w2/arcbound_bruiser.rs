@@ -44,9 +44,10 @@ fn arcbound_bruiser_enters_with_three_counters_and_modular_transfers_them() {
         "Modular targets only artifact creatures"
     );
     let _ = aim_at(&mut engine, p0, thopter);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
@@ -60,7 +61,14 @@ fn arcbound_bruiser_modular_may_be_declined() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[forest(), forest(), forest(), forest(), forest(), ornithopter()],
+            &[
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+                forest(),
+                ornithopter(),
+            ],
         )
         .hand(0, &[arcbound_bruiser()])
         .start();
@@ -75,9 +83,10 @@ fn arcbound_bruiser_modular_may_be_declined() {
     kill(&mut engine, bruiser);
     let _ = pass_until_targets(&mut engine, p0);
     let _ = aim_at(&mut engine, p0, thopter);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

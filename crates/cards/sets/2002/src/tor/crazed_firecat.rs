@@ -11,7 +11,7 @@ card!(
     oracle_id = "ba7cc6be-e575-4592-ada7-bbad3ae2225b",
     scryfall_id = "5ef809de-ff64-4832-95dd-2ebda5942df8",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crazed Firecat",
         mana_cost = mana!("{5}{R}{R}"),

@@ -23,9 +23,10 @@ fn grand_melee_forces_all_creatures_to_attack_and_block_each_combat() {
     let elves = on_battlefield(&engine, p1, llanowar_elves()).unwrap();
 
     // Attack: passing 0 attackers is refused when Grizzly Bears is able to attack.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     assert!(
         engine
             .apply(p0, PlayerAction::DeclareAttackers { attackers: vec![] })
@@ -41,9 +42,10 @@ fn grand_melee_forces_all_creatures_to_attack_and_block_each_combat() {
         .unwrap();
 
     // Block: passing 0 blockers is refused when Llanowar Elves is able to block.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     assert!(
         engine
             .apply(p1, PlayerAction::DeclareBlockers { blockers: vec![] })

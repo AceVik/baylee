@@ -10,7 +10,7 @@ card!(
     oracle_id = "4a3fba0c-50b1-4139-834e-c8fc8e1315bb",
     scryfall_id = "8052d90b-bc49-4a9e-9211-159a54aa2bcd",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Broken Ambitions",
         mana_cost = mana!("{X}{U}"),

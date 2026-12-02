@@ -31,13 +31,19 @@ fn quick_sliver_grants_flash_to_sliver_spells_for_both_players() {
     lk::float(
         &mut e,
         lk::P0,
-        &[(ManaColor::Green, 2), (ManaColor::Colorless, 2)],
+        &[(ManaColor::Green, 1), (ManaColor::Colorless, 1)],
     );
     assert!(!lk::castable(&e, lk::P0, muscle_sliver()));
     assert!(lk::castable(&e, lk::P0, quick_sliver()));
 
     cast_with_floating(&mut e, lk::P0, quick_sliver());
     lk::settle(&mut e);
+    lk::pass_once(&mut e);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Green, 1), (ManaColor::Colorless, 1)],
+    );
     assert!(lk::castable(&e, lk::P0, muscle_sliver()));
 
     cast_with_floating(&mut e, lk::P0, muscle_sliver());

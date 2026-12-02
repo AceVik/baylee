@@ -14,7 +14,7 @@ card!(
     oracle_id = "bd310727-1091-4474-8d9e-ce56f7dac7c1",
     scryfall_id = "8a028a30-6242-4d87-9501-d1826ecb69b0",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Infernal Caretaker",
         mana_cost = mana!("{3}{B}"),

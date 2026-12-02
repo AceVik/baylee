@@ -52,7 +52,7 @@ fn planeswalker_s_fury_deals_revealed_mana_value_as_sorcery_only() {
     let Pending::Priority { player, legal, .. } = engine.pending() else {
         unreachable!()
     };
-    assert_eq!(player, p0);
+    assert_eq!(*player, p0);
     assert!(
         !legal.abilities.contains(&(fury, 0)),
         "sorcery-speed ability cannot activate on opponent's turn"

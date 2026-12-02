@@ -24,7 +24,7 @@ card!(
     scryfall_id = "cf2f5dca-e01f-41e3-bb6f-a60162118c6d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dermoplasm",
         mana_cost = mana!("{2}{U}"),

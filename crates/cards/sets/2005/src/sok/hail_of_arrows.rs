@@ -10,7 +10,7 @@ card!(
     oracle_id = "37429f88-e29b-4b1b-90fd-23a04d703c0a",
     scryfall_id = "797b0779-8a2c-4f24-9447-f039ac9d6aa5",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hail of Arrows",
         mana_cost = mana!("{X}{W}"),

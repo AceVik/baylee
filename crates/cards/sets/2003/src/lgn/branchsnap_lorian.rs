@@ -13,7 +13,7 @@ card!(
     scryfall_id = "52118ff1-ad76-4b97-9fdc-6adfe80140f8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Branchsnap Lorian",
         mana_cost = mana!("{1}{G}{G}"),

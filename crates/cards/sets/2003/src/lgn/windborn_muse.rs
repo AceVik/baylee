@@ -13,7 +13,7 @@ card!(
     scryfall_id = "3ce8b722-7bc0-4053-8627-7846f9d17eda",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Windborn Muse",
         mana_cost = mana!("{3}{W}"),

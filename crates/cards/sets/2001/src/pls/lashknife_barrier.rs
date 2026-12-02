@@ -11,7 +11,7 @@ card!(
     oracle_id = "7e529372-cec7-40d7-a1ac-1dce1764f8b2",
     scryfall_id = "2485c10d-de02-4be9-8119-afb2296e3317",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lashknife Barrier",
         mana_cost = mana!("{2}{W}"),

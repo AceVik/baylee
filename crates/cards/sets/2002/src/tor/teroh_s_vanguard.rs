@@ -24,7 +24,7 @@ card!(
     scryfall_id = "1a39f909-7114-4482-8302-b2a56ca9f556",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Teroh's Vanguard",
         mana_cost = mana!("{3}{W}"),

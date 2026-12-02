@@ -16,7 +16,7 @@ card!(
     scryfall_id = "c4e4866e-13a8-4130-9895-60e762b7efea",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spiritual Visit",
         mana_cost = mana!("{W}"),

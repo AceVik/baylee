@@ -65,7 +65,9 @@ fn mystical_teachings_finds_flash_creature_or_instant_only_and_flashbacks() {
         .unwrap();
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let slot = choose_cast_kind(&engine, CastModeKind::Flashback);
-        engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+        engine
+            .apply(lk::P0, PlayerAction::ChooseMode(slot))
+            .unwrap();
     }
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseCards { .. })

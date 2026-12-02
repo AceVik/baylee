@@ -31,7 +31,11 @@ fn cerebral_vortex_draws_two_and_deals_cumulative_turn_draws_damage() {
     lk::settle(&mut engine);
 
     assert_eq!(hand_count(&engine, P1), p1_hand_before + 2);
-    assert_eq!(lk::life(&engine, P1), 18, "2 cards drawn this turn -> 2 damage");
+    assert_eq!(
+        lk::life(&engine, P1),
+        18,
+        "2 cards drawn this turn -> 2 damage"
+    );
 
     // Second Vortex same turn: P1 draws 2 more (4 total this turn) -> takes 4 damage.
     lk::float(
@@ -48,5 +52,9 @@ fn cerebral_vortex_draws_two_and_deals_cumulative_turn_draws_damage() {
     lk::settle(&mut engine);
 
     assert_eq!(hand_count(&engine, P1), p1_hand_before + 4);
-    assert_eq!(lk::life(&engine, P1), 14, "4 cards drawn this turn -> 4 damage");
+    assert_eq!(
+        lk::life(&engine, P1),
+        14,
+        "4 cards drawn this turn -> 4 damage"
+    );
 }

@@ -14,13 +14,7 @@ fn ageless_sentinels() -> CardIndex {
 /// "When this creature blocks, it becomes a Bird Giant, and it loses defender."
 #[test]
 fn ageless_sentinels_becomes_bird_giant_and_loses_defender_forever_on_block() {
-    let mut e = lk::game(
-        SEED,
-        &[ageless_sentinels()],
-        &[grizzly_bears()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[ageless_sentinels()], &[grizzly_bears()], &[], &[]);
     let sentinels = lk::obj(&e, lk::P0, ageless_sentinels());
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 
@@ -48,7 +42,12 @@ fn ageless_sentinels_becomes_bird_giant_and_loses_defender_forever_on_block() {
     assert!(in_graveyard(&e, lk::P1, grizzly_bears()).is_some());
     assert!(!keywords(&e, sentinels).contains(KeywordSet::DEFENDER));
     assert!(keywords(&e, sentinels).contains(KeywordSet::FLYING));
-    let subs = &e.state().object(sentinels).unwrap().characteristics().subtypes;
+    let subs = &e
+        .state()
+        .object(sentinels)
+        .unwrap()
+        .characteristics()
+        .subtypes;
     assert!(!subs.contains(subtypes::creature::WALL));
     assert!(subs.contains(subtypes::creature::BIRD));
     assert!(subs.contains(subtypes::creature::GIANT));

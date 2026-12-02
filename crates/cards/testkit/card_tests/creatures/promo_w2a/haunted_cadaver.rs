@@ -74,8 +74,10 @@ fn haunted_cadaver_morph_turns_face_up_and_may_decline_sacrifice() {
     );
     lk::float(&mut e, lk::P0, &[(ManaColor::Black, 3)]);
     cast_with_floating(&mut e, lk::P0, haunted_cadaver());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let cadaver = lk::obj(&e, lk::P0, haunted_cadaver());

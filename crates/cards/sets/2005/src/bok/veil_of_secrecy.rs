@@ -21,7 +21,7 @@ card!(
     scryfall_id = "329ae5c2-4f97-4315-b03f-c061eed3ed79",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Veil of Secrecy",
         mana_cost = mana!("{1}{U}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "6c9d3ad0-1ede-41de-a1b4-15de9c728216",
     scryfall_id = "872d8f4d-6ee5-4494-9900-db62d3e4cedd",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Strangling Soot",
         mana_cost = mana!("{2}{B}"),

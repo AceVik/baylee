@@ -14,7 +14,14 @@ fn death_rattle_delves_and_destroys_nongreen_creature_only() {
         SEED,
         &[],
         &[grizzly_bears(), scathe_zombies()],
-        &[death_rattle(), forest(), forest(), forest(), forest(), forest()],
+        &[
+            death_rattle(),
+            forest(),
+            forest(),
+            forest(),
+            forest(),
+            forest(),
+        ],
         &[],
     );
     let mut delved = Vec::new();
@@ -26,25 +33,28 @@ fn death_rattle_delves_and_destroys_nongreen_creature_only() {
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Black, 1)]);
     cast_with_floating(&mut engine, lk::P0, death_rattle());
+    let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
+        panic!(
+            "expected nongreen creature target choice, got {:?}",
+            engine.pending()
+        );
+    };
+    assert!(options.contains(&zombie));
+    assert!(!options.contains(&bears), "green creature excluded");
+    lk::aim(&mut engine, &[zombie], &[]);
+
     let Pending::ChooseCards {
         prompt: ChoicePrompt::Delve,
         options,
         ..
     } = engine.pending().clone()
     else {
-        panic!("expected Delve prompt");
+        panic!("expected Delve prompt, got {:?}", engine.pending());
     };
     assert_eq!(options.len(), 5);
     engine
         .apply(lk::P0, PlayerAction::ChooseObjects { objects: options })
         .unwrap();
-
-    let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected nongreen creature target choice");
-    };
-    assert!(options.contains(&zombie));
-    assert!(!options.contains(&bears), "green creature excluded");
-    lk::aim(&mut engine, &[zombie], &[]);
     lk::settle(&mut engine);
 
     assert!(in_graveyard(&engine, lk::P1, scathe_zombies()).is_some());

@@ -10,7 +10,7 @@ card!(
     oracle_id = "2dc6da5d-c4d1-4f2c-8f46-11a935bc0044",
     scryfall_id = "053e7c76-16b7-44eb-9612-a6800ffb35f8",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blackmail",
         mana_cost = mana!("{B}"),

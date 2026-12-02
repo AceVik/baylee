@@ -54,9 +54,10 @@ fn kiora_prevents_damage_on_opposing_permanent_and_grants_extra_land_drop() {
     assert!(on_battlefield(&engine, p1, gray_ogre()).is_some());
 
     // Prevented opponent creature deals 0 combat damage on opponent's turn.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -65,9 +66,10 @@ fn kiora_prevents_damage_on_opposing_permanent_and_grants_extra_land_drop() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0),
+    );
     engine
         .apply(p0, PlayerAction::DeclareBlockers { blockers: vec![] })
         .unwrap();

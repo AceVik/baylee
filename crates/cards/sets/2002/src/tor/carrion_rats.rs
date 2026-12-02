@@ -11,7 +11,7 @@ card!(
     oracle_id = "1aa6b31b-cd30-4741-abc6-2ef72e445630",
     scryfall_id = "2efa2579-c048-4506-babc-ec1c29bb99a8",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Carrion Rats",
         mana_cost = mana!("{B}"),

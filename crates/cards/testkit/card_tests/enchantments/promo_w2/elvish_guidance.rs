@@ -21,7 +21,13 @@ fn elvish_guidance_grants_green_per_elf_to_enchanted_lands_controller() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[forest(), forest(), forest(), llanowar_elves(), grizzly_bears()],
+            &[
+                forest(),
+                forest(),
+                forest(),
+                llanowar_elves(),
+                grizzly_bears(),
+            ],
         )
         .battlefield(1, &[mountain(), fyndhorn_elves()])
         .hand(0, &[elvish_guidance()])
@@ -42,7 +48,10 @@ fn elvish_guidance_grants_green_per_elf_to_enchanted_lands_controller() {
     pass_until(&mut engine, stack_is_empty);
 
     let guidance = on_battlefield(&engine, p0, elvish_guidance()).unwrap();
-    assert_eq!(aura_kit::attached_to(&engine, guidance), Some(their_mountain));
+    assert_eq!(
+        aura_kit::attached_to(&engine, guidance),
+        Some(their_mountain)
+    );
 
     // P1 taps enchanted Mountain: gets {R} + 2 {G} (Llanowar Elves + Fyndhorn Elves, not Bears).
     reach_their_main_phase(&mut engine, p1);
@@ -55,6 +64,16 @@ fn elvish_guidance_grants_green_per_elf_to_enchanted_lands_controller() {
         )
         .unwrap();
     assert!(stack_is_empty(&engine));
-    assert_eq!(engine.state().players[1].mana_pool.available(ManaColor::Red), 1);
-    assert_eq!(engine.state().players[1].mana_pool.available(ManaColor::Green), 2);
+    assert_eq!(
+        engine.state().players[1]
+            .mana_pool
+            .available(ManaColor::Red),
+        1
+    );
+    assert_eq!(
+        engine.state().players[1]
+            .mana_pool
+            .available(ManaColor::Green),
+        2
+    );
 }

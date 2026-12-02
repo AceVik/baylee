@@ -16,7 +16,7 @@ card!(
     scryfall_id = "cffb1feb-9368-4d91-bd4b-36a24fe849e6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Imperial Hellkite",
         mana_cost = mana!("{5}{R}{R}"),

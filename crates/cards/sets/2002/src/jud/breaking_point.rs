@@ -10,7 +10,7 @@ card!(
     oracle_id = "a648b9ed-810a-41db-af40-3b5b4658db90",
     scryfall_id = "73e348dd-2d8a-4ee6-a834-2d5861566043",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Breaking Point",
         mana_cost = mana!("{1}{R}{R}"),

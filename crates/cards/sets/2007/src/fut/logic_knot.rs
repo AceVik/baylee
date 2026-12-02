@@ -11,7 +11,7 @@ card!(
     oracle_id = "b2da7acb-d80c-414c-9f7d-753a5d6ccad9",
     scryfall_id = "624feb0e-f683-4eb6-a63b-7872d0e28f1f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Logic Knot",
         mana_cost = mana!("{X}{U}{U}"),

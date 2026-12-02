@@ -68,6 +68,6 @@ fn planeswalker_s_scorn_shrinks_target_creature_until_eot_as_sorcery() {
     let Pending::Priority { player, legal, .. } = engine.pending() else {
         unreachable!()
     };
-    assert_eq!(player, p0);
+    assert_eq!(*player, p0);
     assert!(!legal.abilities.contains(&(scorn, 0)));
 }

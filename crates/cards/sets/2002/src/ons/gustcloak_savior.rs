@@ -13,7 +13,7 @@ card!(
     scryfall_id = "5303ce82-e82a-498e-af4f-16a56d8188ff",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gustcloak Savior",
         mana_cost = mana!("{4}{W}"),

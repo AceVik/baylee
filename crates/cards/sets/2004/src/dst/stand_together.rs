@@ -10,7 +10,7 @@ card!(
     oracle_id = "54bfd255-cce6-4c67-8a18-2bc01400f4b6",
     scryfall_id = "0d60c590-fb9d-433a-8e5f-2b1aff4efd29",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stand Together",
         mana_cost = mana!("{3}{G}{G}"),

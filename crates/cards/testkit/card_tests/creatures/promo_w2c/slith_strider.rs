@@ -14,13 +14,7 @@ fn slith_strider() -> CardIndex {
 /// counter on it."
 #[test]
 fn slith_strider_grows_on_player_combat_damage_and_draws_when_blocked() {
-    let mut e = lk::game(
-        SEED,
-        &[slith_strider()],
-        &[benalish_hero()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[slith_strider()], &[benalish_hero()], &[], &[]);
     let slith = lk::obj(&e, lk::P0, slith_strider());
     let hero = lk::obj(&e, lk::P1, benalish_hero());
     assert_eq!(pt(&e, slith), (1, 1));

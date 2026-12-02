@@ -15,7 +15,7 @@ card!(
     scryfall_id = "083f3b83-b7d3-472f-87b2-ed247c9c937e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vulshok Battlemaster",
         mana_cost = mana!("{4}{R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "0a64b683-7017-44cb-923f-b512fe3886f6",
     scryfall_id = "3f8bd0c9-6b3a-489e-bf4d-b2062d530b55",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rustmouth Ogre",
         mana_cost = mana!("{4}{R}{R}"),

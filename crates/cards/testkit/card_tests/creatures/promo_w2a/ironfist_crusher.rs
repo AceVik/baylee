@@ -34,7 +34,18 @@ fn ironfist_crusher_blocks_three_attackers_at_once() {
             (crusher, raiders[2]),
         ],
     );
-    lk::through_combat(&mut e);
+    loop {
+        pass_until(&mut e, |e| {
+            e.state().turn.phase == Phase::SecondMain
+                || matches!(e.pending(), Pending::ChooseNumber { .. })
+        });
+        if let Pending::ChooseNumber { player, max, .. } = e.pending().clone() {
+            e.apply(player, PlayerAction::ChooseNumber(1.min(max)))
+                .unwrap();
+        } else {
+            break;
+        }
+    }
 
     assert_eq!(
         lk::life(&e, lk::P0),
@@ -58,8 +69,10 @@ fn ironfist_crusher_morph_casts_face_down_and_turns_face_up_for_3w() {
     let mut e = lk::game(SEED, &[], &[], &[ironfist_crusher()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::White, 3)]);
     cast_with_floating(&mut e, lk::P0, ironfist_crusher());
-    let slot = choose_cast_kind(&e, CastModeKind::Disguise);
-    e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Disguise);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let crusher = lk::obj(&e, lk::P0, ironfist_crusher());

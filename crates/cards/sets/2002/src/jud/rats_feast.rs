@@ -10,7 +10,7 @@ card!(
     oracle_id = "327c5ca2-4eeb-49cb-84fb-f6a4b06b24bc",
     scryfall_id = "b243ce02-4fff-444c-acc4-e1a199621a53",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rats' Feast",
         mana_cost = mana!("{X}{B}"),

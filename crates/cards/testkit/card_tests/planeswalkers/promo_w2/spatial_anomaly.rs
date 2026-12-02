@@ -23,7 +23,9 @@ fn spatial_anomaly_taps_for_c_bolts_creature_for_two_and_creates_tapped_new_plan
 
     activate(&mut engine, p0, spatial_anomaly(), 0);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 

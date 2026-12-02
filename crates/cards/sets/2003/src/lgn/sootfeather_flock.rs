@@ -13,7 +13,7 @@ card!(
     scryfall_id = "216a2ccc-8847-452b-b030-27d8506675bd",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sootfeather Flock",
         mana_cost = mana!("{4}{B}"),

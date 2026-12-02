@@ -54,7 +54,10 @@ fn keeper_of_the_nine_gales_requires_two_other_birds_and_bounces_any_permanent()
         panic!("expected two-Bird tap choice, got {:?}", e.pending());
     };
     assert_eq!((min, max), (2, 2));
-    assert!(!options.contains(&keeper), "Keeper cannot pay both {{T}} and TapN");
+    assert!(
+        !options.contains(&keeper),
+        "Keeper cannot pay both {{T}} and TapN"
+    );
     assert!(options.contains(&hawk) && options.contains(&crow));
 
     e.apply(

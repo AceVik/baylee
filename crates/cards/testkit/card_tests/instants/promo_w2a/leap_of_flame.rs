@@ -25,7 +25,11 @@ fn leap_of_flame_replicates_across_two_creatures_until_eot() {
     let bears = lk::obj(&engine, P0, index::GRIZZLY_BEARS);
     let lions = lk::obj(&engine, P0, index::SAVANNAH_LIONS);
 
-    lk::float(&mut engine, P0, &[(ManaColor::Blue, 2), (ManaColor::Red, 2)]);
+    lk::float(
+        &mut engine,
+        P0,
+        &[(ManaColor::Blue, 2), (ManaColor::Red, 2)],
+    );
     cast_replicated(&mut engine, P0, leap_of_flame(), 1);
     lk::aim(&mut engine, &[bears], &[]);
 
@@ -60,7 +64,11 @@ fn leap_of_flame_replicated_on_same_creature_stacks_power() {
     );
     let bears = lk::obj(&engine, P0, index::GRIZZLY_BEARS);
 
-    lk::float(&mut engine, P0, &[(ManaColor::Blue, 2), (ManaColor::Red, 2)]);
+    lk::float(
+        &mut engine,
+        P0,
+        &[(ManaColor::Blue, 2), (ManaColor::Red, 2)],
+    );
     cast_replicated(&mut engine, P0, leap_of_flame(), 1);
     lk::aim(&mut engine, &[bears], &[]);
 

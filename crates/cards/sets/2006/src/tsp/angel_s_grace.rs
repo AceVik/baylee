@@ -12,7 +12,7 @@ card!(
     scryfall_id = "e78e39ea-20be-4196-992c-7ed2cb8150c1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::SPLIT_SECOND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Angel's Grace",
         mana_cost = mana!("{W}"),

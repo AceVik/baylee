@@ -19,7 +19,7 @@ card!(
     oracle_id = "64a9a6b4-26b5-4d23-be86-85c54e9c4727",
     scryfall_id = "f7ae5085-0d0d-4d7d-80a3-614315a07de5",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Liliana, the Last Hope",
         mana_cost = mana!("{1}{B}{B}"),

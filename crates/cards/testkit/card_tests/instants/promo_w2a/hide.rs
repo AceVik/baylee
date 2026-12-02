@@ -31,7 +31,10 @@ fn hide_tucks_target_artifact_or_enchantment_to_bottom() {
     );
     cast_split_face(&mut engine, P0, hide(), 0);
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected artifact/enchantment targets, got {:?}", engine.pending());
+        panic!(
+            "expected artifact/enchantment targets, got {:?}",
+            engine.pending()
+        );
     };
     assert!(options.contains(&anthem));
     assert!(!options.contains(&bears), "creature is not a legal target");
@@ -76,7 +79,11 @@ fn seek_exiles_card_from_opponent_library_and_gains_its_mv() {
         unreachable!();
     };
     assert_eq!(player, P0, "caster searches opponent's library");
-    assert_eq!((min, max), (1, 1), "unfiltered non-optional search finds 1 card");
+    assert_eq!(
+        (min, max),
+        (1, 1),
+        "unfiltered non-optional search finds 1 card"
+    );
     assert!(options.contains(&angel));
     choose_objects(&mut engine, &[angel]);
     lk::settle(&mut engine);

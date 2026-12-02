@@ -14,13 +14,7 @@ fn swooping_talon() -> CardIndex {
 /// "Provoke"
 #[test]
 fn swooping_talon_loses_flying_and_provokes_tapped_ground_blocker() {
-    let mut e = lk::game(
-        SEED,
-        &[swooping_talon()],
-        &[grizzly_bears()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[swooping_talon()], &[grizzly_bears()], &[], &[]);
     let talon = lk::obj(&e, lk::P0, swooping_talon());
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 

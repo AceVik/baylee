@@ -10,7 +10,7 @@ card!(
     oracle_id = "cebc1e6d-ab14-4e54-9906-e8a7cf4c2043",
     scryfall_id = "0205d094-c846-4aa0-ade8-2a52c57b11da",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Planeswalker's Mirth",
         mana_cost = mana!("{2}{W}"),

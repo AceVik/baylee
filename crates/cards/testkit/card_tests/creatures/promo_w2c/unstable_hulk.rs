@@ -14,14 +14,8 @@ fn unstable_hulk() -> CardIndex {
 /// until end of turn. You skip your next turn."
 #[test]
 fn unstable_hulk_morph_pumps_tramples_and_skips_next_turn() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[benalish_hero()],
-        &[unstable_hulk()],
-        &[],
-    );
-    let hero = lk::obj(&e, lk::P1, benalish_hero());
+    let mut e = lk::game(SEED, &[], &[llanowar_elves()], &[unstable_hulk()], &[]);
+    let hero = lk::obj(&e, lk::P1, llanowar_elves());
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);
     cast_with_floating(&mut e, lk::P0, unstable_hulk());
@@ -55,9 +49,19 @@ fn unstable_hulk_morph_pumps_tramples_and_skips_next_turn() {
 
     let _ = lk::attack(&mut e, &[hulk]);
     lk::block(&mut e, &[(hero, hulk)]);
-    lk::through_combat(&mut e);
+    loop {
+        pass_until(&mut e, |e| {
+            e.state().turn.phase == Phase::SecondMain
+                || matches!(e.pending(), Pending::ChooseNumber { .. })
+        });
+        if let Pending::ChooseNumber { player, min, .. } = e.pending().clone() {
+            e.apply(player, PlayerAction::ChooseNumber(min)).unwrap();
+        } else {
+            break;
+        }
+    }
 
-    assert!(in_graveyard(&e, lk::P1, benalish_hero()).is_some());
+    assert!(in_graveyard(&e, lk::P1, llanowar_elves()).is_some());
     assert_eq!(lk::life(&e, lk::P1), 13);
 
     reach_their_main_phase(&mut e, lk::P1);

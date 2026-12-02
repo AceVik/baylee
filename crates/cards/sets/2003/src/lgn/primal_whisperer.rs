@@ -14,7 +14,7 @@ card!(
     oracle_id = "dfe51046-12db-4be8-a4b4-ffa6359cac15",
     scryfall_id = "c777432f-7965-4ad8-8d53-93919ae767d4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Primal Whisperer",
         mana_cost = mana!("{4}{G}"),

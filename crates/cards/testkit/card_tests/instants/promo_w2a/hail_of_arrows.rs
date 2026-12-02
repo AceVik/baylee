@@ -34,10 +34,7 @@ fn hail_of_arrows_divides_x_damage_among_attacking_creatures() {
         .apply(
             P1,
             PlayerAction::DeclareAttackers {
-                attackers: vec![
-                    (giant, Defender::Player(P0)),
-                    (bears, Defender::Player(P0)),
-                ],
+                attackers: vec![(giant, Defender::Player(P0)), (bears, Defender::Player(P0))],
             },
         )
         .expect("declare two attackers");
@@ -62,7 +59,10 @@ fn hail_of_arrows_divides_x_damage_among_attacking_creatures() {
     engine.apply(P0, PlayerAction::ChooseNumber(4)).unwrap();
 
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected attacking target choice, got {:?}", engine.pending());
+        panic!(
+            "expected attacking target choice, got {:?}",
+            engine.pending()
+        );
     };
     assert!(options.contains(&giant) && options.contains(&bears));
     assert!(
@@ -76,10 +76,17 @@ fn hail_of_arrows_divides_x_damage_among_attacking_creatures() {
         player, min, max, ..
     } = engine.pending().clone()
     else {
-        panic!("expected damage division prompt, got {:?}", engine.pending());
+        panic!(
+            "expected damage division prompt, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(player, P0);
-    assert_eq!((min, max), (1, 3), "each of 2 targets must receive at least 1");
+    assert_eq!(
+        (min, max),
+        (1, 3),
+        "each of 2 targets must receive at least 1"
+    );
     engine.apply(P0, PlayerAction::ChooseNumber(3)).unwrap();
     lk::settle(&mut engine);
 

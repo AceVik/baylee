@@ -37,9 +37,10 @@ fn keldon_twilight_forces_end_step_sacrifice_unless_a_creature_attacked() {
     let ogre = on_battlefield(&engine, p0, gray_ogre()).unwrap();
 
     // P0 skips combat -> Turn 1 end step only offers Bears (controlled since turn began, not Ogre).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(p0, PlayerAction::DeclareAttackers { attackers: vec![] })
         .unwrap();
@@ -50,7 +51,11 @@ fn keldon_twilight_forces_end_step_sacrifice_unless_a_creature_attacked() {
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
         unreachable!()
     };
-    assert_eq!(options, vec![bears], "mid-turn Gray Ogre cannot be sacrificed");
+    assert_eq!(
+        options,
+        vec![bears],
+        "mid-turn Gray Ogre cannot be sacrificed"
+    );
     assert!(!options.contains(&ogre));
     engine
         .apply(
@@ -66,9 +71,10 @@ fn keldon_twilight_forces_end_step_sacrifice_unless_a_creature_attacked() {
 
     // P1 attacks with Festering Goblin -> end step does NOT force P1 to sacrifice Goblin.
     let goblin = on_battlefield(&engine, p1, festering_goblin()).unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

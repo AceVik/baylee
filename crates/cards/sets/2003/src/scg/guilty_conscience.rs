@@ -12,7 +12,7 @@ card!(
     oracle_id = "a1439ace-5880-4fb8-a321-ec8063e7ed0e",
     scryfall_id = "67b8701c-0f03-4ad0-9097-3caf885abd59",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Guilty Conscience",
         mana_cost = mana!("{W}"),

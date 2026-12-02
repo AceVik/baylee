@@ -39,7 +39,11 @@ fn glacial_ray_splices_onto_arcane_and_casts_normally() {
     lk::aim(&mut engine, &[], &[P1]);
     lk::settle(&mut engine);
 
-    assert_eq!(lk::life(&engine, P1), 18, "spliced Glacial Ray dealt 2 to P1");
+    assert_eq!(
+        lk::life(&engine, P1),
+        18,
+        "spliced Glacial Ray dealt 2 to P1"
+    );
     assert_eq!(
         lk::zone_of(&engine, ray),
         Zone::Hand,

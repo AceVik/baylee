@@ -12,7 +12,7 @@ card!(
     oracle_id = "a0ff742b-f709-43ac-84d2-dc00c723bad6",
     scryfall_id = "c1fab763-4e62-418d-b3a6-77c52bf21f23",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krosan Cloudscraper",
         mana_cost = mana!("{7}{G}{G}{G}"),

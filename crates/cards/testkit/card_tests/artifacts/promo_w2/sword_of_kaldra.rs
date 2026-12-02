@@ -34,7 +34,7 @@ fn sword_of_kaldra_grants_plus_five_plus_five_and_exiles_damaged_creature() {
     let elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
     let gargoyle = on_battlefield(&engine, p1, darksteel_gargoyle()).unwrap();
 
-    tap_all_mana(&mut engine, p0);
+    tap_mana_where(&mut engine, p0, |id| id != elves);
     activate(&mut engine, p0, sword_of_kaldra(), 0);
     let _ = aim_at(&mut engine, p0, elves);
     pass_until(&mut engine, stack_is_empty);

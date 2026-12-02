@@ -12,7 +12,7 @@ card!(
     oracle_id = "7f67b8e0-fbbd-48ef-989d-690d44b70304",
     scryfall_id = "da84de0e-a4cd-4dff-8ee3-87c9debf0969",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thrashing Mudspawn",
         mana_cost = mana!("{3}{B}{B}"),

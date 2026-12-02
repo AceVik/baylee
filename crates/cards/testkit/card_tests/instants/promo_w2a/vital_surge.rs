@@ -15,13 +15,7 @@ fn vital_surge() -> CardIndex {
 /// more life.
 #[test]
 fn vital_surge_splices_and_casts_to_gain_life() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[vital_surge(), index::ETHEREAL_HAZE],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[], &[vital_surge(), index::ETHEREAL_HAZE], &[]);
     let surge = in_hand(&engine, P0, vital_surge()).expect("Vital Surge in hand");
 
     // Splice Vital Surge ({1}{G}) onto Ethereal Haze ({W}).
@@ -37,7 +31,11 @@ fn vital_surge_splices_and_casts_to_gain_life() {
     splice_onto_arcane(&mut engine, P0, index::ETHEREAL_HAZE, surge);
     lk::settle(&mut engine);
 
-    assert_eq!(lk::life(&engine, P0), 23, "spliced Vital Surge gained 3 life");
+    assert_eq!(
+        lk::life(&engine, P0),
+        23,
+        "spliced Vital Surge gained 3 life"
+    );
     assert_eq!(lk::zone_of(&engine, surge), Zone::Hand);
 
     // Cast Vital Surge directly for {1}{G}.
@@ -49,6 +47,10 @@ fn vital_surge_splices_and_casts_to_gain_life() {
     cast_with_floating(&mut engine, P0, vital_surge());
     lk::settle(&mut engine);
 
-    assert_eq!(lk::life(&engine, P0), 26, "direct Vital Surge gained 3 more life");
+    assert_eq!(
+        lk::life(&engine, P0),
+        26,
+        "direct Vital Surge gained 3 more life"
+    );
     assert_eq!(lk::zone_of(&engine, surge), Zone::Graveyard);
 }

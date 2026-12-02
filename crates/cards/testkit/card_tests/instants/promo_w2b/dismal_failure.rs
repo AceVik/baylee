@@ -17,14 +17,15 @@ fn dismal_failure_counters_target_spell_and_makes_controller_discard() {
         &[dismal_failure()],
         &[grizzly_bears(), mountain()],
     );
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
 
     let p1_mtn = in_hand(&engine, lk::P1, mountain()).unwrap();
     lk::float(&mut engine, lk::P1, &[(ManaColor::Green, 2)]);
     cast_with_floating(&mut engine, lk::P1, grizzly_bears());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let spell = on_stack(&engine, grizzly_bears()).unwrap();
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 4)]);

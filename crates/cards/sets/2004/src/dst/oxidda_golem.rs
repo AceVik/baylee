@@ -17,7 +17,7 @@ card!(
     oracle_id = "9c51d843-d155-44ed-ab1f-dfa2ff848f53",
     scryfall_id = "3a5994a9-dc0c-486d-a622-0e2a68699073",
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oxidda Golem",
         mana_cost = mana!("{6}"),

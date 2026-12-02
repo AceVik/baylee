@@ -11,7 +11,7 @@ card!(
     oracle_id = "64296644-70f3-4698-923f-0794fe5d0d2b",
     scryfall_id = "6313a601-5d26-487b-a70c-2c7184b7cc91",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Traitor's Clutch",
         mana_cost = mana!("{4}{B}"),

@@ -34,9 +34,10 @@ fn aggravated_assault_untaps_your_creatures_and_adds_combat_then_main() {
     let ogre = on_battlefield(&engine, p0, gray_ogre()).unwrap();
 
     // First combat: attack with Gray Ogre (tapped), P1 drops to 18.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -64,9 +65,10 @@ fn aggravated_assault_untaps_your_creatures_and_adds_combat_then_main() {
     assert!(!is_tapped(&engine, ogre), "Assault untapped your creatures");
 
     // Additional combat phase follows SecondMain -> attack again -> P1 drops to 16.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -92,6 +94,6 @@ fn aggravated_assault_untaps_your_creatures_and_adds_combat_then_main() {
     let Pending::Priority { player, legal, .. } = engine.pending() else {
         unreachable!()
     };
-    assert_eq!(player, p0);
+    assert_eq!(*player, p0);
     assert!(!legal.abilities.contains(&(assault, 0)));
 }

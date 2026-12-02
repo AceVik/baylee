@@ -22,9 +22,10 @@ fn silent_arbiter_caps_both_attackers_and_blockers_at_one_per_combat() {
     let p1_elves = on_battlefield(&engine, p1, llanowar_elves()).unwrap();
 
     // Attacker cap: declaring 2 attackers is illegal; declaring 1 succeeds.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     assert!(
         engine
             .apply(
@@ -49,9 +50,10 @@ fn silent_arbiter_caps_both_attackers_and_blockers_at_one_per_combat() {
         .unwrap();
 
     // Blocker cap: declaring 2 blockers against that attacker is illegal; 1 succeeds.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     assert!(
         engine
             .apply(

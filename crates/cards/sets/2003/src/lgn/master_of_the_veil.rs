@@ -17,7 +17,7 @@ card!(
     oracle_id = "ee9104d5-3583-4549-8dd0-5b69274f4b4f",
     scryfall_id = "d7ce1755-9f4a-4741-b6e5-288595ec494d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Master of the Veil",
         mana_cost = mana!("{2}{U}{U}"),

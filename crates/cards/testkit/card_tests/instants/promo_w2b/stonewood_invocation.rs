@@ -19,18 +19,18 @@ fn stonewood_invocation_split_second_gives_plus_five_and_shroud_until_eot() {
     );
     let bears = lk::obj(&engine, lk::P0, grizzly_bears());
     let elves = lk::obj(&engine, lk::P1, llanowar_elves());
-    let p1_shock = in_hand(&engine, lk::P1, shock()).unwrap();
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Green, 4)]);
     cast_with_floating(&mut engine, lk::P0, stonewood_invocation());
     lk::aim(&mut engine, &[bears], &[]);
 
     // Split second forbids P1 from casting Shock while Stonewood Invocation is on the stack.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1),
+    );
     lk::float(&mut engine, lk::P1, &[(ManaColor::Red, 1)]);
-    assert!(!lk::castable(&engine, lk::P1, p1_shock));
+    assert!(!lk::castable(&engine, lk::P1, shock()));
 
     lk::settle(&mut engine);
     assert_eq!(pt(&engine, bears), (7, 7));

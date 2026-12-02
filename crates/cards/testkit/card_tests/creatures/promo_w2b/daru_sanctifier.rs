@@ -22,7 +22,11 @@ fn daru_sanctifier_turns_face_up_and_destroys_target_enchantment() {
     );
     let anthem = lk::obj(&e, lk::P1, index::GLORIOUS_ANTHEM);
     let bears = lk::obj(&e, lk::P1, index::GRIZZLY_BEARS);
-    assert_eq!(pt(&e, bears), (3, 3), "Glorious Anthem buffs opponent's Bears");
+    assert_eq!(
+        pt(&e, bears),
+        (3, 3),
+        "Glorious Anthem buffs opponent's Bears"
+    );
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);
     cast_with_floating(&mut e, lk::P0, daru_sanctifier());

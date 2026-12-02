@@ -19,18 +19,23 @@ fn spire_golem_affinity_for_own_islands_and_flying() {
 
     // 2 own Islands -> {4}, uncastable with 2 lands; 3rd Island -> {3}, castable on 3 lands!
     let golem_hand = in_hand(&engine, p0, spire_golem()).unwrap();
+    tap_all_mana(&mut engine, p0);
     assert!(!priority_offer(&engine).castable.contains(&golem_hand));
 
-    let _ = play_land(&mut engine, p0, island());
+    let third = play_land(&mut engine, p0, island());
+    assert!(!priority_offer(&engine).castable.contains(&golem_hand));
+    engine
+        .apply(p0, PlayerAction::ActivateManaAbility { source: third })
+        .unwrap();
     assert!(priority_offer(&engine).castable.contains(&golem_hand));
-    cast_from_hand(&mut engine, p0, spire_golem());
+    cast_with_floating(&mut engine, p0, spire_golem());
     pass_until(&mut engine, stack_is_empty);
 
     let golem = on_battlefield(&engine, p0, spire_golem()).unwrap();
     assert!(keywords(&engine, golem).contains(KeywordSet::FLYING));
     assert_eq!(pt(&engine, golem), (2, 4));
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
     let blocks = attack_and_collect_blocks(&mut engine, golem, p1);
     assert!(!legends_kit::may_block(&blocks, ogre, golem));

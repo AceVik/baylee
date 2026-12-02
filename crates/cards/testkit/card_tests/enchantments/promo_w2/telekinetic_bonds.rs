@@ -8,16 +8,22 @@ fn telekinetic_bonds() -> CardIndex {
 }
 
 fn discard_one_cleanup(engine: &mut Engine<RegistryLookup>, player: PlayerId) {
-    pass_until(engine, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { player: p, .. } if *p == player)
-    });
+    pass_until(
+        engine,
+        |e| matches!(e.pending(), Pending::DiscardChoice { player: p, .. } if *p == player),
+    );
     let Pending::DiscardChoice { count, .. } = engine.pending().clone() else {
         unreachable!()
     };
     assert_eq!(count, 1);
     let card = engine.state().zones.list(ZoneLocation::Hand(player))[0];
     engine
-        .apply(player, PlayerAction::ChooseObjects { objects: vec![card] })
+        .apply(
+            player,
+            PlayerAction::ChooseObjects {
+                objects: vec![card],
+            },
+        )
         .unwrap();
 }
 
@@ -28,9 +34,10 @@ fn answer_bonds_trigger(
     pay: bool,
     toggle: bool,
 ) {
-    pass_until(engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0)
-    });
+    pass_until(
+        engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -113,7 +120,12 @@ fn telekinetic_bonds_pays_to_tap_then_untap_target_permanent() {
     answer_bonds_trigger(&mut engine, p0, bears, false, false);
     assert!(is_tapped(&engine, bears));
 
-    // P0 turn 2 untaps lands, draws to 8, discards 1 -> pay {1}{U} and untap Bears.
+    // P0 turn 2 untaps lands and Bears; Bears attacks to become tapped, then cleanup discard untaps Bears.
+    reach_their_main_phase(&mut engine, p0);
+    let _ = attack_and_collect_blocks(&mut engine, bears, p1);
+    legends_kit::block(&mut engine, &[]);
+    legends_kit::through_combat(&mut engine);
+    assert!(is_tapped(&engine, bears));
     discard_one_cleanup(&mut engine, p0);
     answer_bonds_trigger(&mut engine, p0, bears, true, true);
     assert!(!is_tapped(&engine, bears));

@@ -13,7 +13,7 @@ card!(
     oracle_id = "cc2b6e58-2d6f-495e-95f3-9496105c4cba",
     scryfall_id = "806d4e61-004f-4e52-b2e8-ba11b922cc7d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jace Beleren",
         mana_cost = mana!("{1}{U}{U}"),

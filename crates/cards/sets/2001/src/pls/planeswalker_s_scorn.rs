@@ -10,7 +10,7 @@ card!(
     oracle_id = "52cebfb0-0302-40d9-9a3f-f875dbf43659",
     scryfall_id = "8ed08376-836f-4313-83d0-481895ead9da",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Planeswalker's Scorn",
         mana_cost = mana!("{2}{B}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "920684d0-aef3-4408-a66b-a0c9394c58f4",
     scryfall_id = "f2fc46e2-5e19-4999-a4cd-1e84697066c1",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Decree of Silence",
         mana_cost = mana!("{6}{U}{U}"),

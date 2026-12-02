@@ -12,7 +12,7 @@ card!(
     oracle_id = "c6424a3e-dbc7-403f-867f-a81cccd17ab8",
     scryfall_id = "3e4c5228-1dff-4df0-9d14-f8103364c701",
     keywords = KeywordSet::MODULAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Reclaimer",
         mana_cost = mana!("{4}"),

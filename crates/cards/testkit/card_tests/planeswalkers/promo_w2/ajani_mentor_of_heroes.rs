@@ -11,7 +11,10 @@ fn ajani_mentor_of_heroes() -> CardIndex {
 fn ajani_mentor_of_heroes_distributes_counters_digs_top_four_and_gains_100() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(7_020, forest())
-        .battlefield(0, &[ajani_mentor_of_heroes(), llanowar_elves(), gray_ogre()])
+        .battlefield(
+            0,
+            &[ajani_mentor_of_heroes(), llanowar_elves(), gray_ogre()],
+        )
         .hand(0, &[rancor()])
         .start();
     keep_mulligans(&mut engine);
@@ -58,7 +61,10 @@ fn ajani_mentor_of_heroes_distributes_counters_digs_top_four_and_gains_100() {
         )
         .unwrap();
     let Pending::Arrange { cards, .. } = engine.pending().clone() else {
-        panic!("expected Arrange for bottoming rest, got {:?}", engine.pending());
+        panic!(
+            "expected Arrange for bottoming rest, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(cards.len(), 3);
     engine

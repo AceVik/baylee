@@ -10,7 +10,7 @@ card!(
     oracle_id = "34282c99-68ef-4855-b683-7bb205fa6374",
     scryfall_id = "ccca07a9-5c24-490f-8871-b125cb337e2c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rush of Knowledge",
         mana_cost = mana!("{4}{U}"),

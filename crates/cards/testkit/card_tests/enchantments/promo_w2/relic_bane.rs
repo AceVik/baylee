@@ -29,7 +29,10 @@ fn relic_bane_enchants_artifact_only_and_drains_controllers_upkeep() {
         unreachable!()
     };
     assert!(options.contains(&ring));
-    assert!(!options.contains(&bears), "non-artifact creature is excluded");
+    assert!(
+        !options.contains(&bears),
+        "non-artifact creature is excluded"
+    );
     engine
         .apply(
             p0,

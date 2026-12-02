@@ -40,9 +40,9 @@ fn tangle_golem_reduces_cost_only_for_forests_you_control() {
     assert!(ty.contains(TypeSet::ARTIFACT));
     assert!(ty.contains(TypeSet::CREATURE));
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let blocks = attack_and_collect_blocks(&mut engine, golem, p1);
-    assert!(blocks.legal_blockers.is_empty());
+    assert!(blocks.is_empty());
     legends_kit::block(&mut engine, &[]);
     legends_kit::through_combat(&mut engine);
     assert_eq!(legends_kit::life(&engine, p1), 15);

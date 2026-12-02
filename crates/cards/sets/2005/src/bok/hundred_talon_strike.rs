@@ -21,7 +21,7 @@ card!(
     scryfall_id = "3ed548e0-9196-4bfc-9cfd-149abb945574",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hundred-Talon Strike",
         mana_cost = mana!("{W}"),

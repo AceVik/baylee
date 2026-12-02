@@ -11,7 +11,7 @@ card!(
     oracle_id = "92042cad-09f5-464f-85ad-baad27e6d1eb",
     scryfall_id = "b6bf8191-3154-48d7-a49b-4d07b5e35a15",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Prowling Pangolin",
         mana_cost = mana!("{3}{B}{B}"),

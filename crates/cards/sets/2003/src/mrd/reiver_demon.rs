@@ -13,7 +13,7 @@ card!(
     scryfall_id = "3e0de032-a107-4095-b475-28f3f13b2c6e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reiver Demon",
         mana_cost = mana!("{4}{B}{B}{B}{B}"),

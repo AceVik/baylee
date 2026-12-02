@@ -12,7 +12,7 @@ card!(
     oracle_id = "6072c129-9525-4630-b31a-d5d61a944d02",
     scryfall_id = "de13fba8-3fee-4ce2-b84d-b518a99eefe0",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Daru Mender",
         mana_cost = mana!("{W}"),

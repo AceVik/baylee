@@ -10,7 +10,7 @@ card!(
     oracle_id = "8bb51dd2-cc62-48ea-ae8e-52351073a8c9",
     scryfall_id = "0210b3b4-d253-464f-b533-b79bf67d47a4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blatant Thievery",
         mana_cost = mana!("{4}{U}{U}{U}"),

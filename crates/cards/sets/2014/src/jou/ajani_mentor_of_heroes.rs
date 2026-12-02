@@ -19,7 +19,7 @@ card!(
     oracle_id = "a612bd38-069f-4bdc-9aa6-c172435e3841",
     scryfall_id = "4a30bcfa-6f95-450f-aea7-885983d7c6a5",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani, Mentor of Heroes",
         mana_cost = mana!("{3}{G}{W}"),

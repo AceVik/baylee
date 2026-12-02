@@ -29,9 +29,10 @@ fn sphere_of_purity_prevents_one_from_each_artifact_to_you_only() {
     let strix = on_battlefield(&engine, p1, baleful_strix()).unwrap();
     let bears = on_battlefield(&engine, p1, grizzly_bears()).unwrap();
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -72,9 +73,10 @@ fn sphere_of_purity_does_not_prevent_artifact_damage_to_creatures() {
     let angel = on_battlefield(&engine, p0, serra_angel()).unwrap();
     let jugg = on_battlefield(&engine, p1, juggernaut()).unwrap();
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -83,9 +85,10 @@ fn sphere_of_purity_does_not_prevent_artifact_damage_to_creatures() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

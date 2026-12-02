@@ -18,7 +18,7 @@ fn mistform_ultimus_has_every_creature_type_in_hand_battlefield_and_graveyard() 
         SEED,
         &[index::MUSCLE_SLIVER],
         &[],
-        &[mistform_ultimus()],
+        &[mistform_ultimus(), index::WRATH_OF_GOD],
         &[],
     );
     let ultimus_hand = in_hand(&e, lk::P0, mistform_ultimus()).unwrap();
@@ -50,7 +50,11 @@ fn mistform_ultimus_has_every_creature_type_in_hand_battlefield_and_graveyard() 
             .supertypes
             .contains(SupertypeSet::LEGENDARY)
     );
-    assert_eq!(pt(&e, ultimus), (4, 4), "Muscle Sliver buffs Ultimus as a Sliver");
+    assert_eq!(
+        pt(&e, ultimus),
+        (4, 4),
+        "Muscle Sliver buffs Ultimus as a Sliver"
+    );
     let bf_subtypes = e
         .state()
         .object(ultimus)
@@ -62,7 +66,13 @@ fn mistform_ultimus_has_every_creature_type_in_hand_battlefield_and_graveyard() 
     assert!(bf_subtypes.contains(subtypes::creature::ZOMBIE));
 
     // In the graveyard, it is still every creature type.
-    bury(&mut e, &[ultimus]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::White, 2), (ManaColor::Colorless, 2)],
+    );
+    cast_with_floating(&mut e, lk::P0, index::WRATH_OF_GOD);
+    lk::settle(&mut e);
     let gy_subtypes = e
         .state()
         .object(ultimus)

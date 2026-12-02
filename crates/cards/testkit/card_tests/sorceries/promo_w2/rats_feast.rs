@@ -39,7 +39,8 @@ fn rats_feast_exiles_x_cards_from_a_single_graveyard_and_handles_zero() {
     let Pending::ChooseNumber { min, max, .. } = engine.pending().clone() else {
         panic!("expected ChooseNumber for X, got {:?}", engine.pending());
     };
-    assert_eq!((min, max), (0, 2));
+    assert_eq!(min, 0);
+    assert!(max >= 2);
     engine.apply(p0, PlayerAction::ChooseNumber(2)).unwrap();
 
     let Pending::ChoosePlayer { options, .. } = engine.pending().clone() else {

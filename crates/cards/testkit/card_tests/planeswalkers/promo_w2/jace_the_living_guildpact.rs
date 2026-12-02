@@ -26,6 +26,9 @@ fn jace_the_living_guildpact_filters_top_two_bounces_nonland_and_resets_hands() 
     let top_ring = hand_to_library_top(&mut engine, p0, sol_ring());
     let top_plains = hand_to_library_top(&mut engine, p0, plains());
     activate(&mut engine, p0, jace_the_living_guildpact(), 0);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
         panic!("expected ChooseCards, got {:?}", engine.pending());
     };
@@ -71,7 +74,13 @@ fn jace_the_living_guildpact_filters_top_two_bounces_nonland_and_resets_hands() 
     activate(&mut engine, p0, jace_the_living_guildpact(), 2);
     pass_until(&mut engine, stack_is_empty);
 
-    assert!(engine.state().zones.list(ZoneLocation::Graveyard(p0)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Graveyard(p0))
+            .is_empty()
+    );
     assert!(engine.state().zones.list(ZoneLocation::Hand(p1)).is_empty());
     assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p0)).len(), 7);
 }

@@ -17,43 +17,77 @@ fn spell_burst_counters_exact_mana_value_x_and_buyback_returns_to_hand() {
         &[spell_burst()],
         &[llanowar_elves(), grizzly_bears()],
     );
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
 
+    // P1 casts Llanowar Elves (MV 1); P0 counters with X = 1 + Buyback {3} ({4}{U} total).
     lk::float(&mut engine, lk::P1, &[(ManaColor::Green, 3)]);
     cast_with_floating(&mut engine, lk::P1, llanowar_elves());
-    cast_with_floating(&mut engine, lk::P1, grizzly_bears());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let mv1_spell = on_stack(&engine, llanowar_elves()).unwrap();
-    let mv2_spell = on_stack(&engine, grizzly_bears()).unwrap();
 
-    // Float {5}{U}: X=2 + {U} + Buyback {3} = {5}{U}.
-    lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 6)]);
+    lk::float(
+        &mut engine,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::Colorless, 4)],
+    );
     cast_with_floating(&mut engine, lk::P0, spell_burst());
     for _ in 0..6 {
         match engine.pending().clone() {
             Pending::YesNo {
                 prompt: YesNoPrompt::Buyback { .. },
                 ..
-            } => lk::yes_no(&mut engine, true),
+            } => answer_buyback(&mut engine, lk::P0, true),
+            Pending::ChooseNumber { .. } => {
+                engine.apply(lk::P0, PlayerAction::ChooseNumber(1)).unwrap();
+            }
+            Pending::ChooseTargets { options, .. } => {
+                assert_eq!(options, vec![mv1_spell]);
+                lk::aim(&mut engine, &[mv1_spell], &[]);
+            }
+            _ => break,
+        }
+    }
+    pass_until(&mut engine, |e| at_rest(e, lk::P1));
+    assert!(in_graveyard(&engine, lk::P1, llanowar_elves()).is_some());
+    assert!(
+        in_hand(&engine, lk::P0, spell_burst()).is_some(),
+        "buyback returned Spell Burst to hand"
+    );
+
+    // P1 casts Grizzly Bears (MV 2); P0 casts Spell Burst without buyback for X = 2 ({2}{U}).
+    cast_with_floating(&mut engine, lk::P1, grizzly_bears());
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
+    let mv2_spell = on_stack(&engine, grizzly_bears()).unwrap();
+
+    lk::float(
+        &mut engine,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::Colorless, 2)],
+    );
+    cast_with_floating(&mut engine, lk::P0, spell_burst());
+    for _ in 0..6 {
+        match engine.pending().clone() {
+            Pending::YesNo {
+                prompt: YesNoPrompt::Buyback { .. },
+                ..
+            } => answer_buyback(&mut engine, lk::P0, false),
             Pending::ChooseNumber { .. } => {
                 engine.apply(lk::P0, PlayerAction::ChooseNumber(2)).unwrap();
             }
             Pending::ChooseTargets { options, .. } => {
-                assert!(options.contains(&mv2_spell));
-                assert!(
-                    !options.contains(&mv1_spell),
-                    "spell with MV 1 != X=2 excluded"
-                );
+                assert_eq!(options, vec![mv2_spell]);
                 lk::aim(&mut engine, &[mv2_spell], &[]);
             }
             _ => break,
         }
     }
     pass_until(&mut engine, |e| at_rest(e, lk::P1));
-
     assert!(in_graveyard(&engine, lk::P1, grizzly_bears()).is_some());
-    assert!(on_battlefield(&engine, lk::P1, llanowar_elves()).is_some());
-    assert!(in_hand(&engine, lk::P0, spell_burst()).is_some());
+    assert!(in_graveyard(&engine, lk::P0, spell_burst()).is_some());
 }

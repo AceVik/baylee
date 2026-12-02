@@ -14,7 +14,7 @@ card!(
     oracle_id = "dfb5f660-fd8b-4b7b-934c-6a71cd182f15",
     scryfall_id = "2d911053-a026-4b20-ba2d-dbcc367c1413",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani Goldmane",
         mana_cost = mana!("{2}{W}{W}"),

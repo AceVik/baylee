@@ -34,16 +34,28 @@ fn arcbound_crusher_grows_on_other_artifacts_tramples_and_transfers_all_counters
 
     // P1 casts an artifact -> +1/+1 counter (3/3).
     reach_their_main_phase(&mut engine, p1);
-    cast_from_hand(&mut engine, p1, ornithopter());
+    cast_with_floating(&mut engine, p1, ornithopter());
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(counters_on(&engine, crusher, CounterKind::P1P1), 3);
 
     // Next P0 combat: 3/3 Trample blocked by 1/1 Llanowar Elves deals 2 trample damage.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     assert!(keywords(&engine, crusher).contains(KeywordSet::TRAMPLE));
     let _ = attack_and_collect_blocks(&mut engine, crusher, p1);
     legends_kit::block(&mut engine, &[(elves, crusher)]);
-    legends_kit::through_combat(&mut engine);
+    loop {
+        pass_until(&mut engine, |e| {
+            e.state().turn.phase == Phase::SecondMain
+                || matches!(e.pending(), Pending::ChooseNumber { .. })
+        });
+        if let Pending::ChooseNumber { player, min, .. } = engine.pending().clone() {
+            engine
+                .apply(player, PlayerAction::ChooseNumber(min))
+                .unwrap();
+        } else {
+            break;
+        }
+    }
     assert_eq!(legends_kit::life(&engine, p1), 18);
 
     // Dying transfers all 3 +1/+1 counters (not just printed Modular 1) via Modular.

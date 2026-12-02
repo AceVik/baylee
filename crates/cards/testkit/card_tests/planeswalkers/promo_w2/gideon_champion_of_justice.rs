@@ -23,15 +23,7 @@ fn gideon_champion_of_justice_gains_loyalty_per_opp_creature_animates_and_exiles
 
     // +1 puts loyalty equal to creatures target opponent controls (+1 cost + 2 creatures = 7).
     activate(&mut engine, p0, gideon_champion_of_justice(), 0);
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(counters_on(&engine, gideon, CounterKind::Loyalty), 7);
 

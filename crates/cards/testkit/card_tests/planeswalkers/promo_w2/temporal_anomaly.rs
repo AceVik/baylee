@@ -21,7 +21,9 @@ fn temporal_anomaly_mills_four_picks_a_permanent_and_creates_tapped_new_planet()
 
     activate(&mut engine, p0, temporal_anomaly(), 0);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 

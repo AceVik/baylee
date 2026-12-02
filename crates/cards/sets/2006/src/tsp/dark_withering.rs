@@ -16,7 +16,7 @@ card!(
     oracle_id = "ac2720d2-b010-4fa9-8c94-b13680b75aac",
     scryfall_id = "6996d612-28a5-4515-baba-9aad65bf4b28",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dark Withering",
         mana_cost = mana!("{4}{B}{B}"),

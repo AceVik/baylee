@@ -11,7 +11,7 @@ card!(
     oracle_id = "309e61f5-1fc7-4481-8d3a-9b35d335c99f",
     scryfall_id = "baabadd3-3fc1-4c9a-ad3b-c79d60fb3390",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dawn of the Dead",
         mana_cost = mana!("{2}{B}{B}{B}"),

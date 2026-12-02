@@ -18,7 +18,7 @@ card!(
     oracle_id = "b38fcf9a-464a-432a-b13c-9a206d52dcd9",
     scryfall_id = "4c881efb-d55b-45fe-9e5a-8a61aec6fbbb",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "The Unicomplex",
         types = TypeSet::LAND,

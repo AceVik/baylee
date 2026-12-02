@@ -13,7 +13,7 @@ card!(
     scryfall_id = "47854e89-4d22-4eb6-a77d-6f04407bd2e5",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aven Farseer",
         mana_cost = mana!("{1}{W}"),

@@ -32,12 +32,12 @@ fn cabal_interrogator_reveals_x_cards_and_forces_discard_at_sorcery_speed() {
     activate(&mut e, lk::P0, cabal_interrogator(), 0);
     e.apply(lk::P0, PlayerAction::ChooseNumber(2)).unwrap();
     lk::aim(&mut e, &[], &[lk::P1]);
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
 
     let Pending::ChooseCards {
-        player,
-        min,
-        max,
-        ..
+        player, min, max, ..
     } = e.pending().clone()
     else {
         panic!("expected P1 reveal choice, got {:?}", e.pending());
@@ -83,9 +83,10 @@ fn cabal_interrogator_reveals_x_cards_and_forces_discard_at_sorcery_speed() {
     reach_their_main_phase(&mut e, lk::P1);
     reach_their_main_phase(&mut e, lk::P0);
     reach_their_main_phase(&mut e, lk::P1);
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     lk::float(&mut e, lk::P0, &[(ManaColor::Black, 1)]);
     assert!(!lk::offered(&e, cabal_interrogator(), lk::P0, 0));
 }

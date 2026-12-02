@@ -38,7 +38,13 @@ fn bloodstoke_howler_turns_face_up_and_pumps_only_your_beasts_until_eot() {
     lk::settle(&mut e);
 
     let howler = lk::obj(&e, lk::P0, bloodstoke_howler());
-    assert!(e.state().object(howler).unwrap().status.contains(Status::FACE_DOWN));
+    assert!(
+        e.state()
+            .object(howler)
+            .unwrap()
+            .status
+            .contains(Status::FACE_DOWN)
+    );
     assert_eq!(pt(&e, howler), (2, 2));
 
     // Turn face up for {6}{R}: Howler (3/4 -> 6/4) and your Baloth (4/5 -> 7/5) get +3/+0.
@@ -58,7 +64,11 @@ fn bloodstoke_howler_turns_face_up_and_pumps_only_your_beasts_until_eot() {
     lk::settle(&mut e);
 
     assert_eq!(lk::pool_total(&e, lk::P0), 0);
-    assert_eq!(pt(&e, howler), (6, 4), "Howler itself is a Beast you control");
+    assert_eq!(
+        pt(&e, howler),
+        (6, 4),
+        "Howler itself is a Beast you control"
+    );
     assert_eq!(pt(&e, my_baloth), (7, 5), "your other Beast gets +3/+0");
     assert_eq!(pt(&e, my_bears), (2, 2), "non-Beast creature untouched");
     assert_eq!(pt(&e, opp_baloth), (4, 5), "opponent's Beast untouched");

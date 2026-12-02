@@ -11,7 +11,7 @@ card!(
     oracle_id = "9c01e2a6-61e7-455c-b09f-8c0de2266782",
     scryfall_id = "795a7929-2c32-4006-bdf1-def0a4400f59",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pyromatics",
         mana_cost = mana!("{1}{R}"),

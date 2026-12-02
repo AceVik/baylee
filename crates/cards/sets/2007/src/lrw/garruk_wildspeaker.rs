@@ -14,7 +14,7 @@ card!(
     oracle_id = "186b4def-4fff-4a2b-bcbf-5318b0ac5fa9",
     scryfall_id = "08cf7ee6-ba30-42cd-a5b3-fd2fe7252f11",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Garruk Wildspeaker",
         mana_cost = mana!("{2}{G}{G}"),

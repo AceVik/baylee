@@ -12,7 +12,12 @@ fn voltaic_construct_untaps_artifact_creature_and_excludes_nonartifact() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[voltaic_construct(), ornithopter(), llanowar_elves(), forest()],
+            &[
+                voltaic_construct(),
+                ornithopter(),
+                llanowar_elves(),
+                forest(),
+            ],
         )
         .start();
     keep_mulligans(&mut engine);
@@ -33,9 +38,7 @@ fn voltaic_construct_untaps_artifact_creature_and_excludes_nonartifact() {
     legends_kit::through_combat(&mut engine);
 
     assert!(is_tapped(&engine, thopter));
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: elves })
-        .unwrap();
+    activate(&mut engine, p0, llanowar_elves(), 0);
     engine
         .apply(p0, PlayerAction::ActivateManaAbility { source: land })
         .unwrap();

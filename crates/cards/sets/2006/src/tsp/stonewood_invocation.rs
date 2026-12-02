@@ -12,7 +12,7 @@ card!(
     scryfall_id = "1b300e67-04d2-4c69-b516-c5cc0a6ff2e7",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::SPLIT_SECOND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stonewood Invocation",
         mana_cost = mana!("{3}{G}"),

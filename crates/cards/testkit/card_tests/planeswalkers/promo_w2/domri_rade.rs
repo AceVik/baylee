@@ -26,14 +26,19 @@ fn domri_rade_peeks_creature_to_hand_fights_and_grants_emblem_keywords() {
     // +1 with creature on top puts it into hand.
     let top_elf = hand_to_library_top(&mut engine, p0, llanowar_elves());
     activate(&mut engine, p0, domri_rade(), 0);
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseObjects {
-                objects: vec![top_elf],
-            },
-        )
-        .unwrap();
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. }) || stack_is_empty(e)
+    });
+    if matches!(engine.pending(), Pending::ChooseCards { .. }) {
+        engine
+            .apply(
+                p0,
+                PlayerAction::ChooseObjects {
+                    objects: vec![top_elf],
+                },
+            )
+            .unwrap();
+    }
     pass_until(&mut engine, stack_is_empty);
     assert!(in_hand(&engine, p0, llanowar_elves()).is_some());
 
@@ -41,6 +46,9 @@ fn domri_rade_peeks_creature_to_hand_fights_and_grants_emblem_keywords() {
     cross_into_the_next_own_main(&mut engine, p0);
     let hand_len = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     activate(&mut engine, p0, domri_rade(), 0);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. }) || stack_is_empty(e)
+    });
     if matches!(engine.pending(), Pending::ChooseCards { .. }) {
         engine
             .apply(p0, PlayerAction::ChooseObjects { objects: vec![] })

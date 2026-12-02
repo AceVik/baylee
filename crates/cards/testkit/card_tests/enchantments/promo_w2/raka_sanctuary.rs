@@ -36,8 +36,14 @@ fn aim_raka_at(engine: &mut Engine<RegistryLookup>, p0: PlayerId, target: Object
 fn raka_sanctuary_scales_upkeep_creature_damage_by_white_and_blue_permanents() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, mountain())
-        .battlefield(0, &[raka_sanctuary(), plains(), plains(), island(), swamp()])
-        .battlefield(1, &[grizzly_bears(), watchwolf(), baleful_strix(), serra_angel()])
+        .battlefield(
+            0,
+            &[raka_sanctuary(), plains(), plains(), island(), swamp()],
+        )
+        .battlefield(
+            1,
+            &[grizzly_bears(), watchwolf(), baleful_strix(), serra_angel()],
+        )
         .hand(0, &[serra_zealot(), baleful_strix()])
         .start();
     keep_mulligans(&mut engine);

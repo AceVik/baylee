@@ -12,7 +12,7 @@ card!(
     oracle_id = "980939db-d867-4c16-a288-52f6528f2376",
     scryfall_id = "fdc000af-a161-4803-bd24-4fdde083caec",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Voidmage Apprentice",
         mana_cost = mana!("{1}{U}"),

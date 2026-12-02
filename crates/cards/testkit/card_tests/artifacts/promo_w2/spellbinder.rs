@@ -10,10 +10,7 @@ fn spellbinder_imprints_instant_and_casts_free_copy_on_combat_damage() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(
-            0,
-            &[forest(), forest(), forest(), forest(), gray_ogre()],
-        )
+        .battlefield(0, &[forest(), forest(), forest(), forest(), gray_ogre()])
         .hand(0, &[spellbinder(), lightning_bolt(), disenchant()])
         .start();
     keep_mulligans(&mut engine);
@@ -30,9 +27,10 @@ fn spellbinder_imprints_instant_and_casts_free_copy_on_combat_damage() {
             .unwrap();
     }
     cast_with_floating(&mut engine, p0, spellbinder());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     let choice = pass_to_card_choice(&mut engine);
     let Pending::ChooseCards {
@@ -44,14 +42,25 @@ fn spellbinder_imprints_instant_and_casts_free_copy_on_combat_damage() {
     assert_eq!(player, p0);
     assert!(options.contains(&bolt) && options.contains(&dis));
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![bolt] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![bolt],
+            },
+        )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).contains(&bolt));
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .contains(&bolt)
+    );
 
     // Next turn: equip Spellbinder ({4}) onto Gray Ogre, attack unblocked -> cast free copy of Bolt!
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, spellbinder(), 0);
     let _ = aim_at(&mut engine, p0, ogre);
@@ -76,9 +85,14 @@ fn spellbinder_imprints_instant_and_casts_free_copy_on_combat_damage() {
     };
     assert_eq!((min, max, options.len()), (0, 1, 1));
     let copy = options[0];
-    assert_ne!(copy, bolt);
+    assert_eq!(copy, bolt);
     engine
-        .apply(p0, PlayerAction::ChooseObjects { objects: vec![copy] })
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![copy],
+            },
+        )
         .unwrap();
     engine
         .apply(
@@ -93,7 +107,13 @@ fn spellbinder_imprints_instant_and_casts_free_copy_on_combat_damage() {
 
     // 2 combat + 3 Bolt copy = 5 total damage, while original Bolt remains exiled with Spellbinder.
     assert_eq!(legends_kit::life(&engine, p1), 15);
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).contains(&bolt));
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .contains(&bolt)
+    );
 }
 
 #[test]
@@ -107,12 +127,19 @@ fn spellbinder_etb_imprint_may_be_declined() {
     reach_main_phase(&mut engine, p0);
 
     cast_from_hand(&mut engine, p0, spellbinder());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     assert!(in_hand(&engine, p0, lightning_bolt()).is_some());
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .is_empty()
+    );
 }

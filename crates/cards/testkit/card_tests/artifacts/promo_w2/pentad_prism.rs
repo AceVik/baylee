@@ -21,18 +21,14 @@ fn pentad_prism_sunbursts_and_spends_charge_counters_for_any_color() {
     let prism = on_battlefield(&engine, p0, pentad_prism()).unwrap();
     assert_eq!(counters_on(&engine, prism, CounterKind::Charge), 2);
 
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: prism })
-        .unwrap();
+    activate(&mut engine, p0, pentad_prism(), 0);
     engine
         .apply(p0, PlayerAction::ChooseColor(ManaColor::Red))
         .unwrap();
     assert_eq!(counters_on(&engine, prism, CounterKind::Charge), 1);
     assert_eq!(legends_kit::pool_of(&engine, p0, ManaColor::Red), 1);
 
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: prism })
-        .unwrap();
+    activate(&mut engine, p0, pentad_prism(), 0);
     engine
         .apply(p0, PlayerAction::ChooseColor(ManaColor::Black))
         .unwrap();
@@ -40,7 +36,7 @@ fn pentad_prism_sunbursts_and_spends_charge_counters_for_any_color() {
     assert_eq!(legends_kit::pool_of(&engine, p0, ManaColor::Black), 1);
 
     assert!(
-        !priority_offer(&engine).mana_abilities.contains(&prism),
+        !priority_offer(&engine).abilities.contains(&(prism, 0)),
         "cannot produce mana with zero charge counters remaining"
     );
 }

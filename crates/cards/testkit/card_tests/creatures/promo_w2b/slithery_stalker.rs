@@ -17,11 +17,7 @@ fn slithery_stalker_has_swampwalk_and_exiles_opponents_green_or_white_creature_u
     let mut e = lk::game(
         SEED,
         &[index::GRIZZLY_BEARS],
-        &[
-            index::SAVANNAH_LIONS,
-            index::SCATHE_ZOMBIES,
-            swamp(),
-        ],
+        &[index::SAVANNAH_LIONS, index::SCATHE_ZOMBIES, swamp()],
         &[slithery_stalker(), index::LIGHTNING_BOLT],
         &[],
     );
@@ -41,9 +37,18 @@ fn slithery_stalker_has_swampwalk_and_exiles_opponents_green_or_white_creature_u
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
         unreachable!()
     };
-    assert!(options.contains(&opp_lions), "opponent's white creature is legal");
-    assert!(!options.contains(&opp_zombies), "black creature is excluded");
-    assert!(!options.contains(&my_bears), "your own green creature is excluded");
+    assert!(
+        options.contains(&opp_lions),
+        "opponent's white creature is legal"
+    );
+    assert!(
+        !options.contains(&opp_zombies),
+        "black creature is excluded"
+    );
+    assert!(
+        !options.contains(&my_bears),
+        "your own green creature is excluded"
+    );
 
     lk::aim(&mut e, &[opp_lions], &[]);
     lk::settle(&mut e);

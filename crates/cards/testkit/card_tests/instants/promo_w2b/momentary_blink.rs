@@ -20,6 +20,7 @@ fn momentary_blink_returns_own_or_stolen_creature_under_owners_control_with_flas
         &[],
     );
     let turtle = lk::obj(&engine, lk::P0, index_turtle);
+    let old_turtle_ver = engine.state().object(turtle).unwrap().version;
     let their_elves = lk::obj(&engine, lk::P1, llanowar_elves());
     let blink_id = in_hand(&engine, lk::P0, momentary_blink()).unwrap();
 
@@ -38,7 +39,11 @@ fn momentary_blink_returns_own_or_stolen_creature_under_owners_control_with_flas
     lk::settle(&mut engine);
 
     let new_turtle = on_battlefield(&engine, lk::P0, index_turtle).unwrap();
-    assert_ne!(new_turtle, turtle, "exiled and returned as a new object");
+    assert_ne!(
+        engine.state().object(new_turtle).unwrap().version,
+        old_turtle_ver,
+        "exiled and returned as a new object"
+    );
     assert_eq!(lk::damage_on(&engine, new_turtle), 0);
     assert_eq!(kit::zone_of(&engine, blink_id), Zone::Graveyard);
 
@@ -54,7 +59,9 @@ fn momentary_blink_returns_own_or_stolen_creature_under_owners_control_with_flas
         .unwrap();
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let slot = choose_cast_kind(&engine, CastModeKind::Flashback);
-        engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+        engine
+            .apply(lk::P0, PlayerAction::ChooseMode(slot))
+            .unwrap();
     }
     lk::aim(&mut engine, &[their_elves], &[]);
     lk::settle(&mut engine);

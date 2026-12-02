@@ -10,7 +10,7 @@ card!(
     oracle_id = "332ccaac-e3f2-4c49-824b-ebbef8a81447",
     scryfall_id = "4e2fe87d-e886-4e30-8ff2-3886199f0461",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fatal Frenzy",
         mana_cost = mana!("{2}{R}"),

@@ -29,7 +29,10 @@ fn heal_the_scars_regenerates_target_and_gains_life_equal_to_toughness() {
     lk::cast_at(&mut engine, lk::P0, lightning_bolt(), &[turtle], &[]);
     lk::cast_at(&mut engine, lk::P0, shock(), &[turtle], &[]);
 
-    assert_eq!(on_battlefield(&engine, lk::P0, index::HORNED_TURTLE), Some(turtle));
+    assert_eq!(
+        on_battlefield(&engine, lk::P0, index::HORNED_TURTLE),
+        Some(turtle)
+    );
     assert!(lk::tapped(&engine, turtle));
     assert_eq!(lk::damage_on(&engine, turtle), 0);
 }

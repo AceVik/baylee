@@ -14,18 +14,17 @@ fn quickchange() -> CardIndex {
 /// colors until end of turn, draws a card, and reverts at cleanup.
 #[test]
 fn quickchange_sets_chosen_colors_until_eot_and_draws() {
-    let mut engine = lk::game(
-        SEED,
-        &[index::GRIZZLY_BEARS],
-        &[],
-        &[quickchange()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[index::GRIZZLY_BEARS], &[], &[quickchange()], &[]);
     let bears = lk::obj(&engine, P0, index::GRIZZLY_BEARS);
     let hand_before = hand_count(&engine, P0);
 
     assert_eq!(
-        engine.state().object(bears).unwrap().characteristics().colors,
+        engine
+            .state()
+            .object(bears)
+            .unwrap()
+            .characteristics()
+            .colors,
         ColorSet::from_slice(&[Color::Green])
     );
 
@@ -48,7 +47,11 @@ fn quickchange_sets_chosen_colors_until_eot_and_draws() {
         unreachable!();
     };
     assert_eq!(player, P0);
-    assert_eq!(options.len(), 31, "all 31 non-empty subsets of the 5 colors");
+    assert_eq!(
+        options.len(),
+        31,
+        "all 31 non-empty subsets of the 5 colors"
+    );
     let slot = options
         .iter()
         .find(|o| o.kind == CastModeKind::Colors(wanted))
@@ -58,7 +61,12 @@ fn quickchange_sets_chosen_colors_until_eot_and_draws() {
     lk::settle(&mut engine);
 
     assert_eq!(
-        engine.state().object(bears).unwrap().characteristics().colors,
+        engine
+            .state()
+            .object(bears)
+            .unwrap()
+            .characteristics()
+            .colors,
         wanted,
         "Grizzly Bears became Blue and Red (no longer Green)"
     );
@@ -71,7 +79,12 @@ fn quickchange_sets_chosen_colors_until_eot_and_draws() {
     // Color change expires at end of turn.
     reach_their_main_phase(&mut engine, P1);
     assert_eq!(
-        engine.state().object(bears).unwrap().characteristics().colors,
+        engine
+            .state()
+            .object(bears)
+            .unwrap()
+            .characteristics()
+            .colors,
         ColorSet::from_slice(&[Color::Green])
     );
 }

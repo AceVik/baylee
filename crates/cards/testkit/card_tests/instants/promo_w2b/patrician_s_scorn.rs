@@ -18,10 +18,9 @@ fn patrician_s_scorn_free_after_another_white_spell_and_destroys_all_enchantment
         &[patrician_s_scorn(), white_knight()],
         &[],
     );
-    let scorn = in_hand(&engine, lk::P0, patrician_s_scorn()).unwrap();
 
     // Without floating mana or a prior white spell, Patrician's Scorn is not castable.
-    assert!(!lk::castable(&engine, lk::P0, scorn));
+    assert!(!lk::castable(&engine, lk::P0, patrician_s_scorn()));
 
     // Cast White Knight (a white spell) -> now Patrician's Scorn is castable for {0}.
     lk::float(&mut engine, lk::P0, &[(ManaColor::White, 2)]);
@@ -29,7 +28,7 @@ fn patrician_s_scorn_free_after_another_white_spell_and_destroys_all_enchantment
     lk::settle(&mut engine);
     assert_eq!(lk::pool_total(&engine, lk::P0), 0);
 
-    assert!(lk::castable(&engine, lk::P0, scorn));
+    assert!(lk::castable(&engine, lk::P0, patrician_s_scorn()));
     cast_with_floating(&mut engine, lk::P0, patrician_s_scorn());
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let alt = choose_cast_kind(&engine, CastModeKind::Alternative(0));

@@ -50,7 +50,11 @@ fn spiritual_visit_splices_and_casts_to_create_colorless_spirit_tokens() {
 
     assert_eq!(lk::zone_of(&engine, visit), Zone::Hand);
     let first = spirit_tokens(&engine, P0);
-    assert_eq!(first.len(), 1, "spliced Spiritual Visit created 1 Spirit token");
+    assert_eq!(
+        first.len(),
+        1,
+        "spliced Spiritual Visit created 1 Spirit token"
+    );
     let ch = engine.state().object(first[0]).unwrap().characteristics();
     assert_eq!(pt(&engine, first[0]), (1, 1));
     assert!(ch.colors.is_empty(), "Spirit token is colorless");

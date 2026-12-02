@@ -15,14 +15,18 @@ fn boneshard_slasher() -> CardIndex {
 #[test]
 fn boneshard_slasher_below_threshold_stays_1_1_and_survives_targeting() {
     let mut e = lk::game(SEED, &[], &[], &[boneshard_slasher(), giant_growth()], &[]);
-    seed_graveyard(&mut e, lk::P0, 6);
+    seed_graveyard(&mut e, lk::P0, 5);
     lk::float(&mut e, lk::P0, &[(ManaColor::Black, 2)]);
     cast_with_floating(&mut e, lk::P0, boneshard_slasher());
     lk::settle(&mut e);
 
     let slasher = lk::obj(&e, lk::P0, boneshard_slasher());
     assert!(keywords(&e, slasher).contains(KeywordSet::FLYING));
-    assert_eq!(pt(&e, slasher), (1, 1), "six cards is below threshold");
+    assert_eq!(
+        pt(&e, slasher),
+        (1, 1),
+        "five cards is below threshold (six after Giant Growth resolves)"
+    );
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Green, 1)]);
     lk::cast_at(&mut e, lk::P0, giant_growth(), &[slasher], &[]);

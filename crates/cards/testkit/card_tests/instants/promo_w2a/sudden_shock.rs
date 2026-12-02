@@ -26,7 +26,11 @@ fn sudden_shock_blocks_spells_and_non_mana_abilities_then_kills_troll() {
     let elves = lk::obj(&engine, P1, index::LLANOWAR_ELVES);
     let counter = in_hand(&engine, P1, index::COUNTERSPELL).expect("Counterspell in hand");
 
-    lk::float(&mut engine, P1, &[(ManaColor::Blue, 2), (ManaColor::Black, 1)]);
+    lk::float(
+        &mut engine,
+        P1,
+        &[(ManaColor::Blue, 2), (ManaColor::Black, 1)],
+    );
     lk::float(
         &mut engine,
         P0,

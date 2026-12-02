@@ -13,13 +13,7 @@ fn shaleskin_plower() -> CardIndex {
 /// "When this creature is turned face up, destroy target land."
 #[test]
 fn shaleskin_plower_morph_destroys_target_land_when_turned_face_up() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[island()],
-        &[shaleskin_plower()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[], &[island()], &[shaleskin_plower()], &[]);
     let p1_island = lk::obj(&e, lk::P1, island());
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);

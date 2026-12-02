@@ -19,13 +19,14 @@ fn logic_knot_delves_to_pay_x_and_counters_unless_controller_pays_x() {
     );
     let g1 = hand_to_graveyard(&mut engine, lk::P0, forest());
     let g2 = hand_to_graveyard(&mut engine, lk::P0, forest());
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
 
     lk::float(&mut engine, lk::P1, &[(ManaColor::Green, 2)]);
     cast_with_floating(&mut engine, lk::P1, grizzly_bears());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let spell = on_stack(&engine, grizzly_bears()).unwrap();
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 2)]);
@@ -73,13 +74,14 @@ fn logic_knot_lets_controller_pay_x_to_keep_spell() {
         &[grizzly_bears()],
     );
     let _ = hand_to_graveyard(&mut engine, lk::P0, forest());
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
 
     lk::float(&mut engine, lk::P1, &[(ManaColor::Green, 3)]);
     cast_with_floating(&mut engine, lk::P1, grizzly_bears());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let spell = on_stack(&engine, grizzly_bears()).unwrap();
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 2)]);

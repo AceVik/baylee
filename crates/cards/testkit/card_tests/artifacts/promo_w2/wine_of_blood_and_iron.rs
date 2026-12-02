@@ -53,7 +53,7 @@ fn wine_of_blood_and_iron_doubles_power_and_sacrifices_at_end_step() {
     assert_eq!(pt(&engine, giant), (12, 3));
 
     let blocks = attack_and_collect_blocks(&mut engine, giant, p1);
-    assert!(blocks.legal_blockers.is_empty());
+    assert!(blocks.is_empty());
     legends_kit::block(&mut engine, &[]);
     legends_kit::through_combat(&mut engine);
     assert_eq!(legends_kit::life(&engine, p1), 8);

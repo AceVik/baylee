@@ -16,7 +16,7 @@ card!(
     oracle_id = "d9ecb346-7745-4106-a3e1-c467a3b91ec7",
     scryfall_id = "02c52e00-ad17-42aa-9f5f-38fb52dad5ea",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Barrel Down Sokenzan",
         mana_cost = mana!("{2}{R}"),

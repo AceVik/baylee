@@ -57,13 +57,23 @@ fn hundred_talon_strike_splices_by_tapping_white_creature() {
     lk::aim(&mut engine, &[bears], &[]);
 
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
-        panic!("expected white creature tap cost, got {:?}", engine.pending());
+        panic!(
+            "expected white creature tap cost, got {:?}",
+            engine.pending()
+        );
     };
-    assert_eq!(options, vec![lions], "only the untapped white creature qualifies");
+    assert_eq!(
+        options,
+        vec![lions],
+        "only the untapped white creature qualifies"
+    );
     choose_objects(&mut engine, &[lions]);
     lk::settle(&mut engine);
 
-    assert!(is_tapped(&engine, lions), "Savannah Lions tapped for splice cost");
+    assert!(
+        is_tapped(&engine, lions),
+        "Savannah Lions tapped for splice cost"
+    );
     assert_eq!(lk::zone_of(&engine, strike), Zone::Hand);
     assert_eq!(pt(&engine, bears), (3, 2));
     assert!(keywords(&engine, bears).contains(KeywordSet::HASTE));

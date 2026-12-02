@@ -11,7 +11,7 @@ card!(
     oracle_id = "55de434c-0fb9-4127-81b6-47c1c0b088fe",
     scryfall_id = "62721a55-37c6-4c05-aedf-0aa203045afa",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aquamoeba",
         mana_cost = mana!("{1}{U}"),

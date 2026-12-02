@@ -12,7 +12,7 @@ card!(
     oracle_id = "6ac8ac31-02ce-48e0-98b9-1c5858e1f593",
     scryfall_id = "6d506b1c-f329-4e07-8926-a87b4abf16a7",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chameleon Blur",
         mana_cost = mana!("{3}{G}"),

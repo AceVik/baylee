@@ -13,7 +13,7 @@ card!(
     oracle_id = "1b09d0cf-403c-4a15-aeee-602a1bdaf0c1",
     scryfall_id = "70197723-c61b-4600-b61d-41380c8f3067",
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::INDESTRUCTIBLE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Darksteel Colossus",
         mana_cost = mana!("{11}"),

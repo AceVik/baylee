@@ -11,7 +11,7 @@ card!(
     index = index::SILENT_ARBITER,
     oracle_id = "1cdf30de-d88c-421a-80df-4917bbd2f09e",
     scryfall_id = "14f42cc9-8b7f-4f8a-8d68-8480e668c239",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Silent Arbiter",
         mana_cost = mana!("{4}"),

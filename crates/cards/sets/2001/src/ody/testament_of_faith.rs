@@ -11,7 +11,7 @@ card!(
     oracle_id = "bc9587cb-1b06-44ee-9bd4-c7b6c9394d45",
     scryfall_id = "f399b371-fed0-42b8-8f95-5d76fdbe193d",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Testament of Faith",
         mana_cost = mana!("{W}"),

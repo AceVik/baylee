@@ -14,7 +14,7 @@ card!(
     oracle_id = "5f815e69-fdd6-4186-9317-25f5c7e0b08e",
     scryfall_id = "ebe9116e-7b04-4f2a-aa67-89a42c6e1801",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elspeth Tirel",
         mana_cost = mana!("{3}{W}{W}"),

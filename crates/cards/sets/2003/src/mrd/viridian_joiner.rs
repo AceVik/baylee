@@ -11,7 +11,7 @@ card!(
     oracle_id = "84244aa6-11be-4940-b102-e029f955fc9a",
     scryfall_id = "b50679df-bf82-4bb2-9fe3-8ebd7a9decde",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Viridian Joiner",
         mana_cost = mana!("{2}{G}"),

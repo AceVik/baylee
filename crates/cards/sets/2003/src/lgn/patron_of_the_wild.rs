@@ -12,7 +12,7 @@ card!(
     oracle_id = "7ba8ae5b-8025-40eb-969d-38a85eefe7d6",
     scryfall_id = "7f7a0810-3970-454f-8381-700d6c6aefdc",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Patron of the Wild",
         mana_cost = mana!("{G}"),

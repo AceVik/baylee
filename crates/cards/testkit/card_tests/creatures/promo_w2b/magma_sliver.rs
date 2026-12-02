@@ -61,7 +61,11 @@ fn magma_sliver_grants_tap_pump_by_total_sliver_count_to_all_slivers() {
     lk::settle(&mut e);
 
     assert!(lk::tapped(&e, my_sliver));
-    assert_eq!(pt(&e, magma), (6, 3), "+3/+0 for three Slivers on the battlefield");
+    assert_eq!(
+        pt(&e, magma),
+        (6, 3),
+        "+3/+0 for three Slivers on the battlefield"
+    );
 
     // Opponent's Sliver also receives the granted ability.
     lk::pass_once(&mut e);

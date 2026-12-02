@@ -10,7 +10,7 @@ card!(
     oracle_id = "9b544415-841d-4038-841b-efb0cede5c24",
     scryfall_id = "b4be15a4-693f-4e22-a46c-38bb440c073c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Battle of Wits",
         mana_cost = mana!("{3}{U}{U}"),

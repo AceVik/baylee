@@ -12,7 +12,7 @@ card!(
     oracle_id = "1818324c-2738-42e2-a78b-63abf325d8e9",
     scryfall_id = "21e79f57-2214-414a-ab34-2b737d4bb972",
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Razorgrass Screen",
         mana_cost = mana!("{1}"),

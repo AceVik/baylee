@@ -10,7 +10,7 @@ card!(
     oracle_id = "9b3b81cf-f020-4e1e-95c7-db44ca153dc1",
     scryfall_id = "dc20ef13-e97f-454c-8295-7bb8a7c4e4be",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spring Cleaning",
         mana_cost = mana!("{1}{G}"),

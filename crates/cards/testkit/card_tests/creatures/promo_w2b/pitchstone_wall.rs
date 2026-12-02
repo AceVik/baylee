@@ -29,7 +29,9 @@ fn pitchstone_wall_has_defender_and_sacrifices_to_recover_discarded_card() {
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Black, 1)]);
     lk::announce(&mut e, lk::P0, index::RAVEN_S_CRIME, 0, 0, &[], &[lk::P0]);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     // Discard Grizzly Bears to Raven's Crime.
     e.apply(
         lk::P0,
@@ -39,7 +41,9 @@ fn pitchstone_wall_has_defender_and_sacrifices_to_recover_discarded_card() {
     )
     .unwrap();
     // Pitchstone Wall triggers: choose to sacrifice Pitchstone Wall.
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
     let Pending::ChooseCards {
         options, min, max, ..
     } = e.pending().clone()

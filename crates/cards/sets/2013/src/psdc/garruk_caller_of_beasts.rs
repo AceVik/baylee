@@ -18,7 +18,7 @@ card!(
     oracle_id = "8e2fbc26-5373-4fd7-8e9e-41af5bb9ff18",
     scryfall_id = "e02506c8-ea5f-4144-bbec-fedc03a38da5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Garruk, Caller of Beasts",
         mana_cost = mana!("{4}{G}{G}"),

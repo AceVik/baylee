@@ -56,7 +56,11 @@ fn decree_of_silence_counters_three_opponent_spells_then_sacrifices() {
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    assert_eq!(life_of(&engine, p0), 20, "all three burn spells were countered");
+    assert_eq!(
+        life_of(&engine, p0),
+        20,
+        "all three burn spells were countered"
+    );
     assert!(in_graveyard(&engine, p0, decree_of_silence()).is_some());
 
     // Fourth spell (Ornithopter/Gray Ogre? Need 3 mana: untap on next P1 turn!) resolves now.
@@ -72,7 +76,10 @@ fn decree_of_silence_counters_three_opponent_spells_then_sacrifices() {
 fn decree_of_silence_cycling_draws_and_counters_target_spell() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, island())
-        .battlefield(0, &[island(), island(), island(), island(), island(), island()])
+        .battlefield(
+            0,
+            &[island(), island(), island(), island(), island(), island()],
+        )
         .battlefield(1, &[mountain()])
         .hand(0, &[decree_of_silence()])
         .hand(1, &[lightning_bolt()])
@@ -99,13 +106,16 @@ fn decree_of_silence_cycling_draws_and_counters_target_spell() {
     let lib_before = library_size(&engine, p0);
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, decree_of_silence(), 0);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
-            PlayerAction::ChooseObjects { objects: vec![bolt] },
+            PlayerAction::ChooseObjects {
+                objects: vec![bolt],
+            },
         )
         .unwrap();
     pass_until(&mut engine, |e| {

@@ -13,7 +13,7 @@ card!(
     oracle_id = "72e6cc74-0574-4421-a6b8-97d180484950",
     scryfall_id = "408f42ae-fb83-4c8a-8638-38c719dec197",
     keywords = KeywordSet::MODULAR.union(KeywordSet::FEAR),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Fiend",
         mana_cost = mana!("{6}"),

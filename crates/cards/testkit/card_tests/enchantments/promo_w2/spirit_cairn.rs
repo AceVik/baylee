@@ -8,16 +8,22 @@ fn spirit_cairn() -> CardIndex {
 }
 
 fn discard_one_cleanup(engine: &mut Engine<RegistryLookup>, player: PlayerId) {
-    pass_until(engine, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { player: p, .. } if *p == player)
-    });
+    pass_until(
+        engine,
+        |e| matches!(e.pending(), Pending::DiscardChoice { player: p, .. } if *p == player),
+    );
     let Pending::DiscardChoice { count, .. } = engine.pending().clone() else {
         unreachable!()
     };
     assert_eq!(count, 1);
     let card = engine.state().zones.list(ZoneLocation::Hand(player))[0];
     engine
-        .apply(player, PlayerAction::ChooseObjects { objects: vec![card] })
+        .apply(
+            player,
+            PlayerAction::ChooseObjects {
+                objects: vec![card],
+            },
+        )
         .unwrap();
 }
 

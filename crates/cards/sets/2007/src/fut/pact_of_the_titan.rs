@@ -12,7 +12,7 @@ card!(
     oracle_id = "cf4959bf-92ae-4c9b-b631-724ce100cbb8",
     scryfall_id = "4612effe-8ca2-4c27-90d2-d9255acc80d9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pact of the Titan",
         mana_cost = mana!("{0}"),

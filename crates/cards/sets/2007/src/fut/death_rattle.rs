@@ -16,7 +16,7 @@ card!(
     oracle_id = "ae327976-1026-4318-8846-f6b0cac373a7",
     scryfall_id = "a287887a-fc19-41e3-8914-8f984c1e4f59",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Death Rattle",
         mana_cost = mana!("{5}{B}"),

@@ -11,23 +11,10 @@ fn snapback() -> CardIndex {
 #[test]
 fn snapback_exiles_another_blue_card_from_hand_to_bounce_creature_without_mana() {
     // Only a green card in hand and zero mana -> Snapback is not castable (cannot exile itself).
-    let mut unpayable = lk::game(
-        SEED,
-        &[],
-        &[grizzly_bears()],
-        &[snapback(), forest()],
-        &[],
-    );
-    let sb = in_hand(&unpayable, lk::P0, snapback()).unwrap();
-    assert!(!lk::castable(&unpayable, lk::P0, sb));
+    let unpayable = lk::game(SEED, &[], &[grizzly_bears()], &[snapback(), forest()], &[]);
+    assert!(!lk::castable(&unpayable, lk::P0, snapback()));
 
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[grizzly_bears()],
-        &[snapback(), opt()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[grizzly_bears()], &[snapback(), opt()], &[]);
     let bears = lk::obj(&engine, lk::P1, grizzly_bears());
     let opt_id = in_hand(&engine, lk::P0, opt()).unwrap();
 

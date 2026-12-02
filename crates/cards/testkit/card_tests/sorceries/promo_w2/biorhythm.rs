@@ -73,5 +73,5 @@ fn biorhythm_sets_each_players_life_to_creature_count_and_kills_empty_board() {
     let Pending::GameOver(result) = lethal.pending() else {
         unreachable!()
     };
-    assert_eq!(result.winner, Some(p0));
+    assert_eq!(result.winner, Some(baylee_engine::win::Victor::Player(p0)));
 }

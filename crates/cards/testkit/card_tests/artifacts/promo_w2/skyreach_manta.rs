@@ -25,7 +25,7 @@ fn skyreach_manta_sunbursts_five_counters_and_flies() {
     assert_eq!(pt(&engine, manta), (5, 5));
     assert!(keywords(&engine, manta).contains(KeywordSet::FLYING));
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
     let blocks = attack_and_collect_blocks(&mut engine, manta, p1);
     assert!(!legends_kit::may_block(&blocks, ogre, manta));
@@ -38,20 +38,23 @@ fn skyreach_manta_sunbursts_five_counters_and_flies() {
 fn skyreach_manta_cast_with_zero_colors_dies_immediately_as_0_0() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[basalt_monolith(), mana_vault()])
+        .battlefield(0, &[basalt_monolith(), basalt_monolith()])
         .hand(0, &[skyreach_manta()])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
-    let monolith = on_battlefield(&engine, p0, basalt_monolith()).unwrap();
-    let vault = on_battlefield(&engine, p0, mana_vault()).unwrap();
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: monolith })
-        .unwrap();
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: vault })
-        .unwrap();
+    for m in all_on_battlefield(&engine, p0, basalt_monolith()) {
+        engine
+            .apply(
+                p0,
+                PlayerAction::ActivateAbility {
+                    source: m,
+                    ability_index: 1,
+                },
+            )
+            .unwrap();
+    }
     cast_with_floating(&mut engine, p0, skyreach_manta());
     pass_until(&mut engine, stack_is_empty);
 

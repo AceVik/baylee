@@ -10,7 +10,7 @@ card!(
     oracle_id = "73ea32e4-72c5-42ee-8ed5-21dee83d7eec",
     scryfall_id = "b6805341-fa4f-4d89-8003-b27280fadfbd",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pulse of the Grid",
         mana_cost = mana!("{1}{U}{U}"),

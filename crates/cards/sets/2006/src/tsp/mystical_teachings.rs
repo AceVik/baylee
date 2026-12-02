@@ -16,7 +16,7 @@ card!(
     oracle_id = "81d72511-88b4-45ec-a5a9-e722caf55577",
     scryfall_id = "3f88eacf-5c7b-4a35-86f0-af3b0516d4c2",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mystical Teachings",
         mana_cost = mana!("{3}{U}"),

@@ -29,7 +29,7 @@ fn arcbound_fiend_has_fear_moves_upkeep_counters_and_transfers_on_death() {
     pass_until(&mut engine, stack_is_empty);
     let bruiser = on_battlefield(&engine, p0, arcbound_bruiser()).unwrap();
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     cast_from_hand(&mut engine, p0, arcbound_fiend());
     pass_until(&mut engine, stack_is_empty);
     let fiend = on_battlefield(&engine, p0, arcbound_fiend()).unwrap();
@@ -39,9 +39,10 @@ fn arcbound_fiend_has_fear_moves_upkeep_counters_and_transfers_on_death() {
     // P0 turn 5 upkeep: target Bruiser, decline first (skip), or accept moving 1 +1/+1 counter.
     let _ = pass_until_targets(&mut engine, p0);
     let _ = aim_at(&mut engine, p0, bruiser);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 

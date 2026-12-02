@@ -13,13 +13,7 @@ fn psychic_membrane() -> CardIndex {
 /// "Whenever this creature blocks, you may draw a card."
 #[test]
 fn psychic_membrane_has_defender_and_may_draw_when_blocking() {
-    let mut e = lk::game(
-        SEED,
-        &[psychic_membrane()],
-        &[grizzly_bears()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[psychic_membrane()], &[grizzly_bears()], &[], &[]);
     let membrane = lk::obj(&e, lk::P0, psychic_membrane());
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 

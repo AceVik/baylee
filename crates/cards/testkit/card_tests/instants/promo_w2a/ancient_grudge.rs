@@ -34,7 +34,10 @@ fn ancient_grudge_destroys_artifact_from_hand_and_via_flashback() {
     );
     cast_with_floating(&mut engine, P0, ancient_grudge());
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected artifact target choice, got {:?}", engine.pending());
+        panic!(
+            "expected artifact target choice, got {:?}",
+            engine.pending()
+        );
     };
     assert!(options.contains(&ring) && options.contains(&thopter));
     assert!(!options.contains(&bears), "creature is not an artifact");

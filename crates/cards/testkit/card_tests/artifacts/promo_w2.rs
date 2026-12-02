@@ -1,4 +1,4 @@
-//! Audited promo_w2 artifact card tests.
+//! Audited `promo_w2` artifact card tests.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
@@ -42,3 +42,20 @@ mod thought_dissector;
 mod vedalken_shackles;
 mod voltaic_construct;
 mod wine_of_blood_and_iron;
+
+#[track_caller]
+fn advance_to_next_own_main(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    let from = engine.state().turn.number;
+    for _ in 0..200 {
+        if engine.state().turn.number > from
+            && matches!(engine.state().turn.phase, Phase::FirstMain)
+            && engine.state().turn.active == seat
+            && matches!(engine.pending(), Pending::Priority { player, .. } if *player == seat)
+        {
+            return;
+        }
+        let (player, action) = answer_one(engine).expect("advance to next own main");
+        engine.apply(player, action).expect("legal advance");
+    }
+    panic!("did not reach next main phase for {seat:?}");
+}

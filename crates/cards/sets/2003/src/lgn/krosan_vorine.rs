@@ -13,7 +13,7 @@ card!(
     scryfall_id = "31bd1b2f-6bea-4bd1-8a6e-50ab2d34bf82",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::PROVOKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krosan Vorine",
         mana_cost = mana!("{3}{G}"),

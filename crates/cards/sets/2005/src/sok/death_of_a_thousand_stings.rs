@@ -12,7 +12,7 @@ card!(
     oracle_id = "25895c28-23c1-439e-858b-5cb31fdc31de",
     scryfall_id = "a31ca907-a274-436e-8433-7f11b0303f75",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Death of a Thousand Stings",
         mana_cost = mana!("{4}{B}"),

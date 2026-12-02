@@ -28,7 +28,7 @@ fn phyrexian_ironfoot_does_not_untap_and_requires_snow_mana_to_untap() {
     assert_eq!(legends_kit::life(&engine, p1), 17);
 
     // Next own main phase: still tapped, and {2} of non-snow mana cannot activate {1}{S}.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     assert!(is_tapped(&engine, ironfoot));
     tap_all_mana(&mut engine, p0);
     assert!(
@@ -37,7 +37,7 @@ fn phyrexian_ironfoot_does_not_untap_and_requires_snow_mana_to_untap() {
     );
 
     // Play Snow-Covered Forest on next turn -> {1}{S} untaps Phyrexian Ironfoot.
-    assert!(walk_to_own_main(&mut engine, p0));
+    advance_to_next_own_main(&mut engine, p0);
     let _ = play_land(&mut engine, p0, snow_covered_forest());
     let snow = on_battlefield(&engine, p0, snow_covered_forest()).unwrap();
     let normal = on_battlefield(&engine, p0, forest()).unwrap();

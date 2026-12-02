@@ -56,10 +56,7 @@ fn weaver_of_lies_morph_turns_other_morph_creatures_face_down() {
     )
     .unwrap();
 
-    let Pending::ChooseTargets {
-        options, min, ..
-    } = e.pending().clone()
-    else {
+    let Pending::ChooseTargets { options, min, .. } = e.pending().clone() else {
         panic!("expected morph creature targets, got {:?}", e.pending());
     };
     assert_eq!(min, 0);

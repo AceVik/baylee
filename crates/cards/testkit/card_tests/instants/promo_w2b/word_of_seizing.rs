@@ -20,7 +20,6 @@ fn word_of_seizing_split_second_untaps_steals_and_grants_haste_until_eot() {
     );
     let wurm = lk::obj(&engine, lk::P1, index::CRAW_WURM);
     let p1_mtn = lk::obj(&engine, lk::P1, mountain());
-    let p1_shock = in_hand(&engine, lk::P1, shock()).unwrap();
 
     // Walk to P1's turn so P1 attacks and taps Craw Wurm, then finish P1's combat.
     reach_their_main_phase(&mut engine, lk::P0);
@@ -34,7 +33,10 @@ fn word_of_seizing_split_second_untaps_steals_and_grants_haste_until_eot() {
             && e.state().turn.phase == Phase::FirstMain
             && matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
     });
-    assert!(lk::tapped(&engine, wurm), "Craw Wurm is still tapped from attacking on Turn 2");
+    assert!(
+        lk::tapped(&engine, wurm),
+        "Craw Wurm is still tapped from attacking on Turn 2"
+    );
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Red, 5)]);
     cast_with_floating(&mut engine, lk::P0, word_of_seizing());
@@ -45,14 +47,18 @@ fn word_of_seizing_split_second_untaps_steals_and_grants_haste_until_eot() {
     lk::aim(&mut engine, &[wurm], &[]);
 
     // Split second blocks Shock in response.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1),
+    );
     lk::float(&mut engine, lk::P1, &[(ManaColor::Red, 1)]);
-    assert!(!lk::castable(&engine, lk::P1, p1_shock));
+    assert!(!lk::castable(&engine, lk::P1, shock()));
     lk::settle(&mut engine);
 
-    assert!(!lk::tapped(&engine, wurm), "Word of Seizing untaps target permanent");
+    assert!(
+        !lk::tapped(&engine, wurm),
+        "Word of Seizing untaps target permanent"
+    );
     assert!(keywords(&engine, wurm).contains(KeywordSet::HASTE));
 
     let _ = lk::attack(&mut engine, &[wurm]);
