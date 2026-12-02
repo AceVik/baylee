@@ -1,0 +1,58 @@
+name: codeql
+
+# Code scanning as an advanced setup (owner, 02.12.2026: "Nur in PRs werden
+# sie ausgeführt. Aber sie muss nicht grün sein um gemergt zu werden.").
+# GitHub's default setup, which this replaces, analysed every push to main and
+# every push to a pull request, and nothing cancelled a superseded run. Its
+# Rust analysis takes about two hours, so on 02.12.2026 twenty-two of them held
+# runners at once and CI waited behind them.
+#
+# Here a pull request runs it, and a newer push to the same pull request
+# cancels the run in progress. A weekly run on main keeps the baseline that
+# pull requests are compared against and the alerts on the default branch
+# current. The languages and categories are the default setup's, so its
+# alerts carry over. Nothing requires this check to pass.
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  schedule:
+    # Sundays, at an odd minute: the top of the hour is the most delayed slot.
+    - cron: '23 5 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    # The Rust analysis took 110–145 minutes in the default setup
+    # (01.12.2026); the other languages take a few.
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, c-cpp, javascript-typescript, python, rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: /language:${{ matrix.language }}

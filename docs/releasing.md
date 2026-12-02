@@ -360,6 +360,25 @@ push run of the tagged commit green (§"Cutting one").
 | `workflow_dispatch` | `full` (default on) as a main push; `platforms` adds the matrix |
 | any, touching only the training area (`crates/baylee-train/`, `crates/baylee-train-ops/`, `tools/trainer/`) | nothing: it is checked locally, never by CI (owner, 30.10.2026) |
 
+CI runs in pull requests, not on branches (owner, 02.12.2026: „wir sollten
+einrichten, dass auf anderen Branches keine CI ausgeführt wird. Nur in PRs
+werden sie ausgeführt. Aber sie muss nicht grün sein um gemergt zu werden").
+No workflow has a push trigger for a branch other than main, whose push run
+is what a release promotes, and a workflow written on a branch adds none
+either. A pull request's run is superseded by its next push. Nothing on main
+requires a check: its one ruleset (`main: no force-push, no deletion`) blocks
+force pushes and deletion only.
+
+Code scanning is `.github/workflows/codeql.yml`, an advanced setup since
+02.12.2026: pull requests to main (not those changing only documentation) and
+a weekly run on main for the baseline, with a newer push cancelling the run in
+progress. GitHub's default setup ran on every main push and every pull-request
+push and cancelled nothing; with a Rust analysis of about two hours, 22 of its
+runs held runners at once that day. It is off
+(`gh api repos/AceVik/baylee/code-scanning/default-setup --jq .state` says
+`not-configured`) and must stay off, since GitHub refuses the workflow's
+uploads while it is on.
+
 Current client releases support Windows, macOS and Linux. Android, iOS and
 browser/wasm are **coming soon** (owner, 24.10.2026). Their target-specific
 checks are outside CI, landing and release promotion: the Android dev-control
@@ -459,7 +478,7 @@ own actions and six others run (`allowed_actions` `selected`:
 `rustsec/audit-check`). A job that names any other action, or one by a tag,
 fails at "Set up job"; a new action needs its pattern in
 `gh api repos/AceVik/baylee/actions/permissions/selected-actions` first.
-GitHub's own CodeQL workflow names its actions by tag and still runs.
+The code-scanning workflow pins `github/codeql-action` by SHA as well.
 
 ### The macOS runner
 
