@@ -1092,12 +1092,15 @@ impl Tx<'_> {
         if affected.contains("Remembered") || affected.contains("EffectSource") {
             return None;
         }
-        let kw = if let Some(hidden) = st.take("AddHiddenKeyword") {
+        let modifier = if let Some(hidden) = st.take("AddHiddenKeyword") {
             match hidden.trim() {
-                "CARDNAME can't block." => "KeywordSet::CANT_BLOCK".to_string(),
-                "CARDNAME can't attack." => "KeywordSet::CANT_ATTACK".to_string(),
+                "CARDNAME can't block." => "Modifier::CantBlock(&Filter::Any)".to_string(),
+                "CARDNAME can't attack." => {
+                    "Modifier::AddKeyword(KeywordSet::CANT_ATTACK)".to_string()
+                }
                 "CARDNAME can't attack or block." => {
-                    "KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK)".to_string()
+                    "Modifier::AddKeyword(KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK))"
+                        .to_string()
                 }
                 _ => return None,
             }
@@ -1111,7 +1114,8 @@ impl Tx<'_> {
             if bits.is_empty() {
                 return None;
             }
-            bits.join(".union(") + &")".repeat(bits.len().saturating_sub(1))
+            let kw = bits.join(".union(") + &")".repeat(bits.len().saturating_sub(1));
+            format!("Modifier::AddKeyword({kw})")
         };
         if !st.exhausted() {
             return None;
@@ -1119,7 +1123,7 @@ impl Tx<'_> {
         let expr = self.filter_expr(&affected)?;
         let filter = self.body.filter_static("EFFECT", &expr);
         Some(vec![format!(
-            "Effect::continuous(&{filter}, Modifier::AddKeyword({kw}), Duration::UntilEndOfTurn)"
+            "Effect::continuous(&{filter}, {modifier}, Duration::UntilEndOfTurn)"
         )])
     }
 

@@ -7,22 +7,12 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static SEARCH1: Filter = Filter::HasSubtype(subtypes::land::PLAINS);
-
-static SEARCH2: Filter = Filter::HasSubtype(subtypes::land::ISLAND);
-
-static SEARCH3: Filter = Filter::HasSubtype(subtypes::land::MOUNTAIN);
-
-static SEARCH4: Filter = Filter::HasSubtype(subtypes::land::SWAMP);
-
-static SEARCH5: Filter = Filter::HasSubtype(subtypes::land::FOREST);
-
 card!(
     index = index::GAEA_S_BALANCE,
     oracle_id = "5aadbd03-c459-4893-aa1b-efcf193faa1b",
     scryfall_id = "f1ffc5f8-ff1c-4733-b046-8679fa16371b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gaea's Balance",
         mana_cost = mana!("{3}{G}"),
@@ -35,34 +25,15 @@ card!(
             CostPart::Sacrifice(&Filter::YOUR_LAND)
         ],
     ),],
-    abilities = &[spell!(&[
-        Effect::SearchLibraryBeforeShuffle {
-            filter: &SEARCH1,
-            finds: &[Find::BATTLEFIELD],
-            optional: false
-        },
-        Effect::SearchLibraryBeforeShuffle {
-            filter: &SEARCH2,
-            finds: &[Find::BATTLEFIELD],
-            optional: false
-        },
-        Effect::SearchLibraryBeforeShuffle {
-            filter: &SEARCH3,
-            finds: &[Find::BATTLEFIELD],
-            optional: false
-        },
-        Effect::SearchLibraryBeforeShuffle {
-            filter: &SEARCH4,
-            finds: &[Find::BATTLEFIELD],
-            optional: false
-        },
-        Effect::SearchLibraryBeforeShuffle {
-            filter: &SEARCH5,
-            finds: &[Find::BATTLEFIELD],
-            optional: false
-        },
-        Effect::ShuffleLibrary {
-            who: PlayerRel::You
-        }
-    ]),],
+    abilities = &[spell!(&[Effect::SearchLibraryEach {
+        filters: &[
+            &Filter::HasSubtype(subtypes::land::PLAINS),
+            &Filter::HasSubtype(subtypes::land::ISLAND),
+            &Filter::HasSubtype(subtypes::land::MOUNTAIN),
+            &Filter::HasSubtype(subtypes::land::SWAMP),
+            &Filter::HasSubtype(subtypes::land::FOREST)
+        ],
+        find: &Find::BATTLEFIELD,
+        optional: false
+    }]),],
 );

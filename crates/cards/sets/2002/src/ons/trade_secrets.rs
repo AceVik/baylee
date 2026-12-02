@@ -10,61 +10,37 @@ card!(
     oracle_id = "50885640-cdf1-4c62-b3bc-f37db6ab38b5",
     scryfall_id = "58dadc78-fe87-40ac-94cb-128716d89d74",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trade Secrets",
         mana_cost = mana!("{1}{U}{U}"),
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(
-        &[
-            Effect::DrawCardsFor {
-                amount: Amount::Fixed(2),
-                who: PlayerRel::Chosen
-            },
-            Effect::ChooseNumberEx {
-                chooser: PlayerRel::You,
-                min: Amount::Fixed(0),
-                max: Amount::Fixed(4),
-                prompt: NumberChoiceKind::Choice,
-                pay_cost: None,
-                then: &[Effect::DrawCards {
-                    amount: Amount::ResolutionChosenNumber
-                }]
-            },
-            Effect::ChooseNumberEx {
-                chooser: PlayerRel::Chosen,
-                min: Amount::Fixed(0),
-                max: Amount::Fixed(u32::MAX),
-                prompt: NumberChoiceKind::Choice,
-                pay_cost: None,
-                then: &[]
-            },
-            Effect::RepeatProcess {
-                effects: &[
-                    Effect::DrawCardsFor {
-                        amount: Amount::Fixed(2),
-                        who: PlayerRel::Chosen
-                    },
-                    Effect::ChooseNumberEx {
-                        chooser: PlayerRel::You,
-                        min: Amount::Fixed(0),
-                        max: Amount::Fixed(4),
-                        prompt: NumberChoiceKind::Choice,
-                        pay_cost: None,
-                        then: &[Effect::DrawCards {
-                            amount: Amount::ResolutionChosenNumber
-                        }]
-                    }
-                ],
-                max_times: Some(Amount::ResolutionChosenNumber),
-                pre_condition: None,
-                post_condition: None,
-                optional: false,
-                optional_before_first: false,
-                per_pass_this_way: false
-            }
-        ],
+        &[Effect::RepeatProcessFor {
+            decider: PlayerRel::Chosen,
+            effects: &[
+                Effect::DrawCardsFor {
+                    amount: Amount::Fixed(2),
+                    who: PlayerRel::Chosen
+                },
+                Effect::ChooseNumberEx {
+                    chooser: PlayerRel::You,
+                    min: Amount::Fixed(0),
+                    max: Amount::Fixed(4),
+                    prompt: NumberChoiceKind::Choice,
+                    pay_cost: None,
+                    then: &[Effect::DrawCards {
+                        amount: Amount::ResolutionChosenNumber
+                    }]
+                }
+            ],
+            max_times: None,
+            pre_condition: None,
+            post_condition: None,
+            optional_before_first: false,
+            per_pass_this_way: false
+        }],
         targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
     ),],
 );

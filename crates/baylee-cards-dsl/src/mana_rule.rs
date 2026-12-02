@@ -227,6 +227,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::OwnerPutsOnTopOrBottom { .. }
             | Effect::GraveyardToLibraryBottom { .. }
             | Effect::ShuffleTargetsIntoOwnersLibraries
+            | Effect::ShuffleTargetsIntoYourLibrary
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::ShuffleGraveyardMatchingIntoLibrary { .. }
             | Effect::ShuffleIntoLibrary { .. }
@@ -282,6 +283,7 @@ fn moves_library(effect: &Effect) -> bool {
             matched, otherwise, ..
         } => outside_library(matched.dest) || outside_library(*otherwise),
         Effect::SearchLibraryUpTo { find, .. }
+        | Effect::SearchLibraryEach { find, .. }
         | Effect::SearchLibraryDistinctNames { find, .. } => outside_library(find.dest),
         Effect::SearchLibrary { finds, .. }
         | Effect::SearchLibraryBeforeShuffle { finds, .. }

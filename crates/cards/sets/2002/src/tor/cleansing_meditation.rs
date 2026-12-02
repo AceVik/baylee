@@ -11,7 +11,7 @@ card!(
     oracle_id = "658bccf8-fe73-4d6a-b37b-7a58034e5e5d",
     scryfall_id = "fd6609ef-71af-4775-affc-34153700c556",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cleansing Meditation",
         mana_cost = mana!("{1}{W}{W}"),
@@ -28,7 +28,7 @@ card!(
         then: &[Effect::CaptureAffected {
             first: &[Effect::destroy_all(&Filter::ENCHANTMENT)],
             then: &[Effect::ForEachRemembered {
-                filter: &Filter::ControlledByYou,
+                filter: &Filter::OwnedByYou,
                 effects: &[Effect::MoveAndModify {
                     subject: MoveSubject::Target(TargetSpec::EventObject),
                     expected_origin: Some(ZoneRef::Graveyard),

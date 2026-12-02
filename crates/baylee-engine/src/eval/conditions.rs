@@ -900,6 +900,21 @@ pub fn condition_holds_with_context(
             .any(|rec| rec.defender == you),
         Condition::IsNight => state.day_night == Some(crate::turn::DayNight::Night),
         Condition::IsDay => state.day_night == Some(crate::turn::DayNight::Day),
+        Condition::AllMatchShareColor(filter) => {
+            let mut shared: Option<baylee_core::color::ColorSet> = None;
+            for id in state.battlefield_seen() {
+                if let Some(object) = state.object(id)
+                    && matches_with_context(filter, state, object, you, context)
+                {
+                    let colors = object.characteristics().colors;
+                    shared = Some(match shared {
+                        None => colors,
+                        Some(acc) => acc.intersection(colors),
+                    });
+                }
+            }
+            shared.is_none_or(|c| !c.is_empty())
+        }
         Condition::TriggerOnly(inner) => condition_holds_with_context(state, you, context, *inner),
     }
 }

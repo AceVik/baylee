@@ -11,7 +11,7 @@ card!(
     index = index::PHYREXIAN_PROCESSOR,
     oracle_id = "36c800cb-b1ca-4432-ad3c-4d8b90337f4c",
     scryfall_id = "6875ce99-badd-44da-8e5d-509600efa1d0",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phyrexian Processor",
         mana_cost = mana!("{4}"),
@@ -25,8 +25,8 @@ card!(
         &[Effect::CreateTokenSized {
             token: &generated_tokens::PHYREXIAN_MINION_X_X_BLACK,
             amount: Amount::Fixed(1),
-            power: Amount::Fixed(0),
-            toughness: Amount::Fixed(0),
+            power: Amount::EntrySacrifices,
+            toughness: Amount::EntrySacrifices,
             who: PlayerRel::You,
             tapped: false,
             attacking: false,

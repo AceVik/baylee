@@ -10,25 +10,28 @@ card!(
     oracle_id = "c88eff74-def5-42ea-873c-b3b479f6fe18",
     scryfall_id = "826230ad-6b2b-42a0-9d6f-ed07d3554efd",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ill-Gotten Gains",
         mana_cost = mana!("{2}{B}{B}"),
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(&[
+        Effect::ExileSource,
         Effect::DiscardHand {
             who: PlayerRel::EachPlayer
         },
-        Effect::ExileSource,
-        Effect::ChooseCard {
-            chooser: PlayerRel::You,
-            zone: ChooseZone::Graveyard(PlayerRel::EachPlayer),
-            filter: &Filter::Any,
-            min: 0,
-            max: Amount::Fixed(3),
-            movement: ChooseMove::Hand,
-            then: &[]
+        Effect::RepeatEach {
+            domain: RepeatDomain::EachPlayer,
+            effects: &[Effect::ChooseCard {
+                chooser: PlayerRel::EventPlayer,
+                zone: ChooseZone::Graveyard(PlayerRel::EventPlayer),
+                filter: &Filter::Any,
+                min: 0,
+                max: Amount::Fixed(3),
+                movement: ChooseMove::Hand,
+                then: &[]
+            }]
         }
     ]),],
 );

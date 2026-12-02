@@ -101,7 +101,7 @@
 // RepeatEach, ChooseCard, PeekAndReveal, and RevealFromHand add one walker-tested
 // body each; RevealTop adds two walker-tested bodies.
 // Clash adds two walker-tested bodies (`on_win` and `on_loss`).
-// RepeatProcess adds one walker-tested body (`effects`).
+// RepeatProcess and RepeatProcessFor add one walker-tested body (`effects`) each.
 // VoteObjects adds one walker-tested body (`if_no_votes`; VoteOption bodies are
 // also walked by `Effect::walk` and tested in `vote_options_and_vote_objects_fallback_are_visited`).
 // RevealUntilThen and RepeatEachObject add one walker-tested body each (`then`).
@@ -123,7 +123,7 @@
 // PreventNextFromChosenSourceWithThen (`then: DamageRider`) adds one walker-tested body.
 // SetState (`if_cant`) adds one walker-tested body.
 // AttachChosenThen (`then_if_attached`) and RelocateAttachment (`then_if_moved`) add 2 bodies.
-const NESTING_FIELDS: usize = 144;
+const NESTING_FIELDS: usize = 145;
 
 /// How many variants contain those fields.
 ///
@@ -221,7 +221,8 @@ const NESTING_FIELDS: usize = 144;
 // PreventNextFromChosenSourceWithThen brings carrying variants to 119.
 /// `SetState` (`if_cant`) brings total carrying variants to 119.
 /// `AttachChosenThen` + `RelocateAttachment` bring total carrying variants to 120.
-const CARRYING_VARIANTS: usize = 126;
+/// `RepeatProcessFor` brings total carrying variants to 127 (`repeat_process_for_body_is_visited`).
+const CARRYING_VARIANTS: usize = 127;
 
 /// The floor under the reader itself.
 ///

@@ -52,6 +52,7 @@ mod luna_oracle_pilot;
 mod own;
 mod planeswalkers;
 mod printed_costs;
+mod promo_defects_w1w2;
 mod radiation;
 mod rules;
 mod sacrifice_outcomes;

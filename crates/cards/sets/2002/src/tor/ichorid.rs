@@ -20,7 +20,7 @@ card!(
     scryfall_id = "cd5bc1e4-eefb-4613-aa18-2bf2b9bdf415",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ichorid",
         mana_cost = mana!("{3}{B}"),
@@ -55,7 +55,8 @@ card!(
                     counters: None
                 }
             }],
-            zone = TriggerZone::Graveyard
+            zone = TriggerZone::Graveyard,
+            condition = Some(Condition::SourceInZone(ZoneRef::Graveyard))
         ),
     ],
 );

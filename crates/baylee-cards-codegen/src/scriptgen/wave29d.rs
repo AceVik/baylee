@@ -830,7 +830,7 @@ impl Tx<'_> {
                     return None;
                 }
                 let mut probe = p.clone();
-                let Some(effs) = self.pump_effect(&mut probe, &spec, true) else {
+                let Some(effs) = self.pump_effect(&mut probe, &spec, false) else {
                     *self.unclaimed.borrow_mut() = saved_unclaimed;
                     self.body.statics.truncate(saved_statics_len);
                     return None;

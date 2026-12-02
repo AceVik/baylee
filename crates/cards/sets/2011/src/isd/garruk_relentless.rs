@@ -27,7 +27,7 @@ card!(
     oracle_id = "7cec9021-6f25-4fd8-b40e-adf4ffd3a7b8",
     scryfall_id = "6897514f-e396-46d6-91e3-158366c741bb",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Garruk Relentless",
@@ -75,9 +75,9 @@ card!(
                 ),
                 loyalty!(
                     -1,
-                    &[Effect::PlayerMayPayCostThen {
-                        player: PlayerRel::You,
-                        cost: &CostPart::Sacrifice(&Filter::YOUR_CREATURE),
+                    &[Effect::SacrificeAndIf {
+                        filter: &Filter::YOUR_CREATURE,
+                        check: &Filter::Any,
                         effect: &Effect::SearchLibrary {
                             filter: &Filter::CREATURE,
                             finds: &[Find::HAND],

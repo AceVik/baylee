@@ -888,16 +888,21 @@ pub(super) fn resume_yes_no_inner(
     if matches!(res.awaiting, Some(AwaitingOp::SacrificePayment { .. })) {
         return super::sacrifices::answer_payment(state, res, answer);
     }
-    if matches!(res.awaiting, Some(AwaitingOp::RepeatProcess { .. })) {
+    if let Some(AwaitingOp::RepeatProcess { decider, .. }) = res.awaiting {
         res.awaiting = None;
         if answer
-            && !state.has_left(res.controller)
+            && !state.has_left(decider)
             && let Some(
-                op @ Effect::RepeatProcess {
+                op @ (Effect::RepeatProcess {
                     effects,
                     per_pass_this_way,
                     ..
-                },
+                }
+                | Effect::RepeatProcessFor {
+                    effects,
+                    per_pass_this_way,
+                    ..
+                }),
             ) = res.effects.get(res.pc).copied()
         {
             super::immediate::start_repeat_process_pass(state, res, effects, per_pass_this_way, op);

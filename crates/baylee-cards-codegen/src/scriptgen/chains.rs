@@ -384,6 +384,19 @@ impl Tx<'_> {
             let saved_unclaimed = self.unclaimed.borrow().clone();
             let saved_statics_len = self.body.statics.len();
             if self
+                .try_choose_number_repeat_chain(&p, &mut sub, chain)
+                .is_some()
+            {
+                return self.chain_sub_ability(sub, chain);
+            }
+            p.clone_from(&saved_p);
+            sub.clone_from(&saved_sub);
+            chain.effects.truncate(saved_effects_len);
+            chain.target.clone_from(&saved_target);
+            chain.second_target.clone_from(&saved_second);
+            self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
+            self.body.statics.truncate(saved_statics_len);
+            if self
                 .wave16c_choose_number_chain(&mut p, &mut sub, targets_here, chain)
                 .is_some()
             {
@@ -1400,6 +1413,26 @@ impl Tx<'_> {
             && !targets_here
             && p.peek("Origin") == Some("Library")
             && (p.peek("Shuffle") == Some("False") || p.peek("NoShuffle") == Some("True"))
+            && !p.has("RememberChanged")
+            && !p.has("Imprint")
+            && matches!(p.peek("DefinedPlayer"), None | Some("You"))
+            && sub.is_some()
+            && unless.is_none()
+            && dying.is_none()
+            && at_end.is_none()
+            && !optional_counter
+            && !p.has("Condition")
+            && !p.has("ConditionPresent")
+            && !p.has("ConditionCheckSVar")
+            && !p.has("ConditionDefined")
+            && let Some(effs) = self.try_search_library_each_chain(&mut p, &mut sub)
+        {
+            effs
+        } else if !second_target_here
+            && api == "ChangeZone"
+            && !targets_here
+            && p.peek("Origin") == Some("Library")
+            && p.peek("Shuffle") == Some("False")
             && !p.has("RememberChanged")
             && !p.has("Imprint")
             && matches!(p.peek("DefinedPlayer"), None | Some("You"))
@@ -4761,7 +4794,25 @@ impl Tx<'_> {
                 }
             }
             match p.take("TargetsWithSameController").as_deref() {
-                None | Some("False") => {}
+                None | Some("False") => {
+                    let multi = chain.target_up_to.is_some_and(|m| m > 1)
+                        || chain.target_exact.is_some_and(|n| n > 1)
+                        || chain.target_range.is_some()
+                        || chain.target_is_x
+                        || chain.target_up_to_x;
+                    if chain.target_constraint.is_none()
+                        && multi
+                        && spec.starts_with("TargetSpec::CardInGraveyard(")
+                        && (spec.contains("PlayerRel::Opponent")
+                            || spec.contains("PlayerRel::EachOpponent"))
+                        && self
+                            .oracle
+                            .to_ascii_lowercase()
+                            .contains("an opponent's graveyard")
+                    {
+                        chain.target_constraint = Some("TargetConstraint::SameController");
+                    }
+                }
                 Some("True") => {
                     if chain.target_constraint.is_some() {
                         return self.deny(
@@ -5211,6 +5262,21 @@ impl Tx<'_> {
                     format!(
                         "Effect::PlayerMayPayLifeThen {{ player: {payer}, life: Amount::Fixed({n}), \
                          effects: &[{list}] }}"
+                    )
+                } else if let Some(filter) = part
+                    .strip_prefix("Sacrifice(")
+                    .and_then(|s| s.strip_suffix(')'))
+                    && payer == "PlayerRel::You"
+                    && {
+                        let lower = self.oracle.to_ascii_lowercase();
+                        !lower.is_empty()
+                            && !lower.contains("may sacrifice")
+                            && lower.contains("if you do")
+                    }
+                {
+                    format!(
+                        "Effect::SacrificeAndIf {{ filter: {filter}, check: &Filter::Any, \
+                         effect: &{one} }}"
                     )
                 } else {
                     format!(
@@ -13710,5 +13776,143 @@ impl Tx<'_> {
             ),
             "Effect::ShuffleLibrary { who: PlayerRel::You }".to_string(),
         ])
+    }
+
+    fn try_choose_number_repeat_chain(
+        &mut self,
+        p: &Params,
+        sub: &mut Option<String>,
+        chain: &mut Chain,
+    ) -> Option<()> {
+        let mut cp = p.clone();
+        cp.drop_prose();
+        if cp.take("Defined").as_deref() != Some("Targeted")
+            || !matches!(
+                chain.target.as_deref(),
+                Some("TargetSpec::Opponent" | "TargetSpec::AnyOpponent")
+            )
+        {
+            return None;
+        }
+        cp.take("ListTitle");
+        cp.take("AILogic");
+        if !cp.exhausted() {
+            return None;
+        }
+        let repeat_sub = sub.as_deref()?.trim().to_string();
+        let repeat_body = self.svars.get(&repeat_sub)?.clone();
+        let (r_api, mut rp) = Params::parse(&repeat_body)?;
+        rp.drop_prose();
+        if r_api != "Repeat" || rp.has("RepeatOptional") || rp.has("RepeatOptionalDecider") {
+            return None;
+        }
+        let max_var = rp.take("MaxRepeat")?;
+        if self.svars.get(max_var.trim()).map(String::as_str) != Some("Count$ChosenNumber") {
+            return None;
+        }
+        let body_sub = rp.take("RepeatSubAbility")?;
+        let trailing_sub = rp.take("SubAbility");
+        if !rp.exhausted() {
+            return None;
+        }
+        let mut body_chain = Chain {
+            target: chain.target.clone(),
+            target_up_to: chain.target_up_to,
+            target_exact: chain.target_exact,
+            target_range: chain.target_range,
+            target_is_x: chain.target_is_x,
+            target_up_to_x: chain.target_up_to_x,
+            target_constraint: chain.target_constraint,
+            second_target: chain.second_target.clone(),
+            ..Chain::default()
+        };
+        let saved_player = self.current_single_player_rel;
+        let saved_obj = self.current_object_target;
+        self.chain_sub_ability(Some(body_sub), &mut body_chain)?;
+        self.current_single_player_rel = saved_player;
+        self.current_object_target = saved_obj;
+        let count = body_chain.effects.len();
+        if count == 0 || !chain.effects.ends_with(&body_chain.effects) {
+            return None;
+        }
+        chain.effects.truncate(chain.effects.len() - count);
+        chain.effects.push(format!(
+            "Effect::RepeatProcessFor {{ decider: PlayerRel::Chosen, effects: &[{}], \
+             max_times: None, pre_condition: None, post_condition: None, \
+             optional_before_first: false, per_pass_this_way: false }}",
+            body_chain.effects.join(", ")
+        ));
+        *sub = trailing_sub;
+        Some(())
+    }
+
+    fn try_search_library_each_chain(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+    ) -> Option<Vec<String>> {
+        let mut step_p = p.clone();
+        step_p.drop_prose();
+        let dest = step_p.take("Destination")?;
+        let tapped = matches!(step_p.take("Tapped").as_deref(), Some("True"));
+        let find_expr = match (dest.as_str(), tapped) {
+            ("Battlefield", false) => "Find::BATTLEFIELD",
+            ("Battlefield", true) => "Find::BATTLEFIELD_TAPPED",
+            ("Hand", false) => "Find::HAND",
+            ("Graveyard", false) => "Find::GRAVEYARD",
+            ("Exile", false) => "Find::EXILE",
+            _ => return None,
+        };
+        let first_ct = step_p.take("ChangeType")?;
+        if step_p.take("Origin").as_deref() != Some("Library")
+            || step_p.take("Shuffle").as_deref() != Some("False")
+            || !matches!(step_p.take("ChangeNum").as_deref(), None | Some("1"))
+            || !step_p.exhausted()
+        {
+            return None;
+        }
+        let mut filters = vec![format!("&{}", self.filter_expr(&first_ct)?)];
+        let mut cursor = sub.clone()?;
+        let trailing_sub = loop {
+            let body = self.svars.get(cursor.trim())?.clone();
+            let (api, mut sp) = Params::parse(&body)?;
+            sp.drop_prose();
+            if api == "Shuffle" {
+                if !matches!(sp.take("Defined").as_deref(), None | Some("You")) {
+                    return None;
+                }
+                let next = sp.take("SubAbility");
+                if !sp.exhausted() {
+                    return None;
+                }
+                break next;
+            }
+            if api != "ChangeZone"
+                || sp.take("Origin").as_deref() != Some("Library")
+                || sp.take("Destination").as_deref() != Some(dest.as_str())
+                || matches!(sp.take("Tapped").as_deref(), Some("True")) != tapped
+                || sp.take("Shuffle").as_deref() != Some("False")
+                || !matches!(sp.take("ChangeNum").as_deref(), None | Some("1"))
+                || filters.len() >= 10
+            {
+                return None;
+            }
+            let ct = sp.take("ChangeType")?;
+            let next = sp.take("SubAbility")?;
+            if !sp.exhausted() {
+                return None;
+            }
+            filters.push(format!("&{}", self.filter_expr(&ct)?));
+            cursor = next;
+        };
+        if filters.len() < 3 {
+            return None;
+        }
+        p.entries.clear();
+        *sub = trailing_sub;
+        Some(vec![format!(
+            "Effect::SearchLibraryEach {{ filters: &[{}], find: &{find_expr}, optional: false }}",
+            filters.join(", ")
+        )])
     }
 }

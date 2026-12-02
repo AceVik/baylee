@@ -11,7 +11,7 @@ card!(
     oracle_id = "06e4355b-02d4-4238-a6e6-b03a5773346c",
     scryfall_id = "0dce0e8f-9ad6-42b6-af61-c883613efc97",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pulsemage Advocate",
         mana_cost = mana!("{2}{W}"),
@@ -32,10 +32,13 @@ card!(
                 counters: None
             }])
         ],
-        targets = Some(TargetReq::exactly(
-            TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::Opponent),
-            3
-        )),
+        targets = Some(
+            TargetReq::exactly(
+                TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::Opponent),
+                3
+            )
+            .with_constraint(TargetConstraint::SameController)
+        ),
         second_targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
             &Filter::CREATURE,
             PlayerRel::You

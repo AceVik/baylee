@@ -215,6 +215,13 @@ pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect],
             optional: true,
             ..
         } => Some(Ok(*effects)),
+        Effect::RepeatProcessFor {
+            decider, effects, ..
+        } => Some(if *decider == baylee_cards_dsl::PlayerRel::You {
+            Ok(*effects)
+        } else {
+            Err(())
+        }),
         Effect::MayDoFor { .. } => Some(Err(())),
         other => {
             let (then, otherwise) = other.branches();

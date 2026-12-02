@@ -864,6 +864,12 @@ fn effects_read_mana_spent(effects: &'static [Effect]) -> bool {
                 pre_condition,
                 post_condition,
                 ..
+            }
+            | Effect::RepeatProcessFor {
+                max_times,
+                pre_condition,
+                post_condition,
+                ..
             } => {
                 max_times
                     .as_ref()

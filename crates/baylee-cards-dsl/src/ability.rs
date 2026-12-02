@@ -864,6 +864,10 @@ pub enum Condition {
     /// Source permanent is on the battlefield and has the solved designation
     /// (`CR 720.3a`–`CR 720.3c`). Appended to preserve replay identities.
     IsSolved,
+    /// Every battlefield permanent matching `Filter` shares at least one color
+    /// (vacuously true when zero permanents match). Appended to preserve replay
+    /// identities.
+    AllMatchShareColor(&'static Filter),
 }
 
 /// Trigger conditions for triggered abilities.

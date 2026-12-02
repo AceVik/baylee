@@ -450,6 +450,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.synthetic_fx.insert(ability, effects);
                 self.state.capture_linked_references(ability, effects);
             }
+            if let Some(entry_sacrifices) = self.state.object(source).and_then(|o| {
+                o.riders.iter().find_map(|r| match r {
+                    crate::object::Rider::EntrySacrifices(count) => Some(*count),
+                    _ => None,
+                })
+            }) && let Some(obj) = self.state.object_mut(ability)
+            {
+                obj.riders
+                    .push(crate::object::Rider::EntrySacrifices(entry_sacrifices));
+            }
             if let Some(version) = activated_source_version
                 && let Some(obj) = self.state.object_mut(ability)
             {

@@ -271,6 +271,11 @@ impl Tx<'_> {
             return None;
         }
         let stripped = Self::strip_is_remembered_all_alts(change_type)?;
+        let stripped = if origin == "Graveyard" {
+            Self::replace_graveyard_you_ctrl(&stripped)
+        } else {
+            stripped
+        };
         let mut probe = p.clone();
         probe.take("Origin");
         probe.take("Destination");
@@ -318,6 +323,29 @@ impl Tx<'_> {
         Some(vec![format!(
             "Effect::ForEachRemembered {{ filter: &{filter_name}, effects: &[{inner_effect}] }}"
         )])
+    }
+
+    fn replace_graveyard_you_ctrl(valid: &str) -> String {
+        valid
+            .split(',')
+            .map(|alt| {
+                let alt = alt.trim();
+                let Some((base, rest)) = alt.split_once('.') else {
+                    return if alt == "YouCtrl" {
+                        "YouOwn".to_string()
+                    } else {
+                        alt.to_string()
+                    };
+                };
+                let atoms: Vec<&str> = rest
+                    .split('+')
+                    .map(str::trim)
+                    .map(|atom| if atom == "YouCtrl" { "YouOwn" } else { atom })
+                    .collect();
+                format!("{}.{}", base.trim(), atoms.join("+"))
+            })
+            .collect::<Vec<_>>()
+            .join(",")
     }
 
     /// Which Forge `Remember*` parameter on `api` cleanly maps to

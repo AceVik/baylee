@@ -6778,6 +6778,38 @@ pub enum Effect {
     /// solved designation until it leaves the battlefield. Appended to preserve
     /// replay identities.
     SolveSource,
+    /// Shuffle all remaining legal object targets into their owners' libraries,
+    /// always shuffling `you`'s library even if zero targets remain (`CR 701.24d`).
+    ShuffleTargetsIntoYourLibrary,
+    /// Search `you`'s library once for up to one distinct card per filter bucket
+    /// in order, move all chosen cards per `find` simultaneously, then shuffle.
+    SearchLibraryEach {
+        /// Successive card filters evaluated against the same searched library.
+        filters: &'static [&'static Filter],
+        /// Destination and entry flags applied to every found card.
+        find: &'static Find,
+        /// Whether finding from an unrestricted bucket (`Filter::Any`) is optional.
+        optional: bool,
+    },
+    /// Execute `effects` in a loop where `decider` chooses whether to repeat
+    /// (`CR 608.2c`), generalizing [`Effect::RepeatProcess`] beyond the
+    /// spell/ability's own controller.
+    RepeatProcessFor {
+        /// Player who chooses whether to repeat the process.
+        decider: PlayerRel,
+        /// Body run on each pass.
+        effects: &'static [Effect],
+        /// Evaluated upper bound on iterations (`None` = unlimited).
+        max_times: Option<Amount>,
+        /// Evaluated before the loop runs; `None` means always enter.
+        pre_condition: Option<crate::Condition>,
+        /// Evaluated after each pass; `false` stops the loop.
+        post_condition: Option<crate::Condition>,
+        /// When `true`, ask `decider` before the very first pass as well.
+        optional_before_first: bool,
+        /// When `true`, record only the last pass's moved objects in `this_way`.
+        per_pass_this_way: bool,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

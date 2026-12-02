@@ -10,7 +10,7 @@ card!(
     index = index::MONKEY_CAGE,
     oracle_id = "33a11c01-89a6-446b-84da-e48fd1f27446",
     scryfall_id = "07f6be53-7a20-4e6b-a6ce-11cba06af8cb",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Monkey Cage",
         mana_cost = mana!("{5}"),
@@ -18,11 +18,12 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::EntersBattlefield(&Filter::CREATURE),
-        &[Effect::SacrificeSelfThen {
-            then: &[Effect::CreateTokenN {
+        &[
+            Effect::SacrificeSelf,
+            Effect::CreateTokenN {
                 token: &generated_tokens::MONKEY_2_2_GREEN,
                 amount: Amount::EventManaValue
-            }]
-        }]
+            }
+        ]
     ),],
 );

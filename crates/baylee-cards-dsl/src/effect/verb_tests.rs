@@ -1109,6 +1109,27 @@ fn repeat_process_body_is_visited() {
 }
 
 #[test]
+fn repeat_process_for_body_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::RepeatProcessFor {
+        decider: PlayerRel::TargetPlayerOrController,
+        effects: &[Effect::draw(2), Effect::gain_life(1)],
+        max_times: None,
+        pre_condition: None,
+        post_condition: None,
+        optional_before_first: false,
+        per_pass_this_way: false,
+    }];
+    let mut seen = 0;
+    let (mut drew, mut gained) = (false, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        drew |= matches!(effect, Effect::DrawCards { .. });
+        gained |= matches!(effect, Effect::GainLife { .. });
+    });
+    assert_eq!(seen, 3);
+    assert!(drew && gained);
+}
+
+#[test]
 fn vote_options_and_vote_objects_fallback_are_visited() {
     static OPTIONS: &[crate::VoteOption] = &[
         crate::VoteOption {

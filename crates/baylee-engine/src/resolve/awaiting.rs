@@ -656,6 +656,8 @@ pub enum AwaitingOp {
     },
     /// A search whose second find must share a land subtype with its first.
     SharedLandSearch(Box<super::shared_land::Selection>),
+    /// Multi-bucket library search sharing one inspection, shuffle, and takeover.
+    SearchLibraryEach(Box<super::each_search::Selection>),
     /// Search result awaiting a comparison with a captured mana value.
     SearchUpgrade {
         /// Normal search, or Opposition Agent's replacement.
@@ -1709,8 +1711,11 @@ pub enum AwaitingOp {
         /// Deferred CR 903.9b redirect answers restored right before moving.
         saved_redirects: Vec<(ObjectId, bool)>,
     },
-    /// Optional `"you may repeat this process"` prompt for `Effect::RepeatProcess`.
+    /// Optional `"you may repeat this process"` prompt for `Effect::RepeatProcess`
+    /// or `Effect::RepeatProcessFor`.
     RepeatProcess {
+        /// Player choosing whether to repeat.
+        decider: PlayerId,
         /// Number of passes already completed.
         completed: u32,
         /// Evaluated maximum passes (`None` = bounded only by engine safety cap).
@@ -2178,6 +2183,9 @@ impl AwaitingOp {
             Self::SharedLandSearch(selection) => {
                 selection.fingerprint().wrapping_mul(31).wrapping_add(1)
             }
+            Self::SearchLibraryEach(selection) => {
+                selection.fingerprint().wrapping_mul(31).wrapping_add(3)
+            }
             Self::SearchGroup(selection) => {
                 selection.fingerprint().wrapping_mul(31).wrapping_add(2)
             }
@@ -2391,9 +2399,10 @@ impl AwaitingOp {
                 saved_redirects,
             )),
             Self::RepeatProcess {
+                decider,
                 completed,
                 max_times,
-            } => crate::state::structural_fingerprint(&(212_u8, completed, max_times)),
+            } => crate::state::structural_fingerprint(&(212_u8, decider, completed, max_times)),
             Self::OptionVote(vote) => crate::state::structural_fingerprint(&(215_u8, vote)),
             Self::PlayCards(offer) => crate::state::structural_fingerprint(&(216_u8, offer)),
             Self::UndercityThrone => crate::state::structural_fingerprint(&217_u8),
@@ -2780,6 +2789,7 @@ impl AwaitingOp {
         match self {
             Self::DirectedSearch(selection) => selection.operation.search_operation(),
             Self::SharedLandSearch(selection) => selection.operation.search_operation(),
+            Self::SearchLibraryEach(selection) => selection.operation.search_operation(),
             Self::SearchGroup(selection) => selection.operation.search_operation(),
             Self::SearchUpgrade { operation, .. } => operation.search_operation(),
             _ => self,
@@ -2791,6 +2801,7 @@ impl AwaitingOp {
         match self {
             Self::DirectedSearch(selection) => selection.operation.search_operation_mut(),
             Self::SharedLandSearch(selection) => selection.operation.search_operation_mut(),
+            Self::SearchLibraryEach(selection) => selection.operation.search_operation_mut(),
             Self::SearchGroup(selection) => selection.operation.search_operation_mut(),
             Self::SearchUpgrade { operation, .. } => operation.search_operation_mut(),
             _ => self,

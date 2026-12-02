@@ -391,6 +391,7 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
+        | Condition::AllMatchShareColor(f)
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::SourceMatches(f)
@@ -539,6 +540,11 @@ fn effects_read_crime(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
                 pre_condition,
                 post_condition,
                 ..
+            }
+            | Effect::RepeatProcessFor {
+                pre_condition,
+                post_condition,
+                ..
             } => {
                 pre_condition.as_ref().is_some_and(condition_reads_crime)
                     || post_condition.as_ref().is_some_and(condition_reads_crime)
@@ -675,6 +681,7 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
+        | Condition::AllMatchShareColor(f)
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::SourceMatches(f)
@@ -823,112 +830,127 @@ fn effects_read_expend(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
     let mut seen = 0;
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
-        use baylee_cards_dsl::{DelayedTriggerWhen, Effect, Trigger};
-        found |= match effect {
-            Effect::IfCondition { condition, .. } | Effect::RepeatWhile { condition, .. } => {
-                condition_reads_expend(condition)
-            }
-            Effect::RepeatProcess {
-                max_times,
-                pre_condition,
-                post_condition,
-                ..
-            } => {
-                max_times.as_ref().is_some_and(amount_reads_expend)
-                    || pre_condition.as_ref().is_some_and(condition_reads_expend)
-                    || post_condition.as_ref().is_some_and(condition_reads_expend)
-            }
-            Effect::ReflexiveTrigger { condition, .. } => {
-                condition.is_some_and(condition_reads_expend)
-            }
-            Effect::RegisterDelayedTrigger {
-                when, condition, ..
-            } => {
-                matches!(
-                    when,
-                    DelayedTriggerWhen::OnTrigger {
-                        trigger: Trigger::Expended { .. },
-                        ..
-                    }
-                ) || condition.is_some_and(condition_reads_expend)
-            }
-            Effect::DrawCards { amount }
-            | Effect::GainLife { amount }
-            | Effect::LoseLife { amount, .. }
-            | Effect::DealDamage { amount, .. }
-            | Effect::AddCounter { amount, .. }
-            | Effect::PutCountersDivided { amount, .. }
-            | Effect::PutCounterChoice { amount, .. }
-            | Effect::AddCounterSource { amount, .. }
-            | Effect::CreateTokenN { amount, .. }
-            | Effect::NextSpellThisTurnCostsLess(amount)
-            | Effect::ReduceNextSpellCost {
-                generic: amount, ..
-            }
-            | Effect::CreateTokenAttached { amount, .. }
-            | Effect::ChooseCardConstrained { max: amount, .. }
-            | Effect::SearchLibraryDistinctNames { count: amount, .. }
-            | Effect::AttachChosen { max: amount, .. }
-            | Effect::AttachChosenThen { max: amount, .. } => amount_reads_expend(amount),
-            Effect::SetDynamicPT {
-                power, toughness, ..
-            } => {
-                power.as_ref().is_some_and(amount_reads_expend)
-                    || toughness.as_ref().is_some_and(amount_reads_expend)
-            }
-            Effect::CreateTokenSized {
-                amount,
-                power,
-                toughness,
-                ..
-            } => {
-                amount_reads_expend(amount)
-                    || amount_reads_expend(power)
-                    || amount_reads_expend(toughness)
-            }
-            Effect::RollDiceEx {
-                count,
-                add_modifier,
-                sub_modifier,
-                ..
-            } => {
-                amount_reads_expend(count)
-                    || amount_reads_expend(add_modifier)
-                    || amount_reads_expend(sub_modifier)
-            }
-            Effect::DamagePermanentAndController {
-                permanent_amount,
-                controller_amount,
-                ..
-            } => amount_reads_expend(permanent_amount) || amount_reads_expend(controller_amount),
-            Effect::PumpTarget {
-                power, toughness, ..
-            }
-            | Effect::PumpFilter {
-                power, toughness, ..
-            }
-            | Effect::PumpEventObject {
-                power, toughness, ..
-            } => amount_reads_expend(power) || amount_reads_expend(toughness),
-            Effect::CreateEmblem { abilities } => abilities.iter().any(ability_reads_expend),
-            Effect::Backup {
-                grant_abilities, ..
-            } => grant_abilities.iter().any(ability_reads_expend),
-            Effect::MoveAndModify {
-                counters,
-                modifiers,
-                ..
-            } => {
-                counters.iter().any(|(_, amt)| amount_reads_expend(amt))
-                    || modifiers.iter().any(modifier_reads_expend)
-            }
-            Effect::ChooseNumberEx { min, max, .. } => {
-                amount_reads_expend(min) || amount_reads_expend(max)
-            }
-            _ => false,
-        };
+        found |= effect_reads_expend(effect);
     });
     found
+}
+
+fn effect_reads_expend(effect: &baylee_cards_dsl::Effect) -> bool {
+    use baylee_cards_dsl::{DelayedTriggerWhen, Effect, Trigger};
+    match effect {
+        Effect::IfCondition { condition, .. } | Effect::RepeatWhile { condition, .. } => {
+            condition_reads_expend(condition)
+        }
+        Effect::RepeatProcess {
+            max_times,
+            pre_condition,
+            post_condition,
+            ..
+        }
+        | Effect::RepeatProcessFor {
+            max_times,
+            pre_condition,
+            post_condition,
+            ..
+        } => {
+            max_times.as_ref().is_some_and(amount_reads_expend)
+                || pre_condition.as_ref().is_some_and(condition_reads_expend)
+                || post_condition.as_ref().is_some_and(condition_reads_expend)
+        }
+        Effect::RollDiceEx {
+            count,
+            add_modifier,
+            sub_modifier,
+            ..
+        } => {
+            amount_reads_expend(count)
+                || amount_reads_expend(add_modifier)
+                || amount_reads_expend(sub_modifier)
+        }
+        Effect::ReflexiveTrigger { condition, .. } => condition.is_some_and(condition_reads_expend),
+        Effect::RegisterDelayedTrigger {
+            when, condition, ..
+        } => {
+            matches!(
+                when,
+                DelayedTriggerWhen::OnTrigger {
+                    trigger: Trigger::Expended { .. },
+                    ..
+                }
+            ) || condition.is_some_and(condition_reads_expend)
+        }
+        Effect::CreateEmblem { abilities } => abilities.iter().any(ability_reads_expend),
+        Effect::Backup {
+            grant_abilities, ..
+        } => grant_abilities.iter().any(ability_reads_expend),
+        Effect::MoveAndModify {
+            counters,
+            modifiers,
+            ..
+        } => {
+            counters.iter().any(|(_, amt)| amount_reads_expend(amt))
+                || modifiers.iter().any(modifier_reads_expend)
+        }
+        other => effect_reads_expend_amount(other),
+    }
+}
+
+fn effect_reads_expend_amount(effect: &baylee_cards_dsl::Effect) -> bool {
+    use baylee_cards_dsl::Effect;
+    match effect {
+        Effect::DrawCards { amount }
+        | Effect::GainLife { amount }
+        | Effect::LoseLife { amount, .. }
+        | Effect::DealDamage { amount, .. }
+        | Effect::AddCounter { amount, .. }
+        | Effect::PutCountersDivided { amount, .. }
+        | Effect::PutCounterChoice { amount, .. }
+        | Effect::AddCounterSource { amount, .. }
+        | Effect::CreateTokenN { amount, .. }
+        | Effect::NextSpellThisTurnCostsLess(amount)
+        | Effect::ReduceNextSpellCost {
+            generic: amount, ..
+        }
+        | Effect::CreateTokenAttached { amount, .. }
+        | Effect::ChooseCardConstrained { max: amount, .. }
+        | Effect::SearchLibraryDistinctNames { count: amount, .. }
+        | Effect::AttachChosen { max: amount, .. }
+        | Effect::AttachChosenThen { max: amount, .. } => amount_reads_expend(amount),
+        Effect::SetDynamicPT {
+            power, toughness, ..
+        } => {
+            power.as_ref().is_some_and(amount_reads_expend)
+                || toughness.as_ref().is_some_and(amount_reads_expend)
+        }
+        Effect::CreateTokenSized {
+            amount,
+            power,
+            toughness,
+            ..
+        } => {
+            amount_reads_expend(amount)
+                || amount_reads_expend(power)
+                || amount_reads_expend(toughness)
+        }
+        Effect::DamagePermanentAndController {
+            permanent_amount,
+            controller_amount,
+            ..
+        } => amount_reads_expend(permanent_amount) || amount_reads_expend(controller_amount),
+        Effect::PumpTarget {
+            power, toughness, ..
+        }
+        | Effect::PumpFilter {
+            power, toughness, ..
+        }
+        | Effect::PumpEventObject {
+            power, toughness, ..
+        } => amount_reads_expend(power) || amount_reads_expend(toughness),
+        Effect::ChooseNumberEx { min, max, .. } => {
+            amount_reads_expend(min) || amount_reads_expend(max)
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn card_reads_discard_count(def: &CardDef) -> bool {
@@ -1395,6 +1417,7 @@ fn cond_matches(
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
+        | Condition::AllMatchShareColor(f)
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::SourceMatches(f)
@@ -1602,6 +1625,12 @@ fn effects_match(
                 cond_matches(condition, cond_pred, amt_pred, 0)
             }
             Effect::RepeatProcess {
+                max_times,
+                pre_condition,
+                post_condition,
+                ..
+            }
+            | Effect::RepeatProcessFor {
                 max_times,
                 pre_condition,
                 post_condition,
@@ -1996,6 +2025,7 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
+        | Condition::AllMatchShareColor(f)
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::SourceMatches(f)
@@ -2467,6 +2497,7 @@ fn cond_reads_fm(
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
+        | Condition::AllMatchShareColor(f)
         | Condition::TargetSpellWouldDestroy(f)
         | Condition::GraveyardCardsAbove(f, _)
         | Condition::SourceMatches(f)
@@ -3073,6 +3104,12 @@ fn effects_read_fm(
                 pre_condition,
                 post_condition,
                 ..
+            }
+            | Effect::RepeatProcessFor {
+                max_times,
+                pre_condition,
+                post_condition,
+                ..
             } => {
                 max_times
                     .as_ref()
@@ -3501,6 +3538,9 @@ fn effects_read_fm(
             | Effect::GrantRememberedExilePermission { filter, .. }
             | Effect::SearchLibraryAttachedToEvent { filter, .. } => {
                 filter_reads_fm(filter, filter_pred, 0)
+            }
+            Effect::SearchLibraryEach { filters, .. } => {
+                filters.iter().any(|f| filter_reads_fm(f, filter_pred, 0))
             }
             Effect::PreventNextDamageToAttached { amount }
             | Effect::DrawThenDiscardDrawn { draw: amount, .. }
@@ -4056,6 +4096,11 @@ fn effects_read_attacked_players(effects: &'static [baylee_cards_dsl::Effect]) -
             found = true;
         }
         baylee_cards_dsl::Effect::RepeatProcess {
+            pre_condition,
+            post_condition,
+            ..
+        }
+        | baylee_cards_dsl::Effect::RepeatProcessFor {
             pre_condition,
             post_condition,
             ..

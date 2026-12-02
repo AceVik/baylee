@@ -586,9 +586,13 @@ impl Tx<'_> {
                     let count = self.dig_count(&count_raw)?;
                     let rest_dest = Self::peek_rest_dest(Rest::Move(dest), false)?;
                     let min_pick = if optional { 0 } else { pick };
+                    let reveal_all = !no_reveal && {
+                        let lower = self.oracle.to_ascii_lowercase();
+                        lower.contains("reveal ") && !lower.contains("look at")
+                    };
                     Some(vec![format!(
                         "Effect::PeekAndReveal {{ library: PlayerRel::You, count: {count}, \
-                         reveal_all: false, reveal_chosen: false, filter: &Filter::Any, \
+                         reveal_all: {reveal_all}, reveal_chosen: false, filter: &Filter::Any, \
                          min_pick: {min_pick}, max_pick: {pick}, picked: PeekPickDest::Hand, \
                          rest: {rest_dest}, if_picked: &[] }}"
                     )])

@@ -10,7 +10,7 @@ card!(
     oracle_id = "68d11f97-da97-4738-bb3e-e6730bd014e8",
     scryfall_id = "143e9057-267a-4c78-b72a-4f8018b627a8",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Death Match",
         mana_cost = mana!("{3}{B}"),
@@ -20,8 +20,7 @@ card!(
         Trigger::EntersBattlefield(&Filter::CREATURE),
         &[Effect::MayDoFor {
             player: PlayerRel::ControllerOfEvent,
-            effects: &[Effect::PumpTargetSlot {
-                slot: TargetSlot::Second,
+            effects: &[Effect::PumpTarget {
                 power: Amount::NegXFixed(3),
                 toughness: Amount::NegXFixed(3),
                 keywords: KeywordSet::EMPTY,

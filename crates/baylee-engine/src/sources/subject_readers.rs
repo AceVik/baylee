@@ -304,6 +304,11 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                 pre_condition,
                 post_condition,
                 ..
+            }
+            | Effect::RepeatProcessFor {
+                pre_condition,
+                post_condition,
+                ..
             } => {
                 pre_condition
                     .as_ref()

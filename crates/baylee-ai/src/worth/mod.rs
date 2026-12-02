@@ -2178,7 +2178,9 @@ impl HeuristicAgent {
             };
             return Some(base + bonus);
         }
-        if let Effect::RepeatProcess { effects, .. } = effect {
+        if let Effect::RepeatProcess { effects, .. } | Effect::RepeatProcessFor { effects, .. } =
+            effect
+        {
             return self.effects_worth_in(view, effects, evaluation);
         }
         if let Effect::ChooseCard {

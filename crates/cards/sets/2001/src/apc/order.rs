@@ -13,7 +13,7 @@ card!(
     oracle_id = "bc540259-459d-4561-9268-c4f323ea62d2",
     scryfall_id = "8e4f2486-1a6f-414f-9122-134390fe3b0d",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Order",
@@ -34,7 +34,7 @@ card!(
             types = TypeSet::INSTANT,
             abilities = &[spell!(&[Effect::continuous(
                 &Filter::CREATURE,
-                Modifier::AddKeyword(KeywordSet::CANT_BLOCK),
+                Modifier::CantBlock(&Filter::Any),
                 Duration::UntilEndOfTurn
             )]),],
         ),

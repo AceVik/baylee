@@ -29,7 +29,7 @@ card!(
     oracle_id = "589186e0-3ebe-46a3-a9e7-798b1712fa93",
     scryfall_id = "dccb325a-6fba-4a6f-af35-dc9e9de996a9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Koth of the Hammer",
         mana_cost = mana!("{2}{R}{R}"),

@@ -155,6 +155,7 @@ mod set_state;
 pub mod tap_energy;
 pub(crate) mod tap_group;
 use permissions::grant_play;
+mod each_search;
 mod graveyard_top;
 pub(crate) mod hidden_exile;
 pub(crate) mod play_cards;
@@ -2998,6 +2999,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
     let pending = match op {
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
         | Effect::TargetedGraveyardToTop
