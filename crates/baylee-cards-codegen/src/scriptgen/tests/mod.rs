@@ -63,6 +63,7 @@ mod wave28b;
 mod wave28c;
 mod wave28d;
 mod wave29_top;
+mod wave29_zones;
 mod wave29a;
 mod wave29b;
 mod wave29c;

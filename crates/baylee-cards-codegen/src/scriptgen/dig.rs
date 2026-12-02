@@ -963,7 +963,7 @@ impl Tx<'_> {
     /// `Amount`: a number, the X announced, or a count read as it resolves.
     /// Domain is read as the other readers read it, the basic land types
     /// among lands you control.
-    fn dig_count(&mut self, raw: &str) -> Option<String> {
+    pub(super) fn dig_count(&mut self, raw: &str) -> Option<String> {
         if let Some(def) = self.svars.get(raw.trim()).map(|d| d.trim()) {
             if def == "Count$Domain" {
                 return Some("Amount::BasicLandTypesAmong(&Filter::YOUR_LAND)".to_string());
