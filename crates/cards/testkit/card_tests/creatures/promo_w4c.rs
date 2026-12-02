@@ -1,0 +1,53 @@
+//! The tests of the `promo_w4c` creatures, one module per card.
+
+#[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
+use super::*;
+
+mod akki_underling;
+mod akuta_born_of_ash;
+mod araba_mothrider;
+mod arashi_the_sky_asunder;
+mod ayumi_the_last_visitor;
+mod bounteous_kirin;
+mod celestial_kirin;
+mod cloudhoof_kirin;
+mod deathknell_kami;
+mod deathmask_nezumi;
+mod descendant_of_kiyomaro;
+mod dreamcatcher;
+mod elder_pine_of_jukai;
+mod fiddlehead_kami;
+mod ghost_lit_nourisher;
+mod ghost_lit_redeemer;
+mod ghost_lit_stalker;
+mod ghost_lit_warder;
+mod glitterfang;
+mod godo_s_irregulars;
+mod hand_of_cruelty;
+mod hand_of_honor;
+mod haru_onna;
+mod iizuka_the_ruthless;
+mod inner_chamber_guard;
+mod jiwari_the_earth_aflame;
+mod kagemaro_first_to_suffer;
+mod kaho_minamo_historian;
+mod sabertooth_alley_cat;
+mod savra_queen_of_the_golgari;
+mod sewerdreg;
+mod shambling_shell;
+mod siege_wurm;
+mod sisters_of_stone_death;
+mod stinkweed_imp;
+mod stone_seeder_hierophant;
+mod stoneshaker_shaman;
+mod sunhome_enforcer;
+mod surveilling_sprite;
+mod thoughtpicker_witch;
+mod thundersong_trumpeter;
+mod tidewater_minion;
+mod transluminant;
+mod trophy_hunter;
+mod vindictive_mob;
+mod wizened_snitches;
+mod woebringer_demon;
+mod zephyr_spirit;
