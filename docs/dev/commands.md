@@ -173,6 +173,9 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
     into the state directory: the website is the checkout's, never a stale
     `target/site`, and a later build there does not change a running stack.
     The website's front needs `node` on `PATH`.
+  - Central's assistant answers with its development model
+    (`assistant_fake`), which calls no provider and needs no key, until an
+    administrator saves the assistant's settings on the local website.
   - It makes a fresh Central database in the stack's own PostgreSQL (roles,
     migrations, runtime grants, the Tower award issuer) and one synthetic
     administrator, `dev_admin`. Its generated password is written to

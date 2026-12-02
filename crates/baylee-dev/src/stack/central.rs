@@ -518,6 +518,10 @@ fn service_settings(launch: &Launch<'_>, fresh: &Fresh) -> Value {
             "database_user": "central_legacy",
             "database_password": fresh.legacy,
         },
+        // The assistant answers with Central's development model, which
+        // calls no provider and needs no key, until an administrator saves
+        // settings on the local website (`docs/client.md` §"The assistant").
+        "assistant_fake": true,
     })
 }
 
