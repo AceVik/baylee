@@ -817,6 +817,7 @@ fn modifier_reads_expend(modifier: &baylee_cards_dsl::Modifier) -> bool {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn effects_read_expend(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
     let mut seen = 0;
     let mut found = false;
@@ -883,6 +884,16 @@ fn effects_read_expend(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
                 amount_reads_expend(amount)
                     || amount_reads_expend(power)
                     || amount_reads_expend(toughness)
+            }
+            Effect::RollDiceEx {
+                count,
+                add_modifier,
+                sub_modifier,
+                ..
+            } => {
+                amount_reads_expend(count)
+                    || amount_reads_expend(add_modifier)
+                    || amount_reads_expend(sub_modifier)
             }
             Effect::DamagePermanentAndController {
                 permanent_amount,
@@ -1206,6 +1217,7 @@ fn card_reads_pred(
                 cond_matches(c, cond_pred, amt_pred, 0)
             }
             baylee_cards_dsl::EnterModifier::WithCounters { amount, .. }
+            | baylee_cards_dsl::EnterModifier::WithDiceRollCounters { count: amount, .. }
             | baylee_cards_dsl::EnterModifier::PayLifeUpTo(amount)
             | baylee_cards_dsl::EnterModifier::Bloodthirst(amount) => {
                 amt_matches(amount, cond_pred, amt_pred, 0)
@@ -1645,6 +1657,16 @@ fn effects_match(
                 amt_matches(amount, cond_pred, amt_pred, 0)
                     || amt_matches(power, cond_pred, amt_pred, 0)
                     || amt_matches(toughness, cond_pred, amt_pred, 0)
+            }
+            Effect::RollDiceEx {
+                count,
+                add_modifier,
+                sub_modifier,
+                ..
+            } => {
+                amt_matches(count, cond_pred, amt_pred, 0)
+                    || amt_matches(add_modifier, cond_pred, amt_pred, 0)
+                    || amt_matches(sub_modifier, cond_pred, amt_pred, 0)
             }
             Effect::DamagePermanentAndController {
                 permanent_amount,
@@ -2665,6 +2687,8 @@ fn modifier_reads_fm(
         | Modifier::LandwalkMatching(filter)
         | Modifier::LandwalkOfSubtype { lands: filter, .. }
         | Modifier::MustBeBlockedByAllAbleMatching(filter)
+        | Modifier::CantAttackUnlessCoAttackers { filter, .. }
+        | Modifier::CantBlockUnlessCoBlockers { filter, .. }
         | Modifier::RedirectDamageToYou(filter)
         | Modifier::UntapAtMost { of: filter, .. }
         | Modifier::ProtectionFrom(filter)
@@ -3217,6 +3241,16 @@ fn effects_read_fm(
                 filter_reads_fm(filter, filter_pred, 0)
                     || amt_reads_fm(power, filter_pred, 0)
                     || amt_reads_fm(toughness, filter_pred, 0)
+            }
+            Effect::RollDiceEx {
+                count,
+                add_modifier,
+                sub_modifier,
+                ..
+            } => {
+                amt_reads_fm(count, filter_pred, 0)
+                    || amt_reads_fm(add_modifier, filter_pred, 0)
+                    || amt_reads_fm(sub_modifier, filter_pred, 0)
             }
             Effect::PumpTarget {
                 power, toughness, ..

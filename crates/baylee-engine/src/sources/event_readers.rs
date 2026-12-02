@@ -388,6 +388,12 @@ fn reads_event(effect: &Effect) -> bool {
             domain: baylee_cards_dsl::RepeatDomain::Times(count),
             ..
         } => reads_amount(*count),
+        Effect::RollDiceEx {
+            count,
+            add_modifier,
+            sub_modifier,
+            ..
+        } => reads_amount(*count) || reads_amount(*add_modifier) || reads_amount(*sub_modifier),
         Effect::ChooseCard {
             chooser,
             zone,

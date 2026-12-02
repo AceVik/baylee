@@ -2559,7 +2559,7 @@ fn snapshot_hash_and_checkpoint_cover_new_riders_and_continuations() {
         .object_mut(t1)
         .unwrap()
         .riders
-        .push(Rider::TreasureManaSpent);
+        .push(Rider::TreasureManaSpent(1));
     let h_treasure = e1.state().snapshot_hash();
     assert_ne!(
         base_hash, h_treasure,

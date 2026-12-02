@@ -123,7 +123,7 @@ mod river;
 pub use discard::{DiscardReveal, DiscardThen};
 use discard::{discard_or_ask, resume_discard_destination};
 mod counter_move;
-mod dice;
+pub(crate) mod dice;
 mod dig;
 mod directed_search;
 #[cfg(test)]
@@ -988,6 +988,17 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .object(res.on_stack)
             .map_or(0, GameObject::event_amount),
         Amount::LastDieRoll => res.subject.last_die_roll.unwrap_or(0),
+        Amount::LastDiceEvenCount => res.subject.last_dice_stats.map_or(0, |s| s[0]),
+        Amount::LastDiceOddCount => res.subject.last_dice_stats.map_or(0, |s| s[1]),
+        Amount::LastDiceMaxFaceCount => res.subject.last_dice_stats.map_or(0, |s| s[2]),
+        Amount::LastDiceDistinctCount => res.subject.last_dice_stats.map_or(0, |s| s[3]),
+        Amount::TreasureManaSpent => state
+            .object(res.on_stack)
+            .and_then(|o| o.paid.as_ref())
+            .map_or_else(
+                || eval::treasure_mana_spent_on(state, res.source, source_version(state, res)),
+                |paid| crate::mana_provenance::paid_treasure_mana_count(state, paid),
+            ),
         Amount::CoinsWonThisResolution => res.subject.coins_won,
         Amount::ResolutionChosenNumber => res.subject.chosen_number.unwrap_or(0),
         Amount::RememberedCount

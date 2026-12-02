@@ -246,6 +246,28 @@ pub(super) fn keyword_static(line: &str) -> Option<&'static str> {
             Some("Modifier::MayChooseNotToUntap")
         }
         "All creatures able to block CARDNAME do so." => Some("Modifier::MustBeBlockedByAllAble"),
+        "CARDNAME must be blocked if able." => Some("Modifier::MustBeBlockedByAtLeastIfAble(1)"),
+        "CARDNAME must be blocked by two or more creatures if able." => {
+            Some("Modifier::MustBeBlockedByAtLeastIfAble(2)")
+        }
+        "CARDNAME can't attack alone." => {
+            Some("Modifier::CantAttackUnlessCoAttackers { min_others: 1, filter: &Filter::Any }")
+        }
+        "CARDNAME can't block alone." => {
+            Some("Modifier::CantBlockUnlessCoBlockers { min_others: 1, filter: &Filter::Any }")
+        }
+        "CARDNAME can't attack unless at least two other creatures attack." => {
+            Some("Modifier::CantAttackUnlessCoAttackers { min_others: 2, filter: &Filter::Any }")
+        }
+        "CARDNAME can't block unless at least two other creatures block." => {
+            Some("Modifier::CantBlockUnlessCoBlockers { min_others: 2, filter: &Filter::Any }")
+        }
+        "CARDNAME can't attack unless a creature with greater power also attacks." => {
+            Some("Modifier::CantAttackUnlessGreaterPowerAttacks")
+        }
+        "CARDNAME can't block unless a creature with greater power also blocks." => {
+            Some("Modifier::CantBlockUnlessGreaterPowerBlocks")
+        }
         "Prevent all damage that would be dealt to CARDNAME." => {
             Some("Modifier::PreventDamageFrom(&Filter::Any)")
         }

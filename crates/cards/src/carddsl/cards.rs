@@ -113,7 +113,8 @@ pub fn encode_card_face(def: &CardDef, face_idx: usize) -> CardDslFeatures {
             | EnterModifier::Bloodthirst(_)
             | EnterModifier::Devour { .. }
             | EnterModifier::Sunburst
-            | EnterModifier::Tribute(_) => {
+            | EnterModifier::Tribute(_)
+            | EnterModifier::WithDiceRollCounters { .. } => {
                 s[83] = 1.0;
             }
             EnterModifier::ChooseColor | EnterModifier::ChooseColorExcept(_) => s[84] = 1.0,

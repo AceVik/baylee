@@ -168,7 +168,7 @@ fn wave22d_cant_put_counter_hidden_keywords_colors_and_must_attack() {
         "Name:BadUnknownCounter\nTypes:Enchantment\nS:Mode$ CantPutCounter | ValidCard$ Creature | CounterType$ NOT_A_COUNTER",
         "Name:BadAddColorless\nTypes:Enchantment\nS:Mode$ Continuous | Affected$ Creature | AddColor$ Colorless",
         "Name:BadCantHaveKw\nTypes:Enchantment\nS:Mode$ Continuous | Affected$ Creature | CantHaveKeyword$ FakeKeyword",
-        "Name:BadHiddenKw\nTypes:Enchantment\nS:Mode$ Continuous | Affected$ Creature | AddHiddenKeyword$ CARDNAME must be blocked if able.",
+        "Name:BadHiddenKw\nTypes:Enchantment\nS:Mode$ Continuous | Affected$ Creature | AddHiddenKeyword$ CARDNAME has unknown restriction.",
         "Name:BadSecondaryMustAttack\nTypes:Creature\nPT:2/2\nS:Mode$ MustAttack | ValidCreature$ Card.Self | Secondary$ False",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");

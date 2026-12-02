@@ -59,6 +59,7 @@ mod spell_endings;
 mod storm;
 mod stun_counters;
 mod underdome_acceptance;
+mod wave28_dice_text_stubs;
 pub mod counter_resources {
     pub use baylee_card_testkit::card_tests::counter_resources::*;
 

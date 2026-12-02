@@ -346,6 +346,11 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CanBlockAdditional(_)
         | Modifier::CanBlockAnyNumber
         | Modifier::MustBeBlockedByAllAble
+        | Modifier::MustBeBlockedByAtLeastIfAble(_)
+        | Modifier::CantAttackUnlessCoAttackers { .. }
+        | Modifier::CantBlockUnlessCoBlockers { .. }
+        | Modifier::CantAttackUnlessGreaterPowerAttacks
+        | Modifier::CantBlockUnlessGreaterPowerBlocks
         | Modifier::MustBeBlockedByAllAbleMatching(_)
         | Modifier::AssignsNoCombatDamage
         | Modifier::AssignCombatDamageUsingToughness
@@ -2243,6 +2248,17 @@ mod tests {
             Modifier::CanBlockAdditional(1),
             Modifier::CanBlockAnyNumber,
             Modifier::MustBeBlockedByAllAble,
+            Modifier::MustBeBlockedByAtLeastIfAble(1),
+            Modifier::CantAttackUnlessCoAttackers {
+                min_others: 1,
+                filter: &Filter::Any,
+            },
+            Modifier::CantBlockUnlessCoBlockers {
+                min_others: 1,
+                filter: &Filter::Any,
+            },
+            Modifier::CantAttackUnlessGreaterPowerAttacks,
+            Modifier::CantBlockUnlessGreaterPowerBlocks,
             Modifier::MustBeBlockedByAllAbleMatching(&Filter::CREATURE),
             Modifier::AssignsNoCombatDamage,
             Modifier::BlocksEachAttackerIfAble,
@@ -2739,6 +2755,17 @@ mod tests {
                 reduction: baylee_core::mana::ManaCost::parse("{1}"),
                 check: baylee_cards_dsl::TargetCostCheck::TargetControllerGraveyardAtLeast(8),
             },
+            Modifier::MustBeBlockedByAtLeastIfAble(1),
+            Modifier::CantAttackUnlessCoAttackers {
+                min_others: 1,
+                filter: &baylee_cards_dsl::Filter::Any,
+            },
+            Modifier::CantBlockUnlessCoBlockers {
+                min_others: 1,
+                filter: &baylee_cards_dsl::Filter::Any,
+            },
+            Modifier::CantAttackUnlessGreaterPowerAttacks,
+            Modifier::CantBlockUnlessGreaterPowerBlocks,
         ]
     }
 
@@ -2777,7 +2804,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            331,
+            336,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -2917,7 +2944,7 @@ mod tests {
         // Wave 17c adds GrantsUnearth, GrantsScavengeManaCost, and GrantsDredge on
         // Layer::Ability (+3 locking -> 70) and ten cost/permission modifiers on
         // Layer::Text (+10 rules-only -> 194).
-        assert_eq!((locking, all.len() - locking), (94, 237));
+        assert_eq!((locking, all.len() - locking), (94, 247));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

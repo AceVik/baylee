@@ -170,10 +170,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             Some((object.version, object.characteristics().power.unwrap_or(0)))
         });
         let aura_successor = self.aura_successor(trigger);
-        let (source_snow_spent, source_entry_sacrifices, source_mana_types, source_convoked) = self
+        let (
+            source_snow_spent,
+            source_treasure_spent,
+            source_entry_sacrifices,
+            source_mana_types,
+            source_convoked,
+        ) = self
             .state
             .damage_source(trigger.source, trigger.source_version)
-            .map_or((0, 0, None, 0), |src| {
+            .map_or((0, 0, 0, None, 0), |src| {
                 let snow = src
                     .paid
                     .as_ref()
@@ -215,7 +221,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         _ => None,
                     })
                     .unwrap_or(0);
-                (snow, sacs, mana_types, convoked)
+                let treasure = src
+                    .paid
+                    .as_ref()
+                    .map(|p| crate::mana_provenance::paid_treasure_mana_count(&self.state, p))
+                    .or_else(|| {
+                        let n = src.treasure_mana_spent_count();
+                        (n > 0).then_some(n)
+                    })
+                    .unwrap_or(0);
+                (snow, treasure, sacs, mana_types, convoked)
             });
         let event_mana_spent = trigger.event_object.and_then(|ev| {
             self.state
@@ -231,6 +246,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 object
                     .riders
                     .push(crate::object::Rider::SnowManaSpent(source_snow_spent));
+            }
+            if source_treasure_spent > 0 {
+                object.riders.push(crate::object::Rider::TreasureManaSpent(
+                    source_treasure_spent,
+                ));
             }
             if source_entry_sacrifices > 0 {
                 object.riders.push(crate::object::Rider::EntrySacrifices(

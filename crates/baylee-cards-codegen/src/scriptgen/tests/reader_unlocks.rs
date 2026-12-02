@@ -6975,8 +6975,6 @@ fn wave19c_etb_counter_card_name_and_refusals() {
         "Name:BareMain1\nManaCost:1 G\nTypes:Sorcery\n\
          A:SP$ Effect | Duration$ Permanent | Triggers$ T\n\
          SVar:T:Mode$ Phase | Phase$ Main1 | ValidPlayer$ You | OneOff$ True | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
-        "Name:LureSolo\nManaCost:2 G\nTypes:Creature\nPT:3/3\nK:CARDNAME must be blocked if able.",
-        "Name:AloneRefusal\nManaCost:2 R\nTypes:Creature\nPT:3/3\nK:CARDNAME can't attack alone.",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }

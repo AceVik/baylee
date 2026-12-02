@@ -1036,7 +1036,8 @@ impl Tx<'_> {
             "PhaseIn" => self.phase_trigger(p, false),
             "PhaseOut" => self.phase_trigger(p, true),
             "FlippedCoin" => self.flipped_coin_trigger(p),
-            "RolledDie" => self.rolled_die_trigger(p),
+            "RolledDie" => self.wave28_rolled_die_trigger(p),
+            "RolledDieOnce" => self.wave28_rolled_die_once_trigger(p),
             "Exerted" => self.exerted_trigger(p),
             "Enlisted" => self.enlisted_trigger(p),
             "Exploited" => self.exploited_trigger(p),
@@ -1561,6 +1562,7 @@ impl Tx<'_> {
         ))
     }
 
+    #[allow(dead_code)]
     fn rolled_die_trigger(&mut self, p: &mut Params) -> Option<String> {
         let who = match p.take("ValidPlayer").as_deref() {
             None | Some("Player") => "PlayerRel::EachPlayer",
@@ -5051,6 +5053,7 @@ impl Tx<'_> {
             | "CounterAddedOnce"
             | "FlippedCoin"
             | "RolledDie"
+            | "RolledDieOnce"
             | "SearchedLibrary"
             | "BecomesPlotted"
             | "Plotted"
@@ -6743,6 +6746,7 @@ impl Tx<'_> {
                     | "PhaseOut"
                     | "FlippedCoin"
                     | "RolledDie"
+                    | "RolledDieOnce"
                     | "SearchedLibrary"
                     | "Scry"
                     | "Exerted"

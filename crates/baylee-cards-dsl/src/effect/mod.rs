@@ -6744,6 +6744,36 @@ pub enum Effect {
         /// How many counters to remove.
         count: RemoveCounterCount,
     },
+    /// Roll `count` `sides`-sided dice for the controller (`CR 706.1–6`),
+    /// applying active `Modifier::RollAdditionalDieIgnoreLowest` replacements,
+    /// aggregating kept results by `mode`, adding `add_modifier` and subtracting
+    /// `sub_modifier` (clamped to `0..`), and populating `Amount::LastDieRoll`
+    /// plus even/odd/max-face/distinct result counts (*Diviner's Portent*,
+    /// *Revivify*, *The Deck of Many Things*, *Berserker's Frenzy*, *Clown Car*,
+    /// *Luck Bobblehead*, *Circuits Act*). Appended to preserve replay identities.
+    RollDiceEx {
+        /// Number of dice to roll before CR 706.6 replacement modifiers.
+        count: Amount,
+        /// Number of faces on each die (`4`, `6`, `8`, `10`, `12`, `20`, etc.).
+        sides: u8,
+        /// Dynamic bonus added to the aggregated roll result (`CR 706.2`).
+        add_modifier: Amount,
+        /// Dynamic penalty subtracted from the aggregated roll result (`CR 706.2`).
+        sub_modifier: Amount,
+        /// How multiple kept natural results are combined before modifiers.
+        mode: DiceRollMode,
+    },
+}
+
+/// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DiceRollMode {
+    /// Sum all kept die results (*Clown Car*, *Pair o' Dice Lost*, single-die rolls).
+    Sum,
+    /// Ignore all but the highest kept die result (*Berserker's Frenzy*, *Iron Mastiff*).
+    Highest,
+    /// Absolute difference between highest and lowest kept die results.
+    Difference,
 }
 
 /// Candidate player filter evaluated at resolution by [`Effect::ChoosePlayerEx`].

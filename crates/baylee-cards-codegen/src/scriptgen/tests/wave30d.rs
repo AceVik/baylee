@@ -107,9 +107,9 @@ fn wave30d_keeps_unsound_refusal_boundaries_strict() {
          SVar:DBReturn:DB$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Artifact.YouCtrl+cmcLE3,Creature.YouCtrl+cmcLE3\n\
          SVar:ETBCreat:Event$ Moved | ValidCard$ Creature.IsRemembered | Destination$ Battlefield | ReplaceWith$ DBPutP1P1 | ReplacementResult$ Updated\n\
          SVar:DBPutP1P1:DB$ PutCounter | Defined$ ReplacedCard | CounterType$ P1P1 | ETB$ True | CounterNum$ 1",
-        // keyword CARDNAME "must be blocked if able" (not Lure MustBeBlockedByAllAble).
-        "Name:LureCheckShape\nManaCost:2 G\nTypes:Creature\nPT:3/3\n\
-         K:CARDNAME must be blocked if able.",
+        // single-source lethal-damage clause remains refused as an unmodelled CARDNAME keyword.
+        "Name:SingleSourceLethalShape\nManaCost:3 B R\nTypes:Creature\nPT:4/4\n\
+         K:CARDNAME can't be destroyed by lethal damage unless lethal damage dealt by a single source is marked on it.",
         // RememberObjects$ Valid with non-prevent ReplaceWith must stay refused.
         "Name:BadValidEffect\nManaCost:2 G\nTypes:Instant\n\
          A:SP$ Effect | ReplacementEffects$ R\n\

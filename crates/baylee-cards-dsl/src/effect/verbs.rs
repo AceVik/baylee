@@ -1554,6 +1554,7 @@ impl Effect {
             | Effect::BecomeCopy { .. }
             | Effect::CopySpellOrAbility { .. }
             | Effect::RollDice { .. }
+            | Effect::RollDiceEx { .. }
             | Effect::GrantProtectionFromChosenColorUntilEot { .. }
             | Effect::PutNinjutsuOntoBattlefield
             | Effect::Myriad

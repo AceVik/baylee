@@ -141,6 +141,7 @@ const fn breaks_zone_run(event: &GameEvent) -> bool {
             | GameEvent::Shuffled { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::DiceRolled { .. }
+            | GameEvent::DiceBatchRolled { .. }
             | GameEvent::ManaProduced { .. }
     )
 }

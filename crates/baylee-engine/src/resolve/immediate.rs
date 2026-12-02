@@ -2072,6 +2072,27 @@ pub(super) fn exec_immediate(
             res.subject.last_die_roll = Some(result);
             None
         }
+        Effect::RollDiceEx {
+            count,
+            sides,
+            add_modifier,
+            sub_modifier,
+            mode,
+        } => {
+            let dice = amount2(&count, state, you, res);
+            let add_mod = amount2(&add_modifier, state, you, res);
+            let sub_mod = amount2(&sub_modifier, state, you, res);
+            let outcome =
+                super::dice::roll_dice_ex(state, you, dice, sides, add_mod, sub_mod, mode);
+            res.subject.last_die_roll = Some(outcome.value);
+            res.subject.last_dice_stats = Some([
+                outcome.even,
+                outcome.odd,
+                outcome.max_face,
+                outcome.distinct,
+            ]);
+            None
+        }
         Effect::IfDieRollInRange {
             min,
             max,
@@ -5456,13 +5477,13 @@ pub(super) fn resolution_condition(
                 || eval::object_was_sneaked(state, res.source, source_version(state, res)),
                 |o| o.riders.contains(&crate::object::Rider::Sneaked),
             ),
-        Condition::TreasureManaWasSpent => {
-            state
-                .object(res.on_stack)
-                .and_then(|o| o.paid.as_ref())
-                .is_some_and(|paid| crate::mana_provenance::paid_spent_treasure_mana(state, paid))
-                || eval::object_spent_treasure_mana(state, res.source, source_version(state, res))
-        }
+        Condition::TreasureManaWasSpent => state
+            .object(res.on_stack)
+            .and_then(|o| o.paid.as_ref())
+            .map_or_else(
+                || eval::object_spent_treasure_mana(state, res.source, source_version(state, res)),
+                |paid| crate::mana_provenance::paid_spent_treasure_mana(state, paid),
+            ),
         Condition::RememberedMatches(filter) => res.subject.remembered().is_some_and(|list| {
             list.iter()
                 .any(|rem| remembered::remembered_item_matches_filter(filter, state, res, rem))

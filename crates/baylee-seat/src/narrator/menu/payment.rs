@@ -739,6 +739,7 @@ fn reads_mana_spent(card: CardIdentity, face_idx: usize) -> bool {
         face.enter_modifiers.iter().any(|modifier| match modifier {
             EnterModifier::TappedUnlessCondition(c) => cond_reads_mana_spent(c, 0),
             EnterModifier::WithCounters { amount, .. }
+            | EnterModifier::WithDiceRollCounters { count: amount, .. }
             | EnterModifier::PayLifeUpTo(amount)
             | EnterModifier::Bloodthirst(amount) => amount_reads_mana_spent(amount, 0),
             EnterModifier::WithCountersIf {
@@ -821,7 +822,9 @@ fn amount_reads_mana_spent(amount: &Amount, depth: u8) -> bool {
         return false;
     }
     match amount {
-        Amount::ManaColorSpentToCast(_) | Amount::ColorsOfManaSpentToCast => true,
+        Amount::ManaColorSpentToCast(_)
+        | Amount::ColorsOfManaSpentToCast
+        | Amount::TreasureManaSpent => true,
         Amount::IfCondition {
             condition,
             then,
@@ -903,9 +906,20 @@ fn effects_read_mana_spent(effects: &'static [Effect]) -> bool {
             | Effect::Mobilize(amount)
             | Effect::Endure(amount)
             | Effect::Repeat { times: amount, .. }
+            | Effect::RollDice { count: amount, .. }
             | Effect::ChooseCard { max: amount, .. }
             | Effect::ChooseCardConstrained { max: amount, .. } => {
                 amount_reads_mana_spent(amount, 0)
+            }
+            Effect::RollDiceEx {
+                count,
+                add_modifier,
+                sub_modifier,
+                ..
+            } => {
+                amount_reads_mana_spent(count, 0)
+                    || amount_reads_mana_spent(add_modifier, 0)
+                    || amount_reads_mana_spent(sub_modifier, 0)
             }
             Effect::PumpTarget {
                 power, toughness, ..

@@ -2269,10 +2269,10 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(203);
             count.hash(h);
         }
-        crate::object::Rider::TreasureManaSpent => {
+        crate::object::Rider::TreasureManaSpent(count) => {
             h.u8(255);
             h.u16(551);
-            h.u8(1);
+            count.hash(h);
         }
         crate::object::Rider::SecondChosenPlayer(p) => {
             h.u8(255);
@@ -3280,10 +3280,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(player.get());
                 h.u8(*mode);
             }
-            Rider::TreasureManaSpent => {
+            Rider::TreasureManaSpent(count) => {
                 h.u8(255);
                 h.u16(551);
-                h.u8(1);
+                count.hash(h);
             }
             Rider::SecondChosenPlayer(p) => {
                 h.u8(255);

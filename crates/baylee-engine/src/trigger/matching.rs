@@ -1822,6 +1822,43 @@ fn matches(
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
         }
+        (Trigger::DiceRolledOnce { who, .. }, GameEvent::DiceBatchRolled { player, .. }) => {
+            eval::players_for_source(*who, state, you, Some(source))
+                .is_some_and(|seats| seats.contains(player))
+        }
+        (
+            Trigger::DieRolledInRange {
+                who,
+                min,
+                max,
+                sides,
+                ..
+            },
+            GameEvent::DiceRolled {
+                player,
+                sides: rolled_sides,
+                result,
+            },
+        ) => {
+            sides.is_none_or(|want| *rolled_sides == u32::from(want))
+                && *result >= u32::from(*min)
+                && *result <= u32::from(*max)
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+        }
+        (
+            Trigger::DieRolledHighestNatural { who },
+            GameEvent::DiceRolled {
+                player,
+                sides,
+                result,
+            },
+        ) => {
+            *sides > 0
+                && *result == *sides
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+        }
         (
             Trigger::ChangesZoneAll {
                 origin,

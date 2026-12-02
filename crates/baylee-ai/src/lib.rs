@@ -491,14 +491,21 @@ impl HeuristicAgent {
                 ..
             } => {
                 let chosen = self.attack(view, &squad, &defenders);
+                let obeyed = combat::obey_attack_rules(
+                    chosen,
+                    &required,
+                    &alone,
+                    minimum_required,
+                    &limits,
+                    &defenders,
+                );
                 PlayerAction::DeclareAttackers {
-                    attackers: combat::obey_attack_rules(
-                        chosen,
+                    attackers: combat::enforce_co_attackers(
+                        self,
+                        view,
+                        obeyed,
                         &required,
-                        &alone,
                         minimum_required,
-                        &limits,
-                        &defenders,
                     ),
                 }
             }

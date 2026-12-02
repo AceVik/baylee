@@ -141,6 +141,8 @@ pub struct AttackRules<'a> {
     requirements: Vec<&'a crate::effects::ContinuousEffect>,
     must_attack_player: Vec<&'a crate::effects::ContinuousEffect>,
     alone: Vec<&'a crate::effects::ContinuousEffect>,
+    co_attackers: Vec<&'a crate::effects::ContinuousEffect>,
+    greater_power_attackers: Vec<&'a crate::effects::ContinuousEffect>,
     idle_defenders: Vec<&'a crate::effects::ContinuousEffect>,
     cant_attack_you: Vec<&'a crate::effects::ContinuousEffect>,
     cant_attack_you_or_pws: Vec<&'a crate::effects::ContinuousEffect>,
@@ -171,6 +173,8 @@ impl<'a> AttackRules<'a> {
         let mut requirements = Vec::new();
         let mut must_attack_player = Vec::new();
         let mut alone = Vec::new();
+        let mut co_attackers = Vec::new();
+        let mut greater_power_attackers = Vec::new();
         let mut idle_defenders = Vec::new();
         let mut cant_attack_you = Vec::new();
         let mut cant_attack_you_or_pws = Vec::new();
@@ -195,6 +199,10 @@ impl<'a> AttackRules<'a> {
                 Modifier::AttacksEachCombat => requirements.push(fx),
                 Modifier::MustAttackPlayer(_) => must_attack_player.push(fx),
                 Modifier::AttacksAloneOnly => alone.push(fx),
+                Modifier::CantAttackUnlessCoAttackers { .. } => co_attackers.push(fx),
+                Modifier::CantAttackUnlessGreaterPowerAttacks => {
+                    greater_power_attackers.push(fx);
+                }
                 Modifier::CantAttackYou => cant_attack_you.push(fx),
                 Modifier::CantAttackYouOrYourPlaneswalkers => cant_attack_you_or_pws.push(fx),
                 Modifier::CantBeAttackedBy(_) => cant_be_attacked_by.push(fx),
@@ -228,6 +236,8 @@ impl<'a> AttackRules<'a> {
             requirements,
             must_attack_player,
             alone,
+            co_attackers,
+            greater_power_attackers,
             idle_defenders,
             cant_attack_you,
             cant_attack_you_or_pws,
@@ -253,6 +263,129 @@ impl<'a> AttackRules<'a> {
                 .iter()
                 .any(|effect| crate::effects::applies_to(self.state, effect, object))
         })
+    }
+
+    /// Whether any co-attacker group restriction (`CR 508.1b`) is in force.
+    #[must_use]
+    pub fn has_group_restrictions(&self) -> bool {
+        !self.co_attackers.is_empty() || !self.greater_power_attackers.is_empty()
+    }
+
+    /// Whether `creature`'s co-attacker and greater-power restrictions
+    /// (`CR 508.1b`) are satisfied by the declared attacker set `group`.
+    #[must_use]
+    pub fn satisfies_group_for(&self, creature: ObjectId, group: &[ObjectId]) -> bool {
+        if !self.has_group_restrictions() {
+            return true;
+        }
+        let Some(obj) = self.state.object(creature) else {
+            return false;
+        };
+        for fx in &self.co_attackers {
+            let baylee_cards_dsl::Modifier::CantAttackUnlessCoAttackers { min_others, filter } =
+                fx.modifier
+            else {
+                continue;
+            };
+            if !crate::effects::applies_to(self.state, fx, obj) {
+                continue;
+            }
+            let count = group
+                .iter()
+                .copied()
+                .filter(|&other_id| {
+                    other_id != creature
+                        && self.state.object(other_id).is_some_and(|other| {
+                            crate::eval::matches(
+                                filter,
+                                self.state,
+                                other,
+                                fx.controller,
+                                fx.source.unwrap_or(creature),
+                            )
+                        })
+                })
+                .count();
+            if count < usize::from(min_others) {
+                return false;
+            }
+        }
+        for fx in &self.greater_power_attackers {
+            if !crate::effects::applies_to(self.state, fx, obj) {
+                continue;
+            }
+            let my_power = obj.characteristics().power.unwrap_or(0);
+            let has_greater = group.iter().copied().any(|other_id| {
+                other_id != creature
+                    && self
+                        .state
+                        .object(other_id)
+                        .is_some_and(|other| other.characteristics().power.unwrap_or(0) > my_power)
+            });
+            if !has_greater {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether every creature in `group` satisfies all active co-attacker
+    /// restrictions (`CR 508.1b`).
+    #[must_use]
+    pub fn satisfies_group(&self, group: &[ObjectId]) -> bool {
+        !self.has_group_restrictions()
+            || group
+                .iter()
+                .all(|&creature| self.satisfies_group_for(creature, group))
+    }
+
+    /// Fixed-point pruning removing candidate attackers whose co-attacker or
+    /// greater-power restrictions cannot be satisfied within `candidates`
+    /// under `max_attackers` and `attacks_alone` (`CR 508.1b`).
+    pub fn prune_ineligible_candidates(&self, candidates: &mut Vec<ObjectId>) {
+        if !self.has_group_restrictions() {
+            return;
+        }
+        let max_cap = self.max_attackers.unwrap_or(usize::MAX);
+        loop {
+            let before = candidates.len();
+            let non_alone: Vec<ObjectId> = candidates
+                .iter()
+                .copied()
+                .filter(|&id| !self.attacks_alone(id))
+                .collect();
+            candidates.retain(|&id| {
+                if self.attacks_alone(id) {
+                    return max_cap >= 1 && self.satisfies_group_for(id, &[id]);
+                }
+                let Some(obj) = self.state.object(id) else {
+                    return false;
+                };
+                let min_group = self
+                    .co_attackers
+                    .iter()
+                    .filter(|fx| crate::effects::applies_to(self.state, fx, obj))
+                    .filter_map(|fx| match fx.modifier {
+                        baylee_cards_dsl::Modifier::CantAttackUnlessCoAttackers {
+                            min_others,
+                            ..
+                        } => Some(usize::from(min_others).saturating_add(1)),
+                        _ => None,
+                    })
+                    .chain(
+                        self.greater_power_attackers
+                            .iter()
+                            .filter(|fx| crate::effects::applies_to(self.state, fx, obj))
+                            .map(|_| 2_usize),
+                    )
+                    .max()
+                    .unwrap_or(1);
+                min_group <= max_cap && self.satisfies_group_for(id, &non_alone)
+            });
+            if candidates.len() == before {
+                break;
+            }
+        }
     }
 
     /// Maximum simultaneously satisfiable requirements among legal free attackers.
@@ -332,6 +465,22 @@ impl<'a> AttackRules<'a> {
             .unwrap_or(0)
     }
 
+    /// Untaxed-capable attackers for `player` after pruning impossible
+    /// co-attacker candidates (`CR 508.1b`, `CR 508.1d`).
+    #[must_use]
+    pub fn untaxed_eligible_pool(&self, player: PlayerId, legal: &[Defender]) -> Vec<ObjectId> {
+        let mut pool: Vec<ObjectId> = self
+            .state
+            .battlefield_seen()
+            .filter(|&id| {
+                can_attack(self.state, player, id)
+                    && legal.iter().any(|&d| self.untaxed_allows(id, d))
+            })
+            .collect();
+        self.prune_ineligible_candidates(&mut pool);
+        pool
+    }
+
     /// Maximum total number of untaxed attack requirements `player` can obey
     /// simultaneously across a legal declaration (CR 508.1d).
     #[must_use]
@@ -339,28 +488,146 @@ impl<'a> AttackRules<'a> {
         if self.max_attackers == Some(0) || legal.is_empty() {
             return 0;
         }
-        let mut together_scores = Vec::new();
+        if !self.has_group_restrictions() {
+            let mut together_scores = Vec::new();
+            let mut best_alone = 0_u32;
+            for id in self.state.battlefield_seen() {
+                if !can_attack(self.state, player, id) {
+                    continue;
+                }
+                let score = self.max_free_requirement_score(id, legal);
+                if score == 0 {
+                    continue;
+                }
+                if self.attacks_alone(id) {
+                    best_alone = best_alone.max(score);
+                } else {
+                    together_scores.push(score);
+                }
+            }
+            together_scores.sort_unstable_by(|a, b| b.cmp(a));
+            let take = together_scores
+                .len()
+                .min(self.max_attackers.unwrap_or(usize::MAX));
+            let group_sum: u32 = together_scores[..take].iter().copied().sum();
+            return group_sum.max(best_alone);
+        }
+        let pool = self.untaxed_eligible_pool(player, legal);
         let mut best_alone = 0_u32;
-        for id in self.state.battlefield_seen() {
-            if !can_attack(self.state, player, id) {
-                continue;
-            }
+        let mut together: Vec<(ObjectId, u32)> = Vec::new();
+        for id in pool {
             let score = self.max_free_requirement_score(id, legal);
-            if score == 0 {
-                continue;
-            }
             if self.attacks_alone(id) {
                 best_alone = best_alone.max(score);
             } else {
-                together_scores.push(score);
+                together.push((id, score));
             }
         }
-        together_scores.sort_unstable_by(|a, b| b.cmp(a));
-        let take = together_scores
-            .len()
-            .min(self.max_attackers.unwrap_or(usize::MAX));
-        let group_sum: u32 = together_scores[..take].iter().copied().sum();
+        let cap = self.max_attackers.unwrap_or(usize::MAX);
+        if together.len() <= cap {
+            let group_sum: u32 = together.iter().map(|&(_, s)| s).sum();
+            return group_sum.max(best_alone);
+        }
+        let best_group = self.best_capped_group(&together, cap);
+        let group_sum: u32 = best_group
+            .iter()
+            .filter_map(|id| together.iter().find(|(c, _)| c == id).map(|&(_, s)| s))
+            .sum();
         group_sum.max(best_alone)
+    }
+
+    fn best_capped_group(&self, together: &[(ObjectId, u32)], cap: usize) -> Vec<ObjectId> {
+        if cap == 0 || together.is_empty() {
+            return Vec::new();
+        }
+        if together.len() <= 14 {
+            let mut sorted = together.to_vec();
+            sorted.sort_by_key(|a| std::cmp::Reverse(a.1));
+            let mut state = CappedGroupSearch {
+                rules: self,
+                items: &sorted,
+                cap,
+                cur: Vec::new(),
+                best_score: 0,
+                best: Vec::new(),
+            };
+            capped_group_dfs(&mut state, 0, 0);
+            return state.best;
+        }
+        let mut sorted = together.to_vec();
+        sorted.sort_by_key(|a| std::cmp::Reverse(a.1));
+        let candidate: Vec<ObjectId> = sorted.iter().take(cap).map(|&(id, _)| id).collect();
+        if self.satisfies_group(&candidate) {
+            candidate
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Builds `(required, minimum_required)` accounting for co-attacker helpers
+    /// when a required creature cannot attack without untaxed companions (`CR 508.1d`).
+    #[must_use]
+    pub fn required_plan_with_pool(
+        &self,
+        scored: &[(ObjectId, u32)],
+        player: PlayerId,
+        legal: &[Defender],
+    ) -> (Vec<ObjectId>, u32) {
+        if !self.has_group_restrictions() {
+            return self.required_plan(scored);
+        }
+        if scored.is_empty() || self.max_attackers == Some(0) || legal.is_empty() {
+            return (Vec::new(), 0);
+        }
+        let pool = self.untaxed_eligible_pool(player, legal);
+        let scored_in_pool: Vec<(ObjectId, u32)> = scored
+            .iter()
+            .copied()
+            .filter(|(id, _)| pool.contains(id))
+            .collect();
+        if scored_in_pool.is_empty() {
+            return (Vec::new(), 0);
+        }
+        let (mut req, mut min_req) = self.required_plan(&scored_in_pool);
+        if req.is_empty() || min_req == 0 {
+            return (req, min_req);
+        }
+        let non_alone_req: Vec<ObjectId> = req
+            .iter()
+            .copied()
+            .filter(|&id| !self.attacks_alone(id))
+            .collect();
+        if non_alone_req.is_empty() || self.satisfies_group(&non_alone_req) {
+            return (req, min_req);
+        }
+        let helpers: Vec<ObjectId> = pool
+            .into_iter()
+            .filter(|id| !self.attacks_alone(*id) && !non_alone_req.contains(id))
+            .collect();
+        let together: Vec<(ObjectId, u32)> = non_alone_req
+            .iter()
+            .map(|&id| {
+                let s = scored_in_pool
+                    .iter()
+                    .find(|&&(c, _)| c == id)
+                    .map_or(1, |&(_, s)| s);
+                (id, s)
+            })
+            .chain(helpers.iter().map(|&id| (id, 0)))
+            .collect();
+        let cap = self.max_attackers.unwrap_or(together.len());
+        let witness = self.best_capped_group(&together, cap);
+        if witness.is_empty() {
+            return (Vec::new(), 0);
+        }
+        min_req = u32::try_from(witness.len()).unwrap_or(u32::MAX);
+        req = witness;
+        for h in helpers {
+            if !req.contains(&h) {
+                req.push(h);
+            }
+        }
+        (req, min_req)
     }
 
     /// Builds `(required, minimum_required)` for `Pending::ChooseAttackers`
@@ -903,6 +1170,40 @@ impl<'a> AttackRules<'a> {
             .filter(|d| self.allows(creature, *d))
             .collect()
     }
+}
+
+struct CappedGroupSearch<'b, 'a> {
+    rules: &'b AttackRules<'a>,
+    items: &'b [(ObjectId, u32)],
+    cap: usize,
+    cur: Vec<ObjectId>,
+    best_score: u32,
+    best: Vec<ObjectId>,
+}
+
+fn capped_group_dfs(s: &mut CappedGroupSearch<'_, '_>, idx: usize, score: u32) {
+    if idx == s.items.len() {
+        if score > s.best_score && s.rules.satisfies_group(&s.cur) {
+            s.best_score = score;
+            s.best.clone_from(&s.cur);
+        }
+        return;
+    }
+    let rem_score: u32 = s.items[idx..].iter().map(|&(_, sc)| sc).sum();
+    if score.saturating_add(rem_score) < s.best_score {
+        return;
+    }
+    if score.saturating_add(rem_score) == s.best_score
+        && (s.best_score == 0 || s.cur.len() >= s.best.len())
+    {
+        return;
+    }
+    if s.cur.len() < s.cap {
+        s.cur.push(s.items[idx].0);
+        capped_group_dfs(s, idx + 1, score.saturating_add(s.items[idx].1));
+        s.cur.pop();
+    }
+    capped_group_dfs(s, idx + 1, score);
 }
 fn matches_attack_tax_target(
     state: &GameState,

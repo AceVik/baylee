@@ -430,33 +430,47 @@ pub fn block_options(
     mana_reach: u64,
 ) -> Vec<crate::choice::BlockOption> {
     let rules = BlockRules::new(state).reaching(mana_reach);
-    let candidates: Vec<ObjectId> = ready_blockers(state, defending);
-    let blockable: Vec<ObjectId> = state
-        .combat
-        .attackers()
-        .iter()
-        .map(|a| a.creature)
-        .filter(|attacker| {
-            menace_satisfiable_by(state, defending, *attacker, &candidates, |blocker| {
-                rules.allows(blocker, *attacker)
-            })
-        })
-        .collect();
-    candidates
-        .iter()
-        .copied()
-        .filter_map(|blocker| {
-            let attackers: Vec<ObjectId> = blockable
-                .iter()
-                .copied()
-                .filter(|attacker| {
-                    can_block(state, defending, blocker, *attacker)
-                        && rules.allows(blocker, *attacker)
+    let mut candidates: Vec<ObjectId> = ready_blockers(state, defending);
+    rules.prune_ineligible_blockers(&mut candidates);
+    loop {
+        let blockable: Vec<ObjectId> = state
+            .combat
+            .attackers()
+            .iter()
+            .map(|a| a.creature)
+            .filter(|attacker| {
+                menace_satisfiable_by(state, defending, *attacker, &candidates, |blocker| {
+                    rules.allows(blocker, *attacker)
                 })
-                .collect();
-            (!attackers.is_empty()).then_some(crate::choice::BlockOption { blocker, attackers })
-        })
-        .collect()
+            })
+            .collect();
+        let mut offered: Vec<crate::choice::BlockOption> = candidates
+            .iter()
+            .copied()
+            .filter_map(|blocker| {
+                let attackers: Vec<ObjectId> = blockable
+                    .iter()
+                    .copied()
+                    .filter(|attacker| {
+                        can_block(state, defending, blocker, *attacker)
+                            && rules.allows(blocker, *attacker)
+                    })
+                    .collect();
+                (!attackers.is_empty()).then_some(crate::choice::BlockOption { blocker, attackers })
+            })
+            .collect();
+        if !rules.has_group_restrictions() {
+            return offered;
+        }
+        let mut active_blockers: Vec<ObjectId> = offered.iter().map(|o| o.blocker).collect();
+        let before = active_blockers.len();
+        rules.prune_ineligible_blockers(&mut active_blockers);
+        if active_blockers.len() == before {
+            offered.retain(|o| active_blockers.contains(&o.blocker));
+            return offered;
+        }
+        candidates = active_blockers;
+    }
 }
 
 /// The rules about the declaration of blockers that effects add to what
@@ -506,6 +520,9 @@ pub struct BlockRules<'a> {
     lures: Vec<&'a crate::effects::ContinuousEffect>,
     each: Vec<&'a crate::effects::ContinuousEffect>,
     must_block: Vec<&'a crate::effects::ContinuousEffect>,
+    must_be_blocked_at_least: Vec<&'a crate::effects::ContinuousEffect>,
+    co_blockers: Vec<&'a crate::effects::ContinuousEffect>,
+    greater_power_blockers: Vec<&'a crate::effects::ContinuousEffect>,
     pairs: Vec<crate::state::MustBlockRequirement>,
     unless_pay_mana: Vec<&'a crate::effects::ContinuousEffect>,
     unless_tap: Vec<&'a crate::effects::ContinuousEffect>,
@@ -528,6 +545,9 @@ impl<'a> BlockRules<'a> {
             lures: Vec::new(),
             each: Vec::new(),
             must_block: Vec::new(),
+            must_be_blocked_at_least: Vec::new(),
+            co_blockers: Vec::new(),
+            greater_power_blockers: Vec::new(),
             pairs: state
                 .per_turn
                 .must_block_pairs
@@ -570,6 +590,13 @@ impl<'a> BlockRules<'a> {
                 }
                 Modifier::BlocksEachAttackerIfAble => rules.each.push(fx),
                 Modifier::MustBlock => rules.must_block.push(fx),
+                Modifier::MustBeBlockedByAtLeastIfAble(_) => {
+                    rules.must_be_blocked_at_least.push(fx);
+                }
+                Modifier::CantBlockUnlessCoBlockers { .. } => rules.co_blockers.push(fx),
+                Modifier::CantBlockUnlessGreaterPowerBlocks => {
+                    rules.greater_power_blockers.push(fx);
+                }
                 Modifier::MaxBlockersPerCombat(n)
                     if crate::effects::source_is_present(state, fx) =>
                 {
@@ -734,12 +761,202 @@ impl<'a> BlockRules<'a> {
 
     /// Whether any block requirement is in force. Without one, every
     /// declaration obeys the most that can be obeyed, which is none.
+    /// Whether any co-blocker group restriction (`CR 509.1b`) is in force.
+    #[must_use]
+    pub fn has_group_restrictions(&self) -> bool {
+        !self.co_blockers.is_empty() || !self.greater_power_blockers.is_empty()
+    }
+
+    /// Whether `blocker`'s co-blocker and greater-power restrictions (`CR 509.1b`)
+    /// are satisfied by the distinct blocker set `group`.
+    #[must_use]
+    pub fn satisfies_blocker_group_for(&self, blocker: ObjectId, group: &[ObjectId]) -> bool {
+        if !self.has_group_restrictions() {
+            return true;
+        }
+        let Some(obj) = self.state.object(blocker) else {
+            return false;
+        };
+        for fx in &self.co_blockers {
+            let baylee_cards_dsl::Modifier::CantBlockUnlessCoBlockers { min_others, filter } =
+                fx.modifier
+            else {
+                continue;
+            };
+            if !crate::effects::applies_to(self.state, fx, obj) {
+                continue;
+            }
+            let count = group
+                .iter()
+                .copied()
+                .filter(|&other_id| {
+                    other_id != blocker
+                        && self.state.object(other_id).is_some_and(|other| {
+                            crate::eval::matches(
+                                filter,
+                                self.state,
+                                other,
+                                fx.controller,
+                                fx.source.unwrap_or(blocker),
+                            )
+                        })
+                })
+                .count();
+            if count < usize::from(min_others) {
+                return false;
+            }
+        }
+        for fx in &self.greater_power_blockers {
+            if !crate::effects::applies_to(self.state, fx, obj) {
+                continue;
+            }
+            let my_power = obj.characteristics().power.unwrap_or(0);
+            let has_greater = group.iter().copied().any(|other_id| {
+                other_id != blocker
+                    && self
+                        .state
+                        .object(other_id)
+                        .is_some_and(|other| other.characteristics().power.unwrap_or(0) > my_power)
+            });
+            if !has_greater {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether every blocker in `group` satisfies all active co-blocker
+    /// restrictions (`CR 509.1b`).
+    #[must_use]
+    pub fn satisfies_blocker_group(&self, group: &[ObjectId]) -> bool {
+        !self.has_group_restrictions()
+            || group
+                .iter()
+                .all(|&blocker| self.satisfies_blocker_group_for(blocker, group))
+    }
+
+    /// Fixed-point pruning removing candidate blockers whose co-blocker or
+    /// greater-power restrictions cannot be met (`CR 509.1b`).
+    pub fn prune_ineligible_blockers(&self, candidates: &mut Vec<ObjectId>) {
+        if !self.has_group_restrictions() {
+            return;
+        }
+        let max_cap = self.max_blockers.unwrap_or(usize::MAX);
+        let existing: Vec<ObjectId> = self
+            .state
+            .combat
+            .blockers
+            .iter()
+            .map(|b| b.blocker)
+            .collect();
+        loop {
+            let before = candidates.len();
+            let mut full_pool = existing.clone();
+            for &c in candidates.iter() {
+                if !full_pool.contains(&c) {
+                    full_pool.push(c);
+                }
+            }
+            candidates.retain(|&id| {
+                let Some(obj) = self.state.object(id) else {
+                    return false;
+                };
+                let min_group = self
+                    .co_blockers
+                    .iter()
+                    .filter(|fx| crate::effects::applies_to(self.state, fx, obj))
+                    .filter_map(|fx| match fx.modifier {
+                        baylee_cards_dsl::Modifier::CantBlockUnlessCoBlockers {
+                            min_others,
+                            ..
+                        } => Some(usize::from(min_others).saturating_add(1)),
+                        _ => None,
+                    })
+                    .chain(
+                        self.greater_power_blockers
+                            .iter()
+                            .filter(|fx| crate::effects::applies_to(self.state, fx, obj))
+                            .map(|_| 2_usize),
+                    )
+                    .max()
+                    .unwrap_or(1);
+                min_group <= max_cap && self.satisfies_blocker_group_for(id, &full_pool)
+            });
+            if candidates.len() == before {
+                break;
+            }
+        }
+    }
+
+    /// Whether any block requirement is in force (`CR 509.1c`).
     #[must_use]
     pub fn has_requirements(&self) -> bool {
         !self.lures.is_empty()
             || !self.each.is_empty()
             || !self.must_block.is_empty()
+            || !self.must_be_blocked_at_least.is_empty()
             || !self.pairs.is_empty()
+    }
+
+    fn attacker_at_least_thresholds(&self, attacker: ObjectId) -> Vec<usize> {
+        if self.must_be_blocked_at_least.is_empty() {
+            return Vec::new();
+        }
+        let Some(obj) = self.state.object(attacker) else {
+            return Vec::new();
+        };
+        self.must_be_blocked_at_least
+            .iter()
+            .filter(|fx| crate::effects::applies_to(self.state, fx, obj))
+            .filter_map(|fx| match fx.modifier {
+                baylee_cards_dsl::Modifier::MustBeBlockedByAtLeastIfAble(n) if n > 0 => {
+                    Some(usize::from(n))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn satisfiable_at_least_count(&self, blocker: ObjectId, attacker: ObjectId) -> usize {
+        let thresholds = self.attacker_at_least_thresholds(attacker);
+        if thresholds.is_empty() {
+            return 0;
+        }
+        let max_bound = block_bound(self.state, attacker).map_or(usize::MAX, |b| {
+            usize::try_from(b.max_blockers).unwrap_or(usize::MAX)
+        });
+        let min_bound = block_bound(self.state, attacker)
+            .map_or(0, |b| usize::try_from(b.min_blockers).unwrap_or(usize::MAX));
+        if min_bound > max_bound {
+            return 0;
+        }
+        let cap = self.max_blockers.unwrap_or(usize::MAX).min(max_bound);
+        let max_need = thresholds.iter().copied().max().unwrap_or(0).max(min_bound);
+        let untaxed_able = if max_need <= 1 {
+            usize::from(cap >= 1)
+        } else {
+            let Some(defending) = self.state.object(blocker).map(|o| o.controller) else {
+                return 0;
+            };
+            let mut pool = ready_blockers(self.state, defending);
+            self.prune_ineligible_blockers(&mut pool);
+            pool.into_iter()
+                .filter(|&b| {
+                    can_block(self.state, defending, b, attacker)
+                        && self.allows(b, attacker)
+                        && self.mana_tax(b, attacker) == 0
+                        && !self.has_tap_tax(b)
+                })
+                .count()
+                .min(cap)
+        };
+        if min_bound > 1 && untaxed_able < min_bound {
+            return 0;
+        }
+        thresholds
+            .into_iter()
+            .filter(|&need| untaxed_able >= need)
+            .count()
     }
 
     /// Total generic mana cost `blocker`'s controller must pay to declare it
@@ -892,7 +1109,9 @@ impl<'a> BlockRules<'a> {
         if self.mana_tax(blocker, attacker) > 0 || self.has_tap_tax(blocker) {
             return 0;
         }
-        self.pair_demands(blocker, attacker) + self.must_block_count(blocker)
+        self.pair_demands(blocker, attacker)
+            + self.must_block_count(blocker)
+            + self.satisfiable_at_least_count(blocker, attacker)
     }
 
     /// How many requirements `declared` obeys. Each pair counts once, so a
@@ -906,17 +1125,35 @@ impl<'a> BlockRules<'a> {
             .iter()
             .map(|(b, a)| self.pair_demands(*b, *a))
             .sum();
-        if self.must_block.is_empty() {
-            return pair_total;
-        }
-        let mut counted = std::collections::BTreeSet::new();
         let mut blocker_total = 0_usize;
-        for &(b, a) in declared {
-            if self.mana_tax(b, a) == 0 && !self.has_tap_tax(b) && counted.insert(b) {
-                blocker_total += self.must_block_count(b);
+        if !self.must_block.is_empty() {
+            let mut counted = std::collections::BTreeSet::new();
+            for &(b, a) in declared {
+                if self.mana_tax(b, a) == 0 && !self.has_tap_tax(b) && counted.insert(b) {
+                    blocker_total += self.must_block_count(b);
+                }
             }
         }
-        pair_total + blocker_total
+        let mut at_least_total = 0_usize;
+        if !self.must_be_blocked_at_least.is_empty() {
+            for attacker in self.state.combat.attackers() {
+                let thresholds = self.attacker_at_least_thresholds(attacker.creature);
+                if thresholds.is_empty() {
+                    continue;
+                }
+                let untaxed_on = declared
+                    .iter()
+                    .filter(|&&(b, a)| {
+                        a == attacker.creature && self.mana_tax(b, a) == 0 && !self.has_tap_tax(b)
+                    })
+                    .count();
+                at_least_total += thresholds
+                    .into_iter()
+                    .filter(|&need| untaxed_on >= need)
+                    .count();
+            }
+        }
+        pair_total + blocker_total + at_least_total
     }
 
     /// One legal declaration out of `options` that obeys as many
@@ -932,6 +1169,7 @@ impl<'a> BlockRules<'a> {
     /// `options` offers, and no blocker exceeds its limit, so
     /// `declare_blockers` accepts it.
     #[must_use]
+    #[allow(clippy::too_many_lines)]
     pub fn obeying(&self, options: &[crate::choice::BlockOption]) -> Vec<(ObjectId, ObjectId)> {
         if !self.has_requirements() {
             return Vec::new();
@@ -971,9 +1209,26 @@ impl<'a> BlockRules<'a> {
                     let min = minimum(*attacker);
                     let max = maximum(*attacker);
                     let current = chosen.iter().filter(|(_, a)| *a == *attacker).count();
-                    let demands = self.demands(option.blocker, *attacker);
+                    let at_least_thresholds = self.attacker_at_least_thresholds(*attacker);
+                    let max_at_least = at_least_thresholds.iter().copied().max().unwrap_or(0);
+                    let unsatisfied_at_least = if self.mana_tax(option.blocker, *attacker) == 0
+                        && !self.has_tap_tax(option.blocker)
+                    {
+                        self.satisfiable_at_least_count(option.blocker, *attacker)
+                            .min(
+                                at_least_thresholds
+                                    .into_iter()
+                                    .filter(|&need| current < need)
+                                    .count(),
+                            )
+                    } else {
+                        0
+                    };
+                    let demands = self.pair_demands(option.blocker, *attacker)
+                        + self.must_block_count(option.blocker)
+                        + unsatisfied_at_least;
                     (demands > 0 && min <= max && current < max).then_some((
-                        min > 1,
+                        min.max(max_at_least) > 1,
                         std::cmp::Reverse(demands),
                         *attacker,
                     ))
@@ -987,7 +1242,13 @@ impl<'a> BlockRules<'a> {
                 if taken >= capacity {
                     break;
                 }
-                if taken > 0 && self.pair_demands(option.blocker, attacker) == 0 {
+                let current = chosen.iter().filter(|(_, a)| *a == attacker).count();
+                let at_least_gain = self
+                    .attacker_at_least_thresholds(attacker)
+                    .into_iter()
+                    .filter(|&need| current < need)
+                    .count();
+                if taken > 0 && self.pair_demands(option.blocker, attacker) + at_least_gain == 0 {
                     continue;
                 }
                 chosen.push((option.blocker, attacker));
@@ -997,13 +1258,22 @@ impl<'a> BlockRules<'a> {
                 distinct_blockers.insert(option.blocker);
             }
         }
+        let needed_for = |attacker: ObjectId| {
+            let max_req = self
+                .attacker_at_least_thresholds(attacker)
+                .into_iter()
+                .filter(|&need| need <= maximum(attacker))
+                .max()
+                .unwrap_or(0);
+            minimum(attacker).max(max_req)
+        };
         let bounded: Vec<ObjectId> = chosen
             .iter()
             .map(|(_, attacker)| *attacker)
-            .filter(|attacker| minimum(*attacker) > 1)
+            .filter(|attacker| needed_for(*attacker) > 1)
             .collect();
         for attacker in bounded {
-            let need = minimum(attacker);
+            let need = needed_for(attacker);
             let cap = maximum(attacker);
             if need > cap {
                 chosen.retain(|(_, a)| *a != attacker);
@@ -1027,8 +1297,38 @@ impl<'a> BlockRules<'a> {
                     chosen.push((helper.blocker, attacker));
                     count += 1;
                 } else {
-                    chosen.retain(|(_, a)| *a != attacker);
+                    if minimum(attacker) > 1 {
+                        chosen.retain(|(_, a)| *a != attacker);
+                    }
                     break;
+                }
+            }
+        }
+        if self.has_group_restrictions() && !chosen.is_empty() {
+            let mut group: Vec<ObjectId> = distinct_blockers.iter().copied().collect();
+            if !self.satisfies_blocker_group(&group) {
+                for option in options {
+                    if distinct_blockers.contains(&option.blocker)
+                        || !can_add_blocker(&distinct_blockers, option.blocker)
+                    {
+                        continue;
+                    }
+                    if let Some(&att) = option.attackers.iter().find(|&&a| {
+                        self.mana_tax(option.blocker, a) == 0
+                            && !self.has_tap_tax(option.blocker)
+                            && chosen.iter().filter(|(_, x)| *x == a).count() < maximum(a)
+                            && minimum(a) <= 1
+                    }) {
+                        distinct_blockers.insert(option.blocker);
+                        chosen.push((option.blocker, att));
+                        group.push(option.blocker);
+                        if self.satisfies_blocker_group(&group) {
+                            break;
+                        }
+                    }
+                }
+                if !self.satisfies_blocker_group(&group) {
+                    chosen.clear();
                 }
             }
         }
@@ -1059,6 +1359,7 @@ impl<'a> BlockRules<'a> {
             return greedy;
         }
         let relevant_ref = &relevant_attackers;
+        let include_all = self.has_group_restrictions();
         let edges: Vec<(ObjectId, ObjectId, usize, usize)> = options
             .iter()
             .flat_map(|o| {
@@ -1066,7 +1367,11 @@ impl<'a> BlockRules<'a> {
                 o.attackers
                     .iter()
                     .copied()
-                    .filter(move |&a| relevant_ref.contains(&a) && self.mana_tax(blocker, a) == 0)
+                    .filter(move |&a| {
+                        (include_all || relevant_ref.contains(&a))
+                            && self.mana_tax(blocker, a) == 0
+                            && !self.has_tap_tax(blocker)
+                    })
                     .map(move |a| {
                         (
                             blocker,
@@ -1112,7 +1417,6 @@ impl<'a> BlockRules<'a> {
             edges: &edges,
             suffix_upper: &suffix_upper,
             base_distinct: &base_distinct,
-            relevant_attackers: &relevant_attackers,
             best_score: &mut best_score,
             best: &mut best,
         };
@@ -1126,7 +1430,6 @@ struct ObeySearch<'b, 'a> {
     edges: &'b [(ObjectId, ObjectId, usize, usize)],
     suffix_upper: &'b [usize],
     base_distinct: &'b std::collections::BTreeSet<ObjectId>,
-    relevant_attackers: &'b std::collections::BTreeSet<ObjectId>,
     best_score: &'b mut usize,
     best: &'b mut Vec<(ObjectId, ObjectId)>,
 }
@@ -1144,14 +1447,29 @@ fn obey_dfs(
         return;
     }
     if idx == ctx.edges.len() {
-        for &attacker in ctx.relevant_attackers {
+        for &(_, attacker, _, _) in ctx.edges {
             let count = current.iter().filter(|(_, a)| *a == attacker).count();
             if count > 0 && (count < minimum(attacker) || count > maximum(attacker)) {
                 return;
             }
         }
-        if score > *ctx.best_score {
-            *ctx.best_score = score;
+        if ctx.rules.has_group_restrictions() {
+            let mut set = ctx.base_distinct.clone();
+            for &(b, _) in current.iter() {
+                set.insert(b);
+            }
+            let group: Vec<ObjectId> = set.into_iter().collect();
+            if !ctx.rules.satisfies_blocker_group(&group) {
+                return;
+            }
+        }
+        let final_score = if ctx.rules.must_be_blocked_at_least.is_empty() {
+            score
+        } else {
+            ctx.rules.obeyed(current)
+        };
+        if final_score > *ctx.best_score {
+            *ctx.best_score = final_score;
             ctx.best.clone_from(current);
         }
         return;
@@ -1181,10 +1499,11 @@ fn obey_dfs(
         } else {
             0
         };
+        let at_least_upper = ctx.rules.satisfiable_at_least_count(blocker, attacker);
         current.push((blocker, attacker));
         obey_dfs(
             idx + 1,
-            score + pair_demand + first_block_bonus,
+            score + pair_demand + first_block_bonus + at_least_upper,
             current,
             ctx,
             minimum,
