@@ -3771,8 +3771,9 @@ using the same recurrent memory and inference depth. Each concrete action must
 be legal and round-trip to the selected group. Equal scores use the last member
 in menu order. Subset
 selection uses Bernoulli MAP and cardinality bounds, then requires the exact
-decoded action to pass the engine's offer check. Attacks currently require one
-defender. If other rules make the sampled subset illegal, the seat stops. Raw
+decoded action to pass the engine's offer check. A cast cancellation requires
+the current authorized view to offer it to the asked seat. Attacks currently
+require one defender. If other rules make the sampled subset illegal, the seat stops. Raw
 decoder round-trip and the engine's offered-answer check must also succeed.
 An engine-proven unique pass, mandatory mulligan keep, sole offered color or number,
 mandatory sole target, empty or required singleton card selection, or empty combat declaration

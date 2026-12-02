@@ -2,6 +2,7 @@
 use super::{Answer4, NetPlayer4, PolicyMode4};
 use crate::features4::{EncodedCandidates4, EncodedState4, HeadKind4, SourceKind4, TeacherTarget4};
 use anyhow::{Context as _, ensure};
+use baylee_core::ids::PlayerId;
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_view::{OrderedTrigger, PlayerView};
 
@@ -70,10 +71,24 @@ impl NetPlayer4 {
             &answer.action,
             answer.provenance.source,
             &view.trigger_order,
+            view.casting.map(|_| view.seat),
         )?;
         self.conclude(view, &decision, &decision.answer.action);
         Ok(decision.answer)
     }
+}
+
+pub(crate) fn answer_is_offered(
+    pending: &Pending,
+    action: &PlayerAction,
+    cancel_cast_for: Option<PlayerId>,
+) -> bool {
+    if matches!(action, PlayerAction::CancelCast) {
+        // The engine handles cancellation before the question's own answers.
+        // The seat view only advertises a cast this seat may cancel now.
+        return cancel_cast_for.is_some_and(|seat| pending.asked() == Some(seat));
+    }
+    pending.answer_fault(action).is_none()
 }
 
 pub(crate) fn validate_strict_answer(
@@ -81,9 +96,10 @@ pub(crate) fn validate_strict_answer(
     action: &PlayerAction,
     source: SourceKind4,
     triggers: &[OrderedTrigger],
+    cancel_cast_for: Option<PlayerId>,
 ) -> anyhow::Result<()> {
     ensure!(
-        pending.answer_fault(action).is_none(),
+        answer_is_offered(pending, action, cancel_cast_for),
         "strict raw answer was not offered"
     );
     if source == SourceKind4::Net {
@@ -237,8 +253,35 @@ pub(crate) fn validate_raw_representation(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_core::ids::{ObjectId, PlayerId};
-    use baylee_engine::choice::ChoicePrompt;
+    use baylee_core::ids::ObjectId;
+    use baylee_engine::choice::{ChoicePrompt, LegalActions};
+
+    #[test]
+    fn cast_cancellation_requires_the_asked_seats_offer() {
+        let seat = PlayerId::new(0);
+        let other = PlayerId::new(1);
+        let question = Pending::Priority {
+            player: seat,
+            legal: Box::new(LegalActions::default()),
+        };
+        let action = PlayerAction::CancelCast;
+        assert!(question.answer_fault(&action).is_some());
+        assert!(
+            validate_strict_answer(&question, &action, SourceKind4::Net, &[], Some(seat)).is_ok()
+        );
+        assert!(validate_strict_answer(&question, &action, SourceKind4::Net, &[], None).is_err());
+        assert!(
+            validate_strict_answer(&question, &action, SourceKind4::Net, &[], Some(other)).is_err()
+        );
+        assert!(
+            validate_strict_answer(&question, &action, SourceKind4::Forced, &[], Some(seat))
+                .is_err()
+        );
+        let land = PlayerAction::PlayLand {
+            card: ObjectId::new(1, 0),
+        };
+        assert!(!answer_is_offered(&question, &land, Some(seat)));
+    }
 
     #[test]
     fn only_a_proven_unique_card_answer_may_be_forced() {
@@ -256,7 +299,7 @@ mod tests {
             let action = PlayerAction::ChooseObjects { objects };
             (
                 question.answer_fault(&action).is_none(),
-                validate_strict_answer(&question, &action, SourceKind4::Forced, &[]).is_ok(),
+                validate_strict_answer(&question, &action, SourceKind4::Forced, &[], None).is_ok(),
             )
         };
         assert_eq!(checked(offer(vec![], 0, 0), vec![]), (true, true));

@@ -189,10 +189,18 @@ fn validate_strict_raw(
     pending: &Pending,
     answer: &LiveAnswer4,
     triggers: &[baylee_view::OrderedTrigger],
+    cancel_cast_for: Option<PlayerId>,
 ) -> anyhow::Result<()> {
-    ensure!(answer.draw.is_none(), "strict raw rejects the live draw heuristic");
+    ensure!(
+        answer.draw.is_none(),
+        "strict raw rejects the live draw heuristic"
+    );
     crate::netplay4::strict::validate_strict_answer(
-        pending, &answer.action, answer.provenance.source, triggers,
+        pending,
+        &answer.action,
+        answer.provenance.source,
+        triggers,
+        cancel_cast_for,
     )
 }
 
@@ -540,6 +548,7 @@ impl<B: Brain4> LiveSeat4<B> {
                     || matches!(*question.pending, Pending::Mulligan { taken: 0, .. }),
                 "the seat's first question was not the game's opening; recurrent memory cannot start mid-game"
             );
+            let cancel_cast_for = view.casting.map(|_| view.seat);
             let view = policy_view(view, self.brain.retains_live_context());
             let answer = if self.strict_raw {
                 if let Some(head) = &mut self.member_head {
@@ -555,12 +564,22 @@ impl<B: Brain4> LiveSeat4<B> {
                 self.brain
                     .answer(view.as_ref(), &question.pending, &self.teams)?
             };
-            ensure!(
-                question.pending.answer_fault(&answer.action).is_none(),
-                "brain returned an invalid offered answer"
-            );
             if self.strict_raw {
-                validate_strict_raw(&question.pending, &answer, &view.trigger_order)?;
+                validate_strict_raw(
+                    &question.pending,
+                    &answer,
+                    &view.trigger_order,
+                    cancel_cast_for,
+                )?;
+            } else {
+                ensure!(
+                    crate::netplay4::strict::answer_is_offered(
+                        &question.pending,
+                        &answer.action,
+                        cancel_cast_for,
+                    ),
+                    "brain returned an invalid offered answer"
+                );
             }
             ensure!(
                 answer.provenance.source != SourceKind4::External,
