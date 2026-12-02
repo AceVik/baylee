@@ -542,16 +542,15 @@ impl Tx<'_> {
                 false,
             )),
             Some(other) => {
-                let bound = if let Some(n) =
-                    other.strip_prefix("GE").and_then(|s| s.parse::<u32>().ok())
-                {
-                    n
-                } else if let Some(n) = other.strip_prefix("GT").and_then(|s| s.parse::<u32>().ok())
-                {
-                    n.checked_add(1)?
-                } else {
-                    return None;
-                };
+                let bound =
+                    if let Some(n) = other.strip_prefix("GE").and_then(|s| s.parse::<u32>().ok()) {
+                        n
+                    } else {
+                        let n = other
+                            .strip_prefix("GT")
+                            .and_then(|s| s.parse::<u32>().ok())?;
+                        n.checked_add(1)?
+                    };
                 if bound == 0 || max_fixed.is_some_and(|m| bound > m) {
                     return None;
                 }

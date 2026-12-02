@@ -383,11 +383,24 @@ fn revealed_top_dig_skip_reorder_and_plot_rules() {
         plot_hand.abilities[0]
     );
 
-    // 4. Negative refusal: Dig -> Exile + DestinationZone2$ Hand + AlterAttribute(Plotted)
-    //    must be refused because `PeekRestDest::Hand` does not exist in the DSL.
+    // 4. Dig -> Exile + DestinationZone2$ Hand + AlterAttribute(Plotted) is supported
+    //    via `PeekRestDest::Hand`, while unsupported rest destinations stay refused.
+    let plot_dig_hand = read(
+        "Name:Synthetic PlotDigHand\nManaCost:2 U G\nTypes:Sorcery\n\
+         A:SP$ Dig | DigNum$ 3 | ChangeNum$ 1 | ChangeValid$ Card.nonLand | DestinationZone$ Exile | DestinationZone2$ Hand | Optional$ True | RememberChanged$ True | SubAbility$ SPlot\n\
+         SVar:SPlot:DB$ AlterAttribute | Defined$ Remembered | Attributes$ Plotted | SubAbility$ SClean\n\
+         SVar:SClean:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        plot_dig_hand.abilities[0].contains("PeekRestDest::Hand")
+            && plot_dig_hand.abilities[0]
+                .contains("Effect::Plot { target: TargetSpec::EventObject }"),
+        "{}",
+        plot_dig_hand.abilities[0]
+    );
     assert!(refused(
         "Name:Synthetic BadPlotDig\nManaCost:2 U G\nTypes:Sorcery\n\
-         A:SP$ Dig | DigNum$ 3 | ChangeNum$ 1 | ChangeValid$ Card.nonLand | DestinationZone$ Exile | DestinationZone2$ Hand | Optional$ True | RememberChanged$ True | SubAbility$ SPlot\n\
+         A:SP$ Dig | DigNum$ 3 | ChangeNum$ 1 | ChangeValid$ Card.nonLand | DestinationZone$ Exile | DestinationZone2$ Battlefield | Optional$ True | RememberChanged$ True | SubAbility$ SPlot\n\
          SVar:SPlot:DB$ AlterAttribute | Defined$ Remembered | Attributes$ Plotted | SubAbility$ SClean\n\
          SVar:SClean:DB$ Cleanup | ClearRemembered$ True",
     ));
@@ -539,11 +552,21 @@ fn mill_and_exile_this_way_token_counts_and_graveyard_exile_trigger_refusal() {
         studies.abilities[0]
     );
 
-    // 3. Soundness refusal: Battlefield -> Graveyard,Exile dual trigger stays refused
-    //    because `Trigger::ExiledFromBattlefield` is not in `trigger_looks_back` in `baylee-engine`.
-    assert!(refused(
+    // 3. Battlefield -> Graveyard,Exile dual trigger lowers to `Trigger::DiesOrExiled`
+    //    (CR 603.10a lookback), while unsupported multi-destination triggers stay refused.
+    let dual_ltb = read(
         "Name:Synthetic DualLTB\nManaCost:2 W B\nTypes:Creature\nPT:3/3\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard,Exile | ValidCard$ Card.Self | Execute$ SGain\n\
+         SVar:SGain:DB$ GainLife | Defined$ You | LifeAmount$ 2",
+    );
+    assert!(
+        dual_ltb.abilities[0].contains("Trigger::DiesOrExiled(&Filter::This)"),
+        "{}",
+        dual_ltb.abilities[0]
+    );
+    assert!(refused(
+        "Name:Synthetic BadDualLTB\nManaCost:2 W B\nTypes:Creature\nPT:3/3\n\
+         T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Hand,Exile | ValidCard$ Card.Self | Execute$ SGain\n\
          SVar:SGain:DB$ GainLife | Defined$ You | LifeAmount$ 2",
     ));
 }

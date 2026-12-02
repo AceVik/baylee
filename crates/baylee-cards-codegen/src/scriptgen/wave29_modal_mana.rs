@@ -448,7 +448,7 @@ impl Tx<'_> {
                 && let Some(color) = Self::adamant_mana_color(color_name)
             {
                 return Some(format!(
-                    "Condition::AmountCompare {{ left: &Amount::ManaColorSpentToCast(ManaColor::{color}), op: CompareOp::Eq, right: &Amount::Fixed(0) }}"
+                    "Condition::AmountCompare {{ left: &Amount::ManaColorSpentToCast(ManaColor::{color}), op: AmountCmp::Equal, right: &Amount::Fixed(0) }}"
                 ));
             }
             if let Some(body) = self.svars.get(trimmed)
@@ -566,7 +566,7 @@ impl Tx<'_> {
         if let Some(eq_raw) = compare.strip_prefix("EQ") {
             let n: u32 = eq_raw.parse().ok()?;
             return Some(format!(
-                "Condition::AmountCompare {{ left: &Amount::HandSize(PlayerRel::ActivePlayer), op: CompareOp::Eq, right: &Amount::Fixed({n}) }}"
+                "Condition::AmountCompare {{ left: &Amount::HandSize(PlayerRel::ActivePlayer), op: AmountCmp::Equal, right: &Amount::Fixed({n}) }}"
             ));
         }
         match count_bound(compare)? {
@@ -574,7 +574,7 @@ impl Tx<'_> {
                 "Condition::AmountAtLeast(Amount::HandSize(PlayerRel::ActivePlayer), {n})"
             )),
             Bound::AtMost(n) => Some(format!(
-                "Condition::AmountCompare {{ left: &Amount::HandSize(PlayerRel::ActivePlayer), op: CompareOp::Le, right: &Amount::Fixed({n}) }}"
+                "Condition::AmountCompare {{ left: &Amount::HandSize(PlayerRel::ActivePlayer), op: AmountCmp::AtMost, right: &Amount::Fixed({n}) }}"
             )),
             Bound::AtLeast(_) => None,
         }

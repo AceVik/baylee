@@ -98,7 +98,7 @@ fn wave29_modal_mana_self_spell_cast_svar_and_turn_face_up() {
             "triggered!(Trigger::SpellCast(&Filter::This), &[Effect::draw(1)], \
              condition = Some(Condition::AmountCompare { \
              left: &Amount::ManaColorSpentToCast(ManaColor::Colorless), \
-             op: CompareOp::Eq, right: &Amount::Fixed(0) }))"
+             op: AmountCmp::Equal, right: &Amount::Fixed(0) }))"
         ]
     );
 
@@ -420,7 +420,7 @@ fn wave29_modal_mana_conditions_activations_and_mana_cache() {
     assert!(
         active_hand.abilities[0].contains(
             "Condition::AmountCompare { left: &Amount::HandSize(PlayerRel::ActivePlayer), \
-             op: CompareOp::Le, right: &Amount::Fixed(2) }"
+             op: AmountCmp::AtMost, right: &Amount::Fixed(2) }"
         ),
         "{:?}",
         active_hand.abilities

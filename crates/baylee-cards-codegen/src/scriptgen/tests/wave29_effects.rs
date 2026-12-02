@@ -84,7 +84,7 @@ fn wave29_effects_self_blink_delayed_returns_and_guards() {
     assert!(
         cb.contains("DelayedStep::Upkeep")
             && cb.contains("whose: Some(PlayerRel::You)")
-            && cb.contains("Modifier::GrantKeyword(Keyword::Haste)")
+            && cb.contains("Modifier::AddKeyword(KeywordSet::HASTE)")
             && cb.contains("duration: Duration::Indefinitely"),
         "{cb}"
     );
@@ -137,7 +137,8 @@ fn wave29_effects_redirect_graveyard_exile_hidden_and_emblem_replacements() {
             a.contains("Filter::AttachedToBySource")
                 && a.contains("Modifier::RedirectDamageToAffected")
                 && a.contains("DamageRecipients::PlayersOrTheirPermanents(PlayerRel::You)")
-                && a.contains("combat_only: false")
+                && a.contains("sources: &Filter::Any")
+                && a.contains("combat: None")
         }),
         "{:?}",
         aegis.abilities
@@ -362,18 +363,11 @@ fn wave29_effects_conditions_static_guards_and_addturn() {
          SVar:Y:Number$10"
     ));
 
-    let curator = read_w29(
+    assert!(refused_w29(
         "Name:RelicKeeper\nManaCost:G G\nTypes:Creature\nPT:3/3\n\
          S:Mode$ Continuous | AffectedDefined$ Self | AddPower$ 4 | AddToughness$ 4 | CheckSVar$ X | SVarCompare$ GE4\n\
-         SVar:X:Count$ValidExile Card.ExiledWithSource$CardTypes",
-    );
-    assert!(
-        curator.abilities[0].contains(
-            "Amount::DistinctCardTypesInZone { zone: ZoneSel::Exile, filter: &Filter::ExiledWithSource }"
-        ),
-        "{}",
-        curator.abilities[0]
-    );
+         SVar:X:Count$ValidExile Card.ExiledWithSource$CardTypes"
+    ));
 
     let day_act = read_w29(
         "Name:SunBeacon\nManaCost:2 W\nTypes:Artifact\n\

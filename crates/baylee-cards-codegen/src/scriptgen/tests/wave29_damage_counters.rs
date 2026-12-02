@@ -131,6 +131,7 @@ fn evenly_divided_damage_and_target_cost_unlock_and_refusals() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn remove_counter_attached_all_and_remembered_chains() {
     let aura_strip = read(
         "Name:Counter Cleanse\nManaCost:1 U\nTypes:Enchantment Aura\n\

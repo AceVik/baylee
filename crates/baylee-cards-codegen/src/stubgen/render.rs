@@ -208,6 +208,12 @@ fn render_card(
     {
         out.push_str("use crate::generated_tokens;\n");
     }
+    if face_defs.contains("RemoveCounterSubject::")
+        || statics.contains("RemoveCounterSubject::")
+        || literal.contains("RemoveCounterSubject::")
+    {
+        out.push_str("use baylee_cards_dsl::{RemoveCounterCount, RemoveCounterSubject};\n");
+    }
     out.push('\n');
     out.push_str(statics);
     out.push_str(&literal);

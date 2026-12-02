@@ -33,8 +33,6 @@
 //!    - Opponent empty hand (`Condition::OpponentHasNoCardsInHand`).
 //!    - Any player at or below half starting life
 //!      (`Condition::AnyPlayerLifeAtMostHalfStarting`).
-//!    - Distinct card types among cards exiled with source
-//!      (`Amount::DistinctCardTypesInZone` in `ZoneSel::Exile`).
 //!    - Day / Night named conditions (`Condition::IsDay`, `Condition::IsNight`).
 //! 4. **Static ability, `Phases`, `AddTurn`, & Bookkeeping extensions**:
 //!    - Self-scoped `CantPreventDamage` (`Modifier::DamageCantBePrevented` on `Filter::This`).
@@ -128,7 +126,7 @@ impl Tx<'_> {
             {
                 let next = sp.take("SubAbility");
                 if sp.exhausted() {
-                    modifiers.push("Modifier::GrantKeyword(Keyword::Haste)".to_string());
+                    modifiers.push("Modifier::AddKeyword(KeywordSet::HASTE)".to_string());
                     *sub = next;
                 }
             }
@@ -476,8 +474,9 @@ impl Tx<'_> {
         Some(vec![format!(
             "Effect::AddGlobalTempModifier {{ filter: &Filter::AttachedToBySource, \
              modifier: Modifier::RedirectDamageToAffected {{ \
+             sources: &Filter::Any, \
              recipients: DamageRecipients::PlayersOrTheirPermanents(PlayerRel::You), \
-             combat_only: false }}, duration: {duration} }}"
+             combat: None }}, duration: {duration} }}"
         )])
     }
 
@@ -759,13 +758,6 @@ impl Tx<'_> {
                 }
                 _ => None,
             };
-        }
-        if raw == "Count$ValidExile Card.ExiledWithSource$CardTypes" && !self.on_a_spell {
-            return Self::wave15_amount_cmp(
-                "Amount::DistinctCardTypesInZone { zone: ZoneSel::Exile, \
-                 filter: &Filter::ExiledWithSource }",
-                cmp,
-            );
         }
         None
     }

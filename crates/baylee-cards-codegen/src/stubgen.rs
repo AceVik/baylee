@@ -3486,4 +3486,59 @@ mod tests {
             "{meld_out}"
         );
     }
+
+    #[test]
+    fn render_imports_remove_counter_enums_only_when_used() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("cleanse.txt"),
+            "Name:Counter Cleanse\nManaCost:1 U\nTypes:Enchantment Aura\n\
+             K:Enchant:Creature\n\
+             T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ TrigRem\n\
+             SVar:TrigRem:DB$ RemoveCounter | Defined$ Enchanted | CounterType$ All | CounterNum$ All\n",
+        )
+        .unwrap();
+        let scripts = crate::scriptgen::ScriptLookup::new(
+            dir.path().to_path_buf(),
+            BTreeMap::from([("Counter Cleanse".into(), "cleanse.txt".into())]),
+        );
+        let card = ScryfallCard {
+            mana_cost: Some("{1}{U}".into()),
+            oracle_text: Some(
+                "Enchant creature\nWhen this enters, remove all counters from enchanted creature."
+                    .into(),
+            ),
+            color_identity: Some(vec!["U".into()]),
+            ..bare_card("Counter Cleanse", "Enchantment — Aura")
+        };
+        let cats = SubtypeCatalogs {
+            enchantment: vec!["Aura".into()],
+            ..SubtypeCatalogs::default()
+        };
+        let (_, rendered) = render_stub(
+            &card,
+            &row(53, "COUNTER_CLEANSE"),
+            &IndexLedger::default(),
+            &cats,
+            Some(&scripts),
+            None,
+            &|_| false,
+        )
+        .unwrap();
+        assert!(
+            rendered.contains("use baylee_cards_dsl::{RemoveCounterCount, RemoveCounterSubject};"),
+            "{rendered}"
+        );
+        let (_, plain) = render_stub(
+            &bare_card("Plain Proxy", "Artifact"),
+            &row(54, "PLAIN_PROXY"),
+            &IndexLedger::default(),
+            &cats,
+            None,
+            None,
+            &|_| false,
+        )
+        .unwrap();
+        assert!(!plain.contains("RemoveCounterSubject"), "{plain}");
+    }
 }
