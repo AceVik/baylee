@@ -705,6 +705,7 @@ fn matches_at(
         // When a permanent arrived is history, and a view carries no
         // journal — the same refusal as the rest of this list.
         | Filter::EnteredThisTurn
+        | Filter::Solved
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
         | Filter::ControlledByYourTeam

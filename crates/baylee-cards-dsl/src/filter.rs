@@ -654,6 +654,9 @@ pub enum Filter {
     /// alternative cost was chosen (`CR 702.109a`; *Warbringer*).
     /// Appended to preserve replay identities.
     CastForDash,
+    /// Permanent on the battlefield with the solved designation (`CR 720.3b`;
+    /// Murders at Karlov Manor Cases). Appended to preserve replay identities.
+    Solved,
 }
 
 /// Zone references for filters (engine zones, DSL view).

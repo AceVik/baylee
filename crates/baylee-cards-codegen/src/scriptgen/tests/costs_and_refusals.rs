@@ -3475,7 +3475,6 @@ fn activation_phases_turns_and_named_conditions() {
     for bad in [
         "Name:BadNoFirstCombat\nManaCost:1 W\nTypes:Creature\nPT:1/1\nA:AB$ Draw | Cost$ T | NumCards$ 1 | ActivationPhases$ Upkeep->BeginCombat",
         "Name:BadBothTurns\nManaCost:1 W\nTypes:Creature\nPT:1/1\nA:AB$ Draw | Cost$ T | NumCards$ 1 | PlayerTurn$ True | OpponentTurn$ True",
-        "Name:BadSolvedAct\nManaCost:1 W\nTypes:Enchantment\nA:AB$ Draw | Cost$ T | NumCards$ 1 | Activation$ Solved",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }

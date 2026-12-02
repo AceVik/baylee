@@ -1008,6 +1008,11 @@ pub(crate) fn matches_projected_with_choices(
                 && !obj.status.contains(crate::object::Status::PHASED_OUT)
                 && obj.riders.contains(&crate::object::Rider::Suspected)
         }
+        Filter::Solved => {
+            obj.zone == Zone::Battlefield
+                && !obj.status.contains(crate::object::Status::PHASED_OUT)
+                && obj.riders.contains(&crate::object::Rider::Solved)
+        }
         Filter::Saddled => {
             obj.zone == Zone::Battlefield
                 && !obj.status.contains(crate::object::Status::PHASED_OUT)

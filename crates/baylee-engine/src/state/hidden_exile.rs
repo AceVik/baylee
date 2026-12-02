@@ -180,44 +180,79 @@ impl GameState {
     /// therefore `snapshot_hash` and simulation RNG seeds) on existing games
     /// that scry with no scry observer in play.
     pub(crate) fn record_player_scried(&mut self, player: PlayerId, count: u8) {
-        if count == 0 || !self.has_scry_observer() {
+        if count == 0
+            || !self.has_trigger_observer(|t| matches!(t, baylee_cards_dsl::Trigger::Scried { .. }))
+        {
             return;
         }
         self.journal
             .record(crate::event::GameEvent::PlayerScried { player, count });
     }
 
-    fn has_scry_observer(&self) -> bool {
-        let ability_watches = |ab: &baylee_cards_dsl::AbilityDef| match ab {
-            baylee_cards_dsl::AbilityDef::Triggered { trigger, .. } => {
-                matches!(trigger, baylee_cards_dsl::Trigger::Scried { .. })
+    /// Records [`crate::event::GameEvent::PlayerSurveilled`] (`CR 701.25a–d`)
+    /// when `count >= 1` and an active observer watches [`baylee_cards_dsl::Trigger::Surveilled`],
+    /// while updating per-turn first-surveil seat history when tracked.
+    pub(crate) fn record_player_surveilled(&mut self, player: PlayerId, count: u8) {
+        if count == 0 {
+            return;
+        }
+        let first_this_turn = if self.per_turn.surveilled_seats.tracked {
+            if self.per_turn.surveilled_seats.items.contains(&player) {
+                false
+            } else {
+                self.per_turn.surveilled_seats.items.push(player);
+                true
             }
-            baylee_cards_dsl::AbilityDef::Static(sa) => matches!(
-                sa.modifier,
-                baylee_cards_dsl::Modifier::GrantTriggered {
-                    trigger: baylee_cards_dsl::Trigger::Scried { .. },
-                    ..
-                }
-            ),
+        } else {
+            true
+        };
+        if !self.has_trigger_observer(|t| matches!(t, baylee_cards_dsl::Trigger::Surveilled { .. }))
+        {
+            return;
+        }
+        self.journal
+            .record(crate::event::GameEvent::PlayerSurveilled {
+                player,
+                count,
+                first_this_turn,
+            });
+    }
+
+    /// Records [`crate::event::GameEvent::RoomFullyUnlocked`] (`CR 709.5i`)
+    /// when an active observer watches [`baylee_cards_dsl::Trigger::RoomFullyUnlocked`].
+    pub(crate) fn record_room_fully_unlocked(&mut self, object: ObjectId, player: PlayerId) {
+        if !self.has_trigger_observer(|t| {
+            matches!(t, baylee_cards_dsl::Trigger::RoomFullyUnlocked { .. })
+        }) {
+            return;
+        }
+        self.journal
+            .record(crate::event::GameEvent::RoomFullyUnlocked { object, player });
+    }
+
+    fn has_trigger_observer(&self, pred: impl Fn(&baylee_cards_dsl::Trigger) -> bool) -> bool {
+        let modifier_watches = |m: &baylee_cards_dsl::Modifier| {
+            matches!(
+                m,
+                baylee_cards_dsl::Modifier::GrantTriggered { trigger, .. }
+                | baylee_cards_dsl::Modifier::GrantTriggeredDefinition(
+                    baylee_cards_dsl::AbilityDef::Triggered { trigger, .. }
+                    | baylee_cards_dsl::AbilityDef::ModalTriggered { trigger, .. },
+                ) if pred(trigger)
+            )
+        };
+        let ability_watches = |ab: &baylee_cards_dsl::AbilityDef| match ab {
+            baylee_cards_dsl::AbilityDef::Triggered { trigger, .. }
+            | baylee_cards_dsl::AbilityDef::ModalTriggered { trigger, .. } => pred(trigger),
+            baylee_cards_dsl::AbilityDef::Static(sa) => modifier_watches(&sa.modifier),
             _ => false,
         };
-        if self.effects.iter().any(|fx| {
-            matches!(
-                fx.modifier,
-                baylee_cards_dsl::Modifier::GrantTriggered {
-                    trigger: baylee_cards_dsl::Trigger::Scried { .. },
-                    ..
-                }
-            )
-        }) || self.delayed.iter().any(|d| {
-            matches!(
-                d.when,
-                crate::state::DelayedWhen::OnEvent {
-                    trigger: baylee_cards_dsl::Trigger::Scried { .. },
-                    ..
-                }
-            )
-        }) {
+        if self.effects.iter().any(|fx| modifier_watches(&fx.modifier))
+            || self.delayed.iter().any(|d| match &d.when {
+                crate::state::DelayedWhen::OnEvent { trigger, .. } => pred(trigger),
+                _ => false,
+            })
+        {
             return true;
         }
         if self.battlefield_seen().any(|id| {

@@ -3604,6 +3604,13 @@ fn binary_flag_svar_condition(raw: &str, cmp: &str) -> Option<String> {
         | "Count$ValidSelf Card.suspected"
         | "Count$Valid Card.Self+suspected" => ("Condition::IsSuspected", true),
         "Count$Suspected.0.1" => ("Condition::IsSuspected", false),
+        "Count$Solved"
+        | "Count$Solved.1.0"
+        | "Count$ValidSelf Card.IsSolved"
+        | "Count$Valid Card.Self+IsSolved"
+        | "Count$ValidSelf Card.solved"
+        | "Count$Valid Card.Self+solved" => ("Condition::IsSolved", true),
+        "Count$Solved.0.1" => ("Condition::IsSolved", false),
         _ => return None,
     };
     Some(if want_one == one_is_positive {

@@ -69,6 +69,7 @@ mod wave29a;
 mod wave29b;
 mod wave29c;
 mod wave29d;
+mod wave30_mech;
 mod wave30a;
 mod wave30b;
 mod wave30c;

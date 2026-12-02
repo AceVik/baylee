@@ -11082,6 +11082,11 @@ impl Tx<'_> {
             "TriggerCount$Number" if self.trigger_mode.as_deref() == Some("Scry") => {
                 "Amount::EventAmount".to_string()
             }
+            "TriggerCount$Number" | "TriggerCount$SurveilNum"
+                if self.trigger_mode.as_deref() == Some("Surveil") =>
+            {
+                "Amount::EventAmount".to_string()
+            }
             "TriggeredCard$CardPower" | "TriggeredCardLKICopy$CardPower"
                 if self.trigger_mode.as_deref() == Some("Sacrificed") =>
             {
@@ -12309,6 +12314,7 @@ impl Tx<'_> {
             }
             ("Prepared", false, None | Some("Self")) => "Effect::BecomePrepared",
             ("Saddled", false, None | Some("Self")) => "Effect::BecomeSaddled",
+            ("Solved", false, None | Some("Self")) => "Effect::SolveSource",
             _ => return None,
         };
         Some(vec![if optional {

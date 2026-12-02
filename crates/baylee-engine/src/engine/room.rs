@@ -82,10 +82,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             return Err(EngineError::IllegalAction("cannot pay the unlock cost"));
         }
-        self.state.set_doors(id, def, unlocked | (1 << half));
+        let new_unlocked = unlocked | (1 << half);
+        self.state.set_doors(id, def, new_unlocked);
         self.state
             .journal
             .record(GameEvent::DoorUnlocked { object: id, half });
+        if (unlocked & 0b11) != 0b11 && (new_unlocked & 0b11) == 0b11 {
+            self.state.record_room_fully_unlocked(id, player);
+        }
         self.after_action(player);
         Ok(())
     }

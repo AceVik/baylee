@@ -762,6 +762,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::Exploited { .. } => &["exploit"],
         T::SpellWarped { .. } => &["warp"],
         T::Scried { .. } => &["scry", "scries"],
+        T::Surveilled { .. } => &["surveil", "surveils"],
+        T::RoomFullyUnlocked { .. } => &["fully unlock"],
         T::BecomesMonstrous => &["monstrous"],
         T::RingTemptsYou { .. } => &["the ring tempts"],
         T::Firebends(_) => &["firebend", "firebends"],
@@ -841,6 +843,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::GaveGift(rel)
         | Trigger::SpellWarped { who: rel, .. }
         | Trigger::Scried { who: rel }
+        | Trigger::Surveilled { who: rel, .. }
+        | Trigger::RoomFullyUnlocked { who: rel }
         | Trigger::RingTemptsYou { who: rel }
         | Trigger::Firebends(rel)
         | Trigger::CommittedCrime { who: rel, .. }

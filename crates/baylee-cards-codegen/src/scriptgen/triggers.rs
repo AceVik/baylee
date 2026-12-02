@@ -1042,6 +1042,8 @@ impl Tx<'_> {
             "Enlisted" => self.enlisted_trigger(p),
             "Exploited" => self.exploited_trigger(p),
             "Scry" => self.scry_trigger(p),
+            "Surveil" => self.wave30_surveil_trigger(p),
+            "FullyUnlock" => self.wave30_fully_unlock_trigger(p),
             "BecomeMonstrous" | "BecomesMonstrous" => self.becomes_monstrous_trigger(p),
             "BecomesPlotted" | "Plotted" => self.plotted_trigger(p),
             "SpellCastOrCopy" => self.spell_cast_or_copy_trigger(p, zoned),
@@ -2799,7 +2801,17 @@ impl Tx<'_> {
             "AttackerBlockedByCreature" | "Blocks" | "AttackerBlocked"
         ) {
             match p.take("Secondary").as_deref() {
-                None | Some("True") => {}
+                None => {}
+                Some("True") => {
+                    if matches!(mode.as_str(), "Surveil" | "FullyUnlock")
+                        && (p.has("ActivationLimit")
+                            || self.svars.values().any(|v| v.contains("ResolvedThisTurn")))
+                    {
+                        return self.deny(format!(
+                            "secondary `{mode}` trigger sharing per-ability turn counter"
+                        ));
+                    }
+                }
                 Some(other) => return self.deny(format!("`Secondary$ {other}`")),
             }
         }
@@ -4999,6 +5011,8 @@ impl Tx<'_> {
                 "Card.Self+!IsSuspected" | "Card.Self+!suspected" => {
                     Some(("Condition::IsSuspected", false))
                 }
+                "Card.Self+IsSolved" | "Card.Self+solved" => Some(("Condition::IsSolved", true)),
+                "Card.Self+!IsSolved" | "Card.Self+!solved" => Some(("Condition::IsSolved", false)),
                 "Card.YouCtrl+IsRingbearer"
                 | "Creature.YouCtrl+IsRingbearer"
                 | "Card.IsRingbearer+YouCtrl"
@@ -5018,7 +5032,14 @@ impl Tx<'_> {
             p.take("PresentZone");
             p.take("PresentCompare");
             return Some(if positive {
-                base.to_string()
+                if base == "Condition::IsSolved" {
+                    // CR 720.3c / CR 113.7a: "Solved —" grants the triggered
+                    // ability while solved rather than gating resolution on an
+                    // intervening-if clause.
+                    "Condition::TriggerOnly(&Condition::IsSolved)".to_string()
+                } else {
+                    base.to_string()
+                }
             } else {
                 format!("Condition::Not(&{base})")
             });
@@ -5073,6 +5094,8 @@ impl Tx<'_> {
             | "Plotted"
             | "SpellCastOrCopy"
             | "Scry"
+            | "Surveil"
+            | "FullyUnlock"
             | "GiveGift"
             | "GaveGift"
             | "CommitCrime"
@@ -5320,6 +5343,12 @@ impl Tx<'_> {
             | "Count$Valid Card.Self+IsSuspected"
             | "Count$ValidSelf Card.suspected"
             | "Count$Valid Card.Self+suspected" => bool_flag("Condition::IsSuspected"),
+            "Count$Solved"
+            | "Count$Solved.1.0"
+            | "Count$ValidSelf Card.IsSolved"
+            | "Count$Valid Card.Self+IsSolved"
+            | "Count$ValidSelf Card.solved"
+            | "Count$Valid Card.Self+solved" => bool_flag("Condition::IsSolved"),
             "Count$YourLifeTotal" => {
                 Self::wave15_amount_cmp("Amount::LifeTotal(PlayerRel::You)", cmp)
             }

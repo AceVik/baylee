@@ -3568,14 +3568,25 @@ impl Tx<'_> {
                         | "Card.suspected"
                         | "Card.Self+!suspected"
                         | "Card.!suspected"
+                        | "Card.Self+IsSolved"
+                        | "Card.IsSolved"
+                        | "Card.Self+!IsSolved"
+                        | "Card.!IsSolved"
+                        | "Card.Self+solved"
+                        | "Card.solved"
+                        | "Card.Self+!solved"
+                        | "Card.!solved"
                 )
             )
         {
             let valid = p.take("ConditionPresent").expect("checked above");
             p.take("ConditionDefined");
             let cmp = p.take("PresentCompare");
-            let base = if valid.to_ascii_lowercase().contains("monstrous") {
+            let lower = valid.to_ascii_lowercase();
+            let base = if lower.contains("monstrous") {
                 "Condition::IsMonstrous"
+            } else if lower.contains("solved") {
+                "Condition::IsSolved"
             } else {
                 "Condition::IsSuspected"
             };

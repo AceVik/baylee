@@ -1370,6 +1370,8 @@ impl Tx<'_> {
             "!IsSuspected" | "!suspected" | "nonSuspected" => {
                 "Filter::Not(&Filter::Suspected)".to_string()
             }
+            "IsSolved" | "solved" => "Filter::Solved".to_string(),
+            "!IsSolved" | "!solved" | "nonSolved" => "Filter::Not(&Filter::Solved)".to_string(),
             // Card-type negations a noun cannot say "not" to on its
             // own ("nonartifact, nonblack creature").
             "nonArtifact" | "!Artifact" => "Filter::LacksType(TypeSet::ARTIFACT)".to_string(),

@@ -861,6 +861,9 @@ pub enum Condition {
     IsNight,
     /// It is currently day (`CR 730.2`). Appended to preserve replay identities.
     IsDay,
+    /// Source permanent is on the battlefield and has the solved designation
+    /// (`CR 720.3a`–`CR 720.3c`). Appended to preserve replay identities.
+    IsSolved,
 }
 
 /// Trigger conditions for triggered abilities.
@@ -1585,6 +1588,24 @@ pub enum Trigger {
     /// in time at last-known characteristics and counters. Appended to preserve
     /// replay identities.
     DiesOrExiled(&'static Filter),
+    /// A player matching `who` fully unlocks a Room permanent on the
+    /// battlefield (`CR 709.5i`; Eerie `CR 207.2c`), binding `EventPlayer` to
+    /// that player and `EventObject` to the Room. Appended to preserve replay
+    /// identities.
+    RoomFullyUnlocked {
+        /// Which player(s) fully unlocking a Room trigger this ability.
+        who: crate::effect::PlayerRel,
+    },
+    /// A player matching `who` surveils one or more cards (`CR 701.25a–d`),
+    /// optionally restricted to that player's first surveil each turn, binding
+    /// `EventPlayer` to that player and `EventAmount` to the surveil count.
+    /// Appended to preserve replay identities.
+    Surveilled {
+        /// Which player(s) surveilling trigger this ability.
+        who: crate::effect::PlayerRel,
+        /// Whether only that player's first surveil each turn triggers this.
+        first_this_turn: bool,
+    },
 }
 
 impl Trigger {

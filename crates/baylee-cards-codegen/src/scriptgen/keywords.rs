@@ -336,6 +336,9 @@ impl Tx<'_> {
         if let Some(rest) = line.strip_prefix("Modular:") {
             return self.modular_keyword(rest);
         }
+        if line.trim() == "Ingest" {
+            return self.wave30_ingest_keyword();
+        }
         if let Some(rest) = line.strip_prefix("Renown:") {
             return self.renown_keyword(rest);
         }
@@ -5063,7 +5066,7 @@ impl Tx<'_> {
         None
     }
 
-    fn require_permanent_keyword(&mut self, kw: &str) -> Option<()> {
+    pub(super) fn require_permanent_keyword(&mut self, kw: &str) -> Option<()> {
         if self.type_line.is_empty() || self.is_spell_card_type() || self.is_land_card_type() {
             return self.deny(format!("`{kw}` on a non-permanent card"));
         }

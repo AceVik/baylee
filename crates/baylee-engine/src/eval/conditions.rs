@@ -788,6 +788,9 @@ pub fn condition_holds_with_context(
         Condition::IsSuspected => state
             .object(source)
             .is_some_and(|object| object_is_suspected(state, object)),
+        Condition::IsSolved => state
+            .object(source)
+            .is_some_and(|object| object_is_solved(state, object)),
         Condition::ChosenMode(mode) => state.object(source).is_some_and(|object| {
             object
                 .riders
@@ -1125,6 +1128,9 @@ pub(crate) fn intervening_if_for_event(
         Some(Condition::IsSuspected) => state
             .damage_source(source, version)
             .is_some_and(|object| object.riders.contains(&crate::object::Rider::Suspected)),
+        Some(Condition::IsSolved) => state
+            .damage_source(source, version)
+            .is_some_and(|object| object.riders.contains(&crate::object::Rider::Solved)),
         Some(Condition::ChosenMode(mode)) => {
             state.damage_source(source, version).is_some_and(|object| {
                 object
@@ -1142,7 +1148,11 @@ pub(crate) fn intervening_if_for_event(
             attached_for_ability(state, source, version, attachment)
                 .is_some_and(|o| matches(filter, state, o, you, source))
         }
-        Some(Condition::GraveyardCardsAbove(_, _) | Condition::SourceInZone(_)) => {
+        Some(
+            Condition::GraveyardCardsAbove(_, _)
+            | Condition::SourceInZone(_)
+            | Condition::SourceMatches(baylee_cards_dsl::Filter::InZone(_)),
+        ) => {
             version.is_none_or(|version| state.object(source).is_some_and(|o| o.version == version))
                 && intervening_if(state, condition, you, source)
         }
@@ -1325,6 +1335,9 @@ pub(crate) fn condition_with_event_amount(
         Condition::OptionalCostPaid => state
             .damage_source(context.source, source_version)
             .is_some_and(object_optional_cost_paid),
+        Condition::IsSolved => state
+            .damage_source(context.source, source_version)
+            .is_some_and(|object| object.riders.contains(&crate::object::Rider::Solved)),
         Condition::ControlledSubtypeOnCast(sub) => state
             .damage_source(context.source, source_version)
             .is_some_and(|object| {
@@ -1668,6 +1681,12 @@ fn object_is_suspected(_state: &GameState, object: &crate::object::GameObject) -
     object.zone == Zone::Battlefield
         && !object.status.contains(crate::object::Status::PHASED_OUT)
         && object.riders.contains(&crate::object::Rider::Suspected)
+}
+
+fn object_is_solved(_state: &GameState, object: &crate::object::GameObject) -> bool {
+    object.zone == Zone::Battlefield
+        && !object.status.contains(crate::object::Status::PHASED_OUT)
+        && object.riders.contains(&crate::object::Rider::Solved)
 }
 
 pub(crate) fn counters_placed_on_source_this_turn(

@@ -6763,6 +6763,11 @@ pub enum Effect {
         /// How multiple kept natural results are combined before modifiers.
         mode: DiceRollMode,
     },
+    /// Solve this Case (`CR 720.3a`–`CR 720.3b`): if this ability's source
+    /// permanent is still on the battlefield and isn't solved, give it the
+    /// solved designation until it leaves the battlefield. Appended to preserve
+    /// replay identities.
+    SolveSource,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

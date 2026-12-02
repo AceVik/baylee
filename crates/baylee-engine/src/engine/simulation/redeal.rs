@@ -661,6 +661,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::Monstrous
         | Rider::ClassLevel(_)
         | Rider::Suspected
+        | Rider::Solved
         | Rider::RiotHaste
         | Rider::RevealedFromOpeningHand
         | Rider::Suspend

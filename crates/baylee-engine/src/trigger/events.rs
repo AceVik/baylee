@@ -67,9 +67,9 @@ pub(super) fn event_damage_of(
                 *total
             },
         ),
-        GameEvent::PlayerScried { count, .. } | GameEvent::RingTempted { count, .. } => {
-            Some(u32::from(*count))
-        }
+        GameEvent::PlayerScried { count, .. }
+        | GameEvent::PlayerSurveilled { count, .. }
+        | GameEvent::RingTempted { count, .. } => Some(u32::from(*count)),
         GameEvent::PlayerFirebent { amount, .. } => Some(u32::from(*amount)),
         GameEvent::BecameMonstrous { count, .. } => Some(*count),
         GameEvent::ManaExpended { total, .. } => Some(*total),
@@ -255,6 +255,8 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::CreatureEnlisted { player, .. }
         | GameEvent::CardPlotted { player, .. }
         | GameEvent::PlayerScried { player, .. }
+        | GameEvent::PlayerSurveilled { player, .. }
+        | GameEvent::RoomFullyUnlocked { player, .. }
         | GameEvent::RingTempted { player, .. }
         | GameEvent::PlayerFirebent { player, .. }
         | GameEvent::GiftGiven {
@@ -575,6 +577,7 @@ pub(super) fn event_object_of(event: &GameEvent) -> Option<ObjectId> {
         | GameEvent::CardPlotted { object, .. }
         | GameEvent::SpellWarped { object, .. }
         | GameEvent::BecameMonstrous { object, .. }
+        | GameEvent::RoomFullyUnlocked { object, .. }
         | GameEvent::ClassLevelChanged { object, .. }
         | GameEvent::VotedOption { source: object, .. }
         | GameEvent::PlayerFirebent { source: object, .. }

@@ -1644,6 +1644,7 @@ keywords! {
     ENLIST = 61, "Enlist (CR 702.154).";
     MODULAR = 62, "Modular (CR 702.43).";
     SOULBOND = 63, "Soulbond (CR 702.95).";
+    INGEST = 64, "Ingest (CR 702.115).";
     RENOWN = 66, "Renown (CR 702.112).";
     EXPLOIT = 76, "Exploit (CR 702.110).";
     EVOLVE = 77, "Evolve (CR 702.100).";
@@ -1809,6 +1810,7 @@ pub const PRINTED_KEYWORDS: &[(KeywordSet, &str)] = &[
     (KeywordSet::ENLIST, "Enlist"),
     (KeywordSet::MODULAR, "Modular"),
     (KeywordSet::SOULBOND, "Soulbond"),
+    (KeywordSet::INGEST, "Ingest"),
     (KeywordSet::RENOWN, "Renown"),
     (KeywordSet::EXPLOIT, "Exploit"),
     (KeywordSet::EVOLVE, "Evolve"),

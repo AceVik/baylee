@@ -42,6 +42,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::Flipped
         | Filter::Monstrous
         | Filter::Suspected
+        | Filter::Solved
         | Filter::Saddled
         | Filter::RingBearer
         | Filter::Modified
@@ -4163,4 +4164,42 @@ fn effects_read_last_combat_attacked(effects: &'static [baylee_cards_dsl::Effect
         _ => {}
     });
     found
+}
+
+pub(super) fn card_reads_first_surveil_each_turn(def: &baylee_cards_dsl::CardDef) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Modifier, Trigger};
+    let ability_reads = |ab: &AbilityDef| match ab {
+        AbilityDef::Triggered {
+            trigger:
+                Trigger::Surveilled {
+                    first_this_turn: true,
+                    ..
+                },
+            ..
+        }
+        | AbilityDef::ModalTriggered {
+            trigger:
+                Trigger::Surveilled {
+                    first_this_turn: true,
+                    ..
+                },
+            ..
+        } => true,
+        AbilityDef::Static(sa) => matches!(
+            sa.modifier,
+            Modifier::GrantTriggered {
+                trigger: Trigger::Surveilled {
+                    first_this_turn: true,
+                    ..
+                },
+                ..
+            }
+        ),
+        _ => false,
+    };
+    def.faces
+        .iter()
+        .flat_map(|f| f.abilities.iter())
+        .chain(def.abilities.iter())
+        .any(ability_reads)
 }

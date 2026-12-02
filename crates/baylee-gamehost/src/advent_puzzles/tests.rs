@@ -906,9 +906,9 @@ fn a_win_played_with_a_priority_hold_verifies_with_its_hold() {
     d.target_player(P1);
     let depth = u16::try_from(d.session.state().zones.list(ZoneLocation::Stack).len()).unwrap();
     assert_eq!(depth, 1, "Lightning Bolt waits on the stack");
-    d.submit(PlayerAction::SetPriorityHold(PriorityHold::UntilStackEmpty {
-        depth,
-    }));
+    d.submit(PlayerAction::SetPriorityHold(
+        PriorityHold::UntilStackEmpty { depth },
+    ));
     assert!(
         d.session.state().zones.stack_is_empty(),
         "the hold passed for the seat until Lightning Bolt resolved"

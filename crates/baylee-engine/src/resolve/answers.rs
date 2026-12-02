@@ -1526,7 +1526,7 @@ pub(super) fn resume_arranged_inner(
                 );
             }
         }
-        (AwaitingOp::Surveil, [top, graveyard]) => {
+        (AwaitingOp::Surveil { surveilled_count }, [top, graveyard]) => {
             for &card in graveyard {
                 let owner = state.object(card).map_or(res.controller, |o| o.owner);
                 let _ = state.move_object(
@@ -1561,6 +1561,7 @@ pub(super) fn resume_arranged_inner(
             for &card in top.iter().rev() {
                 let _ = state.move_object(card, library, ZonePosition::Top, Cause::Effect);
             }
+            state.record_player_surveilled(res.controller, surveilled_count);
         }
         (other, _) => panic!("resume_arranged on {other:?} with {} piles", piles.len()),
     }

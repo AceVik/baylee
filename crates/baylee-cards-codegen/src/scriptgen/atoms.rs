@@ -743,6 +743,7 @@ pub(super) fn keyword_atom(atom: &str) -> Option<String> {
     }
     let direct_kw = match name {
         "Modular" => Some("KeywordSet::MODULAR"),
+        "Ingest" => Some("KeywordSet::INGEST"),
         "Renown" => Some("KeywordSet::RENOWN"),
         "Partner" => Some("KeywordSet::PARTNER"),
         "Retrace" => Some("KeywordSet::RETRACE"),

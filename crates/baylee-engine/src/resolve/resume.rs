@@ -1965,7 +1965,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::HandToTop { .. }
         | AwaitingOp::Scry { .. }
         | AwaitingOp::DiscardDestination { .. }
-        | AwaitingOp::Surveil
+        | AwaitingOp::Surveil { .. }
         | AwaitingOp::ExploreScry { .. }
         | AwaitingOp::Explore { .. } => {
             unreachable!("arrangements resume via resume_arranged")
