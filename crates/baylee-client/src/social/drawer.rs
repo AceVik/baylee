@@ -184,10 +184,16 @@ impl DrawerSlide {
     }
 }
 
-/// A node of the lobby's that gave the drawer its room, and the width it
-/// had before.
+/// A node of the lobby's that gave the drawer its room, and the width and
+/// right margin it had before. The margin too: a screen centred by its
+/// margins (`UiRect::horizontal(Val::Auto)`) that got a zero back on the
+/// right stood pushed to the right edge once the drawer had been open
+/// (owner, 02.12.2026: "die Mitte ... driftet nach rechts ab").
 #[derive(Component, Clone, Copy, Debug)]
-pub(crate) struct Squeezed(pub Val);
+pub(crate) struct Squeezed {
+    width: Val,
+    right: Val,
+}
 
 /// The friends list, open by default in the lobby, steps aside as soon as a
 /// game starts (before the loading screen `Screen::Seated` / `DuelPhase::Opening`)
@@ -471,9 +477,12 @@ fn slide_the_drawer(
                 continue;
             }
             if margin > 0.0 {
-                let base = squeezed.map_or(node.width, |s| s.0);
+                let base = squeezed.map_or(node.width, |s| s.width);
                 if squeezed.is_none() {
-                    commands.entity(*kid).try_insert(Squeezed(node.width));
+                    commands.entity(*kid).try_insert(Squeezed {
+                        width: node.width,
+                        right: node.margin.right,
+                    });
                 }
                 let (width, right) = match base {
                     // The margin too: a parent that centres its children
@@ -490,9 +499,9 @@ fn slide_the_drawer(
                 if node.margin.right != right {
                     node.margin.right = right;
                 }
-            } else if let Some(Squeezed(width)) = squeezed {
+            } else if let Some(Squeezed { width, right }) = squeezed {
                 node.width = *width;
-                node.margin.right = Val::ZERO;
+                node.margin.right = *right;
                 commands.entity(*kid).try_remove::<Squeezed>();
             }
         }

@@ -2702,6 +2702,41 @@ mod lane {
         assert_eq!(where_is(&rig, lane).0, Val::Px(RIGHT), "and back again");
     }
 
+    /// A screen beside the header that centres itself with its margins gives
+    /// the open drawer its room and gets its own margins back when the
+    /// drawer shuts: never a zero on the right, which left it standing at
+    /// the right edge (owner, 02.12.2026: "die Mitte ... driftet nach rechts
+    /// ab").
+    #[test]
+    fn a_centred_screen_is_centred_again_once_the_drawer_shuts() {
+        let (mut rig, _) = rig();
+        let world = rig.app.world_mut();
+        let header = world
+            .spawn((crate::shellkit::role::Role::Header, Node::default()))
+            .id();
+        let centred = Node {
+            width: Val::Px(600.0),
+            margin: UiRect::horizontal(Val::Auto),
+            ..default()
+        };
+        let screen = world.spawn(centred.clone()).id();
+        world.spawn(Node::default()).add_children(&[header, screen]);
+        let node = |rig: &Rig| rig.app.world().get::<Node>(screen).cloned().expect("a node");
+        rig.frames(3);
+        assert_eq!(node(&rig).margin, centred.margin, "untouched while shut");
+
+        rig.ui().drawer = true;
+        rig.frames(5);
+        let room = rig.app.world().resource::<DrawerSlide>().room(1.0);
+        assert_eq!(node(&rig).margin.right, Val::Px(room), "it gives its room");
+
+        rig.ui().drawer = false;
+        rig.frames(5);
+        let back = node(&rig);
+        assert_eq!(back.margin, centred.margin, "centred again");
+        assert_eq!(back.width, centred.width, "as wide as before");
+    }
+
     /// A lane the lobby builds anew (its rebuild spawns a new one where the
     /// shell puts it) is cleared from the shell's place, not from the old
     /// lane's moved one.
