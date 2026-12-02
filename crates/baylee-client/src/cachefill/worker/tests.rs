@@ -159,6 +159,7 @@ fn little_pool() -> Vec<Source<'static>> {
         scryfall_id,
         back,
         basic: false,
+        playable: true,
     };
     vec![
         card("Alpha", "aaaaaaaa-0000-4000-8000-000000000001", false),
@@ -491,6 +492,7 @@ fn long_pool() -> Vec<Source<'static>> {
             scryfall_id: Box::leak(format!("{n:08x}-0000-4000-8000-000000000000").into_boxed_str()),
             back: false,
             basic: false,
+            playable: true,
         })
         .collect()
 }
@@ -952,25 +954,44 @@ fn the_room_on_the_disk_can_be_read() {
     std::fs::remove_dir_all(&dir).expect("cleaned up");
 }
 
-/// The pool is what the owner asked for: fully implemented, tested cards and
-/// nothing else. The counts are what `docs/client.md` quotes.
+/// The pool is what the owner asked for (02.12.2026): every card of the
+/// registry, not only the implemented ones, and those marked so a round fills
+/// them first. The counts are what `docs/client.md` quotes.
 #[test]
-fn the_pool_is_the_implemented_cards() {
+fn the_pool_is_every_card_with_the_implemented_ones_marked() {
+    let cards = baylee_cards::all().count();
     let implemented = baylee_cards::all().filter(|c| c.is_implemented()).count();
     let sources = pool();
-    assert_eq!(sources.len(), implemented);
-    assert!(implemented > 1_000);
+    assert_eq!(sources.len(), cards);
+    assert_eq!(sources.iter().filter(|s| s.playable).count(), implemented);
+    assert!(
+        implemented > 1_000 && cards > implemented,
+        "{cards} / {implemented}"
+    );
     let backs = sources.iter().filter(|s| s.back).count();
     let planned = plan(images::SCRYFALL_CDN, &sources, Reach::Everything);
+    let drawn = sources
+        .iter()
+        .filter(|s| {
+            images::art_url_at(
+                images::SCRYFALL_CDN,
+                s.scryfall_id,
+                images::Face::Front,
+                images::ArtSize::Small,
+            )
+            .is_some()
+        })
+        .count();
     println!(
-        "{implemented} cards, {backs} with a back, {} pictures",
+        "{cards} cards ({implemented} implemented, {drawn} with a printing), \
+         {backs} with a back, {} pictures",
         planned.len()
     );
-    assert!(planned.len() >= implemented * 2, "{}", planned.len());
     assert!(sources.iter().filter(|s| s.basic).count() >= 5);
     assert_eq!(
         planned.iter().filter(|p| p.card).count(),
-        implemented * 2,
-        "every card has a printing, so every card has its two pictures"
+        drawn * 2,
+        "every card with a printing has its two pictures"
     );
+    assert!(drawn * 2 > implemented * 2, "{drawn}");
 }

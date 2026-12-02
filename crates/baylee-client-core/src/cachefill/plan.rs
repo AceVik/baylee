@@ -13,10 +13,11 @@
 //! So a plan is that, in two rounds: every thumbnail first, because a row is
 //! what a player sees most of and a thumbnail is a seventh of a large picture,
 //! then every large one. Inside a round it is the builder's own order, the
-//! basic lands that go in almost every deck first and then the list as it
-//! opens (`Sort::Name`). There is no cheap "newest" or "most used" to be had:
-//! a [`Source`] comes from the compiled registry, which holds neither a
-//! printing's date nor a count of decks.
+//! basic lands that go in almost every deck first, then the cards this build
+//! plays, then the rest of the pool, each as the list opens (`Sort::Name`).
+//! There is no cheap "newest" or "most used" to be had: a [`Source`] comes
+//! from the compiled registry, which holds neither a printing's date nor a
+//! count of decks.
 //!
 //! A card's other printings are left out: they are picked one card at a time
 //! in the artwork dialog, and there are many times as many of them.
@@ -36,6 +37,10 @@ pub struct Source<'a> {
     pub back: bool,
     /// Whether it is a basic land.
     pub basic: bool,
+    /// Whether this build plays it (`Coverage::Implemented`): those come
+    /// before the rest of the pool inside each round, so a budget that runs
+    /// out has filled the pictures a deck can use first.
+    pub playable: bool,
 }
 
 /// One pass over the pool.
@@ -78,9 +83,15 @@ pub struct Picture {
 /// the id is not a Scryfall id, and asking would be a certain 404.
 #[must_use]
 pub fn plan(base: &str, sources: &[Source<'_>], reach: Reach) -> Vec<Picture> {
-    let mut order: Vec<(bool, String, &Source<'_>)> = sources
+    let mut order: Vec<((bool, bool), String, &Source<'_>)> = sources
         .iter()
-        .map(|source| (!source.basic, sort_key(source.name), source))
+        .map(|source| {
+            (
+                (!source.basic, !source.playable),
+                sort_key(source.name),
+                source,
+            )
+        })
         .collect();
     order.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
     let mut pictures = vec![Picture {

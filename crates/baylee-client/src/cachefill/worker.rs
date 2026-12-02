@@ -112,11 +112,13 @@ impl Worker {
     }
 }
 
-/// The pool the fill covers: every card this build plays and has tested
-/// (`Coverage::Implemented`), at the printing a row that picks nothing shows.
+/// The pool the fill covers: every card of the registry, the ones this build
+/// does not play yet too (the builder lists them, and a player looks them
+/// up), at the printing a row that picks nothing shows. The ones it plays and
+/// has tested (`Coverage::Implemented`) are marked, so each round fills them
+/// first.
 pub(crate) fn pool() -> Vec<Source<'static>> {
     baylee_cards::all()
-        .filter(|card| card.is_implemented())
         .map(|card| Source {
             name: card.name(),
             scryfall_id: card.scryfall_id,
@@ -124,6 +126,7 @@ pub(crate) fn pool() -> Vec<Source<'static>> {
             basic: card.faces.first().is_some_and(|face| {
                 face.supertypes.contains(SupertypeSet::BASIC) && face.types.contains(TypeSet::LAND)
             }),
+            playable: card.is_implemented(),
         })
         .collect()
 }

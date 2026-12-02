@@ -77,6 +77,7 @@ fn pictures(cards: u32, reach: Reach) -> Vec<Picture> {
             scryfall_id: id,
             back: false,
             basic: false,
+            playable: true,
         })
         .collect();
     plan(SCRYFALL_CDN, &sources, reach)
@@ -382,6 +383,7 @@ fn a_plan_is_built_from_what_a_draw_asks_for() {
         scryfall_id: &id,
         back: true,
         basic: false,
+        playable: true,
     }];
     let urls: Vec<String> = plan(SCRYFALL_CDN, &sources, Reach::Everything)
         .into_iter()
@@ -406,26 +408,38 @@ fn a_plan_is_built_from_what_a_draw_asks_for() {
     );
 }
 
-/// Basic lands, then the list as the builder opens it, and every thumbnail
-/// before any large picture.
+/// Basic lands, then the cards this build plays as the builder lists them,
+/// then the rest of the pool, and every thumbnail before any large picture.
 #[test]
 fn a_plan_goes_thumbnails_first_in_the_builders_order() {
-    let ids: Vec<String> = (1..=4).map(id).collect();
-    let card = |at: usize, name, basic| Source {
+    let ids: Vec<String> = (1..=5).map(id).collect();
+    let card = |at: usize, name, basic, playable| Source {
         name,
         scryfall_id: &ids[at],
         back: false,
         basic,
+        playable,
     };
     let sources = [
-        card(0, "Zombie Master", false),
-        card(1, "Ætherling", false),
-        card(2, "Island", true),
-        card(3, "Bolt", false),
+        card(0, "Zombie Master", false, true),
+        card(1, "Ætherling", false, true),
+        card(2, "Island", true, true),
+        card(3, "Bolt", false, true),
+        card(4, "Aardvark", false, false),
     ];
     let planned = plan(SCRYFALL_CDN, &sources, Reach::Everything);
     let spot = |at: usize| planned.iter().position(|p| p.url.contains(&ids[at]));
     assert!(spot(2) < spot(1) && spot(1) < spot(3) && spot(3) < spot(0));
+    assert!(
+        spot(0) < spot(4),
+        "a card this build does not play waits for the ones it does"
+    );
+    let large = |at: usize| {
+        planned
+            .iter()
+            .rposition(|p| p.url.contains(&ids[at]) && p.round == Round::Large)
+    };
+    assert!(large(0) < large(4), "in the large round too");
     let rounds: Vec<Round> = planned.iter().map(|p| p.round).collect();
     assert!(rounds.is_sorted(), "one round, then the other");
     assert_eq!(
@@ -446,12 +460,14 @@ fn a_card_without_a_printing_is_not_asked_for() {
             scryfall_id: "",
             back: false,
             basic: false,
+            playable: true,
         },
         Source {
             name: "Nil",
             scryfall_id: "00000000-0000-0000-0000-000000000000",
             back: true,
             basic: false,
+            playable: true,
         },
     ];
     let planned = plan(SCRYFALL_CDN, &sources, Reach::Everything);
@@ -768,6 +784,7 @@ fn the_card_count_is_the_rounds_and_a_back_is_no_card() {
             scryfall_id: id,
             back: true,
             basic: false,
+            playable: true,
         })
         .collect();
     let planned = plan(SCRYFALL_CDN, &sources, Reach::Everything);
