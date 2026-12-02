@@ -182,8 +182,8 @@ pub enum Step {
         /// Who made it.
         by: By,
         /// Whether the pacing floor applies: a woken decision answered, by
-        /// the mind or for it. Never a standing answer or a payment's next
-        /// step.
+        /// the mind or for it. Never a standing answer, a payment's next
+        /// step or a pass ([`paced`]).
         paced: bool,
         /// The answer, encoded for the table.
         envelope: Envelope,
@@ -1388,7 +1388,7 @@ impl SeatCore {
             by,
         };
         let question = current.question;
-        let paced = current.wake && by != By::Standing;
+        let paced = current.wake && paced(&action, by);
         self.refused = None;
         match by {
             By::Standing => self.stats.answered.standing += 1,
@@ -1506,6 +1506,20 @@ fn filter_of<'a>(
         *others = Some((player, wake.fresh()));
     }
     &mut others.as_mut().expect("just set").1
+}
+
+/// Whether `action`, made `by`, is one a person across the table should see
+/// the seat take [`PlayOptions::min_think`](crate::bridge::PlayOptions::min_think)
+/// over, once the question was woken.
+///
+/// A standing answer goes at once, and so does a pass, whoever made it: a
+/// pass moves nothing a person waits to see, and paced, each object on a
+/// stack this seat may answer held the table for the whole floor: four
+/// triggers took six seconds to resolve against a ranked runner's seat
+/// (report `01a2364959ad`, 0.3.0-beta.o1; 1.52 s an object in two games).
+/// The trained net's seat has never paced a pass (`LiveSeat4::paced`).
+fn paced(action: &PlayerAction, by: By) -> bool {
+    by != By::Standing && !matches!(action, PlayerAction::PassPriority)
 }
 
 /// The most bytes of each text an `AiLog` carries: two of them stay well

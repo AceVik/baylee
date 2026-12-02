@@ -8,7 +8,8 @@
 //!
 //! - **time**: a question's budget runs out here ([`SeatCore::expired`]), and
 //!   a woken decision is not answered sooner than [`PlayOptions::min_think`]
-//!   after it was asked, so a person across the table can follow the game;
+//!   after it was asked, so a person across the table can follow the game
+//!   (a pass goes at once);
 //! - **the socket**: a dropped one is dialled again ([`SeatLink`](crate::link::SeatLink)) and the
 //!   table asked for what the seat missed ([`SeatCore::resumed`]);
 //! - **a mind that is down**: the socket is left, so the table sees an
@@ -87,7 +88,8 @@ use tokio_tungstenite::tungstenite::Message;
 /// How the bridge paces itself.
 #[derive(Clone, Debug)]
 pub struct PlayOptions {
-    /// The least time between a woken question and its answer.
+    /// The least time between a woken question and its answer; a pass
+    /// goes at once.
     pub min_think: Duration,
     /// How often a mind that is down is asked whether it is ready.
     pub mind_poll: Duration,

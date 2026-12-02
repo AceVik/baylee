@@ -1687,6 +1687,12 @@ the other.
   (`--fallback-level`) on the same link, which declares the house to the
   table before its first answer, so the record names the house from there
   on, and the transcript says `handed_over` and why.
+- **Pace.** A woken question is not answered sooner than `--min-think-ms`
+  (1500) after it was asked, so a person across the table can follow; a
+  standing answer and a pass go at once, for every pilot (`seat::paced`,
+  `LiveSeat4::paced`). Pacing a pass held each object on a stack the seat
+  could answer for the whole floor: four triggers took six seconds to
+  resolve (report `01a2364959ad`, 0.3.0-beta.o1).
 - **A language model** (`--profile <name>`, `ranked_llm` in the binary)
   is one model at one effort on a chain of access paths (the owner,
   26.11.2026: "primär A, dann B, dann C"): the settings file's profile

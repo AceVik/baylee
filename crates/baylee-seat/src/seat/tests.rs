@@ -249,6 +249,74 @@ fn the_orders_answer_what_is_no_decision_and_the_mind_the_rest() {
     assert_eq!(core.stats().questions, 2);
 }
 
+/// The seat's own main phase over a Forest, with Llanowar Elves and a
+/// second Forest in hand: a window the rail stops at, so the mind is woken.
+fn my_window(seq: u64) -> (Vec<u8>, Pending) {
+    use crate::narrator::tests::{card, in_hand};
+    let id = |slot| baylee_core::ids::ObjectId::new(slot, 0);
+    let mut view = ViewBuilder::new(2)
+        .with_battlefield(0, [card(1, "Forest")])
+        .build();
+    view.hand = vec![in_hand(20, "Llanowar Elves"), in_hand(21, "Forest")];
+    view.seq = seq;
+    let frame = frame(v1::envelope::Msg::StateDelta(v1::StateDelta {
+        game_id: "test-game".into(),
+        seq,
+        view_frame: baylee_view::ViewFrame::snapshot_of(&view),
+        log: Vec::new(),
+    }));
+    let pending = Pending::Priority {
+        player: ME,
+        legal: Box::new(LegalActions {
+            can_pass: true,
+            mana_abilities: vec![id(1)],
+            payable: vec![id(20)],
+            lands: vec![id(21)],
+            ..LegalActions::default()
+        }),
+    };
+    (frame, pending)
+}
+
+/// A pass goes at once, though the mind made it (report `01a2364959ad`,
+/// 0.3.0-beta.o1): paced, every object on a stack the seat could answer
+/// held the table for the whole floor, 1.52 s an object. A move the mind
+/// makes in the same window is still paced, so the floor is about the
+/// answer and not the window.
+#[test]
+fn a_woken_window_the_mind_passes_goes_at_once() {
+    let mut core = seated(BridgeConfig::default());
+    let (frame, window) = my_window(2);
+    core.hear(&frame);
+    let steps = core.hear(&asked(2, &window));
+    let question = request(&steps)
+        .unwrap_or_else(|| panic!("the mind was not woken: {steps:?}"))
+        .question;
+    let steps = core.answered(question, Ok(Answer::new(PlayerAction::PassPriority)));
+    assert_eq!(
+        answer(&steps),
+        Some((&PlayerAction::PassPriority, By::Mind, false)),
+        "the mind's pass is not paced"
+    );
+
+    let (frame, window) = my_window(3);
+    core.hear(&frame);
+    let steps = core.hear(&asked(3, &window));
+    let question = request(&steps)
+        .unwrap_or_else(|| panic!("the mind was not woken: {steps:?}"))
+        .question;
+    let land = PlayerAction::PlayLand {
+        card: baylee_core::ids::ObjectId::new(21, 0),
+    };
+    let steps = core.answered(question, Ok(Answer::new(land.clone())));
+    assert_eq!(
+        answer(&steps),
+        Some((&land, By::Mind, true)),
+        "a land played in the same window is paced"
+    );
+    assert_eq!(core.stats().wakes, 2);
+}
+
 /// While a plan of the mind's runs, an attack with nothing to declare is
 /// declared by the orders and the mind is not asked; the plan's next
 /// question still goes to the mind. A seat with no creature had its plan
