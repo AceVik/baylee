@@ -4,6 +4,7 @@
 //! (`crate::lobby::assistant`); where Central offers no filter, nothing of
 //! it is drawn and nothing leaves a gap.
 
+#[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;
 use crate::lobby::FieldLook;
 use crate::lobby::assistant::Action;
@@ -145,7 +146,6 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
     let m = kit.m;
     let lang = env.lang();
     let assist = &env.state.assist;
-    let running = assist.core.running(Task::Search);
     let pop = commands
         .spawn((
             Role::Opaque,
@@ -169,8 +169,35 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
             press(Action::Nothing),
         ))
         .id();
+    let head = head(commands, env);
+    commands.entity(pop).add_child(head);
+    let prompt = prompt(commands, env);
+    commands.entity(pop).add_children(&prompt);
+    // the meta row: tiers and provider, the progress, or a sentence
+    let meta = draw::meta_row(
+        commands,
+        kit,
+        assist,
+        lang,
+        Task::Search,
+        Some((BUILDER, "assist-tiers")),
+    );
+    commands.entity(pop).add_child(meta);
+    if !assist.core.running(Task::Search)
+        && let Some(privacy) = assist.privacy(lang)
+    {
+        let said = draw::wrapped(commands, kit, &privacy);
+        commands.entity(pop).add_child(said);
+    }
+    let foot = foot(commands, env);
+    commands.entity(pop).add_child(foot);
+    pop
+}
 
-    // ---- the head: the mark, the name, the close mark
+/// The popover's head: the mark, the name, the close mark.
+fn head(commands: &mut Commands, env: &Env) -> Entity {
+    let kit = env.kit;
+    let m = kit.m;
     let mark = glyph(
         commands,
         kit,
@@ -181,7 +208,7 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
     let name = words(
         commands,
         kit,
-        Phrase::AssistName.text(lang),
+        Phrase::AssistName.text(env.lang()),
         m.text,
         tokens::INK,
     );
@@ -193,20 +220,25 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
         false,
         (press(Action::Close), stop("assist-close")),
     );
-    let head = line(commands, kit, &[mark, name, gap, close]);
-    commands.entity(pop).add_child(head);
+    line(commands, kit, &[mark, name, gap, close])
+}
 
-    // ---- the prompt, and how much it holds near its end
+/// The prompt, how much it holds near its end, and that it refines the
+/// box's filter while the box holds one.
+fn prompt(commands: &mut Commands, env: &Env) -> Vec<Entity> {
+    let kit = env.kit;
+    let m = kit.m;
+    let lang = env.lang();
     let deck = env.deck();
     let buffer = deck.buffer(BuildField::Assist);
-    let prompt = crate::lobby::text_field(
+    let field = crate::lobby::text_field(
         commands,
         kit.fonts,
         env.lobby_metrics(),
         "",
         &FieldLook {
             buffer,
-            focused: prompt_has_caret(env) && !running,
+            focused: prompt_has_caret(env) && !env.state.assist.core.running(Task::Search),
             mask: None,
             press: press(Action::FocusPrompt),
             lead: None,
@@ -214,7 +246,7 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
             tail: None,
         },
     );
-    commands.entity(prompt).insert((
+    commands.entity(field).insert((
         Node {
             width: Val::Percent(100.0),
             min_width: px_fixed(0.0),
@@ -223,7 +255,7 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
         },
         stop("assist-prompt"),
     ));
-    commands.entity(pop).add_child(prompt);
+    let mut out = vec![field];
     let count = buffer.text().chars().count();
     if count >= COUNT_FROM {
         let counter = words(
@@ -237,37 +269,27 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
             align_self: AlignSelf::FlexEnd,
             ..default()
         });
-        commands.entity(pop).add_child(counter);
+        out.push(counter);
     }
     if !deck.buffer(BuildField::Search).text().trim().is_empty() {
-        let refines = words(
+        out.push(words(
             commands,
             kit,
             Phrase::AssistRefines.text(lang),
             m.small,
             tokens::MUTED,
-        );
-        commands.entity(pop).add_child(refines);
+        ));
     }
+    out
+}
 
-    // ---- the meta row: tiers and provider, the progress, or a sentence
-    let meta = draw::meta_row(
-        commands,
-        kit,
-        assist,
-        lang,
-        Task::Search,
-        (BUILDER, "assist-tiers"),
-    );
-    commands.entity(pop).add_child(meta);
-    if !running && let Some(privacy) = assist.privacy(lang) {
-        let said = draw::wrapped(commands, kit, &privacy);
-        commands.entity(pop).add_child(said);
-    }
-
-    // ---- the foot: Create filter, or Cancel while the job runs
+/// The popover's foot: Create filter, or Cancel while the job runs.
+fn foot(commands: &mut Commands, env: &Env) -> Entity {
+    let kit = env.kit;
+    let lang = env.lang();
+    let assist = &env.state.assist;
     let gap = spring(commands);
-    let primary = if running {
+    let primary = if assist.core.running(Task::Search) {
         controls::button(
             commands,
             kit,
@@ -279,7 +301,12 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
         )
     } else {
         let held = assist.core.hold(Task::Search).map(|hold| hold.text(lang));
-        let empty = buffer.text().trim().is_empty();
+        let empty = env
+            .deck()
+            .buffer(BuildField::Assist)
+            .text()
+            .trim()
+            .is_empty();
         let live = match held {
             Some(reason) => Live::No(reason),
             None if empty => Live::No(Phrase::AssistSearchHint.text(lang)),
@@ -295,7 +322,5 @@ pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
             (press(Action::Send(Task::Search)), stop("assist-go")),
         )
     };
-    let foot = line(commands, kit, &[gap, primary]);
-    commands.entity(pop).add_child(foot);
-    pop
+    line(commands, kit, &[gap, primary])
 }

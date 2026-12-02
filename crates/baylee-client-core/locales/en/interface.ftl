@@ -11685,3 +11685,25 @@ AssistRunning = A request is still running. One moment.
 AssistExhausted = Used up for today. More tomorrow.
 AssistBusy = It's busy right now. Try again in a moment.
 AssistFailed = That didn't work. Please try again.
+
+# ---- The assistant in the import dialog: pasted text no format read whole
+
+# Offered under the report when no format read the text, or one skipped lines.
+AssistDeckOffer = The assistant can try to read this text.
+
+# The button that sends the pasted text.
+AssistReadDeck = Read with the assistant
+
+# The pasted text is longer than the assistant reads (`central_api::assistant::MAX_TEXT_CHARS`).
+AssistDeckTooLong = The assistant reads at most 60,000 characters. Paste less.
+
+# A paste the assistant read. `$count` rows, `$copies` cards.
+# Arguments: count, copies
+AssistDeckRead = Read by the assistant. Rows: { $count } · Cards: { $copies }. It can misread: check the list before you take it.
+
+# A deck the assistant read was taken. `$count` rows, `$copies` cards.
+# Arguments: count, copies
+AssistDeckTook = Imported with the assistant. Rows: { $count } · Cards: { $copies }
+
+# The assistant found no deck list in the text.
+AssistNoDeck = The assistant found no deck list in this text.

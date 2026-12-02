@@ -945,6 +945,7 @@ mod tests {
                 "0193-ann".to_string(),
                 "commander".to_string(),
             )]),
+            assistant_told: "DeepSeek".to_string(),
         };
         let text = serde_json::to_string_pretty(&written).expect("serializes");
         let read: ClientSettings = serde_json::from_str(&text).expect("decodes");
@@ -964,6 +965,10 @@ mod tests {
         assert_eq!(read.ranked_against_ai, written.ranked_against_ai);
         assert_eq!(read.ranked_gateway_terms, written.ranked_gateway_terms);
         assert_eq!(read.ranked_last_format, written.ranked_last_format);
+        assert_eq!(
+            read.assistant_told, "DeepSeek",
+            "the privacy sentence is said once per provider, not every start"
+        );
         let unknown: ClientSettings = serde_json::from_str(r#"{"ranked_opponents":[1]}"#)
             .expect("a choice it cannot read costs the choices and not the file");
         assert!(unknown.ranked_opponents.is_empty(), "and asks again");

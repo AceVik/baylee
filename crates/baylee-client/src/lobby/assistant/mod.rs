@@ -4,13 +4,15 @@
 //! there before. Central does the work; the client sends and shows
 //! (owner, 2.12.2026).
 //!
-//! Two places ask: the deck builder's search ([`search`], a filter for the
-//! box) and the Create-table form ([`table`], its settings). Both share one
+//! Three places ask: the deck builder's search ([`search`], a filter for
+//! the box), the Create-table form ([`table`], its settings) and the import
+//! dialog ([`deck`], a paste no format read whole). They share one
 //! [`Assistant`]: Central runs one job per account, so a second place waits
 //! for the first. The calls run on the account worker ([`io`], native only);
 //! where there is no Central account, or a Central without the assistant,
 //! nothing is offered and nothing of it is drawn.
 
+pub(crate) mod deck;
 pub(crate) mod draw;
 #[cfg(not(target_arch = "wasm32"))]
 mod io;
@@ -34,6 +36,8 @@ pub(crate) struct Assist {
     pub(crate) search: search::Surface,
     /// The Create-table form.
     pub(crate) table: table::Surface,
+    /// The import dialog.
+    pub(crate) deck: deck::Surface,
     /// The provider the privacy sentence was said for on this device
     /// (`ClientSettings::assistant_told`), mirrored by [`io`].
     pub(crate) told: String,
@@ -59,7 +63,7 @@ impl Assist {
         self.core.offer.as_ref().map_or(&[], |offer| &offer.tiers)
     }
 
-    /// "via DeepSeek · 27 of 30 today".
+    /// "via `DeepSeek` · 27 of 30 today".
     pub(crate) fn via(&self, lang: Lang) -> Option<String> {
         let offer = self.core.offer.as_ref()?;
         let (left, daily) = self.core.left()?;
@@ -159,7 +163,7 @@ impl Assist {
 #[derive(PartialEq)]
 struct Seen {
     job: Option<(Task, bool)>,
-    progress: [Option<(u16, u16)>; 2],
+    progress: [Option<(u16, u16)>; 3],
     said: Option<(Task, Phrase)>,
     search: (bool, Option<f64>),
     table: (FilledSet, Option<f64>),
@@ -174,7 +178,11 @@ impl Seen {
                     matches!(job.stage, baylee_client_core::assistant::Stage::Asking),
                 )
             }),
-            progress: [assist.progress(Task::Search), assist.progress(Task::Table)],
+            progress: [
+                assist.progress(Task::Search),
+                assist.progress(Task::Table),
+                assist.progress(Task::Deck),
+            ],
             said: assist.core.said,
             search: (
                 assist.search.open,
@@ -237,12 +245,14 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         }
         Action::Send(Task::Search) => search::send(state),
         Action::Send(Task::Table) => table::send(state),
+        Action::Send(Task::Deck) => deck::send(state),
         Action::Cancel(Task::Search) => search::cancel(state),
         Action::Cancel(Task::Table) => table::cancel(state),
+        Action::Cancel(Task::Deck) => deck::cancel(state),
         Action::Undo(Task::Search) => search::undo(state),
         Action::Undo(Task::Table) => table::undo(state),
         Action::Tier(tier) => state.assist.core.tier = Some(tier),
-        // A deck is asked for by neither place yet.
+        // An import is taken or left in its own dialog: nothing to undo.
         Action::Send(_) | Action::Cancel(_) | Action::Undo(_) | Action::Nothing => {}
     }
 }

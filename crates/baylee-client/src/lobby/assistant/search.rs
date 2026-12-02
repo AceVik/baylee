@@ -101,7 +101,10 @@ pub(super) fn land(state: &mut LobbyState, plan: &SearchPlan) {
     let deck = state.lobby.builder_mut();
     deck.set_text(&filter);
     deck.focus_on(BuildField::Search);
-    deck.edit_buffer(BuildField::Assist, |buffer| buffer.clear());
+    deck.edit_buffer(
+        BuildField::Assist,
+        baylee_client_core::textbuf::TextBuffer::clear,
+    );
     state.assist.search.open = false;
     state.assist.search.landed = Some(Landed {
         note,

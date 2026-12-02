@@ -11,7 +11,7 @@
 //! ([`super::Seen`]): a frame that only waits for Central writes nothing.
 
 use super::super::{LobbyState, Screen, central::Handle};
-use super::{Seen, search, table};
+use super::{Seen, deck, search, table};
 use crate::DuelPhase;
 use crate::settings::ClientSettings;
 use baylee_account::Error;
@@ -23,6 +23,8 @@ use std::sync::{Mutex, PoisonError, mpsc};
 
 /// Where an answer from the account worker arrives.
 type Inbox<T> = Mutex<mpsc::Receiver<T>>;
+/// A poll's answer, with the job it asked about.
+type Polling = Inbox<([u8; 16], Result<Polled, Error>)>;
 
 /// How long an offer stands before it is asked again while a place that
 /// asks is open: the day's count and an operator's switch move slowly.
@@ -39,7 +41,7 @@ pub(super) struct Io {
     offered_at: Option<f64>,
     offering: Option<Inbox<Result<Offer, Error>>>,
     asking: Option<Inbox<Result<Started, Error>>>,
-    polling: Option<Inbox<([u8; 16], Result<Polled, Error>)>>,
+    polling: Option<Polling>,
     polled_at: f64,
 }
 
@@ -54,6 +56,7 @@ pub(super) fn install(app: &mut App) {
 
 /// What a worker behind `inbox` sent: `None` while it works, `Some(None)`
 /// when it stopped without an answer (a sign-out).
+#[allow(clippy::option_option)] // working, stopped, or answered: an inbox's three states
 fn taken<T>(inbox: &Inbox<T>) -> Option<Option<T>> {
     match inbox
         .lock()
@@ -100,6 +103,7 @@ fn tick(
         || assist.search.open
         || assist.search.landed.is_some()
         || assist.table.busy()
+        || deck::busy(&assist.deck)
         || settings
             .as_ref()
             .is_some_and(|settings| settings.assistant_told != assist.told);
@@ -134,6 +138,7 @@ fn tick(
     let in_builder = matches!(lobby.lobby.screen(), Screen::Build);
     search::settle(lobby, in_builder);
     table::settle(lobby);
+    deck::settle(lobby);
     if moved || Seen::of(&lobby.assist) != before {
         state.set_changed();
     }
@@ -276,8 +281,7 @@ fn poll(state: &mut LobbyState, handle: &Handle, now: f64) {
                 match answer {
                     Answer::Search(plan) => search::land(state, &plan),
                     Answer::Table(plan) => table::land(state, &plan),
-                    // Neither place asks for a deck yet.
-                    Answer::Deck(_) => {}
+                    Answer::Deck(plan) => deck::land(state, &plan),
                 }
             }
             Ok(Polled::Failed(cause)) => end(state, core::failed(cause)),

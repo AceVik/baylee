@@ -370,3 +370,92 @@ fn a_saved_version_exports_its_own_rows_and_not_the_deck_in_hand() {
         "the deck's own export"
     );
 }
+
+fn importing(b: &DeckBuilder) -> &super::transfer::Importing {
+    let Some(Transfer::Import(importing)) = b.transfer() else {
+        panic!("the import is open: {:?}", b.transfer());
+    };
+    importing
+}
+
+/// The assistant is offered only for a paste no format read whole: a clean
+/// list, a link, nothing and too much never cost a request.
+#[test]
+fn the_assistant_is_offered_only_where_no_format_read_the_paste_whole() {
+    let mut b = builder();
+    b.open_import();
+    assert!(!importing(&b).for_the_assistant(), "nothing pasted");
+    b.import_paste("4 Forest\n1 Lightning Bolt\n");
+    assert!(!importing(&b).for_the_assistant(), "a clean list");
+    b.import_paste("https://www.moxfield.com/decks/abc");
+    assert!(!importing(&b).for_the_assistant(), "a link");
+    b.import_paste("Vier Wälder, dazu noch ein Blitzschlag.");
+    assert!(
+        importing(&b).for_the_assistant(),
+        "prose: {:?}",
+        importing(&b).stage()
+    );
+    b.import_paste("4 Forest\n§§§ ??? §§§\n");
+    assert!(
+        importing(&b).for_the_assistant(),
+        "a list with a line no format read: {:?}",
+        importing(&b).stage()
+    );
+    b.import_paste(&"1 Forest\n".repeat(40_000));
+    assert!(!importing(&b).for_the_assistant(), "too much");
+}
+
+/// The assistant's read waits in the dialog like any other, says who read
+/// it, and lands only on the paste it was asked about.
+#[test]
+fn the_assistants_read_waits_for_the_player_and_lands_only_on_its_paste() {
+    use crate::assistant::{DeckPlan, DeckRow, Section, deck_read};
+    let plan = DeckPlan {
+        name: Some("Blitz".into()),
+        rows: vec![
+            DeckRow {
+                count: 4,
+                name: "Forest".into(),
+                set: None,
+                number: None,
+                section: Section::Main,
+            },
+            DeckRow {
+                count: 1,
+                name: "Lightning Bolt".into(),
+                set: None,
+                number: None,
+                section: Section::Side,
+            },
+        ],
+    };
+    let prose = "Vier Wälder, im Sideboard ein Blitzschlag.";
+    let mut b = builder();
+    assert!(
+        !b.import_assisted(prose, deck_read(&plan)),
+        "no dialog is open"
+    );
+    b.open_import();
+    b.import_paste(prose);
+    assert!(
+        !b.import_assisted("another paste", deck_read(&plan)),
+        "the paste changed while it read"
+    );
+    assert!(b.import_assisted(prose, deck_read(&plan)));
+    assert!(importing(&b).ready());
+    assert!(!importing(&b).for_the_assistant(), "asked once");
+    let waiting = texts(&b.import_lines(Lang::En));
+    assert!(waiting.contains("Read by the assistant"), "{waiting}");
+    assert!(waiting.contains("check the list"), "{waiting}");
+    assert!(b.entries(Zone::Main).is_empty(), "nothing taken yet");
+
+    assert!(b.import_confirm(Lang::En));
+    assert_eq!(names(&b, Zone::Main), [("Forest".to_string(), 4)]);
+    assert_eq!(names(&b, Zone::Side), [("Lightning Bolt".to_string(), 1)]);
+    let report = texts(&b.import_lines(Lang::En));
+    assert!(report.contains("Imported with the assistant"), "{report}");
+    assert!(
+        !b.import_assisted(prose, deck_read(&plan)),
+        "a late answer never replaces a taken deck"
+    );
+}

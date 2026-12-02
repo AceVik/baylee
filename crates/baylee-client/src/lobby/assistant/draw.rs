@@ -13,14 +13,14 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 
 /// The row under a prompt for `task`; its tiers are the composite stop
-/// `tiers` (a table, an id).
+/// `tiers_stop` (a table, an id), where the place has a focus order.
 pub(crate) fn meta_row(
     commands: &mut Commands,
     kit: Kit,
     assist: &Assist,
     lang: Lang,
     task: Task,
-    tiers_stop: (&'static str, &'static str),
+    tiers_stop: Option<(&'static str, &'static str)>,
 ) -> Entity {
     let m = kit.m;
     let row = commands
@@ -70,12 +70,16 @@ pub(crate) fn meta_row(
             .position(|offered| Some(offered.tier) == chosen)
             .unwrap_or(0);
         let picks: Vec<_> = tiers.iter().map(|offered| offered.tier).collect();
-        let segmented = controls::segmented(commands, kit, &labels, selected, |at| {
-            (
-                Press::Assist(Action::Tier(picks[at])),
-                Stop::item(tiers_stop.0, tiers_stop.1, u8::try_from(at).unwrap_or(0)),
-            )
-        });
+        let press = |at: usize| Press::Assist(Action::Tier(picks[at]));
+        let segmented = match tiers_stop {
+            Some((table, id)) => controls::segmented(commands, kit, &labels, selected, |at| {
+                (
+                    press(at),
+                    Stop::item(table, id, u8::try_from(at).unwrap_or(0)),
+                )
+            }),
+            None => controls::segmented(commands, kit, &labels, selected, press),
+        };
         commands.entity(row).add_child(segmented);
     }
     let gap = commands

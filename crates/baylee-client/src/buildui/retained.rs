@@ -172,6 +172,7 @@ struct ListKey {
 
 /// Full-window click-outside catcher key for floating pool popovers.
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // one for each overlay the veil closes
 struct VeilKey {
     gear: bool,
     rail: bool,
@@ -332,6 +333,7 @@ struct TransferKey {
     missing: Vec<String>,
     loaded: bool,
     busy: bool,
+    assist: Option<super::transfer::AssistKey>,
 }
 
 #[allow(clippy::struct_field_names)] // one key per section, named for it
@@ -541,8 +543,11 @@ impl Retained {
                         env.kit.fonts,
                         env.lobby_metrics(),
                         env.lang(),
-                        deck,
-                        open,
+                        (
+                            deck,
+                            open,
+                            super::transfer::assist_shown(env.state).then_some(&env.state.assist),
+                        ),
                         env.scrolled,
                     );
                     c.entity(at).add_child(dialog);
@@ -887,5 +892,6 @@ fn transfer_key(env: &Env) -> Option<TransferKey> {
         missing: deck.missing().to_vec(),
         loaded: deck.loaded(),
         busy: env.state.lobby.busy(),
+        assist: super::transfer::assist_key(env.state),
     })
 }

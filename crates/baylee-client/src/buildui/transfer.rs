@@ -11,9 +11,11 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::lobby::List;
+use crate::lobby::assistant::{Action, Assist, deck, draw};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use crate::shellkit::{InputClass, Platform, ShellMetrics, TextSize, Viewport, px_fixed, tokens};
+use baylee_client_core::assistant::{Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::transfer::{
     FormatId, Importing, Line, Said, Stage, Tone, Transfer, format_label,
 };
@@ -62,15 +64,15 @@ fn kit_of(fonts: &UiFonts, metrics: crate::lobby::Metrics, lang: Lang) -> Kit<'_
     }
 }
 
-/// The import or export dialog, over the whole builder.
+/// The import or export dialog, over the whole builder: the deck, the
+/// dialog it has open, and the assistant where it may read the paste.
 #[allow(clippy::too_many_lines)] // one dialog, two faces, unified onto shellkit::surfaces
 pub(crate) fn transfer_dialog(
     commands: &mut Commands,
     fonts: &UiFonts,
     metrics: crate::lobby::Metrics,
     lang: Lang,
-    deck: &DeckBuilder,
-    transfer: &Transfer,
+    (deck, transfer, assist): (&DeckBuilder, &Transfer, Option<&Assist>),
     scrolled: &Scrolled,
 ) -> Entity {
     let kit = kit_of(fonts, metrics, lang);
@@ -83,7 +85,14 @@ pub(crate) fn transfer_dialog(
 
     match transfer {
         Transfer::Import(importing) => {
-            import_face(commands, kit, lang, deck, importing, &mut body, &mut footer);
+            import_face(
+                commands,
+                kit,
+                lang,
+                (deck, importing, assist),
+                &mut body,
+                &mut footer,
+            );
         }
         Transfer::Export(exporting) => {
             let written = deck.export(exporting.format);
@@ -233,8 +242,7 @@ fn import_face(
     commands: &mut Commands,
     kit: Kit,
     lang: Lang,
-    deck: &DeckBuilder,
-    importing: &Importing,
+    (deck, importing, assist): (&DeckBuilder, &Importing, Option<&Assist>),
     body: &mut Vec<Entity>,
     footer: &mut Vec<Entity>,
 ) {
@@ -254,6 +262,9 @@ fn import_face(
         ));
     }
     said(commands, kit, body, &deck.import_lines(lang));
+    if !done && let Some(assist) = assist {
+        body.push(assist_block(commands, kit, lang, assist));
+    }
     if !done {
         body.push(surfaces::prose(
             commands,
@@ -518,4 +529,112 @@ fn save(name: &str, media_type: &str, text: &str) -> Said {
         }
         None => Said::SaveFailed("no document".into()),
     }
+}
+
+/// What the import dialog shows of the assistant: drawn again when one of
+/// them moves.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct AssistKey {
+    running: bool,
+    progress: Option<(u16, u16)>,
+    said: Option<Phrase>,
+    hold: Option<Phrase>,
+    tiers: Vec<TierOffer>,
+    tier: Option<Tier>,
+    via: Option<String>,
+    privacy: Option<String>,
+}
+
+/// Whether the import dialog shows the assistant: Central reads decks, and
+/// the paste is one no format read whole, or the assistant is at it, or it
+/// left a sentence.
+pub(super) fn assist_shown(state: &crate::lobby::LobbyState) -> bool {
+    let assist = &state.assist;
+    assist.shows(Task::Deck)
+        && (deck::offered(state)
+            || assist.core.running(Task::Deck)
+            || assist.core.said(Task::Deck).is_some())
+}
+
+pub(super) fn assist_key(state: &crate::lobby::LobbyState) -> Option<AssistKey> {
+    if !assist_shown(state) {
+        return None;
+    }
+    let assist = &state.assist;
+    let lang = state.lobby.lang();
+    Some(AssistKey {
+        running: assist.core.running(Task::Deck),
+        progress: assist.progress(Task::Deck),
+        said: assist.core.said(Task::Deck),
+        hold: assist.core.hold(Task::Deck),
+        tiers: assist.tiers().to_vec(),
+        tier: assist.core.tier(),
+        via: assist.via(lang),
+        privacy: assist.privacy(lang),
+    })
+}
+
+/// The assistant under the report: what it can do with the paste and the
+/// button that asks it, or Cancel while it reads; the tiers, the progress
+/// or the sentence it left; and, once, where the text goes.
+fn assist_block(commands: &mut Commands, kit: Kit, lang: Lang, assist: &Assist) -> Entity {
+    let m = kit.m;
+    let running = assist.core.running(Task::Deck);
+    let column = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(6.0),
+                padding: UiRect::vertical(m.px(6.0)),
+                border: UiRect::top(px_fixed(1.0)),
+                ..default()
+            },
+            BorderColor::all(tokens::PRIMARY_EDGE.with_alpha(0.25)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let mark = glyph(
+        commands,
+        kit,
+        crate::hud::glyph::ASSIST,
+        m.small,
+        tokens::ACCENT,
+    );
+    let offer = draw::wrapped(commands, kit, Phrase::AssistDeckOffer.text(lang));
+    let ask = if running {
+        controls::button(
+            commands,
+            kit,
+            Phrase::AssistCancel.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            Press::Assist(Action::Cancel(Task::Deck)),
+        )
+    } else {
+        let live = assist
+            .core
+            .hold(Task::Deck)
+            .map_or(Live::Yes, |hold| Live::No(hold.text(lang)));
+        controls::button_with_icon(
+            commands,
+            kit,
+            crate::hud::glyph::ASSIST,
+            Phrase::AssistReadDeck.text(lang),
+            Weight::Secondary,
+            live,
+            None,
+            Press::Assist(Action::Send(Task::Deck)),
+        )
+    };
+    let head = line(commands, kit, &[mark, offer, ask]);
+    commands.entity(column).add_child(head);
+    let meta = draw::meta_row(commands, kit, assist, lang, Task::Deck, None);
+    commands.entity(column).add_child(meta);
+    if !running && let Some(privacy) = assist.privacy(lang) {
+        let said = draw::wrapped(commands, kit, &privacy);
+        commands.entity(column).add_child(said);
+    }
+    column
 }

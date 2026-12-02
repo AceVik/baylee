@@ -18,8 +18,9 @@ use crate::cardquery::{self, Key, Value};
 use crate::i18n::{Lang, Phrase};
 use crate::lobby::play::{ClockPreset, TableDraft, Template, clock_label};
 pub use central_api::assistant::{
-    Answer, Ask, Cause, Declined, Language, MAX_CHOICE_CHARS, MAX_CHOICES, MAX_PROMPT_CHARS, Offer,
-    SearchAsk, SearchPlan, Surface, TableAsk, TablePlan, TableTemplate, Task, Tier, TierOffer,
+    Answer, Ask, Cause, DeckAsk, DeckPlan, DeckRow, DeckSource, Declined, Language,
+    MAX_CHOICE_CHARS, MAX_CHOICES, MAX_PROMPT_CHARS, MAX_TEXT_CHARS, Offer, SearchAsk, SearchPlan,
+    Section, Surface, TableAsk, TablePlan, TableTemplate, Task, Tier, TierOffer,
 };
 
 /// From how many characters the prompt shows how many it holds.
@@ -61,7 +62,8 @@ pub const fn declined(reason: Declined) -> Phrase {
 pub const fn failed(cause: Cause) -> Phrase {
     match cause {
         Cause::Timeout => Phrase::AssistTimeout,
-        Cause::Unreadable | Cause::NoDeck => Phrase::AssistUnreadable,
+        Cause::Unreadable => Phrase::AssistUnreadable,
+        Cause::NoDeck => Phrase::AssistNoDeck,
         Cause::Unavailable => Phrase::AssistUnavailable,
         Cause::PageRefused
         | Cause::PageDisallowed
@@ -274,6 +276,75 @@ pub fn search_ask(prompt: &str, current: &str) -> Ask {
         surface: Surface::Pool,
         current: current.trim().to_string(),
     })
+}
+
+/// The ask for a deck out of the import's paste, when it fits what Central
+/// reads; `None` when it is longer ([`MAX_TEXT_CHARS`]).
+#[must_use]
+pub fn deck_ask(pasted: &str) -> Option<Ask> {
+    let text = pasted.trim();
+    (!text.is_empty() && text.chars().count() <= MAX_TEXT_CHARS).then(|| {
+        Ask::Deck(DeckAsk {
+            prompt: String::new(),
+            source: DeckSource::Text {
+                text: text.to_string(),
+            },
+        })
+    })
+}
+
+/// A deck answer as the import reads one: its rows as a document, which the
+/// import dialog shows for the player to take like any other read. A row
+/// the stored deck could not hold as written (`Document::validate`) is
+/// listed as skipped, by its place in the answer, rather than taken.
+#[must_use]
+pub fn deck_read(plan: &DeckPlan) -> baylee_deckio::Read {
+    use baylee_deckio::{Card, Document, ReadError, Skipped, Zone};
+    let mut cards: Vec<(usize, Card)> = plan
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(at, row)| {
+            let zone = match row.section {
+                Section::Main => Zone::Main,
+                Section::Side => Zone::Side,
+                Section::Commander => Zone::Commander,
+            };
+            let print = baylee_core::deckrow::PrintChoice {
+                set: row.set.as_ref().map(|set| set.to_ascii_uppercase()),
+                collector_number: row.number.clone().filter(|_| row.set.is_some()),
+                ..Default::default()
+            };
+            let row = baylee_core::deckrow::Row {
+                count: u32::from(row.count),
+                name: row.name.trim().to_string(),
+                print,
+                note: None,
+            };
+            (at, Card::from_row(zone, row))
+        })
+        .collect();
+    let mut skipped = Vec::new();
+    // A name the store refuses is left for the builder to make up.
+    let mut name = plan.name.clone().filter(|name| !name.trim().is_empty());
+    loop {
+        let document = Document {
+            name: name.clone(),
+            cards: cards.iter().map(|(_, card)| card.clone()).collect(),
+            ..Document::default()
+        };
+        match document.validate() {
+            Err(ReadError::Card { at, .. }) if at < cards.len() => {
+                let (place, card) = cards.remove(at);
+                skipped.push(Skipped {
+                    line: place + 1,
+                    text: card.name.chars().take(Skipped::SHOWN).collect(),
+                });
+            }
+            Err(ReadError::DeckName) if name.is_some() => name = None,
+            _ => return baylee_deckio::Read { document, skipped },
+        }
+    }
 }
 
 /// A field of the Create-table form the assistant may fill.

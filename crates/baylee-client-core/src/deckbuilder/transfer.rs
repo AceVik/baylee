@@ -47,6 +47,16 @@ pub enum Transfer {
     Export(Exporting),
 }
 
+/// Who read a pasted deck.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reader {
+    /// The format that recognised the text.
+    Format(FormatId),
+    /// The assistant, through Baylee Central (`docs/client.md` §"The
+    /// assistant"), where no format read the text whole.
+    Assistant,
+}
+
 /// The import dialog.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Importing {
@@ -69,6 +79,27 @@ impl Importing {
         &self.stage
     }
 
+    /// Whether the assistant may read the paste: text that no format read
+    /// whole (none read it, or one skipped lines) and that is no link. A
+    /// clean export never costs a request, and neither does a paste the
+    /// assistant could not do better with: too much, or a newer build's own
+    /// document. (Text no format recognises at all is refused as
+    /// [`ReadError::Empty`]: prose, the assistant's best case.)
+    #[must_use]
+    pub fn for_the_assistant(&self) -> bool {
+        match &self.stage {
+            Stage::Refused(error) => !matches!(
+                error,
+                ReadError::TooLarge { .. } | ReadError::TooManyRows(_) | ReadError::Version(_)
+            ),
+            Stage::Ready {
+                by: Reader::Format(_),
+                read,
+            } => !read.skipped.is_empty(),
+            _ => false,
+        }
+    }
+
     /// Whether confirming would take a deck.
     #[must_use]
     pub fn ready(&self) -> bool {
@@ -84,8 +115,8 @@ pub enum Stage {
     Empty,
     /// A deck, read and waiting for the player to take it.
     Ready {
-        /// The format that read it.
-        format: FormatId,
+        /// Who read it.
+        by: Reader,
         /// What it read.
         read: Read,
     },
@@ -111,8 +142,8 @@ pub enum Stage {
 /// them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Report {
-    /// The format it was read as.
-    pub format: FormatId,
+    /// Who read it.
+    pub by: Reader,
     /// Rows taken.
     pub rows: usize,
     /// Copies across those rows.
@@ -270,6 +301,23 @@ impl DeckBuilder {
         }
     }
 
+    /// The assistant read the open import's paste as `read`: it waits for
+    /// the player to take it, as any read does. Only while the dialog
+    /// still holds `pasted`, the text that was sent.
+    pub fn import_assisted(&mut self, pasted: &str, read: Read) -> bool {
+        let Some(Transfer::Import(importing)) = &mut self.transfer else {
+            return false;
+        };
+        if importing.pasted != pasted || matches!(importing.stage, Stage::Done(_)) {
+            return false;
+        }
+        importing.stage = Stage::Ready {
+            by: Reader::Assistant,
+            read,
+        };
+        true
+    }
+
     /// Takes the read deck into the builder, as a new unsaved deck.
     ///
     /// Returns whether anything was taken. The deck being edited is
@@ -280,12 +328,12 @@ impl DeckBuilder {
         let Some(Transfer::Import(importing)) = &self.transfer else {
             return false;
         };
-        let Stage::Ready { format, read } = &importing.stage else {
+        let Stage::Ready { by, read } = &importing.stage else {
             return false;
         };
-        let (format, read) = (*format, read.clone());
+        let (by, read) = (*by, read.clone());
         let transfer = self.transfer.take();
-        let report = self.take_document(format, read, lang);
+        let report = self.take_document(by, read, lang);
         self.transfer = transfer;
         if let Some(Transfer::Import(importing)) = &mut self.transfer {
             importing.stage = Stage::Done(report);
@@ -294,11 +342,11 @@ impl DeckBuilder {
     }
 
     /// Loads a document into the builder through the held-rows path.
-    fn take_document(&mut self, format: FormatId, read: Read, lang: Lang) -> Report {
+    fn take_document(&mut self, by: Reader, read: Read, lang: Lang) -> Report {
         let Read { document, skipped } = read;
         let stored = document.stored();
         let report = Report {
-            format,
+            by,
             rows: document.cards.len() - stored.maybe.len(),
             copies: document
                 .cards
@@ -497,20 +545,23 @@ impl DeckBuilder {
         let mut lines = Vec::new();
         match &importing.stage {
             Stage::Empty => lines.push(Line::new(Tone::Info, Phrase::ImportHowTo.text(lang))),
-            Stage::Ready { format, read } => {
-                let rows = read.document.cards.len();
+            Stage::Ready { by, read } => {
+                let rows = read.document.cards.len().to_string();
                 let copies: u64 = read.document.cards.iter().map(|c| u64::from(c.count)).sum();
-                lines.push(Line::new(
-                    Tone::Good,
-                    Phrase::ImportReadAs.fill(
-                        lang,
-                        &[
-                            format_label(*format, lang),
-                            &rows.to_string(),
-                            &copies.to_string(),
-                        ],
+                let copies = copies.to_string();
+                lines.push(match by {
+                    Reader::Format(format) => Line::new(
+                        Tone::Good,
+                        Phrase::ImportReadAs
+                            .fill(lang, &[format_label(*format, lang), &rows, &copies]),
                     ),
-                ));
+                    // It can misread: the line says so, in the colour of a
+                    // thing to look at.
+                    Reader::Assistant => Line::new(
+                        Tone::Warn,
+                        Phrase::AssistDeckRead.fill(lang, &[&rows, &copies]),
+                    ),
+                });
                 skipped_lines(&mut lines, &read.skipped, lang);
                 if self.dirty() || !self.main.is_empty() || !self.side.is_empty() {
                     lines.push(Line::new(Tone::Warn, Phrase::ImportReplaces.text(lang)));
@@ -537,16 +588,15 @@ impl DeckBuilder {
     }
 
     fn report_lines(&self, report: &Report, lang: Lang, lines: &mut Vec<Line>) {
+        let (rows, copies) = (report.rows.to_string(), report.copies.to_string());
         lines.push(Line::new(
             Tone::Good,
-            Phrase::ImportTook.fill(
-                lang,
-                &[
-                    &report.rows.to_string(),
-                    &report.copies.to_string(),
-                    format_label(report.format, lang),
-                ],
-            ),
+            match report.by {
+                Reader::Format(format) => {
+                    Phrase::ImportTook.fill(lang, &[&rows, &copies, format_label(format, lang)])
+                }
+                Reader::Assistant => Phrase::AssistDeckTook.fill(lang, &[&rows, &copies]),
+            },
         ));
         if !self.loaded() {
             lines.push(Line::new(
@@ -671,7 +721,10 @@ fn understand(text: &str) -> Stage {
         return Stage::Empty;
     }
     match baylee_deckio::import(text) {
-        Ok(Import::Read { format, read }) => Stage::Ready { format, read },
+        Ok(Import::Read { format, read }) => Stage::Ready {
+            by: Reader::Format(format),
+            read,
+        },
         Ok(Import::Source(found)) => match found.answer {
             Answer::Instruction(instruction) => Stage::Instruction(found.source, instruction),
             // No source answers with a fetch today; when one does, the shell

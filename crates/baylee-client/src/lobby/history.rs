@@ -290,8 +290,8 @@ pub(super) fn sheet(commands: &mut Commands, root: Entity, state: &LobbyState, k
             kit.fonts,
             crate::buildui::lobby_metrics_of(kit.m),
             lang,
-            deck,
-            open,
+            // An export: nothing for the assistant to read.
+            (deck, open, None),
             &Scrolled::default(),
         );
         // Above the sheet it stands over (a sheet's own layer, plus one).

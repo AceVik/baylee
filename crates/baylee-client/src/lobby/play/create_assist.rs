@@ -83,7 +83,7 @@ pub(super) fn block(
         assist,
         lang,
         Task::Table,
-        (orders::CREATE.name, "assist-tiers"),
+        Some((orders::CREATE.name, "assist-tiers")),
     );
     if running {
         let cancel = crate::buildui::link(

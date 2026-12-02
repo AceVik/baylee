@@ -154,10 +154,7 @@ fn a_filter_lands_only_when_this_client_reads_every_key_and_value() {
         Some("mv<=2 c:r t:goblin o:flying")
     );
     assert_eq!(filter(&plan("is:playable")), Some("is:playable"));
-    assert_eq!(
-        filter(&plan("-(t:creature or t:artifact) !\"Lightning Bolt\"")).is_some(),
-        true
-    );
+    assert!(filter(&plan("-(t:creature or t:artifact) !\"Lightning Bolt\"")).is_some());
     // a key or a value nothing here knows would show an empty pool
     assert_eq!(filter(&plan("kw:flying")), None);
     assert_eq!(filter(&plan("c:purple")), None);
@@ -308,4 +305,116 @@ fn the_tiers_and_buttons_fit_their_controls() {
     }
     assert_eq!(language(Lang::De), Language::De);
     assert_eq!(language(Lang::En), Language::En);
+}
+
+fn row(
+    count: u16,
+    name: &str,
+    set: Option<&str>,
+    number: Option<&str>,
+    section: Section,
+) -> DeckRow {
+    DeckRow {
+        count,
+        name: name.into(),
+        set: set.map(Into::into),
+        number: number.map(Into::into),
+        section,
+    }
+}
+
+#[test]
+fn a_deck_ask_carries_the_paste_trimmed_and_only_what_central_reads() {
+    assert!(deck_ask("").is_none());
+    assert!(deck_ask("  \n\t ").is_none(), "nothing but blanks");
+    let Some(ask) = deck_ask("\n4 Forest\n1 Sol Ring  \n") else {
+        panic!("a deck ask");
+    };
+    assert!(ask.check().is_ok());
+    let Ask::Deck(DeckAsk {
+        prompt,
+        source: DeckSource::Text { text },
+    }) = ask
+    else {
+        panic!("pasted text, never a link");
+    };
+    assert_eq!(prompt, "");
+    assert_eq!(text, "4 Forest\n1 Sol Ring");
+    // the bound is in characters, as Central counts them
+    assert!(deck_ask(&"ä".repeat(MAX_TEXT_CHARS)).is_some());
+    assert!(deck_ask(&"ä".repeat(MAX_TEXT_CHARS + 1)).is_none());
+    // the sentence that says so names the same bound
+    let shown = MAX_TEXT_CHARS / 1_000;
+    assert!(
+        Phrase::AssistDeckTooLong
+            .text(Lang::En)
+            .contains(&format!("{shown},000"))
+    );
+    assert!(
+        Phrase::AssistDeckTooLong
+            .text(Lang::De)
+            .contains(&format!("{shown}.000"))
+    );
+}
+
+#[test]
+fn a_deck_answer_reads_as_a_document_in_its_lists() {
+    use baylee_deckio::Zone;
+    let plan = DeckPlan {
+        name: Some("Elves".into()),
+        rows: vec![
+            row(1, "Ezuri, Renegade Leader", None, None, Section::Commander),
+            row(
+                4,
+                " Llanowar Elves ",
+                Some("dom"),
+                Some("168"),
+                Section::Main,
+            ),
+            // a number without its set is a number nothing can find
+            row(2, "Forest", None, Some("277"), Section::Main),
+            row(1, "Naturalize", None, None, Section::Side),
+        ],
+    };
+    let read = deck_read(&plan);
+    assert!(read.skipped.is_empty(), "{:?}", read.skipped);
+    assert!(read.document.validate().is_ok());
+    assert_eq!(read.document.name.as_deref(), Some("Elves"));
+    let cards = &read.document.cards;
+    let zones: Vec<_> = cards.iter().map(|card| card.zone).collect();
+    assert_eq!(zones, [Zone::Commander, Zone::Main, Zone::Main, Zone::Side]);
+    assert_eq!(cards[1].name, "Llanowar Elves");
+    assert_eq!(cards[1].count, 4);
+    let elves = cards[1].row();
+    assert_eq!(elves.print.set.as_deref(), Some("DOM"));
+    assert_eq!(elves.print.collector_number.as_deref(), Some("168"));
+    let forest = cards[2].row();
+    assert_eq!(forest.print.set, None);
+    assert_eq!(forest.print.collector_number, None);
+}
+
+#[test]
+fn a_row_the_store_cannot_hold_is_skipped_by_its_place_and_the_rest_taken() {
+    let plan = DeckPlan {
+        // a deck name with a control character is left for the builder
+        name: Some("Bad\u{7}name".into()),
+        rows: vec![
+            row(4, "Forest", None, None, Section::Main),
+            row(1, "Sol\u{1b}Ring", None, None, Section::Main),
+            row(1, "Island", None, None, Section::Main),
+            row(1, "  ", None, None, Section::Side),
+        ],
+    };
+    let read = deck_read(&plan);
+    assert!(read.document.validate().is_ok());
+    assert_eq!(read.document.name, None);
+    let names: Vec<_> = read
+        .document
+        .cards
+        .iter()
+        .map(|card| card.name.as_str())
+        .collect();
+    assert_eq!(names, ["Forest", "Island"]);
+    let lines: Vec<_> = read.skipped.iter().map(|skipped| skipped.line).collect();
+    assert_eq!(lines, [2, 4], "by the row's place in the answer, from one");
 }
