@@ -259,6 +259,8 @@ pub mod mirrorhall_mimic;
 pub mod mischievous_catgeist;
 #[path = "vow/moldgraf_millipede.rs"]
 pub mod moldgraf_millipede;
+#[path = "vow/nature_s_embrace.rs"]
+pub mod nature_s_embrace;
 #[path = "vow/nebelgast_beguiler.rs"]
 pub mod nebelgast_beguiler;
 #[path = "pvow/necroduality.rs"]

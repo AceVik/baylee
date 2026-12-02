@@ -1081,6 +1081,8 @@ pub mod nyxborn_marauder;
 pub mod nyxborn_seaguard;
 #[path = "znr/oblivion_s_hunger.rs"]
 pub mod oblivion_s_hunger;
+#[path = "c20/obscuring_haze.rs"]
+pub mod obscuring_haze;
 #[path = "m21/obsessive_stitcher.rs"]
 pub mod obsessive_stitcher;
 #[path = "znc/obuun_mul_daya_ancestor.rs"]
@@ -1823,6 +1825,8 @@ pub mod wilt;
 pub mod windrider_wizard;
 #[path = "iko/wingspan_mentor.rs"]
 pub mod wingspan_mentor;
+#[path = "jmp/witch_of_the_moors.rs"]
+pub mod witch_of_the_moors;
 #[path = "m21/witch_s_cauldron.rs"]
 pub mod witch_s_cauldron;
 #[path = "thb/witness_of_tomorrows.rs"]

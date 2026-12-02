@@ -46,10 +46,27 @@ fn every_land_that_pays_by_returning_one_is_in_the_table() {
             upkeep_bounce_is_paid_or_sacrificed(def, filter, pay);
         }
     }
+    // Non-land cards whose ETB trigger or spell resolution offers a
+    // `PlayerMayPayCostOr { cost: ReturnToHand(..) }` choice (e.g. Faerie
+    // Impostor, Glint Hawk, Quickling, Tragic Lesson).
+    let non_land_etb_or_spell: Vec<_> = baylee_cards::generated::ALL
+        .iter()
+        .filter(|(id, def)| {
+            !def.faces[0].types.contains(TypeSet::LAND)
+                && !PAYS_BY_RETURNING_A_LAND.iter().any(|(tid, _)| tid == id)
+                && !upkeep.iter().any(|(uid, _, _)| uid == id)
+                && pool.contains(id)
+        })
+        .copied()
+        .collect();
+    for (_, def) in &non_land_etb_or_spell {
+        non_land_return_payment_is_paid_or_declined(def);
+    }
     let mut table: Vec<&str> = PAYS_BY_RETURNING_A_LAND
         .iter()
         .map(|(id, _)| *id)
         .chain(upkeep.iter().map(|(id, _, _)| *id))
+        .chain(non_land_etb_or_spell.iter().map(|(id, _)| *id))
         .collect();
     table.sort_unstable();
 

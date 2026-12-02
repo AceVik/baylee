@@ -357,6 +357,7 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "PlayerMayMillOr",
     "RevealTopPlayerMayPutOntoBattlefield",
     "MayRedirectDamageToYou",
+    "ChooseNewTargets",
     "PreventNextFromChosenSource",
     "PreventFromChosenSource",
     "CopyOnEnter",
@@ -946,6 +947,7 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("YouControl(")
         || built.contains("WhileYouControlSource")
         || built.contains("ControlYourCommander")
+        || built.contains("CommanderControlled")
         || built.contains("GainControl")
         // This verb installs a YOUR_CREATURE effect for the trigger controller.
         || built.contains("AttackWithoutTappingWhileSourceUntappedThisCombat")

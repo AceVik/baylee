@@ -259,7 +259,7 @@ pub fn play_report<L: CardLookup>(
         if let Pending::GameOver(result) = pending {
             return report(&engine, Halt::Finished(result), i, tally).with_trail(trail);
         }
-        let player_for_hash = pending_player(&pending);
+        let player_for_hash = engine.decision_actor().or_else(|| pending_player(&pending));
         let key = LoopKey {
             state: engine.state().snapshot_hash(),
             player: player_for_hash.map_or(255, PlayerId::get),

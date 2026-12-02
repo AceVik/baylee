@@ -915,8 +915,8 @@ Fake By Name\tfixture-gap
                 "ac136d46-32b7-4222-a840-b8be011c1872",
                 "Zethi, Arcane Blademaster",
             ),
-            ("947a2665-2f4d-4193-8768-118f85334549", "Abundant Growth"),
-            ("2970d09b-4bef-468e-8de5-f994c820ccc0", "Pestbrood Sloth"),
+            ("6fa90258-3c9f-4723-880f-31871c0772e0", "Disembowel"),
+            ("86b98c3e-f568-4bfc-977f-d1be270936e5", "Molder"),
             ("5f5d6f2d-2793-4355-b3f6-6eba42603756", "A-The One Ring"),
         ] {
             assert!(

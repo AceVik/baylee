@@ -85,6 +85,8 @@ pub mod auriok_edgewright;
 pub mod auriok_sunchaser;
 #[path = "wwk/avenger_of_zendikar.rs"]
 pub mod avenger_of_zendikar;
+#[path = "roe/awakening_zone.rs"]
+pub mod awakening_zone;
 #[path = "m11/back_to_nature.rs"]
 pub mod back_to_nature;
 #[path = "roe/bala_ged_scorpion.rs"]
@@ -417,6 +419,8 @@ pub mod gigantomancer;
 pub mod glimmerpoint_stag;
 #[path = "som/glimmerpost.rs"]
 pub mod glimmerpost;
+#[path = "som/glint_hawk.rs"]
+pub mod glint_hawk;
 #[path = "som/glint_hawk_idol.rs"]
 pub mod glint_hawk_idol;
 #[path = "roe/gloomhunter.rs"]
@@ -859,6 +863,8 @@ pub mod realms_uncharted;
 pub mod reassembling_skeleton;
 #[path = "roe/recurring_insight.rs"]
 pub mod recurring_insight;
+#[path = "m11/redirect.rs"]
+pub mod redirect;
 #[path = "roe/reinforced_bulwark.rs"]
 pub mod reinforced_bulwark;
 #[path = "som/relic_putrescence.rs"]
@@ -1123,6 +1129,8 @@ pub mod unified_will;
 pub mod untamed_might;
 #[path = "roe/valakut_fireboar.rs"]
 pub mod valakut_fireboar;
+#[path = "wwk/vapor_snare.rs"]
+pub mod vapor_snare;
 #[path = "wwk/vastwood_animist.rs"]
 pub mod vastwood_animist;
 #[path = "wwk/vastwood_zendikon.rs"]

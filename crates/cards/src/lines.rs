@@ -952,6 +952,7 @@ mod tests {
         "Pious Evangel",
         "Sage of Ancient Lore",
         "Solitary Hunter",
+        "Startled Awake",
         "Thing in the Ice",
         "Town Gossipmonger",
         "Village Messenger",

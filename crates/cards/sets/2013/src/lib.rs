@@ -129,6 +129,8 @@ pub mod beck;
 pub mod beetleform_mage;
 #[path = "ths/benthic_giant.rs"]
 pub mod benthic_giant;
+#[path = "pths/bident_of_thassa.rs"]
+pub mod bident_of_thassa;
 #[path = "gtc/biomass_mutation.rs"]
 pub mod biomass_mutation;
 #[path = "gtc/biovisionary.rs"]
@@ -175,6 +177,8 @@ pub mod boros_mastiff;
 pub mod boros_reckoner;
 #[path = "ths/boulderfall.rs"]
 pub mod boulderfall;
+#[path = "ths/bow_of_nylea.rs"]
+pub mod bow_of_nylea;
 #[path = "ths/breaching_hippocamp.rs"]
 pub mod breaching_hippocamp;
 #[path = "pdgm/breaking.rs"]
@@ -487,6 +491,8 @@ pub mod gutter_skulk;
 pub mod gyre_sage;
 #[path = "dgm/haazda_snare_squad.rs"]
 pub mod haazda_snare_squad;
+#[path = "ths/hammer_of_purphoros.rs"]
+pub mod hammer_of_purphoros;
 #[path = "gtc/hands_of_binding.rs"]
 pub mod hands_of_binding;
 #[path = "dgm/haunter_of_nightveil.rs"]
@@ -863,6 +869,8 @@ pub mod ready;
 pub mod reaper_of_the_wilds;
 #[path = "m14/regathan_firecat.rs"]
 pub mod regathan_firecat;
+#[path = "pdgm/render_silent.rs"]
+pub mod render_silent;
 #[path = "dgm/renounce_the_guilds.rs"]
 pub mod renounce_the_guilds;
 #[path = "ths/rescue_from_the_underworld.rs"]

@@ -629,6 +629,8 @@ pub mod kalonian_twingrove;
 pub mod kapsho_kitefins;
 #[path = "bng/karametra_god_of_harvests.rs"]
 pub mod karametra_god_of_harvests;
+#[path = "bng/karametra_s_favor.rs"]
+pub mod karametra_s_favor;
 #[path = "ktk/kheru_bloodsucker.rs"]
 pub mod kheru_bloodsucker;
 #[path = "ktk/kheru_dreadmaw.rs"]
@@ -903,6 +905,8 @@ pub mod prophetic_flamespeaker;
 pub mod pull_from_the_deep;
 #[path = "jou/quarry_colossus.rs"]
 pub mod quarry_colossus;
+#[path = "m15/quickling.rs"]
+pub mod quickling;
 #[path = "ktk/quiet_contemplation.rs"]
 pub mod quiet_contemplation;
 #[path = "m15/radiant_fountain.rs"]
@@ -1363,6 +1367,8 @@ pub mod witch_s_familiar;
 pub mod witness_of_the_ages;
 #[path = "ktk/woolly_loxodon.rs"]
 pub mod woolly_loxodon;
+#[path = "jou/worst_fears.rs"]
+pub mod worst_fears;
 #[path = "m15/xathrid_slyblade.rs"]
 pub mod xathrid_slyblade;
 #[path = "bng/xenagos_god_of_revels.rs"]
