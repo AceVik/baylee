@@ -654,9 +654,10 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::NthSpellCast { .. }
         | T::FirstNoncreatureSpellCast(_)
         | T::SpellCastTargeting { .. } => &["cast"],
-        T::BecomesTarget | T::EnchantedBecomesTarget | T::TargetedByOpponent { .. } => {
-            &["becomes the target"]
-        }
+        T::BecomesTarget
+        | T::EnchantedBecomesTarget
+        | T::TargetedByOpponent { .. }
+        | T::BecomesTargetEx { .. } => &["becomes the target", "become the target"],
         T::TurnedFaceUp | T::TurnedFaceUpMatching(_) => &["turned face up"],
         T::TransformsIntoThis => &["transforms into"],
         T::Mutates => &["mutates"],

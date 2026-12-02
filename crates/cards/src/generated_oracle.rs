@@ -21904,7 +21904,10 @@ pub static ORACLE: &[&[&str]] = &[
     &["{T}: Add {C}.\nTap an untapped legendary permanent you control: Untap this artifact."],
     // Horizon Seed
     &["Whenever you cast a Spirit or Arcane spell, regenerate target creature."],
-    &[],
+    // Horobi, Death's Wail
+    &[
+        "Flying\nWhenever a creature becomes the target of a spell or ability, destroy that creature.",
+    ],
     // Humble Budoka
     &["Shroud (This creature can't be the target of spells or abilities.)"],
     // Hundred-Talon Kami
@@ -22621,7 +22624,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Whenever an opponent casts a Spirit or Arcane spell, Ishi-Ishi deals 2 damage to that player.",
     ],
     &[],
-    &[],
+    // Jetting Glasskite
+    &[
+        "Flying\nWhenever this creature becomes the target of a spell or ability for the first time each turn, counter that spell or ability.",
+    ],
     // Kaijin of the Vanishing Touch
     &[
         "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat. (Return it only if it's on the battlefield.)",
@@ -22635,7 +22641,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Flying\nWhenever this creature is dealt damage, you gain that much life.\nSoulshift 6 (When this creature dies, you may return target Spirit card with mana value 6 or less from your graveyard to your hand.)",
     ],
     &[],
-    &[],
+    // Kira, Great Glass-Spinner
+    &[
+        "Flying\nCreatures you control have \"Whenever this creature becomes the target of a spell or ability for the first time each turn, counter that spell or ability.\"",
+    ],
     &[],
     &[],
     &[],
@@ -22752,7 +22761,10 @@ pub static ORACLE: &[&[&str]] = &[
     &["Whenever you cast a Spirit or Arcane spell, this creature gets +2/+2 until end of turn."],
     // Scourge of Numai
     &["At the beginning of your upkeep, you lose 2 life if you don't control an Ogre."],
-    &[],
+    // Shimmering Glasskite
+    &[
+        "Flying\nWhenever this creature becomes the target of a spell or ability for the first time each turn, counter that spell or ability.",
+    ],
     &[],
     // Shinka Gatekeeper
     &["Whenever this creature is dealt damage, it deals that much damage to you."],
@@ -26063,7 +26075,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Opaline Sliver
+    &[
+        "All Slivers have \"Whenever this permanent becomes the target of a spell an opponent controls, you may draw a card.\"",
+    ],
     // Ophidian Eye
     &[
         "Flash (You may cast this spell any time you could cast an instant.)\nEnchant creature\nWhenever enchanted creature deals damage to an opponent, you may draw a card.",
@@ -33217,7 +33232,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Enchant creature\nYou control enchanted creature.\nAt the beginning of your end step, if enchanted creature's power is 4 or greater, sacrifice this Aura.",
     ],
-    &[],
+    // Dormant Gomazoa
+    &[
+        "Flying\nThis creature enters tapped.\nThis creature doesn't untap during your untap step.\nWhenever you become the target of a spell, you may untap this creature.",
+    ],
     // Drake Umbra
     &[
         "Enchant creature\nEnchanted creature gets +3/+3 and has flying.\nUmbra armor (If enchanted creature would be destroyed, instead remove all damage from it and destroy this Aura.)",
@@ -34393,7 +34411,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "{T}: Target permanent becomes an artifact in addition to its other types until end of turn.",
     ],
-    &[],
+    // Livewire Lash
+    &[
+        "Equipped creature gets +2/+0 and has \"Whenever this creature becomes the target of a spell, this creature deals 2 damage to any target.\"\nEquip {2}",
+    ],
     // Loxodon Wayfarer
     &[""],
     // Lumengrid Drake
@@ -37751,7 +37772,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Soulbond (You may pair this creature with another unpaired creature when either enters. They remain paired for as long as you control both of them.)\nAs long as this creature is paired with another creature, both creatures have vigilance.",
     ],
-    &[],
+    // Spectral Prison
+    &[
+        "Enchant creature\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature becomes the target of a spell, sacrifice this Aura.",
+    ],
     // Spirit Away
     &[
         "Enchant creature\nYou control enchanted creature.\nEnchanted creature gets +2/+2 and has flying.",
@@ -37845,7 +37869,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[""],
     // Wandering Wolf
     &["Creatures with power less than this creature's power can't block it."],
-    &[],
+    // Wild Defiance
+    &[
+        "Whenever a creature you control becomes the target of an instant or sorcery spell, that creature gets +3/+3 until end of turn.",
+    ],
     // Wildwood Geist
     &["During your turn, this creature gets +2/+2."],
     // Wingcrafter
@@ -45624,7 +45651,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Target creature you control gets +2/+2 until end of turn. It fights target creature an opponent controls. (Each deals damage equal to its power to the other.)",
     ],
-    &[],
+    // Willbreaker
+    &[
+        "Whenever a creature an opponent controls becomes the target of a spell or ability you control, gain control of that creature for as long as you control this creature.",
+    ],
     // Woodland Bellower
     &[
         "When this creature enters, you may search your library for a nonlegendary green creature card with mana value 3 or less, put it onto the battlefield, then shuffle.",
@@ -46850,7 +46880,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Reality Hemorrhage
     &["Devoid (This card has no color.)\nReality Hemorrhage deals 2 damage to any target."],
-    &[],
+    // Reality Smasher
+    &[
+        "({C} represents colorless mana.)\nTrample, haste\nWhenever this creature becomes the target of a spell an opponent controls, counter that spell unless its controller discards a card.",
+    ],
     &[],
     &[],
     &[],
@@ -47713,7 +47746,10 @@ pub static ORACLE: &[&[&str]] = &[
     &["This creature can't attack unless you've cast a noncreature spell this turn."],
     // Silent Observer
     &["Flying"],
-    &[],
+    // Silverfur Partisan
+    &[
+        "Trample\nWhenever a Wolf or Werewolf you control becomes the target of an instant or sorcery spell, create a 2/2 green Wolf creature token.",
+    ],
     // Silverstrike
     &["Destroy target attacking creature. You gain 3 life."],
     &[],
@@ -50570,7 +50606,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying, haste\nYou may exert this creature as it attacks. When you do, it deals 4 damage to target non-Dragon creature an opponent controls. (An exerted creature won't untap during your next untap step.)",
     ],
-    &[],
+    // Glyph Keeper
+    &[
+        "Flying\nWhenever this creature becomes the target of a spell or ability for the first time each turn, counter that spell or ability.\nEmbalm {5}{U}{U} ({5}{U}{U}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a white Zombie Sphinx with no mana cost. Embalm only as a sorcery.)",
+    ],
     // Graceful Cat
     &["Whenever this creature attacks, it gets +1/+1 until end of turn."],
     // Grasping Dunes
@@ -50679,7 +50718,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Khenra Charioteer
     &["Trample\nOther creatures you control have trample."],
-    &[],
+    // Labyrinth Guardian
+    &[
+        "When this creature becomes the target of a spell, sacrifice it.\nEmbalm {3}{U} ({3}{U}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a white Zombie Illusion Warrior with no mana cost. Embalm only as a sorcery.)",
+    ],
     // Lay Bare the Heart
     &[
         "Target opponent reveals their hand. You choose a nonlegendary, nonland card from it. That player discards that card.",
@@ -51843,7 +51885,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Reach\nWhenever this creature or another Cat you control enters, you may destroy target artifact or enchantment.",
     ],
     &[],
-    &[],
+    // Scalelord Reckoner
+    &[
+        "Flying\nWhenever a Dragon you control becomes the target of a spell or ability an opponent controls, destroy target nonland permanent that player controls.",
+    ],
     &[],
     &[],
     // Taigam, Ojutai Master
@@ -54247,7 +54292,10 @@ pub static ORACLE: &[&[&str]] = &[
         "+2: You gain 1 life for each creature you control.\n−3: Creatures you control get +2/+2 until end of turn.\n−9: Put X +1/+1 counters on target creature, where X is your life total.",
     ],
     &[],
-    &[],
+    // Amulet of Safekeeping
+    &[
+        "Whenever you become the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {1}.\nCreature tokens get -1/-0.",
+    ],
     // Angel of the Dawn
     &[
         "Flying\nWhen this creature enters, creatures you control get +1/+1 and gain vigilance until end of turn.",
@@ -58055,7 +58103,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "This spell can't be countered.\nFry deals 5 damage to target creature or planeswalker that's white or blue.",
     ],
-    &[],
+    // Gargos, Vicious Watcher
+    &[
+        "Vigilance\nHydra spells you cast cost {4} less to cast.\nWhenever a creature you control becomes the target of a spell, Gargos fights up to one target creature you don't control.",
+    ],
     // Gauntlets of Light
     &[
         "Enchant creature\nEnchanted creature gets +0/+2 and assigns combat damage equal to its toughness rather than its power.\nEnchanted creature has \"{2}{W}: Untap this creature.\"",
@@ -62230,7 +62281,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Vigilance\n{T}: You may put a basic land card from your hand onto the battlefield.\n{T}: Return target basic land you control to its owner's hand.",
     ],
     &[],
-    &[],
+    // Myriad Construct
+    &[
+        "Kicker {3}\nIf this creature was kicked, it enters with a +1/+1 counter on it for each nonbasic land your opponents control.\nWhen this creature becomes the target of a spell, sacrifice it and create a number of 1/1 colorless Construct artifact creature tokens equal to its power.",
+    ],
     // Nahiri's Binding
     &[
         "Enchant creature or planeswalker\nEnchanted permanent can't attack or block, and its activated abilities can't be activated.",
@@ -62531,7 +62585,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Tap another untapped Rogue you control: This creature can't be blocked this turn.\nWhenever this creature deals combat damage to a player, draw a card.",
     ],
-    &[],
+    // Swarm Shambler
+    &[
+        "This creature enters with a +1/+1 counter on it.\nWhenever a creature you control with a +1/+1 counter on it becomes the target of a spell an opponent controls, create a 1/1 green Insect creature token.\n{1}, {T}: Put a +1/+1 counter on this creature.",
+    ],
     // Synchronized Spellcraft
     &[
         "Synchronized Spellcraft deals 4 damage to target creature and X damage to that creature's controller, where X is the number of creatures in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)",
@@ -63516,7 +63573,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Boast — {1}{W}: Tap target creature. (Activate only if this creature attacked this turn and only once each turn.)",
     ],
-    &[],
+    // Goldspan Dragon
+    &[
+        "Flying, haste\nWhenever this creature attacks or becomes the target of a spell, create a Treasure token.\nTreasures you control have \"{T}, Sacrifice this artifact: Add two mana of any one color.\"",
+    ],
     // Goldvein Pick
     &[
         "Equipped creature gets +1/+1.\nWhenever equipped creature deals combat damage to a player, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
@@ -68632,7 +68692,8 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Stormcarved Coast
     &["This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {R}."],
-    &[],
+    // Stormchaser Drake
+    &["Flying\nWhenever this creature becomes the target of a spell you control, draw a card."],
     &[],
     &[],
     // Sundown Pass
@@ -70353,7 +70414,10 @@ pub static ORACLE: &[&[&str]] = &[
         "{3}: This creature connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
     ],
     &[],
-    &[],
+    // Illuminator Virtuoso
+    &[
+        "Double strike\nWhenever this creature becomes the target of a spell you control, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
+    ],
     &[],
     // Incandescent Aria
     &["Incandescent Aria deals 3 damage to each nontoken creature."],
@@ -74769,7 +74833,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever you draw your second card each turn, create a 2/2 blue Drake creature token with flying.\nWhenever you draw your fifth card each turn, Alandra and Drakes you control each get +X/+X until end of turn, where X is the number of cards in your hand.",
     ],
-    &[],
+    // Angelic Cub
+    &[
+        "Whenever this creature becomes the target of a spell or ability for the first time each turn, put a +1/+1 counter on it.\nAs long as this creature has three or more +1/+1 counters on it, it has flying.",
+    ],
     // Ardoz, Cobbler of War
     &[
         "Haste\nWhenever Ardoz or another creature you control enters, that creature gets +2/+0 until end of turn.\n{3}{R}: Create a 1/1 red Goblin creature token with haste. Activate only as a sorcery.",
@@ -75748,7 +75815,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever this artifact or another artifact you control enters, target creature you control gets +1/+1 and gains vigilance until end of turn.",
     ],
-    &[],
+    // Venerated Rotpriest
+    &[
+        "Toxic 1 (Players dealt combat damage by this creature also get a poison counter.)\nWhenever a creature you control becomes the target of a spell, target opponent gets a poison counter.",
+    ],
     // Venomous Brutalizer
     &[
         "Toxic 3 (Players dealt combat damage by this creature also get three poison counters.)\nWhen this creature enters, you may pay {1}{G}. If you do, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
@@ -77516,7 +77586,10 @@ pub static ORACLE: &[&[&str]] = &[
     &["Put target creature into its owner's library second from the top."],
     // Ithilien Kingfisher
     &["Flying\nWhen this creature dies, draw a card."],
-    &[],
+    // King of the Oathbreakers
+    &[
+        "Flying\nWhenever King of the Oathbreakers or another Spirit you control becomes the target of a spell, it phases out. (Treat it and anything attached to it as though they don't exist until your next turn.)\nWhenever King of the Oathbreakers or another Spirit you control phases in, create a tapped 1/1 white Spirit creature token with flying.",
+    ],
     // Knights of Dol Amroth
     &["Whenever you draw your second card each turn, put a +1/+1 counter on this creature."],
     &[],
@@ -85180,7 +85253,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     &[],
     &[],
-    &[],
+    // Emberheart Challenger
+    &[
+        "Haste\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, exile the top card of your library. Until end of turn, you may play that card.",
+    ],
     // Essence Channeler
     &[
         "As long as you've lost life this turn, this creature has flying and vigilance.\nWhenever you gain life, put a +1/+1 counter on this creature.\nWhen this creature dies, put its counters on target creature you control.",
@@ -85224,7 +85300,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Flowerfoot Swordmaster
+    &[
+        "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, Mice you control get +1/+0 until end of turn.",
+    ],
     // Flubs, the Fool
     &[
         "You may play an additional land on each of your turns.\nWhenever you play a land or cast a spell, draw a card if you have no cards in hand. Otherwise, discard a card.",
@@ -85300,7 +85379,10 @@ pub static ORACLE: &[&[&str]] = &[
         "When this artifact enters and when you sacrifice it, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n{2}, {T}, Sacrifice this artifact: You gain 3 life.",
     ],
     &[],
-    &[],
+    // Heartfire Hero
+    &[
+        "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, put a +1/+1 counter on it.\nWhen this creature dies, it deals damage equal to its power to each opponent.",
+    ],
     // Hearthborn Battler
     &[
         "Haste\nWhenever a player casts their second spell each turn, this creature deals 2 damage to target opponent.",
@@ -85489,7 +85571,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Flying, deathtouch\nWhenever you gain or lose life during your turn, Bats you control get +1/+0 and gain deathtouch until end of turn. This ability triggers only once each turn.",
     ],
     &[],
-    &[],
+    // Mouse Trapper
+    &[
+        "Flash\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, tap target creature an opponent controls.",
+    ],
     // Mox Poison
     &["{T}: Add one mana of any color. You get two poison counters."],
     // Mr. Foxglove
@@ -85515,7 +85600,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Nettle Guard
+    &[
+        "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, it gets +0/+2 until end of turn.\n{1}, Sacrifice this creature: Destroy target artifact or enchantment.",
+    ],
     // New Master of Arms
     &[
         "First strike\nPrevent all combat damage that would be dealt by blocking creatures that are tapped.\n{1}{W}: Tap target creature blocking New Master of Arms.",
@@ -85704,7 +85792,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever this creature attacks while you control a token, this creature gets +2/+0 until end of turn.",
     ],
-    &[],
+    // Seedglaive Mentor
+    &[
+        "Vigilance, haste\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, put a +1/+1 counter on it.",
+    ],
     // Seedpod Squire
     &[
         "Flying\nWhenever this creature attacks, target creature you control without flying gets +1/+1 until end of turn.",
@@ -85941,7 +86032,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Value Town enters the battlefield tapped.\n{T}: Add {U} or {R}.",
         "Draw two cards. This spell deals 2 damage to each opponent. (Then exile this card. You may play the land later from exile.)",
     ],
-    &[],
+    // Veteran Guardmouse
+    &[
+        "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, it gets +1/+0 and gains first strike until end of turn. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+    ],
     // Vinereap Mentor
     &[
         "When this creature enters or dies, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
@@ -85975,7 +86069,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Whiskerquill Scribe
+    &[
+        "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, you may discard a card. If you do, draw a card.",
+    ],
     &[],
     &[],
     // Wick's Patrol
@@ -86350,7 +86447,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Giggling Skitterspike
+    &[
+        "Indestructible\nWhenever this creature attacks, blocks, or becomes the target of a spell, it deals damage equal to its power to each opponent.\n{5}: Monstrosity 5. (If this creature isn't monstrous, put five +1/+1 counters on it and it becomes monstrous.)",
+    ],
     // Give In to Violence
     &["Target creature gets +2/+2 and gains lifelink until end of turn."],
     // Glassworks
@@ -96604,7 +96704,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     &[],
     &[],
-    &[],
+    // Loki, God of Mischief
+    &[
+        "Whenever a player or permanent becomes the target of an ability you control, draw a card. This ability triggers only once each turn.",
+    ],
     // A.I.M. Bot
     &["Flying (This creature can't be blocked except by creatures with flying or reach.)"],
     // A.I.M. Labs
@@ -100669,7 +100772,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     &[],
     &[],
-    &[],
+    // Beta Ray Bill
+    &[
+        "Valiant — Whenever Beta Ray Bill becomes the target of a spell or ability you control for the first time each turn, put a +1/+1 counter on him and up to one target God you control.",
+    ],
     // Doctor Strange, Master of Magic
     &[
         "Flying, vigilance, prowess\n{T}: Draw a card. Activate only if you've cast a noncreature spell this turn.",

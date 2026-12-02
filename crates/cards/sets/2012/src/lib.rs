@@ -1073,6 +1073,8 @@ pub mod soulsworn_spirit;
 pub mod spawn_of_rix_maadi;
 #[path = "avr/spectral_gateguards.rs"]
 pub mod spectral_gateguards;
+#[path = "avr/spectral_prison.rs"]
+pub mod spectral_prison;
 #[path = "rtr/sphere_of_safety.rs"]
 pub mod sphere_of_safety;
 #[path = "rtr/sphinx_s_revelation.rs"]
@@ -1279,6 +1281,8 @@ pub mod watercourser;
 pub mod wayfaring_temple;
 #[path = "rtr/wild_beastmaster.rs"]
 pub mod wild_beastmaster;
+#[path = "avr/wild_defiance.rs"]
+pub mod wild_defiance;
 #[path = "m13/wild_guess.rs"]
 pub mod wild_guess;
 #[path = "dka/wild_hunger.rs"]

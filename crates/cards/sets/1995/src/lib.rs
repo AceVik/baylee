@@ -547,6 +547,8 @@ pub mod lightning_blow;
 pub mod lim_dul_s_cohort;
 #[path = "ice/lim_dul_s_hex.rs"]
 pub mod lim_dul_s_hex;
+#[path = "pmei/loki_god_of_mischief.rs"]
+pub mod loki_god_of_mischief;
 #[path = "ice/lost_order_of_jarkeld.rs"]
 pub mod lost_order_of_jarkeld;
 #[path = "ice/maddening_wind.rs"]

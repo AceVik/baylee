@@ -35,6 +35,8 @@ pub mod alloy_animist;
 pub mod ambush_paratrooper;
 #[path = "40k/and_they_shall_know_no_fear.rs"]
 pub mod and_they_shall_know_no_fear;
+#[path = "j22/angelic_cub.rs"]
+pub mod angelic_cub;
 #[path = "bro/arbalest_engineers.rs"]
 pub mod arbalest_engineers;
 #[path = "bro/arcane_proxy.rs"]
@@ -83,6 +85,8 @@ pub mod be_lakor_the_dark_master;
 pub mod belisarius_cawl;
 #[path = "j22/benevolent_hydra.rs"]
 pub mod benevolent_hydra;
+#[path = "slc/beta_ray_bill.rs"]
+pub mod beta_ray_bill;
 #[path = "j22/biblioplex_kraken.rs"]
 pub mod biblioplex_kraken;
 #[path = "40k/biophagus.rs"]

@@ -69,10 +69,7 @@ impl Tx<'_> {
                 Some("&Filter::Reference")
             }
             "TriggeredTargetLKICopy" | "TriggeredTarget"
-                if matches!(
-                    self.trigger_mode.as_deref(),
-                    Some("DamageDone" | "DamageDoneOnce")
-                ) =>
+                if self.trigger_binds_triggered_target() =>
             {
                 Some("&Filter::Reference")
             }

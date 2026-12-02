@@ -27,6 +27,7 @@ pub mod artifacts {
     mod promo_w4;
     mod sunglasses_of_urza;
     mod time_vault;
+    mod wave29_becomes_target;
 
     include!(concat!(env!("OUT_DIR"), "/auto_mods.rs"));
 }

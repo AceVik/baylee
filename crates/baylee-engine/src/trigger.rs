@@ -9,6 +9,7 @@
 
 mod activations;
 pub(crate) mod battles;
+mod becomes_target;
 pub(crate) mod bird_entry;
 mod combat_keywords;
 mod discarded;
@@ -26,6 +27,7 @@ mod soulbond;
 mod speed;
 mod watches;
 
+pub(crate) use becomes_target::record_targeted_this_turn;
 pub(crate) use return_keywords::return_keyword_counts;
 
 use crate::eval;
@@ -1407,6 +1409,82 @@ fn collect_for_objects(
                 {
                     continue;
                 }
+                if matches!(trigger, Trigger::BecomesTargetEx { .. }) {
+                    let target_hits =
+                        becomes_target::hits(trigger, entry, events, state, context, controller);
+                    if !target_hits.is_empty() {
+                        let mult = matching::trigger_count_for_source_at(
+                            state,
+                            trigger,
+                            source,
+                            controller,
+                            Some(entry),
+                        );
+                        let grantor = fx.source.and_then(|id| state.source_identity(id));
+                        for th in target_hits {
+                            let ev_id = th
+                                .event_object
+                                .and_then(|id| state.event_object_identity(id, entry.seq));
+                            for _ in 0..mult {
+                                let (ability_index, abilities, synthetic_effects, synthetic_target) =
+                                    match body {
+                                        GrantBody::Synthetic { effects, target } => (
+                                            baylee_core::ids::AbilityRef::SYNTHETIC,
+                                            None,
+                                            Some(effects),
+                                            target,
+                                        ),
+                                        GrantBody::Definition(ability_def) => (
+                                            0,
+                                            Some(crate::object::AbilityList::from_granted(
+                                                ability_def,
+                                                crate::copiable_abilities::AbilityProvenance {
+                                                    origin: None,
+                                                    index: baylee_core::ids::AbilityRef::SYNTHETIC,
+                                                    copy_modifier: None,
+                                                },
+                                                text,
+                                                u64::from(fx.id.get()).max(1),
+                                            )),
+                                            None,
+                                            None,
+                                        ),
+                                    };
+                                triggers.push(PendingTrigger {
+                                    text,
+                                    source_version: Some(source.version),
+                                    related_objects: None,
+                                    found_objects: None,
+                                    grantor,
+                                    event_subject: None,
+                                    event_ability: th.stack_ref,
+                                    event_object_identity: ev_id,
+                                    counter_source_version: None,
+                                    event_mana: None,
+                                    event_mana_value: cast_mana_value(state, entry),
+                                    event_tap_snapshot: None,
+                                    event_departure: None,
+                                    event_amount: None,
+                                    event_player: Some(th.controller),
+                                    source: permanent,
+                                    ability_index,
+                                    controller,
+                                    timestamp: source.timestamp,
+                                    event_object: th.event_object,
+                                    implicit_target: None,
+                                    abilities,
+                                    synthetic_effects,
+                                    once_per_turn: firing.once_per_turn,
+                                    synthetic_target,
+                                    chosen_mode: None,
+                                    synthetic_condition: None,
+                                    in_chosen_order: false,
+                                });
+                            }
+                        }
+                    }
+                    continue;
+                }
                 let hit = departure_hit(trigger, entry, permanent).unwrap_or_else(|| {
                     hits_with_context(trigger, &entry.event, events, state, context, controller)
                 });
@@ -1834,6 +1912,57 @@ fn collect_for_objects(
                         )
                     };
                 if !cond_ok {
+                    continue;
+                }
+                if matches!(trigger, Trigger::BecomesTargetEx { .. }) {
+                    let target_hits =
+                        becomes_target::hits(trigger, entry, events, state, context, controller);
+                    if !target_hits.is_empty() {
+                        let mult = matching::trigger_count_for_source_at(
+                            state,
+                            trigger,
+                            source,
+                            obj.controller,
+                            Some(entry),
+                        );
+                        for th in target_hits {
+                            let ev_id = th
+                                .event_object
+                                .and_then(|id| state.event_object_identity(id, entry.seq));
+                            for _ in 0..mult {
+                                triggers.push(PendingTrigger {
+                                    text: TextChangeMap::IDENTITY,
+                                    source_version: Some(source.version),
+                                    related_objects: None,
+                                    found_objects: None,
+                                    grantor: None,
+                                    event_subject: None,
+                                    event_ability: th.stack_ref,
+                                    event_object_identity: ev_id,
+                                    counter_source_version: None,
+                                    event_mana: None,
+                                    event_mana_value: cast_mana_value(state, entry),
+                                    event_tap_snapshot: None,
+                                    event_departure: None,
+                                    event_amount: None,
+                                    event_player: Some(th.controller),
+                                    source: permanent,
+                                    ability_index: index as u32,
+                                    abilities: Some(list.clone()),
+                                    controller,
+                                    timestamp: source.timestamp,
+                                    event_object: th.event_object,
+                                    implicit_target: None,
+                                    synthetic_effects: None,
+                                    once_per_turn: firing.once_per_turn,
+                                    synthetic_target: None,
+                                    chosen_mode: None,
+                                    synthetic_condition: None,
+                                    in_chosen_order: false,
+                                });
+                            }
+                        }
+                    }
                     continue;
                 }
                 let linked_hit = (*trigger == Trigger::LinkedCreatureLeaves).then(|| {

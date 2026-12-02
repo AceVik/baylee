@@ -1040,6 +1040,22 @@ impl GameState {
                 h.u8(record.defender.get());
             }
         }
+        if self.per_turn.targeted_this_turn.tracked
+            && !self.per_turn.targeted_this_turn.items.is_empty()
+        {
+            let records = &self.per_turn.targeted_this_turn.items;
+            h.u16(605);
+            h.usize(records.len());
+            for record in records {
+                h.u32(position(record.target.object));
+                h.u8(moves_since(
+                    self.object_or_departed(record.target.object),
+                    record.target.version,
+                ));
+                h.u8(record.source_controller.get());
+                h.boolean(record.by_spell);
+            }
+        }
     }
 
     fn hash_must_block_pairs(&self, h: &mut Hasher, position: &impl Fn(ObjectId) -> u32) {

@@ -391,6 +391,8 @@ pub mod vat_emergence;
 pub mod vat_of_rebirth;
 #[path = "one/veil_of_assimilation.rs"]
 pub mod veil_of_assimilation;
+#[path = "one/venerated_rotpriest.rs"]
+pub mod venerated_rotpriest;
 #[path = "one/venomous_brutalizer.rs"]
 pub mod venomous_brutalizer;
 #[path = "one/vindictive_flamestoker.rs"]

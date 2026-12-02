@@ -443,7 +443,19 @@ pub(super) fn counter_event_spell_or_ability(state: &mut GameState, res: &mut Re
         })
     });
     if let Some(reference) = event_ability {
-        super::zones::counter_ability(state, res, reference.object);
+        if let Some(obj) = state.object(reference.object)
+            && obj.zone == Zone::Stack
+        {
+            match obj.kind {
+                ObjectKind::Spell => {
+                    let _ = move_countered_spell(state, reference.object, res.controller, None);
+                }
+                ObjectKind::AbilityOnStack => {
+                    super::zones::counter_ability(state, res, reference.object);
+                }
+                _ => {}
+            }
+        }
         return;
     }
     let Some(ev) = subjects::event(state, res) else {

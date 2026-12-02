@@ -305,6 +305,8 @@ pub mod dissipation_field;
 pub mod distortion_strike;
 #[path = "roe/domestication.rs"]
 pub mod domestication;
+#[path = "roe/dormant_gomazoa.rs"]
+pub mod dormant_gomazoa;
 #[path = "wwk/dragonmaster_outcast.rs"]
 pub mod dragonmaster_outcast;
 #[path = "roe/drake_umbra.rs"]
@@ -645,6 +647,8 @@ pub mod liliana_s_specter;
 pub mod linvala_keeper_of_silence;
 #[path = "som/liquimetal_coating.rs"]
 pub mod liquimetal_coating;
+#[path = "som/livewire_lash.rs"]
+pub mod livewire_lash;
 #[path = "roe/living_destiny.rs"]
 pub mod living_destiny;
 #[path = "wwk/loam_lion.rs"]

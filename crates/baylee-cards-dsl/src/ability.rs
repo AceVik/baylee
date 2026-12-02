@@ -1610,6 +1610,38 @@ pub enum Trigger {
         /// Whether only that player's first surveil each turn triggers this.
         first_this_turn: bool,
     },
+    /// A matching permanent (and/or `you` / `any_player`) becomes the target of
+    /// a spell or ability matching `source` and `source_controller` (CR 603.2).
+    /// Appended to preserve replay identities.
+    BecomesTargetEx {
+        /// Permanent target filter (`None` for player-only targeting).
+        target: Option<&'static Filter>,
+        /// Also matches when the trigger's controller (`you`) becomes a target.
+        you: bool,
+        /// Also matches when any player becomes a target.
+        any_player: bool,
+        /// Which stack objects count as the targeting source.
+        source: TargetSourceKind,
+        /// Who must control the targeting spell or ability (`None` = any player).
+        source_controller: Option<crate::effect::PlayerRel>,
+        /// Only the first time each turn the targeted permanent becomes the target
+        /// of a matching spell or ability (Valiant / `FirstTime$ True`).
+        first_time_each_turn: bool,
+    },
+}
+
+/// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TargetSourceKind {
+    /// Any spell or ability on the stack.
+    SpellOrAbility,
+    /// Only a spell on the stack (not an activated or triggered ability).
+    Spell,
+    /// Only an activated or triggered ability on the stack (not a spell).
+    Ability,
+    /// Only a spell on the stack matching the given filter (e.g. Aura,
+    /// Instant/Sorcery).
+    SpellMatching(&'static Filter),
 }
 
 impl Trigger {

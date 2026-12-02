@@ -209,6 +209,8 @@ pub mod gnottvold_slumbermound;
 pub mod gods_hall_guardian;
 #[path = "khm/goldmaw_champion.rs"]
 pub mod goldmaw_champion;
+#[path = "khm/goldspan_dragon.rs"]
+pub mod goldspan_dragon;
 #[path = "khm/goldvein_pick.rs"]
 pub mod goldvein_pick;
 #[path = "khm/graven_lore.rs"]

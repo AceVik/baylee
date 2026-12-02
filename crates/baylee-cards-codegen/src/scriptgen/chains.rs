@@ -5731,6 +5731,13 @@ impl Tx<'_> {
                         {
                             "TargetSpec::EventObject".to_string()
                         }
+                        Some("TriggeredTargetLKICopy" | "TriggeredTarget")
+                            if self.becomes_target_binds_target
+                                && self.trigger_mode.as_deref() == Some("BecomesTarget")
+                                && target.is_none() =>
+                        {
+                            "TargetSpec::EventObject".to_string()
+                        }
                         Some("DelayTriggerRemembered" | "DelayTriggerRememberedLKI")
                             if self.in_delayed && target.is_none() =>
                         {
@@ -6681,6 +6688,13 @@ impl Tx<'_> {
                                 p.peek("Defined"),
                                 Some("TriggeredSourceLKICopy" | "TriggeredSource")
                             ))))
+                    || (self.becomes_target_binds_target
+                        && self.trigger_mode.as_deref() == Some("BecomesTarget")
+                        && target.is_none()
+                        && matches!(
+                            p.peek("Defined"),
+                            Some("TriggeredTargetLKICopy" | "TriggeredTarget")
+                        ))
                     || (matches!(
                         self.trigger_mode.as_deref(),
                         Some(

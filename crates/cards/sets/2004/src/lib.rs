@@ -395,6 +395,8 @@ pub mod honor_worn_shaku;
 pub mod horizon_seed;
 #[path = "5dn/horned_helm.rs"]
 pub mod horned_helm;
+#[path = "chk/horobi_death_s_wail.rs"]
+pub mod horobi_death_s_wail;
 #[path = "dst/hoverguard_observer.rs"]
 pub mod hoverguard_observer;
 #[path = "5dn/hoverguard_sweepers.rs"]

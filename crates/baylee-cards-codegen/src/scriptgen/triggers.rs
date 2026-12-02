@@ -1018,7 +1018,7 @@ impl Tx<'_> {
             "AttackersDeclared" => self.attackers_declared_trigger(p),
             "AttackerUnblocked" => self.attacker_unblocked_trigger(p),
             "Blocks" => self.blocks_trigger(p),
-            "BecomesTarget" => self.becomes_target_trigger(p),
+            "BecomesTarget" => self.wave29_becomes_target_trigger(p),
             "SpellCast" => self.spell_cast_trigger(p, zoned),
             "TapsForMana" => self.taps_for_mana_trigger(p),
             "DamageDone" => self.damage_trigger(p, false),
@@ -1679,68 +1679,6 @@ impl Tx<'_> {
         Some(format!(
             "Trigger::CountersPlaced {{ filter: {filter}, kind: {kind}, by: {by}, first_this_turn: {first_this_turn} }}"
         ))
-    }
-
-    fn becomes_target_trigger(&mut self, p: &mut Params) -> Option<String> {
-        let Some(valid_target) = p.take("ValidTarget") else {
-            return self.deny("a `BecomesTarget` trigger not on `Card.Self`".to_string());
-        };
-        match p.take("ValidSource").as_deref() {
-            None => match valid_target.as_str() {
-                "Card.Self" => Some("Trigger::BecomesTarget".to_string()),
-                "Card.EnchantedBy" | "Card.AttachedBy" => {
-                    Some("Trigger::EnchantedBecomesTarget".to_string())
-                }
-                _ => self.deny("a `BecomesTarget` trigger not on `Card.Self`".to_string()),
-            },
-            Some("SpellAbility.OppCtrl") => {
-                if valid_target == "Card.Self" {
-                    return Some(
-                        "Trigger::TargetedByOpponent { filter: &Filter::This, you: false }"
-                            .to_string(),
-                    );
-                }
-                let mut you = false;
-                let mut perms = Vec::new();
-                for alt in valid_target.split(',').map(str::trim) {
-                    if alt == "You" {
-                        you = true;
-                        continue;
-                    }
-                    let (base, atoms) = alt.split_once('.').unwrap_or((alt, ""));
-                    let kept: Vec<&str> = atoms
-                        .split('+')
-                        .map(str::trim)
-                        .filter(|a| !a.is_empty() && *a != "inZoneBattlefield")
-                        .collect();
-                    if matches!(base, "Player" | "You" | "Opponent")
-                        || kept.iter().any(|a| {
-                            a.starts_with("inZone") || matches!(*a, "Player" | "You" | "Opponent")
-                        })
-                    {
-                        return self.deny(format!("`BecomesTarget` on `{valid_target}`"));
-                    }
-                    if kept.is_empty() {
-                        perms.push(base.to_string());
-                    } else {
-                        perms.push(format!("{base}.{}", kept.join("+")));
-                    }
-                }
-                if perms.is_empty() {
-                    return self.deny(format!("`BecomesTarget` on `{valid_target}`"));
-                }
-                let filter = if perms.len() == 1 && perms[0] == "Card.Self" {
-                    "&Filter::This".to_string()
-                } else {
-                    let expr = self.filter_expr(&perms.join(","))?;
-                    format!("&{}", self.body.filter_static("TRIGGER", &expr))
-                };
-                Some(format!(
-                    "Trigger::TargetedByOpponent {{ filter: {filter}, you: {you} }}"
-                ))
-            }
-            Some(other) => self.deny(format!("`BecomesTarget` with `ValidSource$ {other}`")),
-        }
     }
 
     #[allow(clippy::too_many_lines)]
@@ -3293,6 +3231,8 @@ impl Tx<'_> {
             Self::single_source_damage_trigger_binds_source(&trigger);
         self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger);
         self.damage_trigger_is_combat = trigger.contains("CombatDamage");
+        self.becomes_target_binds_target =
+            trigger.starts_with("Trigger::BecomesTargetEx { target: Some(");
         self.cost_sacrifices_self = matches!(
             &price,
             Some(OptionalTriggerPrice::CostPart(p)) if p == "Sacrifice(&Filter::This)"
@@ -3456,6 +3396,7 @@ impl Tx<'_> {
                 self.damage_trigger_binds_player = false;
                 self.damage_trigger_source_is_attached = false;
                 self.damage_trigger_is_combat = false;
+                self.becomes_target_binds_target = false;
                 self.cost_sacrifices_self = false;
                 self.cost_sacrifices_other = false;
                 self.cost_discards_single_for_cost = false;
@@ -3481,6 +3422,7 @@ impl Tx<'_> {
         self.damage_trigger_binds_player = false;
         self.damage_trigger_source_is_attached = false;
         self.damage_trigger_is_combat = false;
+        self.becomes_target_binds_target = false;
         self.cost_sacrifices_self = false;
         self.cost_sacrifices_other = false;
         self.cost_discards_single_for_cost = false;

@@ -982,7 +982,8 @@ pub(crate) fn check_scope_matches_the_text(
         // Combat tax modifiers always require tapping/returning permanents you control.
         || built.contains("CantAttackUnlessYouTap")
         || built.contains("CantBlockUnlessYouTap")
-        || built.contains("CantAttackUnlessYouReturn");
+        || built.contains("CantAttackUnlessYouReturn")
+        || built.contains("source_controller: Some(You)");
     let filters_theirs = compares_controllers
         || built.contains("ControlledByOpponent")
         || built.contains("ObjectOfEachOpponent(")
@@ -1008,6 +1009,7 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("MayRevealOpponentDiscardToLibraryTop")
         || built.contains("opponents_only: true")
         || built.contains("controller_lki: Some(Opponent)")
+        || built.contains("source_controller: Some(Opponent)")
         || built.contains("controller_lki: Some(EachOpponent)");
 
     if says_you && !filters_you {
