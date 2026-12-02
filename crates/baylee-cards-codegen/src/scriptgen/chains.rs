@@ -1432,7 +1432,7 @@ impl Tx<'_> {
             && api == "ChangeZone"
             && !targets_here
             && p.peek("Origin") == Some("Library")
-            && p.peek("Shuffle") == Some("False")
+            && (p.peek("Shuffle") == Some("False") || p.peek("NoShuffle") == Some("True"))
             && !p.has("RememberChanged")
             && !p.has("Imprint")
             && matches!(p.peek("DefinedPlayer"), None | Some("You"))
