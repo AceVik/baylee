@@ -128,11 +128,7 @@ jobs:
             fi
             # Only a successful push to this repository's main, at this SHA.
             # A green PR run is not a source of release executables.
-            if [ "$GITHUB_REF_TYPE" = tag ] && [ "$CLIENT_PROFILE" = off ] && [ "$version" = 0.3.1-beta.o1 ]; then
-              echo "::warning::$version starts without a green main CI run (owner exception 02.12.2026)"
-            else
-              run=$(cargo tools release resolve)
-            fi
+            run=$(cargo tools release resolve)
             # A tag ships a client built from this commit's profile, which no CI
             # run has, so its packages are built here and not promoted
             # (docs/releasing.md §"The client's profile"). A dry run promotes.
