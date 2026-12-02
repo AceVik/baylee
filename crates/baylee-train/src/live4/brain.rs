@@ -184,43 +184,13 @@ impl Brain4 for NetPlayer4 {
         member: Option<&mut super::MemberHead4>,
     ) -> anyhow::Result<LiveAnswer4> {
         self.validate_live_contract()?;
-        anyhow::ensure!(
-            self.policy_mode() == crate::netplay4::PolicyMode4::Raw,
-            "strict raw requires the raw policy"
-        );
-        self.set_strict_raw();
-        let mut decision = self.decide(view, pending, teams, false);
-        let answer = &mut decision.answer;
-        anyhow::ensure!(
-            self.last_fallback().is_none(),
-            "strict raw policy fell back"
-        );
-        if answer.provenance.source == SourceKind4::Net {
-            let (state, candidates) = self.policy_encoding(view, pending, teams);
-            let selected_group = candidates.head == crate::features4::HeadKind4::SingleChoice
-                && candidates
-                    .candidates
-                    .get(usize::from(answer.target.single_idx))
-                    .is_some_and(|c| c.group_object_ids.len() > 1);
-            if selected_group {
-                anyhow::ensure!(
-                    answer.provenance.temperature <= 1e-4,
-                    "member head requires greedy selection"
-                );
-                answer.action = if let Some(head) = member {
-                    head.choose(view, pending, &candidates, &answer.target)?
-                } else {
-                    self.select_strict_member(state, &candidates, view, pending, &answer.target)?
-                };
-                // The main head's likelihood is for the group, not this concrete action.
-                answer.provenance.has_logprob = false;
-                answer.provenance.behavior_logprob = 0.0;
+        let answer = self.act_strict_raw_with(view, pending, teams, |net, state, candidates, target| {
+            if let Some(head) = member {
+                head.choose(view, pending, candidates, target)
             } else {
-                validate_raw_representation(&candidates, pending, &answer.target)?;
+                net.select_strict_member(state, candidates, view, pending, target)
             }
-        }
-        self.conclude(view, &decision, &decision.answer.action);
-        let answer = decision.answer;
+        })?;
         Ok(LiveAnswer4 {
             action: answer.action,
             provenance: answer.provenance,
@@ -229,98 +199,10 @@ impl Brain4 for NetPlayer4 {
     }
 }
 
-fn validate_raw_representation(
-    candidates: &crate::features4::EncodedCandidates4,
-    pending: &Pending,
-    target: &crate::features4::TeacherTarget4,
-) -> anyhow::Result<()> {
-    use crate::features4::HeadKind4;
-    match candidates.head {
-        HeadKind4::SingleChoice => {
-            let candidate = candidates
-                .candidates
-                .get(usize::from(target.single_idx))
-                .ok_or_else(|| anyhow::anyhow!("strict raw selected an absent candidate"))?;
-            anyhow::ensure!(
-                candidate.group_object_ids.len() <= 1,
-                "strict raw cannot choose an individual object from an equivalence group"
-            );
-        }
-        HeadKind4::SubsetPick => {
-            if let Pending::ChooseAttackers {
-                defenders,
-                attackers,
-                ..
-            } = pending
-            {
-                anyhow::ensure!(
-                    defenders.len() == 1,
-                    "strict raw needs one represented attack defender"
-                );
-                anyhow::ensure!(
-                    attackers.len() == candidates.candidates.len()
-                        && attackers.iter().all(|id| candidates
-                            .candidates
-                            .iter()
-                            .filter(|c| c.object_id == Some(*id))
-                            .count()
-                            == 1),
-                    "strict raw attack menu omits or aliases an attacker"
-                );
-            }
-            if let Pending::ChooseCards { options, .. } = pending {
-                anyhow::ensure!(
-                    options.len() == candidates.candidates.len()
-                        && options.iter().all(|id| candidates
-                            .candidates
-                            .iter()
-                            .filter(|c| c.object_id == Some(*id))
-                            .count()
-                            == 1),
-                    "strict raw card menu omits or aliases an option"
-                );
-            }
-            if let Pending::ChooseTargets {
-                options,
-                player_options,
-                ..
-            } = pending
-            {
-                anyhow::ensure!(
-                    options.len() + player_options.len() == candidates.candidates.len()
-                        && options.iter().all(|id| candidates
-                            .candidates
-                            .iter()
-                            .filter(|c| c.object_id == Some(*id))
-                            .count()
-                            == 1)
-                        && player_options.iter().all(|id| candidates
-                            .candidates
-                            .iter()
-                            .filter(|c| c.player_id == Some(*id))
-                            .count()
-                            == 1),
-                    "strict raw target menu omits or aliases an option"
-                );
-            }
-            for (index, candidate) in candidates.candidates.iter().enumerate() {
-                if target.multi_mask.get(index) == Some(&1) {
-                    anyhow::ensure!(
-                        candidate.group_object_ids.len() <= 1,
-                        "strict raw cannot choose an individual grouped object"
-                    );
-                }
-            }
-        }
-        HeadKind4::PairPick => {}
-        HeadKind4::ScalarValue => {}
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod strict_tests {
     use super::*;
+    use crate::netplay4::strict::validate_raw_representation;
     use crate::features4::{
         Candidate4, EncodedCandidates4, HeadKind4, PendingKind4, TeacherTarget4,
     };

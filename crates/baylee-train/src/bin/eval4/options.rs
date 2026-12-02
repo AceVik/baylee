@@ -287,6 +287,14 @@ struct Args {
     /// Use unmodified neural outputs; stochastic version-2 sampling requires tau > 0.35.
     #[arg(long)]
     raw_policy: bool,
+    /// Use the exact seat decoder on both E10 nets. An unsupported choice ends
+    /// that deal without an MTG result or a substitute action.
+    #[arg(long, requires_all = ["raw_policy", "ranked_duel_format", "numbers_only", "no_baseline"],
+        conflicts_with_all = ["random_policy", "grouped_decode", "think_adaptive", "search",
+            "shadow_teacher", "menu_payable", "tactician_windows", "rollout_net",
+            "distill_labels", "memory_reset", "offline_deadline_seat", "mirror_tactics",
+            "dev_free_temperature", "house_as_seat"])]
+    strict_raw_policy: bool,
     /// The seat under test answers uniformly at random among the answers each
     /// question offers (`random_seat.rs`), seeded by the deal: the floor a
     /// trained policy has to clear. `--model` still names the run; it does not
@@ -743,6 +751,7 @@ struct EvalStats {
     net_draws: u64,
     base_draws: u64,
     net_answer_caps: u64,
+    net_strict_aborts: u64,
     base_answer_caps: u64,
     net_answers: u64,
     house_fallbacks: u64,
