@@ -5620,7 +5620,8 @@ Funktionen sollen vom Central bereit gestellt werden, der Client macht nur
 die IO"). The wire, the limits and the provider settings are Central's
 (`docs/assistant.md` in Baylee Central); the client's side is
 `client-core::assistant` (the state machine, the checks, the form's
-filling) and `lobby::assistant` (the calls, the two places that ask).
+filling, the deck's reading) and `lobby::assistant` (the calls, the three
+places that ask).
 
 **What is offered decides what is drawn.** The lobby asks Central for the
 offer while the builder or the form for a new table is up, and again every
@@ -5664,6 +5665,23 @@ keeps the player's value; the password is never in an answer. Undo puts
 the whole form back. The form has no control for the house AI's chairs, so
 it sends no levels and Central's prompt tells the model to point to the
 room for them.
+
+**The import dialog.** A paste no format read whole (prose, a list with
+lines the formats skipped, a broken export) offers "Read with the
+assistant" under the report (`Importing::for_the_assistant`); a clean
+export, a link, an empty box or a paste over a limit never does, so they
+cost no request. The paste goes to Central as it is, up to 60,000
+characters; a deck is never fetched from a site, only pasted text is read
+(`docs/legal.md`, 2 December 2026: Moxfield and Archidekt forbid automated
+access, MTGGoldfish is a grey area). The answer's rows land in the dialog
+as a read of its own, "Read by the assistant … It can misread: check the
+list before you take it.", which the player takes or leaves like any other
+(`DeckBuilder::import_assisted`); a row the stored deck could not hold is
+listed as skipped by its place in the answer (`assistant::deck_read`), and
+the report after taking it says the assistant read it. A text with no deck
+list in it is said as such. Changing the paste, closing the dialog or
+leaving the builder calls the job off, and an answer for another paste
+never lands.
 
 **Privacy.** The first time a device sends words under a provider, the
 sentence "Your text is sent to DeepSeek, an outside provider, to be
