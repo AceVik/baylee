@@ -2151,6 +2151,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 if let Some(obj) = self.state.object_mut(object) {
                     obj.chosen_color = Some(color);
                 }
+                // `Filter::OfSourceChosenColor` reads `chosen_color` through the
+                // layer system without mutating the effect table (CR 614.12a), so
+                // projections must be invalidated before SBAs run.
+                self.state.invalidate_projections();
                 Ok(())
             }
             (Pending::ChooseColor { player: p, .. }, PlayerAction::ChooseColor(color))

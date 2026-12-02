@@ -1518,7 +1518,7 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                 .copied()
                 .filter(|id| {
                     state.object(*id).is_some_and(|object| {
-                        eval::matches_with_context(filter, state, object, you, res.rule_context())
+                        super::matches_in_resolution(filter, state, object, you, res, None)
                     })
                 })
                 .map(|id| assignment(state, res, res.source, DamageTarget::Object(id), amount))

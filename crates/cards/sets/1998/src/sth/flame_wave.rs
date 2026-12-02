@@ -15,7 +15,7 @@ card!(
     oracle_id = "cee8ec5f-e36d-4bca-9b19-cb33113835b1",
     scryfall_id = "f592d08e-db49-4cd5-bc45-aea56da3f828",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flame Wave",
         mana_cost = mana!("{3}{R}{R}{R}{R}"),

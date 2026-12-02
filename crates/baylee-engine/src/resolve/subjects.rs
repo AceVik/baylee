@@ -814,10 +814,19 @@ pub(super) fn event_in_graveyard(state: &GameState, res: &Resolution) -> Option<
                 .map(|(version, _)| DamageSourceRef { object, version })
         })?;
     let current = state.object(object)?;
-    let expected_version = match state.source_object(before)?.zone {
-        Zone::Battlefield => before.version.wrapping_add(1),
-        Zone::Graveyard => before.version,
-        _ => return None,
+    let expected_version = if let Some(snapshot) = state.source_object(before) {
+        match snapshot.zone {
+            Zone::Battlefield => before.version.wrapping_add(1),
+            Zone::Graveyard => before.version,
+            _ => return None,
+        }
+    } else if let Some(subject) = event_subject(state, res)
+        && subject.object == object
+        && subject.version == before.version.wrapping_add(1)
+    {
+        subject.version
+    } else {
+        return None;
     };
     (current.zone == Zone::Graveyard && current.is_card() && current.version == expected_version)
         .then_some(DamageSourceRef {
