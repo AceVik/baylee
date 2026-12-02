@@ -6,7 +6,8 @@ The PM owns releases and the workspace version (`docs/dictionary.md`, Revier).
 
 A push to `main` builds the desktop packages, alongside the CI checks. A tag
 `v<version>` on that green commit makes `.github/workflows/release.yml` build them
-again, the macOS arm client from the commit's profile (§"The client's profile"), sign
+again, the macOS arm and Linux x86-64 clients from the commit's profiles (§"The
+client's profile"), sign
 them and publish a GitHub Release. A dry run promotes the CI archives instead
 (built in `package-check`, so never what a release ships). The
 release has one
@@ -1190,7 +1191,7 @@ build: 6 minutes (two cold builds of the engine's crates, then the proof).
 | Gateway | as before | none: it links no engine, so the games teach it nothing. A profile of its own would need a load that stands for live traffic, and a database to run it against, on the machine that is deploying |
 | Agent | as before | none, for the same reason, and it supervises processes rather than computing |
 | Seat bridge, seat agent, catalog, feedback, deploy tools | as before | none: not in the owner's list, and off the games' hot path |
-| Client | `cargo tools pgo client` on a Mac, for `aarch64-apple-darwin` | §"The client's profile" |
+| Client | `cargo tools pgo client` on a Mac for `aarch64-apple-darwin`, on acenb for `x86_64-unknown-linux-gnu` | §"The client's profile" |
 
 The flags reach workspace crates alone, through `RUSTC_WORKSPACE_WRAPPER`: cargo
 starts `baylee-deploy` (or `cargo tools`) in rustc's place, and it adds the one flag.
@@ -1300,7 +1301,8 @@ A release with a profile, from the top:
    each target in its `PROFILED_TARGETS`, which is the set of `profile:` values in
    `client-packages.yml` (a test in `baylee-tools` holds the two together). A
    missing profile for this commit fails that job, and the release stops.
-4. The rows with a `profile` (today `aarch64-apple-darwin`) run
+4. The rows with a `profile` (today `aarch64-apple-darwin` and, since 0.3.2,
+   `x86_64-unknown-linux-gnu`) run
    `cargo tools pgo client ship <profile> --target <row's target>`, which stops the
    row when the counts did not reach the build, and writes `profile-build.json`
    beside the binaries: the profile's name and SHA-256, the row's variant and its
@@ -1365,7 +1367,7 @@ build stopped; the engine's 25 % would have let that through.
 What it gains on the Mac, before the scenes grew: `docs/perf-client.md`
 §"A client built from a profile".
 
-What the other targets need (28.11.2026: only `aarch64-apple-darwin` ships from a
+What the other targets need (28.11.2026: only `aarch64-apple-darwin` shipped from a
 profile; every target needs a machine that runs its client, because the scenes
 run the instrumented build):
 
@@ -1378,11 +1380,15 @@ run the instrumented build):
   (the harness's 10 s answer, the 45 s standstill) under Rosetta, and the time it
   adds to a release (an instrumented and a profiled Intel build beside the arm
   ones), are the first things to read when it is.
-- Linux needs a desktop with a GPU, and `llvm-tools`. The steps are the same; nothing
-  has been run there. bigace has the GPU (RTX 4070 Ti) but no desktop session; a
-  headless compositor or a GitHub runner with a software renderer (Mesa's lavapipe
-  under Xvfb) would have to be tried first, against the same limits, and Linux on
-  Arm has no machine at all.
+- `x86_64-unknown-linux-gnu` ships from a profile since 0.3.2 (02.12.2026), trained
+  on acenb in its headless Sway session (§"The Linux and Windows runners"). At the
+  tag's commit: check it out in `/var/lib/baylee-pgo/baylee`, start
+  `baylee-pgo-client.service` (about 1 h 30 min), then copy the merged profile to
+  the Mac and upload it there as
+  `client-x86_64-unknown-linux-gnu-<commit>.profdata` to the draft
+  `client-profiles` (`gh release upload client-profiles <file> --clobber`): the
+  user `baylee-pgo` has no `gh` token, so `--publish` does not run on acenb.
+  Linux on Arm has no machine at all.
 - `x86_64-pc-windows-msvc` needs a desktop with a GPU and `rustup component add
   llvm-tools`, and `BAYLEE_E2E_MONITOR` to keep the window on the screen meant for it.
   The tool reads the argument files cargo uses for a long command line there. Run on
