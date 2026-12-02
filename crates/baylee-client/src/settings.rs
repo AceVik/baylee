@@ -258,6 +258,11 @@ pub struct ClientSettings {
     /// account (or `"_"` when signed out).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub ranked_last_format: std::collections::BTreeMap<String, String>,
+    /// The provider whose name the assistant's privacy sentence was said
+    /// for on this device (`lobby::assistant`): it stands above the first
+    /// request, and again when Central names another provider. Empty: never.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub assistant_told: String,
 }
 
 fn yes() -> bool {
@@ -295,6 +300,7 @@ impl Default for ClientSettings {
             ranked_against_ai: baylee_client_core::aiplayers::Records::default(),
             ranked_gateway_terms: std::collections::BTreeMap::new(),
             ranked_last_format: std::collections::BTreeMap::new(),
+            assistant_told: String::new(),
         }
     }
 }

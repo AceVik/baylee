@@ -14,6 +14,7 @@
 
 mod activities;
 mod create;
+mod create_assist;
 pub(super) mod discovery;
 mod hero;
 mod tables;

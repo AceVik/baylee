@@ -101,6 +101,16 @@ pub(super) fn builder_keys(
     let typing = state.build.nav == Nav::Field;
     let field = state.lobby.builder().focus();
     let epoch = state.lobby.builder().focus_epoch();
+    // The assistant's prompt holds still while its job runs (`Esc` calls it
+    // off, before this).
+    if field == BuildField::Assist
+        && state
+            .assist
+            .core
+            .running(baylee_client_core::assistant::Task::Search)
+    {
+        return;
+    }
     let pasted = paste
         .as_mut()
         .and_then(|p| p.read.poll_result().map(|r| (p.field, p.epoch, r)));
@@ -437,6 +447,8 @@ fn type_key(
                     super::decksave::auto_save_deck(state, mailbox);
                 }
             }
+            // Enter in the assistant's prompt sends it (`assistant::search`).
+            BuildField::Assist => super::assistant::search::send(state),
             BuildField::PickerSet | BuildField::ListName | BuildField::ListSearch => {}
         }
         return;

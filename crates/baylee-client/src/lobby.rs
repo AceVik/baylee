@@ -196,6 +196,9 @@ pub struct LobbyState {
     /// What the import and export dialogs asked of the clipboard and the
     /// file system this frame, for `buildui::transfer::act` to carry out.
     pub(crate) transfer_asks: Vec<crate::buildui::transfer::Ask>,
+    /// The assistant over the builder's search and the Create-table form
+    /// (`assistant`).
+    pub(crate) assist: assistant::Assist,
     pub(crate) commander_pick: Option<bool>, // false: primary; true: compatible partner
     pub(crate) hub: Hub,
     /// Shared search/filter/sort state for the reusable `DeckPicker` widget.
@@ -626,6 +629,7 @@ impl LobbyState {
             drafts: crate::buildui::draft::Drafts::default(),
             deck_saves: baylee_client_core::deckbuilder::saves::SaveLine::default(),
             transfer_asks: Vec::new(),
+            assist: assistant::Assist::default(),
             commander_pick: None,
             hub: Hub::Play,
             deck_picker: deck_picker::State::default(),
@@ -1145,6 +1149,7 @@ enum Expect {
 pub(crate) mod advent;
 #[cfg(not(target_arch = "wasm32"))]
 mod advent_table;
+pub(crate) mod assistant;
 pub(crate) mod auto_login;
 mod build_press;
 pub(crate) mod card_fill;

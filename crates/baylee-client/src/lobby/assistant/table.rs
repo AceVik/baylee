@@ -1,0 +1,184 @@
+//! The assistant over the Create-table form (`docs/client.md` §"The
+//! assistant"): words into the table's settings. The prompt stands at the
+//! top of the form; the answer fills only the fields it decides, each
+//! marked until the player changes it, a field the player changed while
+//! the job ran keeps the player's value, and one press puts the whole form
+//! back as it was. A table's password is never in an answer.
+
+use super::super::LobbyState;
+use baylee_client_core::Field;
+use baylee_client_core::assistant::{Filled, FilledSet, TableAsked, TablePlan, Task};
+use baylee_client_core::i18n::Phrase;
+use baylee_client_core::lobby::play::TableDraft;
+
+/// The form's side of the assistant.
+#[derive(Default)]
+pub(crate) struct Surface {
+    /// The form when the job was asked.
+    asked: Option<TableAsked>,
+    /// The words the last ask carried: a sentence it left goes once the
+    /// prompt holds other words.
+    words: Option<String>,
+    /// The fields the last answer filled, marked until the player changes
+    /// them or the form closes.
+    pub(crate) marks: FilledSet,
+    /// The last answer's line, with Undo, until Undo or the next ask.
+    pub(crate) landed: Option<Landed>,
+    /// The form as the marks were set, to tell which field the player
+    /// changed since.
+    marked: Option<(TableDraft, String)>,
+    /// The app's clock when the last answer landed, for the fields' wash.
+    pub(crate) landed_at: Option<f64>,
+}
+
+impl Surface {
+    /// Whether something of the form's side waits to be let go.
+    pub(super) const fn busy(&self) -> bool {
+        self.asked.is_some()
+            || self.words.is_some()
+            || self.landed.is_some()
+            || !self.marks.is_empty()
+    }
+}
+
+/// An answer that filled the form.
+pub(crate) struct Landed {
+    /// What the model said of it, or "Table filled in. …" without a note.
+    pub(crate) note: String,
+    /// The form before it.
+    before: (TableDraft, String),
+}
+
+/// Whether the form is up for a new table: the assistant does not edit a
+/// room that is open.
+pub(crate) fn here(state: &LobbyState) -> bool {
+    state
+        .play
+        .sheet
+        .as_ref()
+        .is_some_and(|(_, editing)| !editing)
+}
+
+/// Enter in the prompt, or its send glyph: the words go with the form's
+/// clocks.
+pub(crate) fn send(state: &mut LobbyState) {
+    let Some((draft, _)) = state.play.sheet.as_ref().filter(|_| here(state)) else {
+        return;
+    };
+    let prompt = state.lobby.field(Field::TableAssist).trim().to_string();
+    if prompt.is_empty() {
+        return;
+    }
+    let clocks = state.lobby.clocks();
+    let asked = TableAsked::new(draft, state.lobby.field(Field::RoomName), &clocks);
+    let ask = asked.ask(&prompt, state.lobby.lang(), &clocks);
+    let sent = state.assist.send(Task::Table, ask);
+    // Sent or held, a sentence it leaves goes once the words change.
+    state.assist.table.words = Some(prompt);
+    if sent {
+        state.assist.table.asked = Some(asked);
+        state.assist.table.landed = None;
+        state.assist.table.marks = FilledSet::default();
+        state.assist.table.marked = None;
+    }
+}
+
+/// "Cancel": the job is called off; the words and the form stay.
+pub(crate) fn cancel(state: &mut LobbyState) {
+    state.assist.call_off(Task::Table);
+}
+
+/// The answer came: it fills the form, if the form is still up.
+pub(super) fn land(state: &mut LobbyState, plan: &TablePlan) {
+    let Some(asked) = state.assist.table.asked.take() else {
+        return;
+    };
+    let name = state.lobby.field(Field::RoomName).to_string();
+    let clocks = state.lobby.clocks();
+    let lang = state.lobby.lang();
+    let Some((draft, false)) = state.play.sheet.as_mut() else {
+        return;
+    };
+    let before = (draft.clone(), name.clone());
+    let (filled, renamed) = asked.fill(plan, draft, &name, &clocks);
+    let after = draft.clone();
+    if let Some(renamed) = &renamed {
+        state.lobby.set_field(Field::RoomName, renamed);
+    }
+    state.lobby.set_field(Field::TableAssist, "");
+    let surface = &mut state.assist.table;
+    surface.marks = filled;
+    surface.marked = Some((after, renamed.unwrap_or(name)));
+    surface.landed = Some(Landed {
+        note: plan
+            .note
+            .clone()
+            .unwrap_or_else(|| Phrase::AssistTableFilled.text(lang).to_string()),
+        before,
+    });
+    surface.landed_at = Some(state.assist.now);
+}
+
+/// "Undo": the form as it was before the answer, marks gone.
+pub(crate) fn undo(state: &mut LobbyState) {
+    let Some(landed) = state.assist.table.landed.take() else {
+        return;
+    };
+    if let Some((draft, false)) = state.play.sheet.as_mut() {
+        let (before, name) = landed.before;
+        *draft = before;
+        state.lobby.set_field(Field::RoomName, &name);
+    }
+    state.assist.table.marks = FilledSet::default();
+    state.assist.table.marked = None;
+}
+
+/// A mark goes once the player changes its field; everything goes with
+/// the form.
+pub(crate) fn settle(state: &mut LobbyState) {
+    if !here(state) {
+        if state.assist.core.running(Task::Table) {
+            state.assist.call_off(Task::Table);
+        }
+        let surface = &mut state.assist.table;
+        surface.asked = None;
+        surface.words = None;
+        surface.landed = None;
+        surface.marks = FilledSet::default();
+        surface.marked = None;
+        return;
+    }
+    let typed = state
+        .assist
+        .table
+        .words
+        .as_ref()
+        .is_some_and(|words| state.lobby.field(Field::TableAssist).trim() != words);
+    if typed {
+        state.assist.table.words = None;
+        state.assist.core.unsay(Task::Table);
+    }
+    let Some((marked, marked_name)) = state.assist.table.marked.as_ref() else {
+        return;
+    };
+    let Some((draft, _)) = state.play.sheet.as_ref() else {
+        return;
+    };
+    let name = state.lobby.field(Field::RoomName);
+    let changed = [
+        (Filled::Template, draft.template != marked.template),
+        (Filled::Players, draft.players != marked.players),
+        (Filled::Life, draft.life != marked.life),
+        (Filled::Mulligans, draft.mulligans != marked.mulligans),
+        (Filled::Clock, draft.clock != marked.clock),
+        (Filled::Spectators, draft.spectators != marked.spectators),
+        (Filled::Name, name != marked_name),
+    ];
+    let mut marks = state.assist.table.marks;
+    for (field, moved) in changed {
+        if moved {
+            marks.remove(field);
+        }
+    }
+    state.assist.table.marks = marks;
+}

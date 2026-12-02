@@ -53,6 +53,7 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         crate::advent_duel::install(app);
         echoes::install(app);
+        assistant::install(app);
         install_builder(app);
         // A `baylee:` link the lobby follows once it can (`links`): after
         // the mailbox, before the tree, so a question it raises is drawn the

@@ -234,3 +234,7 @@ pub const QUOTE: char = '\u{f10d}';
 pub const TAG: char = '\u{f02b}';
 /// A circle struck through: withdrawn.
 pub const BAN: char = '\u{f05e}';
+/// A wand with sparkles (`wand-magic-sparkles`): the assistant, beside the
+/// builder's search and atop the Create-table form. Not a seat's mark: a
+/// language model at the table wears [`AI_MODEL`].
+pub const ASSIST: char = '\u{e2ca}';

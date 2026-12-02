@@ -191,6 +191,12 @@ pub(super) fn keyboard(
         state.front_menu = false;
         return;
     }
+    // The assistant: `Esc` calls its running job off first, then closes the
+    // search's popover (`assistant::escape`).
+    if codes.just_pressed(KeyCode::Escape) && super::assistant::escape(&mut state) {
+        keys.clear();
+        return;
+    }
     // A rebinding in progress takes every key, including the ones that mean
     // something everywhere else — a player who wants `Esc` on some other
     // action has to be able to press it. Escape and backspace are the two
@@ -868,6 +874,11 @@ fn text_field_keys(
                         dispatch(state, mailbox, request);
                     }
                 }
+            }
+            // Enter in the assistant's prompt sends it, and opens no table
+            // (`assistant::table`).
+            Key::Enter if table && state.lobby.focus() == Field::TableAssist => {
+                super::assistant::table::send(state);
             }
             // The Create-table sheet's default button (`KEYBOARD.md` §7.4).
             Key::Enter if table && state.play.password_for.is_some() => {

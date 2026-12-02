@@ -1,0 +1,175 @@
+//! The assistant atop the Create-table form (`docs/client.md` §"The
+//! assistant"): the prompt, the row under it, and the line an answer left
+//! with Undo; and the marks on the fields an answer filled, which stay
+//! until the player changes the field or the form closes. Only a new table
+//! is described this way: a room that is open keeps its own settings.
+
+#[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
+use super::*;
+use crate::lobby::assistant::{Action, draw};
+use baylee_client_core::assistant::{COUNT_FROM, Filled, MAX_PROMPT_CHARS, Task};
+
+/// Whether the form shows the assistant: Central offers tables, and the
+/// form is for a new one.
+pub(super) fn shown(state: &LobbyState, editing: bool) -> bool {
+    !editing && state.assist.shows(Task::Table)
+}
+
+/// The prompt, the row under it, the privacy sentence on first use, and
+/// the line an answer left.
+pub(super) fn block(
+    commands: &mut Commands,
+    state: &LobbyState,
+    metrics: Metrics,
+    kit: Kit,
+) -> Entity {
+    let lobby = &state.lobby;
+    let lang = lobby.lang();
+    let assist = &state.assist;
+    let running = assist.core.running(Task::Table);
+    let column = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(6.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let buffer = lobby.buffer(Field::TableAssist);
+    let typed = !buffer.text().trim().is_empty();
+    let prompt = text_field(
+        commands,
+        kit.fonts,
+        metrics,
+        "",
+        &FieldLook {
+            buffer,
+            focused: lobby.focus() == Field::TableAssist,
+            mask: None,
+            press: Press::Shared(SharedPress::Focus(Field::TableAssist)),
+            lead: Some(crate::hud::glyph::ASSIST),
+            hint: Some(Phrase::AssistTableHint.text(lang)),
+            tail: Some(FieldTail {
+                glyph: crate::hud::glyph::SEND,
+                press: Press::Assist(Action::Send(Task::Table)),
+                lit: typed && !running,
+            }),
+        },
+    );
+    orders::field(commands, prompt, &orders::CREATE, "assist");
+    commands.entity(column).add_child(prompt);
+    let count = buffer.text().chars().count();
+    if count >= COUNT_FROM {
+        let counter = parts::line(
+            commands,
+            kit,
+            &Phrase::AssistCount.fill(lang, &[&count.to_string(), &MAX_PROMPT_CHARS.to_string()]),
+            kit.m.small,
+            tokens::MUTED,
+        );
+        commands.entity(counter).insert(Node {
+            align_self: AlignSelf::FlexEnd,
+            ..default()
+        });
+        commands.entity(column).add_child(counter);
+    }
+
+    let meta = draw::meta_row(
+        commands,
+        kit,
+        assist,
+        lang,
+        Task::Table,
+        (orders::CREATE.name, "assist-tiers"),
+    );
+    if running {
+        let cancel = crate::buildui::link(
+            commands,
+            kit,
+            Phrase::AssistCancel.text(lang),
+            Press::Assist(Action::Cancel(Task::Table)),
+        );
+        orders::stop(commands, cancel, &orders::CREATE, "assist-cancel");
+        commands.entity(meta).add_child(cancel);
+    }
+    commands.entity(column).add_child(meta);
+    if !running && let Some(privacy) = assist.privacy(lang) {
+        let said = draw::wrapped(commands, kit, &privacy);
+        commands.entity(column).add_child(said);
+    }
+
+    if let Some(landed) = assist.table.landed.as_ref() {
+        let row = parts::row(commands, kit, false);
+        commands.entity(row).entry::<Node>().and_modify(|mut n| {
+            n.width = percent(100);
+        });
+        let mark = mark_glyph(commands, kit);
+        let note = draw::wrapped(commands, kit, &landed.note);
+        let undo = crate::buildui::link(
+            commands,
+            kit,
+            Phrase::AssistUndo.text(lang),
+            Press::Assist(Action::Undo(Task::Table)),
+        );
+        orders::stop(commands, undo, &orders::CREATE, "assist-undo");
+        commands.entity(row).add_children(&[mark, note, undo]);
+        commands.entity(column).add_child(row);
+    }
+    column
+}
+
+/// Whether the last answer filled `field` and the player has not changed it.
+pub(super) fn marked(state: &LobbyState, field: Filled) -> bool {
+    state.assist.table.marks.has(field)
+}
+
+/// The assistant's small mark, in the accent, which says on hover who set
+/// the field.
+fn mark_glyph(commands: &mut Commands, kit: Kit) -> Entity {
+    commands
+        .spawn((
+            Text::new(crate::hud::glyph::ASSIST.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.9),
+            TextColor(tokens::ACCENT),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// The mark after a field's caption, when the last answer filled it: put
+/// on `row`, the caption's own row.
+pub(super) fn mark_after(commands: &mut Commands, kit: Kit, lang: Lang, row: Entity, marked: bool) {
+    if !marked {
+        return;
+    }
+    let mark = mark_glyph(commands, kit);
+    // Hovered, it says who set the field.
+    commands.entity(mark).insert(Pickable::default());
+    controls::attach_tooltip(commands, mark, kit, Phrase::AssistMarked.text(lang));
+    commands.entity(row).add_child(mark);
+}
+
+/// A field's caption, followed by the mark when the last answer filled it.
+pub(super) fn caption(
+    commands: &mut Commands,
+    kit: Kit,
+    lang: Lang,
+    text: &str,
+    marked: bool,
+) -> Entity {
+    let caption = parts::caption(commands, kit, text);
+    if !marked {
+        return caption;
+    }
+    let row = parts::row(commands, kit, false);
+    commands.entity(row).add_child(caption);
+    mark_after(commands, kit, lang, row, true);
+    row
+}

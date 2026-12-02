@@ -1,0 +1,301 @@
+//! The assistant over the search (`docs/client.md` §"The assistant"): the
+//! wand beside the box, its popover with the prompt, and the line an answer
+//! leaves under the toolbar. What it shows is the lobby's
+//! (`crate::lobby::assistant`); where Central offers no filter, nothing of
+//! it is drawn and nothing leaves a gap.
+
+use super::*;
+use crate::lobby::FieldLook;
+use crate::lobby::assistant::Action;
+use crate::lobby::assistant::draw;
+use baylee_client_core::assistant::{COUNT_FROM, MAX_PROMPT_CHARS, Task, TierOffer};
+use baylee_client_core::deckbuilder::BuildField;
+use baylee_client_core::textbuf::TextBuffer;
+
+/// The popover's width at scale 1.
+const WIDTH: f32 = 360.0;
+
+const fn press(action: Action) -> Press {
+    Press::Assist(action)
+}
+
+/// Whether the wand is drawn: Central offers a filter.
+pub(super) fn shown(env: &Env) -> bool {
+    env.state.assist.shows(Task::Search)
+}
+
+/// Whether the popover's prompt has the caret.
+fn prompt_has_caret(env: &Env) -> bool {
+    env.ui().nav == Nav::Field && env.deck().focus() == BuildField::Assist
+}
+
+/// What the toolbar shows of the assistant: the wand lit, and the line an
+/// answer left.
+#[derive(Clone, PartialEq)]
+pub(super) struct BarKey {
+    lit: bool,
+    note: Option<String>,
+}
+
+pub(super) fn bar_key(env: &Env) -> Option<BarKey> {
+    let assist = &env.state.assist;
+    shown(env).then(|| BarKey {
+        lit: assist.search.open || assist.core.running(Task::Search),
+        note: assist
+            .search
+            .landed
+            .as_ref()
+            .map(|landed| landed.note.clone()),
+    })
+}
+
+/// Everything the popover shows: it is drawn again when one of them moves.
+#[derive(Clone, PartialEq)]
+pub(super) struct PopKey {
+    prompt: TextBuffer,
+    caret: bool,
+    tiers: Vec<TierOffer>,
+    tier: Option<baylee_client_core::assistant::Tier>,
+    via: Option<String>,
+    privacy: Option<String>,
+    progress: Option<(u16, u16)>,
+    said: Option<Phrase>,
+    hold: Option<Phrase>,
+    refines: bool,
+}
+
+pub(super) fn pop_key(env: &Env) -> Option<PopKey> {
+    let assist = &env.state.assist;
+    if !assist.search.open {
+        return None;
+    }
+    let lang = env.lang();
+    let deck = env.deck();
+    Some(PopKey {
+        prompt: deck.buffer(BuildField::Assist).clone(),
+        caret: prompt_has_caret(env),
+        tiers: assist.tiers().to_vec(),
+        tier: assist.core.tier(),
+        via: assist.via(lang),
+        privacy: assist.privacy(lang),
+        progress: assist.progress(Task::Search),
+        said: assist.core.said(Task::Search),
+        hold: assist.core.hold(Task::Search),
+        refines: !deck.buffer(BuildField::Search).text().trim().is_empty(),
+    })
+}
+
+/// The wand between the search and the gear.
+pub(super) fn wand(commands: &mut Commands, env: &Env) -> Entity {
+    let assist = &env.state.assist;
+    let lit = assist.search.open || assist.core.running(Task::Search);
+    let wand = icon_button(
+        commands,
+        env.kit,
+        crate::hud::glyph::ASSIST,
+        lit,
+        (press(Action::Toggle), stop("assist")),
+    );
+    super::pool::elevate_icon_button(commands, wand);
+    controls::attach_tooltip(commands, wand, env.kit, Phrase::AssistName.text(env.lang()));
+    wand
+}
+
+/// The line an answer leaves under the toolbar: what the model said of it,
+/// and Undo. Until the box is edited, Undo is pressed or the builder is
+/// left.
+pub(super) fn note(commands: &mut Commands, env: &Env) -> Option<Entity> {
+    let landed = env.state.assist.search.landed.as_ref()?;
+    let kit = env.kit;
+    let m = kit.m;
+    let mark = glyph(
+        commands,
+        kit,
+        crate::hud::glyph::ASSIST,
+        m.small,
+        tokens::ACCENT,
+    );
+    let said = words(commands, kit, &landed.note, m.small, tokens::MUTED);
+    commands.entity(said).insert((
+        Node {
+            flex_grow: 1.0,
+            flex_shrink: 1.0,
+            flex_basis: px_fixed(0.0),
+            min_width: px_fixed(0.0),
+            ..default()
+        },
+        TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary),
+    ));
+    let undo = link(
+        commands,
+        kit,
+        Phrase::AssistUndo.text(env.lang()),
+        (press(Action::Undo(Task::Search)), stop("assist-undo")),
+    );
+    commands
+        .entity(undo)
+        .entry::<Node>()
+        .and_modify(|mut node| node.flex_shrink = 0.0);
+    Some(line(commands, kit, &[mark, said, undo]))
+}
+
+/// The popover under the toolbar, its right edge on the wand's.
+pub(super) fn popover(commands: &mut Commands, env: &Env) -> Entity {
+    let kit = env.kit;
+    let m = kit.m;
+    let lang = env.lang();
+    let assist = &env.state.assist;
+    let running = assist.core.running(Task::Search);
+    let pop = commands
+        .spawn((
+            Role::Opaque,
+            Node {
+                position_type: PositionType::Absolute,
+                top: px_fixed(m.pad + m.control + m.scaled(6.0)),
+                right: px_fixed(m.pad),
+                width: m.px(WIDTH),
+                max_width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(8.0),
+                padding: UiRect::all(px_fixed(m.pad)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
+                ..default()
+            },
+            BackgroundColor(tokens::OPAQUE),
+            BorderColor::all(tokens::PRIMARY_EDGE.with_alpha(0.45)),
+            crate::shellkit::surfaces::popover_shadow(),
+            GlobalZIndex(tokens::z::POPOVER),
+            press(Action::Nothing),
+        ))
+        .id();
+
+    // ---- the head: the mark, the name, the close mark
+    let mark = glyph(
+        commands,
+        kit,
+        crate::hud::glyph::ASSIST,
+        m.text,
+        tokens::ACCENT,
+    );
+    let name = words(
+        commands,
+        kit,
+        Phrase::AssistName.text(lang),
+        m.text,
+        tokens::INK,
+    );
+    let gap = spring(commands);
+    let close = icon_button(
+        commands,
+        kit,
+        crate::hud::glyph::CLOSE,
+        false,
+        (press(Action::Close), stop("assist-close")),
+    );
+    let head = line(commands, kit, &[mark, name, gap, close]);
+    commands.entity(pop).add_child(head);
+
+    // ---- the prompt, and how much it holds near its end
+    let deck = env.deck();
+    let buffer = deck.buffer(BuildField::Assist);
+    let prompt = crate::lobby::text_field(
+        commands,
+        kit.fonts,
+        env.lobby_metrics(),
+        "",
+        &FieldLook {
+            buffer,
+            focused: prompt_has_caret(env) && !running,
+            mask: None,
+            press: press(Action::FocusPrompt),
+            lead: None,
+            hint: Some(Phrase::AssistSearchHint.text(lang)),
+            tail: None,
+        },
+    );
+    commands.entity(prompt).insert((
+        Node {
+            width: Val::Percent(100.0),
+            min_width: px_fixed(0.0),
+            flex_direction: FlexDirection::Column,
+            ..default()
+        },
+        stop("assist-prompt"),
+    ));
+    commands.entity(pop).add_child(prompt);
+    let count = buffer.text().chars().count();
+    if count >= COUNT_FROM {
+        let counter = words(
+            commands,
+            kit,
+            &Phrase::AssistCount.fill(lang, &[&count.to_string(), &MAX_PROMPT_CHARS.to_string()]),
+            m.small,
+            tokens::MUTED,
+        );
+        commands.entity(counter).insert(Node {
+            align_self: AlignSelf::FlexEnd,
+            ..default()
+        });
+        commands.entity(pop).add_child(counter);
+    }
+    if !deck.buffer(BuildField::Search).text().trim().is_empty() {
+        let refines = words(
+            commands,
+            kit,
+            Phrase::AssistRefines.text(lang),
+            m.small,
+            tokens::MUTED,
+        );
+        commands.entity(pop).add_child(refines);
+    }
+
+    // ---- the meta row: tiers and provider, the progress, or a sentence
+    let meta = draw::meta_row(
+        commands,
+        kit,
+        assist,
+        lang,
+        Task::Search,
+        (BUILDER, "assist-tiers"),
+    );
+    commands.entity(pop).add_child(meta);
+    if !running && let Some(privacy) = assist.privacy(lang) {
+        let said = draw::wrapped(commands, kit, &privacy);
+        commands.entity(pop).add_child(said);
+    }
+
+    // ---- the foot: Create filter, or Cancel while the job runs
+    let gap = spring(commands);
+    let primary = if running {
+        controls::button(
+            commands,
+            kit,
+            Phrase::AssistCancel.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            (press(Action::Cancel(Task::Search)), stop("assist-go")),
+        )
+    } else {
+        let held = assist.core.hold(Task::Search).map(|hold| hold.text(lang));
+        let empty = buffer.text().trim().is_empty();
+        let live = match held {
+            Some(reason) => Live::No(reason),
+            None if empty => Live::No(Phrase::AssistSearchHint.text(lang)),
+            None => Live::Yes,
+        };
+        controls::button(
+            commands,
+            kit,
+            Phrase::AssistCreateFilter.text(lang),
+            Weight::Primary,
+            live,
+            None,
+            (press(Action::Send(Task::Search)), stop("assist-go")),
+        )
+    };
+    let foot = line(commands, kit, &[gap, primary]);
+    commands.entity(pop).add_child(foot);
+    pop
+}

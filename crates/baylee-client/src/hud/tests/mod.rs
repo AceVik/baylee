@@ -143,3 +143,15 @@ fn table_icons_exist_in_the_bundled_faces() {
         assert_ne!(face.charmap().map(glyph), 0, "missing icon {glyph:?}");
     }
 }
+
+#[test]
+fn the_assistant_s_wand_exists_in_the_icon_face() {
+    let awesome =
+        swash::FontRef::from_index(include_bytes!("../../../assets/fonts/fa-solid-900.ttf"), 0)
+            .expect("icon face");
+    assert_ne!(
+        awesome.charmap().map(crate::hud::glyph::ASSIST),
+        0,
+        "the wand would draw as a box"
+    );
+}

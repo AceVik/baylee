@@ -803,6 +803,7 @@ impl BuildPress {
                 state.build.rail = !state.build.rail;
                 if state.build.rail {
                     state.build.syntax = false;
+                    super::assistant::search::close(state);
                 }
             }
             BuildPress::ToggleSyntax => {
@@ -810,6 +811,7 @@ impl BuildPress {
                 if state.build.syntax {
                     state.build.rail = false;
                     state.lobby.builder_mut().close_panel();
+                    super::assistant::search::close(state);
                 }
             }
             BuildPress::InsertSyntax(at) => {
@@ -979,6 +981,7 @@ impl BuildPress {
                 state.lobby.builder_mut().toggle_panel();
                 if state.lobby.builder().pool_panel().is_some() {
                     state.build.syntax = false;
+                    super::assistant::search::close(state);
                 }
             }
             BuildPress::CloseFilterPanel => state.lobby.builder_mut().close_panel(),

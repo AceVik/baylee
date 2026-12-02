@@ -126,6 +126,10 @@ pub(crate) const ROOM: TabOrder = TabOrder {
 pub(crate) const CREATE: TabOrder = TabOrder {
     name: "create-table",
     stops: &[
+        "assist",
+        "assist-tiers",
+        "assist-cancel",
+        "assist-undo",
         "name",
         "players",
         "templates",

@@ -1,0 +1,313 @@
+//! The assistant's calls on the account worker: the offer, the ask, a poll
+//! at most once a second and a cancel, each one short exchange submitted on
+//! its own, so chat and saves on the same worker never wait behind a job.
+//! The lobby paces them from here; nothing waits inside the worker.
+//!
+//! An answer for a job the player called off, or for another account, is
+//! dropped. A Central without the assistant answers the offer with a
+//! refusal, which reads as nothing offered: nothing is drawn.
+//!
+//! The lobby is drawn again only when something it shows moved
+//! ([`super::Seen`]): a frame that only waits for Central writes nothing.
+
+use super::super::{LobbyState, Screen, central::Handle};
+use super::{Seen, search, table};
+use crate::DuelPhase;
+use crate::settings::ClientSettings;
+use baylee_account::Error;
+use baylee_account::sdk::assistant::{Polled, Started};
+use baylee_client_core::assistant::{self as core, Answer, Offer, Stage};
+use baylee_client_core::i18n::Phrase;
+use bevy::prelude::*;
+use std::sync::{Mutex, PoisonError, mpsc};
+
+/// Where an answer from the account worker arrives.
+type Inbox<T> = Mutex<mpsc::Receiver<T>>;
+
+/// How long an offer stands before it is asked again while a place that
+/// asks is open: the day's count and an operator's switch move slowly.
+const OFFER_STANDS: f64 = 300.0;
+/// How often a running job is asked about: Central's own pace.
+const POLL_EVERY: f64 = 1.0;
+
+/// The calls on their way.
+#[derive(Default)]
+pub(super) struct Io {
+    /// The Central session the offer and the job belong to.
+    session: Option<u64>,
+    /// When the offer was last asked for.
+    offered_at: Option<f64>,
+    offering: Option<Inbox<Result<Offer, Error>>>,
+    asking: Option<Inbox<Result<Started, Error>>>,
+    polling: Option<Inbox<([u8; 16], Result<Polled, Error>)>>,
+    polled_at: f64,
+}
+
+pub(super) fn install(app: &mut App) {
+    app.add_systems(
+        Update,
+        tick.after(super::super::poll)
+            .before(super::super::ui)
+            .run_if(in_state(DuelPhase::Closed)),
+    );
+}
+
+/// What a worker behind `inbox` sent: `None` while it works, `Some(None)`
+/// when it stopped without an answer (a sign-out).
+fn taken<T>(inbox: &Inbox<T>) -> Option<Option<T>> {
+    match inbox
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .try_recv()
+    {
+        Ok(answer) => Some(Some(answer)),
+        Err(mpsc::TryRecvError::Empty) => None,
+        Err(mpsc::TryRecvError::Disconnected) => Some(None),
+    }
+}
+
+/// Whether a place that asks is open: the deck builder, or the form for a
+/// new table.
+fn wanted(state: &LobbyState) -> bool {
+    matches!(state.lobby.screen(), Screen::Build) || table::here(state)
+}
+
+/// Whether the offer wants asking for again.
+fn offer_due(io: &Io, now: f64) -> bool {
+    io.offered_at.is_none_or(|at| now - at >= OFFER_STANDS)
+}
+
+/// One frame of the assistant: the session, the device's setting, the
+/// calls out and the answers in, and what the places that ask let go.
+fn tick(
+    mut state: ResMut<LobbyState>,
+    time: Res<Time>,
+    mut settings: Option<ResMut<ClientSettings>>,
+) {
+    let now = time.elapsed_secs_f64();
+    let session = state
+        .central_handle()
+        .filter(Handle::is_active)
+        .map(|_| state.lobby.session_serial());
+    let wanted = wanted(&state);
+    let assist = &state.assist;
+    let busy = assist.core.job.is_some()
+        || !assist.dropping.is_empty()
+        || assist.io.offering.is_some()
+        || assist.io.session != session
+        || (wanted && offer_due(&assist.io, now))
+        || assist.core.said.is_some()
+        || assist.search.open
+        || assist.search.landed.is_some()
+        || assist.table.busy()
+        || settings
+            .as_ref()
+            .is_some_and(|settings| settings.assistant_told != assist.told);
+    if !busy {
+        return;
+    }
+    let before = Seen::of(&state.assist);
+    let lobby = state.bypass_change_detection();
+    lobby.assist.now = now;
+    let mut moved = false;
+    if lobby.assist.io.session != session {
+        lobby.assist.forget();
+        lobby.assist.io = Io {
+            session,
+            ..Io::default()
+        };
+        moved = true;
+    }
+    moved |= mirror_told(lobby, settings.as_mut());
+    if let Some(handle) = lobby.central_handle().filter(Handle::is_active) {
+        for job in std::mem::take(&mut lobby.assist.dropping) {
+            let _ = handle.submit(move |account| {
+                let _ = account.assistant_cancel(job);
+            });
+        }
+        moved |= offer(lobby, &handle, wanted, now);
+        ask(lobby, &handle);
+        poll(lobby, &handle, now);
+    } else {
+        lobby.assist.dropping.clear();
+    }
+    let in_builder = matches!(lobby.lobby.screen(), Screen::Build);
+    search::settle(lobby, in_builder);
+    table::settle(lobby);
+    if moved || Seen::of(&lobby.assist) != before {
+        state.set_changed();
+    }
+}
+
+/// The device's setting and the lobby's copy agree: read at the start,
+/// written once a request went out under a provider not named before.
+/// Whether the lobby's copy moved. The settings are written through only
+/// when they move: other systems read their change.
+fn mirror_told(state: &mut LobbyState, settings: Option<&mut ResMut<ClientSettings>>) -> bool {
+    let Some(settings) = settings else {
+        return false;
+    };
+    if state.assist.told.is_empty() {
+        if settings.assistant_told.is_empty() {
+            return false;
+        }
+        state.assist.told.clone_from(&settings.assistant_told);
+        return true;
+    }
+    if settings.assistant_told != state.assist.told {
+        settings.assistant_told.clone_from(&state.assist.told);
+        settings.save();
+    }
+    false
+}
+
+/// The offer: asked while a place that asks is open and it is due, read
+/// when it comes. A refusal or a failure reads as nothing offered.
+/// Whether what is offered moved.
+fn offer(state: &mut LobbyState, handle: &Handle, wanted: bool, now: f64) -> bool {
+    let io = &mut state.assist.io;
+    if let Some(inbox) = &io.offering
+        && let Some(answer) = taken(inbox)
+    {
+        io.offering = None;
+        let offer = answer.and_then(Result::ok);
+        let moved = offer != state.assist.core.offer;
+        state.assist.core.offer = offer;
+        return moved;
+    }
+    if io.offering.is_some() || !wanted || !offer_due(io, now) {
+        return false;
+    }
+    let (send, receive) = mpsc::sync_channel(1);
+    if handle.submit(move |account| {
+        let _ = send.send(account.assistant_offer());
+    }) {
+        io.offering = Some(Mutex::new(receive));
+        io.offered_at = Some(now);
+    }
+    false
+}
+
+/// The ask: sent once, answered with a job or a reason.
+fn ask(state: &mut LobbyState, handle: &Handle) {
+    if let Some(inbox) = &state.assist.io.asking
+        && let Some(answer) = taken(inbox)
+    {
+        state.assist.io.asking = None;
+        let asking = state
+            .assist
+            .core
+            .job
+            .as_ref()
+            .is_some_and(|job| job.stage == Stage::Asking);
+        match answer {
+            Some(Ok(Started::Job { job, within_secs })) if asking => {
+                state.assist.core.started(job, within_secs);
+            }
+            // Called off before Central answered: drop the job it started.
+            Some(Ok(Started::Job { job, .. })) => state.assist.dropping.push(job),
+            Some(Ok(Started::Declined(reason))) if asking => {
+                if reason == core::Declined::NotOffered {
+                    state.assist.io.offered_at = None;
+                }
+                end(state, core::declined(reason));
+            }
+            Some(Ok(Started::Declined(_))) => {}
+            Some(Err(_)) | None => {
+                if asking {
+                    end(state, Phrase::AssistUnavailable);
+                }
+            }
+        }
+        return;
+    }
+    let Some(job) = state.assist.core.job.as_ref() else {
+        return;
+    };
+    if job.stage != Stage::Asking || state.assist.io.asking.is_some() {
+        return;
+    }
+    let Some(tier) = state.assist.core.tier() else {
+        end(state, Phrase::AssistUnavailable);
+        return;
+    };
+    let language = core::language(state.lobby.lang());
+    let ask = job.ask.clone();
+    let (send, receive) = mpsc::sync_channel(1);
+    if handle.submit(move |account| {
+        let _ = send.send(account.assistant_ask(tier, language, ask));
+    }) {
+        state.assist.io.asking = Some(Mutex::new(receive));
+    } else {
+        end(state, Phrase::AssistBusy);
+    }
+}
+
+/// The running job's handle.
+fn running(state: &LobbyState) -> Option<[u8; 16]> {
+    match state.assist.core.job.as_ref()?.stage {
+        Stage::Running { job, .. } => Some(job),
+        Stage::Asking => None,
+    }
+}
+
+/// The running job: asked about once a second, its answer handed to the
+/// place that asked.
+fn poll(state: &mut LobbyState, handle: &Handle, now: f64) {
+    if let Some(inbox) = &state.assist.io.polling
+        && let Some(answer) = taken(inbox)
+    {
+        state.assist.io.polling = None;
+        let Some((polled, answer)) = answer else {
+            if running(state).is_some() {
+                end(state, Phrase::AssistUnavailable);
+            }
+            return;
+        };
+        // An answer for a job called off since is nobody's.
+        if running(state) != Some(polled) {
+            return;
+        }
+        match answer {
+            Ok(Polled::Pending { secs }) => state.assist.core.pending(secs),
+            Ok(Polled::Done { answer, left }) => {
+                state.assist.since = None;
+                let _ = state.assist.core.done(left);
+                match answer {
+                    Answer::Search(plan) => search::land(state, &plan),
+                    Answer::Table(plan) => table::land(state, &plan),
+                    // Neither place asks for a deck yet.
+                    Answer::Deck(_) => {}
+                }
+            }
+            Ok(Polled::Failed(cause)) => end(state, core::failed(cause)),
+            Ok(Polled::Gone) => end(state, Phrase::AssistFailed),
+            // An answer outside the SDK's bounds is not usable.
+            Err(Error::Rejected) => end(state, Phrase::AssistUnreadable),
+            Err(_) => end(state, Phrase::AssistUnavailable),
+        }
+        return;
+    }
+    let Some(job) = running(state) else {
+        return;
+    };
+    if state.assist.io.polling.is_some() || now - state.assist.io.polled_at < POLL_EVERY {
+        return;
+    }
+    let Some(ask) = state.assist.core.job.as_ref().map(|out| out.ask.clone()) else {
+        return;
+    };
+    let (send, receive) = mpsc::sync_channel(1);
+    if handle.submit(move |account| {
+        let _ = send.send((job, account.assistant_poll(job, &ask)));
+    }) {
+        state.assist.io.polling = Some(Mutex::new(receive));
+        state.assist.io.polled_at = now;
+    }
+}
+
+/// The job is over with `sentence`.
+fn end(state: &mut LobbyState, sentence: Phrase) {
+    state.assist.core.ended(sentence);
+    state.assist.since = None;
+}

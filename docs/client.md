@@ -5610,6 +5610,68 @@ so adding a card would otherwise throw the list back to the top, and keeping
 the offsets inside it would rebuild sixty rows on every notch of the wheel. A
 new search does start at the top, because it is a different list.
 
+## The assistant
+
+The player's own words become a search filter or a table's settings
+(owner, 2.12.2026). Baylee Central does the work: it holds the provider,
+its key and the prompts, asks the model and checks the answer against the
+ask; the client sends the words and shows what comes back ("Die Assistent
+Funktionen sollen vom Central bereit gestellt werden, der Client macht nur
+die IO"). The wire, the limits and the provider settings are Central's
+(`docs/assistant.md` in Baylee Central); the client's side is
+`client-core::assistant` (the state machine, the checks, the form's
+filling) and `lobby::assistant` (the calls, the two places that ask).
+
+**What is offered decides what is drawn.** The lobby asks Central for the
+offer while the builder or the form for a new table is up, and again every
+five minutes there. No Central account, a Central without the assistant
+(it answers the question with a refusal), an operator who switched it off
+or a provider without a key: nothing is drawn, nothing leaves a gap, and
+`Ctrl/Cmd+J` does nothing. The day's requests spent: the entry stays, its
+button is off, and one sentence says why.
+
+**One job at a time, paced by the lobby.** Central runs one job per
+account; the client asks once, then polls once a second, each a short call
+on the account worker, so chat and saves never wait behind a job. A job
+the player called off is cancelled at Central on the next frame, and an
+answer for it is dropped. Leaving the builder, closing the form or
+signing out calls the job off. A frame that only waits writes nothing to
+the lobby's state: the screen is drawn again only when something it shows
+moved (`assistant::Seen`).
+
+**The builder's search.** A wand between the box and the gear opens a
+popover: the prompt (400 characters, counted from 360), the tiers (Fast,
+Balanced, Thorough, as Central offers them) and "via DeepSeek · 27 of 30
+today", and "Create filter". The box's filter goes with the words, so an
+ask refines what is there, and a line under the prompt says so. While the
+job runs the prompt holds still, a two-pixel bar fills towards the tier's
+limit with "6 s of at most 20 s", the button is Cancel, and a tap beside
+the popover is swallowed. The answer is read again by this client's own
+parser (`cardquery::parse`): a key or a value it does not know would narrow
+the list to nothing and say nothing, so such an answer leaves the box
+alone with "The answer wasn't usable". A usable one replaces the box's
+filter, the popover closes, and a line under the toolbar carries what the
+model said of it with Undo, which puts back exactly what the box held when
+the player asked. The line goes when the box is edited or the builder is
+left. `Enter` sends, `Esc` cancels a running job and otherwise closes.
+
+**The Create-table form.** For a new table only, the prompt stands first in
+the form with a send mark at its end. The answer fills only the fields it
+decides (template, chairs, life, free mulligans, the clock by its wire
+name, spectators, the name), each marked with the wand after its caption
+until the player changes it; a field the player changed while the job ran
+keeps the player's value; the password is never in an answer. Undo puts
+the whole form back. The form has no control for the house AI's chairs, so
+it sends no levels and Central's prompt tells the model to point to the
+room for them.
+
+**Privacy.** The first time a device sends words under a provider, the
+sentence "Your text is sent to DeepSeek, an outside provider, to be
+processed." stands above the button; afterwards it is the tooltip of the
+provider's line. The device remembers which provider it was told
+(`ClientSettings::assistant_told`). The words never reach a log or
+dev-control's `/state` (`Job` prints without them).
+
 ## One search, three lists
 
 The deck builder, the zone dialog and the name chooser search the same way,

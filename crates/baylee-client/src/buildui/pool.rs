@@ -205,6 +205,9 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
         stop("search"),
     ));
     let mut first = vec![search];
+    if super::assist::shown(env) {
+        first.push(super::assist::wand(commands, env));
+    }
     if compact(env) {
         first.push(filters_button(commands, env));
     }
@@ -233,6 +236,11 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
     if !compact(env) {
         let row = chip_row(commands, env);
         commands.entity(holder).add_child(row);
+    }
+
+    // ---- the line the assistant's answer left, with Undo
+    if let Some(note) = super::assist::note(commands, env) {
+        commands.entity(holder).add_child(note);
     }
 
     // ---- choosing a commander narrows the list to who may lead
@@ -828,6 +836,9 @@ pub(super) fn veil(commands: &mut Commands, holder: Entity, env: &Env) {
         Press::Build(BuildPress::ToggleRail)
     } else if ui.syntax {
         Press::Build(BuildPress::ToggleSyntax)
+    } else if env.state.assist.search.open {
+        // While a job runs the popover holds: a tap beside it is swallowed.
+        Press::Assist(crate::lobby::assistant::Action::Close)
     } else {
         return;
     };
@@ -910,6 +921,9 @@ pub(super) fn over(commands: &mut Commands, holder: Entity, env: &Env) {
             },
             Press::Build(BuildPress::TransferNothing),
         ));
+        commands.entity(holder).add_child(pop);
+    } else if env.state.assist.search.open {
+        let pop = super::assist::popover(commands, env);
         commands.entity(holder).add_child(pop);
     }
 }

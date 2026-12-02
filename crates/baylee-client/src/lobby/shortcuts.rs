@@ -289,6 +289,15 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         ShellAction::ExportDeck if builder && !state.lobby.busy() => {
             Some(Press::Build(BuildPress::OpenExport))
         }
+        // Inert where Central offers no assistant (`assistant`).
+        ShellAction::Assist
+            if builder
+                && state
+                    .assist
+                    .shows(baylee_client_core::assistant::Task::Search) =>
+        {
+            Some(Press::Assist(super::assistant::Action::Toggle))
+        }
         ShellAction::Back if builder => Some(Press::Build(BuildPress::CloseBuilder)),
         // `r`: the seated strip's Return, wherever the strip stands.
         ShellAction::ReturnToGame if super::header::seated(state).is_some() => {

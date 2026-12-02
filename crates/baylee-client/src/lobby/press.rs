@@ -46,6 +46,8 @@ pub(crate) enum Press {
     Ranked(super::ranked::Action),
     /// The global Tower authority's gateway-hosted expeditions.
     Echoes(super::echoes::Action),
+    /// The assistant over the builder's search and the Create-table form.
+    Assist(super::assistant::Action),
 }
 
 /// A control more than one screen draws.
@@ -249,6 +251,7 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         Press::Replays(press) => press.handle(cx),
         Press::Challenges(action) => super::challenges::press(action, cx),
         Press::Echoes(action) => super::echoes::press(action, cx),
+        Press::Assist(action) => super::assistant::press(action, cx),
         #[cfg(not(target_arch = "wasm32"))]
         Press::Ranked(action) => super::ranked::press(action, cx),
     }

@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;
+use baylee_client_core::assistant::Filled;
 use baylee_core::preset::LoopPolicy;
 
 /// Returns `(icon, accent_color, subtitle)` for each table `Template`.
@@ -152,6 +153,21 @@ pub(super) fn create_sheet(
     let phone = kit.m.frame == ShellFrame::Phone;
     let mut body = Vec::new();
     let label = |commands: &mut Commands, text: &str| parts::caption(commands, kit, text);
+    // A field's caption, with the assistant's mark when its last answer set it.
+    let marked = |commands: &mut Commands, text: &str, field: Filled| {
+        create_assist::caption(
+            commands,
+            kit,
+            lang,
+            text,
+            create_assist::marked(state, field),
+        )
+    };
+
+    // ---- The assistant: words into the form (`assistant::table`)
+    if create_assist::shown(state, editing) {
+        body.push(create_assist::block(commands, state, metrics, kit));
+    }
 
     // ---- Live Overview Banner at top of sheet
     let overview = commands
@@ -233,7 +249,7 @@ pub(super) fn create_sheet(
         tokens::ACCENT,
     );
 
-    let name_lbl = label(commands, Phrase::SheetName.text(lang));
+    let name_lbl = marked(commands, Phrase::SheetName.text(lang), Filled::Name);
     let name_field = text_field(
         commands,
         kit.fonts,
@@ -260,7 +276,7 @@ pub(super) fn create_sheet(
             n.width = percent(100);
             n.justify_content = JustifyContent::SpaceBetween;
         });
-    let players_lbl = label(commands, Phrase::SheetPlayers.text(lang));
+    let players_lbl = marked(commands, Phrase::SheetPlayers.text(lang), Filled::Players);
     let seat_hint_text = match draft.players {
         2 => Phrase::CreateSeatHintTwo,
         3 => Phrase::CreateSeatHintThree,
@@ -325,7 +341,7 @@ pub(super) fn create_sheet(
         Phrase::CreateSectionModeAbout.text(lang),
         tokens::GOLD,
     );
-    let tmpl_lbl = label(commands, Phrase::SheetTemplate.text(lang));
+    let tmpl_lbl = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
     commands.entity(sec2).add_child(tmpl_lbl);
 
     let cards = commands
@@ -567,6 +583,13 @@ pub(super) fn create_sheet(
         commands
             .entity(life_lead)
             .add_children(&[life_icon, caption]);
+        create_assist::mark_after(
+            commands,
+            kit,
+            lang,
+            life_lead,
+            create_assist::marked(state, Filled::Life),
+        );
         let step = controls::stepper(
             commands,
             kit,
@@ -601,6 +624,13 @@ pub(super) fn create_sheet(
         commands
             .entity(mull_lead)
             .add_children(&[mull_icon, caption]);
+        create_assist::mark_after(
+            commands,
+            kit,
+            lang,
+            mull_lead,
+            create_assist::marked(state, Filled::Mulligans),
+        );
         let step = controls::stepper(
             commands,
             kit,
@@ -711,6 +741,13 @@ pub(super) fn create_sheet(
         commands
             .entity(spec_row)
             .add_children(&[spectators, spec_badge]);
+        create_assist::mark_after(
+            commands,
+            kit,
+            lang,
+            spec_row,
+            create_assist::marked(state, Filled::Spectators),
+        );
         commands.entity(sec3).add_child(spec_row);
 
         let pw_lbl = label(commands, Phrase::SheetPassword.text(lang));
@@ -738,7 +775,7 @@ pub(super) fn create_sheet(
         // The clock: the gateway's list, the first the default (M-4). A room's
         // clock is set when it opens, so Apply shows it and offers no change.
         if !editing {
-            let clock_lbl = label(commands, Phrase::SheetClock.text(lang));
+            let clock_lbl = marked(commands, Phrase::SheetClock.text(lang), Filled::Clock);
             let clocks = lobby.clocks();
             let labels: Vec<String> = clocks.iter().map(|c| model::clock_label(lang, c)).collect();
             let at_clock = draft.clock.min(clocks.len().saturating_sub(1));

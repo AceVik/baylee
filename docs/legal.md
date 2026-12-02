@@ -1847,3 +1847,33 @@ set codes and collector numbers are committed — no images, rules text or
 prices — and the client fetches whole images at runtime from
 `cards.scryfall.io` under the existing §3 rules and Fan Content Policy notices.
 This records the change; it is not a broader legal approval.
+
+### The assistant's deck import reads pasted text, not deck sites · 2 December 2026
+
+The assistant (`docs/client.md` §"The assistant") was asked to import decks
+from a link, with Baylee Central fetching the page. The deck sites' own terms
+were read first, on 2 December 2026:
+
+- [Moxfield's Terms of Service](https://moxfield.com/help/terms) (effective
+  9 July 2026, §4c): a visitor may not "use any robot, spider or other
+  automatic device, process or means to access the Site for any purpose,
+  including monitoring or copying any information or material on the Site,
+  except as expressly approved by Moxfield".
+- [Archidekt's Terms of Use](https://archidekt.com/terms) (Acceptable Use
+  Policy): a visitor may not "use software or automated agents or scripts
+  … to generate automated searches, requests, or queries to the Site".
+- [MTGGoldfish's Terms of Use](https://www.mtggoldfish.com/policies/terms-of-use):
+  "You may download or copy the contents and other downloadable materials
+  displayed on the Website for your personal use only"; its `robots.txt`
+  closes `/deck/download*` to every crawler.
+- TappedOut answered with a browser challenge and Scryfall's documentation
+  with HTTP 403; neither was read.
+
+A fetch by Central is an automated request, so for Moxfield and Archidekt it
+is clearly forbidden, and MTGGoldfish is at best a grey area. Decided (PO,
+2 December 2026, on the owner's standing rule that a grey area needs his
+explicit okay): the import takes text the player pastes, the export any of
+these sites offers its users, and Central's model reads it, prints included
+(set code and collector number). Nothing is fetched from a deck site. A URL
+import for one site may follow only when its terms allow it or the owner
+frees a grey area here, with the rule quoted.

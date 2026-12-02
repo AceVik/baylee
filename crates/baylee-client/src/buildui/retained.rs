@@ -145,6 +145,8 @@ struct ToolbarKey {
     facts: bool,
     loaded: bool,
     commander_pick: Option<bool>,
+    /// The assistant's wand and the line its answer left.
+    assist: Option<super::assist::BarKey>,
 }
 
 /// The pool list's key.
@@ -174,6 +176,7 @@ struct VeilKey {
     gear: bool,
     rail: bool,
     syntax: bool,
+    assist: bool,
 }
 
 /// The pool's overlays: the Filters rail, the floating Search Filter Gear
@@ -198,6 +201,7 @@ struct OverKey {
     filtered: bool,
     facts: bool,
     lists_known: bool,
+    assist: Option<super::assist::PopKey>,
     main_nonempty: bool,
     side_nonempty: bool,
 }
@@ -646,6 +650,7 @@ fn toolbar_key(env: &Env) -> ToolbarKey {
         facts: deck.pool_facts().is_some(),
         loaded: deck.loaded(),
         commander_pick: state.commander_pick,
+        assist: super::assist::bar_key(env),
     }
 }
 
@@ -676,6 +681,7 @@ fn veil_key(env: &Env) -> VeilKey {
         gear: env.deck().pool_panel().is_some(),
         rail: env.ui().rail && env.layout != Layout::Rail && env.layout != Layout::PhoneSingle,
         syntax: env.ui().syntax,
+        assist: env.state.assist.search.open,
     }
 }
 
@@ -699,6 +705,7 @@ fn over_key(env: &Env) -> OverKey {
         filtered: deck.filtered(),
         facts: deck.pool_facts().is_some(),
         lists_known: deck.surface().lists().is_some(),
+        assist: super::assist::pop_key(env),
         main_nonempty: !deck.entries(Zone::Main).is_empty() || !deck.commanders().is_empty(),
         side_nonempty: !deck.entries(Zone::Side).is_empty(),
     }

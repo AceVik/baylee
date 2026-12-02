@@ -46,6 +46,7 @@ pub(crate) mod print_picker;
 pub(crate) mod transfer;
 pub(crate) mod virtual_rows;
 
+mod assist;
 mod deck;
 pub(crate) mod draft;
 pub(crate) mod focus;
@@ -85,6 +86,11 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "panes",
         "search",
         "syntax",
+        "assist",
+        "assist-prompt",
+        "assist-tiers",
+        "assist-go",
+        "assist-close",
         "gear",
         "colours",
         "chips",
@@ -96,6 +102,7 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "sort-menu",
         "sort",
         "clear",
+        "assist-undo",
         "pool",
         "commander",
         "tabs",
