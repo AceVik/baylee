@@ -598,6 +598,29 @@ impl HeuristicAgent {
                         objects: enlist_choice(view, &options),
                     };
                 }
+                // Station / `TappedPower` tap costs (CR 702.184a): tap the
+                // highest-power creature among `options` so a 0-power creature
+                // is never chosen ahead of a creature that adds counters.
+                if self.profile.plays(AIProfile::STATION_ACTIVATION)
+                    && prompt == ChoicePrompt::CostTap
+                    && min == 1
+                    && max == 1
+                    && context.effects.iter().any(|e| {
+                        matches!(
+                            e,
+                            baylee_cards_dsl::Effect::AddCounter {
+                                amount: baylee_cards_dsl::Amount::TappedPower,
+                                ..
+                            } | baylee_cards_dsl::Effect::AddMana {
+                                amount: baylee_cards_dsl::Amount::TappedPower,
+                                ..
+                            }
+                        )
+                    })
+                    && let Some(id) = tapped_power_choice(view, &options)
+                {
+                    return PlayerAction::ChooseObjects { objects: vec![id] };
+                }
                 if let ChoicePrompt::TappedForCounters { kind } = prompt {
                     return PlayerAction::ChooseObjects {
                         objects: options
@@ -1993,6 +2016,18 @@ fn enlist_choice(view: &PlayerView, options: &[ObjectId]) -> Vec<ObjectId> {
         Some((id, power, _)) if power > 0 || has_payoff => vec![id],
         _ => Vec::new(),
     }
+}
+
+fn tapped_power_choice(view: &PlayerView, options: &[ObjectId]) -> Option<ObjectId> {
+    options
+        .iter()
+        .copied()
+        .filter_map(|id| {
+            let o = view.object(id)?;
+            Some((id, o.power.unwrap_or(0), o.summoning_sick, o.mana_value))
+        })
+        .max_by_key(|&(_, power, sick, mv)| (power, sick, std::cmp::Reverse(mv)))
+        .map(|(id, _, _, _)| id)
 }
 
 #[cfg(test)]

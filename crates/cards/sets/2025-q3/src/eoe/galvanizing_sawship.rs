@@ -12,7 +12,7 @@ card!(
     oracle_id = "dfe8f77a-cc26-438b-92ae-2ca7a91f813b",
     scryfall_id = "5bbce9fb-401f-4e78-acd5-9d3b506687fd",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Galvanizing Sawship",
         mana_cost = mana!("{5}{R}"),

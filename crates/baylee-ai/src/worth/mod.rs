@@ -1025,6 +1025,18 @@ impl HeuristicAgent {
                 i64::try_from(powers.len()).unwrap_or(0)
             }
             Amount::SourcePower => i64::from(origin.object?.power?),
+            Amount::TappedPower if self.profile.plays(crate::AIProfile::STATION_ACTIVATION) => view
+                .battlefield
+                .iter()
+                .filter(|o| {
+                    o.id != origin.id
+                        && o.controller == view.seat
+                        && creature(o)
+                        && !o.status.contains(ObjectStatus::TAPPED)
+                })
+                .filter_map(|o| o.power.map(|p| i64::from(p.max(0))))
+                .max()
+                .unwrap_or(0),
             Amount::TargetPower => i64::from(target?.power?),
             Amount::TargetToughness => i64::from(target?.toughness?),
             Amount::TargetCmc => i64::from(target?.mana_value),
@@ -1940,6 +1952,111 @@ impl HeuristicAgent {
             n >= crate::tactics::damage_to_finish(o) && !has(o, KeywordSet::INDESTRUCTIBLE);
         let removal = self.removal(view, o);
         if finishes { removal } else { removal / 8 }
+    }
+
+    /// Highest printed `Station` / charge-counter threshold on `o` and whether
+    /// any ability continues scaling with or triggering on charge counters past it.
+    fn station_counter_ceiling(o: &PublicObject) -> (u16, bool) {
+        let mut max_threshold = 0_u16;
+        let mut scales_beyond_threshold = false;
+        let note_condition = |cond: Option<baylee_cards_dsl::Condition>, acc: &mut u16| {
+            if let Some(
+                baylee_cards_dsl::Condition::Station(min)
+                | baylee_cards_dsl::Condition::CountersOnSelf(CounterKind::Charge, min),
+            ) = cond
+            {
+                *acc = (*acc).max(u16::from(min));
+            }
+        };
+        let scales_with_charge = |effects: &[Effect]| {
+            effects.iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::AddMana {
+                        amount: Amount::CountersOnSource(CounterKind::Charge),
+                        ..
+                    }
+                )
+            })
+        };
+        for ability in printed_list(o) {
+            match ability {
+                AbilityDef::Static(s) => {
+                    note_condition(s.condition, &mut max_threshold);
+                    if let Modifier::AddTypeIfCountersAtLeast {
+                        kind: CounterKind::Charge,
+                        at_least,
+                        ..
+                    }
+                    | Modifier::AddKeywordIfCountersAtLeast {
+                        kind: CounterKind::Charge,
+                        at_least,
+                        ..
+                    } = s.modifier
+                    {
+                        max_threshold = max_threshold.max(u16::from(at_least));
+                    }
+                }
+                AbilityDef::ActivatedConditional {
+                    condition, effects, ..
+                } => {
+                    note_condition(Some(*condition), &mut max_threshold);
+                    scales_beyond_threshold |= scales_with_charge(effects);
+                }
+                AbilityDef::Activated { effects, .. } => {
+                    scales_beyond_threshold |= scales_with_charge(effects);
+                }
+                AbilityDef::Triggered {
+                    trigger, condition, ..
+                } => {
+                    note_condition(*condition, &mut max_threshold);
+                    scales_beyond_threshold |= matches!(
+                        trigger,
+                        Trigger::CountersPlaced {
+                            kind: CounterKind::Charge,
+                            ..
+                        }
+                    );
+                }
+                AbilityDef::ModalTriggered { condition, .. } => {
+                    note_condition(*condition, &mut max_threshold);
+                }
+                _ => {}
+            }
+        }
+        (max_threshold, scales_beyond_threshold)
+    }
+
+    /// Worth of putting `tapped_power` charge counters on `o` via `Station`
+    /// (`CR 702.184a`), bounded by the permanent's highest printed striation
+    /// threshold (`CR 722.2a`) unless an ability scales with or triggers on
+    /// additional charge counters.
+    fn station_charge_worth(&self, view: &PlayerView, o: &PublicObject, tapped_power: i64) -> i64 {
+        if tapped_power <= 0 {
+            return 0;
+        }
+        if self.hostile(o.controller, view.seat) {
+            return -tapped_power * 40;
+        }
+        let existing: u16 = o
+            .counters
+            .iter()
+            .filter(|entry| entry.kind == baylee_view::CounterKind::Charge)
+            .map(|entry| entry.count)
+            .fold(0_u16, u16::saturating_add);
+        let (max_threshold, scales_beyond_threshold) = Self::station_counter_ceiling(o);
+        if max_threshold > 0 && existing >= max_threshold && !scales_beyond_threshold {
+            return 0;
+        }
+        let effective = if max_threshold > 0 && !scales_beyond_threshold {
+            tapped_power.min(i64::from(max_threshold - existing))
+        } else {
+            tapped_power
+        };
+        let crosses = max_threshold > 0
+            && existing < max_threshold
+            && i64::from(existing) + tapped_power >= i64::from(max_threshold);
+        effective * 80 + if crosses { 120 } else { 0 }
     }
 
     /// One effect's worth at `aim`.
@@ -3195,6 +3312,13 @@ impl HeuristicAgent {
                     .map(|p| if self.hostile(p, me) { -40 * n } else { 40 * n })
                     .sum()
             }
+            Effect::AddCounter {
+                kind: CounterKind::Charge,
+                amount: Amount::TappedPower,
+            } if self.profile.plays(crate::AIProfile::STATION_ACTIVATION) => match subject {
+                Some(o) => self.station_charge_worth(view, o, count(Amount::TappedPower)?),
+                None => 0,
+            },
             Effect::AddCounter { kind, amount } | Effect::PutCountersDivided { kind, amount } => {
                 match subject {
                     Some(o) => self.counters(view, o, *kind, count(*amount)?)?,

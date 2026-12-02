@@ -534,6 +534,7 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "ExileLinked { target: EventObject,",
     "EventPower }, target: EventObject",
     "OwnerPutsOnTopOrBottom { target: EventObject",
+    "Assimilate { target: EventObject }",
 ];
 
 /// The same census for `EventObject`, which is the **second** implicit spec
