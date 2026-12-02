@@ -255,6 +255,8 @@ pub mod creeperhulk;
 pub mod crowd_s_favor;
 #[path = "jou/cruel_feeding.rs"]
 pub mod cruel_feeding;
+#[path = "m15/cruel_sadist.rs"]
+pub mod cruel_sadist;
 #[path = "bng/crypsis.rs"]
 pub mod crypsis;
 #[path = "jou/crystalline_nautilus.rs"]

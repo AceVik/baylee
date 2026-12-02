@@ -111,6 +111,8 @@ pub mod aven_eternal;
 pub mod axebane_beast;
 #[path = "eld/ayara_first_of_locthwain.rs"]
 pub mod ayara_first_of_locthwain;
+#[path = "mh1/ayula_queen_among_bears.rs"]
+pub mod ayula_queen_among_bears;
 #[path = "mh1/ayula_s_influence.rs"]
 pub mod ayula_s_influence;
 #[path = "rna/azorius_knight_arbiter.rs"]
@@ -2039,6 +2041,8 @@ pub mod yawgmoth_thran_physician;
 pub mod yorvo_lord_of_garenbrig;
 #[path = "prna/zegana_utopian_speaker.rs"]
 pub mod zegana_utopian_speaker;
+#[path = "sld/zethi_arcane_blademaster.rs"]
+pub mod zethi_arcane_blademaster;
 #[path = "mh1/zhalfirin_decoy.rs"]
 pub mod zhalfirin_decoy;
 #[path = "rna/zhur_taa_goblin.rs"]

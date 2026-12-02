@@ -291,6 +291,7 @@ impl Tx<'_> {
         }) && chain.target_exact.is_none()
             && !chain.target_is_x
             && !chain.target_up_to_x
+            && !chain.has_times_kicked_target()
             && chain.target_constraint.is_none()
             && chain.target_up_to.is_none_or(|n| n <= 1);
         let chain_obj_target = chain
@@ -300,6 +301,7 @@ impl Tx<'_> {
             && chain.target_exact.is_none()
             && !chain.target_is_x
             && !chain.target_up_to_x
+            && !chain.has_times_kicked_target()
             && chain.target_constraint.is_none()
             && chain.target_up_to.is_none_or(|n| n <= 1);
         self.current_single_player_rel = if chain_single_player {
@@ -985,6 +987,7 @@ impl Tx<'_> {
                 && chain.target_range.is_none()
                 && !chain.target_is_x
                 && !chain.target_up_to_x
+                && !chain.has_times_kicked_target()
                 && chain.target_constraint.is_none()
                 && chain.target_up_to.is_none_or(|n| n == 1);
             let Some(effects) =
@@ -1103,6 +1106,7 @@ impl Tx<'_> {
                 && chain.target_range.is_none()
                 && !chain.target_is_x
                 && !chain.target_up_to_x
+                && !chain.has_times_kicked_target()
                 && chain.target_constraint.is_none()
                 && chain.target_up_to.is_none_or(|n| n == 1);
             if let Some(effs) = self.wave29b_blink_with_followup(
@@ -1443,6 +1447,7 @@ impl Tx<'_> {
                             && chain.target_range.is_none()
                             && !chain.target_is_x
                             && !chain.target_up_to_x
+                            && !chain.has_times_kicked_target()
                             && chain.target_constraint.is_none()
                             && chain.target_up_to.is_none_or(|n| n <= 1),
                         prior_target_used: !targets_here && !chain.effects.is_empty(),
@@ -1685,6 +1690,7 @@ impl Tx<'_> {
                             && chain.target_range.is_none()
                             && !chain.target_is_x
                             && !chain.target_up_to_x
+                            && !chain.has_times_kicked_target()
                             && chain.target_constraint.is_none()
                             && chain.target_up_to.is_none_or(|n| n <= 1),
                         prior_target_used: !targets_here && !chain.effects.is_empty(),
@@ -1804,6 +1810,7 @@ impl Tx<'_> {
                         && chain.target_range.is_none()
                         && !chain.target_is_x
                         && !chain.target_up_to_x
+                        && !chain.has_times_kicked_target()
                         && chain.target_constraint.is_none()
                         && chain.target_up_to.is_none_or(|n| n == 1);
                     let prior_target_used = !targets_here && !chain.effects.is_empty();
@@ -1874,6 +1881,7 @@ impl Tx<'_> {
                     && chain.target_range.is_none()
                     && !chain.target_is_x
                     && !chain.target_up_to_x
+                    && !chain.has_times_kicked_target()
                     && chain.target_constraint.is_none()
                     && chain.target_up_to.is_none_or(|n| n == 1);
                 let prior_target_used = !targets_here && !chain.effects.is_empty();
@@ -1898,6 +1906,7 @@ impl Tx<'_> {
                 && chain.target_range.is_none()
                 && !chain.target_is_x
                 && !chain.target_up_to_x
+                && !chain.has_times_kicked_target()
                 && chain.target_constraint.is_none()
                 && chain.target_up_to.is_none_or(|n| n == 1);
             let prior_target_used = !targets_here && !chain.effects.is_empty();
@@ -2763,6 +2772,7 @@ impl Tx<'_> {
                         && chain.target_range.is_none()
                         && !chain.target_is_x
                         && !chain.target_up_to_x
+                        && !chain.has_times_kicked_target()
                         && chain.target_constraint.is_none()
                         && chain.target_up_to.is_none_or(|n| n == 1)
                     {
@@ -2805,6 +2815,7 @@ impl Tx<'_> {
                         || chain.target_range.is_some()
                         || chain.target_is_x
                         || chain.target_up_to_x
+                        || chain.has_times_kicked_target()
                         || chain.target_constraint.is_some()
                         || chain.target_up_to.is_some_and(|n| n > 1);
                     let single_target = !is_multi_target;
@@ -4008,6 +4019,7 @@ impl Tx<'_> {
                 && chain.target_exact.is_none()
                 && !chain.target_is_x
                 && !chain.target_up_to_x
+                && !chain.has_times_kicked_target()
                 && chain.target_constraint.is_none();
             let no_riders = |p: &Params| {
                 ["UnlessCost", "ReplaceDyingDefined", "AtEOT"]
@@ -4211,7 +4223,7 @@ impl Tx<'_> {
             } else if api == "TargetOnly" && p.peek("TargetUnique") == Some("True") {
                 single_slot_target_unique = true;
             }
-            if !self.try_kicked_target_count(api, p, valid, &spec)? {
+            if !self.try_kicked_target_count(api, p, valid, &spec, chain)? {
                 let target_only_multi_safe = api == "TargetOnly"
                     && p.peek("SubAbility").is_none_or(|sub_name| {
                         self.svars
@@ -4516,7 +4528,8 @@ impl Tx<'_> {
                         || chain.target_exact.is_some_and(|n| n > 1)
                         || chain.target_range.is_some()
                         || chain.target_is_x
-                        || chain.target_up_to_x;
+                        || chain.target_up_to_x
+                        || chain.has_times_kicked_target();
                     // Reuse `apply_same_controller_target_req`'s exact object-only
                     // and multi-target validation.
                     self.apply_same_controller_target_req("TargetReq", &spec, multi)?;
@@ -4533,7 +4546,8 @@ impl Tx<'_> {
                         || chain.target_exact.is_some_and(|n| n > 1)
                         || chain.target_range.is_some()
                         || chain.target_is_x
-                        || chain.target_up_to_x;
+                        || chain.target_up_to_x
+                        || chain.has_times_kicked_target();
                     let is_card_or_obj = spec.starts_with("TargetSpec::Object(")
                         || spec.starts_with("TargetSpec::CardInGraveyard(");
                     if !is_card_or_obj || !multi {
@@ -7969,6 +7983,7 @@ impl Tx<'_> {
         let single_target = chain.target_exact.is_none()
             && !chain.target_is_x
             && !chain.target_up_to_x
+            && !chain.has_times_kicked_target()
             && chain.target_constraint.is_none()
             && chain.target_up_to.is_none_or(|n| n == 1);
         let prior_target_used = !targets_here && !chain.effects.is_empty();
@@ -9016,6 +9031,7 @@ impl Tx<'_> {
                     && chain.target_range.is_none()
                     && !chain.target_is_x
                     && !chain.target_up_to_x
+                    && !chain.has_times_kicked_target()
                     && chain.target_constraint.is_none()
                     && chain.target_up_to.is_none_or(|n| n <= 1);
                 let second_single = chain.second_target_up_to.is_none_or(|n| n <= 1)
@@ -10255,6 +10271,7 @@ impl Tx<'_> {
                 || chain.second_target.is_some()
                 || chain.target_is_x
                 || chain.target_up_to_x
+                || chain.has_times_kicked_target()
                 || chain.target_up_to != target_up_to
                 || chain.target_exact.is_some()
                 || chain.target_range != target_range
@@ -12497,6 +12514,7 @@ impl Tx<'_> {
             && chain.target_range.is_none()
             && !chain.target_is_x
             && !chain.target_up_to_x
+            && !chain.has_times_kicked_target()
             && chain.target_constraint.is_none()
             && chain.target_up_to.is_none_or(|n| n <= 1);
         match (p.take("Object").as_deref(), p.take("Defined").as_deref()) {
@@ -12596,6 +12614,7 @@ impl Tx<'_> {
             || chain.second_target.is_some()
             || chain.target_is_x
             || chain.target_up_to_x
+            || chain.has_times_kicked_target()
             || chain.target_up_to.is_some()
             || chain.target_exact.is_some()
         {
@@ -12725,6 +12744,7 @@ impl Tx<'_> {
             || chain.target_range.is_some()
             || chain.target_is_x
             || chain.target_up_to_x
+            || chain.has_times_kicked_target()
             || chain.target_constraint.is_some()
             || chain.target_up_to.is_some_and(|n| n > 1)
             || p.has("Optional")
@@ -12938,6 +12958,7 @@ impl Tx<'_> {
             || chain.target_range.is_some()
             || chain.target_is_x
             || chain.target_up_to_x
+            || chain.has_times_kicked_target()
             || chain.target_constraint.is_some()
             || chain.target_up_to.is_some_and(|n| n > 1)
             || p.has("Optional")

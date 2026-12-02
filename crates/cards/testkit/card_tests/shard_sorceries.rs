@@ -15,6 +15,7 @@ pub mod sorceries {
 
     mod door;
     mod legends;
+    mod mech_w29;
     mod mv_0;
     mod mv_1;
     mod mv_2;

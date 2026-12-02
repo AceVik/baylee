@@ -16,6 +16,7 @@ pub mod artifacts {
     mod cyclopean_tomb;
     mod door;
     mod legends;
+    mod mech_w29;
     mod mv_0;
     mod mv_10;
     mod mv_6;

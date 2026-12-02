@@ -529,6 +529,7 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::ExileEventFromGraveyardWithCounters { .. }
+        | Effect::ExileTargetsWithCounters { .. }
         | Effect::RemoveCountersFromChosenExile { .. } => exile_counters::exec(state, res, op),
         Effect::Exile { .. }
         | Effect::Blink { .. }

@@ -495,7 +495,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.cast_wizard = Some(wizard);
                     return WizardStep::Continue;
                 };
-                let (min, max) = req.bounds(wizard.x);
+                let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
                 let max = self
                     .wizard_divided_amount(&wizard)
                     .map_or(max, |total| max.min(total));
@@ -654,7 +654,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 };
                 let mut options =
                     self.wizard_target_options_relative(&wizard, &req.spec, reference);
-                let (min, max) = req.bounds(wizard.x);
+                let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
                 let mut wizard = wizard;
                 match self.advance_wizard_one_per_player(&mut wizard, req, &options) {
                     OnePerPlayerStep::NotApplicable => {}
@@ -744,7 +744,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .flatten();
                 let mut options =
                     self.wizard_target_options_relative(&wizard, &req.spec, reference);
-                let (min, max) = req.bounds(wizard.x);
+                let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
                 let mut wizard = wizard;
                 match self.advance_wizard_one_per_player(&mut wizard, req, &options) {
                     OnePerPlayerStep::NotApplicable => {}

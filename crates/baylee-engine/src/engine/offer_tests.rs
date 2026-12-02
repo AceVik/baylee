@@ -844,22 +844,21 @@ fn every_counter_x_cost_in_the_pool_is_on_a_mana_ability() {
     let mut carried = Vec::new();
     let mut offenders = Vec::new();
     let mut check = |who: &str, ability: &AbilityDef| {
-        let (AbilityDef::Activated {
-            cost,
-            mana_ability,
-            targets,
-            second_targets,
-            ..
-        }
-        | AbilityDef::ActivatedConditional {
-            cost,
-            mana_ability,
-            targets,
-            second_targets,
-            ..
-        }) = ability
-        else {
-            return;
+        let (cost, mana_ability, x_value) = match ability {
+            AbilityDef::Activated {
+                cost,
+                mana_ability,
+                x_value,
+                ..
+            }
+            | AbilityDef::ActivatedConditional {
+                cost,
+                mana_ability,
+                x_value,
+                ..
+            } => (cost, *mana_ability, *x_value),
+            AbilityDef::ModalActivated { cost, x_value, .. } => (cost, false, *x_value),
+            _ => return,
         };
         if !cost
             .parts
@@ -869,10 +868,22 @@ fn every_counter_x_cost_in_the_pool_is_on_a_mana_ability() {
             return;
         }
         carried.push(who.to_string());
-        // Untargeted stack abilities carry `x_value` on `AbilityOnStack` into
-        // resolution (covered by Wave 7b engine tests); targeted ones remain
-        // guarded until CR 601.2b/c X-before-target ordering is exercised.
-        if !mana_ability && (targets.is_some() || second_targets.is_some()) {
+        // Non-mana stack abilities (both untargeted and targeted) announce X
+        // before targets (CR 601.2b–c) and carry `x_value` onto `AbilityOnStack`
+        // (covered by engine tests). Guard only against free zero-cost loops:
+        // a non-mana `RemoveCounterSelfX` with `ActivationX::Any` must also
+        // consume mana, tap, sacrifice, or exile itself.
+        let consumes_other = cost.mana != baylee_core::mana::ManaCost::ZERO
+            || cost.parts.iter().any(|p| {
+                matches!(
+                    p,
+                    baylee_cards_dsl::CostPart::TapSelf
+                        | baylee_cards_dsl::CostPart::SacrificeSelf
+                        | baylee_cards_dsl::CostPart::ExileSelf
+                )
+            });
+        if !mana_ability && matches!(x_value, baylee_cards_dsl::ActivationX::Any) && !consumes_other
+        {
             offenders.push(who.to_string());
         }
     };

@@ -13,6 +13,7 @@ pub use baylee_card_testkit::card_tests::*;
 pub mod instants {
     pub use baylee_card_testkit::card_tests::instants::*;
 
+    mod mech_w29;
     mod mv_14;
     mod mv_2;
     mod mv_3;

@@ -212,23 +212,60 @@ impl Tx<'_> {
     /// Returns `Some(true)` if `TargetMin$`/`TargetMax$` were consumed as a
     /// kicked target count, `Some(false)` if not a kicked count (caller checks
     /// ordinary target count rules), or `None` if explicitly refused.
+    fn times_kicked_plus_base(&self, var: &str) -> Option<u8> {
+        let def = self.svars.get(var.trim())?.trim();
+        if def == "Count$TimesKicked" {
+            return Some(0);
+        }
+        let plus = def.strip_prefix("Count$TimesKicked/Plus.")?;
+        plus.parse::<u8>().ok()
+    }
+
     pub(super) fn try_kicked_target_count(
         &mut self,
         api: &str,
         p: &mut Params,
         valid: &str,
         spec: &str,
+        chain: &mut Chain,
     ) -> Option<bool> {
-        // Any target count that scales with `Count$TimesKicked` (e.g.
-        // `Count$TimesKicked/Plus.1` or `Count$TimesKicked`) cannot be
-        // expressed in `TargetReq`. Refuse honestly by its SVar definition.
-        for key in ["TargetMin", "TargetMax"] {
-            if let Some(var) = p.peek(key)
-                && let Some(def) = self.svars.get(var.trim())
-                && def.trim().starts_with("Count$TimesKicked")
+        // Target counts scaling with `Count$TimesKicked` (Comet Storm,
+        // Strength of the Tajuru, Zethi, Marshal's Anthem, Voyager Drake,
+        // Batroc the Leaper).
+        let mentions_times_kicked = ["TargetMin", "TargetMax"].iter().find_map(|key| {
+            let var = p.peek(key)?;
+            let def = self.svars.get(var.trim())?.trim();
+            def.starts_with("Count$TimesKicked").then_some(def)
+        });
+        if let Some(def) = mentions_times_kicked {
+            let multi_target_safe_kicks = !p.has("DividedAsYouChoose")
+                && (matches!(api, "Pump" | "Destroy" | "PutCounter")
+                    || (api == "DealDamage" && !p.has("DamageSource") && !p.has("ExcessSVar"))
+                    || (api == "ChangeZone"
+                        && matches!(
+                            (p.peek("Origin"), p.peek("Destination")),
+                            (Some("Graveyard" | "Battlefield"), Some("Hand" | "Exile"))
+                                | (Some("Graveyard"), Some("Battlefield"))
+                        )));
+            if multi_target_safe_kicks
+                && let (Some(min_var), Some(max_var)) = (p.peek("TargetMin"), p.peek("TargetMax"))
             {
-                return self.deny(format!("a target count of `{}`", def.trim()));
+                if min_var == max_var
+                    && let Some(base) = self.times_kicked_plus_base(min_var)
+                {
+                    p.take("TargetMin");
+                    p.take("TargetMax");
+                    chain.target_times_kicked_plus = Some(base);
+                    return Some(true);
+                }
+                if min_var == "0" && self.times_kicked_plus_base(max_var) == Some(0) {
+                    p.take("TargetMin");
+                    p.take("TargetMax");
+                    chain.target_up_to_times_kicked = true;
+                    return Some(true);
+                }
             }
+            return self.deny(format!("a target count of `{def}`"));
         }
         if !self.on_a_spell
             || !self.has_single_kicker

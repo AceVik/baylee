@@ -133,6 +133,8 @@ pub mod bearer_of_silence;
 pub mod bedlam_reveler;
 #[path = "soi/behind_the_scenes.rs"]
 pub mod behind_the_scenes;
+#[path = "psoi/behold_the_beyond.rs"]
+pub mod behold_the_beyond;
 #[path = "c16/benefactor_s_draught.rs"]
 pub mod benefactor_s_draught;
 #[path = "cn2/besmirch.rs"]
@@ -173,6 +175,8 @@ pub mod borderland_explorer;
 pub mod botanical_sanctum;
 #[path = "ogw/boulder_salvo.rs"]
 pub mod boulder_salvo;
+#[path = "psoi/brain_in_a_jar.rs"]
+pub mod brain_in_a_jar;
 #[path = "kld/brazen_scourge.rs"]
 pub mod brazen_scourge;
 #[path = "emn/brazen_wolves.rs"]

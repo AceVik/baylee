@@ -1091,6 +1091,7 @@ impl Tx<'_> {
             && chain.target_exact.is_none()
             && chain.target_range.is_none()
             && !chain.target_up_to_x
+            && !chain.has_times_kicked_target()
             && !chain.target_is_x
             && chain.target_constraint.is_none()
             && !chain.target_distinct_mana_values
@@ -1181,11 +1182,13 @@ impl Tx<'_> {
         let second_targets = Self::second_target_req_expr(&spec.chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
         let zone = spec.zone_suffix;
-        let has_targets = spec.chain.target.is_some() || spec.chain.second_target.is_some();
         let mana_ability =
             spec.chain.could_add_mana && !spec.chain.moves_library && spec.chain.target.is_none();
-        self.reject_non_mana_counter_x(&cost, mana_ability, has_targets)?;
+        self.reject_free_counter_x_loop(&cost, mana_ability, x_min)?;
         let timing = self.activated_timing_suffix(spec, mana_ability)?;
+        if spec.chain.has_times_kicked_target() {
+            return self.deny("a `TimesKicked` target count on an activated ability".to_string());
+        }
         if (spec.chain.target_is_x || spec.chain.target_up_to_x)
             && !Self::cost_has_variable_x(&cost)
         {
@@ -1215,7 +1218,7 @@ impl Tx<'_> {
         let alternate_ability_expr = match spec.alternate_cost.as_deref() {
             Some(alt) => {
                 let alt_cost = self.parse_activated_cost(alt, spec.activation_zone.as_deref())?;
-                self.reject_non_mana_counter_x(&alt_cost, mana_ability, has_targets)?;
+                self.reject_free_counter_x_loop(&alt_cost, mana_ability, x_min)?;
                 Some(Self::format_activated_macro(
                     mana_ability,
                     &alt_cost,
@@ -1244,6 +1247,7 @@ impl Tx<'_> {
             && spec.chain.target_range.is_none()
             && !spec.chain.target_is_x
             && !spec.chain.target_up_to_x
+            && !spec.chain.has_times_kicked_target()
         {
             spec.chain.target.clone()
         } else {
@@ -1309,7 +1313,10 @@ impl Tx<'_> {
         if !spec.cost_reduction.is_empty() {
             return self.deny("`ReduceCost$` on a loyalty ability".to_string());
         }
-        if spec.chain.target_is_x || spec.chain.target_up_to_x {
+        if spec.chain.target_is_x
+            || spec.chain.target_up_to_x
+            || spec.chain.has_times_kicked_target()
+        {
             return self.deny("`TargetMin$/TargetMax$ X` on a loyalty ability".to_string());
         }
         let Some(raw_cost) = spec.cost.as_deref() else {
@@ -1584,6 +1591,10 @@ impl Tx<'_> {
             format!("TargetReq::exactly({t}, {n})")
         } else if let Some((min, max)) = chain.target_range {
             Self::wave28a_format_range_req(t, min, max)
+        } else if let Some(base) = chain.target_times_kicked_plus {
+            format!("TargetReq::times_kicked_plus({t}, {base})")
+        } else if chain.target_up_to_times_kicked {
+            format!("TargetReq::up_to_times_kicked({t})")
         } else if chain.target_up_to_x {
             format!("TargetReq::up_to_x({t})")
         } else if chain.target_is_x {
@@ -2059,7 +2070,7 @@ impl Tx<'_> {
         if x_min > 0 && !Self::cost_has_variable_x(&cost) {
             return self.deny("unused `XMin` in activation cost".to_string());
         }
-        self.reject_non_mana_counter_x(&cost, false, true)?;
+        self.reject_free_counter_x_loop(&cost, false, x_min)?;
         self.cost_sacrifices_self = cost_parts(&stripped_xmin.cost)
             .iter()
             .any(|t| Self::is_sac_self_token(t));
@@ -2120,17 +2131,24 @@ impl Tx<'_> {
             || token.starts_with("Exert<1/NICKNAME/")
     }
 
-    fn reject_non_mana_counter_x(
-        &self,
-        cost: &str,
-        mana_ability: bool,
-        has_targets: bool,
-    ) -> Option<()> {
+    /// `RemoveCounterSelfX` allows `X = 0` by default (CR 107.1c), so a
+    /// non-mana ability whose entire cost is `RemoveCounterSelfX` with no
+    /// minimum (`XMin`), tap, mana, sacrifice, or exile would be free to
+    /// activate infinitely (matching `baylee_ai::activate::consumes`).
+    fn reject_free_counter_x_loop(&self, cost: &str, mana_ability: bool, x_min: u32) -> Option<()> {
         if !mana_ability
+            && x_min == 0
             && cost.contains("RemoveCounterSelfX {")
-            && (has_targets || !cost.contains("ExileSelf"))
+            && !cost.contains("TapSelf")
+            && !cost.contains("ExileSelf")
+            && !cost.contains("SacrificeSelf")
+            && !cost.contains("cost!(tap")
+            && !cost.contains("\"{")
         {
-            return self.deny("`SubCounter<X/...>` on a non-mana activated ability".to_string());
+            return self.deny(
+                "`SubCounter<X/...>` without tap, mana, sacrifice, exile, or XMin on a non-mana activated ability"
+                    .to_string(),
+            );
         }
         Some(())
     }

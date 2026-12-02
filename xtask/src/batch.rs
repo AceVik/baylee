@@ -911,10 +911,6 @@ Fake By Name\tfixture-gap
 
         for expected_held in [
             ("79591c18-0065-49bb-a77a-734d4af87a3c", "Bloodhall Ooze"),
-            (
-                "ac136d46-32b7-4222-a840-b8be011c1872",
-                "Zethi, Arcane Blademaster",
-            ),
             ("6fa90258-3c9f-4723-880f-31871c0772e0", "Disembowel"),
             ("86b98c3e-f568-4bfc-977f-d1be270936e5", "Molder"),
             ("5f5d6f2d-2793-4355-b3f6-6eba42603756", "A-The One Ring"),
@@ -931,6 +927,10 @@ Fake By Name\tfixture-gap
             ("4fcfe370-ba33-438f-bd96-2ae560f59df9", "Wall of Vipers"),
             ("59489b46-9d02-4f3c-bcd0-884e7605e9a5", "Opalescence"),
             ("245e26ec-39eb-4af8-99af-8cc22edbc261", "Mercenary Informer"),
+            (
+                "ac136d46-32b7-4222-a840-b8be011c1872",
+                "Zethi, Arcane Blademaster",
+            ),
         ] {
             assert!(
                 !held.contains(already_implemented.0, already_implemented.1),

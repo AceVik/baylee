@@ -319,6 +319,8 @@ pub mod gavony_dawnguard;
 pub mod gavony_silversmith;
 #[path = "mid/gavony_trapper.rs"]
 pub mod gavony_trapper;
+#[path = "mid/geistflame_reservoir.rs"]
+pub mod geistflame_reservoir;
 #[path = "mid/geistwave.rs"]
 pub mod geistwave;
 #[path = "afr/gloom_stalker.rs"]

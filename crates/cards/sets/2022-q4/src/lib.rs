@@ -67,6 +67,8 @@ pub mod assault_intercessor;
 pub mod atalan_jackal;
 #[path = "bro/audacity.rs"]
 pub mod audacity;
+#[path = "j22/auntie_blyte_bad_influence.rs"]
+pub mod auntie_blyte_bad_influence;
 #[path = "bro/autonomous_assembler.rs"]
 pub mod autonomous_assembler;
 #[path = "bro/awaken_the_woods.rs"]

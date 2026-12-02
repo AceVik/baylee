@@ -262,7 +262,9 @@ fn exiles_or_tucks(effects: &[Effect]) -> bool {
     effects.iter().any(|effect| {
         matches!(
             effect,
-            Effect::Exile { .. } | Effect::PutTargetOnBottomOfLibrary
+            Effect::Exile { .. }
+                | Effect::ExileTargetsWithCounters { .. }
+                | Effect::PutTargetOnBottomOfLibrary
         ) || {
             let (then, otherwise) = effect.branches();
             exiles_or_tucks(then) || exiles_or_tucks(otherwise)
@@ -375,6 +377,7 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 m.destroy = true;
             }
             Effect::Exile { .. }
+            | Effect::ExileTargetsWithCounters { .. }
             | Effect::ReturnToHand { .. }
             | Effect::PutTargetOnBottomOfLibrary
             | Effect::PhaseOutUntilSourceLeaves { .. }

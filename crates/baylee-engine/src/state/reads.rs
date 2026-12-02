@@ -3588,6 +3588,7 @@ fn effects_read_fm(
             | Effect::RedirectNextChosenSourceDamageToTarget { target }
             | Effect::PreventDamageFromTargetingCausesThisTurn { target }
             | Effect::Exile { target }
+            | Effect::ExileTargetsWithCounters { target, .. }
             | Effect::Blink { target, .. }
             | Effect::EventObjectDealsDamageEqualToPower { target }
             | Effect::RedirectNextFromChosenSource { target }

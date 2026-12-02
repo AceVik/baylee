@@ -85,6 +85,27 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             exile_event(state, res, kind, n);
             None
         }
+        Effect::ExileTargetsWithCounters { target, kind, n } => {
+            for target_id in zones::moving_objects(state, res, target) {
+                let owner = state.object(target_id).map_or(res.controller, |o| o.owner);
+                if let Some(object) = state.object_mut(target_id) {
+                    object.kind = ObjectKind::Card;
+                }
+                let _ = state.move_object(
+                    target_id,
+                    ZoneLocation::Exile(owner),
+                    ZonePosition::Top,
+                    Cause::Effect,
+                );
+                if state
+                    .object(target_id)
+                    .is_some_and(|object| object.zone == crate::zone::Zone::Exile)
+                {
+                    crate::replacement::put_counters_by(state, res.controller, target_id, kind, n);
+                }
+            }
+            None
+        }
         Effect::RemoveCountersFromChosenExile { owner, kind, n } => {
             let options = candidates(state, res, owner, kind, n);
             if options.is_empty() {

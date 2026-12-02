@@ -87,9 +87,12 @@ fn only_the_named_cards_put_a_lore_or_time_counter_on_anything() {
     const REACHABLE_CLOCKS: &[&str] = &[
         "As Foretold",
         "Cursed Recording",
+        "Hourglass of the Lost",
         "Infinite Hourglass",
+        "Keldon Warcaller",
         "Kes, Evolving Telepath",
         "Lavacore Elemental",
+        "Mind Unbound",
         "Myth Realized",
         "Scroll of the Masters",
         "Soultether Golem",

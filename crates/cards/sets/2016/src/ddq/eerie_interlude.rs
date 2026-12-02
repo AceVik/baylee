@@ -23,6 +23,7 @@ card!(
             min: 0,
             max: 255,
             count_is_x: false,
+            count_is_times_kicked: false,
             distinct_mana_values: false,
             chooser: baylee_cards_dsl::TargetChooser::Controller,
         })

@@ -29,6 +29,7 @@ card!(
             min: 1,
             max: 3,
             count_is_x: false,
+            count_is_times_kicked: false,
             distinct_mana_values: false,
             chooser: TargetChooser::Controller,
         }),

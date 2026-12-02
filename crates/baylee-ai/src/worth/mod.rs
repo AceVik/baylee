@@ -3013,7 +3013,9 @@ impl HeuristicAgent {
                     .map(|o| self.removal(view, o))
                     .sum()
             }),
-            Effect::Exile { .. } | Effect::ExileTargetsWithSource => subject.map_or(0, |o| {
+            Effect::Exile { .. }
+            | Effect::ExileTargetsWithCounters { .. }
+            | Effect::ExileTargetsWithSource => subject.map_or(0, |o| {
                 if view.battlefield.iter().any(|b| b.id == o.id) {
                     self.removal(view, o)
                 } else if self.hostile(o.owner, me) {

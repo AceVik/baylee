@@ -130,6 +130,18 @@ fn bounds_read_x_only_where_the_count_is_x() {
     assert!(up_to_x.is_up_to_x());
     assert_eq!(up_to_x.bounds(0), (0, 0));
     assert_eq!(up_to_x.bounds(3), (0, 3));
+
+    let comet = TargetReq::times_kicked_plus(WHAT, 1);
+    assert!(!comet.is_up_to_times_kicked());
+    assert_eq!(comet.bounds(7), (1, 1), "unkicked ignores X");
+    assert_eq!(comet.bounds_with_kicks(7, 0), (1, 1));
+    assert_eq!(comet.bounds_with_kicks(7, 3), (4, 4));
+
+    let zethi = TargetReq::up_to_times_kicked(WHAT);
+    assert!(zethi.is_up_to_times_kicked());
+    assert_eq!(zethi.bounds(7), (0, 0));
+    assert_eq!(zethi.bounds_with_kicks(7, 0), (0, 0));
+    assert_eq!(zethi.bounds_with_kicks(7, 3), (0, 3));
 }
 
 /// Wave 15a's turn-history counts and distinct-value counts are magnitudes:

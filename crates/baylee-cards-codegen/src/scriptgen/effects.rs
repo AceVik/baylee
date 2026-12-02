@@ -7641,6 +7641,14 @@ impl Tx<'_> {
                 {
                     return self.deny(format!("`ChangeZone` with `ChangeNum$ {num}`"));
                 }
+                if p.has("WithCountersType") && !p.has("Imprint") && !self.has_linked_exile_reader()
+                {
+                    let counters = self.take_with_counters(p)?;
+                    let (kind, n) = Self::split_fixed_counters_str(&counters)?;
+                    return Some(vec![format!(
+                        "Effect::ExileTargetsWithCounters {{ target: {target}, kind: {kind}, n: {n} }}"
+                    )]);
+                }
                 match p.take("Imprint").as_deref() {
                     Some("True") => vec!["Effect::ExileTargetsWithSource".to_string()],
                     None if self.has_linked_exile_reader() => {

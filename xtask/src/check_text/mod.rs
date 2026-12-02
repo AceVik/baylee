@@ -110,6 +110,7 @@ pub(crate) fn check_target_counts_match_the_printing(
         "up_to_one(",
         "up_to(",
         "up_to_x(",
+        "up_to_times_kicked(",
         "x_targets(",
         "min: 0",
         "ObjectOfEachOpponent(",

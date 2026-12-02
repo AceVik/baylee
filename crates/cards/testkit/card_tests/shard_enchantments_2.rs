@@ -24,6 +24,7 @@ pub mod enchantments {
     mod kindred;
     mod legends;
     mod lich;
+    mod mech_w29;
     mod mv_1;
     mod mv_2;
     mod mv_4;

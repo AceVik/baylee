@@ -345,12 +345,38 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Asked of the spell as it would be once kicked, which is what restricted
     /// mana looks at (CR 106.6).
     fn multikicker_bound(&self, wizard: &CastWizard, cost: &ManaCost) -> u32 {
-        if wizard.makes_mana_after_choices() || self.can_make_mana_for_cast(wizard.player) {
-            return REPLICATE_CEILING;
+        let mut max =
+            if wizard.makes_mana_after_choices() || self.can_make_mana_for_cast(wizard.player) {
+                REPLICATE_CEILING
+            } else {
+                let mut kicked = wizard.clone();
+                kicked.kicked = true;
+                self.replicate_bound(&kicked, self.wizard_face(wizard), cost)
+            };
+        // A spell whose required target count grows with each kick (Comet
+        // Storm, Strength of the Tajuru) cannot be kicked more times than
+        // distinct legal targets remain beyond its unkicked minimum (CR 601.2c).
+        for req in [
+            self.wizard_target_req(wizard),
+            self.wizard_second_target_req(wizard),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if req.count_is_times_kicked && !req.is_up_to_times_kicked() {
+                let objs = self.wizard_target_options(wizard, &req.spec).len();
+                let players = eval::target_player_options_from(
+                    &self.state,
+                    &req.spec,
+                    wizard.player,
+                    eval::live_context(&self.state, wizard.card),
+                )
+                .len();
+                let total = u32::try_from(objs + players).unwrap_or(u32::MAX);
+                max = max.min(total.saturating_sub(u32::from(req.min)));
+            }
         }
-        let mut kicked = wizard.clone();
-        kicked.kicked = true;
-        self.replicate_bound(&kicked, self.wizard_face(wizard), cost)
+        max
     }
 }
 

@@ -393,6 +393,8 @@ pub mod iname_death_aspect;
 pub mod indomitable_will;
 #[path = "dst/infested_roothold.rs"]
 pub mod infested_roothold;
+#[path = "5dn/infused_arrows.rs"]
+pub mod infused_arrows;
 #[path = "chk/innocence_kami.rs"]
 pub mod innocence_kami;
 #[path = "5dn/into_thin_air.rs"]
@@ -873,6 +875,8 @@ pub mod sword_of_kaldra;
 pub mod sylvok_explorer;
 #[path = "dst/synod_artificer.rs"]
 pub mod synod_artificer;
+#[path = "dst/talon_of_pain.rs"]
+pub mod talon_of_pain;
 #[path = "5dn/tangle_asp.rs"]
 pub mod tangle_asp;
 #[path = "dst/tangle_golem.rs"]

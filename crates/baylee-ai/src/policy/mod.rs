@@ -2899,6 +2899,7 @@ pub(crate) fn removal(effect: &Effect) -> bool {
         Effect::Destroy { .. }
             | Effect::DestroyOthersNamedLike { .. }
             | Effect::Exile { .. }
+            | Effect::ExileTargetsWithCounters { .. }
             | Effect::ExileTargetsWithSource
             | Effect::PutTargetOnBottomOfLibrary
     ) || (!matches!(

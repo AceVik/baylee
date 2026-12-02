@@ -13,6 +13,7 @@ pub use baylee_card_testkit::card_tests::*;
 pub mod creatures {
     pub use baylee_card_testkit::card_tests::creatures::*;
 
+    mod mech_w29;
     mod mv_1;
     mod mv_6;
     mod mv_7;

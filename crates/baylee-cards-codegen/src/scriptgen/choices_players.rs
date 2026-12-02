@@ -1243,6 +1243,8 @@ impl Tx<'_> {
             target: chain.target.clone(),
             target_is_x: chain.target_is_x,
             target_up_to_x: chain.target_up_to_x,
+            target_times_kicked_plus: chain.target_times_kicked_plus,
+            target_up_to_times_kicked: chain.target_up_to_times_kicked,
             target_up_to: chain.target_up_to,
             target_exact: chain.target_exact,
             target_range: chain.target_range,

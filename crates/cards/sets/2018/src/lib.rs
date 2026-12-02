@@ -253,6 +253,8 @@ pub mod centaur_peacemaker;
 pub mod chakram_retriever;
 #[path = "bbd/chakram_slinger.rs"]
 pub mod chakram_slinger;
+#[path = "grn/chamber_sentry.rs"]
+pub mod chamber_sentry;
 #[path = "prix/champion_of_dusk.rs"]
 pub mod champion_of_dusk;
 #[path = "dom/champion_of_the_flame.rs"]
@@ -799,6 +801,8 @@ pub mod kazarov_sengir_pureblood;
 pub mod keldon_overseer;
 #[path = "dom/keldon_raider.rs"]
 pub mod keldon_raider;
+#[path = "dom/keldon_warcaller.rs"]
+pub mod keldon_warcaller;
 #[path = "c18/kestia_the_cultivator.rs"]
 pub mod kestia_the_cultivator;
 #[path = "bbd/khorvath_brightflame.rs"]

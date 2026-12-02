@@ -383,6 +383,8 @@ pub mod horrid_shadowspinner;
 pub mod horrific_assault;
 #[path = "big/hostile_investigator.rs"]
 pub mod hostile_investigator;
+#[path = "m3c/hourglass_of_the_lost.rs"]
+pub mod hourglass_of_the_lost;
 #[path = "mh3/hydroelectric_specimen.rs"]
 pub mod hydroelectric_specimen;
 #[path = "mh3/idol_of_false_gods.rs"]

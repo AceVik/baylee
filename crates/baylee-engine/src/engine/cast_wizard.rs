@@ -1124,7 +1124,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         };
         if let Some(req) = self.wizard_target_req(&wizard) {
-            let (min, max) = req.bounds(wizard.x);
+            let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
             let players = eval::target_player_options_from(
                 &self.state,
                 &req.spec,
@@ -2312,7 +2312,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) -> eval::DistinctGroupPool {
         let distinct_from_prior = req.constraint()
             == Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups);
-        let (min, _) = req.bounds(wizard.x);
+        let (min, _) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
         if min == 0
             || matches!(
                 req.spec,

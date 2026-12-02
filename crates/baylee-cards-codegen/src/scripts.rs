@@ -20,16 +20,19 @@ pub fn build_index(cardsfolder: &Path) -> Result<BTreeMap<String, String>, Codeg
     let mut map = BTreeMap::new();
     for path in paths {
         let file = fs::File::open(&path).map_err(CodegenError::io(&path))?;
+        let rel = path
+            .strip_prefix(cardsfolder)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
         for line in BufReader::new(file).lines().take(12) {
             let line = line.map_err(CodegenError::io(&path))?;
             if let Some(name) = line.strip_prefix("Name:") {
-                let rel = path
-                    .strip_prefix(cardsfolder)
-                    .unwrap_or(&path)
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                map.entry(name.trim().to_string()).or_insert(rel);
-                break;
+                map.entry(name.trim().to_string())
+                    .or_insert_with(|| rel.clone());
+            } else if let Some(alias) = line.strip_prefix("Variant:UniversesWithin:FlavorName:") {
+                map.entry(alias.trim().to_string())
+                    .or_insert_with(|| rel.clone());
             }
         }
     }
