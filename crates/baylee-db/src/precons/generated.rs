@@ -24,6 +24,7 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "5DN/special-forces", text: include_str!("../../../../data/decks/precon/5DN/special-forces.txt") },
     Precon { key: "5ED/deck-a", text: include_str!("../../../../data/decks/precon/5ED/deck-a.txt") },
     Precon { key: "5ED/deck-b", text: include_str!("../../../../data/decks/precon/5ED/deck-b.txt") },
+    Precon { key: "6ED/deck-a", text: include_str!("../../../../data/decks/precon/6ED/deck-a.txt") },
     Precon { key: "6ED/deck-b", text: include_str!("../../../../data/decks/precon/6ED/deck-b.txt") },
     Precon { key: "7ED/armada", text: include_str!("../../../../data/decks/precon/7ED/armada.txt") },
     Precon { key: "7ED/bomber", text: include_str!("../../../../data/decks/precon/7ED/bomber.txt") },
