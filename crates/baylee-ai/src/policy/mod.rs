@@ -3915,10 +3915,8 @@ fn mandatory_part_readable(
             })
         }
         baylee_cards_dsl::CostPart::TapOther(filter) => view.battlefield_of(me).any(|o| {
-            !o.status.contains(baylee_view::ObjectStatus::TAPPED)
-                && (!o.summoning_sick
-                    || !o.types.contains(TypeSet::CREATURE)
-                    || o.keywords & KeywordSet::HASTE.bits() != 0)
+            o.id != id
+                && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
                 && agent.filter_matches(
                     filter,
                     view,

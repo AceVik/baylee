@@ -1366,3 +1366,78 @@ fn choose_first_cost_branch_reads_spell_either_cost_even_when_ability_index_is_s
         "at 5 life with {{R}} floating and two untapped Mountains, house AI pays {{2}} instead of dying to PayLife(5)"
     );
 }
+
+#[test]
+fn station_activates_below_threshold_stops_when_stationed_and_taps_highest_power_helper() {
+    use baylee_cards_dsl::{Amount, CounterKind, Effect};
+    use baylee_engine::choice::ChoicePrompt;
+
+    static STATION_EFFECTS: &[Effect] = &[Effect::AddCounter {
+        kind: CounterKind::Charge,
+        amount: Amount::TappedPower,
+    }];
+
+    let me = PlayerId::new(0);
+    let mut craft = carded(
+        permanent(obj(1), me, 0),
+        "Atmospheric Greenhouse",
+        TypeSet::ARTIFACT,
+    );
+    craft
+        .subtypes
+        .insert(baylee_core::generated::subtypes::artifact::SPACECRAFT);
+    let wall = permanent(obj(2), me, 0);
+    let pilot = permanent(obj(3), me, 4);
+
+    let mut v = view(0, &[20, 20], vec![craft, wall, pilot]);
+    v.phase = baylee_view::Phase::SecondMain;
+    let legal = baylee_engine::choice::LegalActions {
+        abilities: vec![(obj(1), 0)],
+        ..Default::default()
+    };
+    let priority = Pending::Priority {
+        player: me,
+        legal: Box::new(legal),
+    };
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act(&v, &priority),
+        PlayerAction::ActivateAbility {
+            source: obj(1),
+            ability_index: 0,
+        },
+        "unstationed Spacecraft activates Station in second main when a positive-power creature is untapped"
+    );
+
+    // Paying Station's CostTap picks the 4-power creature ahead of the 0-power Wall.
+    let tap_ctx = baylee_engine::engine::DecisionContext {
+        source: Some(obj(1)),
+        effects: STATION_EFFECTS,
+        ..Default::default()
+    };
+    let tap_pending = Pending::ChooseCards {
+        player: me,
+        options: vec![obj(2), obj(3)],
+        min: 1,
+        max: 1,
+        prompt: ChoicePrompt::CostTap,
+        total: None,
+    };
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(&v, &tap_pending, &tap_ctx),
+        PlayerAction::ChooseObjects {
+            objects: vec![obj(3)]
+        },
+        "Station CostTap selects the highest-power helper instead of a 0-power creature"
+    );
+
+    // Once at or above its 8+ threshold, Station is not activated to waste blockers.
+    v.battlefield[0].counters = vec![baylee_view::CounterEntry {
+        kind: baylee_view::CounterKind::Charge,
+        count: 8,
+    }];
+    assert_eq!(
+        HeuristicAgent::new(AIProfile::EXPERT).act(&v, &priority),
+        PlayerAction::PassPriority,
+        "fully stationed Spacecraft without unbounded charge scaling stops tapping creatures"
+    );
+}

@@ -641,7 +641,9 @@ fn the_table_reads_most_of_what_the_pool_activates() {
     // Wave 19 promoted stubs (stub-drain-1/2, delve-port, eng-animate-attach)
     // add 6 read and 18 total non-mana activations across newly implemented cards.
     // Wave 19 codegen harvest adds 2 read and 11 total non-mana activations across newly harvested cards.
-    assert_eq!((read, of), (6150, 8087), "activated/loyalty reader census");
+    // Reading Amount::TappedPower for Station and tap-other scaling makes
+    // Unerring Sling, Keldon Battlewagon, and Impelled Giant readable (+3 read).
+    assert_eq!((read, of), (6153, 8087), "activated/loyalty reader census");
 
     // Pin the new readable rows to their cards rather than only to the census.
     for (name, label) in [

@@ -63,20 +63,28 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::Assimilate { target } => {
-            use baylee_cards_dsl::{CounterKind, Modifier};
+            use baylee_cards_dsl::{Amount, CounterKind, Duration, Modifier, MoveSubject};
             use baylee_core::{generated::subtypes, types::TypeSet};
             const MODIFIERS: &[Modifier] = &[
                 Modifier::AddType(TypeSet::ARTIFACT.union(TypeSet::CREATURE)),
                 Modifier::ReplaceCreatureTypes(subtypes::creature::BORG),
             ];
-            return_modified(
+            move_and_modify(
                 state,
                 res,
-                target,
-                false,
-                false,
-                Some((CounterKind::P1P1, 1)),
-                MODIFIERS,
+                MoveAndModifySpec {
+                    subject: MoveSubject::Target(target),
+                    expected_origin: None,
+                    blink: false,
+                    owner_control: false,
+                    tapped: false,
+                    face: None,
+                    counters: Some((CounterKind::P1P1, Amount::Fixed(1))),
+                    modifiers: MODIFIERS,
+                    duration: Duration::Indefinitely,
+                    attach_source: false,
+                    when_source_leaves: None,
+                },
             );
             None
         }

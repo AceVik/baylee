@@ -1207,6 +1207,85 @@ fn station_keyword_and_threshold_statics_abilities_and_triggers() {
 }
 
 #[test]
+fn station_numbered_keyword_planet_and_attack_discard_trigger() {
+    // Parameterized `K:Station:<N>` across Spacecraft (with/without P/T) and Planets,
+    // plus threshold attack discard-or-lose-life trigger.
+    let numbered_craft = read(
+        "Name:VoidCruiserTest\nManaCost:3 B\nTypes:Artifact Spacecraft\nPT:3/10\n\
+         K:Station:8\n\
+         S:Mode$ Continuous | AffectedDefined$ Self | Affected$ Card.counters_GE8_CHARGE | \
+         AddType$ Creature | AddKeyword$ Flying & Deathtouch | AddTrigger$ AtkDrain\n\
+         SVar:AtkDrain:Mode$ Attacks | ValidCard$ Card.Self | Execute$ DoDiscard\n\
+         SVar:DoDiscard:DB$ Discard | Mode$ TgtChoose | Defined$ Opponent | NumCards$ 1 | RememberDiscarded$ True | SubAbility$ DoLose\n\
+         SVar:DoLose:DB$ LoseLife | Defined$ OppNonRememberedController | LifeAmount$ 3 | SubAbility$ DoClean\n\
+         SVar:DoClean:DB$ Cleanup | ClearRemembered$ True\n\
+         Oracle:Station\\nSTATION 8+\\nFlying, deathtouch\\nWhenever this Spacecraft attacks, each opponent discards a card. Each opponent who can't loses 3 life.",
+    );
+    assert_eq!(
+        numbered_craft.abilities[0],
+        "activated!(cost!(TapOther(&Filter::ANOTHER_CREATURE_YOU_CONTROL)), \
+         &[Effect::AddCounter { kind: CounterKind::Charge, amount: Amount::TappedPower }], \
+         timing = ActivationTiming::SorcerySpeed)"
+    );
+    assert!(
+        numbered_craft.abilities.iter().any(|a| {
+            a.contains("Trigger::Attacks(&Filter::This)")
+                && a.contains("RepeatDomain::EachOpponent")
+                && a.contains("Effect::DiscardAmountForPlayers")
+                && a.contains(
+                    "Effect::LoseLife { amount: Amount::Fixed(3), target: PlayerRel::EventPlayer }",
+                )
+                && a.ends_with(", condition = Some(Condition::Station(8)))")
+        }),
+        "{:?}",
+        numbered_craft.abilities
+    );
+
+    let planet = read(
+        "Name:BastionPlanetTest\nTypes:Land Planet\n\
+         K:Station:12\n\
+         A:AB$ Mana | Cost$ T | Produced$ W\n\
+         S:Mode$ Continuous | AffectedDefined$ Self | Affected$ Card.counters_GE12_CHARGE | AddAbility$ TapDraw\n\
+         SVar:TapDraw:AB$ Draw | Cost$ 2 W T | NumCards$ 1",
+    );
+    assert!(
+        !planet
+            .abilities
+            .iter()
+            .any(|a| a.contains("AddTypeIfCountersAtLeast")),
+        "planets must not animate into creatures: {:?}",
+        planet.abilities
+    );
+    assert!(
+        planet
+            .abilities
+            .iter()
+            .any(|a| a.contains("Effect::draw(1)")
+                && a.ends_with(", condition = Some(Condition::Station(12)))")),
+        "{:?}",
+        planet.abilities
+    );
+
+    for bad_station in [
+        "Name:ZeroStation\nManaCost:2\nTypes:Artifact Spacecraft\nPT:2/2\nK:Station:0",
+        "Name:VarStation\nManaCost:2\nTypes:Artifact Spacecraft\nPT:2/2\nK:Station:X",
+        "Name:ExtraStation\nManaCost:2\nTypes:Artifact Spacecraft\nPT:2/2\nK:Station:8:extra",
+        "Name:SpellStation\nManaCost:1 R\nTypes:Instant\nK:Station:4\nA:SP$ Draw | NumCards$ 1",
+        // Missing `"who can't"` Oracle guard refuses OppNonRememberedController chain.
+        "Name:NoGuardCruiser\nManaCost:3 B\nTypes:Artifact Spacecraft\nPT:3/10\n\
+         K:Station:8\n\
+         S:Mode$ Continuous | AffectedDefined$ Self | Affected$ Card.counters_GE8_CHARGE | \
+         AddType$ Creature | AddTrigger$ AtkDrain\n\
+         SVar:AtkDrain:Mode$ Attacks | ValidCard$ Card.Self | Execute$ DoDiscard\n\
+         SVar:DoDiscard:DB$ Discard | Mode$ TgtChoose | Defined$ Opponent | NumCards$ 1 | RememberDiscarded$ True | SubAbility$ DoLose\n\
+         SVar:DoLose:DB$ LoseLife | Defined$ OppNonRememberedController | LifeAmount$ 3\n\
+         Oracle:Station",
+    ] {
+        assert!(refused(bad_station), "must refuse: {bad_station}");
+    }
+}
+
+#[test]
 fn level_up_keyword_and_level_bands_including_protection_and_granted_statics() {
     let leveler = read(
         "Name:BandAdept\nManaCost:1 W\nTypes:Creature\nPT:1/1\n\

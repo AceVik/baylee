@@ -66,7 +66,7 @@ impl Tx<'_> {
             return ExtraOutcome::Handled(res);
         }
         match line.trim() {
-            "Station" => return ExtraOutcome::Handled(self.station_keyword()),
+            "Station" => return ExtraOutcome::Handled(self.station_keyword(None)),
             // Deckbuilding-only commander/partner rules (CR 702.124g–i, CR 903.3)
             // are already emitted onto `CardDef::partner` / `CardDef::commander`
             // by `stubgen` from Scryfall oracle text.
@@ -174,6 +174,9 @@ impl Tx<'_> {
         }
         if let Some(rest) = line.strip_prefix("Annihilator:") {
             return ExtraOutcome::Handled(self.annihilator(rest));
+        }
+        if let Some(rest) = line.strip_prefix("Station:") {
+            return ExtraOutcome::Handled(self.station_keyword(Some(rest)));
         }
         if let Some(svar) = line.strip_prefix("ETBReplacement:Other:")
             && !svar.contains(':')
@@ -1367,11 +1370,22 @@ impl Tx<'_> {
         Some(())
     }
 
-    /// `K:Station` (CR 702.184a): sorcery-speed tap another untapped creature
-    /// you control to put charge counters equal to its power on this permanent.
-    fn station_keyword(&mut self) -> Option<()> {
+    /// `K:Station` / `K:Station:<n>` (CR 702.184a): sorcery-speed tap another
+    /// untapped creature you control to put charge counters equal to its power
+    /// on this permanent. Upstream scripts record the card's highest threshold
+    /// `<n>` on the keyword line while emitting each striation on its own `S:`
+    /// line (`CR 722.2a`).
+    fn station_keyword(&mut self, threshold: Option<&str>) -> Option<()> {
         if !self.is_permanent_card() {
             return self.deny("keyword `Station` on a non-permanent".to_string());
+        }
+        if let Some(raw) = threshold {
+            let Ok(n) = raw.trim().parse::<u8>() else {
+                return self.deny(format!("keyword `Station:{raw}`"));
+            };
+            if n == 0 {
+                return self.deny("keyword `Station:0`".to_string());
+            }
         }
         self.body.abilities.push(
             "activated!(cost!(TapOther(&Filter::ANOTHER_CREATURE_YOU_CONTROL)), \
@@ -1888,6 +1902,13 @@ impl Tx<'_> {
             {
                 body = strip_matching_level_present(&body, expected);
             }
+            if kind == 'T'
+                && let Some(lowered) = self.try_threshold_attack_discard_or_lose_life(&body)
+            {
+                let updated = attach_condition_to_ability(&lowered, cond, is_station)?;
+                self.body.abilities.push(updated);
+                continue;
+            }
             let start = self.body.abilities.len();
             self.rule(kind, &body)?;
             if self.body.abilities.len() == start {
@@ -1899,6 +1920,79 @@ impl Tx<'_> {
             }
         }
         Some(())
+    }
+
+    /// Threshold `AddTrigger$` self-attack trigger where each opponent/player
+    /// must discard a card and each who cannot loses life (*Entropic Battlecruiser*).
+    fn try_threshold_attack_discard_or_lose_life(&mut self, body: &str) -> Option<String> {
+        if self.oracle.is_empty() || !self.oracle.to_ascii_lowercase().contains("who can't") {
+            return None;
+        }
+        let (mode, mut tp) = Params::parse(body)?;
+        tp.drop_prose();
+        if mode != "Attacks" || tp.take("ValidCard").as_deref() != Some("Card.Self") {
+            return None;
+        }
+        if !matches!(
+            tp.take("TriggerZones").as_deref(),
+            None | Some("Battlefield")
+        ) || !matches!(tp.take("Secondary").as_deref(), None | Some("True"))
+        {
+            return None;
+        }
+        let exec_name = tp.take("Execute")?;
+        if !tp.exhausted() {
+            return None;
+        }
+        let exec_body = self.svars.get(exec_name.trim())?.clone();
+        let (d_api, mut dp) = Params::parse(&exec_body)?;
+        dp.drop_prose();
+        if d_api != "Discard"
+            || dp.take("Mode").as_deref() != Some("TgtChoose")
+            || dp.take("RememberDiscarded").as_deref() != Some("True")
+            || dp.has("Optional")
+            || dp.has("DiscardValid")
+            || !matches!(dp.take("NumCards").as_deref(), None | Some("1"))
+        {
+            return None;
+        }
+        let (domain, expected_def) = match dp.take("Defined").as_deref() {
+            Some("Opponent" | "Player.Opponent") => {
+                ("RepeatDomain::EachOpponent", "OppNonRememberedController")
+            }
+            Some("Player") => ("RepeatDomain::EachPlayer", "NonRememberedController"),
+            _ => return None,
+        };
+        let lose_name = dp.take("SubAbility")?;
+        if !dp.exhausted() {
+            return None;
+        }
+        let lose_body = self.svars.get(lose_name.trim())?.clone();
+        let (l_api, mut lp) = Params::parse(&lose_body)?;
+        lp.drop_prose();
+        if l_api != "LoseLife" || lp.take("Defined").as_deref() != Some(expected_def) {
+            return None;
+        }
+        let after_lose = lp.take("SubAbility");
+        let life_amt = self.amount_or_count_ext(&lp.take("LifeAmount")?)?;
+        if !lp.exhausted() {
+            return None;
+        }
+        let trailing = self.wave29c_consume_remember_cleanup(after_lose)?;
+        if trailing.is_some() {
+            return None;
+        }
+        Some(format!(
+            "triggered!(Trigger::Attacks(&Filter::This), \
+             &[Effect::RepeatEach {{ domain: {domain}, \
+             effects: &[Effect::CaptureAffected {{ \
+             first: &[Effect::DiscardAmountForPlayers {{ who: PlayerRel::EventPlayer, \
+             amount: Amount::Fixed(1) }}], \
+             then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{ \
+             left: &Amount::RememberedCount, op: AmountCmp::Equal, right: &Amount::Fixed(0) }}, \
+             then: &[Effect::LoseLife {{ amount: {life_amt}, target: PlayerRel::EventPlayer }}], \
+             otherwise: &[] }}] }}] }}])"
+        ))
     }
 
     pub(super) fn continuous_library_top_dispatch(&mut self, p: Params) -> Option<()> {
