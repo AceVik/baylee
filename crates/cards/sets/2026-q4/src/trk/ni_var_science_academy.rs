@@ -18,7 +18,7 @@ card!(
     oracle_id = "45bf09bb-4141-4166-bdae-6dac39e7f316",
     scryfall_id = "a785dcd0-2df5-4d31-a01a-61fa7a1f1806",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ni'Var Science Academy",
         types = TypeSet::LAND,

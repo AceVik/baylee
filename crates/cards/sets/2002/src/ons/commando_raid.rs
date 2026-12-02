@@ -23,7 +23,7 @@ card!(
     oracle_id = "3bd57758-00a6-4d49-b1fc-b14f8203da0b",
     scryfall_id = "bb237330-ac2e-411d-836c-6628f96f3262",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Commando Raid",
         mana_cost = mana!("{2}{R}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "67457ecb-5ff2-4f5d-9039-b9e80f54bba8",
     scryfall_id = "d2cfff37-655f-4107-abf3-e6f63d0e4de2",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Charging Slateback",
         mana_cost = mana!("{4}{R}"),

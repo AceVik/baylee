@@ -10,7 +10,7 @@ card!(
     oracle_id = "5dbfd316-a0a9-4caa-99b1-069931d2aaa4",
     scryfall_id = "0ff91a17-0a5f-456f-a431-8505ba29e679",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blind Fury",
         mana_cost = mana!("{2}{R}{R}"),

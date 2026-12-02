@@ -10,7 +10,7 @@ card!(
     oracle_id = "aefb1463-76fb-419e-8cda-8c5bfb88a3d2",
     scryfall_id = "0c257df6-f275-40db-bfe3-a9291356cdf7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dispersal Shield",
         mana_cost = mana!("{1}{U}"),

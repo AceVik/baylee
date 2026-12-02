@@ -13,7 +13,7 @@ card!(
     oracle_id = "79134f5e-94db-4a40-ba75-2569b839cf35",
     scryfall_id = "0e9e72ef-3e34-4d19-aec0-b5e1ba84d244",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Andoria",
         types = TypeSet::LAND,

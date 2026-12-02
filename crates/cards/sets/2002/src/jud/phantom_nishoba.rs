@@ -15,7 +15,7 @@ card!(
     scryfall_id = "2281a21b-fc68-46ad-b340-eb13ca0165ec",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phantom Nishoba",
         mana_cost = mana!("{5}{G}{W}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "68b038ef-71c4-4ca5-9821-57bf85831bb7",
     scryfall_id = "6d8ec4dc-c74a-4d49-856e-95703675fe9b",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Barrin's Spite",
         mana_cost = mana!("{2}{U}{B}"),

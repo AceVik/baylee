@@ -12,7 +12,7 @@ card!(
     oracle_id = "7330201a-41ff-44bf-a623-2ed062878c58",
     scryfall_id = "7652dc61-9170-4895-a0bf-c32a1ee0350e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fallen Cleric",
         mana_cost = mana!("{4}{B}"),

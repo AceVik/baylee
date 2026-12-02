@@ -11,7 +11,7 @@ card!(
     oracle_id = "cad19ad2-3ea9-43f5-bb5a-b0793402fab0",
     scryfall_id = "eeb5c96a-1d16-459d-9968-ced9a8f1c520",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flaring Pain",
         mana_cost = mana!("{1}{R}"),

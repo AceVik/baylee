@@ -16,7 +16,7 @@ card!(
     oracle_id = "b4971aa3-32d1-4bc7-8133-ed67763d2dc6",
     scryfall_id = "17b3725b-924d-4137-9078-1a28f06c84fa",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brutal Suppression",
         mana_cost = mana!("{R}"),

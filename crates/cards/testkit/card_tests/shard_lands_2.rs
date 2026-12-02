@@ -72,6 +72,7 @@ pub mod lands {
     mod pillar_of_the_paruns;
     mod planar_nexus;
     mod planets;
+    mod promo_w1;
     mod rainbow_vale;
     mod reflecting_pool;
     mod refuge;

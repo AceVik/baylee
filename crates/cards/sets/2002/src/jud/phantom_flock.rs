@@ -14,7 +14,7 @@ card!(
     scryfall_id = "314602ae-fb42-4afe-9fab-fa6976db39ad",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phantom Flock",
         mana_cost = mana!("{3}{W}{W}"),

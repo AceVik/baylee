@@ -13,7 +13,7 @@ card!(
     scryfall_id = "af5d1be2-d6ae-4820-aa01-62f261b0f110",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crude Rampart",
         mana_cost = mana!("{3}{W}"),

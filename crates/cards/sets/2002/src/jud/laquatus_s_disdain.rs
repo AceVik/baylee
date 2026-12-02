@@ -13,7 +13,7 @@ card!(
     oracle_id = "68f330ca-8279-46c5-900d-a9b443676104",
     scryfall_id = "e2ea5448-2d72-42eb-814c-197153d8e06a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Laquatus's Disdain",
         mana_cost = mana!("{1}{U}"),

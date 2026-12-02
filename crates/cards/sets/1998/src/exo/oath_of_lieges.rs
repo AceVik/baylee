@@ -10,7 +10,7 @@ card!(
     oracle_id = "87038354-6762-4069-be34-7d40ae308a8d",
     scryfall_id = "470a2092-eeda-4557-8cee-ac401b61a225",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oath of Lieges",
         mana_cost = mana!("{1}{W}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "011bb6cc-f1a1-4790-befc-373acabf63b8",
     scryfall_id = "62982dab-4c27-45b3-9740-38fec3df7226",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arc Mage",
         mana_cost = mana!("{2}{R}"),

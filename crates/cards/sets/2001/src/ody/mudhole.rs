@@ -10,7 +10,7 @@ card!(
     oracle_id = "ce5ca56a-fce8-4e19-807f-7b8638fe4bcf",
     scryfall_id = "993d31bc-7355-4dfc-ac4e-ababaa0dc529",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mudhole",
         mana_cost = mana!("{2}{R}"),

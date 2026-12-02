@@ -11,7 +11,7 @@ card!(
     index = index::BATTERED_GOLEM,
     oracle_id = "066dfefd-eef5-4c81-8e8a-310bac01674f",
     scryfall_id = "f69add35-c529-4b30-8e64-f09b8308432f",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Battered Golem",
         mana_cost = mana!("{3}"),

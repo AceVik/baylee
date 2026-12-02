@@ -13,7 +13,7 @@ card!(
     oracle_id = "5b287dcc-f853-4df1-8ddf-5b8b2adc2873",
     scryfall_id = "20ae3609-a3cc-486c-94f6-b8f647adfb47",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Limited Resources",
         mana_cost = mana!("{W}"),

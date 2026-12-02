@@ -16,7 +16,7 @@ card!(
     oracle_id = "4235c99b-50de-4190-8938-3ce5ec5c5248",
     scryfall_id = "58d36326-882e-46bb-a00c-5ea0f6515f65",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gravespawn Sovereign",
         mana_cost = mana!("{4}{B}{B}"),

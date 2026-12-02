@@ -15,7 +15,7 @@ card!(
     scryfall_id = "6b36712c-1ccb-4efe-8db8-823b9b80a99f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soulless Revival",
         mana_cost = mana!("{1}{B}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "5a747256-4215-4334-98ab-0c2e4ed92e47",
     scryfall_id = "e823c295-b66e-41c3-bd77-1a13f95e69c3",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Casting of Bones",
         mana_cost = mana!("{2}{B}"),

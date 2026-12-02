@@ -11,7 +11,7 @@ card!(
     oracle_id = "22c74e4b-b1fe-4a35-acd8-fa4840af3c06",
     scryfall_id = "e413b65a-700d-44eb-a880-5a0118d2ebac",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Famished Ghoul",
         mana_cost = mana!("{3}{B}"),

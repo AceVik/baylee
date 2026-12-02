@@ -11,7 +11,7 @@ card!(
     oracle_id = "a1ef35fe-46a7-4456-b194-24779b8fde68",
     scryfall_id = "cdddab92-3e1f-49dc-afd0-8c84d0d952c2",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Entrails Feaster",
         mana_cost = mana!("{B}"),

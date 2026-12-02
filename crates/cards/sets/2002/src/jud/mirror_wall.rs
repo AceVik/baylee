@@ -13,7 +13,7 @@ card!(
     scryfall_id = "d0e52b73-ebdf-4339-8780-84327a59ca57",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mirror Wall",
         mana_cost = mana!("{3}{U}"),

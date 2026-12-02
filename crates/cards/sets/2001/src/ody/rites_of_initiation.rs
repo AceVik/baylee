@@ -10,7 +10,7 @@ card!(
     oracle_id = "77aa591d-efb5-48b5-98aa-5c8912ede11b",
     scryfall_id = "f17d9c60-5f81-4b65-8af1-9c5bb757bd7d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rites of Initiation",
         mana_cost = mana!("{R}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "7c309759-e607-4bad-b615-f7c673e508ac",
     scryfall_id = "a41347ba-b2e3-4d7e-8018-e6fd30243559",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rofellos's Gift",
         mana_cost = mana!("{G}"),

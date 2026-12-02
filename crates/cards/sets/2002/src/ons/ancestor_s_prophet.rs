@@ -16,7 +16,7 @@ card!(
     oracle_id = "274ce6b0-af29-4afc-873b-b4126a67bd81",
     scryfall_id = "cdee956e-76b1-4ba7-a387-2fbfb853507d",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ancestor's Prophet",
         mana_cost = mana!("{4}{W}"),

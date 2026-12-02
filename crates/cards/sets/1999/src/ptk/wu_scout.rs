@@ -13,7 +13,7 @@ card!(
     scryfall_id = "8d13330f-6e07-451f-b17a-4e1606a74c3f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::HORSEMANSHIP,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wu Scout",
         mana_cost = mana!("{1}{U}"),

@@ -12,7 +12,7 @@ card!(
     index = index::OPALINE_BRACERS,
     oracle_id = "a4d6cb66-698d-4b76-b922-f799ad9d8805",
     scryfall_id = "3ae84edd-1294-4722-89d1-84d9f336871c",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Opaline Bracers",
         mana_cost = mana!("{4}"),

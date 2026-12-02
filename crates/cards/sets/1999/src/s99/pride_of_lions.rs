@@ -11,7 +11,7 @@ card!(
     oracle_id = "5b5e0df8-f8f0-40a1-9814-89d73a026ad0",
     scryfall_id = "b521602b-d44b-4c7a-8b28-de0a7cda434b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pride of Lions",
         mana_cost = mana!("{3}{G}{G}"),

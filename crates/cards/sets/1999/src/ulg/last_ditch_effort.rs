@@ -10,7 +10,7 @@ card!(
     oracle_id = "cdd8d7cf-28f2-4a4d-a373-40d48bff615b",
     scryfall_id = "295f7fe0-0681-4b25-807f-30ed70ec78d5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Last-Ditch Effort",
         mana_cost = mana!("{R}"),

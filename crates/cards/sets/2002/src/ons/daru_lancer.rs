@@ -13,7 +13,7 @@ card!(
     scryfall_id = "cd888ca8-0ebe-46f0-9317-3b193ccc43fb",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Daru Lancer",
         mana_cost = mana!("{4}{W}{W}"),

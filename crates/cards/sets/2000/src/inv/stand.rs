@@ -13,7 +13,7 @@ card!(
     oracle_id = "6343aa78-2df6-41f3-9366-4933f9e6a93e",
     scryfall_id = "6c9c00a1-8c24-4f35-aac9-00304687ee2b",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Stand",

@@ -11,7 +11,7 @@ card!(
     oracle_id = "fd1ce3e0-9c2d-48b6-9a14-4e71921cdfa4",
     scryfall_id = "e6a97817-d1fd-4ba4-9ced-c2702b081523",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scorched Earth",
         mana_cost = mana!("{X}{R}"),

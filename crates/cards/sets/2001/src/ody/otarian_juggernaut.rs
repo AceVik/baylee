@@ -16,7 +16,7 @@ card!(
     index = index::OTARIAN_JUGGERNAUT,
     oracle_id = "c19f79bb-a608-4455-98ef-aac129cea8c5",
     scryfall_id = "752420dc-d69a-4c9d-b563-f8928a4a0920",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Otarian Juggernaut",
         mana_cost = mana!("{4}"),

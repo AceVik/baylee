@@ -11,7 +11,7 @@ card!(
     oracle_id = "2fbf95b4-bcf4-4b5e-b5dc-0294f2b48d3e",
     scryfall_id = "9aab7526-5825-4f31-92ff-be25ab5af2f5",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aether Tide",
         mana_cost = mana!("{X}{U}"),

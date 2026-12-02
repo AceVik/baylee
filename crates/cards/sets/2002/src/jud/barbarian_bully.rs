@@ -11,7 +11,7 @@ card!(
     oracle_id = "5a88f616-986d-4e97-9457-26c783489123",
     scryfall_id = "e38f0f9f-ad7b-48da-89f3-b3e5346a3b71",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Barbarian Bully",
         mana_cost = mana!("{2}{R}"),

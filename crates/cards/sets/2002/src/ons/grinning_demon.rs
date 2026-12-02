@@ -12,7 +12,7 @@ card!(
     oracle_id = "3db0207d-d80b-4915-b157-6a3e5b3a154e",
     scryfall_id = "72de2f66-0b86-4c21-b4c8-c2d97e3fd095",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grinning Demon",
         mana_cost = mana!("{2}{B}{B}"),

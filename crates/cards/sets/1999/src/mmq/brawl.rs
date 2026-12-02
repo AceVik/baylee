@@ -19,7 +19,7 @@ card!(
     oracle_id = "6d53f58c-6cf3-4ecc-8227-8c264fecc836",
     scryfall_id = "3f4e783c-0717-4127-bd7b-885ca617ca29",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brawl",
         mana_cost = mana!("{3}{R}{R}"),

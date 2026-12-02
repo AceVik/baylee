@@ -13,7 +13,7 @@ card!(
     scryfall_id = "97c47d9a-c942-4b17-99f1-ff7a24134f7c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ingenious Thief",
         mana_cost = mana!("{1}{U}"),

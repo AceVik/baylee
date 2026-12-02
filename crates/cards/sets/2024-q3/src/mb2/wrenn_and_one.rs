@@ -14,7 +14,7 @@ card!(
     oracle_id = "7b587921-00d3-42c0-b295-b62310173390",
     scryfall_id = "0aec3061-91cd-4454-be4c-9d4443f091dc",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wrenn and One",
         types = TypeSet::LAND.union(TypeSet::PLANESWALKER),

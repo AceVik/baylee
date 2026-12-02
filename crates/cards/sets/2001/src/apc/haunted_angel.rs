@@ -14,7 +14,7 @@ card!(
     scryfall_id = "78d2d11b-12e4-4810-a32d-8f1cdda3ec49",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Haunted Angel",
         mana_cost = mana!("{2}{W}"),

@@ -14,7 +14,7 @@ card!(
     oracle_id = "21af6b08-1dd1-4e7f-be7b-cc8e70c578c7",
     scryfall_id = "967a08cd-72b3-4b3f-9f23-15697704acb3",
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rust Elemental",
         mana_cost = mana!("{4}"),

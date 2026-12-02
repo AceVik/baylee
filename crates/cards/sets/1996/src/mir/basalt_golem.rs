@@ -14,7 +14,7 @@ card!(
     index = index::BASALT_GOLEM,
     oracle_id = "9155f78e-0ccc-4e08-ae79-ef5b2db1183f",
     scryfall_id = "5ff538f9-10b4-4327-aea6-a86759daf488",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Basalt Golem",
         mana_cost = mana!("{5}"),

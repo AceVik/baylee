@@ -13,7 +13,7 @@ card!(
     scryfall_id = "8276b064-60ba-4079-b790-e2eea831e35e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FEAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Guiltfeeder",
         mana_cost = mana!("{3}{B}{B}"),

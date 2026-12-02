@@ -13,7 +13,7 @@ card!(
     oracle_id = "d35876a3-e891-43d3-a50c-69e8469497e0",
     scryfall_id = "5140f962-62f3-40fd-a322-44896c7e2613",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fatehold Annex",
         types = TypeSet::LAND,

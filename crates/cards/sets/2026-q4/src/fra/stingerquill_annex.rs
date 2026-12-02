@@ -13,7 +13,7 @@ card!(
     oracle_id = "26e20ae5-4059-4d63-9db5-6e12421d1aba",
     scryfall_id = "6ede3143-69ac-4cbe-922a-d25b07c26da7",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stingerquill Annex",
         types = TypeSet::LAND,

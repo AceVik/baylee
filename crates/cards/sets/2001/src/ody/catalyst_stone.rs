@@ -10,7 +10,7 @@ card!(
     index = index::CATALYST_STONE,
     oracle_id = "d32f7af3-b371-4883-b619-5a569767ff89",
     scryfall_id = "aaca85d4-b4c2-4adc-a0f9-26339bacfd92",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Catalyst Stone",
         mana_cost = mana!("{2}"),

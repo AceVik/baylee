@@ -13,7 +13,7 @@ card!(
     oracle_id = "b5f50ad0-a9b3-4bfc-aaf4-55199e489265",
     scryfall_id = "54cbe3ca-9a18-4297-aff4-9d13670fefb0",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shore Leave Planet",
         types = TypeSet::LAND,

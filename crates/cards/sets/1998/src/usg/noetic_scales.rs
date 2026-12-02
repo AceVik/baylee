@@ -17,7 +17,7 @@ card!(
     index = index::NOETIC_SCALES,
     oracle_id = "aebddadd-f05b-4ad5-bda4-603a134f68dc",
     scryfall_id = "18506777-cd69-42f6-99c9-cde9b0958868",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Noetic Scales",
         mana_cost = mana!("{4}"),

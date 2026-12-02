@@ -11,7 +11,7 @@ card!(
     oracle_id = "038dce4c-f754-45ef-98a4-4e16f931a65c",
     scryfall_id = "fab5f738-04d0-44c9-88ec-28469b668040",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Loafing Giant",
         mana_cost = mana!("{4}{R}"),

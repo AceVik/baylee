@@ -11,7 +11,7 @@ card!(
     oracle_id = "48408f60-56bc-402f-ba19-c9dc53836765",
     scryfall_id = "97cafdf4-e912-4855-8ff5-c3270eb876d8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deathcoil Wurm",
         mana_cost = mana!("{6}{G}{G}"),

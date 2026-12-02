@@ -11,7 +11,7 @@ card!(
     oracle_id = "f5af6d60-decd-4e04-8841-da2d3000a405",
     scryfall_id = "d9752bc3-0bdf-4657-8750-73c8cbc8e83f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Magma Burst",
         mana_cost = mana!("{3}{R}"),

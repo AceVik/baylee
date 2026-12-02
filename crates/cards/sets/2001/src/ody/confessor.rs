@@ -11,7 +11,7 @@ card!(
     oracle_id = "b78973fa-a4cb-4927-8a75-6b1c963c1c0c",
     scryfall_id = "984c0bdb-e9e2-435e-aa68-2dbad52c3dbd",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Confessor",
         mana_cost = mana!("{W}"),

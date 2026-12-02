@@ -11,7 +11,7 @@ card!(
     oracle_id = "4b681770-eea3-459c-ad5b-138834213f8c",
     scryfall_id = "f77b8e34-e7e9-4ac6-bc21-0ef52c6696c7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wu Spy",
         mana_cost = mana!("{1}{U}"),

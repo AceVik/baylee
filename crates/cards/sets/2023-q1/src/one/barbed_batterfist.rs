@@ -14,7 +14,7 @@ card!(
     oracle_id = "93c2b91d-7d4e-483c-a11f-4a525f881503",
     scryfall_id = "de1d02d1-91dc-47d6-bdbe-87602428abfb",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Barbed Batterfist",
         mana_cost = mana!("{1}{R}"),

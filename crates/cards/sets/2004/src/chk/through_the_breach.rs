@@ -15,7 +15,7 @@ card!(
     scryfall_id = "c90a3430-f6d9-4432-84d3-9952d2b82003",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Through the Breach",
         mana_cost = mana!("{4}{R}"),

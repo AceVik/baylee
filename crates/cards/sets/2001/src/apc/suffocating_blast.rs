@@ -10,7 +10,7 @@ card!(
     oracle_id = "2a9d9433-7b0f-45a3-88aa-9fd7e410c224",
     scryfall_id = "c2a70297-2a7b-4a0c-ace5-cd61bfe6dafd",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Suffocating Blast",
         mana_cost = mana!("{1}{U}{U}{R}"),

@@ -14,7 +14,7 @@ card!(
     oracle_id = "a85390b6-e90b-4d0c-9573-eb67ce01a0aa",
     scryfall_id = "c5a462ca-0632-410d-9999-a096b71fc3ea",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thicket Elemental",
         mana_cost = mana!("{3}{G}{G}"),

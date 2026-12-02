@@ -24,7 +24,7 @@ card!(
     oracle_id = "70c32155-dc07-45cb-bceb-e19d3ebc915d",
     scryfall_id = "0501e115-ef61-4db5-bdb3-36dc4334431c",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hidden Stag",
         mana_cost = mana!("{1}{G}"),

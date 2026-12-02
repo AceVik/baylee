@@ -16,7 +16,7 @@ card!(
     oracle_id = "61a1748c-e772-4338-9edd-720cd5d2fc12",
     scryfall_id = "9a26148b-b981-4af5-995b-52b1426737e3",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Surprise Deployment",
         mana_cost = mana!("{3}{W}"),

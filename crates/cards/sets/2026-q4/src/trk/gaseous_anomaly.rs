@@ -12,7 +12,7 @@ card!(
     oracle_id = "1fb736bf-c9bd-45ab-86ce-7f138f1724b2",
     scryfall_id = "e6974579-7e88-4d7f-9b05-93d08167cb17",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(name = "Gaseous Anomaly", types = TypeSet::LAND,),],
     abilities = &[
         mana_ability!(&[Effect::mana(ManaColor::Colorless, 1)]),

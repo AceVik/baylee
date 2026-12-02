@@ -11,7 +11,7 @@ card!(
     oracle_id = "4d00c44b-8953-4b18-af73-2944321b6cd1",
     scryfall_id = "0047302d-4e3d-4327-9bb2-ecd5b00b00e3",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tsabo's Assassin",
         mana_cost = mana!("{2}{B}{B}"),

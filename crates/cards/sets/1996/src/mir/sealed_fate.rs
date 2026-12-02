@@ -10,7 +10,7 @@ card!(
     oracle_id = "0b9b5856-9396-4a55-8675-58cd171df708",
     scryfall_id = "36cf9da8-f078-4f6e-8077-bb24a7ed487f",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sealed Fate",
         mana_cost = mana!("{X}{U}{B}"),

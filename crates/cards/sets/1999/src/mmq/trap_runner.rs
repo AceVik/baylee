@@ -13,7 +13,7 @@ card!(
     oracle_id = "730fbd6a-096c-4d25-9372-c05f90088f83",
     scryfall_id = "eba97681-1d1f-4ab6-a21b-fbbbe63a1c74",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trap Runner",
         mana_cost = mana!("{2}{W}{W}"),

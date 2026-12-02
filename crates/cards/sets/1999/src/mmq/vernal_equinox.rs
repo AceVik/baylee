@@ -12,7 +12,7 @@ card!(
     oracle_id = "2241ef7d-3e9d-44ee-88ac-e8ad6fb2444e",
     scryfall_id = "3bed69d2-f5fb-4173-b939-5abdb48b82b4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vernal Equinox",
         mana_cost = mana!("{3}{G}"),

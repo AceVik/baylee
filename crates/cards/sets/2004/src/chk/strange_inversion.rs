@@ -15,7 +15,7 @@ card!(
     scryfall_id = "316a78af-a991-4a5e-bdc2-f39947b89bb2",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Strange Inversion",
         mana_cost = mana!("{2}{R}"),

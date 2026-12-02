@@ -16,7 +16,7 @@ card!(
     oracle_id = "00317e4f-0228-469a-9789-fb6c39976860",
     scryfall_id = "55552a2b-1861-4235-a60d-ccabb4839d54",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aura Graft",
         mana_cost = mana!("{1}{U}"),

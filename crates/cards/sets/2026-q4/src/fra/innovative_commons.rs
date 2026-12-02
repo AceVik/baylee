@@ -13,7 +13,7 @@ card!(
     oracle_id = "6812e4d3-0034-4fc8-9ee9-520f76a0ea94",
     scryfall_id = "84ea799a-faa2-4ff1-a933-432d4ee31a3b",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Innovative Commons",
         types = TypeSet::LAND,

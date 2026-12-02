@@ -14,7 +14,7 @@ card!(
     scryfall_id = "e0ddcf4a-1943-49dd-a02c-75804ce4bc3e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blistering Firecat",
         mana_cost = mana!("{1}{R}{R}{R}"),

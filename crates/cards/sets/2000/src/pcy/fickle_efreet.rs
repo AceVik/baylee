@@ -11,7 +11,7 @@ card!(
     oracle_id = "e5cd1024-ec1a-4df9-8bc6-ad2f3f443d06",
     scryfall_id = "ca6d047a-f3dc-4c34-9679-fb76037e4044",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fickle Efreet",
         mana_cost = mana!("{3}{R}"),

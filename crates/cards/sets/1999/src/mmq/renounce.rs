@@ -10,7 +10,7 @@ card!(
     oracle_id = "72f9a6f7-ea26-438d-aafa-758239fd3681",
     scryfall_id = "8bb2bfb9-cc4a-4d33-99f9-17db4d9fc718",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Renounce",
         mana_cost = mana!("{1}{W}"),

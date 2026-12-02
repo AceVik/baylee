@@ -10,7 +10,7 @@ card!(
     oracle_id = "ef86f861-1fdf-4be0-9497-8adc064af3de",
     scryfall_id = "6eb97a96-2c56-4638-b971-00cdf1eafd43",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spoils of the Vault",
         mana_cost = mana!("{B}"),

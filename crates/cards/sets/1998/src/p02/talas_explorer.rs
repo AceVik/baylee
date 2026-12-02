@@ -13,7 +13,7 @@ card!(
     scryfall_id = "64f184c9-a716-4ba8-8efa-495358660de5",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Talas Explorer",
         mana_cost = mana!("{1}{U}"),

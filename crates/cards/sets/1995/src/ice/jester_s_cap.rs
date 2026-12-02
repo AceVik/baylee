@@ -9,7 +9,7 @@ card!(
     index = index::JESTER_S_CAP,
     oracle_id = "8783a94a-d0b2-4291-a550-dbcf8e16bf4b",
     scryfall_id = "b364e7e7-83e5-474b-9768-8b70a77e5ffa",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jester's Cap",
         mana_cost = mana!("{4}"),

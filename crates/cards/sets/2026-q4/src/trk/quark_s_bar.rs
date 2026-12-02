@@ -18,7 +18,7 @@ card!(
     oracle_id = "800d0f33-31c9-43da-a649-8860646eca1f",
     scryfall_id = "8422ee4a-9845-429d-bda8-74852168dcba",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quark's Bar",
         types = TypeSet::LAND,

@@ -15,7 +15,7 @@ card!(
     scryfall_id = "9e2d8650-b8c3-4e89-9aa2-424a98715c38",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blessed Breath",
         mana_cost = mana!("{W}"),

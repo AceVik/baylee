@@ -13,7 +13,7 @@ card!(
     oracle_id = "9bb8c54b-1228-4b7c-8651-52cb5b0f6e72",
     scryfall_id = "c421c2f1-2137-41bd-9a89-74d8a76fb5c5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phantom Centaur",
         mana_cost = mana!("{2}{G}{G}"),

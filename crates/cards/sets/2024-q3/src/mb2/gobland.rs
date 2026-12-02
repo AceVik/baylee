@@ -12,7 +12,7 @@ card!(
     oracle_id = "74900080-80a6-4fd8-9557-5f773c0e4bec",
     scryfall_id = "081ec377-30f4-4eb3-8801-78426045d100",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gobland",
         types = TypeSet::LAND.union(TypeSet::CREATURE),

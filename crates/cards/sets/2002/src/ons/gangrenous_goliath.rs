@@ -16,7 +16,7 @@ card!(
     oracle_id = "103c6037-18ff-44d8-84a1-fd6bdb3040c5",
     scryfall_id = "69b58b6b-24cd-4440-b99c-d88d44b3c41c",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gangrenous Goliath",
         mana_cost = mana!("{3}{B}{B}"),

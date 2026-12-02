@@ -15,7 +15,7 @@ card!(
     scryfall_id = "941fd135-1c5a-4650-8faf-dfa2c93ec8c9",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hideous Laughter",
         mana_cost = mana!("{2}{B}{B}"),

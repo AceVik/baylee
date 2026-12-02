@@ -15,7 +15,7 @@ card!(
     scryfall_id = "2fd65594-cf66-4dd4-8d7b-b565756f2f86",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phantom Nantuko",
         mana_cost = mana!("{2}{G}"),

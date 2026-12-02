@@ -11,7 +11,7 @@ card!(
     oracle_id = "5967c3d3-2ef1-4496-b51c-23478fa77f09",
     scryfall_id = "69d815d3-7e33-4de9-aa36-ff5ffb893d73",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dwarven Driller",
         mana_cost = mana!("{3}{R}"),

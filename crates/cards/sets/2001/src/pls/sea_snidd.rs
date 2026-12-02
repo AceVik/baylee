@@ -11,7 +11,7 @@ card!(
     oracle_id = "c5fdcbc9-e7da-4a88-95cf-c526f10ad96e",
     scryfall_id = "ca11015e-200b-488c-8bf5-662dcc03cd2d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sea Snidd",
         mana_cost = mana!("{4}{U}"),

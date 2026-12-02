@@ -18,7 +18,7 @@ card!(
     oracle_id = "d37a361e-83e8-4f0a-bd09-3135fb918471",
     scryfall_id = "3985f240-4289-4d48-978c-bb2ce2b54c36",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Unnatural Hunger",
         mana_cost = mana!("{3}{B}{B}"),

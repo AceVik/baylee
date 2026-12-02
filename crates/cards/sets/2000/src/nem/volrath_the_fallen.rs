@@ -12,7 +12,7 @@ card!(
     scryfall_id = "08bdd66e-9ca1-456e-a61c-7c96cf6f7c56",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Volrath the Fallen",
         mana_cost = mana!("{3}{B}{B}{B}"),

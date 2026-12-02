@@ -10,7 +10,7 @@ card!(
     oracle_id = "d619cce4-036a-4da2-ae64-f43fc095ebe9",
     scryfall_id = "d5cf8876-4c7d-4779-9363-d0a58bb7d851",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pinpoint Avalanche",
         mana_cost = mana!("{3}{R}{R}"),

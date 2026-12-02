@@ -12,7 +12,7 @@ card!(
     oracle_id = "b3235d21-ce52-4a99-a2fe-99b0fe7cc8bc",
     scryfall_id = "760b6703-ac92-45f6-8c32-60f760eba866",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Malignant Growth",
         mana_cost = mana!("{3}{G}{U}"),

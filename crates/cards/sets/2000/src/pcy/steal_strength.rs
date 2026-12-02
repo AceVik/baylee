@@ -10,7 +10,7 @@ card!(
     oracle_id = "e67434e6-5408-416a-be19-64291fca8e3e",
     scryfall_id = "5470b3bb-5061-4beb-9f44-b56c3b2fd816",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Steal Strength",
         mana_cost = mana!("{1}{B}"),

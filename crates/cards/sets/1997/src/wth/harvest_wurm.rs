@@ -14,7 +14,7 @@ card!(
     oracle_id = "cd539212-ef7b-4f78-8d62-c42289aedc51",
     scryfall_id = "9d21139d-edfc-4140-aa43-d4165331d7f3",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Harvest Wurm",
         mana_cost = mana!("{1}{G}"),

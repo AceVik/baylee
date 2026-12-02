@@ -9,7 +9,7 @@ card!(
     index = index::CREDIT_VOUCHER,
     oracle_id = "8496a8f1-f505-403a-8007-c35aedb90e2d",
     scryfall_id = "1ab65242-17ad-4c22-9c70-aac8076d1b4c",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Credit Voucher",
         mana_cost = mana!("{2}"),

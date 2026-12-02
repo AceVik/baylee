@@ -13,7 +13,7 @@ card!(
     oracle_id = "cab718af-8e6f-4766-856e-3a61ba98f94d",
     scryfall_id = "f1558d93-8a8a-45e0-bcdc-e6cd42f716dc",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Qo'noS",
         types = TypeSet::LAND,

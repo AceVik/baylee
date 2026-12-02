@@ -12,7 +12,7 @@ card!(
     oracle_id = "562f7f99-ee67-4a14-b5e2-1a4ae710726d",
     scryfall_id = "0c070f12-0342-48d5-ab0e-4fc4701c3669",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wake of Destruction",
         mana_cost = mana!("{3}{R}{R}{R}"),

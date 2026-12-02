@@ -11,7 +11,7 @@ card!(
     oracle_id = "087f9ad7-e74f-40e2-8102-1ed2925d0418",
     scryfall_id = "d108c2b1-236e-4b8d-8445-d9749ccc4fea",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rest in Peace",
         mana_cost = mana!("{1}{W}"),

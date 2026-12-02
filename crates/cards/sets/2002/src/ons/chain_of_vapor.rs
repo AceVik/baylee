@@ -10,7 +10,7 @@ card!(
     oracle_id = "2167ac25-d042-4b48-b770-8b94acc1a965",
     scryfall_id = "38f741bf-13ee-4384-98ab-27833ebb9f6d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chain of Vapor",
         mana_cost = mana!("{U}"),

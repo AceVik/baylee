@@ -11,7 +11,7 @@ card!(
     oracle_id = "eb8ff6c1-f9b4-4dae-8f46-0f1ad4c05355",
     scryfall_id = "133f9e4f-2b1b-4a24-ad19-285a2c5845b5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fog Patch",
         mana_cost = mana!("{1}{G}"),

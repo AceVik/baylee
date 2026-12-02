@@ -13,7 +13,7 @@ card!(
     oracle_id = "8137e765-4df9-469f-a527-dee91d58fb7e",
     scryfall_id = "ea3d742a-52a1-45c8-961a-85b6ff120c44",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kjeldoran Royal Guard",
         mana_cost = mana!("{3}{W}{W}"),

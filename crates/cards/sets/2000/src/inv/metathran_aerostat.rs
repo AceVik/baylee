@@ -15,7 +15,7 @@ card!(
     scryfall_id = "59f34850-fb6f-4ac5-8309-4d53d770e28c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Metathran Aerostat",
         mana_cost = mana!("{2}{U}{U}"),

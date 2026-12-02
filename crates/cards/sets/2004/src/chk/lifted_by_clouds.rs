@@ -15,7 +15,7 @@ card!(
     scryfall_id = "a5f08f3d-82ef-4c3f-af2d-a3c834e22b99",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lifted by Clouds",
         mana_cost = mana!("{2}{U}"),

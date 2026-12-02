@@ -11,7 +11,7 @@ card!(
     oracle_id = "f3413f57-229e-49dd-a776-6905b80b2b12",
     scryfall_id = "2de7bf0f-5ad5-467b-ad80-28517951bbe1",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Saprazzan Breaker",
         mana_cost = mana!("{4}{U}"),

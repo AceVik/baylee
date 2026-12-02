@@ -13,7 +13,7 @@ card!(
     oracle_id = "d5e02fa5-827e-414b-acb5-932de4bb3ee3",
     scryfall_id = "d3fc78b5-c259-4c67-810c-99655e72c2da",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Keldon Firebombers",
         mana_cost = mana!("{3}{R}{R}"),

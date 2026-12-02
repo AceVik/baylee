@@ -14,7 +14,7 @@ card!(
     index = index::MYR_SERVITOR,
     oracle_id = "b6a50858-a013-4703-a9d7-5b69ef9bd9ae",
     scryfall_id = "d53712a0-e11d-4b83-aebc-8e97244f085b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Myr Servitor",
         mana_cost = mana!("{1}"),

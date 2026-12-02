@@ -10,7 +10,7 @@ card!(
     index = index::SYNOD_SANCTUM,
     oracle_id = "643ddf81-bbd3-4398-b5a7-1169c6e2b081",
     scryfall_id = "a4ee3b93-6a9c-4e87-b7e3-904114f7e8a1",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Synod Sanctum",
         mana_cost = mana!("{1}"),

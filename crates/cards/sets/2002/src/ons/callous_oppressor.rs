@@ -18,7 +18,7 @@ card!(
     oracle_id = "de14f6a9-1c62-42e9-b174-3e8b1080e0dc",
     scryfall_id = "b3dd3ce7-e0e3-4412-9983-ff933584f59b",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Callous Oppressor",
         mana_cost = mana!("{1}{U}{U}"),
