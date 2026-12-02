@@ -219,7 +219,12 @@ pub fn launch_local(door: u8) -> Result<Session, PuzzleError> {
 /// Replays `actions` against the real `baylee-engine` and deterministic House-AI
 /// for `door` (`1..=24`), returning `Ok(true)` iff Seat 0 wins cleanly.
 ///
-/// Defensively skips client automation settings (`action.is_automation_setting()`).
+/// Seat automation (`action.is_automation_setting()`: a priority hold, an
+/// ability yield or standing answer) is replayed where the trace has it, as a
+/// live table applies it. A hold makes the engine pass for the seat, and those
+/// passes are not in the trace: skipping the hold left the replay waiting at
+/// a priority the player's own table had passed, so a real win played with
+/// "let the stack resolve" failed verification.
 ///
 /// # Errors
 /// Returns [`PuzzleError::InvalidDoor`] for out-of-range doors,
@@ -237,9 +242,6 @@ pub fn verify_solution(door: u8, actions: &[PlayerAction]) -> Result<bool, Puzzl
     let seat = PlayerId::new(0);
     let _ = session.pump();
     for action in actions {
-        if action.is_automation_setting() {
-            continue;
-        }
         if matches!(session.pending(), Pending::GameOver(_)) {
             break;
         }

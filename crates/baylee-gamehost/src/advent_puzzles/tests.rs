@@ -877,12 +877,13 @@ fn all_24_doors_have_verified_winning_witnesses_and_fast_replay() {
             "door {door} initial state must be deterministic"
         );
 
-        // Defensively ignores client automation settings interleaved in the trace.
+        // A client's opening "full control" hold is the engine's default and
+        // changes nothing in the replay.
         let mut with_auto = vec![PlayerAction::SetPriorityHold(PriorityHold::default())];
         with_auto.extend(witness.iter().cloned());
         assert!(
             verify_solution(door, &with_auto).unwrap(),
-            "door {door} should ignore automation settings"
+            "door {door} with the default hold up front"
         );
 
         eprintln!(
@@ -891,6 +892,46 @@ fn all_24_doors_have_verified_winning_witnesses_and_fast_replay() {
             elapsed.as_secs_f64() * 1000.0
         );
     }
+}
+
+/// Door 1 won the way a player at the table does it: Lightning Bolt, then
+/// "let the stack resolve" (a hold, `Duel::hold_action`) instead of passing
+/// by hand. The engine passes for the seat while the hold stands, so those
+/// passes are not in the trace; only replaying the hold reproduces the win.
+#[test]
+fn a_win_played_with_a_priority_hold_verifies_with_its_hold() {
+    let mut d = Driver::new(1);
+    d.tap_mana("Mountain");
+    d.cast_hand("Lightning Bolt");
+    d.target_player(P1);
+    let depth = u16::try_from(d.session.state().zones.list(ZoneLocation::Stack).len()).unwrap();
+    assert_eq!(depth, 1, "Lightning Bolt waits on the stack");
+    d.submit(PlayerAction::SetPriorityHold(PriorityHold::UntilStackEmpty {
+        depth,
+    }));
+    assert!(
+        d.session.state().zones.stack_is_empty(),
+        "the hold passed for the seat until Lightning Bolt resolved"
+    );
+    let bear = d.find_bf(P0, "Grizzly Bears");
+    d.attack_ids(vec![bear]);
+    d.pass_until_over();
+    assert!(d.won(), "door 1 is won at the table");
+
+    assert!(
+        verify_solution(1, &d.recorded).unwrap(),
+        "the trace with its hold verifies"
+    );
+    let without: Vec<_> = d
+        .recorded
+        .iter()
+        .filter(|action| !action.is_automation_setting())
+        .cloned()
+        .collect();
+    assert!(
+        !verify_solution(1, &without).unwrap(),
+        "without the hold the replay stops where the table had passed"
+    );
 }
 
 #[test]
