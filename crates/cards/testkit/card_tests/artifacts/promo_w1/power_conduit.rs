@@ -65,7 +65,10 @@ fn power_conduit_moves_own_counters_as_charge_or_p1p1_counters() {
         ..
     } = engine.pending().clone()
     else {
-        panic!("expected CostRemoveCounter choice, got {:?}", engine.pending());
+        panic!(
+            "expected CostRemoveCounter choice, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(player, p0);
     assert_eq!(prompt, ChoicePrompt::CostRemoveCounter);
@@ -88,7 +91,7 @@ fn power_conduit_moves_own_counters_as_charge_or_p1p1_counters() {
     assert_eq!(counters_on(&engine, thopter, CounterKind::Charge), 1);
 
     // P0 turn 5: Mode 1 removes Charge from Ornithopter and puts +1/+1 on Llanowar Elves.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     activate(&mut engine, p0, power_conduit(), 0);
     let mode1 = choose_cast_kind(&engine, CastModeKind::Mode(1));
     engine.apply(p0, PlayerAction::ChooseMode(mode1)).unwrap();

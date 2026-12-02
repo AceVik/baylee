@@ -38,14 +38,16 @@ fn hexhaven_dueling_arena_taps_for_c_and_prepares_an_attacker_at_sorcery_speed()
     let arena = on_battlefield(&engine, p0, hexhaven_dueling_arena()).expect("arena deployed");
     activate(&mut engine, p0, hexhaven_dueling_arena(), 0);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 
-    float_mana(&mut engine, p0, ManaColor::Red, 2);
-    float_mana(&mut engine, p0, ManaColor::Colorless, 2);
     for _ in 0..2 {
-        cast_from_hand(&mut engine, p0, goblin_glasswright());
+        float_mana(&mut engine, p0, ManaColor::Red, 1);
+        float_mana(&mut engine, p0, ManaColor::Colorless, 1);
+        cast_with_floating(&mut engine, p0, goblin_glasswright());
         pass_until(&mut engine, stack_is_empty);
     }
     let glasswrights = all_on_battlefield(&engine, p0, goblin_glasswright());
@@ -57,9 +59,10 @@ fn hexhaven_dueling_arena_taps_for_c_and_prepares_an_attacker_at_sorcery_speed()
 
     // Attack with `attacker` only; verify ab1 is disallowed during combat, then legal in M2.
     cross_into_the_next_own_main(&mut engine, p0);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -68,9 +71,10 @@ fn hexhaven_dueling_arena_taps_for_c_and_prepares_an_attacker_at_sorcery_speed()
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     engine
         .apply(p1, PlayerAction::DeclareBlockers { blockers: vec![] })
         .unwrap();
@@ -105,12 +109,22 @@ fn hexhaven_dueling_arena_taps_for_c_and_prepares_an_attacker_at_sorcery_speed()
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    assert!(
-        priority_offer(&engine)
-            .abilities
-            .contains(&(attacker, baylee_engine::choice::PREPARED_CAST))
-    );
-    spend_prepared_cast(&mut engine, p0, attacker);
+    float_mana(&mut engine, p0, ManaColor::Red, 1);
+    assert!(ability_offered(
+        &engine,
+        attacker,
+        baylee_engine::choice::PREPARED_CAST
+    ));
+    engine
+        .apply(
+            p0,
+            PlayerAction::ActivateAbility {
+                source: attacker,
+                ability_index: baylee_engine::choice::PREPARED_CAST,
+            },
+        )
+        .unwrap();
+    pass_until(&mut engine, stack_is_empty);
     assert_eq!(tokens_of(&engine, p0).len(), 3);
 }
 
@@ -127,7 +141,7 @@ fn hexhaven_dueling_arena_prepares_any_creature_at_instant_speed() {
     let arena = on_battlefield(&engine, p0, hexhaven_dueling_arena()).expect("arena deployed");
     float_mana(&mut engine, p0, ManaColor::Red, 1);
     float_mana(&mut engine, p0, ManaColor::Colorless, 1);
-    cast_from_hand(&mut engine, p0, goblin_glasswright());
+    cast_with_floating(&mut engine, p0, goblin_glasswright());
     pass_until(&mut engine, stack_is_empty);
     let glasswright = on_battlefield(&engine, p0, goblin_glasswright()).expect("creature resolved");
 
@@ -160,11 +174,21 @@ fn hexhaven_dueling_arena_prepares_any_creature_at_instant_speed() {
     pass_until(&mut engine, stack_is_empty);
 
     cross_into_the_next_own_main(&mut engine, p0);
-    assert!(
-        priority_offer(&engine)
-            .abilities
-            .contains(&(glasswright, baylee_engine::choice::PREPARED_CAST))
-    );
-    spend_prepared_cast(&mut engine, p0, glasswright);
+    float_mana(&mut engine, p0, ManaColor::Red, 1);
+    assert!(ability_offered(
+        &engine,
+        glasswright,
+        baylee_engine::choice::PREPARED_CAST
+    ));
+    engine
+        .apply(
+            p0,
+            PlayerAction::ActivateAbility {
+                source: glasswright,
+                ability_index: baylee_engine::choice::PREPARED_CAST,
+            },
+        )
+        .unwrap();
+    pass_until(&mut engine, stack_is_empty);
     assert_eq!(tokens_of(&engine, p0).len(), 2);
 }

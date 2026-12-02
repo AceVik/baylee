@@ -95,7 +95,7 @@ fn midnight_ritual_exiles_x_creature_cards_from_your_graveyard_and_creates_zombi
             .characteristics();
         assert!(chars.colors.contains(Color::Black));
         assert!(chars.types.contains(TypeSet::CREATURE));
-        assert!(chars.subtypes.contains(&subtypes::creature::ZOMBIE));
+        assert!(chars.subtypes.contains(subtypes::creature::ZOMBIE));
     }
     assert!(in_graveyard(&engine, p0, midnight_ritual()).is_some());
 }

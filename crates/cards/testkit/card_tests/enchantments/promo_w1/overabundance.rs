@@ -15,7 +15,10 @@ fn overabundance() -> CardIndex {
 fn overabundance_doubles_land_mana_and_pings_tapper_but_ignores_nonlands() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[overabundance(), forest(), llanowar_elves(), sol_ring()])
+        .battlefield(
+            0,
+            &[overabundance(), forest(), llanowar_elves(), sol_ring()],
+        )
         .battlefield(1, &[mountain()])
         .start();
     keep_mulligans(&mut engine);
@@ -26,12 +29,22 @@ fn overabundance_doubles_land_mana_and_pings_tapper_but_ignores_nonlands() {
         .apply(p0, PlayerAction::ActivateManaAbility { source: p0_forest })
         .unwrap();
     assert!(stack_is_empty(&engine));
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 2);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        2
+    );
     assert_eq!(life_of(&engine, p0), 19);
 
     // Nonland mana creature adds only 1 green mana and deals 0 damage.
     activate(&mut engine, p0, llanowar_elves(), 0);
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 3);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        3
+    );
     assert_eq!(life_of(&engine, p0), 19);
 
     // Nonland mana artifact Sol Ring adds only {C}{C} and deals 0 damage.
@@ -61,6 +74,11 @@ fn overabundance_doubles_land_mana_and_pings_tapper_but_ignores_nonlands() {
         )
         .unwrap();
     assert!(stack_is_empty(&engine));
-    assert_eq!(engine.state().players[1].mana_pool.available(ManaColor::Red), 2);
+    assert_eq!(
+        engine.state().players[1]
+            .mana_pool
+            .available(ManaColor::Red),
+        2
+    );
     assert_eq!(life_of(&engine, p1), 19);
 }

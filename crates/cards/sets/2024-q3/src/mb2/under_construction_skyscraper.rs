@@ -15,7 +15,7 @@ card!(
     oracle_id = "b8d7a2fb-ffc7-4f1f-8121-a7cc6b5e8fcb",
     scryfall_id = "f127a058-824d-4f91-87f6-406547465b84",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Under-Construction Skyscraper",
         types = TypeSet::LAND,

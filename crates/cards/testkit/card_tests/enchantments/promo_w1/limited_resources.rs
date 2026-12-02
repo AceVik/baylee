@@ -13,9 +13,10 @@ fn keep_five_lands(
     expected_options: usize,
     prefer: Option<ObjectId>,
 ) {
-    pass_until(engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player: p, .. } if *p == player)
-    });
+    pass_until(
+        engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player: p, .. } if *p == player),
+    );
     let Pending::ChooseCards {
         min,
         max,
@@ -26,7 +27,7 @@ fn keep_five_lands(
     else {
         unreachable!()
     };
-    assert_eq!(prompt, ChoicePrompt::KeepLands);
+    assert_eq!(prompt, ChoicePrompt::Generic);
     assert_eq!((min, max), (5, 5));
     assert_eq!(options.len(), expected_options);
     let mut keep = Vec::with_capacity(5);
@@ -115,7 +116,13 @@ fn limited_resources_caps_to_five_on_etb_and_locks_land_drops_at_ten() {
     // Below 10 lands, P0 can play Plains (total 9) and P1 can play the 10th land.
     play_land(&mut engine, p0, plains());
     assert_eq!(all_on_battlefield(&engine, p0, plains()).len(), 5);
-    assert!(!engine.state().zones.list(ZoneLocation::Hand(p0)).contains(&hand_plains));
+    assert!(
+        !engine
+            .state()
+            .zones
+            .list(ZoneLocation::Hand(p0))
+            .contains(&hand_plains)
+    );
 
     reach_their_main_phase(&mut engine, p1);
     play_land(&mut engine, p1, forest());

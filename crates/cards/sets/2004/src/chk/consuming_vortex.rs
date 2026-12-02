@@ -15,7 +15,7 @@ card!(
     scryfall_id = "493ee99c-74ca-4d78-ade2-c6a93b0bd4fd",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Consuming Vortex",
         mana_cost = mana!("{1}{U}"),

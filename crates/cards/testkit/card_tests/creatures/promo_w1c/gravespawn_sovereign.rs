@@ -47,7 +47,10 @@ fn gravespawn_sovereign_taps_five_zombies_to_reanimate_from_opponent_graveyard()
     activate(&mut e, lk::P0, gravespawn_sovereign(), 0);
 
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
-        panic!("expected creature card target prompt, got {:?}", e.pending());
+        panic!(
+            "expected creature card target prompt, got {:?}",
+            e.pending()
+        );
     };
     assert!(options.contains(&giant));
     assert!(!options.contains(&shock));

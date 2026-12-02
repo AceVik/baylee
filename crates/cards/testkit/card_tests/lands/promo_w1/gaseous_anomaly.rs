@@ -21,7 +21,9 @@ fn gaseous_anomaly_taps_for_c_draws_two_and_creates_tapped_new_planet() {
 
     activate(&mut engine, p0, gaseous_anomaly(), 0);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 
@@ -92,5 +94,10 @@ fn gaseous_anomaly_taps_for_c_draws_two_and_creates_tapped_new_planet() {
     engine
         .apply(p0, PlayerAction::ChooseColor(ManaColor::Green))
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        1
+    );
 }

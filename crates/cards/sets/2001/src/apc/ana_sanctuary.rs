@@ -31,7 +31,7 @@ card!(
     oracle_id = "51f17fe1-1cf7-4362-b9a2-8ec225d41b03",
     scryfall_id = "9d1599bb-4f43-4ab3-985a-8be5219f2195",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ana Sanctuary",
         mana_cost = mana!("{2}{G}"),

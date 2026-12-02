@@ -26,13 +26,14 @@ fn catalyst_stone_reduces_your_flashback_by_two_and_taxes_opponents_by_two() {
     let p0_sf = hand_to_graveyard(&mut engine, p0, skull_fracture());
     let p1_sf = hand_to_graveyard(&mut engine, p1, skull_fracture());
 
-    // Colored {B} is not reduced: with only 1 Swamp, Flashback {3}{B} - {2} = {1}{B} is uncastable.
+    // Colored {B} is not reduced: with only 1 Swamp tapped, Flashback {3}{B} - {2} = {1}{B} is uncastable.
+    tap_all_mana(&mut engine, p0);
     assert!(!priority_offer(&engine).castable.contains(&p0_sf));
 
-    // Playing Forest gives {1}{B}, enabling reduced Flashback.
+    // Playing and tapping Forest gives {1}{B}, enabling reduced Flashback.
     let _ = play_land(&mut engine, p0, forest());
-    assert!(priority_offer(&engine).castable.contains(&p0_sf));
     tap_all_mana(&mut engine, p0);
+    assert!(priority_offer(&engine).castable.contains(&p0_sf));
     engine
         .apply(p0, PlayerAction::CastSpell { card: p0_sf })
         .unwrap();
@@ -40,18 +41,11 @@ fn catalyst_stone_reduces_your_flashback_by_two_and_taxes_opponents_by_two() {
         let fb = choose_cast_kind(&engine, CastModeKind::Flashback);
         engine.apply(p0, PlayerAction::ChooseMode(fb)).unwrap();
     }
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p1)
-    });
+    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     let p1_card = *engine
         .state()
         .zones
@@ -78,13 +72,14 @@ fn catalyst_stone_reduces_your_flashback_by_two_and_taxes_opponents_by_two() {
 
     // P1's Flashback {3}{B} costs {2} more = {5}{B}: 5 lands ({4}{B}) is too short; 6th land pays it.
     reach_their_main_phase(&mut engine, p1);
+    tap_all_mana(&mut engine, p1);
     assert!(
         !priority_offer(&engine).castable.contains(&p1_sf),
         "opponent cannot pay taxed Flashback {{5}}{{B}} with only 5 lands"
     );
     let _ = play_land(&mut engine, p1, forest());
-    assert!(priority_offer(&engine).castable.contains(&p1_sf));
     tap_all_mana(&mut engine, p1);
+    assert!(priority_offer(&engine).castable.contains(&p1_sf));
     engine
         .apply(p1, PlayerAction::CastSpell { card: p1_sf })
         .unwrap();
@@ -92,15 +87,7 @@ fn catalyst_stone_reduces_your_flashback_by_two_and_taxes_opponents_by_two() {
         let fb = choose_cast_kind(&engine, CastModeKind::Flashback);
         engine.apply(p1, PlayerAction::ChooseMode(fb)).unwrap();
     }
-    engine
-        .apply(
-            p1,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p0],
-            },
-        )
-        .unwrap();
+    engine.apply(p1, PlayerAction::ChoosePlayer(p0)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert!(
         engine

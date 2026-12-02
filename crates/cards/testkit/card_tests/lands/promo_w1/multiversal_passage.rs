@@ -20,16 +20,6 @@ fn multiversal_passage_pays_two_life_to_enter_untapped_as_chosen_basic_type() {
     reach_main_phase(&mut engine, p0);
 
     let land_id = play_land(&mut engine, p0, multiversal_passage());
-    let Pending::ChooseSubtype { player, options } = engine.pending().clone() else {
-        panic!("expected ChooseSubtype, got {:?}", engine.pending());
-    };
-    assert_eq!(player, p0);
-    assert_eq!(options.len(), 5);
-    assert!(options.contains(&land::ISLAND));
-    engine
-        .apply(p0, PlayerAction::ChooseSubtype(land::ISLAND))
-        .unwrap();
-
     let Pending::YesNo {
         player,
         prompt: YesNoPrompt::PayLifeOrEnterTapped { amount: 2 },
@@ -40,6 +30,16 @@ fn multiversal_passage_pays_two_life_to_enter_untapped_as_chosen_basic_type() {
     };
     assert_eq!(player, p0);
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
+
+    let Pending::ChooseSubtype { player, options } = engine.pending().clone() else {
+        panic!("expected ChooseSubtype, got {:?}", engine.pending());
+    };
+    assert_eq!(player, p0);
+    assert_eq!(options.len(), 5);
+    assert!(options.contains(&land::ISLAND));
+    engine
+        .apply(p0, PlayerAction::ChooseSubtype(land::ISLAND))
+        .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     assert!(!entered_tapped(&engine, land_id));
@@ -56,7 +56,12 @@ fn multiversal_passage_pays_two_life_to_enter_untapped_as_chosen_basic_type() {
     engine
         .apply(p0, PlayerAction::ActivateManaAbility { source: land_id })
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Blue), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Blue),
+        1
+    );
 }
 
 #[test]
@@ -73,10 +78,10 @@ fn multiversal_passage_enters_tapped_when_declined_or_unable_to_pay() {
     reach_main_phase(&mut declined, p0);
 
     let swamp_pass = play_land(&mut declined, p0, multiversal_passage());
+    declined.apply(p0, PlayerAction::YesNo(false)).unwrap();
     declined
         .apply(p0, PlayerAction::ChooseSubtype(land::SWAMP))
         .unwrap();
-    declined.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut declined, stack_is_empty);
 
     assert!(entered_tapped(&declined, swamp_pass));
@@ -92,13 +97,12 @@ fn multiversal_passage_enters_tapped_when_declined_or_unable_to_pay() {
     );
     cross_into_the_next_own_main(&mut declined, p0);
     declined
-        .apply(
-            p0,
-            PlayerAction::ActivateManaAbility { source: swamp_pass },
-        )
+        .apply(p0, PlayerAction::ActivateManaAbility { source: swamp_pass })
         .unwrap();
     assert_eq!(
-        declined.state().players[0].mana_pool.available(ManaColor::Black),
+        declined.state().players[0]
+            .mana_pool
+            .available(ManaColor::Black),
         1
     );
 

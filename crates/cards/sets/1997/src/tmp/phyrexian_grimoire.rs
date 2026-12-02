@@ -10,7 +10,7 @@ card!(
     index = index::PHYREXIAN_GRIMOIRE,
     oracle_id = "090052a8-9e5b-4024-881f-5f8b65db7aa7",
     scryfall_id = "2fcf5b8a-563b-48d7-a874-e9c226192320",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phyrexian Grimoire",
         mana_cost = mana!("{3}"),

@@ -27,16 +27,25 @@ fn gobland_has_summoning_sickness_cannot_block_and_next_turn_taps_or_attacks() {
     assert!(chars.types.contains(TypeSet::LAND));
     assert!(chars.types.contains(TypeSet::CREATURE));
     assert!(chars.colors.contains(baylee_core::color::Color::Red));
-    assert!(chars.subtypes.contains(baylee_core::generated::subtypes::land::MOUNTAIN));
-    assert!(chars.subtypes.contains(baylee_core::generated::subtypes::creature::GOBLIN));
+    assert!(
+        chars
+            .subtypes
+            .contains(baylee_core::generated::subtypes::land::MOUNTAIN)
+    );
+    assert!(
+        chars
+            .subtypes
+            .contains(baylee_core::generated::subtypes::creature::GOBLIN)
+    );
 
     // Summoning sickness keeps its intrinsic mana ability offline on entry turn.
     assert!(!priority_offer(&engine).mana_abilities.contains(&card));
 
     // Cannot block during opponent's combat.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -45,9 +54,10 @@ fn gobland_has_summoning_sickness_cannot_block_and_next_turn_taps_or_attacks() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0),
+    );
     let Pending::ChooseBlockers { blockers, .. } = engine.pending().clone() else {
         unreachable!("stopped on ChooseBlockers")
     };
@@ -62,15 +72,21 @@ fn gobland_has_summoning_sickness_cannot_block_and_next_turn_taps_or_attacks() {
     engine
         .apply(p0, PlayerAction::ActivateManaAbility { source: card })
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Red), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Red),
+        1
+    );
     assert!(is_tapped(&engine, card));
 
     // One turn later, untaps and attacks for 2 combat damage.
     cross_into_the_next_own_main(&mut engine, p0);
     let p1_life_before = engine.state().players[1].life;
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     let Pending::ChooseAttackers { attackers, .. } = engine.pending().clone() else {
         unreachable!("stopped on p0 ChooseAttackers")
     };
@@ -83,9 +99,10 @@ fn gobland_has_summoning_sickness_cannot_block_and_next_turn_taps_or_attacks() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     engine
         .apply(p1, PlayerAction::DeclareBlockers { blockers: vec![] })
         .unwrap();

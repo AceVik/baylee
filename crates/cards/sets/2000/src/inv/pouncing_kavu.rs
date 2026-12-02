@@ -14,7 +14,7 @@ card!(
     scryfall_id = "7e6e2e49-7bde-43c1-8caf-43d237dfc052",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pouncing Kavu",
         mana_cost = mana!("{1}{R}"),

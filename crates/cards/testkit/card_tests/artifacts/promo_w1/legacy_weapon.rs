@@ -12,7 +12,14 @@ fn legacy_weapon_exiles_target_permanent_with_wubrg() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[legacy_weapon(), plains(), island(), swamp(), mountain(), forest()],
+            &[
+                legacy_weapon(),
+                plains(),
+                island(),
+                swamp(),
+                mountain(),
+                forest(),
+            ],
         )
         .battlefield(1, &[darksteel_gargoyle()])
         .start();
@@ -59,7 +66,13 @@ fn legacy_weapon_shuffles_into_library_instead_of_graveyard_on_destroy_and_disca
     pass_until(&mut engine, stack_is_empty);
 
     assert!(in_graveyard(&engine, p0, legacy_weapon()).is_none());
-    assert!(engine.state().zones.list(ZoneLocation::Library(p0)).contains(&bf_lw));
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Library(p0))
+            .contains(&bf_lw)
+    );
     assert_eq!(library_size(&engine, p0), lib_before + 1);
 
     // Discarding a Legacy Weapon from hand also replaces graveyard with shuffle into library.
@@ -67,18 +80,11 @@ fn legacy_weapon_shuffles_into_library_instead_of_graveyard_on_destroy_and_disca
     let hand_lw = in_hand(&engine, p0, legacy_weapon()).unwrap();
     let lib_before_discard = library_size(&engine, p0);
     cast_from_hand(&mut engine, p1, skull_fracture);
-    engine
-        .apply(
-            p1,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p0],
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p0)
-    });
+    engine.apply(p1, PlayerAction::ChoosePlayer(p0)).unwrap();
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -90,6 +96,12 @@ fn legacy_weapon_shuffles_into_library_instead_of_graveyard_on_destroy_and_disca
     pass_until(&mut engine, stack_is_empty);
 
     assert!(in_graveyard(&engine, p0, legacy_weapon()).is_none());
-    assert!(engine.state().zones.list(ZoneLocation::Library(p0)).contains(&hand_lw));
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Library(p0))
+            .contains(&hand_lw)
+    );
     assert_eq!(library_size(&engine, p0), lib_before_discard + 1);
 }

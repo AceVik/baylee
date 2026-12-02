@@ -15,7 +15,7 @@ card!(
     scryfall_id = "3825b85d-07df-43b9-a8d8-930863262d83",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Desperate Ritual",
         mana_cost = mana!("{1}{R}"),

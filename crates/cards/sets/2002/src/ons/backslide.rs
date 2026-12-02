@@ -16,7 +16,7 @@ card!(
     oracle_id = "6d9746bc-0b72-4ac4-b48a-742b63b1c41b",
     scryfall_id = "47c40269-80a5-454f-83dd-dae1c11500c0",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Backslide",
         mana_cost = mana!("{1}{U}"),

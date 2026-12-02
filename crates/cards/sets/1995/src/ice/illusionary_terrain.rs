@@ -12,7 +12,7 @@ card!(
     oracle_id = "17ae63fa-fd63-45e6-81c1-bf30851bf77c",
     scryfall_id = "691f4a1b-4706-41aa-82da-ae920739f036",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Illusionary Terrain",
         mana_cost = mana!("{U}{U}"),

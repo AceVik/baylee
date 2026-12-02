@@ -10,7 +10,7 @@ card!(
     oracle_id = "ff9a5529-83bd-46a8-b20b-235a5fd26d93",
     scryfall_id = "28cb898d-d6ce-410a-83bf-37962cca2735",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Divine Presence",
         mana_cost = mana!("{2}{W}"),

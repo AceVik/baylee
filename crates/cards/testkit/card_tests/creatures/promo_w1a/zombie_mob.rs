@@ -58,5 +58,17 @@ fn zombie_mob_dies_on_entry_with_no_creature_cards_in_graveyard() {
     cast_with_floating(&mut e, lk::P0, zombie_mob());
     lk::settle(&mut e);
 
-    assert!(in_graveyard(&e, lk::P0, zombie_mob()).is_some());
+    assert!(on_battlefield(&e, lk::P0, zombie_mob()).is_none());
+    assert!(in_graveyard(&e, lk::P0, zombie_mob()).is_none());
+    assert!(
+        e.state()
+            .zones
+            .list(ZoneLocation::Exile(lk::P0))
+            .iter()
+            .any(
+                |&id| e.state().object(id).and_then(|o| o.card).map(|c| c.index)
+                    == Some(zombie_mob())
+            ),
+        "Zombie Mob dies as 2/0 to SBA, then its own ETB trigger exiles it from P0's graveyard"
+    );
 }

@@ -51,10 +51,14 @@ fn casting_of_bones_draws_three_and_discards_one_of_them_on_death() {
         )
         .unwrap();
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
-    let Pending::ChooseCards { options, min, max, .. } = engine.pending().clone() else {
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
+    let Pending::ChooseCards {
+        options, min, max, ..
+    } = engine.pending().clone()
+    else {
         unreachable!()
     };
     assert_eq!((min, max), (1, 1));
@@ -77,7 +81,13 @@ fn casting_of_bones_draws_three_and_discards_one_of_them_on_death() {
     assert!(in_graveyard(&engine, p0, grizzly_bears()).is_some());
     assert!(in_graveyard(&engine, p0, casting_of_bones()).is_some());
     assert_eq!(library_size(&engine, p0), lib_before - 3);
-    assert!(engine.state().zones.list(ZoneLocation::Graveyard(p0)).contains(&discarded));
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Graveyard(p0))
+            .contains(&discarded)
+    );
     assert!(in_hand(&engine, p0, plains()).is_some());
     assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p0)).len(), 3);
 }

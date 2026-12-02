@@ -18,7 +18,7 @@ card!(
     oracle_id = "a8bcc930-3efe-4595-b164-f5985e1dc289",
     scryfall_id = "02e368bd-ece8-4201-8d1a-4c5287d5cfee",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Federation Outpost",
         types = TypeSet::LAND,

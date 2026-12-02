@@ -22,7 +22,7 @@ card!(
     oracle_id = "16345f75-f33e-4a31-adb1-d3563358fcec",
     scryfall_id = "bd311758-0352-4b7d-a24f-7f3f2b5d7b0f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Honorable Scout",
         mana_cost = mana!("{W}"),

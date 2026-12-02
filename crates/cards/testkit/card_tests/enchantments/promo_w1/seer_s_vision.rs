@@ -31,14 +31,14 @@ fn seer_s_vision_reveals_opponent_hands_and_sorcery_sacrifices_to_discard() {
     let Pending::Priority { player, legal, .. } = engine.pending() else {
         panic!("expected P0 priority during P1 main phase")
     };
-    assert_eq!(player, p0);
-    assert!(!legal.abilities.contains(&(vision, 0)));
+    assert_eq!(*player, p0);
+    assert!(!legal.abilities.contains(&(vision, 1)));
 
     // Back in P0's main phase: activate ability, sacrifice Vision, force P1 to discard Bolt.
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     let bolt = in_hand(&engine, p1, lightning_bolt()).unwrap();
     tap_all_mana(&mut engine, p0);
-    activate(&mut engine, p0, seer_s_vision(), 0);
+    activate(&mut engine, p0, seer_s_vision(), 1);
     engine
         .apply(
             p0,
@@ -51,10 +51,14 @@ fn seer_s_vision_reveals_opponent_hands_and_sorcery_sacrifices_to_discard() {
     assert!(in_graveyard(&engine, p0, seer_s_vision()).is_some());
     assert!(!engine.state().hand_revealed(p1));
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
-    let Pending::ChooseCards { options, min, max, .. } = engine.pending().clone() else {
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
+    let Pending::ChooseCards {
+        options, min, max, ..
+    } = engine.pending().clone()
+    else {
         unreachable!()
     };
     assert_eq!((min, max), (1, 1));

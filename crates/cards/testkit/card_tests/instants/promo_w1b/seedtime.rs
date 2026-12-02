@@ -16,18 +16,12 @@ fn seedtime_grants_extra_turn_only_when_opponent_cast_blue_spell_this_turn() {
     lk::float(&mut no_blue, lk::P0, &[(ManaColor::Green, 2)]);
     cast_with_floating(&mut no_blue, lk::P0, seedtime());
     lk::settle(&mut no_blue);
-    reach_their_main_phase(&mut no_blue, lk::P0);
+    reach_their_main_phase(&mut no_blue, lk::P1);
     assert_eq!(no_blue.state().turn.number, 2);
     assert_eq!(no_blue.state().turn.active, lk::P1);
 
     // Opponent casts Reach Through Mists (blue) during P0's turn -> Seedtime gives P0 turn 2 as an extra turn!
-    let mut with_blue = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[seedtime()],
-        &[index::REACH_THROUGH_MISTS],
-    );
+    let mut with_blue = lk::game(SEED, &[], &[], &[seedtime()], &[index::REACH_THROUGH_MISTS]);
     // Pass P0's FirstMain priority so P1 receives priority on P0's turn 1 and casts the blue spell.
     kit::let_the_engine_step(&mut with_blue);
     assert!(matches!(
@@ -39,9 +33,10 @@ fn seedtime_grants_extra_turn_only_when_opponent_cast_blue_spell_this_turn() {
     lk::settle(&mut with_blue);
 
     // Back to P0 priority on Turn 1: cast Seedtime!
-    pass_until(&mut with_blue, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut with_blue,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     lk::float(&mut with_blue, lk::P0, &[(ManaColor::Green, 2)]);
     cast_with_floating(&mut with_blue, lk::P0, seedtime());
     lk::settle(&mut with_blue);
@@ -53,15 +48,8 @@ fn seedtime_grants_extra_turn_only_when_opponent_cast_blue_spell_this_turn() {
 
 #[test]
 fn seedtime_cannot_be_cast_on_opponents_turn() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[],
-        &[seedtime()],
-        &[index::REACH_THROUGH_MISTS],
-    );
-    let seed_id = in_hand(&engine, lk::P0, seedtime()).unwrap();
-    reach_their_main_phase(&mut engine, lk::P0);
+    let mut engine = lk::game(SEED, &[], &[], &[seedtime()], &[index::REACH_THROUGH_MISTS]);
+    reach_their_main_phase(&mut engine, lk::P1);
 
     lk::float(&mut engine, lk::P1, &[(ManaColor::Blue, 1)]);
     cast_with_floating(&mut engine, lk::P1, index::REACH_THROUGH_MISTS);
@@ -74,5 +62,5 @@ fn seedtime_cannot_be_cast_on_opponents_turn() {
         Pending::Priority { player, .. } if *player == lk::P0
     ));
     lk::float(&mut engine, lk::P0, &[(ManaColor::Green, 2)]);
-    assert!(!lk::castable(&engine, lk::P0, seed_id));
+    assert!(!lk::castable(&engine, lk::P0, seedtime()));
 }

@@ -11,7 +11,7 @@ card!(
     oracle_id = "78c1d6fe-38e4-40c4-9252-87ff272247ad",
     scryfall_id = "bd221f30-1773-4e05-a40f-022a9306ef89",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Noble Benefactor",
         mana_cost = mana!("{2}{U}"),

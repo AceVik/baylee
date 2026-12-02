@@ -16,7 +16,7 @@ card!(
     oracle_id = "02da2145-0edb-44be-8622-360182a8c25a",
     scryfall_id = "544df614-277e-43dd-8611-3ec1e1747f57",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Catapult Master",
         mana_cost = mana!("{3}{W}{W}"),

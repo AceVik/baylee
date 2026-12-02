@@ -15,7 +15,7 @@ card!(
     oracle_id = "23c3de07-8aa2-48e9-848c-50b5a40bd133",
     scryfall_id = "c85c5f06-dd31-4e2c-97be-2f64d65069ea",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Goblin Glasswright",

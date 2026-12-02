@@ -45,7 +45,11 @@ fn basalt_golem_cant_be_blocked_by_artifact_creatures_and_sacrifices_surviving_b
         "blocking creature is sacrificed at end of combat"
     );
     let tokens = tokens_of(&engine, p1);
-    assert_eq!(tokens.len(), 1, "blocker's controller receives one Wall token");
+    assert_eq!(
+        tokens.len(),
+        1,
+        "blocker's controller receives one Wall token"
+    );
     let wall = tokens[0];
     assert_eq!(pt(&engine, wall), (0, 2));
     assert!(keywords(&engine, wall).contains(KeywordSet::DEFENDER));

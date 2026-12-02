@@ -12,7 +12,7 @@ card!(
     oracle_id = "3a532c2b-a08c-46ab-86f7-c6dee0d6985f",
     scryfall_id = "c0dae0cf-9696-498c-8d28-dc8c239faec7",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scent of Jasmine",
         mana_cost = mana!("{W}"),

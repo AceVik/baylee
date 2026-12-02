@@ -11,7 +11,7 @@ card!(
     index = index::ETCHED_ORACLE,
     oracle_id = "7ecfa47e-1165-46a6-884c-290b1c14d020",
     scryfall_id = "1b4e70c6-8f74-4b0b-9ad7-33fce05c401b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Etched Oracle",
         mana_cost = mana!("{4}"),

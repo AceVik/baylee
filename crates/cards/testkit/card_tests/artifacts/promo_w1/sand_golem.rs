@@ -27,18 +27,11 @@ fn sand_golem_discarded_by_opponent_returns_at_end_step_with_p1p1_counter() {
 
     let golem = in_hand(&engine, p0, sand_golem()).unwrap();
     cast_from_hand(&mut engine, p1, skull_fracture());
-    engine
-        .apply(
-            p1,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p0],
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p0)
-    });
+    engine.apply(p1, PlayerAction::ChoosePlayer(p0)).unwrap();
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -74,18 +67,11 @@ fn sand_golem_self_discard_or_exile_before_end_step_does_not_return() {
     // 1) Discarded by own spell -> never triggers / never returns.
     let self_golem = in_hand(&engine, p0, sand_golem()).unwrap();
     cast_from_hand(&mut engine, p0, skull_fracture());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p0],
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p0)
-    });
+    engine.apply(p0, PlayerAction::ChoosePlayer(p0)).unwrap();
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -103,18 +89,11 @@ fn sand_golem_self_discard_or_exile_before_end_step_does_not_return() {
     // 2) Discarded by opponent's spell, then exiled from graveyard before end step -> stays exiled.
     let second_golem = in_hand(&engine, p0, sand_golem()).unwrap();
     cast_from_hand(&mut engine, p1, skull_fracture());
-    engine
-        .apply(
-            p1,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p0],
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p0)
-    });
+    engine.apply(p1, PlayerAction::ChoosePlayer(p0)).unwrap();
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

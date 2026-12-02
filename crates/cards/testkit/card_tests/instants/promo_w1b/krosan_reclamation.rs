@@ -25,7 +25,9 @@ fn krosan_reclamation_shuffles_up_to_two_cards_from_targets_graveyard() {
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Green, 2)]);
     cast_with_floating(&mut engine, lk::P0, krosan_reclamation());
-    lk::aim(&mut engine, &[], &[lk::P1]);
+    engine
+        .apply(lk::P0, PlayerAction::ChoosePlayer(lk::P1))
+        .unwrap();
 
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
         panic!("expected graveyard card targets");
@@ -60,7 +62,9 @@ fn krosan_reclamation_allows_zero_targets_and_flashback_exiles() {
     // First cast from hand choosing 0 graveyard cards.
     lk::float(&mut engine, lk::P0, &[(ManaColor::Green, 2)]);
     cast_with_floating(&mut engine, lk::P0, krosan_reclamation());
-    lk::aim(&mut engine, &[], &[lk::P0]);
+    engine
+        .apply(lk::P0, PlayerAction::ChoosePlayer(lk::P0))
+        .unwrap();
     if matches!(engine.pending(), Pending::ChooseTargets { .. }) {
         lk::aim(&mut engine, &[], &[]);
     }
@@ -75,9 +79,13 @@ fn krosan_reclamation_allows_zero_targets_and_flashback_exiles() {
         .unwrap();
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let slot = choose_cast_kind(&engine, CastModeKind::Flashback);
-        engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+        engine
+            .apply(lk::P0, PlayerAction::ChooseMode(slot))
+            .unwrap();
     }
-    lk::aim(&mut engine, &[], &[lk::P0]);
+    engine
+        .apply(lk::P0, PlayerAction::ChoosePlayer(lk::P0))
+        .unwrap();
     lk::aim(&mut engine, &[my_bears], &[]);
     lk::settle(&mut engine);
 

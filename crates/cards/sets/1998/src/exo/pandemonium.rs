@@ -10,7 +10,7 @@ card!(
     oracle_id = "073551ca-2e84-4d49-8484-9890718cc483",
     scryfall_id = "45ad514e-28a6-4816-b764-69ef89e117f1",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pandemonium",
         mana_cost = mana!("{3}{R}"),

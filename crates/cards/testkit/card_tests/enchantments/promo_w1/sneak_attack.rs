@@ -28,9 +28,10 @@ fn sneak_attack_puts_creature_with_haste_and_sacrifices_at_end_step() {
     // First activation: decline by choosing no cards.
     tap_mana_where(&mut engine, p0, |id| id == mountains[0]);
     activate(&mut engine, p0, sneak_attack(), 0);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     let Pending::ChooseCards { options, min, .. } = engine.pending().clone() else {
         unreachable!()
     };
@@ -46,9 +47,10 @@ fn sneak_attack_puts_creature_with_haste_and_sacrifices_at_end_step() {
     // Second activation: put Earth Elemental onto battlefield with haste, attack, then sacrifice at end step.
     tap_mana_where(&mut engine, p0, |id| id == mountains[1]);
     activate(&mut engine, p0, sneak_attack(), 0);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -62,9 +64,10 @@ fn sneak_attack_puts_creature_with_haste_and_sacrifices_at_end_step() {
     let elem = on_battlefield(&engine, p0, earth_elemental()).unwrap();
     assert!(keywords(&engine, elem).contains(KeywordSet::HASTE));
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

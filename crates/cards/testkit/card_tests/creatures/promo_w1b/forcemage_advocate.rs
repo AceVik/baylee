@@ -49,7 +49,10 @@ fn forcemage_advocate_returns_opponents_graveyard_card_and_puts_counter_on_creat
         options: gy_opts, ..
     } = e.pending().clone()
     else {
-        panic!("expected first target (opponent graveyard card), got {:?}", e.pending());
+        panic!(
+            "expected first target (opponent graveyard card), got {:?}",
+            e.pending()
+        );
     };
     assert!(gy_opts.contains(&p1_gy_card));
     assert!(

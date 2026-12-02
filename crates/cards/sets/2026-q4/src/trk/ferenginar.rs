@@ -13,7 +13,7 @@ card!(
     oracle_id = "2e0753ad-7f76-4d26-8e87-6f201378f333",
     scryfall_id = "17fab75f-7ff9-4c50-a6f7-03a85cd275bf",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ferenginar",
         types = TypeSet::LAND,

@@ -58,7 +58,7 @@ fn opaline_bracers_sunbursts_and_pumps_equipped_creature_by_charge_counters() {
     assert_eq!(pt(&engine, thopter), (0, 2));
 
     // Next turn: re-equip to Ornithopter -> Elves reverts to 1/1, Ornithopter becomes 3/5.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     for f in all_on_battlefield(&engine, p0, forest()) {
         engine
             .apply(p0, PlayerAction::ActivateManaAbility { source: f })

@@ -74,7 +74,11 @@ fn blessed_breath_splices_onto_arcane_and_stays_in_hand() {
     let bb = in_hand(&engine, lk::P0, blessed_breath()).unwrap();
     let hand_before = engine.state().zones.list(ZoneLocation::Hand(lk::P0)).len();
 
-    lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 1), (ManaColor::White, 1)]);
+    lk::float(
+        &mut engine,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::White, 1)],
+    );
     cast_with_floating(&mut engine, lk::P0, index::REACH_THROUGH_MISTS);
     let Pending::ChooseCards {
         prompt: ChoicePrompt::Splice,

@@ -11,7 +11,7 @@ card!(
     oracle_id = "c8c5cd28-4f27-424d-92bc-e7d6f15a5f9f",
     scryfall_id = "1ad217fe-9309-4c67-8a6a-cfb8b1ce91f1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Forcemage Advocate",
         mana_cost = mana!("{1}{G}"),

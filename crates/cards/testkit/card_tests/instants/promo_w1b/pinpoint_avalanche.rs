@@ -22,29 +22,34 @@ fn pinpoint_avalanche_deals_four_unpreventable_damage_to_target_creature() {
     let ring = lk::obj(&engine, lk::P1, sol_ring());
 
     // P1 casts Healing Salve mode 1 to shield Horned Turtle (1/4) from the next 3 damage.
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
     lk::float(&mut engine, lk::P1, &[(ManaColor::White, 1)]);
     cast_with_floating(&mut engine, lk::P1, index::HEALING_SALVE);
     let slot = choose_cast_kind(&engine, CastModeKind::Mode(1));
-    engine.apply(lk::P1, PlayerAction::ChooseMode(slot)).unwrap();
+    engine
+        .apply(lk::P1, PlayerAction::ChooseMode(slot))
+        .unwrap();
     lk::aim(&mut engine, &[turtle], &[]);
     pass_until(&mut engine, |e| at_rest(e, lk::P1));
 
     // P1 passes priority to P0, who casts Pinpoint Avalanche on Horned Turtle.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     lk::float(&mut engine, lk::P0, &[(ManaColor::Red, 5)]);
     cast_with_floating(&mut engine, lk::P0, pinpoint_avalanche());
     let Pending::ChooseTargets {
-        options, players, ..
+        options,
+        player_options,
+        ..
     } = engine.pending().clone()
     else {
         panic!("expected creature target choice");
     };
     assert!(options.contains(&turtle));
     assert!(!options.contains(&ring), "noncreature excluded");
-    assert!(players.is_empty(), "cannot target players");
+    assert!(player_options.is_empty(), "cannot target players");
     lk::aim(&mut engine, &[turtle], &[]);
     pass_until(&mut engine, stack_is_empty);
 

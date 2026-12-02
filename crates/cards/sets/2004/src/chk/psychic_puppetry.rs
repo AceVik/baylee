@@ -15,7 +15,7 @@ card!(
     scryfall_id = "9e341d6b-f4b0-4347-8055-f5fab756334c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Psychic Puppetry",
         mana_cost = mana!("{1}{U}"),

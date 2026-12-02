@@ -12,7 +12,7 @@ card!(
     oracle_id = "94a844d2-0574-45a7-b347-e0e329767c42",
     scryfall_id = "c89c6895-b0f8-444a-9c89-c6b4fd027b3e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Necropotence",
         mana_cost = mana!("{B}{B}{B}"),

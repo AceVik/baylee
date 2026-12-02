@@ -13,13 +13,7 @@ fn chimeric_coils_animates_as_x_x_construct_and_sacrifices_at_end_step() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[
-                chimeric_coils(),
-                forest(),
-                forest(),
-                forest(),
-                forest(),
-            ],
+            &[chimeric_coils(), forest(), forest(), forest(), forest()],
         )
         .start();
     keep_mulligans(&mut engine);

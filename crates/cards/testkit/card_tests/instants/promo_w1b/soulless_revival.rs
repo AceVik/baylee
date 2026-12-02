@@ -46,7 +46,11 @@ fn soulless_revival_splices_onto_arcane_and_stays_in_hand() {
         SEED,
         &[],
         &[],
-        &[index::REACH_THROUGH_MISTS, soulless_revival(), grizzly_bears()],
+        &[
+            index::REACH_THROUGH_MISTS,
+            soulless_revival(),
+            grizzly_bears(),
+        ],
         &[],
     );
     let my_bears = hand_to_graveyard(&mut engine, lk::P0, grizzly_bears());

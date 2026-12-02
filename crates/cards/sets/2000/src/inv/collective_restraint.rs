@@ -10,7 +10,7 @@ card!(
     oracle_id = "51f561db-ca7f-4661-bc04-99b8af02b8c9",
     scryfall_id = "d71daa57-ac02-4dd9-8c90-d38bdd45fb51",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Collective Restraint",
         mana_cost = mana!("{3}{U}"),

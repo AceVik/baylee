@@ -10,7 +10,7 @@ card!(
     oracle_id = "e3480c8f-15ad-451b-bb34-b129805569e1",
     scryfall_id = "413bebf6-d47c-4bd2-ad2d-9b1ae70ef066",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stunted Growth",
         mana_cost = mana!("{3}{G}{G}"),

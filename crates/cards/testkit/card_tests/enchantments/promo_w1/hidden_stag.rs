@@ -38,7 +38,7 @@ fn hidden_stag_toggles_between_enchantment_and_elk_beast_on_land_plays() {
     assert_eq!(pt(&engine, stag), (3, 2));
 
     // P0 plays Mountain while Stag is a creature -> reverts to enchantment.
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     play_land(&mut engine, p0, mountain());
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(types(&engine, stag), TypeSet::ENCHANTMENT);

@@ -35,7 +35,10 @@ fn gravel_slinger_targets_only_attacking_or_blocking_creature() {
     activate(&mut e, lk::P0, gravel_slinger(), 0);
 
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
-        panic!("expected combat creature target prompt, got {:?}", e.pending());
+        panic!(
+            "expected combat creature target prompt, got {:?}",
+            e.pending()
+        );
     };
     assert!(options.contains(&hero));
     assert!(options.contains(&bears));

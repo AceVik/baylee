@@ -14,7 +14,7 @@ card!(
     scryfall_id = "6e866093-89a3-458d-8ebc-de805ef7885e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Whirlpool Drake",
         mana_cost = mana!("{3}{U}"),

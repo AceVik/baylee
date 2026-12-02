@@ -13,7 +13,12 @@ fn thicket_elemental() -> CardIndex {
 fn put_on_top(e: &mut Engine<RegistryLookup>, card: ObjectId) {
     e.dev_state_mut(lk::P0)
         .unwrap()
-        .move_object(card, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+        .move_object(
+            card,
+            ZoneLocation::Library(lk::P0),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
         .expect("move card to top of library");
     e.refresh_offer();
 }

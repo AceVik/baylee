@@ -30,8 +30,6 @@ mod phantom_nantuko;
 mod phantom_nishoba;
 mod phantom_nomad;
 mod phantom_tiger;
-mod treacherous_vampire;
-mod treacherous_werewolf;
 mod wormfang_drake;
 mod wormfang_newt;
 mod wormfang_turtle;

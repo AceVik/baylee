@@ -49,7 +49,12 @@ fn federation_outpost_untaps_with_two_other_lands_offers_both_modes_and_taps_for
     assert_eq!(gain.state().players[0].life, life_before + 2);
 
     activate(&mut gain, p0, federation_outpost(), 1);
-    assert_eq!(gain.state().players[0].mana_pool.available(ManaColor::White), 1);
+    assert_eq!(
+        gain.state().players[0]
+            .mana_pool
+            .available(ManaColor::White),
+        1
+    );
     assert!(is_tapped(&gain, land));
 
     // Mode 1: surveil 1.

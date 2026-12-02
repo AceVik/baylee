@@ -40,10 +40,7 @@ mod vigorbloom_annex;
 mod wrenn_and_one;
 
 fn float_mana(engine: &mut Engine<RegistryLookup>, seat: PlayerId, color: ManaColor, amount: u32) {
-    engine
-        .dev_state_mut(seat)
-        .expect("dev state")
-        .players[usize::from(seat.get())]
+    engine.dev_state_mut(seat).expect("dev state").players[usize::from(seat.get())]
         .mana_pool
         .add(color, amount);
     engine.refresh_offer();
@@ -131,7 +128,7 @@ fn check_gain_planet(land_card: CardIndex, first: ManaColor, second: ManaColor, 
     for color in [first, second] {
         cross_into_the_next_own_main(&mut engine, p0);
         assert!(!is_tapped(&engine, land));
-        activate(&mut engine, p0, land_card, 0);
+        activate(&mut engine, p0, land_card, 1);
         let Pending::ChooseColor { options, .. } = engine.pending().clone() else {
             panic!("expected ChooseColor, got {:?}", engine.pending());
         };
@@ -165,7 +162,12 @@ fn check_turbulent_dual(
 
     let tapped = play_land(&mut seven, p0, land_card);
     assert!(entered_tapped(&seven, tapped));
-    let subs = &seven.state().object(tapped).unwrap().characteristics().subtypes;
+    let subs = &seven
+        .state()
+        .object(tapped)
+        .unwrap()
+        .characteristics()
+        .subtypes;
     assert!(subs.contains(sub1) && subs.contains(sub2));
 
     // 4 + 4 = 8 lands controlled by opponents -> enters untapped and produces either color.

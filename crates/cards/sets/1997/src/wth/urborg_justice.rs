@@ -10,7 +10,7 @@ card!(
     oracle_id = "d8e2dea9-0e96-4ce4-a070-9893f44cf0cc",
     scryfall_id = "39f322ff-0b04-41ce-90cd-9896f941e703",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Urborg Justice",
         mana_cost = mana!("{B}{B}"),

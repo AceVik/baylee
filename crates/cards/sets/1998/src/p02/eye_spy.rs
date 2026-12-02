@@ -10,7 +10,7 @@ card!(
     oracle_id = "0fef3f4f-18b6-452c-a634-c870709abcf5",
     scryfall_id = "74d0fa75-41dc-4fe9-af12-d9d4006b708f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Eye Spy",
         mana_cost = mana!("{U}"),

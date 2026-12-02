@@ -51,7 +51,10 @@ fn brawl_grants_tap_power_damage_ability_to_all_creatures_until_eot() {
     lk::aim(&mut engine, &[bears], &[]);
     lk::settle(&mut engine);
 
-    assert!(lk::tapped(&engine, giant), "granted ability tapped Hill Giant");
+    assert!(
+        lk::tapped(&engine, giant),
+        "granted ability tapped Hill Giant"
+    );
     assert!(
         in_graveyard(&engine, P1, index::GRIZZLY_BEARS).is_some(),
         "3 damage equal to Hill Giant's power killed the 2/2"

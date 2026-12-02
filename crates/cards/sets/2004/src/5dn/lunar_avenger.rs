@@ -11,7 +11,7 @@ card!(
     index = index::LUNAR_AVENGER,
     oracle_id = "ab42fb8b-c463-45db-b71d-ed847c9abf1f",
     scryfall_id = "3f2348e5-6bf9-4a7e-91a4-ba93bb108897",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lunar Avenger",
         mana_cost = mana!("{7}"),

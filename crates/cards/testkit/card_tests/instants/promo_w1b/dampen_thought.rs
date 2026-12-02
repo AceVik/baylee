@@ -16,7 +16,11 @@ fn dampen_thought_mills_four_cards_from_target_player() {
     assert_eq!(kit::graveyard_of(&engine, lk::P1).len(), 0);
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 2)]);
-    lk::cast_at(&mut engine, lk::P0, dampen_thought(), &[], &[lk::P1]);
+    cast_with_floating(&mut engine, lk::P0, dampen_thought());
+    engine
+        .apply(lk::P0, PlayerAction::ChoosePlayer(lk::P1))
+        .unwrap();
+    lk::settle(&mut engine);
 
     assert_eq!(kit::library_of(&engine, lk::P1).len(), lib_before - 4);
     assert_eq!(kit::graveyard_of(&engine, lk::P1).len(), 4);
@@ -64,7 +68,9 @@ fn dampen_thought_splices_onto_arcane_and_stays_in_hand() {
             .apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![] })
             .unwrap();
     }
-    lk::aim(&mut engine, &[], &[lk::P1]);
+    engine
+        .apply(lk::P0, PlayerAction::ChoosePlayer(lk::P1))
+        .unwrap();
     lk::settle(&mut engine);
 
     assert!(in_hand(&engine, lk::P0, dampen_thought()).is_some());

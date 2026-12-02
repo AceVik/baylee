@@ -18,7 +18,7 @@ card!(
     oracle_id = "836d074a-8888-42a0-8dce-11ffce00d2f5",
     scryfall_id = "5f4b76ac-550e-4450-bade-66b176add109",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cruel Revival",
         mana_cost = mana!("{4}{B}"),

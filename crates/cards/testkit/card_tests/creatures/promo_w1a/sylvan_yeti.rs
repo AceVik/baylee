@@ -29,14 +29,11 @@ fn sylvan_yeti_power_tracks_your_hand_size_while_toughness_stays_four() {
     play_land(&mut e, lk::P0, forest());
     assert_eq!(pt(&e, yeti), (2, 4));
 
-    lk::float(
-        &mut e,
-        lk::P0,
-        &[(ManaColor::Green, 2), (ManaColor::Red, 1)],
-    );
+    lk::float(&mut e, lk::P0, &[(ManaColor::Green, 2)]);
     lk::cast_at(&mut e, lk::P0, grizzly_bears(), &[], &[]);
     assert_eq!(pt(&e, yeti), (1, 4));
 
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
     lk::cast_at(&mut e, lk::P0, lightning_bolt(), &[], &[lk::P1]);
     assert_eq!(pt(&e, yeti), (0, 4));
     assert!(on_battlefield(&e, lk::P0, sylvan_yeti()).is_some());

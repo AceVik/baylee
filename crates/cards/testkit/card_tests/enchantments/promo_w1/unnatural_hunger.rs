@@ -39,9 +39,10 @@ fn unnatural_hunger_burns_controller_unless_another_creature_sacrificed() {
     assert_eq!(aura_kit::attached_to(&engine, aura), Some(elemental));
 
     // P1's first upkeep: decline sacrificing Bears -> P1 takes 4 damage (Earth Elemental's power).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     let Pending::ChooseCards {
         options,
         min,
@@ -54,7 +55,11 @@ fn unnatural_hunger_burns_controller_unless_another_creature_sacrificed() {
     };
     assert!(matches!(prompt, ChoicePrompt::CostSacrifice));
     assert_eq!((min, max), (0, 1));
-    assert_eq!(options, vec![p1_bears], "enchanted creature cannot be sacrificed to itself");
+    assert_eq!(
+        options,
+        vec![p1_bears],
+        "enchanted creature cannot be sacrificed to itself"
+    );
     engine
         .apply(p1, PlayerAction::ChooseObjects { objects: vec![] })
         .unwrap();
@@ -63,9 +68,10 @@ fn unnatural_hunger_burns_controller_unless_another_creature_sacrificed() {
     assert!(on_battlefield(&engine, p1, grizzly_bears()).is_some());
 
     // P1's next upkeep: sacrifice Bears -> P1 takes 0 damage (stays at 16).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -79,6 +85,6 @@ fn unnatural_hunger_burns_controller_unless_another_creature_sacrificed() {
     assert_eq!(life_of(&engine, p1), 16);
 
     // P1's third upkeep: no other creature left -> automatically deals 4 damage (16 -> 12).
-    reach_their_main_phase(&mut engine, p1);
+    next_own_main(&mut engine, p1);
     assert_eq!(life_of(&engine, p1), 12);
 }

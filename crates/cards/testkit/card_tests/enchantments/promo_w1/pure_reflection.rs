@@ -17,7 +17,16 @@ fn pure_reflection_replaces_existing_reflection_with_mv_sized_token_for_caster()
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[pure_reflection(), forest(), forest(), mountain(), mountain(), mountain(), mountain(), mountain()],
+            &[
+                pure_reflection(),
+                forest(),
+                forest(),
+                mountain(),
+                mountain(),
+                mountain(),
+                mountain(),
+                mountain(),
+            ],
         )
         .battlefield(1, &[mountain(), mountain(), mountain()])
         .hand(0, &[grizzly_bears(), earth_elemental()])
@@ -47,7 +56,7 @@ fn pure_reflection_replaces_existing_reflection_with_mv_sized_token_for_caster()
     assert_eq!(pt(&engine, p1_tokens[0]), (3, 3));
 
     // P0 casts MV 5 Earth Elemental -> destroys P1's 3/3 Reflection and creates a 5/5 Reflection for P0.
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     let mountains = all_on_battlefield(&engine, p0, mountain());
     tap_mana_where(&mut engine, p0, |id| mountains.contains(&id));
     cast_with_floating(&mut engine, p0, earth_elemental());

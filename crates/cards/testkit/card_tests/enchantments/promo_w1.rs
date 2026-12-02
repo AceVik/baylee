@@ -37,3 +37,13 @@ mod sneak_attack;
 mod sulfuric_vapors;
 mod unnatural_hunger;
 mod vernal_equinox;
+
+fn shock() -> CardIndex {
+    card_index("a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d")
+}
+
+fn next_own_main(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    let other = PlayerId::new(1 - seat.get());
+    reach_their_main_phase(engine, other);
+    reach_their_main_phase(engine, seat);
+}

@@ -9,7 +9,7 @@ card!(
     index = index::LION_S_EYE_DIAMOND,
     oracle_id = "ee6099b0-fb1f-42f1-b862-7708c6e36d05",
     scryfall_id = "758f95f8-bcb0-43ae-b474-56ebd855951e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lion's Eye Diamond",
         mana_cost = mana!("{0}"),

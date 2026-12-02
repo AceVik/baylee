@@ -14,7 +14,7 @@ card!(
     oracle_id = "c13c5f07-dac5-47d0-a088-e24b9fbec3c5",
     scryfall_id = "92039341-152a-4797-a3df-e89e8d5145d3",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Turbulent Shore",
         types = TypeSet::LAND,

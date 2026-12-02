@@ -11,7 +11,7 @@ card!(
     oracle_id = "f642a43c-f8cc-44ee-ac6a-5d4b3fbc49af",
     scryfall_id = "b959d7ad-a78e-439f-9225-4dbb89f490d7",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hammer Mage",
         mana_cost = mana!("{1}{R}"),

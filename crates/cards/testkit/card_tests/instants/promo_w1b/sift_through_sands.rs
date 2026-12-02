@@ -55,7 +55,10 @@ fn sift_through_sands_draws_two_discards_one_and_requires_both_named_spells() {
     lk::settle(&mut engine);
 
     assert!(on_battlefield(&engine, lk::P0, index::THE_UNSPEAKABLE).is_none());
-    assert!(in_hand(&engine, lk::P0, island()).is_some() || in_graveyard(&engine, lk::P0, island()).is_some());
+    assert!(
+        in_hand(&engine, lk::P0, island()).is_some()
+            || in_graveyard(&engine, lk::P0, island()).is_some()
+    );
 }
 
 #[test]
@@ -118,12 +121,7 @@ fn sift_through_sands_finds_the_unspeakable_after_peer_and_reach_this_turn() {
                 let arrangement =
                     baylee_engine::choice::default_arrangement(&cards, &piles).unwrap();
                 engine
-                    .apply(
-                        lk::P0,
-                        PlayerAction::Arrange {
-                            piles: arrangement,
-                        },
-                    )
+                    .apply(lk::P0, PlayerAction::Arrange { piles: arrangement })
                     .unwrap();
             }
             _ => break,
@@ -140,28 +138,10 @@ fn sift_through_sands_finds_the_unspeakable_after_peer_and_reach_this_turn() {
         });
         match engine.pending().clone() {
             Pending::ChooseCards {
-                options,
-                prompt,
-                ..
+                options, prompt, ..
             } => {
-                if !discarded && matches!(prompt, ChoicePrompt::Discard) {
-                    discarded = true;
-                    let pick = options
-                        .iter()
-                        .copied()
-                        .find(|&id| {
-                            engine
-                                .state()
-                                .object(id)
-                                .and_then(|o| o.card)
-                                .map(|c| c.index)
-                                != Some(index::THE_UNSPEAKABLE)
-                        })
-                        .unwrap_or(options[0]);
-                    engine
-                        .apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![pick] })
-                        .unwrap();
-                } else {
+                let _ = prompt;
+                if discarded {
                     let unspeakable = options
                         .iter()
                         .copied()
@@ -179,6 +159,28 @@ fn sift_through_sands_finds_the_unspeakable_after_peer_and_reach_this_turn() {
                             lk::P0,
                             PlayerAction::ChooseObjects {
                                 objects: vec![unspeakable],
+                            },
+                        )
+                        .unwrap();
+                } else {
+                    discarded = true;
+                    let pick = options
+                        .iter()
+                        .copied()
+                        .find(|&id| {
+                            engine
+                                .state()
+                                .object(id)
+                                .and_then(|o| o.card)
+                                .map(|c| c.index)
+                                != Some(index::THE_UNSPEAKABLE)
+                        })
+                        .unwrap_or(options[0]);
+                    engine
+                        .apply(
+                            lk::P0,
+                            PlayerAction::ChooseObjects {
+                                objects: vec![pick],
                             },
                         )
                         .unwrap();

@@ -10,7 +10,7 @@ card!(
     index = index::MYR_QUADROPOD,
     oracle_id = "f53732d3-d317-4042-a0ad-1a99c7ffc94f",
     scryfall_id = "5576fe4d-cf12-460b-af15-996baeca5065",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Myr Quadropod",
         mana_cost = mana!("{4}"),

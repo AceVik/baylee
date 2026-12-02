@@ -48,7 +48,10 @@ fn renounce_sacrifices_any_number_of_permanents_and_gains_life() {
     assert_eq!(player, P0);
     assert_eq!((min, max), (0, 3));
     assert!(options.contains(&land) && options.contains(&ring) && options.contains(&bears));
-    assert!(!options.contains(&giant), "cannot sacrifice opponent's permanent");
+    assert!(
+        !options.contains(&giant),
+        "cannot sacrifice opponent's permanent"
+    );
 
     engine
         .apply(
@@ -63,7 +66,11 @@ fn renounce_sacrifices_any_number_of_permanents_and_gains_life() {
     assert!(in_graveyard(&engine, P0, index::PLAINS).is_some());
     assert!(in_graveyard(&engine, P0, index::SOL_RING).is_some());
     assert!(on_battlefield(&engine, P0, index::GRIZZLY_BEARS).is_some());
-    assert_eq!(lk::life(&engine, P0), 24, "2 sacrificed permanents gain 4 life");
+    assert_eq!(
+        lk::life(&engine, P0),
+        24,
+        "2 sacrificed permanents gain 4 life"
+    );
 
     // Zero sacrifices is legal and gains 0 life.
     cast_with_floating(&mut engine, P0, renounce());

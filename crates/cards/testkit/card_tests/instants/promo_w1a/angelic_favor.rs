@@ -45,7 +45,10 @@ fn angelic_favor_only_during_combat_and_exiles_angel_at_end_step() {
             .find(|o| matches!(o.kind, CastModeKind::Alternative(0)))
             .unwrap_or_else(|| panic!("expected alternative cost option in {options:?}"));
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(alt.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(alt.index).unwrap()),
+            )
             .unwrap();
     }
     let Pending::ChooseCards {
@@ -73,14 +76,22 @@ fn angelic_favor_only_during_combat_and_exiles_angel_at_end_step() {
         .unwrap();
     lk::settle(&mut engine);
 
-    assert!(lk::tapped(&engine, bears), "alternative cost tapped the creature");
+    assert!(
+        lk::tapped(&engine, bears),
+        "alternative cost tapped the creature"
+    );
     let tokens = tokens_of(&engine, P0);
     assert_eq!(tokens.len(), 1, "created one Angel token");
     let angel = tokens[0];
     assert_eq!(pt(&engine, angel), (4, 4));
     assert!(keywords(&engine, angel).contains(KeywordSet::FLYING));
     assert_eq!(
-        engine.state().object(angel).unwrap().characteristics().colors,
+        engine
+            .state()
+            .object(angel)
+            .unwrap()
+            .characteristics()
+            .colors,
         ColorSet::of(Color::White)
     );
 
@@ -125,6 +136,9 @@ fn angelic_favor_requires_plains_for_alternative_cost() {
     assert!(lk::castable(&engine, P0, angelic_favor()));
     lk::cast_at(&mut engine, P0, angelic_favor(), &[], &[]);
 
-    assert!(!lk::tapped(&engine, bears), "creature stays untapped when paid with mana");
+    assert!(
+        !lk::tapped(&engine, bears),
+        "creature stays untapped when paid with mana"
+    );
     assert_eq!(tokens_of(&engine, P0).len(), 1);
 }

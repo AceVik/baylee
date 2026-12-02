@@ -24,7 +24,9 @@ fn magma_burst_unkicked_deals_three_to_single_target_and_keeps_lands() {
     cast_with_floating(&mut engine, lk::P0, magma_burst());
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let normal = choose_cast_kind(&engine, CastModeKind::Normal);
-        engine.apply(lk::P0, PlayerAction::ChooseMode(normal)).unwrap();
+        engine
+            .apply(lk::P0, PlayerAction::ChooseMode(normal))
+            .unwrap();
     }
     lk::aim(&mut engine, &[giant], &[]);
     lk::settle(&mut engine);
@@ -47,7 +49,9 @@ fn magma_burst_kicked_sacrifices_two_lands_and_deals_three_to_two_targets() {
     lk::float(&mut engine, lk::P0, &[(ManaColor::Red, 4)]);
     cast_with_floating(&mut engine, lk::P0, magma_burst());
     let kicked = choose_cast_kind(&engine, CastModeKind::Kicked);
-    engine.apply(lk::P0, PlayerAction::ChooseMode(kicked)).unwrap();
+    engine
+        .apply(lk::P0, PlayerAction::ChooseMode(kicked))
+        .unwrap();
 
     for _ in 0..8 {
         match engine.pending().clone() {

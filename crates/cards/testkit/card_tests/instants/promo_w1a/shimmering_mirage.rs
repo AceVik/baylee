@@ -30,7 +30,10 @@ fn shimmering_mirage_changes_basic_land_type_until_eot_and_draws() {
     });
 
     let Pending::ChooseSubtype { player, options } = engine.pending().clone() else {
-        panic!("expected basic land type prompt, got {:?}", engine.pending());
+        panic!(
+            "expected basic land type prompt, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(player, P0);
     assert_eq!(options.len(), 5, "all five basic land types are offered");
@@ -40,7 +43,12 @@ fn shimmering_mirage_changes_basic_land_type_until_eot_and_draws() {
         .unwrap();
     lk::settle(&mut engine);
 
-    let subtypes = &engine.state().object(target_land).unwrap().characteristics().subtypes;
+    let subtypes = &engine
+        .state()
+        .object(target_land)
+        .unwrap()
+        .characteristics()
+        .subtypes;
     assert!(subtypes.contains(land::ISLAND));
     assert!(
         !subtypes.contains(land::SWAMP),
@@ -53,13 +61,23 @@ fn shimmering_mirage_changes_basic_land_type_until_eot_and_draws() {
     );
 
     engine
-        .apply(P0, PlayerAction::ActivateManaAbility { source: target_land })
+        .apply(
+            P0,
+            PlayerAction::ActivateManaAbility {
+                source: target_land,
+            },
+        )
         .unwrap();
     assert_eq!(lk::pool_of(&engine, P0, ManaColor::Blue), 1);
     assert_eq!(lk::pool_of(&engine, P0, ManaColor::Black), 0);
 
     reach_their_main_phase(&mut engine, P1);
-    let subtypes = &engine.state().object(target_land).unwrap().characteristics().subtypes;
+    let subtypes = &engine
+        .state()
+        .object(target_land)
+        .unwrap()
+        .characteristics()
+        .subtypes;
     assert!(subtypes.contains(land::SWAMP));
     assert!(
         !subtypes.contains(land::ISLAND),

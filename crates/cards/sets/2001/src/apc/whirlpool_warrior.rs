@@ -12,7 +12,7 @@ card!(
     oracle_id = "b7a1c54b-bb2f-4423-865a-ad114cd18c76",
     scryfall_id = "10587371-5f50-4caa-ab2e-7d57b721b5e8",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Whirlpool Warrior",
         mana_cost = mana!("{2}{U}"),

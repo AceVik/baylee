@@ -13,7 +13,7 @@ card!(
     oracle_id = "fcb35d42-bcd2-427c-9640-ff3602b79912",
     scryfall_id = "db8c7bdd-76cd-4be0-ae0d-d430e9a5fe7a",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vigorbloom Annex",
         types = TypeSet::LAND,

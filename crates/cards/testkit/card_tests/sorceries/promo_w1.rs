@@ -12,7 +12,6 @@ mod cruel_fate;
 mod diminishing_returns;
 mod donate;
 mod eye_spy;
-mod flame_wave;
 mod landslide;
 mod living_death;
 mod mana_severance;

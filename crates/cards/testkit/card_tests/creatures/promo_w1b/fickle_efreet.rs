@@ -35,7 +35,10 @@ fn fickle_efreet_flips_at_end_of_combat_when_attacking_and_hands_over_on_loss() 
             break;
         }
     }
-    assert!(saw_kept, "winning the coin flip keeps control of Fickle Efreet");
+    assert!(
+        saw_kept,
+        "winning the coin flip keeps control of Fickle Efreet"
+    );
     assert!(
         saw_lost,
         "losing the coin flip gives an opponent control of Fickle Efreet"

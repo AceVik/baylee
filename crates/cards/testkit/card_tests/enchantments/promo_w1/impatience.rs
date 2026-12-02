@@ -29,7 +29,7 @@ fn impatience_deals_two_at_end_step_only_if_active_player_cast_no_spell() {
     assert_eq!(life_of(&engine, p0), 20);
 
     // P1 turn 1: P1 casts nothing -> end step deals 2 damage to P1 (20 -> 18).
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     assert_eq!(life_of(&engine, p1), 18);
 
     // P0 turn 2: P0 casts nothing -> end step deals 2 damage to P0 (20 -> 18).
@@ -39,6 +39,6 @@ fn impatience_deals_two_at_end_step_only_if_active_player_cast_no_spell() {
     // P1 turn 2: P1 casts Grizzly Bears -> end step deals 0 damage to P1 (stays 18).
     cast_from_hand(&mut engine, p1, grizzly_bears());
     pass_until(&mut engine, stack_is_empty);
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     assert_eq!(life_of(&engine, p1), 18);
 }

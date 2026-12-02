@@ -15,7 +15,7 @@ card!(
     oracle_id = "40b14aaa-f29e-4e84-9bdc-bc2ac9762ce9",
     scryfall_id = "e133997f-1620-4fe9-8275-057edc998fba",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sulfuric Vapors",
         mana_cost = mana!("{3}{R}"),

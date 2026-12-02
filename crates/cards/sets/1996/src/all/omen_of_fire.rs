@@ -20,7 +20,7 @@ card!(
     oracle_id = "5935e9b3-b9b9-413c-ba17-103f5792131a",
     scryfall_id = "9c724b46-6e17-4bee-9bc6-e9fc5a379dd7",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Omen of Fire",
         mana_cost = mana!("{3}{R}{R}"),

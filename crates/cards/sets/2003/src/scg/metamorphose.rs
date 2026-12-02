@@ -17,7 +17,7 @@ card!(
     oracle_id = "77d6c141-5670-4120-9346-dc2fdcb66e50",
     scryfall_id = "a0f0c20c-184e-4d27-ae8b-933abb6fee0c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Metamorphose",
         mana_cost = mana!("{1}{U}"),

@@ -28,7 +28,11 @@ fn metathran_aerostat_puts_mv_x_creature_and_bounces_itself_only_if_chosen() {
     let bears = in_hand(&e, lk::P0, index::GRIZZLY_BEARS).expect("Grizzly Bears in hand");
     let giant = in_hand(&e, lk::P0, index::HILL_GIANT).expect("Hill Giant in hand");
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 1), (ManaColor::Colorless, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::Colorless, 2)],
+    );
     activate(&mut e, lk::P0, metathran_aerostat(), 0);
     assert!(
         matches!(e.pending(), Pending::ChooseNumber { player, .. } if *player == lk::P0),
@@ -36,7 +40,9 @@ fn metathran_aerostat_puts_mv_x_creature_and_bounces_itself_only_if_chosen() {
         e.pending()
     );
     e.apply(lk::P0, PlayerAction::ChooseNumber(2)).unwrap();
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
 
     let Pending::ChooseCards {
         player,
@@ -51,7 +57,10 @@ fn metathran_aerostat_puts_mv_x_creature_and_bounces_itself_only_if_chosen() {
     assert_eq!(player, lk::P0);
     assert_eq!((min, max), (0, 1));
     assert!(options.contains(&bears), "MV 2 creature is eligible");
-    assert!(!options.contains(&giant), "MV 4 creature is excluded for X = 2");
+    assert!(
+        !options.contains(&giant),
+        "MV 4 creature is excluded for X = 2"
+    );
 
     e.apply(
         lk::P0,

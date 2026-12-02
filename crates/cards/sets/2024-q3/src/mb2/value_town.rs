@@ -15,7 +15,7 @@ card!(
     oracle_id = "f4b47eff-88b0-49c0-b92a-286d083652f8",
     scryfall_id = "8d4ad5a7-bb3e-47ef-ba33-018b18248bd0",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Value Town",

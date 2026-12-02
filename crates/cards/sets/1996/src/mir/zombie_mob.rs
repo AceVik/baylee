@@ -12,7 +12,7 @@ card!(
     oracle_id = "c56f0f4c-c85a-4931-b22a-42dc5d1dc7dd",
     scryfall_id = "ab85551f-c9cc-409c-9fb5-a45de695e521",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zombie Mob",
         mana_cost = mana!("{2}{B}{B}"),

@@ -10,7 +10,10 @@ fn crumbling_sanctuary_exiles_top_of_library_instead_of_player_damage_only() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[crumbling_sanctuary(), gray_ogre(), mountain(), mountain()])
+        .battlefield(
+            0,
+            &[crumbling_sanctuary(), gray_ogre(), mountain(), mountain()],
+        )
         .hand(0, &[lightning_bolt(), lightning_bolt()])
         .battlefield(1, &[llanowar_elves()])
         .start();

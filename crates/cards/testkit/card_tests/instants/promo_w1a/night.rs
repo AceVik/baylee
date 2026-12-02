@@ -35,7 +35,10 @@ fn night_shrinks_target_creature_until_eot_and_kills_one_toughness() {
             .find(|o| matches!(o.kind, CastModeKind::Face(0)))
             .expect("Night (face 0) is offered");
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     lk::aim(&mut engine, &[bears], &[]);
@@ -50,7 +53,10 @@ fn night_shrinks_target_creature_until_eot_and_kills_one_toughness() {
             .find(|o| matches!(o.kind, CastModeKind::Face(0)))
             .expect("Night (face 0) is offered");
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     lk::aim(&mut engine, &[elves], &[]);
@@ -84,7 +90,10 @@ fn day_pumps_only_target_players_creatures_until_eot() {
             .find(|o| matches!(o.kind, CastModeKind::Face(1)))
             .expect("Day (face 1) is offered");
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     match engine.pending().clone() {

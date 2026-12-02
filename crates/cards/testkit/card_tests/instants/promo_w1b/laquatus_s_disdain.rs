@@ -22,7 +22,7 @@ fn laquatus_s_disdain_counters_graveyard_spell_only_and_draws() {
     let p1_bears = hand_to_graveyard(&mut engine, lk::P1, grizzly_bears());
     let p0_hand_before = engine.state().zones.list(ZoneLocation::Hand(lk::P0)).len();
 
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
 
     // P1 casts Shock from hand, then holds priority? Actually cast Shock targeting P0, let P1 pass?
     // Wait: if P1 casts Shock and passes, P0 gets priority; instead float both and cast Flashback in response!
@@ -40,14 +40,19 @@ fn laquatus_s_disdain_counters_graveyard_spell_only_and_draws() {
         .unwrap();
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let slot = choose_cast_kind(&engine, CastModeKind::Flashback);
-        engine.apply(lk::P1, PlayerAction::ChooseMode(slot)).unwrap();
+        engine
+            .apply(lk::P1, PlayerAction::ChooseMode(slot))
+            .unwrap();
     }
-    lk::aim(&mut engine, &[], &[lk::P1]);
+    engine
+        .apply(lk::P1, PlayerAction::ChoosePlayer(lk::P1))
+        .unwrap();
     lk::aim(&mut engine, &[p1_bears], &[]);
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let hand_spell = on_stack(&engine, shock()).unwrap();
     let gy_spell = on_stack(&engine, krosan_reclamation).unwrap();
 

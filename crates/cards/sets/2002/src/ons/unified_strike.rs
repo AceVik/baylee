@@ -11,7 +11,7 @@ card!(
     oracle_id = "4649991c-4f2c-49c8-9e18-d0ae36328553",
     scryfall_id = "29906eca-0823-4cd6-890f-e5b93cc50a11",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Unified Strike",
         mana_cost = mana!("{W}"),

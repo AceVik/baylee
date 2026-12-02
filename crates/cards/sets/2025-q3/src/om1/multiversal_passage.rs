@@ -10,7 +10,7 @@ card!(
     index = index::MULTIVERSAL_PASSAGE,
     oracle_id = "17770eeb-ecbf-4510-af2d-acececfbe146",
     scryfall_id = "f5fb426a-5618-4dd4-9c51-0cc847be8c1d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Multiversal Passage",
         types = TypeSet::LAND,

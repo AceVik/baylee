@@ -9,10 +9,5 @@ fn dedicated_commons() -> CardIndex {
 
 #[test]
 fn dedicated_commons_checks_for_controlled_planeswalker_and_makes_red_or_white() {
-    check_planeswalker_dual(
-        dedicated_commons(),
-        ManaColor::Red,
-        ManaColor::White,
-        6_000,
-    );
+    check_planeswalker_dual(dedicated_commons(), ManaColor::Red, ManaColor::White, 6_000);
 }

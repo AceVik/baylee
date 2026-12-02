@@ -11,13 +11,7 @@ fn kodama_s_might() -> CardIndex {
 
 #[test]
 fn kodama_s_might_gives_plus_two_plus_two_until_eot() {
-    let mut engine = lk::game(
-        SEED,
-        &[grizzly_bears()],
-        &[],
-        &[kodama_s_might()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[grizzly_bears()], &[], &[kodama_s_might()], &[]);
     let bears = lk::obj(&engine, lk::P0, grizzly_bears());
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Green, 1)]);
@@ -40,7 +34,11 @@ fn kodama_s_might_splices_onto_arcane_and_stays_in_hand() {
     let bears = lk::obj(&engine, lk::P0, grizzly_bears());
     let might = in_hand(&engine, lk::P0, kodama_s_might()).unwrap();
 
-    lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 1), (ManaColor::Green, 1)]);
+    lk::float(
+        &mut engine,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::Green, 1)],
+    );
     cast_with_floating(&mut engine, lk::P0, index::REACH_THROUGH_MISTS);
     let Pending::ChooseCards {
         prompt: ChoicePrompt::Splice,

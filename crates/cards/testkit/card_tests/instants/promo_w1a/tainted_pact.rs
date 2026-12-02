@@ -40,7 +40,10 @@ fn tainted_pact_exiles_until_player_puts_card_into_hand() {
         ..
     } = engine.pending().clone()
     else {
-        panic!("expected first Tainted Pact choice, got {:?}", engine.pending());
+        panic!(
+            "expected first Tainted Pact choice, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(player, P0);
     assert_eq!((min, max), (0, 1));
@@ -58,7 +61,10 @@ fn tainted_pact_exiles_until_player_puts_card_into_hand() {
         ..
     } = engine.pending().clone()
     else {
-        panic!("expected second Tainted Pact choice, got {:?}", engine.pending());
+        panic!(
+            "expected second Tainted Pact choice, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(player, P0);
     assert_eq!((min, max), (0, 1));
@@ -109,7 +115,10 @@ fn tainted_pact_stops_immediately_on_duplicate_name() {
         .apply(P0, PlayerAction::ChooseObjects { objects: vec![] })
         .unwrap();
     let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
-        panic!("expected second unique card choice, got {:?}", engine.pending());
+        panic!(
+            "expected second unique card choice, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(options, vec![second]);
     engine

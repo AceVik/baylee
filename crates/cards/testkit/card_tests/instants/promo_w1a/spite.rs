@@ -49,7 +49,10 @@ fn spite_counters_noncreature_spell_and_ignores_creature_spell() {
             .find(|o| matches!(o.kind, CastModeKind::Face(0)))
             .expect("Spite (face 0) is offered");
         engine
-            .apply(P1, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P1,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     lk::aim(&mut engine, &[ring_spell], &[]);
@@ -86,7 +89,10 @@ fn malice_destroys_nonblack_creature_ignoring_regeneration() {
             .find(|o| matches!(o.kind, CastModeKind::Face(1)))
             .expect("Malice (face 1) is offered");
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {

@@ -13,7 +13,11 @@ fn desperate_ritual() -> CardIndex {
 fn desperate_ritual_adds_three_red_mana() {
     let mut engine = lk::game(SEED, &[], &[], &[desperate_ritual()], &[]);
 
-    lk::float(&mut engine, lk::P0, &[(ManaColor::Colorless, 1), (ManaColor::Red, 1)]);
+    lk::float(
+        &mut engine,
+        lk::P0,
+        &[(ManaColor::Colorless, 1), (ManaColor::Red, 1)],
+    );
     cast_with_floating(&mut engine, lk::P0, desperate_ritual());
     lk::settle(&mut engine);
 
@@ -33,7 +37,11 @@ fn desperate_ritual_splices_onto_arcane_and_stays_in_hand() {
     let ritual = in_hand(&engine, lk::P0, desperate_ritual()).unwrap();
     let hand_before = engine.state().zones.list(ZoneLocation::Hand(lk::P0)).len();
 
-    lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 1), (ManaColor::Red, 2)]);
+    lk::float(
+        &mut engine,
+        lk::P0,
+        &[(ManaColor::Blue, 1), (ManaColor::Red, 2)],
+    );
     cast_with_floating(&mut engine, lk::P0, index::REACH_THROUGH_MISTS);
     let Pending::ChooseCards {
         prompt: ChoicePrompt::Splice,

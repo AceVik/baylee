@@ -11,6 +11,37 @@ fn barbed_batterfist() -> CardIndex {
     card_index("93c2b91d-7d4e-483c-a11f-4a525f881503")
 }
 
+fn reach_main_declining_purgatory(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    for _ in 0..80 {
+        if matches!(engine.state().turn.phase, Phase::FirstMain)
+            && engine.state().turn.active == seat
+            && matches!(engine.pending(), Pending::Priority { player, .. } if *player == seat)
+        {
+            return;
+        }
+        match engine.pending().clone() {
+            Pending::YesNo { player, .. } => {
+                engine.apply(player, PlayerAction::YesNo(false)).unwrap();
+            }
+            Pending::Priority { player, .. } => {
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            Pending::ChooseAttackers { player, .. } => {
+                engine
+                    .apply(player, PlayerAction::DeclareAttackers { attackers: vec![] })
+                    .unwrap();
+            }
+            Pending::ChooseBlockers { player, .. } => {
+                engine
+                    .apply(player, PlayerAction::DeclareBlockers { blockers: vec![] })
+                    .unwrap();
+            }
+            other => panic!("unexpected pending reaching main with Purgatory: {other:?}"),
+        }
+    }
+    panic!("never reached main with Purgatory");
+}
+
 /// `Purgatory` ({2}{W}{B}, Enchantment):
 /// Exiles your dying nontoken creatures, while ignoring your dying tokens
 /// and your opponent's dying creatures.
@@ -29,14 +60,24 @@ fn purgatory_exiles_your_dying_nontoken_creatures_only() {
                 grizzly_bears(),
             ],
         )
-        .battlefield(1, &[festering_goblin()])
-        .hand(0, &[barbed_batterfist(), shock(), lightning_bolt(), lightning_bolt()])
+        .battlefield(1, &[gray_ogre()])
+        .hand(
+            0,
+            &[
+                barbed_batterfist(),
+                shock(),
+                lightning_bolt(),
+                lightning_bolt(),
+            ],
+        )
         .start();
     keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
+    reach_main_declining_purgatory(&mut engine, p0);
 
     let mountains = all_on_battlefield(&engine, p0, mountain());
-    tap_mana_where(&mut engine, p0, |id| id == mountains[0] || id == mountains[1]);
+    tap_mana_where(&mut engine, p0, |id| {
+        id == mountains[0] || id == mountains[1]
+    });
     cast_with_floating(&mut engine, p0, barbed_batterfist());
     pass_until(&mut engine, stack_is_empty);
     let rebel_token = tokens_of(&engine, p0)[0];
@@ -54,10 +95,16 @@ fn purgatory_exiles_your_dying_nontoken_creatures_only() {
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .is_empty()
+    );
 
     // Kill opponent's Festering Goblin -> stays in P1's graveyard.
-    let goblin = on_battlefield(&engine, p1, festering_goblin()).unwrap();
+    let goblin = on_battlefield(&engine, p1, gray_ogre()).unwrap();
     tap_mana_where(&mut engine, p0, |id| id == mountains[3]);
     cast_with_floating(&mut engine, p0, lightning_bolt());
     engine
@@ -70,11 +117,18 @@ fn purgatory_exiles_your_dying_nontoken_creatures_only() {
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
-    assert!(in_graveyard(&engine, p1, festering_goblin()).is_some());
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).is_empty());
+    assert!(in_graveyard(&engine, p1, gray_ogre()).is_some());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .is_empty()
+    );
 
     // Kill P0's nontoken Grizzly Bears -> exiled by Purgatory.
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p1);
+    reach_main_declining_purgatory(&mut engine, p0);
     let bears = on_battlefield(&engine, p0, grizzly_bears()).unwrap();
     cast_from_hand(&mut engine, p0, lightning_bolt());
     engine
@@ -97,11 +151,21 @@ fn purgatory_exiles_your_dying_nontoken_creatures_only() {
 fn purgatory_upkeep_pays_four_and_two_life_to_return_exiled_card() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, swamp())
-        .battlefield(0, &[purgatory(), mountain(), mountain(), mountain(), mountain(), grizzly_bears()])
+        .battlefield(
+            0,
+            &[
+                purgatory(),
+                mountain(),
+                mountain(),
+                mountain(),
+                mountain(),
+                grizzly_bears(),
+            ],
+        )
         .hand(0, &[lightning_bolt()])
         .start();
     keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
+    reach_main_declining_purgatory(&mut engine, p0);
 
     let bears = on_battlefield(&engine, p0, grizzly_bears()).unwrap();
     cast_from_hand(&mut engine, p0, lightning_bolt());
@@ -165,5 +229,11 @@ fn purgatory_upkeep_pays_four_and_two_life_to_return_exiled_card() {
 
     assert_eq!(life_of(&engine, p0), 18);
     assert!(on_battlefield(&engine, p0, grizzly_bears()).is_some());
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .is_empty()
+    );
 }

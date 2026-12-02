@@ -17,12 +17,25 @@ fn grinning_demon_loses_two_life_on_controller_upkeep_only() {
     let demon = lk::obj(&e, lk::P0, grinning_demon());
     assert_eq!(pt(&e, demon), (6, 6));
 
+    assert_eq!(
+        lk::life(&e, lk::P0),
+        18,
+        "Turn 1 controller upkeep triggered loss of 2 life"
+    );
     reach_their_main_phase(&mut e, lk::P1);
-    assert_eq!(lk::life(&e, lk::P0), 20);
+    assert_eq!(
+        lk::life(&e, lk::P0),
+        18,
+        "opponent upkeep does not trigger Grinning Demon"
+    );
     assert_eq!(lk::life(&e, lk::P1), 20);
 
     reach_their_main_phase(&mut e, lk::P0);
-    assert_eq!(lk::life(&e, lk::P0), 18);
+    assert_eq!(
+        lk::life(&e, lk::P0),
+        16,
+        "Turn 3 controller upkeep loses another 2 life"
+    );
     assert_eq!(lk::life(&e, lk::P1), 20);
 }
 

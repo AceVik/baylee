@@ -13,7 +13,7 @@ card!(
     oracle_id = "3ba50802-57d0-450e-9e2f-a46a09d2f6bb",
     scryfall_id = "4ffd5c52-f260-400c-b088-8792282509a5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Seedtime",
         mana_cost = mana!("{1}{G}"),

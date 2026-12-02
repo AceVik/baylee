@@ -14,7 +14,7 @@ card!(
     oracle_id = "b51c8659-ec4f-4213-beb1-49a7acd7366c",
     scryfall_id = "8d86f7f8-492d-4e19-8b61-39084c6299ac",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Turbulent Wetlands",
         types = TypeSet::LAND,

@@ -25,7 +25,7 @@ fn necropotence_skips_draw_step_and_exiles_face_down_until_end_step() {
     reach_their_main_phase(&mut engine, p1);
     let lib_before_p0_turn2 = library_size(&engine, p0);
     let hand_before_p0_turn2 = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     assert_eq!(library_size(&engine, p0), lib_before_p0_turn2);
     assert_eq!(
         engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
@@ -38,7 +38,7 @@ fn necropotence_skips_draw_step_and_exiles_face_down_until_end_step() {
         .list(ZoneLocation::Library(p0))
         .last()
         .unwrap();
-    activate(&mut engine, p0, necropotence(), 0);
+    activate(&mut engine, p0, necropotence(), 2);
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(life_of(&engine, p0), 19);
@@ -69,7 +69,13 @@ fn necropotence_skips_draw_step_and_exiles_face_down_until_end_step() {
     assert!(in_graveyard(&engine, p0, necropotence()).is_some());
 
     reach_their_main_phase(&mut engine, p1);
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .is_empty()
+    );
     assert!(
         in_hand(&engine, p0, forest()).is_some(),
         "card returned to hand at P0's end step even after Necropotence left"
@@ -92,13 +98,11 @@ fn necropotence_exiles_your_discarded_cards_and_ignores_opponents() {
     reach_main_phase(&mut engine, p0);
 
     // Reach P0's cleanup discard prompt with 8 cards in hand.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
-    let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
-        unreachable!()
-    };
-    let discarded = options[0];
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p0),
+    );
+    let discarded = engine.state().zones.list(ZoneLocation::Hand(p0))[0];
     engine
         .apply(
             p0,
@@ -115,7 +119,10 @@ fn necropotence_exiles_your_discarded_cards_and_ignores_opponents() {
         in_graveyard(&engine, p0, forest()).is_none(),
         "Necropotence exiled your discarded card from your graveyard"
     );
-    assert_eq!(engine.state().zones.list(ZoneLocation::Exile(p0)), &[discarded]);
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Exile(p0)),
+        &[discarded]
+    );
     assert!(
         !engine
             .state()
@@ -125,21 +132,26 @@ fn necropotence_exiles_your_discarded_cards_and_ignores_opponents() {
     );
 
     // P1 started with 7 and drew 1 for turn -> 8 cards -> discards 1 to P1's graveyard.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p1)
-    });
-    let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
-        unreachable!()
-    };
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::DiscardChoice { player, .. } if *player == p1),
+    );
+    let p1_discard = engine.state().zones.list(ZoneLocation::Hand(p1))[0];
     engine
         .apply(
             p1,
             PlayerAction::ChooseObjects {
-                objects: vec![options[0]],
+                objects: vec![p1_discard],
             },
         )
         .unwrap();
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     assert!(in_graveyard(&engine, p1, mountain()).is_some());
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p1)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p1))
+            .is_empty()
+    );
 }

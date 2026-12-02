@@ -13,7 +13,7 @@ card!(
     scryfall_id = "93294349-75ae-4a6b-896d-b403a5d69e98",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Argothian Wurm",
         mana_cost = mana!("{3}{G}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "4744b086-fea2-4992-bfef-68c58cdf9cf0",
     scryfall_id = "f93b22de-93f3-4f05-8960-fa6a539ea882",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Wax",

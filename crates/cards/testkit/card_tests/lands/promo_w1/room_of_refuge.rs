@@ -36,7 +36,12 @@ fn room_of_refuge_chooses_color_enters_tapped_makes_chosen_and_pumps_at_sorcery_
 
     activate(&mut engine, p0, room_of_refuge(), 0);
     assert!(matches!(engine.pending(), Pending::Priority { .. }));
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        1
+    );
     assert_eq!(engine.state().players[0].mana_pool.total(), 1);
     assert!(is_tapped(&engine, land));
 

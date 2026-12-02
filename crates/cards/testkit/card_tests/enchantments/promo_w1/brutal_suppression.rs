@@ -200,13 +200,18 @@ fn brutal_suppression_ignores_rebel_token_activated_abilities() {
     pass_until(&mut engine, stack_is_empty);
 
     // Wait for summoning sickness to wear off on P0's next turn, then ping with Rebel token.
-    reach_main_phase(&mut engine, p0);
+    next_own_main(&mut engine, p0);
+    let granted_idx = priority_offer(&engine)
+        .abilities
+        .iter()
+        .find_map(|&(src, idx)| (src == rebel_token).then_some(idx))
+        .expect("rebel token has Hermetic Study's granted ping ability");
     engine
         .apply(
             p0,
             PlayerAction::ActivateAbility {
                 source: rebel_token,
-                ability_index: 0,
+                ability_index: granted_idx,
             },
         )
         .unwrap();

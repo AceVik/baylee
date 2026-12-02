@@ -9,7 +9,7 @@ card!(
     index = index::CRUMBLING_SANCTUARY,
     oracle_id = "f9269fda-e1e6-4e10-9a64-26e8c0f38b0c",
     scryfall_id = "d8fa6d6c-c1cd-46f3-8430-94f67be55bf7",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crumbling Sanctuary",
         mana_cost = mana!("{5}"),

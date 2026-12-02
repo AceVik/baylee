@@ -13,9 +13,10 @@ fn resolve_pandemonium(
     target_player: PlayerId,
     accept: bool,
 ) {
-    pass_until(engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == controller)
-    });
+    pass_until(
+        engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == controller),
+    );
     engine
         .apply(
             controller,
@@ -35,7 +36,9 @@ fn resolve_pandemonium(
             } if *player == controller
         )
     });
-    engine.apply(controller, PlayerAction::YesNo(accept)).unwrap();
+    engine
+        .apply(controller, PlayerAction::YesNo(accept))
+        .unwrap();
     pass_until(engine, stack_is_empty);
 }
 
@@ -46,7 +49,17 @@ fn resolve_pandemonium(
 fn pandemonium_triggers_on_any_players_entering_creature_accept_or_decline() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[pandemonium(), mountain(), mountain(), mountain(), mountain(), mountain()])
+        .battlefield(
+            0,
+            &[
+                pandemonium(),
+                mountain(),
+                mountain(),
+                mountain(),
+                mountain(),
+                mountain(),
+            ],
+        )
         .battlefield(1, &[forest(), forest(), mountain(), mountain(), mountain()])
         .hand(0, &[earth_elemental()])
         .hand(1, &[grizzly_bears(), gray_ogre()])

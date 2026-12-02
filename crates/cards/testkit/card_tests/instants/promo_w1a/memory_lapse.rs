@@ -58,7 +58,11 @@ fn memory_lapse_does_not_tuck_uncounterable_spell() {
     );
     let bears = lk::obj(&engine, P1, index::GRIZZLY_BEARS);
 
-    lk::float(&mut engine, P0, &[(ManaColor::Black, 1), (ManaColor::Green, 1)]);
+    lk::float(
+        &mut engine,
+        P0,
+        &[(ManaColor::Black, 1), (ManaColor::Green, 1)],
+    );
     cast_with_floating(&mut engine, P0, abrupt_decay());
     lk::aim(&mut engine, &[bears], &[]);
     let decay = on_stack(&engine, abrupt_decay()).expect("Abrupt Decay on stack");

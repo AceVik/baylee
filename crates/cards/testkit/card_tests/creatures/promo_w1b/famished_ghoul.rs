@@ -56,7 +56,10 @@ fn famished_ghoul_exiles_up_to_two_cards_from_one_graveyard_only() {
         assert!(targets.contains(card));
     }
     for card in &p0_gy {
-        assert!(!targets.contains(card), "must target from a single graveyard");
+        assert!(
+            !targets.contains(card),
+            "must target from a single graveyard"
+        );
     }
 
     lk::aim(&mut e, &p1_gy, &[]);

@@ -36,14 +36,13 @@ fn elfhame_sanctuary_optional_upkeep_search_skips_draw_step_only_when_used() {
     });
     if matches!(engine.pending(), Pending::YesNo { .. }) {
         engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
-        pass_until(&mut engine, |e| {
-            matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-        });
+        pass_until(
+            &mut engine,
+            |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+        );
     }
     let Pending::ChooseCards {
-        options,
-        prompt,
-        ..
+        options, prompt, ..
     } = engine.pending().clone()
     else {
         unreachable!()

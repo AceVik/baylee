@@ -10,7 +10,7 @@ card!(
     oracle_id = "02b5acf3-47cb-4d39-9307-e02656f1879b",
     scryfall_id = "29306305-cb71-4fef-bf86-f5deb4e7e561",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Strategic Planning",
         mana_cost = mana!("{1}{U}"),

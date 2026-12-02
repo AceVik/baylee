@@ -13,7 +13,7 @@ card!(
     oracle_id = "31ea4f3f-392a-4319-a95b-eb28790a80e6",
     scryfall_id = "39c805e3-82cd-42a9-80fe-8d81712a94ea",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Konstrari Annex",
         types = TypeSet::LAND,

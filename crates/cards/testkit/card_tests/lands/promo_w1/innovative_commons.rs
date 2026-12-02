@@ -9,10 +9,5 @@ fn innovative_commons() -> CardIndex {
 
 #[test]
 fn innovative_commons_checks_for_controlled_planeswalker_and_makes_blue_or_red() {
-    check_planeswalker_dual(
-        innovative_commons(),
-        ManaColor::Blue,
-        ManaColor::Red,
-        6_030,
-    );
+    check_planeswalker_dual(innovative_commons(), ManaColor::Blue, ManaColor::Red, 6_030);
 }

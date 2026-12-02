@@ -54,13 +54,7 @@ fn guiltfeeder_has_fear_and_drains_defending_player_by_graveyard_size_only_when_
     );
 
     // Blocked: trigger does not fire and defending player loses no life.
-    let mut e_blk = lk::game(
-        SEED,
-        &[guiltfeeder()],
-        &[index::SCATHE_ZOMBIES],
-        &[],
-        &[],
-    );
+    let mut e_blk = lk::game(SEED, &[guiltfeeder()], &[index::SCATHE_ZOMBIES], &[], &[]);
     seed_graveyard(&mut e_blk, lk::P1, 5);
     let feeder_b = lk::obj(&e_blk, lk::P0, guiltfeeder());
     let zombies_b = lk::obj(&e_blk, lk::P1, index::SCATHE_ZOMBIES);

@@ -11,7 +11,7 @@ card!(
     index = index::ROOM_OF_REFUGE,
     oracle_id = "27d5b2eb-94fe-45fb-806c-354044de7ba5",
     scryfall_id = "9a467560-6676-4fc2-9400-768a79650aa4",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Room of Refuge",
         types = TypeSet::LAND,

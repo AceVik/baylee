@@ -37,6 +37,9 @@ fn lunar_avenger_sunbursts_and_spends_counters_for_haste_flying_and_first_strike
 
     // Mode 2 = Haste (lets it attack same turn); Mode 0 = Flying (evades Gray Ogre).
     activate(&mut engine, p0, lunar_avenger(), 0);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCastMode { .. })
+    });
     let haste = choose_cast_kind(&engine, CastModeKind::Mode(2));
     engine.apply(p0, PlayerAction::ChooseMode(haste)).unwrap();
     pass_until(&mut engine, stack_is_empty);
@@ -44,6 +47,9 @@ fn lunar_avenger_sunbursts_and_spends_counters_for_haste_flying_and_first_strike
     assert_eq!(pt(&engine, avenger), (4, 4));
 
     activate(&mut engine, p0, lunar_avenger(), 0);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCastMode { .. })
+    });
     let flying = choose_cast_kind(&engine, CastModeKind::Mode(0));
     engine.apply(p0, PlayerAction::ChooseMode(flying)).unwrap();
     pass_until(&mut engine, stack_is_empty);
@@ -64,6 +70,9 @@ fn lunar_avenger_sunbursts_and_spends_counters_for_haste_flying_and_first_strike
 
     assert!(walk_to_own_main(&mut engine, p0));
     activate(&mut engine, p0, lunar_avenger(), 0);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseCastMode { .. })
+    });
     let first = choose_cast_kind(&engine, CastModeKind::Mode(1));
     engine.apply(p0, PlayerAction::ChooseMode(first)).unwrap();
     pass_until(&mut engine, stack_is_empty);

@@ -11,7 +11,7 @@ card!(
     oracle_id = "e69252a6-8c27-4af9-8cbe-11eb416a6a46",
     scryfall_id = "5b3c5144-7e15-46c6-b819-d729ecb30bb1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Krosan Reclamation",
         mana_cost = mana!("{1}{G}"),

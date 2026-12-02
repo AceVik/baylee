@@ -71,7 +71,10 @@ fn aluren_lets_any_player_cast_low_mv_creatures_for_free_at_instant_speed() {
 fn aluren_ignores_high_mv_creatures_and_noncreature_spells() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, plains())
-        .battlefield(0, &[aluren(), plains(), plains(), plains(), plains(), plains()])
+        .battlefield(
+            0,
+            &[aluren(), plains(), plains(), plains(), plains(), plains()],
+        )
         .hand(0, &[serra_angel(), oath_of_lieges()])
         .start();
     keep_mulligans(&mut engine);
@@ -94,6 +97,12 @@ fn aluren_ignores_high_mv_creatures_and_noncreature_spells() {
     assert_eq!(player, p0);
     let angel = in_hand(&engine, p0, serra_angel()).unwrap();
     let oath = in_hand(&engine, p0, oath_of_lieges()).unwrap();
-    assert!(!legal.castable_once_paid(angel), "MV 5 creature has no flash");
-    assert!(!legal.castable_once_paid(oath), "noncreature MV 2 enchantment has no flash");
+    assert!(
+        !legal.castable_once_paid(angel),
+        "MV 5 creature has no flash"
+    );
+    assert!(
+        !legal.castable_once_paid(oath),
+        "noncreature MV 2 enchantment has no flash"
+    );
 }

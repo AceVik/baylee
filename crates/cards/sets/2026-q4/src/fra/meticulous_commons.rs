@@ -13,7 +13,7 @@ card!(
     oracle_id = "7fdd471f-ec95-4aa7-8f8a-ad8946de5ab4",
     scryfall_id = "93ac525e-1919-43dd-aba4-073b7e4c1768",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Meticulous Commons",
         types = TypeSet::LAND,

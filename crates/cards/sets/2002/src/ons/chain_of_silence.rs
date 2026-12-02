@@ -10,7 +10,7 @@ card!(
     oracle_id = "d7b476ed-fc50-4804-8375-488a9e2ab184",
     scryfall_id = "9a60ac8e-11eb-433f-86f9-8e593b38c617",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chain of Silence",
         mana_cost = mana!("{1}{W}"),

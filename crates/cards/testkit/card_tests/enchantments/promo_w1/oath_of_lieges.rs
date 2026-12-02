@@ -8,9 +8,10 @@ fn oath_of_lieges() -> CardIndex {
 }
 
 fn step_upkeep_oath(engine: &mut Engine<RegistryLookup>, active: PlayerId, target: PlayerId) {
-    pass_until(engine, |e| {
-        matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == active)
-    });
+    pass_until(
+        engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == active),
+    );
     engine
         .apply(
             active,
@@ -71,7 +72,7 @@ fn oath_of_lieges_ramps_whichever_player_trails_on_lands() {
     assert!(all_on_battlefield(&engine, p1, plains()).is_empty());
 
     // P0 (4) == P1 (4) on P0's upkeep -> no trigger; P0 plays 5th Plains -> P1 (4 < 5) triggers!
-    reach_main_phase(&mut engine, p0);
+    reach_their_main_phase(&mut engine, p0);
     assert_eq!(all_on_battlefield(&engine, p0, plains()).len(), 4);
     play_land(&mut engine, p0, plains());
 

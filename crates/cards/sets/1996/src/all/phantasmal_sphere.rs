@@ -15,7 +15,7 @@ card!(
     scryfall_id = "a84617c7-c70a-497c-b834-3d98346180cf",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phantasmal Sphere",
         mana_cost = mana!("{1}{U}"),

@@ -21,7 +21,9 @@ fn artificial_anomaly_taps_for_c_drains_opponents_and_creates_tapped_new_planet(
 
     activate(&mut engine, p0, artificial_anomaly(), 0);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
     assert!(is_tapped(&engine, land));
@@ -85,6 +87,13 @@ fn artificial_anomaly_taps_for_c_drains_opponents_and_creates_tapped_new_planet(
         .iter()
         .all(|c| options.contains(c))
     );
-    engine.apply(p0, PlayerAction::ChooseColor(ManaColor::Red)).unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Red), 1);
+    engine
+        .apply(p0, PlayerAction::ChooseColor(ManaColor::Red))
+        .unwrap();
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Red),
+        1
+    );
 }

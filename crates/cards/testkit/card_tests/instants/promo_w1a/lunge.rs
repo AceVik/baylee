@@ -36,7 +36,10 @@ fn lunge_deals_2_to_creature_and_2_to_player() {
         ..
     } = engine.pending().clone()
     else {
-        panic!("expected creature target prompt, got {:?}", engine.pending());
+        panic!(
+            "expected creature target prompt, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(options, vec![bears]);
     assert!(player_options.is_empty());
@@ -93,7 +96,10 @@ fn lunge_can_target_a_planeswalker_as_second_target() {
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
         panic!("expected second target prompt, got {:?}", engine.pending());
     };
-    assert!(options.contains(&karn), "planeswalker is a legal second target");
+    assert!(
+        options.contains(&karn),
+        "planeswalker is a legal second target"
+    );
     lk::aim(&mut engine, &[karn], &[]);
     lk::settle(&mut engine);
 

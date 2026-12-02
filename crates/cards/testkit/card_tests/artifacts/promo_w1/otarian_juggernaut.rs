@@ -28,34 +28,26 @@ fn otarian_juggernaut_threshold_grants_power_and_must_attack_while_evading_walls
 
     // At 6 cards in graveyard: 2/3, and NOT forced to attack.
     assert_eq!(pt(&engine, jugg), (2, 3));
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
-        .apply(
-            p0,
-            PlayerAction::DeclareAttackers {
-                attackers: vec![],
-            },
-        )
+        .apply(p0, PlayerAction::DeclareAttackers { attackers: vec![] })
         .expect("under threshold, passing combat with zero attackers is legal");
 
     // Put a 7th card into P0's graveyard -> Threshold active: 5/3 and attacks if able.
-    assert!(walk_to_own_main(&mut engine, p0));
     let _ = hand_to_graveyard(&mut engine, p0, forest());
+    next_own_main(&mut engine, p0);
     assert_eq!(pt(&engine, jugg), (5, 3));
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     assert!(
         engine
-            .apply(
-                p0,
-                PlayerAction::DeclareAttackers {
-                    attackers: vec![],
-                }
-            )
+            .apply(p0, PlayerAction::DeclareAttackers { attackers: vec![] })
             .is_err(),
         "Threshold forces Otarian Juggernaut to attack if able"
     );
@@ -64,21 +56,21 @@ fn otarian_juggernaut_threshold_grants_power_and_must_attack_while_evading_walls
         .apply(
             p0,
             PlayerAction::DeclareAttackers {
-                attackers: vec![jugg],
+                attackers: vec![(jugg, Defender::Player(p1))],
             },
         )
         .unwrap();
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseBlockers { .. })
     });
-    let Pending::ChooseBlockers { options, .. } = engine.pending().clone() else {
+    let Pending::ChooseBlockers { blockers, .. } = engine.pending().clone() else {
         unreachable!();
     };
     assert!(
-        !legends_kit::may_block(&options, wall, jugg),
+        !legends_kit::may_block(&blockers, wall, jugg),
         "Otarian Juggernaut can't be blocked by Walls"
     );
-    assert!(legends_kit::may_block(&options, elves, jugg));
+    assert!(legends_kit::may_block(&blockers, elves, jugg));
     legends_kit::block(&mut engine, &[]);
     legends_kit::through_combat(&mut engine);
     assert_eq!(legends_kit::life(&engine, p1), 15);

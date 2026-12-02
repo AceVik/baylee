@@ -12,7 +12,7 @@ card!(
     oracle_id = "4af20f8c-2ba0-49d5-a64e-d3668cec30cd",
     scryfall_id = "3d6d91df-008b-48f2-a84f-550702fbcdb3",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mind Swords",
         mana_cost = mana!("{1}{B}"),

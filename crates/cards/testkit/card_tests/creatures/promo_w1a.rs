@@ -6,7 +6,6 @@ use super::*;
 mod argothian_wurm;
 mod benevolent_unicorn;
 mod benjamin_sisko_besieged;
-mod chameleon_spirit;
 mod crovax_the_cursed;
 mod deathcoil_wurm;
 mod dream_thrush;

@@ -12,7 +12,7 @@ card!(
     oracle_id = "be014a79-5550-4f79-8789-b4d6783d7ec8",
     scryfall_id = "df8012c1-76ec-4c36-8b38-5bc41ce5e156",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wormfang Newt",
         mana_cost = mana!("{1}{U}"),

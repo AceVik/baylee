@@ -31,7 +31,7 @@ card!(
     oracle_id = "75c626fb-9dfc-4a94-b59f-f0e45c7b2f56",
     scryfall_id = "b7ddfdb5-3981-4954-af5f-2459d22ec575",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dega Sanctuary",
         mana_cost = mana!("{2}{W}"),

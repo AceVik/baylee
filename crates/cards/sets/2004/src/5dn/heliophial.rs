@@ -10,7 +10,7 @@ card!(
     index = index::HELIOPHIAL,
     oracle_id = "6c3be36d-2461-4e38-9ab4-4394cd4996e7",
     scryfall_id = "4d65fa8e-6944-4fe8-b7b4-c77dfbddf605",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heliophial",
         mana_cost = mana!("{5}"),

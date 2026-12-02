@@ -16,7 +16,13 @@ fn collective_restraint_taxes_attackers_by_basic_land_type_count() {
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
             0,
-            &[collective_restraint(), plains(), island(), island(), forest()],
+            &[
+                collective_restraint(),
+                plains(),
+                island(),
+                island(),
+                forest(),
+            ],
         )
         .battlefield(
             1,
@@ -36,9 +42,10 @@ fn collective_restraint_taxes_attackers_by_basic_land_type_count() {
 
     let bears = on_battlefield(&engine, p1, grizzly_bears()).unwrap();
     let ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
 
     // Domain = 3 (Plains, Island, Forest): two attackers require {6}, out of reach of 4 Mountains.
     assert!(
@@ -46,10 +53,7 @@ fn collective_restraint_taxes_attackers_by_basic_land_type_count() {
             .apply(
                 p1,
                 PlayerAction::DeclareAttackers {
-                    attackers: vec![
-                        (bears, Defender::Player(p0)),
-                        (ogre, Defender::Player(p0)),
-                    ],
+                    attackers: vec![(bears, Defender::Player(p0)), (ogre, Defender::Player(p0)),],
                 },
             )
             .is_err()
@@ -96,17 +100,15 @@ fn collective_restraint_with_zero_basic_land_types_imposes_no_tax() {
 
     let bears = on_battlefield(&engine, p1, grizzly_bears()).unwrap();
     let ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
             PlayerAction::DeclareAttackers {
-                attackers: vec![
-                    (bears, Defender::Player(p0)),
-                    (ogre, Defender::Player(p0)),
-                ],
+                attackers: vec![(bears, Defender::Player(p0)), (ogre, Defender::Player(p0))],
             },
         )
         .unwrap();

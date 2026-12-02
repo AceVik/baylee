@@ -16,7 +16,11 @@ fn cast_mind_rot_with_confessor_answers(
     victim: PlayerId,
     decisions: &[bool],
 ) {
-    lk::float(e, lk::P0, &[(ManaColor::Black, 1), (ManaColor::Colorless, 2)]);
+    lk::float(
+        e,
+        lk::P0,
+        &[(ManaColor::Black, 1), (ManaColor::Colorless, 2)],
+    );
     lk::announce(e, lk::P0, index::MIND_ROT, 0, 0, &[], &[victim]);
     let mut answered = 0;
     for _ in 0..40 {
@@ -42,7 +46,11 @@ fn cast_mind_rot_with_confessor_answers(
                 prompt: YesNoPrompt::MayDo,
                 ..
             } => {
-                assert_eq!(player, lk::P0, "Confessor's controller makes the may choice");
+                assert_eq!(
+                    player,
+                    lk::P0,
+                    "Confessor's controller makes the may choice"
+                );
                 let take = decisions[answered];
                 answered += 1;
                 e.apply(player, PlayerAction::YesNo(take)).unwrap();

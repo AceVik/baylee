@@ -24,6 +24,17 @@ fn psychic_puppetry_taps_untaps_and_allows_declining() {
     // Tap untapped Mountain.
     lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 2)]);
     cast_with_floating(&mut engine, lk::P0, psychic_puppetry());
+    if matches!(
+        engine.pending(),
+        Pending::ChooseCards {
+            prompt: ChoicePrompt::Splice,
+            ..
+        }
+    ) {
+        engine
+            .apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![] })
+            .unwrap();
+    }
     lk::aim(&mut engine, &[mtn], &[]);
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::YesNo { .. })
@@ -35,6 +46,17 @@ fn psychic_puppetry_taps_untaps_and_allows_declining() {
     // Untap tapped Mountain.
     lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 2)]);
     cast_with_floating(&mut engine, lk::P0, psychic_puppetry());
+    if matches!(
+        engine.pending(),
+        Pending::ChooseCards {
+            prompt: ChoicePrompt::Splice,
+            ..
+        }
+    ) {
+        engine
+            .apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![] })
+            .unwrap();
+    }
     lk::aim(&mut engine, &[mtn], &[]);
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::YesNo { .. })

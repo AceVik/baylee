@@ -9,7 +9,7 @@ card!(
     index = index::MASK_OF_INTOLERANCE,
     oracle_id = "990d4798-3f59-462d-952c-777da5af1c41",
     scryfall_id = "f623ae51-5f15-4153-b2ed-d03b57b7db54",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mask of Intolerance",
         mana_cost = mana!("{2}"),

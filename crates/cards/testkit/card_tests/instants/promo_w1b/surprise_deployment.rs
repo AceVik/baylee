@@ -22,18 +22,18 @@ fn surprise_deployment_combat_only_puts_nonwhite_creature_and_returns_at_end_ste
         ],
         &[],
     );
-    let sd_id = in_hand(&engine, lk::P0, surprise_deployment()).unwrap();
     let bears = in_hand(&engine, lk::P0, grizzly_bears()).unwrap();
     let knight = in_hand(&engine, lk::P0, white_knight()).unwrap();
     let ring = in_hand(&engine, lk::P0, sol_ring()).unwrap();
 
     // Cannot be cast during FirstMain.
     lk::float(&mut engine, lk::P0, &[(ManaColor::White, 4)]);
-    assert!(!lk::castable(&engine, lk::P0, sd_id));
+    assert!(!lk::castable(&engine, lk::P0, surprise_deployment()));
 
     // Legal during combat.
     lk::to_step(&mut engine, lk::P0, Step::CombatBegin);
-    assert!(lk::castable(&engine, lk::P0, sd_id));
+    lk::float(&mut engine, lk::P0, &[(ManaColor::White, 4)]);
+    assert!(lk::castable(&engine, lk::P0, surprise_deployment()));
     cast_with_floating(&mut engine, lk::P0, surprise_deployment());
 
     loop {
@@ -69,7 +69,7 @@ fn surprise_deployment_combat_only_puts_nonwhite_creature_and_returns_at_end_ste
     assert!(on_battlefield(&engine, lk::P0, grizzly_bears()).is_some());
 
     // End step delayed trigger returns Grizzly Bears to hand.
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
     assert!(on_battlefield(&engine, lk::P0, grizzly_bears()).is_none());
     assert!(in_hand(&engine, lk::P0, grizzly_bears()).is_some());
 }

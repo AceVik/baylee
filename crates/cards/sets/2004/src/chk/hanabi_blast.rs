@@ -10,7 +10,7 @@ card!(
     oracle_id = "8e47b355-98fe-452a-a81e-b901c1f2cb6f",
     scryfall_id = "881fecf4-8c14-4614-84bd-c1a3dcdbb5ff",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hanabi Blast",
         mana_cost = mana!("{1}{R}{R}"),

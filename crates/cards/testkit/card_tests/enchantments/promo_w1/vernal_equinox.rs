@@ -32,7 +32,10 @@ fn vernal_equinox_grants_flash_to_creatures_and_enchantments_only() {
             ],
         )
         .battlefield(1, &[mountain(), mountain(), mountain()])
-        .hand(0, &[grizzly_bears(), oath_of_lieges(), counsel_of_the_soratami()])
+        .hand(
+            0,
+            &[grizzly_bears(), oath_of_lieges(), counsel_of_the_soratami()],
+        )
         .hand(1, &[gray_ogre()])
         .start();
     keep_mulligans(&mut engine);
@@ -62,7 +65,10 @@ fn vernal_equinox_grants_flash_to_creatures_and_enchantments_only() {
     let sorcery = in_hand(&engine, p0, counsel_of_the_soratami()).unwrap();
     assert!(legal.castable_once_paid(bears), "creature gains flash");
     assert!(legal.castable_once_paid(oath), "enchantment gains flash");
-    assert!(!legal.castable_once_paid(sorcery), "sorcery does not gain flash");
+    assert!(
+        !legal.castable_once_paid(sorcery),
+        "sorcery does not gain flash"
+    );
 
     let plains_ids = all_on_battlefield(&engine, p0, plains());
     let forest_ids = all_on_battlefield(&engine, p0, forest());

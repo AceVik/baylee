@@ -12,7 +12,7 @@ card!(
     scryfall_id = "01084157-60e5-4693-bbec-be60b0b4e04f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jolrael, Empress of Beasts",
         mana_cost = mana!("{3}{G}{G}"),

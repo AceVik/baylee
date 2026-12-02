@@ -11,7 +11,7 @@ card!(
     oracle_id = "8adbba6e-03ef-4278-aec5-8a4496b377a8",
     scryfall_id = "942cf220-472c-48f6-8f60-993939ea5ab8",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Abandon Hope",
         mana_cost = mana!("{X}{1}{B}"),

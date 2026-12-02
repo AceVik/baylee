@@ -34,7 +34,10 @@ fn hanabi_blast_deals_two_to_player_returns_to_hand_then_discards_random() {
     lk::cast_at(&mut engine, lk::P0, hanabi_blast(), &[bears], &[]);
 
     assert!(in_graveyard(&engine, lk::P1, grizzly_bears()).is_some());
-    assert_eq!(engine.state().zones.list(ZoneLocation::Hand(lk::P0)).len(), 1);
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Hand(lk::P0)).len(),
+        1
+    );
     assert_eq!(
         engine
             .state()

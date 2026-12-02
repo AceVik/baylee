@@ -87,6 +87,13 @@ fn take_a_trip_to_draws_two_damages_each_opponent_and_exiles_to_play_as_land() {
     cross_into_the_next_own_main(&mut engine, p0);
     assert!(!is_tapped(&engine, land));
     activate(&mut engine, p0, value_town(), 0);
-    engine.apply(p0, PlayerAction::ChooseColor(ManaColor::Blue)).unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Blue), 1);
+    engine
+        .apply(p0, PlayerAction::ChooseColor(ManaColor::Blue))
+        .unwrap();
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Blue),
+        1
+    );
 }

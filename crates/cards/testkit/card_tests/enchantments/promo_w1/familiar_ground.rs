@@ -14,7 +14,15 @@ fn familiar_ground() -> CardIndex {
 fn familiar_ground_caps_blockers_on_your_creatures_only() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[familiar_ground(), earth_elemental(), grizzly_bears(), llanowar_elves()])
+        .battlefield(
+            0,
+            &[
+                familiar_ground(),
+                earth_elemental(),
+                grizzly_bears(),
+                llanowar_elves(),
+            ],
+        )
         .battlefield(1, &[grizzly_bears(), gray_ogre()])
         .start();
     keep_mulligans(&mut engine);
@@ -25,9 +33,10 @@ fn familiar_ground_caps_blockers_on_your_creatures_only() {
     let p1_ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
 
     // P0 attacks with Earth Elemental -> P1 cannot double-block it.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -36,9 +45,10 @@ fn familiar_ground_caps_blockers_on_your_creatures_only() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p1),
+    );
     assert!(
         engine
             .apply(
@@ -67,9 +77,10 @@ fn familiar_ground_caps_blockers_on_your_creatures_only() {
     // On P1's turn, P1 attacks with Gray Ogre -> P0 CAN double-block it (Familiar Ground helps P0 only).
     let p0_bears = on_battlefield(&engine, p0, grizzly_bears()).unwrap();
     let p0_elves = on_battlefield(&engine, p0, llanowar_elves()).unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -78,9 +89,10 @@ fn familiar_ground_caps_blockers_on_your_creatures_only() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -89,8 +101,21 @@ fn familiar_ground_caps_blockers_on_your_creatures_only() {
             },
         )
         .expect("opponent's attackers are not protected by your Familiar Ground");
-    pass_until(&mut engine, |e| {
-        e.state().turn.phase == Phase::SecondMain && stack_is_empty(e)
-    });
+    loop {
+        if engine.state().turn.phase == Phase::SecondMain && stack_is_empty(&engine) {
+            break;
+        }
+        match engine.pending().clone() {
+            Pending::Priority { player, .. } => {
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            Pending::ChooseNumber { player, min, .. } => {
+                engine
+                    .apply(player, PlayerAction::ChooseNumber(min))
+                    .unwrap();
+            }
+            other => panic!("unexpected pending during combat: {other:?}"),
+        }
+    }
     assert!(in_graveyard(&engine, p1, gray_ogre()).is_some());
 }

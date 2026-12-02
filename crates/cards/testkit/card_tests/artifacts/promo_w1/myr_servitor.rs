@@ -20,7 +20,7 @@ fn myr_servitor_returns_all_graveyard_servitors_for_each_player() {
     let _ = hand_to_graveyard(&mut engine, p0, myr_servitor());
     let _ = hand_to_graveyard(&mut engine, p1, myr_servitor());
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     assert_eq!(all_on_battlefield(&engine, p0, myr_servitor()).len(), 2);
     assert_eq!(
         all_on_battlefield(&engine, p1, myr_servitor()).len(),
@@ -46,7 +46,6 @@ fn myr_servitor_intervening_if_aborts_if_source_leaves_before_resolution() {
 
     let _ = hand_to_graveyard(&mut engine, p1, myr_servitor());
     let bf_servitor = on_battlefield(&engine, p1, myr_servitor()).unwrap();
-    let ruby = on_battlefield(&engine, p0, mox_ruby()).unwrap();
 
     pass_until(&mut engine, |e| {
         e.state().turn.active == p1
@@ -55,9 +54,7 @@ fn myr_servitor_intervening_if_aborts_if_source_leaves_before_resolution() {
             && matches!(e.pending(), Pending::Priority { player, .. } if *player == p0)
     });
 
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: ruby })
-        .unwrap();
+    activate(&mut engine, p0, mox_ruby(), 0);
     cast_with_floating(&mut engine, p0, lightning_bolt());
     let _ = aim_at(&mut engine, p0, bf_servitor);
     pass_until(&mut engine, stack_is_empty);
@@ -66,5 +63,8 @@ fn myr_servitor_intervening_if_aborts_if_source_leaves_before_resolution() {
         all_on_battlefield(&engine, p1, myr_servitor()).is_empty(),
         "killing the triggering Myr Servitor before resolution cancels returning any Servitor"
     );
-    assert_eq!(engine.state().zones.list(ZoneLocation::Graveyard(p1)).len(), 2);
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Graveyard(p1)).len(),
+        2
+    );
 }

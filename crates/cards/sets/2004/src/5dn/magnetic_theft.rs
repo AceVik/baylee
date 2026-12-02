@@ -13,7 +13,7 @@ card!(
     oracle_id = "9b22cc97-003f-4227-acdc-7a0857674b67",
     scryfall_id = "de0c1e37-fedc-43d9-97fd-b797c6c2fbbe",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Magnetic Theft",
         mana_cost = mana!("{R}"),

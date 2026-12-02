@@ -10,7 +10,7 @@ card!(
     oracle_id = "1579bf86-4400-4467-88e8-1c5ba1209804",
     scryfall_id = "9035dda8-5ad3-4169-b281-83d6ca55b71e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Recoil",
         mana_cost = mana!("{1}{U}{B}"),

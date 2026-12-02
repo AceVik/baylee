@@ -13,7 +13,7 @@ card!(
     scryfall_id = "6cf853b8-4479-424d-998a-4fc53456c38b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Benjamin Sisko, Besieged",
         mana_cost = mana!("{4}{G}{G}"),

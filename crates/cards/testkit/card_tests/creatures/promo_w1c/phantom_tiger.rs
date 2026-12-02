@@ -24,7 +24,11 @@ fn phantom_tiger_prevents_damage_until_last_counter_then_zero_toughness_dies() {
     );
     let hero = lk::obj(&e, lk::P1, benalish_hero());
 
-    lk::float(&mut e, lk::P0, &[(ManaColor::Green, 1), (ManaColor::Colorless, 2)]);
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Green, 1), (ManaColor::Colorless, 2)],
+    );
     cast_with_floating(&mut e, lk::P0, phantom_tiger());
     lk::settle(&mut e);
 

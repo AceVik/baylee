@@ -13,7 +13,7 @@ card!(
     index = index::HEXHAVEN_DUELING_ARENA,
     oracle_id = "2cc075da-f79b-4050-84eb-2c1b9a30260c",
     scryfall_id = "9128ce00-6744-4d36-bfbe-ef75d78110b0",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hexhaven Dueling Arena",
         types = TypeSet::LAND,

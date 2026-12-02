@@ -15,7 +15,7 @@ card!(
     scryfall_id = "5c99c962-aa33-4e19-96b2-7a05b97d06d4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Iridescent Drake",
         mana_cost = mana!("{3}{U}"),

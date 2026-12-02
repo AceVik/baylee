@@ -11,7 +11,7 @@ card!(
     index = index::VULSHOK_GAUNTLETS,
     oracle_id = "e8b1672c-e5b1-41e7-9f34-c822f1587369",
     scryfall_id = "7318db50-1b78-4cc0-954b-9798af26a633",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vulshok Gauntlets",
         mana_cost = mana!("{2}"),

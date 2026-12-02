@@ -14,7 +14,7 @@ card!(
     scryfall_id = "449c4800-8718-4593-a61e-03ad7f348c6d",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Prison Barricade",
         mana_cost = mana!("{1}{W}"),

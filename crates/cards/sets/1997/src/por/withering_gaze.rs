@@ -16,7 +16,7 @@ card!(
     oracle_id = "9225016d-adfd-43c6-99cd-d41a7e0d35d6",
     scryfall_id = "f25580a6-e687-4da5-85f4-07d940acda95",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Withering Gaze",
         mana_cost = mana!("{2}{U}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "928a7fbc-ba34-42a9-947e-0f3bf1cba152",
     scryfall_id = "5d977da2-4024-4c7b-b557-e89564f8d465",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Balshan Beguiler",
         mana_cost = mana!("{2}{U}"),

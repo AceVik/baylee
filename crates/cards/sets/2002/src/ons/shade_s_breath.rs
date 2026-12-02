@@ -11,7 +11,7 @@ card!(
     oracle_id = "6b4a4de7-ec26-45ab-a460-e6c005000bf0",
     scryfall_id = "a37be9a8-ef69-4c62-8455-e129e62fe69a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shade's Breath",
         mana_cost = mana!("{1}{B}"),

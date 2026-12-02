@@ -49,7 +49,11 @@ fn wrenn_and_one_grants_mana_until_next_turn_and_creates_squirrel_token() {
         &mut engine,
         |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == p0),
     );
-    assert!(priority_offer(&engine).abilities.contains(&(wrenn, granted_idx)));
+    assert!(
+        priority_offer(&engine)
+            .abilities
+            .contains(&(wrenn, granted_idx))
+    );
     engine
         .apply(
             p0,
@@ -59,7 +63,12 @@ fn wrenn_and_one_grants_mana_until_next_turn_and_creates_squirrel_token() {
             },
         )
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        1
+    );
     assert!(is_tapped(&engine, wrenn));
 
     cross_into_the_next_own_main(&mut engine, p0);
@@ -121,12 +130,22 @@ fn wrenn_and_one_emblem_adds_green_for_each_creature_at_precombat_main() {
 
     // Does not trigger in opponent's precombat main.
     reach_their_main_phase(&mut engine, p1);
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 0);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        0
+    );
 
     // Triggers at beginning of your precombat main for 2 creatures -> adds {G}{G}.
     cross_into_the_next_own_main(&mut engine, p0);
     pass_until(&mut engine, stack_is_empty);
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 2);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        2
+    );
 
     // Does not trigger again in your postcombat main.
     pass_until(&mut engine, |e| {
@@ -134,5 +153,10 @@ fn wrenn_and_one_emblem_adds_green_for_each_creature_at_precombat_main() {
             && matches!(e.state().turn.phase, Phase::SecondMain)
             && stack_is_empty(e)
     });
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 0);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        0
+    );
 }

@@ -46,7 +46,7 @@ card!(
     oracle_id = "41998d4d-ca01-4a9c-8bd6-399e4c3e25b1",
     scryfall_id = "9703d090-b415-48e2-8158-dd8fc57ecc50",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dominaria's Judgment",
         mana_cost = mana!("{2}{W}"),

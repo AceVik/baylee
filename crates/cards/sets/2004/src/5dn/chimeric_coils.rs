@@ -10,7 +10,7 @@ card!(
     index = index::CHIMERIC_COILS,
     oracle_id = "dd42b9eb-c341-4712-88ee-fce38aace663",
     scryfall_id = "9cbe14e2-89f2-4458-a84f-08ed3c6ae3d7",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chimeric Coils",
         mana_cost = mana!("{1}"),

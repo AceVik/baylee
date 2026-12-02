@@ -17,7 +17,7 @@ card!(
     oracle_id = "0aab31b7-7196-4843-b4f1-c15e9e05dd86",
     scryfall_id = "87551307-6b5f-4f12-aa1f-4beebefad3b3",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gravel Slinger",
         mana_cost = mana!("{3}{W}"),

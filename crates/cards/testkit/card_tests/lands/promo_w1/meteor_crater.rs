@@ -37,12 +37,18 @@ fn meteor_crater_reads_only_colors_of_controlled_permanents() {
     activate(&mut one, p0, meteor_crater(), 0);
     pass_until(&mut one, stack_is_empty);
     assert!(matches!(one.pending(), Pending::Priority { .. }));
-    assert_eq!(one.state().players[0].mana_pool.available(ManaColor::Green), 1);
+    assert_eq!(
+        one.state().players[0].mana_pool.available(ManaColor::Green),
+        1
+    );
     assert_eq!(one.state().players[0].mana_pool.total(), 1);
 
     // 3. Multicolor own permanents + red opponent creature -> menu is strictly {W, U, G}.
     let mut many = Duel::new(6_292, forest())
-        .battlefield(0, &[meteor_crater(), katara_the_fearless(), llanowar_elves()])
+        .battlefield(
+            0,
+            &[meteor_crater(), katara_the_fearless(), llanowar_elves()],
+        )
         .battlefield(1, &[gray_ogre()])
         .start();
     keep_mulligans(&mut many);
@@ -62,6 +68,9 @@ fn meteor_crater_reads_only_colors_of_controlled_permanents() {
 
     many.apply(p0, PlayerAction::ChooseColor(ManaColor::Blue))
         .unwrap();
-    assert_eq!(many.state().players[0].mana_pool.available(ManaColor::Blue), 1);
+    assert_eq!(
+        many.state().players[0].mana_pool.available(ManaColor::Blue),
+        1
+    );
     assert!(is_tapped(&many, crater));
 }

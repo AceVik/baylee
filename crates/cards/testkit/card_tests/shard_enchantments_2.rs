@@ -30,6 +30,7 @@ pub mod enchantments {
     mod mv_4;
     mod mv_6;
     mod mv_8;
+    mod promo_w1;
     mod promo_w2;
     mod promo_w4;
     mod rooms;

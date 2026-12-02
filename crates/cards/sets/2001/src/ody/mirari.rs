@@ -14,7 +14,7 @@ card!(
     index = index::MIRARI,
     oracle_id = "8f6a2fce-719e-4745-80d3-aabce5c9bafa",
     scryfall_id = "7de1dfcf-f2e7-4c7c-8b00-c5d30a2d3f98",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mirari",
         mana_cost = mana!("{5}"),

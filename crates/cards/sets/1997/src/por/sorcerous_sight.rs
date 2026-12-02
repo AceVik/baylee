@@ -11,7 +11,7 @@ card!(
     oracle_id = "20370c3b-231f-4d9d-8b6e-f1eb25fa4b5d",
     scryfall_id = "ecfd43dc-e5fd-43bc-babb-fe7ecb6ccd00",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sorcerous Sight",
         mana_cost = mana!("{U}"),

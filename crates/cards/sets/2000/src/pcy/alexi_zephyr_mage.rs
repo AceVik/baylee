@@ -12,7 +12,7 @@ card!(
     scryfall_id = "6f8fc0b0-4a23-47ed-b61b-a4505fcfc5d2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Alexi, Zephyr Mage",
         mana_cost = mana!("{3}{U}{U}"),

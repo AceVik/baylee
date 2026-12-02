@@ -24,7 +24,15 @@ fn thermal_blast_deals_three_below_threshold_even_when_opponent_has_seven() {
             forest(),
             forest(),
         ],
-        &[island(), island(), island(), island(), island(), island(), island()],
+        &[
+            island(),
+            island(),
+            island(),
+            island(),
+            island(),
+            island(),
+            island(),
+        ],
     );
     for _ in 0..6 {
         hand_to_graveyard(&mut engine, lk::P0, forest());

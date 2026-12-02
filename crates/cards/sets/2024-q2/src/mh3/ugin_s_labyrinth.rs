@@ -13,7 +13,7 @@ card!(
     index = index::UGIN_S_LABYRINTH,
     oracle_id = "d565cd3d-68d4-4039-9e45-7e69e31d0ffb",
     scryfall_id = "020e1348-1a35-4cc8-bad6-9fbddfa79277",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(name = "Ugin's Labyrinth", types = TypeSet::LAND,),],
     abilities = &[
         triggered!(

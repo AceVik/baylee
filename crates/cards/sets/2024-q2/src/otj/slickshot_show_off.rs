@@ -16,7 +16,7 @@ card!(
     scryfall_id = "7054012b-4f9d-44a0-aaf9-7fd3bddc7b2d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slickshot Show-Off",
         mana_cost = mana!("{1}{R}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "69786e07-1b2c-4af9-82f1-222fb9fb4e85",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Battering Craghorn",
         mana_cost = mana!("{2}{R}{R}"),

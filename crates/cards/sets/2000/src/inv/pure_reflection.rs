@@ -12,7 +12,7 @@ card!(
     oracle_id = "fee53820-a17c-4f34-9971-581bf8e12fd6",
     scryfall_id = "bbff85a6-a51b-424e-a86b-da52c9b3a9da",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pure Reflection",
         mana_cost = mana!("{2}{W}"),

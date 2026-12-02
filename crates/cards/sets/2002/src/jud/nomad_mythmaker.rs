@@ -13,7 +13,7 @@ card!(
     oracle_id = "591ce7dc-8407-43ed-acfc-e3d8fd547125",
     scryfall_id = "0468f109-8020-4a74-8ffd-bba771362f76",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nomad Mythmaker",
         mana_cost = mana!("{2}{W}"),

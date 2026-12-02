@@ -34,7 +34,10 @@ fn stand_prevents_next_two_damage_to_target_creature() {
             .find(|o| matches!(o.kind, CastModeKind::Face(0)))
             .expect("Stand (face 0) is offered");
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     lk::aim(&mut engine, &[bears], &[]);
@@ -64,7 +67,10 @@ fn deliver_returns_target_permanent_to_owners_hand() {
             .find(|o| matches!(o.kind, CastModeKind::Face(1)))
             .expect("Deliver (face 1) is offered");
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     lk::aim(&mut engine, &[ring], &[]);

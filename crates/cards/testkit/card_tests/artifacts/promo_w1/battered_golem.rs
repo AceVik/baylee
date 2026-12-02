@@ -27,9 +27,10 @@ fn battered_golem_stays_tapped_at_untap_and_untaps_optionally_on_artifact_entry(
     // Opponent casts Ornithopter -> triggers "you may untap"; declining leaves Golem tapped.
     reach_their_main_phase(&mut engine, p1);
     cast_from_hand(&mut engine, p1, ornithopter());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert!(is_tapped(&engine, golem), "declining keeps Golem tapped");
@@ -43,9 +44,10 @@ fn battered_golem_stays_tapped_at_untap_and_untaps_optionally_on_artifact_entry(
 
     // P0 casts Ornithopter -> accepting "you may untap" untaps Battered Golem.
     cast_from_hand(&mut engine, p0, ornithopter());
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert!(

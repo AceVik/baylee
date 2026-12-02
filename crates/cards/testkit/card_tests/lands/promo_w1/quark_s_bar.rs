@@ -50,7 +50,10 @@ fn quark_s_bar_untaps_pings_each_opponent_or_surveils_and_taps_for_red() {
     assert_eq!(ping.state().players[2].life, 19);
 
     activate(&mut ping, p0, quark_s_bar(), 1);
-    assert_eq!(ping.state().players[0].mana_pool.available(ManaColor::Red), 1);
+    assert_eq!(
+        ping.state().players[0].mana_pool.available(ManaColor::Red),
+        1
+    );
 
     // Mode 1: surveil 1.
     let mut surveil = Duel::new(6_222, forest())

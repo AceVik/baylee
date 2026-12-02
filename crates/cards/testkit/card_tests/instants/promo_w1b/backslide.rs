@@ -25,7 +25,9 @@ fn backslide_targets_only_face_up_morph_creature_turns_it_face_down_and_allows_u
     cast_with_floating(&mut engine, lk::P0, index::WHIPCORDER);
     if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
         let slot = choose_cast_kind(&engine, CastModeKind::Disguise);
-        engine.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+        engine
+            .apply(lk::P0, PlayerAction::ChooseMode(slot))
+            .unwrap();
     }
     lk::settle(&mut engine);
     let whipcorder = lk::obj(&engine, lk::P0, index::WHIPCORDER);
@@ -41,7 +43,10 @@ fn backslide_targets_only_face_up_morph_creature_turns_it_face_down_and_allows_u
     lk::float(&mut engine, lk::P0, &[(ManaColor::Blue, 2)]);
     cast_with_floating(&mut engine, lk::P0, backslide());
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected Backslide target choice, got {:?}", engine.pending());
+        panic!(
+            "expected Backslide target choice, got {:?}",
+            engine.pending()
+        );
     };
     assert!(options.contains(&angel));
     assert!(!options.contains(&bears), "creature without morph excluded");

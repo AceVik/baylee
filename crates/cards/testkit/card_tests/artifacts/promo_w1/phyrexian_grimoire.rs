@@ -59,7 +59,13 @@ fn phyrexian_grimoire_offers_top_two_graveyard_cards_to_opponent() {
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).contains(&top));
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .contains(&top)
+    );
     assert!(in_hand(&engine, p0, mountain()).is_some());
     assert!(in_graveyard(&engine, p0, plains()).is_some());
 }
@@ -92,6 +98,12 @@ fn phyrexian_grimoire_with_one_card_in_graveyard_exiles_it() {
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).contains(&only));
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .contains(&only)
+    );
     assert!(engine.state().zones.list(ZoneLocation::Hand(p0)).is_empty());
 }

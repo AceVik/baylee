@@ -34,8 +34,14 @@ fn devoted_caretaker_protects_your_permanent_from_instants_but_not_creature_abil
     };
     assert!(options.contains(&bears));
     assert!(options.contains(&caretaker));
-    assert!(options.contains(&my_forest), "may target any permanent you control");
-    assert!(!options.contains(&sorcerer), "cannot target opponent's permanent");
+    assert!(
+        options.contains(&my_forest),
+        "may target any permanent you control"
+    );
+    assert!(
+        !options.contains(&sorcerer),
+        "cannot target opponent's permanent"
+    );
 
     lk::aim(&mut e, &[bears], &[]);
     assert!(lk::tapped(&e, caretaker));
@@ -114,7 +120,10 @@ fn devoted_caretaker_protects_from_sorcery_damage_and_targeting_until_eot() {
     );
     cast_with_floating(&mut e, lk::P1, index::VOLCANIC_HAMMER);
     let Pending::ChooseTargets { options, .. } = e.pending().clone() else {
-        panic!("expected Volcanic Hammer target choice, got {:?}", e.pending());
+        panic!(
+            "expected Volcanic Hammer target choice, got {:?}",
+            e.pending()
+        );
     };
     assert!(
         !options.contains(&bears),

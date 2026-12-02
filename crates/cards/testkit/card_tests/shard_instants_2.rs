@@ -21,4 +21,6 @@ pub mod instants {
     mod mv_7;
     mod mv_8;
     mod mv_9;
+    mod promo_w1a;
+    mod promo_w1b;
 }

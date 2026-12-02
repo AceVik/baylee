@@ -32,7 +32,7 @@ fn assault_face_deals_two_damage_to_creature_or_player() {
     };
     let assault_slot = options
         .iter()
-        .position(|o| matches!(o.kind, CastModeKind::Face(0)))
+        .position(|o| matches!(o.kind, CastModeKind::Normal | CastModeKind::Face(0)))
         .expect("Assault (face 0) offered");
     assert!(
         options
@@ -131,6 +131,6 @@ fn battery_face_creates_a_3_3_green_elephant_token() {
         .characteristics();
     assert!(chars.colors.contains(Color::Green));
     assert!(chars.types.contains(TypeSet::CREATURE));
-    assert!(chars.subtypes.contains(&subtypes::creature::ELEPHANT));
+    assert!(chars.subtypes.contains(subtypes::creature::ELEPHANT));
     assert!(in_graveyard(&engine, p0, assault()).is_some());
 }

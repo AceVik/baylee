@@ -29,7 +29,13 @@ fn aura_graft_gains_control_of_aura_and_moves_it_to_another_permanent() {
     let giant = lk::obj(&engine, P1, index::HILL_GIANT);
 
     reach_their_main_phase(&mut engine, P1);
-    let aura = ak::cast_aura(&mut engine, P1, holy_strength(), giant, &[(ManaColor::White, 1)]);
+    let aura = ak::cast_aura(
+        &mut engine,
+        P1,
+        holy_strength(),
+        giant,
+        &[(ManaColor::White, 1)],
+    );
     assert_eq!(ak::controller_of(&engine, aura), P1);
     assert_eq!(ak::attached_to(&engine, aura), Some(giant));
     assert_eq!(pt(&engine, giant), (4, 5));
@@ -42,7 +48,11 @@ fn aura_graft_gains_control_of_aura_and_moves_it_to_another_permanent() {
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
         panic!("expected Aura target prompt, got {:?}", engine.pending());
     };
-    assert_eq!(options, vec![aura], "only the attached Aura is a legal target");
+    assert_eq!(
+        options,
+        vec![aura],
+        "only the attached Aura is a legal target"
+    );
     lk::aim(&mut engine, &[aura], &[]);
 
     pass_until(&mut engine, ak::asks_for_a_permanent);

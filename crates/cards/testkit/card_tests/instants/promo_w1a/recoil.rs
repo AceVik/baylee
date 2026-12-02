@@ -27,7 +27,11 @@ fn recoil_bounces_permanent_and_forces_owner_to_discard() {
     let bears = lk::obj(&engine, P1, index::GRIZZLY_BEARS);
     let giant = in_hand(&engine, P1, index::HILL_GIANT).unwrap();
 
-    lk::float(&mut engine, P0, &[(ManaColor::Blue, 2), (ManaColor::Black, 1)]);
+    lk::float(
+        &mut engine,
+        P0,
+        &[(ManaColor::Blue, 2), (ManaColor::Black, 1)],
+    );
     cast_with_floating(&mut engine, P0, recoil());
     lk::aim(&mut engine, &[bears], &[]);
     pass_until(&mut engine, |e| {
@@ -71,7 +75,11 @@ fn recoil_discards_bounced_permanent_when_owners_hand_was_empty() {
     let mut engine = lk::game(SEED, &[], &[index::SOL_RING], &[recoil()], &[]);
     let ring = lk::obj(&engine, P1, index::SOL_RING);
 
-    lk::float(&mut engine, P0, &[(ManaColor::Blue, 2), (ManaColor::Black, 1)]);
+    lk::float(
+        &mut engine,
+        P0,
+        &[(ManaColor::Blue, 2), (ManaColor::Black, 1)],
+    );
     cast_with_floating(&mut engine, P0, recoil());
     lk::aim(&mut engine, &[ring], &[]);
     pass_until(&mut engine, |e| {

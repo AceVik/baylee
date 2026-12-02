@@ -30,17 +30,29 @@ fn balshan_beguiler_controller_mills_one_of_damaged_players_top_two() {
     {
         let state = e.dev_state_mut(lk::P0).unwrap();
         state
-            .move_object(bears, ZoneLocation::Library(lk::P1), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                bears,
+                ZoneLocation::Library(lk::P1),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
         state
-            .move_object(bolt, ZoneLocation::Library(lk::P1), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                bolt,
+                ZoneLocation::Library(lk::P1),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
     }
     e.refresh_offer();
 
     let _ = lk::attack(&mut e, &[beguiler]);
     lk::block(&mut e, &[]);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
 
     let Pending::ChooseCards {
         player,
@@ -58,8 +70,13 @@ fn balshan_beguiler_controller_mills_one_of_damaged_players_top_two() {
     assert!(options.contains(&bolt));
     assert!(options.contains(&bears));
 
-    e.apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![bolt] })
-        .unwrap();
+    e.apply(
+        lk::P0,
+        PlayerAction::ChooseObjects {
+            objects: vec![bolt],
+        },
+    )
+    .unwrap();
     lk::through_combat(&mut e);
 
     assert_eq!(lk::life(&e, lk::P1), 19);

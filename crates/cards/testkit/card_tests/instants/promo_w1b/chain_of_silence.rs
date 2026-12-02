@@ -62,9 +62,10 @@ fn chain_of_silence_prevents_combat_and_noncombat_damage_and_sacrificing_land_co
     assert!(in_graveyard(&engine, lk::P1, forest()).is_some());
 
     // Noncombat ping from P1-targeted Prodigal Sorcerer is also prevented this turn.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P0),
+    );
     let sorc_ab = kit::offered(&engine, prodigal)[0];
     kit::activate_object(&mut engine, lk::P0, prodigal, sorc_ab);
     lk::aim(&mut engine, &[], &[lk::P1]);

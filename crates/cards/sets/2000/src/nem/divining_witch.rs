@@ -11,7 +11,7 @@ card!(
     oracle_id = "ebd77c52-97ea-421f-99eb-c6e2263cdecf",
     scryfall_id = "be981eef-9dd2-4233-82c9-03f9f2e82c59",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Divining Witch",
         mana_cost = mana!("{1}{B}"),

@@ -52,7 +52,7 @@ fn skyship_weatherlight_exiles_creatures_and_artifacts_and_returns_at_random() {
     assert_eq!(library_size(&engine, p0), lib_before - 2);
 
     // Activate {4}, {T} (ability 1) on subsequent turns to recover both exiled cards.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let hand_before = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, skyship_weatherlight(), 1);
@@ -63,13 +63,20 @@ fn skyship_weatherlight_exiles_creatures_and_artifacts_and_returns_at_random() {
     );
     assert_eq!(engine.state().zones.list(ZoneLocation::Exile(p0)).len(), 1);
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
+    let hand_before_2 = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, skyship_weatherlight(), 1);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(
         engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
-        hand_before + 2
+        hand_before_2 + 1
     );
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .is_empty()
+    );
 }

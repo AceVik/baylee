@@ -33,7 +33,12 @@ fn through_the_breach_puts_creature_with_haste_and_sacrifices_at_end_step() {
                 assert!(options.contains(&wurm));
                 assert!(!options.contains(&ring));
                 engine
-                    .apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![wurm] })
+                    .apply(
+                        lk::P0,
+                        PlayerAction::ChooseObjects {
+                            objects: vec![wurm],
+                        },
+                    )
                     .unwrap();
             }
             _ => break,
@@ -50,7 +55,7 @@ fn through_the_breach_puts_creature_with_haste_and_sacrifices_at_end_step() {
     assert_eq!(lk::life(&engine, lk::P1), 14);
 
     // Next end step sacrifices it.
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
     assert!(on_battlefield(&engine, lk::P0, index::CRAW_WURM).is_none());
     assert!(in_graveyard(&engine, lk::P0, index::CRAW_WURM).is_some());
 }
@@ -131,6 +136,6 @@ fn through_the_breach_splices_onto_arcane_and_stays_in_hand() {
     assert!(on_battlefield(&engine, lk::P0, grizzly_bears()).is_some());
     assert!(keywords(&engine, bears).contains(KeywordSet::HASTE));
 
-    reach_their_main_phase(&mut engine, lk::P0);
+    reach_their_main_phase(&mut engine, lk::P1);
     assert!(in_graveyard(&engine, lk::P0, grizzly_bears()).is_some());
 }

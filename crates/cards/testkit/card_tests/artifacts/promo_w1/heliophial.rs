@@ -22,7 +22,7 @@ fn heliophial_sunbursts_five_colors_and_sacrifices_for_five_damage() {
     let phial = on_battlefield(&engine, p0, heliophial()).unwrap();
     assert_eq!(counters_on(&engine, phial, CounterKind::Charge), 5);
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     for card in [plains(), island()] {
         let land = on_battlefield(&engine, p0, card).unwrap();
         engine
@@ -62,7 +62,7 @@ fn heliophial_can_target_creatures_with_lki_counter_damage() {
     let phial = on_battlefield(&engine, p0, heliophial()).unwrap();
     assert_eq!(counters_on(&engine, phial, CounterKind::Charge), 2);
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     let ogre = on_battlefield(&engine, p1, gray_ogre()).unwrap();
     for card in [plains(), island()] {
         let land = on_battlefield(&engine, p0, card).unwrap();

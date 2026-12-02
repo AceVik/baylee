@@ -66,7 +66,11 @@ fn last_ditch_effort_sacrifices_creatures_and_deals_that_much_damage() {
     assert!(in_graveyard(&engine, P0, index::GRIZZLY_BEARS).is_some());
     assert!(in_graveyard(&engine, P0, index::LLANOWAR_ELVES).is_some());
     assert!(on_battlefield(&engine, P0, index::SOL_RING).is_some());
-    assert_eq!(lk::life(&engine, P1), 18, "2 sacrificed creatures deal 2 damage");
+    assert_eq!(
+        lk::life(&engine, P1),
+        18,
+        "2 sacrificed creatures deal 2 damage"
+    );
 }
 
 /// Sacrificing zero creatures deals 0 damage; sacrificing one creature deals 1
@@ -94,7 +98,11 @@ fn last_ditch_effort_allows_zero_sacrifices_and_can_damage_creatures() {
         .unwrap();
     lk::settle(&mut engine);
 
-    assert_eq!(lk::damage_on(&engine, lions), 0, "zero sacrifices deal 0 damage");
+    assert_eq!(
+        lk::damage_on(&engine, lions),
+        0,
+        "zero sacrifices deal 0 damage"
+    );
     assert!(on_battlefield(&engine, P0, index::LLANOWAR_ELVES).is_some());
 
     cast_with_floating(&mut engine, P0, last_ditch_effort());

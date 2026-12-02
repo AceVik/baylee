@@ -29,7 +29,9 @@ fn dominaria_s_judgment_checks_controlled_basic_land_types_at_resolution() {
 
     // Playing a Mountain afterwards does not retroactively add protection from red.
     let mtn = in_hand(&engine, lk::P0, mountain()).unwrap();
-    engine.apply(lk::P0, PlayerAction::PlayLand { card: mtn }).unwrap();
+    engine
+        .apply(lk::P0, PlayerAction::PlayLand { card: mtn })
+        .unwrap();
 
     let offer = lk::attack(&mut engine, &[bears]);
     assert!(

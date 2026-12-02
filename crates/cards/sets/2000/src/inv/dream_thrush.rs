@@ -13,7 +13,7 @@ card!(
     scryfall_id = "258217df-ae88-4d93-895a-3fd242baacd1",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dream Thrush",
         mana_cost = mana!("{1}{U}"),

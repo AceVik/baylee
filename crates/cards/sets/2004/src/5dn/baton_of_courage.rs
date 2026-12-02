@@ -12,7 +12,7 @@ card!(
     oracle_id = "a20bb8b3-b724-4fec-b179-ca9e6adc4718",
     scryfall_id = "d363970c-2418-42f9-8d13-0e5700161b62",
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Baton of Courage",
         mana_cost = mana!("{3}"),

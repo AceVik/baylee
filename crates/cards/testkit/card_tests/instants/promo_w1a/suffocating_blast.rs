@@ -31,7 +31,11 @@ fn suffocating_blast_counters_spell_and_deals_three_to_creature() {
     let ring_spell = on_stack(&engine, index::SOL_RING).expect("Sol Ring on stack");
 
     lk::pass_once(&mut engine);
-    lk::float(&mut engine, P1, &[(ManaColor::Blue, 3), (ManaColor::Red, 1)]);
+    lk::float(
+        &mut engine,
+        P1,
+        &[(ManaColor::Blue, 3), (ManaColor::Red, 1)],
+    );
     cast_with_floating(&mut engine, P1, suffocating_blast());
 
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
@@ -41,7 +45,10 @@ fn suffocating_blast_counters_spell_and_deals_three_to_creature() {
     lk::aim(&mut engine, &[ring_spell], &[]);
 
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected creature target prompt, got {:?}", engine.pending());
+        panic!(
+            "expected creature target prompt, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(options, vec![giant]);
     lk::aim(&mut engine, &[giant], &[]);
@@ -64,7 +71,11 @@ fn suffocating_blast_requires_both_spell_and_creature_targets() {
     lk::float(&mut engine, P0, &[(ManaColor::Colorless, 1)]);
     cast_with_floating(&mut engine, P0, index::SOL_RING);
     lk::pass_once(&mut engine);
-    lk::float(&mut engine, P1, &[(ManaColor::Blue, 3), (ManaColor::Red, 1)]);
+    lk::float(
+        &mut engine,
+        P1,
+        &[(ManaColor::Blue, 3), (ManaColor::Red, 1)],
+    );
 
     assert!(
         !lk::castable(&engine, P1, suffocating_blast()),

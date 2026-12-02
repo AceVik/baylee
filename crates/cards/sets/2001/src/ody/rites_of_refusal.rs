@@ -10,7 +10,7 @@ card!(
     oracle_id = "f88e7647-49dc-4d55-99f6-2f153854e5c0",
     scryfall_id = "fa88f595-1b6f-4af0-bc50-bd07c8be431f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rites of Refusal",
         mana_cost = mana!("{1}{U}"),

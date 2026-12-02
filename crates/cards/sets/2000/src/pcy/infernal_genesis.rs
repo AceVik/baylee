@@ -11,7 +11,7 @@ card!(
     oracle_id = "c3ce3473-e3bc-4b7c-ae57-957e6c40dc7a",
     scryfall_id = "1a63d16e-319d-46f4-a28c-895b36605ee6",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Infernal Genesis",
         mana_cost = mana!("{4}{B}{B}"),

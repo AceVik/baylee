@@ -13,7 +13,7 @@ card!(
     scryfall_id = "7d5cf073-2ba0-463e-bcd4-979ad18e28fc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Robber Fly",
         mana_cost = mana!("{2}{R}"),

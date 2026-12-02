@@ -14,7 +14,7 @@ card!(
     scryfall_id = "501128c7-c541-4de8-a041-9367c032dbb3",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wormfang Drake",
         mana_cost = mana!("{2}{U}"),

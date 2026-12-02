@@ -24,11 +24,15 @@ fn browse_looks_at_top_five_keeps_one_in_hand_and_exiles_four() {
 
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, browse(), 0);
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
 
-    let Pending::ChooseCards { options, min, max, .. } = engine.pending().clone() else {
+    let Pending::ChooseCards {
+        options, min, max, ..
+    } = engine.pending().clone()
+    else {
         unreachable!()
     };
     assert_eq!(options.len(), 5);
@@ -45,8 +49,17 @@ fn browse_looks_at_top_five_keeps_one_in_hand_and_exiles_four() {
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(library_size(&engine, p0), lib_before - 5);
-    assert_eq!(engine.state().zones.list(ZoneLocation::Hand(p0)).len(), hand_before + 1);
-    assert!(engine.state().zones.list(ZoneLocation::Hand(p0)).contains(&kept));
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Hand(p0)).len(),
+        hand_before + 1
+    );
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Hand(p0))
+            .contains(&kept)
+    );
     let exile = engine.state().zones.list(ZoneLocation::Exile(p0));
     assert_eq!(exile.len(), 4);
     for id in &options[1..] {

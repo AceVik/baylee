@@ -13,7 +13,7 @@ card!(
     oracle_id = "00ad5200-5179-4d1b-8bb3-a09e1b31be58",
     scryfall_id = "97bbbd23-ecb1-4407-ac14-dede08532a1e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Theorix Annex",
         types = TypeSet::LAND,

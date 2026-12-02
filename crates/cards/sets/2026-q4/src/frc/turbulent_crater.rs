@@ -14,7 +14,7 @@ card!(
     oracle_id = "e86a0b64-fe4a-4ea8-99e8-35860dbac765",
     scryfall_id = "0cb04417-063e-45f7-86d3-7648111d04d7",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Turbulent Crater",
         types = TypeSet::LAND,

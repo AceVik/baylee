@@ -61,7 +61,11 @@ fn obstinate_familiar_may_skip_each_of_your_draws_without_affecting_opponent() {
     e.apply(lk::P0, PlayerAction::YesNo(false)).unwrap();
     lk::settle(&mut e);
 
-    assert_eq!(hand_size(&e, lk::P0), 1, "skipped one draw, took the second");
+    assert_eq!(
+        hand_size(&e, lk::P0),
+        1,
+        "skipped one draw, took the second"
+    );
     assert_eq!(library_size(&e, lk::P0), 59);
 
     // Advance to P1's main phase without tolerating any YesNo: P1's draw is never replaced.

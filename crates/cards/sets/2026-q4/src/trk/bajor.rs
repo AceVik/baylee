@@ -13,7 +13,7 @@ card!(
     oracle_id = "93d7f6e7-b6b0-48f3-891a-73970826af3b",
     scryfall_id = "ff5254a6-4961-4604-b65b-2eb0ce9b1c82",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bajor",
         types = TypeSet::LAND,

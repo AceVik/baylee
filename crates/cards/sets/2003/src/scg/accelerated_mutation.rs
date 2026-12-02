@@ -10,7 +10,7 @@ card!(
     oracle_id = "f8a9c279-0f11-4a22-8651-f9caf013ca3c",
     scryfall_id = "282f808c-0b58-4b98-aeda-f606a10d1a4b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Accelerated Mutation",
         mana_cost = mana!("{3}{G}{G}"),

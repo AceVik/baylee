@@ -1,4 +1,4 @@
-//! Audited promo_w1 artifact card tests.
+//! Audited `promo_w1` artifact card tests.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
@@ -34,3 +34,9 @@ mod scrabbling_claws;
 mod skyship_weatherlight;
 mod synod_sanctum;
 mod vulshok_gauntlets;
+
+fn next_own_main(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
+    let other = PlayerId::new(1 - seat.get());
+    reach_their_main_phase(engine, other);
+    reach_their_main_phase(engine, seat);
+}

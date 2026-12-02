@@ -11,7 +11,7 @@ card!(
     index = index::POWER_CONDUIT,
     oracle_id = "2e358f7e-c282-4b92-8255-1436c99cda49",
     scryfall_id = "b4634637-ba33-4849-b647-d33018a02f39",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Power Conduit",
         mana_cost = mana!("{2}"),

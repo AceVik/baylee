@@ -61,7 +61,11 @@ fn gaea_s_herald_protects_creature_spells_of_both_players_but_not_noncreatures()
         in_graveyard(&e, lk::P0, index::DIVINATION).is_some(),
         "noncreature spell is countered normally"
     );
-    assert_eq!(hand_size(&e, lk::P0), hand_before - 1, "Divination drew no cards");
+    assert_eq!(
+        hand_size(&e, lk::P0),
+        hand_before - 1,
+        "Divination drew no cards"
+    );
 
     // Symmetric: opponent's creature spell also cannot be countered.
     let mut e_opp = lk::game(

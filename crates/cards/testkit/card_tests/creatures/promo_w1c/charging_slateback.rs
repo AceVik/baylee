@@ -13,13 +13,7 @@ fn charging_slateback() -> CardIndex {
 /// "Morph {4}{R}"
 #[test]
 fn charging_slateback_can_attack_but_cannot_block() {
-    let mut e = lk::game(
-        SEED,
-        &[charging_slateback()],
-        &[grizzly_bears()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[charging_slateback()], &[grizzly_bears()], &[], &[]);
     let slateback = lk::obj(&e, lk::P0, charging_slateback());
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 
@@ -44,13 +38,7 @@ fn charging_slateback_can_attack_but_cannot_block() {
 
 #[test]
 fn charging_slateback_morph_can_block_face_down_then_flips_up() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[grizzly_bears()],
-        &[charging_slateback()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[], &[grizzly_bears()], &[charging_slateback()], &[]);
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);

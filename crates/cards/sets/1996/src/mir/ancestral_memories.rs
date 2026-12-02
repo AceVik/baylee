@@ -10,7 +10,7 @@ card!(
     oracle_id = "95a2802a-2621-40c3-84f8-51e8aad7b6f0",
     scryfall_id = "100f0ca8-a66a-452f-be5f-17f631ba0ee0",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ancestral Memories",
         mana_cost = mana!("{2}{U}{U}{U}"),

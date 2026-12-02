@@ -51,7 +51,11 @@ fn whirlpool_rider_shuffles_your_hand_and_draws_that_many_cards() {
     assert_eq!(hand_to_library_moves(&e, lk::P0), 2);
     assert_eq!(hand_size(&e, lk::P0), 2);
     assert_eq!(library_size(&e, lk::P0), 60);
-    assert_eq!(hand_to_library_moves(&e, lk::P1), 0, "opponent's hand untouched");
+    assert_eq!(
+        hand_to_library_moves(&e, lk::P1),
+        0,
+        "opponent's hand untouched"
+    );
     assert_eq!(hand_size(&e, lk::P1), 2);
 
     // Empty remaining hand: shuffles 0 cards and draws 0 cards.

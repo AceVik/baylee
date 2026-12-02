@@ -19,10 +19,7 @@ fn lion_s_eye_diamond_discards_hand_sacrifices_and_adds_three_colored_mana() {
     let ogre = in_hand(&engine, p0, gray_ogre()).unwrap();
     assert!(!priority_offer(&engine).castable.contains(&ogre));
 
-    let led = on_battlefield(&engine, p0, lion_s_eye_diamond()).unwrap();
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: led })
-        .unwrap();
+    activate(&mut engine, p0, lion_s_eye_diamond(), 0);
     assert!(matches!(engine.pending(), Pending::ChooseColor { .. }));
     engine
         .apply(p0, PlayerAction::ChooseColor(ManaColor::Red))
@@ -44,10 +41,7 @@ fn lion_s_eye_diamond_can_activate_with_empty_hand() {
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
-    let led = on_battlefield(&engine, p0, lion_s_eye_diamond()).unwrap();
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: led })
-        .unwrap();
+    activate(&mut engine, p0, lion_s_eye_diamond(), 0);
     engine
         .apply(p0, PlayerAction::ChooseColor(ManaColor::Blue))
         .unwrap();

@@ -14,7 +14,7 @@ card!(
     oracle_id = "de96ef93-a2e0-409d-9d25-fcb2405039b5",
     scryfall_id = "ad0ece98-5506-4a18-b900-8d1a6cd87385",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dazzling Beauty",
         mana_cost = mana!("{2}{W}"),

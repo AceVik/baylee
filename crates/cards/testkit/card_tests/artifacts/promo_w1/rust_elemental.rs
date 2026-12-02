@@ -10,11 +10,23 @@ fn rust_elemental_flies_sacrifices_another_artifact_or_taps_and_drains_four() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[rust_elemental(), ornithopter()])
+        .battlefield(0, &[rust_elemental(), sol_ring(), ornithopter()])
         .battlefield(1, &[ornithopter(), gray_ogre()])
         .start();
     keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
+    pass_until(&mut engine, |e| {
+        e.state().turn.active == p0 && matches!(e.pending(), Pending::ChooseCards { .. })
+    });
+    let ring = on_battlefield(&engine, p0, sol_ring()).unwrap();
+    engine
+        .apply(
+            p0,
+            PlayerAction::ChooseObjects {
+                objects: vec![ring],
+            },
+        )
+        .unwrap();
+    reach_their_main_phase(&mut engine, p0);
 
     let elem = on_battlefield(&engine, p0, rust_elemental()).unwrap();
     let p0_thopter = on_battlefield(&engine, p0, ornithopter()).unwrap();
@@ -60,7 +72,10 @@ fn rust_elemental_flies_sacrifices_another_artifact_or_taps_and_drains_four() {
     pass_until(&mut engine, stack_is_empty);
 
     assert!(in_graveyard(&engine, p0, ornithopter()).is_some());
-    assert!(!is_tapped(&engine, elem), "untapped normally; not tapped by upkeep");
+    assert!(
+        !is_tapped(&engine, elem),
+        "untapped normally; not tapped by upkeep"
+    );
     assert_eq!(legends_kit::life(&engine, p0), 20);
 
     // P0 turn 5 upkeep: no other artifacts left -> Rust Elemental taps and P0 loses 4 life.

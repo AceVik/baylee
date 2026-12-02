@@ -21,7 +21,7 @@ fn baton_of_courage_flash_sunburst_three_colors_and_temporary_pump() {
     engine.apply(p1, PlayerAction::PassPriority).unwrap();
     let baton_hand = in_hand(&engine, p0, baton_of_courage()).unwrap();
     assert!(
-        priority_offer(&engine).castable.contains(&baton_hand),
+        priority_offer(&engine).payable.contains(&baton_hand),
         "Flash lets Baton of Courage be cast on opponent's turn"
     );
 

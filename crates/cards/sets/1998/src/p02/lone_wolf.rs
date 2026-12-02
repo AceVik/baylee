@@ -11,7 +11,7 @@ card!(
     oracle_id = "f77dfcb6-72b0-4d50-8177-6f6c57a034b9",
     scryfall_id = "309d32e9-c9b0-46bb-8d99-1ddd2e34a60b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lone Wolf",
         mana_cost = mana!("{2}{G}"),

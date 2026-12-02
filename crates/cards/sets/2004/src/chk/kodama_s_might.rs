@@ -15,7 +15,7 @@ card!(
     scryfall_id = "d0ef91bb-ec25-463f-9fc9-f0f9c0652cf5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kodama's Might",
         mana_cost = mana!("{G}"),

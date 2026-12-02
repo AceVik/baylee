@@ -12,7 +12,7 @@ card!(
     oracle_id = "c65f8949-5e37-4929-994a-ec037814bf63",
     scryfall_id = "0536c2fa-7402-49a1-9016-dcf5633ca9ef",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cult Guildmage",
         mana_cost = mana!("{B}{R}"),

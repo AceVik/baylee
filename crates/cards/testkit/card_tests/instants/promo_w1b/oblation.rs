@@ -10,13 +10,7 @@ fn oblation() -> CardIndex {
 
 #[test]
 fn oblation_shuffles_opponents_nonland_into_library_and_draws_two() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[grizzly_bears(), forest()],
-        &[oblation()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[grizzly_bears(), forest()], &[oblation()], &[]);
     let bears = lk::obj(&engine, lk::P1, grizzly_bears());
     let p1_forest = lk::obj(&engine, lk::P1, forest());
     let p1_lib_before = kit::library_of(&engine, lk::P1).len();

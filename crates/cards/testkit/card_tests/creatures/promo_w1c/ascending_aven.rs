@@ -47,13 +47,7 @@ fn ascending_aven_flies_and_can_block_only_creatures_with_flying() {
 
 #[test]
 fn ascending_aven_morph_can_block_ground_face_down_then_flips_up() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[grizzly_bears()],
-        &[ascending_aven()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[], &[grizzly_bears()], &[ascending_aven()], &[]);
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 
     lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 3)]);

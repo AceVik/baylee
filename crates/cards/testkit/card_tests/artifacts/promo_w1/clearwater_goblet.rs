@@ -26,17 +26,19 @@ fn clearwater_goblet_sunbursts_four_colors_and_may_gain_life_each_upkeep() {
     );
 
     // Next upkeep: decline the optional life gain.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(legends_kit::life(&engine, p0), 20);
 
     // Following upkeep: accept to gain 4 life.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(legends_kit::life(&engine, p0), 24);

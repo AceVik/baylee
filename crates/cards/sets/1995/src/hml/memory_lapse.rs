@@ -10,7 +10,7 @@ card!(
     oracle_id = "bbfb3e4a-b389-4391-8141-13b68c0ef2e0",
     scryfall_id = "30202613-d05f-4f47-af97-d0b75ccac293",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Memory Lapse",
         mana_cost = mana!("{1}{U}"),

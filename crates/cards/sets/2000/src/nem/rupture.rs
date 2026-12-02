@@ -15,7 +15,7 @@ card!(
     oracle_id = "d2179a54-4b45-4b67-a31c-aa1a7bcfda2c",
     scryfall_id = "db53c1fb-3641-44a3-b0b4-b7b2ba993646",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rupture",
         mana_cost = mana!("{2}{R}"),

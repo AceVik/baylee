@@ -36,7 +36,7 @@ fn pain_face_forces_target_player_to_discard_a_card() {
     };
     let pain_slot = options
         .iter()
-        .position(|o| matches!(o.kind, CastModeKind::Face(0)))
+        .position(|o| matches!(o.kind, CastModeKind::Normal | CastModeKind::Face(0)))
         .expect("Pain (face 0) offered");
     assert!(
         options

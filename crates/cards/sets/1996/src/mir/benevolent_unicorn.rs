@@ -13,7 +13,7 @@ card!(
     oracle_id = "b437c963-def5-40d6-b567-ae9f1d2a0fa5",
     scryfall_id = "2a243bd7-af98-4e44-af6e-3b0b71d4837b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Benevolent Unicorn",
         mana_cost = mana!("{1}{W}"),

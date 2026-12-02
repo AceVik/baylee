@@ -33,7 +33,10 @@ fn illusionary_terrain_turns_basic_lands_of_first_type_into_second_on_both_sides
     engine
         .apply(p0, PlayerAction::ChooseSubtype(subtypes::land::MOUNTAIN))
         .unwrap();
-    let Pending::ChooseSubtype { player, options, .. } = engine.pending() else {
+    let Pending::ChooseSubtype {
+        player, options, ..
+    } = engine.pending()
+    else {
         let pending = engine.pending();
         panic!("expected second basic land type prompt, got {pending:?}")
     };
@@ -47,25 +50,60 @@ fn illusionary_terrain_turns_basic_lands_of_first_type_into_second_on_both_sides
     // P0's basic Mountain now behaves as a Forest ({G}), while basic Swamp still makes {B}.
     let my_mountain = on_battlefield(&engine, p0, mountain()).unwrap();
     engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: my_mountain })
+        .apply(
+            p0,
+            PlayerAction::ActivateManaAbility {
+                source: my_mountain,
+            },
+        )
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 1);
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Red), 0);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        1
+    );
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Red),
+        0
+    );
 
     let my_swamp = on_battlefield(&engine, p0, swamp()).unwrap();
     engine
         .apply(p0, PlayerAction::ActivateManaAbility { source: my_swamp })
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Black), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Black),
+        1
+    );
 
     // Pay cumulative upkeep {0}? No, first turn p0 advances to P1's main phase.
     reach_their_main_phase(&mut engine, p1);
     let their_mountain = on_battlefield(&engine, p1, mountain()).unwrap();
     engine
-        .apply(p1, PlayerAction::ActivateManaAbility { source: their_mountain })
+        .apply(
+            p1,
+            PlayerAction::ActivateManaAbility {
+                source: their_mountain,
+            },
+        )
         .unwrap();
-    assert_eq!(engine.state().players[1].mana_pool.available(ManaColor::Green), 1);
-    assert_eq!(engine.state().players[1].mana_pool.available(ManaColor::Red), 0);
+    assert_eq!(
+        engine.state().players[1]
+            .mana_pool
+            .available(ManaColor::Green),
+        1
+    );
+    assert_eq!(
+        engine.state().players[1]
+            .mana_pool
+            .available(ManaColor::Red),
+        0
+    );
 
     // Opponent's nonbasic Badlands (Swamp Mountain) is unaffected and still offers {B} or {R}.
     let their_badlands = on_battlefield(&engine, p1, badlands()).unwrap();
@@ -86,7 +124,12 @@ fn illusionary_terrain_turns_basic_lands_of_first_type_into_second_on_both_sides
     engine
         .apply(p1, PlayerAction::ChooseColor(ManaColor::Red))
         .unwrap();
-    assert_eq!(engine.state().players[1].mana_pool.available(ManaColor::Red), 1);
+    assert_eq!(
+        engine.state().players[1]
+            .mana_pool
+            .available(ManaColor::Red),
+        1
+    );
 }
 
 /// Cumulative upkeep {2}: paying {2} keeps `Illusionary Terrain`, and declining
@@ -139,7 +182,17 @@ fn illusionary_terrain_cumulative_upkeep_grows_and_reverts_when_sacrificed() {
     reach_main_phase(&mut engine, p0);
     let my_mountain = on_battlefield(&engine, p0, mountain()).unwrap();
     engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: my_mountain })
+        .apply(
+            p0,
+            PlayerAction::ActivateManaAbility {
+                source: my_mountain,
+            },
+        )
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Red), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Red),
+        1
+    );
 }

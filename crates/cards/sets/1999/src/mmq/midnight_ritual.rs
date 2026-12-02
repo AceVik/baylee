@@ -11,7 +11,7 @@ card!(
     oracle_id = "389ad507-8a14-4856-8d19-c90e3104aca8",
     scryfall_id = "4239c4e8-41f3-47fd-bd01-fa0b28976e29",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Midnight Ritual",
         mana_cost = mana!("{X}{2}{B}"),

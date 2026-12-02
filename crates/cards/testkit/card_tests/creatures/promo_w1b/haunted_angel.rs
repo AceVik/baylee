@@ -60,7 +60,10 @@ fn haunted_angel_exiles_itself_on_death_and_gives_each_other_player_a_black_ange
             })
             .collect()
     };
-    assert!(tokens_for(p0).is_empty(), "controller creates no Angel token");
+    assert!(
+        tokens_for(p0).is_empty(),
+        "controller creates no Angel token"
+    );
     for seat in [p1, p2] {
         let tokens = tokens_for(seat);
         assert_eq!(tokens.len(), 1, "each other player creates one Angel token");

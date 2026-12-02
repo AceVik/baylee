@@ -10,7 +10,7 @@ card!(
     index = index::CLEARWATER_GOBLET,
     oracle_id = "ffecd3e8-aa28-41a1-8154-a54ae3ce8016",
     scryfall_id = "5458c041-dde0-4df7-82bb-ada36a482c53",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clearwater Goblet",
         mana_cost = mana!("{5}"),

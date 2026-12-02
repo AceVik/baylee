@@ -14,7 +14,7 @@ card!(
     scryfall_id = "487e843f-b710-452c-93fe-fce3f90a4d1c",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crovax the Cursed",
         mana_cost = mana!("{2}{B}{B}"),

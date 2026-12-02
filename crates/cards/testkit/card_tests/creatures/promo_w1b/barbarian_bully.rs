@@ -22,16 +22,14 @@ fn barbarian_bully_pumps_when_no_player_takes_four_and_enforces_once_per_turn() 
     );
 
     // Neither player takes 4 damage -> +2/+2 until EOT, and cannot activate twice this turn.
-    let mut e = lk::game(
-        SEED,
-        &[barbarian_bully()],
-        &[],
-        &[forest(), plains()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[barbarian_bully()], &[], &[forest(), plains()], &[]);
     let bully = lk::obj(&e, lk::P0, barbarian_bully());
     activate(&mut e, lk::P0, barbarian_bully(), 0);
-    assert_eq!(hand_size(&e, lk::P0), 1, "one card discarded at random as cost");
+    assert_eq!(
+        hand_size(&e, lk::P0),
+        1,
+        "one card discarded at random as cost"
+    );
     assert_eq!(
         e.state().zones.list(ZoneLocation::Graveyard(lk::P0)).len(),
         1
@@ -74,6 +72,14 @@ fn barbarian_bully_deals_four_damage_instead_of_pumping_when_player_accepts() {
     lk::yes_no(&mut e, true);
     lk::settle(&mut e);
 
-    assert_eq!(lk::life(&e, lk::P1), 16, "Barbarian Bully dealt 4 damage to P1");
-    assert_eq!(pt(&e, bully), (2, 2), "taking 4 damage prevented the +2/+2 pump");
+    assert_eq!(
+        lk::life(&e, lk::P1),
+        16,
+        "Barbarian Bully dealt 4 damage to P1"
+    );
+    assert_eq!(
+        pt(&e, bully),
+        (2, 2),
+        "taking 4 damage prevented the +2/+2 pump"
+    );
 }

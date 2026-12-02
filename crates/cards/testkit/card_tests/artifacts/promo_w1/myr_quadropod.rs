@@ -49,7 +49,7 @@ fn myr_quadropod_switches_power_and_toughness_until_end_of_turn() {
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(pt(&engine, myr), (1, 4));
 
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, myr_quadropod(), 0);
     pass_until(&mut engine, stack_is_empty);

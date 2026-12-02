@@ -11,7 +11,7 @@ card!(
     oracle_id = "d1720ddc-d6ad-4d78-8dd7-29539bbb73da",
     scryfall_id = "7263e20e-5473-42e9-90c3-3bcd848644ca",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shimmering Mirage",
         mana_cost = mana!("{1}{U}"),

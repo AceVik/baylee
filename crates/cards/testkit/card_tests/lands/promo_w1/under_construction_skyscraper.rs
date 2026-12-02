@@ -24,7 +24,9 @@ fn under_construction_skyscraper_levels_up_at_sorcery_speed_and_unlocks_tier_one
     assert!(!ability_offered(&engine, land, 3));
     activate(&mut engine, p0, under_construction_skyscraper(), 1);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 
@@ -62,7 +64,12 @@ fn under_construction_skyscraper_levels_up_at_sorcery_speed_and_unlocks_tier_one
     engine
         .apply(p0, PlayerAction::ChooseColor(ManaColor::Green))
         .unwrap();
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Green), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Green),
+        1
+    );
 }
 
 #[test]
@@ -110,7 +117,12 @@ fn under_construction_skyscraper_switches_from_tier_one_to_scry_mana_at_level_ei
     assert_eq!(cards, vec![ring]);
     engine.apply(p0, look_answer(&cards, &cards)).unwrap();
     assert!(stack_is_empty(&engine));
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Black), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Black),
+        1
+    );
     assert_eq!(library_size(&engine, p0), lib_before);
 
     // Bottoming the Sol Ring means the next draw step draws a Forest, not Sol Ring.

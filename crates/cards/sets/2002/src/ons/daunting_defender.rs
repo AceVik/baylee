@@ -11,7 +11,7 @@ card!(
     oracle_id = "618f29e1-0ea0-4457-91a6-7210f7619c9a",
     scryfall_id = "38737f38-26bd-417c-b6b4-53f26e4e8044",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Daunting Defender",
         mana_cost = mana!("{4}{W}"),

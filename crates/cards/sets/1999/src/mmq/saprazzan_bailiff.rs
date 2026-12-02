@@ -12,7 +12,7 @@ card!(
     oracle_id = "1f861517-ac53-4218-b62e-35e971098b6d",
     scryfall_id = "a9f50964-1b57-426a-ac46-c90c045c7e40",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Saprazzan Bailiff",
         mana_cost = mana!("{3}{U}{U}"),

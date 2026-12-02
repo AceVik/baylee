@@ -11,7 +11,7 @@ card!(
     oracle_id = "4ad870b2-133c-4229-84a8-f91e4c62fcd0",
     scryfall_id = "c6f56714-0baa-48f9-8da1-50d9279e759c",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reef Shaman",
         mana_cost = mana!("{U}"),

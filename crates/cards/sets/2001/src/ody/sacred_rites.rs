@@ -10,7 +10,7 @@ card!(
     oracle_id = "860a0e32-135b-4972-a1af-ebac60cae08f",
     scryfall_id = "3d7f1dd0-ee1b-484a-949d-dde4c3340a09",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sacred Rites",
         mana_cost = mana!("{W}"),

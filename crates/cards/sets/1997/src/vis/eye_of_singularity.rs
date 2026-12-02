@@ -20,7 +20,7 @@ card!(
     oracle_id = "e13edf92-cdba-4c24-b81b-088b1554fde6",
     scryfall_id = "fa84e4ad-738a-4d23-a84c-06c39ff4200b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Eye of Singularity",
         mana_cost = mana!("{3}{W}"),

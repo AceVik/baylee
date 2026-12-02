@@ -48,9 +48,10 @@ fn cruel_revival_destroys_non_zombie_through_regen_and_returns_own_zombie() {
     lk::aim(&mut engine, &[my_zombie], &[]);
 
     // Pass P0 priority so P1 activates River Boa's {G}: Regenerate before Cruel Revival resolves.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == lk::P1),
+    );
     let regen_ab = kit::offered(&engine, boa)[0];
     kit::activate_object(&mut engine, lk::P1, boa, regen_ab);
     lk::settle(&mut engine);
@@ -64,13 +65,7 @@ fn cruel_revival_destroys_non_zombie_through_regen_and_returns_own_zombie() {
 
 #[test]
 fn cruel_revival_allows_zero_zombie_targets() {
-    let mut engine = lk::game(
-        SEED,
-        &[],
-        &[grizzly_bears()],
-        &[cruel_revival()],
-        &[],
-    );
+    let mut engine = lk::game(SEED, &[], &[grizzly_bears()], &[cruel_revival()], &[]);
     let bears = lk::obj(&engine, lk::P1, grizzly_bears());
 
     lk::float(&mut engine, lk::P0, &[(ManaColor::Black, 5)]);

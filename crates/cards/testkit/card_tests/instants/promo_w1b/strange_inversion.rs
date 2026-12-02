@@ -67,12 +67,7 @@ fn strange_inversion_splices_onto_arcane_and_stays_in_hand() {
     };
     assert!(options.contains(&inv));
     engine
-        .apply(
-            lk::P0,
-            PlayerAction::ChooseObjects {
-                objects: vec![inv],
-            },
-        )
+        .apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![inv] })
         .unwrap();
     if matches!(
         engine.pending(),

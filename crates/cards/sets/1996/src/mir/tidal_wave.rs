@@ -11,7 +11,7 @@ card!(
     oracle_id = "c5f5b7e5-af1e-4c8a-8d44-3e2152955d4e",
     scryfall_id = "9898c19f-7341-4be9-b592-bac884e55c84",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tidal Wave",
         mana_cost = mana!("{2}{U}"),

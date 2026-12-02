@@ -45,7 +45,12 @@ fn shore_leave_planet_enters_tapped_makes_blue_and_copies_as_nonlegendary_robot_
     cross_into_the_next_own_main(&mut engine, p0);
     assert!(!is_tapped(&engine, land));
     activate(&mut engine, p0, shore_leave_planet(), 0);
-    assert_eq!(engine.state().players[0].mana_pool.available(ManaColor::Blue), 1);
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Blue),
+        1
+    );
 
     cross_into_the_next_own_main(&mut engine, p0);
     float_mana(&mut engine, p0, ManaColor::Blue, 1);
@@ -76,7 +81,11 @@ fn shore_leave_planet_enters_tapped_makes_blue_and_copies_as_nonlegendary_robot_
     assert!(copied.types.contains(TypeSet::ARTIFACT));
     assert!(copied.types.contains(TypeSet::CREATURE));
     assert!(!copied.supertypes.contains(SupertypeSet::LEGENDARY));
-    assert!(copied.subtypes.contains(baylee_core::generated::subtypes::creature::ROBOT));
+    assert!(
+        copied
+            .subtypes
+            .contains(baylee_core::generated::subtypes::creature::ROBOT)
+    );
     assert_eq!(pt(&engine, land), (3, 3));
 
     // Reverts at cleanup.
@@ -85,6 +94,14 @@ fn shore_leave_planet_enters_tapped_makes_blue_and_copies_as_nonlegendary_robot_
     assert!(reverted.types.contains(TypeSet::LAND));
     assert!(!reverted.types.contains(TypeSet::CREATURE));
     assert!(!reverted.types.contains(TypeSet::ARTIFACT));
-    assert!(reverted.subtypes.contains(baylee_core::generated::subtypes::land::PLANET));
-    assert!(!reverted.subtypes.contains(baylee_core::generated::subtypes::creature::ROBOT));
+    assert!(
+        reverted
+            .subtypes
+            .contains(baylee_core::generated::subtypes::land::PLANET)
+    );
+    assert!(
+        !reverted
+            .subtypes
+            .contains(baylee_core::generated::subtypes::creature::ROBOT)
+    );
 }

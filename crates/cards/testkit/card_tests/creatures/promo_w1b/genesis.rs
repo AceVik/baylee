@@ -61,7 +61,13 @@ fn genesis_triggers_only_from_graveyard_on_your_upkeep_and_returns_when_paid() {
     // Genesis on the battlefield does not trigger on your upkeep.
     let mut e_bf = lk::game(
         SEED,
-        &[genesis(), index::GRIZZLY_BEARS, forest(), forest(), forest()],
+        &[
+            genesis(),
+            index::GRIZZLY_BEARS,
+            forest(),
+            forest(),
+            forest(),
+        ],
         &[],
         &[],
         &[],
@@ -80,9 +86,15 @@ fn genesis_triggers_only_from_graveyard_on_your_upkeep_and_returns_when_paid() {
     let Pending::ChooseTargets { options, .. } = e_pay.pending().clone() else {
         unreachable!()
     };
-    assert!(options.contains(&bears_id), "creature card in graveyard is legal");
+    assert!(
+        options.contains(&bears_id),
+        "creature card in graveyard is legal"
+    );
     assert!(options.contains(&gen_id), "Genesis may target itself");
-    assert!(!options.contains(&gy_forest), "noncreature land card is excluded");
+    assert!(
+        !options.contains(&gy_forest),
+        "noncreature land card is excluded"
+    );
 
     lk::aim(&mut e_pay, &[bears_id], &[]);
     pass_until(&mut e_pay, |e| {

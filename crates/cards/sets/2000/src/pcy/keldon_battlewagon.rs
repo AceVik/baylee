@@ -14,7 +14,7 @@ card!(
     oracle_id = "4a2df44b-5d36-4c4e-b982-836d9d7e0505",
     scryfall_id = "5c810aa1-e367-4102-a5bd-6dc02d3023e8",
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Keldon Battlewagon",
         mana_cost = mana!("{5}"),

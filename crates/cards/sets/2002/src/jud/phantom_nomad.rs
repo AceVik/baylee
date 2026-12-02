@@ -12,7 +12,7 @@ card!(
     oracle_id = "bf65a7a7-a590-41eb-9844-184e5d63e32a",
     scryfall_id = "1f43bb08-0a69-48e2-ac7a-5db92e60337b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phantom Nomad",
         mana_cost = mana!("{1}{W}"),

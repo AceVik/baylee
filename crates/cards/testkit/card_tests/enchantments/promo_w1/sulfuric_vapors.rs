@@ -89,9 +89,10 @@ fn sulfuric_vapors_adds_one_to_red_spells_only() {
     assert_eq!(life_of(&engine, p0), 17);
 
     // Gray Ogre's combat damage (red non-spell) deals 2 (14 -> 12).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

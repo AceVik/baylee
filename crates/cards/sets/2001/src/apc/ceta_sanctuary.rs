@@ -31,7 +31,7 @@ card!(
     oracle_id = "45c4e67c-e452-41c5-8baa-050819a1321f",
     scryfall_id = "32cec6f3-295a-45e3-8466-e35fb043a596",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ceta Sanctuary",
         mana_cost = mana!("{2}{U}"),

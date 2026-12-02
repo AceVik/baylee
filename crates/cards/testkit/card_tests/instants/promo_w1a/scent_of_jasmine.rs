@@ -67,7 +67,11 @@ fn scent_of_jasmine_reveals_only_white_cards_and_gains_life() {
         .unwrap();
     lk::settle(&mut engine);
 
-    assert_eq!(lk::life(&engine, P0), 24, "2 revealed white cards gain 4 life");
+    assert_eq!(
+        lk::life(&engine, P0),
+        24,
+        "2 revealed white cards gain 4 life"
+    );
     assert!(
         in_hand(&engine, P0, index::SAVANNAH_LIONS).is_some()
             && in_hand(&engine, P0, healing_salve()).is_some(),

@@ -61,7 +61,10 @@ fn ni_var_science_academy_untaps_grants_flying_or_surveils_and_taps_for_blue() {
     assert!(keywords(&fly, elves).contains(KeywordSet::FLYING));
 
     activate(&mut fly, p0, ni_var_science_academy(), 1);
-    assert_eq!(fly.state().players[0].mana_pool.available(ManaColor::Blue), 1);
+    assert_eq!(
+        fly.state().players[0].mana_pool.available(ManaColor::Blue),
+        1
+    );
 
     reach_their_main_phase(&mut fly, p1);
     assert!(!keywords(&fly, elves).contains(KeywordSet::FLYING));

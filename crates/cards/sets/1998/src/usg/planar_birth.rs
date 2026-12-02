@@ -13,7 +13,7 @@ card!(
     oracle_id = "7a9d13b3-3823-463a-acd9-8b7a9d5e121f",
     scryfall_id = "c7cacdff-aa83-4644-b2f0-ce8c89dddfbf",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Planar Birth",
         mana_cost = mana!("{1}{W}"),

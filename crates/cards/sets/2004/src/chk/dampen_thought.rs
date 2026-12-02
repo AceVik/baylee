@@ -15,7 +15,7 @@ card!(
     scryfall_id = "17c8590d-21f8-4bbf-8b71-1588428e2467",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dampen Thought",
         mana_cost = mana!("{1}{U}"),

@@ -26,7 +26,10 @@ fn credit_voucher_shuffles_chosen_hand_cards_and_draws_that_many() {
 
     let choice = pass_to_card_choice(&mut engine);
     let Pending::ChooseCards {
-        player, min, options, ..
+        player,
+        min,
+        options,
+        ..
     } = choice
     else {
         unreachable!();

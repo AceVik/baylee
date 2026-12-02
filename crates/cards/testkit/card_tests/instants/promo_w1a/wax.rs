@@ -27,7 +27,10 @@ fn wax_pumps_target_creature_until_eot() {
             .find(|o| matches!(o.kind, CastModeKind::Face(0)))
             .expect("Wax (face 0) is offered");
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     lk::aim(&mut engine, &[bears], &[]);
@@ -59,11 +62,17 @@ fn wane_destroys_target_enchantment_only() {
             .find(|o| matches!(o.kind, CastModeKind::Face(1)))
             .expect("Wane (face 1) is offered");
         engine
-            .apply(P0, PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()))
+            .apply(
+                P0,
+                PlayerAction::ChooseMode(usize::try_from(slot.index).unwrap()),
+            )
             .unwrap();
     }
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected enchantment target prompt, got {:?}", engine.pending());
+        panic!(
+            "expected enchantment target prompt, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(options, vec![anthem]);
     assert!(!options.contains(&ring));

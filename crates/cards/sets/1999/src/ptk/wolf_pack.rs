@@ -11,7 +11,7 @@ card!(
     oracle_id = "ec58a82f-8c78-4f88-90d5-e32d83be7a48",
     scryfall_id = "33018e52-1de5-4185-bceb-882163cce577",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wolf Pack",
         mana_cost = mana!("{6}{G}{G}"),

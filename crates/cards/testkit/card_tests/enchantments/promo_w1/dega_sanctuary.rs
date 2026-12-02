@@ -34,7 +34,7 @@ fn dega_sanctuary_scales_upkeep_life_gain_by_black_and_red_permanents() {
     cast_with_floating(&mut engine, p0, festering_goblin());
     pass_until(&mut engine, stack_is_empty);
 
-    reach_main_phase(&mut engine, p0);
+    next_own_main(&mut engine, p0);
     assert_eq!(life_of(&engine, p0), 22);
 
     // Cast black-red Cult Guildmage -> Turn 3 upkeep gains 4 life instead (22 -> 26).
@@ -42,6 +42,6 @@ fn dega_sanctuary_scales_upkeep_life_gain_by_black_and_red_permanents() {
     cast_with_floating(&mut engine, p0, cult_guildmage());
     pass_until(&mut engine, stack_is_empty);
 
-    reach_main_phase(&mut engine, p0);
+    next_own_main(&mut engine, p0);
     assert_eq!(life_of(&engine, p0), 26);
 }

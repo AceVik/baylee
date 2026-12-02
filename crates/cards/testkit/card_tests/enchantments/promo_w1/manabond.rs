@@ -15,7 +15,10 @@ fn manabond_accepting_puts_all_lands_onto_battlefield_and_discards_rest() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, swamp())
         .battlefield(0, &[manabond()])
-        .hand(0, &[forest(), mountain(), grizzly_bears(), lightning_bolt()])
+        .hand(
+            0,
+            &[forest(), mountain(), grizzly_bears(), lightning_bolt()],
+        )
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);

@@ -11,7 +11,7 @@ card!(
     oracle_id = "f5276e83-ca3f-4755-9239-e44d91a446fd",
     scryfall_id = "0c94618a-808c-4b3c-8f34-45e64d0414d3",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Seer's Vision",
         mana_cost = mana!("{2}{U}{B}"),

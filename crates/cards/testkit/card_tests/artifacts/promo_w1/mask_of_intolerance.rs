@@ -45,14 +45,19 @@ fn mask_of_intolerance_intervening_if_checks_land_types_again_on_resolution() {
         .hand(0, &[lightning_bolt()])
         .battlefield(
             1,
-            &[mask_of_intolerance(), plains(), island(), swamp(), mountain()],
+            &[
+                mask_of_intolerance(),
+                plains(),
+                island(),
+                swamp(),
+                mountain(),
+            ],
         )
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
 
     let p1_mountain = on_battlefield(&engine, p1, mountain()).unwrap();
-    let ruby = on_battlefield(&engine, p0, mox_ruby()).unwrap();
 
     // Wait until P1's upkeep trigger is on the stack and P0 gets priority to respond.
     pass_until(&mut engine, |e| {
@@ -62,9 +67,7 @@ fn mask_of_intolerance_intervening_if_checks_land_types_again_on_resolution() {
             && matches!(e.pending(), Pending::Priority { player, .. } if *player == p0)
     });
 
-    engine
-        .apply(p0, PlayerAction::ActivateManaAbility { source: ruby })
-        .unwrap();
+    activate(&mut engine, p0, mox_ruby(), 0);
     cast_with_floating(&mut engine, p0, lightning_bolt());
     let _ = aim_at(&mut engine, p0, p1_mountain);
     pass_until(&mut engine, stack_is_empty);

@@ -33,7 +33,9 @@ fn ugin_s_labyrinth_imprints_colorless_mv_seven_plus_and_returns_on_tap() {
     let basic = in_hand(&engine, p0, forest()).expect("land in hand");
 
     play_land(&mut engine, p0, ugin_s_labyrinth());
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     let Pending::YesNo {
         player,
         prompt: YesNoPrompt::MayDo,
@@ -75,7 +77,9 @@ fn ugin_s_labyrinth_imprints_colorless_mv_seven_plus_and_returns_on_tap() {
     // Exiled card present -> taps for {C}{C}.
     activate(&mut engine, p0, ugin_s_labyrinth(), 1);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         2
     );
 
@@ -89,7 +93,9 @@ fn ugin_s_labyrinth_imprints_colorless_mv_seven_plus_and_returns_on_tap() {
     cross_into_the_next_own_main(&mut engine, p0);
     activate(&mut engine, p0, ugin_s_labyrinth(), 1);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 }
@@ -104,14 +110,18 @@ fn ugin_s_labyrinth_declining_imprint_keeps_card_and_taps_for_one_colorless() {
     reach_main_phase(&mut engine, p0);
 
     play_land(&mut engine, p0, ugin_s_labyrinth());
-    pass_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo { .. })
+    });
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
 
     assert!(in_hand(&engine, p0, darksteel_forge()).is_some());
     activate(&mut engine, p0, ugin_s_labyrinth(), 1);
     assert_eq!(
-        engine.state().players[0].mana_pool.available(ManaColor::Colorless),
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Colorless),
         1
     );
 }

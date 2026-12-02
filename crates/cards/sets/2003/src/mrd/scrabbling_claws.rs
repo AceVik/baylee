@@ -10,7 +10,7 @@ card!(
     index = index::SCRABBLING_CLAWS,
     oracle_id = "4538ec2c-867e-412b-b6e3-a57f8e29ba84",
     scryfall_id = "67b06cb5-5e74-456f-81b1-fced1346cc47",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scrabbling Claws",
         mana_cost = mana!("{1}"),

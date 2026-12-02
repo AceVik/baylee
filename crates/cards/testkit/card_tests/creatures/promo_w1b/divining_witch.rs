@@ -43,15 +43,30 @@ fn divining_witch_exiles_top_six_then_reveals_until_named_card() {
     {
         let state = e.dev_state_mut(lk::P0).unwrap();
         state
-            .move_object(bolt, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                bolt,
+                ZoneLocation::Library(lk::P0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
         for s in swamps {
             state
-                .move_object(s, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+                .move_object(
+                    s,
+                    ZoneLocation::Library(lk::P0),
+                    ZonePosition::Top,
+                    Cause::Effect,
+                )
                 .unwrap();
         }
         state
-            .move_object(mtn, ZoneLocation::Library(lk::P0), ZonePosition::Top, Cause::Effect)
+            .move_object(
+                mtn,
+                ZoneLocation::Library(lk::P0),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
             .unwrap();
     }
     e.refresh_offer();

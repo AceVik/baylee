@@ -56,7 +56,7 @@ fn whirlpool_warrior_wheels_self_on_etb_and_each_player_on_sacrifice() {
 
     // Activate "{R}, Sacrifice this creature": each player shuffles and redraws their own count.
     lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
-    lk::use_ability(&mut e, lk::P0, whirlpool_warrior(), 0, &[], &[]);
+    lk::use_ability(&mut e, lk::P0, whirlpool_warrior(), 1, &[], &[]);
 
     assert!(on_battlefield(&e, lk::P0, whirlpool_warrior()).is_none());
     assert!(in_graveyard(&e, lk::P0, whirlpool_warrior()).is_some());

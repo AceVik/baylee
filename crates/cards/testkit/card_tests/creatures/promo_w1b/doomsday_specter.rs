@@ -38,7 +38,9 @@ fn doomsday_specter_bounces_your_blue_or_black_creature_and_strips_hand_on_hit()
         ],
     );
     cast_with_floating(&mut e, lk::P0, doomsday_specter());
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
 
     let specter = lk::obj(&e, lk::P0, doomsday_specter());
     assert!(keywords(&e, specter).contains(KeywordSet::FLYING));
@@ -54,10 +56,19 @@ fn doomsday_specter_bounces_your_blue_or_black_creature_and_strips_hand_on_hit()
     };
     assert_eq!(player, lk::P0);
     assert_eq!((min, max), (1, 1));
-    assert!(options.contains(&merfolk), "blue creature you control is offered");
-    assert!(options.contains(&specter), "Doomsday Specter itself is offered");
+    assert!(
+        options.contains(&merfolk),
+        "blue creature you control is offered"
+    );
+    assert!(
+        options.contains(&specter),
+        "Doomsday Specter itself is offered"
+    );
     assert!(!options.contains(&bears), "green creature is excluded");
-    assert!(!options.contains(&opp_zombies), "opponent's black creature is excluded");
+    assert!(
+        !options.contains(&opp_zombies),
+        "opponent's black creature is excluded"
+    );
 
     e.apply(
         lk::P0,
@@ -78,7 +89,9 @@ fn doomsday_specter_bounces_your_blue_or_black_creature_and_strips_hand_on_hit()
         "ground Zombies cannot block flying Doomsday Specter"
     );
     lk::block(&mut e, &[]);
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
 
     let Pending::ChooseCards {
         player: chooser,
@@ -88,7 +101,11 @@ fn doomsday_specter_bounces_your_blue_or_black_creature_and_strips_hand_on_hit()
     else {
         unreachable!()
     };
-    assert_eq!(chooser, lk::P0, "Specter's controller chooses which card is discarded");
+    assert_eq!(
+        chooser,
+        lk::P0,
+        "Specter's controller chooses which card is discarded"
+    );
     assert!(hand_cards.contains(&opp_bolt));
     assert!(hand_cards.contains(&opp_plains));
     e.apply(
@@ -120,7 +137,9 @@ fn doomsday_specter_returns_itself_when_alone() {
         ],
     );
     cast_with_floating(&mut e, lk::P0, doomsday_specter());
-    pass_until(&mut e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseCards { .. })
+    });
 
     let specter = lk::obj(&e, lk::P0, doomsday_specter());
     let Pending::ChooseCards { options, .. } = e.pending().clone() else {

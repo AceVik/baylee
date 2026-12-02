@@ -57,9 +57,10 @@ fn furnace_of_rath_doubles_combat_and_spell_damage_for_both_players() {
     assert_eq!(life_of(&engine, p1), 16);
 
     // Combat: P0 attacks unblocked with 2/2 Gray Ogre -> 4 damage to P1 (16 -> 12).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -80,9 +81,10 @@ fn furnace_of_rath_doubles_combat_and_spell_damage_for_both_players() {
     assert_eq!(life_of(&engine, p1), 12);
 
     // P1's turn: P1 attacks unblocked with 2/2 Grizzly Bears -> doubled symmetrically to 4 (20 -> 16).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,

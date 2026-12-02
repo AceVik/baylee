@@ -17,7 +17,7 @@ card!(
     index = index::SKYSHIP_WEATHERLIGHT,
     oracle_id = "57889a8e-0039-45c2-a608-ab315d51aa3a",
     scryfall_id = "63f5498b-bb12-48ec-811b-b52e45ffddaf",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skyship Weatherlight",
         mana_cost = mana!("{4}"),

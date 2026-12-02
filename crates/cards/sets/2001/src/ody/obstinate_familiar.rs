@@ -11,7 +11,7 @@ card!(
     oracle_id = "fbfa8b3f-58a7-44ca-8c22-6747b56fdcb9",
     scryfall_id = "88468a76-1f64-4189-bbb8-7c333181d57c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Obstinate Familiar",
         mana_cost = mana!("{R}"),

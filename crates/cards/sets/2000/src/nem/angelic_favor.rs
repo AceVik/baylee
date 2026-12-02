@@ -14,7 +14,7 @@ card!(
     oracle_id = "37162c6e-ac31-4386-9d1e-76aa66070b35",
     scryfall_id = "871ad2f3-1dd2-45ea-881d-529aad3b76ec",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Angelic Favor",
         mana_cost = mana!("{3}{W}"),

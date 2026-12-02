@@ -46,7 +46,10 @@ fn arc_mage_divides_two_damage_across_one_or_two_targets_and_requires_discard() 
     activate(&mut e_two, lk::P0, arc_mage(), 0);
     lk::aim(&mut e_two, &[hawk], &[lk::P1]);
     assert!(
-        matches!(e_two.pending(), Pending::ChooseNumber { min: 1, max: 1, .. }),
+        matches!(
+            e_two.pending(),
+            Pending::ChooseNumber { min: 1, max: 1, .. }
+        ),
         "dividing 2 across 2 targets asks for first share, got {:?}",
         e_two.pending()
     );

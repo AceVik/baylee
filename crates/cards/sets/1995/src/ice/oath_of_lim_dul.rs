@@ -11,7 +11,7 @@ card!(
     oracle_id = "64e163c2-2378-4e4c-aefe-5e0d2fd19988",
     scryfall_id = "f16df768-06de-43a0-b548-44fb0887490b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oath of Lim-Dûl",
         mana_cost = mana!("{3}{B}"),

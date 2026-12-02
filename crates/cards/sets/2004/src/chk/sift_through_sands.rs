@@ -18,7 +18,7 @@ card!(
     oracle_id = "4f5978a6-40c2-49df-8277-48a6d4f6f23e",
     scryfall_id = "c1fd8a97-1c97-45fe-8c06-013a1f528919",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sift Through Sands",
         mana_cost = mana!("{1}{U}{U}"),

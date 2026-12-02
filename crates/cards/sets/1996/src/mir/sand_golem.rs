@@ -10,7 +10,7 @@ card!(
     index = index::SAND_GOLEM,
     oracle_id = "0f9b78ca-1556-4157-a91c-55276fd78127",
     scryfall_id = "84e4a955-ce9a-4386-b6ac-c00fd25de882",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sand Golem",
         mana_cost = mana!("{5}"),

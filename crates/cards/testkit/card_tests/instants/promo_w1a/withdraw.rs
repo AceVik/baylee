@@ -32,7 +32,10 @@ fn withdraw_bounces_both_distinct_creatures_when_tax_is_declined() {
     lk::aim(&mut engine, &[bears], &[]);
 
     let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected second creature target prompt, got {:?}", engine.pending());
+        panic!(
+            "expected second creature target prompt, got {:?}",
+            engine.pending()
+        );
     };
     assert_eq!(
         options,

@@ -13,13 +13,7 @@ fn battering_craghorn() -> CardIndex {
 /// "Morph {1}{R}{R}"
 #[test]
 fn battering_craghorn_first_strike_kills_blocker_unharmed() {
-    let mut e = lk::game(
-        SEED,
-        &[battering_craghorn()],
-        &[grizzly_bears()],
-        &[],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[battering_craghorn()], &[grizzly_bears()], &[], &[]);
     let craghorn = lk::obj(&e, lk::P0, battering_craghorn());
     let bears = lk::obj(&e, lk::P1, grizzly_bears());
 

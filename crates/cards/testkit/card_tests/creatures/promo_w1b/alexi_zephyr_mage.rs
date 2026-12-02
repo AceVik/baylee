@@ -35,7 +35,11 @@ fn alexi_zephyr_mage_requires_two_cards_and_bounces_x_target_creatures() {
     let mut e = lk::game(
         SEED,
         &[alexi_zephyr_mage()],
-        &[index::GRIZZLY_BEARS, index::HILL_GIANT, index::SAVANNAH_LIONS],
+        &[
+            index::GRIZZLY_BEARS,
+            index::HILL_GIANT,
+            index::SAVANNAH_LIONS,
+        ],
         &[forest(), plains()],
         &[],
     );

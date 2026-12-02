@@ -14,7 +14,10 @@ fn divine_presence() -> CardIndex {
 fn divine_presence_caps_four_or_more_damage_at_three_to_players() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, plains())
-        .battlefield(0, &[divine_presence(), mountain(), mountain(), serra_angel()])
+        .battlefield(
+            0,
+            &[divine_presence(), mountain(), mountain(), serra_angel()],
+        )
         .hand(0, &[lightning_bolt(), shock()])
         .start();
     keep_mulligans(&mut engine);
@@ -24,9 +27,10 @@ fn divine_presence_caps_four_or_more_damage_at_three_to_players() {
     let mountains = all_on_battlefield(&engine, p0, mountain());
 
     // 4/4 Serra Angel attacks unblocked -> 4 replaced with 3 (20 -> 17).
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,
@@ -91,9 +95,10 @@ fn divine_presence_caps_four_or_more_damage_at_three_to_creatures() {
     let angel = on_battlefield(&engine, p0, serra_angel()).unwrap();
     let elemental = on_battlefield(&engine, p1, earth_elemental()).unwrap();
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+    );
     engine
         .apply(
             p1,
@@ -102,9 +107,10 @@ fn divine_presence_caps_four_or_more_damage_at_three_to_creatures() {
             },
         )
         .unwrap();
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseBlockers { player, .. } if *player == p0),
+    );
     engine
         .apply(
             p0,

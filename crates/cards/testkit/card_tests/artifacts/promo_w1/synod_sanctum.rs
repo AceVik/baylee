@@ -36,10 +36,16 @@ fn synod_sanctum_exiles_own_permanents_and_returns_all_on_sacrifice() {
     assert!(options.contains(&elves));
     assert!(!options.contains(&opp_elem));
     pass_until(&mut engine, stack_is_empty);
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).contains(&ogre));
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .contains(&ogre)
+    );
 
     // Next turn: exile a second own permanent.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     tap_mana_where(&mut engine, p0, |id| id != elves);
     activate(&mut engine, p0, synod_sanctum(), 0);
     let _ = aim_at(&mut engine, p0, elves);
@@ -47,13 +53,19 @@ fn synod_sanctum_exiles_own_permanents_and_returns_all_on_sacrifice() {
     assert_eq!(engine.state().zones.list(ZoneLocation::Exile(p0)).len(), 2);
 
     // Next turn: activate {2}, Sacrifice (ability 1) -> returns all linked exiled cards.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     tap_all_mana(&mut engine, p0);
     activate(&mut engine, p0, synod_sanctum(), 1);
     assert!(in_graveyard(&engine, p0, synod_sanctum()).is_some());
     pass_until(&mut engine, stack_is_empty);
 
-    assert!(engine.state().zones.list(ZoneLocation::Exile(p0)).is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Exile(p0))
+            .is_empty()
+    );
     assert!(on_battlefield(&engine, p0, gray_ogre()).is_some());
     assert!(on_battlefield(&engine, p0, llanowar_elves()).is_some());
 }

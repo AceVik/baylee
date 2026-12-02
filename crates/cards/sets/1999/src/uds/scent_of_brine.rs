@@ -12,7 +12,7 @@ card!(
     oracle_id = "c22b5968-adea-4f74-877d-8ac2ee452769",
     scryfall_id = "d117bf8d-23ec-4f9d-99d0-3a990c5f7075",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scent of Brine",
         mana_cost = mana!("{1}{U}"),

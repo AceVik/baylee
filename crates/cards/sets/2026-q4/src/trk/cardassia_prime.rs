@@ -13,7 +13,7 @@ card!(
     oracle_id = "aff720b4-b8ef-46ea-9a3d-e101999e6526",
     scryfall_id = "d634424f-9148-46a5-95e3-4965a9226bb4",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cardassia Prime",
         types = TypeSet::LAND,

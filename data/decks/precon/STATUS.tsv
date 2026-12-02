@@ -3,7 +3,7 @@ deck	set	type	released	name	cards	playable
 10E/black-deck-a	10E	Sample Deck	2008-05-02	Black Deck A	30	no
 10E/black-deck-b	10E	Sample Deck	2008-05-02	Black Deck B	30	yes
 10E/blue-deck-a	10E	Sample Deck	2008-05-02	Blue Deck A	30	no
-10E/blue-deck-b	10E	Sample Deck	2008-05-02	Blue Deck B	30	no
+10E/blue-deck-b	10E	Sample Deck	2008-05-02	Blue Deck B	30	yes
 10E/cho-manno-s-resolve	10E	Theme Deck	2007-07-13	Cho-Manno's Resolve	40	yes
 10E/evincar-s-tyranny	10E	Theme Deck	2007-07-13	Evincar's Tyranny	40	no
 10E/green-deck-a	10E	Sample Deck	2008-05-02	Green Deck A	30	no
@@ -31,7 +31,7 @@ deck	set	type	released	name	cards	playable
 6ED/deck-a	6ED	Starter Deck	1999-04-21	Deck A	40	no
 6ED/deck-b	6ED	Starter Deck	1999-04-21	Deck B	40	yes
 7ED/armada	7ED	Theme Deck	2001-04-11	Armada	40	yes
-7ED/bomber	7ED	Theme Deck	2001-04-11	Bomber	40	no
+7ED/bomber	7ED	Theme Deck	2001-04-11	Bomber	40	yes
 7ED/decay	7ED	Theme Deck	2001-04-11	Decay	40	no
 7ED/gold-deck	7ED	Starter Deck	2001-04-11	Gold Deck	30	yes
 7ED/infestation	7ED	Theme Deck	2001-04-11	Infestation	40	yes
@@ -459,7 +459,7 @@ HOU/nicol-bolas-the-deceiver	HOU	Planeswalker Deck	2017-07-14	Nicol Bolas, the D
 HOU/nissa-genesis-mage	HOU	Planeswalker Deck	2017-07-14	Nissa, Genesis Mage	60	no
 INV/blowout	INV	Theme Deck	2000-10-02	Blowout	60	no
 INV/dismissal	INV	Theme Deck	2000-10-02	Dismissal	60	no
-INV/heavy-duty	INV	Theme Deck	2000-10-02	Heavy Duty	60	no
+INV/heavy-duty	INV	Theme Deck	2000-10-02	Heavy Duty	60	yes
 INV/spectrum	INV	Theme Deck	2000-10-02	Spectrum	60	no
 ISD/carnival-of-blood	ISD	Intro Pack	2011-09-30	Carnival of Blood	60	no
 ISD/deathfed	ISD	Event Deck	2011-10-28	Deathfed	75	no
@@ -719,7 +719,7 @@ MOR/shamanism	MOR	Theme Deck	2008-02-01	Shamanism	60	no
 MOR/warrior-s-code	MOR	Theme Deck	2008-02-01	Warrior's Code	60	no
 MRD/bait-and-bludgeon	MRD	Theme Deck	2003-10-02	Bait and Bludgeon	60	no
 MRD/little-bashers	MRD	Theme Deck	2003-10-02	Little Bashers	60	no
-MRD/sacrificial-bam	MRD	Theme Deck	2003-10-02	Sacrificial Bam	60	no
+MRD/sacrificial-bam	MRD	Theme Deck	2003-10-02	Sacrificial Bam	60	yes
 MRD/wicked-big	MRD	Theme Deck	2003-10-02	Wicked Big	60	yes
 MSC/avengers-assemble-collector-s-edition	MSC	Commander Deck	2026-06-26	Avengers Assemble Collector's Edition	100	no
 MSC/avengers-assemble	MSC	Commander Deck	2026-06-26	Avengers Assemble	100	no
@@ -917,8 +917,8 @@ PTC/bertrand-lestree-finalist	PTC	Pro Tour Deck	1996-05-01	Bertrand Lestree, Fin
 PTC/eric-tam-quarterfinalist	PTC	Pro Tour Deck	1996-05-01	Eric Tam, Quarterfinalist	75	no
 PTC/george-baxter-quarterfinalist	PTC	Pro Tour Deck	1996-05-01	George Baxter, Quarterfinalist	75	yes
 PTC/leon-lindback-semifinalist	PTC	Pro Tour Deck	1996-05-01	Leon Lindback, Semifinalist	75	no
-PTC/mark-justice-quarterfinalist	PTC	Pro Tour Deck	1996-05-01	Mark Justice, Quarterfinalist	75	no
-PTC/michael-loconto-champion	PTC	Pro Tour Deck	1996-05-01	Michael Loconto, Champion	77	no
+PTC/mark-justice-quarterfinalist	PTC	Pro Tour Deck	1996-05-01	Mark Justice, Quarterfinalist	75	yes
+PTC/michael-loconto-champion	PTC	Pro Tour Deck	1996-05-01	Michael Loconto, Champion	77	yes
 PTC/preston-poulter-semifinalist	PTC	Pro Tour Deck	1996-05-01	Preston Poulter, Semifinalist	75	no
 PTC/shawn-hammer-regnier-quarterfinalist	PTC	Pro Tour Deck	1996-05-01	Shawn Hammer Regnier, Quarterfinalist	75	no
 PTK/preconstructed-deck-1	PTK	Starter Deck	1999-05-01	Preconstructed deck 1	30	yes
@@ -987,7 +987,7 @@ S99/deadly-instinct	S99	Theme Deck	1999-07-12	Deadly Instinct	40	yes
 S99/goblin-assault	S99	Theme Deck	1999-07-12	Goblin Assault	40	no
 S99/impaler	S99	Theme Deck	1999-07-12	Impaler	40	no
 S99/preconstructed-deck-1	S99	Starter Deck	1999-07-12	Preconstructed deck 1	40	yes
-S99/preconstructed-deck-2	S99	Starter Deck	1999-07-12	Preconstructed deck 2	40	no
+S99/preconstructed-deck-2	S99	Starter Deck	1999-07-12	Preconstructed deck 2	40	yes
 S99/time-curse	S99	Theme Deck	1999-07-12	Time Curse	40	no
 SCD/chaos-incarnate	SCD	Commander Deck	2022-12-02	Chaos Incarnate	100	no
 SCD/draconic-destruction	SCD	Commander Deck	2022-12-02	Draconic Destruction	100	no
@@ -1111,7 +1111,7 @@ UDS/enchanter	UDS	Theme Deck	1999-06-07	Enchanter	60	no
 UDS/fiendish-nature-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Fiendish Nature - Enhanced Deck	75	no
 UDS/fiendish-nature	UDS	Theme Deck	1999-06-07	Fiendish Nature	60	no
 ULG/crusher-enhanced-deck	ULG	Enhanced Deck	1999-02-15	Crusher - Enhanced Deck	75	no
-ULG/crusher	ULG	Theme Deck	1999-02-15	Crusher	60	no
+ULG/crusher	ULG	Theme Deck	1999-02-15	Crusher	60	yes
 ULG/phyrexian-assault-enhanced-deck	ULG	Enhanced Deck	1999-02-15	Phyrexian Assault - Enhanced Deck	75	no
 ULG/phyrexian-assault	ULG	Theme Deck	1999-02-15	Phyrexian Assault	60	no
 ULG/radiant-s-revenge-enhanced-deck	ULG	Enhanced Deck	1999-02-15	Radiant's Revenge - Enhanced Deck	75	no
@@ -1121,7 +1121,7 @@ ULG/time-drain	ULG	Theme Deck	1999-02-15	Time Drain	60	no
 USG/sleeper-enhanced-deck	USG	Enhanced Deck	1998-10-12	Sleeper - Enhanced Deck	75	no
 USG/sleeper	USG	Theme Deck	1998-10-12	Sleeper	60	no
 USG/special-delivery-enhanced-deck	USG	Enhanced Deck	1998-10-12	Special Delivery - Enhanced Deck	75	yes
-USG/special-delivery	USG	Theme Deck	1998-10-12	Special Delivery	60	no
+USG/special-delivery	USG	Theme Deck	1998-10-12	Special Delivery	60	yes
 USG/the-plague-enhanced-deck	USG	Enhanced Deck	1998-10-12	The Plague - Enhanced Deck	75	no
 USG/the-plague	USG	Theme Deck	1998-10-12	The Plague	60	no
 USG/tombstone-enhanced-deck	USG	Enhanced Deck	1998-10-12	Tombstone - Enhanced Deck	75	no

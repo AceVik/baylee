@@ -17,7 +17,7 @@ card!(
     oracle_id = "2fb8e100-58a1-4dc6-bc38-ad7f115e3e46",
     scryfall_id = "9ed5e58b-46f3-437c-89ac-24235a65bd1f",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Purgatory",
         mana_cost = mana!("{2}{W}{B}"),

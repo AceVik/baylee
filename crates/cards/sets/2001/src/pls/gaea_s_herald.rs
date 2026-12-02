@@ -11,7 +11,7 @@ card!(
     oracle_id = "f21c3d22-6149-475f-ae6e-37a25ef020e5",
     scryfall_id = "89a60271-edfc-4bb1-83d5-4d6fa0403b19",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gaea's Herald",
         mana_cost = mana!("{1}{G}"),

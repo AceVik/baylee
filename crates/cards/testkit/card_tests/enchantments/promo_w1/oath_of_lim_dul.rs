@@ -8,9 +8,10 @@ fn oath_of_lim_dul() -> CardIndex {
 }
 
 fn await_cost_discard(engine: &mut Engine<RegistryLookup>, p0: PlayerId) -> Vec<ObjectId> {
-    pass_until(engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     let Pending::ChooseCards {
         options,
         min,
@@ -39,7 +40,7 @@ fn oath_of_lim_dul_activated_ability_draws_a_card() {
     let hand_before = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
     let lib_before = library_size(&engine, p0);
     tap_all_mana(&mut engine, p0);
-    activate(&mut engine, p0, oath_of_lim_dul(), 0);
+    activate(&mut engine, p0, oath_of_lim_dul(), 1);
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(
@@ -96,14 +97,12 @@ fn oath_of_lim_dul_per_life_lost_asks_discard_or_sacrifice_other_permanent() {
         .apply(p0, PlayerAction::ChooseObjects { objects: vec![] })
         .unwrap();
 
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0)
-    });
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == p0),
+    );
     let Pending::ChooseCards {
-        options,
-        min,
-        max,
-        ..
+        options, min, max, ..
     } = engine.pending().clone()
     else {
         unreachable!()

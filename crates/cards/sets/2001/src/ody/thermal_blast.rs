@@ -11,7 +11,7 @@ card!(
     oracle_id = "52ad1a31-3ad8-4ead-ba77-675cad7e4a14",
     scryfall_id = "623cc141-0f75-4e67-b852-6c144d98e619",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thermal Blast",
         mana_cost = mana!("{4}{R}"),

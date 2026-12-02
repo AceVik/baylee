@@ -10,7 +10,7 @@ card!(
     oracle_id = "f885ee54-3b26-4d61-9783-3930b0e625aa",
     scryfall_id = "ce13ff7b-a03c-488f-a140-2c03b64fe218",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lat-Nam's Legacy",
         mana_cost = mana!("{1}{U}"),

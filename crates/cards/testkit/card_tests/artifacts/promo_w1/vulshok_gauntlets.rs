@@ -42,7 +42,10 @@ fn vulshok_gauntlets_pumps_four_two_and_prevents_untapping_while_equipped() {
 
     // Next own untap step: equipped creature stays tapped.
     assert!(walk_to_own_main(&mut engine, p0));
-    assert!(is_tapped(&engine, elves), "equipped creature does not untap");
+    assert!(
+        is_tapped(&engine, elves),
+        "equipped creature does not untap"
+    );
 
     // Move Gauntlets to Ornithopter -> Elves returns to 1/1, Ornithopter gets +4/+2 -> 4/4.
     tap_mana_where(&mut engine, p0, |id| id != elves);
@@ -53,6 +56,6 @@ fn vulshok_gauntlets_pumps_four_two_and_prevents_untapping_while_equipped() {
     assert_eq!(pt(&engine, thopter), (4, 4));
 
     // Once unequipped, Llanowar Elves untaps during the next untap step.
-    assert!(walk_to_own_main(&mut engine, p0));
+    next_own_main(&mut engine, p0);
     assert!(!is_tapped(&engine, elves));
 }

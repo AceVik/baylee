@@ -22,7 +22,7 @@ card!(
     oracle_id = "9c9b1871-e776-4373-ba89-e009131cb6f7",
     scryfall_id = "37d94fb2-958c-487e-9f64-52d2771c6ea4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Amphibious Kavu",
         mana_cost = mana!("{2}{G}"),

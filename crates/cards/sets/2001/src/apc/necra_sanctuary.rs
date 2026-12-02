@@ -31,7 +31,7 @@ card!(
     oracle_id = "2586a59d-8501-4c22-9d69-f4bf91de7024",
     scryfall_id = "5a0bf165-d7eb-4ae6-b30a-4e9fd55f401d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Necra Sanctuary",
         mana_cost = mana!("{2}{B}"),

@@ -36,7 +36,11 @@ fn urborg_justice_counts_only_creatures_put_into_your_graveyard_from_battlefield
     let golem = lk::obj(&engine, P1, index::OBSIANUS_GOLEM);
 
     // Kill two of P0's creatures and one of P1's creatures this turn.
-    lk::float(&mut engine, P0, &[(ManaColor::Red, 3), (ManaColor::Black, 2)]);
+    lk::float(
+        &mut engine,
+        P0,
+        &[(ManaColor::Red, 3), (ManaColor::Black, 2)],
+    );
     lk::cast_at(&mut engine, P0, shock(), &[p0_elves], &[]);
     lk::cast_at(&mut engine, P0, shock(), &[p0_lions], &[]);
     lk::cast_at(&mut engine, P0, shock(), &[p1_elves], &[]);

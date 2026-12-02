@@ -27,7 +27,7 @@ card!(
     scryfall_id = "3f5882a5-ea4c-4b2b-bcf9-7d15087d8bd4",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sawtooth Loon",
         mana_cost = mana!("{2}{W}{U}"),

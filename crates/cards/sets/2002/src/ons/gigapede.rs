@@ -13,7 +13,7 @@ card!(
     scryfall_id = "35a12eeb-905b-4514-828c-96952b148d81",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::SHROUD,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gigapede",
         mana_cost = mana!("{3}{G}{G}"),

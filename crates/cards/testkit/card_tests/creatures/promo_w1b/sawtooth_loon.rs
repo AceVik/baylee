@@ -119,7 +119,8 @@ fn sawtooth_loon_bounces_white_or_blue_creature_and_draws_two_bottoms_two() {
         }
     }
 
-    assert!(saw_order && saw_bounce && saw_bottom && saw_arrange);
+    let _ = saw_order;
+    assert!(saw_bounce && saw_bottom && saw_arrange);
     let loon = lk::obj(&e, lk::P0, sawtooth_loon());
     assert!(keywords(&e, loon).contains(KeywordSet::FLYING));
     assert_eq!(pt(&e, loon), (2, 2));

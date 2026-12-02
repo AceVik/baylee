@@ -16,19 +16,13 @@ fn phantom_nantuko() -> CardIndex {
 /// "{T}: Put a +1/+1 counter on this creature."
 #[test]
 fn phantom_nantuko_grows_via_tap_tramples_and_prevents_damage() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[benalish_hero()],
-        &[phantom_nantuko()],
-        &[],
-    );
+    let mut e = lk::game(SEED, &[], &[llanowar_elves()], &[phantom_nantuko()], &[]);
     lk::float(&mut e, lk::P0, &[(ManaColor::Green, 3)]);
     cast_with_floating(&mut e, lk::P0, phantom_nantuko());
     lk::settle(&mut e);
 
     let nantuko = lk::obj(&e, lk::P0, phantom_nantuko());
-    let hero = lk::obj(&e, lk::P1, benalish_hero());
+    let hero = lk::obj(&e, lk::P1, llanowar_elves());
     assert!(keywords(&e, nantuko).contains(KeywordSet::TRAMPLE));
     assert_eq!(pt(&e, nantuko), (2, 2));
     assert_eq!(counters_on(&e, nantuko, CounterKind::P1P1), 2);
@@ -49,7 +43,7 @@ fn phantom_nantuko_grows_via_tap_tramples_and_prevents_damage() {
     lk::block(&mut e, &[(hero, nantuko)]);
     lk::through_combat(&mut e);
 
-    assert!(in_graveyard(&e, lk::P1, benalish_hero()).is_some());
+    assert!(in_graveyard(&e, lk::P1, llanowar_elves()).is_some());
     assert_eq!(lk::life(&e, lk::P1), 18);
     assert_eq!(counters_on(&e, nantuko, CounterKind::P1P1), 2);
     assert_eq!(pt(&e, nantuko), (2, 2));

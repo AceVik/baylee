@@ -21,6 +21,10 @@ fn blistering_firecat_attacks_with_haste_and_sacrifices_at_end_step() {
         &[(ManaColor::Red, 3), (ManaColor::Colorless, 1)],
     );
     cast_with_floating(&mut e, lk::P0, blistering_firecat());
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Normal);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
 
     let firecat = lk::obj(&e, lk::P0, blistering_firecat());
@@ -50,14 +54,8 @@ fn blistering_firecat_attacks_with_haste_and_sacrifices_at_end_step() {
 
 #[test]
 fn blistering_firecat_tramples_over_blocker() {
-    let mut e = lk::game(
-        SEED,
-        &[],
-        &[benalish_hero()],
-        &[blistering_firecat()],
-        &[],
-    );
-    let hero = lk::obj(&e, lk::P1, benalish_hero());
+    let mut e = lk::game(SEED, &[], &[llanowar_elves()], &[blistering_firecat()], &[]);
+    let hero = lk::obj(&e, lk::P1, llanowar_elves());
 
     lk::float(
         &mut e,
@@ -65,6 +63,10 @@ fn blistering_firecat_tramples_over_blocker() {
         &[(ManaColor::Red, 3), (ManaColor::Colorless, 1)],
     );
     cast_with_floating(&mut e, lk::P0, blistering_firecat());
+    if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
+        let slot = choose_cast_kind(&e, CastModeKind::Normal);
+        e.apply(lk::P0, PlayerAction::ChooseMode(slot)).unwrap();
+    }
     lk::settle(&mut e);
     let firecat = lk::obj(&e, lk::P0, blistering_firecat());
 
@@ -72,7 +74,7 @@ fn blistering_firecat_tramples_over_blocker() {
     lk::block(&mut e, &[(hero, firecat)]);
     lk::through_combat(&mut e);
 
-    assert!(in_graveyard(&e, lk::P1, benalish_hero()).is_some());
+    assert!(in_graveyard(&e, lk::P1, llanowar_elves()).is_some());
     assert_eq!(lk::life(&e, lk::P1), 14);
 }
 

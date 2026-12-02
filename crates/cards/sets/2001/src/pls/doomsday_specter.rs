@@ -27,7 +27,7 @@ card!(
     scryfall_id = "85206cc1-5484-40c6-b11d-b8d6fad4fc5c",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Doomsday Specter",
         mana_cost = mana!("{2}{U}{B}"),
