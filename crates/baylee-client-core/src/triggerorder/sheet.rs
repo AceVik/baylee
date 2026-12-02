@@ -52,6 +52,13 @@ pub fn card_of(trigger: &OrderedTrigger, view: &PlayerView) -> Option<CardIdenti
 /// The public ability's own token identity survives its source leaving play.
 /// Run equipment and ordinary tokens therefore keep their picture even though
 /// neither has a printed card. This is the same precedence as the stack.
+///
+/// A row whose printing this seat cannot see (a token copy of a card, which
+/// has none, or a source gone from view) is drawn from the card the ability
+/// is printed on, through the registry ([`crate::images::ImageSource::Card`]),
+/// as the battlefield draws a copy: never from the unknown printing, which
+/// has no picture and left an empty frame (feedback 01a23646, two token
+/// copies of General Tazri).
 #[must_use]
 pub fn art_of(trigger: &OrderedTrigger, view: &PlayerView) -> Option<crate::images::ImageKey> {
     use crate::images::{ArtSize, ImageKey};
@@ -61,7 +68,13 @@ pub fn art_of(trigger: &OrderedTrigger, view: &PlayerView) -> Option<crate::imag
     {
         return Some(ImageKey::token(token.token, ArtSize::Small));
     }
-    card_of(trigger, view).map(|card| ImageKey::of(card, ArtSize::Small))
+    card_of(trigger, view).map(|card| {
+        if card.print == baylee_core::ids::PrintRef::UNKNOWN {
+            ImageKey::card(card.index, card.face, ArtSize::Small)
+        } else {
+            ImageKey::of(card, ArtSize::Small)
+        }
+    })
 }
 
 /// Whether the player may decline this row as it resolves.
@@ -398,6 +411,48 @@ mod tests {
             unasked: false,
             split: Vec::new(),
         }
+    }
+
+    /// A trigger of a token copy of a card (which has no printing) or of a
+    /// source gone from view is drawn from the card it is printed on,
+    /// through the registry: never from the unknown printing, which has no
+    /// picture (feedback 01a23646: two token copies of General Tazri).
+    #[test]
+    fn a_trigger_without_a_visible_printing_is_drawn_from_its_card() {
+        use crate::images::{ArtSize, ImageKey};
+        use crate::test_support::{ViewBuilder, printed, token};
+        let tazri = baylee_view::RulesFace {
+            card: CardIndex::new(15446),
+            face: 0,
+        };
+        let copy = token(209, 0, "General Tazri", 3, 4);
+        let original = printed(56, 0, "Earth King's Lieutenant", 55);
+        let seen = original.card.expect("a printed card");
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, [copy, original.clone()])
+            .build();
+        let trigger = |source: ObjectId, rules: baylee_view::RulesFace| OrderedTrigger {
+            item: StackItem::Ability {
+                source,
+                ability: None,
+                text: None,
+                rules: Some(rules),
+                token: None,
+            },
+            ..row(0, 0, None)
+        };
+        let drawn = Some(ImageKey::card(tazri.card, 0, ArtSize::Small));
+        assert_eq!(art_of(&trigger(ObjectId::new(209, 0), tazri), &view), drawn);
+        assert_eq!(
+            art_of(&trigger(ObjectId::new(999, 0), tazri), &view),
+            drawn,
+            "a source gone from view"
+        );
+        assert_eq!(
+            art_of(&trigger(original.id, seen.into()), &view),
+            Some(ImageKey::of(seen, ArtSize::Small)),
+            "a printing in view is drawn as printed"
+        );
     }
 
     /// Two keywords of one card share one handle and a rule's own trigger
