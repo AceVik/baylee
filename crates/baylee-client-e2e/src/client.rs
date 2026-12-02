@@ -213,7 +213,7 @@ impl Client {
     pub fn start(binary: &Path, launch: &Launch, dir: &Path) -> Result<Self> {
         ensure!(
             binary.is_file(),
-            "no client at {}: build it with `cargo build -p baylee-client -p baylee-engine-local --features baylee-client/dev-control` \
+            "no client at {}: build it with `cargo build -p baylee-client -p baylee-engine-local --features dev-control` \
              or run the suite through `cargo dev e2e`",
             binary.display()
         );

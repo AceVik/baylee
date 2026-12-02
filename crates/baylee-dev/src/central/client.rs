@@ -25,7 +25,7 @@ pub fn client(monitor: &str, challenges: bool, seasonal: bool, hold_seconds: u64
         .join(format!("baylee-client{}", std::env::consts::EXE_SUFFIX));
     ensure!(
         exe.is_file(),
-        "build the dev-control client and its engine first (`cargo build -p baylee-client -p baylee-engine-local --features baylee-client/dev-control`)"
+        "build the dev-control client and its engine first (`cargo build -p baylee-client -p baylee-engine-local --features dev-control`)"
     );
 
     let port = free_port()?;
