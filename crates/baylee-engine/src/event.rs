@@ -754,6 +754,23 @@ pub enum GameEvent {
         /// Zero-based index into `options`.
         option: u8,
     },
+    /// A player surveilled one or more cards (`CR 701.25a–d`; surveilling 0
+    /// emits no event per `CR 701.25c`).
+    PlayerSurveilled {
+        /// The player who surveilled.
+        player: PlayerId,
+        /// Number of cards surveilled (`>= 1`).
+        count: u8,
+        /// Whether this was `player`'s first surveil this turn.
+        first_this_turn: bool,
+    },
+    /// A Room permanent on the battlefield became fully unlocked (`CR 709.5i`).
+    RoomFullyUnlocked {
+        /// The Room permanent that now has both unlocked designations.
+        object: ObjectId,
+        /// The player who unlocked the half that completed the Room.
+        player: PlayerId,
+    },
 }
 
 /// Where in a library a card was put.

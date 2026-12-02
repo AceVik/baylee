@@ -109,6 +109,7 @@ mod wave18b;
 mod wave18c;
 mod wave28_dice_and_combat_text;
 mod wave2_bugs_copy_and_dice;
+mod wave30_mech;
 mod wave3_repeat_choose_color;
 mod wave3_rules;
 mod wave3b_rules;

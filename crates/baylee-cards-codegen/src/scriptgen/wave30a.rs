@@ -27,7 +27,10 @@ impl Tx<'_> {
         if resolved == "Count$LastDieRoll" {
             return Some("Amount::LastDieRoll".to_string());
         }
-        if resolved == "TriggerCount$ScryNum" && self.trigger_mode.as_deref() == Some("Scry") {
+        if (resolved == "TriggerCount$ScryNum" && self.trigger_mode.as_deref() == Some("Scry"))
+            || (matches!(resolved, "TriggerCount$SurveilNum" | "TriggerCount$Number")
+                && self.trigger_mode.as_deref() == Some("Surveil"))
+        {
             return Some("Amount::EventAmount".to_string());
         }
         None

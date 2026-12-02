@@ -2066,6 +2066,26 @@ fn matches(
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|seats| seats.contains(player))
         }
+        (
+            Trigger::Surveilled {
+                who,
+                first_this_turn,
+            },
+            GameEvent::PlayerSurveilled {
+                player,
+                count,
+                first_this_turn: event_first,
+            },
+        ) => {
+            *count > 0
+                && (!*first_this_turn || *event_first)
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(player))
+        }
+        (Trigger::RoomFullyUnlocked { who }, GameEvent::RoomFullyUnlocked { player, .. }) => {
+            eval::players_for_source(*who, state, you, Some(source))
+                .is_some_and(|seats| seats.contains(player))
+        }
         (Trigger::RingTemptsYou { who }, GameEvent::RingTempted { player, .. }) => {
             eval::players_for_source(*who, state, you, Some(source))
                 .is_some_and(|seats| seats.contains(player))

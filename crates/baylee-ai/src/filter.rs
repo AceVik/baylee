@@ -548,6 +548,7 @@ impl HeuristicAgent {
             | Filter::PowerLessThanSourcePower
             | Filter::ToughnessLessThanSourcePower
             | Filter::EnteredThisTurn
+            | Filter::Solved
             | Filter::PutIntoGraveyardThisTurn
             | Filter::SurveilledByYouThisTurn
             | Filter::ControlledByYourTeam

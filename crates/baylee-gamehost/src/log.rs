@@ -752,6 +752,8 @@ impl GameLog {
             | GameEvent::CreatureExploited { .. }
             | GameEvent::SpellWarped { .. }
             | GameEvent::PlayerScried { .. }
+            | GameEvent::PlayerSurveilled { .. }
+            | GameEvent::RoomFullyUnlocked { .. }
             | GameEvent::BecameMonstrous { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::PlayerFirebent { .. }

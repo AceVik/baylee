@@ -935,6 +935,15 @@ impl GameState {
                 hash_object_situation(h, &record.snapshot, self, position);
             }
         }
+        if self.per_turn.surveilled_seats.tracked
+            && !self.per_turn.surveilled_seats.items.is_empty()
+        {
+            h.u16(612);
+            h.usize(self.per_turn.surveilled_seats.items.len());
+            for &seat in &self.per_turn.surveilled_seats.items {
+                h.u8(seat.get());
+            }
+        }
         if self.per_turn.surveilled_cards.tracked
             && !self.per_turn.surveilled_cards.items.is_empty()
         {
@@ -2307,6 +2316,10 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(*level);
         }
         crate::object::Rider::Suspected => h.u8(212),
+        crate::object::Rider::Solved => {
+            h.u8(255);
+            h.u16(610);
+        }
         crate::object::Rider::RiotHaste => h.u8(213),
         crate::object::Rider::RevealedFromOpeningHand => h.u8(241),
         crate::object::Rider::Sneaked => h.u8(251),
@@ -3122,6 +3135,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u8(*level);
             }
             Rider::Suspected => h.u8(212),
+            Rider::Solved => {
+                h.u8(255);
+                h.u16(610);
+            }
             Rider::RiotHaste => h.u8(213),
             Rider::RevealedFromOpeningHand => h.u8(241),
             Rider::Suspend => h.u8(6),
@@ -3744,6 +3761,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::CmcAtMostSnowManaSpent => h.u8(202),
         F::Monstrous => h.u8(186),
         F::Suspected => h.u8(187),
+        F::Solved => {
+            h.u8(255);
+            h.u16(611);
+        }
         F::RingBearer => h.u8(195),
         F::SameManaValueAsSource => h.u8(231),
         F::SharesColorWithSource => h.u8(232),

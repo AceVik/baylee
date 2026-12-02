@@ -222,6 +222,7 @@ impl Tx<'_> {
                 "Metalcraft" => "Condition::ControlCount(&Filter::ARTIFACT, 3)",
                 "Hellbent" => "Condition::HandSizeAtMost(0)",
                 "Blessing" => "Condition::CitysBlessing",
+                "Solved" => "Condition::IsSolved",
                 _ => return self.deny(format!("`Activation$ {act}`")),
             };
             clauses.push(cond.to_string());
@@ -2448,6 +2449,7 @@ impl Tx<'_> {
             "Metalcraft" => "Condition::ControlCount(&Filter::ARTIFACT, 3)",
             "Hellbent" => "Condition::HandSizeAtMost(0)",
             "Blessing" => "Condition::CitysBlessing",
+            "Solved" => "Condition::IsSolved",
             "EnduringStory" => "Condition::EnduringStory",
             "FatefulHour" => "Condition::LifeAtMost(5)",
             "Revolt" => "Condition::Revolt",

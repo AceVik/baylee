@@ -1416,6 +1416,9 @@ pub enum Rider {
     },
     /// Bitmask of numbers (`0..32`) already chosen on this permanent incarnation (*The Toymaker's Trap*).
     UsedChosenNumbers(u32),
+    /// Permanent has the solved designation until it leaves the battlefield
+    /// (`CR 720.3b`; noncopiable).
+    Solved,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1567,6 +1570,7 @@ impl Rider {
             | Self::Monstrous
             | Self::ClassLevel(_)
             | Self::Suspected
+            | Self::Solved
             | Self::RiotHaste
             | Self::EventPlayer(_)
             | Self::NinjutsuDefender(_, _)

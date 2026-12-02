@@ -4602,6 +4602,19 @@ pub(super) fn exec_immediate(
             wave4_combat::become_renowned(state, res, count);
             None
         }
+        Effect::SolveSource => {
+            let expected_version = source_version(state, res);
+            let can_solve = state.object(res.source).is_some_and(|o| {
+                o.zone == crate::zone::Zone::Battlefield
+                    && !o.status.contains(crate::object::Status::PHASED_OUT)
+                    && expected_version.is_none_or(|v| o.version == v)
+                    && !o.riders.contains(&crate::object::Rider::Solved)
+            });
+            if can_solve && let Some(obj) = state.object_mut(res.source) {
+                obj.riders.push(crate::object::Rider::Solved);
+            }
+            None
+        }
         Effect::Detain { target } => {
             wave4_combat::detain_target(state, res, target);
             None
@@ -5417,6 +5430,9 @@ pub(super) fn resolution_condition(
         Condition::IsSuspected => state
             .damage_source(res.source, source_version(state, res))
             .is_some_and(|object| object.riders.contains(&crate::object::Rider::Suspected)),
+        Condition::IsSolved => state
+            .damage_source(res.source, source_version(state, res))
+            .is_some_and(|object| object.riders.contains(&crate::object::Rider::Solved)),
         Condition::ChosenMode(mode) => state
             .damage_source(res.source, source_version(state, res))
             .is_some_and(|object| {

@@ -988,7 +988,10 @@ impl Tx<'_> {
             {
                 return Some("Amount::EventAmount".to_string());
             }
-            if def == "TriggerCount$ScryNum" && self.trigger_mode.as_deref() == Some("Scry") {
+            if (def == "TriggerCount$ScryNum" && self.trigger_mode.as_deref() == Some("Scry"))
+                || (matches!(def, "TriggerCount$SurveilNum" | "TriggerCount$Number")
+                    && self.trigger_mode.as_deref() == Some("Surveil"))
+            {
                 return Some("Amount::EventAmount".to_string());
             }
             if def == "Count$LastDieRoll" {

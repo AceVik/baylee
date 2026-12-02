@@ -2810,7 +2810,7 @@ impl HeuristicAgent {
             }
             Effect::Exploit => 60,
             Effect::Monstrosity(amount) => count(*amount)?.max(0) * 110 + 40,
-            Effect::RingTemptsYou => 180,
+            Effect::RingTemptsYou | Effect::SolveSource => 180,
             Effect::Firebend(amount) => count(*amount)?.max(0) * 45,
             Effect::Suspect { .. } => subject.map_or(40, |o| {
                 if self.hostile(o.controller, me) {

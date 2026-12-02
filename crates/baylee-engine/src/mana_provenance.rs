@@ -405,6 +405,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::FaceDown
         | Filter::Monstrous
         | Filter::Suspected
+        | Filter::Solved
         | Filter::Saddled
         | Filter::RingBearer
         | Filter::Modified

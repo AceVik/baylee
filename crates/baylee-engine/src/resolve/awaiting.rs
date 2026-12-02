@@ -831,7 +831,10 @@ pub enum AwaitingOp {
     /// controller's own library, and the graveyard the cards land in is the
     /// owner's whatever a card might say. See [`Effect::Surveil`] for why
     /// there is no version of this that names somebody else.
-    Surveil,
+    Surveil {
+        /// Requested surveil count (`>= 1`) for `GameEvent::PlayerSurveilled`.
+        surveilled_count: u8,
+    },
     /// Optional graveyard placement after a nonland was revealed by explore.
     Explore {
         /// The exploring creature's controller.

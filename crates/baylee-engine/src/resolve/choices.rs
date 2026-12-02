@@ -747,8 +747,12 @@ pub(super) fn exec_choice(
             Some(look_question(you, looked, ArrangePlace::LibraryBottom))
         }
         Effect::Surveil { amount } => {
-            let n =
-                eval::amount_with_context(&amount, state, you, res.rule_context(), res.x) as usize;
+            let raw = eval::amount_with_context(&amount, state, you, res.rule_context(), res.x);
+            if raw == 0 {
+                return None;
+            }
+            let count = u8::try_from(raw).unwrap_or(u8::MAX);
+            let n = raw as usize;
             let looked: Vec<ObjectId> = state
                 .zones
                 .list(ZoneLocation::Library(you))
@@ -757,13 +761,15 @@ pub(super) fn exec_choice(
                 .take(n)
                 .copied()
                 .collect();
-            // CR 701.25c: surveil 0 is not a surveil event at all, and an
-            // empty library is the same nothing. Returning `None` here is
-            // what makes that true — the resolution simply goes on.
             if looked.is_empty() {
+                // CR 701.25c–d: surveil 0 emits no event, whereas surveilling
+                // N >= 1 on an empty library still completes a surveil action.
+                state.record_player_surveilled(you, count);
                 return None;
             }
-            res.awaiting = Some(AwaitingOp::Surveil);
+            res.awaiting = Some(AwaitingOp::Surveil {
+                surveilled_count: count,
+            });
             Some(look_question(you, looked, ArrangePlace::Graveyard))
         }
         Effect::PutFromHandOnTop { count } => {

@@ -405,6 +405,9 @@ pub struct PerTurn {
     /// Graveyard card incarnations put there while surveilling this turn,
     /// paired with the surveilling player (`Filter::SurveilledByYouThisTurn`).
     pub surveilled_cards: PerTurnTracked<(baylee_core::ids::DamageSourceRef, PlayerId)>,
+    /// Seats that have already surveilled one or more cards this turn
+    /// (`Trigger::Surveilled { first_this_turn: true, .. }`).
+    pub surveilled_seats: PerTurnTracked<PlayerId>,
     /// Per-player count of cards foretold via the foretell special action this
     /// turn (`Modifier::ForetellActionCostsLess { first_each_turn_only: true, .. }`).
     pub cards_foretold: PerTurnTracked<(PlayerId, u32)>,
@@ -954,6 +957,7 @@ impl PerTurn {
             track_cast_origin_zone: PerTurnTrackedFlag::default(),
             track_exilers: PerTurnTrackedFlag::default(),
             surveilled_cards: PerTurnTracked::default(),
+            surveilled_seats: PerTurnTracked::default(),
             cards_foretold: PerTurnTracked::default(),
             discard_history: PerTurnTracked::default(),
             extra_draw_occurred: PerTurnExtraDraws::default(),
@@ -1133,6 +1137,7 @@ impl PerTurn {
         self.counter_placers.items.clear();
         self.cast_spells_this_turn.items.clear();
         self.surveilled_cards.items.clear();
+        self.surveilled_seats.items.clear();
         self.cards_foretold.items.clear();
         self.discard_history.items.clear();
         self.extra_draw_occurred.seats.clear();
@@ -1218,6 +1223,7 @@ impl PerTurn {
             track_cast_origin_zone: _,
             track_exilers: _,
             surveilled_cards: _,
+            surveilled_seats: _,
             cards_foretold: _,
             discard_history: _,
             extra_draw_occurred: _,

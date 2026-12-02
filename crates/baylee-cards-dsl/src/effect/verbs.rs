@@ -1568,6 +1568,7 @@ impl Effect {
             | Effect::PlotTop { .. }
             | Effect::Backup { .. }
             | Effect::BecomeRenowned(_)
+            | Effect::SolveSource
             | Effect::SoulbondPair { .. }
             | Effect::DeliverGift(_)
             | Effect::Incubate { .. }

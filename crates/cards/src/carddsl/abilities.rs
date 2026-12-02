@@ -471,6 +471,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Plotted { .. }
         | Trigger::GaveGift(_)
         | Trigger::Scried { .. }
+        | Trigger::Surveilled { .. }
+        | Trigger::RoomFullyUnlocked { .. }
         | Trigger::BecomesMonstrous
         | Trigger::RingTemptsYou { .. }
         | Trigger::Firebends(_)

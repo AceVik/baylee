@@ -979,6 +979,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         Filter::Any
         | Filter::Monstrous
         | Filter::Suspected
+        | Filter::Solved
         | Filter::Saddled
         | Filter::IsCommander
         | Filter::HasAdventure

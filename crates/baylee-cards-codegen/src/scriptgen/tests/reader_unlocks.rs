@@ -1973,10 +1973,11 @@ fn wave7_amass_and_prepare_rules() {
          A:AB$ AlterAttribute | Cost$ 1 | ValidTgts$ Creature | Attributes$ Suspected",
     );
     assert!(suspector.abilities[0].contains("Effect::Suspect { target: TargetSpec::Object("));
-    assert!(refused(
+    let solver = read(
         "Name:Solver\nTypes:Enchantment\n\
-         A:AB$ AlterAttribute | Cost$ 1 | Attributes$ Solved"
-    ));
+         A:AB$ AlterAttribute | Cost$ 1 | Attributes$ Solved",
+    );
+    assert!(solver.abilities[0].contains("Effect::SolveSource"));
 }
 
 #[test]
@@ -8542,7 +8543,7 @@ fn exile_present_and_linked_exile_soundness_refusal_guards() {
     ));
 
     // Suspended self-present, Redemptor ExiledWithSource$CardPower, Intrepid CastSa Spell.MayPlaySource,
-    // Kaldring TgtZone$ Graveyard + tapped land, Deathmist FaceDown GY return, Surveil GY trigger stay refused.
+    // and Deathmist FaceDown GY return stay refused.
     for script in [
         "Name:Curse of the Cabal\nManaCost:9 B\nTypes:Sorcery\nK:Suspend:2:2 B B\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | Execute$ TrigCurse | TriggerZones$ Exile | IsPresent$ Card.suspended+Self | PresentZone$ Exile\n\
@@ -8559,9 +8560,6 @@ fn exile_present_and_linked_exile_soundness_refusal_guards() {
         "Name:Deathmist Raptor\nManaCost:1 G G\nTypes:Creature Dinosaur Beast\nPT:3/3\n\
          T:Mode$ TurnFaceUp | ValidCard$ Permanent.YouCtrl | Execute$ TrigChange | TriggerZones$ Graveyard | OptionalDecider$ You\n\
          SVar:TrigChange:DB$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | FaceDown$ True",
-        "Name:Blood Operative\nManaCost:1 B B\nTypes:Creature Vampire Assassin\nPT:3/1\n\
-         T:Mode$ Surveil | ValidPlayer$ You | Execute$ TrigReturn | TriggerZones$ Graveyard | IsPresent$ Card.StrictlySelf | PresentZone$ Graveyard | PresentPlayer$ You\n\
-         SVar:TrigReturn:DB$ ChangeZone | Defined$ Self | Origin$ Graveyard | Destination$ Hand",
     ] {
         assert!(refused(script), "must refuse: {script}");
     }

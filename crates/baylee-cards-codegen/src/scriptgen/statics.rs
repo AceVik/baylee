@@ -708,6 +708,18 @@ impl Tx<'_> {
             | "Creature.Self+!suspected" => {
                 Some(("Filter::This", "Condition::Not(&Condition::IsSuspected)"))
             }
+            "Card.Self+IsSolved"
+            | "Creature.Self+IsSolved"
+            | "Case.Self+IsSolved"
+            | "Card.Self+solved"
+            | "Creature.Self+solved" => Some(("Filter::This", "Condition::IsSolved")),
+            "Card.Self+!IsSolved"
+            | "Creature.Self+!IsSolved"
+            | "Case.Self+!IsSolved"
+            | "Card.Self+!solved"
+            | "Creature.Self+!solved" => {
+                Some(("Filter::This", "Condition::Not(&Condition::IsSolved)"))
+            }
             _ => None,
         }
     }
@@ -742,6 +754,16 @@ impl Tx<'_> {
             | "Creature.Self+!IsSuspected"
             | "Card.Self+!suspected"
             | "Creature.Self+!suspected" => ("Condition::IsSuspected", true),
+            "Card.Self+IsSolved"
+            | "Creature.Self+IsSolved"
+            | "Case.Self+IsSolved"
+            | "Card.Self+solved"
+            | "Creature.Self+solved" => ("Condition::IsSolved", false),
+            "Card.Self+!IsSolved"
+            | "Creature.Self+!IsSolved"
+            | "Case.Self+!IsSolved"
+            | "Card.Self+!solved"
+            | "Creature.Self+!solved" => ("Condition::IsSolved", true),
             _ => return Ok(None),
         };
         p.take("IsPresent");
@@ -1757,6 +1779,7 @@ impl Tx<'_> {
                 "Raid" => "Condition::AttackedWithAtLeast(1)",
                 "Monstrous" => "Condition::IsMonstrous",
                 "Suspected" => "Condition::IsSuspected",
+                "Solved" => "Condition::IsSolved",
                 _ => return None,
             };
             (
@@ -6680,6 +6703,14 @@ impl Tx<'_> {
                  effects: &[Effect::Poison {{ who: PlayerRel::DamagedPlayer, \
                  amount: Amount::Fixed({n}) }}], target: None }}"
             ));
+            return Some(true);
+        }
+        if trimmed == "Ingest" {
+            bits.push("KeywordSet::INGEST".to_string());
+            mods.push(
+                "Modifier::GrantTriggered {                  trigger: Trigger::DealsCombatDamageToPlayer(&Filter::This),                  effects: &[Effect::ExileTop { who: PlayerRel::DamagedPlayer,                  count: Amount::Fixed(1) }], target: None }"
+                    .to_string(),
+            );
             return Some(true);
         }
         if let Some(rest) = trimmed.strip_prefix("Renown:") {
