@@ -350,7 +350,9 @@ fn installer_table_requires_every_shipped_verified_checksum() {
         .map(|(target, _)| files::names(VERSION, target).unwrap().installers.len())
         .sum();
     assert_eq!(table.lines().count(), 2 + shipped_installers);
-    let name = "Baylee-0.1.0-beta.4-aarch64.dmg";
+    // One installer of a shipped target (`SHIPPED`): the first row's.
+    let name = files::names(VERSION, SHIPPED[0]).unwrap().installers[0].clone();
+    let name = name.as_str();
     assert!(table.contains(&format!(
         "| `{name}` | `{}` |",
         files::digest(&dir.join(name)).unwrap()

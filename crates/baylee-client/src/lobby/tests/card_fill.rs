@@ -74,6 +74,7 @@ fn the_plan_holds_what_a_row_a_preview_and_the_table_ask_for() {
             scryfall_id: row.scryfall_id,
             back: row.has_back_image,
             basic: row.basic_land,
+            playable: true,
         })
         .collect();
     let planned: HashSet<String> = plan(SCRYFALL_CDN, &sources, Reach::Everything)
