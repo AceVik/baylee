@@ -37,7 +37,9 @@ impl Book {
         use api::{Request, Response};
         match (request, reply) {
             (Request::CurrentCalendar {}, Response::NoCalendar {}) => {
-                let changed = self.calendar.take().is_some();
+                let changed = self.calendar.take().is_some() || self.hinted();
+                self.answered = true;
+                self.open_on_answer = false;
                 self.refresh = Instant::now() + Duration::from_secs(3600);
                 self.opening = None;
                 if matches!(self.screen, Screen::Calendar | Screen::Door(_)) {
@@ -171,6 +173,13 @@ impl Book {
             doors,
             hero,
         });
+        self.answered = true;
+        if std::mem::take(&mut self.open_on_answer)
+            && self.released()
+            && self.screen == Screen::Closed
+        {
+            self.screen = Screen::Calendar;
+        }
         if self.recovery.is_empty() {
             self.recovery = self
                 .calendar

@@ -174,9 +174,9 @@ pub(super) fn entries(
     for (holder, e, mut node, mut visibility, mark) in &mut entry {
         let show = book.owned()
             && if e.gallery {
-                !book.released() && !book.inventory.is_empty()
+                !book.offered() && !book.inventory.is_empty()
             } else {
-                book.released()
+                book.offered()
             };
         let display = if show { Display::Flex } else { Display::None };
         if node.display != display {
@@ -230,6 +230,12 @@ pub(super) fn actions(
                 b.cancel_opening();
                 b.screen = Screen::Calendar;
                 b.load_hero();
+            }
+            // The plaque stands on last session's season while this one's
+            // answer is out: the press opens the calendar on its arrival.
+            Action::Open if b.hinted() => {
+                b.open_on_answer = true;
+                continue;
             }
             Action::Open | Action::Calendar => continue,
             Action::Close => {

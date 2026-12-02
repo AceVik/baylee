@@ -123,6 +123,19 @@ pub(crate) struct Book {
     pending: Option<ResponseJob>,
     error: Option<Error>,
     media: assets::Library,
+    /// Whether `CurrentCalendar` was asked once since the owner signed in,
+    /// so the play hub has its answer before it is first drawn.
+    asked: bool,
+    /// Whether Central answered `CurrentCalendar` in this session.
+    answered: bool,
+    /// The season's window the last session was told (`SeasonMemo`): the
+    /// plaque stands on it from the lobby's first frame until this
+    /// session's own answer arrives, instead of popping in a moment later
+    /// and pushing the modes down (owner, 02.12.2026: "erst später
+    /// reingerendert ... passieren auch Sprünge").
+    hint: Option<(i64, i64)>,
+    /// A press on the hinted plaque, answered once the calendar arrives.
+    open_on_answer: bool,
     /// `dev-control` only: the lobby draws its entries as if an account
     /// held the seeded calendar (`/advent {"action":"lobby"}`).
     #[cfg(feature = "dev-control")]
@@ -172,6 +185,10 @@ impl Default for Book {
             pending: None,
             error: None,
             media: assets::Library::default(),
+            asked: false,
+            answered: false,
+            hint: None,
+            open_on_answer: false,
             #[cfg(feature = "dev-control")]
             dev_owner: false,
         }
@@ -296,6 +313,19 @@ impl Book {
             .as_ref()
             .is_some_and(|c| (c.opens..c.closes).contains(&Self::now(c)))
     }
+    /// Whether the plaque stands on the last session's season window while
+    /// this one's answer is still out.
+    fn hinted(&self) -> bool {
+        !self.answered
+            && self.calendar.is_none()
+            && self
+                .hint
+                .is_some_and(|(opens, closes)| (opens..closes).contains(&unix_now()))
+    }
+    /// Whether the lobby offers the calendar's plaque.
+    fn offered(&self) -> bool {
+        self.released() || self.hinted()
+    }
     fn unsolved(&self) -> bool {
         self.released()
             && self.calendar.as_ref().is_some_and(|c| {
@@ -351,7 +381,67 @@ impl Book {
         self.request_inventory();
     }
 }
+/// Seconds since the Unix epoch on this machine's clock, for the season hint
+/// only: Central's own clock (`Calendar::as_of`) rules once it answered.
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+}
+
+/// The season window Central last named, kept in the cache directory so a
+/// restarted client draws the plaque in its first frame (`Book::hint`).
+/// Absent in tests, which then never touch the disk.
+#[derive(Resource, Default)]
+struct SeasonMemo {
+    path: Option<std::path::PathBuf>,
+    window: Option<(i64, i64)>,
+}
+
+impl SeasonMemo {
+    const FILE: &'static str = "advent-season";
+
+    /// The memo on disk; tests start with none and never read the real one.
+    #[cfg(not(test))]
+    fn load() -> Self {
+        let path = crate::artreader::cache_home().map(|dir| dir.join(Self::FILE));
+        let window = path
+            .as_deref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|text| Self::parse(&text));
+        Self { path, window }
+    }
+
+    fn parse(text: &str) -> Option<(i64, i64)> {
+        let mut words = text.split_whitespace();
+        let opens = words.next()?.parse().ok()?;
+        let closes = words.next()?.parse().ok()?;
+        (words.next().is_none() && opens < closes).then_some((opens, closes))
+    }
+
+    /// Keeps `window` and writes it down when it changed; a failed write
+    /// costs only the next start's hint.
+    fn store(&mut self, window: Option<(i64, i64)>) {
+        if self.window == window {
+            return;
+        }
+        self.window = window;
+        let Some(path) = &self.path else {
+            return;
+        };
+        let _ = match window {
+            Some((opens, closes)) => path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(path, format!("{opens} {closes}\n"))),
+            None => std::fs::remove_file(path),
+        };
+    }
+}
+
 pub(super) fn install(app: &mut App) {
+    #[cfg(not(test))]
+    app.insert_resource(SeasonMemo::load());
     app.init_resource::<Book>()
         .add_message::<LoadReward>()
         .add_message::<LoadScoped>()
@@ -374,6 +464,10 @@ pub(super) fn install(app: &mut App) {
             .chain()
             .in_set(DrawSet)
             .after(assets::poll)
+            // After the lobby's rebuild, so a plaque it just stood up is shown
+            // or hidden before its first frame is laid out (owner, 02.12.2026:
+            // "flackert bei jedem Klick", the holder stood hidden for a frame).
+            .after(super::ui)
             .run_if(resource_exists::<crate::hud::UiFonts>)
             .run_if(in_state(crate::DuelPhase::Closed)),
     );
@@ -386,6 +480,7 @@ fn tick(
     mut refresh: MessageReader<RefreshInventory>,
     mut show: MessageReader<ShowReward>,
     entries: Query<(), With<draw::Entry>>,
+    mut memo: Option<ResMut<SeasonMemo>>,
 ) {
     let handle = lobby.central_handle().filter(|h| {
         h.is_active() && lobby.has_central_account() && !super::central::terms_pending(&lobby)
@@ -396,8 +491,10 @@ fn tick(
         _ => true,
     };
     if change {
+        let hint = handle.as_ref().and(memo.as_deref()).and_then(|m| m.window);
         *book = Book {
             owner: handle,
+            hint,
             ..Default::default()
         };
     }
@@ -438,9 +535,17 @@ fn tick(
             && let Some(job) = b.pending.take()
         {
             b.accept(job.request, response);
+            if b.answered
+                && let Some(memo) = memo.as_deref_mut()
+            {
+                memo.store(b.calendar.as_ref().map(|c| (c.opens, c.closes)));
+            }
         }
     }
-    if (!entries.is_empty() || b.visible()) && Instant::now() >= b.refresh {
+    // Asked once at sign-in whatever hub is open, then while the plaque
+    // stands or the calendar is up.
+    if (!b.asked || !entries.is_empty() || b.visible()) && Instant::now() >= b.refresh {
+        b.asked = true;
         b.refresh = Instant::now() + Duration::from_secs(60);
         b.push(api::Request::CurrentCalendar {});
         if !b.inventory_loaded && b.inventory_retry.is_none() {

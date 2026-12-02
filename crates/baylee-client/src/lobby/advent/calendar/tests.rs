@@ -315,3 +315,92 @@ fn repeat_calendar_refresh_and_late_previous_year_submit_do_not_repaint_a_door()
     );
     assert_eq!(book.revision, revision);
 }
+
+/// The plaque stands from the lobby's first frame on the window the last
+/// session was told, a press on it is answered once Central's own answer
+/// arrives, and that answer rules (owner, 02.12.2026: the plaque popped in
+/// late and pushed the modes down).
+#[test]
+fn the_plaque_stands_on_last_sessions_season_until_central_answers() {
+    use crate::{
+        hud::UiFonts,
+        lobby::{
+            advent::{seasonal, unix_now},
+            deck_appearance::EquipReward,
+            header::kit_metrics,
+        },
+        shellkit::{controls::Kit, focus::Activated},
+        ui_button::testing,
+    };
+    use bevy::{ecs::system::RunSystemOnce, prelude::*};
+    let now = unix_now();
+    let mut app = testing::app();
+    let mut book = Book::default();
+    book.hint = Some((now - DAY, now + DAY));
+    assert!(book.offered() && !book.released());
+    app.insert_resource(book)
+        .add_message::<Activated>()
+        .add_message::<EquipReward>()
+        .add_message::<crate::advent_duel::AdventCommand>()
+        .add_systems(Update, crate::lobby::advent::draw::actions);
+    let plaque = app
+        .world_mut()
+        .run_system_once(|mut commands: Commands| {
+            let fonts = UiFonts::default();
+            let kit = Kit {
+                fonts: &fonts,
+                m: kit_metrics(1100., 720., default(), default()),
+                german: false,
+            };
+            seasonal::plaque(&mut commands, kit)
+        })
+        .unwrap();
+    app.update();
+    testing::click(&mut app, plaque);
+    let mut book = app.world_mut().resource_mut::<Book>();
+    assert_eq!(book.screen, Screen::Closed, "nothing to show yet");
+    assert!(book.open_on_answer);
+    book.accept(
+        Request::CurrentCalendar {},
+        Ok(canonical(OPEN + DAY, DoorState::Open)),
+    );
+    assert_eq!(book.screen, Screen::Calendar, "the press is answered");
+    assert!(!book.hinted() && book.offered());
+
+    let mut ended = Book {
+        hint: Some((now - DAY, now + DAY)),
+        open_on_answer: true,
+        ..Book::default()
+    };
+    ended.accept(Request::CurrentCalendar {}, Ok(Response::NoCalendar {}));
+    assert!(!ended.offered(), "Central's answer takes the plaque down");
+    assert!(!ended.open_on_answer);
+    assert_eq!(ended.screen, Screen::Closed);
+
+    let stale = Book {
+        hint: Some((now - 2 * DAY, now - DAY)),
+        ..Book::default()
+    };
+    assert!(!stale.offered(), "a window that passed offers nothing");
+}
+
+#[test]
+fn the_season_memo_keeps_two_numbers_and_forgets_an_ended_season() {
+    use crate::lobby::advent::SeasonMemo;
+    assert_eq!(SeasonMemo::parse("1 2\n"), Some((1, 2)));
+    for junk in ["2 1", "1 1", "1 2 3", "x 2", "1", ""] {
+        assert_eq!(SeasonMemo::parse(junk), None, "{junk:?}");
+    }
+    let dir = std::env::temp_dir().join(format!("baylee-season-{}", uuid::Uuid::now_v7()));
+    let path = dir.join(SeasonMemo::FILE);
+    let mut memo = SeasonMemo {
+        path: Some(path.clone()),
+        window: None,
+    };
+    memo.store(Some((OPEN, CLOSE)));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(SeasonMemo::parse(&text), Some((OPEN, CLOSE)));
+    memo.store(None);
+    assert!(!path.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

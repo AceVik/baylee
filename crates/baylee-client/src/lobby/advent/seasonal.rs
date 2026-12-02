@@ -563,12 +563,30 @@ fn sync_door_materials(
     }
 }
 
+/// The plaque's one light, kept across the lobby's rebuilds: a fresh material
+/// per rebuilt plaque started dark and unprepared, so the plaque blinked on
+/// every press anywhere in the lobby (owner, 02.12.2026: "flackert bei jedem
+/// Klick"). Its hover and glow are eased in `animate`, so a rebuilt button
+/// takes up the light where the last one left it.
+#[derive(Resource)]
+struct PlaqueLight(Handle<Light>);
+
 fn attach(
     mut commands: Commands,
     buttons: Query<Entity, Added<ButtonGlow>>,
     mut assets: ResMut<Assets<Light>>,
+    light: Option<Res<PlaqueLight>>,
 ) {
     let inner_r = inner_radius(PLAQUE_OUTER_RADIUS, PLAQUE_BORDER);
+    let light = match light {
+        Some(light) => light.0.clone(),
+        None if buttons.is_empty() => return,
+        None => {
+            let handle = assets.add(Light { params: Vec4::ZERO });
+            commands.insert_resource(PlaqueLight(handle.clone()));
+            handle
+        }
+    };
     for button in &buttons {
         let e = commands
             .spawn((
@@ -582,7 +600,7 @@ fn attach(
                     border_radius: BorderRadius::all(px_fixed(inner_r)),
                     ..default()
                 },
-                MaterialNode(assets.add(Light { params: Vec4::ZERO })),
+                MaterialNode(light.clone()),
                 Pickable::IGNORE,
             ))
             .id();
@@ -631,15 +649,27 @@ fn animate(
     book: Res<Book>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    interactions: Query<(&Hovered, Has<Pressed>)>,
+    interactions: Query<(Ref<Hovered>, Has<Pressed>)>,
     glows: Query<(&Glow, &MaterialNode<Light>)>,
     ambiences: Query<&MaterialNode<Light>, With<AmbienceSurface>>,
     mut assets: ResMut<Assets<Light>>,
 ) {
     let allow_motion = prefs.as_deref().is_none_or(|p| !p.all().reduce_motion);
     let plaque_motion = book.unsolved() && allow_motion;
+    // About a tenth of a second to settle; no easing without motion.
+    let ease = if allow_motion {
+        1.0 - (-time.delta_secs() * 24.0).exp()
+    } else {
+        1.0
+    };
     for (g, material) in &glows {
+        let Some(was) = assets.get(material.id()).map(|m| m.params) else {
+            continue;
+        };
         let hover = match interactions.get(g.button) {
+            // A button the rebuild just stood up has not been hit-tested
+            // yet: it keeps the light where the last one left it.
+            Ok((h, _)) if h.is_added() => was.z,
             Ok((_, true)) => 1.,
             Ok((h, false)) if h.0 => 0.55,
             _ => 0.,
@@ -649,15 +679,20 @@ fn animate(
         } else {
             0.
         };
+        let toward = |from: f32, to: f32| {
+            if (to - from).abs() < 0.002 {
+                to
+            } else {
+                from + (to - from) * ease
+            }
+        };
         let params = Vec4::new(
             t,
-            f32::from(plaque_motion),
-            hover,
-            f32::from(book.unsolved()),
+            toward(was.y, f32::from(plaque_motion)),
+            toward(was.z, hover),
+            toward(was.w, f32::from(book.unsolved())),
         );
-        if assets
-            .get(material.id())
-            .is_some_and(|m| m.params != params)
+        if was != params
             && let Some(mut m) = assets.get_mut(material.id())
         {
             m.params = params;
