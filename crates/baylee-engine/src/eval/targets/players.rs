@@ -188,6 +188,7 @@ pub fn target_player_options_from(
                                 resolved_name: context.resolved_name,
                                 resolved_subtype: context.resolved_subtype,
                                 reference: context.reference,
+                                event_mana_value: None,
                             },
                         )
                     })
@@ -213,6 +214,7 @@ pub fn target_player_options_from(
                                 resolved_name: context.resolved_name,
                                 resolved_subtype: context.resolved_subtype,
                                 reference: context.reference,
+                                event_mana_value: None,
                             },
                         )
                     })

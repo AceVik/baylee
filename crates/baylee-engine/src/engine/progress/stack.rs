@@ -147,6 +147,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: None,
             reference: obj.event_object,
+            event_mana_value: None,
         };
         crate::engine::division::effects_divided_spec(
             effects,

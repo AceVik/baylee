@@ -3260,7 +3260,13 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::TakeExtraTurn => {
-            state.extra_turns.push_front(you);
+            let beneficiary = res
+                .chosen_player
+                .or_else(|| res.target_players.iter().next())
+                .unwrap_or(you);
+            if !state.has_left(beneficiary) {
+                state.extra_turns.push_front(beneficiary);
+            }
             None
         }
         Effect::AdditionalCombatPhase {
@@ -3724,7 +3730,7 @@ pub(super) fn exec_immediate(
                 .battlefield_seen()
                 .filter(|id| {
                     state.object(*id).is_some_and(|o| {
-                        eval::matches_with_context(filter, state, o, you, res.rule_context())
+                        super::matches_in_resolution(filter, state, o, you, res, None)
                     })
                 })
                 .collect();
@@ -3739,7 +3745,7 @@ pub(super) fn exec_immediate(
                 .battlefield_seen()
                 .filter_map(|id| {
                     state.object(id).and_then(|o| {
-                        eval::matches_with_context(filter, state, o, you, res.rule_context())
+                        super::matches_in_resolution(filter, state, o, you, res, None)
                             .then_some((id, o.status.contains(crate::object::Status::TAPPED)))
                     })
                 })
@@ -3787,7 +3793,7 @@ pub(super) fn exec_immediate(
                 .battlefield_seen()
                 .filter(|id| {
                     state.object(*id).is_some_and(|o| {
-                        eval::matches_with_context(filter, state, o, you, res.rule_context())
+                        super::matches_in_resolution(filter, state, o, you, res, None)
                     })
                 })
                 .collect();

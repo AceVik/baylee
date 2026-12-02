@@ -31,6 +31,7 @@ fn source_white_unit(state: &mut GameState, card: ObjectId, snow: bool) -> Restr
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         },
         Some(state.object(card).unwrap().version),
         me(),

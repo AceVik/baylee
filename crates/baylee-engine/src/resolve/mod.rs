@@ -749,6 +749,7 @@ impl Resolution {
             // triggering event's object (Glyph of Doom's delayed trigger
             // remembers its Wall as that).
             reference: self.targets.first().copied().or(self.event_object),
+            event_mana_value: None,
         }
     }
 

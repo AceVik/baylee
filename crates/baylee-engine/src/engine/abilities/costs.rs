@@ -489,6 +489,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: effect.filter.chosen_subtype(),
             reference: None,
+            event_mana_value: None,
         };
         if object.zone == crate::zone::Zone::Battlefield {
             eval::matches_with_context(
@@ -733,6 +734,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: effect.filter.chosen_subtype(),
             reference: None,
+            event_mana_value: None,
         };
         if object.zone == crate::zone::Zone::Battlefield {
             eval::matches_with_context(filter, &self.state, object, effect.controller, context)
@@ -756,6 +758,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             resolved_name: None,
             resolved_subtype: effect.filter.chosen_subtype(),
             reference: None,
+            event_mana_value: None,
         };
         eval::amount_with_context(&amount, &self.state, effect.controller, context, None)
     }
@@ -958,6 +961,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 resolved_name: None,
                 resolved_subtype: effect.filter.chosen_subtype(),
                 reference: None,
+                event_mana_value: None,
             };
             match effect.modifier {
                 baylee_cards_dsl::Modifier::ReduceCostIfTargets {

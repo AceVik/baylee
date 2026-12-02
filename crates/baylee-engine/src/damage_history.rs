@@ -383,6 +383,7 @@ pub(crate) fn collect(
                     resolved_name: None,
                     resolved_subtype: None,
                     reference: None,
+                    event_mana_value: None,
                 };
                 if !zone.functions_on_battlefield()
                     || condition.is_some_and(|condition| {
@@ -423,6 +424,7 @@ fn collect_granted_death_triggers(
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         };
         match grant.modifier {
             Modifier::GrantTriggered {

@@ -1757,6 +1757,7 @@ fn apply_spell_cost_modifier(
                 resolved_name: None,
                 resolved_subtype: chosen_subtype,
                 reference: None,
+                event_mana_value: None,
             };
             apply_dynamic_spell_cost_modifier(
                 state, player, spell, controller, source, context, modifier, adjustment,
@@ -2280,6 +2281,7 @@ fn collect_board_target_reductions(
             resolved_name: None,
             resolved_subtype: effect.filter.chosen_subtype(),
             reference: None,
+            event_mana_value: None,
         };
         if crate::eval::matches_with_context(spell_filter, state, spell, effect.controller, context)
         {
@@ -3095,6 +3097,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                     resolved_name: None,
                     resolved_subtype: effect.filter.chosen_subtype(),
                     reference: None,
+                    event_mana_value: None,
                 };
                 if crate::eval::matches_with_context(
                     spell_filter,
@@ -3185,6 +3188,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                     resolved_name: None,
                     resolved_subtype: effect.filter.chosen_subtype(),
                     reference: None,
+                    event_mana_value: None,
                 };
                 if !crate::eval::matches_with_context(
                     filter,
@@ -3271,6 +3275,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                         resolved_name: None,
                         resolved_subtype: effect.filter.chosen_subtype(),
                         reference: None,
+                        event_mana_value: None,
                     };
                     if !crate::eval::matches_with_context(
                         spell_filter,
@@ -3310,6 +3315,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                         resolved_name: None,
                         resolved_subtype: effect.filter.chosen_subtype(),
                         reference: None,
+                        event_mana_value: None,
                     };
                     let probe_rule = TargetConditionalRule {
                         controller: effect.controller,
@@ -3355,6 +3361,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                         resolved_name: None,
                         resolved_subtype: effect.filter.chosen_subtype(),
                         reference: None,
+                        event_mana_value: None,
                     };
                     if !crate::eval::matches_with_context(
                         spell_filter,
@@ -3419,6 +3426,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                         resolved_name: None,
                         resolved_subtype: effect.filter.chosen_subtype(),
                         reference: None,
+                        event_mana_value: None,
                     };
                     if crate::eval::matches_with_context(
                         spell_filter,

@@ -38,6 +38,7 @@ pub(crate) fn protected_from_object(
                         resolved_name: None,
                         resolved_subtype: None,
                         reference: None,
+                        event_mana_value: None,
                     },
                 )
         }
@@ -66,6 +67,7 @@ pub(crate) fn protection_from_exiled_types(
         resolved_name: None,
         resolved_subtype: None,
         reference: None,
+        event_mana_value: None,
     };
     super::linked_exile_cards(
         state,
@@ -137,6 +139,7 @@ pub(super) fn untargetable_by_source_with(
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         };
         match fx.modifier {
             Modifier::CantBeTargetedBy(f) => {
@@ -211,6 +214,7 @@ fn ignores_hexproof(state: &GameState, object: &crate::object::GameObject, you: 
                         resolved_name: None,
                         resolved_subtype: None,
                         reference: None,
+                        event_mana_value: None,
                     },
                 )
         }
@@ -311,6 +315,7 @@ pub(crate) fn player_protected_from_object(
                             resolved_name: None,
                             resolved_subtype: fx.filter.chosen_subtype(),
                             reference: None,
+                            event_mana_value: None,
                         },
                     )
             }
