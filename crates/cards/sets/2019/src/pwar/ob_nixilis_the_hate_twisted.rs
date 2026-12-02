@@ -12,7 +12,7 @@ card!(
     oracle_id = "88cd12e5-ca89-4176-96fd-320fe2ccd087",
     scryfall_id = "14916e2d-73af-4747-a927-d2d4cb3e32db",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ob Nixilis, the Hate-Twisted",
         mana_cost = mana!("{3}{B}{B}"),

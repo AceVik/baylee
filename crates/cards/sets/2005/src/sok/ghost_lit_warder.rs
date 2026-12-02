@@ -12,7 +12,7 @@ card!(
     oracle_id = "cf1a4b18-62fa-46f3-baeb-c0f699c9cdde",
     scryfall_id = "042b7666-8c58-48e5-8ec3-754611700e75",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ghost-Lit Warder",
         mana_cost = mana!("{1}{U}"),

@@ -17,7 +17,7 @@ card!(
     index = index::SIREN_SONG_LYRE,
     oracle_id = "400da7e6-43f8-4539-8959-ec60a3cc431b",
     scryfall_id = "cfeca720-3163-4391-b90d-5f7aa5f5987b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Siren Song Lyre",
         mana_cost = mana!("{2}"),

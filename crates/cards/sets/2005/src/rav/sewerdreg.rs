@@ -13,7 +13,7 @@ card!(
     scryfall_id = "b216ad4e-29b4-4e03-8c16-5796277bd05f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::SWAMPWALK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sewerdreg",
         mana_cost = mana!("{3}{B}{B}"),

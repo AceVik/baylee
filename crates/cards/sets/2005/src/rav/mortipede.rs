@@ -11,7 +11,7 @@ card!(
     oracle_id = "a5122d52-cebc-435b-a077-cc64376d7a86",
     scryfall_id = "94a8ae6e-51b1-4985-9d09-f9c3818df911",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mortipede",
         mana_cost = mana!("{3}{B}"),

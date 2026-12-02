@@ -13,7 +13,7 @@ card!(
     oracle_id = "b9e53414-c21f-4479-b8c1-8b36c3e6e006",
     scryfall_id = "5e9754ec-18d1-4c0f-abdd-49ce2d778083",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Civic Wayfinder",
         mana_cost = mana!("{2}{G}"),

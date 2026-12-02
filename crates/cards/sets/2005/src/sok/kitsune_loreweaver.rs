@@ -11,7 +11,7 @@ card!(
     oracle_id = "d989d8aa-2b2a-4fd2-a8c9-1d182909987c",
     scryfall_id = "c11d4490-fe4f-4526-befd-f4c9c22c76a6",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kitsune Loreweaver",
         mana_cost = mana!("{1}{W}"),

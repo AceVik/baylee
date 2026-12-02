@@ -14,7 +14,7 @@ card!(
     index = index::SWORD_OF_FEAST_AND_FAMINE,
     oracle_id = "d0901053-6de0-46d0-9ee3-8d40510236c1",
     scryfall_id = "c7710eb5-c56a-437b-8847-2a829c404d47",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sword of Feast and Famine",
         mana_cost = mana!("{3}"),

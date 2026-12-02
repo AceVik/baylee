@@ -15,7 +15,7 @@ card!(
     oracle_id = "faf296b0-59e5-4ec9-9912-e5e21c0ce9f5",
     scryfall_id = "81aec42f-abb7-42f9-96f5-f1ee2f94db52",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elspeth, Sun's Nemesis",
         mana_cost = mana!("{2}{W}{W}"),

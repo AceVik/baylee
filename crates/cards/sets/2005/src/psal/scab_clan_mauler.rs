@@ -13,7 +13,7 @@ card!(
     scryfall_id = "3463609d-58ca-4747-a450-05cf3e3bbf9b",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     keywords = KeywordSet::BLOODTHIRST.union(KeywordSet::TRAMPLE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scab-Clan Mauler",
         mana_cost = mana!("{R}{G}"),

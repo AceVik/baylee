@@ -12,7 +12,7 @@ card!(
     index = index::SAI_OF_THE_SHINOBI,
     oracle_id = "ec57dcb8-127f-4922-a9f9-5227db1751a9",
     scryfall_id = "6b77812f-fe6c-4d26-9c34-c51cb05fd43a",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sai of the Shinobi",
         mana_cost = mana!("{1}"),

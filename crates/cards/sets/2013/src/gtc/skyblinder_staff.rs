@@ -13,7 +13,7 @@ card!(
     index = index::SKYBLINDER_STAFF,
     oracle_id = "3fea3d1a-067b-4eae-8433-f7e1e7b724a3",
     scryfall_id = "d1602ee8-019d-4dde-8d31-042207017615",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skyblinder Staff",
         mana_cost = mana!("{1}"),

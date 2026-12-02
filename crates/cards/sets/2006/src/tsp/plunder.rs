@@ -13,7 +13,7 @@ card!(
     oracle_id = "8a515f67-f868-494b-8bd7-de63fe14477b",
     scryfall_id = "79cff220-b1a6-4da6-b765-25a583b33de2",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Plunder",
         mana_cost = mana!("{4}{R}"),

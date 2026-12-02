@@ -17,7 +17,7 @@ card!(
     oracle_id = "56f782b7-d46c-4aa1-ae16-66d6401c72ae",
     scryfall_id = "87126165-2cba-4a24-a3fc-3b5487e89d13",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Throat Slitter",
         mana_cost = mana!("{4}{B}"),

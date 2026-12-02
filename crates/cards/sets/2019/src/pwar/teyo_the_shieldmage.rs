@@ -13,7 +13,7 @@ card!(
     oracle_id = "cda93cf5-da51-4117-b461-f4448aa2d16c",
     scryfall_id = "a974571c-d8d5-4860-9077-2023e5f32a24",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Teyo, the Shieldmage",
         mana_cost = mana!("{2}{W}"),

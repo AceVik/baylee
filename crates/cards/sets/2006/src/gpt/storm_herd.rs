@@ -11,7 +11,7 @@ card!(
     oracle_id = "30aa362b-7ab1-486e-9802-1171e0dc2416",
     scryfall_id = "2345331c-a14f-4b4b-a9a4-88c5beb48242",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Storm Herd",
         mana_cost = mana!("{8}{W}{W}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "9c50f6b1-8850-4b08-a994-3ccc17f25b83",
     scryfall_id = "21b6b9c8-110a-41ea-815b-17253447a02e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shambling Shell",
         mana_cost = mana!("{1}{B}{G}"),

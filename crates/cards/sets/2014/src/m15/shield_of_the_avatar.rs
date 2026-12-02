@@ -11,7 +11,7 @@ card!(
     index = index::SHIELD_OF_THE_AVATAR,
     oracle_id = "a4433da6-78b7-4669-a0dd-e7ea9672b0bc",
     scryfall_id = "97c2cc25-f3cd-4bfb-b9cc-53d1f42cd69a",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shield of the Avatar",
         mana_cost = mana!("{1}"),

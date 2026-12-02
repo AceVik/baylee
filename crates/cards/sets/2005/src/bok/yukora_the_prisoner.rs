@@ -18,7 +18,7 @@ card!(
     scryfall_id = "54aeca31-1175-4d2d-adc3-e3682d7e9e07",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Yukora, the Prisoner",
         mana_cost = mana!("{2}{B}{B}"),

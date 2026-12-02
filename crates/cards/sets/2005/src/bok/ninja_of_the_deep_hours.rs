@@ -12,7 +12,7 @@ card!(
     oracle_id = "1f3c2b00-0000-4ae1-9650-9553accac52e",
     scryfall_id = "fb245a12-4cbd-4291-af67-f3677ca822dc",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ninja of the Deep Hours",
         mana_cost = mana!("{3}{U}"),

@@ -22,7 +22,7 @@ card!(
     oracle_id = "7392c58b-1ba9-4cf3-8449-aa5de3c42130",
     scryfall_id = "db328ac4-1b7d-4310-9798-8c8dc8740062",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fiddlehead Kami",
         mana_cost = mana!("{4}{G}"),

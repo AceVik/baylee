@@ -11,7 +11,7 @@ card!(
     oracle_id = "1dafc03b-6c45-4f28-8a1f-b4f1044adc97",
     scryfall_id = "dc396f54-8f54-4456-b473-a9bb38e88f62",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Purify the Grave",
         mana_cost = mana!("{W}"),

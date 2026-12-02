@@ -13,7 +13,7 @@ card!(
     scryfall_id = "10d2a6d9-5848-4481-a0f9-42320ff2c230",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Silverstorm Samurai",
         mana_cost = mana!("{4}{W}{W}"),

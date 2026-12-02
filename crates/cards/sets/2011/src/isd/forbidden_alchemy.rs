@@ -11,7 +11,7 @@ card!(
     oracle_id = "66d65cda-e3d1-4a00-8ff3-c6d5ef0ab0c1",
     scryfall_id = "04def7e3-10e4-4733-8c19-8fa6e4469086",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Forbidden Alchemy",
         mana_cost = mana!("{2}{U}"),

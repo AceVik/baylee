@@ -11,7 +11,7 @@ card!(
     index = index::CONVERSION_CHAMBER,
     oracle_id = "46af64c9-2ab5-4e63-98db-cfb885a96109",
     scryfall_id = "14d5a8f3-05b6-4bb7-bbe1-e753e22cbb50",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Conversion Chamber",
         mana_cost = mana!("{3}"),

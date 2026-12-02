@@ -12,7 +12,7 @@ card!(
     scryfall_id = "d1d6ca74-70f5-44c6-82f7-dae8980bdd44",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::REBOUND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Virulent Swipe",
         mana_cost = mana!("{B}"),

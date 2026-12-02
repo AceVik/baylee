@@ -27,7 +27,7 @@ card!(
     index = index::PYROMANCER_S_GAUNTLET,
     oracle_id = "5cbb70e7-a52c-4b35-bc31-d9a0a7df893c",
     scryfall_id = "9bde6763-2102-4adb-8048-fc9fe921205b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pyromancer's Gauntlet",
         mana_cost = mana!("{5}"),

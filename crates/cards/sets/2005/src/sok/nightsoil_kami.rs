@@ -16,7 +16,7 @@ card!(
     oracle_id = "2efd1c86-41ba-4b86-bf63-e60e3263cb06",
     scryfall_id = "5902f863-171e-4bb2-9d48-2c679d41f1a9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nightsoil Kami",
         mana_cost = mana!("{4}{G}{G}"),

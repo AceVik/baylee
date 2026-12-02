@@ -10,7 +10,7 @@ card!(
     oracle_id = "cf75dbd8-b65a-48d9-b96b-4afb43f336d1",
     scryfall_id = "4d1f3c84-89ba-4426-a80b-d524f172c912",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Macabre Waltz",
         mana_cost = mana!("{1}{B}"),

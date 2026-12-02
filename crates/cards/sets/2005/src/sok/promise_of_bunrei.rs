@@ -11,7 +11,7 @@ card!(
     oracle_id = "6158ab85-a929-472c-9618-8e76d2d4b228",
     scryfall_id = "a40e9071-7b27-4070-bc3a-c095c2128953",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Promise of Bunrei",
         mana_cost = mana!("{2}{W}"),

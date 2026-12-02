@@ -12,7 +12,7 @@ card!(
     oracle_id = "8505f9a6-a510-43f9-a96d-b840b353e144",
     scryfall_id = "0254a437-5240-40ca-bf7b-d30b95942bf5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Goblin Rimerunner",
         mana_cost = mana!("{2}{R}"),

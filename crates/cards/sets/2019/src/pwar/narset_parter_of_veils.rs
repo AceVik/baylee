@@ -14,7 +14,7 @@ card!(
     oracle_id = "ab26fbe2-e808-48b9-8d0d-3fbb6c3d554f",
     scryfall_id = "4e6e5c63-b6e5-4756-bf23-6c6f8669442d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Narset, Parter of Veils",
         mana_cost = mana!("{1}{U}{U}"),

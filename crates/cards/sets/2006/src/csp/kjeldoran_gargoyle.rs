@@ -13,7 +13,7 @@ card!(
     scryfall_id = "6c090af7-3f75-4c14-9ab5-1f409dfd6de1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::FIRST_STRIKE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kjeldoran Gargoyle",
         mana_cost = mana!("{5}{W}"),

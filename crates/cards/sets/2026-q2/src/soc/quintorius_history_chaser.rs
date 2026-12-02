@@ -21,7 +21,7 @@ card!(
     scryfall_id = "0742f19d-179c-43c4-ab95-4160c56b4384",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quintorius, History Chaser",
         mana_cost = mana!("{2}{R}{W}"),

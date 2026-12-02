@@ -15,7 +15,7 @@ card!(
     scryfall_id = "ce65aabe-5fd8-4b62-b13c-12e4bb91aacb",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::DEFENDER.union(KeywordSet::REACH),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Traproot Kami",
         mana_cost = mana!("{G}"),

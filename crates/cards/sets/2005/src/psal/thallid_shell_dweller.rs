@@ -15,7 +15,7 @@ card!(
     scryfall_id = "9e1fd5ff-79a2-43d9-bd69-94be175d19b4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thallid Shell-Dweller",
         mana_cost = mana!("{1}{G}"),

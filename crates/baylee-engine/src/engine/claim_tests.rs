@@ -639,7 +639,9 @@ fn witnessed(delta: &[JournalEntry]) -> Vec<(Kind, Option<u16>)> {
                 };
                 out.push((kind, u16::try_from(moved).ok()));
             }
-            GameEvent::CounterChanged { old, new, .. } if new > old => {
+            GameEvent::CounterChanged { kind, old, new, .. }
+                if new > old && *kind != crate::object::CounterKind::Loyalty =>
+            {
                 out.push((Kind::Counters, Some(new - old)));
             }
             GameEvent::Shuffled { .. } => out.push((Kind::Shuffle, None)),

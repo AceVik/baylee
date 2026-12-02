@@ -11,7 +11,7 @@ card!(
     oracle_id = "97cabeda-9fe3-490d-99b4-4c8d87c17157",
     scryfall_id = "1bdd1243-1d14-496a-9b7a-0c5b34461361",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Noxious Revival",
         mana_cost = mana!("{G/P}"),

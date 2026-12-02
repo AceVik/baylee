@@ -17,7 +17,7 @@ card!(
     scryfall_id = "62333783-6a18-4461-88ce-1c37eaf64e2b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::STORM,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ground Rift",
         mana_cost = mana!("{R}"),

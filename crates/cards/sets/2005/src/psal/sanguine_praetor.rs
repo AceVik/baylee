@@ -11,7 +11,7 @@ card!(
     oracle_id = "af6124cf-e8c5-44f3-964a-4ac0caa6f22b",
     scryfall_id = "8291b1a9-2d04-4dd7-b8c5-3b1018aa0d2f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sanguine Praetor",
         mana_cost = mana!("{6}{B}{B}"),

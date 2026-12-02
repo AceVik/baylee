@@ -13,7 +13,7 @@ card!(
     scryfall_id = "50875c99-c5c3-41dd-a0f9-08c98edfebc9",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Darien, King of Kjeldor",
         mana_cost = mana!("{4}{W}{W}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "e9116aa0-1993-4f4a-9a1d-0561d0fbcba9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::STORM,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Empty the Warrens",
         mana_cost = mana!("{3}{R}"),

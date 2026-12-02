@@ -11,7 +11,7 @@ card!(
     oracle_id = "b027a80b-30cf-4e7b-8902-efd584e0edf7",
     scryfall_id = "afbafd6c-15cc-492f-b1e4-c5baa61e4a0b",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Drooling Groodion",
         mana_cost = mana!("{3}{B}{B}{G}"),

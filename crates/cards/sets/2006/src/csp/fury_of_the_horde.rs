@@ -15,7 +15,7 @@ card!(
     oracle_id = "c90e2db7-6973-4243-9645-265fd3bc8546",
     scryfall_id = "52dd1712-6937-4630-b44c-952699307da4",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fury of the Horde",
         mana_cost = mana!("{5}{R}{R}"),

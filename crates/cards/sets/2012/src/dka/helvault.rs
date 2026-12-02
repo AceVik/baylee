@@ -13,7 +13,7 @@ card!(
     index = index::HELVAULT,
     oracle_id = "fa3d8a6f-dc5b-4890-a806-f785a41660c7",
     scryfall_id = "c3aae385-4307-4574-9284-c52787dca5fe",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Helvault",
         mana_cost = mana!("{3}"),

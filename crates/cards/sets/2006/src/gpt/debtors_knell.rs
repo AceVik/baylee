@@ -11,7 +11,7 @@ card!(
     oracle_id = "a9ff368b-5208-4ada-bb99-eccbf8eaea28",
     scryfall_id = "c9618200-f4ea-4572-9f17-9db8b785982e",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Debtors' Knell",
         mana_cost = mana!("{4}{W/B}{W/B}{W/B}"),

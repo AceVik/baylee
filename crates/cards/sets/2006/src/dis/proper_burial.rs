@@ -10,7 +10,7 @@ card!(
     oracle_id = "e5bf77c2-a9b2-4366-8412-e263160403c1",
     scryfall_id = "ae8a4756-d82b-4c6d-b652-5c3722d3edec",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Proper Burial",
         mana_cost = mana!("{3}{W}"),

@@ -14,7 +14,7 @@ card!(
     oracle_id = "b36c66d3-24ae-4291-8f8b-8716e354975e",
     scryfall_id = "4d8755f9-9fc2-46e7-b837-315ad78a91aa",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Greater Stone Spirit",
         mana_cost = mana!("{4}{R}{R}"),

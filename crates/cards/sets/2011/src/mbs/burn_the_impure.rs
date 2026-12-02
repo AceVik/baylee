@@ -12,7 +12,7 @@ card!(
     oracle_id = "9503c801-eb6f-4f34-9062-c56105509b7b",
     scryfall_id = "b5641730-428d-4484-866e-ec1ac669537f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Burn the Impure",
         mana_cost = mana!("{1}{R}"),

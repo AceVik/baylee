@@ -13,7 +13,7 @@ card!(
     oracle_id = "0b768f8f-2213-45b9-bced-8fb1bbb441c3",
     scryfall_id = "7f9a24dc-8bc3-4528-8780-57fb108fdfbf",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tibalt, Rakish Instigator",
         mana_cost = mana!("{2}{R}"),

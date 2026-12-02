@@ -17,7 +17,7 @@ card!(
     scryfall_id = "86317339-5a39-41eb-8aee-5ea926da8cd4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reki, the History of Kamigawa",
         mana_cost = mana!("{2}{G}"),

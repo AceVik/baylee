@@ -9,7 +9,7 @@ card!(
     index = index::MINDCRANK,
     oracle_id = "c73c1d91-0163-49c6-832a-b9327e7a2c9b",
     scryfall_id = "8858a941-8175-476d-8177-2db4ffdcb3ad",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mindcrank",
         mana_cost = mana!("{2}"),

@@ -11,7 +11,7 @@ card!(
     index = index::TORMENTOR_S_TRIDENT,
     oracle_id = "b74992b8-2857-403b-88cf-f2718873571a",
     scryfall_id = "9543d454-27d6-42ba-aad8-54811d180cfb",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tormentor's Trident",
         mana_cost = mana!("{2}"),

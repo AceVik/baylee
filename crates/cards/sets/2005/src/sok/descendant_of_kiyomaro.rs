@@ -16,7 +16,7 @@ card!(
     oracle_id = "bbf07bec-9c02-455b-885d-7cb5fc77b5de",
     scryfall_id = "354af7fc-fd15-4209-b3e8-8729a401b6a6",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Descendant of Kiyomaro",
         mana_cost = mana!("{1}{W}{W}"),

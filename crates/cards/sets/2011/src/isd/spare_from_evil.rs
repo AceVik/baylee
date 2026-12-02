@@ -16,7 +16,7 @@ card!(
     oracle_id = "557cc9a7-c8cc-4823-b108-2dfe648c789d",
     scryfall_id = "d01b5d97-b5ae-42a7-944a-feb12febd63c",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spare from Evil",
         mana_cost = mana!("{1}{W}"),

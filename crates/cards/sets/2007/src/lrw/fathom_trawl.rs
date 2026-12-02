@@ -12,7 +12,7 @@ card!(
     oracle_id = "7b002cae-ee7d-400d-af9c-445eb10f1f0c",
     scryfall_id = "cd9c0bd7-f8a9-4d13-9a06-acc8bfb3d68b",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fathom Trawl",
         mana_cost = mana!("{3}{U}{U}"),

@@ -10,7 +10,7 @@ card!(
     index = index::SPHERE_OF_THE_SUNS,
     oracle_id = "7c709413-dacf-48af-8ac9-8f61b2699bf1",
     scryfall_id = "971f7dd0-290f-4ba4-aa2d-29ff148e7778",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sphere of the Suns",
         mana_cost = mana!("{2}"),

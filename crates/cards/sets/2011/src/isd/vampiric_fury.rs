@@ -17,7 +17,7 @@ card!(
     oracle_id = "1e23457f-1ed9-4597-9f73-6f5b7206f5a1",
     scryfall_id = "d7451098-2dee-46c9-93d5-d45997c0197c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vampiric Fury",
         mana_cost = mana!("{1}{R}"),

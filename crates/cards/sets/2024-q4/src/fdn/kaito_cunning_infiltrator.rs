@@ -15,7 +15,7 @@ card!(
     oracle_id = "f6d3f145-00e0-47cd-91d8-0381c19a000d",
     scryfall_id = "5dabdea9-2015-49b9-853d-4f7e1262eab3",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kaito, Cunning Infiltrator",
         mana_cost = mana!("{1}{U}{U}"),

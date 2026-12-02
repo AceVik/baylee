@@ -17,7 +17,7 @@ card!(
     oracle_id = "13d301d1-c1e1-4656-8700-3f1c1c7c4485",
     scryfall_id = "b9ec817c-c414-4a56-b455-748c6e5cac0d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sabertooth Alley Cat",
         mana_cost = mana!("{1}{R}{R}"),

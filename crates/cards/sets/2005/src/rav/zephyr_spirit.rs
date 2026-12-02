@@ -11,7 +11,7 @@ card!(
     oracle_id = "ff640343-6980-4668-a41f-0f01b0bbc0f2",
     scryfall_id = "e6cbe78f-4325-416b-bf23-282efed5b407",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zephyr Spirit",
         mana_cost = mana!("{5}{U}"),

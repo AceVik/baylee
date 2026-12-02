@@ -13,7 +13,7 @@ card!(
     oracle_id = "bcf0ca90-134f-43af-890a-558c5e82974e",
     scryfall_id = "f7a7afc5-be73-459d-8bd1-116a0bf1210f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Godo's Irregulars",
         mana_cost = mana!("{R}"),

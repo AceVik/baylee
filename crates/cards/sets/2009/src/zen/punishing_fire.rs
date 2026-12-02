@@ -11,7 +11,7 @@ card!(
     oracle_id = "1890ef1b-38e5-432d-b040-f33cea7814e7",
     scryfall_id = "b381d3c4-b318-4dff-a214-8a16a3872107",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Punishing Fire",
         mana_cost = mana!("{1}{R}"),

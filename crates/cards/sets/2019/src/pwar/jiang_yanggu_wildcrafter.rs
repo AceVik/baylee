@@ -12,7 +12,7 @@ card!(
     oracle_id = "04f2c320-dfcc-440a-9e24-3c2083d74e7c",
     scryfall_id = "651de9ad-c6e1-4ae3-8fa5-b694e1bfcd1d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jiang Yanggu, Wildcrafter",
         mana_cost = mana!("{2}{G}"),

@@ -23,7 +23,7 @@ card!(
     oracle_id = "c5577514-d2af-4904-9f94-b472228c6e3d",
     scryfall_id = "0cf9cd2e-5cf6-4959-abf2-56b686b636a3",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Takeno's Cavalry",
         mana_cost = mana!("{3}{W}"),

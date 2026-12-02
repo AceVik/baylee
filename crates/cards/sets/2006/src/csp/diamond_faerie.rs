@@ -19,7 +19,7 @@ card!(
     scryfall_id = "0072cf13-284b-4fb8-ab2c-b2e15388a30a",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Diamond Faerie",
         mana_cost = mana!("{2}{G}{W}{U}"),

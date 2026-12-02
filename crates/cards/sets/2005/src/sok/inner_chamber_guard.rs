@@ -11,7 +11,7 @@ card!(
     oracle_id = "ea5e8920-1343-4335-b516-6db43c3bfeb0",
     scryfall_id = "4d34bfb9-abc7-4469-9546-aa8988da8259",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inner-Chamber Guard",
         mana_cost = mana!("{1}{W}"),

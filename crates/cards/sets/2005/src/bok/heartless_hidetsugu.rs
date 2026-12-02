@@ -12,7 +12,7 @@ card!(
     scryfall_id = "7b3ff07c-9653-4197-ad3d-638e712e8465",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heartless Hidetsugu",
         mana_cost = mana!("{3}{R}{R}"),

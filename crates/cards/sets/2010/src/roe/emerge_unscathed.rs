@@ -12,7 +12,7 @@ card!(
     scryfall_id = "d016f166-183e-4d9e-9292-9bfb1ca0d72b",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::REBOUND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Emerge Unscathed",
         mana_cost = mana!("{W}"),

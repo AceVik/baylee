@@ -13,7 +13,7 @@ card!(
     scryfall_id = "88b86280-f7a5-4d4d-bc00-71f21590835e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Woebringer Demon",
         mana_cost = mana!("{3}{B}{B}"),

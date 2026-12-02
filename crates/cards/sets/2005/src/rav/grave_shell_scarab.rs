@@ -12,7 +12,7 @@ card!(
     oracle_id = "9d954def-0045-4860-b154-cb64b6835fe0",
     scryfall_id = "23f7c7d0-a48b-4153-8386-a9ab71e01dbe",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grave-Shell Scarab",
         mana_cost = mana!("{2}{B}{G}{G}"),

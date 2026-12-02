@@ -14,7 +14,7 @@ card!(
     scryfall_id = "02f74866-d0ea-42ce-bc44-500219fb73d4",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hunted Horror",
         mana_cost = mana!("{B}{B}"),

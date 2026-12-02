@@ -11,7 +11,7 @@ card!(
     oracle_id = "4f7fdae1-43a8-460a-8944-54c433ac83fa",
     scryfall_id = "772bf1a3-ab2d-4fe6-830b-1c5ef8f5dc07",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lumithread Field",
         mana_cost = mana!("{1}{W}"),

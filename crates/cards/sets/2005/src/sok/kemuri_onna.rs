@@ -23,7 +23,7 @@ card!(
     oracle_id = "54db986e-cf8a-4d2c-8ce9-13da11b11464",
     scryfall_id = "4eed13fd-68be-4bc3-af6a-d88baaf9c98d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kemuri-Onna",
         mana_cost = mana!("{4}{B}"),

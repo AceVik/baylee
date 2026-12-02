@@ -11,7 +11,7 @@ card!(
     oracle_id = "ce690da4-6d22-4013-aef3-596d331813e4",
     scryfall_id = "602610ce-8f42-4a1d-8f6e-92424d9d637c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Karplusan Wolverine",
         mana_cost = mana!("{R}"),

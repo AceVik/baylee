@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f6e4a170-1075-47e4-abe6-996b161573c1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Araba Mothrider",
         mana_cost = mana!("{1}{W}"),

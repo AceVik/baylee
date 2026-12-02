@@ -14,7 +14,7 @@ card!(
     scryfall_id = "55ed38fc-dc1f-4a03-8869-147f7eb8646b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ink-Eyes, Servant of Oni",
         mana_cost = mana!("{4}{B}{B}"),

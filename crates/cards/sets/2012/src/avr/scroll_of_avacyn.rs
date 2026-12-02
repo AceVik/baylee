@@ -15,7 +15,7 @@ card!(
     index = index::SCROLL_OF_AVACYN,
     oracle_id = "f728c4f1-178f-421b-a713-21f85892f051",
     scryfall_id = "2a2d0981-0af6-42d6-b926-16f8f2327320",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scroll of Avacyn",
         mana_cost = mana!("{1}"),

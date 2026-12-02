@@ -12,7 +12,7 @@ card!(
     oracle_id = "5de32ec7-3085-4b6b-a52e-5a1b3fdf07d3",
     scryfall_id = "05a5188b-9ae3-4ca0-8289-b8a266a9073b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wing Puncture",
         mana_cost = mana!("{G}"),

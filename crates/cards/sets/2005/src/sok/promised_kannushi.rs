@@ -16,7 +16,7 @@ card!(
     oracle_id = "b92bd85f-20c4-410e-af19-77d987d7dc02",
     scryfall_id = "7aac4236-9573-4cff-88d9-711a56da4346",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Promised Kannushi",
         mana_cost = mana!("{G}"),

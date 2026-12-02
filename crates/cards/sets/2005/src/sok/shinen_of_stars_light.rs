@@ -13,7 +13,7 @@ card!(
     scryfall_id = "64cd3ee0-d893-4346-98b6-7d7896ad7663",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FIRST_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shinen of Stars' Light",
         mana_cost = mana!("{2}{W}"),

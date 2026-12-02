@@ -16,7 +16,7 @@ card!(
     index = index::BUBBLING_CAULDRON,
     oracle_id = "ca9dde44-fdee-4bc1-a2ea-ef171737b9e4",
     scryfall_id = "955aa79b-448e-4752-8e36-0fe80c18280c",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bubbling Cauldron",
         mana_cost = mana!("{2}"),

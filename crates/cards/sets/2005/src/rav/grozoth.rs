@@ -17,7 +17,7 @@ card!(
     scryfall_id = "96d81c13-93de-4cf6-bb15-d387ed259c50",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::DEFENDER.union(KeywordSet::TRANSMUTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grozoth",
         mana_cost = mana!("{6}{U}{U}{U}"),

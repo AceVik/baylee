@@ -13,7 +13,7 @@ card!(
     scryfall_id = "908901b7-fb40-4358-bca5-5e71bdafcbe7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::TRANSMUTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ethereal Usher",
         mana_cost = mana!("{5}{U}"),

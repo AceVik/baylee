@@ -12,7 +12,7 @@ card!(
     oracle_id = "4ad09b75-6d7a-46c7-95a2-d7f90995fdd1",
     scryfall_id = "012a7f5d-f798-4030-86e3-05956487a383",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lurking Informant",
         mana_cost = mana!("{1}{U/B}"),

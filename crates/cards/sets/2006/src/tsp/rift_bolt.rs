@@ -11,7 +11,7 @@ card!(
     oracle_id = "2b8afa9f-4236-4c02-a8d5-3c145caecfd6",
     scryfall_id = "4ccd0ada-92b2-48f3-b5ae-96346fc138b6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rift Bolt",
         mana_cost = mana!("{2}{R}"),

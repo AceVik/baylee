@@ -1,0 +1,55 @@
+//! The tests of the cards under `cards/instants/promo_w4b/`, one module per card.
+
+#[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
+use super::*;
+use baylee_core::generated::index;
+
+mod act_of_aggression;
+mod artillerize;
+mod banishment_decree;
+mod banners_raised;
+mod bar_the_door;
+mod beast_within;
+mod break_of_day;
+mod burn_the_impure;
+mod burning_oil;
+mod choking_fumes;
+mod clinging_mists;
+mod cloudshift;
+mod cower_in_fear;
+mod crippling_chill;
+mod downpour;
+mod fires_of_undeath;
+mod fresh_meat;
+mod frost_breath;
+mod fuel_for_the_cause;
+mod geth_s_verdict;
+mod grim_affliction;
+mod griptide;
+mod guardians_pledge;
+mod hunter_s_insight;
+mod into_the_core;
+mod leap_of_faith;
+mod leeching_bite;
+mod noxious_revival;
+mod pistus_strike;
+mod quicksilver_geyser;
+mod rally_the_forces;
+mod rally_the_peasants;
+mod rush_of_blood;
+mod saving_grasp;
+mod sheltering_word;
+mod spare_from_evil;
+mod stave_off;
+mod street_spasm;
+mod thunderous_wrath;
+mod tribute_to_hunger;
+mod turn_the_tide;
+mod turn_to_frog;
+mod undying_evil;
+mod vampiric_fury;
+mod vanishment;
+mod virulent_wound;
+mod volt_charge;
+mod war_report;
+mod wild_hunger;

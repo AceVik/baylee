@@ -15,7 +15,7 @@ card!(
     index = index::SHRINE_OF_BURNING_RAGE,
     oracle_id = "e2535383-79f5-4900-8dce-227b0b3650c4",
     scryfall_id = "d1a8afef-fa50-4aeb-94de-a4d90b1e5631",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shrine of Burning Rage",
         mana_cost = mana!("{2}"),

@@ -29,7 +29,7 @@ card!(
     oracle_id = "39bbc4cf-53fe-47dd-8ba3-1a59b1fa7dd1",
     scryfall_id = "408be425-b8a6-4c03-b2a6-7ff7bd6555e0",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nahiri, Heir of the Ancients",
         mana_cost = mana!("{2}{R}{W}"),

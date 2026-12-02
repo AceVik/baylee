@@ -12,7 +12,7 @@ card!(
     oracle_id = "80405d7a-f533-44bd-ac85-890476cf2b78",
     scryfall_id = "e0457e3f-56c1-401b-8e08-f04b95c55e2d",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Samut, Tyrant Smasher",
         mana_cost = mana!("{2}{R/G}{R/G}"),

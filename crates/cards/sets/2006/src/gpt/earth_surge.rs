@@ -10,7 +10,7 @@ card!(
     oracle_id = "fb8fae53-3b06-41d8-baa0-638820a4b550",
     scryfall_id = "325503ee-ea62-459b-a58a-53fb3c1ef027",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Earth Surge",
         mana_cost = mana!("{3}{G}"),

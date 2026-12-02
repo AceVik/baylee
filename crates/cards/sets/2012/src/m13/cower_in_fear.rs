@@ -10,7 +10,7 @@ card!(
     oracle_id = "f1519fe3-af13-4491-9020-4a8d8f474713",
     scryfall_id = "08e3cc81-2c08-4281-aa16-4c22f141f31d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cower in Fear",
         mana_cost = mana!("{1}{B}{B}"),

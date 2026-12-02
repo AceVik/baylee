@@ -12,7 +12,7 @@ card!(
     oracle_id = "8b787ba5-0b87-449f-98cd-9454445e2f48",
     scryfall_id = "1e301a46-f321-4fa6-a8c4-08dd4079a458",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kuro's Taken",
         mana_cost = mana!("{1}{B}"),

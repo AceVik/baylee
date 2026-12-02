@@ -19,7 +19,7 @@ card!(
     scryfall_id = "09535c14-ae50-4528-b9db-7eacee14e3fa",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deathknell Kami",
         mana_cost = mana!("{1}{B}"),

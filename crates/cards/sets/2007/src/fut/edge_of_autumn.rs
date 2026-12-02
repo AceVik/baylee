@@ -13,7 +13,7 @@ card!(
     oracle_id = "42d86827-6459-42fc-86b6-6eb055604c36",
     scryfall_id = "1c72229c-f3da-4e35-af79-14452efe581b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Edge of Autumn",
         mana_cost = mana!("{1}{G}"),

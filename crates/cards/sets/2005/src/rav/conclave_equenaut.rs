@@ -13,7 +13,7 @@ card!(
     scryfall_id = "672fc96f-114c-49d8-ad99-f627110f8cc1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Conclave Equenaut",
         mana_cost = mana!("{4}{W}{W}"),

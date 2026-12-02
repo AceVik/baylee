@@ -11,7 +11,7 @@ card!(
     oracle_id = "4459117a-d11c-44f4-9aac-caefc5b2d6f2",
     scryfall_id = "53f73e5f-6228-494f-b74e-aca3520dc2b2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crippling Chill",
         mana_cost = mana!("{2}{U}"),

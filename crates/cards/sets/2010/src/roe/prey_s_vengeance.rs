@@ -12,7 +12,7 @@ card!(
     scryfall_id = "66b7992e-494b-4b1b-bd5d-8f9bb19b275e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REBOUND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Prey's Vengeance",
         mana_cost = mana!("{G}"),

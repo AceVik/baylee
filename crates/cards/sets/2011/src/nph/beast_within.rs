@@ -11,7 +11,7 @@ card!(
     oracle_id = "7735eeba-693b-47e2-bd51-414379cf1016",
     scryfall_id = "1929cf4b-0d18-4f7d-a631-621a378ff015",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Beast Within",
         mana_cost = mana!("{2}{G}"),

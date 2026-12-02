@@ -10,7 +10,7 @@ card!(
     oracle_id = "ba0fc2ca-7084-454a-9d4e-5cbca945a7ca",
     scryfall_id = "54945049-b5ae-444a-bec0-0bdeb9d075a1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tribute to the Wild",
         mana_cost = mana!("{1}{G}"),

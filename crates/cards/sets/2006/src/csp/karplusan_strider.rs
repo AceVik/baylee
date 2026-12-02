@@ -19,7 +19,7 @@ card!(
     oracle_id = "f2074c37-6e76-4460-9666-010c7f38ae66",
     scryfall_id = "5eef91c5-3861-40de-9bb7-67f44431428a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Karplusan Strider",
         mana_cost = mana!("{3}{G}"),

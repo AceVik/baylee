@@ -12,7 +12,7 @@ card!(
     oracle_id = "468604f2-52e6-4bb1-8a4f-ad0851288cba",
     scryfall_id = "647d3e06-93e6-4948-a3ec-6a00bdfc0f99",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Centaur Safeguard",
         mana_cost = mana!("{2}{G/W}"),

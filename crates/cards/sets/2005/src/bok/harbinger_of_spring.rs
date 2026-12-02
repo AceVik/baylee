@@ -17,7 +17,7 @@ card!(
     oracle_id = "11c2e14c-cee5-480d-b1be-a6b7e245332a",
     scryfall_id = "19fd23b5-5e57-44dc-8248-c4b9eb71c4f3",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Harbinger of Spring",
         mana_cost = mana!("{4}{G}"),

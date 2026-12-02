@@ -13,7 +13,7 @@ card!(
     oracle_id = "8b8c0285-424f-4a82-bfb6-17752cfa71dd",
     scryfall_id = "83e4e83b-cbb8-4efd-b6c4-4459a29177ac",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Izzet Keyrune",
         mana_cost = mana!("{3}"),

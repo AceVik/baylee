@@ -15,7 +15,7 @@ card!(
     scryfall_id = "7a5ad263-6b0d-4eaa-bc5a-16f5077206e1",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kaho, Minamo Historian",
         mana_cost = mana!("{2}{U}{U}"),

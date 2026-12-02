@@ -13,7 +13,7 @@ card!(
     index = index::SICKLESLICER,
     oracle_id = "7a004a4b-b53b-4b8e-86f5-528c1082e146",
     scryfall_id = "62f449cc-461e-4e89-8cd2-83e539bb40f4",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sickleslicer",
         mana_cost = mana!("{3}"),

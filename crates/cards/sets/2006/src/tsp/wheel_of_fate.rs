@@ -11,7 +11,7 @@ card!(
     oracle_id = "15e4938d-1cd3-4670-9de5-2dc10abe4c19",
     scryfall_id = "c7937e12-76d9-4030-a68c-7a93a3c852cb",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wheel of Fate",
         types = TypeSet::SORCERY,

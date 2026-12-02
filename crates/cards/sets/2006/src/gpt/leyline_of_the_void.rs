@@ -11,7 +11,7 @@ card!(
     oracle_id = "f4e32fc1-1b8d-441e-8e76-71f19f98e925",
     scryfall_id = "aeaa3aff-608d-4723-bb7c-8daedebe9f36",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leyline of the Void",
         mana_cost = mana!("{2}{B}{B}"),

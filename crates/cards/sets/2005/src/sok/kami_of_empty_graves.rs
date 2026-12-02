@@ -16,7 +16,7 @@ card!(
     oracle_id = "bff92baa-fc0e-4da4-8bd5-e57e4963d642",
     scryfall_id = "30502f07-760c-46d1-8b4a-d4bd4a23201f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of Empty Graves",
         mana_cost = mana!("{3}{B}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "d569d969-ce39-4314-b5f0-76b45f5c4c7f",
     scryfall_id = "a9fa20df-b8d5-4de7-a2fa-6ced4bfcf979",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dream Twist",
         mana_cost = mana!("{U}"),

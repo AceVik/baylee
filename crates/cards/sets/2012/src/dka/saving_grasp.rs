@@ -13,7 +13,7 @@ card!(
     oracle_id = "f7a4458a-7e8a-46bb-b62d-991c606c7a15",
     scryfall_id = "914837df-c255-4cea-9255-b05f218fd9f8",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Saving Grasp",
         mana_cost = mana!("{U}"),

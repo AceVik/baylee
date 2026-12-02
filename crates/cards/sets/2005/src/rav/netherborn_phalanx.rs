@@ -13,7 +13,7 @@ card!(
     scryfall_id = "b665e905-cb06-48b7-9f50-5916277e237d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::TRANSMUTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Netherborn Phalanx",
         mana_cost = mana!("{5}{B}"),

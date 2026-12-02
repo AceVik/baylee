@@ -10,7 +10,7 @@ card!(
     oracle_id = "6879f5ce-7a1b-4606-bad1-885779b0d456",
     scryfall_id = "6dc0c976-26d2-40c9-a571-c370e9139d1d",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cloudshift",
         mana_cost = mana!("{W}"),

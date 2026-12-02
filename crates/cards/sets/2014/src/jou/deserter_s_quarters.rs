@@ -10,7 +10,7 @@ card!(
     index = index::DESERTER_S_QUARTERS,
     oracle_id = "aa8e0e77-4bbe-42d3-a3db-034fd114f9d7",
     scryfall_id = "8f7d3b2d-e06e-4d30-9ed8-2a52aa7e31c6",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deserter's Quarters",
         mana_cost = mana!("{2}"),

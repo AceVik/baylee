@@ -20,7 +20,7 @@ card!(
     index = index::STAFF_OF_THE_DEATH_MAGUS,
     oracle_id = "c3fda16e-fd56-434e-91ac-561ae0482f43",
     scryfall_id = "84a341a4-8177-41cd-a3bc-eff5dee48c94",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Staff of the Death Magus",
         mana_cost = mana!("{3}"),

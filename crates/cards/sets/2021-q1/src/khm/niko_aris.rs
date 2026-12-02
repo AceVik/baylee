@@ -19,7 +19,7 @@ card!(
     oracle_id = "781162c4-9c0f-436c-b9a5-214e60e009e4",
     scryfall_id = "6c4e9cfe-e72e-46a1-a8d8-9fda5f2bae73",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Niko Aris",
         mana_cost = mana!("{X}{W}{U}{U}"),

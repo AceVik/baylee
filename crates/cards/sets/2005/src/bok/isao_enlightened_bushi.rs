@@ -17,7 +17,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::UNCOUNTERABLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Isao, Enlightened Bushi",
         mana_cost = mana!("{2}{G}"),

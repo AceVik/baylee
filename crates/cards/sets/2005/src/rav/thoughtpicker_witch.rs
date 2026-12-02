@@ -11,7 +11,7 @@ card!(
     oracle_id = "6f78d21b-1959-4edc-9f28-d7ada539abef",
     scryfall_id = "b6f8df33-a955-403c-aafc-85e5589c5041",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thoughtpicker Witch",
         mana_cost = mana!("{B}"),

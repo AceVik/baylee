@@ -12,7 +12,7 @@ card!(
     oracle_id = "cf8a0782-f545-445e-abac-d9063dad696b",
     scryfall_id = "de399acd-e792-4f4a-8025-434f1080c0fc",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hunter's Insight",
         mana_cost = mana!("{2}{G}"),

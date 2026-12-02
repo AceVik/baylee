@@ -17,7 +17,7 @@ card!(
     oracle_id = "8524a6a9-4d4c-4796-aad3-0f08f825a239",
     scryfall_id = "04fe00af-1634-45bd-bf1b-42997c4c3359",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Moonlit Strider",
         mana_cost = mana!("{3}{W}"),

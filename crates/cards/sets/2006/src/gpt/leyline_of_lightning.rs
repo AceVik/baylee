@@ -11,7 +11,7 @@ card!(
     oracle_id = "bb87ec08-bb1b-43d8-8809-92904cbba685",
     scryfall_id = "23d09839-b41e-4aab-8913-40d63052dbf3",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leyline of Lightning",
         mana_cost = mana!("{2}{R}{R}"),

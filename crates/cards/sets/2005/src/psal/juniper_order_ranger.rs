@@ -14,7 +14,7 @@ card!(
     oracle_id = "18ca77c9-e7d2-4afc-a72b-98772578fad7",
     scryfall_id = "9f299f1e-2694-44e6-aad4-1f29c2ee5553",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Juniper Order Ranger",
         mana_cost = mana!("{3}{G}{W}"),

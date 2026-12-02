@@ -12,7 +12,7 @@ card!(
     oracle_id = "90a4c5ed-d268-4216-9b55-0a38406efd74",
     scryfall_id = "dd6e17a2-17f0-4d6b-b41a-3bd081b3ef63",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ghost-Lit Stalker",
         mana_cost = mana!("{B}"),

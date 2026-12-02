@@ -18,7 +18,7 @@ card!(
     oracle_id = "b7da26c9-78a6-41c5-a5ef-6555e8274d7a",
     scryfall_id = "678ce3bf-152d-45ca-87ae-ad46c921328b",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ral, Storm Conduit",
         mana_cost = mana!("{2}{U}{R}"),

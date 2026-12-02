@@ -12,7 +12,7 @@ card!(
     oracle_id = "8dd0f86d-6f9e-47e3-97dd-3a3fc075ea93",
     scryfall_id = "85402aef-3fb1-4e78-9103-e2e47e5f3c65",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wurmcalling",
         mana_cost = mana!("{X}{G}"),

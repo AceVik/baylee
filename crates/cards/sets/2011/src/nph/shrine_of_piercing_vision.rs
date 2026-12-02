@@ -15,7 +15,7 @@ card!(
     index = index::SHRINE_OF_PIERCING_VISION,
     oracle_id = "9017da9a-2cd5-42fe-a82d-63c34e952344",
     scryfall_id = "9b150924-f83c-410e-aaab-ff2d06c9d356",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shrine of Piercing Vision",
         mana_cost = mana!("{2}"),

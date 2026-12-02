@@ -23,7 +23,7 @@ card!(
     oracle_id = "f0bbd988-50b7-476c-9183-dfabd4a95079",
     scryfall_id = "57233676-f03f-4739-a1fb-8fed7e6c649f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Verdant Embrace",
         mana_cost = mana!("{3}{G}{G}"),

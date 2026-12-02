@@ -11,7 +11,7 @@ card!(
     oracle_id = "9e88796b-f37f-4f9f-9a6f-695db2801f0e",
     scryfall_id = "57003079-3d0f-48fe-8fc1-94d38a94d1a8",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vampire's Bite",
         mana_cost = mana!("{B}"),

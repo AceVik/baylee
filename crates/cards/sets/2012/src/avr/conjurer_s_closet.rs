@@ -9,7 +9,7 @@ card!(
     index = index::CONJURER_S_CLOSET,
     oracle_id = "cd1eda60-53e4-44d0-9b2c-7a57395e291f",
     scryfall_id = "af2115e4-009e-4432-99bb-05e844bc18b6",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Conjurer's Closet",
         mana_cost = mana!("{5}"),

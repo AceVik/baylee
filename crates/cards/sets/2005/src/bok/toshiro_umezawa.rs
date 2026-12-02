@@ -15,7 +15,7 @@ card!(
     scryfall_id = "0e767e07-febd-4025-bf03-d4d816bc1d3d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Toshiro Umezawa",
         mana_cost = mana!("{1}{B}{B}"),

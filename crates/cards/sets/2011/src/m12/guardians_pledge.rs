@@ -16,7 +16,7 @@ card!(
     oracle_id = "32d78ffd-5bed-45e8-be6a-420149a263bb",
     scryfall_id = "e7e6105c-8633-46f7-a7ca-2a5c36c6d548",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Guardians' Pledge",
         mana_cost = mana!("{1}{W}{W}"),

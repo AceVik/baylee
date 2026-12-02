@@ -11,7 +11,7 @@ card!(
     oracle_id = "a2fc892b-3840-45a0-bb1c-0d2cf7d14f2f",
     scryfall_id = "9f781071-e9bc-49ee-ac94-23490134b909",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Divine Congregation",
         mana_cost = mana!("{3}{W}"),

@@ -20,7 +20,7 @@ card!(
     index = index::STAFF_OF_THE_WILD_MAGUS,
     oracle_id = "6bdff38d-0a52-42e5-86ea-edd7029b44f6",
     scryfall_id = "e64f31e8-0b49-4510-a4df-2e0bea793d3e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Staff of the Wild Magus",
         mana_cost = mana!("{3}"),

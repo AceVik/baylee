@@ -12,7 +12,7 @@ card!(
     oracle_id = "4c90ca5c-551c-4da5-9482-62521b1ae17c",
     scryfall_id = "f1afb0c0-e138-4d2b-b3aa-fa40778f8d79",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Matsu-Tribe Birdstalker",
         mana_cost = mana!("{2}{G}{G}"),

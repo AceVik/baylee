@@ -9,7 +9,7 @@ card!(
     index = index::RAZORTIP_WHIP,
     oracle_id = "44cf7fd5-721f-41f4-ae78-cf93afeff5f1",
     scryfall_id = "24619d3f-1051-4d8e-9c8d-70a12621b282",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Razortip Whip",
         mana_cost = mana!("{2}"),

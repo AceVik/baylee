@@ -11,7 +11,7 @@ card!(
     oracle_id = "6a5ce1b0-ac78-4a74-9eb7-4064e1687bf1",
     scryfall_id = "91a6f558-a754-4437-8328-00a6ca47f9b5",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Momentous Fall",
         mana_cost = mana!("{2}{G}{G}"),

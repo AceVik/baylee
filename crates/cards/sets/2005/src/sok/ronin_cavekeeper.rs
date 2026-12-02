@@ -11,7 +11,7 @@ card!(
     oracle_id = "56551cba-3871-4746-a11f-7ab8aaf46cf6",
     scryfall_id = "3c532e5a-01f4-4258-ba48-99257cc577d4",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ronin Cavekeeper",
         mana_cost = mana!("{5}{R}"),

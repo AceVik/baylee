@@ -13,7 +13,7 @@ card!(
     oracle_id = "8fbdca3a-7aa3-4b5a-98d7-9168856045ac",
     scryfall_id = "954b8e86-284a-4a6f-ac35-896afd414f8a",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Selesnya Guildmage",
         mana_cost = mana!("{G/W}{G/W}"),

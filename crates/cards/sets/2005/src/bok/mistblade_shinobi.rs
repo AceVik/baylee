@@ -12,7 +12,7 @@ card!(
     oracle_id = "16856e22-6f9e-4f8e-b4ee-622a7c2ee453",
     scryfall_id = "f333193b-a95a-43dc-b50a-58412a33c8b6",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mistblade Shinobi",
         mana_cost = mana!("{2}{U}"),

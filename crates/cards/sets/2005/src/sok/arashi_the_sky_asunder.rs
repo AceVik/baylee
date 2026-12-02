@@ -17,7 +17,7 @@ card!(
     scryfall_id = "95bfae4a-01fe-4309-9291-b3123395f057",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arashi, the Sky Asunder",
         mana_cost = mana!("{3}{G}{G}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "d82bde29-1576-4736-a755-df9c37765202",
     scryfall_id = "af6e976c-3c0b-4ba5-b614-e1b576b57e86",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Indentured Oaf",
         mana_cost = mana!("{3}{R}"),

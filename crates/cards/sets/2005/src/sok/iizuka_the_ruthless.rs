@@ -24,7 +24,7 @@ card!(
     scryfall_id = "9ce461f7-385d-4379-83de-49571247c30d",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Iizuka the Ruthless",
         mana_cost = mana!("{3}{R}{R}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "c344b885-68c6-43d2-b6c1-6c89b3c94983",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::STORM,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Haze of Rage",
         mana_cost = mana!("{1}{R}"),

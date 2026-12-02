@@ -12,7 +12,7 @@ card!(
     oracle_id = "3a35e772-2547-41a3-a2a2-125b48c23aa5",
     scryfall_id = "3cab2147-d496-489b-aaf0-b354e31a6b45",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Temporal Eddy",
         mana_cost = mana!("{2}{U}{U}"),

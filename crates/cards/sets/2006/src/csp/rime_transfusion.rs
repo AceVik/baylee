@@ -17,7 +17,7 @@ card!(
     oracle_id = "d7ff0525-8617-4e0f-92db-660f67d706ca",
     scryfall_id = "e18318fe-b429-459f-9b70-d444b48b8dc7",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rime Transfusion",
         mana_cost = mana!("{1}{B}"),

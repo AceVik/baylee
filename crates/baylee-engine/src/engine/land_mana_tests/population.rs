@@ -423,12 +423,12 @@ fn check_other_permanent_population(tally: &Tally) {
     );
     assert_eq!(
         eligible,
-        [462, 363, 12],
+        [469, 356, 12],
         "the coverage-tier population changed"
     );
     assert_eq!(
         readable,
-        [400, 263, 0],
+        [407, 256, 0],
         "the readable coverage tiers changed"
     );
     let expected: usize = readable.iter().sum();

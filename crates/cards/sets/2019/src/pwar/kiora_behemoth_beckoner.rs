@@ -18,7 +18,7 @@ card!(
     oracle_id = "1efe485e-6874-4f4c-b981-e10f41670865",
     scryfall_id = "7a61b1a6-a75f-47b0-b215-de9708b6d773",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kiora, Behemoth Beckoner",
         mana_cost = mana!("{2}{G/U}"),

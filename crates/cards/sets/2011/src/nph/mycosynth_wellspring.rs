@@ -11,7 +11,7 @@ card!(
     index = index::MYCOSYNTH_WELLSPRING,
     oracle_id = "9ec43ec6-b625-4be8-8f79-3679e6657dbc",
     scryfall_id = "c11c16ff-1786-4426-86b0-d7beb7a71798",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mycosynth Wellspring",
         mana_cost = mana!("{2}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "a1519521-7f53-4f13-a104-daf52e8c7234",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glitterfang",
         mana_cost = mana!("{R}"),

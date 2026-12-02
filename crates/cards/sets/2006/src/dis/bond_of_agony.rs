@@ -11,7 +11,7 @@ card!(
     oracle_id = "8e7bd5ae-005a-47d8-90bc-69f48cd8793d",
     scryfall_id = "832acb3f-4dd4-4bf1-b990-7cc7a68a1d57",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bond of Agony",
         mana_cost = mana!("{X}{B}"),

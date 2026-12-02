@@ -17,7 +17,7 @@ card!(
     oracle_id = "21390513-1ed0-48f2-a7fa-020da8f803c0",
     scryfall_id = "17ca6865-e894-4390-ba27-b7cc8b03a424",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Molten Disaster",
         mana_cost = mana!("{X}{R}{R}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "47cd98e2-0eaf-4292-a840-c5e8d035c83c",
     scryfall_id = "44dee4b3-f3c1-4ef5-8dfa-fa10c860be1e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stone Idol Trap",
         mana_cost = mana!("{5}{R}"),

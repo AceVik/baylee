@@ -11,7 +11,7 @@ card!(
     oracle_id = "d0b17b41-bf8e-4ffd-9301-8db745b01112",
     scryfall_id = "4dd086af-ee93-4124-a023-f3fc99457dc5",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Helldozer",
         mana_cost = mana!("{3}{B}{B}{B}"),

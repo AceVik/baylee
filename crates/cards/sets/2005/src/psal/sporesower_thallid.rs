@@ -18,7 +18,7 @@ card!(
     oracle_id = "dd840d84-bc4a-4420-b8ac-99093a5aa253",
     scryfall_id = "babc8043-bfed-45e3-9d04-1967534f77b2",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sporesower Thallid",
         mana_cost = mana!("{2}{G}{G}"),

@@ -10,7 +10,7 @@ card!(
     index = index::SPINE_OF_ISH_SAH,
     oracle_id = "02f062f5-8012-4440-ac12-49fc49822106",
     scryfall_id = "fe28640d-a030-4da4-882d-87b6e1678bbd",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spine of Ish Sah",
         mana_cost = mana!("{7}"),

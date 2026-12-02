@@ -16,7 +16,7 @@ card!(
     oracle_id = "a931b609-1486-447b-9479-61a45d64f2ef",
     scryfall_id = "3ad0c3b4-fd24-44ad-8b30-4176f07be3d6",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Merrow Commerce",
         mana_cost = mana!("{1}{U}"),

@@ -17,7 +17,7 @@ card!(
     scryfall_id = "f611af49-3c59-4365-a398-93f7e05ff0d0",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Yomiji, Who Bars the Way",
         mana_cost = mana!("{5}{W}{W}"),

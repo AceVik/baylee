@@ -12,7 +12,7 @@ card!(
     oracle_id = "efe3b58f-6f83-45d5-beb1-7dde1cae9dd7",
     scryfall_id = "402bbbd8-b490-4a5c-9083-f0103c8712cb",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Okiba-Gang Shinobi",
         mana_cost = mana!("{3}{B}{B}"),

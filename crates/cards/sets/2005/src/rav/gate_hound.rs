@@ -17,7 +17,7 @@ card!(
     oracle_id = "762e01d8-c16a-44b8-8ba0-052d1a2f312f",
     scryfall_id = "06732c6f-c3b5-4c68-82a0-655cffff79db",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gate Hound",
         mana_cost = mana!("{2}{W}"),

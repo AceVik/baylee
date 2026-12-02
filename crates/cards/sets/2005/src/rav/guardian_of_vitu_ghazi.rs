@@ -13,7 +13,7 @@ card!(
     scryfall_id = "1c293144-df82-481d-8d24-2bdc164a355f",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Guardian of Vitu-Ghazi",
         mana_cost = mana!("{6}{G}{W}"),

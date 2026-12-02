@@ -14,7 +14,7 @@ card!(
     scryfall_id = "0c3b44e5-0ad8-4487-a6e2-d43b123086ab",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
     keywords = KeywordSet::UNCOUNTERABLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wreak Havoc",
         mana_cost = mana!("{2}{R}{G}"),

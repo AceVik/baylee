@@ -16,7 +16,7 @@ card!(
     scryfall_id = "22ab5c53-932e-465d-84b7-2c8263c835e9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stalking Vengeance",
         mana_cost = mana!("{5}{R}{R}"),

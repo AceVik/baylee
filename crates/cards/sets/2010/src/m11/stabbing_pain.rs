@@ -10,7 +10,7 @@ card!(
     oracle_id = "604ad5b3-7f11-455e-9442-65b7484238e5",
     scryfall_id = "89c31d9d-fd77-4275-b89c-f9b64073c54b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stabbing Pain",
         mana_cost = mana!("{B}"),

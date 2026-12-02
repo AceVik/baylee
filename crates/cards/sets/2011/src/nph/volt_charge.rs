@@ -10,7 +10,7 @@ card!(
     oracle_id = "c57907d1-c5a1-45c7-80a8-38fedf86dd19",
     scryfall_id = "73d74045-cc9b-4b01-bc5f-0f2eb4b01580",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Volt Charge",
         mana_cost = mana!("{2}{R}"),

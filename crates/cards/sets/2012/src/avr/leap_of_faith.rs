@@ -10,7 +10,7 @@ card!(
     oracle_id = "ecf0b5ad-5989-4b99-9552-c5a24504f983",
     scryfall_id = "7ba52aed-440c-4b32-8f25-0c5364441712",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leap of Faith",
         mana_cost = mana!("{2}{W}"),

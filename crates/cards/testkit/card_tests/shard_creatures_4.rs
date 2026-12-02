@@ -14,4 +14,6 @@ pub mod creatures {
     pub use baylee_card_testkit::card_tests::creatures::*;
 
     mod pkg6_triggered;
+    mod promo_w4c;
+    mod promo_w4d;
 }

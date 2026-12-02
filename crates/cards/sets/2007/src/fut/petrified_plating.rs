@@ -13,7 +13,7 @@ card!(
     oracle_id = "8ace3c6b-b2b3-4cd1-9828-dcb9ba5b71ae",
     scryfall_id = "1195c459-5e06-4f4e-aa6e-58fefa712684",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Petrified Plating",
         mana_cost = mana!("{2}{G}"),

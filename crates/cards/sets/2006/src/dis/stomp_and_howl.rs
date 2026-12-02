@@ -10,7 +10,7 @@ card!(
     oracle_id = "7cc809ed-5ce1-40d1-896d-014ca8e2b5a6",
     scryfall_id = "be523140-7c68-4231-a692-7b3af417d858",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stomp and Howl",
         mana_cost = mana!("{2}{G}"),

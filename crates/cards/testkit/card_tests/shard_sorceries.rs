@@ -26,5 +26,6 @@ pub mod sorceries {
     mod mv_8;
     mod mv_9;
     mod pkg4_sorceries;
+    mod promo_w4;
     mod runtime_fixes_w1w2;
 }

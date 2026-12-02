@@ -10,7 +10,7 @@ card!(
     oracle_id = "95a53dd7-76dc-46f1-8833-fafd02ba49c4",
     scryfall_id = "d0f82007-99f6-4c6c-8182-ee631c33531f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tainted Strike",
         mana_cost = mana!("{B}"),

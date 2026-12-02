@@ -12,7 +12,7 @@ card!(
     scryfall_id = "095813f9-d559-40bd-a50f-7c1f6e494e60",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tomorrow, Azami's Familiar",
         mana_cost = mana!("{5}{U}"),

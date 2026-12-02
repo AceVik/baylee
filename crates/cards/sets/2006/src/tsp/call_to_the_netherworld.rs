@@ -16,7 +16,7 @@ card!(
     oracle_id = "a28ef7a5-4b47-4429-838b-a64a7c0701d0",
     scryfall_id = "caccee1e-971d-4b92-9f9a-624865c508d9",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Call to the Netherworld",
         mana_cost = mana!("{B}"),

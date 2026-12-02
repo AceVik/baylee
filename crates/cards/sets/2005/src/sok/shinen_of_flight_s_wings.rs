@@ -13,7 +13,7 @@ card!(
     scryfall_id = "67cdad5d-5979-4bbd-90a4-00173d23707b",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shinen of Flight's Wings",
         mana_cost = mana!("{4}{U}"),

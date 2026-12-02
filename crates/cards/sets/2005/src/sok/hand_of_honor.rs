@@ -12,7 +12,7 @@ card!(
     oracle_id = "feb65f2e-6f71-4f29-bf31-b210c85f3ab3",
     scryfall_id = "ddef832c-b2be-4fa6-8d66-ac0d442f2d7d",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hand of Honor",
         mana_cost = mana!("{W}{W}"),

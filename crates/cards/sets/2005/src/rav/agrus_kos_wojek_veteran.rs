@@ -24,7 +24,7 @@ card!(
     scryfall_id = "c2521942-0ecd-45a9-bac6-04267a2c29ed",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Agrus Kos, Wojek Veteran",
         mana_cost = mana!("{3}{R}{W}"),

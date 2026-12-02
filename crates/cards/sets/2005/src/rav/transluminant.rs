@@ -12,7 +12,7 @@ card!(
     oracle_id = "f4d54a89-8409-4fbc-b01f-3b03f352820f",
     scryfall_id = "2f28187b-2c99-4502-99d5-3a53ff3fa008",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Transluminant",
         mana_cost = mana!("{1}{G}"),

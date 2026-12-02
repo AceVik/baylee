@@ -11,7 +11,7 @@ card!(
     oracle_id = "997478aa-b790-4269-a626-abf0cb30fea0",
     scryfall_id = "f7caffa7-29bd-455c-9770-94a0ad7ef5e3",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leyline of Lifeforce",
         mana_cost = mana!("{2}{G}{G}"),

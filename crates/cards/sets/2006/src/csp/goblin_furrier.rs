@@ -11,7 +11,7 @@ card!(
     oracle_id = "3f086b72-6e7c-40d4-b995-d5f94c494462",
     scryfall_id = "4f8ec9c1-da73-44fb-9e30-5279a7ed4e7e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Goblin Furrier",
         mana_cost = mana!("{1}{R}"),

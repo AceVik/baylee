@@ -14,7 +14,7 @@ card!(
     index = index::HOT_SOUP,
     oracle_id = "a853e48b-1e15-4492-a5b4-9924b1a4cf9a",
     scryfall_id = "cc46f4b0-1992-4060-8f21-643698d476f7",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hot Soup",
         mana_cost = mana!("{1}"),

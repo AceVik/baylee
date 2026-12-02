@@ -15,7 +15,7 @@ card!(
     oracle_id = "fc762e40-84c1-4762-82f7-a0fc4f6fd522",
     scryfall_id = "48133629-4a5b-4c91-b496-2ee94f6cbc4c",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Garruk, Savage Herald",
         mana_cost = mana!("{4}{G}{G}"),

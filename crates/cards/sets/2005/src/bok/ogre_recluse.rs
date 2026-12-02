@@ -11,7 +11,7 @@ card!(
     oracle_id = "17ff0155-0006-464a-a65f-b8e1b9aeba0b",
     scryfall_id = "aa425203-71fc-4d19-8014-871d16b11bfd",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ogre Recluse",
         mana_cost = mana!("{3}{R}"),

@@ -16,7 +16,7 @@ card!(
     oracle_id = "c8e9bec0-43e5-4e84-9e0e-5f3db362f1e4",
     scryfall_id = "47773da8-afe4-43e1-8355-6ab51451ee00",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Burning Oil",
         mana_cost = mana!("{1}{R}"),

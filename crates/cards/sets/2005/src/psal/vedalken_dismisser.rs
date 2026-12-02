@@ -11,7 +11,7 @@ card!(
     oracle_id = "e6ed8820-4276-4ead-ba82-4654a92c415d",
     scryfall_id = "b8fe73a5-dba9-422b-86c1-c957d9cb0622",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vedalken Dismisser",
         mana_cost = mana!("{5}{U}"),

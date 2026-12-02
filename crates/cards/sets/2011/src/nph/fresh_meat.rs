@@ -11,7 +11,7 @@ card!(
     oracle_id = "3be6e78f-f9ec-4bf4-b70f-40ba677aaa48",
     scryfall_id = "78bbdc81-d47f-4f0a-b359-c146cc07931d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fresh Meat",
         mana_cost = mana!("{3}{G}"),

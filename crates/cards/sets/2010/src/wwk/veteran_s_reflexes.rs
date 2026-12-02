@@ -10,7 +10,7 @@ card!(
     oracle_id = "efee0ca0-0897-4972-99c4-432561b6e9f8",
     scryfall_id = "783f220b-f860-4ebb-a424-22598bdd6fae",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Veteran's Reflexes",
         mana_cost = mana!("{W}"),

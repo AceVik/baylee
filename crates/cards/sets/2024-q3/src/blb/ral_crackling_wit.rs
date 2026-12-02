@@ -17,7 +17,7 @@ card!(
     oracle_id = "3c970f43-17da-4187-a084-efd53b579067",
     scryfall_id = "acfde780-899a-4c5b-a39b-f4a3ff129103",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ral, Crackling Wit",
         mana_cost = mana!("{2}{U}{R}"),

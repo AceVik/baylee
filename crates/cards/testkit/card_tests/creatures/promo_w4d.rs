@@ -1,0 +1,54 @@
+//! Wave 4 creature behavioral card tests (`promo_w4d`), one module per card.
+
+#[allow(clippy::wildcard_imports)] // parent door's shared vocabulary and helpers
+use super::*;
+
+mod adarkar_valkyrie;
+mod adarkar_windform;
+mod aurochs_herd;
+mod boreal_centaur;
+mod boreal_griffin;
+mod chilling_shade;
+mod darien_king_of_kjeldor;
+mod deepfire_elemental;
+mod diamond_faerie;
+mod drelnoch;
+mod frost_raptor;
+mod frostweb_spider;
+mod garza_zol_plague_queen;
+mod goblin_furrier;
+mod goblin_rimerunner;
+mod greater_stone_spirit;
+mod kami_of_empty_graves;
+mod kami_of_the_tended_garden;
+mod karplusan_strider;
+mod kashi_tribe_elite;
+mod kataki_war_s_wage;
+mod kemuri_onna;
+mod kiri_onna;
+mod kitsune_bonesetter;
+mod kitsune_dawnblade;
+mod kitsune_loreweaver;
+mod kjeldoran_gargoyle;
+mod kuro_s_taken;
+mod masumaro_first_to_live;
+mod matsu_tribe_birdstalker;
+mod nightsoil_kami;
+mod nikko_onna;
+mod promised_kannushi;
+mod raving_oni_slave;
+mod razorjaw_oni;
+mod reki_the_history_of_kamigawa;
+mod ronin_cavekeeper;
+mod sakura_tribe_scout;
+mod secretkeeper;
+mod shape_stealer;
+mod shinen_of_fear_s_chill;
+mod shinen_of_flight_s_wings;
+mod shinen_of_fury_s_fire;
+mod shinen_of_life_s_roar;
+mod shinen_of_stars_light;
+mod sokenzan_spellblade;
+mod soramaro_first_to_dream;
+mod torii_watchward;
+mod yuki_onna;

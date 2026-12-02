@@ -12,7 +12,7 @@ card!(
     oracle_id = "26e47cc5-9dc7-4d54-80a6-1eb77587df36",
     scryfall_id = "500eeccb-aee2-48d4-8a43-bb9668f1c1ab",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sokenzan Spellblade",
         mana_cost = mana!("{4}{R}"),

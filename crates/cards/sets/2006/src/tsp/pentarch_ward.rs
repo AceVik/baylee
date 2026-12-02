@@ -14,7 +14,7 @@ card!(
     oracle_id = "70d39ca3-1bbd-47ec-8723-2abe35b6dc51",
     scryfall_id = "c455d6d8-f116-46b5-9e6d-615b752b8455",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pentarch Ward",
         mana_cost = mana!("{2}{W}"),

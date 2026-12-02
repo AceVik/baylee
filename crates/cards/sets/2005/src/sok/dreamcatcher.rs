@@ -22,7 +22,7 @@ card!(
     oracle_id = "61529c3a-9b7e-4e73-9f6e-58c992ef1ffc",
     scryfall_id = "b90ab82e-84d7-462a-b3c2-abaccfb46dd3",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dreamcatcher",
         mana_cost = mana!("{U}"),

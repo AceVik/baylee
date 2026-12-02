@@ -17,7 +17,7 @@ card!(
     oracle_id = "e2770ebf-24e3-4787-956b-ca01aaa50a6f",
     scryfall_id = "bdedd830-9200-4e8b-84b4-00dc58cace35",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of the Tended Garden",
         mana_cost = mana!("{3}{G}"),

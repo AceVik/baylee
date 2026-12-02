@@ -14,7 +14,7 @@ card!(
     scryfall_id = "49427c35-7d24-4047-94f6-070d0084ee31",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leaden Fists",
         mana_cost = mana!("{2}{U}"),

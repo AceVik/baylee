@@ -11,7 +11,7 @@ card!(
     oracle_id = "269208e1-353c-4334-941a-2177f6665fba",
     scryfall_id = "846a2f9e-ad4f-4666-b152-fdeab7559d86",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Feeling of Dread",
         mana_cost = mana!("{1}{W}"),

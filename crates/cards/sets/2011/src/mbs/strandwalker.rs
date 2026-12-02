@@ -13,7 +13,7 @@ card!(
     index = index::STRANDWALKER,
     oracle_id = "55a4b186-c6d4-4b08-bf45-481429693948",
     scryfall_id = "d0d7ff8f-7733-4323-8575-c50b3e730dbc",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Strandwalker",
         mana_cost = mana!("{5}"),

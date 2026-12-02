@@ -16,7 +16,7 @@ card!(
     oracle_id = "9931a999-ee1b-465b-a912-9f4697a01014",
     scryfall_id = "b2ee7137-dbc4-4fe5-802a-42dada4445db",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pyromancer's Swath",
         mana_cost = mana!("{2}{R}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "1f789fcf-3df6-45a6-a732-9f43e33718d6",
     scryfall_id = "cfe19e16-33f6-4594-9dd3-2699a66ba0e8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hunted Troll",
         mana_cost = mana!("{2}{G}{G}"),

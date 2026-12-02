@@ -11,7 +11,7 @@ card!(
     oracle_id = "7b92ac54-3883-48cf-b01e-be9797dc1649",
     scryfall_id = "416148c8-13d3-46d3-ac93-6eb7cbab2881",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gnaw to the Bone",
         mana_cost = mana!("{2}{G}"),

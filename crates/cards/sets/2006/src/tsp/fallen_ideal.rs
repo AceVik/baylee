@@ -13,7 +13,7 @@ card!(
     oracle_id = "4b8183e6-4ff2-4254-9ee0-0ebbf8cef4a3",
     scryfall_id = "f54acc9f-d128-49d4-b1a9-47a7ece13833",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fallen Ideal",
         mana_cost = mana!("{2}{B}"),

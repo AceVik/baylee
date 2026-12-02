@@ -15,7 +15,7 @@ card!(
     scryfall_id = "f037520e-2a44-4650-b7cb-c81d93d1418d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ayumi, the Last Visitor",
         mana_cost = mana!("{3}{G}{G}"),

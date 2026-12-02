@@ -12,7 +12,7 @@ card!(
     oracle_id = "3a0dd318-9523-4740-b0aa-a911032e3851",
     scryfall_id = "26fe4768-fe18-4698-885d-86f5ad150125",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aether Tradewinds",
         mana_cost = mana!("{2}{U}"),

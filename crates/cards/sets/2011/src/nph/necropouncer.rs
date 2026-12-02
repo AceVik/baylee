@@ -13,7 +13,7 @@ card!(
     index = index::NECROPOUNCER,
     oracle_id = "9e33b295-fab8-42c7-be43-baf9c17d063f",
     scryfall_id = "4ed51dbc-bbec-4c78-a71e-26322a8d2439",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Necropouncer",
         mana_cost = mana!("{6}"),

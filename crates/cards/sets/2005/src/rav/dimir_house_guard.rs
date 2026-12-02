@@ -14,7 +14,7 @@ card!(
     scryfall_id = "a1974bac-4763-4f95-ae60-061e34d0283d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FEAR.union(KeywordSet::TRANSMUTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dimir House Guard",
         mana_cost = mana!("{3}{B}"),

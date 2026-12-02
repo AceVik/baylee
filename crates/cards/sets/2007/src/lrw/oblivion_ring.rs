@@ -13,7 +13,7 @@ card!(
     oracle_id = "bd9b9772-f5f9-4c6b-913e-7193bea5d0a7",
     scryfall_id = "bff31eba-8ab3-403e-8d82-37a18b279bec",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Oblivion Ring",
         mana_cost = mana!("{2}{W}"),

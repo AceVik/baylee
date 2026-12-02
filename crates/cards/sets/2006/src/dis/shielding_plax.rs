@@ -14,7 +14,7 @@ card!(
     oracle_id = "e9bdb194-745d-4abb-9312-a65a68c40a18",
     scryfall_id = "81e632d8-ee9c-4635-9654-4d6405cb0bf2",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shielding Plax",
         mana_cost = mana!("{2}{G/U}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "c302d64b-8026-401a-a8dd-52cf01160046",
     scryfall_id = "8d63d4b7-5378-4ba9-9a5f-3ab385d83568",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Biomantic Mastery",
         mana_cost = mana!("{4}{G/U}{G/U}{G/U}"),
