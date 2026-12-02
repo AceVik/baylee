@@ -24,13 +24,14 @@ use std::collections::VecDeque;
 use std::fmt::Write as _;
 
 use baylee_core::ids::PlayerId;
-use baylee_engine::engine::Engine;
+use baylee_core::preset::LoopPolicy;
+use baylee_engine::engine::{DetectLoops, Engine, LoopDetection, NoLoopDetection};
 use baylee_gamehost::RegistryLookup;
 use baylee_gamehost::record::Line;
 
 /// `ObjectId(slot#generation)` in a debug string, written
 /// `#slot#generation Name` where the object is still known.
-fn named(engine: &Engine<RegistryLookup>, text: &str) -> String {
+fn named<D: LoopDetection>(engine: &Engine<RegistryLookup, D>, text: &str) -> String {
     const OPEN: &str = "ObjectId(";
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -81,8 +82,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("the first line is not a header".into());
     };
     println!("record of build {build}, {} seats", preset.seats.len());
-    let mut engine = Engine::new(&preset, RegistryLookup).map_err(|e| format!("{e:?}"))?;
+    // The engine's loop capability is a type, chosen by the policy the
+    // header names: a game hosted with loops `Off` builds no engine that
+    // detects them (`EngineError::UnsupportedLoopPolicy`), and that is every
+    // hosted game whose table turned them off.
+    if preset.house_rules.loop_policy == LoopPolicy::Off {
+        let engine = Engine::<_, NoLoopDetection>::with_detection(&preset, RegistryLookup)
+            .map_err(|e| format!("{e:?}"))?;
+        trace(engine, lines, &words)
+    } else {
+        let engine = Engine::<_, DetectLoops>::with_detection(&preset, RegistryLookup)
+            .map_err(|e| format!("{e:?}"))?;
+        trace(engine, lines, &words)
+    }
+}
 
+/// Plays every line after the header and prints what [`main`] promises.
+fn trace<'a, D: LoopDetection>(
+    mut engine: Engine<RegistryLookup, D>,
+    lines: impl Iterator<Item = &'a str>,
+    words: &[String],
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut recent: VecDeque<String> = VecDeque::new();
     let mut shown_after = 0_u8;
     for line in lines {
