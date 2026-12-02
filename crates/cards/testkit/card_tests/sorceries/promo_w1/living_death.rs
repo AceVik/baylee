@@ -1,0 +1,78 @@
+//! `crates/cards/sets/1997/src/tmp/living_death.rs`, played.
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+use baylee_core::generated::index;
+
+fn living_death() -> CardIndex {
+    card_index("9e6a3df4-67a3-452e-a6ef-f04dbadb21ef")
+}
+
+/// Living Death ({3}{B}{B}) exiles all creature cards from every graveyard,
+/// sacrifices all creatures on the battlefield, then returns only the cards
+/// exiled this way to the battlefield under their owners' control.
+#[test]
+fn living_death_swaps_graveyard_creatures_with_battlefield_creatures() {
+    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
+    let mut engine = Duel::new(4019, forest())
+        .battlefield(
+            0,
+            &[
+                swamp(),
+                swamp(),
+                swamp(),
+                swamp(),
+                swamp(),
+                index::GRIZZLY_BEARS,
+                sol_ring(),
+            ],
+        )
+        .battlefield(1, &[index::HILL_GIANT])
+        .hand(
+            0,
+            &[living_death(), wild_elephant(), plains(), index::WIND_DRAKE],
+        )
+        .hand(1, &[fangren_hunter(), island()])
+        .start();
+    keep_mulligans(&mut engine);
+    reach_main_phase(&mut engine, p0);
+
+    let p0_gy_elephant = hand_to_graveyard(&mut engine, p0, wild_elephant());
+    let _p0_gy_plains = hand_to_graveyard(&mut engine, p0, plains());
+    let p1_gy_hunter = hand_to_graveyard(&mut engine, p1, fangren_hunter());
+    let _p1_gy_island = hand_to_graveyard(&mut engine, p1, island());
+    let pre_exiled_drake = hand_to(&mut engine, p0, index::WIND_DRAKE, ZoneLocation::Exile(p0));
+    let ring = on_battlefield(&engine, p0, sol_ring()).expect("P0 Sol Ring");
+
+    cast_from_hand(&mut engine, p0, living_death());
+    pass_until(&mut engine, |e| at_rest(e, p0));
+
+    // Battlefield creatures were sacrificed to their owners' graveyards.
+    assert!(on_battlefield(&engine, p0, index::GRIZZLY_BEARS).is_none());
+    assert!(in_graveyard(&engine, p0, index::GRIZZLY_BEARS).is_some());
+    assert!(on_battlefield(&engine, p1, index::HILL_GIANT).is_none());
+    assert!(in_graveyard(&engine, p1, index::HILL_GIANT).is_some());
+
+    // Noncreature permanent stays on the battlefield.
+    assert_eq!(on_battlefield(&engine, p0, sol_ring()), Some(ring));
+
+    // Graveyard creature cards returned under their owners' control.
+    assert_eq!(
+        on_battlefield(&engine, p0, wild_elephant()),
+        Some(p0_gy_elephant)
+    );
+    assert_eq!(
+        on_battlefield(&engine, p1, fangren_hunter()),
+        Some(p1_gy_hunter)
+    );
+
+    // Noncreature graveyard cards stayed in graveyards; pre-exiled creature stayed exiled.
+    assert!(in_graveyard(&engine, p0, plains()).is_some());
+    assert!(in_graveyard(&engine, p1, island()).is_some());
+    assert_eq!(
+        engine.state().object(pre_exiled_drake).map(|o| o.zone),
+        Some(Zone::Exile),
+        "creatures already in exile before Living Death do not return"
+    );
+    assert!(in_graveyard(&engine, p0, living_death()).is_some());
+}
