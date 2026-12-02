@@ -67778,7 +67778,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Forsaken Crossroads
     &[
-        "Forsaken Crossroads enters the battlefield tapped.\nAs Forsaken Crossroads enters the battlefield, choose a color.\nWhen Forsaken Crossroads enters the battlefield, scry 1. If you weren't the starting player, you may untap Forsaken Crossroads instead.\n{T}: Add one mana of the chosen color.",
+        "This land enters tapped. As it enters, choose a color.\nWhen this land enters, scry 1. If you weren't the starting player, you may untap this land instead.\n{T}: Add one mana of the chosen color.",
     ],
     &[],
     &[],
@@ -68792,7 +68792,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Forceful Cultivator
     &[
-        "This spell costs {2} less to cast if there are no land cards in your hand.\nWhen Forceful Cultivator enters the battlefield, search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+        "This spell costs {2} less to cast if there are no land cards in your hand.\nWhen this creature enters, search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
     ],
     &[],
     &[],
@@ -74683,7 +74683,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Surgical Metamorph
     &[
-        "This spell costs {1} less to cast if you weren't the starting player.\nYou may have Surgical Metamorph enter as a copy of any permanent on the battlefield, except it's an artifact in addition to its other types.",
+        "This spell costs {1} less to cast if you weren't the starting player.\nYou may have this creature enter as a copy of any permanent on the battlefield, except it's an artifact in addition to its other types.",
     ],
     &[],
     &[],
@@ -79700,7 +79700,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Radiant Smite
     &[
-        "Destroy target creature with power 4 or greater. If you weren't the starting player, you gain 4 life.\nCycling {W}\nWhen you cycle Radiant Smite, if you weren't the starting player, you gain 2 life.",
+        "Destroy target creature with power 4 or greater. If you weren't the starting player, you gain 4 life.\nCycling {W}\nWhen you cycle this card, if you weren't the starting player, you gain 2 life.",
     ],
     &[],
     &[],
@@ -85536,7 +85536,7 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Eager Flameguide
     &[
-        "When Eager Flameguide enters, add {C}{C}{C}. Spend this mana only to cast creature spells.\nWhen Eager Flameguide dies, exile the top two cards of your library. Until the end of your next turn, you may cast creature spells from among the exiled cards.",
+        "When this creature enters, add {C}{C}{C}. Spend this mana only to cast creature spells.\nWhen this creature dies, exile the top two cards of your library. Until the end of your next turn, you may cast creature spells from among the exiled cards.",
     ],
     &[],
     &[],

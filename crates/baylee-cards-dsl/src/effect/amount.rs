@@ -725,6 +725,27 @@ pub enum Amount {
     /// 0 (`CR 107.1b`; *Glamdring, Foe-hammer*). Appended to preserve replay
     /// identities.
     AttachedPower,
+    /// Units of mana produced by Treasures spent to cast or activate this spell
+    /// or ability (`CR 106.12`, `CR 601.2h`, `CR 602.2b`, `CR 400.7d`; *Mr.
+    /// House, President and CEO*, *Marut*). Appended to preserve replay
+    /// identities.
+    TreasureManaSpent,
+    /// Number of even kept results from the most recent dice roll in this
+    /// resolution (`CR 706.2`; *Clown Car*, *Luck Bobblehead*, *Attempted
+    /// Murder*). Appended to preserve replay identities.
+    LastDiceEvenCount,
+    /// Number of odd kept results from the most recent dice roll in this
+    /// resolution (`CR 706.2`; *Clown Car*, *Attempted Murder*). Appended to
+    /// preserve replay identities.
+    LastDiceOddCount,
+    /// Number of kept results equal to the die's maximum face (`sides`) from
+    /// the most recent dice roll in this resolution (`CR 706.2`; *Luck
+    /// Bobblehead*). Appended to preserve replay identities.
+    LastDiceMaxFaceCount,
+    /// Number of distinct values among kept results from the most recent dice
+    /// roll in this resolution (`CR 706.2`; *Circuits Act*). Appended to
+    /// preserve replay identities.
+    LastDiceDistinctCount,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

@@ -138,9 +138,9 @@ pub use effect::{
     Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
     CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
     CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects, DelayedDuration,
-    DelayedObservation, DelayedStep, DelayedTriggerWhen, DivisionAmount, DoublePtSubject, Effect,
-    ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec, Find, LookRest,
-    ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound, ManaValueCmp,
+    DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode, DivisionAmount,
+    DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec, Find,
+    LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound, ManaValueCmp,
     ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource, MoveSubject,
     MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest, PeekRestDest,
     PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, ReflexiveEvent,
@@ -1477,6 +1477,19 @@ pub enum EnterModifier {
     /// subtype in that opponent's library (prompting on ties) as the
     /// permanent's chosen subtype. Appended to preserve replay identities.
     NoteMostPrevalentCreatureTypeInOpponentLibrary,
+    /// "As this permanent enters, roll `count` `sides`-sided dice. It enters
+    /// with a number of `kind` counters on it equal to the total of those
+    /// results" (`CR 614.1c`, `CR 614.12`, `CR 614.16`, `CR 706.7`; *Neverwinter
+    /// Hydra*, *Hydradoodle*, *Jumbo Imp*, *Hammer Jammer*, *Temp of the Damned*,
+    /// *Dungeon Master*). Appended to preserve replay identities.
+    WithDiceRollCounters {
+        /// Counter kind placed on the entering permanent.
+        kind: crate::effect::CounterKind,
+        /// Number of dice rolled before CR 706.6 replacement modifiers.
+        count: Amount,
+        /// Number of faces on each die (`4`, `6`, `20`, etc.).
+        sides: u8,
+    },
 }
 
 impl EnterModifier {

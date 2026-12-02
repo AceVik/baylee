@@ -886,7 +886,11 @@ pub(crate) fn blockers_within_rules(
     allow: u32,
 ) -> (Vec<(ObjectId, ObjectId)>, u32) {
     let board = Board::new(view);
-    if profile.lookahead == 0 || allow == 0 || options.len() > MAX {
+    if profile.lookahead == 0
+        || allow == 0
+        || options.len() > MAX
+        || crate::combat::board_has_special_block_rules(view)
+    {
         return (
             crate::combat::choose_blocks_with_rules(&board, options, life, obeying, demands),
             0,

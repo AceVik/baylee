@@ -104,6 +104,7 @@ mod wave17c_costs_graveyard_discardall;
 mod wave18a_stack_combat_loyalty_graveyard;
 mod wave18b;
 mod wave18c;
+mod wave28_dice_and_combat_text;
 mod wave2_bugs_copy_and_dice;
 mod wave3_repeat_choose_color;
 mod wave3_rules;

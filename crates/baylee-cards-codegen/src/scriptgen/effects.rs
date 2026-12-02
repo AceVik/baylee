@@ -10569,6 +10569,9 @@ impl Tx<'_> {
         if let Some(expr) = self.wave30a_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.wave28_dice_amount_ext(trimmed, &resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -11657,62 +11660,7 @@ impl Tx<'_> {
         sub: &mut Option<String>,
         chain: &mut Chain,
     ) -> Option<Vec<String>> {
-        if !matches!(p.take("Defined").as_deref(), None | Some("You")) {
-            return None;
-        }
-        let sides = match p.take("Sides") {
-            None => 6u8,
-            Some(raw) => raw.trim().parse::<u8>().ok().filter(|&n| n >= 2)?,
-        };
-        let count = match p.take("Amount") {
-            None => "Amount::Fixed(1)".to_string(),
-            Some(raw) => self.amount_or_count_ext(&raw)?,
-        };
-        let modifier = match p.take("Modifier") {
-            None => 0i8,
-            Some(raw) => raw.trim().parse::<i8>().ok()?,
-        };
-        let result_svar = p.take("ResultSVar");
-        let table = match p.take("ResultSubAbilities") {
-            None => None,
-            Some(raw) => Some(self.parse_die_result_table(&raw, chain.target.as_deref())?),
-        };
-        if let Some(sub_name) = sub.as_deref()
-            && self.is_dummy_zero_mana_svar(sub_name)
-        {
-            *sub = None;
-        }
-        let mut out = vec![format!(
-            "Effect::RollDice {{ count: {count}, sides: {sides}, modifier: {modifier} }}"
-        )];
-        if let Some(branch_effect) = table {
-            out.push(branch_effect);
-        }
-        if let Some(var) = result_svar {
-            let sub_name = sub.take()?;
-            let body = self.svars.get(&sub_name)?.clone();
-            let rewritten = self.rewrite_svar_placeholder(&body, var.trim(), "Count$LastDieRoll");
-            let mut sub_chain = Chain {
-                target: chain.target.clone(),
-                ..Chain::default()
-            };
-            self.chain(&rewritten, &mut sub_chain)?;
-            if sub_chain.target != chain.target {
-                if chain.target.is_some() || sub_chain.second_target.is_some() {
-                    return None;
-                }
-                chain.target = sub_chain.target;
-                chain.target_up_to = sub_chain.target_up_to;
-                chain.target_exact = sub_chain.target_exact;
-                chain.target_range = sub_chain.target_range;
-                chain.target_is_x = sub_chain.target_is_x;
-            }
-            if sub_chain.effects.is_empty() {
-                return None;
-            }
-            out.extend(sub_chain.effects);
-        }
-        Some(out)
+        self.wave28_roll_dice_effect(p, sub, chain)
     }
 
     fn parse_branch_svar(
@@ -11740,7 +11688,11 @@ impl Tx<'_> {
         Some(branch.effects)
     }
 
-    fn parse_die_result_table(&mut self, raw: &str, parent_target: Option<&str>) -> Option<String> {
+    pub(super) fn parse_die_result_table(
+        &mut self,
+        raw: &str,
+        parent_target: Option<&str>,
+    ) -> Option<String> {
         let mut ranges: Vec<(u8, u8, Vec<String>)> = Vec::new();
         let mut else_branch: Option<Vec<String>> = None;
         let parts: Vec<&str> = raw
@@ -11751,12 +11703,12 @@ impl Tx<'_> {
         if parts.is_empty() {
             return None;
         }
-        for (idx, part) in parts.iter().enumerate() {
+        for part in &parts {
             let (range_str, svar_name) = part.split_once(':')?;
             let range_str = range_str.trim();
             let effects = self.parse_branch_svar(svar_name, parent_target, None)?;
             if range_str == "Else" {
-                if idx + 1 != parts.len() {
+                if else_branch.is_some() {
                     return None;
                 }
                 else_branch = Some(effects);
@@ -11775,6 +11727,9 @@ impl Tx<'_> {
                 ranges.push((n, n, effects));
             }
         }
+        if ranges.is_empty() {
+            return None;
+        }
         let mut acc = else_branch.unwrap_or_default();
         for (min, max, then) in ranges.into_iter().rev() {
             let expr = format!(
@@ -11788,7 +11743,12 @@ impl Tx<'_> {
         (acc.len() == 1).then(|| acc.remove(0))
     }
 
-    fn rewrite_svar_placeholder(&self, body: &str, var: &str, replacement: &str) -> String {
+    pub(super) fn rewrite_svar_placeholder(
+        &self,
+        body: &str,
+        var: &str,
+        replacement: &str,
+    ) -> String {
         let mut out_parts = Vec::new();
         for (idx, part) in body.split(" | ").enumerate() {
             if idx == 0 {
@@ -11823,7 +11783,7 @@ impl Tx<'_> {
         out_parts.join(" | ")
     }
 
-    fn is_dummy_zero_mana_svar(&self, name: &str) -> bool {
+    pub(super) fn is_dummy_zero_mana_svar(&self, name: &str) -> bool {
         let Some(body) = self.svars.get(name.trim()) else {
             return false;
         };

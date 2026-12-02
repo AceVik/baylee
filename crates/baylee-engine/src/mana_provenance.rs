@@ -161,6 +161,25 @@ impl ManaProvenance {
     }
 }
 
+/// Total units of mana recorded in `paid` that were produced by Treasures
+/// (`Amount::TreasureManaSpent`, `Condition::TreasureManaWasSpent`, CR 106.12).
+#[must_use]
+pub(crate) fn paid_treasure_mana_count(state: &GameState, paid: &crate::object::PaidRecord) -> u32 {
+    paid.mana_paid
+        .ridden()
+        .iter()
+        .chain(paid.mana_paid.restricted().iter())
+        .filter(|entry| {
+            entry.amount > 0
+                && state
+                    .restriction_info
+                    .get(&entry.restriction.0)
+                    .is_some_and(|prov| prov.from_treasure)
+        })
+        .map(|entry| u32::from(entry.amount))
+        .fold(0_u32, u32::saturating_add)
+}
+
 /// Whether any unit of mana recorded in `paid` was produced by a Treasure
 /// (`Condition::TreasureManaWasSpent`, CR 106.12).
 #[must_use]
@@ -168,17 +187,7 @@ pub(crate) fn paid_spent_treasure_mana(
     state: &GameState,
     paid: &crate::object::PaidRecord,
 ) -> bool {
-    paid.mana_paid
-        .ridden()
-        .iter()
-        .chain(paid.mana_paid.restricted().iter())
-        .any(|entry| {
-            entry.amount > 0
-                && state
-                    .restriction_info
-                    .get(&entry.restriction.0)
-                    .is_some_and(|prov| prov.from_treasure)
-        })
+    paid_treasure_mana_count(state, paid) > 0
 }
 
 impl GameState {

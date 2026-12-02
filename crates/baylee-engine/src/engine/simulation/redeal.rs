@@ -744,7 +744,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::GrantDeathExileAndGainLife(_)
         | Rider::GrantLeaveExileReplacement
         | Rider::TurnedFaceDown
-        | Rider::TreasureManaSpent
+        | Rider::TreasureManaSpent(_)
         | Rider::SecondChosenPlayer(_)
         | Rider::SecretChosenPlayer { .. }
         | Rider::SecretChosenNumber { .. }

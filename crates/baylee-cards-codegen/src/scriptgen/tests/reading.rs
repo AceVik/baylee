@@ -2967,7 +2967,6 @@ fn spell_cast_granted_valid_sa_and_trigger_refusals() {
          T:Mode$ BecomesTarget | ValidTarget$ Card.Self | ValidSource$ Spell | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadAnyToGraveyard\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Land.!token+YouOwn | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ GainLife | LifeAmount$ 1",
-        "Name:BadMustBeBlocked\nManaCost:3 G\nTypes:Creature Cat\nPT:4/2\nK:CARDNAME must be blocked if able.",
         "Name:BadGrantedSelfSpellCast\nManaCost:1 W\nTypes:Enchantment\n\
          S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddTrigger$ BadT\n\
          SVar:BadT:Mode$ SpellCast | ValidCard$ Card.Self | ValidActivatingPlayer$ You | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
@@ -3140,7 +3139,6 @@ fn reduce_cost_check_svar_turn_history_and_refusals() {
         "Name:BadSacSelf\nManaCost:4 R\nTypes:Sorcery\nS:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2 | EffectZone$ All | CheckSVar$ X\nA:SP$ Draw | NumCards$ 1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Permanent.Self",
         "Name:BadContinuousArtifactSac\nManaCost:1 R\nTypes:Enchantment\nS:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ X | SVarCompare$ GE1\nSVar:X:PlayerCountPropertyYou$SacrificedThisTurn Artifact",
         "Name:BadHandGrant\nManaCost:U\nTypes:Enchantment\nS:Mode$ Continuous | AffectedZone$ Hand | Affected$ Card.OppOwn | AddKeyword$ Flying",
-        "Name:CanopyStalker\nManaCost:3 G\nTypes:Creature\nPT:4/2\nK:CARDNAME must be blocked if able.",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
     }

@@ -32,6 +32,7 @@ pub static PLAYABLE: &[Precon] = &[
     Precon { key: "9ED/gold-deck", text: include_str!("../../../../data/decks/precon/9ED/gold-deck.txt") },
     Precon { key: "9ED/silver-deck", text: include_str!("../../../../data/decks/precon/9ED/silver-deck.txt") },
     Precon { key: "9ED/world-aflame", text: include_str!("../../../../data/decks/precon/9ED/world-aflame.txt") },
+    Precon { key: "ATH/dark-alliance", text: include_str!("../../../../data/decks/precon/ATH/dark-alliance.txt") },
     Precon { key: "ATH/defenders-of-the-cause", text: include_str!("../../../../data/decks/precon/ATH/defenders-of-the-cause.txt") },
     Precon { key: "DD1/goblins", text: include_str!("../../../../data/decks/precon/DD1/goblins.txt") },
     Precon { key: "DPA/eyes-of-shadow", text: include_str!("../../../../data/decks/precon/DPA/eyes-of-shadow.txt") },

@@ -16,6 +16,7 @@ pub(super) fn needs_entry(state: &GameState, id: ObjectId) -> bool {
                     | EnterModifier::Devour { .. }
                     | EnterModifier::Sunburst
                     | EnterModifier::Tribute(_)
+                    | EnterModifier::WithDiceRollCounters { .. }
             )
         })
         || state.effects.iter().any(|effect| {
@@ -62,7 +63,7 @@ pub(super) fn question(state: &mut GameState, entry: &mut Attempt) -> Option<Pen
 }
 
 fn collect_modifier_counters(
-    state: &GameState,
+    state: &mut GameState,
     entry: &mut Attempt,
     prospective: &crate::object::GameObject,
     from_stack: bool,
@@ -76,6 +77,21 @@ fn collect_modifier_counters(
                     entry
                         .counters
                         .push((None, *kind, u16::try_from(n).unwrap_or(u16::MAX)));
+                }
+            }
+            EnterModifier::WithDiceRollCounters { kind, count, sides } => {
+                let dice =
+                    crate::eval::amount(count, state, entry.controller, entry.object, Some(x));
+                let rolled = crate::resolve::dice::roll_dice_for_entry(
+                    state,
+                    entry.controller,
+                    dice,
+                    *sides,
+                );
+                if rolled > 0 {
+                    entry
+                        .counters
+                        .push((None, *kind, u16::try_from(rolled).unwrap_or(u16::MAX)));
                 }
             }
             EnterModifier::WithCountersIf {

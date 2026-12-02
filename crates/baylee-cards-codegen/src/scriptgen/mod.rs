@@ -94,6 +94,7 @@ mod wave27b;
 mod wave27c;
 mod wave27d;
 mod wave27e;
+mod wave28_dice_text;
 mod wave28a;
 mod wave28b;
 mod wave28c;
@@ -208,14 +209,8 @@ pub fn parse(text: &str) -> CardScript {
 }
 
 fn parse_face(lines: &[&str]) -> CardScript {
-    const AFTER_BLOCKERS_TEXT: &str =
-        "Text:Cast CARDNAME only during combat after blockers are declared.";
-    const DECLARE_BLOCKERS_TEXT: &str =
-        "Text:Cast this spell only during the declare blockers step.";
-
     let mut out = CardScript::default();
-    let mut cast_only_after_blockers = false;
-    let mut cast_only_declare_blockers = false;
+    let mut deferred_text_lines: Vec<(String, String)> = Vec::new();
     for &line in lines {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -266,8 +261,7 @@ fn parse_face(lines: &[&str]) -> CardScript {
             "Text" if rest.trim() == "CARDNAME can be your commander." => {
                 out.has_commander_text = true;
             }
-            "Text" if line == AFTER_BLOCKERS_TEXT => cast_only_after_blockers = true,
-            "Text" if line.trim() == DECLARE_BLOCKERS_TEXT => cast_only_declare_blockers = true,
+            "Text" => deferred_text_lines.push((line.to_string(), rest.to_string())),
             "K" => out.keywords.push(rest.to_string()),
             "A" | "T" | "S" | "R" => out
                 .rules
@@ -283,38 +277,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
             _ => out.unknown_lines.push(line.to_string()),
         }
     }
-    if cast_only_declare_blockers {
-        validate_spell_phase_text(
-            &mut out,
-            "ActivationPhases$ Declare Blockers",
-            DECLARE_BLOCKERS_TEXT,
-        );
-    }
-    if cast_only_after_blockers {
-        validate_spell_phase_text(
-            &mut out,
-            "ActivationPhases$ Declare Blockers->EndCombat",
-            AFTER_BLOCKERS_TEXT,
-        );
+    for (raw_line, raw_rest) in deferred_text_lines {
+        if !wave28_dice_text::text_line_is_verified(&out, &raw_rest) {
+            out.unknown_lines.push(raw_line);
+        }
     }
     out
-}
-
-fn validate_spell_phase_text(out: &mut CardScript, phase_clause: &str, text_line: &str) {
-    let spells: Vec<&str> = out
-        .rules
-        .iter()
-        .filter(|(kind, spec)| *kind == 'A' && spec.trim_start().starts_with("SP$"))
-        .map(|(_, spec)| spec.as_str())
-        .collect();
-    if spells.is_empty()
-        || !spells.iter().all(|spec| {
-            spec.split(" | ")
-                .any(|part| part.trim_start() == phase_clause)
-        })
-    {
-        out.unknown_lines.push(text_line.to_string());
-    }
 }
 
 /// Parameter keys that are pure prose or AI hints: they change no rule, so
@@ -762,6 +730,9 @@ struct Tx<'a> {
     join_forces_acc_var: Option<String>,
     /// Active `(min, max)` bounds while lowering `ChooseNumberAtRandom::then` (`Count$Random.<lo>.<hi>`).
     random_number_range: Option<(String, String)>,
+    dice_even_odd: bool,
+    dice_max_rolls: bool,
+    dice_different: bool,
     /// Named `SetChosenMode$ True` ETB choices in prompt order (`0..n`).
     etb_chosen_modes: Vec<String>,
     /// Named `NotedFor<Name>` tags for `ETBReplacement:Other` `EachPlayerChooseMode` (`0..n`).
@@ -842,6 +813,7 @@ impl<'a> Tx<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn new(
         script: &'a CardScript,
         cats: &'a SubtypeCatalogs,
@@ -936,6 +908,9 @@ impl<'a> Tx<'a> {
             in_secret_guesser_ctx: false,
             join_forces_acc_var: None,
             random_number_range: None,
+            dice_even_odd: false,
+            dice_max_rolls: false,
+            dice_different: false,
             etb_chosen_modes: Vec::new(),
             etb_player_chosen_modes: Vec::new(),
             has_hexproof_from_abilities_pair: f.has_hexproof_from_abilities_pair,

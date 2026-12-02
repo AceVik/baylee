@@ -476,7 +476,267 @@ pub(crate) fn choose_blocks_with_rules(
         }
     }
     enforce_menace(board, options, &mut pairs);
+    enforce_co_blockers(board, options, obeying, &mut pairs);
     pairs
+}
+
+fn static_modifiers_on(
+    view: &PlayerView,
+    object: &PublicObject,
+) -> Vec<(ObjectId, baylee_cards_dsl::Modifier)> {
+    let mut out = Vec::new();
+    let push_list = |out: &mut Vec<(ObjectId, baylee_cards_dsl::Modifier)>,
+                     src: ObjectId,
+                     abilities: &'static [baylee_cards_dsl::AbilityDef],
+                     attached_only: bool| {
+        for ab in abilities {
+            if let baylee_cards_dsl::AbilityDef::Static(sa) = ab {
+                let ok = if attached_only {
+                    matches!(
+                        sa.filter,
+                        baylee_cards_dsl::Filter::Enchanted | baylee_cards_dsl::Filter::Equipped
+                    )
+                } else {
+                    matches!(
+                        sa.filter,
+                        baylee_cards_dsl::Filter::This
+                            | baylee_cards_dsl::Filter::Any
+                            | baylee_cards_dsl::Filter::CREATURE
+                    )
+                };
+                if ok {
+                    out.push((src, sa.modifier));
+                }
+            }
+        }
+    };
+    if let Some(rules) = object
+        .rules
+        .or_else(|| object.card.map(baylee_view::RulesFace::from))
+        && let Some(def) = baylee_cards::by_index(rules.card)
+        && !def.faces.is_empty()
+    {
+        push_list(
+            &mut out,
+            object.id,
+            def.abilities_for_face(usize::from(rules.face)),
+            false,
+        );
+    } else if let Some(token) = object.token
+        && let Some(def) = baylee_cards::tokens::by_token_id(token)
+    {
+        push_list(&mut out, object.id, def.abilities, false);
+    }
+    for src in &object.ability_sources {
+        if let Some(rules) = src.rules
+            && let Some(def) = baylee_cards::by_index(rules.card)
+            && !def.faces.is_empty()
+        {
+            push_list(
+                &mut out,
+                object.id,
+                def.abilities_for_face(usize::from(rules.face)),
+                false,
+            );
+        }
+    }
+    for att in &view.battlefield {
+        if att.attached_to == Some(object.id)
+            && let Some(rules) = att
+                .rules
+                .or_else(|| att.card.map(baylee_view::RulesFace::from))
+            && let Some(def) = baylee_cards::by_index(rules.card)
+            && !def.faces.is_empty()
+        {
+            push_list(
+                &mut out,
+                att.id,
+                def.abilities_for_face(usize::from(rules.face)),
+                true,
+            );
+        }
+    }
+    out
+}
+
+pub(crate) fn board_has_special_block_rules(view: &PlayerView) -> bool {
+    view.battlefield.iter().any(|obj| {
+        static_modifiers_on(view, obj).into_iter().any(|(_, m)| {
+            matches!(
+                m,
+                baylee_cards_dsl::Modifier::MustBeBlockedByAtLeastIfAble(_)
+                    | baylee_cards_dsl::Modifier::CantBlockUnlessCoBlockers { .. }
+                    | baylee_cards_dsl::Modifier::CantBlockUnlessGreaterPowerBlocks
+            )
+        })
+    })
+}
+
+fn blocker_group_ok(
+    agent: &crate::HeuristicAgent,
+    view: &PlayerView,
+    blocker_id: ObjectId,
+    group: &[ObjectId],
+) -> bool {
+    let Some(obj) = view.object(blocker_id) else {
+        return true;
+    };
+    for (src_id, m) in static_modifiers_on(view, obj) {
+        match m {
+            baylee_cards_dsl::Modifier::CantBlockUnlessCoBlockers { min_others, filter } => {
+                let count = group
+                    .iter()
+                    .copied()
+                    .filter(|&other_id| {
+                        other_id != blocker_id
+                            && view.object(other_id).is_some_and(|other| {
+                                agent
+                                    .filter_matches(
+                                        filter,
+                                        view,
+                                        other,
+                                        baylee_cards_dsl::ZoneRef::Battlefield,
+                                        Some(src_id),
+                                    )
+                                    .unwrap_or(true)
+                            })
+                    })
+                    .count();
+                if count < usize::from(min_others) {
+                    return false;
+                }
+            }
+            baylee_cards_dsl::Modifier::CantBlockUnlessGreaterPowerBlocks => {
+                let my_power = obj.power.unwrap_or(0);
+                let ok = group.iter().copied().any(|other_id| {
+                    other_id != blocker_id
+                        && view
+                            .object(other_id)
+                            .is_some_and(|other| other.power.unwrap_or(0) > my_power)
+                });
+                if !ok {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+fn enforce_co_blockers(
+    board: &Board,
+    _options: &[BlockOption],
+    obeying: &[(ObjectId, ObjectId)],
+    pairs: &mut Vec<(ObjectId, ObjectId)>,
+) {
+    let view = board.view;
+    if !board_has_special_block_rules(view) {
+        return;
+    }
+    let agent = crate::HeuristicAgent::new(crate::AIProfile::STEADY);
+    loop {
+        let group = deduped(pairs.iter().map(|&(b, _)| b));
+        let bad: Vec<ObjectId> = group
+            .iter()
+            .copied()
+            .filter(|&b| {
+                !obeying.iter().any(|&(ob, _)| ob == b)
+                    && !blocker_group_ok(&agent, view, b, &group)
+            })
+            .collect();
+        if bad.is_empty() {
+            break;
+        }
+        pairs.retain(|(b, _)| !bad.contains(b));
+    }
+}
+
+pub(crate) fn enforce_co_attackers(
+    agent: &crate::HeuristicAgent,
+    view: &PlayerView,
+    chosen: Vec<(ObjectId, Defender)>,
+    required: &[ObjectId],
+    minimum_required: Option<u32>,
+) -> Vec<(ObjectId, Defender)> {
+    let any_co = view.battlefield.iter().any(|obj| {
+        static_modifiers_on(view, obj).into_iter().any(|(_, m)| {
+            matches!(
+                m,
+                baylee_cards_dsl::Modifier::CantAttackUnlessCoAttackers { .. }
+                    | baylee_cards_dsl::Modifier::CantAttackUnlessGreaterPowerAttacks
+            )
+        })
+    });
+    if !any_co || chosen.is_empty() {
+        return chosen;
+    }
+    let attacker_ok = |attacker_id: ObjectId, group: &[ObjectId]| -> bool {
+        let Some(obj) = view.object(attacker_id) else {
+            return true;
+        };
+        for (src_id, m) in static_modifiers_on(view, obj) {
+            match m {
+                baylee_cards_dsl::Modifier::CantAttackUnlessCoAttackers { min_others, filter } => {
+                    let count = group
+                        .iter()
+                        .copied()
+                        .filter(|&other_id| {
+                            other_id != attacker_id
+                                && view.object(other_id).is_some_and(|other| {
+                                    agent
+                                        .filter_matches(
+                                            filter,
+                                            view,
+                                            other,
+                                            baylee_cards_dsl::ZoneRef::Battlefield,
+                                            Some(src_id),
+                                        )
+                                        .unwrap_or(true)
+                                })
+                        })
+                        .count();
+                    if count < usize::from(min_others) {
+                        return false;
+                    }
+                }
+                baylee_cards_dsl::Modifier::CantAttackUnlessGreaterPowerAttacks => {
+                    let my_power = obj.power.unwrap_or(0);
+                    let ok = group.iter().copied().any(|other_id| {
+                        other_id != attacker_id
+                            && view
+                                .object(other_id)
+                                .is_some_and(|other| other.power.unwrap_or(0) > my_power)
+                    });
+                    if !ok {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        true
+    };
+    let min_req = minimum_required.map_or(required.len(), |n| n as usize);
+    let mut kept = chosen;
+    loop {
+        let group: Vec<ObjectId> = kept.iter().map(|&(c, _)| c).collect();
+        let req_count = kept.iter().filter(|(c, _)| required.contains(c)).count();
+        let bad: Vec<ObjectId> = group
+            .iter()
+            .copied()
+            .filter(|&c| !attacker_ok(c, &group))
+            .collect();
+        if bad.is_empty() {
+            break;
+        }
+        let before = kept.len();
+        kept.retain(|&(c, _)| !bad.contains(&c) || (required.contains(&c) && req_count <= min_req));
+        if kept.len() == before {
+            break;
+        }
+    }
+    kept
 }
 
 /// Whether this seat can survive `remaining` incoming damage after

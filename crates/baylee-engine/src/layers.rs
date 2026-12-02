@@ -1549,6 +1549,11 @@ fn apply(
         | Modifier::CanBlockAdditional(_)
         | Modifier::CanBlockAnyNumber
         | Modifier::MustBeBlockedByAllAble
+        | Modifier::MustBeBlockedByAtLeastIfAble(_)
+        | Modifier::CantAttackUnlessCoAttackers { .. }
+        | Modifier::CantBlockUnlessCoBlockers { .. }
+        | Modifier::CantAttackUnlessGreaterPowerAttacks
+        | Modifier::CantBlockUnlessGreaterPowerBlocks
         | Modifier::MustBeBlockedByAllAbleMatching(_)
         | Modifier::AssignsNoCombatDamage
         | Modifier::AssignCombatDamageUsingToughness

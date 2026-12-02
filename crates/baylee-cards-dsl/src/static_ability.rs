@@ -2479,6 +2479,40 @@ pub enum Modifier {
         /// Target-dependent predicate evaluated at `CR 601.2f`.
         check: TargetCostCheck,
     },
+    /// Block requirement on an attacking creature (`CR 509.1c`): at least `n`
+    /// creatures must block this creature if able (`1` for `"must be blocked if
+    /// able"`, `2` for `"must be blocked by two or more creatures if able"`,
+    /// *Gaea's Protector*, *Gorm the Great*, *Nacatl War-Pride*). Appended to
+    /// preserve replay identities.
+    MustBeBlockedByAtLeastIfAble(u8),
+    /// Group attack restriction (`CR 508.1b`): the affected creature can't
+    /// attack unless at least `min_others` other creatures matching `filter`
+    /// also attack (*Mogg Flunkies*, *Bonded Construct*, *Orcish Conscripts*,
+    /// *Scarred Puma*). Appended to preserve replay identities.
+    CantAttackUnlessCoAttackers {
+        /// Minimum number of other declared attackers matching `filter`.
+        min_others: u8,
+        /// Filter each qualifying co-attacker must match.
+        filter: &'static Filter,
+    },
+    /// Group block restriction (`CR 509.1b`): the affected creature can't
+    /// block unless at least `min_others` other creatures matching `filter`
+    /// also block (*Mogg Flunkies*, *Craven Hulk*, *Orcish Conscripts*).
+    /// Appended to preserve replay identities.
+    CantBlockUnlessCoBlockers {
+        /// Minimum number of other distinct declared blockers matching `filter`.
+        min_others: u8,
+        /// Filter each qualifying co-blocker must match.
+        filter: &'static Filter,
+    },
+    /// Group attack restriction (`CR 508.1b`): the affected creature can't
+    /// attack unless a creature with strictly greater power also attacks (*Okk*).
+    /// Appended to preserve replay identities.
+    CantAttackUnlessGreaterPowerAttacks,
+    /// Group block restriction (`CR 509.1b`): the affected creature can't
+    /// block unless a creature with strictly greater power also blocks (*Okk*).
+    /// Appended to preserve replay identities.
+    CantBlockUnlessGreaterPowerBlocks,
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -3105,6 +3139,11 @@ impl Modifier {
             | Self::CanBlockAdditional(_)
             | Self::CanBlockAnyNumber
             | Self::MustBeBlockedByAllAble
+            | Self::MustBeBlockedByAtLeastIfAble(_)
+            | Self::CantAttackUnlessCoAttackers { .. }
+            | Self::CantBlockUnlessCoBlockers { .. }
+            | Self::CantAttackUnlessGreaterPowerAttacks
+            | Self::CantBlockUnlessGreaterPowerBlocks
             | Self::MustBeBlockedByAllAbleMatching(_)
             | Self::AssignsNoCombatDamage
             | Self::BlocksEachAttackerIfAble
@@ -4440,6 +4479,17 @@ mod tests {
             Modifier::CanBlockAdditional(1),
             Modifier::CanBlockAnyNumber,
             Modifier::MustBeBlockedByAllAble,
+            Modifier::MustBeBlockedByAtLeastIfAble(1),
+            Modifier::CantAttackUnlessCoAttackers {
+                min_others: 1,
+                filter: &Filter::Any,
+            },
+            Modifier::CantBlockUnlessCoBlockers {
+                min_others: 1,
+                filter: &Filter::Any,
+            },
+            Modifier::CantAttackUnlessGreaterPowerAttacks,
+            Modifier::CantBlockUnlessGreaterPowerBlocks,
             Modifier::MustBeBlockedByAllAbleMatching(&Filter::CREATURE),
             Modifier::AssignsNoCombatDamage,
             Modifier::BlocksEachAttackerIfAble,

@@ -290,6 +290,15 @@ pub enum GameEvent {
         /// Result.
         result: u32,
     },
+    /// One or more non-ignored dice were rolled in a single instruction (`CR 706.5`).
+    DiceBatchRolled {
+        /// Rolling player.
+        player: PlayerId,
+        /// Aggregated modified result of the roll batch (`CR 706.2`).
+        total: u32,
+        /// Highest individual kept die result in the batch (`CR 706.2`).
+        max_result: u32,
+    },
     /// Mana was produced.
     ManaProduced {
         /// The player whose pool received it.

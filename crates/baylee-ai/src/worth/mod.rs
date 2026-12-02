@@ -2602,6 +2602,36 @@ impl HeuristicAgent {
                 }
                 0
             }
+            Effect::RollDiceEx {
+                count: dice,
+                sides,
+                add_modifier,
+                sub_modifier,
+                mode,
+            } => {
+                let d = count(*dice)?.max(0);
+                let add_m = count(*add_modifier).unwrap_or(0).max(0);
+                let sub_m = count(*sub_modifier).unwrap_or(0).max(0);
+                if d > 0 && *sides > 0 {
+                    let net = add_m - sub_m;
+                    let faces = i64::from(*sides);
+                    let (base_lo, base_hi) = match mode {
+                        baylee_cards_dsl::DiceRollMode::Sum => (d, d * faces),
+                        baylee_cards_dsl::DiceRollMode::Highest => (1, faces),
+                        baylee_cards_dsl::DiceRollMode::Difference => {
+                            if d <= 1 {
+                                (0, 0)
+                            } else {
+                                (0, faces - 1)
+                            }
+                        }
+                    };
+                    let low = (base_lo + net).max(0);
+                    let high = (base_hi + net).max(low);
+                    evaluation.die_range = Some((low, high));
+                }
+                0
+            }
             Effect::Amass { amount, .. } => 150 + count(*amount)? * 110,
             Effect::Empower { amount, .. } => 160 + count(*amount)? * 110,
             Effect::EmpowerJace { amount, .. } => 160 + i64::from(*amount) * 110,
@@ -3630,6 +3660,7 @@ impl HeuristicAgent {
     }
 
     /// The same characteristic change has the same value on a target or source.
+    #[allow(clippy::too_many_lines)]
     fn modifier_worth(
         &self,
         view: &PlayerView,
@@ -3672,6 +3703,33 @@ impl HeuristicAgent {
                         60
                     } else {
                         -60
+                    }
+                })
+                .sum(),
+            Modifier::MustBeBlockedByAtLeastIfAble(_) => objects
+                .iter()
+                .map(|o| {
+                    if !creature(o) {
+                        0
+                    } else if self.hostile(o.controller, view.seat) {
+                        -40
+                    } else {
+                        40
+                    }
+                })
+                .sum(),
+            Modifier::CantAttackUnlessCoAttackers { .. }
+            | Modifier::CantBlockUnlessCoBlockers { .. }
+            | Modifier::CantAttackUnlessGreaterPowerAttacks
+            | Modifier::CantBlockUnlessGreaterPowerBlocks => objects
+                .iter()
+                .map(|o| {
+                    if !creature(o) {
+                        0
+                    } else if self.hostile(o.controller, view.seat) {
+                        50
+                    } else {
+                        -50
                     }
                 })
                 .sum(),

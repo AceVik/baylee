@@ -52,6 +52,21 @@ pub(super) fn event_damage_of(
         GameEvent::DamageDealt { amount, .. } => Some(*amount),
         GameEvent::LifeChanged { old, new, .. } => Some(new.abs_diff(*old)),
         GameEvent::DiceRolled { result, .. } => Some(*result),
+        GameEvent::DiceBatchRolled {
+            total, max_result, ..
+        } => Some(
+            if matches!(
+                trigger,
+                Trigger::DiceRolledOnce {
+                    capture_max: true,
+                    ..
+                }
+            ) {
+                *max_result
+            } else {
+                *total
+            },
+        ),
         GameEvent::PlayerScried { count, .. } | GameEvent::RingTempted { count, .. } => {
             Some(u32::from(*count))
         }
@@ -235,6 +250,7 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::LibrarySearched { player }
         | GameEvent::CoinFlipped { player, .. }
         | GameEvent::DiceRolled { player, .. }
+        | GameEvent::DiceBatchRolled { player, .. }
         | GameEvent::PermanentExerted { player, .. }
         | GameEvent::CreatureEnlisted { player, .. }
         | GameEvent::CardPlotted { player, .. }

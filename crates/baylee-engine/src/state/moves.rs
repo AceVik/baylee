@@ -810,13 +810,16 @@ impl GameState {
         let track_mana_types = self.per_turn.track_mana_types_spent.0;
         let track_exilers = self.per_turn.track_exilers.0;
         let active_exiler = self.active_exiler;
-        let spent_treasure = from_zone == Zone::Stack
-            && to.zone() == Zone::Battlefield
-            && self
-                .arena
+        let treasure_spent = if from_zone == Zone::Stack && to.zone() == Zone::Battlefield {
+            self.arena
                 .get(id)
                 .and_then(|o| o.paid.as_ref())
-                .is_some_and(|p| crate::mana_provenance::paid_spent_treasure_mana(self, p));
+                .map_or(0, |p| {
+                    crate::mana_provenance::paid_treasure_mana_count(self, p)
+                })
+        } else {
+            0
+        };
         {
             let obj = self.object_mut(id).expect("checked above");
             if !(from_zone == Zone::Stack && to.zone() == Zone::Battlefield) {
@@ -986,7 +989,7 @@ impl GameState {
                             | crate::object::Rider::WarpedSpell
                             | crate::object::Rider::RevealedFromOpeningHand
                             | crate::object::Rider::SnowManaSpent(_)
-                            | crate::object::Rider::TreasureManaSpent
+                            | crate::object::Rider::TreasureManaSpent(_)
                             | crate::object::Rider::ManaTypesSpent(_)
                             | crate::object::Rider::ConvokedCount(_)
                             | crate::object::Rider::Sneaked
@@ -1059,8 +1062,9 @@ impl GameState {
                 if snow > 0 {
                     obj.riders.push(crate::object::Rider::SnowManaSpent(snow));
                 }
-                if spent_treasure {
-                    obj.riders.push(crate::object::Rider::TreasureManaSpent);
+                if treasure_spent > 0 {
+                    obj.riders
+                        .push(crate::object::Rider::TreasureManaSpent(treasure_spent));
                 }
                 if track_mana_types && paid.mana_types_spent.iter().any(|&n| n > 0) {
                     let types = paid

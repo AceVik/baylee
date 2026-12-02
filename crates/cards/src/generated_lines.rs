@@ -8910,7 +8910,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Orcish Conscripts
+    &[FaceLines {
+        sentences: 2,
+        stackable: 0,
+        lines: &[None, None],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Orcish Farmer
     &[FaceLines {
         sentences: 1,
@@ -19245,7 +19252,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Mogg Flunkies
+    &[FaceLines {
+        sentences: 1,
+        stackable: 0,
+        lines: &[None, None],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Mogg Infestation
     &[FaceLines {
         sentences: 1,
@@ -22326,7 +22340,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Okk
+    &[FaceLines {
+        sentences: 2,
+        stackable: 0,
+        lines: &[None, None],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Opal Acrolith
     &[FaceLines {
         sentences: 2,
@@ -31922,7 +31943,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Scarred Puma
+    &[FaceLines {
+        sentences: 1,
+        stackable: 0,
+        lines: &[None],
+        modes: &[],
+        alternatives: &[],
+    }],
     // Scavenged Weaponry
     &[FaceLines {
         sentences: 3,
@@ -35451,7 +35479,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // Ember Beast
+    &[FaceLines {
+        sentences: 1,
+        stackable: 0,
+        lines: &[None, None],
+        modes: &[],
+        alternatives: &[],
+    }],
     &[],
     // Engulfing Flames
     &[FaceLines {
@@ -147328,9 +147363,9 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[],
     // Forsaken Crossroads
     &[FaceLines {
-        sentences: 4,
+        sentences: 3,
         stackable: 1,
-        lines: &[Some(1), Some(3)],
+        lines: &[Some(1), Some(2)],
         modes: &[],
         alternatives: &[],
     }],

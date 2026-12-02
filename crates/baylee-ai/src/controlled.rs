@@ -120,16 +120,25 @@ impl HeuristicAgent {
                 minimum_required,
                 limits,
                 ..
-            } => Some(PlayerAction::DeclareAttackers {
-                attackers: crate::combat::obey_attack_rules(
+            } => {
+                let obeyed = crate::combat::obey_attack_rules(
                     self.attack_against(view, subject, attackers, defenders, required, limits),
                     required,
                     alone,
                     *minimum_required,
                     limits,
                     defenders,
-                ),
-            }),
+                );
+                Some(PlayerAction::DeclareAttackers {
+                    attackers: crate::combat::enforce_co_attackers(
+                        self,
+                        view,
+                        obeyed,
+                        required,
+                        *minimum_required,
+                    ),
+                })
+            }
             // Their creatures do not block in their own turn, and the rules
             // say what any block they owe must be (CR 509.1c).
             Pending::ChooseBlockers { obeying, .. } => Some(PlayerAction::DeclareBlockers {

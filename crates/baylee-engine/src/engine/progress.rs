@@ -998,7 +998,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             attackers.push(id);
         }
-        let (required, minimum) = rules.required_plan(&scored_required);
+        if rules.has_group_restrictions() {
+            rules.prune_ineligible_candidates(&mut attackers);
+            scored_required.retain(|(id, _)| attackers.contains(id));
+            limits.retain(|l| attackers.contains(&l.creature));
+        }
+        let (required, minimum) =
+            rules.required_plan_with_pool(&scored_required, attacker, &defenders);
         let minimum_required = Some(minimum);
         let alone = attackers
             .iter()

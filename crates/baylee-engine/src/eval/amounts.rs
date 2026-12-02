@@ -69,6 +69,26 @@ pub(crate) fn snow_mana_spent_on(
         .map_or(0, object_snow_mana_spent)
 }
 
+/// Units of Treasure-produced mana spent on `source` (`CR 106.12`, `CR 400.7d`,
+/// `CR 608.2h`), reading either live `PaidRecord` or `Rider::TreasureManaSpent`.
+#[must_use]
+pub(crate) fn treasure_mana_spent_on(
+    state: &GameState,
+    source: ObjectId,
+    source_version: Option<u32>,
+) -> u32 {
+    let Some(obj) = state
+        .damage_source(source, source_version)
+        .or_else(|| state.object_or_departed(source))
+    else {
+        return 0;
+    };
+    if let Some(paid) = obj.paid.as_ref() {
+        return crate::mana_provenance::paid_treasure_mana_count(state, paid);
+    }
+    obj.treasure_mana_spent_count()
+}
+
 /// Total mana spent to cast `source` (`CR 601.2h`, `CR 400.7`, `CR 608.2h`),
 /// reading either `source`'s live `PaidRecord` on the stack or, for a permanent
 /// that entered from a cast spell, the stack incarnation immediately preceding
@@ -618,7 +638,11 @@ pub(crate) fn amount_with_event_amount(
         | Amount::SacrificedTotalToughness
         | Amount::SacrificedTotalManaValue
         | Amount::SacrificedDistinctColors
-        | Amount::ResolutionAccumulatedNumber => 0,
+        | Amount::ResolutionAccumulatedNumber
+        | Amount::LastDiceEvenCount
+        | Amount::LastDiceOddCount
+        | Amount::LastDiceMaxFaceCount
+        | Amount::LastDiceDistinctCount => 0,
         Amount::ResolutionChosenNumber => state
             .resolution_chosen_number
             .filter(|(src, _)| *src == this)
@@ -910,6 +934,7 @@ pub(crate) fn amount_with_event_amount(
             .filter(|host| host.zone == crate::zone::Zone::Battlefield)
             .and_then(|host| host.characteristics().power)
             .map_or(0, |p| u32::try_from(p.max(0)).unwrap_or(0)),
+        Amount::TreasureManaSpent => treasure_mana_spent_on(state, this, source_version),
     }
 }
 

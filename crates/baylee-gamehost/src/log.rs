@@ -761,6 +761,7 @@ impl GameLog {
             | GameEvent::AttackerUnblocked { .. }
             // The table as the preset laid it out is not something that
             // happened in the game.
+            | GameEvent::DiceBatchRolled { .. }
             | GameEvent::ZoneChanged {
                 cause: Cause::Setup,
                 ..

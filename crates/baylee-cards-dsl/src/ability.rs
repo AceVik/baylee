@@ -1537,6 +1537,48 @@ pub enum Trigger {
     /// whose own cost exiles the cards (delve) does not see them leave.
     /// Appended to preserve replay identities.
     LeavesGraveyard(&'static Filter),
+    /// One or more dice are rolled by `who` in a single roll instruction
+    /// (`"Whenever [who] rolls one or more dice"`, `CR 706.5`; *Barbarian Class*,
+    /// *Brazen Dwarf*, *Farideh, Devil's Chosen*, *Feywild Trickster*, *Vexing
+    /// Puzzlebox*, *Vrondiss, Rage of Ancients*, *Wyll, Blade of Frontiers*).
+    /// Fires once per roll batch keeping at least one die, setting `EventPlayer`
+    /// to the roller and `EventAmount` to the highest kept die result when
+    /// `capture_max` is `true` (*Farideh, Devil's Chosen*), or to the total
+    /// batch result (`CR 706.2`) when `capture_max` is `false` (*Vexing
+    /// Puzzlebox*). Appended to preserve replay identities.
+    DiceRolledOnce {
+        /// Which player(s)' dice rolls trigger this ability.
+        who: crate::effect::PlayerRel,
+        /// Whether `EventAmount` records the highest kept die result (`true`)
+        /// rather than the batch sum (`false`).
+        capture_max: bool,
+    },
+    /// A non-ignored die rolled by `who` produces a result in `min..=max`
+    /// (`CR 706.2`, `CR 706.5`; *Atomwheel Acrobats*, *Chicken à la King*,
+    /// *Critical Hit*), optionally restricted to a `sides`-sided die and/or
+    /// the unmodified natural roll (`natural_only`). Sets `EventPlayer` to the
+    /// roller and `EventAmount` to the die result. Appended to preserve replay
+    /// identities.
+    DieRolledInRange {
+        /// Which player(s)' die rolls count.
+        who: crate::effect::PlayerRel,
+        /// Inclusive minimum result.
+        min: u8,
+        /// Inclusive maximum result.
+        max: u8,
+        /// Optional required die face count (`Some(6)` for a six-sided die).
+        sides: Option<u8>,
+        /// Whether `min..=max` checks the unmodified natural roll (`CR 706.2`).
+        natural_only: bool,
+    },
+    /// A non-ignored die rolled by `who` lands on its highest natural face
+    /// (`natural == sides`, `CR 706.2`; *Netherese Puzzle-Ward*). Sets
+    /// `EventPlayer` to the roller and `EventAmount` to the natural result.
+    /// Appended to preserve replay identities.
+    DieRolledHighestNatural {
+        /// Which player(s)' die rolls count.
+        who: crate::effect::PlayerRel,
+    },
 }
 
 impl Trigger {

@@ -2596,6 +2596,13 @@ impl Tx<'_> {
             {
                 "PlayerRel::DefendingPlayer"
             }
+            "Player.attackedBySourceThisCombat"
+                if trigger == Some("Attacks")
+                    && self.trigger_is_self
+                    && !self.body.abilities.iter().any(|a| a.contains("Myriad")) =>
+            {
+                "PlayerRel::DefendingPlayer"
+            }
             "NextPlayerToYourRight" => "PlayerRel::PlayerToYourRight",
             "RememberedPlayer" if self.in_secret_guesser_ctx => "PlayerRel::Chosen",
             "Remembered" | "Player.IsRemembered" if self.in_repeat_player => {

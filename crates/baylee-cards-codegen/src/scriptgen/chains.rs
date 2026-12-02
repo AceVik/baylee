@@ -3154,6 +3154,7 @@ impl Tx<'_> {
                     .or_else(|| self.extra_svar_condition_clause(&var, &cmp))
                     .or_else(|| self.wave7_svar_condition(&var, &cmp))
                     .or_else(|| self.wave11_amount_compare_condition(&var, &cmp, true))
+                    .or_else(|| self.wave28_dice_svar_condition(&var, &cmp))
                     .or_else(|| self.wave28b_inline_svar_condition(&var, &cmp))
                 {
                     p.take("ConditionCheckSVar");
@@ -9417,6 +9418,8 @@ impl Tx<'_> {
             "Amount::TargetCmc",
             "Amount::Event",
             "Amount::LastDieRoll",
+            "Amount::LastDice",
+            "Amount::TreasureManaSpent",
             "Amount::CoinsWon",
             "Amount::TargetsPutIntoGraveyard",
             "Amount::ThisWay",
@@ -9705,6 +9708,7 @@ impl Tx<'_> {
                 .or_else(|| self.wave7_svar_condition(var, cmp))
                 .or_else(|| Self::wave16_svar_condition(var.trim(), cmp))
                 .or_else(|| self.wave11_amount_compare_condition(var, cmp, true))
+                .or_else(|| self.wave28_dice_svar_condition(var, cmp))
                 .or_else(|| self.wave24a_player_library_compare(var, cmp, target, single_target))
         {
             return Some((cond, false));

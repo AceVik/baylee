@@ -142,6 +142,7 @@ pub struct SubjectContext {
     pub(super) counted: Option<Box<super::for_each::Count>>,
     checkpoint: Option<(Vec<DamageSourceRef>, u64)>,
     pub(super) last_die_roll: Option<u32>,
+    pub(super) last_dice_stats: Option<[u32; 4]>,
     pub(super) coins_won: u32,
     pub(super) chosen_number: Option<u32>,
     pub(super) repeat_frames: Vec<super::wave3_ops::RepeatFrame>,
@@ -333,6 +334,7 @@ impl SubjectContext {
             counted: None,
             checkpoint: None,
             last_die_roll: None,
+            last_dice_stats: None,
             coins_won: 0,
             repeat_frames: Vec::new(),
             repeat_processes: Vec::new(),
@@ -517,6 +519,13 @@ impl SubjectContext {
             h = h
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&(94_u8, roll)));
+        }
+        if let Some(stats) = self.last_dice_stats {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8, 628_u16, stats,
+                )));
         }
         if self.coins_won > 0 {
             h = h

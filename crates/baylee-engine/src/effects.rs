@@ -346,6 +346,11 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CanBlockAdditional(_)
         | Modifier::CanBlockAnyNumber
         | Modifier::MustBeBlockedByAllAble
+        | Modifier::MustBeBlockedByAtLeastIfAble(_)
+        | Modifier::CantAttackUnlessCoAttackers { .. }
+        | Modifier::CantBlockUnlessCoBlockers { .. }
+        | Modifier::CantAttackUnlessGreaterPowerAttacks
+        | Modifier::CantBlockUnlessGreaterPowerBlocks
         | Modifier::MustBeBlockedByAllAbleMatching(_)
         | Modifier::AssignsNoCombatDamage
         | Modifier::AssignCombatDamageUsingToughness
@@ -2239,6 +2244,17 @@ mod tests {
             Modifier::CanBlockAdditional(1),
             Modifier::CanBlockAnyNumber,
             Modifier::MustBeBlockedByAllAble,
+            Modifier::MustBeBlockedByAtLeastIfAble(1),
+            Modifier::CantAttackUnlessCoAttackers {
+                min_others: 1,
+                filter: &Filter::Any,
+            },
+            Modifier::CantBlockUnlessCoBlockers {
+                min_others: 1,
+                filter: &Filter::Any,
+            },
+            Modifier::CantAttackUnlessGreaterPowerAttacks,
+            Modifier::CantBlockUnlessGreaterPowerBlocks,
             Modifier::MustBeBlockedByAllAbleMatching(&Filter::CREATURE),
             Modifier::AssignsNoCombatDamage,
             Modifier::BlocksEachAttackerIfAble,
@@ -2913,7 +2929,7 @@ mod tests {
         // Wave 17c adds GrantsUnearth, GrantsScavengeManaCost, and GrantsDredge on
         // Layer::Ability (+3 locking -> 70) and ten cost/permission modifiers on
         // Layer::Text (+10 rules-only -> 194).
-        assert_eq!((locking, all.len() - locking), (94, 237));
+        assert_eq!((locking, all.len() - locking), (94, 242));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

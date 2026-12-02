@@ -2894,19 +2894,42 @@ impl Tx<'_> {
             out.push(Self::static_expr(filter, "Modifier::CanBlockAnyNumber"));
         }
         if let Some(hidden) = p.peek("AddHiddenKeyword").map(str::trim) {
-            let modifier = match hidden {
-                LURED => Some("Modifier::MustBeBlockedByAllAble"),
-                "CARDNAME can only attack alone." => Some("Modifier::AttacksAloneOnly"),
-                "CARDNAME can't block." => Some("Modifier::AddKeyword(KeywordSet::CANT_BLOCK)"),
-                "CARDNAME can't attack." => Some("Modifier::AddKeyword(KeywordSet::CANT_ATTACK)"),
-                "CARDNAME can't attack or block." => Some(
-                    "Modifier::AddKeyword(KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK))",
-                ),
-                _ => None,
-            };
-            if let Some(modifier) = modifier {
+            if hidden == "CARDNAME can't attack or block alone." {
                 p.take("AddHiddenKeyword");
-                out.push(Self::static_expr(filter, modifier));
+                out.push(Self::static_expr(
+                    filter,
+                    "Modifier::CantAttackUnlessCoAttackers { min_others: 1, filter: &Filter::Any }",
+                ));
+                out.push(Self::static_expr(
+                    filter,
+                    "Modifier::CantBlockUnlessCoBlockers { min_others: 1, filter: &Filter::Any }",
+                ));
+            } else {
+                let modifier = match hidden {
+                    LURED => Some("Modifier::MustBeBlockedByAllAble"),
+                    "CARDNAME must be blocked if able." => {
+                        Some("Modifier::MustBeBlockedByAtLeastIfAble(1)")
+                    }
+                    "CARDNAME can only attack alone." => Some("Modifier::AttacksAloneOnly"),
+                    "CARDNAME can't attack alone." => Some(
+                        "Modifier::CantAttackUnlessCoAttackers { min_others: 1, filter: &Filter::Any }",
+                    ),
+                    "CARDNAME can't block alone." => Some(
+                        "Modifier::CantBlockUnlessCoBlockers { min_others: 1, filter: &Filter::Any }",
+                    ),
+                    "CARDNAME can't block." => Some("Modifier::AddKeyword(KeywordSet::CANT_BLOCK)"),
+                    "CARDNAME can't attack." => {
+                        Some("Modifier::AddKeyword(KeywordSet::CANT_ATTACK)")
+                    }
+                    "CARDNAME can't attack or block." => Some(
+                        "Modifier::AddKeyword(KeywordSet::CANT_ATTACK.union(KeywordSet::CANT_BLOCK))",
+                    ),
+                    _ => None,
+                };
+                if let Some(modifier) = modifier {
+                    p.take("AddHiddenKeyword");
+                    out.push(Self::static_expr(filter, modifier));
+                }
             }
         }
         Some(())

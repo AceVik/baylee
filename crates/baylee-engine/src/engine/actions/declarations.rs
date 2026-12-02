@@ -125,6 +125,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 "that creature can attack only alone",
             ));
         }
+        if rules.has_group_restrictions() {
+            let group: Vec<ObjectId> = attackers.iter().map(|&(creature, _)| creature).collect();
+            if !rules.satisfies_group(&group) {
+                return Err(EngineError::IllegalAction(
+                    "creature's co-attacker restriction is not met",
+                ));
+            }
+        }
         for (creature, defending) in attackers {
             if !combat::can_attack(&self.state, player, *creature) {
                 return Err(EngineError::IllegalAction("creature cannot attack"));
@@ -558,6 +566,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             distinct_blockers.extend(blocks.keys().copied());
             if distinct_blockers.len() > max {
                 return Err(EngineError::IllegalAction("too many blockers declared"));
+            }
+        }
+        if rules.has_group_restrictions() {
+            let mut distinct_blockers: std::collections::BTreeSet<ObjectId> = self
+                .state
+                .combat
+                .blockers
+                .iter()
+                .map(|b| b.blocker)
+                .collect();
+            distinct_blockers.extend(blocks.keys().copied());
+            let group: Vec<ObjectId> = distinct_blockers.into_iter().collect();
+            if !rules.satisfies_blocker_group(&group) {
+                return Err(EngineError::IllegalAction(
+                    "creature's co-blocker restriction is not met",
+                ));
             }
         }
         // The counts the declaration is held to as a whole (CR 509.1b),

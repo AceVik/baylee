@@ -1394,8 +1394,10 @@ pub enum Rider {
     /// Permanent was turned face down by an effect (`CR 708.2`) rather than
     /// cast with disguise or cloaked, so it does not receive Disguise Ward {2}.
     TurnedFaceDown,
-    /// Mana produced by a Treasure was spent to cast this spell (`Condition::TreasureManaWasSpent`).
-    TreasureManaSpent,
+    /// Units of mana produced by Treasures spent to cast the spell that became
+    /// this permanent or triggered this ability (`Amount::TreasureManaSpent`,
+    /// `Condition::TreasureManaWasSpent`, `CR 106.12`, `CR 400.7d`).
+    TreasureManaSpent(u32),
     /// Second player chosen as this permanent entered (`EnterModifier::ChooseTwoPlayers`, *Bitter Feud*, *Sower of Discord*).
     SecondChosenPlayer(PlayerId),
     /// Player secretly chosen as this permanent entered (`EnterModifier::SecretlyChooseOpponent`, *Guardian Archon*, *Stalking Leonin*).
@@ -1596,7 +1598,7 @@ impl Rider {
             | Self::GrantDeathExileAndGainLife(_)
             | Self::GrantLeaveExileReplacement
             | Self::TurnedFaceDown
-            | Self::TreasureManaSpent
+            | Self::TreasureManaSpent(_)
             | Self::SecondChosenPlayer(_)
             | Self::SecretChosenPlayer { .. }
             | Self::SecretChosenNumber { .. }
@@ -2354,10 +2356,22 @@ impl GameObject {
         self.riders.push(Rider::UsedChosenNumbers(bit));
     }
 
+    /// Units of mana from Treasures carried on this permanent or trigger rider.
+    #[must_use]
+    pub fn treasure_mana_spent_count(&self) -> u32 {
+        self.riders
+            .iter()
+            .find_map(|r| match r {
+                Rider::TreasureManaSpent(n) => Some(*n),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
+
     /// Whether mana from a Treasure was spent to cast this spell/permanent.
     #[must_use]
     pub fn treasure_mana_spent(&self) -> bool {
-        self.riders.contains(&Rider::TreasureManaSpent)
+        self.treasure_mana_spent_count() > 0
     }
 
     /// Packed per-mode multiplicities (`4` bits per mode `0..8`) for a modal

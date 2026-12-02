@@ -450,6 +450,9 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::NthCardDrawnInTurn { .. }
         | Trigger::CoinFlipped { .. }
         | Trigger::DieRolled { .. }
+        | Trigger::DiceRolledOnce { .. }
+        | Trigger::DieRolledInRange { .. }
+        | Trigger::DieRolledHighestNatural { .. }
         | Trigger::Clashed { .. } => dst[8] = 1.0,
         Trigger::CountersPlaced { .. }
         | Trigger::CountersReach { .. }

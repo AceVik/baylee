@@ -93,6 +93,9 @@ impl Tx<'_> {
                 .push(Self::static_expr("Filter::This", modifier));
             return Some(());
         }
+        if self.wave28_try_cardname_keyword(line) {
+            return Some(());
+        }
         if let Some(entry) = keyword_enter_modifier(line, self.svars) {
             self.body.enter_modifiers.push(entry);
             return Some(());
@@ -130,7 +133,7 @@ impl Tx<'_> {
             return self.impending_keyword(rest);
         }
         if let Some(rest) = line.strip_prefix("ETBReplacement:") {
-            if self.try_etb_prepared(rest) {
+            if self.try_etb_prepared(rest) || self.wave28_try_etb_dice_counters(rest) {
                 return Some(());
             }
             return self.etb_replacement(rest);
@@ -3709,6 +3712,9 @@ impl Tx<'_> {
         kind: char,
         spec: &str,
     ) -> Option<()> {
+        self.dice_even_odd = false;
+        self.dice_max_rolls = false;
+        self.dice_different = false;
         if self.is_consumed_may_play_companion(rule_idx) {
             return Some(());
         }

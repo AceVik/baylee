@@ -740,7 +740,10 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         // before `Trigger::trigger_words` is consulted.
         T::Chapter(_) => &[],
         T::CoinFlipped { .. } => &["flip"],
-        T::DieRolled { .. } => &["roll"],
+        T::DieRolled { .. }
+        | T::DiceRolledOnce { .. }
+        | T::DieRolledInRange { .. }
+        | T::DieRolledHighestNatural { .. } => &["roll"],
         T::Exerted(_) => &["exert"],
         T::ChangesZoneAll { .. } => &["one or more", "enter", "leave", "die", "put into"],
         T::Sacrificed { .. } => &["sacrifice"],
