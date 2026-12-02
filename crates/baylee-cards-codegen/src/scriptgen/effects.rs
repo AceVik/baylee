@@ -10,6 +10,7 @@ use baylee_core::types::SubtypeKind;
 pub(super) enum EffectSubject {
     Unbound,
     Targets,
+    TargetsAndSource,
     Source,
     Event,
     Player(&'static str),
@@ -2438,6 +2439,12 @@ impl Tx<'_> {
             if let Some(effects) = self.wave30a_effect_api(p, target) {
                 return Some(effects);
             }
+            p.clone_from(&snap);
+            (*self.unclaimed.borrow_mut()).clone_from(&saved_unclaimed);
+            self.body.statics.truncate(saved_statics_len);
+            if let Some(effects) = self.wave28_effects_effect_api(p, target) {
+                return Some(effects);
+            }
             *p = snap;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);
@@ -3509,7 +3516,14 @@ impl Tx<'_> {
         }
         match mode {
             "CantBlockBy" => self.effect_cant_block_by(st, subject, duration),
-            "MustAttack" => self.wave27d_effect_must_attack(st, subject, target, duration),
+            "MustAttack" => {
+                if let Some(az) = st.peek("AffectedZone")
+                    && az == "Battlefield"
+                {
+                    st.take("AffectedZone");
+                }
+                self.wave27d_effect_must_attack(st, subject, target, duration)
+            }
             "MustBlock" => {
                 let valid = st.take("ValidCreature")?;
                 st.exhausted().then_some(())?;
@@ -3676,6 +3690,34 @@ impl Tx<'_> {
                     "Effect::continuous(&Filter::Any, {mod_str}, {duration})"
                 )])
             }
+            "CantAttack,CantBlock" | "CantAttack,CantBlock,CantBeActivated"
+                if matches!(
+                    subject,
+                    EffectSubject::Targets
+                        | EffectSubject::Source
+                        | EffectSubject::Event
+                        | EffectSubject::TargetsAndSource
+                ) =>
+            {
+                let valid = st.take("ValidCard")?;
+                let valid_sa = st.take("ValidSA");
+                st.exhausted().then_some(())?;
+                let mut mods = Vec::new();
+                for part in mode.split(',').map(str::trim) {
+                    let m = match part {
+                        "CantAttack" => "Modifier::CantAttack",
+                        "CantBlock" => "Modifier::CantBlock(&Filter::Any)",
+                        "CantBeActivated" => match valid_sa.as_deref() {
+                            None => "Modifier::CantActivate",
+                            Some("Activated.!ManaAbility") => "Modifier::CantActivateNonMana",
+                            Some(_) => return None,
+                        },
+                        _ => return None,
+                    };
+                    mods.push(m.to_string());
+                }
+                self.emit_effect_modifiers(subject, &valid, &mods, duration)
+            }
             "CantBlock"
             | "CantAttack"
             | "AssignNoCombatDamage"
@@ -3764,10 +3806,13 @@ impl Tx<'_> {
         subject: EffectSubject,
         duration: &str,
     ) -> Option<Vec<String>> {
-        let target_ok = matches!(
-            st.take("Target").as_deref(),
-            Some("You,Planeswalker.YouCtrl" | "Planeswalker.YouCtrl,You")
-        );
+        let raw_target = st.take("Target");
+        let you_only = raw_target.as_deref() == Some("You");
+        let target_ok = you_only
+            || matches!(
+                raw_target.as_deref(),
+                Some("You,Planeswalker.YouCtrl" | "Planeswalker.YouCtrl,You")
+            );
         if !target_ok {
             return None;
         }
@@ -3776,7 +3821,15 @@ impl Tx<'_> {
         let modifier = if let Ok(mana) = cost.trim().parse::<u32>()
             && mana > 0
         {
-            format!("Modifier::AttackTaxMana {{ mana: {mana} }}")
+            if you_only {
+                format!(
+                    "Modifier::AttackManaTax {{ target: AttackTaxTarget::You, amount: Amount::Fixed({mana}) }}"
+                )
+            } else {
+                format!("Modifier::AttackTaxMana {{ mana: {mana} }}")
+            }
+        } else if you_only {
+            return None;
         } else {
             let life = cost
                 .trim()
@@ -4039,6 +4092,9 @@ impl Tx<'_> {
             Some("Targeted" | "ParentTarget" | "ThisTargetedCard") if obj_target => {
                 EffectSubject::Targets
             }
+            Some("Targeted & Self" | "Self & Targeted") if obj_target && !self.on_a_spell => {
+                EffectSubject::TargetsAndSource
+            }
             Some("Targeted" | "ParentTarget") if player_target => {
                 EffectSubject::Player("PlayerRel::Chosen")
             }
@@ -4108,7 +4164,11 @@ impl Tx<'_> {
                 if matches!(
                     self.trigger_mode.as_deref(),
                     Some("Attacks" | "AttackerUnblocked" | "AttackerBlocked")
-                ) =>
+                ) || (self.trigger_mode.as_deref() == Some("AttackerBlockedByCreature")
+                    && self
+                        .block_line
+                        .as_ref()
+                        .is_some_and(|(r, _, _)| *r == super::BlockRole::Blocks)) =>
             {
                 EffectSubject::Event
             }
@@ -4145,6 +4205,18 @@ impl Tx<'_> {
             return None;
         }
         let target_kind = match (subject, valid) {
+            (EffectSubject::TargetsAndSource, "Card.IsRemembered" | "Creature.IsRemembered") => {
+                let mut out = Vec::with_capacity(modifiers.len() * 2);
+                for m in modifiers {
+                    out.push(format!(
+                        "Effect::ModifyTargets {{ modifier: {m}, duration: {duration} }}"
+                    ));
+                    out.push(format!(
+                        "Effect::ModifySource {{ modifier: {m}, duration: {duration} }}"
+                    ));
+                }
+                return Some(out);
+            }
             (EffectSubject::Targets, "Card.IsRemembered" | "Creature.IsRemembered") => 0u8,
             (EffectSubject::Source, "Card.IsRemembered" | "Creature.IsRemembered") => 1u8,
             (EffectSubject::Event, "Card.IsRemembered" | "Creature.IsRemembered") => 2u8,
@@ -4379,6 +4451,11 @@ impl Tx<'_> {
         match st.take("RemoveAllAbilities").as_deref() {
             None => {}
             Some("True") => mods.push("Modifier::LoseAllAbilities".to_string()),
+            Some(_) => return None,
+        }
+        match st.take("Goad").as_deref() {
+            None => {}
+            Some("True") => mods.push("Modifier::Goaded".to_string()),
             Some(_) => return None,
         }
         if let Some(types) = st.take("AddType") {
@@ -5325,6 +5402,7 @@ impl Tx<'_> {
             || spec.free
             || spec.mana != "ExileMana::Exact"
             || spec.spell_types.is_some()
+            || spec.caster.is_some()
             || (!spec.cast_only && !nonland_valid)
         {
             return self.deny(
@@ -6283,6 +6361,13 @@ impl Tx<'_> {
                 }
             }
         };
+        let caster = match sp.take("MayPlayPlayer").as_deref() {
+            None | Some("You") => None,
+            Some("CardOwner") => Some("PlayerRel::OwnerOfTarget"),
+            Some(other) => {
+                return self.deny(format!("exile play `MayPlayPlayer$ {other}`"));
+            }
+        };
         if let Some(key) = sp.first_key() {
             return self.deny(format!("unclaimed parameter `StaticAbility.{key}`"));
         }
@@ -6293,6 +6378,7 @@ impl Tx<'_> {
             extra_filter,
             free,
             mana,
+            caster,
         })
     }
 
@@ -10569,6 +10655,9 @@ impl Tx<'_> {
         if let Some(expr) = self.wave30a_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.wave28_effects_amount_ext(&resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -11203,7 +11292,7 @@ impl Tx<'_> {
         (!colors.is_empty()).then(|| format!("ColorSet::from_slice(&[{}])", colors.join(", ")))
     }
 
-    fn format_mana_cost_braced(raw: &str) -> Option<String> {
+    pub(super) fn format_mana_cost_braced(raw: &str) -> Option<String> {
         let mut mana = String::new();
         for tok in raw.split_whitespace() {
             if tok.starts_with('{') && tok.ends_with('}') {
@@ -23667,9 +23756,14 @@ pub(super) struct ExilePermissionSpec {
     extra_filter: Option<String>,
     free: bool,
     mana: &'static str,
+    caster: Option<&'static str>,
 }
 
 impl ExilePermissionSpec {
+    pub(super) fn has_extra_filter(&self) -> bool {
+        self.extra_filter.is_some()
+    }
+
     pub(super) fn to_expr(&self) -> String {
         let mut expr = if self.cast_only || self.spell_types.is_some() {
             format!("ExilePermission::cast({})", self.window)
@@ -23686,6 +23780,11 @@ impl ExilePermissionSpec {
             "ExileMana::AnyColor" => expr.push_str(".spend_mana_as_any_color()"),
             "ExileMana::AnyType" => expr.push_str(".spend_mana_as_any_type()"),
             _ => {}
+        }
+        if let Some(caster) = self.caster {
+            expr.push_str(".for_player(");
+            expr.push_str(caster);
+            expr.push(')');
         }
         expr
     }
