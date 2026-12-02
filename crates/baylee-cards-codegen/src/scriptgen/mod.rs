@@ -95,6 +95,7 @@ mod wave27c;
 mod wave27d;
 mod wave27e;
 mod wave28_effects;
+mod wave28_zones;
 mod wave28a;
 mod wave28b;
 mod wave28c;
