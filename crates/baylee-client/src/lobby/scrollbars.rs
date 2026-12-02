@@ -347,6 +347,15 @@ pub(crate) fn band_stable(commands: &mut Commands, scroller: Entity, wide: bool)
 #[derive(Component)]
 pub(crate) struct StableGutter;
 
+/// On a list a screen rebuilds: whether the [`OnlyWhenNeeded`] bar of the
+/// list it replaces stood in the layout. If it did, the new bar of a
+/// [`band_when_needed`] starts there too instead of a frame later, when
+/// [`show_when_needed`] has seen the new list run over. Without it the
+/// report sheet, rebuilt at every keystroke, stood its rows a gutter wider
+/// for that one frame and then jumped back (feedback 01a23646).
+#[derive(Component, Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) struct BarWasUp(pub bool);
+
 fn band(commands: &mut Commands, scroller: Entity, wide: bool, stable: bool) -> Entity {
     let w = bar_width(wide);
     let track = track(commands, scroller, wide);
@@ -397,6 +406,11 @@ fn band(commands: &mut Commands, scroller: Entity, wide: bool, stable: bool) -> 
             && let Some(mut host_node) = world.get_mut::<Node>(host)
         {
             host_node.max_height = transferred_max_height;
+        }
+        if world.get::<BarWasUp>(scroller).is_some_and(|was| was.0)
+            && let Some(mut bar) = world.get_mut::<Node>(track)
+        {
+            bar.display = Display::Flex;
         }
     });
     host
@@ -643,5 +657,70 @@ mod tests {
             px(slim_width(false))
         );
         assert!(app.world().get::<StableGutter>(bar).is_some());
+    }
+
+    /// A list rebuilt while it runs over keeps its bar from the new tree's
+    /// first frame when the old bar stood (`BarWasUp`): its rows stand as
+    /// wide on that frame as on every later one. Without the mark the first
+    /// frame laid them out a gutter wider (the report sheet at every
+    /// keystroke, feedback 01a23646).
+    #[test]
+    fn a_rebuilt_list_that_ran_over_keeps_its_bar_from_the_first_frame() {
+        fn first_and_settled(was_up: bool) -> (f32, f32) {
+            let (mut app, _) = crate::face::tests::layout_app();
+            app.add_systems(
+                PostUpdate,
+                show_when_needed.after(bevy::ui::UiSystems::Layout),
+            );
+            let mut commands = app.world_mut().commands();
+            let root = commands
+                .spawn(Node {
+                    width: px(400),
+                    height: px(300),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .id();
+            let rows = commands
+                .spawn(Node {
+                    width: percent(100),
+                    height: px(1000),
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .id();
+            let list = commands
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    },
+                    BarWasUp(was_up),
+                ))
+                .add_child(rows)
+                .id();
+            let host = band_when_needed(&mut commands, list, false);
+            commands.entity(root).add_child(host);
+            app.world_mut().flush();
+            let width = |app: &App| app.world().get::<ComputedNode>(rows).unwrap().size.x;
+            app.update();
+            let first = width(&app);
+            for _ in 0..3 {
+                app.update();
+            }
+            (first, width(&app))
+        }
+        let (first, settled) = first_and_settled(true);
+        assert!(settled < 399.0, "the bar takes its gutter: {settled}");
+        assert!(
+            (first - settled).abs() < 0.5,
+            "the first frame stands as wide as the settled ones: {first} against {settled}"
+        );
+        let (first, settled) = first_and_settled(false);
+        assert!(
+            first > settled + 1.0,
+            "unmarked, the first frame is a gutter wider: {first} against {settled}"
+        );
     }
 }

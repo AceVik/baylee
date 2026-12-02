@@ -122,6 +122,10 @@ pub struct ReportDesk {
     /// down, and a form that jumped back to its top on each would hide the
     /// box just ticked.
     panel_scroll: f32,
+    /// Whether the form's scrollbar stood in the layout when it was last
+    /// rebuilt, so the next tree starts with it there too
+    /// (`scrollbars::BarWasUp`).
+    panel_bar: bool,
     /// Whether the tree up is the form (not the confirmation or the crash
     /// question), whose scroll [`Self::panel_scroll`] keeps.
     drawn_form: bool,
@@ -433,6 +437,7 @@ fn open_when_asked(
     desk.form.preview = false;
     desk.form.opened();
     desk.panel_scroll = 0.0;
+    desk.panel_bar = false;
     desk.hover = None;
     desk.copied = None;
     desk.refocus = true;

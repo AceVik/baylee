@@ -357,7 +357,11 @@ pub(super) fn draw(
         ),
         With<DeskFoot>,
     >,
-    column: Query<&ScrollPosition, With<DeskScroll>>,
+    column: Query<(Entity, &ScrollPosition), With<DeskScroll>>,
+    bars: Query<
+        (&bevy::ui_widgets::Scrollbar, &Node),
+        With<crate::lobby::scrollbars::OnlyWhenNeeded>,
+    >,
     mut last: Local<Option<u64>>,
     mut last_foot: Local<Option<u64>>,
 ) {
@@ -387,9 +391,12 @@ pub(super) fn draw(
     }
     *last = Some(now);
     if desk.drawn_form
-        && let Ok(scrolled) = column.single()
+        && let Ok((list, scrolled)) = column.single()
     {
         desk.panel_scroll = scrolled.y;
+        desk.panel_bar = bars
+            .iter()
+            .any(|(bar, node)| bar.target == list && node.display != Display::None);
     }
     let foot_now = footer_signature(&settings, &route, window, input, ui_scale);
     let keep_foot =
@@ -823,6 +830,7 @@ fn form(
             DeskScroll,
             Role::Scroll,
             ScrollPosition(Vec2::new(0.0, desk.panel_scroll)),
+            crate::lobby::scrollbars::BarWasUp(desk.panel_bar),
         ),
         DeskFoot,
     )

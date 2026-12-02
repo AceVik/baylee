@@ -10659,7 +10659,11 @@ widest line, so the text ran out of the box to the right. Now the box
 selection, after it; the last ends in one space nobody sees), with the caret
 as an absolute node beside it. The box grows from four lines to ten and
 then scrolls (`Overflow::scroll_y`); where it was scrolled is carried across the
-rebuild every keystroke makes (`ReportDesk::box_scroll`). After layout,
+rebuild every keystroke makes (`ReportDesk::box_scroll`), and so is whether
+the sheet's own scrollbar stood (`ReportDesk::panel_bar`, read by
+`scrollbars::BarWasUp`): rebuilt without it, a form taller than its window
+laid its rows out a bar's gutter wider for the keystroke's frame and then
+jumped back (feedback 01a23646, 02.12.2026). After layout,
 `form::place_the_caret` reads the spans' laid-out runs and asks
 `client-core::caretspot` where the caret stands. The answer is the start of the
 first run after it, except before a line break: a blank line lays out no run,
