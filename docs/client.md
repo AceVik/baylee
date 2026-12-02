@@ -10784,6 +10784,12 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   invites, friends by presence with Whisper/Watch/Invite and a `⋯` menu,
   groups with their menu, recent players, blocked, the status menu of
   §"The contact status", Chat & privacy)
+  (owner, 02.12.2026) offers as recent players only people a game was
+  played with (not watched, not a waiting room), newest first, and none
+  who is a friend, blocked or on either side of a request: a request sent
+  shows as outgoing at once and the suggestion stays away until it is
+  withdrawn. Its rows never wrap: a name and its muted second line end in
+  "…" beside the row's buttons, which have the dialogs' 8 px corners. It
   is open by default and docks at the right below the header, full height,
   with a scrollbar; it slides in and out (0.18 s) while the header's
   siblings give it their room (each lets go of a fixed width, `Squeezed`,

@@ -138,6 +138,12 @@ the tavern illustration. Every day opens another puzzle. Released doors
 stay playable through 6 January. The button glows while a released door
 still needs attention. Reduced motion keeps the light still. Each available
 door has a keyboard stop and an accessible label with its number and state.
+The button stands in the lobby from the first frame and never redraws a
+frame late (owner, 02.12.2026: no flicker, no jump): the client keeps the
+season Central last named (two Unix times in the cache's `advent-season`)
+and, while it runs, shows the button on that until Central answers; a
+click in that moment opens the calendar as soon as the answer is in. An
+ended season or Central's "no calendar" forgets it.
 
 A door opens its puzzle on the festive 3D table (`advent_duel.rs`): a real
 engine match from `baylee_gamehost::advent_puzzles`, played on the local
