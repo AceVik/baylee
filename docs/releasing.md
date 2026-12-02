@@ -678,7 +678,9 @@ where laptop (1440×900) was asked for", 02.12.2026).
 user `baylee-pgo` in `/var/lib/baylee-pgo/baylee` (check out the commit there
 first), in the same slice, and the session stops with it. `vkcube` drew
 through RADV there, not llvmpipe, and the client's first window was steady
-after 10 seconds (02.12.2026). The panel's backlight stays at 0 behind the
+after 10 seconds. A trial on main 933372c6b (02.12.2026) played every scene
+and left 5 610 of 328 638 functions without counts (1.7 %), in 1 h 29 min
+under the slice's six threads, 7.9 GB at its peak. The panel's backlight stays at 0 behind the
 closed lid (`/etc/udev/rules.d/81-backlight-no-clamp.rules` lets systemd
 restore 0).
 
