@@ -453,3 +453,189 @@ fn hand_and_draw_choose_card_unlocks_and_refusals() {
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True"
     ));
 }
+
+#[test]
+fn wave28_discard_unless_type_and_attached_prevention_and_grantor_damage() {
+    let unless_you = read(
+        "Name:UnlessResearchSample\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ Draw | NumCards$ 3 | SubAbility$ DBDisc\n\
+         SVar:DBDisc:DB$ Discard | Defined$ You | NumCards$ 2 | Mode$ TgtChoose | UnlessType$ Artifact",
+    );
+    assert!(
+        unless_you.abilities[0].contains("Effect::draw(3)")
+            && unless_you.abilities[0].contains(
+                "Effect::PlayerMayPayCostOr { player: PlayerRel::You, cost: &CostPart::Discard(&Filter::ARTIFACT), effect: &Effect::DiscardForPlayers { who: PlayerRel::You, count: 2 } }"
+            ),
+        "{:?}",
+        unless_you.abilities
+    );
+
+    let unless_targeted = read(
+        "Name:UnlessMindSample\nManaCost:B B\nTypes:Sorcery\n\
+         A:SP$ Discard | ValidTgts$ Player | NumCards$ 2 | Mode$ TgtChoose | UnlessType$ Land",
+    );
+    assert!(
+        unless_targeted.abilities[0].contains(
+            "Effect::PlayerMayPayCostOr { player: PlayerRel::Chosen, cost: &CostPart::Discard(&Filter::LAND), effect: &Effect::DiscardForPlayers { who: PlayerRel::Chosen, count: 2 } }"
+        ),
+        "{:?}",
+        unless_targeted.abilities
+    );
+
+    let unless_multi_type_flying = read(
+        "Name:UnlessFlyingSample\nManaCost:1 U R\nTypes:Creature\n\
+         T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ TDraw\n\
+         SVar:TDraw:DB$ Draw | NumCards$ 2 | SubAbility$ TDisc\n\
+         SVar:TDisc:DB$ Discard | NumCards$ 2 | Mode$ TgtChoose | UnlessType$ Creature.withFlying,Instant,Sorcery",
+    );
+    assert!(
+        unless_multi_type_flying.abilities[0].contains("Effect::PlayerMayPayCostOr"),
+        "{:?}",
+        unless_multi_type_flying.abilities
+    );
+
+    let unless_each_opp = read(
+        "Name:UnlessOpponentsSample\nManaCost:1 B\nTypes:Enchantment\n\
+         T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ TDisc\n\
+         SVar:TDisc:DB$ Discard | Defined$ Opponent | NumCards$ 2 | Mode$ TgtChoose | UnlessType$ Card.nonLand",
+    );
+    assert!(
+        unless_each_opp.abilities[0].contains("Effect::RepeatEach { players: PlayerRel::Opponent")
+            && unless_each_opp.abilities[0].contains("PlayerRel::EventPlayer"),
+        "{:?}",
+        unless_each_opp.abilities
+    );
+
+    let attached_prev = read(
+        "Name:HealingAuraSample\nManaCost:W\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
+         K:etbCounter:HEALING:4\n\
+         A:AB$ PreventDamage | Cost$ SubCounter<1/HEALING> | Defined$ Enchanted | Amount$ 1",
+    );
+    assert!(
+        attached_prev
+            .abilities
+            .iter()
+            .any(|a| a.contains("Effect::PreventNextDamageToAttached { amount: Amount::Fixed(1) }")),
+        "{:?}",
+        attached_prev.abilities
+    );
+
+    let grantor_dmg = read(
+        "Name:TorchEquipSample\nManaCost:1\nTypes:Artifact Equipment\nK:Equip:1\n\
+         S:Mode$ Continuous | AffectedDefined$ Equipped | Affected$ Creature | AddAbility$ ABPing\n\
+         SVar:ABPing:AB$ DealDamage | Cost$ T Sac<1/OriginalHost/TorchEquipSample> | ValidTgts$ Any | NumDmg$ 2 | DamageSource$ OriginalHost",
+    );
+    assert!(
+        grantor_dmg.statics.contains(
+            "Effect::GrantorDealsDamage { amount: Amount::Fixed(2), target: TargetSpec::AnyTarget }"
+        ) && grantor_dmg
+            .abilities
+            .iter()
+            .any(|a| a.contains("Modifier::GrantActivatedDefinition")),
+        "abilities: {:?}\nstatics: {}",
+        grantor_dmg.abilities,
+        grantor_dmg.statics
+    );
+
+    for bad in [
+        "Name:BadDirectOriginalHost\nTypes:Artifact\n\
+         A:AB$ DealDamage | Cost$ T | ValidTgts$ Any | NumDmg$ 2 | DamageSource$ OriginalHost",
+        "Name:BadSpellAttachedPrev\nManaCost:W\nTypes:Instant\n\
+         A:SP$ PreventDamage | Defined$ Enchanted | Amount$ 1",
+        "Name:BadUnlessWithRemember\nManaCost:U\nTypes:Sorcery\n\
+         A:SP$ Discard | Defined$ You | NumCards$ 2 | Mode$ TgtChoose | UnlessType$ Artifact | RememberDiscarded$ True",
+    ] {
+        assert!(refused(bad), "must refuse: {bad}");
+    }
+}
+
+#[test]
+fn wave28_damage_and_draw_dynamic_amounts() {
+    let distinct_gy = read(
+        "Name:DistinctTypesDrawSample\nManaCost:2 U U\nTypes:Sorcery\n\
+         A:SP$ Draw | NumCards$ X\n\
+         SVar:X:Count$ValidGraveyard Card.YouOwn$CardTypes",
+    );
+    assert!(
+        distinct_gy.abilities[0].contains(
+            "Amount::DistinctCardTypesInZone { zone: ZoneSel::GraveyardYou, filter: &Filter::Any }"
+        ),
+        "{:?}",
+        distinct_gy.abilities
+    );
+
+    let active_hand_minus = read(
+        "Name:StormHandDamageSample\nManaCost:R\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | TriggerZones$ Battlefield | Execute$ TDmg\n\
+         SVar:TDmg:DB$ DealDamage | Defined$ TriggeredPlayer | NumDmg$ X\n\
+         SVar:X:Count$ValidHand Card.ActivePlayerCtrl/NMinus.4",
+    );
+    assert!(
+        active_hand_minus.abilities[0].contains(
+            "Amount::ConstantMinus { constant: 4, subtract: &Amount::CountOf { filter: &Filter::Any, zone: ZoneSel::HandActivePlayer } }"
+        ),
+        "{:?}",
+        active_hand_minus.abilities
+    );
+
+    let cmdr_draw = read(
+        "Name:CommanderInsightSample\nManaCost:X U U\nTypes:Instant\n\
+         A:SP$ Draw | NumCards$ Z | ValidTgts$ Player\n\
+         SVar:X:Count$xPaid\n\
+         SVar:Y:TargetedPlayer$TotalCommanderCastFromCommandZone\n\
+         SVar:Z:SVar$Y/Plus.X",
+    );
+    assert!(
+        cmdr_draw.abilities[0].contains(
+            "Amount::Sum { left: &Amount::CommanderCasts(PlayerRel::Chosen), right: &Amount::X }"
+        ),
+        "{:?}",
+        cmdr_draw.abilities
+    );
+
+    let untargeted_counters = read(
+        "Name:CounterDrawSample\nManaCost:3 W\nTypes:Creature\n\
+         T:Mode$ Phase | Phase$ BeginCombat | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TPut\n\
+         SVar:TPut:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1 | SubAbility$ TDraw\n\
+         SVar:TDraw:DB$ Draw | NumCards$ X\n\
+         SVar:X:Count$CardCounters.ALL",
+    );
+    assert!(
+        untargeted_counters.abilities[0]
+            .contains("Effect::DrawCards { amount: Amount::TotalCountersOnSubject }"),
+        "{:?}",
+        untargeted_counters.abilities
+    );
+
+    let exiled_owner_dmg = read(
+        "Name:ExileOwnerDamageSample\nManaCost:1 W B\nTypes:Planeswalker\n\
+         A:AB$ DealDamage | Cost$ SubCounter<5/LOYALTY> | Planeswalker$ True | Ultimate$ True | ValidTgts$ Player | RememberTargets$ True | NumDmg$ X | SubAbility$ DBGain\n\
+         SVar:DBGain:DB$ GainLife | Defined$ You | LifeAmount$ X\n\
+         SVar:X:Count$ValidExile Card.RememberedPlayerOwn",
+    );
+    assert!(
+        exiled_owner_dmg.abilities[0].contains(
+            "Amount::CountOf { filter: &Filter::OwnedBy(PlayerRel::Chosen), zone: ZoneSel::ExileAll }"
+        ),
+        "{:?}",
+        exiled_owner_dmg.abilities
+    );
+
+    for bad in [
+        "Name:BadStaticTotalCounters\nManaCost:2 G\nTypes:Creature\n\
+         S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddPower$ X | AddToughness$ X\n\
+         SVar:X:Count$CardCounters.ALL",
+        "Name:BadTargetedTotalCounters\nManaCost:2 R\nTypes:Creature\n\
+         T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ TDmg\n\
+         SVar:TDmg:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ X\n\
+         SVar:X:Count$CardCounters.ALL",
+        "Name:BadUnboundExileOwn\nManaCost:B\nTypes:Sorcery\n\
+         A:SP$ LoseLife | ValidTgts$ Player | LifeAmount$ X\n\
+         SVar:X:Count$ValidExile Card.RememberedPlayerOwn",
+        "Name:BadCommanderCastSelfUntargeted\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ Draw | NumCards$ Y\n\
+         SVar:Y:TargetedPlayer$TotalCommanderCastFromCommandZone",
+    ] {
+        assert!(refused(bad), "must refuse: {bad}");
+    }
+}
