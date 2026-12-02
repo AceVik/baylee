@@ -2390,7 +2390,7 @@ fn wave22c_phase_check_svar_counts_and_refusals() {
     for unmodelled in [
         "Name:OppEmptyHand\nManaCost:2 R\nTypes:Enchantment\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | \
-         CheckSVar$ X | SVarCompare$ EQ0 | Execute$ TrigDraw\n\
+         CheckSVar$ X | SVarCompare$ LE1 | Execute$ TrigDraw\n\
          SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1\n\
          SVar:X:PlayerCountOpponents$LowestCardsInHand",
         "Name:VoidWatcherBadCmp\nManaCost:2 B\nTypes:Enchantment\n\

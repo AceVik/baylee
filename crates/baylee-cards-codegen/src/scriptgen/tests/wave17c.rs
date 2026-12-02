@@ -207,12 +207,20 @@ fn wave17c_reduce_cost_and_foretell_any_turn() {
         silver_fur.abilities
     );
 
-    // Honest refusals: Night condition, MinMana$ 1 on Equip.
-    assert!(refused_w17c(
+    // Unlocked post-engine: Night condition (`Condition::IsNight`).
+    let moonrager = read_w17c(
         "Name:Moonragers Slash\nManaCost:2 R\nTypes:Instant\n\
          S:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ 2 | EffectZone$ All | Condition$ Night\n\
-         A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 3"
-    ));
+         A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 3",
+    );
+    assert!(
+        moonrager
+            .abilities
+            .iter()
+            .any(|a| a.contains("Condition::IsNight")),
+        "{:?}",
+        moonrager.abilities
+    );
     assert!(refused_w17c(
         "Name:BadEquipFloor\nManaCost:R\nTypes:Creature\nPT:1/1\n\
          S:Mode$ ReduceCost | ValidTarget$ Card.Self | ValidSpell$ Activated.Equip | Activator$ You | Amount$ 3 | MinMana$ 1"

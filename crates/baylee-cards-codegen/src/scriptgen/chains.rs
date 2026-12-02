@@ -1699,8 +1699,24 @@ impl Tx<'_> {
                 effects
             }
         } else if !second_target_here
+            && !targets_here
+            && self.in_delayed
+            && api == "ChangeZone"
+            && matches!(
+                p.peek("Defined"),
+                Some("DelayTriggerRememberedLKI" | "DelayTriggerRemembered")
+            )
+            && matches!(p.peek("Origin"), Some("Exile" | "Exile,Command"))
+            && p.peek("Destination") == Some("Battlefield")
+        {
+            self.wave29_effects_delayed_exile_return(&mut p, &mut sub)?
+        } else if !second_target_here
             && api == "Phases"
-            && targets_here
+            && (targets_here
+                || (p.peek("Defined") == Some("Targeted")
+                    && target
+                        .as_deref()
+                        .is_some_and(|t| t.starts_with("TargetSpec::Object("))))
             && !self.on_a_spell
             && p.peek("WontPhaseInNormal") == Some("True")
             && self.sub_is_api(sub.as_deref(), "Effect")
@@ -7137,12 +7153,16 @@ impl Tx<'_> {
             // One turn, and yours: another count or another player is a
             // different sentence.
             "AddTurn" => {
-                if p.take("NumTurns").as_deref() != Some("1")
+                let turns = p
+                    .take("NumTurns")
+                    .and_then(|s| s.trim().parse::<usize>().ok())
+                    .filter(|&n| (1..=4).contains(&n))?;
+                if (turns > 1 && (target.is_some() || targets_a_player))
                     || !matches!(p.take("Defined").as_deref(), None | Some("You"))
                 {
                     return None;
                 }
-                vec!["Effect::TakeExtraTurn".to_string()]
+                vec!["Effect::TakeExtraTurn".to_string(); turns]
             }
             "ProtectionAll" => {
                 if target.is_some() || targets_a_player || p.has("Defined") || p.has("ValidPlayers")

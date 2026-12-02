@@ -807,6 +807,8 @@ impl Tx<'_> {
             "CompletedDungeon" | "CompletedADungeon" => {
                 "Condition::CompletedADungeon(PlayerRel::You)"
             }
+            "Night" => "Condition::IsNight",
+            "Day" => "Condition::IsDay",
             _ => return None,
         })
     }
@@ -839,6 +841,7 @@ impl Tx<'_> {
             return self.wave16a_trigger_svar_condition(&raw, cmp);
         }
         Self::wave29_top_static_svar_condition(&raw, cmp)
+            .or_else(|| self.wave29_effects_svar_condition(&raw, cmp))
     }
 
     pub(super) fn static_conditions(
@@ -2787,7 +2790,8 @@ impl Tx<'_> {
             .static_count_expr_ext(&body)
             .or_else(|| self.wave14_non_power_amount(&body))
             .or_else(|| Self::wave29d_static_pt_amount(&body))
-            .or_else(|| Self::wave29_top_static_pt_amount(&body))?;
+            .or_else(|| Self::wave29_top_static_pt_amount(&body))
+            .or_else(|| self.wave29_effects_static_pt_amount(&body))?;
         Some(if neg {
             format!("Amount::Negated(&{inner})")
         } else {
@@ -5136,6 +5140,9 @@ impl Tx<'_> {
         if let Some(cond) = Self::wave16a_void_condition(def, cmp) {
             return Some(cond);
         }
+        if let Some(cond) = self.wave29_effects_svar_condition(def, cmp) {
+            return Some(cond);
+        }
         let bound = super::count_bound(cmp)?;
         if let Some(valid) = def.strip_prefix("PlayerCountPropertyYou$SacrificedThisTurn ") {
             let valid = valid.trim();
@@ -6879,7 +6886,7 @@ impl Tx<'_> {
     /// Wave 14a/b `Amount` readers safe inside Layer 7c P/T modifiers
     /// (excludes `TotalPowerAmong`/`GreatestPowerAmong` to avoid P/T circularity,
     /// includes `CardsDrawnThisTurn`).
-    fn wave14_non_power_amount(&mut self, def: &str) -> Option<String> {
+    pub(super) fn wave14_non_power_amount(&mut self, def: &str) -> Option<String> {
         self.wave14_amount_depth(def, 0, false, true)
     }
 
@@ -8287,10 +8294,16 @@ mod wave16b_tests {
              SVar:H:PlayerCountPlayers$LowestCardsInHand",
         );
         assert!(any_hand.abilities[0].contains("Condition::APlayerHandSizeAtMost(1)"));
+        let opp_empty = read(
+            "Name:Opp Hand Only\nManaCost:2 B\nTypes:Enchantment\n\
+             S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ H | SVarCompare$ EQ0\n\
+             SVar:H:PlayerCountOpponents$LowestCardsInHand",
+        );
+        assert!(opp_empty.abilities[0].contains("Condition::OpponentHasNoCardsInHand"));
         assert!(
             refused(
-                "Name:Opp Hand Only\nManaCost:2 B\nTypes:Enchantment\n\
-                 S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ H | SVarCompare$ EQ0\n\
+                "Name:Opp Hand One\nManaCost:2 B\nTypes:Enchantment\n\
+                 S:Mode$ Continuous | AffectedDefined$ Self | AddKeyword$ Flying | CheckSVar$ H | SVarCompare$ LE1\n\
                  SVar:H:PlayerCountOpponents$LowestCardsInHand"
             )
             .is_some()
