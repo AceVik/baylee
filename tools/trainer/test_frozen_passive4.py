@@ -8,7 +8,7 @@ import model4 as M
 from test_training_execution4 import batch_fixture
 from training4.execution import plan_batch
 from training4.device_loss import compute_device_loss
-from training4.optimizer_step import has_candidate_supervision, update_parameters
+from training4.optimizer_step import has_policy_supervision, policy_update_gate, update_parameters
 
 
 class FrozenPassiveTest(unittest.TestCase):
@@ -22,13 +22,43 @@ class FrozenPassiveTest(unittest.TestCase):
                                          [True, False], [True, True]]]),
             "cand_free_mask": torch.zeros(1, 5, 2),
         }
-        self.assertFalse(has_candidate_supervision(batch))
+        self.assertFalse(has_policy_supervision(batch))
         batch["loss_weight"][0, 2] = 0.5
-        self.assertTrue(has_candidate_supervision(batch))
+        self.assertTrue(has_policy_supervision(batch))
         batch["head"][0, 2] = 1
-        self.assertFalse(has_candidate_supervision(batch))
+        self.assertFalse(has_policy_supervision(batch))
         batch["cand_free_mask"][0, 2, 0] = 1.0
-        self.assertTrue(has_candidate_supervision(batch))
+        self.assertTrue(has_policy_supervision(batch))
+
+    def test_multihead_gate_requires_weighted_pair_or_scalar_supervision(self):
+        args = SimpleNamespace(
+            train_policy_head_only=True, train_pair_scalar_heads=True,
+            distill_bundle=False, think_loss=None, thinking_revision=1,
+        )
+        self.assertEqual(policy_update_gate(args), {"policy_update_gate": "weighted_heads_v1"})
+        batch = {
+            "step_valid": torch.tensor([[True, True, False, True]]),
+            "is_decision": torch.tensor([[True, True, True, False]]),
+            "loss_weight": torch.tensor([[1.0, 0.0, 1.0, 1.0]]),
+            "head": torch.tensor([[2, 3, 3, 3]]),
+            "cand_mask": torch.zeros(1, 4, 1, dtype=torch.bool),
+            "cand_free_mask": torch.zeros(1, 4, 1),
+            "pair_mask": torch.tensor([[[True, False]] * 4]),
+            "pair_free_mask": torch.tensor([[[0.0, 1.0]] * 4]),
+        }
+        self.assertFalse(has_policy_supervision(batch, include_pair_scalar=True))
+        batch["pair_free_mask"][0, 0, 0] = 1.0
+        self.assertTrue(has_policy_supervision(batch, include_pair_scalar=True))
+        self.assertFalse(has_policy_supervision(batch))
+        batch["loss_weight"][0, 0] = 0.0
+        self.assertFalse(has_policy_supervision(batch, include_pair_scalar=True))
+        batch["loss_weight"][0, 1] = 0.5
+        self.assertTrue(has_policy_supervision(batch, include_pair_scalar=True))
+        self.assertFalse(has_policy_supervision(batch))
+        args.train_pair_scalar_heads = False
+        self.assertEqual(policy_update_gate(args), {"candidate_update_gate": "weighted_choices_v1"})
+        args.distill_bundle = True
+        self.assertEqual(policy_update_gate(args), {})
 
     def test_passive_memory_then_real_update_matches_without_spurious_adam_step(self):
         torch.set_num_threads(1)

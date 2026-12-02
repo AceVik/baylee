@@ -42,7 +42,7 @@ from .checkpoint_async import AsyncCheckpointWriter
 from .depth_schedule import DepthSchedule, evaluate_depths
 from .objective import selection_score, check_resume_objective
 from .optimizer_groups import build_optimizer_groups, check_resume_schedule
-from .optimizer_step import has_candidate_supervision, update_parameters
+from .optimizer_step import has_policy_supervision, policy_update_gate, update_parameters
 from .candidate_column import carries_column
 from .phase_profile import NullProfile, PhaseProfile
 
@@ -54,11 +54,8 @@ def main(default_architecture="v4") -> None:
     loss_config = args.supervised_loss
     from .supervised_options import auxiliary_readout
 
-    candidate_supervision_only = (args.train_policy_head_only and not args.train_pair_scalar_heads
-                                  and not args.distill_bundle and args.think_loss is None
-                                  and args.thinking_revision == 1)
-    if candidate_supervision_only:
-        identity["candidate_update_gate"] = "weighted_choices_v1"
+    update_gate = policy_update_gate(args)
+    identity.update(update_gate)
 
     # Deterministic CUDA scatter/reduction kernels make a rerun bit-identical;
     # the run's depth contract records the choice and resume must repeat it.
@@ -773,7 +770,9 @@ def main(default_architecture="v4") -> None:
                 profile.mark("loss")
                 # Masked logits can leave a zero-gradient graph attached to the
                 # loss. AdamW would still advance momentum on an unlabeled batch.
-                has_supervision = not candidate_supervision_only or has_candidate_supervision(host)
+                has_supervision = not update_gate or has_policy_supervision(
+                    host, include_pair_scalar=args.train_pair_scalar_heads,
+                )
                 if anchor is not None and has_supervision and traj_loss.requires_grad:
                     traj_loss = traj_loss + anchor.penalty()
                 profile.mark("anchor_penalty")
