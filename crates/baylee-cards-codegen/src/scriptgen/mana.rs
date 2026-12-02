@@ -1256,6 +1256,13 @@ impl Tx<'_> {
         if def == "PlayerCountPropertyYou$OpponentsAttackedThisCombat" {
             return Some(self.opponents_attacked_amount().to_string());
         }
+        if def == "PlayerCountPropertyYou$OpponentsAttackedThisTurn"
+            || (def == "TriggeredCardController$OpponentsAttackedThisTurn"
+                && self.trigger_is_self
+                && self.trigger_mode.as_deref() == Some("ChangesZone"))
+        {
+            return Some("Amount::OpponentsAttackedThisTurn".to_string());
+        }
         if let Some(expr) = self.enchanted_player_amount(def) {
             return Some(expr);
         }
@@ -2439,7 +2446,10 @@ impl Tx<'_> {
         if def.trim() == "Count$RememberedNumber" && self.remembered_cmc {
             return Some("Amount::TargetCmc".to_string());
         }
-        if let Some(expr) = self.chain_remembered_amount_expr
+        if let Some(expr) = self
+            .wave29_remembered_amount_expr
+            .as_deref()
+            .or(self.chain_remembered_amount_expr)
             && matches!(
                 def.trim(),
                 "Remembered$Amount" | "Count$RememberedSize" | "Count$RememberedNumber"

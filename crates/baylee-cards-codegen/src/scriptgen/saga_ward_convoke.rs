@@ -904,9 +904,7 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             _ => return self.deny("static ability `S: Mode$ CastWithFlash`".to_string()),
         };
-        if p.peek("ValidSA") == Some("Activated.Loyalty")
-            && p.peek("ValidCard").is_some_and(|vc| vc != "Card.Self")
-        {
+        if p.peek("ValidSA") == Some("Activated.Loyalty") && p.has("ValidCard") {
             p.take("ValidSA");
             let zone_arg = match p.take("EffectZone").as_deref() {
                 None | Some("Battlefield") => None,
@@ -1115,6 +1113,7 @@ impl Tx<'_> {
     }
 
     fn cant_prevent_combat_damage(&mut self, mut p: Params) -> Option<()> {
+        let raw_p = p.clone();
         p.drop_prose();
         let combat_only = match (
             p.take("IsCombat").as_deref(),
@@ -1132,6 +1131,9 @@ impl Tx<'_> {
         if let Some(zone) = p.take("EffectZone")
             && zone != "Battlefield"
         {
+            if self.wave30_cant_prevent_damage(raw_p).is_some() {
+                return Some(());
+            }
             return self.deny("static ability `S: Mode$ CantPreventDamage`".to_string());
         }
         let valid_source = p.take("ValidSource");
@@ -1141,7 +1143,11 @@ impl Tx<'_> {
         }
         let filter = match valid_source {
             None => "Filter::Any".to_string(),
+            Some(ref valid) if !combat_only && valid == "Card.Self" => "Filter::This".to_string(),
             Some(_) if !combat_only => {
+                if self.wave30_cant_prevent_damage(raw_p).is_some() {
+                    return Some(());
+                }
                 return self.deny("static ability `S: Mode$ CantPreventDamage`".to_string());
             }
             Some(valid) => self.filter_expr(&valid)?,
@@ -2393,7 +2399,7 @@ impl Tx<'_> {
         if extra.is_some() {
             p.take("Condition");
         }
-        let base = self.condition_any(p)?;
+        let base = self.wave30_static_condition_any(p)?;
         let base_clause = base
             .strip_prefix(", condition = Some(")
             .and_then(|s| s.strip_suffix(')'));
@@ -5156,10 +5162,12 @@ impl Tx<'_> {
         ) {
             return self.deny("replacement `R: Event$ AddCounter`".to_string());
         }
-        let Some((perm_filter, player_rel)) = parse_counter_targets(
+        let allow_implicit_bf = kind_expr != "None" && !effect_only;
+        let Some((perm_filter, player_rel, implicit_bf)) = parse_counter_targets(
             p.take("ValidCard"),
             p.take("ValidObject"),
             p.take("ValidPlayer"),
+            allow_implicit_bf,
         ) else {
             return self.deny("replacement `R: Event$ AddCounter`".to_string());
         };
@@ -5170,7 +5178,10 @@ impl Tx<'_> {
             return self.deny("replacement `R: Event$ AddCounter`".to_string());
         }
         if let Some(raw_perm) = perm_filter {
-            let expr = self.filter_expr(&raw_perm)?;
+            let mut expr = self.filter_expr(&raw_perm)?;
+            if implicit_bf {
+                expr = format!("Filter::And(&[Filter::InZone(ZoneRef::Battlefield), {expr}])");
+            }
             let filter = self.body.filter_static("COUNTERS", &expr);
             self.body.abilities.push(format!(
                 "AbilityDef::Replacement(ReplacementRule::ModifyCounterPlacement {{ \
@@ -5367,10 +5378,10 @@ fn merge_placer(p_src: Option<String>, b_src: Option<String>) -> Option<String> 
     Some(format!("Some({})", parse_player_rel(&raw)?))
 }
 
-fn strip_counter_perm_alt(alt: &str) -> Option<String> {
+fn strip_counter_perm_alt(alt: &str, allow_implicit_bf: bool) -> Option<(String, bool)> {
     let alt = alt.trim();
     if alt == "Card.Self" {
-        return Some("Card.Self".to_string());
+        return Some(("Card.Self".to_string(), false));
     }
     let (head, quals) = alt.split_once('.')?;
     let mut found = false;
@@ -5384,22 +5395,30 @@ fn strip_counter_perm_alt(alt: &str) -> Option<String> {
         }
     }
     if !found || head.trim().is_empty() {
+        if allow_implicit_bf {
+            return Tx::wave30_counter_perm_alt(alt).map(|s| (s, true));
+        }
         return None;
     }
-    Some(if rest.is_empty() {
-        head.trim().to_string()
-    } else {
-        format!("{}.{}", head.trim(), rest.join("+"))
-    })
+    Some((
+        if rest.is_empty() {
+            head.trim().to_string()
+        } else {
+            format!("{}.{}", head.trim(), rest.join("+"))
+        },
+        false,
+    ))
 }
 
 fn parse_counter_targets(
     valid_card: Option<String>,
     valid_object: Option<String>,
     valid_player: Option<String>,
-) -> Option<(Option<String>, Option<&'static str>)> {
+    allow_implicit_bf: bool,
+) -> Option<(Option<String>, Option<&'static str>, bool)> {
     let mut perm_alts = Vec::new();
     let mut player_rel: Option<&'static str> = None;
+    let mut any_implicit = false;
     let mut set_player = |rel: &'static str| -> Option<()> {
         if let Some(prev) = player_rel
             && prev != rel
@@ -5414,7 +5433,9 @@ fn parse_counter_targets(
     }
     if let Some(vc) = valid_card {
         for alt in vc.split(',') {
-            perm_alts.push(strip_counter_perm_alt(alt)?);
+            let (s, imp) = strip_counter_perm_alt(alt, allow_implicit_bf)?;
+            any_implicit |= imp;
+            perm_alts.push(s);
         }
     }
     if let Some(vo) = valid_object {
@@ -5423,12 +5444,14 @@ fn parse_counter_targets(
             if let Some(rel) = parse_player_rel(t) {
                 set_player(rel)?;
             } else {
-                perm_alts.push(strip_counter_perm_alt(t)?);
+                let (s, imp) = strip_counter_perm_alt(t, allow_implicit_bf)?;
+                any_implicit |= imp;
+                perm_alts.push(s);
             }
         }
     }
     let perm = (!perm_alts.is_empty()).then(|| perm_alts.join(","));
-    Some((perm, player_rel))
+    Some((perm, player_rel, any_implicit))
 }
 
 /// Strips `+inZoneBattlefield` or `.inZoneBattlefield` from every comma-

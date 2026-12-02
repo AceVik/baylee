@@ -643,8 +643,14 @@ fn characteristic_counts_extra_turns_and_the_enchanted_host() {
     let body = read("Name:X\nManaCost:U\nTypes:Sorcery\nA:SP$ AddTurn | NumTurns$ 1\n");
     assert_eq!(body.abilities.len(), 1);
     assert!(body.abilities[0].contains("Effect::TakeExtraTurn"));
+    let two_turns = read("Name:X\nManaCost:U\nTypes:Sorcery\nA:SP$ AddTurn | NumTurns$ 2\n");
+    assert!(
+        two_turns.abilities[0].contains("Effect::TakeExtraTurn, Effect::TakeExtraTurn"),
+        "{:?}",
+        two_turns.abilities
+    );
     assert!(refused(
-        "Name:X\nTypes:Sorcery\nA:SP$ AddTurn | NumTurns$ 2\n"
+        "Name:X\nTypes:Sorcery\nA:SP$ AddTurn | NumTurns$ X\nSVar:X:Count$xPaid\n"
     ));
 
     let body = read(
@@ -789,9 +795,9 @@ fn a_charm_is_a_modal_spell_whose_modes_target_for_themselves() {
 
     // A mode the reader cannot say takes the whole card with it.
     assert!(refused(
-        "Name:X\nTypes:Instant\nA:SP$ Charm | Choices$ DBGain,DBBalance\n\
+        "Name:X\nTypes:Instant\nA:SP$ Charm | Choices$ DBGain,DBAnte\n\
          SVar:DBGain:DB$ GainLife | ValidTgts$ Player | LifeAmount$ 3\n\
-         SVar:DBBalance:DB$ Balance | Valid$ Land\n"
+         SVar:DBAnte:DB$ Ante\n"
     ));
     // A count it has not met.
     assert!(refused(

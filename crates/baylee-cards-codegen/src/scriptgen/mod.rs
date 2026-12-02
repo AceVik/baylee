@@ -104,12 +104,18 @@ mod wave28a;
 mod wave28b;
 mod wave28c;
 mod wave28d;
+mod wave29_damage_counters;
+mod wave29_effects;
+mod wave29_modal_mana;
 mod wave29_top;
+mod wave29_zones;
 mod wave29a;
 mod wave29b;
 mod wave29c;
 mod wave29d;
 mod wave30_mech;
+mod wave30_top;
+mod wave30_triggers_statics;
 mod wave30a;
 mod wave30b;
 mod wave30c;
@@ -472,6 +478,9 @@ struct Unless {
     /// `UnlessResolveSubs$ WhenNotPaid`: the line's `SubAbility$` chain is
     /// also gated behind the same refusal.
     resolve_subs: bool,
+    /// Two-branch `UnlessResolveSubs$` (`WhenPaid` with `!switched` or
+    /// `WhenNotPaid` with `switched`): subs run on the opposite outcome.
+    opposite_subs: bool,
 }
 
 /// A price a player may pay as an ability resolves, in the shape the effect
@@ -485,6 +494,8 @@ enum Price {
     /// One cost part the player pays by naming an object:
     /// `PlayerMayPayCostOr`.
     Part(String),
+    /// Repeated colored mana cost (`UnlessColor$ G | UnlessCost$ Y`).
+    RepeatedMana { each: String, times: String },
 }
 
 /// Which side of a block a `T:Mode$ AttackerBlockedByCreature` line puts
@@ -618,6 +629,8 @@ struct Tx<'a> {
     /// Temporary `Amount::ThisWay(...)` binding while walking follow-up steps of a
     /// `RemoveCounter | RememberRemoved$/RememberAmount$` or `MoveCounter | RememberPut$/RememberAmount$` chain.
     chain_remembered_amount_expr: Option<&'static str>,
+    /// Same remembered counter-removal binding for dynamic counter kinds (`CountersRemoved(k)`).
+    wave29_remembered_amount_expr: Option<String>,
     /// Whether the line currently being lowered has a single object target.
     single_object_target: bool,
     /// Whether the immediate `SubAbility$` of the current line unconditionally shuffles your library.
@@ -724,6 +737,8 @@ struct Tx<'a> {
     /// True while lowering a line/chain that targets an object (used to gate
     /// `Targeted.<Type>+Attached` and `Targeted.Other+<...>` battlefield filters).
     current_object_target: bool,
+    /// True while lowering a line/chain targeting a single spell on the stack.
+    pub(super) current_spell_target: bool,
     /// True while inside a chain opened by a leading `DB$ Cleanup | ClearRemembered$ True`
     /// (*Deathrender*).
     preceded_by_cleanup: bool,
@@ -776,6 +791,8 @@ struct Tx<'a> {
     commander_tax_pair: cost_modifiers::CommanderTaxLifePair,
     /// Melded back-face `(name, static_ident)` while transcoding a primary `AlternateMode:Meld` front face.
     melded_face: Option<(String, String)>,
+    /// Extra casting conditions collected from spell-face self `S: Mode$ CantBeCast`.
+    extra_spell_conditions: Vec<String>,
     body: CardBody,
     /// The first `Api.Key` no rule claimed, if that is why this
     /// script was refused. Recorded rather than derived, because a
@@ -783,6 +800,7 @@ struct Tx<'a> {
     /// rule learned a new one.
     current_rule_idx: Option<usize>,
     paired_may_play: zone_grants::PairedMayPlayState,
+    paired_gy_etb: wave29_modal_mana::PairedGyEtbState,
     unclaimed: std::cell::RefCell<Option<String>>,
 }
 
@@ -892,6 +910,7 @@ impl<'a> Tx<'a> {
             wave28_chain_has_object_target: false,
             wave28_remembered_target_player: false,
             chain_remembered_amount_expr: None,
+            wave29_remembered_amount_expr: None,
             single_object_target: false,
             next_sub_is_self_shuffle: false,
             cost_beholds_or_reveals: false,
@@ -933,6 +952,7 @@ impl<'a> Tx<'a> {
             capture_scope: None,
             current_single_player_rel: None,
             current_object_target: false,
+            current_spell_target: false,
             preceded_by_cleanup: false,
             mana_cost: &script.mana_cost,
             countered_this_way: false,
@@ -954,9 +974,11 @@ impl<'a> Tx<'a> {
             has_hexproof_from_abilities_pair: f.has_hexproof_from_abilities_pair,
             commander_tax_pair: cost_modifiers::CommanderTaxLifePair::default(),
             melded_face: None,
+            extra_spell_conditions: Vec::new(),
             body: CardBody::default(),
             current_rule_idx: None,
             paired_may_play: zone_grants::PairedMayPlayState::detect(script),
+            paired_gy_etb: wave29_modal_mana::PairedGyEtbState::detect(script),
             unclaimed: std::cell::RefCell::new(None),
         }
     }
@@ -1279,13 +1301,17 @@ fn transcode_face_with_meld(
     {
         tx.keyword(line)?;
     }
-    for (idx, (kind, spec)) in script.rules.iter().enumerate() {
-        if *kind == 'S' && is_optional_cost_static(spec) {
-            continue;
+    if !tx.wave29_effects_try_idle_last_turn_rules(&script.rules) {
+        for (idx, (kind, spec)) in script.rules.iter().enumerate() {
+            if *kind == 'S' && is_optional_cost_static(spec) {
+                continue;
+            }
+            tx.rule_with_index(idx, *kind, spec)?;
         }
-        tx.rule_with_index(idx, *kind, spec)?;
     }
     tx.paired_may_play_all_consumed()?;
+    tx.paired_gy_etb_all_consumed()?;
+    tx.wave30_apply_extra_spell_conditions()?;
     if tx
         .body
         .abilities

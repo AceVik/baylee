@@ -1371,13 +1371,14 @@ fn turn_face_up_trigger_reads_self_and_refuses_other_subjects_and_zones() {
         ),
         Some("`TurnFaceUp` on `Permanent`".to_string())
     );
-    assert_eq!(
-        reason(
+    assert!(
+        read(
             "Name:X\nTypes:Creature\nPT:2/2\n\
              T:Mode$ TurnFaceUp | ValidCard$ Card.Self,Creature.Other+YouCtrl | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
              SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1"
-        ),
-        Some("`TurnFaceUp` on `Card.Self,Creature.Other+YouCtrl`".to_string())
+        )
+        .abilities[0]
+            .contains("Trigger::TurnedFaceUpMatching(&TRIGGER1)")
     );
     assert_eq!(
         reason(

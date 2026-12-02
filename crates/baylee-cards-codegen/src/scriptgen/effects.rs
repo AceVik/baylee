@@ -54,6 +54,15 @@ impl Tx<'_> {
             if raw_amount.is_some() {
                 return self.deny("a sacrifice naming `Amount`".to_string());
             }
+            if !self.on_a_spell
+                && p.peek("ConditionDefined") == Some("Self")
+                && !p
+                    .entries
+                    .iter()
+                    .any(|(k, _)| k.starts_with("Condition") && k != "ConditionDefined")
+            {
+                p.take("ConditionDefined");
+            }
             let base = match p.take("Defined").as_deref() {
                 None => "Effect::SacrificeSelf",
                 Some("Self") if !self.on_a_spell => "Effect::SacrificeSelf",
@@ -1845,6 +1854,9 @@ impl Tx<'_> {
             return Some(effs);
         }
         self.wave28_zones_change_zone_all(p, target, targets_a_player, prior_target_used)
+            .or_else(|| {
+                self.wave29_zones_change_zone_all(p, target, targets_a_player, prior_target_used)
+            })
     }
 
     #[allow(clippy::too_many_lines)]
@@ -2453,6 +2465,12 @@ impl Tx<'_> {
             if let Some(effects) = self.wave28_effects_effect_api(p, target) {
                 return Some(effects);
             }
+            p.clone_from(&snap);
+            (*self.unclaimed.borrow_mut()).clone_from(&saved_unclaimed);
+            self.body.statics.truncate(saved_statics_len);
+            if let Some(effects) = self.wave29_effects_effect_api(p, target) {
+                return Some(effects);
+            }
             *p = snap;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);
@@ -2838,7 +2856,8 @@ impl Tx<'_> {
                         && !vs.contains("RememberedPlayer")
                         && !vs.contains("ChosenCard") =>
                 {
-                    let (vs_clean, stripped_bf) = Self::strip_in_zone_battlefield(vs)?;
+                    let vs_norm = Self::wave29_effects_normalize_damage_source(vs);
+                    let (vs_clean, stripped_bf) = Self::strip_in_zone_battlefield(vs_norm)?;
                     let base = self.filter_expr(&vs_clean)?;
                     let expr = if stripped_bf {
                         format!("Filter::And(&[Filter::InZone(ZoneRef::Battlefield), {base}])")
@@ -2917,7 +2936,12 @@ impl Tx<'_> {
                 )])
             }
             (
-                Some("Player.Opponent,Permanent.OppCtrl" | "Permanent.OppCtrl,Player.Opponent"),
+                Some(
+                    "Player.Opponent,Permanent.OppCtrl"
+                    | "Permanent.OppCtrl,Player.Opponent"
+                    | "Opponent,Permanent.OppCtrl"
+                    | "Permanent.OppCtrl,Opponent",
+                ),
                 EffectSubject::Unbound,
             ) => Some(vec![format!(
                 "Effect::continuous(&Filter::Any, {}, {duration})",
@@ -3520,6 +3544,11 @@ impl Tx<'_> {
             return Some(fx);
         }
         if let Some(fx) = self.choices_static_effect_line(mode, st, subject, duration) {
+            return Some(fx);
+        }
+        if let Some(fx) =
+            self.wave29_effects_static_effect_line(mode, st, subject, target, duration)
+        {
             return Some(fx);
         }
         match mode {
@@ -6838,6 +6867,9 @@ impl Tx<'_> {
         {
             return Some(fx);
         }
+        if p.peek("Origin") == Some("Library") {
+            p.take("AIXMax");
+        }
         if let Some(fx) = self.put_targeted_into_library_beneath_top(p, target, targets_here) {
             return Some(fx);
         }
@@ -7219,6 +7251,9 @@ impl Tx<'_> {
             )
             && p.peek("Hidden") == Some("True")
             && p.has("ChangeType")
+            && !p
+                .peek("ChangeType")
+                .is_some_and(|c| c.contains("TopGraveyard"))
             && !p.has("DifferentNames")
             && !p.has("AtRandom")
             && (p.peek("Mandatory") == Some("True")
@@ -7340,13 +7375,24 @@ impl Tx<'_> {
             ) {
                 return Some(fx);
             }
-            if let Some(fx) = self.wave28_zones_change_zone_no_target(
-                p,
-                &origin,
-                &destination,
-                Some(target),
-                targets_here,
-            ) {
+            if let Some(fx) = self
+                .wave28_zones_change_zone_no_target(
+                    p,
+                    &origin,
+                    &destination,
+                    Some(target),
+                    targets_here,
+                )
+                .or_else(|| {
+                    self.wave29_zones_change_zone_no_target(
+                        p,
+                        &origin,
+                        &destination,
+                        Some(target),
+                        targets_here,
+                    )
+                })
+            {
                 return Some(fx);
             }
             return self.deny("`ChangeZone` with neither a target nor `Defined$`".to_string());
@@ -9886,13 +9932,15 @@ impl Tx<'_> {
                 return false;
             };
             p.drop_prose();
-            if p.has("UnlessCost") || p.entries.iter().any(|(k, _)| k.starts_with("Condition")) {
+            if p.has("UnlessCost") || p.has("ConditionSubability") {
                 return false;
             }
-            if api == "Shuffle" && matches!(p.peek("Defined"), None | Some("You")) {
+            let conditional = p.entries.iter().any(|(k, _)| k.starts_with("Condition"));
+            if !conditional && api == "Shuffle" && matches!(p.peek("Defined"), None | Some("You")) {
                 return true;
             }
-            if api == "ChangeZone"
+            if !conditional
+                && api == "ChangeZone"
                 && matches!(
                     p.peek("Origin"),
                     Some("Library" | "Library,Graveyard" | "Graveyard,Library")
@@ -10818,6 +10866,9 @@ impl Tx<'_> {
         if let Some(expr) = self.wave28_dice_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.wave30_top_amount_ext(trimmed, &resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -11140,6 +11191,7 @@ impl Tx<'_> {
             .or_else(|| self.amount_or_count(trimmed))
             .or_else(|| self.wave28b_amount_ext(trimmed, &inner))
             .or_else(|| self.wave29b_amount_ext(trimmed, &inner))
+            .or_else(|| self.wave30_top_amount_ext(trimmed, &inner))
     }
 
     #[allow(clippy::too_many_lines)]
@@ -12084,8 +12136,14 @@ impl Tx<'_> {
         if target.is_none() && p.peek("Defined") == Some("Valid Permanent.YouCtrl") {
             return self.phase_your_permanents(p);
         }
+        if target.is_none() && p.peek("Defined") == Some("Valid Land.YouCtrl") {
+            p.take("Defined");
+            return Some(vec![
+                "Effect::PhaseOutFilter(&Filter::YOUR_LAND)".to_string(),
+            ]);
+        }
         match p.take("Defined").as_deref() {
-            Some("Self") if !self.on_a_spell && target.is_none() => {
+            Some("Self") if !self.on_a_spell => {
                 Some(vec!["Effect::PhaseOut { target: None }".to_string()])
             }
             Some("Enchanted" | "Equipped") if !self.on_a_spell && target.is_none() => Some(vec![
@@ -12115,6 +12173,10 @@ impl Tx<'_> {
         p: &mut Params,
         sub: &mut Option<String>,
     ) -> Option<Vec<String>> {
+        let remembered_affected = p.take("RememberAffected").as_deref() == Some("True");
+        if remembered_affected && p.peek("Defined") == Some("Targeted") {
+            p.take("Defined");
+        }
         if p.take("WontPhaseInNormal").as_deref() != Some("True")
             || !matches!(
                 p.take("ConditionPresent").as_deref(),
@@ -12127,8 +12189,13 @@ impl Tx<'_> {
         let eff_body = self.svars.get(&eff_name)?.clone();
         let (eff_api, mut ep) = Params::parse(&eff_body)?;
         ep.drop_prose();
+        let rem_ok = if remembered_affected {
+            ep.take("RememberObjects").as_deref() == Some("Remembered")
+        } else {
+            ep.take("RememberObjects").as_deref() == Some("Targeted")
+        };
         if eff_api != "Effect"
-            || ep.take("RememberObjects").as_deref() != Some("Targeted")
+            || !rem_ok
             || ep.take("ImprintCards").as_deref() != Some("Self")
             || ep.take("Duration").as_deref() != Some("Permanent")
             || ep.take("ForgetOnPhasedIn").as_deref() != Some("True")
@@ -18144,7 +18211,14 @@ impl Tx<'_> {
                 _ => None,
             };
         }
-        None
+        Self::wave30_top_bare_spell_change_targets(
+            target_spec,
+            raw_type.as_deref(),
+            optional,
+            single_target_stack,
+            magnet.as_deref(),
+            change_single,
+        )
     }
 
     pub(super) fn monstrosity_effect(

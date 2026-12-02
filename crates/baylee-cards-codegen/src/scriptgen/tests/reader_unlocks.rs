@@ -6827,7 +6827,7 @@ fn wave19c_phase_check_svar_negated_and_refusals() {
          T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Opponent | CheckSVar$ H | SVarCompare$ LE2 | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:H:TriggeredPlayer$CardsInHand\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:OppLowestHand\nManaCost:2 B\nTypes:Enchantment\n\
-         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | CheckSVar$ H | SVarCompare$ EQ0 | TriggerZones$ Battlefield | Execute$ D\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | CheckSVar$ H | SVarCompare$ LE1 | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:H:PlayerCountOpponents$LowestCardsInHand\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:MismatchOppValid\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | CheckSVar$ Opp | SVarCompare$ GTMine | TriggerZones$ Battlefield | Execute$ D\n\
@@ -8248,9 +8248,9 @@ fn cg_damage_life_triggers_life_and_refusal_guards() {
          T:Mode$ DamageDealtOnce | ValidSource$ Sliver.inZoneBattlefield | Execute$ TrigGain | TriggerZones$ Battlefield\n\
          SVar:TrigGain:DB$ GainLife | Defined$ TriggeredSourceController | LifeAmount$ X\n\
          SVar:X:TriggerCount$DamageAmount",
-        // DamageAll targeting Opponent without DivideEvenlyDown cannot filter Chosen via DealDamageEach.
-        "Name:SimoonLike\nManaCost:R G\nTypes:Instant\n\
-         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidCards$ Creature",
+        // DamageAll targeting Opponent with ValidPlayers$ Targeted cannot fuse simultaneous player + creature damage.
+        "Name:SimoonPlayerPairLike\nManaCost:R G\nTypes:Instant\n\
+         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidPlayers$ Targeted | ValidCards$ Creature",
         // Random damage remains refused.
         "Name:AshuzaLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ RepeatEach | RepeatCards$ Creature | Zone$ Battlefield | RepeatSubAbility$ D\n\

@@ -13,7 +13,7 @@ enum LegacyPhase {
     Refused,
 }
 
-enum RelativePresent {
+pub(super) enum RelativePresent {
     Matched(String),
     NotApplicable,
     Denied,
@@ -62,6 +62,9 @@ impl Tx<'_> {
             {
                 p.take("ValidCard");
                 p.take("ValidActivatingPlayer");
+                if let Some(adamant) = Self::wave29_modal_mana_self_spell_cast_adamant(p) {
+                    return Some(adamant);
+                }
                 return Some("Trigger::SpellCast(&Filter::This)".to_string());
             }
             return self.deny("a `SpellCast` trigger with no `TriggerZones$`".to_string());
@@ -109,6 +112,11 @@ impl Tx<'_> {
             Some("Player.Other") => ".YouDontCtrl",
             Some("Player.Chosen" | "ChosenPlayer") if self.has_chosen_source_player() => {
                 ".ChosenCtrl"
+            }
+            Some("Player.EnchantedBy") => {
+                return self
+                    .wave29_modal_mana_spell_cast_enchanted(p, &valid)
+                    .or_else(|| self.deny("a spell cast by `Player.EnchantedBy`".to_string()));
             }
             Some(other) => {
                 return self.deny(format!("a spell cast by `{other}`"));
@@ -160,15 +168,24 @@ impl Tx<'_> {
             if count == "EQ1"
                 && matches!(
                     valid.as_str(),
-                    "Card.NonCreature" | "Card.NonCreature+YouCtrl" | "Card.NonCreature+OppCtrl"
+                    "Card.NonCreature"
+                        | "Card.nonCreature"
+                        | "Card.NonCreature+YouCtrl"
+                        | "Card.nonCreature+YouCtrl"
+                        | "Card.NonCreature+OppCtrl"
+                        | "Card.nonCreature+OppCtrl"
                 )
             {
                 let who = match (valid.as_str(), whose) {
-                    ("Card.NonCreature", "") => "PlayerRel::EachPlayer",
-                    ("Card.NonCreature", ".YouCtrl")
-                    | ("Card.NonCreature+YouCtrl", "" | ".YouCtrl") => "PlayerRel::You",
-                    ("Card.NonCreature", ".OppCtrl")
-                    | ("Card.NonCreature+OppCtrl", "" | ".OppCtrl") => "PlayerRel::EachOpponent",
+                    ("Card.NonCreature" | "Card.nonCreature", "") => "PlayerRel::EachPlayer",
+                    ("Card.NonCreature" | "Card.nonCreature", ".YouCtrl")
+                    | ("Card.NonCreature+YouCtrl" | "Card.nonCreature+YouCtrl", "" | ".YouCtrl") => {
+                        "PlayerRel::You"
+                    }
+                    ("Card.NonCreature" | "Card.nonCreature", ".OppCtrl")
+                    | ("Card.NonCreature+OppCtrl" | "Card.nonCreature+OppCtrl", "" | ".OppCtrl") => {
+                        "PlayerRel::EachOpponent"
+                    }
                     _ => return self.deny(format!("cast history `{valid}` compared `{count}`")),
                 };
                 return Some(format!("Trigger::FirstNoncreatureSpellCast({who})"));
@@ -794,8 +811,16 @@ impl Tx<'_> {
             return self.damage_done_once_trigger(source, target, combat);
         }
         let Some(source) = source else {
-            return self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string());
+            return self
+                .wave29_modal_mana_damage_no_source(p, target.as_deref(), combat)
+                .or_else(|| {
+                    self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string())
+                });
         };
+        if source == "Card.Self" && p.peek("TriggerController") == Some("TriggeredSourceController")
+        {
+            p.take("TriggerController");
+        }
         self.damage_trigger_source_is_attached = Self::wave28b_is_attached_damage_source(&source);
         let filter = filter_of(self, &source)?;
         match (target.as_deref(), combat) {
@@ -1033,6 +1058,11 @@ impl Tx<'_> {
             "LifeLost" => self.life_change_trigger(p, true),
             "SearchedLibrary" => self.searched_library_trigger(p),
             "CounterAddedOnce" => self.counter_added_once_trigger(p),
+            "CounterAdded" => self
+                .wave29_modal_mana_counter_added_trigger(p)
+                .or_else(|| self.deny("trigger mode `CounterAdded`".to_string())),
+            "CounterRemoved" => Self::wave29_modal_mana_counter_removed_trigger(p, zoned)
+                .or_else(|| self.deny("trigger mode `CounterRemoved`".to_string())),
             "PhaseIn" => self.phase_trigger(p, false),
             "PhaseOut" => self.phase_trigger(p, true),
             "FlippedCoin" => self.flipped_coin_trigger(p),
@@ -1129,7 +1159,7 @@ impl Tx<'_> {
             },
             "BeginCombat" => "StepKind::CombatBegin",
             "EndCombat" | "End of Combat" => "StepKind::CombatEnd",
-            "End of Turn" => "StepKind::End",
+            "End of Turn" | "End Of Turn" => "StepKind::End",
             other => return self.deny(format!("trigger at step `{other}`")),
         };
         // No player named is every player's step: "at the beginning of each
@@ -1715,6 +1745,9 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn changes_zone_trigger(&mut self, p: &mut Params) -> Option<String> {
+        if let Some(paired) = self.wave29_modal_mana_paired_gy_primary(p) {
+            return Some(paired);
+        }
         let origin = p
             .take("Origin")
             .or_else(|| (p.peek("Destination") == Some("Battlefield")).then(|| "Any".to_string()));
@@ -1868,6 +1901,7 @@ impl Tx<'_> {
                 "PlayerRel::EachOpponent"
             }),
             Some("Card.OppOwn") => Some("PlayerRel::EachOpponent"),
+            Some("Card.OwnedBy Player.EnchantedBy") => Some("PlayerRel::EnchantedPlayer"),
             Some(other) => return self.deny(format!("`Drawn` on `{other}`")),
         };
         let who = match (from_player, from_card) {
@@ -2306,6 +2340,7 @@ impl Tx<'_> {
         if valid != "Card.Self" {
             return self
                 .wave18c_turn_face_up_matching(p, zoned, &valid)
+                .or_else(|| self.wave29_modal_mana_turn_face_up_self_or(p, zoned, &valid))
                 .or_else(|| self.deny(format!("`TurnFaceUp` on `{valid}`")));
         }
         match p.take("Secondary").as_deref() {
@@ -2463,6 +2498,12 @@ impl Tx<'_> {
             return self.deny(format!("`ETBReplacement:Other` condition `{cond}`"));
         }
         if fields.len() > 2 {
+            if self
+                .wave30_etb_replacement_other_counters(&fields)
+                .is_some()
+            {
+                return Some(());
+            }
             return self.deny(format!("`ETBReplacement:Other` extra fields `{rest}`"));
         }
         let Some(body) = self.svars.get(svar) else {
@@ -2621,10 +2662,16 @@ impl Tx<'_> {
             None | Some("Battlefield") => {}
             Some(zones) => return self.deny(format!("`TriggerZones$ {zones}`")),
         }
-        let Some(valid) = p.take("IsPresent") else {
-            return self.deny("an `Always` trigger with no `IsPresent$`".to_string());
+        let clause = match self.relative_battlefield_present_clause(p) {
+            RelativePresent::Matched(c) => c,
+            RelativePresent::Denied => return None,
+            RelativePresent::NotApplicable => {
+                let Some(valid) = p.take("IsPresent") else {
+                    return self.deny("an `Always` trigger with no `IsPresent$`".to_string());
+                };
+                self.present_clause(p, &valid)?
+            }
         };
-        let clause = self.present_clause(p, &valid)?;
         let name = self.body.condition_static("STATE", &clause);
         Some(format!("Trigger::State(&{name})"))
     }
@@ -2790,6 +2837,7 @@ impl Tx<'_> {
         self.trigger_mode = Some(mode.clone());
         if self.is_link_cleanup_trigger(&mode, &p)
             || self.is_hellkite_combat_memory_trigger(&mode, &p)
+            || self.wave29_modal_mana_skip_paired_gy_secondary(&mode)
         {
             return Some(());
         }
@@ -2921,6 +2969,10 @@ impl Tx<'_> {
                 .or_else(|| self.wave7_svar_condition(&var, &cmp))
                 .or_else(|| self.wave11_amount_compare_condition(&var, &cmp, false))
                 .or_else(|| self.wave15_trigger_svar_condition(&var, &cmp))
+                .or_else(|| {
+                    self.wave29_modal_mana_trigger_svar_condition(&mode, &trigger, &var, &cmp)
+                })
+                .or_else(|| self.wave30_trigger_svar_condition(&var, &cmp))
                 .or_else(|| self.svar_condition_clause(&var, &cmp))
                 .or_else(|| {
                     // The SVar's own `Count$…` read as an amount, the reader
@@ -2943,6 +2995,11 @@ impl Tx<'_> {
         {
             p.take("Condition");
             tagged_clauses.push((true, clause.to_string()));
+        }
+        let (etb_mana_if, etb_mana_not_spent) =
+            Self::wave30_take_etb_mana_spent(&mode, &trigger, &mut p)?;
+        if let Some(clause) = etb_mana_if {
+            tagged_clauses.push((true, clause));
         }
         if let Some(clause) = Self::take_check_defined_player(&mut p) {
             tagged_clauses.push((true, clause.to_string()));
@@ -3411,6 +3468,21 @@ impl Tx<'_> {
         self.in_discard_hand_may = false;
         self.in_resolution_chosen_x = false;
         chain_ok?;
+        if let Some(color) = etb_mana_not_spent {
+            if chain.target.is_some()
+                || chain.second_target.is_some()
+                || chain.third_target.is_some()
+                || may
+                || price.is_some()
+                || mandatory_sac_self
+            {
+                return self.deny("unsupported `ManaNotSpent$` trigger wrapper".to_string());
+            }
+            let inner = chain.effects.join(", ");
+            chain.effects = vec![format!(
+                "Effect::IfCondition {{ condition: Condition::Not(&Condition::AmountAtLeast(Amount::ManaColorSpentToCast({color}), 1)), then: &[{inner}], otherwise: &[] }}"
+            )];
+        }
         if chain.effects.is_empty() {
             return self.deny("a trigger that reads as no effect at all".to_string());
         }
@@ -3453,6 +3525,7 @@ impl Tx<'_> {
                     "PutFromHandOnTop",
                     "ReorderTopLibrary",
                     "MayPlayLinkedExile",
+                    "Modifier::CastSpellsFromGraveyard",
                     "ChooseAndCreateTokenCopy",
                 ]
                 .iter()
@@ -4398,7 +4471,7 @@ impl Tx<'_> {
                 }) {
                     Some("TriggerRemember::EachExiledThisWay")
                 } else {
-                    None
+                    Self::wave29_effects_self_blink_remember(raw, chain)
                 }
             }
             Some(def) if self.is_event_object_defined(def) => Some("TriggerRemember::EventObject"),
@@ -4810,7 +4883,7 @@ impl Tx<'_> {
         Some(inner.to_string())
     }
 
-    fn attached_matches_present_clause(
+    pub(super) fn attached_matches_present_clause(
         &mut self,
         p: &mut Params,
         valid: &str,
@@ -4866,7 +4939,10 @@ impl Tx<'_> {
     ///   `Condition::ControlCount`).
     /// - *Barren Glory*'s `PresentPlayer$ You | IsPresent$ Card.Other |
     ///   PresentCompare$ EQ0`.
-    fn relative_battlefield_present_clause(&mut self, p: &mut Params) -> RelativePresent {
+    pub(super) fn relative_battlefield_present_clause(
+        &mut self,
+        p: &mut Params,
+    ) -> RelativePresent {
         if !matches!(p.peek("PresentZone"), None | Some("Battlefield")) || p.has("PresentDefined") {
             return RelativePresent::NotApplicable;
         }
@@ -4902,6 +4978,11 @@ impl Tx<'_> {
                 .any(|atom| matches!(atom.trim(), "EnchantedBy" | "EquippedBy" | "AttachedBy"))
         }) {
             return self.attached_matches_present_clause(p, &valid, &compare);
+        }
+        if let RelativePresent::Matched(expr) =
+            Self::wave29_modal_mana_self_present_clause(p, &valid, &compare)
+        {
+            return RelativePresent::Matched(expr);
         }
         let has_relative = valid.split(',').any(|alt| {
             alt.split(['.', '+']).any(|atom| {
@@ -5114,6 +5195,11 @@ impl Tx<'_> {
                 .is_some_and(|v| !v.split([',', '.', '+']).any(|a| a.trim() == "Self")),
             "ChangesZoneAll" => non_self_cards,
             "DayTimeChanges" => p.peek("TriggerZones") == Some("Graveyard"),
+            "CounterRemoved" => {
+                p.peek("TriggerZones") == Some("Exile")
+                    && p.peek("ValidCard") == Some("Card.Self")
+                    && p.peek("NewCounterAmount") == Some("0")
+            }
             _ => false,
         };
         if allowed {
@@ -5272,6 +5358,7 @@ impl Tx<'_> {
             .or_else(|| self.wave19c_svar_condition(raw, cmp))
             .or_else(|| self.wave27a_trigger_svar_condition(raw, cmp))
             .or_else(|| self.wave16a_trigger_svar_condition(raw, cmp))
+            .or_else(|| self.wave29_effects_svar_condition(raw, cmp))
     }
 
     /// Wave-16c shared `CheckSVar$` / `ConditionCheckSVar$` clauses for Wave 7b/8a
@@ -6544,7 +6631,6 @@ impl Tx<'_> {
     fn emblem_effect_api(&mut self, p: &mut Params, target: Option<&str>) -> Option<Vec<String>> {
         if target.is_some()
             || p.has("RememberObjects")
-            || p.has("ReplacementEffects")
             || p.has("Planeswalker")
             || p.take("Duration").as_deref() != Some("Permanent")
         {
@@ -6578,11 +6664,17 @@ impl Tx<'_> {
         let statics = p.take("StaticAbilities");
         let triggers = p.take("Triggers");
         let activated = p.take("Abilities");
+        let replacements = p.take("ReplacementEffects");
         let only_cond_left = p
             .entries
             .iter()
             .all(|(k, _)| k.starts_with("Condition") || k.starts_with("Present"));
-        if (statics.is_none() && triggers.is_none() && activated.is_none()) || !only_cond_left {
+        if (statics.is_none()
+            && triggers.is_none()
+            && activated.is_none()
+            && replacements.is_none())
+            || !only_cond_left
+        {
             return None;
         }
         let mut emblem_abilities = Vec::new();
@@ -6591,6 +6683,13 @@ impl Tx<'_> {
             self.collect_emblem_abilities(
                 &statics,
                 EmblemKind::Static,
+                saved_enter_len,
+                &mut emblem_abilities,
+            )?;
+        }
+        if let Some(replacements) = replacements {
+            self.wave29_effects_collect_emblem_replacements(
+                &replacements,
                 saved_enter_len,
                 &mut emblem_abilities,
             )?;
@@ -6630,6 +6729,7 @@ impl Tx<'_> {
         if p.has("Planeswalker") || p.has("Abilities") {
             return None;
         }
+        self.wave29_effects_preprocess_effect_triggers(p);
         let dur_raw = p.take("Duration");
         let (static_dur, repeat_dur, oneshot_dur) = match dur_raw.as_deref() {
             None | Some("UntilEndOfTurn" | "EndOfTurn" | "End of Turn") => (
