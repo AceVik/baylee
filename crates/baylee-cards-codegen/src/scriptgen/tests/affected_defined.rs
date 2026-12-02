@@ -151,3 +151,163 @@ fn wave23a_modified_filter_atoms_and_conditions() {
         );
     }
 }
+
+#[test]
+fn wave28_optional_decider_triggers() {
+    // Non-You OptionalDecider$ on non-self ChangesZone -> Effect::MayDoFor(ControllerOfEvent).
+    let dies_may = read(
+        "Name:SharedGrief\nManaCost:2 G\nTypes:Enchantment\n\
+         T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature | \
+         TriggerZones$ Battlefield | Execute$ TrigDraw | OptionalDecider$ TriggeredCardController\n\
+         SVar:TrigDraw:DB$ Draw | Defined$ TriggeredCardController | NumCards$ 1",
+    );
+    assert_eq!(
+        dies_may.abilities,
+        [
+            "triggered!(Trigger::Dies(&Filter::CREATURE), &[Effect::MayDoFor { \
+             player: PlayerRel::ControllerOfEvent, \
+             effects: &[Effect::DrawCardsFor { amount: Amount::Fixed(1), who: PlayerRel::ControllerOfEvent }] }])"
+        ]
+    );
+
+    // Single-source combat damage trigger -> TriggeredSourceController maps cleanly.
+    let combat_may = read(
+        "Name:SpyMaster\nManaCost:1 G U\nTypes:Creature Rogue\nPT:2/2\n\
+         T:Mode$ DamageDone | ValidSource$ Creature | ValidTarget$ Opponent | CombatDamage$ True | \
+         OptionalDecider$ TriggeredSourceController | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
+         SVar:TrigDraw:DB$ Draw | Defined$ TriggeredSourceController",
+    );
+    assert_eq!(
+        combat_may.abilities,
+        [
+            "triggered!(Trigger::DealsCombatDamageToOpponent(&Filter::CREATURE), &[Effect::MayDoFor { \
+             player: PlayerRel::ControllerOfEvent, \
+             effects: &[Effect::DrawCardsFor { amount: Amount::Fixed(1), who: PlayerRel::EventSourceController }] }])"
+        ]
+    );
+
+    // AttackersDeclared AttackedTarget$ Player.EnchantedBy + TriggeredAttackingPlayer.
+    let mut rich_cats = cats();
+    rich_cats.enchantment.push("Aura".into());
+    rich_cats.enchantment.push("Curse".into());
+    rich_cats.creature.push("Zombie".into());
+    rich_cats.normalize();
+    let tok_lookup = TokenLookup::held(&[(
+        "b_2_2_zombie",
+        "Name:Zombie\nTypes:Creature Zombie\nColors:black\nPT:2/2",
+    )]);
+    let curse = transcode(
+        &parse(
+            "Name:GraveCurse\nManaCost:2 B\nTypes:Enchantment Aura Curse\nK:Enchant:Player\n\
+             T:Mode$ AttackersDeclared | Execute$ TrigToken | TriggerZones$ Battlefield | \
+             AttackedTarget$ Player.EnchantedBy | OptionalDecider$ TriggeredAttackingPlayer\n\
+             SVar:TrigToken:DB$ Token | TokenOwner$ TriggeredAttackingPlayer | TokenScript$ b_2_2_zombie",
+        ),
+        &rich_cats,
+        Some(&tok_lookup),
+    )
+    .expect("curse token optional trigger");
+    assert!(
+        curse.abilities.iter().any(|a| {
+            a.contains("Trigger::PlayerAttacked(PlayerRel::EnchantedPlayer)")
+                && a.contains("Effect::MayDoFor { player: PlayerRel::EventPlayer,")
+                && a.contains("Effect::CreateTokensFor { player: PlayerRel::EventPlayer")
+        }),
+        "{:?}",
+        curse.abilities
+    );
+    // Modified token under another player's control stays refused.
+    assert!(
+        transcode(
+            &parse(
+                "Name:BadTappedCurse\nManaCost:2 B\nTypes:Enchantment Aura Curse\nK:Enchant:Player\n\
+                 T:Mode$ AttackersDeclared | Execute$ TrigToken | TriggerZones$ Battlefield | \
+                 AttackedTarget$ Player.EnchantedBy | OptionalDecider$ TriggeredAttackingPlayer\n\
+                 SVar:TrigToken:DB$ Token | TokenOwner$ TriggeredAttackingPlayer | TokenTapped$ True | TokenScript$ b_2_2_zombie",
+            ),
+            &rich_cats,
+            Some(&tok_lookup),
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn wave28_oath_triggers_and_refusals() {
+    // Upkeep opponent-comparison triggers (`Player.OpponentToActive+withMore*ThanActive`).
+    let land_oath = read(
+        "Name:LandOath\nManaCost:1 W\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Player | Execute$ S | TriggerZones$ Battlefield\n\
+         SVar:S:DB$ ChangeZone | TargetingPlayer$ TriggeredPlayer | ValidTgts$ Player.OpponentToActive+withMoreLandsThanActive | \
+         DefinedPlayer$ TriggeredPlayer | Chooser$ TriggeredPlayer | Origin$ Library | Destination$ Battlefield | \
+         ChangeType$ Land.Basic | ChangeTypeDesc$ basic land | Optional$ True | ShuffleNonMandatory$ True",
+    );
+    assert_eq!(
+        land_oath.abilities,
+        [
+            "triggered!(Trigger::StepBegin { step: StepKind::Upkeep, whose: PlayerRel::EachPlayer }, \
+             &[Effect::SearchLibraryOf { library: PlayerRel::EventPlayer, owner_searches: true, \
+             filter: &Filter::BASIC_LAND, mana_value: None, finds: &[Find::BATTLEFIELD], optional: true }], \
+             targets = Some(TargetReq::one(TargetSpec::OpponentWithMoreThanActivePlayer(&Filter::LAND)).chosen_by_event_player()))"
+        ]
+    );
+
+    let creature_oath = read(
+        "Name:CreatureOath\nManaCost:1 G\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | Execute$ O | TriggerZones$ Battlefield\n\
+         SVar:O:DB$ Pump | TargetingPlayer$ TriggeredPlayer | ValidTgts$ Player.OpponentToActive+withMoreCreaturesThanActive | \
+         IsCurse$ True | SubAbility$ D\n\
+         SVar:D:DB$ DigUntil | Defined$ TriggeredPlayer | Valid$ Creature | ValidDescription$ creature card | \
+         FoundDestination$ Battlefield | RevealedDestination$ Graveyard | Optional$ True",
+    );
+    assert_eq!(
+        creature_oath.abilities,
+        [
+            "triggered!(Trigger::StepBegin { step: StepKind::Upkeep, whose: PlayerRel::EachPlayer }, \
+             &[Effect::MayDoFor { player: PlayerRel::EventPlayer, effects: &[Effect::RevealUntilThen { \
+             library: PlayerRel::EventPlayer, filter: &Filter::CREATURE, count: Amount::Fixed(1), \
+             max_revealed: None, exile_while_revealing: false, \
+             found: RevealUntilFound::Battlefield { tapped: false, under_your_control: false }, \
+             rest: RevealUntilRest::Graveyard, then: &[] }] }], \
+             targets = Some(TargetReq::one(TargetSpec::OpponentWithMoreThanActivePlayer(&Filter::CREATURE)).chosen_by_event_player()))"
+        ]
+    );
+
+    // Honest refusal boundaries preserved.
+    for bad in [
+        // DamageDone targeting a creature binds EventObject to recipient, not source.
+        "Name:BadDmgTargetCtrl\nManaCost:2 G\nTypes:Enchantment\n\
+         T:Mode$ DamageDone | ValidSource$ Creature | ValidTarget$ Creature | CombatDamage$ True | \
+         OptionalDecider$ TriggeredSourceController | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
+         SVar:TrigDraw:DB$ Draw | Defined$ TriggeredSourceController",
+        // Conflicting Optional$ No with OptionalDecider$.
+        "Name:BadOptNo\nManaCost:1 G\nTypes:Enchantment\n\
+         T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature | \
+         OptionalDecider$ TriggeredCardController | Optional$ No | Execute$ TrigDraw\n\
+         SVar:TrigDraw:DB$ Draw | Defined$ TriggeredCardController",
+        // TargetingPlayer$ TriggeredPlayer on targeted may-trigger stays refused.
+        "Name:BadTargetPlayerMay\nManaCost:3 G\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | OptionalDecider$ TriggeredPlayer | Execute$ P\n\
+         SVar:P:DB$ PutCounter | ValidTgts$ Creature | CounterType$ P1P1 | CounterNum$ 1 | \
+         TargetingPlayer$ TriggeredPlayer | Placer$ TriggeredPlayer",
+        // Unmodeled life/graveyard comparison targets stay refused.
+        "Name:BadLifeOath\nManaCost:1 R\nTypes:Enchantment\n\
+         T:Mode$ Phase | Phase$ Upkeep | OptionalDecider$ TriggeredPlayer | Execute$ D\n\
+         SVar:D:DB$ DealDamage | TargetingPlayer$ TriggeredPlayer | \
+         ValidTgts$ Player.OpponentToActive+hasMoreLifeThanActive | NumDmg$ 1",
+        // Per-card Any -> Graveyard trigger without a DSL Trigger variant stays refused.
+        "Name:BadAnyToGy\nManaCost:1 G\nTypes:Enchantment\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.Black+!token+OppOwn | \
+         TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ D\n\
+         SVar:D:DB$ Draw | Defined$ You | NumCards$ 1",
+        // Filter atoms without DSL variants (`sharesNameWith TriggeredCard`, `Affected$ You` Shroud).
+        "Name:BadSharesName\nManaCost:1 W W\nTypes:Enchantment\n\
+         T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Player | Execute$ G\n\
+         SVar:G:DB$ GainLife | Defined$ TriggeredActivator | LifeAmount$ X\n\
+         SVar:X:Count$ValidGraveyard Card.sharesNameWith TriggeredCard",
+        "Name:BadYouShroud\nManaCost:2 W W\nTypes:Enchantment\n\
+         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud",
+    ] {
+        assert!(refused(bad), "must refuse: {bad}");
+    }
+}
