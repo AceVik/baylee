@@ -17,7 +17,7 @@ card!(
     oracle_id = "f037b319-e559-42ad-bcfe-d43d07ce05e7",
     scryfall_id = "03b6dc43-62d3-4572-a2e1-b0e67dcc21c7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Permafrost Trap",
         mana_cost = mana!("{2}{U}{U}"),

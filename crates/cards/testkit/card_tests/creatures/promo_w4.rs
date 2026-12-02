@@ -1,0 +1,54 @@
+//! Wave 4 zero-gate promoted creature card tests (`promo-crea-1`).
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+mod body_of_jukai;
+mod crawling_filth;
+mod dimir_guildmage;
+mod dimir_infiltrator;
+mod freewind_equenaut;
+mod frenzied_goblin;
+mod ghor_clan_savage;
+mod harbinger_of_spring;
+mod heartless_hidetsugu;
+mod helldozer;
+mod higure_the_still_wind;
+mod indebted_samurai;
+mod ink_eyes_servant_of_oni;
+mod isao_enlightened_bushi;
+mod jedit_ojanen_of_efrava;
+mod juniper_order_ranger;
+mod kaijin_of_the_vanishing_touch;
+mod kami_of_the_honored_dead;
+mod karplusan_wolverine;
+mod kyoki_sanity_s_eclipse;
+mod lifespinner;
+mod loam_dweller;
+mod mannichi_the_fevered_dream;
+mod matsu_tribe_sniper;
+mod minamo_sightbender;
+mod mistblade_shinobi;
+mod moonlit_strider;
+mod ninja_of_the_deep_hours;
+mod nullmage_shepherd;
+mod ogre_recluse;
+mod okiba_gang_shinobi;
+mod okina_nightwatch;
+mod primal_forcemage;
+mod pus_kami;
+mod ronin_cliffrider;
+mod sakiko_mother_of_summer;
+mod sakura_tribe_springcaller;
+mod sandsower;
+mod scourge_of_numai;
+mod shinka_gatekeeper;
+mod silverstorm_samurai;
+mod takeno_s_cavalry;
+mod takenuma_bleeder;
+mod throat_slitter;
+mod tomorrow_azami_s_familiar;
+mod toshiro_umezawa;
+mod traproot_kami;
+mod yomiji_who_bars_the_way;
+mod yukora_the_prisoner;

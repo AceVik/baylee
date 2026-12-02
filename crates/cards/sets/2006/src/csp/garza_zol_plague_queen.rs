@@ -15,7 +15,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FLYING.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Garza Zol, Plague Queen",
         mana_cost = mana!("{4}{U}{B}{R}"),

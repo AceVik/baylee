@@ -11,7 +11,7 @@ card!(
     oracle_id = "9be48462-2ec0-4d28-9977-f0232e8a1333",
     scryfall_id = "e0152975-790a-40e4-993e-a970676a2d32",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clinging Mists",
         mana_cost = mana!("{2}{G}"),

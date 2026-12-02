@@ -14,7 +14,7 @@ card!(
     scryfall_id = "3b3351bb-5c4e-498b-b6c9-94f571baffd5",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kiyomaro, First to Stand",
         mana_cost = mana!("{3}{W}{W}"),

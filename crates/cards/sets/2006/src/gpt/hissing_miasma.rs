@@ -12,7 +12,7 @@ card!(
     oracle_id = "e257d8e0-06e9-433d-a750-1962db399388",
     scryfall_id = "f394fd39-842f-4c98-b857-bdad3fd09758",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hissing Miasma",
         mana_cost = mana!("{1}{B}{B}"),

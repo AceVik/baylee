@@ -11,7 +11,7 @@ card!(
     oracle_id = "4f5a7b65-b7f4-4bad-acfd-35edfb8f86a7",
     scryfall_id = "a5928146-27c6-47f6-8f09-43fe80359309",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phytohydra",
         mana_cost = mana!("{2}{G}{W}{W}"),

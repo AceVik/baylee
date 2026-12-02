@@ -14,7 +14,7 @@ card!(
     index = index::DRAGON_THRONE_OF_TARKIR,
     oracle_id = "93e40d56-18fd-42e1-a598-636aab79b836",
     scryfall_id = "d508e6a6-034c-424d-993e-7354ce212f13",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dragon Throne of Tarkir",
         mana_cost = mana!("{4}"),

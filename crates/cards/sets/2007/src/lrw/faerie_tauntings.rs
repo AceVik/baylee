@@ -11,7 +11,7 @@ card!(
     oracle_id = "5c5d1a62-3b83-4812-82bb-d95b39b990b4",
     scryfall_id = "33727782-dafd-4a7c-96dd-6ffaf667cc6b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Faerie Tauntings",
         mana_cost = mana!("{2}{B}"),

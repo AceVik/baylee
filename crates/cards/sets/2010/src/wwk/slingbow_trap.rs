@@ -18,7 +18,7 @@ card!(
     oracle_id = "66ce0ae5-7000-4e4a-891f-f571f0e58cd7",
     scryfall_id = "def592b9-9d8b-4e2d-9b52-e1bc9f4bd019",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slingbow Trap",
         mana_cost = mana!("{3}{G}"),

@@ -1,0 +1,54 @@
+//! Wave 4 promoted artifact card tests (`promo_w4`), one module per card.
+
+#[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
+use super::*;
+
+mod armory_of_iroas;
+mod avarice_amulet;
+mod batterskull;
+mod bubbling_cauldron;
+mod conjurer_s_closet;
+mod conversion_chamber;
+mod cranial_archive;
+mod deserter_s_quarters;
+mod dragon_throne_of_tarkir;
+mod executioner_s_hood;
+mod gallows_at_willow_hill;
+mod heart_piercer_bow;
+mod helvault;
+mod hot_soup;
+mod izzet_keyrune;
+mod lashwrithe;
+mod mindcrank;
+mod mycosynth_wellspring;
+mod necropouncer;
+mod obelisk_of_urd;
+mod pyromancer_s_gauntlet;
+mod razortip_whip;
+mod sai_of_the_shinobi;
+mod sands_of_delirium;
+mod scroll_of_avacyn;
+mod scroll_of_griselbrand;
+mod shield_of_the_avatar;
+mod shrine_of_boundless_growth;
+mod shrine_of_burning_rage;
+mod shrine_of_loyal_legions;
+mod shrine_of_piercing_vision;
+mod sickleslicer;
+mod siren_song_lyre;
+mod skinwing;
+mod skyblinder_staff;
+mod slab_hammer;
+mod sphere_of_the_suns;
+mod spine_of_ish_sah;
+mod staff_of_the_death_magus;
+mod staff_of_the_flame_magus;
+mod staff_of_the_mind_magus;
+mod staff_of_the_sun_magus;
+mod staff_of_the_wild_magus;
+mod strandwalker;
+mod sword_of_feast_and_famine;
+mod tormentor_s_trident;
+mod vessel_of_endless_rest;
+mod warden_of_the_wall;
+mod wolfhunter_s_quiver;

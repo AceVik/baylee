@@ -28,7 +28,7 @@ card!(
     oracle_id = "1658528b-df40-44fd-b3f6-eb042706c522",
     scryfall_id = "51c3e47b-a788-46b7-bf15-1216692e637a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elder Pine of Jukai",
         mana_cost = mana!("{2}{G}"),

@@ -20,7 +20,7 @@ card!(
     index = index::STAFF_OF_THE_MIND_MAGUS,
     oracle_id = "1466687f-cfe1-4e6e-ad8e-dca5e8e4c06d",
     scryfall_id = "cf76bee3-2b69-4c7b-9b7c-1a9f4bbcfde0",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Staff of the Mind Magus",
         mana_cost = mana!("{3}"),

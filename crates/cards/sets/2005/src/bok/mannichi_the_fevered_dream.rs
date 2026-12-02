@@ -12,7 +12,7 @@ card!(
     scryfall_id = "b403bdbb-13ab-43dd-a994-d45b994f6e0e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mannichi, the Fevered Dream",
         mana_cost = mana!("{2}{R}"),

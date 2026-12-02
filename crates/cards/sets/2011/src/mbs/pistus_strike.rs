@@ -12,7 +12,7 @@ card!(
     oracle_id = "138f9daa-19d4-4290-94a7-09e00dbcebb0",
     scryfall_id = "1a2918d6-50f7-4bc1-aef2-930a5c84be8d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pistus Strike",
         mana_cost = mana!("{2}{G}"),

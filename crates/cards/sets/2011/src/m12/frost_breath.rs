@@ -10,7 +10,7 @@ card!(
     oracle_id = "382097b3-f753-493c-bde4-101c0538feb4",
     scryfall_id = "393fc485-d3c1-4826-933d-89f66df769d4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Frost Breath",
         mana_cost = mana!("{2}{U}"),

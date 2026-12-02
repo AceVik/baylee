@@ -11,7 +11,7 @@ card!(
     oracle_id = "ed8bc0f2-5a65-4eb4-bf88-3642a55b6889",
     scryfall_id = "dc2f0652-acb6-4392-968e-7d0e9143a925",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Razorjaw Oni",
         mana_cost = mana!("{3}{B}"),

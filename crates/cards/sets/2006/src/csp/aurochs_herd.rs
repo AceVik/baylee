@@ -22,7 +22,7 @@ card!(
     scryfall_id = "d757b3ad-b808-4506-934e-727e065f66c1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aurochs Herd",
         mana_cost = mana!("{5}{G}"),

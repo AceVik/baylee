@@ -11,7 +11,7 @@ card!(
     oracle_id = "53cbc12d-e182-4cde-8967-9b2664daa817",
     scryfall_id = "f1a68a28-05fa-4c6e-896d-ddb9aea3a38d",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Demonic Collusion",
         mana_cost = mana!("{3}{B}{B}"),

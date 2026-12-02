@@ -13,7 +13,7 @@ card!(
     scryfall_id = "bf35807a-a003-4a99-a883-03b8e097f1b2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wizened Snitches",
         mana_cost = mana!("{3}{U}"),

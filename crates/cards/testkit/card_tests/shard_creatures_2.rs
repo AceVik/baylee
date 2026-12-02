@@ -19,5 +19,7 @@ pub mod creatures {
     mod mv_8;
     mod nether_shadow;
     mod pkg5_non_triggered;
+    mod promo_w4;
+    mod promo_w4b;
     mod sengir_vampire;
 }

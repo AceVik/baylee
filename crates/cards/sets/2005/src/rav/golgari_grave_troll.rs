@@ -13,7 +13,7 @@ card!(
     oracle_id = "686f4a37-b5e4-46d4-9e0e-11794b2d12cd",
     scryfall_id = "d332acbc-6224-43bc-a509-3a7edc877423",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Golgari Grave-Troll",
         mana_cost = mana!("{4}{G}"),

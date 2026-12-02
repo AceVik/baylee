@@ -11,7 +11,7 @@ card!(
     oracle_id = "8f1e8f25-ee23-40a6-a3f2-369bb960267f",
     scryfall_id = "bc3c1a8e-3bdb-42cf-9442-5de7e4670d66",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Carrion Call",
         mana_cost = mana!("{3}{G}"),

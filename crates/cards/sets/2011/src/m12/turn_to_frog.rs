@@ -11,7 +11,7 @@ card!(
     oracle_id = "74c4c1e2-c50d-4c8f-889a-0d5674dc6d67",
     scryfall_id = "5c2410cc-4094-48c4-a219-b4fc385b3746",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Turn to Frog",
         mana_cost = mana!("{1}{U}"),

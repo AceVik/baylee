@@ -15,7 +15,7 @@ card!(
     scryfall_id = "48574974-bdbb-40e8-916a-44c54b08b501",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REACH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Frostweb Spider",
         mana_cost = mana!("{2}{G}"),

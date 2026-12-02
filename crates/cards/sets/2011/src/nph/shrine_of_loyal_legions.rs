@@ -16,7 +16,7 @@ card!(
     index = index::SHRINE_OF_LOYAL_LEGIONS,
     oracle_id = "9696ad3d-2e17-4ab7-88ee-3c56a632b7a8",
     scryfall_id = "d13563c7-abe0-4760-9b4c-841de47dbc46",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shrine of Loyal Legions",
         mana_cost = mana!("{2}"),

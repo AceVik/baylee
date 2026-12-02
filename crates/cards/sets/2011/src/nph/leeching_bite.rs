@@ -12,7 +12,7 @@ card!(
     oracle_id = "42e4a55b-12c8-4ad0-a27d-28bbdbb06940",
     scryfall_id = "1c3bdbeb-c376-42bd-af2a-251cd7ac704c",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leeching Bite",
         mana_cost = mana!("{1}{G}"),

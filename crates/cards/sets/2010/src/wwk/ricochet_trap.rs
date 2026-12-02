@@ -14,7 +14,7 @@ card!(
     oracle_id = "15df3467-c67e-4ae2-9e6f-ffb6ad288a5a",
     scryfall_id = "5d782375-9192-4ed0-bd79-f3404e5a1b01",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ricochet Trap",
         mana_cost = mana!("{3}{R}"),

@@ -15,7 +15,7 @@ card!(
     oracle_id = "b0d60856-80f9-4c64-9768-28a0a690ecb1",
     scryfall_id = "481b1eb5-9fbb-4e27-8d0a-5ca6c34179b6",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Twilight Drover",
         mana_cost = mana!("{2}{W}"),

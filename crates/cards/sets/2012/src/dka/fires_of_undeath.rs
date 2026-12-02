@@ -11,7 +11,7 @@ card!(
     oracle_id = "205bcab6-8b6b-4d09-9890-0b7391d59788",
     scryfall_id = "6d94aaa4-c2fd-4714-9198-8415158b9c4d",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fires of Undeath",
         mana_cost = mana!("{2}{R}"),

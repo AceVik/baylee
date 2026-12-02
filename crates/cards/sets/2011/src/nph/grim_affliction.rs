@@ -10,7 +10,7 @@ card!(
     oracle_id = "411ba1a2-30bb-4618-b874-6be0d996f07d",
     scryfall_id = "d8145805-daa8-43c0-9f22-e6829f6ed390",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grim Affliction",
         mana_cost = mana!("{2}{B}"),

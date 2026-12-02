@@ -10,7 +10,7 @@ card!(
     oracle_id = "6ee7b00b-b875-48e2-92f2-889c154b0f82",
     scryfall_id = "fb209cf5-ac7b-4521-b488-ef72451e3a25",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quicksilver Geyser",
         mana_cost = mana!("{4}{U}"),

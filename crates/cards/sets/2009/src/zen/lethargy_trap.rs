@@ -12,7 +12,7 @@ card!(
     oracle_id = "7356319d-1485-426b-80a7-9700d6684ac9",
     scryfall_id = "351aa3f2-864a-4921-a01c-8712560087bb",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lethargy Trap",
         mana_cost = mana!("{3}{U}"),

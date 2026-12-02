@@ -18,7 +18,7 @@ card!(
     scryfall_id = "f43fe8e0-23ab-4fe7-8a48-1902be142c6a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Body of Jukai",
         mana_cost = mana!("{7}{G}{G}"),

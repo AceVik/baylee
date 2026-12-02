@@ -12,7 +12,7 @@ card!(
     oracle_id = "6f214306-1664-41ec-b999-1b7471bbcbd6",
     scryfall_id = "2d344791-5d5c-40c5-99c7-931954ea39d1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Feast of Flesh",
         mana_cost = mana!("{B}"),

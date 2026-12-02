@@ -16,7 +16,7 @@ card!(
     oracle_id = "ee397a87-6933-4d2d-aac6-8dc4e96d524b",
     scryfall_id = "bfa3d318-83ff-41db-b33a-e4f5b7cd7a77",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Takenuma Bleeder",
         mana_cost = mana!("{2}{B}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "c18bce4a-9afb-4b91-bc9a-d62634b0f8dd",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Adarkar Windform",
         mana_cost = mana!("{4}{U}"),

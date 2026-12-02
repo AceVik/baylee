@@ -11,7 +11,7 @@ card!(
     oracle_id = "90ba0366-57ff-4dc4-a290-3925548129ce",
     scryfall_id = "a9c1c674-0742-45be-afd5-2dbcd6b499ae",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Train of Thought",
         mana_cost = mana!("{1}{U}"),

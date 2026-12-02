@@ -12,7 +12,7 @@ card!(
     oracle_id = "72e61b73-980c-4ee4-b529-a367897620ec",
     scryfall_id = "762499b4-4b4f-456e-8a03-2de300b2db5e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shinen of Fear's Chill",
         mana_cost = mana!("{4}{B}"),

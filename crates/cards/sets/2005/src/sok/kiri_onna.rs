@@ -23,7 +23,7 @@ card!(
     oracle_id = "e09661d4-858b-43a8-b6a4-ba76f7a69777",
     scryfall_id = "dafb963c-18a5-4770-afb9-0121c614de40",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kiri-Onna",
         mana_cost = mana!("{4}{U}"),

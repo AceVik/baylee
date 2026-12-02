@@ -23,7 +23,7 @@ card!(
     scryfall_id = "e189f09e-d637-4631-bae3-a5a583ada429",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Savra, Queen of the Golgari",
         mana_cost = mana!("{2}{B}{G}"),

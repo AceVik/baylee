@@ -29,7 +29,7 @@ card!(
     oracle_id = "0fb26acd-891d-471d-98d8-73c6f940052b",
     scryfall_id = "c6a83083-f7c6-4ddf-aee9-538a1778697d",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lifespinner",
         mana_cost = mana!("{3}{G}"),

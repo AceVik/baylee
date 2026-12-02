@@ -11,7 +11,7 @@ card!(
     oracle_id = "fe725b27-49ef-41bc-91f9-9cd9871ad863",
     scryfall_id = "d6dcff21-5900-43c4-a38b-cdc19c704ce4",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shattering Spree",
         mana_cost = mana!("{R}"),

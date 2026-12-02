@@ -14,7 +14,7 @@ card!(
     scryfall_id = "2ab08d69-210b-4b06-88a2-45281a1a4e1e",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stinkweed Imp",
         mana_cost = mana!("{2}{B}"),

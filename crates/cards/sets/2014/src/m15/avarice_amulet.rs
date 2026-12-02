@@ -20,7 +20,7 @@ card!(
     index = index::AVARICE_AMULET,
     oracle_id = "4c71074b-b8bf-47f4-87e4-67c275abdbc5",
     scryfall_id = "ec56727f-6280-4625-96b9-9b599af0dada",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Avarice Amulet",
         mana_cost = mana!("{4}"),

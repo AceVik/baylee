@@ -16,7 +16,7 @@ card!(
     scryfall_id = "16384575-d0bc-4826-966e-a4bf6ae6ab97",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::FIRST_STRIKE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Firemane Angel",
         mana_cost = mana!("{3}{R}{W}{W}"),

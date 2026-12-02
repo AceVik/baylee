@@ -13,7 +13,7 @@ card!(
     scryfall_id = "752f8672-1c37-4ab2-b290-fe3147784475",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kagemaro, First to Suffer",
         mana_cost = mana!("{3}{B}{B}"),

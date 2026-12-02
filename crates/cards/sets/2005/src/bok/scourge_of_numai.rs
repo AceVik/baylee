@@ -16,7 +16,7 @@ card!(
     oracle_id = "540d1878-7afe-48a5-8b40-3dd1b06a024a",
     scryfall_id = "b7692ef1-bfae-411d-a589-f493128ef44b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scourge of Numai",
         mana_cost = mana!("{3}{B}"),

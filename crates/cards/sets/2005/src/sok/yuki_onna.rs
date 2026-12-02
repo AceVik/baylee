@@ -23,7 +23,7 @@ card!(
     oracle_id = "8f867a2c-f17b-4608-bca7-5b49d1387bc7",
     scryfall_id = "63c6e1cd-e25d-41ff-a918-c495998376d8",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Yuki-Onna",
         mana_cost = mana!("{3}{R}"),

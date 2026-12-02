@@ -11,7 +11,7 @@ card!(
     oracle_id = "4dcfd397-9d29-420c-8fd8-c7c2a99de122",
     scryfall_id = "c4a15a09-cf68-411a-a18d-aaad00d308c9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nullmage Shepherd",
         mana_cost = mana!("{3}{G}"),

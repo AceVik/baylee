@@ -12,7 +12,7 @@ card!(
     oracle_id = "cd954a2a-5799-4c65-af8a-47adb1ce5e91",
     scryfall_id = "b09ab22e-aa22-4d6b-87c6-970563486f21",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kitsune Dawnblade",
         mana_cost = mana!("{4}{W}"),

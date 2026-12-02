@@ -17,7 +17,7 @@ card!(
     oracle_id = "3c59ab03-8744-4148-be06-eb1b0147f2cc",
     scryfall_id = "c6725b96-7390-4599-9d5f-ba08755605af",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Eyes of the Wisent",
         mana_cost = mana!("{1}{G}"),

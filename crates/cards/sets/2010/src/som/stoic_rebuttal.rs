@@ -11,7 +11,7 @@ card!(
     oracle_id = "6dd5782d-2d1a-4d6b-8381-e15d0d5be24f",
     scryfall_id = "e9f8146e-ca33-4fa2-8f39-5a44b0db4bd6",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stoic Rebuttal",
         mana_cost = mana!("{1}{U}{U}"),

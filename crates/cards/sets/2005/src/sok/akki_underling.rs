@@ -11,7 +11,7 @@ card!(
     oracle_id = "91f95d83-3637-4cf8-af6c-56bc4e4b2591",
     scryfall_id = "106382db-56aa-4061-9d1e-17821937f1de",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Akki Underling",
         mana_cost = mana!("{1}{R}"),

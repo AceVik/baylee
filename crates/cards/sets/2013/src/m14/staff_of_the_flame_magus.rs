@@ -20,7 +20,7 @@ card!(
     index = index::STAFF_OF_THE_FLAME_MAGUS,
     oracle_id = "fc71710a-8294-4370-89da-7ab1c2b38d19",
     scryfall_id = "0fd137db-296a-4c17-ba46-8b189d96c1f9",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Staff of the Flame Magus",
         mana_cost = mana!("{3}"),

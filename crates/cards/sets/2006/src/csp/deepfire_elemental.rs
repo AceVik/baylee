@@ -16,7 +16,7 @@ card!(
     oracle_id = "c8119ebe-aedd-4bdb-8f7f-368674a049fd",
     scryfall_id = "d81fc89c-6eb8-4b75-bbaf-a7eb9679bab2",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deepfire Elemental",
         mana_cost = mana!("{4}{B}{R}"),

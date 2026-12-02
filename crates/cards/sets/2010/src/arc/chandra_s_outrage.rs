@@ -10,7 +10,7 @@ card!(
     oracle_id = "47437865-0032-4f47-b0ab-034cc841bb84",
     scryfall_id = "edbfe793-6644-43ed-bbe1-e122c01c5e53",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chandra's Outrage",
         mana_cost = mana!("{2}{R}{R}"),

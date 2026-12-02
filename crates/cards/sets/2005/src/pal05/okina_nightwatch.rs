@@ -11,7 +11,7 @@ card!(
     oracle_id = "d1c222fe-0ca7-415b-a28a-3b704df53d66",
     scryfall_id = "2eea50b1-ba6e-4c57-9b49-488b883be638",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Okina Nightwatch",
         mana_cost = mana!("{4}{G}"),

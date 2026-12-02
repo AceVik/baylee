@@ -11,7 +11,7 @@ card!(
     oracle_id = "8b96c334-82c7-4511-805e-f04c27514d7c",
     scryfall_id = "b2e59ba7-e4e1-4c51-a34c-17a48850a0f5",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Desperate Ravings",
         mana_cost = mana!("{1}{R}"),

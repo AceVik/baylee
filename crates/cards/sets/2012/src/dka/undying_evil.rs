@@ -10,7 +10,7 @@ card!(
     oracle_id = "3ceaeb1b-8b25-453d-ac09-e466cfdd9c77",
     scryfall_id = "325f2243-54fd-484b-a742-166cea7ec179",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Undying Evil",
         mana_cost = mana!("{B}"),

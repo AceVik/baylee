@@ -11,7 +11,7 @@ card!(
     oracle_id = "00e36265-0cd8-4084-adf5-d1ed44f0d689",
     scryfall_id = "4d6220b4-a5b8-45c8-9422-fab9eb32322c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Harvest Pyre",
         mana_cost = mana!("{1}{R}"),

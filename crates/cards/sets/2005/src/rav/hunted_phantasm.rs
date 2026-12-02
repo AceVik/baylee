@@ -13,7 +13,7 @@ card!(
     oracle_id = "ef4b334b-8407-4147-b434-602e59806906",
     scryfall_id = "faec8ab3-80c6-4b8f-a60d-50cc683e66b4",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hunted Phantasm",
         mana_cost = mana!("{1}{U}{U}"),

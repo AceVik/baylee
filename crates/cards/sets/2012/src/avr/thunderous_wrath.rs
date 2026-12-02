@@ -11,7 +11,7 @@ card!(
     oracle_id = "78260893-c443-44c8-ab45-ce86ef347d98",
     scryfall_id = "804458a2-5376-462d-a2cd-fa596750c0aa",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thunderous Wrath",
         mana_cost = mana!("{4}{R}{R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "8f0ab2fb-297a-4824-8d2c-0120eec09e5e",
     scryfall_id = "ae586221-c13c-4f4e-83ae-9b1ab0aeae61",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sound the Call",
         mana_cost = mana!("{2}{G}"),

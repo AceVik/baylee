@@ -12,7 +12,7 @@ card!(
     scryfall_id = "2c4625b7-c8b1-4fdf-af9f-935313436b35",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Masumaro, First to Live",
         mana_cost = mana!("{3}{G}{G}{G}"),

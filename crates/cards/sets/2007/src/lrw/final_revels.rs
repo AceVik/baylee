@@ -12,7 +12,7 @@ card!(
     oracle_id = "978aef8e-6af8-4838-97ce-afb84baa9edc",
     scryfall_id = "99f3744a-71c4-4a54-9e1c-92420526b792",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Final Revels",
         mana_cost = mana!("{4}{B}"),

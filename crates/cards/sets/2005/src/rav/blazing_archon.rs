@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f5e43875-ab5e-4233-892d-fc2c5687fae8",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Blazing Archon",
         mana_cost = mana!("{6}{W}{W}{W}"),

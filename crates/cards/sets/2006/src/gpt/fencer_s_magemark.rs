@@ -12,7 +12,7 @@ card!(
     oracle_id = "5f08f79e-bbbe-4af0-ade6-9ad006a5a0d3",
     scryfall_id = "318a33fb-8b36-4dad-9eef-e0e601723f78",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fencer's Magemark",
         mana_cost = mana!("{2}{R}"),

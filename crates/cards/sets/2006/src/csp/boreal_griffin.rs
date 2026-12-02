@@ -13,7 +13,7 @@ card!(
     scryfall_id = "36638e20-0a1d-4ea3-936c-2ea74add868a",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boreal Griffin",
         mana_cost = mana!("{3}{W}{W}"),

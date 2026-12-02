@@ -13,7 +13,7 @@ card!(
     oracle_id = "c4f1d8c8-29e5-43fe-8281-7d42d0173dc5",
     scryfall_id = "a598d08d-c9d4-4de5-bef5-998dd115b8b6",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Minamo Sightbender",
         mana_cost = mana!("{1}{U}"),

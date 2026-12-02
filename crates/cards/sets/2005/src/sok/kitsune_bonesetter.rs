@@ -11,7 +11,7 @@ card!(
     oracle_id = "a64684bc-61b2-4261-8749-fc8cae9e2fd5",
     scryfall_id = "a94c12e0-8eb1-43f9-a421-43ca9bcffb0e",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kitsune Bonesetter",
         mana_cost = mana!("{2}{W}"),

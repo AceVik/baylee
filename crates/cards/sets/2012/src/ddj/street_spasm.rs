@@ -17,7 +17,7 @@ card!(
     oracle_id = "95385d84-550c-4d6c-a889-62bdbc1d518d",
     scryfall_id = "753bc05b-cb42-4b83-a69d-cad2b94cfd46",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Street Spasm",
         mana_cost = mana!("{X}{R}"),

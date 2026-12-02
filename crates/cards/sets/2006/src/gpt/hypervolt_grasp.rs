@@ -22,7 +22,7 @@ card!(
     oracle_id = "269a2b53-52d7-4032-ba62-7b7742e7a159",
     scryfall_id = "fdaa3c6e-1f8a-4580-8e03-e670f50ab958",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hypervolt Grasp",
         mana_cost = mana!("{2}{R}"),

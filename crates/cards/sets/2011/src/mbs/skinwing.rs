@@ -13,7 +13,7 @@ card!(
     index = index::SKINWING,
     oracle_id = "100c877d-4cce-4b96-8f21-a4f8a43e7d84",
     scryfall_id = "3c65e0ff-7dab-4090-8a99-f42d486728c9",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skinwing",
         mana_cost = mana!("{4}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "667cffdd-8951-4223-8895-fa46e9f14b96",
     scryfall_id = "4126e0e5-9b23-496f-8a09-7a35499f9a09",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fuel for the Cause",
         mana_cost = mana!("{2}{U}{U}"),

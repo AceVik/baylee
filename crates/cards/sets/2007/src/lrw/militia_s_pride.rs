@@ -18,7 +18,7 @@ card!(
     oracle_id = "d311154b-4742-49e5-9b65-4de2d3e0d50b",
     scryfall_id = "53c8cde1-e447-422e-aed0-2571a77d3d29",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Militia's Pride",
         mana_cost = mana!("{1}{W}"),

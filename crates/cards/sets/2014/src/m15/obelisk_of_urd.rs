@@ -11,7 +11,7 @@ card!(
     index = index::OBELISK_OF_URD,
     oracle_id = "e2ef3a24-9e78-47fc-9192-049aa0ddb7a0",
     scryfall_id = "c610beb6-6fd5-4230-ae74-240a005d5c8c",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Obelisk of Urd",
         mana_cost = mana!("{6}"),

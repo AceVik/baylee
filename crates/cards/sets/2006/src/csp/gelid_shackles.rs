@@ -13,7 +13,7 @@ card!(
     oracle_id = "45ca8431-befd-4542-9dd7-503bf1afaac5",
     scryfall_id = "d372bb70-2d2a-4c44-8f69-4abff8ba7c2a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gelid Shackles",
         mana_cost = mana!("{W}"),

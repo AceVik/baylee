@@ -11,7 +11,7 @@ card!(
     oracle_id = "6ac470a1-c2be-4971-a5ca-10bb189ebe4d",
     scryfall_id = "d5592573-2889-40b1-b1d5-c2802482549a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Frenzied Goblin",
         mana_cost = mana!("{R}"),

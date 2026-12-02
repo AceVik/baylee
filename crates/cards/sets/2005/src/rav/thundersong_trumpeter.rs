@@ -11,7 +11,7 @@ card!(
     oracle_id = "6ad87598-5b57-496c-96ec-c04fe0616b6b",
     scryfall_id = "0a98e91c-9518-4dcf-90a1-610d2d977e0c",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thundersong Trumpeter",
         mana_cost = mana!("{R}{W}"),

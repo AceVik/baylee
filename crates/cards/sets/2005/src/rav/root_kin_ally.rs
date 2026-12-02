@@ -12,7 +12,7 @@ card!(
     oracle_id = "99d0876f-174b-4cfe-aa52-f3d5434f6cba",
     scryfall_id = "5840c324-4dd4-41fe-9af2-593314ab685e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Root-Kin Ally",
         mana_cost = mana!("{4}{G}{G}"),

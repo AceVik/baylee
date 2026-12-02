@@ -11,7 +11,7 @@ card!(
     oracle_id = "3f0a0a15-613a-4864-9309-a340dc4cf94d",
     scryfall_id = "9387f821-10ec-4698-9697-ad37084b4861",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rally the Peasants",
         mana_cost = mana!("{2}{W}"),

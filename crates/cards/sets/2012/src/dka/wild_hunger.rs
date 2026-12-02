@@ -11,7 +11,7 @@ card!(
     oracle_id = "9d250088-d5f2-40ed-bdb7-a6decce0fb67",
     scryfall_id = "5d42861d-4dff-41c6-83bb-d599230f7ed1",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wild Hunger",
         mana_cost = mana!("{2}{G}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "66c05acc-7cb2-4a06-9e6f-cb9419298385",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shinen of Fury's Fire",
         mana_cost = mana!("{2}{R}"),

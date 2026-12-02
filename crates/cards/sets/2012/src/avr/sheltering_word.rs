@@ -10,7 +10,7 @@ card!(
     oracle_id = "77aaaad5-7960-453d-b024-6dacbca3d606",
     scryfall_id = "93cd9be4-1ce4-4a7c-b2a6-98d3fde0a92b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sheltering Word",
         mana_cost = mana!("{1}{G}"),

@@ -16,7 +16,7 @@ card!(
     oracle_id = "d14a8d90-13c0-4eb0-ab7b-86edb2c7fb96",
     scryfall_id = "034522ae-f531-44d9-b186-ada046ce0abc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Artillerize",
         mana_cost = mana!("{3}{R}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "fee392d9-a961-4f41-81ba-ab1b87c931fa",
     scryfall_id = "bb03bc2b-6d39-4315-964c-ca7db2db054a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Indebted Samurai",
         mana_cost = mana!("{3}{W}"),

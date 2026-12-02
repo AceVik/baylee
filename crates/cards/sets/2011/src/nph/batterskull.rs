@@ -14,7 +14,7 @@ card!(
     index = index::BATTERSKULL,
     oracle_id = "d12e5ce0-5705-4c35-9a93-b883db52c80c",
     scryfall_id = "b7f16fdf-a3f5-462d-a64a-789d893b6ef5",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Batterskull",
         mana_cost = mana!("{5}"),

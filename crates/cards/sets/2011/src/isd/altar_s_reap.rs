@@ -11,7 +11,7 @@ card!(
     oracle_id = "6a125750-2b8c-4f9d-8173-ac8d14c91ddb",
     scryfall_id = "1db55625-25a5-46eb-9d9c-9b3ed219359f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Altar's Reap",
         mana_cost = mana!("{1}{B}"),

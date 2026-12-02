@@ -11,7 +11,7 @@ card!(
     oracle_id = "47f5ea79-2bf2-4e17-9c6d-e1cbcd9d30d1",
     scryfall_id = "1cb2fef2-e013-4eb8-a10e-ec3f88cd73ee",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Repel the Darkness",
         mana_cost = mana!("{2}{W}"),

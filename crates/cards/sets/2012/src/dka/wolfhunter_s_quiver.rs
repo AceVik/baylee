@@ -34,7 +34,7 @@ card!(
     index = index::WOLFHUNTER_S_QUIVER,
     oracle_id = "f1ebccc2-d12a-4440-8a73-86c1bc901feb",
     scryfall_id = "d84c9b19-9b4d-4a60-984f-636b749c8bcc",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wolfhunter's Quiver",
         mana_cost = mana!("{1}"),

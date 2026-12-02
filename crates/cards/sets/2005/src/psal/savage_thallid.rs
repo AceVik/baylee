@@ -21,7 +21,7 @@ card!(
     oracle_id = "309a57cb-cc08-4892-bc63-c424ca9c5b43",
     scryfall_id = "a87cbbdb-3bbc-48da-b5e3-fcdbddebec81",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Savage Thallid",
         mana_cost = mana!("{3}{G}{G}"),

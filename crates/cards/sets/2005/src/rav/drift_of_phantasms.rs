@@ -16,7 +16,7 @@ card!(
     keywords = KeywordSet::DEFENDER
         .union(KeywordSet::FLYING)
         .union(KeywordSet::TRANSMUTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Drift of Phantasms",
         mana_cost = mana!("{2}{U}"),

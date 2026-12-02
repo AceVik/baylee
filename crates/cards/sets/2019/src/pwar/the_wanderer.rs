@@ -13,7 +13,7 @@ card!(
     oracle_id = "4c2196e5-6ed7-4cd2-b8e7-f01aff236569",
     scryfall_id = "c6ec3686-cecd-4dee-8a68-c3e4baec25ca",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "The Wanderer",
         mana_cost = mana!("{3}{W}"),

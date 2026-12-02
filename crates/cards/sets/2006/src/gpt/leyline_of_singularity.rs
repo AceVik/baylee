@@ -11,7 +11,7 @@ card!(
     oracle_id = "bc9f159b-984d-4b9f-8904-b38b5cb79636",
     scryfall_id = "d40d7e5c-3b6d-4e42-b495-b3cd7ae0d808",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leyline of Singularity",
         mana_cost = mana!("{2}{U}{U}"),

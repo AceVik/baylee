@@ -22,7 +22,7 @@ card!(
     oracle_id = "a61f7653-4c55-472f-b37c-617b94d0fecd",
     scryfall_id = "4f635b35-48c8-43e8-9d74-c01d3c0c74e1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Loam Dweller",
         mana_cost = mana!("{1}{G}"),

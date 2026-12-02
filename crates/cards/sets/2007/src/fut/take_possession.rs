@@ -14,7 +14,7 @@ card!(
     scryfall_id = "a8632ab0-9b6d-4d32-8af9-c61e9206497f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SPLIT_SECOND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Take Possession",
         mana_cost = mana!("{5}{U}{U}"),

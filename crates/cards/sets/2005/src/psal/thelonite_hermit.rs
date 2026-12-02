@@ -14,7 +14,7 @@ card!(
     oracle_id = "69d2e5f3-2f4d-4a36-bcd5-181164ecd894",
     scryfall_id = "4271f5b2-32ca-4349-9a09-afffbdacf636",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thelonite Hermit",
         mana_cost = mana!("{3}{G}"),

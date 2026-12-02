@@ -11,7 +11,7 @@ card!(
     oracle_id = "0040db73-ac11-4c15-a1ac-5a2c4c085f09",
     scryfall_id = "a7a14b58-e0d9-4203-a9da-ad8e997a7936",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Instill Infection",
         mana_cost = mana!("{3}{B}"),

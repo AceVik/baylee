@@ -10,7 +10,7 @@ card!(
     oracle_id = "d465a3d6-5830-456c-8e7a-908b464db846",
     scryfall_id = "9f17e624-219a-4e76-bfe0-f49c9ddd4a6d",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Inspired Charge",
         mana_cost = mana!("{2}{W}{W}"),

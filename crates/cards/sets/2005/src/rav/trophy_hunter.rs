@@ -16,7 +16,7 @@ card!(
     oracle_id = "d2c68c15-761e-4aea-89d8-f7fe8f44905c",
     scryfall_id = "f18d1047-9010-437c-94ab-7a8ad3a0250f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trophy Hunter",
         mana_cost = mana!("{2}{G}"),

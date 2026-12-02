@@ -13,7 +13,7 @@ card!(
     oracle_id = "d719b761-a35d-4cec-b3fe-f0fc64278677",
     scryfall_id = "3ed39bd7-d059-4a44-9f03-0f628dcdb119",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fool's Demise",
         mana_cost = mana!("{4}{U}"),

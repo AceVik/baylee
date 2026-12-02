@@ -11,7 +11,7 @@ card!(
     oracle_id = "01003192-8927-4e55-8dd9-e9e088a3fbe4",
     scryfall_id = "4b748d8b-898f-4b55-bc33-f5bbbc823c45",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spell Contortion",
         mana_cost = mana!("{2}{U}"),

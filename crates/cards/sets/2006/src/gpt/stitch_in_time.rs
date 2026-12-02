@@ -10,7 +10,7 @@ card!(
     oracle_id = "59b2a90e-542f-4fb0-b290-ac79dc2892a4",
     scryfall_id = "da3a311a-d2c2-4bd1-aa39-9e6f4eb51960",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stitch in Time",
         mana_cost = mana!("{1}{U}{R}"),

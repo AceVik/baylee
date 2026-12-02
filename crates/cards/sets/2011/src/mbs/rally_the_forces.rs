@@ -10,7 +10,7 @@ card!(
     oracle_id = "4145c75d-d052-40d2-8ef4-0a08071582b8",
     scryfall_id = "8f251c71-0e83-424d-9e0e-85790289087c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rally the Forces",
         mana_cost = mana!("{2}{R}"),

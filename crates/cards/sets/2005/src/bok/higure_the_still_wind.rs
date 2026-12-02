@@ -21,7 +21,7 @@ card!(
     scryfall_id = "f7b96d12-6309-48d1-bbdc-7bc88f4e2518",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Higure, the Still Wind",
         mana_cost = mana!("{3}{U}{U}"),

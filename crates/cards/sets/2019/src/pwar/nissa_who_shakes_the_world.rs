@@ -19,7 +19,7 @@ card!(
     oracle_id = "5aa3abf1-d56b-4f42-8c84-7e5a2c15ee0f",
     scryfall_id = "f857bbe4-5619-4733-a0c7-69700f2ef4f3",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nissa, Who Shakes the World",
         mana_cost = mana!("{3}{G}{G}"),

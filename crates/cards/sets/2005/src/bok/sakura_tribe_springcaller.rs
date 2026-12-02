@@ -11,7 +11,7 @@ card!(
     oracle_id = "675a0eff-4da0-45cd-9371-fca96c313f4c",
     scryfall_id = "b2ca7687-ba90-4479-8c6e-ece3f29fff12",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sakura-Tribe Springcaller",
         mana_cost = mana!("{3}{G}"),

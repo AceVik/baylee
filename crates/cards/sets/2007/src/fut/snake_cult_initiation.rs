@@ -12,7 +12,7 @@ card!(
     oracle_id = "b6a64b19-e312-4e98-91bd-3bedca84eed3",
     scryfall_id = "93b47606-82d1-402c-b1c6-591457b10d86",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Snake Cult Initiation",
         mana_cost = mana!("{3}{B}"),

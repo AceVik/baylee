@@ -11,7 +11,7 @@ card!(
     oracle_id = "7792d3af-5c64-4d0a-a2b3-b903d787b0ab",
     scryfall_id = "8fdaf49b-9524-4824-807e-c40fcb381742",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shinka Gatekeeper",
         mana_cost = mana!("{2}{R}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "2546db90-1f6e-43f7-a116-2fefe67d489d",
     scryfall_id = "8007dd67-bde8-4c61-ac8e-a25abdf99467",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Turn the Tide",
         mana_cost = mana!("{1}{U}"),

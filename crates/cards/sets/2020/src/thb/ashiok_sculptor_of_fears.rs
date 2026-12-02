@@ -16,7 +16,7 @@ card!(
     oracle_id = "ce79bbd2-edf0-4d5e-9aaf-717ec3960c48",
     scryfall_id = "36a5fc37-e7bd-41a9-88ac-74a3f14fea8b",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ashiok, Sculptor of Fears",
         mana_cost = mana!("{4}{U}{B}"),

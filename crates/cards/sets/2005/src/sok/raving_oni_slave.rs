@@ -16,7 +16,7 @@ card!(
     oracle_id = "024ea14f-48b7-485d-8426-317d59f8262d",
     scryfall_id = "a4d16271-9302-463b-938d-01dad0c3ce29",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Raving Oni-Slave",
         mana_cost = mana!("{1}{B}"),

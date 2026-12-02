@@ -17,7 +17,7 @@ card!(
     oracle_id = "af55096c-af6b-479f-8257-144e596e89d8",
     scryfall_id = "23c5c72c-982c-4cfd-b576-089200b4cc04",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vindictive Mob",
         mana_cost = mana!("{4}{B}{B}"),

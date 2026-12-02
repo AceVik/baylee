@@ -18,7 +18,7 @@ card!(
     oracle_id = "f6889f57-2965-4a82-8556-fd91c6227058",
     scryfall_id = "7b5eea61-373a-4bca-a793-d6be7f6214e2",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Beastmaster's Magemark",
         mana_cost = mana!("{2}{G}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "6edf5767-10d3-40b0-bfce-daa8633888f6",
     scryfall_id = "31ffb2e6-b1bc-41c5-9e52-294c060b1d45",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spirit Loop",
         mana_cost = mana!("{1}{W}"),

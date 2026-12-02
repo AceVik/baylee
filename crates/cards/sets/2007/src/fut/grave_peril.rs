@@ -15,7 +15,7 @@ card!(
     oracle_id = "f5a74cee-6b17-4ed4-bc05-94fac53f87d7",
     scryfall_id = "2c216ff3-26e1-43bc-beb5-65fc7fd1b6db",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grave Peril",
         mana_cost = mana!("{1}{B}"),

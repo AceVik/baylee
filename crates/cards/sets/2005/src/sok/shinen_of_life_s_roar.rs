@@ -12,7 +12,7 @@ card!(
     oracle_id = "7b9b3347-a374-40fd-a12a-73187225194e",
     scryfall_id = "dad82af4-f004-4716-a17b-66a1ee31e128",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shinen of Life's Roar",
         mana_cost = mana!("{1}{G}"),

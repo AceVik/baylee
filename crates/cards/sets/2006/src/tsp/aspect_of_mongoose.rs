@@ -13,7 +13,7 @@ card!(
     oracle_id = "dcc55415-216e-4e18-83d6-43f301359f84",
     scryfall_id = "b3eb61f4-627b-4f42-85aa-eb676a035fbd",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aspect of Mongoose",
         mana_cost = mana!("{1}{G}"),

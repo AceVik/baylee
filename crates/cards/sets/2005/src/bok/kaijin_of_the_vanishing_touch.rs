@@ -13,7 +13,7 @@ card!(
     scryfall_id = "39e177ce-98bf-4fbc-83d1-1f64ca5d86c6",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kaijin of the Vanishing Touch",
         mana_cost = mana!("{1}{U}"),

@@ -19,7 +19,7 @@ card!(
     oracle_id = "066ba81e-b32d-4808-97ab-0b5f52d557e4",
     scryfall_id = "de21d433-5c2c-49c0-80d1-bf6e8471f9d4",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lashwrithe",
         mana_cost = mana!("{4}"),

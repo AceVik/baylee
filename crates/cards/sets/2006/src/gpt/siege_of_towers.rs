@@ -14,7 +14,7 @@ card!(
     oracle_id = "d8eb0897-0d2f-4f2d-a09b-87d57d5a0fa9",
     scryfall_id = "13bf0a97-2dcf-4d18-bb3f-92d0406c7b4b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Siege of Towers",
         mana_cost = mana!("{1}{R}"),

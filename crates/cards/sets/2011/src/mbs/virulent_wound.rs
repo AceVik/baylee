@@ -10,7 +10,7 @@ card!(
     oracle_id = "6a555c10-4dc2-455d-87b4-c7fdbf3d29a6",
     scryfall_id = "7ae09e1a-c257-45e9-88c8-7b1a7a6d714b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Virulent Wound",
         mana_cost = mana!("{B}"),

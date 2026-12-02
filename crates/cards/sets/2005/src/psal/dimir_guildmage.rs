@@ -13,7 +13,7 @@ card!(
     oracle_id = "1b6c67e5-5913-4db9-85d9-8dae57da02ee",
     scryfall_id = "0b963389-6231-4095-a1f4-33457ce51ff2",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dimir Guildmage",
         mana_cost = mana!("{U/B}{U/B}"),

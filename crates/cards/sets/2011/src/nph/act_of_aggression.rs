@@ -11,7 +11,7 @@ card!(
     oracle_id = "9d7624ea-ffff-470b-928b-bbac66ddbd1c",
     scryfall_id = "8d34c3aa-7d74-4a8b-898c-cb62b1f05989",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Act of Aggression",
         mana_cost = mana!("{3}{R/P}{R/P}"),

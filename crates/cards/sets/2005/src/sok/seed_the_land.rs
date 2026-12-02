@@ -11,7 +11,7 @@ card!(
     oracle_id = "75b39a67-6720-482f-935a-c142ca0f7891",
     scryfall_id = "ec1b0a4e-e52e-4d4e-9b12-24676d8571b1",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Seed the Land",
         mana_cost = mana!("{2}{G}{G}"),

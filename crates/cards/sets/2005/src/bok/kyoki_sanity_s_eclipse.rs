@@ -23,7 +23,7 @@ card!(
     scryfall_id = "dc0969e6-f667-4e29-a038-8569022cce32",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kyoki, Sanity's Eclipse",
         mana_cost = mana!("{4}{B}{B}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "338c06ec-47b5-47e7-9fe1-39ff381b36a5",
     scryfall_id = "542f97fa-6295-4c87-86a8-7ff2bc8b5e81",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mindstab",
         mana_cost = mana!("{5}{B}"),

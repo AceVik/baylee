@@ -12,7 +12,7 @@ card!(
     oracle_id = "0dc30c06-3900-44e8-9e63-c232e42c1b5c",
     scryfall_id = "920d7f7e-8df3-4465-be07-83cb340cffc1",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Marshaling Cry",
         mana_cost = mana!("{1}{W}{W}"),

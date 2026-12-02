@@ -18,7 +18,7 @@ card!(
     scryfall_id = "b8ec0916-f320-4fad-9ec5-99aeecfda0e3",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Torii Watchward",
         mana_cost = mana!("{4}{W}"),

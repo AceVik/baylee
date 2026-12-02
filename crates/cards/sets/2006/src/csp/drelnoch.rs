@@ -11,7 +11,7 @@ card!(
     oracle_id = "c25465a9-a0f3-48be-8bdf-4aa861da7d3e",
     scryfall_id = "954a1e9c-ed2f-4774-b2b7-166052a5c59a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Drelnoch",
         mana_cost = mana!("{4}{U}"),

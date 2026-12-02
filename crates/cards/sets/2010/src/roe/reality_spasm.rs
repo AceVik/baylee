@@ -12,7 +12,7 @@ card!(
     oracle_id = "34a2fc4c-ab56-4ecd-95d9-04316046843c",
     scryfall_id = "ec85a97d-4f02-4d0d-ab9a-e172e327da0e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reality Spasm",
         mana_cost = mana!("{X}{U}{U}"),

@@ -30,7 +30,7 @@ card!(
     oracle_id = "19a81aa7-823b-43fa-abc2-b2700a122bc1",
     scryfall_id = "43e7331d-98b8-420f-a346-3f3521c3b258",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gideon, the Oathsworn",
         mana_cost = mana!("{4}{W}{W}"),

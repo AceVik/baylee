@@ -10,7 +10,7 @@ card!(
     oracle_id = "a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca",
     scryfall_id = "5996feb4-02ac-45e8-a7f2-966cf74391dc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Reverberate",
         mana_cost = mana!("{R}{R}"),

@@ -1,0 +1,49 @@
+//! Wave 4 promotion tests for sorceries, one module per card.
+
+#[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
+use super::*;
+
+mod biomantic_mastery;
+mod bond_of_agony;
+mod call_to_the_netherworld;
+mod castigate;
+mod cryoclasm;
+mod demonic_collusion;
+mod divine_congregation;
+mod dread_return;
+mod edge_of_autumn;
+mod elvish_promenade;
+mod empty_the_warrens;
+mod fathom_trawl;
+mod feast_of_flesh;
+mod final_revels;
+mod fury_of_the_horde;
+mod gaze_of_justice;
+mod grapeshot;
+mod ground_rift;
+mod haze_of_rage;
+mod ichor_slick;
+mod macabre_waltz;
+mod marshaling_cry;
+mod mindstab;
+mod minions_murmurs;
+mod molten_disaster;
+mod mwonvuli_acid_moss;
+mod mystic_speculation;
+mod phthisis;
+mod plunder;
+mod rift_bolt;
+mod search_for_tomorrow;
+mod shattering_spree;
+mod siege_of_towers;
+mod sound_the_call;
+mod stitch_in_time;
+mod stomp_and_howl;
+mod storm_herd;
+mod temporal_eddy;
+mod train_of_thought;
+mod tromp_the_domains;
+mod volcanic_awakening;
+mod wheel_of_fate;
+mod wreak_havoc;
+mod wurmcalling;

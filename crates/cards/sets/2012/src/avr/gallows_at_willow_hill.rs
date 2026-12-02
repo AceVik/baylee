@@ -16,7 +16,7 @@ card!(
     index = index::GALLOWS_AT_WILLOW_HILL,
     oracle_id = "0d80841e-7a33-4b7f-b061-fa2f87f596de",
     scryfall_id = "8a840ee7-5728-4b1b-92ac-54612e5397b3",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gallows at Willow Hill",
         mana_cost = mana!("{3}"),

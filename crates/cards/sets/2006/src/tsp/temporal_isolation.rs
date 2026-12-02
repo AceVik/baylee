@@ -15,7 +15,7 @@ card!(
     scryfall_id = "72380757-6344-43e6-a4ed-bd753f2431d5",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Temporal Isolation",
         mana_cost = mana!("{1}{W}"),

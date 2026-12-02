@@ -15,7 +15,7 @@ card!(
     scryfall_id = "f8724ac3-45f2-4f4e-91c4-04c8d1c4eed5",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sifa Grent",
         mana_cost = mana!("{3}{B}{R}"),

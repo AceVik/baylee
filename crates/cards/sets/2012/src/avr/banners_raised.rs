@@ -10,7 +10,7 @@ card!(
     oracle_id = "b60d83ea-18bf-4c64-b4ee-981d54629362",
     scryfall_id = "a7792df3-e2ab-4e60-abee-f24b72807107",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Banners Raised",
         mana_cost = mana!("{R}"),

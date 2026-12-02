@@ -15,7 +15,7 @@ card!(
     index = index::SCROLL_OF_GRISELBRAND,
     oracle_id = "c961373a-be0e-467c-92e0-33a0c953736a",
     scryfall_id = "2263ceaf-49d2-40fe-86b8-146271b11e46",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scroll of Griselbrand",
         mana_cost = mana!("{1}"),

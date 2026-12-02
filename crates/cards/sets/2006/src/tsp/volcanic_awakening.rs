@@ -12,7 +12,7 @@ card!(
     scryfall_id = "aebd5c57-cfc8-4a3c-b4a2-0cd64a5e3575",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::STORM,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Volcanic Awakening",
         mana_cost = mana!("{4}{R}{R}"),

@@ -19,7 +19,7 @@ card!(
     scryfall_id = "d214d25b-96c3-4479-88f0-3996805d6e6f",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sisters of Stone Death",
         mana_cost = mana!("{4}{B}{B}{G}{G}"),

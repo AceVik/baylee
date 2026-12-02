@@ -15,7 +15,7 @@ card!(
     oracle_id = "0d60c095-4c6c-4618-8ef3-508f3d454efa",
     scryfall_id = "a5e1a7dd-8c49-4435-935c-bcc78704082b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani Resolute",
         mana_cost = mana!("{1}{W}"),

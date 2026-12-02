@@ -11,7 +11,7 @@ card!(
     oracle_id = "2068185c-1b50-47d0-aa3f-bf505d199428",
     scryfall_id = "2520ab23-a068-4462-b261-2754409b4108",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dark Confidant",
         mana_cost = mana!("{1}{B}"),

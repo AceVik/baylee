@@ -13,7 +13,7 @@ card!(
     oracle_id = "1601e553-31c2-4e04-9f0c-bc17e49eeff7",
     scryfall_id = "2688b45d-9d74-4d9f-9a63-29c82b48d64f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Basri, Devoted Paladin",
         mana_cost = mana!("{4}{W}{W}"),

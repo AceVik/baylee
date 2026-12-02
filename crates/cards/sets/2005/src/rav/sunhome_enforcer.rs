@@ -12,7 +12,7 @@ card!(
     oracle_id = "a4c6f546-ad58-41ba-aadd-724958cd4611",
     scryfall_id = "c4d5a88e-fc8f-4dd6-a1db-8e44b74ee0a1",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sunhome Enforcer",
         mana_cost = mana!("{2}{R}{W}"),

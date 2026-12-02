@@ -18,7 +18,7 @@ card!(
     oracle_id = "07c7e4d4-6452-437b-9f17-b0ec1fd9f702",
     scryfall_id = "24d565ec-541d-429e-ab45-58db16c2f41d",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gaze of Justice",
         mana_cost = mana!("{W}"),

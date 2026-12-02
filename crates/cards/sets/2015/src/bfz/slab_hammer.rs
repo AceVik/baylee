@@ -11,7 +11,7 @@ card!(
     index = index::SLAB_HAMMER,
     oracle_id = "f353948c-b5f9-4840-a89a-19206dde9d47",
     scryfall_id = "18c64671-9bdd-475f-8def-7575775bf900",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slab Hammer",
         mana_cost = mana!("{2}"),

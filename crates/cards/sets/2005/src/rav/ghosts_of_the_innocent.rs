@@ -11,7 +11,7 @@ card!(
     oracle_id = "9243bd95-5467-490d-9bd2-4d5ce1ebc589",
     scryfall_id = "c5b10c5f-261f-4301-b675-d1f52b859360",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ghosts of the Innocent",
         mana_cost = mana!("{5}{W}{W}"),

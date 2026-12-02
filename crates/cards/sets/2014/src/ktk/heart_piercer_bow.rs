@@ -13,7 +13,7 @@ card!(
     index = index::HEART_PIERCER_BOW,
     oracle_id = "ebe9dad7-d74d-4fa8-b17a-88ff79209379",
     scryfall_id = "b26a42c6-fc98-4993-891c-7ac6a0735543",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heart-Piercer Bow",
         mana_cost = mana!("{2}"),

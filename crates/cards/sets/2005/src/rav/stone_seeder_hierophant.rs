@@ -12,7 +12,7 @@ card!(
     oracle_id = "ccaea194-4b21-4485-ba08-d8d030c9418d",
     scryfall_id = "f4e1b9f9-e58c-4474-9a31-8e5d9f96492e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stone-Seeder Hierophant",
         mana_cost = mana!("{2}{G}{G}"),

@@ -11,7 +11,7 @@ card!(
     index = index::EXECUTIONER_S_HOOD,
     oracle_id = "041738f9-7465-4a6c-8046-a897d88cbcdd",
     scryfall_id = "7447d115-9b29-4086-8435-40c7c957f242",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Executioner's Hood",
         mana_cost = mana!("{2}"),

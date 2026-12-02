@@ -24,7 +24,7 @@ card!(
     scryfall_id = "92870fc6-a6bc-4198-bb31-397e07e0e835",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue, Color::White]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Commodore Guff",
         mana_cost = mana!("{1}{U}{R}{W}"),

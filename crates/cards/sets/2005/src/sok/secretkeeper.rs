@@ -11,7 +11,7 @@ card!(
     oracle_id = "709a8bf0-bd0b-4ee0-9c06-98b7551447b5",
     scryfall_id = "03247e03-747a-462a-ad74-49ce02d20f13",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Secretkeeper",
         mana_cost = mana!("{3}{U}"),

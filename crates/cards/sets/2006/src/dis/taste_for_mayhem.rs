@@ -13,7 +13,7 @@ card!(
     oracle_id = "60e7517f-7cc5-4073-9f2c-3e6acb891128",
     scryfall_id = "e3426d58-ff4d-482d-bc78-99b67c55c6d1",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Taste for Mayhem",
         mana_cost = mana!("{R}"),

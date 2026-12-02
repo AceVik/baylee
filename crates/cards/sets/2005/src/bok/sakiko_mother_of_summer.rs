@@ -12,7 +12,7 @@ card!(
     scryfall_id = "8dbdb5f5-cd6e-47cd-b83d-ff71b00c369e",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sakiko, Mother of Summer",
         mana_cost = mana!("{4}{G}{G}"),

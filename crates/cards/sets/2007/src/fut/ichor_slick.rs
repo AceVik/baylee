@@ -12,7 +12,7 @@ card!(
     oracle_id = "7a36fc2e-bb02-4222-a335-4c80e380e690",
     scryfall_id = "9db67828-5697-45fd-87db-ff27ef9cec5a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ichor Slick",
         mana_cost = mana!("{2}{B}"),

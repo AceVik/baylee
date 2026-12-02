@@ -27,7 +27,7 @@ card!(
     oracle_id = "0b2481d6-97a0-4f92-b7e5-3451863fd7fb",
     scryfall_id = "35ed6263-bdd7-4013-ac8c-9b652d71a0db",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Archangel Elspeth",
         mana_cost = mana!("{2}{W}{W}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "51bd7bc4-12cd-434e-8691-3123a018e634",
     scryfall_id = "1b9af543-5273-4754-ab7d-75d0b632240f",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Choking Fumes",
         mana_cost = mana!("{2}{W}"),

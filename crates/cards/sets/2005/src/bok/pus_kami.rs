@@ -22,7 +22,7 @@ card!(
     oracle_id = "9b2471d4-2821-4220-becc-94bebfdc456f",
     scryfall_id = "4f142dea-4751-453f-93a5-c8fdaba8a1b3",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pus Kami",
         mana_cost = mana!("{5}{B}{B}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "5458689c-48e0-48b6-bda8-048fa4718734",
     scryfall_id = "17a0edb0-697a-4e0b-872b-f3c15c19cbda",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stoneshaker Shaman",
         mana_cost = mana!("{2}{R}"),

@@ -10,7 +10,7 @@ card!(
     index = index::VESSEL_OF_ENDLESS_REST,
     oracle_id = "8031285b-2add-42da-aa97-03c3f2fff226",
     scryfall_id = "93ec86a5-7d2f-4413-919e-b4f7c70457df",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vessel of Endless Rest",
         mana_cost = mana!("{3}"),

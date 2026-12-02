@@ -10,7 +10,7 @@ card!(
     oracle_id = "fd755ec1-6727-4165-a7fd-5d9b59754ada",
     scryfall_id = "0c42fded-49e8-4c69-8ade-ba5e76e44b45",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Minions' Murmurs",
         mana_cost = mana!("{2}{B}{B}"),

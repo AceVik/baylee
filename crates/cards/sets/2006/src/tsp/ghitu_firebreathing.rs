@@ -15,7 +15,7 @@ card!(
     scryfall_id = "9098b989-072a-4e5b-8972-22c61645c5bb",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ghitu Firebreathing",
         mana_cost = mana!("{1}{R}"),

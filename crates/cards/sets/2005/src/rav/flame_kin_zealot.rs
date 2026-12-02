@@ -11,7 +11,7 @@ card!(
     oracle_id = "4af23012-16eb-47be-b666-3e536d8f6c1b",
     scryfall_id = "fe7db99b-903f-43d8-bc60-cab2d914a0cb",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Flame-Kin Zealot",
         mana_cost = mana!("{1}{R}{R}{W}"),

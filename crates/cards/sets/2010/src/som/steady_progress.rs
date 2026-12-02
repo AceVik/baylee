@@ -11,7 +11,7 @@ card!(
     oracle_id = "d2145ad3-fe7e-459b-b155-1b3ed089e936",
     scryfall_id = "71106361-b5b9-403c-b3b1-afe3337e9e3d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Steady Progress",
         mana_cost = mana!("{2}{U}"),

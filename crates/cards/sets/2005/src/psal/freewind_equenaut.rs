@@ -27,7 +27,7 @@ card!(
     scryfall_id = "28fd10fc-11de-4fd9-a8af-855f116d71d0",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Freewind Equenaut",
         mana_cost = mana!("{2}{W}"),

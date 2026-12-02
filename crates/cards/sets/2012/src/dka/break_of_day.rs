@@ -11,7 +11,7 @@ card!(
     oracle_id = "59674589-b174-4150-b8d6-30d25c5ead4c",
     scryfall_id = "9e39da2a-814a-46bb-a1ca-fc5532ece842",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Break of Day",
         mana_cost = mana!("{1}{W}"),

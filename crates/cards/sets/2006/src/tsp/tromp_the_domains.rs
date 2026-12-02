@@ -10,7 +10,7 @@ card!(
     oracle_id = "5b5dece6-b1e0-4844-bbf9-3b44008ffa70",
     scryfall_id = "ef40007b-47eb-4881-9467-30ce5b9a0fa3",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tromp the Domains",
         mana_cost = mana!("{5}{G}"),

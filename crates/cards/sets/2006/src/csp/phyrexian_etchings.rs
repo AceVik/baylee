@@ -12,7 +12,7 @@ card!(
     oracle_id = "cf938a60-23ec-4834-a3cf-391a7b04747e",
     scryfall_id = "978dbf63-0842-4abd-9950-a33aa080971c",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Phyrexian Etchings",
         mana_cost = mana!("{B}{B}{B}"),

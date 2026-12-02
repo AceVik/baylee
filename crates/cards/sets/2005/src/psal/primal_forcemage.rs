@@ -14,7 +14,7 @@ card!(
     oracle_id = "0daed54c-ced9-4910-b62f-693f25190607",
     scryfall_id = "0503078a-c5a8-4292-a573-82d062870c7f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Primal Forcemage",
         mana_cost = mana!("{2}{G}"),

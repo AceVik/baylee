@@ -15,7 +15,7 @@ card!(
     oracle_id = "f90cc072-750c-4a87-bf6c-37192d15e691",
     scryfall_id = "6cb50db7-f1d4-4f9d-ac60-564398af79ea",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Unified Will",
         mana_cost = mana!("{1}{U}"),

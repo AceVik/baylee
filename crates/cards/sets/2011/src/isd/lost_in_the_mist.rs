@@ -10,7 +10,7 @@ card!(
     oracle_id = "98014ad2-7a2b-45f5-808c-edd4d0b2c597",
     scryfall_id = "1e5fc39d-590a-436b-ab90-a1741d2ae3da",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lost in the Mist",
         mana_cost = mana!("{3}{U}{U}"),

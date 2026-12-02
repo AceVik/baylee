@@ -11,7 +11,7 @@ card!(
     oracle_id = "9e2adca5-f39c-4a09-bcce-8238ebac2c4a",
     scryfall_id = "a865fdc5-955a-4c4a-90c0-342c15fd7bbc",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cackling Counterpart",
         mana_cost = mana!("{1}{U}{U}"),

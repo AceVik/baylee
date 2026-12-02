@@ -23,7 +23,7 @@ card!(
     scryfall_id = "6b46105b-32c2-48fc-b71d-c3e8fcb8a8ea",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jiwari, the Earth Aflame",
         mana_cost = mana!("{3}{R}{R}"),

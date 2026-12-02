@@ -12,7 +12,7 @@ card!(
     scryfall_id = "4ba15588-01ae-431b-a846-f44df88ca134",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::BLOODTHIRST,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ghor-Clan Savage",
         mana_cost = mana!("{3}{G}{G}"),

@@ -14,7 +14,7 @@ card!(
     oracle_id = "c20728ac-c01c-470f-a43b-de6104836645",
     scryfall_id = "143af295-040d-400e-ae23-59abd2f88e11",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Matsu-Tribe Sniper",
         mana_cost = mana!("{1}{G}"),

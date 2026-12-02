@@ -15,7 +15,7 @@ card!(
     index = index::SHRINE_OF_BOUNDLESS_GROWTH,
     oracle_id = "6047a38c-ec03-428d-9f4f-15d767f8176e",
     scryfall_id = "b2ec7b95-667f-43ed-b310-b657befd55a2",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shrine of Boundless Growth",
         mana_cost = mana!("{3}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "9cdc9f99-c6fa-40cd-90b0-e47d43a8cc3c",
     scryfall_id = "4a0c73a9-38a2-4a3d-938e-b81ba166f0ff",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Search for Tomorrow",
         mana_cost = mana!("{2}{G}"),

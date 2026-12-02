@@ -12,7 +12,7 @@ card!(
     oracle_id = "dac9bbfc-62e9-42a9-8ad6-2530ba47b990",
     scryfall_id = "d12adf2d-ebf9-464e-9957-c8518d364a40",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kashi-Tribe Elite",
         mana_cost = mana!("{1}{G}{G}"),

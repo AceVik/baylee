@@ -19,7 +19,7 @@ card!(
     oracle_id = "262bc269-3e70-46ae-b0a3-5f8030a6971a",
     scryfall_id = "799e835b-98ad-41b2-a8a9-a7c661efd86f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thallid Germinator",
         mana_cost = mana!("{2}{G}"),

@@ -9,7 +9,7 @@ card!(
     index = index::CRANIAL_ARCHIVE,
     oracle_id = "260f95c5-4058-4627-981f-98b9eafc2265",
     scryfall_id = "1284b15f-2a70-48d6-89d3-e787af3f07eb",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cranial Archive",
         mana_cost = mana!("{2}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "445c46d1-b571-4fe9-92cc-2873242d748f",
     scryfall_id = "0e398a02-1456-4fae-be75-4231c968bf47",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aura Finesse",
         mana_cost = mana!("{U}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "63625b26-3a19-4c3c-b18a-91247bb2a40c",
     scryfall_id = "23464d53-fa76-40e2-84c3-b6d6cc729be4",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lignify",
         mana_cost = mana!("{1}{G}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "aedc3e69-3163-4b8d-97b2-0ad92f28a6dc",
     scryfall_id = "0e7ed627-6ce3-4629-bcd9-e449642b8d34",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Greater Mossdog",
         mana_cost = mana!("{3}{G}"),

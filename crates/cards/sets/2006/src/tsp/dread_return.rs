@@ -11,7 +11,7 @@ card!(
     oracle_id = "352b64d2-2ae5-44ee-a64f-94932ef545d3",
     scryfall_id = "34a87901-98bb-41dd-b566-bcb510c20022",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dread Return",
         mana_cost = mana!("{2}{B}{B}"),

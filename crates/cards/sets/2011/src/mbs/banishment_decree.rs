@@ -10,7 +10,7 @@ card!(
     oracle_id = "567b676b-54f3-44c7-8654-4d2b0262ea12",
     scryfall_id = "2c5f605c-9d16-493e-bc44-0e15bdf8c0bf",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Banishment Decree",
         mana_cost = mana!("{3}{W}{W}"),

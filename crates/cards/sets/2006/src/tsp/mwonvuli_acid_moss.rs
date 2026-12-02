@@ -13,7 +13,7 @@ card!(
     oracle_id = "53fb8118-f332-407b-add8-1b329e420226",
     scryfall_id = "6841dbf6-5023-4612-bbd7-182fd35b05c8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mwonvuli Acid-Moss",
         mana_cost = mana!("{2}{G}{G}"),

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "ea6daa57-1520-40a9-90c7-fa7283f4a687",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hunted Lammasu",
         mana_cost = mana!("{2}{W}{W}"),

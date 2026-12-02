@@ -14,7 +14,7 @@ card!(
     scryfall_id = "67ffa68f-cc21-41c8-ad3d-d6b60a4ccd36",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tidewater Minion",
         mana_cost = mana!("{3}{U}{U}"),

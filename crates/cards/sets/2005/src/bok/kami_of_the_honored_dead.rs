@@ -19,7 +19,7 @@ card!(
     scryfall_id = "46e53299-f480-4769-bfc6-86fb19964280",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of the Honored Dead",
         mana_cost = mana!("{5}{W}{W}"),

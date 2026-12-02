@@ -10,7 +10,7 @@ card!(
     oracle_id = "dc5a501c-e16c-4d4b-a510-70a14272473e",
     scryfall_id = "11f1b897-bb7d-4217-97a7-c89f2453c8fa",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tribute to Hunger",
         mana_cost = mana!("{2}{B}"),

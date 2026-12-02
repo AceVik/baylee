@@ -14,7 +14,7 @@ card!(
     oracle_id = "596237da-3d51-4052-a8ca-2218efc1afb3",
     scryfall_id = "677c7b08-e80c-49ac-acfd-8feb9cde3c5d",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dovin, Grand Arbiter",
         mana_cost = mana!("{1}{W}{U}"),

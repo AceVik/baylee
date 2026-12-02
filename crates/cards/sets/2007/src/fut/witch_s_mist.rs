@@ -12,7 +12,7 @@ card!(
     oracle_id = "4327225e-140f-45a4-a56f-dcf472f6c062",
     scryfall_id = "651c7735-088d-495b-a58f-69abf4cac197",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Witch's Mist",
         mana_cost = mana!("{2}{B}"),

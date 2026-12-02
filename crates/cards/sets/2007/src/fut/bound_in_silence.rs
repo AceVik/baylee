@@ -12,7 +12,7 @@ card!(
     oracle_id = "b8cee34a-710d-4c09-b475-0e4754eccd66",
     scryfall_id = "41a0a78e-08cc-4eb0-8891-6c3eec5b595b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bound in Silence",
         mana_cost = mana!("{2}{W}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "fc2a4abc-85da-46a6-a616-9aa607ce7372",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::VIGILANCE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Adarkar Valkyrie",
         mana_cost = mana!("{4}{W}{W}"),

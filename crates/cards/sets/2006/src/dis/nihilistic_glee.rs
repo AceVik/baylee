@@ -11,7 +11,7 @@ card!(
     oracle_id = "a7243fd7-e30f-4b7a-a1e8-ca16366b6c49",
     scryfall_id = "f603486d-c8d7-4a02-bdb3-c25d2bc62ba6",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nihilistic Glee",
         mana_cost = mana!("{2}{B}{B}"),

@@ -13,7 +13,7 @@ card!(
     scryfall_id = "d050c8b9-2b5a-4025-9886-73c418f4e22f",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chilling Shade",
         mana_cost = mana!("{2}{B}"),

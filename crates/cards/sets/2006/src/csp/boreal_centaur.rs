@@ -11,7 +11,7 @@ card!(
     oracle_id = "2b548f9a-c160-427d-9bb4-1fe940f8ab28",
     scryfall_id = "05231fa1-47b8-49aa-9393-ec4d8384c41b",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boreal Centaur",
         mana_cost = mana!("{1}{G}"),

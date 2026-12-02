@@ -24,7 +24,7 @@ card!(
     oracle_id = "74776491-29c3-46e6-989b-cf9a00bbfcef",
     scryfall_id = "1bc97379-91aa-4bba-80af-8980eeb57630",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pillory of the Sleepless",
         mana_cost = mana!("{1}{W}{B}"),

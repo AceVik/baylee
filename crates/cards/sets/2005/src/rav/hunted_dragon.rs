@@ -14,7 +14,7 @@ card!(
     scryfall_id = "351cea54-905e-401b-8627-7c3fd192b772",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::FLYING.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hunted Dragon",
         mana_cost = mana!("{3}{R}{R}"),

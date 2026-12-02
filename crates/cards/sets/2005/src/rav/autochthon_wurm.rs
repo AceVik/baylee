@@ -13,7 +13,7 @@ card!(
     scryfall_id = "7002a87b-a55f-42ec-b247-119a3229129f",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Autochthon Wurm",
         mana_cost = mana!("{10}{G}{G}{G}{W}{W}"),

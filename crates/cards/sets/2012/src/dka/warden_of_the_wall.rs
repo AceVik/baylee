@@ -12,7 +12,7 @@ card!(
     index = index::WARDEN_OF_THE_WALL,
     oracle_id = "5d66c2b9-6011-4168-b468-0bde50bac37e",
     scryfall_id = "fd1a1f48-d46b-4b8e-a642-fc70fd9ef7df",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Warden of the Wall",
         mana_cost = mana!("{3}"),

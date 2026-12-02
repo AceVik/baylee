@@ -11,7 +11,7 @@ card!(
     index = index::ARMORY_OF_IROAS,
     oracle_id = "7ac1aab0-9d2d-4fb7-b0bb-0af3e6d665db",
     scryfall_id = "703a03ac-5bb5-4e36-ab9b-a5c007ffc03d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Armory of Iroas",
         mana_cost = mana!("{2}"),

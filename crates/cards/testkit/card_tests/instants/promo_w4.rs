@@ -1,0 +1,54 @@
+//! Behavioral card tests for Wave 4 Instants promotion (`promo_w4`).
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+mod aether_tradewinds;
+mod altar_s_reap;
+mod aura_finesse;
+mod cackling_counterpart;
+mod carrion_call;
+mod chandra_s_outrage;
+mod deprive;
+mod desperate_ravings;
+mod diminish;
+mod dream_twist;
+mod emerge_unscathed;
+mod feeling_of_dread;
+mod forbidden_alchemy;
+mod geistflame;
+mod gnaw_to_the_bone;
+mod harmless_assault;
+mod harvest_pyre;
+mod hysterical_blindness;
+mod incite;
+mod inspired_charge;
+mod instill_infection;
+mod lethargy_trap;
+mod lost_in_the_mist;
+mod momentous_fall;
+mod permafrost_trap;
+mod prey_s_vengeance;
+mod punishing_fire;
+mod purify_the_grave;
+mod reality_spasm;
+mod repel_the_darkness;
+mod reverberate;
+mod ricochet_trap;
+mod slingbow_trap;
+mod spell_contortion;
+mod stabbing_pain;
+mod staggershock;
+mod steady_progress;
+mod stoic_rebuttal;
+mod stone_idol_trap;
+mod tainted_strike;
+mod tanglesap;
+mod tribute_to_the_wild;
+mod twisted_image;
+mod unified_will;
+mod vampire_s_bite;
+mod vault_skyward;
+mod veteran_s_reflexes;
+mod virulent_swipe;
+mod wing_puncture;

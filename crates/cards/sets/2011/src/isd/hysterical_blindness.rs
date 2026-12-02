@@ -10,7 +10,7 @@ card!(
     oracle_id = "705531b3-77cc-4d1f-851b-45e03c029991",
     scryfall_id = "5aeaa757-e3b0-4606-a689-e8a20a686c3a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hysterical Blindness",
         mana_cost = mana!("{2}{U}"),

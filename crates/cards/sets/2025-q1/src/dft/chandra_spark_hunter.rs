@@ -20,7 +20,7 @@ card!(
     oracle_id = "30bb01c1-9253-4251-80e7-fb8236b3d858",
     scryfall_id = "11f9b98e-48a1-491e-bdab-6e94e4ec747a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chandra, Spark Hunter",
         mana_cost = mana!("{3}{R}"),

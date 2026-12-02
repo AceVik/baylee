@@ -13,7 +13,7 @@ card!(
     scryfall_id = "4ab2f81a-fcbe-44d1-8281-04dd78bb9ea3",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Frost Raptor",
         mana_cost = mana!("{2}{U}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "aba0f637-2d8d-43df-9002-08541ab42944",
     scryfall_id = "ea00d757-0ea9-4123-89f6-0a437d7fd33d",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Anthem of Rakdos",
         mana_cost = mana!("{2}{B}{R}{R}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "f44a8a72-2c51-429e-8447-7bd8155b6f72",
     scryfall_id = "aa726c0e-3a7e-4299-8842-4ce1f9f26567",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ordruun Commando",
         mana_cost = mana!("{3}{R}"),

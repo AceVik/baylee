@@ -12,7 +12,7 @@ card!(
     oracle_id = "5a1bebe9-c940-4fac-8572-0833808eaa55",
     scryfall_id = "04435b25-1a44-493f-810e-23d260f363a6",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Conclave Phalanx",
         mana_cost = mana!("{4}{W}"),

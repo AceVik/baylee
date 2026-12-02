@@ -24,7 +24,7 @@ card!(
     scryfall_id = "4d84ac44-01d8-415e-af69-7c608ac8ae20",
     color_identity = ColorSet::from_slice(&[Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kataki, War's Wage",
         mana_cost = mana!("{1}{W}"),

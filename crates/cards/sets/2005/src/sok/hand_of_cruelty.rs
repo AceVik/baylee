@@ -12,7 +12,7 @@ card!(
     oracle_id = "ddbd4d8c-9763-43d7-882f-6edf8efffb0a",
     scryfall_id = "ee194055-579a-4977-900e-e976259552ab",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hand of Cruelty",
         mana_cost = mana!("{B}{B}"),

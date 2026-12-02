@@ -9,7 +9,7 @@ card!(
     index = index::SANDS_OF_DELIRIUM,
     oracle_id = "c2cc67bf-59c5-4e06-93a3-dcaa1bf276ba",
     scryfall_id = "78c9d3bf-c858-42f4-bb61-3292f9a7141b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sands of Delirium",
         mana_cost = mana!("{3}"),

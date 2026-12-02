@@ -10,7 +10,7 @@ card!(
     oracle_id = "e2a32a0f-bf06-4cb3-a704-ff0f783f19e4",
     scryfall_id = "4e934192-2ea3-48fe-a2a9-42c2ee9b22f7",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vault Skyward",
         mana_cost = mana!("{U}"),

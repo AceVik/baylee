@@ -11,7 +11,7 @@ card!(
     oracle_id = "fede7174-261c-4724-b6b0-f2a71f8ff53f",
     scryfall_id = "743e38d1-b1cd-4828-ad3d-529a9f882115",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deathmask Nezumi",
         mana_cost = mana!("{2}{B}"),

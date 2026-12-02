@@ -11,7 +11,7 @@ card!(
     oracle_id = "4a40cee1-fc09-4f97-aef8-440778d8c0ca",
     scryfall_id = "60c38f83-32af-4819-b259-a986860f484a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Twisted Image",
         mana_cost = mana!("{U}"),

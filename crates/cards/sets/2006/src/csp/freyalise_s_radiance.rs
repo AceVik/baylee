@@ -11,7 +11,7 @@ card!(
     oracle_id = "d7f28d00-2ec3-4d4e-b3a6-89d33c66da28",
     scryfall_id = "4bafb0b4-9f01-4c67-add4-a0ffe0a3a691",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Freyalise's Radiance",
         mana_cost = mana!("{1}{G}"),
