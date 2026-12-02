@@ -8248,9 +8248,9 @@ fn cg_damage_life_triggers_life_and_refusal_guards() {
          T:Mode$ DamageDealtOnce | ValidSource$ Sliver.inZoneBattlefield | Execute$ TrigGain | TriggerZones$ Battlefield\n\
          SVar:TrigGain:DB$ GainLife | Defined$ TriggeredSourceController | LifeAmount$ X\n\
          SVar:X:TriggerCount$DamageAmount",
-        // DamageAll targeting Opponent without DivideEvenlyDown cannot filter Chosen via DealDamageEach.
-        "Name:SimoonLike\nManaCost:R G\nTypes:Instant\n\
-         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidCards$ Creature",
+        // DamageAll targeting Opponent with ValidPlayers$ Targeted cannot fuse simultaneous player + creature damage.
+        "Name:SimoonPlayerPairLike\nManaCost:R G\nTypes:Instant\n\
+         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidPlayers$ Targeted | ValidCards$ Creature",
         // Random damage remains refused.
         "Name:AshuzaLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ RepeatEach | RepeatCards$ Creature | Zone$ Battlefield | RepeatSubAbility$ D\n\

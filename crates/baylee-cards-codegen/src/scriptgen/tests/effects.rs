@@ -4796,7 +4796,7 @@ fn wave20b_mana_reflected_db_and_sacrifice_refusals() {
     // Honest refusals: SacrificeAll Enchanted/Opponent, multi-sac RememberSacrificed count (NEVER ThisWay::Died),
     // opponent-sac LKI, ManaReflected Defined$ You on opponent trigger or outside TapsForMana.
     for bad in [
-        "Name:BadSacEnch\nManaCost:1 B\nTypes:Enchantment Aura\nK:Enchant:Creature\nT:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ S\nSVar:S:DB$ SacrificeAll | Defined$ Enchanted",
+        "Name:BadSacEnch\nManaCost:1 B\nTypes:Enchantment Aura\nK:Enchant:Creature\nT:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self | Execute$ S\nSVar:S:DB$ SacrificeAll | Defined$ Enchanted",
         "Name:BadSacCtrl\nManaCost:2 B\nTypes:Sorcery\nA:SP$ SacrificeAll | ValidCards$ Creature | Controller$ Opponent",
         "Name:BadMultiSacCount\nManaCost:4 R\nTypes:Sorcery\nA:SP$ SacrificeAll | ValidCards$ Creature.YouCtrl | RememberSacrificed$ True | SubAbility$ T\nSVar:T:DB$ Token | TokenScript$ r_1_1_goblin | TokenAmount$ X\nSVar:X:Remembered$Amount",
         "Name:BadOppSacCounters\nManaCost:2 B\nTypes:Instant\nA:SP$ Sacrifice | ValidTgts$ Opponent | SacValid$ Creature | RememberSacrificed$ True | SubAbility$ G\nSVar:G:DB$ GainLife | Defined$ You | LifeAmount$ X\nSVar:X:RememberedLKI$CardCounters.ALL",

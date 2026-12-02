@@ -795,9 +795,9 @@ fn a_charm_is_a_modal_spell_whose_modes_target_for_themselves() {
 
     // A mode the reader cannot say takes the whole card with it.
     assert!(refused(
-        "Name:X\nTypes:Instant\nA:SP$ Charm | Choices$ DBGain,DBBalance\n\
+        "Name:X\nTypes:Instant\nA:SP$ Charm | Choices$ DBGain,DBAnte\n\
          SVar:DBGain:DB$ GainLife | ValidTgts$ Player | LifeAmount$ 3\n\
-         SVar:DBBalance:DB$ Balance | Valid$ Land\n"
+         SVar:DBAnte:DB$ Ante\n"
     ));
     // A count it has not met.
     assert!(refused(

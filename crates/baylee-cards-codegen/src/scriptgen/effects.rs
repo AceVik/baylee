@@ -10844,6 +10844,9 @@ impl Tx<'_> {
         if let Some(expr) = self.wave28_dice_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.wave30_top_amount_ext(trimmed, &resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -11166,6 +11169,7 @@ impl Tx<'_> {
             .or_else(|| self.amount_or_count(trimmed))
             .or_else(|| self.wave28b_amount_ext(trimmed, &inner))
             .or_else(|| self.wave29b_amount_ext(trimmed, &inner))
+            .or_else(|| self.wave30_top_amount_ext(trimmed, &inner))
     }
 
     #[allow(clippy::too_many_lines)]
@@ -18185,7 +18189,14 @@ impl Tx<'_> {
                 _ => None,
             };
         }
-        None
+        Self::wave30_top_bare_spell_change_targets(
+            target_spec,
+            raw_type.as_deref(),
+            optional,
+            single_target_stack,
+            magnet.as_deref(),
+            change_single,
+        )
     }
 
     pub(super) fn monstrosity_effect(
