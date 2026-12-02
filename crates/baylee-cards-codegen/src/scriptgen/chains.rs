@@ -997,7 +997,18 @@ impl Tx<'_> {
             || (matches!(api.as_str(), "Animate" | "Pump")
                 && p.peek("Defined") == Some("Remembered")
                 && self.capture_scope.is_some())
-        {
+            || self.wave29_zones_defers_at_eot(
+                &api,
+                &p,
+                sub.as_deref(),
+                chain.target_exact.is_none()
+                    && chain.target_range.is_none()
+                    && !chain.target_is_x
+                    && !chain.target_up_to_x
+                    && chain.target_constraint.is_none()
+                    && chain.target_up_to.is_none_or(|n| n == 1),
+                targets_here,
+            ) {
             None
         } else {
             match p.take("AtEOT") {
@@ -1145,7 +1156,26 @@ impl Tx<'_> {
             && p.peek("RememberChanged") == Some("True")
             && self.sub_is_api(sub.as_deref(), "Effect")
         {
-            self.exile_chosen_from_hand_and_cast_effect(&mut p, &mut sub, targets_here)?
+            {
+                let saved_p = p.clone();
+                let saved_sub = sub.clone();
+                let saved_u = self.unclaimed.borrow().clone();
+                let saved_s = self.body.statics.len();
+                self.exile_chosen_from_hand_and_cast_effect(&mut p, &mut sub, targets_here)
+                    .or_else(|| {
+                        p = saved_p;
+                        sub = saved_sub;
+                        *self.unclaimed.borrow_mut() = saved_u;
+                        self.body.statics.truncate(saved_s);
+                        self.wave29_zones_hand_exile_remember_chains(
+                            &api,
+                            &mut p,
+                            &mut sub,
+                            target.as_deref(),
+                            targets_here,
+                        )
+                    })?
+            }
         } else if !second_target_here
             && api == "ChangeZone"
             && p.peek("Origin") == Some("Battlefield")
@@ -1323,12 +1353,30 @@ impl Tx<'_> {
             && p.peek("Shuffle") == Some("False")
             && self.sub_is_api(sub.as_deref(), "ChangeZone")
         {
-            self.split_search_library_chain(&mut p, &mut sub, targets_here)?
+            {
+                let saved_p = p.clone();
+                let saved_sub = sub.clone();
+                let saved_u = self.unclaimed.borrow().clone();
+                let saved_s = self.body.statics.len();
+                self.split_search_library_chain(&mut p, &mut sub, targets_here)
+                    .or_else(|| {
+                        p = saved_p;
+                        sub = saved_sub;
+                        *self.unclaimed.borrow_mut() = saved_u;
+                        self.body.statics.truncate(saved_s);
+                        self.wave29_zones_search_opponent_splits(
+                            &api,
+                            &mut p,
+                            &mut sub,
+                            targets_here,
+                        )
+                    })?
+            }
         } else if !second_target_here
             && api == "ChangeZone"
             && !targets_here
             && p.peek("Origin") == Some("Library")
-            && p.peek("Shuffle") == Some("False")
+            && (p.peek("Shuffle") == Some("False") || p.peek("NoShuffle") == Some("True"))
             && !p.has("RememberChanged")
             && !p.has("Imprint")
             && matches!(p.peek("DefinedPlayer"), None | Some("You"))
@@ -1365,7 +1413,20 @@ impl Tx<'_> {
             && p.peek("RememberChanged") == Some("True")
             && self.sub_is_api(sub.as_deref(), "AlterAttribute")
         {
-            self.plot_remembered_effect(&mut p, &mut sub, target.as_deref(), targets_here)?
+            {
+                let saved_p = p.clone();
+                let saved_sub = sub.clone();
+                let saved_u = self.unclaimed.borrow().clone();
+                let saved_s = self.body.statics.len();
+                self.plot_remembered_effect(&mut p, &mut sub, target.as_deref(), targets_here)
+                    .or_else(|| {
+                        p = saved_p;
+                        sub = saved_sub;
+                        *self.unclaimed.borrow_mut() = saved_u;
+                        self.body.statics.truncate(saved_s);
+                        self.wave29_zones_plot_from_hand_chain(&api, &mut p, &mut sub, targets_here)
+                    })?
+            }
         } else if !second_target_here
             && api == "ChangeZone"
             && p.peek("Origin") == Some("Graveyard")
@@ -1392,6 +1453,7 @@ impl Tx<'_> {
                         })))
             // This specialized move-and-modify reader has no delayed zone move.
             // Let the general CaptureAffected reader handle AtEOT chains instead.
+            && !p.has("AtEOT")
             && sub
                 .as_deref()
                 .and_then(|s| self.svars.get(s.trim()))
@@ -2455,15 +2517,37 @@ impl Tx<'_> {
                 {
                     return Some(effs);
                 }
-                self.wave27c_try_capture_affected_chain(
-                    spec,
+                self.wave29_zones_reanimate_haste_at_eot(
                     &api,
                     &mut p,
                     &mut sub,
                     target.as_deref(),
-                    line_flags,
-                    chain,
+                    targets_here,
+                    single_target,
                 )
+                .or_else(|| {
+                    self.wave27c_try_capture_affected_chain(
+                        spec,
+                        &api,
+                        &mut p,
+                        &mut sub,
+                        target.as_deref(),
+                        line_flags,
+                        chain,
+                    )
+                })
+                .or_else(|| {
+                    self.wave29_zones_remembered_chain(
+                        &api,
+                        &mut p,
+                        &mut sub,
+                        target.as_deref(),
+                        targets_here,
+                        single_target,
+                        line_flags,
+                        chain,
+                    )
+                })
             });
             if let Some(effects) = remembered_effects {
                 effects
@@ -5158,6 +5242,8 @@ impl Tx<'_> {
                 {
                     *p = probe;
                     effs
+                } else if let Some(effs) = self.wave29_zones_two_piles(p, target, targets_here) {
+                    effs
                 } else {
                     self.wave30_top_two_piles_effect(p, target, targets_here)?
                 }
@@ -7071,7 +7157,18 @@ impl Tx<'_> {
                 vec![format!("Effect::ShuffleLibrary {{ who: {who} }}")]
             }
             "ChangeZone" => {
-                if let Some(effs) = self.wave18c_put_self_on_bottom(p) {
+                if let Some(effs) = self
+                    .wave18c_put_self_on_bottom(p)
+                    .or_else(|| self.wave29_zones_shuffle_self_from_stack(p))
+                {
+                    effs
+                } else if let Some(effs) = self.wave29_zones_change_zone_with_at_eot(
+                    p,
+                    target,
+                    targets_here,
+                    single_target,
+                    prior_target_used,
+                ) {
                     effs
                 } else {
                     self.change_zone_with_prior(

@@ -1854,6 +1854,9 @@ impl Tx<'_> {
             return Some(effs);
         }
         self.wave28_zones_change_zone_all(p, target, targets_a_player, prior_target_used)
+            .or_else(|| {
+                self.wave29_zones_change_zone_all(p, target, targets_a_player, prior_target_used)
+            })
     }
 
     #[allow(clippy::too_many_lines)]
@@ -6864,6 +6867,9 @@ impl Tx<'_> {
         {
             return Some(fx);
         }
+        if p.peek("Origin") == Some("Library") {
+            p.take("AIXMax");
+        }
         if let Some(fx) = self.put_targeted_into_library_beneath_top(p, target, targets_here) {
             return Some(fx);
         }
@@ -7245,6 +7251,9 @@ impl Tx<'_> {
             )
             && p.peek("Hidden") == Some("True")
             && p.has("ChangeType")
+            && !p
+                .peek("ChangeType")
+                .is_some_and(|c| c.contains("TopGraveyard"))
             && !p.has("DifferentNames")
             && !p.has("AtRandom")
             && (p.peek("Mandatory") == Some("True")
@@ -7366,13 +7375,24 @@ impl Tx<'_> {
             ) {
                 return Some(fx);
             }
-            if let Some(fx) = self.wave28_zones_change_zone_no_target(
-                p,
-                &origin,
-                &destination,
-                Some(target),
-                targets_here,
-            ) {
+            if let Some(fx) = self
+                .wave28_zones_change_zone_no_target(
+                    p,
+                    &origin,
+                    &destination,
+                    Some(target),
+                    targets_here,
+                )
+                .or_else(|| {
+                    self.wave29_zones_change_zone_no_target(
+                        p,
+                        &origin,
+                        &destination,
+                        Some(target),
+                        targets_here,
+                    )
+                })
+            {
                 return Some(fx);
             }
             return self.deny("`ChangeZone` with neither a target nor `Defined$`".to_string());
@@ -9912,13 +9932,15 @@ impl Tx<'_> {
                 return false;
             };
             p.drop_prose();
-            if p.has("UnlessCost") || p.entries.iter().any(|(k, _)| k.starts_with("Condition")) {
+            if p.has("UnlessCost") || p.has("ConditionSubability") {
                 return false;
             }
-            if api == "Shuffle" && matches!(p.peek("Defined"), None | Some("You")) {
+            let conditional = p.entries.iter().any(|(k, _)| k.starts_with("Condition"));
+            if !conditional && api == "Shuffle" && matches!(p.peek("Defined"), None | Some("You")) {
                 return true;
             }
-            if api == "ChangeZone"
+            if !conditional
+                && api == "ChangeZone"
                 && matches!(
                     p.peek("Origin"),
                     Some("Library" | "Library,Graveyard" | "Graveyard,Library")
