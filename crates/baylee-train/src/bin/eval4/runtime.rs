@@ -28,6 +28,14 @@ trait EvaluationPlayer {
         pending: &Pending,
         teams: &[Option<u8>],
     ) -> anyhow::Result<Option<baylee_train::netplay4::Answer4>>;
+    fn answer_strict_raw(
+        &mut self,
+        _view: &baylee_view::PlayerView,
+        _pending: &Pending,
+        _teams: &[Option<u8>],
+    ) -> anyhow::Result<baylee_train::netplay4::Answer4> {
+        bail!("evaluation player cannot answer strict raw decisions")
+    }
     fn coverage(&self) -> &CoverageMatrix4;
     fn fallback_diagnostic(&self) -> Option<&baylee_train::netplay4::FallbackDiagnostic4> {
         None
@@ -383,6 +391,14 @@ impl EvaluationPlayer for NetPlayer4 {
         teams: &[Option<u8>],
     ) -> anyhow::Result<Option<baylee_train::netplay4::Answer4>> {
         Ok(Some(self.act_detailed(view, pending, teams)))
+    }
+    fn answer_strict_raw(
+        &mut self,
+        view: &baylee_view::PlayerView,
+        pending: &Pending,
+        teams: &[Option<u8>],
+    ) -> anyhow::Result<baylee_train::netplay4::Answer4> {
+        self.act_strict_raw(view, pending, teams)
     }
     fn coverage(&self) -> &CoverageMatrix4 {
         &self.coverage

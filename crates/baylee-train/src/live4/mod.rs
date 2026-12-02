@@ -190,60 +190,10 @@ fn validate_strict_raw(
     answer: &LiveAnswer4,
     triggers: &[baylee_view::OrderedTrigger],
 ) -> anyhow::Result<()> {
-    let unique = match (pending, &answer.action) {
-        (Pending::Priority { legal, .. }, PlayerAction::PassPriority) => {
-            legal.nothing_but_passing()
-        }
-        (
-            Pending::Mulligan {
-                can_take: false, ..
-            },
-            PlayerAction::MulliganKeep,
-        ) => true,
-        (Pending::ChooseColor { options, .. }, PlayerAction::ChooseColor(color)) => {
-            options.len() == 1 && options[0] == *color
-        }
-        (Pending::ChooseNumber { min, max, .. }, PlayerAction::ChooseNumber(value)) => {
-            min == max && min == value
-        }
-        (
-            Pending::ChooseTargets {
-                options,
-                player_options,
-                min,
-                max,
-                ..
-            },
-            PlayerAction::ChooseTargets { .. } | PlayerAction::ChooseObjects { .. },
-        ) => {
-            let offered = options.len() + player_options.len();
-            (*max == 0 || (offered == 0 && *min == 0) || (offered == 1 && *min == 1))
-                && pending.answer_fault(&answer.action).is_none()
-        }
-        (
-            Pending::ChooseAttackers { attackers, .. },
-            PlayerAction::DeclareAttackers { attackers: chosen },
-        ) => attackers.is_empty() && chosen.is_empty(),
-        (
-            Pending::ChooseBlockers { blockers, .. },
-            PlayerAction::DeclareBlockers { blockers: chosen },
-        ) => blockers.is_empty() && chosen.is_empty(),
-        (Pending::Arrange { .. }, PlayerAction::Arrange { .. }) => {
-            crate::netplay4::trigger_order::forced(pending, triggers).as_ref()
-                == Some(&answer.action)
-        }
-        _ => false,
-    };
-    ensure!(
-        answer.draw.is_none(),
-        "strict raw rejects the live draw heuristic"
-    );
-    ensure!(
-        matches!(answer.provenance.source, SourceKind4::Net)
-            || (answer.provenance.source == SourceKind4::Forced && unique),
-        "strict raw rejects a non-policy or unproven forced answer"
-    );
-    Ok(())
+    ensure!(answer.draw.is_none(), "strict raw rejects the live draw heuristic");
+    crate::netplay4::strict::validate_strict_answer(
+        pending, &answer.action, answer.provenance.source, triggers,
+    )
 }
 
 impl LiveSeat4<NetPlayer4> {
