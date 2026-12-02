@@ -7776,23 +7776,23 @@ impl Tx<'_> {
                             if non_mandatory {
                                 p.take("ShuffleNonMandatory");
                             }
-                            let shuffle = if target.starts_with("TargetSpec::CardInGraveyard(")
+                            if non_mandatory
+                                && self.oracle.to_ascii_lowercase().contains("you may shuffle")
+                            {
+                                vec![
+                                "Effect::MayDo { effects: &[Effect::ShuffleTargetsIntoOwnersLibraries] }"
+                                    .to_string(),
+                            ]
+                            } else if target.starts_with("TargetSpec::CardInGraveyard(")
                                 && target.contains("PlayerRel::You")
                                 && !self
                                     .oracle
                                     .to_ascii_lowercase()
                                     .contains("owners of those cards")
                             {
-                                "Effect::ShuffleTargetsIntoYourLibrary"
+                                vec!["Effect::ShuffleTargetsIntoYourLibrary".to_string()]
                             } else {
-                                "Effect::ShuffleTargetsIntoOwnersLibraries"
-                            };
-                            if non_mandatory
-                                && self.oracle.to_ascii_lowercase().contains("you may shuffle")
-                            {
-                                vec![format!("Effect::MayDo {{ effects: &[{shuffle}] }}")]
-                            } else {
-                                vec![shuffle.to_string()]
+                                vec!["Effect::ShuffleTargetsIntoOwnersLibraries".to_string()]
                             }
                         }
                         (None, None | Some("0")) => {
