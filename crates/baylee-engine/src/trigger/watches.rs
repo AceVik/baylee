@@ -71,6 +71,7 @@ fn collect_granted_state_triggers(
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         };
         if in_flight(permanent, key)
             || !eval::condition_holds_with_context(state, obj.controller, context, **condition)
@@ -827,6 +828,7 @@ pub(super) fn damage_watch_triggers(
 /// action's events once, so a scan triggers each watch at most once; a
 /// creature put onto the battlefield attacking journals no `BecameAttacker`
 /// (CR 508.3a).
+#[allow(clippy::too_many_lines)]
 pub(super) fn attack_watch_triggers(
     state: &GameState,
     events: &[crate::event::JournalEntry],
@@ -884,6 +886,7 @@ pub(super) fn attack_watch_triggers(
                     resolved_name: None,
                     resolved_subtype: None,
                     reference: None,
+                    event_mana_value: None,
                 };
                 for entry in events.iter().filter(|entry| entry.seq > after) {
                     let GameEvent::ManaProduced {

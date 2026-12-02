@@ -65,7 +65,7 @@ card!(
                     min_pick: 0,
                     max_pick: u8::MAX,
                     picked: PeekPickDest::Battlefield { tapped: false },
-                    rest: PeekRestDest::BottomOfLibrary { random: false },
+                    rest: PeekRestDest::StayInOrder,
                     if_picked: &[]
                 },
                 Effect::ShuffleLibrary {

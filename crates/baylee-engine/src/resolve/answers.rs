@@ -1390,8 +1390,15 @@ pub(super) fn resume_arranged_inner(
                 return next_choice(state, res, since, question);
             }
         }
-        (AwaitingOp::HandToTop { player }, [top]) => {
-            if let Some(pending) = hand_transfer::place(state, res, player, top) {
+        (
+            AwaitingOp::HandToTop {
+                player,
+                remaining,
+                count,
+            },
+            [top],
+        ) => {
+            if let Some(pending) = hand_transfer::place(state, res, player, remaining, count, top) {
                 return next_choice(state, res, since, pending);
             }
         }

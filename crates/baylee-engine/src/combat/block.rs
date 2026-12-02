@@ -134,6 +134,7 @@ fn landwalk_prevents_blocking(state: &GameState, a: &GameObject, defending: Play
                                         resolved_name: None,
                                         resolved_subtype: None,
                                         reference: None,
+                                        event_mana_value: None,
                                     },
                                 )
                         })

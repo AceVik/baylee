@@ -3033,46 +3033,56 @@ impl Tx<'_> {
         // can meet an executed line that asks by itself; an `OptionalDecider$`
         // keeps its old wrap.
         let may_from_prose = decider.is_none() && optional_flag.is_none() && prose_may;
-        let mut may = match (decider.as_deref(), optional_flag) {
-            (None, Some(false)) => false,
-            (None, None) => prose_may,
-            (None, Some(true)) => true,
-            (Some("You"), None | Some(true)) => {
-                if !self.oracle.is_empty() && !self.oracle.to_ascii_lowercase().contains("may") {
-                    return self.deny(
-                        "`OptionalDecider$ You` on a trigger whose `Oracle:` has no `may`"
-                            .to_string(),
-                    );
+        let (mut may, may_decider): (bool, Option<&'static str>) =
+            match (decider.as_deref(), optional_flag) {
+                (None, Some(false)) => (false, None),
+                (None, None) => (prose_may, None),
+                (None, Some(true)) => (true, None),
+                (Some("You"), None | Some(true)) => {
+                    if !self.oracle.is_empty() && !self.oracle.to_ascii_lowercase().contains("may")
+                    {
+                        return self.deny(
+                            "`OptionalDecider$ You` on a trigger whose `Oracle:` has no `may`"
+                                .to_string(),
+                        );
+                    }
+                    (true, None)
                 }
-                true
-            }
-            (Some("You"), Some(false)) => {
-                return self
-                    .deny("conflicting `OptionalDecider$ You` and `Optional$ No`".to_string());
-            }
-            (Some("TriggeredCardController"), None | Some(true))
-                if trigger_is_self && self.oracle.to_ascii_lowercase().contains("you may") =>
-            {
-                true
-            }
-            (Some("TriggeredCardController"), None | Some(true))
-                if p.exhausted()
-                    && self.block_line.is_none()
-                    && self
-                        .wave29d_event_controller_may_trigger(
-                            &mode,
-                            &trigger,
-                            &execute,
-                            zone,
-                            once_per_turn,
-                            &condition,
-                        )
-                        .is_some() =>
-            {
-                return Some(());
-            }
-            (Some(other), _) => return self.deny(format!("a `may` decided by `{other}`")),
-        };
+                (Some(other), Some(false)) => {
+                    return self.deny(format!(
+                        "conflicting `OptionalDecider$ {other}` and `Optional$ No`"
+                    ));
+                }
+                (Some("TriggeredCardController"), None | Some(true))
+                    if trigger_is_self && self.oracle.to_ascii_lowercase().contains("you may") =>
+                {
+                    (true, None)
+                }
+                (Some("TriggeredCardController"), None | Some(true))
+                    if p.exhausted()
+                        && self.block_line.is_none()
+                        && self
+                            .wave29d_event_controller_may_trigger(
+                                &mode,
+                                &trigger,
+                                &execute,
+                                zone,
+                                once_per_turn,
+                                &condition,
+                            )
+                            .is_some() =>
+                {
+                    return Some(());
+                }
+                (Some(other), None | Some(true)) => {
+                    let Some(rel) =
+                        Self::wave28_optional_decider_rel(&mode, &trigger, other, trigger_is_self)
+                    else {
+                        return self.deny(format!("a `may` decided by `{other}`"));
+                    };
+                    (true, Some(rel))
+                }
+            };
         if !p.exhausted() {
             if let Some(key) = p.first_key() {
                 return self.deny(format!("unclaimed parameter `{mode}.{key}`"));
@@ -3101,21 +3111,22 @@ impl Tx<'_> {
         // the `MayDo` rather than sitting inside it, which would ask twice.
         // Generic mana only: a coloured price or a non-mana cost is another
         // payment the effect cannot take, and stays unclaimed.
-        let (body, price) = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
-            (body, None)
-        } else {
-            let prev_dies_self = std::mem::replace(
-                &mut self.is_dies_self_trigger,
-                trigger == "Trigger::Dies(&Filter::This)",
-            );
-            let parsed = self.optional_trigger_price(&body);
-            self.is_dies_self_trigger = prev_dies_self;
-            match parsed {
-                Some((stripped, price)) => (stripped, Some(price)),
-                None => (body, None),
-            }
-        };
-        let (body, mandatory_sac_self) = if !may && price.is_none() {
+        let (body, price) =
+            if may_decider.is_some() || self.wave29c_is_sac_dependent_ab_dig_until(&body) {
+                (body, None)
+            } else {
+                let prev_dies_self = std::mem::replace(
+                    &mut self.is_dies_self_trigger,
+                    trigger == "Trigger::Dies(&Filter::This)",
+                );
+                let parsed = self.optional_trigger_price(&body);
+                self.is_dies_self_trigger = prev_dies_self;
+                match parsed {
+                    Some((stripped, price)) => (stripped, Some(price)),
+                    None => (body, None),
+                }
+            };
+        let (body, mandatory_sac_self) = if !may && price.is_none() && may_decider.is_none() {
             match Self::strip_mandatory_sac_self_trigger(&body) {
                 Some(stripped) => (stripped, true),
                 None => (body, false),
@@ -3181,6 +3192,8 @@ impl Tx<'_> {
             trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
         self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger);
+        self.damage_trigger_binds_single_source =
+            Self::single_source_damage_trigger_binds_source(&trigger);
         self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger);
         self.damage_trigger_is_combat = trigger.contains("CombatDamage");
         self.cost_sacrifices_self = matches!(
@@ -3322,6 +3335,16 @@ impl Tx<'_> {
                     once_per_turn,
                     &condition,
                 )
+                .or_else(|| {
+                    self.wave28_oath_triggers(
+                        &mode,
+                        &trigger,
+                        &body,
+                        zone,
+                        once_per_turn,
+                        &condition,
+                    )
+                })
                 .is_some()
             {
                 self.trigger_is_self = false;
@@ -3331,6 +3354,7 @@ impl Tx<'_> {
                 self.trigger_changes_zone_to_graveyard = false;
                 self.trigger_blocks_creature = false;
                 self.damage_trigger_binds_source = false;
+                self.damage_trigger_binds_single_source = false;
                 self.damage_trigger_binds_player = false;
                 self.damage_trigger_source_is_attached = false;
                 self.damage_trigger_is_combat = false;
@@ -3354,6 +3378,7 @@ impl Tx<'_> {
         self.trigger_changes_zone_to_graveyard = false;
         self.trigger_blocks_creature = false;
         self.damage_trigger_binds_source = false;
+        self.damage_trigger_binds_single_source = false;
         self.damage_trigger_binds_player = false;
         self.damage_trigger_source_is_attached = false;
         self.damage_trigger_is_combat = false;
@@ -3483,6 +3508,25 @@ impl Tx<'_> {
             }))
             || (chain.effects.len() == 1
                 && chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }");
+        if let Some(decider_rel) = may_decider {
+            let decider_name = decider.as_deref().unwrap_or("?");
+            if chain.target.is_some() || chain.second_target.is_some() {
+                return self.deny(format!("a `may` decided by `{decider_name}`"));
+            }
+            if chain_asks || asks_already {
+                let matches_decider = chain.effects.len() == 1
+                    && chain.effects[0].starts_with("Effect::PlayerMayPay")
+                    && (chain.effects[0].contains(&format!("player: {decider_rel}"))
+                        || (decider_rel == "PlayerRel::ControllerOfEvent"
+                            && chain.effects[0]
+                                .contains("player: PlayerRel::EventSourceController")));
+                if matches_decider {
+                    may = false;
+                } else {
+                    return self.deny(format!("a `may` decided by `{decider_name}`"));
+                }
+            }
+        }
         let one_effect = match chain.effects.as_slice() {
             [only] => only.clone(),
             many => format!("Effect::Sequence(&[{}])", many.join(", ")),
@@ -3511,7 +3555,12 @@ impl Tx<'_> {
             None if mandatory_sac_self => {
                 format!("Effect::SacrificeSelfThen {{ then: &[{effects}] }}")
             }
-            None if may && !asks_already => format!("Effect::MayDo {{ effects: &[{effects}] }}"),
+            None if may && !asks_already => match may_decider {
+                Some(decider_rel) => {
+                    format!("Effect::MayDoFor {{ player: {decider_rel}, effects: &[{effects}] }}")
+                }
+                None => format!("Effect::MayDo {{ effects: &[{effects}] }}"),
+            },
             None => effects,
         };
         let tail = format!("&[{effects}]{zone}{once_per_turn}{targets}{second}{condition})");
@@ -4501,6 +4550,8 @@ impl Tx<'_> {
 
         let saved_gy_trigger = std::mem::replace(&mut self.in_graveyard_trigger, false);
         let saved_dmg_src = std::mem::replace(&mut self.damage_trigger_binds_source, false);
+        let saved_dmg_single_src =
+            std::mem::replace(&mut self.damage_trigger_binds_single_source, false);
         let saved_dmg_player = std::mem::replace(&mut self.damage_trigger_binds_player, false);
         let saved_block = self.block_line.take();
         let read = self.chain(body, &mut inner);
@@ -4511,6 +4562,7 @@ impl Tx<'_> {
 
         self.in_graveyard_trigger = saved_gy_trigger;
         self.damage_trigger_binds_source = saved_dmg_src;
+        self.damage_trigger_binds_single_source = saved_dmg_single_src;
         self.damage_trigger_binds_player = saved_dmg_player;
         self.block_line = saved_block;
         read?;
@@ -7550,181 +7602,31 @@ impl Tx<'_> {
         if !body.exhausted() {
             return None;
         }
-        let origin = match (r_origin.as_deref(), body_origin.as_deref()) {
-            (Some("Battlefield"), None | Some("All" | "Battlefield")) => {
-                Some("ZoneRef::Battlefield")
-            }
-            (None | Some("All"), None | Some("All")) => None,
-            // Forge writes `ValidLKI$ Creature.DamagedBy*` with `Origin$ Battlefield`
-            // on the `ReplaceWith$` `ChangeZone` rather than on the `R:` header
-            // (*Incendiary Oracle*, *Etching of Kumano*, *Frostwielder*, *Kumano*).
-            (None | Some("All"), Some("Battlefield")) if is_lki && valid.contains("DamagedBy") => {
-                Some("ZoneRef::Battlefield")
-            }
-            _ => return None,
-        };
+        let origin = Self::graveyard_replacement_origin(
+            r_origin.as_deref(),
+            body_origin.as_deref(),
+            is_lki,
+        )?;
         let counter_expr = match counter_raw {
             None => "None".to_string(),
             Some(code) => format!("Some({})", counter_kind(code.trim())?),
         };
-
-        // Parse each comma-separated alternative, extracting owner, controller_lki,
-        // and damaged_by uniformly across all alternatives.
-        let mut common_owner: Option<Option<&'static str>> = None;
-        let mut common_ctrl: Option<Option<&'static str>> = None;
-        let mut common_dmg: Option<&'static str> = None;
-        let mut cleaned_alts = Vec::new();
-        for raw_alt in valid.split(',') {
-            let alt = raw_alt.trim();
-            if alt.is_empty() {
-                return None;
-            }
-            let (base, atoms_raw) = alt.split_once('.').unwrap_or((alt, ""));
-            let base = base.trim();
-            let mut alt_owner: Option<&'static str> = None;
-            let mut alt_ctrl: Option<&'static str> = None;
-            let mut alt_dmg: &'static str = "DamagedByScope::Any";
-            let mut kept = Vec::new();
-            for atom in atoms_raw
-                .split('+')
-                .map(str::trim)
-                .filter(|a| !a.is_empty())
-            {
-                match atom {
-                    "DamagedBy" => {
-                        if origin != Some("ZoneRef::Battlefield")
-                            || !is_lki
-                            || alt_dmg != "DamagedByScope::Any"
-                        {
-                            return None;
-                        }
-                        alt_dmg = "DamagedByScope::SourceThisTurn";
-                    }
-                    "DamagedByCard.YouCtrl;Emblem.YouCtrl" | "DamagedByCard.YouCtrl" => {
-                        if origin != Some("ZoneRef::Battlefield")
-                            || !is_lki
-                            || alt_dmg != "DamagedByScope::Any"
-                        {
-                            return None;
-                        }
-                        alt_dmg = "DamagedByScope::SourceControllerThisTurn";
-                    }
-                    "OppOwn" => {
-                        if alt_owner.is_some() {
-                            return None;
-                        }
-                        alt_owner = Some("PlayerRel::EachOpponent");
-                    }
-                    "YouOwn" => {
-                        if alt_owner.is_some() {
-                            return None;
-                        }
-                        alt_owner = Some("PlayerRel::You");
-                    }
-                    "OppCtrl" => {
-                        if alt_ctrl.is_some() {
-                            return None;
-                        }
-                        alt_ctrl = Some("PlayerRel::EachOpponent");
-                    }
-                    "YouCtrl" => {
-                        if alt_ctrl.is_some() {
-                            return None;
-                        }
-                        alt_ctrl = Some("PlayerRel::You");
-                    }
-                    "YouDontCtrl" => {
-                        if alt_ctrl.is_some() {
-                            return None;
-                        }
-                        alt_ctrl = Some("PlayerRel::EachOtherPlayer");
-                    }
-                    other => {
-                        if other.contains("DamagedBy")
-                            || other.contains("Ctrl")
-                            || other.contains("Own")
-                            || other.contains("ControlledBy")
-                            || other.contains("OwnedBy")
-                            || other.contains("CastSa")
-                            || other.contains("MayPlaySource")
-                            || other.contains("IsRemembered")
-                            || other.contains(';')
-                        {
-                            return None;
-                        }
-                        kept.push(other);
-                    }
-                }
-            }
-            match common_owner {
-                None => common_owner = Some(alt_owner),
-                Some(prev) if prev != alt_owner => return None,
-                Some(_) => {}
-            }
-            match common_ctrl {
-                None => common_ctrl = Some(alt_ctrl),
-                Some(prev) if prev != alt_ctrl => return None,
-                Some(_) => {}
-            }
-            match common_dmg {
-                None => common_dmg = Some(alt_dmg),
-                Some(prev) if prev != alt_dmg => return None,
-                Some(_) => {}
-            }
-            if kept.is_empty() {
-                cleaned_alts.push(base.to_string());
-            } else {
-                cleaned_alts.push(format!("{base}.{}", kept.join("+")));
-            }
-        }
-        let owner = common_owner?;
-        let controller_lki = common_ctrl?;
-        let damaged_by = common_dmg?;
-        let cleaned = cleaned_alts.join(",");
-
-        let filter_expr = if cleaned == "Card.Self" {
-            if owner.is_some() || controller_lki.is_some() || damaged_by != "DamagedByScope::Any" {
-                return None;
-            }
-            "Filter::This".to_string()
-        } else if cleaned == "Card"
-            || (cleaned == "Permanent" && origin == Some("ZoneRef::Battlefield"))
-        {
-            "Filter::Any".to_string()
-        } else {
-            self.filter_expr_in_zone(&cleaned, origin.is_none())?
-        };
-        let filter_ref = match filter_expr.as_str() {
-            "Filter::Any" => "&Filter::Any".to_string(),
-            "Filter::This" => "&Filter::This".to_string(),
-            "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
-            "Filter::NONTOKEN_CREATURE" => "&Filter::NONTOKEN_CREATURE".to_string(),
-            "Filter::ANOTHER_CREATURE" => "&Filter::ANOTHER_CREATURE".to_string(),
-            "Filter::INSTANT_OR_SORCERY" => "&Filter::INSTANT_OR_SORCERY".to_string(),
-            "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
-            "Filter::LAND" => "&Filter::LAND".to_string(),
-            "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
-            "Filter::PLANESWALKER" => "&Filter::PLANESWALKER".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
-            _ => format!("&{}", self.body.filter_static("REPLACE", &filter_expr)),
-        };
-
-        let link_to_source = cleaned != "Card.Self"
-            && (self.svars.values().any(|v| v.contains("ExiledWith"))
-                || self
-                    .body
-                    .abilities
-                    .iter()
-                    .any(|a| a.contains("LinkedExile"))
-                || self.oracle.to_ascii_lowercase().contains("exiled with"));
-        let origin_expr = origin.map_or_else(|| "None".to_string(), |z| format!("Some({z})"));
-        let owner_expr = owner.map_or_else(|| "None".to_string(), |o| format!("Some({o})"));
-        let ctrl_expr = controller_lki.map_or_else(|| "None".to_string(), |c| format!("Some({c})"));
+        let parsed = self.parse_graveyard_replacement_spec(&valid, origin, is_lki, "REPLACE")?;
+        let origin_expr = origin
+            .as_dsl()
+            .map_or_else(|| "None".to_string(), |z| format!("Some({z})"));
+        let owner_expr = parsed
+            .owner
+            .map_or_else(|| "None".to_string(), |o| format!("Some({o})"));
+        let ctrl_expr = parsed
+            .controller_lki
+            .map_or_else(|| "None".to_string(), |c| format!("Some({c})"));
         self.body.abilities.push(format!(
             "AbilityDef::Replacement(ReplacementRule::ExileInsteadOfGraveyard {{ \
-             filter: {filter_ref}, origin: {origin_expr}, owner: {owner_expr}, \
-             controller_lki: {ctrl_expr}, damaged_by: {damaged_by}, \
-             link_to_source: {link_to_source}, counter: {counter_expr} }})"
+             filter: {}, origin: {origin_expr}, owner: {owner_expr}, \
+             controller_lki: {ctrl_expr}, damaged_by: {}, \
+             link_to_source: {}, counter: {counter_expr} }})",
+            parsed.filter_ref, parsed.damaged_by, parsed.link_to_source
         ));
         Some(())
     }

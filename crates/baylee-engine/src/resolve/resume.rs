@@ -597,8 +597,14 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
-        AwaitingOp::HandToTopPlace { player } => {
-            if let Some(pending) = hand_transfer::place(state, res, player, chosen) {
+        AwaitingOp::HandToTopPlace {
+            player,
+            remaining,
+            count,
+        } => {
+            if let Some(pending) =
+                hand_transfer::place(state, res, player, remaining, count, chosen)
+            {
                 return next_choice(state, res, since, pending);
             }
         }
@@ -607,8 +613,14 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
-        AwaitingOp::HandToTopChoice { player } => {
-            if let Some(pending) = private_library::chosen_hand_to_top(state, res, player, chosen) {
+        AwaitingOp::HandToTopChoice {
+            player,
+            remaining,
+            count,
+        } => {
+            if let Some(pending) =
+                private_library::chosen_hand_to_top(state, res, player, remaining, count, chosen)
+            {
                 return next_choice(state, res, since, pending);
             }
         }

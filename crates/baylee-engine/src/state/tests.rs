@@ -1691,6 +1691,7 @@ fn mana_loop_identity_tracks_producers_without_tracking_allocation_history() {
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             },
             None,
             player,

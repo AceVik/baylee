@@ -597,6 +597,7 @@ fn token_instruction_words_are_copiable_but_later_text_changes_are_not() {
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         },
     ));
     let identity = state.source_identity(made).unwrap();

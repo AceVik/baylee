@@ -149,12 +149,25 @@ fn supertype_animation_honors_each_existing_explicit_duration() {
 }
 
 #[test]
-fn supertype_removal_refuses_subtypes_card_types_and_unread_semantics() {
+fn remove_types_lowers_card_types_and_refuses_subtypes_and_unread_semantics() {
+    let lose_creature = read(&land_animation("RemoveTypes$ Creature"));
+    contains(
+        &lose_creature,
+        "Effect::continuous(&Filter::This, Modifier::RemoveType(TypeSet::CREATURE), Duration::UntilEndOfTurn)",
+    );
+    let lose_legendary_artifact = read(&land_animation("RemoveTypes$ Legendary,Artifact"));
+    contains(
+        &lose_legendary_artifact,
+        "Effect::continuous(&Filter::This, Modifier::RemoveSupertype(SupertypeSet::LEGENDARY), Duration::UntilEndOfTurn)",
+    );
+    contains(
+        &lose_legendary_artifact,
+        "Effect::continuous(&Filter::This, Modifier::RemoveType(TypeSet::ARTIFACT), Duration::UntilEndOfTurn)",
+    );
     for change in [
         "RemoveTypes$ Goblin",
-        "RemoveTypes$ Creature",
         "RemoveTypes$ Snow,Goblin",
-        "RemoveTypes$ Legendary,Artifact",
+        "RemoveTypes$ Equipment",
         "RemoveTypes$ UnknownSupertype",
         "Types$ Snow,UnknownType",
         "Types$ Snow | Duration$ NextUpkeep",
@@ -824,6 +837,374 @@ fn spellcast_grant_bloodthirst_sunburst_and_set_name() {
         "Name:BadNonSpellCastBloodthirst\nManaCost:2 B\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Creature | Keywords$ Bloodthirst:3 | Duration$ Permanent",
         "Name:BadDynamicName\nManaCost:2 G\nTypes:Instant\nA:SP$ Animate | ValidTgts$ Land | Name$ $Dynamic",
         "Name:BadContinuousDynamicName\nManaCost:U\nTypes:Enchantment Aura\nK:Enchant:Creature\nS:Mode$ Continuous | AffectedDefined$ Enchanted | AddType$ Creature & Goblin | SetName$ {X} | RemoveCardTypes$ True | RemoveCreatureTypes$ True",
+    ] {
+        assert!(refused(bad), "must refuse:\n{bad}");
+    }
+}
+
+#[test]
+fn wave28_lane3_animate_colors_keywords_types_replacements_and_dynamic_pt() {
+    // Colors$ All and Colors$ Colorless (with or without OverwriteColors$ True),
+    // plus TargetType$ Spell on stack targets and AITgtsStrict$ True.
+    let all_colors = read(
+        "Name:ChromaTotem\nManaCost:2\nTypes:Artifact\n\
+         A:AB$ Animate | Cost$ 1 | Defined$ Self | Colors$ All",
+    );
+    contains(
+        &all_colors,
+        "Modifier::SetColor(ColorSet::from_slice(&[Color::White, Color::Blue, Color::Black, Color::Red, Color::Green]))",
+    );
+
+    let colorless_spell = read(
+        "Name:NullSpinner\nManaCost:3\nTypes:Artifact Creature\nPT:1/1\n\
+         A:AB$ Animate | Cost$ T | Colors$ Colorless | ValidTgts$ Card | TargetType$ Spell | TgtZone$ Stack | Duration$ Permanent",
+    );
+    contains(
+        &colorless_spell,
+        "Effect::continuous(&Filter::This, Modifier::SetColor(ColorSet::EMPTY), Duration::Indefinitely)",
+    );
+    contains(&colorless_spell, "TargetSpec::Spell(&Filter::Any)");
+
+    let ai_strict = read(
+        "Name:StrictSculptor\nManaCost:2 U\nTypes:Creature Wizard\nPT:1/1\n\
+         A:AB$ Animate | Cost$ T | ValidTgts$ Artifact | AITgtsStrict$ True | Types$ Creature | Power$ 4 | Toughness$ 4 | Duration$ Permanent",
+    );
+    contains(&ai_strict, "Modifier::AddType(TypeSet::CREATURE)");
+    contains(&ai_strict, "Modifier::SetPT(4, 4)");
+
+    // Parameterized Animate Keywords$: Ward:N, Crew:N, Equip:<cost>, Protection from <color>.
+    let mut equip_cats = cats();
+    equip_cats.artifact.push("Equipment".into());
+    equip_cats.normalize();
+    let ward_equip = transcode(
+        &parse(
+            "Name:StormRelic\nManaCost:2\nTypes:Artifact\n\
+             A:AB$ Animate | Cost$ 3 | Defined$ Self | Power$ 5 | Toughness$ 5 | Types$ Creature,Goblin | Keywords$ Ward:3 & Protection from red\n\
+             A:AB$ Animate | Cost$ 2 | Defined$ Self | Types$ Artifact,Equipment | Keywords$ Equip:2",
+        ),
+        &equip_cats,
+        None,
+    )
+    .expect("StormRelic reads in full");
+    assert!(
+        ward_equip.abilities[0].contains("Modifier::GrantTriggered { trigger: Trigger::Ward,")
+            && ward_equip.abilities[0].contains("mana: Amount::Fixed(3)")
+            && ward_equip.abilities[0].contains("Modifier::ProtectionFrom(&PROT"),
+        "{:?}",
+        ward_equip.abilities
+    );
+    assert!(
+        ward_equip.statics.contains(r#"equip!(cost!("{2}"))"#)
+            && ward_equip.abilities[1]
+                .contains("Modifier::GrantActivatedDefinition(&GRANTED_EQUIP_"),
+        "{}\n{:?}",
+        ward_equip.statics,
+        ward_equip.abilities
+    );
+
+    // Space-separated creature subtypes on Animate Types$.
+    let two_subtypes = read(
+        "Name:DualInitiate\nManaCost:1 B\nTypes:Creature\nPT:2/2\n\
+         A:AB$ Animate | Cost$ 2 | Defined$ Self | Types$ Goblin Wizard | RemoveCreatureTypes$ True | Duration$ Permanent",
+    );
+    contains(
+        &two_subtypes,
+        "Modifier::ReplaceCreatureTypes(subtypes::creature::GOBLIN)",
+    );
+    contains(
+        &two_subtypes,
+        "Modifier::AddSubtype(subtypes::creature::WIZARD)",
+    );
+
+    // Leave-battlefield exile Replacements$ on battlefield-targeted Animate.
+    let leave_exile = read(
+        "Name:SparkShaper\nManaCost:2 U R\nTypes:Creature Wizard\nPT:3/3\n\
+         A:AB$ Animate | Cost$ T | ValidTgts$ Creature.YouCtrl | Replacements$ RLeave\n\
+         SVar:RLeave:Event$ Moved | ValidCard$ Card.Self | ActiveZones$ Battlefield | Origin$ Battlefield | ExcludeDestination$ Exile | ReplaceWith$ DBExile\n\
+         SVar:DBExile:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile",
+    );
+    contains(
+        &leave_exile,
+        "Effect::continuous(&Filter::This, Modifier::ExileInsteadOfLeavingBattlefield, Duration::UntilEndOfTurn)",
+    );
+}
+
+#[test]
+fn wave28_lane3_animate_dynamic_pt_and_reanimate_grants() {
+    // Single-sided dynamic power from Count$Valid <filter>, conditional Count$Compare P/T,
+    // and multi-zone Exile+Graveyard YouOwn count on AnimateAll.
+    let dynamic_pow = read(
+        "Name:SkyCraft\nManaCost:2\nTypes:Artifact Creature\nPT:0/4\n\
+         A:AB$ Animate | Cost$ 3 | Power$ X\n\
+         SVar:X:Count$Valid Forest.YouCtrl",
+    );
+    contains(
+        &dynamic_pow,
+        "Effect::SetDynamicPT { subject: TargetSpec::ThisObject, power: Some(Amount::CountOf { filter: &ANIMATE_PT1, zone: ZoneSel::Battlefield }), toughness: None",
+    );
+
+    let compare_pt = read(
+        "Name:LandShifter\nManaCost:G U\nTypes:Creature\nPT:1/3\n\
+         A:AB$ Animate | Cost$ T | ValidTgts$ Creature | Power$ Y | Toughness$ Y\n\
+         SVar:X:Count$Valid Land.YouCtrl\n\
+         SVar:Y:Count$Compare X GE6.6.3",
+    );
+    contains(
+        &compare_pt,
+        "Condition::BattlefieldCount(&Filter::YOUR_LAND, 6)",
+    );
+    contains(&compare_pt, "Modifier::SetPT(6, 6)");
+    contains(&compare_pt, "Modifier::SetPT(3, 3)");
+
+    let exile_gy_pt = read(
+        "Name:ArchiveSurge\nManaCost:4 U\nTypes:Sorcery\n\
+         A:SP$ AnimateAll | ValidCards$ Creature.YouCtrl | Power$ X | Toughness$ X\n\
+         SVar:X:Count$ValidExile,Graveyard Instant.YouOwn,Sorcery.YouOwn,Card.AdventureCard+YouOwn",
+    );
+    assert!(
+        exile_gy_pt.abilities[0].contains("Amount::Sum {")
+            && exile_gy_pt.abilities[0].contains("zone: ZoneSel::ExileAll")
+            && exile_gy_pt.abilities[0].contains("zone: ZoneSel::GraveyardYou")
+            && exile_gy_pt.statics.contains("Filter::HasAdventure")
+            && exile_gy_pt.statics.contains("Filter::OwnedByYou"),
+        "{}\n{:?}",
+        exile_gy_pt.statics,
+        exile_gy_pt.abilities
+    );
+
+    // Reanimation with RemoveAllAbilities$, staticAbilities$, and Triggers$ on Remembered Animate.
+    let reanim_stripped = read(
+        "Name:HollowReturner\nManaCost:2 B\nTypes:Creature Goblin\nPT:4/2\n\
+         T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self+counters_GE1_M1M1 | Execute$ TrigRet\n\
+         SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | Defined$ TriggeredNewCardLKICopy | RememberChanged$ True | SubAbility$ DBAnim\n\
+         SVar:DBAnim:DB$ Animate | Defined$ Remembered | RemoveAllAbilities$ True | Duration$ Permanent | SubAbility$ DBClean\n\
+         SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
+    );
+    contains(
+        &reanim_stripped,
+        "Effect::GraveyardToBattlefieldModified { target: TargetSpec::EventObject, owner_control: true, tapped: false, counters: None, modifiers: &[Modifier::LoseAllAbilities] }",
+    );
+
+    let reanim_grants = read(
+        "Name:FrenziedCaller\nManaCost:2 B R\nTypes:Creature\nPT:4/3\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigRet\n\
+         SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouOwn+cmcLE3 | RememberChanged$ True | SubAbility$ DBAnim\n\
+         SVar:DBAnim:DB$ Animate | Defined$ Remembered | Duration$ Permanent | staticAbilities$ MustAtk | Triggers$ DmgSac | SubAbility$ DBClean\n\
+         SVar:DBClean:DB$ Cleanup | ClearRemembered$ True\n\
+         SVar:MustAtk:Mode$ MustAttack | ValidCreature$ Card.Self\n\
+         SVar:DmgSac:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | Execute$ TrigSac\n\
+         SVar:TrigSac:DB$ Sacrifice | SacValid$ Self",
+    );
+    assert!(
+        reanim_grants.abilities[0].contains("Effect::GraveyardToBattlefieldModified {")
+            && reanim_grants.abilities[0].contains("Modifier::AttacksEachCombat")
+            && reanim_grants.abilities[0]
+                .contains("Modifier::GrantTriggeredDefinition(&GRANTED_TRIGGER_"),
+        "{:?}",
+        reanim_grants.abilities
+    );
+}
+
+#[test]
+fn wave28_lane3_copy_clone_attach_and_pump_rules() {
+    // CopyPermanent: WithCountersType$, AddTriggers$, AddStaticAbilities$, AddSVars$,
+    // default Controller$ = PlayerRel::You on ValidTgts$ Player, and ConditionManaNotSpent$.
+    let copy_mods = read(
+        "Name:MirrorForge\nManaCost:2 G U\nTypes:Sorcery\n\
+         A:SP$ CopyPermanent | ValidTgts$ Creature.YouCtrl | WithCountersType$ P1P1 | WithCountersAmount$ 2 | AddKeywords$ Haste & Toxic:1 | AddTriggers$ ETBDraw | AddSVars$ ETBDraw,TrigDraw\n\
+         SVar:ETBDraw:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDraw\n\
+         SVar:TrigDraw:DB$ Draw | NumCards$ 1",
+    );
+    assert!(
+        copy_mods.abilities[0].contains("CopyMod::AddKeyword(KeywordSet::HASTE)")
+            && copy_mods.abilities[0].contains("CopyMod::GrantAbility(&COPY_TOXIC_")
+            && copy_mods.abilities[0].contains("CopyMod::AddCounter(CounterKind::P1P1, 2)")
+            && copy_mods.abilities[0].contains("CopyMod::GrantAbility(&COPY_TRIG_"),
+        "{}\n{:?}",
+        copy_mods.statics,
+        copy_mods.abilities
+    );
+
+    let copy_player_you = read(
+        "Name:LegionEcho\nManaCost:5 R R\nTypes:Sorcery\n\
+         A:SP$ CopyPermanent | ValidTgts$ Player | Defined$ Valid Creature.TargetedPlayerCtrl | AddKeywords$ Haste",
+    );
+    assert!(
+        copy_player_you.abilities[0].contains("controller: PlayerRel::You")
+            && copy_player_you
+                .statics
+                .contains("Filter::ControlledBy(PlayerRel::Chosen)"),
+        "{}\n{:?}",
+        copy_player_you.statics,
+        copy_player_you.abilities
+    );
+
+    let copy_mana_cond = read(
+        "Name:DualMythos\nManaCost:2 U U\nTypes:Sorcery\n\
+         A:SP$ CopyPermanent | ValidTgts$ Creature | ConditionManaNotSpent$ R G | SubAbility$ CopyHaste\n\
+         SVar:CopyHaste:DB$ CopyPermanent | Defined$ Targeted | ConditionManaSpent$ R G | AddKeywords$ Haste",
+    );
+    assert!(
+        copy_mana_cond.abilities[0].contains("Condition::Not(&MANA_COND")
+            && copy_mana_cond.statics.contains("ManaColorSpentToCast(ManaColor::Red)")
+            && copy_mana_cond.statics.contains("ManaColorSpentToCast(ManaColor::Green)")
+            && copy_mana_cond.abilities[0].contains("Condition::All(&[Condition::AmountAtLeast(Amount::ManaColorSpentToCast(ManaColor::Red), 1), Condition::AmountAtLeast(Amount::ManaColorSpentToCast(ManaColor::Green), 1)])"),
+        "{}\n{:?}",
+        copy_mana_cond.statics,
+        copy_mana_cond.abilities
+    );
+
+    // Clone with ExcludeChosen$ True + CloneTarget$ Valid <filter> + AddStaticAbilities$.
+    let clone_all_other_tokens = read(
+        "Name:TokenArtificer\nManaCost:4 U R\nTypes:Artifact Creature\nPT:4/4\n\
+         T:Mode$ Phase | Phase$ BeginCombat | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigClone\n\
+         SVar:TrigClone:DB$ Clone | Choices$ Card.token+YouCtrl | ChoiceOptional$ True | ExcludeChosen$ True | CloneTarget$ Valid Card.token+YouCtrl",
+    );
+    assert!(
+        clone_all_other_tokens.abilities[0].contains("Effect::ChooseCardEx {")
+            && clone_all_other_tokens.abilities[0].contains("subject_filter: Some(&COPY_SUBJ"),
+        "{:?}",
+        clone_all_other_tokens.abilities
+    );
+
+    let clone_static = read(
+        "Name:SilentShifter\nManaCost:2 U\nTypes:Creature\nPT:1/4\n\
+         A:AB$ Clone | Cost$ 1 U | ValidTgts$ Creature.Other | SetPower$ 1 | SetToughness$ 4 | Duration$ UntilEndOfTurn | AddStaticAbilities$ Unblk\n\
+         SVar:Unblk:Mode$ CantBlockBy | ValidAttacker$ Creature.Self",
+    );
+    assert!(
+        clone_static.abilities[0].contains("CopyMod::SetPT(1, 4)")
+            && clone_static.abilities[0].contains("CopyMod::GrantAbility(&COPY_STATIC_")
+            && clone_static
+                .statics
+                .contains("Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)"),
+        "{}\n{:?}",
+        clone_static.statics,
+        clone_static.abilities
+    );
+
+    // Attach with IsCurse$ True on self-attach targeting an opponent's creature.
+    let curse_attach = read(
+        "Name:GoadBlade\nManaCost:2\nTypes:Artifact Equipment\n\
+         A:AB$ Attach | Cost$ 1 | ValidTgts$ Creature.OppCtrl | SorcerySpeed$ True | IsCurse$ True",
+    );
+    contains(
+        &curse_attach,
+        "Effect::AttachSelf { target: TargetSpec::Object(&Filter::OPPONENT_CREATURE) }",
+    );
+}
+
+#[test]
+fn wave28_lane3_pump_wrappers_and_pair_targets() {
+    // Pump wrappers: Optional$ + ConditionManaSpent$, ConditionPlayerTurn$, ConditionPresent2$,
+    // ConditionCheckSVar$ (other instant/sorcery cast this turn), ValidCard$ Card.Self,
+    // and ThisDefinedAndTgts$ Self (plain + KWChoice$).
+    let pump_opt_mana = read(
+        "Name:DualThirst\nManaCost:3 BG\nTypes:Instant\n\
+         A:SP$ Pump | ValidTgts$ Creature | Optional$ True | OptionQuestion$ Shrink? | NumAtt$ -3 | NumDef$ -3 | ConditionManaSpent$ B | SubAbility$ GPart\n\
+         SVar:GPart:DB$ Pump | ValidTgts$ Creature | Optional$ True | OptionQuestion$ Grow? | NumAtt$ +3 | NumDef$ +3 | ConditionManaSpent$ G",
+    );
+    assert!(
+        pump_opt_mana.abilities[0].contains("ManaColorSpentToCast(ManaColor::Black), 1), then: &[Effect::MayDo")
+            && pump_opt_mana.abilities[0].contains("Effect::WithSecondTarget(&[Effect::IfCondition { condition: Condition::AmountAtLeast(Amount::ManaColorSpentToCast(ManaColor::Green), 1), then: &[Effect::MayDo"),
+        "{:?}",
+        pump_opt_mana.abilities
+    );
+
+    let pump_turn_and_present2 = read(
+        "Name:DualConditionPump\nManaCost:2 W\nTypes:Instant\n\
+         A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +2 | NumDef$ +2 | ConditionPlayerTurn$ True | SubAbility$ DBTwo\n\
+         SVar:DBTwo:DB$ Pump | Defined$ Targeted | KW$ Lifelink | ConditionPresent$ Artifact.YouCtrl | ConditionPresent2$ Enchantment.YouCtrl",
+    );
+    assert!(
+        pump_turn_and_present2.abilities[0].contains("condition: Condition::YourTurn")
+            && pump_turn_and_present2.abilities[0]
+                .contains("Condition::ControlCount(&Filter::YOUR_ARTIFACT, 1)")
+            && pump_turn_and_present2.abilities[0].contains("Condition::BattlefieldCount(&COND"),
+        "{:?}",
+        pump_turn_and_present2.abilities
+    );
+
+    let pump_other_spell = read(
+        "Name:SpellBarrage\nManaCost:1 G\nTypes:Instant\n\
+         A:SP$ Pump | ValidTgts$ Creature.YouCtrl | NumAtt$ +1 | ConditionCheckSVar$ X\n\
+         SVar:X:Count$ThisTurnCast_Card.!CastSaSource+Instant+YouCtrl,Card.!CastSaSource+Sorcery+YouCtrl",
+    );
+    assert!(
+        pump_other_spell.abilities[0].contains("Condition::SourceWasCastByYou")
+            && pump_other_spell.abilities[0].contains("Filter::INSTANT_OR_SORCERY"),
+        "{:?}",
+        pump_other_spell.abilities
+    );
+
+    let pump_self_and_tgt = read(
+        "Name:PairDancers\nManaCost:3 W\nTypes:Creature\nPT:3/3\n\
+         A:AB$ Pump | Cost$ 4 | ValidTgts$ Creature.Other | TargetMin$ 0 | TargetMax$ 1 | ThisDefinedAndTgts$ Self | NumAtt$ +2 | NumDef$ +2\n\
+         T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigChoice\n\
+         SVar:TrigChoice:DB$ Pump | ValidTgts$ Creature.Other+YouCtrl | TargetMin$ 0 | TargetMax$ 1 | ThisDefinedAndTgts$ Self | KWChoice$ First Strike,Lifelink",
+    );
+    assert!(
+        pump_self_and_tgt.abilities[0].contains("Effect::PumpTarget {")
+            && pump_self_and_tgt.abilities[0]
+                .contains("Effect::PumpFilter { filter: &Filter::This,")
+            && pump_self_and_tgt.abilities[1]
+                .contains("Effect::ChooseOne { choices: &[Effect::Sequence(&["),
+        "{:?}",
+        pump_self_and_tgt.abilities
+    );
+
+    let pump_valid_self = read(
+        "Name:SparkMare\nManaCost:R R\nTypes:Creature\nPT:3/1\n\
+         A:AB$ Pump | Cost$ 1 R | ValidCard$ Card.Self | NumAtt$ +1",
+    );
+    contains(
+        &pump_valid_self,
+        "Effect::PumpFilter { filter: &Filter::This, controlled_by: None, power: Amount::Fixed(1)",
+    );
+}
+
+#[test]
+fn wave28_lane3_soundness_refusal_pins() {
+    for bad in [
+        // Alchemy Duration$ Perpetual must stay refused.
+        "Name:BadPerpetualAnim\nManaCost:1 U\nTypes:Sorcery\n\
+         A:SP$ Animate | ValidTgts$ Creature | Power$ 2 | Toughness$ 2 | Duration$ Perpetual",
+        // CopyPermanent.DefinedName$ has no DSL primitive and must stay refused.
+        "Name:BadDefinedName\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ CopyPermanent | DefinedName$ Grizzly Bears",
+        // Unknown / unreferenced AddSVars$ must stay refused.
+        "Name:BadUnreachedAddSVars\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ CopyPermanent | ValidTgts$ Creature | AddSVars$ Stray\n\
+         SVar:Stray:Count$YourLifeTotal",
+        // Dynamic non-X WithCountersAmount$ on CopyPermanent must stay refused.
+        "Name:BadDynamicCopyCounter\nManaCost:3 G\nTypes:Sorcery\n\
+         A:SP$ CopyPermanent | ValidTgts$ Creature | WithCountersType$ P1P1 | WithCountersAmount$ Y\n\
+         SVar:Y:Count$YourLifeTotal",
+        // Targeted Clone with ExcludeChosen$ True (without CloneTarget$ Valid) must stay refused.
+        "Name:BadExcludeChosenTargeted\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ Clone | ValidTgts$ Creature | Choices$ Creature | ExcludeChosen$ True",
+        // Out-of-range Ward (> 10) on Animate must stay refused.
+        "Name:BadHighWard\nManaCost:2 U\nTypes:Instant\n\
+         A:SP$ Animate | ValidTgts$ Creature | Keywords$ Ward:11",
+        // Dies-only replacement (Destination$ Graveyard) must NOT lower to ExileInsteadOfLeavingBattlefield.
+        "Name:BadDiesOnlyRepl\nManaCost:1 W B\nTypes:Instant\n\
+         A:SP$ Animate | ValidTgts$ Creature | Replacements$ RDies\n\
+         SVar:RDies:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
+         SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
+        // Graveyard-targeted Animate must NOT accept Replacements$ (CR 400.7 zone change loses target).
+        "Name:BadGyRepl\nManaCost:2 B\nTypes:Sorcery\n\
+         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouCtrl | SubAbility$ DBAnim\n\
+         SVar:DBAnim:DB$ Animate | Defined$ Targeted | Duration$ Permanent | Replacements$ RLeave\n\
+         SVar:RLeave:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | ValidCard$ Card.Self | ReplaceWith$ DBEx\n\
+         SVar:DBEx:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard",
+        // Multi-zone AnimateAll count without YouOwn must stay refused.
+        "Name:BadExileGyNoOwn\nManaCost:4 U\nTypes:Sorcery\n\
+         A:SP$ AnimateAll | ValidCards$ Creature.YouCtrl | Power$ X | Toughness$ X\n\
+         SVar:X:Count$ValidExile,Graveyard Instant,Sorcery",
+        // Non-Instant/Sorcery card using !CastSaSource Instant/Sorcery check must stay refused.
+        "Name:BadNonSpellOtherCast\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
+         A:AB$ Pump | Cost$ G | Defined$ Self | NumAtt$ +1 | ConditionCheckSVar$ X\n\
+         SVar:X:Count$ThisTurnCast_Card.!CastSaSource+Instant+YouCtrl,Card.!CastSaSource+Sorcery+YouCtrl",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
     }

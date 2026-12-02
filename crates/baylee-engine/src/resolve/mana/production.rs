@@ -173,6 +173,7 @@ fn read(state: &GameState, land: &GameObject) -> Production {
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
             read_ability(
                 state,
@@ -191,6 +192,7 @@ fn read(state: &GameState, land: &GameObject) -> Production {
             resolved_name: None,
             resolved_subtype: None,
             reference: None,
+            event_mana_value: None,
         };
         read_ability(
             state,

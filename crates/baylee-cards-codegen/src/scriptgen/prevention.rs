@@ -12,6 +12,7 @@ enum DamageScope {
 enum DamageScale {
     Multiply(u8),
     Add(u8),
+    AddDynamic(String),
     HalfDown,
     HalfUp,
 }
@@ -398,13 +399,16 @@ impl Tx<'_> {
         if !p.exhausted() {
             return self.deny("a persistent spell prevention with another zone or result".into());
         }
+        let saved_statics = self.body.statics.len();
         let Some(scale) = self.parse_damage_scale(replace_name.trim()) else {
+            self.body.statics.truncate(saved_statics);
             return self.deny("a persistent spell prevention with another zone or result".into());
         };
         let source_expr = match valid_source.as_deref() {
             None => "Filter::Any".to_string(),
             Some(vs) => {
                 let Some(expr) = self.prevention_source_filter(vs) else {
+                    self.body.statics.truncate(saved_statics);
                     return self
                         .deny("a persistent spell prevention with another zone or result".into());
                 };
@@ -412,6 +416,7 @@ impl Tx<'_> {
             }
         };
         let Some(recipients) = self.damage_recipients_expr(valid_target.as_deref()) else {
+            self.body.statics.truncate(saved_statics);
             return self.deny("a persistent spell prevention with another zone or result".into());
         };
         let src_ref = self.body.filter_static("SOURCE", &source_expr);
@@ -431,6 +436,11 @@ impl Tx<'_> {
  combat_only: {combat_only}, noncombat_only: {noncombat_only}, \
  recipients: {recipients} }}"
             ),
+            DamageScale::AddDynamic(extra_expr) => format!(
+                "Modifier::AddDamageDynamic {{ sources: &{src_ref}, extra: {extra_expr}, \
+ combat_only: {combat_only}, noncombat_only: {noncombat_only}, \
+ recipients: {recipients} }}"
+            ),
             DamageScale::HalfDown => format!(
                 "Modifier::ReplaceDamage {{ sources: &{src_ref}, recipients: {recipients}, \
  combat: {combat}, replacement: DamageAmountReplacement::HalfDown }}"
@@ -446,7 +456,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn parse_damage_scale(&self, replace_name: &str) -> Option<DamageScale> {
+    fn parse_damage_scale(&mut self, replace_name: &str) -> Option<DamageScale> {
         let (api, mut rep) = self
             .svars
             .get(replace_name)
@@ -461,9 +471,9 @@ impl Tx<'_> {
         }
         let val = val_raw.trim();
         let resolved = if val.starts_with("ReplaceCount$") {
-            val
+            val.to_string()
         } else {
-            self.svars.get(val)?.trim()
+            self.svars.get(val)?.trim().to_string()
         };
         if resolved == "ReplaceCount$DamageAmount/Twice" {
             return Some(DamageScale::Multiply(2));
@@ -482,8 +492,18 @@ impl Tx<'_> {
             return (factor >= 2).then_some(DamageScale::Multiply(factor));
         }
         if let Some(n_str) = resolved.strip_prefix("ReplaceCount$DamageAmount/Plus.") {
-            let extra = n_str.trim().parse::<u8>().ok()?;
-            return (extra >= 1).then_some(DamageScale::Add(extra));
+            let rhs = n_str.trim();
+            if let Ok(extra) = rhs.parse::<u8>() {
+                return (extra >= 1).then_some(DamageScale::Add(extra));
+            }
+            let def = if rhs.contains('$') {
+                rhs.to_string()
+            } else {
+                self.svars.get(rhs)?.trim().to_string()
+            };
+            let extra_expr = self.static_count_expr(&def)?;
+            return (extra_expr != "Amount::Fixed(0)")
+                .then_some(DamageScale::AddDynamic(extra_expr));
         }
         None
     }
@@ -1467,12 +1487,30 @@ impl Tx<'_> {
         {
             return Some(effects);
         }
+        let active_zones = shield.take("ActiveZones");
         if event != "DamageDone"
             || !matches!(
-                shield.take("ActiveZones").as_deref(),
-                None | Some("Command")
+                active_zones.as_deref(),
+                None | Some("Command" | "Battlefield")
             )
         {
+            return self.deny("an effect prevention with another event or zone".into());
+        }
+        if bound_spec.is_none()
+            && !remember_self
+            && chain.target.is_none()
+            && !shield.has("Prevent")
+            && !shield.has("PreventionEffect")
+        {
+            let saved_statics = self.body.statics.len();
+            let saved_unclaimed = self.unclaimed.borrow().clone();
+            if let Some(effects) = self.temp_replace_damage_amount_effect(&shield) {
+                return Some(effects);
+            }
+            self.body.statics.truncate(saved_statics);
+            *self.unclaimed.borrow_mut() = saved_unclaimed;
+        }
+        if !matches!(active_zones.as_deref(), None | Some("Command")) {
             return self.deny("an effect prevention with another event or zone".into());
         }
         if bound_spec.is_none()
@@ -1803,6 +1841,11 @@ impl Tx<'_> {
         {
             return Some(effects);
         }
+        if let Some(effects) =
+            self.chosen_source_redirect_one_to_target(sub, &source_filter, &rechecks, chain)
+        {
+            return Some(effects);
+        }
         let (mut effect, replacement) = self.read_chosen_source_effect(sub, false)?;
         let (target_spec, expected_target) = self.bind_chosen_source_target(&mut effect, chain)?;
         if let Some(key) = effect.first_key() {
@@ -1915,6 +1958,197 @@ impl Tx<'_> {
             chain.target = saved_target;
         }
         res
+    }
+
+    fn temp_replace_damage_amount_effect(&mut self, orig: &Params) -> Option<Vec<String>> {
+        let mut s = orig.clone();
+        if s.has("AlwaysReplace")
+            || s.has("DamageAmount")
+            || s.has("DamageTarget")
+            || s.has("ExecuteMode")
+            || s.has("Optional")
+            || s.has("OptionalDecider")
+            || s.has("Prevent")
+            || s.has("PreventionEffect")
+        {
+            return None;
+        }
+        let combat = match s.take("IsCombat").as_deref() {
+            None => "None",
+            Some("True") => "Some(true)",
+            Some("False") => "Some(false)",
+            Some(_) => return None,
+        };
+        let valid_source = s.take("ValidSource");
+        let valid_target = s.take("ValidTarget");
+        let replace_name = s.take("ReplaceWith")?;
+        if !s.exhausted() {
+            return None;
+        }
+        let (api, mut rep) = Params::parse(self.svars.get(replace_name.trim())?)?;
+        rep.drop_prose();
+        if api != "ReplaceEffect" || rep.take("VarName").as_deref() != Some("DamageAmount") {
+            return None;
+        }
+        let val_raw = rep.take("VarValue")?;
+        if !rep.exhausted() {
+            return None;
+        }
+        let val_trimmed = val_raw.trim();
+        let resolved = self
+            .svars
+            .get(val_trimmed)
+            .map_or(val_trimmed, String::as_str)
+            .trim();
+        let num_str = resolved.strip_prefix("Number$").unwrap_or(resolved).trim();
+        let amount: u32 = num_str.parse().ok().filter(|&n| n >= 1)?;
+        let source_expr = match valid_source.as_deref() {
+            None => "Filter::Any".to_string(),
+            Some(vs) => self.prevention_source_filter(vs)?,
+        };
+        let src_ref = if source_expr == "Filter::Any" {
+            "&Filter::Any".to_string()
+        } else if source_expr == "Filter::This" {
+            "&Filter::This".to_string()
+        } else {
+            format!("&{}", self.body.filter_static("SOURCE", &source_expr))
+        };
+        let recipients = self.damage_recipients_expr(valid_target.as_deref())?;
+        Some(vec![format!(
+            "Effect::AddGlobalTempModifier {{ filter: &Filter::Any, modifier: Modifier::ReplaceDamage {{ \
+ sources: {src_ref}, recipients: {recipients}, combat: {combat}, \
+ replacement: DamageAmountReplacement::SetTo({amount}) }}, duration: Duration::UntilEndOfTurn }}"
+        )])
+    }
+
+    fn chosen_source_redirect_one_to_target(
+        &mut self,
+        sub: Option<&str>,
+        source_filter: &str,
+        rechecks: &[String],
+        chain: &mut Chain,
+    ) -> Option<Vec<String>> {
+        if source_filter != "Filter::Any" {
+            return None;
+        }
+        let body = self.svars.get(sub?)?.clone();
+        let (api, mut effect) = Params::parse(&body)?;
+        if api != "Effect" {
+            return None;
+        }
+        effect.drop_prose();
+        effect.take("Name");
+        if effect
+            .take("NonStackingEffect")
+            .is_some_and(|v| v != "True")
+            || !matches!(
+                effect.take("ExileOnMoved").as_deref(),
+                None | Some("Battlefield")
+            )
+            || effect.has("ConditionDefined")
+            || effect.has("ConditionPresent")
+            || effect.has("ConditionCompare")
+            || effect.has("Triggers")
+            || effect.has("StaticAbilities")
+            || effect.has("Abilities")
+        {
+            return None;
+        }
+        let cleanup = effect.take("SubAbility");
+        let replacement = effect.take("ReplacementEffects")?;
+        let saved_target = chain.target.clone();
+        let Some((Some(spec), Some(expected_target))) =
+            self.bind_chosen_source_target(&mut effect, chain)
+        else {
+            chain.target = saved_target;
+            return None;
+        };
+        if !spec.starts_with("TargetSpec::Object(") || !effect.exhausted() {
+            chain.target = saved_target;
+            return None;
+        }
+        if let Some(name) = cleanup {
+            let clears = self
+                .svars
+                .get(&name)
+                .and_then(|b| Params::parse(b))
+                .is_some_and(|(c_api, mut c)| {
+                    if c_api != "Cleanup" {
+                        return false;
+                    }
+                    let rem = c.take("ClearRemembered");
+                    let chosen = c.take("ClearChosenCard");
+                    (rem.as_deref() == Some("True") || chosen.as_deref() == Some("True"))
+                        && rem.as_deref().is_none_or(|v| v == "True")
+                        && chosen.as_deref().is_none_or(|v| v == "True")
+                        && c.exhausted()
+                });
+            if !clears {
+                chain.target = saved_target;
+                return None;
+            }
+        }
+        if !expected_target.contains(&"Card.IsRemembered")
+            && !expected_target.contains(&"Creature.IsRemembered")
+        {
+            chain.target = saved_target;
+            return None;
+        }
+        if !self.chosen_source_redirect_replacement_ok(replacement.trim(), rechecks) {
+            chain.target = saved_target;
+            return None;
+        }
+        Some(vec![format!(
+            "Effect::RedirectNextChosenSourceDamageToTarget {{ target: {spec} }}"
+        )])
+    }
+
+    fn chosen_source_redirect_replacement_ok(
+        &self,
+        replacement: &str,
+        rechecks: &[String],
+    ) -> bool {
+        let Some((event, mut shield)) = self.svars.get(replacement).and_then(|s| Params::parse(s))
+        else {
+            return false;
+        };
+        shield.drop_prose();
+        if event != "DamageDone"
+            || !matches!(
+                shield.take("ActiveZones").as_deref(),
+                None | Some("Command")
+            )
+            || !shield
+                .take("ValidSource")
+                .is_some_and(|src| rechecks.iter().any(|r| r == &src))
+            || shield.take("ValidTarget").as_deref() != Some("You")
+            || shield.take("DamageTarget").as_deref() != Some("Remembered")
+            || shield.has("IsCombat")
+            || shield.has("Prevent")
+            || shield.has("PreventionEffect")
+            || shield.has("AlwaysReplace")
+        {
+            return false;
+        }
+        let Some(rw) = shield.take("ReplaceWith") else {
+            return false;
+        };
+        if !shield.exhausted() {
+            return false;
+        }
+        let Some((rw_api, mut rep)) = self.svars.get(rw.trim()).and_then(|s| Params::parse(s))
+        else {
+            return false;
+        };
+        rep.drop_prose();
+        rw_api == "ReplaceEffect"
+            && rep.take("VarName").as_deref() == Some("Affected")
+            && rep.take("VarValue").as_deref() == Some("Remembered")
+            && rep.take("VarType").as_deref() == Some("Card")
+            && rep
+                .take("SubAbility")
+                .is_some_and(|e| self.exiles_itself(e.trim()))
+            && rep.exhausted()
     }
 
     fn bind_chosen_source_target(

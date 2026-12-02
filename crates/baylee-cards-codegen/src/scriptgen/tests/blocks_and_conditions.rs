@@ -2280,3 +2280,334 @@ fn nonartifact_mana_value_animation() {
         karn.abilities[0]
     );
 }
+
+#[test]
+fn wave28_opponent_discard_and_library_top_moved_replacements() {
+    // 1. Opponent-caused hand discard onto battlefield (with and without counters).
+    let smiter = read(
+        "Name:ObstinateForm\nManaCost:2 G G\nTypes:Creature Beast\nPT:4/4\n\
+         R:Event$ Moved | ActiveZones$ Hand | ValidCard$ Card.Self | ValidCause$ SpellAbility.OppCtrl | \
+         Discard$ True | EffectOnly$ True | ReplaceWith$ Surprise\n\
+         SVar:Surprise:DB$ ChangeZone | DefinedPlayer$ ReplacedPlayer | Defined$ ReplacedCard | \
+         Origin$ Hand | Destination$ Battlefield",
+    );
+    assert_eq!(
+        smiter.abilities,
+        [
+            "AbilityDef::Replacement(ReplacementRule::PutOntoBattlefieldOnOpponentDiscard { \
+          counter_kind: None, counter_count: 0 })"
+        ]
+    );
+
+    let dodeca = read(
+        "Name:CounterDiscardForm\nManaCost:4\nTypes:Artifact Creature Golem\nPT:3/3\n\
+         R:Event$ Moved | ActiveZones$ Hand | ValidCard$ Card.Self | ValidCause$ SpellAbility.OppCtrl | \
+         Discard$ True | EffectOnly$ True | ReplaceWith$ Surprise\n\
+         SVar:Surprise:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Hand | Destination$ Battlefield | \
+         WithCountersType$ P1P1 | WithCountersAmount$ 2",
+    );
+    assert_eq!(
+        dodeca.abilities,
+        [
+            "AbilityDef::Replacement(ReplacementRule::PutOntoBattlefieldOnOpponentDiscard { \
+          counter_kind: Some(CounterKind::P1P1), counter_count: 2 })"
+        ]
+    );
+
+    // 2. Discard-to-library-top when NoShuffle$ is omitted.
+    let leng = read(
+        "Name:LengRelic\nManaCost:1\nTypes:Artifact\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | ValidCard$ Card.YouCtrl | Discard$ True | \
+         EffectOnly$ True | ReplaceWith$ ToLib | Optional$ True\n\
+         SVar:ToLib:DB$ ChangeZone | Hidden$ True | Origin$ All | Destination$ Library | Defined$ ReplacedCard",
+    );
+    assert_eq!(
+        leng.abilities,
+        ["AbilityDef::Replacement(ReplacementRule::MayDiscardToLibraryTop)"]
+    );
+
+    let academy = read(
+        "Name:AcademyLand\nTypes:Land\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | ValidCard$ Card.YouCtrl | ValidCause$ SpellAbility.OppCtrl | \
+         ReplaceWith$ Rev | Optional$ True | EffectOnly$ True | Discard$ True\n\
+         SVar:Rev:DB$ Reveal | Defined$ You | RevealDefined$ ReplacedCard | SubAbility$ Top\n\
+         SVar:Top:DB$ ChangeZone | Hidden$ True | Origin$ All | Destination$ Library | Defined$ ReplacedCard",
+    );
+    assert_eq!(
+        academy.abilities,
+        ["AbilityDef::Replacement(ReplacementRule::MayRevealOpponentDiscardToLibraryTop)"]
+    );
+}
+
+#[test]
+fn wave28_redirect_graveyard_and_additional_types_pt() {
+    // 3. EnterAsAdditionalTypesAndPt (Clone Layer$ Copy ReplacementResult$ Updated).
+    let mut dino_cats = cats();
+    dino_cats.creature.push("Dinosaur".into());
+    dino_cats.normalize();
+    let dino = transcode(
+        &parse(
+            "Name:HistoricDinos\nManaCost:5 G G\nTypes:Creature Dinosaur\nPT:7/7\n\
+             R:Event$ Moved | ValidCard$ Permanent.Historic+YouCtrl | ActiveZones$ Battlefield | \
+             Destination$ Battlefield | ReplaceWith$ BecomeDino | Layer$ Copy | ReplacementResult$ Updated\n\
+             SVar:BecomeDino:DB$ Clone | Defined$ ReplacedCard | CloneTarget$ ReplacedCard | \
+             SetPower$ 7 | SetToughness$ 7 | AddTypes$ Creature & Dinosaur",
+        ),
+        &dino_cats,
+        None,
+    )
+    .expect("additional types and PT");
+    assert!(
+        dino.abilities.iter().any(|a| {
+            a.contains("ReplacementRule::EnterAsAdditionalTypesAndPt")
+                && a.contains("add_types: TypeSet::CREATURE")
+                && a.contains("subtypes::creature::DINOSAUR")
+                && a.contains("power: 7, toughness: 7")
+        }),
+        "{:?}",
+        dino.abilities
+    );
+
+    // 4. RedirectGraveyard: top, bottom, hand (enchanted), and enchanted-player bottom revealed.
+    let top_z = read(
+        "Name:TopZombie\nManaCost:3 B\nTypes:Creature Zombie\nPT:3/2\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+         ValidCard$ Card.Self | ReplaceWith$ ToLib\n\
+         SVar:ToLib:DB$ ChangeZone | Origin$ Battlefield | Destination$ Library | LibraryPosition$ 0 | Defined$ ReplacedCard",
+    );
+    assert_eq!(
+        top_z.abilities,
+        [
+            "AbilityDef::Replacement(ReplacementRule::RedirectGraveyard { \
+          filter: &Filter::This, origin: Some(ZoneRef::Battlefield), owner: None, \
+          controller_lki: None, destination: GraveyardRedirectDest::TopOfLibrary, reveal: false })"
+        ]
+    );
+
+    let bot_elf = read(
+        "Name:BotElf\nManaCost:G G\nTypes:Creature Elf\nPT:2/3\n\
+         R:Event$ Moved | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | ReplaceWith$ ToBot\n\
+         SVar:ToBot:DB$ ChangeZone | Hidden$ True | Origin$ All | Destination$ Library | LibraryPosition$ -1 | Defined$ ReplacedCard",
+    );
+    assert_eq!(
+        bot_elf.abilities,
+        [
+            "AbilityDef::Replacement(ReplacementRule::RedirectGraveyard { \
+          filter: &Filter::This, origin: Some(ZoneRef::Battlefield), owner: None, \
+          controller_lki: None, destination: GraveyardRedirectDest::BottomOfLibrary, reveal: false })"
+        ]
+    );
+
+    let mut aura_cats = cats();
+    aura_cats.enchantment.push("Aura".into());
+    aura_cats.normalize();
+    let magemark = transcode(
+        &parse(
+            "Name:BounceMagemark\nManaCost:2 B\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
+             R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+             ValidLKI$ Creature.enchanted+YouCtrl | ReplaceWith$ ToHand\n\
+             SVar:ToHand:DB$ ChangeZone | Origin$ Battlefield | Destination$ Hand | Defined$ ReplacedCard",
+        ),
+        &aura_cats,
+        None,
+    )
+    .expect("magemark graveyard bounce");
+    assert!(
+        magemark.abilities.iter().any(|a| {
+            a.contains("ReplacementRule::RedirectGraveyard")
+                && a.contains("controller_lki: Some(PlayerRel::You)")
+                && a.contains("destination: GraveyardRedirectDest::Hand")
+        }),
+        "{:?}",
+        magemark.abilities
+    );
+
+    let wheel = transcode(
+        &parse(
+            "Name:SunMoonWheel\nManaCost:2\nTypes:Enchantment Aura\nK:Enchant:Player\n\
+             R:Event$ Moved | ActiveZones$ Battlefield | Destination$ Graveyard | \
+             ValidCard$ Card.!token+OwnedBy Player.EnchantedBy | ReplaceWith$ Rev\n\
+             SVar:Rev:DB$ ChangeZone | Hidden$ True | Origin$ All | Destination$ Library | \
+             Defined$ ReplacedCard | LibraryPosition$ -1 | Reveal$ True | Shuffle$ False",
+        ),
+        &aura_cats,
+        None,
+    )
+    .expect("enchanted player library bottom redirect");
+    assert!(
+        wheel.abilities.iter().any(|a| {
+            a.contains("ReplacementRule::RedirectGraveyard")
+                && a.contains("origin: None, owner: Some(PlayerRel::EnchantedPlayer)")
+                && a.contains("destination: GraveyardRedirectDest::BottomOfLibrary, reveal: true")
+        }),
+        "{:?}",
+        wheel.abilities
+    );
+}
+
+#[test]
+fn wave28_exile_with_rider_and_moved_refusals() {
+    let mut aura_cats = cats();
+    aura_cats.enchantment.push("Aura".into());
+    aura_cats.normalize();
+    // 5. LKI & ExileInsteadOfGraveyardWithRider cases.
+    let kumano = transcode(
+        &parse(
+            "Name:FlameBlessing\nManaCost:2 R\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
+             R:Event$ Moved | ValidLKI$ Creature.DamagedBy Enchanted | Destination$ Graveyard | \
+             ActiveZones$ Battlefield | ReplaceWith$ Ex\n\
+             SVar:Ex:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile",
+        ),
+        &aura_cats,
+        None,
+    )
+    .expect("attached damaged-by exile");
+    assert!(
+        kumano.abilities.iter().any(|a| {
+            a.contains("ReplacementRule::ExileInsteadOfGraveyard")
+                && a.contains("damaged_by: DamagedByScope::AttachedCreatureThisTurn")
+        }),
+        "{:?}",
+        kumano.abilities
+    );
+
+    let slime = read(
+        "Name:SlimeDevour\nManaCost:2 G\nTypes:Creature Ooze\nPT:1/1\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+         ValidLKI$ Creature.OppCtrl | ReplaceWith$ Ex\n\
+         SVar:Ex:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile | SubAbility$ P\n\
+         SVar:P:DB$ PutCounter | CounterType$ P1P1 | CounterNum$ X | Defined$ Self\n\
+         SVar:X:ReplacedCardLKI$CardPower",
+    );
+    assert_eq!(
+        slime.abilities,
+        [
+            "AbilityDef::Replacement(ReplacementRule::ExileInsteadOfGraveyardWithRider { \
+          filter: &Filter::CREATURE, origin: Some(ZoneRef::Battlefield), owner: None, \
+          controller_lki: Some(PlayerRel::EachOpponent), damaged_by: DamagedByScope::Any, \
+          link_to_source: false, rider: GraveyardExileRider::PowerCountersOnSource(CounterKind::P1P1) })"
+        ]
+    );
+
+    let hit_exile = read(
+        "Name:HitTracker\nManaCost:3 B\nTypes:Creature Rogue\nPT:3/4\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+         ValidLKI$ Creature.OppCtrl | ReplaceWith$ Ex\n\
+         SVar:Ex:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile | \
+         RememberChanged$ True | SubAbility$ Put\n\
+         SVar:Put:DB$ PutCounter | Defined$ Remembered | CounterType$ HIT | SubAbility$ Clr\n\
+         SVar:Clr:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        hit_exile.abilities.iter().any(|a| {
+            a.contains("ReplacementRule::ExileInsteadOfGraveyardWithRider")
+                && a.contains(
+                    "GraveyardExileRider::CountersOnExiled { kind: counters::HIT, count: 1 }",
+                )
+        }),
+        "{:?}",
+        hit_exile.abilities
+    );
+}
+
+#[test]
+fn wave28_token_exile_riders_and_moved_refusals() {
+    let mut tok_cats = cats();
+    tok_cats.creature.push("Zombie".into());
+    tok_cats.creature.push("Saproling".into());
+    tok_cats.normalize();
+    let tok_lookup = TokenLookup::held(&[
+        (
+            "b_2_2_zombie",
+            "Name:Zombie\nTypes:Creature Zombie\nColors:black\nPT:2/2",
+        ),
+        (
+            "g_1_1_saproling",
+            "Name:Saproling\nTypes:Creature Saproling\nColors:green\nPT:1/1",
+        ),
+    ]);
+    let kalitas = transcode(
+        &parse(
+            "Name:VampLord\nManaCost:2 B B\nTypes:Creature Vampire\nPT:3/4\n\
+             R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+             ValidLKI$ Creature.!token+OppCtrl | ReplaceWith$ Ex\n\
+             SVar:Ex:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | SubAbility$ Tok | Defined$ ReplacedCard\n\
+             SVar:Tok:DB$ Token | TokenScript$ b_2_2_zombie | TokenOwner$ You",
+        ),
+        &tok_cats,
+        Some(&tok_lookup),
+    )
+    .expect("token exile rider");
+    assert!(
+        kalitas.abilities.iter().any(|a| {
+            a.contains("ReplacementRule::ExileInsteadOfGraveyardWithRider")
+                && a.contains("GraveyardExileRider::CreateToken { token: &generated_tokens::")
+        }),
+        "{:?}",
+        kalitas.abilities
+    );
+
+    let immediate_tok = transcode(
+        &parse(
+            "Name:TreeWarden\nManaCost:2 B G\nTypes:Creature Treefolk\nPT:3/4\n\
+             R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+             ValidLKI$ Card.Creature+OppCtrl | ReplaceWith$ Ex\n\
+             SVar:Ex:DB$ ChangeZone | Hidden$ True | Origin$ All | Destination$ Exile | \
+             Defined$ ReplacedCard | SubAbility$ Imm\n\
+             SVar:Imm:DB$ ImmediateTrigger | Execute$ TrigTok | TriggerDescription$ Create a token.\n\
+             SVar:TrigTok:DB$ Token | TokenScript$ g_1_1_saproling | TokenOwner$ You",
+        ),
+        &tok_cats,
+        Some(&tok_lookup),
+    )
+    .expect("immediate token exile rider");
+    assert!(
+        immediate_tok.abilities.iter().any(|a| {
+            a.contains("ReplacementRule::ExileInsteadOfGraveyardWithRider")
+                && a.contains("GraveyardExileRider::CreateToken { token: &generated_tokens::")
+        }),
+        "{:?}",
+        immediate_tok.abilities
+    );
+
+    // Paid ImmediateTrigger (`AB$ Token | Cost$ 2`) stays refused even with tokens loaded.
+    assert!(
+        transcode(
+            &parse(
+                "Name:PaidExileTok\nManaCost:B\nTypes:Creature Vampire\nPT:1/1\n\
+                 R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+                 ValidLKI$ Card.Creature+!token+OppCtrl | ReplaceWith$ Ex\n\
+                 SVar:Ex:DB$ ChangeZone | Hidden$ True | Origin$ All | Destination$ Exile | \
+                 Defined$ ReplacedCard | SubAbility$ Imm\n\
+                 SVar:Imm:DB$ ImmediateTrigger | Execute$ TrigTok\n\
+                 SVar:TrigTok:AB$ Token | Cost$ 2 | TokenScript$ g_1_1_saproling | TokenOwner$ You",
+            ),
+            &tok_cats,
+            Some(&tok_lookup),
+        )
+        .is_none()
+    );
+
+    // Honest refusals for unsupported Moved shapes.
+    for bad in [
+        // Opponent-played EnterTapped with ValidCause$ cannot become unconditional EnterTapped.
+        "Name:BadPlayedTapped\nManaCost:2 R\nTypes:Enchantment\n\
+         R:Event$ Moved | ValidCard$ Creature | ValidCause$ LandAbility.OppCtrl,Spell.wasCast+Permanent+CastSa Spell.OppCtrl | \
+         Destination$ Battlefield | ReplaceWith$ T | ReplacementResult$ Updated | ActiveZones$ Battlefield\n\
+         SVar:T:DB$ Tap | ETB$ True | Defined$ ReplacedCard",
+        // Unregistered custom counter (`EGG`).
+        "Name:BadEggCounter\nManaCost:4 B R G\nTypes:Creature Dragon\nPT:7/7\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+         ValidCard$ Card.Self | ReplaceWith$ Ex\n\
+         SVar:Ex:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard | \
+         WithCountersType$ EGG | WithCountersAmount$ 3",
+        // Library discard-to-top with Shuffle$ True must not lower as MayDiscardToLibraryTop.
+        "Name:BadDiscardShuffle\nManaCost:1\nTypes:Artifact\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | ValidCard$ Card.YouCtrl | Discard$ True | \
+         EffectOnly$ True | ReplaceWith$ ToLib | Optional$ True\n\
+         SVar:ToLib:DB$ ChangeZone | Hidden$ True | Origin$ All | Destination$ Library | \
+         Shuffle$ True | Defined$ ReplacedCard",
+    ] {
+        assert!(refused(bad), "must refuse: {bad}");
+    }
+}

@@ -94,7 +94,12 @@ mod wave27b;
 mod wave27c;
 mod wave27d;
 mod wave27e;
+mod wave28_damage_draw;
 mod wave28_dice_text;
+mod wave28_effects;
+mod wave28_filters_trig;
+mod wave28_pump_copy;
+mod wave28_zones;
 mod wave28a;
 mod wave28b;
 mod wave28c;
@@ -570,6 +575,8 @@ struct Tx<'a> {
     in_repeat_player: bool,
     /// Whether the active damage trigger binds `event_object` to the damage source.
     damage_trigger_binds_source: bool,
+    /// Whether the active damage trigger binds `event_object` to a single damage source.
+    damage_trigger_binds_single_source: bool,
     /// Whether the active damage trigger binds `event_player` to the damaged player.
     damage_trigger_binds_player: bool,
     /// Whether the active damage trigger's `ValidSource$` is the attached permanent.
@@ -586,11 +593,15 @@ struct Tx<'a> {
     /// with `RememberRemoved$ True` so `Count$RememberedSize` maps to
     /// `Amount::ThisWay(ThisWay::CountersRemovedFromTargets)`.
     chain_prev_removed_counters: bool,
+    wave28_chain_has_object_target: bool,
+    wave28_remembered_target_player: bool,
     /// Temporary `Amount::ThisWay(...)` binding while walking follow-up steps of a
     /// `RemoveCounter | RememberRemoved$/RememberAmount$` or `MoveCounter | RememberPut$/RememberAmount$` chain.
     chain_remembered_amount_expr: Option<&'static str>,
     /// Whether the line currently being lowered has a single object target.
     single_object_target: bool,
+    /// Whether the immediate `SubAbility$` of the current line unconditionally shuffles your library.
+    next_sub_is_self_shuffle: bool,
     /// Whether the spell being read beholds or reveals a card in its `Cost$`.
     cost_beholds_or_reveals: bool,
     /// Whether the script's `ManaCost:` line contains a variable `X`.
@@ -848,6 +859,7 @@ impl<'a> Tx<'a> {
             cost_exiles_single_from_grave_spell: false,
             in_repeat_player: false,
             damage_trigger_binds_source: false,
+            damage_trigger_binds_single_source: false,
             damage_trigger_binds_player: false,
             damage_trigger_source_is_attached: false,
             damage_trigger_is_combat: false,
@@ -855,8 +867,11 @@ impl<'a> Tx<'a> {
             in_resolution_chosen_x: false,
             chain_prev_lose_life: false,
             chain_prev_removed_counters: false,
+            wave28_chain_has_object_target: false,
+            wave28_remembered_target_player: false,
             chain_remembered_amount_expr: None,
             single_object_target: false,
+            next_sub_is_self_shuffle: false,
             cost_beholds_or_reveals: false,
             cost_sacrifices_all: false,
             cost_sacrifices_x: false,

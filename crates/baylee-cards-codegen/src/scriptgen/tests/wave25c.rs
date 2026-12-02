@@ -503,8 +503,39 @@ fn lki_exile_instead_of_graveyard_covers_zone_owner_counter_and_self_die() {
 
 #[test]
 fn lki_exile_instead_of_graveyard_refuses_unsound_shapes() {
+    // Wave 28 (`ExileInsteadOfGraveyardWithRider`) unlocks multi-counter exile
+    // and immediate `GainLife` / `Token` riders instead of dropping them.
+    let three_counters = read_w25c(
+        "Name:ThreeCounters\nTypes:Creature Dragon\nPT:7/7\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+         ValidCard$ Card.Self | ReplaceWith$ Exile\n\
+         SVar:Exile:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile | \
+         WithCountersType$ VOID | WithCountersAmount$ 3",
+    );
+    assert!(
+        three_counters.abilities.iter().any(|a| a
+            .contains("ReplacementRule::ExileInsteadOfGraveyardWithRider")
+            && a.contains("CountersOnExiled { kind: counters::VOID, count: 3 }")),
+        "{:?}",
+        three_counters.abilities
+    );
+    let gain_rider = read_w25c(
+        "Name:SubAbilityExile\nTypes:Creature\nPT:3/4\n\
+         R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
+         ValidLKI$ Creature.!token+OppCtrl | ReplaceWith$ Exile\n\
+         SVar:Exile:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile | SubAbility$ Gain\n\
+         SVar:Gain:DB$ GainLife | LifeAmount$ 2",
+    );
+    assert!(
+        gain_rider.abilities.iter().any(|a| a
+            .contains("ReplacementRule::ExileInsteadOfGraveyardWithRider")
+            && a.contains("GraveyardExileRider::GainLife(2)")),
+        "{:?}",
+        gain_rider.abilities
+    );
+
     for bad in [
-        // `DamagedBy Enchanted` is NOT `SourceThisTurn` or `SourceControllerThisTurn`.
+        // `DamagedBy Enchanted` requires an Aura enchanting a creature (`K:Enchant:Creature`).
         "Name:KumanoBlessing\nTypes:Enchantment Aura\n\
          R:Event$ Moved | ValidLKI$ Creature.DamagedBy Enchanted | Destination$ Graveyard | \
          ActiveZones$ Battlefield | ReplaceWith$ DBExile\n\
@@ -513,18 +544,6 @@ fn lki_exile_instead_of_graveyard_refuses_unsound_shapes() {
         "Name:CommandExile\nTypes:Enchantment\n\
          R:Event$ Moved | ActiveZones$ Command | Destination$ Graveyard | ValidCard$ Creature | ReplaceWith$ Exile\n\
          SVar:Exile:DB$ ChangeZone | Hidden$ True | Origin$ All | Destination$ Exile | Defined$ ReplacedCard",
-        // Multi-counter exile (`WithCountersAmount$ 3`, Darigaaz).
-        "Name:ThreeCounters\nTypes:Creature Dragon\nPT:7/7\n\
-         R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
-         ValidCard$ Card.Self | ReplaceWith$ Exile\n\
-         SVar:Exile:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile | \
-         WithCountersType$ VOID | WithCountersAmount$ 3",
-        // Side-effect `SubAbility$` (Kalitas / Darkness Crystal) must not be dropped.
-        "Name:SubAbilityExile\nTypes:Creature\nPT:3/4\n\
-         R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
-         ValidLKI$ Creature.!token+OppCtrl | ReplaceWith$ Exile\n\
-         SVar:Exile:DB$ ChangeZone | Defined$ ReplacedCard | Origin$ Battlefield | Destination$ Exile | SubAbility$ Gain\n\
-         SVar:Gain:DB$ GainLife | LifeAmount$ 2",
         // Unmodeled origin (`Origin$ Stack`).
         "Name:StackOrigin\nTypes:Enchantment\n\
          R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Stack | Destination$ Graveyard | \

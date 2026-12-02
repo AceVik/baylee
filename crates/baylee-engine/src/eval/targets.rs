@@ -629,6 +629,10 @@ fn stack_target_options_impl(
     } else {
         obj.id
     };
+    let event_mana_value = obj.riders.iter().find_map(|rider| match rider {
+        crate::object::Rider::EventManaValue(mv) => Some(*mv),
+        _ => None,
+    });
     let context = RuleContext {
         source: this,
         text: live_context(state, obj.id).text,
@@ -637,6 +641,7 @@ fn stack_target_options_impl(
         reference: reference
             .map(|reference| reference.object)
             .or(obj.event_object),
+        event_mana_value,
     };
     let is_spell = obj.kind != crate::object::ObjectKind::AbilityOnStack;
     let mut objects = target_pair::stack_options(state, obj, spec, context, reference, retargeting)

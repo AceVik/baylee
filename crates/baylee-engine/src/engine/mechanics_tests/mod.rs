@@ -62,6 +62,7 @@ mod names;
 mod powerstone;
 mod preparation;
 mod prevention_shields;
+mod promo_w3w4_defects;
 mod provoke;
 mod regeneration_prohibitions;
 mod replacements_and_prevention;
