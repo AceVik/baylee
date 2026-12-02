@@ -21,6 +21,8 @@ pub mod agent_venom;
 pub mod alchemax_slayer_bots;
 #[path = "om1/alien_symbiosis.rs"]
 pub mod alien_symbiosis;
+#[path = "eoe/all_fates_scroll.rs"]
+pub mod all_fates_scroll;
 #[path = "eoe/all_fates_stalker.rs"]
 pub mod all_fates_stalker;
 #[path = "spe/amateur_hero.rs"]
@@ -125,6 +127,8 @@ pub mod dawnstrike_vanguard;
 pub mod debris_field_crusher;
 #[path = "eoe/decode_transmissions.rs"]
 pub mod decode_transmissions;
+#[path = "eoe/depressurize.rs"]
+pub mod depressurize;
 #[path = "eoc/depthshaker_titan.rs"]
 pub mod depthshaker_titan;
 #[path = "eoe/desculpting_blast.rs"]
@@ -209,6 +213,8 @@ pub mod frenzied_baloth;
 pub mod friendly_neighborhood;
 #[path = "eoe/frontline_war_rager.rs"]
 pub mod frontline_war_rager;
+#[path = "eoe/fungal_colossus.rs"]
+pub mod fungal_colossus;
 #[path = "spe/future_flight.rs"]
 pub mod future_flight;
 #[path = "eoe/galactic_wayfarer.rs"]
@@ -433,6 +439,8 @@ pub mod nanoform_sentinel;
 pub mod nebula_dragon;
 #[path = "om1/news_helicopter.rs"]
 pub mod news_helicopter;
+#[path = "om1/norman_osborn.rs"]
+pub mod norman_osborn;
 #[path = "eoe/nova_hellkite.rs"]
 pub mod nova_hellkite;
 #[path = "eoe/nutrient_block.rs"]
@@ -485,6 +493,8 @@ pub mod pulsar_squadron_ace;
 pub mod pumpkin_bombardment;
 #[path = "spe/pumpkin_bombs.rs"]
 pub mod pumpkin_bombs;
+#[path = "eoe/quantum_riddler.rs"]
+pub mod quantum_riddler;
 #[path = "eoe/radiant_strike.rs"]
 pub mod radiant_strike;
 #[path = "eoc/radiant_summit.rs"]
@@ -587,6 +597,8 @@ pub mod skyward_spider;
 pub mod slagdrill_scrapper;
 #[path = "eoe/sledge_class_seedship.rs"]
 pub mod sledge_class_seedship;
+#[path = "eoc/solar_array.rs"]
+pub mod solar_array;
 #[path = "om1/sp_dr_piloted_by_peni.rs"]
 pub mod sp_dr_piloted_by_peni;
 #[path = "eoe/space_time_anomaly.rs"]
@@ -695,8 +707,12 @@ pub mod syr_vondam_the_lucent;
 pub mod szarel_genesis_shepherd;
 #[path = "eoe/tannuk_memorial_ensign.rs"]
 pub mod tannuk_memorial_ensign;
+#[path = "eoe/tannuk_steadfast_second.rs"]
+pub mod tannuk_steadfast_second;
 #[path = "om1/taxi_driver.rs"]
 pub mod taxi_driver;
+#[path = "eoe/temporal_intervention.rs"]
+pub mod temporal_intervention;
 #[path = "eoe/terminal_velocity.rs"]
 pub mod terminal_velocity;
 #[path = "eoe/territorial_bruntar.rs"]
@@ -759,6 +775,8 @@ pub mod uthros_titanic_godcore;
 pub mod vaultguard_trooper;
 #[path = "spe/venom_blast.rs"]
 pub mod venom_blast;
+#[path = "spe/venom_deadly_devourer.rs"]
+pub mod venom_deadly_devourer;
 #[path = "spe/venom_eddie_brock.rs"]
 pub mod venom_eddie_brock;
 #[path = "om1/venom_evil_unleashed.rs"]

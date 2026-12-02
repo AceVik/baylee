@@ -91,6 +91,8 @@ pub mod barrenton_medic;
 pub mod battlegate_mimic;
 #[path = "ala/battlegrace_angel.rs"]
 pub mod battlegrace_angel;
+#[path = "eve/batwing_brume.rs"]
+pub mod batwing_brume;
 #[path = "eve/beckon_apparition.rs"]
 pub mod beckon_apparition;
 #[path = "ala/behemoth_s_herald.rs"]
@@ -195,6 +197,8 @@ pub mod cenn_s_enlistment;
 pub mod cenn_s_tactician;
 #[path = "shm/cerulean_wisps.rs"]
 pub mod cerulean_wisps;
+#[path = "shm/chainbreaker.rs"]
+pub mod chainbreaker;
 #[path = "mor/chameleon_colossus.rs"]
 pub mod chameleon_colossus;
 #[path = "mor/changeling_sentinel.rs"]
@@ -403,6 +407,8 @@ pub mod faerie_swarm;
 pub mod fang_skulkin;
 #[path = "shm/farhaven_elf.rs"]
 pub mod farhaven_elf;
+#[path = "shm/fate_transfer.rs"]
+pub mod fate_transfer;
 #[path = "ala/fatestitcher.rs"]
 pub mod fatestitcher;
 #[path = "eve/favor_of_the_overbeing.rs"]
@@ -463,6 +469,8 @@ pub mod fulminator_mage;
 pub mod furystoke_giant;
 #[path = "mor/game_trail_changeling.rs"]
 pub mod game_trail_changeling;
+#[path = "ala/gather_specimens.rs"]
+pub mod gather_specimens;
 #[path = "shm/ghastlord_of_fugue.rs"]
 pub mod ghastlord_of_fugue;
 #[path = "shm/ghastly_discovery.rs"]
@@ -471,6 +479,10 @@ pub mod ghastly_discovery;
 pub mod giantbaiting;
 #[path = "eve/gift_of_the_deity.rs"]
 pub mod gift_of_the_deity;
+#[path = "eve/gilder_bairn.rs"]
+pub mod gilder_bairn;
+#[path = "shm/glamer_spinners.rs"]
+pub mod glamer_spinners;
 #[path = "ala/glaze_fiend.rs"]
 pub mod glaze_fiend;
 #[path = "shm/gleeful_sabotage.rs"]
@@ -541,6 +553,8 @@ pub mod heap_doll;
 pub mod hearthfire_hobgoblin;
 #[path = "eve/heartlash_cinder.rs"]
 pub mod heartlash_cinder;
+#[path = "shm/heartmender.rs"]
+pub mod heartmender;
 #[path = "ala/hell_s_thunder.rs"]
 pub mod hell_s_thunder;
 #[path = "drb/hellkite_overlord.rs"]
@@ -667,6 +681,8 @@ pub mod kresh_the_bloodbraided;
 pub mod kulrath_knight;
 #[path = "mor/leaf_crowned_elder.rs"]
 pub mod leaf_crowned_elder;
+#[path = "shm/leech_bonder.rs"]
+pub mod leech_bonder;
 #[path = "shm/leechridden_swamp.rs"]
 pub mod leechridden_swamp;
 #[path = "eve/leering_emblem.rs"]
@@ -715,6 +731,8 @@ pub mod mass_calcify;
 pub mod master_of_etherium;
 #[path = "ala/mayael_the_anima.rs"]
 pub mod mayael_the_anima;
+#[path = "shm/medicine_runner.rs"]
+pub mod medicine_runner;
 #[path = "ala/memory_erosion.rs"]
 pub mod memory_erosion;
 #[path = "shm/memory_plunder.rs"]
@@ -775,6 +793,8 @@ pub mod mudbrawler_raiders;
 pub mod mudbutton_clanger;
 #[path = "shm/murderous_redcap.rs"]
 pub mod murderous_redcap;
+#[path = "eve/murkfiend_liege.rs"]
+pub mod murkfiend_liege;
 #[path = "mor/murmuring_bosk.rs"]
 pub mod murmuring_bosk;
 #[path = "mor/mutavault.rs"]
@@ -811,6 +831,8 @@ pub mod nip_gwyllion;
 pub mod niveous_wisps;
 #[path = "eve/nobilis_of_war.rs"]
 pub mod nobilis_of_war;
+#[path = "mor/noggin_whack.rs"]
+pub mod noggin_whack;
 #[path = "eve/noggle_bandit.rs"]
 pub mod noggle_bandit;
 #[path = "eve/noggle_bridgebreaker.rs"]
@@ -875,6 +897,8 @@ pub mod parapet_watchers;
 pub mod patrol_signaler;
 #[path = "shm/pili_pala.rs"]
 pub mod pili_pala;
+#[path = "shm/plague_of_vermin.rs"]
+pub mod plague_of_vermin;
 #[path = "shm/plumeveil.rs"]
 pub mod plumeveil;
 #[path = "shm/poison_the_well.rs"]
@@ -919,6 +943,8 @@ pub mod puresight_merrow;
 pub mod pyre_charger;
 #[path = "mor/pyroclast_consul.rs"]
 pub mod pyroclast_consul;
+#[path = "eve/pyrrhic_revival.rs"]
+pub mod pyrrhic_revival;
 #[path = "ala/quietus_spike.rs"]
 pub mod quietus_spike;
 #[path = "eve/quillspike.rs"]
@@ -1029,6 +1055,8 @@ pub mod runes_of_the_deus;
 pub mod rustic_clachan;
 #[path = "shm/rustrazor_butcher.rs"]
 pub mod rustrazor_butcher;
+#[path = "ala/sacellum_godspeaker.rs"]
+pub mod sacellum_godspeaker;
 #[path = "shm/safehold_duo.rs"]
 pub mod safehold_duo;
 #[path = "shm/safehold_elite.rs"]
@@ -1243,6 +1271,8 @@ pub mod sunseed_nurturer;
 pub mod supreme_exemplar;
 #[path = "eve/suture_spirit.rs"]
 pub mod suture_spirit;
+#[path = "shm/swans_of_bryn_argoll.rs"]
+pub mod swans_of_bryn_argoll;
 #[path = "mor/swell_of_courage.rs"]
 pub mod swell_of_courage;
 #[path = "ala/swerve.rs"]
@@ -1323,6 +1353,8 @@ pub mod trapjaw_kelpie;
 pub mod trip_noose;
 #[path = "eve/twilight_mire.rs"]
 pub mod twilight_mire;
+#[path = "shm/twilight_shepherd.rs"]
+pub mod twilight_shepherd;
 #[path = "eve/twinblade_slasher.rs"]
 pub mod twinblade_slasher;
 #[path = "shm/tyrannize.rs"]
@@ -1425,6 +1457,8 @@ pub mod winnower_patrol;
 pub mod wistful_selkie;
 #[path = "shm/witherscale_wurm.rs"]
 pub mod witherscale_wurm;
+#[path = "shm/woeleecher.rs"]
+pub mod woeleecher;
 #[path = "mor/wolf_skull_shaman.rs"]
 pub mod wolf_skull_shaman;
 #[path = "shm/wooded_bastion.rs"]

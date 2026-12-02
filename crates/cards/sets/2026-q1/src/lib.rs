@@ -41,10 +41,14 @@ pub mod april_o_neil_kunoichi_trainee;
 pub mod april_reporter_of_the_weird;
 #[path = "ecl/aquitect_s_defenses.rs"]
 pub mod aquitect_s_defenses;
+#[path = "tmc/arcade_cabinet.rs"]
+pub mod arcade_cabinet;
 #[path = "tmt/armaggon_future_shark.rs"]
 pub mod armaggon_future_shark;
 #[path = "ecl/ashling_rekindled.rs"]
 pub mod ashling_rekindled;
+#[path = "ecc/ashling_the_limitless.rs"]
+pub mod ashling_the_limitless;
 #[path = "ecl/assert_perfection.rs"]
 pub mod assert_perfection;
 #[path = "ecl/auntie_s_sentence.rs"]
@@ -153,6 +157,8 @@ pub mod clachan_festival;
 pub mod collective_inferno;
 #[path = "tmc/containment_protocol.rs"]
 pub mod containment_protocol;
+#[path = "tmc/continue.rs"]
+pub mod r#continue;
 #[path = "tmt/cool_but_rude.rs"]
 pub mod cool_but_rude;
 #[path = "pw26/courier_of_comestibles.rs"]
@@ -173,6 +179,8 @@ pub mod dark_leo_shredder;
 pub mod darkness_descends;
 #[path = "ecl/dawn_s_light_archer.rs"]
 pub mod dawn_s_light_archer;
+#[path = "ecl/dawnhand_dissident.rs"]
+pub mod dawnhand_dissident;
 #[path = "ecl/dawnhand_eulogist.rs"]
 pub mod dawnhand_eulogist;
 #[path = "tmt/death_in_the_family.rs"]
@@ -431,6 +439,8 @@ pub mod leonardo_big_brother;
 pub mod leonardo_cutting_edge;
 #[path = "tmt/leonardo_s_technique.rs"]
 pub mod leonardo_s_technique;
+#[path = "tmt/leonardo_sewer_samurai.rs"]
+pub mod leonardo_sewer_samurai;
 #[path = "tmc/leonardo_worldly_warrior.rs"]
 pub mod leonardo_worldly_warrior;
 #[path = "tmt/lessons_from_life.rs"]
@@ -535,6 +545,8 @@ pub mod new_generation_s_technique;
 pub mod nightmare_sower;
 #[path = "tmc/ninja_pizza.rs"]
 pub mod ninja_pizza;
+#[path = "tmt/ninja_teen.rs"]
+pub mod ninja_teen;
 #[path = "tmt/nobody.rs"]
 pub mod nobody;
 #[path = "ecl/noggle_robber.rs"]
@@ -555,8 +567,12 @@ pub mod ooze_spill;
 pub mod oroku_saki_shredder_rising;
 #[path = "tmt/pain_101.rs"]
 pub mod pain_101;
+#[path = "tmt/paramecia_coloniex.rs"]
+pub mod paramecia_coloniex;
 #[path = "tmt/party_dude.rs"]
 pub mod party_dude;
+#[path = "ecl/perfect_intimidation.rs"]
+pub mod perfect_intimidation;
 #[path = "ecl/personify.rs"]
 pub mod personify;
 #[path = "ecl/pestered_wellguard.rs"]
@@ -625,6 +641,8 @@ pub mod requiting_hex;
 pub mod retro_mutation;
 #[path = "tmt/return_to_the_sewers.rs"]
 pub mod return_to_the_sewers;
+#[path = "ecl/rhys_the_evermore.rs"]
+pub mod rhys_the_evermore;
 #[path = "ecl/rime_chill.rs"]
 pub mod rime_chill;
 #[path = "ecl/rimefire_torque.rs"]

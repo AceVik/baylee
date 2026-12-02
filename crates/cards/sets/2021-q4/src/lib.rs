@@ -69,8 +69,12 @@ pub mod bramble_wurm;
 pub mod breath_of_the_sleepless;
 #[path = "pvow/by_invitation_only.rs"]
 pub mod by_invitation_only;
+#[path = "pvow/cemetery_prowler.rs"]
+pub mod cemetery_prowler;
 #[path = "vow/ceremonial_knife.rs"]
 pub mod ceremonial_knife;
+#[path = "pvow/chandra_dressed_to_kill.rs"]
+pub mod chandra_dressed_to_kill;
 #[path = "pvow/change_of_fortune.rs"]
 pub mod change_of_fortune;
 #[path = "vow/child_of_the_pack.rs"]
@@ -81,6 +85,8 @@ pub mod chill_of_the_grave;
 pub mod circle_of_confinement;
 #[path = "vow/cobbled_lancer.rs"]
 pub mod cobbled_lancer;
+#[path = "pvow/concealing_curtains.rs"]
+pub mod concealing_curtains;
 #[path = "vow/courier_bat.rs"]
 pub mod courier_bat;
 #[path = "vow/cradle_of_safety.rs"]
@@ -121,6 +127,8 @@ pub mod dormant_grove;
 pub mod dorothea_vengeful_victim;
 #[path = "pvow/dreadfeast_demon.rs"]
 pub mod dreadfeast_demon;
+#[path = "vow/dreadlight_monstrosity.rs"]
+pub mod dreadlight_monstrosity;
 #[path = "pvow/dreamroot_cascade.rs"]
 pub mod dreamroot_cascade;
 #[path = "vow/drogskol_infantry.rs"]
@@ -131,6 +139,8 @@ pub mod drogskol_reinforcements;
 pub mod dying_to_serve;
 #[path = "vow/end_the_festivities.rs"]
 pub mod end_the_festivities;
+#[path = "pvow/eruth_tormented_prophet.rs"]
+pub mod eruth_tormented_prophet;
 #[path = "vow/estwald_shieldbasher.rs"]
 pub mod estwald_shieldbasher;
 #[path = "voc/ethereal_investigator.rs"]
@@ -217,6 +227,8 @@ pub mod investigator_s_journal;
 pub mod kamber_the_plunderer;
 #[path = "pvow/katilda_dawnhart_martyr.rs"]
 pub mod katilda_dawnhart_martyr;
+#[path = "pvow/kaya_geist_hunter.rs"]
+pub mod kaya_geist_hunter;
 #[path = "vow/kessig_flamebreather.rs"]
 pub mod kessig_flamebreather;
 #[path = "pvow/kessig_wolfrider.rs"]
@@ -377,6 +389,10 @@ pub mod traveling_minister;
 pub mod twinblade_geist;
 #[path = "pvow/ulvenwald_oddity.rs"]
 pub mod ulvenwald_oddity;
+#[path = "voc/umbris_fear_manifest.rs"]
+pub mod umbris_fear_manifest;
+#[path = "vow/undead_butler.rs"]
+pub mod undead_butler;
 #[path = "vow/undying_malice.rs"]
 pub mod undying_malice;
 #[path = "vow/unhallowed_phalanx.rs"]

@@ -29,6 +29,8 @@ pub mod adaptive_automaton;
 pub mod aegis_angel;
 #[path = "m12/alabaster_mage.rs"]
 pub mod alabaster_mage;
+#[path = "cmd/alliance_of_arms.rs"]
+pub mod alliance_of_arms;
 #[path = "nph/alloy_myr.rs"]
 pub mod alloy_myr;
 #[path = "isd/altar_s_reap.rs"]
@@ -117,6 +119,8 @@ pub mod bloodcrazed_neonate;
 pub mod bloodgift_demon;
 #[path = "isd/bloodline_keeper.rs"]
 pub mod bloodline_keeper;
+#[path = "pm12/bloodlord_of_vaasgoth.rs"]
+pub mod bloodlord_of_vaasgoth;
 #[path = "m12/bloodrage_vampire.rs"]
 pub mod bloodrage_vampire;
 #[path = "isd/bonds_of_faith.rs"]
@@ -285,6 +289,8 @@ pub mod drifting_shade;
 pub mod dross_ripper;
 #[path = "m12/druidic_satchel.rs"]
 pub mod druidic_satchel;
+#[path = "nph/due_respect.rs"]
+pub mod due_respect;
 #[path = "m12/dungrove_elder.rs"]
 pub mod dungrove_elder;
 #[path = "m12/duskhunter_bat.rs"]
@@ -303,6 +309,8 @@ pub mod endless_ranks_of_the_dead;
 pub mod entomber_exarch;
 #[path = "nph/etched_monstrosity.rs"]
 pub mod etched_monstrosity;
+#[path = "nph/exclusion_ritual.rs"]
+pub mod exclusion_ritual;
 #[path = "isd/falkenrath_marauders.rs"]
 pub mod falkenrath_marauders;
 #[path = "isd/falkenrath_noble.rs"]
@@ -345,6 +353,8 @@ pub mod frightful_delusion;
 pub mod frost_breath;
 #[path = "mbs/fuel_for_the_cause.rs"]
 pub mod fuel_for_the_cause;
+#[path = "isd/full_moon_s_rise.rs"]
+pub mod full_moon_s_rise;
 #[path = "isd/furor_of_the_bitten.rs"]
 pub mod furor_of_the_bitten;
 #[path = "m12/furyborn_hellkite.rs"]
@@ -513,6 +523,8 @@ pub mod intangible_virtue;
 pub mod into_the_core;
 #[path = "isd/into_the_maw_of_hell.rs"]
 pub mod into_the_maw_of_hell;
+#[path = "nph/invader_parasite.rs"]
+pub mod invader_parasite;
 #[path = "isd/invisible_stalker.rs"]
 pub mod invisible_stalker;
 #[path = "isd/isolated_chapel.rs"]
@@ -583,6 +595,8 @@ pub mod magnetic_mine;
 pub mod make_a_wish;
 #[path = "isd/makeshift_mauler.rs"]
 pub mod makeshift_mauler;
+#[path = "cmd/mana_charged_dragon.rs"]
+pub mod mana_charged_dragon;
 #[path = "m12/manalith.rs"]
 pub mod manalith;
 #[path = "isd/manor_gargoyle.rs"]
@@ -633,6 +647,8 @@ pub mod mind_unbound;
 pub mod mindcrank;
 #[path = "nph/mindculling.rs"]
 pub mod mindculling;
+#[path = "cmd/minds_aglow.rs"]
+pub mod minds_aglow;
 #[path = "isd/mindshrieker.rs"]
 pub mod mindshrieker;
 #[path = "pmbs/mirran_crusader.rs"]
@@ -655,6 +671,8 @@ pub mod moment_of_heroism;
 pub mod monomania;
 #[path = "isd/moon_heron.rs"]
 pub mod moon_heron;
+#[path = "isd/moonmist.rs"]
+pub mod moonmist;
 #[path = "isd/moorland_haunt.rs"]
 pub mod moorland_haunt;
 #[path = "mbs/morbid_plunder.rs"]
@@ -693,6 +711,8 @@ pub mod night_terrors;
 pub mod nightbird_s_clutches;
 #[path = "cmd/nin_the_pain_artist.rs"]
 pub mod nin_the_pain_artist;
+#[path = "nph/norn_s_annex.rs"]
+pub mod norn_s_annex;
 #[path = "nph/noxious_revival.rs"]
 pub mod noxious_revival;
 #[path = "nph/numbing_dose.rs"]
@@ -865,6 +885,8 @@ pub mod sensor_splicer;
 pub mod sensory_deprivation;
 #[path = "mbs/serum_raker.rs"]
 pub mod serum_raker;
+#[path = "cmd/shared_trauma.rs"]
+pub mod shared_trauma;
 #[path = "isd/sharpened_pitchfork.rs"]
 pub mod sharpened_pitchfork;
 #[path = "nph/shattered_angel.rs"]
@@ -1071,12 +1093,16 @@ pub mod turn_to_frog;
 pub mod typhoid_rats;
 #[path = "isd/ulvenwald_mystics.rs"]
 pub mod ulvenwald_mystics;
+#[path = "isd/unbreathing_horde.rs"]
+pub mod unbreathing_horde;
 #[path = "isd/unburial_rites.rs"]
 pub mod unburial_rites;
 #[path = "mbs/unnatural_predation.rs"]
 pub mod unnatural_predation;
 #[path = "isd/unruly_mob.rs"]
 pub mod unruly_mob;
+#[path = "nph/unwinding_clock.rs"]
+pub mod unwinding_clock;
 #[path = "nph/urabrask_the_hidden.rs"]
 pub mod urabrask_the_hidden;
 #[path = "isd/urgent_exorcism.rs"]
@@ -1155,6 +1181,8 @@ pub mod war_report;
 pub mod warstorm_surge;
 #[path = "nph/whipflare.rs"]
 pub mod whipflare;
+#[path = "nph/whispering_specter.rs"]
+pub mod whispering_specter;
 #[path = "nph/wing_splicer.rs"]
 pub mod wing_splicer;
 #[path = "isd/woodland_cemetery.rs"]

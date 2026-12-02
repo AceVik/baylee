@@ -65,6 +65,8 @@ pub mod azorius_chancery;
 pub mod azorius_first_wing;
 #[path = "dis/azorius_guildmage.rs"]
 pub mod azorius_guildmage;
+#[path = "dis/azorius_ploy.rs"]
+pub mod azorius_ploy;
 #[path = "dis/azorius_signet.rs"]
 pub mod azorius_signet;
 #[path = "csp/balduvian_frostwaker.rs"]
@@ -113,6 +115,10 @@ pub mod boreal_griffin;
 pub mod boreal_shelf;
 #[path = "dis/bound.rs"]
 pub mod bound;
+#[path = "dis/brace_for_impact.rs"]
+pub mod brace_for_impact;
+#[path = "dis/brain_pry.rs"]
+pub mod brain_pry;
 #[path = "tsp/brass_gnat.rs"]
 pub mod brass_gnat;
 #[path = "dis/breeding_pool.rs"]
@@ -131,6 +137,8 @@ pub mod call_to_the_netherworld;
 pub mod cancel;
 #[path = "tsp/careful_consideration.rs"]
 pub mod careful_consideration;
+#[path = "dis/carom.rs"]
+pub mod carom;
 #[path = "pal06/castigate.rs"]
 pub mod castigate;
 #[path = "tsp/castle_raptors.rs"]
@@ -159,6 +167,8 @@ pub mod chromatic_star;
 pub mod chronatog_totem;
 #[path = "tsp/chronosavant.rs"]
 pub mod chronosavant;
+#[path = "tsp/clockwork_hydra.rs"]
+pub mod clockwork_hydra;
 #[path = "tsp/cloudchaser_kestrel.rs"]
 pub mod cloudchaser_kestrel;
 #[path = "tsp/coal_stoker.rs"]
@@ -393,6 +403,8 @@ pub mod gobhobbler_rats;
 pub mod goblin_furrier;
 #[path = "csp/goblin_rimerunner.rs"]
 pub mod goblin_rimerunner;
+#[path = "tsp/goblin_skycutter.rs"]
+pub mod goblin_skycutter;
 #[path = "gpt/godless_shrine.rs"]
 pub mod godless_shrine;
 #[path = "tsp/gorgon_recluse.rs"]
@@ -479,6 +491,8 @@ pub mod ironclaw_buzzardiers;
 pub mod ith_high_arcanist;
 #[path = "tsp/ivory_giant.rs"]
 pub mod ivory_giant;
+#[path = "tsp/ixidron.rs"]
+pub mod ixidron;
 #[path = "gpt/izzet_boilerworks.rs"]
 pub mod izzet_boilerworks;
 #[path = "gpt/izzet_chronarch.rs"]
@@ -651,6 +665,8 @@ pub mod orzhov_signet;
 pub mod orzhova_the_church_of_deals;
 #[path = "gpt/ostiary_thrull.rs"]
 pub mod ostiary_thrull;
+#[path = "tsp/outrider_en_kor.rs"]
+pub mod outrider_en_kor;
 #[path = "dis/overrule.rs"]
 pub mod overrule;
 #[path = "dis/paladin_of_prahv.rs"]
@@ -673,6 +689,8 @@ pub mod perilous_research;
 pub mod petrahydrox;
 #[path = "gpt/petrified_wood_kin.rs"]
 pub mod petrified_wood_kin;
+#[path = "tsp/phantom_wurm.rs"]
+pub mod phantom_wurm;
 #[path = "csp/phobian_phantasm.rs"]
 pub mod phobian_phantasm;
 #[path = "tsp/phthisis.rs"]
@@ -1051,6 +1069,8 @@ pub mod ursine_fylgja;
 pub mod urza_s_factory;
 #[path = "dis/utvara_scalper.rs"]
 pub mod utvara_scalper;
+#[path = "dis/valor_made_real.rs"]
+pub mod valor_made_real;
 #[path = "tsp/vampiric_sliver.rs"]
 pub mod vampiric_sliver;
 #[path = "gpt/vedalken_plotter.rs"]
@@ -1091,6 +1111,8 @@ pub mod walk_the_aeons;
 pub mod walking_archive;
 #[path = "tsp/watcher_sliver.rs"]
 pub mod watcher_sliver;
+#[path = "tsp/weathered_bodyguards.rs"]
+pub mod weathered_bodyguards;
 #[path = "tsp/weatherseed_totem.rs"]
 pub mod weatherseed_totem;
 #[path = "pal06/wee_dragonauts.rs"]

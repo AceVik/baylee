@@ -801,6 +801,8 @@ pub mod scrabbling_claws;
 pub mod sculpting_steel;
 #[path = "mrd/seat_of_the_synod.rs"]
 pub mod seat_of_the_synod;
+#[path = "mrd/second_sunrise.rs"]
+pub mod second_sunrise;
 #[path = "lgn/seedborn_muse.rs"]
 pub mod seedborn_muse;
 #[path = "mrd/seething_song.rs"]
@@ -1031,6 +1033,8 @@ pub mod vulshok_battlemaster;
 pub mod vulshok_berserker;
 #[path = "mrd/vulshok_gauntlets.rs"]
 pub mod vulshok_gauntlets;
+#[path = "mrd/wail_of_the_nim.rs"]
+pub mod wail_of_the_nim;
 #[path = "mrd/wall_of_blood.rs"]
 pub mod wall_of_blood;
 #[path = "lgn/wall_of_deceit.rs"]
@@ -1081,6 +1085,8 @@ pub mod woebearer;
 pub mod woodcloaker;
 #[path = "mrd/worldslayer.rs"]
 pub mod worldslayer;
+#[path = "mrd/wurmskin_forger.rs"]
+pub mod wurmskin_forger;
 #[path = "scg/xantid_swarm.rs"]
 pub mod xantid_swarm;
 #[path = "scg/zealous_inquisitor.rs"]

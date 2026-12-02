@@ -29,6 +29,8 @@ pub mod armed_and_armored;
 pub mod arni_slays_the_troll;
 #[path = "khm/ascendant_spirit.rs"]
 pub mod ascendant_spirit;
+#[path = "khm/ascent_of_the_worthy.rs"]
+pub mod ascent_of_the_worthy;
 #[path = "khm/augury_raven.rs"]
 pub mod augury_raven;
 #[path = "khm/avalanche_caller.rs"]
@@ -87,6 +89,8 @@ pub mod clarion_spirit;
 pub mod cleaving_reaper;
 #[path = "khm/colossal_plow.rs"]
 pub mod colossal_plow;
+#[path = "khc/cosmic_intervention.rs"]
+pub mod cosmic_intervention;
 #[path = "khm/cosmos_charger.rs"]
 pub mod cosmos_charger;
 #[path = "khm/cosmos_elixir.rs"]
@@ -119,6 +123,8 @@ pub mod doomskar;
 pub mod doomskar_oracle;
 #[path = "khm/doomskar_titan.rs"]
 pub mod doomskar_titan;
+#[path = "khm/dragonkin_berserker.rs"]
+pub mod dragonkin_berserker;
 #[path = "khm/draugr_recruiter.rs"]
 pub mod draugr_recruiter;
 #[path = "khm/draugr_s_helm.rs"]
@@ -149,6 +155,8 @@ pub mod elven_ambush;
 pub mod elven_bow;
 #[path = "khm/elvish_warmaster.rs"]
 pub mod elvish_warmaster;
+#[path = "khm/eradicator_valkyrie.rs"]
+pub mod eradicator_valkyrie;
 #[path = "khm/esika_god_of_the_tree.rs"]
 pub mod esika_god_of_the_tree;
 #[path = "khm/esika_s_chariot.rs"]
@@ -191,6 +199,8 @@ pub mod gilded_assault_cart;
 pub mod glacial_floodplain;
 #[path = "khm/gladewalker_ritualist.rs"]
 pub mod gladewalker_ritualist;
+#[path = "khm/glittering_frost.rs"]
+pub mod glittering_frost;
 #[path = "khm/gnottvold_recluse.rs"]
 pub mod gnottvold_recluse;
 #[path = "khm/gnottvold_slumbermound.rs"]
@@ -221,6 +231,8 @@ pub mod halvar_god_of_battle;
 pub mod harald_king_of_skemfar;
 #[path = "khm/harald_unites_the_elves.rs"]
 pub mod harald_unites_the_elves;
+#[path = "khm/haunting_voyage.rs"]
+pub mod haunting_voyage;
 #[path = "khm/hengegate_pathway.rs"]
 pub mod hengegate_pathway;
 #[path = "khm/highland_forest.rs"]
@@ -421,6 +433,8 @@ pub mod tergrid_s_shadow;
 pub mod the_bloodsky_massacre;
 #[path = "khm/the_world_tree.rs"]
 pub mod the_world_tree;
+#[path = "khm/thornmantle_striker.rs"]
+pub mod thornmantle_striker;
 #[path = "khm/tormentor_s_helm.rs"]
 pub mod tormentor_s_helm;
 #[path = "khm/toski_bearer_of_secrets.rs"]
@@ -431,6 +445,8 @@ pub mod tundra_fumarole;
 pub mod tuskeri_firewalker;
 #[path = "khm/tyrite_sanctum.rs"]
 pub mod tyrite_sanctum;
+#[path = "khm/tyvar_kell.rs"]
+pub mod tyvar_kell;
 #[path = "khm/undersea_invader.rs"]
 pub mod undersea_invader;
 #[path = "khm/usher_of_the_fallen.rs"]

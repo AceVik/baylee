@@ -845,6 +845,8 @@ pub mod stunted_growth;
 pub mod sulfurous_springs;
 #[path = "ice/sunstone.rs"]
 pub mod sunstone;
+#[path = "pmei/talruum_champion.rs"]
+pub mod talruum_champion;
 #[path = "ice/tarpan.rs"]
 pub mod tarpan;
 #[path = "ice/thermokarst.rs"]

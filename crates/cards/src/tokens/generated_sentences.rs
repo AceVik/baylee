@@ -611,4 +611,37 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
         &token::SKELETON_1_1_BLACK_A308A7E94,
         &["{B}: Regenerate this token."],
     ),
+    // The Eleventh Hour.
+    (
+        &token::HUMAN_1_1_WHITE_AB7642BA5,
+        &["Doctor spells you cast cost {1} less to cast."],
+    ),
+    // Judith, Carnage Connoisseur.
+    (
+        &token::IMP_2_2_RED_AE50D3D6F,
+        &["When this token dies, it deals 2 damage to each opponent."],
+    ),
+    // Tatsunari, Toad Rider.
+    (
+        &token::KEIMI_LEGENDARY_3_3_BLACK_GREEN_A8545548A,
+        &[
+            "Whenever you cast an enchantment spell, each opponent loses 1 life and you gain 1 life.",
+        ],
+    ),
+    // Ashiok, Nightmare Muse.
+    (
+        &token::NIGHTMARE_2_3_BLUE_BLACK_A55126790,
+        &[
+            "Whenever this token attacks, each opponent exiles the top two cards of their library.",
+            "Whenever this token blocks, each opponent exiles the top two cards of their library.",
+        ],
+    ),
+    // Smoke Spirits' Aid.
+    (
+        &token::SMOKE_BLESSING_RED_ENCHANT_CREATURE_A18C6AFCC,
+        &[
+            "Enchant creature",
+            "When enchanted creature dies, it deals 1 damage to its controller and you create a Treasure token.",
+        ],
+    ),
 ];

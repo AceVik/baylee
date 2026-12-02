@@ -19,6 +19,8 @@ pub mod abuna_s_chant;
 pub mod acquire;
 #[path = "5dn/advanced_hoverguard.rs"]
 pub mod advanced_hoverguard;
+#[path = "dst/aether_snap.rs"]
+pub mod aether_snap;
 #[path = "dst/aether_vial.rs"]
 pub mod aether_vial;
 #[path = "dst/ageless_entity.rs"]
@@ -27,6 +29,8 @@ pub mod ageless_entity;
 pub mod akki_avalanchers;
 #[path = "chk/akki_coalflinger.rs"]
 pub mod akki_coalflinger;
+#[path = "chk/akki_lavarunner.rs"]
+pub mod akki_lavarunner;
 #[path = "chk/akki_rockspeaker.rs"]
 pub mod akki_rockspeaker;
 #[path = "chk/akki_underminer.rs"]
@@ -125,16 +129,22 @@ pub mod bringer_of_the_green_dawn;
 pub mod bringer_of_the_red_dawn;
 #[path = "5dn/bringer_of_the_white_dawn.rs"]
 pub mod bringer_of_the_white_dawn;
+#[path = "chk/budoka_gardener.rs"]
+pub mod budoka_gardener;
 #[path = "dst/burden_of_greed.rs"]
 pub mod burden_of_greed;
 #[path = "chk/burr_grafter.rs"]
 pub mod burr_grafter;
+#[path = "chk/bushi_tenderfoot.rs"]
+pub mod bushi_tenderfoot;
 #[path = "5dn/cackling_imp.rs"]
 pub mod cackling_imp;
 #[path = "chk/cage_of_hands.rs"]
 pub mod cage_of_hands;
 #[path = "chk/call_to_glory.rs"]
 pub mod call_to_glory;
+#[path = "dst/carry_away.rs"]
+pub mod carry_away;
 #[path = "5dn/channel_the_suns.rs"]
 pub mod channel_the_suns;
 #[path = "5dn/chimeric_coils.rs"]
@@ -167,6 +177,8 @@ pub mod consuming_vortex;
 pub mod coretapper;
 #[path = "chk/counsel_of_the_soratami.rs"]
 pub mod counsel_of_the_soratami;
+#[path = "chk/cranial_extraction.rs"]
+pub mod cranial_extraction;
 #[path = "5dn/cranial_plating.rs"]
 pub mod cranial_plating;
 #[path = "dst/crazed_goblin.rs"]
@@ -277,6 +289,8 @@ pub mod fangren_pathcutter;
 pub mod feedback_bolt;
 #[path = "5dn/ferocious_charge.rs"]
 pub mod ferocious_charge;
+#[path = "5dn/ferropede.rs"]
+pub mod ferropede;
 #[path = "chk/field_of_reality.rs"]
 pub mod field_of_reality;
 #[path = "5dn/fill_with_fright.rs"]
@@ -297,6 +311,8 @@ pub mod furnace_dragon;
 pub mod furnace_whelp;
 #[path = "chk/gale_force.rs"]
 pub mod gale_force;
+#[path = "dst/gemini_engine.rs"]
+pub mod gemini_engine;
 #[path = "5dn/gemstone_array.rs"]
 pub mod gemstone_array;
 #[path = "chk/general_s_kabuto.rs"]
@@ -305,6 +321,8 @@ pub mod general_s_kabuto;
 pub mod genesis_chamber;
 #[path = "dst/geth_s_grimoire.rs"]
 pub mod geth_s_grimoire;
+#[path = "chk/ghostly_prison.rs"]
+pub mod ghostly_prison;
 #[path = "chk/gibbering_kami.rs"]
 pub mod gibbering_kami;
 #[path = "pal04/glacial_ray.rs"]
@@ -353,6 +371,8 @@ pub mod hearth_kami;
 pub mod heliophial;
 #[path = "chk/hideous_laughter.rs"]
 pub mod hideous_laughter;
+#[path = "chk/hisoka_minamo_sensei.rs"]
+pub mod hisoka_minamo_sensei;
 #[path = "chk/hisoka_s_defiance.rs"]
 pub mod hisoka_s_defiance;
 #[path = "chk/hisoka_s_guard.rs"]
@@ -395,6 +415,8 @@ pub mod indomitable_will;
 pub mod infested_roothold;
 #[path = "5dn/infused_arrows.rs"]
 pub mod infused_arrows;
+#[path = "chk/initiate_of_blood.rs"]
+pub mod initiate_of_blood;
 #[path = "chk/innocence_kami.rs"]
 pub mod innocence_kami;
 #[path = "5dn/into_thin_air.rs"]
@@ -417,6 +439,8 @@ pub mod joyous_respite;
 pub mod jukai_messenger;
 #[path = "chk/junkyo_bell.rs"]
 pub mod junkyo_bell;
+#[path = "chk/jushi_apprentice.rs"]
+pub mod jushi_apprentice;
 #[path = "chk/kabuto_moth.rs"]
 pub mod kabuto_moth;
 #[path = "chk/kami_of_ancient_law.rs"]
@@ -597,8 +621,12 @@ pub mod neurok_stealthsuit;
 pub mod nezumi_bone_reader;
 #[path = "chk/nezumi_cutthroat.rs"]
 pub mod nezumi_cutthroat;
+#[path = "chk/nezumi_graverobber.rs"]
+pub mod nezumi_graverobber;
 #[path = "chk/nezumi_ronin.rs"]
 pub mod nezumi_ronin;
+#[path = "chk/nezumi_shortfang.rs"]
+pub mod nezumi_shortfang;
 #[path = "chk/night_of_souls_betrayal.rs"]
 pub mod night_of_souls_betrayal;
 #[path = "5dn/night_s_whisper.rs"]
@@ -615,6 +643,8 @@ pub mod no_dachi;
 pub mod nourish;
 #[path = "chk/numai_outcast.rs"]
 pub mod numai_outcast;
+#[path = "chk/oathkeeper_takeno_s_daisho.rs"]
+pub mod oathkeeper_takeno_s_daisho;
 #[path = "chk/okina_temple_to_the_grandfathers.rs"]
 pub mod okina_temple_to_the_grandfathers;
 #[path = "5dn/opaline_bracers.rs"]
@@ -625,6 +655,8 @@ pub mod orbweaver_kumo;
 pub mod order_of_the_sacred_bell;
 #[path = "chk/ore_gorger.rs"]
 pub mod ore_gorger;
+#[path = "chk/orochi_eggwatcher.rs"]
+pub mod orochi_eggwatcher;
 #[path = "chk/orochi_hatchery.rs"]
 pub mod orochi_hatchery;
 #[path = "chk/orochi_leafcaller.rs"]
@@ -633,6 +665,8 @@ pub mod orochi_leafcaller;
 pub mod orochi_ranger;
 #[path = "chk/orochi_sustainer.rs"]
 pub mod orochi_sustainer;
+#[path = "5dn/ouphe_vandals.rs"]
+pub mod ouphe_vandals;
 #[path = "dst/oxidda_golem.rs"]
 pub mod oxidda_golem;
 #[path = "dst/oxidize.rs"]
@@ -669,6 +703,8 @@ pub mod psychic_puppetry;
 pub mod pteron_ghost;
 #[path = "chk/pull_under.rs"]
 pub mod pull_under;
+#[path = "dst/pulse_of_the_dross.rs"]
+pub mod pulse_of_the_dross;
 #[path = "dst/pulse_of_the_grid.rs"]
 pub mod pulse_of_the_grid;
 #[path = "dst/purge.rs"]
@@ -835,6 +871,8 @@ pub mod spawning_pit;
 pub mod specter_s_shroud;
 #[path = "dst/spellbinder.rs"]
 pub mod spellbinder;
+#[path = "5dn/spinal_parasite.rs"]
+pub mod spinal_parasite;
 #[path = "dst/spincrusher.rs"]
 pub mod spincrusher;
 #[path = "dst/spire_golem.rs"]
@@ -859,6 +897,8 @@ pub mod stir_the_pride;
 pub mod strange_inversion;
 #[path = "chk/strength_of_cedars.rs"]
 pub mod strength_of_cedars;
+#[path = "chk/student_of_elements.rs"]
+pub mod student_of_elements;
 #[path = "5dn/summoning_station.rs"]
 pub mod summoning_station;
 #[path = "5dn/suncrusher.rs"]
@@ -883,6 +923,8 @@ pub mod tangle_asp;
 pub mod tangle_golem;
 #[path = "dst/tangle_spider.rs"]
 pub mod tangle_spider;
+#[path = "dst/tanglewalker.rs"]
+pub mod tanglewalker;
 #[path = "5dn/tel_jilad_justice.rs"]
 pub mod tel_jilad_justice;
 #[path = "5dn/tel_jilad_lifebreather.rs"]
@@ -927,6 +969,8 @@ pub mod trinket_mage;
 pub mod turn_the_tables;
 #[path = "5dn/tyrranax.rs"]
 pub mod tyrranax;
+#[path = "chk/uba_mask.rs"]
+pub mod uba_mask;
 #[path = "chk/uncontrollable_anger.rs"]
 pub mod uncontrollable_anger;
 #[path = "chk/unearthly_blizzard.rs"]

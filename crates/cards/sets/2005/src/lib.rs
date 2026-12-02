@@ -133,6 +133,8 @@ pub mod convolute;
 pub mod copy_enchantment;
 #[path = "rav/courier_hawk.rs"]
 pub mod courier_hawk;
+#[path = "sok/cowed_by_wisdom.rs"]
+pub mod cowed_by_wisdom;
 #[path = "bok/crack_the_earth.rs"]
 pub mod crack_the_earth;
 #[path = "bok/crawling_filth.rs"]
@@ -211,6 +213,8 @@ pub mod elvish_skysweeper;
 pub mod empty_the_catacombs;
 #[path = "bok/enshrined_memories.rs"]
 pub mod enshrined_memories;
+#[path = "sok/erayo_soratami_ascendant.rs"]
+pub mod erayo_soratami_ascendant;
 #[path = "rav/ethereal_usher.rs"]
 pub mod ethereal_usher;
 #[path = "sok/evermind.rs"]
@@ -305,6 +309,8 @@ pub mod ghosts_of_the_innocent;
 pub mod glare_of_subdual;
 #[path = "rav/glass_golem.rs"]
 pub mod glass_golem;
+#[path = "prav/gleancrawler.rs"]
+pub mod gleancrawler;
 #[path = "rav/glimpse_the_unthinkable.rs"]
 pub mod glimpse_the_unthinkable;
 #[path = "sok/glitterfang.rs"]
@@ -365,6 +371,8 @@ pub mod hand_of_honor;
 pub mod harbinger_of_spring;
 #[path = "sok/haru_onna.rs"]
 pub mod haru_onna;
+#[path = "bok/heart_of_light.rs"]
+pub mod heart_of_light;
 #[path = "bok/heartless_hidetsugu.rs"]
 pub mod heartless_hidetsugu;
 #[path = "bok/heed_the_mists.rs"]
@@ -381,6 +389,8 @@ pub mod hex;
 pub mod hidetsugu_s_second_rite;
 #[path = "bok/higure_the_still_wind.rs"]
 pub mod higure_the_still_wind;
+#[path = "sok/homura_human_ascendant.rs"]
+pub mod homura_human_ascendant;
 #[path = "bok/horobi_s_whisper.rs"]
 pub mod horobi_s_whisper;
 #[path = "rav/hour_of_reckoning.rs"]
@@ -403,6 +413,8 @@ pub mod ideas_unbound;
 pub mod iizuka_the_ruthless;
 #[path = "bok/in_the_web_of_war.rs"]
 pub mod in_the_web_of_war;
+#[path = "sok/iname_as_one.rs"]
+pub mod iname_as_one;
 #[path = "bok/indebted_samurai.rs"]
 pub mod indebted_samurai;
 #[path = "rav/indentured_oaf.rs"]
@@ -491,6 +503,8 @@ pub mod kitsune_dawnblade;
 pub mod kitsune_loreweaver;
 #[path = "psok/kiyomaro_first_to_stand.rs"]
 pub mod kiyomaro_first_to_stand;
+#[path = "sok/kuon_ogre_ascendant.rs"]
+pub mod kuon_ogre_ascendant;
 #[path = "sok/kuro_s_taken.rs"]
 pub mod kuro_s_taken;
 #[path = "bok/kyoki_sanity_s_eclipse.rs"]
@@ -517,6 +531,8 @@ pub mod lore_broker;
 pub mod lovisa_coldeyes;
 #[path = "rav/loxodon_gatekeeper.rs"]
 pub mod loxodon_gatekeeper;
+#[path = "rav/loxodon_hierarch.rs"]
+pub mod loxodon_hierarch;
 #[path = "rav/lurking_informant.rs"]
 pub mod lurking_informant;
 #[path = "sok/maga_traitor_to_mortals.rs"]
@@ -679,6 +695,8 @@ pub mod quickchange;
 pub mod rain_of_embers;
 #[path = "sok/raving_oni_slave.rs"]
 pub mod raving_oni_slave;
+#[path = "rav/razia_boros_archangel.rs"]
+pub mod razia_boros_archangel;
 #[path = "rav/razia_s_purification.rs"]
 pub mod razia_s_purification;
 #[path = "sok/razorjaw_oni.rs"]
@@ -819,6 +837,8 @@ pub mod skyfire_kirin;
 pub mod skyknight_legionnaire;
 #[path = "psal/skyrider_trainee.rs"]
 pub mod skyrider_trainee;
+#[path = "bok/slumbering_tora.rs"]
+pub mod slumbering_tora;
 #[path = "sok/sokenzan_spellblade.rs"]
 pub mod sokenzan_spellblade;
 #[path = "sok/soramaro_first_to_dream.rs"]
@@ -833,6 +853,8 @@ pub mod sosuke_s_summons;
 pub mod soulsworn_jury;
 #[path = "rav/sparkmage_apprentice.rs"]
 pub mod sparkmage_apprentice;
+#[path = "rav/spectral_searchlight.rs"]
+pub mod spectral_searchlight;
 #[path = "sok/spiraling_embers.rs"]
 pub mod spiraling_embers;
 #[path = "sok/spiritual_visit.rs"]
@@ -879,6 +901,8 @@ pub mod suppression_field;
 pub mod surveilling_sprite;
 #[path = "rav/svogthos_the_restless_tomb.rs"]
 pub mod svogthos_the_restless_tomb;
+#[path = "rav/szadek_lord_of_secrets.rs"]
+pub mod szadek_lord_of_secrets;
 #[path = "bok/takeno_s_cavalry.rs"]
 pub mod takeno_s_cavalry;
 #[path = "bok/takenuma_bleeder.rs"]
@@ -933,6 +957,8 @@ pub mod tomb_of_urami;
 pub mod tomorrow_azami_s_familiar;
 #[path = "sok/torii_watchward.rs"]
 pub mod torii_watchward;
+#[path = "rav/torpid_moloch.rs"]
+pub mod torpid_moloch;
 #[path = "bok/torrent_of_stone.rs"]
 pub mod torrent_of_stone;
 #[path = "bok/toshiro_umezawa.rs"]
@@ -991,6 +1017,8 @@ pub mod votary_of_the_conclave;
 pub mod voyager_staff;
 #[path = "rav/war_torch_goblin.rs"]
 pub mod war_torch_goblin;
+#[path = "bok/ward_of_piety.rs"]
+pub mod ward_of_piety;
 #[path = "rav/watchwolf.rs"]
 pub mod watchwolf;
 #[path = "rav/watery_grave.rs"]

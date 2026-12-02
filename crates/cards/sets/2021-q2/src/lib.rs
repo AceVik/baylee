@@ -67,6 +67,8 @@ pub mod arrogant_poet;
 pub mod audacious_reshapers;
 #[path = "pstx/augmenter_pugilist.rs"]
 pub mod augmenter_pugilist;
+#[path = "c21/author_of_shadows.rs"]
+pub mod author_of_shadows;
 #[path = "pstx/baleful_mastery.rs"]
 pub mod baleful_mastery;
 #[path = "mh2/bannerhide_krushok.rs"]
@@ -183,6 +185,8 @@ pub mod constable_of_the_realm;
 pub mod containment_breach;
 #[path = "mh2/crack_open.rs"]
 pub mod crack_open;
+#[path = "pstx/crackle_with_power.rs"]
+pub mod crackle_with_power;
 #[path = "stx/cram_session.rs"]
 pub mod cram_session;
 #[path = "stx/creative_outburst.rs"]
@@ -235,6 +239,8 @@ pub mod dina_soul_steeper;
 pub mod disciple_of_the_sun;
 #[path = "pstx/double_major.rs"]
 pub mod double_major;
+#[path = "pstx/draconic_intervention.rs"]
+pub mod draconic_intervention;
 #[path = "mh2/dragon_s_rage_channeler.rs"]
 pub mod dragon_s_rage_channeler;
 #[path = "pstx/dragonsguard_elite.rs"]
@@ -297,6 +303,8 @@ pub mod extus_oriq_overlord;
 pub mod eyetwitch;
 #[path = "c21/ezzaroot_channeler.rs"]
 pub mod ezzaroot_channeler;
+#[path = "mh2/fae_offering.rs"]
+pub mod fae_offering;
 #[path = "c21/fain_the_broker.rs"]
 pub mod fain_the_broker;
 #[path = "mh2/fairgrounds_patrol.rs"]
@@ -359,8 +367,12 @@ pub mod gaea_s_will;
 pub mod galazeth_prismari;
 #[path = "mh2/gargadon.rs"]
 pub mod gargadon;
+#[path = "pmh2/general_ferrous_rokiric.rs"]
+pub mod general_ferrous_rokiric;
 #[path = "mh2/ghost_lit_drifter.rs"]
 pub mod ghost_lit_drifter;
+#[path = "mh2/gilt_blade_prowler.rs"]
+pub mod gilt_blade_prowler;
 #[path = "mh2/glimmer_bairn.rs"]
 pub mod glimmer_bairn;
 #[path = "mh2/glinting_creeper.rs"]
@@ -383,6 +395,8 @@ pub mod graceful_restoration;
 pub mod grief;
 #[path = "pmh2/grist_the_hunger_tide.rs"]
 pub mod grist_the_hunger_tide;
+#[path = "c21/guardian_archon.rs"]
+pub mod guardian_archon;
 #[path = "c21/guardian_augmenter.rs"]
 pub mod guardian_augmenter;
 #[path = "mh2/guardian_kirin.rs"]
@@ -501,12 +515,16 @@ pub mod mage_duel;
 pub mod mage_hunters_onslaught;
 #[path = "pstx/magma_opus.rs"]
 pub mod magma_opus;
+#[path = "pmh2/magus_of_the_bridge.rs"]
+pub mod magus_of_the_bridge;
 #[path = "stx/make_your_mark.rs"]
 pub mod make_your_mark;
 #[path = "pstx/manifestation_sage.rs"]
 pub mod manifestation_sage;
 #[path = "mh2/marble_gargoyle.rs"]
 pub mod marble_gargoyle;
+#[path = "pstx/mascot_exhibition.rs"]
+pub mod mascot_exhibition;
 #[path = "stx/mascot_interception.rs"]
 pub mod mascot_interception;
 #[path = "pmh2/master_of_death.rs"]
@@ -553,6 +571,8 @@ pub mod needlethorn_drake;
 pub mod nested_shambler;
 #[path = "pmh2/nettlecyst.rs"]
 pub mod nettlecyst;
+#[path = "c21/nils_discipline_enforcer.rs"]
+pub mod nils_discipline_enforcer;
 #[path = "stx/novice_dissector.rs"]
 pub mod novice_dissector;
 #[path = "c21/octavia_living_thesis.rs"]
@@ -579,6 +599,8 @@ pub mod parcel_myr;
 pub mod perplexing_test;
 #[path = "pmh2/persist.rs"]
 pub mod persist;
+#[path = "c21/pest_infestation.rs"]
+pub mod pest_infestation;
 #[path = "stx/pest_summoning.rs"]
 pub mod pest_summoning;
 #[path = "pstx/pestilent_cauldron.rs"]
@@ -595,6 +617,8 @@ pub mod pillardrop_rescuer;
 pub mod pillardrop_warden;
 #[path = "pmh2/piru_the_volatile.rs"]
 pub mod piru_the_volatile;
+#[path = "pstx/plargg_dean_of_chaos.rs"]
+pub mod plargg_dean_of_chaos;
 #[path = "pstx/poet_s_quill.rs"]
 pub mod poet_s_quill;
 #[path = "stx/pop_quiz.rs"]
@@ -607,6 +631,8 @@ pub mod priest_of_fell_rites;
 pub mod prismari_apprentice;
 #[path = "stx/prismari_campus.rs"]
 pub mod prismari_campus;
+#[path = "pstx/prismari_command.rs"]
+pub mod prismari_command;
 #[path = "stx/prismari_pledgemage.rs"]
 pub mod prismari_pledgemage;
 #[path = "mh2/prismatic_ending.rs"]
@@ -761,6 +787,8 @@ pub mod soul_of_migration;
 pub mod sparring_regimen;
 #[path = "c21/spawning_kraken.rs"]
 pub mod spawning_kraken;
+#[path = "mh2/specimen_collector.rs"]
+pub mod specimen_collector;
 #[path = "stx/spectacle_mage.rs"]
 pub mod spectacle_mage;
 #[path = "stx/specter_of_the_fens.rs"]
@@ -825,6 +853,8 @@ pub mod sylvan_anthem;
 pub mod symmetry_sage;
 #[path = "pmh2/sythis_harvest_s_hand.rs"]
 pub mod sythis_harvest_s_hand;
+#[path = "pstx/tanazir_quandrix.rs"]
+pub mod tanazir_quandrix;
 #[path = "mh2/tanglepool_bridge.rs"]
 pub mod tanglepool_bridge;
 #[path = "stx/tangletrap.rs"]
@@ -883,6 +913,8 @@ pub mod tourach_dread_cantor;
 pub mod tourach_s_canticle;
 #[path = "mh2/tragic_fall.rs"]
 pub mod tragic_fall;
+#[path = "c21/triplicate_titan.rs"]
+pub mod triplicate_titan;
 #[path = "c21/trudge_garden.rs"]
 pub mod trudge_garden;
 #[path = "stx/twinscroll_shaman.rs"]

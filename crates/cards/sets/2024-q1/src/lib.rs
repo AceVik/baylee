@@ -17,6 +17,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 pub mod absolving_lammasu;
 #[path = "pip/acquired_mutation.rs"]
 pub mod acquired_mutation;
+#[path = "clu/afterlife_insurance.rs"]
+pub mod afterlife_insurance;
 #[path = "mkm/aftermath_analyst.rs"]
 pub mod aftermath_analyst;
 #[path = "mkm/agency_coroner.rs"]
@@ -49,6 +51,8 @@ pub mod armory_paladin;
 pub mod assemble_the_players;
 #[path = "pip/atomize.rs"]
 pub mod atomize;
+#[path = "mkm/audience_with_trostani.rs"]
+pub mod audience_with_trostani;
 #[path = "mkm/auspicious_arrival.rs"]
 pub mod auspicious_arrival;
 #[path = "pip/automated_assembly_line.rs"]
@@ -87,6 +91,8 @@ pub mod brotherhood_outcast;
 pub mod brotherhood_vertibird;
 #[path = "mkm/burden_of_proof.rs"]
 pub mod burden_of_proof;
+#[path = "mkm/buried_in_the_garden.rs"]
+pub mod buried_in_the_garden;
 #[path = "pip/butch_de_loria_tunnel_snake.rs"]
 pub mod butch_de_loria_tunnel_snake;
 #[path = "mkm/call_a_surprise_witness.rs"]
@@ -99,6 +105,8 @@ pub mod carnage_interpreter;
 pub mod cathedral_acolyte;
 #[path = "mkm/caught_red_handed.rs"]
 pub mod caught_red_handed;
+#[path = "mkm/cease.rs"]
+pub mod cease;
 #[path = "mkm/cerebral_confiscation.rs"]
 pub mod cerebral_confiscation;
 #[path = "mkm/chalk_outline.rs"]
@@ -171,6 +179,8 @@ pub mod desdemona_freedom_s_edge;
 pub mod desolate_mire;
 #[path = "mkc/detective_of_the_month.rs"]
 pub mod detective_of_the_month;
+#[path = "mkm/detective_s_satchel.rs"]
+pub mod detective_s_satchel;
 #[path = "pip/diamond_city.rs"]
 pub mod diamond_city;
 #[path = "clu/dimir_strandcatcher.rs"]
@@ -297,8 +307,12 @@ pub mod insidious_roots;
 pub mod intelligence_bobblehead;
 #[path = "pip/inventory_management.rs"]
 pub mod inventory_management;
+#[path = "mkm/jaded_analyst.rs"]
+pub mod jaded_analyst;
 #[path = "pip/james_wandering_dad.rs"]
 pub mod james_wandering_dad;
+#[path = "mkm/judith_carnage_connoisseur.rs"]
+pub mod judith_carnage_connoisseur;
 #[path = "pip/junk_jet.rs"]
 pub mod junk_jet;
 #[path = "pip/junktown.rs"]
@@ -541,10 +555,14 @@ pub mod strong_back;
 pub mod study;
 #[path = "clu/sumala_rumblers.rs"]
 pub mod sumala_rumblers;
+#[path = "mkm/sumala_sentry.rs"]
+pub mod sumala_sentry;
 #[path = "pip/sunscorched_divide.rs"]
 pub mod sunscorched_divide;
 #[path = "pip/super_mutant_scavenger.rs"]
 pub mod super_mutant_scavenger;
+#[path = "mkm/suspicious_detonation.rs"]
+pub mod suspicious_detonation;
 #[path = "clu/syndicate_heavy.rs"]
 pub mod syndicate_heavy;
 #[path = "mkc/take_the_bait.rs"]
@@ -615,6 +633,8 @@ pub mod vengeful_tracker;
 pub mod vernal_sovereign;
 #[path = "pip/veronica_dissident_scribe.rs"]
 pub mod veronica_dissident_scribe;
+#[path = "pip/vexing_radgull.rs"]
+pub mod vexing_radgull;
 #[path = "pip/viridescent_bog.rs"]
 pub mod viridescent_bog;
 #[path = "mkm/vitu_ghazi_inspector.rs"]

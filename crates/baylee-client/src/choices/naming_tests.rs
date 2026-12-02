@@ -112,24 +112,27 @@ fn the_restriction_is_said_in_words_and_none_is_said_when_there_is_none() {
 }
 
 /// The rule of every search: the client's language and English, and no other.
-/// A Spanish client finds the card as Rayo and as Lightning Bolt, and its
+/// A Spanish client finds the card as Relampago and as Lightning Bolt, and its
 /// German name is a third language there.
 #[test]
 fn a_name_is_found_in_the_clients_language_and_english_and_no_other() {
-    let pool = served("Rayo", "Blitzschlag");
+    let pool = served("Relampago", "Blitzschlag");
     let search = |text| Search {
         text,
         pool: Some(&pool),
         facts: None,
         lists: None,
     };
-    let rows = card_name_rows(search("rayo"), NOTHING, NOTHING);
+    let rows = card_name_rows(search("relampago"), NOTHING, NOTHING);
     let row = rows.first().expect("its own language finds it");
-    assert_eq!(row.label, "Rayo (Lightning Bolt)", "both names are shown");
+    assert_eq!(
+        row.label, "Relampago (Lightning Bolt)",
+        "both names are shown"
+    );
     assert!(!card_name_rows(search("lightning bolt"), NOTHING, NOTHING).is_empty());
     assert!(card_name_rows(search("blitzschlag"), NOTHING, NOTHING).is_empty());
     // A German client the other way about: Spanish is the third language.
-    let pool = served("Blitzschlag", "Rayo");
+    let pool = served("Blitzschlag", "Relampago");
     let search = |text| Search {
         text,
         pool: Some(&pool),
@@ -137,7 +140,7 @@ fn a_name_is_found_in_the_clients_language_and_english_and_no_other() {
         lists: None,
     };
     assert!(!card_name_rows(search("blitzschlag"), NOTHING, NOTHING).is_empty());
-    assert!(card_name_rows(search("rayo"), NOTHING, NOTHING).is_empty());
+    assert!(card_name_rows(search("relampago"), NOTHING, NOTHING).is_empty());
 }
 
 /// A controlled player's question reads and answers the same rows: a row is
@@ -200,23 +203,23 @@ fn the_table_narrows_the_names_and_without_it_nothing_is_guessed() {
         }],
     )
     .into();
-    let pool = served("Rayo", "Blitzschlag");
+    let pool = served("Relampago", "Blitzschlag");
     let informed = |text| Search {
         text,
         pool: Some(&pool),
         facts: Some(&facts),
         lists: None,
     };
-    assert!(!card_name_rows(informed("s:m21 rayo"), NOTHING, NOTHING).is_empty());
-    assert!(!card_name_rows(informed("f:modern rayo"), NOTHING, NOTHING).is_empty());
-    assert!(card_name_rows(informed("r:mythic rayo"), NOTHING, NOTHING).is_empty());
+    assert!(!card_name_rows(informed("s:m21 relampago"), NOTHING, NOTHING).is_empty());
+    assert!(!card_name_rows(informed("f:modern relampago"), NOTHING, NOTHING).is_empty());
+    assert!(card_name_rows(informed("r:mythic relampago"), NOTHING, NOTHING).is_empty());
     let bare = |text| Search {
         text,
         pool: Some(&pool),
         facts: None,
         lists: None,
     };
-    for line in ["s:m21 rayo", "-s:m21 rayo", "f:modern rayo"] {
+    for line in ["s:m21 relampago", "-s:m21 relampago", "f:modern relampago"] {
         assert!(
             card_name_rows(bare(line), NOTHING, NOTHING).is_empty(),
             "{line}"
@@ -239,8 +242,17 @@ fn the_table_narrows_the_names_and_without_it_nothing_is_guessed() {
         facts: None,
         lists: Some(&shelf),
     };
-    assert!(!card_name_rows(listed("list:\"kitchen table\" rayo"), NOTHING, NOTHING).is_empty());
-    assert!(card_name_rows(listed("-list:\"kitchen table\" rayo"), NOTHING, NOTHING).is_empty());
-    assert!(card_name_rows(listed("list:frobnicate rayo"), NOTHING, NOTHING).is_empty());
-    assert!(card_name_rows(bare("list:\"kitchen table\" rayo"), NOTHING, NOTHING).is_empty());
+    assert!(
+        !card_name_rows(listed("list:\"kitchen table\" relampago"), NOTHING, NOTHING).is_empty()
+    );
+    assert!(
+        card_name_rows(
+            listed("-list:\"kitchen table\" relampago"),
+            NOTHING,
+            NOTHING
+        )
+        .is_empty()
+    );
+    assert!(card_name_rows(listed("list:frobnicate relampago"), NOTHING, NOTHING).is_empty());
+    assert!(card_name_rows(bare("list:\"kitchen table\" relampago"), NOTHING, NOTHING).is_empty());
 }

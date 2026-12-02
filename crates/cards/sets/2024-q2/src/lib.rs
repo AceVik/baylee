@@ -55,6 +55,8 @@ pub mod archway_of_innovation;
 pub mod arena_of_glory;
 #[path = "otj/arid_archway.rs"]
 pub mod arid_archway;
+#[path = "otj/armored_armadillo.rs"]
+pub mod armored_armadillo;
 #[path = "otj/at_knifepoint.rs"]
 pub mod at_knifepoint;
 #[path = "otj/aven_interrupter.rs"]
@@ -97,6 +99,8 @@ pub mod bountiful_landscape;
 pub mod bovine_intervention;
 #[path = "mh3/brainsurge.rs"]
 pub mod brainsurge;
+#[path = "mh3/breaker_of_creation.rs"]
+pub mod breaker_of_creation;
 #[path = "mh3/bridgeworks_battle.rs"]
 pub mod bridgeworks_battle;
 #[path = "otj/bridled_bighorn.rs"]
@@ -135,6 +139,8 @@ pub mod charred_graverobber;
 pub mod chittering_dispatcher;
 #[path = "mh3/chthonian_nightmare.rs"]
 pub mod chthonian_nightmare;
+#[path = "otj/claim_jumper.rs"]
+pub mod claim_jumper;
 #[path = "big/collector_s_cage.rs"]
 pub mod collector_s_cage;
 #[path = "mh3/colossal_dreadmask.rs"]
@@ -197,6 +203,8 @@ pub mod disciple_of_freyalise;
 pub mod disruptor_flute;
 #[path = "otj/djinn_of_fool_s_fall.rs"]
 pub mod djinn_of_fool_s_fall;
+#[path = "otj/doc_aurlock_grizzled_genius.rs"]
+pub mod doc_aurlock_grizzled_genius;
 #[path = "otj/double_down.rs"]
 pub mod double_down;
 #[path = "mh3/dreadmobile.rs"]
@@ -229,6 +237,8 @@ pub mod electrozoa;
 pub mod elemental_eruption;
 #[path = "otc/embrace_the_unknown.rs"]
 pub mod embrace_the_unknown;
+#[path = "mh3/emperor_of_bones.rs"]
+pub mod emperor_of_bones;
 #[path = "mh3/emrakul_s_messenger.rs"]
 pub mod emrakul_s_messenger;
 #[path = "mh3/envoy_of_the_ancestors.rs"]
@@ -273,6 +283,8 @@ pub mod ferocification;
 pub mod festering_gulch;
 #[path = "m3c/filigree_racer.rs"]
 pub mod filigree_racer;
+#[path = "m3c/final_act.rs"]
+pub mod final_act;
 #[path = "otj/final_showdown.rs"]
 pub mod final_showdown;
 #[path = "mh3/flare_of_cultivation.rs"]
@@ -357,6 +369,8 @@ pub mod hardbristle_bandit;
 pub mod harrier_strix;
 #[path = "big/harvester_of_misery.rs"]
 pub mod harvester_of_misery;
+#[path = "otc/heartless_conscription.rs"]
+pub mod heartless_conscription;
 #[path = "otj/hell_to_pay.rs"]
 pub mod hell_to_pay;
 #[path = "otj/hellspur_brute.rs"]
@@ -365,6 +379,8 @@ pub mod hellspur_brute;
 pub mod hellspur_posse_boss;
 #[path = "mh3/hexgold_slith.rs"]
 pub mod hexgold_slith;
+#[path = "m3c/hideous_taskmaster.rs"]
+pub mod hideous_taskmaster;
 #[path = "otj/high_noon.rs"]
 pub mod high_noon;
 #[path = "otj/highway_robbery.rs"]
@@ -419,6 +435,8 @@ pub mod iron_fist_pulverizer;
 pub mod it_that_heralds_the_end;
 #[path = "otj/jagged_barrens.rs"]
 pub mod jagged_barrens;
+#[path = "otj/jailbreak_scheme.rs"]
+pub mod jailbreak_scheme;
 #[path = "otj/jem_lightfoote_sky_explorer.rs"]
 pub mod jem_lightfoote_sky_explorer;
 #[path = "otj/jolene_plundering_pugilist.rs"]
@@ -427,6 +445,8 @@ pub mod jolene_plundering_pugilist;
 pub mod jolted_awake;
 #[path = "m3c/jyoti_moag_ancient.rs"]
 pub mod jyoti_moag_ancient;
+#[path = "mh3/kami_of_jealous_thirst.rs"]
+pub mod kami_of_jealous_thirst;
 #[path = "otc/kirri_talented_sprout.rs"]
 pub mod kirri_talented_sprout;
 #[path = "mh3/kozilek_s_unsealing.rs"]
@@ -773,6 +793,8 @@ pub mod solar_transformer;
 pub mod solstice_zealot;
 #[path = "otj/soured_springs.rs"]
 pub mod soured_springs;
+#[path = "mh3/sowing_mycospawn.rs"]
+pub mod sowing_mycospawn;
 #[path = "mh3/spawn_gang_commander.rs"]
 pub mod spawn_gang_commander;
 #[path = "m3c/spawnbed_protector.rs"]
@@ -793,6 +815,8 @@ pub mod stagecoach_security;
 pub mod static_prison;
 #[path = "otj/steer_clear.rs"]
 pub mod steer_clear;
+#[path = "otc/stella_lee_wild_card.rs"]
+pub mod stella_lee_wild_card;
 #[path = "otj/step_between_worlds.rs"]
 pub mod step_between_worlds;
 #[path = "otj/sterling_hound.rs"]
@@ -841,6 +865,8 @@ pub mod tempest_harvester;
 pub mod territory_culler;
 #[path = "mh3/the_hunger_tide_rises.rs"]
 pub mod the_hunger_tide_rises;
+#[path = "otj/the_key_to_the_vault.rs"]
+pub mod the_key_to_the_vault;
 #[path = "mh3/the_necrobloom.rs"]
 pub mod the_necrobloom;
 #[path = "mh3/thief_of_existence.rs"]
@@ -935,6 +961,8 @@ pub mod wanted_griffin;
 pub mod warped_tusker;
 #[path = "mh3/warren_soultrader.rs"]
 pub mod warren_soultrader;
+#[path = "mh3/wastescape_battlemage.rs"]
+pub mod wastescape_battlemage;
 #[path = "mh3/waterlogged_teachings.rs"]
 pub mod waterlogged_teachings;
 #[path = "otc/we_ride_at_dawn.rs"]
@@ -961,5 +989,7 @@ pub mod wrangler_of_the_damned;
 pub mod wrath_of_the_skies;
 #[path = "mh3/writhing_chrysalis.rs"]
 pub mod writhing_chrysalis;
+#[path = "mh3/wurmcoil_larva.rs"]
+pub mod wurmcoil_larva;
 #[path = "otj/wylie_duke_atiin_hero.rs"]
 pub mod wylie_duke_atiin_hero;

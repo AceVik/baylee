@@ -38,6 +38,7 @@ Main deck:
   1× Meteor Golem
   1× Molimo, Maro-Sorcerer
   1× Mulldrifter
+  1× Murkfiend Liege
   1× Peel from Reality
   1× Rampaging Baloths
   1× Rampant Growth
@@ -93,4 +94,3 @@ Main deck:
   1× Flamekin Village
   1× Foundation Breaker
   1× Frontier Bivouac
-  1× Fury

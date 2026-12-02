@@ -886,6 +886,10 @@ mod tests {
     /// Pass E17 adds Rowan, Scholar of Sparks, Bereaved Survivor, Howlpack
     /// Piper, Volatile Arsonist, Invasion of Azgol, Greenhouse, and
     /// Sidequest: Hunt the Mark.
+    /// The batch drain adds the Kamigawa flip cycle (Budoka Gardener
+    /// through Kuon, Ogre Ascendant), Plargg, Poppet
+    /// Stitcher, Concealing Curtains, Azusa's Many Journeys, Polukranos
+    /// Reborn, and Tetzin, Gnome Champion.
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -907,6 +911,15 @@ mod tests {
 
     /// Cards whose back face adds a stackable ability, pinned by index order.
     const STACKABLE_BACK_FACES: &[&str] = &[
+        "Budoka Gardener",
+        "Bushi Tenderfoot",
+        "Initiate of Blood",
+        "Jushi Apprentice",
+        "Nezumi Graverobber",
+        "Nezumi Shortfang",
+        "Orochi Eggwatcher",
+        "Erayo, Soratami Ascendant",
+        "Kuon, Ogre Ascendant",
         "Mayor of Avabruck",
         "Bloodline Keeper",
         "Civilized Scholar",
@@ -981,6 +994,7 @@ mod tests {
         "Esika, God of the Tree",
         "Halvar, God of Battle",
         "Reidane, God of the Worthy",
+        "Plargg, Dean of Chaos",
         "Rowan, Scholar of Sparks",
         "Baneblade Scoundrel",
         "Bereaved Survivor",
@@ -998,6 +1012,7 @@ mod tests {
         "Mysterious Tome",
         "Outland Liberator",
         "Overwhelmed Archivist",
+        "Poppet Stitcher",
         "Reckless Stormseeker",
         "Spellrune Painter",
         "Suspicious Stowaway",
@@ -1006,6 +1021,7 @@ mod tests {
         "Avabruck Caretaker",
         "Biolume Egg",
         "Bloodsworn Squire",
+        "Concealing Curtains",
         "Henrika Domnathi",
         "Howlpack Piper",
         "Ill-Tempered Loner",
@@ -1017,6 +1033,7 @@ mod tests {
         "Restless Bloodseeker",
         "Volatile Arsonist",
         "Wolfkin Outcast",
+        "Azusa's Many Journeys",
         "Fable of the Mirror-Breaker",
         "Teachings of the Kirin",
         "The Long Reach of Night",
@@ -1047,6 +1064,7 @@ mod tests {
         "Khenra Spellspear",
         "Nezumi Freewheeler",
         "Order of the Mirror",
+        "Polukranos Reborn",
         "Pyretic Prankster",
         "Seraph of New Capenna",
         "Sheoldred",
@@ -1067,6 +1085,7 @@ mod tests {
         "Oteclan Landmark",
         "Spring-Loaded Sawblades",
         "Tarrian's Journal",
+        "Tetzin, Gnome Champion",
         "The Everflowing Well",
         "Thousand Moons Smithy",
         "Tithing Blade",

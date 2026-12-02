@@ -2043,9 +2043,11 @@ mod tests {
         // Rainbow Vale's control change).
         //
         // Read on 22.11.2026 at 37 after Pass E14 added Vulshok Factory (tap
-        // mana ability with a counter rider and no clean tap).
+        // mana ability with a counter rider and no clean tap), and at 41 after
+        // the batch drain added Sacellum Godspeaker, Solar Array, and Temple of
+        // Cyclical Time.
         assert!(
-            (26..=40).contains(&gained.len()),
+            (26..=45).contains(&gained.len()),
             "{} cards gained a source: {gained:?}",
             gained.len()
         );

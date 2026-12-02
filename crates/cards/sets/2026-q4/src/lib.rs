@@ -167,6 +167,8 @@ pub mod charge_the_sanctum;
 pub mod chief_kyle_transporter_tech;
 #[path = "mbc/chief_magistrate_of_mercadia.rs"]
 pub mod chief_magistrate_of_mercadia;
+#[path = "trc/christine_chapel_combat_medic.rs"]
+pub mod christine_chapel_combat_medic;
 #[path = "trc/class_4_tactical_cube.rs"]
 pub mod class_4_tactical_cube;
 #[path = "trk/class_f_shuttlecraft.rs"]
@@ -229,6 +231,8 @@ pub mod d_vana_tendi_optimistic_ensign;
 pub mod dahar_master;
 #[path = "trk/dal_r_el_augment_orphan.rs"]
 pub mod dal_r_el_augment_orphan;
+#[path = "fra/danitha_sword_of_hope.rs"]
+pub mod danitha_sword_of_hope;
 #[path = "fra/dark_matter_manipulator.rs"]
 pub mod dark_matter_manipulator;
 #[path = "fra/darklight_phoenix.rs"]
@@ -291,6 +295,8 @@ pub mod edgar_ancient_bloodlord;
 pub mod edgar_moonlit_sovereign;
 #[path = "trk/eject_the_warp_core.rs"]
 pub mod eject_the_warp_core;
+#[path = "mbc/elda_conjurer_of_spectacle.rs"]
+pub mod elda_conjurer_of_spectacle;
 #[path = "trk/emergency_holographic_crew.rs"]
 pub mod emergency_holographic_crew;
 #[path = "trk/emergency_medical_hologram.rs"]
@@ -395,6 +401,8 @@ pub mod gnarling_targ;
 pub mod gorn_captain;
 #[path = "trk/gowron_eager_for_battle.rs"]
 pub mod gowron_eager_for_battle;
+#[path = "fra/graft_surgeon.rs"]
+pub mod graft_surgeon;
 #[path = "mbc/grakk_the_pacifist.rs"]
 pub mod grakk_the_pacifist;
 #[path = "trk/grand_nagus_zek.rs"]
@@ -415,6 +423,8 @@ pub mod guiding_hydra;
 pub mod gumato;
 #[path = "mbc/gustha_ebbasdotter.rs"]
 pub mod gustha_ebbasdotter;
+#[path = "fra/hall_of_echoes.rs"]
+pub mod hall_of_echoes;
 #[path = "fra/hallway_heckler.rs"]
 pub mod hallway_heckler;
 #[path = "fra/hapatra_the_desert_fang.rs"]
@@ -431,6 +441,8 @@ pub mod heartstring_puller;
 pub mod heartwood_crafter;
 #[path = "trk/hemmer_fixing_what_is_broken.rs"]
 pub mod hemmer_fixing_what_is_broken;
+#[path = "fra/hexhaven_battalion.rs"]
+pub mod hexhaven_battalion;
 #[path = "fra/hexhaven_dueling_arena.rs"]
 pub mod hexhaven_dueling_arena;
 #[path = "fra/hexhaven_invigorator.rs"]
@@ -573,6 +585,8 @@ pub mod living_library;
 pub mod locutus_of_borg;
 #[path = "trk/locutus_the_one_who_speaks.rs"]
 pub mod locutus_the_one_who_speaks;
+#[path = "fra/loot_the_nexus.rs"]
+pub mod loot_the_nexus;
 #[path = "trk/lore_positronic_provocateur.rs"]
 pub mod lore_positronic_provocateur;
 #[path = "fra/loyal_tutor.rs"]
@@ -589,6 +603,8 @@ pub mod lyra_archangel_of_dawn;
 pub mod lyra_tolarian_archangel;
 #[path = "trc/m_ress_crew_coordinator.rs"]
 pub mod m_ress_crew_coordinator;
+#[path = "fra/mabel_bitter_recluse.rs"]
+pub mod mabel_bitter_recluse;
 #[path = "fra/mabel_valley_hero.rs"]
 pub mod mabel_valley_hero;
 #[path = "trk/maco_strike_team.rs"]
@@ -621,6 +637,8 @@ pub mod meticulous_commons;
 pub mod miles_o_brien_transporter_ops;
 #[path = "fra/mind_meanderer.rs"]
 pub mod mind_meanderer;
+#[path = "fra/mindseeker_oculus.rs"]
+pub mod mindseeker_oculus;
 #[path = "trk/moopsy.rs"]
 pub mod moopsy;
 #[path = "trk/mr_spock_science_officer.rs"]
@@ -801,6 +819,8 @@ pub mod saurian_explorer;
 pub mod savvy_profiteer;
 #[path = "trc/scotty_chief_engineer.rs"]
 pub mod scotty_chief_engineer;
+#[path = "trk/scotty_miracle_worker.rs"]
+pub mod scotty_miracle_worker;
 #[path = "fra/screeching_soulbreaker.rs"]
 pub mod screeching_soulbreaker;
 #[path = "trk/sela_tal_shiar_paradox.rs"]
@@ -813,6 +833,8 @@ pub mod set_phasers_to;
 pub mod seven_of_nine;
 #[path = "trc/seven_of_nine_tertiary_adjunct.rs"]
 pub mod seven_of_nine_tertiary_adjunct;
+#[path = "trk/seven_of_nine_unassimilated.rs"]
+pub mod seven_of_nine_unassimilated;
 #[path = "fra/shatterwing_pegasus.rs"]
 pub mod shatterwing_pegasus;
 #[path = "trk/shields_up.rs"]
@@ -1053,6 +1075,8 @@ pub mod unflinching_hortimancer;
 pub mod uugguu_the_omniplasm;
 #[path = "trk/v_ger_the_intruder.rs"]
 pub mod v_ger_the_intruder;
+#[path = "trk/vash_freelance_archaeologist.rs"]
+pub mod vash_freelance_archaeologist;
 #[path = "trk/vengeance_mission.rs"]
 pub mod vengeance_mission;
 #[path = "frc/venser_fervent_forger.rs"]
@@ -1083,6 +1107,8 @@ pub mod vraska_the_cutting_glare;
 pub mod vulcan;
 #[path = "trk/warp_core.rs"]
 pub mod warp_core;
+#[path = "fra/warrior_s_blades.rs"]
+pub mod warrior_s_blades;
 #[path = "trc/warship_flight_crew.rs"]
 pub mod warship_flight_crew;
 #[path = "fra/way_of_the_cryomancer.rs"]
@@ -1095,6 +1121,8 @@ pub mod way_of_the_healer;
 pub mod way_of_the_mentor;
 #[path = "fra/way_of_the_necromancer.rs"]
 pub mod way_of_the_necromancer;
+#[path = "fra/way_of_the_paradox.rs"]
+pub mod way_of_the_paradox;
 #[path = "fra/way_of_the_pyromancer.rs"]
 pub mod way_of_the_pyromancer;
 #[path = "fra/way_of_the_warlord.rs"]

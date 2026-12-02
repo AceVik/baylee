@@ -417,6 +417,8 @@ pub mod eyes_in_the_skies;
 pub mod faerie_impostor;
 #[path = "m13/faerie_invaders.rs"]
 pub mod faerie_invaders;
+#[path = "m13/faith_s_reward.rs"]
+pub mod faith_s_reward;
 #[path = "dka/faithless_looting.rs"]
 pub mod faithless_looting;
 #[path = "dka/falkenrath_aristocrat.rs"]
@@ -501,6 +503,8 @@ pub mod goblin_rally;
 pub mod goldnight_commander;
 #[path = "avr/goldnight_redeemer.rs"]
 pub mod goldnight_redeemer;
+#[path = "rtr/golgari_charm.rs"]
+pub mod golgari_charm;
 #[path = "rtr/golgari_decoy.rs"]
 pub mod golgari_decoy;
 #[path = "rtr/golgari_guildgate.rs"]
@@ -627,6 +631,8 @@ pub mod hypersonic_dragon;
 pub mod illusory_angel;
 #[path = "rtr/inaction_injunction.rs"]
 pub mod inaction_injunction;
+#[path = "dka/increasing_ambition.rs"]
+pub mod increasing_ambition;
 #[path = "dka/increasing_devotion.rs"]
 pub mod increasing_devotion;
 #[path = "dka/increasing_savagery.rs"]
@@ -739,6 +745,8 @@ pub mod mass_mutiny;
 pub mod master_of_the_pearl_trident;
 #[path = "avr/mental_agony.rs"]
 pub mod mental_agony;
+#[path = "rtr/mercurial_chemister.rs"]
+pub mod mercurial_chemister;
 #[path = "avr/midnight_duelist.rs"]
 pub mod midnight_duelist;
 #[path = "dka/midnight_guard.rs"]
@@ -783,6 +791,8 @@ pub mod natural_end;
 pub mod nearheath_pilgrim;
 #[path = "pw12/nearheath_stalker.rs"]
 pub mod nearheath_stalker;
+#[path = "avr/necrobite.rs"]
+pub mod necrobite;
 #[path = "rtr/necropolis_regent.rs"]
 pub mod necropolis_regent;
 #[path = "m13/nefarox_overlord_of_grixis.rs"]
@@ -817,6 +827,8 @@ pub mod omniscience;
 pub mod otherworld_atlas;
 #[path = "rtr/pack_rat.rs"]
 pub mod pack_rat;
+#[path = "rtr/palisade_giant.rs"]
+pub mod palisade_giant;
 #[path = "avr/pathbreaker_wurm.rs"]
 pub mod pathbreaker_wurm;
 #[path = "rtr/perilous_shadow.rs"]
@@ -1027,6 +1039,8 @@ pub mod skull_rend;
 pub mod skyline_predator;
 #[path = "rtr/skymark_roc.rs"]
 pub mod skymark_roc;
+#[path = "rtr/slaughter_games.rs"]
+pub mod slaughter_games;
 #[path = "avr/slayers_stronghold.rs"]
 pub mod slayers_stronghold;
 #[path = "rtr/slime_molding.rs"]
@@ -1059,6 +1073,8 @@ pub mod soulsworn_spirit;
 pub mod spawn_of_rix_maadi;
 #[path = "avr/spectral_gateguards.rs"]
 pub mod spectral_gateguards;
+#[path = "rtr/sphere_of_safety.rs"]
+pub mod sphere_of_safety;
 #[path = "rtr/sphinx_s_revelation.rs"]
 pub mod sphinx_s_revelation;
 #[path = "m13/spiked_baloth.rs"]
@@ -1205,6 +1221,8 @@ pub mod underworld_connections;
 pub mod undying_evil;
 #[path = "avr/unhallowed_pact.rs"]
 pub mod unhallowed_pact;
+#[path = "rtr/urban_burgeoning.rs"]
+pub mod urban_burgeoning;
 #[path = "rtr/utvara_hellkite.rs"]
 pub mod utvara_hellkite;
 #[path = "rtr/vandalblast.rs"]

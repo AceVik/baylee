@@ -217,6 +217,8 @@ pub mod broodbirth_viper;
 pub mod broodhunter_wurm;
 #[path = "bfz/brutal_expulsion.rs"]
 pub mod brutal_expulsion;
+#[path = "dtk/butcher_s_glee.rs"]
+pub mod butcher_s_glee;
 #[path = "frf/cached_defenses.rs"]
 pub mod cached_defenses;
 #[path = "ori/calculated_dismissal.rs"]
@@ -307,12 +309,16 @@ pub mod cunning_breezedancer;
 pub mod cunning_strike;
 #[path = "dtk/custodian_of_the_trove.rs"]
 pub mod custodian_of_the_trove;
+#[path = "frf/daghatar_the_adamant.rs"]
+pub mod daghatar_the_adamant;
 #[path = "dtk/damnable_pact.rs"]
 pub mod damnable_pact;
 #[path = "bfz/dampening_pulse.rs"]
 pub mod dampening_pulse;
 #[path = "dtk/dance_of_the_skywise.rs"]
 pub mod dance_of_the_skywise;
+#[path = "ori/dark_dabbling.rs"]
+pub mod dark_dabbling;
 #[path = "ori/dark_petition.rs"]
 pub mod dark_petition;
 #[path = "c15/daxos_s_torment.rs"]
@@ -447,6 +453,8 @@ pub mod enlightened_ascetic;
 pub mod enthralling_victor;
 #[path = "dtk/epic_confrontation.rs"]
 pub mod epic_confrontation;
+#[path = "ori/erebos_s_titan.rs"]
+pub mod erebos_s_titan;
 #[path = "frf/ethereal_ambush.rs"]
 pub mod ethereal_ambush;
 #[path = "ori/evolutionary_leap.rs"]
@@ -561,6 +569,8 @@ pub mod great_horn_krushok;
 pub mod great_oak_guardian;
 #[path = "dtk/great_teacher_s_decree.rs"]
 pub mod great_teacher_s_decree;
+#[path = "bfz/greenwarden_of_murasa.rs"]
+pub mod greenwarden_of_murasa;
 #[path = "bfz/grip_of_desolation.rs"]
 pub mod grip_of_desolation;
 #[path = "bfz/grove_rumbler.rs"]
@@ -587,6 +597,8 @@ pub mod guul_draz_overseer;
 pub mod hagra_sharpshooter;
 #[path = "bfz/halimar_tidecaller.rs"]
 pub mod halimar_tidecaller;
+#[path = "ori/hallowed_moonlight.rs"]
+pub mod hallowed_moonlight;
 #[path = "dtk/hand_of_silumgar.rs"]
 pub mod hand_of_silumgar;
 #[path = "ori/hangarback_walker.rs"]
@@ -657,6 +669,8 @@ pub mod incubator_drone;
 pub mod infectious_bloodlust;
 #[path = "ori/infernal_scarring.rs"]
 pub mod infernal_scarring;
+#[path = "ori/infinite_obliteration.rs"]
+pub mod infinite_obliteration;
 #[path = "bfz/infuse_with_the_elements.rs"]
 pub mod infuse_with_the_elements;
 #[path = "dtk/inspiring_call.rs"]
@@ -857,6 +871,8 @@ pub mod nissa_vastwood_seer;
 pub mod nivix_barrier;
 #[path = "frf/noxious_dragon.rs"]
 pub mod noxious_dragon;
+#[path = "dtk/obscuring_aether.rs"]
+pub mod obscuring_aether;
 #[path = "dtk/ojutai_exemplars.rs"]
 pub mod ojutai_exemplars;
 #[path = "dtk/ojutai_interceptor.rs"]
@@ -1337,6 +1353,8 @@ pub mod ulamog_the_ceaseless_hunger;
 pub mod undead_servant;
 #[path = "ori/undercity_troll.rs"]
 pub mod undercity_troll;
+#[path = "bfz/undergrowth_champion.rs"]
+pub mod undergrowth_champion;
 #[path = "ori/unholy_hunger.rs"]
 pub mod unholy_hunger;
 #[path = "bfz/unified_front.rs"]
@@ -1399,6 +1417,8 @@ pub mod war_flare;
 pub mod war_horn;
 #[path = "ori/war_oracle.rs"]
 pub mod war_oracle;
+#[path = "dtk/warbringer.rs"]
+pub mod warbringer;
 #[path = "c15/warchief_giant.rs"]
 pub mod warchief_giant;
 #[path = "frf/warden_of_the_first_tree.rs"]

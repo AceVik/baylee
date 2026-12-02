@@ -95,6 +95,8 @@ pub mod cloud_midgar_mercenary;
 pub mod cloudspire_captain;
 #[path = "dft/cloudspire_coordinator.rs"]
 pub mod cloudspire_coordinator;
+#[path = "dft/cloudspire_skycycle.rs"]
+pub mod cloudspire_skycycle;
 #[path = "dft/coalstoke_gearhulk.rs"]
 pub mod coalstoke_gearhulk;
 #[path = "dft/collision_course.rs"]

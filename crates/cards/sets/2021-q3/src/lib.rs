@@ -57,6 +57,8 @@ pub mod bat_whisperer;
 pub mod battle_cry_goblin;
 #[path = "mid/beloved_beggar.rs"]
 pub mod beloved_beggar;
+#[path = "afc/belt_of_giant_strength.rs"]
+pub mod belt_of_giant_strength;
 #[path = "mid/bereaved_survivor.rs"]
 pub mod bereaved_survivor;
 #[path = "mid/bird_admirer.rs"]
@@ -167,8 +169,12 @@ pub mod crawl_from_the_cellar;
 pub mod croaking_counterpart;
 #[path = "mid/crossroads_candleguide.rs"]
 pub mod crossroads_candleguide;
+#[path = "mic/crowded_crypt.rs"]
+pub mod crowded_crypt;
 #[path = "mic/curse_of_obsession.rs"]
 pub mod curse_of_obsession;
+#[path = "mic/curse_of_the_restless_dead.rs"]
+pub mod curse_of_the_restless_dead;
 #[path = "mic/curse_of_unbinding.rs"]
 pub mod curse_of_unbinding;
 #[path = "afr/dawnbringer_cleric.rs"]
@@ -207,6 +213,8 @@ pub mod deserted_beach;
 pub mod devoted_grafkeeper;
 #[path = "afr/devoted_paladin.rs"]
 pub mod devoted_paladin;
+#[path = "afr/devour_intellect.rs"]
+pub mod devour_intellect;
 #[path = "afr/dire_wolf_prowler.rs"]
 pub mod dire_wolf_prowler;
 #[path = "mid/diregraf_rebirth.rs"]
@@ -271,6 +279,8 @@ pub mod eyes_of_the_beholder;
 pub mod fading_hope;
 #[path = "mid/faithful_mending.rs"]
 pub mod faithful_mending;
+#[path = "mid/falcon_abomination.rs"]
+pub mod falcon_abomination;
 #[path = "mid/falkenrath_perforator.rs"]
 pub mod falkenrath_perforator;
 #[path = "mid/falkenrath_pit_fighter.rs"]
@@ -303,10 +313,16 @@ pub mod firmament_sage;
 pub mod flare_of_faith;
 #[path = "mid/fleshtaker.rs"]
 pub mod fleshtaker;
+#[path = "mid/flip_the_switch.rs"]
+pub mod flip_the_switch;
+#[path = "mid/florian_voldaren_scion.rs"]
+pub mod florian_voldaren_scion;
 #[path = "afr/flumph.rs"]
 pub mod flumph;
 #[path = "afr/fly.rs"]
 pub mod fly;
+#[path = "afr/forsworn_paladin.rs"]
+pub mod forsworn_paladin;
 #[path = "mid/foul_play.rs"]
 pub mod foul_play;
 #[path = "mid/galedrifter.rs"]
@@ -323,6 +339,12 @@ pub mod gavony_trapper;
 pub mod geistflame_reservoir;
 #[path = "mid/geistwave.rs"]
 pub mod geistwave;
+#[path = "mid/ghoulcaller_s_harvest.rs"]
+pub mod ghoulcaller_s_harvest;
+#[path = "mid/ghoulish_procession.rs"]
+pub mod ghoulish_procession;
+#[path = "mid/gisa_glorious_resurrector.rs"]
+pub mod gisa_glorious_resurrector;
 #[path = "afr/gloom_stalker.rs"]
 pub mod gloom_stalker;
 #[path = "afr/gnoll_hunter.rs"]
@@ -361,6 +383,8 @@ pub mod guild_thief;
 pub mod half_elf_monk;
 #[path = "afr/hall_of_storm_giants.rs"]
 pub mod hall_of_storm_giants;
+#[path = "mid/hallowed_respite.rs"]
+pub mod hallowed_respite;
 #[path = "mid/harvesttide_infiltrator.rs"]
 pub mod harvesttide_infiltrator;
 #[path = "mid/harvesttide_sentry.rs"]
@@ -375,12 +399,16 @@ pub mod herald_of_hadar;
 pub mod heronblade_elite;
 #[path = "afr/hill_giant_herdgorger.rs"]
 pub mod hill_giant_herdgorger;
+#[path = "afr/hired_hexblade.rs"]
+pub mod hired_hexblade;
 #[path = "afr/hive_of_the_eye_tyrant.rs"]
 pub mod hive_of_the_eye_tyrant;
 #[path = "afr/hoard_robber.rs"]
 pub mod hoard_robber;
 #[path = "afr/hoarding_ogre.rs"]
 pub mod hoarding_ogre;
+#[path = "mid/hobbling_zombie.rs"]
+pub mod hobbling_zombie;
 #[path = "afr/hobgoblin_bandit_lord.rs"]
 pub mod hobgoblin_bandit_lord;
 #[path = "afr/hobgoblin_captain.rs"]
@@ -423,6 +451,10 @@ pub mod iron_golem;
 pub mod iymrith_desert_doom;
 #[path = "mid/jack_o_lantern.rs"]
 pub mod jack_o_lantern;
+#[path = "mid/jadar_ghoulcaller_of_nephalia.rs"]
+pub mod jadar_ghoulcaller_of_nephalia;
+#[path = "afr/jaded_sell_sword.rs"]
+pub mod jaded_sell_sword;
 #[path = "mid/jerren_corrupted_bishop.rs"]
 pub mod jerren_corrupted_bishop;
 #[path = "mid/join_the_dance.rs"]
@@ -453,6 +485,8 @@ pub mod lier_disciple_of_the_drowned;
 pub mod liesa_forgotten_archangel;
 #[path = "afr/lightfoot_rogue.rs"]
 pub mod lightfoot_rogue;
+#[path = "afr/long_rest.rs"]
+pub mod long_rest;
 #[path = "mid/lord_of_the_forsaken.rs"]
 pub mod lord_of_the_forsaken;
 #[path = "mid/loyal_gryff.rs"]
@@ -519,6 +553,8 @@ pub mod necrosynthesis;
 pub mod neonate_s_rush;
 #[path = "afr/neverwinter_dryad.rs"]
 pub mod neverwinter_dryad;
+#[path = "mid/no_way_out.rs"]
+pub mod no_way_out;
 #[path = "mid/novice_occultist.rs"]
 pub mod novice_occultist;
 #[path = "mid/obsessive_astronomer.rs"]
@@ -567,6 +603,8 @@ pub mod planar_ally;
 pub mod plate_armor;
 #[path = "afr/plundering_barbarian.rs"]
 pub mod plundering_barbarian;
+#[path = "mid/poppet_stitcher.rs"]
+pub mod poppet_stitcher;
 #[path = "afr/portable_hole.rs"]
 pub mod portable_hole;
 #[path = "afr/potion_of_healing.rs"]
@@ -575,6 +613,8 @@ pub mod potion_of_healing;
 pub mod power_word_kill;
 #[path = "afr/precipitous_drop.rs"]
 pub mod precipitous_drop;
+#[path = "afr/price_of_loyalty.rs"]
+pub mod price_of_loyalty;
 #[path = "afr/priest_of_ancient_lore.rs"]
 pub mod priest_of_ancient_lore;
 #[path = "afr/prosperous_innkeeper.rs"]
@@ -607,6 +647,8 @@ pub mod reckless_stormseeker;
 pub mod red_dragon;
 #[path = "mid/rem_karolus_stalwart_slayer.rs"]
 pub mod rem_karolus_stalwart_slayer;
+#[path = "mid/revenge_of_the_drowned.rs"]
+pub mod revenge_of_the_drowned;
 #[path = "afc/ride_the_avalanche.rs"]
 pub mod ride_the_avalanche;
 #[path = "afr/rimeshield_frost_giant.rs"]
@@ -625,6 +667,8 @@ pub mod ritual_of_hope;
 pub mod robe_of_stars;
 #[path = "mid/rockfall_vale.rs"]
 pub mod rockfall_vale;
+#[path = "mid/rotten_reunion.rs"]
+pub mod rotten_reunion;
 #[path = "mic/ruinous_intrusion.rs"]
 pub mod ruinous_intrusion;
 #[path = "afr/rust_monster.rs"]
@@ -637,6 +681,8 @@ pub mod saryth_the_viper_s_fang;
 pub mod scaled_herbalist;
 #[path = "afr/scion_of_stygia.rs"]
 pub mod scion_of_stygia;
+#[path = "mid/search_party_captain.rs"]
+pub mod search_party_captain;
 #[path = "afr/secret_door.rs"]
 pub mod secret_door;
 #[path = "mid/secrets_of_the_key.rs"]
@@ -679,6 +725,8 @@ pub mod skullport_merchant;
 pub mod slaughter_specialist;
 #[path = "mid/snarling_wolf.rs"]
 pub mod snarling_wolf;
+#[path = "mic/somberwald_beastmaster.rs"]
+pub mod somberwald_beastmaster;
 #[path = "mid/soul_guide_gryff.rs"]
 pub mod soul_guide_gryff;
 #[path = "afr/soulknife_spy.rs"]
@@ -695,6 +743,8 @@ pub mod spiked_pit_trap;
 pub mod split_the_party;
 #[path = "mic/stalwart_pathlighter.rs"]
 pub mod stalwart_pathlighter;
+#[path = "mid/startle.rs"]
+pub mod startle;
 #[path = "afr/steadfast_paladin.rs"]
 pub mod steadfast_paladin;
 #[path = "mid/storm_skreelix.rs"]
@@ -711,6 +761,8 @@ pub mod sudden_insight;
 pub mod sungold_barrage;
 #[path = "mid/sunrise_cavalier.rs"]
 pub mod sunrise_cavalier;
+#[path = "mid/sunstreak_phoenix.rs"]
+pub mod sunstreak_phoenix;
 #[path = "mid/suspicious_stowaway.rs"]
 pub mod suspicious_stowaway;
 #[path = "afr/swarming_goblins.rs"]
@@ -795,6 +847,8 @@ pub mod westgate_regent;
 pub mod white_dragon;
 #[path = "afc/wild_magic_sorcerer.rs"]
 pub mod wild_magic_sorcerer;
+#[path = "mic/wilhelt_the_rotcleaver.rs"]
+pub mod wilhelt_the_rotcleaver;
 #[path = "mid/willow_geist.rs"]
 pub mod willow_geist;
 #[path = "afc/winged_boots.rs"]

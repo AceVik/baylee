@@ -63,6 +63,8 @@ pub mod bartolome_del_presidio;
 pub mod basking_capybara;
 #[path = "lci/bedrock_tortoise.rs"]
 pub mod bedrock_tortoise;
+#[path = "lci/belligerent_yearling.rs"]
+pub mod belligerent_yearling;
 #[path = "who/bessie_the_doctor_s_roadster.rs"]
 pub mod bessie_the_doctor_s_roadster;
 #[path = "lci/bitter_triumph.rs"]
@@ -159,6 +161,8 @@ pub mod cresting_mosasaurus;
 pub mod crisis_of_conscience;
 #[path = "lcc/curious_altisaur.rs"]
 pub mod curious_altisaur;
+#[path = "who/cyber_conversion.rs"]
+pub mod cyber_conversion;
 #[path = "who/cyberman_patrol.rs"]
 pub mod cyberman_patrol;
 #[path = "who/cybermat.rs"]
@@ -183,6 +187,8 @@ pub mod decaying_time_loop;
 pub mod deconstruction_hammer;
 #[path = "lci/deep_goblin_skulltaker.rs"]
 pub mod deep_goblin_skulltaker;
+#[path = "lci/deepfathom_echo.rs"]
+pub mod deepfathom_echo;
 #[path = "lcc/deeproot_historian.rs"]
 pub mod deeproot_historian;
 #[path = "lci/defossilize.rs"]
@@ -203,6 +209,8 @@ pub mod dinotomaton;
 pub mod disruptor_wanderglyph;
 #[path = "lcc/don_andres_the_renegade.rs"]
 pub mod don_andres_the_renegade;
+#[path = "who/don_t_blink.rs"]
+pub mod don_t_blink;
 #[path = "rex/don_t_move.rs"]
 pub mod don_t_move;
 #[path = "who/donna_noble.rs"]
@@ -225,6 +233,8 @@ pub mod echo_of_dusk;
 pub mod echoing_deeps;
 #[path = "lcc/elenda_s_hierophant.rs"]
 pub mod elenda_s_hierophant;
+#[path = "rex/ellie_and_alan_paleontologists.rs"]
+pub mod ellie_and_alan_paleontologists;
 #[path = "lci/enterprising_scallywag.rs"]
 pub mod enterprising_scallywag;
 #[path = "lci/envoy_of_okinec_ahau.rs"]
@@ -375,6 +385,8 @@ pub mod malamet_scythe;
 pub mod malamet_veteran;
 #[path = "lci/malamet_war_scribe.rs"]
 pub mod malamet_war_scribe;
+#[path = "lci/malicious_eclipse.rs"]
+pub mod malicious_eclipse;
 #[path = "lci/marauding_brinefang.rs"]
 pub mod marauding_brinefang;
 #[path = "lcc/march_of_the_canonized.rs"]
@@ -585,6 +597,8 @@ pub mod staunch_crewmate;
 pub mod stinging_cave_crawler;
 #[path = "lcc/storm_fleet_negotiator.rs"]
 pub mod storm_fleet_negotiator;
+#[path = "lci/sunfire_torch.rs"]
+pub mod sunfire_torch;
 #[path = "lcc/sunfrill_imitator.rs"]
 pub mod sunfrill_imitator;
 #[path = "lci/sunken_citadel.rs"]
@@ -607,8 +621,16 @@ pub mod tegan_jovanka;
 pub mod tendril_of_the_mycotyrant;
 #[path = "lci/terror_tide.rs"]
 pub mod terror_tide;
+#[path = "lcc/tetzin_gnome_champion.rs"]
+pub mod tetzin_gnome_champion;
+#[path = "lci/the_ancient_one.rs"]
+pub mod the_ancient_one;
 #[path = "lci/the_belligerent.rs"]
 pub mod the_belligerent;
+#[path = "who/the_curse_of_fenric.rs"]
+pub mod the_curse_of_fenric;
+#[path = "who/the_eleventh_hour.rs"]
+pub mod the_eleventh_hour;
 #[path = "lci/the_everflowing_well.rs"]
 pub mod the_everflowing_well;
 #[path = "who/the_fifth_doctor.rs"]
@@ -623,12 +645,18 @@ pub mod the_indomitable;
 pub mod the_master_mesmerist;
 #[path = "who/the_sixth_doctor.rs"]
 pub mod the_sixth_doctor;
+#[path = "who/the_sound_of_drums.rs"]
+pub mod the_sound_of_drums;
 #[path = "who/the_third_doctor.rs"]
 pub mod the_third_doctor;
 #[path = "who/the_thirteenth_doctor.rs"]
 pub mod the_thirteenth_doctor;
+#[path = "who/the_toymaker_s_trap.rs"]
+pub mod the_toymaker_s_trap;
 #[path = "lci/thousand_moons_crackshot.rs"]
 pub mod thousand_moons_crackshot;
+#[path = "lci/thousand_moons_infantry.rs"]
+pub mod thousand_moons_infantry;
 #[path = "lci/thousand_moons_smithy.rs"]
 pub mod thousand_moons_smithy;
 #[path = "lci/threefold_thunderhulk.rs"]
@@ -683,6 +711,8 @@ pub mod waterwind_scout;
 pub mod wave_goodbye;
 #[path = "lci/waylaying_pirates.rs"]
 pub mod waylaying_pirates;
+#[path = "lcc/wayta_trainer_prodigy.rs"]
+pub mod wayta_trainer_prodigy;
 #[path = "rex/welcome_to.rs"]
 pub mod welcome_to;
 #[path = "who/wilfred_mott.rs"]

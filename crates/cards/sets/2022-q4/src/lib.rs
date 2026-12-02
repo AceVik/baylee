@@ -161,6 +161,8 @@ pub mod conscripted_infantry;
 pub mod convergence_of_dominion;
 #[path = "bro/cradle_clearcutter.rs"]
 pub mod cradle_clearcutter;
+#[path = "40k/cryptek.rs"]
+pub mod cryptek;
 #[path = "40k/cryptothrall.rs"]
 pub mod cryptothrall;
 #[path = "40k/cybernetica_datasmith.rs"]
@@ -269,6 +271,8 @@ pub mod glint_raker;
 pub mod gnarlroot_pallbearer;
 #[path = "bro/gnawing_vermin.rs"]
 pub mod gnawing_vermin;
+#[path = "bro/goblin_blast_runner.rs"]
+pub mod goblin_blast_runner;
 #[path = "bro/goblin_firebomb.rs"]
 pub mod goblin_firebomb;
 #[path = "40k/goliath_truck.rs"]
@@ -463,6 +467,8 @@ pub mod obliterating_bolt;
 pub mod one_clown_band;
 #[path = "j22/ossuary_rats.rs"]
 pub mod ossuary_rats;
+#[path = "40k/out_of_the_tombs.rs"]
+pub mod out_of_the_tombs;
 #[path = "bro/overwhelming_remorse.rs"]
 pub mod overwhelming_remorse;
 #[path = "bro/penregon_strongbull.rs"]
@@ -659,6 +665,8 @@ pub mod the_archimandrite;
 pub mod the_big_top;
 #[path = "40k/the_flesh_is_weak.rs"]
 pub mod the_flesh_is_weak;
+#[path = "bro/the_mightstone_and_weakstone.rs"]
+pub mod the_mightstone_and_weakstone;
 #[path = "40k/the_red_terror.rs"]
 pub mod the_red_terror;
 #[path = "bro/the_stasis_coffin.rs"]
@@ -777,6 +785,12 @@ pub mod wing_commando;
 pub mod winged_hive_tyrant;
 #[path = "brc/wire_surgeons.rs"]
 pub mod wire_surgeons;
+#[path = "brc/wondrous_crucible.rs"]
+pub mod wondrous_crucible;
+#[path = "bro/woodcaller_automaton.rs"]
+pub mod woodcaller_automaton;
+#[path = "brc/wreck_hunter.rs"]
+pub mod wreck_hunter;
 #[path = "bro/yotian_dissident.rs"]
 pub mod yotian_dissident;
 #[path = "bro/yotian_frontliner.rs"]

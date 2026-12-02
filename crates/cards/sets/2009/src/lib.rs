@@ -43,6 +43,8 @@ pub mod ant_queen;
 pub mod apocalypse_hydra;
 #[path = "arb/architects_of_will.rs"]
 pub mod architects_of_will;
+#[path = "zen/archmage_ascension.rs"]
+pub mod archmage_ascension;
 #[path = "arb/ardent_plea.rs"]
 pub mod ardent_plea;
 #[path = "zen/arid_mesa.rs"]
@@ -63,6 +65,8 @@ pub mod aven_squire;
 pub mod aven_trailblazer;
 #[path = "m10/awakener_druid.rs"]
 pub mod awakener_druid;
+#[path = "zen/bala_ged_thief.rs"]
+pub mod bala_ged_thief;
 #[path = "zen/baloth_cage_trap.rs"]
 pub mod baloth_cage_trap;
 #[path = "zen/baloth_woodcrasher.rs"]
@@ -99,6 +103,8 @@ pub mod blood_seeker;
 pub mod blood_tribute;
 #[path = "arb/bloodbraid_elf.rs"]
 pub mod bloodbraid_elf;
+#[path = "zen/bloodghast.rs"]
+pub mod bloodghast;
 #[path = "zen/bog_tatters.rs"]
 pub mod bog_tatters;
 #[path = "zen/bold_defense.rs"]
@@ -111,6 +117,8 @@ pub mod borderland_ranger;
 pub mod borg_queen_perfection_manifest;
 #[path = "m10/bountiful_harvest.rs"]
 pub mod bountiful_harvest;
+#[path = "con_/brackwater_elemental.rs"]
+pub mod brackwater_elemental;
 #[path = "arb/brainbite.rs"]
 pub mod brainbite;
 #[path = "m10/bramble_creeper.rs"]
@@ -145,6 +153,8 @@ pub mod cemetery_reaper;
 pub mod centaur_courser;
 #[path = "arb/cerodon_yearling.rs"]
 pub mod cerodon_yearling;
+#[path = "zen/chandra_ablaze.rs"]
+pub mod chandra_ablaze;
 #[path = "con_/charnelhoard_wurm.rs"]
 pub mod charnelhoard_wurm;
 #[path = "con_/child_of_alara.rs"]
@@ -241,6 +251,8 @@ pub mod elder_mastery;
 pub mod eldrazi_monument;
 #[path = "zen/electropotence.rs"]
 pub mod electropotence;
+#[path = "zen/elemental_appeal.rs"]
+pub mod elemental_appeal;
 #[path = "m10/elite_vanguard.rs"]
 pub mod elite_vanguard;
 #[path = "m10/elvish_archdruid.rs"]
@@ -395,12 +407,16 @@ pub mod grixis_sojourners;
 pub mod grizzled_leotau;
 #[path = "m10/guardian_seraph.rs"]
 pub mod guardian_seraph;
+#[path = "zen/guul_draz_vampire.rs"]
+pub mod guul_draz_vampire;
 #[path = "zen/hagra_crocodile.rs"]
 pub mod hagra_crocodile;
 #[path = "zen/hagra_diabolist.rs"]
 pub mod hagra_diabolist;
 #[path = "zen/halo_hunter.rs"]
 pub mod halo_hunter;
+#[path = "m10/harm_s_way.rs"]
+pub mod harm_s_way;
 #[path = "zen/heartstabber_mosquito.rs"]
 pub mod heartstabber_mosquito;
 #[path = "zen/hedron_crab.rs"]
@@ -791,6 +807,8 @@ pub mod rupture_spire;
 pub mod sacellum_archers;
 #[path = "m10/safe_passage.rs"]
 pub mod safe_passage;
+#[path = "arb/sages_of_the_anima.rs"]
+pub mod sages_of_the_anima;
 #[path = "con_/salvage_slasher.rs"]
 pub mod salvage_slasher;
 #[path = "arb/sanctum_plowbeast.rs"]
@@ -941,6 +959,8 @@ pub mod sunspring_expedition;
 pub mod surrakar_marauder;
 #[path = "con_/sylvan_bounty.rs"]
 pub mod sylvan_bounty;
+#[path = "arb/tainted_sigil.rs"]
+pub mod tainted_sigil;
 #[path = "zen/tajuru_archer.rs"]
 pub mod tajuru_archer;
 #[path = "arb/talon_trooper.rs"]
@@ -975,6 +995,8 @@ pub mod tome_scour;
 pub mod torch_slinger;
 #[path = "con_/toxic_iguanar.rs"]
 pub mod toxic_iguanar;
+#[path = "arb/trace_of_abundance.rs"]
+pub mod trace_of_abundance;
 #[path = "zen/trailblazer_s_boots.rs"]
 pub mod trailblazer_s_boots;
 #[path = "zen/trapfinder_s_trick.rs"]
@@ -1021,6 +1043,8 @@ pub mod valley_rannet;
 pub mod vampire_aristocrat;
 #[path = "zen/vampire_hexmage.rs"]
 pub mod vampire_hexmage;
+#[path = "zen/vampire_lacerator.rs"]
+pub mod vampire_lacerator;
 #[path = "zen/vampire_nighthawk.rs"]
 pub mod vampire_nighthawk;
 #[path = "zen/vampire_s_bite.rs"]
@@ -1095,6 +1119,8 @@ pub mod windstorm;
 pub mod winged_coatl;
 #[path = "m10/yawning_fissure.rs"]
 pub mod yawning_fissure;
+#[path = "con_/yoke_of_the_damned.rs"]
+pub mod yoke_of_the_damned;
 #[path = "arb/zealous_persecution.rs"]
 pub mod zealous_persecution;
 #[path = "zen/zektar_shrine_expedition.rs"]

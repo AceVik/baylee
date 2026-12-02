@@ -42,9 +42,30 @@ never a reason to edit a card by hand.
 - Temporal Firestorm: `DealDamageEach` is emitted inside `ChooseCard.then` (`max: TimesKicked`) instead of after `ChooseCard`, dealing 0 damage unkicked and duplicated damage when kicked twice.
 - Taborax, Hope's Demise: `MayDo` wraps an unconditional `draw(1)` outside `IfCondition(Cleric)`, letting the controller draw when a non-Cleric dies.
 - Durkwood Tracker: `TargetPower` fight-back lowers `Durkwood Tracker` (`ThisObject` damage) as the source dealing damage to itself instead of the target creature dealing damage to `Durkwood Tracker`.
+- Batch drain holds (39 cards in `data/held-back.tsv` — 15 reader gaps, 16 lint gaps, 8 engine gaps including 2 lore/time-counter AI-guard holds):
+  - `Sekki, Seasons' Guide`: `RemoveCounterSelf` emits `Amount::ThisWay` into `u16` field `n`.
+  - `Cerebral Eruption`, `Specter's Shriek`, `The Kami War // O-Kagachi Made Manifest`: `ForEachRemembered` omits its required `filter` field.
+  - `Corrupted Resolve`, `Anoint with Affliction`, `Bring the Ending`: emits nonexistent `PlayerRel::TargetController` instead of `ControllerOfTarget`.
+  - `Titania, Voice of Gaea`, `Vanille, Cheerful l'Cie`: meld `TokenDef` emits `ManaColor` instead of `Color` in `ColorSet::from_slice`.
+  - `Arni Brokenbrow`: Boast `SetDynamicPT` omits `"you may"` optionality wrapper (`xtask validate`).
+  - `Knight Rampager`: `"target opponent chosen at random"` emits `ChoosePlayerAtRandom` without targeting (`xtask validate`).
+  - `Flanking Licid`: MB2 pre-revision `"Summon Licid"` type line parses as `TypeSet::EMPTY` (`xtask validate`).
+  - `Glaring Spotlight`, `Kaya, Bane of the Dead`: `xtask validate` `check_text` requires `Filter::ControlledByYou`/`Filter::ControlledByOpponent` beside `Modifier::IgnoreOpponentsHexproofMatching` (`lint-gap`).
+  - `Gremlin Mine`: `xtask validate` `check_target_counts` misreads `"up to four charge counters from target"` as a target count (`lint-gap`).
+  - `Cavern-Hoard Dragon`: `xtask validate` `check_text` requires `Filter::ControlledByOpponent` beside `HighestControlledCount(EachOpponent)` (`lint-gap`).
+  - `Kumano Faces Kakkazan // Etching of Kumano`: `xtask validate` `check_text` requires `Filter::ControlledByYou` beside `DamagedByScope::SourceControllerThisTurn` (`lint-gap`).
+  - `Onakke Oathkeeper`: `xtask validate` `check_text` requires `Filter::ControlledByYou` beside `AttackTaxTarget::PlaneswalkersYouControl` (`lint-gap`).
+  - `Draugr Necromancer`, `Glimpse the Cosmos`, `Maestros Ascendancy`, `Serra Paragon`, `Intrepid Paleontologist`, `Noctis, Prince of Lucis`, `The Eighth Doctor`: `xtask validate` `check_optional` flags `"you may"` on `ZonePlayGrant` (`lint-gap`).
+  - `Aetheric Amplifier`: `xtask validate` activation-cost check misses `modal_activated!` cost (`lint-gap`).
+  - `Revival of the Ancestors`: `lints::tests::abilities::every_divided_damage_has_an_announcement_stage` flags `AbilityDef::Chapter` `PutCountersDivided` (`lint-gap`).
+  - `Graf Rats`: meld card defines inline `TokenDef {` which fails `tokens::tests::no_card_file_defines_its_own_token` (`reader-gap`).
+  - `Valleymaker`, `Victory Chimes`: `mana::sheet` row cannot name its printed sentence (`reader-gap`).
+  - `Captive Audience`: `departed_control_tests` flags `"enters under the control of an opponent"` as player control (`lint-gap`).
+  - `Cytoshape`, `Geier Reach Bandit // Vildin-Pack Alpha`, `Sigarda's Aid`, `Hammer of Nazahn`, `Rhuk, Hexgold Nabber`, `Unexpected Request`: `EventObject` field unread by engine in `this_object_tests` (`engine-gap`).
 
 ## Engine gaps
 
+- Clash of the Eikons, Maelstrom Djinn: lore/time counters; the AI guard wants a regression first (#166).
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
 
 ## Identity clashes
@@ -55,3 +76,4 @@ never a reason to edit a card by hand.
 - **Wave 18 (2026-11-26)**: promoted **29** machine-owned stubs (`629 -> 600` stubs) and added **282** pure-paper cards (`26,686` total definitions, `26,086` finished — `2,782` hand-owned, `23,304` machine-owned) via Engine Wave 18a/b/c + Codegen Wave 30a–d, with `0` stub downgrades and `0` Un-set/Acorn or Alchemy entries. On the client targeting side, **28** cards remain in `EXPECTED_BLIND` (+1: `Gang Up`, whose `PowerAtMostAmount(X)` depends on unannounced X).
 - Hollow Warrior: `Pending::ChooseAttackers` does not yet expose cross-creature `CantAttackUnlessYouTap` non-attacking tap-cost constraints, so the house AI declares Hollow Warrior alongside the last untapped creature and is refused in `every_implemented_card_survives_a_game_6`.
 - **Wave 19 (2026-11-27)**: promoted **61** stubs + **2** partials to `Implemented` (including *Shallow Grave*) and unlocked **41** stubs to `Generated` (with **5** honest-refusal reverts to stub and **1** hold on *Hollow Warrior*), bringing the pool to **26,686** total definitions (**26,184** finished — **2,844** hand-owned, **23,340** machine-owned — and **502** stubs, **92/1,203** precons playable; `0` Un-set/Acorn or Alchemy entries). On the client targeting side, **29** cards are in `EXPECTED_BLIND` (+1: *Backslide*, whose `Filter::HasMorph` checks face-down state intentionally hidden from client targeting).
+- **Batch Drain (0.3.0 playable papers & stubs)**: completed **11** readable pool stubs (`-11` stubs, bringing the post-PR-#516 pool from `497` to **486** stubs; the remaining 6 readable stubs are `Hollow Warrior` plus 5 Conspiracy `Draft:`-only cards whose rules `scriptgen` reads as empty) and drained **524** pure-paper cards across Waves 1–3 (excluding **39** reader/lint/engine holds into `data/held-back.tsv` and **1** silver-bordered Un-set card `Mise` into `data/unplayable.tsv`), bringing the pool to **27,276** total definitions (**26,790** finished — **2,864** hand-owned, **23,926** machine-owned — and **486** stubs, **303/1,203** offered and **107/1,203** playable in training). On the client targeting side, **31** cards are in `EXPECTED_BLIND` (+2: *Grim Return* via `EnteredCurrentZoneThisTurn` and *Lullmage's Domination* via `CmcExactlyX`).

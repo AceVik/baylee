@@ -97,6 +97,8 @@ pub mod archetype_of_endurance;
 pub mod archetype_of_finality;
 #[path = "bng/archetype_of_imagination.rs"]
 pub mod archetype_of_imagination;
+#[path = "ktk/armament_corps.rs"]
+pub mod armament_corps;
 #[path = "jou/armament_of_nyx.rs"]
 pub mod armament_of_nyx;
 #[path = "jou/armory_of_iroas.rs"]
@@ -233,6 +235,8 @@ pub mod commander_s_sphere;
 pub mod consign_to_dust;
 #[path = "m15/constricting_sliver.rs"]
 pub mod constricting_sliver;
+#[path = "c14/containment_priest.rs"]
+pub mod containment_priest;
 #[path = "m15/coral_barrier.rs"]
 pub mod coral_barrier;
 #[path = "cns/council_guardian.rs"]
@@ -293,6 +297,8 @@ pub mod debilitating_injury;
 pub mod deepwater_hypnotist;
 #[path = "ktk/defiant_strike.rs"]
 pub mod defiant_strike;
+#[path = "ktk/deflecting_palm.rs"]
+pub mod deflecting_palm;
 #[path = "c14/demon_of_wailing_agonies.rs"]
 pub mod demon_of_wailing_agonies;
 #[path = "c14/deploy_to_the_front.rs"]
@@ -395,6 +401,8 @@ pub mod excoriate;
 pub mod extinguish_all_hope;
 #[path = "cns/extract_from_darkness.rs"]
 pub mod extract_from_darkness;
+#[path = "bng/eye_gouge.rs"]
+pub mod eye_gouge;
 #[path = "bng/fall_of_the_hammer.rs"]
 pub mod fall_of_the_hammer;
 #[path = "f14/fanatic_of_xenagos.rs"]
@@ -441,6 +449,8 @@ pub mod flesh_carver;
 pub mod flesh_to_dust;
 #[path = "bng/flitterstep_eidolon.rs"]
 pub mod flitterstep_eidolon;
+#[path = "bng/floodtide_serpent.rs"]
+pub mod floodtide_serpent;
 #[path = "jou/flurry_of_horns.rs"]
 pub mod flurry_of_horns;
 #[path = "ktk/flying_crane_technique.rs"]
@@ -601,6 +611,8 @@ pub mod intellectual_offering;
 pub mod invasive_species;
 #[path = "jou/iroas_god_of_victory.rs"]
 pub mod iroas_god_of_victory;
+#[path = "ktk/ivorytusk_fortress.rs"]
+pub mod ivorytusk_fortress;
 #[path = "ps14/jace_the_living_guildpact.rs"]
 pub mod jace_the_living_guildpact;
 #[path = "m15/jalira_master_polymorphist.rs"]
@@ -779,6 +791,8 @@ pub mod myriad_landscape;
 pub mod mystic_monastery;
 #[path = "ktk/mystic_of_the_hidden_way.rs"]
 pub mod mystic_of_the_hidden_way;
+#[path = "ktk/narset_enlightened_master.rs"]
+pub mod narset_enlightened_master;
 #[path = "jou/nature_s_panoply.rs"]
 pub mod nature_s_panoply;
 #[path = "m15/necromancer_s_assistant.rs"]
@@ -869,12 +883,16 @@ pub mod pearl_lake_ancient;
 pub mod pensive_minotaur;
 #[path = "bng/peregrination.rs"]
 pub mod peregrination;
+#[path = "m15/perilous_vault.rs"]
+pub mod perilous_vault;
 #[path = "jou/phalanx_formation.rs"]
 pub mod phalanx_formation;
 #[path = "bng/pharagax_giant.rs"]
 pub mod pharagax_giant;
 #[path = "jou/pharika_s_chosen.rs"]
 pub mod pharika_s_chosen;
+#[path = "bng/phenax_god_of_deception.rs"]
+pub mod phenax_god_of_deception;
 #[path = "bng/pheres_band_raiders.rs"]
 pub mod pheres_band_raiders;
 #[path = "jou/pheres_band_thunderhoof.rs"]
@@ -1051,6 +1069,8 @@ pub mod secret_plans;
 pub mod see_the_unwritten;
 #[path = "ktk/seeker_of_the_way.rs"]
 pub mod seeker_of_the_way;
+#[path = "cns/selvala_explorer_returned.rs"]
+pub mod selvala_explorer_returned;
 #[path = "cns/selvala_s_charge.rs"]
 pub mod selvala_s_charge;
 #[path = "cns/selvala_s_enforcer.rs"]
@@ -1065,6 +1085,8 @@ pub mod set_adrift;
 pub mod setessan_oathsworn;
 #[path = "bng/setessan_starbreaker.rs"]
 pub mod setessan_starbreaker;
+#[path = "jou/setessan_tactics.rs"]
+pub mod setessan_tactics;
 #[path = "m15/shadowcloak_vampire.rs"]
 pub mod shadowcloak_vampire;
 #[path = "m15/shaman_of_spring.rs"]
@@ -1113,6 +1135,8 @@ pub mod sliver_hivelord;
 pub mod snake_of_the_golden_grove;
 #[path = "ktk/snowhorn_rider.rs"]
 pub mod snowhorn_rider;
+#[path = "jou/solidarity_of_heroes.rs"]
+pub mod solidarity_of_heroes;
 #[path = "c14/song_of_the_dryads.rs"]
 pub mod song_of_the_dryads;
 #[path = "ktk/sorin_solemn_visitor.rs"]
@@ -1149,6 +1173,8 @@ pub mod split_decision;
 pub mod spoils_of_blood;
 #[path = "pjou/squelching_leeches.rs"]
 pub mod squelching_leeches;
+#[path = "m15/stain_the_mind.rs"]
+pub mod stain_the_mind;
 #[path = "jou/starfall.rs"]
 pub mod starfall;
 #[path = "m15/statute_of_denial.rs"]

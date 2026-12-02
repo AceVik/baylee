@@ -37,6 +37,8 @@ pub mod aether_hub;
 pub mod aether_meltdown;
 #[path = "kld/aether_theorist.rs"]
 pub mod aether_theorist;
+#[path = "kld/aetherborn_marauder.rs"]
+pub mod aetherborn_marauder;
 #[path = "kld/aetherflux_reservoir.rs"]
 pub mod aetherflux_reservoir;
 #[path = "kld/aethersquall_ancient.rs"]
@@ -351,6 +353,8 @@ pub mod decimator_of_the_provinces;
 pub mod decoction_module;
 #[path = "ogw/deepfathom_skulker.rs"]
 pub mod deepfathom_skulker;
+#[path = "c16/deepglow_skate.rs"]
+pub mod deepglow_skate;
 #[path = "kld/demolition_stomper.rs"]
 pub mod demolition_stomper;
 #[path = "kld/demon_of_dark_schemes.rs"]
@@ -403,6 +407,8 @@ pub mod drag_under;
 pub mod dramatic_reversal;
 #[path = "ogw/drana_s_chosen.rs"]
 pub mod drana_s_chosen;
+#[path = "ogw/dread_defiler.rs"]
+pub mod dread_defiler;
 #[path = "psoi/drogskol_cavalry.rs"]
 pub mod drogskol_cavalry;
 #[path = "emn/drogskol_shieldmate.rs"]
@@ -469,6 +475,8 @@ pub mod emissary_of_the_sleepless;
 pub mod empyreal_voyager;
 #[path = "emn/emrakul_s_influence.rs"]
 pub mod emrakul_s_influence;
+#[path = "ogw/endbringer.rs"]
+pub mod endbringer;
 #[path = "kld/engineered_might.rs"]
 pub mod engineered_might;
 #[path = "emn/enlightened_maniac.rs"]
@@ -523,6 +531,8 @@ pub mod fairgrounds_warden;
 pub mod faith_unbroken;
 #[path = "emn/faithbearer_paladin.rs"]
 pub mod faithbearer_paladin;
+#[path = "psoi/falkenrath_gorger.rs"]
+pub mod falkenrath_gorger;
 #[path = "emn/falkenrath_reaver.rs"]
 pub mod falkenrath_reaver;
 #[path = "ogw/fall_of_the_titans.rs"]
@@ -545,6 +555,8 @@ pub mod fireforger_s_puzzleknot;
 pub mod flame_lash;
 #[path = "ogw/flayer_drone.rs"]
 pub mod flayer_drone;
+#[path = "f16/flaying_tendrils.rs"]
+pub mod flaying_tendrils;
 #[path = "soi/fleeting_memories.rs"]
 pub mod fleeting_memories;
 #[path = "kld/fleetwheel_cruiser.rs"]
@@ -627,6 +639,8 @@ pub mod gisa_and_geralf;
 pub mod gisa_s_bidding;
 #[path = "emn/gisela_the_broken_blade.rs"]
 pub mod gisela_the_broken_blade;
+#[path = "emn/give_no_ground.rs"]
+pub mod give_no_ground;
 #[path = "ogw/gladehart_cavalry.rs"]
 pub mod gladehart_cavalry;
 #[path = "kld/glassblower_s_puzzleknot.rs"]
@@ -891,6 +905,8 @@ pub mod lone_rider;
 pub mod long_finned_skywhale;
 #[path = "kld/longtusk_cub.rs"]
 pub mod longtusk_cub;
+#[path = "kld/lost_legacy.rs"]
+pub mod lost_legacy;
 #[path = "emn/lunar_force.rs"]
 pub mod lunar_force;
 #[path = "emn/lunarch_mantle.rs"]
@@ -953,6 +969,8 @@ pub mod messenger_jays;
 pub mod metallurgic_summonings;
 #[path = "kld/metalspinner_s_puzzleknot.rs"]
 pub mod metalspinner_s_puzzleknot;
+#[path = "emn/midnight_scavengers.rs"]
+pub mod midnight_scavengers;
 #[path = "soi/might_beyond_reason.rs"]
 pub mod might_beyond_reason;
 #[path = "c16/migratory_route.rs"]
@@ -1027,6 +1045,8 @@ pub mod nissa_vital_force;
 pub mod nissa_voice_of_zendikar;
 #[path = "emn/noose_constrictor.rs"]
 pub mod noose_constrictor;
+#[path = "emn/noosegraf_mob.rs"]
+pub mod noosegraf_mob;
 #[path = "kld/noxious_gearhulk.rs"]
 pub mod noxious_gearhulk;
 #[path = "ogw/null_caller.rs"]
@@ -1097,6 +1117,8 @@ pub mod pieces_of_the_puzzle;
 pub mod pious_evangel;
 #[path = "mps/planar_bridge.rs"]
 pub mod planar_bridge;
+#[path = "ddq/pore_over_the_pages.rs"]
+pub mod pore_over_the_pages;
 #[path = "psoi/port_town.rs"]
 pub mod port_town;
 #[path = "kld/prakhata_club_security.rs"]
@@ -1565,6 +1587,8 @@ pub mod uninvited_geist;
 pub mod unity_of_purpose;
 #[path = "kld/unlicensed_disintegration.rs"]
 pub mod unlicensed_disintegration;
+#[path = "ogw/unnatural_endurance.rs"]
+pub mod unnatural_endurance;
 #[path = "emn/unsubstantiate.rs"]
 pub mod unsubstantiate;
 #[path = "ogw/untamed_hunger.rs"]
@@ -1633,6 +1657,8 @@ pub mod warping_wail;
 pub mod wastes;
 #[path = "soi/watcher_in_the_web.rs"]
 pub mod watcher_in_the_web;
+#[path = "emn/waxing_moon.rs"]
+pub mod waxing_moon;
 #[path = "kld/wayward_giant.rs"]
 pub mod wayward_giant;
 #[path = "kld/weaponcraft_enthusiast.rs"]
@@ -1693,6 +1719,8 @@ pub mod workshop_assistant;
 pub mod world_breaker;
 #[path = "emn/wretched_gryff.rs"]
 pub mod wretched_gryff;
+#[path = "c16/yidris_maelstrom_wielder.rs"]
+pub mod yidris_maelstrom_wielder;
 #[path = "ogw/zada_s_commando.rs"]
 pub mod zada_s_commando;
 #[path = "ogw/zendikar_resurgent.rs"]

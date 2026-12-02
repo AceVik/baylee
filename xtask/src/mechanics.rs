@@ -265,15 +265,13 @@ impl Dsl {
         let Some((field, variant)) = key.split_once('>') else {
             return Resolved::Unmapped("not a field>Variant key".into());
         };
-        if field == "keyword" {
-            return variant
-                .parse::<u32>()
-                .ok()
-                .and_then(|b| self.keywords.get(&b))
-                .map_or_else(
-                    || Resolved::Unmapped(format!("keyword bit {variant} has no name")),
-                    |k| Resolved::Mechanics(vec![(KEYWORDS.to_owned(), k.clone())]),
-                );
+        if field == "keyword"
+            && let Ok(b) = variant.parse::<u32>()
+        {
+            return self.keywords.get(&b).map_or_else(
+                || Resolved::Unmapped(format!("keyword bit {variant} has no name")),
+                |k| Resolved::Mechanics(vec![(KEYWORDS.to_owned(), k.clone())]),
+            );
         }
         let field = WALK_ROOTS
             .iter()

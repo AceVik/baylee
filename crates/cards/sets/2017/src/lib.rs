@@ -17,6 +17,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 pub mod abrade;
 #[path = "hou/accursed_horde.rs"]
 pub mod accursed_horde;
+#[path = "hou/act_of_heroism.rs"]
+pub mod act_of_heroism;
 #[path = "xln/adanto_vanguard.rs"]
 pub mod adanto_vanguard;
 #[path = "hou/adorned_pouncer.rs"]
@@ -67,6 +69,8 @@ pub mod ajani_valiant_protector;
 pub mod alley_evasion;
 #[path = "aer/alley_strangler.rs"]
 pub mod alley_strangler;
+#[path = "c17/alms_collector.rs"]
+pub mod alms_collector;
 #[path = "hou/ambuscade.rs"]
 pub mod ambuscade;
 #[path = "hou/ammit_eternal.rs"]
@@ -355,6 +359,8 @@ pub mod deeproot_champion;
 pub mod deeproot_warrior;
 #[path = "xln/deeproot_waters.rs"]
 pub mod deeproot_waters;
+#[path = "akh/defiant_greatmaw.rs"]
+pub mod defiant_greatmaw;
 #[path = "hou/defiant_khenra.rs"]
 pub mod defiant_khenra;
 #[path = "aer/defiant_salvager.rs"]
@@ -483,6 +489,8 @@ pub mod enraged_giant;
 pub mod entrancing_melody;
 #[path = "hou/eternal_of_harsh_truths.rs"]
 pub mod eternal_of_harsh_truths;
+#[path = "akh/exemplar_of_strength.rs"]
+pub mod exemplar_of_strength;
 #[path = "akh/failure.rs"]
 pub mod failure;
 #[path = "akh/faith_of_the_devoted.rs"]
@@ -617,6 +625,8 @@ pub mod gremlin_infestation;
 pub mod grim_captain_s_call;
 #[path = "akh/grim_strider.rs"]
 pub mod grim_strider;
+#[path = "hou/grind.rs"]
+pub mod grind;
 #[path = "hou/grisly_survivor.rs"]
 pub mod grisly_survivor;
 #[path = "pxln/growing_rites_of_itlimoc.rs"]
@@ -1233,10 +1243,14 @@ pub mod scrapper_champion;
 pub mod scribe_of_the_mindful;
 #[path = "hou/scrounger_of_souls.rs"]
 pub mod scrounger_of_souls;
+#[path = "aer/scrounging_bandar.rs"]
+pub mod scrounging_bandar;
 #[path = "pxln/search_for_azcanta.rs"]
 pub mod search_for_azcanta;
 #[path = "ust/secret_base.rs"]
 pub mod secret_base;
+#[path = "aer/secret_salvage.rs"]
+pub mod secret_salvage;
 #[path = "akh/seeker_of_insight.rs"]
 pub mod seeker_of_insight;
 #[path = "xln/seekers_squire.rs"]
@@ -1321,6 +1335,8 @@ pub mod solemnity;
 pub mod solitary_camel;
 #[path = "pxln/sorcerous_spyglass.rs"]
 pub mod sorcerous_spyglass;
+#[path = "akh/soul_scar_mage.rs"]
+pub mod soul_scar_mage;
 #[path = "akh/soulstinger.rs"]
 pub mod soulstinger;
 #[path = "akh/sparring_mummy.rs"]
@@ -1349,6 +1365,8 @@ pub mod sram_senior_edificer;
 pub mod star_of_extinction;
 #[path = "akh/start.rs"]
 pub mod start;
+#[path = "xln/steadfast_armasaur.rs"]
+pub mod steadfast_armasaur;
 #[path = "hou/steadfast_sentinel.rs"]
 pub mod steadfast_sentinel;
 #[path = "hou/steward_of_solidarity.rs"]
@@ -1405,6 +1423,8 @@ pub mod synchronized_strike;
 pub mod tah_crop_elite;
 #[path = "akh/tah_crop_skirmisher.rs"]
 pub mod tah_crop_skirmisher;
+#[path = "c17/taigam_ojutai_master.rs"]
+pub mod taigam_ojutai_master;
 #[path = "c17/taigam_sidisi_s_hand.rs"]
 pub mod taigam_sidisi_s_hand;
 #[path = "aer/take_into_custody.rs"]
@@ -1573,6 +1593,8 @@ pub mod wasitora_nekoru_queen;
 pub mod wasp_of_the_bitter_end;
 #[path = "akh/wasteland_scorpion.rs"]
 pub mod wasteland_scorpion;
+#[path = "akh/watchers_of_the_dead.rs"]
+pub mod watchers_of_the_dead;
 #[path = "aer/watchful_automaton.rs"]
 pub mod watchful_automaton;
 #[path = "akh/watchful_naga.rs"]
