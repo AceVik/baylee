@@ -5,7 +5,9 @@ use baylee_core::ids::ObjectId;
 use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt, Pending, PlayerAction};
 use baylee_view::{OrderedTrigger, StackItem};
 
-const MAX_EXACT_TRIGGERS: usize = 5;
+const MAX_EXACT_TRIGGERS: usize = 6;
+// Keep the scores on the existing two- through five-trigger menus comparable.
+const ORIGINAL_RANK_SCALE: usize = 5;
 
 fn offered<'a>(pending: &Pending, visible: &'a [OrderedTrigger]) -> Option<&'a [OrderedTrigger]> {
     let Pending::Arrange {
@@ -62,14 +64,15 @@ pub(super) fn candidates(
     }
     let mut order: Vec<_> = (0..visible.len()).collect();
     let mut candidates = Vec::new();
+    let rank_scale = visible.len().max(ORIGINAL_RANK_SCALE) as f32;
     permutations(&mut order, 0, &mut |order| {
         let first = &visible[order[0]];
         let mut candidate = Candidate4::default();
         candidate.feat[15] = 1.0; // Arrange
-        candidate.feat[22] = visible.len() as f32 / MAX_EXACT_TRIGGERS as f32;
+        candidate.feat[22] = visible.len() as f32 / rank_scale;
         // Encode the rank of each offered trigger, even below the first.
         for (rank, &index) in order.iter().enumerate() {
-            candidate.feat[24 + index] = (rank + 1) as f32 / MAX_EXACT_TRIGGERS as f32;
+            candidate.feat[24 + index] = (rank + 1) as f32 / rank_scale;
         }
         if let StackItem::Ability {
             source, ability, ..
@@ -116,8 +119,8 @@ mod tests {
     use baylee_core::ids::{AbilityRef, CardIndex, PlayerId};
     use baylee_view::RulesFace;
 
-    fn fixture() -> (Pending, Vec<OrderedTrigger>) {
-        let rows: Vec<_> = (0..3)
+    fn fixture(count: u32) -> (Pending, Vec<OrderedTrigger>) {
+        let rows: Vec<_> = (0..count)
             .map(|index| {
                 let card = CardIndex::new(1 + index);
                 OrderedTrigger {
@@ -143,7 +146,7 @@ mod tests {
         let pending = Pending::Arrange {
             player: PlayerId::new(0),
             cards: rows.iter().map(|row| row.handle).collect(),
-            piles: vec![ArrangePile::all_of(ArrangePlace::Stack, 3)],
+            piles: vec![ArrangePile::all_of(ArrangePlace::Stack, count)],
             prompt: ArrangePrompt::TriggerOrder,
         };
         (pending, rows)
@@ -151,7 +154,7 @@ mod tests {
 
     #[test]
     fn strict_trigger_order_represents_each_legal_permutation_and_first_ability() {
-        let (pending, mut rows) = fixture();
+        let (pending, mut rows) = fixture(3);
         assert!(forced(&pending, &rows).is_none());
         let choices = candidates(&EncodedState4::default(), &pending, &rows).unwrap();
         assert_eq!(choices.len(), 6);
@@ -183,5 +186,28 @@ mod tests {
         );
         rows.swap(0, 1);
         assert!(forced(&pending, &rows).is_none());
+    }
+
+    #[test]
+    fn all_six_distinct_triggers_are_scored_without_aliasing() {
+        let (pending, rows) = fixture(6);
+        let choices = candidates(&EncodedState4::default(), &pending, &rows).unwrap();
+        assert_eq!(choices.len(), 720);
+        let mut orders = std::collections::BTreeSet::new();
+        for candidate in choices {
+            let action = candidate.action.unwrap();
+            assert!(pending.answer_fault(&action).is_none());
+            let PlayerAction::Arrange { piles } = action else {
+                panic!("arrangement")
+            };
+            for (rank, id) in piles[0].iter().enumerate() {
+                let i = rows.iter().position(|row| row.handle == *id).unwrap();
+                assert_eq!(candidate.feat[24 + i], (rank + 1) as f32 / 6.0);
+            }
+            assert!(orders.insert(piles));
+        }
+        let (pending, rows) = fixture(7);
+        assert!(!supports_neural(&pending, &rows));
+        assert!(candidates(&EncodedState4::default(), &pending, &rows).is_none());
     }
 }

@@ -3803,7 +3803,7 @@ repair are bypassed.
 
 At an E10 trigger-order question, a complete seat-visible menu supplies the
 trigger identities. Triggers in one engine-proven equivalence class have a
-forced answer. For two to five visible triggers with distinct effects, the
+forced answer. For two to six visible triggers with distinct effects, the
 net scores every permutation and the engine checks the selected order. A
 missing representation or a larger distinct set still stops the strict seat.
 
