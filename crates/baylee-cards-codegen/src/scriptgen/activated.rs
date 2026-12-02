@@ -1834,6 +1834,7 @@ impl Tx<'_> {
                 _ => return self.deny(format!("a charm with `MinCharmNum$ {raw}`")),
             },
         };
+        self.wave29_top_claim_spell_charm_additional_desc(&mut p, &choices);
         if let Some(key) = p.first_key() {
             self.note(format!("unclaimed parameter `Charm.{key}`"));
             return None;

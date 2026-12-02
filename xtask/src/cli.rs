@@ -208,7 +208,7 @@ pub(crate) enum Cmd {
     },
     /// Hold every precon file against the pool: write
     /// `data/decks/precon/STATUS.tsv` and the gateway's embedded list of the
-    /// playable ones, or with `--check` only compare (`docs/precons.md`).
+    /// offered ones, or with `--check` only compare (`docs/precons.md`).
     DecksStatus {
         /// Compare instead of writing; fail if either file is stale.
         #[arg(long)]

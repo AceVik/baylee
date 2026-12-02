@@ -104,6 +104,7 @@ mod wave28a;
 mod wave28b;
 mod wave28c;
 mod wave28d;
+mod wave29_top;
 mod wave29a;
 mod wave29b;
 mod wave29c;
@@ -317,6 +318,15 @@ const PROSE_KEYS: &[&str] = &[
     "References",
     "SpellDescriptionSVar",
     "UnlessAI",
+    "AILifeThreshold",
+    "AIXMax",
+    "AITgtOwnCards",
+    "AIActivateLast",
+    "AIPhyrexianPayment",
+    "AIMinTgts",
+    "AIExpectAmount",
+    "AIRespondsToOwnAbility",
+    "AITgtsStrict",
 ];
 
 /// An ordered `Key$ Value` list that records what has been read.
@@ -510,6 +520,7 @@ struct Tx<'a> {
     script_name: &'a str,
     oracle: &'a str,
     type_line: &'a str,
+    has_mismatched_optional_trigger: bool,
     cats: &'a SubtypeCatalogs,
     /// The reference's token scripts, when a checkout is at hand. `None` is
     /// a run with no token corpus and not a gap in the DSL, which is why the
@@ -836,6 +847,7 @@ impl<'a> Tx<'a> {
             script_name: &script.script_name,
             oracle: &script.oracle,
             type_line: &script.type_line,
+            has_mismatched_optional_trigger: Self::has_mismatched_optional_trigger(&script.rules),
             cats,
             tokens,
             has_x: false,

@@ -203,6 +203,9 @@ impl Tx<'_> {
         let Some((mode, mut p)) = Params::parse(spec) else {
             return self.deny("an `S:` line with no `$` in it".to_string());
         };
+        if let Some(res) = self.wave29_top_static(&mode, &mut p) {
+            return res;
+        }
         if mode == "Continuous"
             && p.peek("AddKeyword")
                 .is_some_and(|keyword| keyword.starts_with("Protection:"))
@@ -835,7 +838,7 @@ impl Tx<'_> {
         ) {
             return self.wave16a_trigger_svar_condition(&raw, cmp);
         }
-        None
+        Self::wave29_top_static_svar_condition(&raw, cmp)
     }
 
     pub(super) fn static_conditions(
@@ -2159,9 +2162,11 @@ impl Tx<'_> {
         } else {
             None
         };
+        let sac_cond = self.wave29_top_cant_block_by_svar(&mut p).flatten();
         let base_cond =
             self.static_conditions(&mut p, "unclaimed parameter `CantBlockBy.CheckSVar`")?;
-        let condition = Self::merge_static_condition(defender_ctrl_cond.as_deref(), &base_cond);
+        let mid_cond = Self::merge_static_condition(defender_ctrl_cond.as_deref(), &base_cond);
+        let condition = Self::merge_static_condition(sac_cond.as_deref(), &mid_cond);
         if let Some(key) = p.first_key() {
             self.note(format!("unclaimed parameter `CantBlockBy.{key}`"));
             return None;
@@ -2781,7 +2786,8 @@ impl Tx<'_> {
         let inner = self
             .static_count_expr_ext(&body)
             .or_else(|| self.wave14_non_power_amount(&body))
-            .or_else(|| Self::wave29d_static_pt_amount(&body))?;
+            .or_else(|| Self::wave29d_static_pt_amount(&body))
+            .or_else(|| Self::wave29_top_static_pt_amount(&body))?;
         Some(if neg {
             format!("Amount::Negated(&{inner})")
         } else {

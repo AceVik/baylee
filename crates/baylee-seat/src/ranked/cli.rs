@@ -82,7 +82,7 @@ pub struct RankedArgs {
     #[arg(long)]
     pub facts_file: Option<PathBuf>,
     /// The least time between a question and the answer, so a person across
-    /// the table can follow.
+    /// the table can follow; a pass goes at once.
     #[arg(long, default_value_t = 1500)]
     pub min_think_ms: u64,
     /// Ask Central's carousel for no matches against other AIs (its

@@ -404,9 +404,16 @@ impl Tx<'_> {
         self.dice_different = different;
 
         let result_svar = p.take("ResultSVar");
+        let table_replace = result_svar
+            .as_deref()
+            .map(|v| (v.trim(), "Count$LastDieRoll"));
         let table = match p.take("ResultSubAbilities") {
             None => None,
-            Some(raw) => Some(self.parse_die_result_table(&raw, chain.target.as_deref())?),
+            Some(raw) => Some(self.parse_die_result_table_with_var(
+                &raw,
+                chain.target.as_deref(),
+                table_replace,
+            )?),
         };
         if let Some(sub_name) = sub.as_deref()
             && self.is_dummy_zero_mana_svar(sub_name)
@@ -427,10 +434,13 @@ impl Tx<'_> {
             )
         };
         let mut out = vec![roll_expr];
+        let has_table = table.is_some();
         if let Some(branch_effect) = table {
             out.push(branch_effect);
         }
-        if let Some(var) = result_svar {
+        if let Some(var) = result_svar
+            && (sub.is_some() || !has_table)
+        {
             let sub_name = sub.take()?;
             let body = self.svars.get(&sub_name)?.clone();
             let rewritten = self.rewrite_svar_placeholder(&body, var.trim(), "Count$LastDieRoll");

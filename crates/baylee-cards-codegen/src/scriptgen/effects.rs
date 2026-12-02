@@ -10470,6 +10470,8 @@ impl Tx<'_> {
         }
         let effect = if next_api == "Attach" && np.has("Choices") {
             self.wave27b_token_then_attach_chosen(&mut np, &token)?
+        } else if next_api == "Attach" && np.peek("Optional") == Some("True") {
+            self.wave29_top_optional_token_attach(&mut np, &token)?
         } else if next_api == "Attach" {
             let obj_ok = match np.take("Object").as_deref() {
                 None | Some("Self") => true,
@@ -11926,10 +11928,11 @@ impl Tx<'_> {
         Some(branch.effects)
     }
 
-    pub(super) fn parse_die_result_table(
+    pub(super) fn parse_die_result_table_with_var(
         &mut self,
         raw: &str,
         parent_target: Option<&str>,
+        replace_var: Option<(&str, &str)>,
     ) -> Option<String> {
         let mut ranges: Vec<(u8, u8, Vec<String>)> = Vec::new();
         let mut else_branch: Option<Vec<String>> = None;
@@ -11944,7 +11947,7 @@ impl Tx<'_> {
         for part in &parts {
             let (range_str, svar_name) = part.split_once(':')?;
             let range_str = range_str.trim();
-            let effects = self.parse_branch_svar(svar_name, parent_target, None)?;
+            let effects = self.parse_branch_svar(svar_name, parent_target, replace_var)?;
             if range_str == "Else" {
                 if else_branch.is_some() {
                     return None;

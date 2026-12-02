@@ -144,6 +144,21 @@ impl Tx<'_> {
             }
             if !targets_here
                 && target.is_none()
+                && !self.on_a_spell
+                && matches!(defined.as_deref(), Some("Enchanted" | "Equipped"))
+            {
+                return Some(vec![
+                    "Effect::RemoveCounters { subject: RemoveCounterSubject::Attached, kind: None, count: RemoveCounterCount::All }".to_string(),
+                ]);
+            }
+            if !targets_here && target.is_none() && self.is_self_counter_subject(defined.as_deref())
+            {
+                return Some(vec![
+                    "Effect::RemoveCounters { subject: RemoveCounterSubject::Source, kind: None, count: RemoveCounterCount::All }".to_string(),
+                ]);
+            }
+            if !targets_here
+                && target.is_none()
                 && let Some(who) = defined
                     .as_deref()
                     .and_then(|d| self.wave11_player_of_line(Some(d), None, false))
@@ -385,6 +400,15 @@ impl Tx<'_> {
         match defined {
             Some("Enchanted" | "Equipped") if !self.on_a_spell => {
                 Some("RemoveCounterSubject::Attached".to_string())
+            }
+            Some("Self")
+                if !self.on_a_spell
+                    && target.is_some_and(|t| {
+                        matches!(t, "TargetSpec::AnyOpponent" | "TargetSpec::AnyPlayer")
+                            || t.starts_with("TargetSpec::Player(")
+                    }) =>
+            {
+                Some("RemoveCounterSubject::Source".to_string())
             }
             def if target.is_none() && self.is_self_counter_subject(def) => {
                 Some("RemoveCounterSubject::Source".to_string())

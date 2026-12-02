@@ -286,7 +286,8 @@ struct Join {
     /// [default: 60].
     #[arg(long)]
     think_secs: Option<u64>,
-    /// The least time between a woken question and its answer.
+    /// The least time between a woken question and its answer; a pass
+    /// goes at once.
     #[arg(long, default_value_t = 1500)]
     min_think_ms: u64,
     /// A directory for the game's transcript, one JSON line per event.
