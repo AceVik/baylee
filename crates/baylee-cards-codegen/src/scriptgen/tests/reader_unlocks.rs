@@ -6827,7 +6827,7 @@ fn wave19c_phase_check_svar_negated_and_refusals() {
          T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Opponent | CheckSVar$ H | SVarCompare$ LE2 | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:H:TriggeredPlayer$CardsInHand\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:OppLowestHand\nManaCost:2 B\nTypes:Enchantment\n\
-         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | CheckSVar$ H | SVarCompare$ EQ0 | TriggerZones$ Battlefield | Execute$ D\n\
+         T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | CheckSVar$ H | SVarCompare$ LE1 | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:H:PlayerCountOpponents$LowestCardsInHand\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:MismatchOppValid\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | CheckSVar$ Opp | SVarCompare$ GTMine | TriggerZones$ Battlefield | Execute$ D\n\

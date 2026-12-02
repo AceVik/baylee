@@ -104,6 +104,7 @@ mod wave28a;
 mod wave28b;
 mod wave28c;
 mod wave28d;
+mod wave29_effects;
 mod wave29_top;
 mod wave29a;
 mod wave29b;
@@ -1279,11 +1280,13 @@ fn transcode_face_with_meld(
     {
         tx.keyword(line)?;
     }
-    for (idx, (kind, spec)) in script.rules.iter().enumerate() {
-        if *kind == 'S' && is_optional_cost_static(spec) {
-            continue;
+    if !tx.wave29_effects_try_idle_last_turn_rules(&script.rules) {
+        for (idx, (kind, spec)) in script.rules.iter().enumerate() {
+            if *kind == 'S' && is_optional_cost_static(spec) {
+                continue;
+            }
+            tx.rule_with_index(idx, *kind, spec)?;
         }
-        tx.rule_with_index(idx, *kind, spec)?;
     }
     tx.paired_may_play_all_consumed()?;
     if tx

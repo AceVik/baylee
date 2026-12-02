@@ -1256,6 +1256,13 @@ impl Tx<'_> {
         if def == "PlayerCountPropertyYou$OpponentsAttackedThisCombat" {
             return Some(self.opponents_attacked_amount().to_string());
         }
+        if def == "PlayerCountPropertyYou$OpponentsAttackedThisTurn"
+            || (def == "TriggeredCardController$OpponentsAttackedThisTurn"
+                && self.trigger_is_self
+                && self.trigger_mode.as_deref() == Some("ChangesZone"))
+        {
+            return Some("Amount::OpponentsAttackedThisTurn".to_string());
+        }
         if let Some(expr) = self.enchanted_player_amount(def) {
             return Some(expr);
         }

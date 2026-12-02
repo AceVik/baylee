@@ -2460,6 +2460,8 @@ impl Tx<'_> {
             "CompletedDungeon" | "CompletedADungeon" => {
                 "Condition::CompletedADungeon(PlayerRel::You)"
             }
+            "Night" => "Condition::IsNight",
+            "Day" => "Condition::IsDay",
             _ => return None,
         })
     }

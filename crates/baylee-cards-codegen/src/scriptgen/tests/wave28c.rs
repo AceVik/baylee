@@ -506,10 +506,18 @@ fn wave28c_refusal_guards() {
         "Name:Leonin Shikari\nManaCost:1 W\nTypes:Creature Cat Soldier\nPT:2/2\n\
          S:Mode$ CastWithFlash | ValidSA$ Activated.Equip | Caster$ You"
     ));
-    assert!(refused_w28c(
+    let teferi = read_w28c(
         "Name:Teferi\nManaCost:2 U U\nTypes:Legendary Planeswalker Teferi\nLoyalty:3\n\
-         S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Activated.Loyalty | Caster$ You"
-    ));
+         S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Activated.Loyalty | Caster$ You",
+    );
+    assert!(
+        teferi.abilities.iter().any(|a| {
+            a.contains("Filter::This")
+                && a.contains("Modifier::MayActivateLoyaltyAsInstant { who: PlayerRel::You }")
+        }),
+        "{:?}",
+        teferi.abilities
+    );
     assert!(refused_w28c(
         "Name:Uncond Self Flash\nManaCost:2 U\nTypes:Sorcery\n\
          S:Mode$ CastWithFlash | ValidCard$ Card.Self | ValidSA$ Spell | EffectZone$ All | Caster$ You\n\

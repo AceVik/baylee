@@ -54,6 +54,15 @@ impl Tx<'_> {
             if raw_amount.is_some() {
                 return self.deny("a sacrifice naming `Amount`".to_string());
             }
+            if !self.on_a_spell
+                && p.peek("ConditionDefined") == Some("Self")
+                && !p
+                    .entries
+                    .iter()
+                    .any(|(k, _)| k.starts_with("Condition") && k != "ConditionDefined")
+            {
+                p.take("ConditionDefined");
+            }
             let base = match p.take("Defined").as_deref() {
                 None => "Effect::SacrificeSelf",
                 Some("Self") if !self.on_a_spell => "Effect::SacrificeSelf",
@@ -2453,6 +2462,12 @@ impl Tx<'_> {
             if let Some(effects) = self.wave28_effects_effect_api(p, target) {
                 return Some(effects);
             }
+            p.clone_from(&snap);
+            (*self.unclaimed.borrow_mut()).clone_from(&saved_unclaimed);
+            self.body.statics.truncate(saved_statics_len);
+            if let Some(effects) = self.wave29_effects_effect_api(p, target) {
+                return Some(effects);
+            }
             *p = snap;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);
@@ -2838,7 +2853,8 @@ impl Tx<'_> {
                         && !vs.contains("RememberedPlayer")
                         && !vs.contains("ChosenCard") =>
                 {
-                    let (vs_clean, stripped_bf) = Self::strip_in_zone_battlefield(vs)?;
+                    let vs_norm = Self::wave29_effects_normalize_damage_source(vs);
+                    let (vs_clean, stripped_bf) = Self::strip_in_zone_battlefield(vs_norm)?;
                     let base = self.filter_expr(&vs_clean)?;
                     let expr = if stripped_bf {
                         format!("Filter::And(&[Filter::InZone(ZoneRef::Battlefield), {base}])")
@@ -2917,7 +2933,12 @@ impl Tx<'_> {
                 )])
             }
             (
-                Some("Player.Opponent,Permanent.OppCtrl" | "Permanent.OppCtrl,Player.Opponent"),
+                Some(
+                    "Player.Opponent,Permanent.OppCtrl"
+                    | "Permanent.OppCtrl,Player.Opponent"
+                    | "Opponent,Permanent.OppCtrl"
+                    | "Permanent.OppCtrl,Opponent",
+                ),
                 EffectSubject::Unbound,
             ) => Some(vec![format!(
                 "Effect::continuous(&Filter::Any, {}, {duration})",
@@ -3520,6 +3541,11 @@ impl Tx<'_> {
             return Some(fx);
         }
         if let Some(fx) = self.choices_static_effect_line(mode, st, subject, duration) {
+            return Some(fx);
+        }
+        if let Some(fx) =
+            self.wave29_effects_static_effect_line(mode, st, subject, target, duration)
+        {
             return Some(fx);
         }
         match mode {
@@ -12084,8 +12110,14 @@ impl Tx<'_> {
         if target.is_none() && p.peek("Defined") == Some("Valid Permanent.YouCtrl") {
             return self.phase_your_permanents(p);
         }
+        if target.is_none() && p.peek("Defined") == Some("Valid Land.YouCtrl") {
+            p.take("Defined");
+            return Some(vec![
+                "Effect::PhaseOutFilter(&Filter::YOUR_LAND)".to_string(),
+            ]);
+        }
         match p.take("Defined").as_deref() {
-            Some("Self") if !self.on_a_spell && target.is_none() => {
+            Some("Self") if !self.on_a_spell => {
                 Some(vec!["Effect::PhaseOut { target: None }".to_string()])
             }
             Some("Enchanted" | "Equipped") if !self.on_a_spell && target.is_none() => Some(vec![
@@ -12115,6 +12147,10 @@ impl Tx<'_> {
         p: &mut Params,
         sub: &mut Option<String>,
     ) -> Option<Vec<String>> {
+        let remembered_affected = p.take("RememberAffected").as_deref() == Some("True");
+        if remembered_affected && p.peek("Defined") == Some("Targeted") {
+            p.take("Defined");
+        }
         if p.take("WontPhaseInNormal").as_deref() != Some("True")
             || !matches!(
                 p.take("ConditionPresent").as_deref(),
@@ -12127,8 +12163,13 @@ impl Tx<'_> {
         let eff_body = self.svars.get(&eff_name)?.clone();
         let (eff_api, mut ep) = Params::parse(&eff_body)?;
         ep.drop_prose();
+        let rem_ok = if remembered_affected {
+            ep.take("RememberObjects").as_deref() == Some("Remembered")
+        } else {
+            ep.take("RememberObjects").as_deref() == Some("Targeted")
+        };
         if eff_api != "Effect"
-            || ep.take("RememberObjects").as_deref() != Some("Targeted")
+            || !rem_ok
             || ep.take("ImprintCards").as_deref() != Some("Self")
             || ep.take("Duration").as_deref() != Some("Permanent")
             || ep.take("ForgetOnPhasedIn").as_deref() != Some("True")

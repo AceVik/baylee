@@ -3453,6 +3453,7 @@ impl Tx<'_> {
                     "PutFromHandOnTop",
                     "ReorderTopLibrary",
                     "MayPlayLinkedExile",
+                    "Modifier::CastSpellsFromGraveyard",
                     "ChooseAndCreateTokenCopy",
                 ]
                 .iter()
@@ -4398,7 +4399,7 @@ impl Tx<'_> {
                 }) {
                     Some("TriggerRemember::EachExiledThisWay")
                 } else {
-                    None
+                    Self::wave29_effects_self_blink_remember(raw, chain)
                 }
             }
             Some(def) if self.is_event_object_defined(def) => Some("TriggerRemember::EventObject"),
@@ -5272,6 +5273,7 @@ impl Tx<'_> {
             .or_else(|| self.wave19c_svar_condition(raw, cmp))
             .or_else(|| self.wave27a_trigger_svar_condition(raw, cmp))
             .or_else(|| self.wave16a_trigger_svar_condition(raw, cmp))
+            .or_else(|| self.wave29_effects_svar_condition(raw, cmp))
     }
 
     /// Wave-16c shared `CheckSVar$` / `ConditionCheckSVar$` clauses for Wave 7b/8a
@@ -6544,7 +6546,6 @@ impl Tx<'_> {
     fn emblem_effect_api(&mut self, p: &mut Params, target: Option<&str>) -> Option<Vec<String>> {
         if target.is_some()
             || p.has("RememberObjects")
-            || p.has("ReplacementEffects")
             || p.has("Planeswalker")
             || p.take("Duration").as_deref() != Some("Permanent")
         {
@@ -6578,11 +6579,17 @@ impl Tx<'_> {
         let statics = p.take("StaticAbilities");
         let triggers = p.take("Triggers");
         let activated = p.take("Abilities");
+        let replacements = p.take("ReplacementEffects");
         let only_cond_left = p
             .entries
             .iter()
             .all(|(k, _)| k.starts_with("Condition") || k.starts_with("Present"));
-        if (statics.is_none() && triggers.is_none() && activated.is_none()) || !only_cond_left {
+        if (statics.is_none()
+            && triggers.is_none()
+            && activated.is_none()
+            && replacements.is_none())
+            || !only_cond_left
+        {
             return None;
         }
         let mut emblem_abilities = Vec::new();
@@ -6591,6 +6598,13 @@ impl Tx<'_> {
             self.collect_emblem_abilities(
                 &statics,
                 EmblemKind::Static,
+                saved_enter_len,
+                &mut emblem_abilities,
+            )?;
+        }
+        if let Some(replacements) = replacements {
+            self.wave29_effects_collect_emblem_replacements(
+                &replacements,
                 saved_enter_len,
                 &mut emblem_abilities,
             )?;
@@ -6630,6 +6644,7 @@ impl Tx<'_> {
         if p.has("Planeswalker") || p.has("Abilities") {
             return None;
         }
+        self.wave29_effects_preprocess_effect_triggers(p);
         let dur_raw = p.take("Duration");
         let (static_dur, repeat_dur, oneshot_dur) = match dur_raw.as_deref() {
             None | Some("UntilEndOfTurn" | "EndOfTurn" | "End of Turn") => (

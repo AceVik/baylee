@@ -904,9 +904,7 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             _ => return self.deny("static ability `S: Mode$ CastWithFlash`".to_string()),
         };
-        if p.peek("ValidSA") == Some("Activated.Loyalty")
-            && p.peek("ValidCard").is_some_and(|vc| vc != "Card.Self")
-        {
+        if p.peek("ValidSA") == Some("Activated.Loyalty") && p.has("ValidCard") {
             p.take("ValidSA");
             let zone_arg = match p.take("EffectZone").as_deref() {
                 None | Some("Battlefield") => None,
@@ -1141,6 +1139,7 @@ impl Tx<'_> {
         }
         let filter = match valid_source {
             None => "Filter::Any".to_string(),
+            Some(ref valid) if !combat_only && valid == "Card.Self" => "Filter::This".to_string(),
             Some(_) if !combat_only => {
                 return self.deny("static ability `S: Mode$ CantPreventDamage`".to_string());
             }
