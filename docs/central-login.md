@@ -145,7 +145,15 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-The dependency run of 30.11.2026 moves Central to its `main` at
+The Advent completion pin of 02.12.2026 moves Central to its `main` at
+`13e192c78dce92376018affcfc5582494a0e9fe3`: pull request 121 alone on top of
+the dependency run below, Central's `POST /v1/advent/complete`, where the
+official gateway attests an Advent door its replay verified
+(`baylee-gateway/src/routes/advent.rs`). It brings no migration, no grant, no
+manifest or lock file change; the `central-crypto` Git tree and this review
+stand, and only the `central-*` entries of Baylee's lock file moved.
+
+The dependency run of 30.11.2026 moved Central to its `main` at
 `96ed52115dc9bc857464058a1c18a9443d8dbaba`: pull requests 105 to 120 on top of
 the AI players' pin below (season-finish awards, the ranked leaderboards on
 the website, leagues by Elo alone, the AI players' carousel and seat budget,
