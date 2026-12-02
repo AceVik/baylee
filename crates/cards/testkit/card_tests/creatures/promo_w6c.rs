@@ -1,0 +1,55 @@
+//! The tests of the cards under `cards/creatures/promo_w6c/`, one module per card.
+
+#[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
+use super::*;
+
+mod aerie_ouphes;
+mod altar_golem;
+mod antler_skulkin;
+mod balefire_liege;
+mod ballynock_trapper;
+mod belligerent_hatchling;
+mod cinder_pyromancer;
+mod cold_eyed_selkie;
+mod crag_puca;
+mod creakwood_ghoul;
+mod deathbringer_liege;
+mod divinity_of_pride;
+mod dominus_of_fealty;
+mod doomgape;
+mod duergar_cave_guard;
+mod duergar_mine_captain;
+mod fang_skulkin;
+mod kresh_the_bloodbraided;
+mod manaplasm;
+mod master_of_etherium;
+mod mayael_the_anima;
+mod mycoloth;
+mod outrider_of_jhess;
+mod predator_dragon;
+mod puppet_conjurer;
+mod rafiq_of_the_many;
+mod ranger_of_eos;
+mod realm_razer;
+mod rhox_charger;
+mod salvage_titan;
+mod scourge_devil;
+mod sedraxis_specter;
+mod sharding_sphinx;
+mod sighted_caste_sorcerer;
+mod sigiled_paladin;
+mod skill_borrower;
+mod skullmulcher;
+mod sphinx_sovereign;
+mod sprouting_thrinax;
+mod tar_fiend;
+mod thorn_thrash_viashino;
+mod thoughtcutter_agent;
+mod thunder_thrash_elder;
+mod tidehollow_sculler;
+mod undead_leotau;
+mod vein_drinker;
+mod viscera_dragger;
+mod vithian_stinger;
+mod waveskimmer_aven;
+mod windwright_mage;
