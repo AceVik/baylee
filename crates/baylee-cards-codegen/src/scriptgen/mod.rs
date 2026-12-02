@@ -851,6 +851,7 @@ impl<'a> Tx<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn new(
         script: &'a CardScript,
         cats: &'a SubtypeCatalogs,
