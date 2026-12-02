@@ -346,6 +346,13 @@ The label beside a Class permanent starts at Class level 1 and updates when
 its designation changes. A higher level remains visible through a change of
 type or face. The detail label identifies any level counters separately.
 
+Stun counters are named on the same label, in full at both sizes ("1 stun
+counter"): they are why a tapped permanent stays tapped (CR 122.1d), and the
+counter chip carries ±1/±1 alone (report 01a23845, 03.12.2026). An effect
+that keeps a permanent tapped without a counter, Ojutai, Soul of Winter's
+"doesn't untap during its controller's next untap step", has no field in the
+view yet and is not drawn.
+
 Hidden information is unrepresentable rather than merely omitted: library
 contents have no field, another seat's hand is a count, and a face-down
 permanent's `card` is `None` for anyone not entitled to look. `library_tops`

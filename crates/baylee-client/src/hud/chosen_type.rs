@@ -98,6 +98,16 @@ fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option
         let noun = match counter.kind {
             baylee_view::CounterKind::Charge => Phrase::LogCountersCharge,
             AGE_COUNTER => Phrase::LogCountersAge,
+            // A stun counter is why a tapped permanent stays tapped
+            // (CR 122.1d), and the table said so nowhere: the counter chip
+            // carries ±1/±1 alone (report 01a23845). Named in full at both
+            // sizes, since the label's one icon is charge's or age's.
+            baylee_view::CounterKind::Stun => {
+                let noun =
+                    Phrase::LogCountersStun.fill_count(lang, usize::from(counter.count), &[]);
+                parts.push(format!("{} {noun}", counter.count));
+                continue;
+            }
             _ => continue,
         };
         parts.push(if detail {
@@ -613,6 +623,43 @@ mod tests {
         );
         object.counters.clear();
         assert_eq!(words(&object, Lang::De, false), None);
+    }
+
+    /// Report 01a23845: a stun counter keeps a permanent tapped (CR 122.1d),
+    /// so the table names it, in full at both sizes and without taking the
+    /// charge counter's icon from it.
+    #[test]
+    fn stun_counters_are_named_on_the_table() {
+        let mut ring = crate::registry_printed(1, 0, "Sol Ring");
+        ring.counters.push(baylee_view::CounterEntry {
+            kind: baylee_view::CounterKind::Stun,
+            count: 1,
+        });
+        assert_eq!(
+            words(&ring, Lang::De, false).as_deref(),
+            Some("1 Betäubungsmarke")
+        );
+        assert_eq!(
+            words(&ring, Lang::En, true).as_deref(),
+            Some("1 stun counter")
+        );
+        assert_eq!(counter_icon(&ring), None, "no icon of its own");
+        ring.counters[0].count = 2;
+        assert_eq!(
+            words(&ring, Lang::En, false).as_deref(),
+            Some("2 stun counters")
+        );
+        ring.counters.push(baylee_view::CounterEntry {
+            kind: baylee_view::CounterKind::Charge,
+            count: 3,
+        });
+        assert_eq!(
+            words(&ring, Lang::De, false).as_deref(),
+            Some("2 Betäubungsmarken · 3 ")
+        );
+        assert_eq!(counter_icon(&ring), Some(glyph::CHARGE));
+        ring.counters[0].count = 0;
+        assert_eq!(words(&ring, Lang::De, false).as_deref(), Some("3 "));
     }
 
     /// Reports 21 and 30: a permanent that lost all its abilities is labelled
