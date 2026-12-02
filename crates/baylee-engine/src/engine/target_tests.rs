@@ -576,6 +576,12 @@ const REACHES_FURTHER: &[(&str, &str)] = &[
          1/1 Llanowar Elves with the same controller",
     ),
     (
+        "Seismic Wave",
+        "\"Seismic Wave deals 2 damage to any target and 1 damage to each nonartifact \
+         creature target opponent controls\": the second-target damage sweep kills \
+         bystanding opposing 1/1 Llanowar Elves",
+    ),
+    (
         "Fated Clash",
         "\"Target creature you control and target creature an opponent controls each gain \
          indestructible until end of turn. Then destroy all creatures\": the board wipe \

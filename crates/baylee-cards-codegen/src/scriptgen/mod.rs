@@ -632,6 +632,8 @@ struct Tx<'a> {
     chain_remembered_amount_expr: Option<&'static str>,
     /// Whether the line currently being lowered has a single object target.
     single_object_target: bool,
+    /// Whether the immediate `SubAbility$` of the current line unconditionally shuffles your library.
+    next_sub_is_self_shuffle: bool,
     /// Whether the spell being read beholds or reveals a card in its `Cost$`.
     cost_beholds_or_reveals: bool,
     /// Whether the script's `ManaCost:` line contains a variable `X`.
@@ -898,6 +900,7 @@ impl<'a> Tx<'a> {
             wave28_remembered_target_player: false,
             chain_remembered_amount_expr: None,
             single_object_target: false,
+            next_sub_is_self_shuffle: false,
             cost_beholds_or_reveals: false,
             cost_sacrifices_all: false,
             cost_sacrifices_x: false,

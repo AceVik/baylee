@@ -2785,6 +2785,9 @@ impl Tx<'_> {
                                 .as_deref()
                                 .is_some_and(|t| t.starts_with("TargetSpec::Object(")),
                     );
+                    let next_self_shuffle = self.sub_is_unconditional_self_shuffle(sub.as_deref());
+                    let saved_self_shuffle =
+                        std::mem::replace(&mut self.next_sub_is_self_shuffle, next_self_shuffle);
                     let raw = self.effect_of_inner(
                         &api,
                         &mut p,
@@ -2796,6 +2799,7 @@ impl Tx<'_> {
                             prior_target_used,
                         },
                     );
+                    self.next_sub_is_self_shuffle = saved_self_shuffle;
                     self.single_object_target = saved_single_obj;
                     if api == "GainControl"
                         && is_multi_target
@@ -7739,6 +7743,25 @@ impl Tx<'_> {
                     false
                 }
             })
+    }
+
+    /// Whether `sub` is an unconditional `DB$ Shuffle` of your own library, so
+    /// a preceding `Dig` with no explicit remainder position leaves the
+    /// unpicked cards in place instead of prompting for a bottom-of-library order.
+    pub(super) fn sub_is_unconditional_self_shuffle(&self, sub: Option<&str>) -> bool {
+        let Some(body) = sub.and_then(|name| self.svars.get(name.trim())) else {
+            return false;
+        };
+        let Some((api, mut sp)) = Params::parse(body) else {
+            return false;
+        };
+        if api != "Shuffle" {
+            return false;
+        }
+        sp.drop_prose();
+        let defined_ok = matches!(sp.take("Defined").as_deref(), None | Some("You"));
+        sp.take("SubAbility");
+        defined_ok && sp.exhausted()
     }
 
     /// Wave-7/9b/16c/21b named conditions (`Condition$ Surge/Prowl/Blitz/AltCost/Bargain/Prototype/Warp/Monarch/Initiative/CompletedDungeon`).

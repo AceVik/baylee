@@ -387,20 +387,39 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// Queues delayed actions (suspend finishes, a pact's price) when the
     /// upkeep step begins.
+    /// Whether `object` has suspend (CR 702.62b): either granted via
+    /// [`crate::object::Rider::Suspend`] or printed as `AbilityDef::Suspend` on
+    /// a face-up card. A face-down card in exile has no printed abilities
+    /// (CR 708.2).
+    pub(crate) fn object_has_suspend(&self, object: &crate::object::GameObject) -> bool {
+        if object.riders.contains(&crate::object::Rider::Suspend) {
+            return true;
+        }
+        if object.status.contains(crate::object::Status::FACE_DOWN) {
+            return false;
+        }
+        object
+            .card
+            .and_then(|c| self.lookup.card(c.index))
+            .is_some_and(|def| {
+                def.abilities_for_face(0)
+                    .iter()
+                    .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Suspend { .. }))
+            })
+    }
+
     pub(crate) fn queue_upkeep_delayed(&mut self) {
         let active = self.state.turn.active;
-        // Suspend countdown: decrement time counters, cast at zero.
+        // Suspend countdown: decrement time counters, cast at zero (CR 702.62a-b).
         let suspended: Vec<ObjectId> = self
             .state
             .zones
             .list(ZoneLocation::Exile(active))
             .iter()
             .filter(|id| {
-                self.state.object(**id).is_some_and(|o| {
-                    o.riders
-                        .iter()
-                        .any(|r| matches!(r, crate::object::Rider::Suspend))
-                })
+                self.state
+                    .object(**id)
+                    .is_some_and(|o| self.object_has_suspend(o))
             })
             .copied()
             .collect();

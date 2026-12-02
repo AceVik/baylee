@@ -127,35 +127,61 @@ pub(super) fn hand_on_top(
     who: PlayerRel,
     count: u8,
 ) -> Option<Pending> {
-    let player = players_of(who, state, res.controller, res)
-        .first()
-        .copied()?;
-    let cards = state.zones.list(ZoneLocation::Hand(player)).clone();
-    let count = u32::from(count).min(cards.len() as u32);
+    let players: Vec<PlayerId> = players_of(who, state, res.controller, res)
+        .into_iter()
+        .collect();
+    hand_on_top_next(state, res, players, count)
+}
+
+pub(super) fn hand_on_top_next(
+    state: &GameState,
+    res: &mut Resolution,
+    mut players: Vec<PlayerId>,
+    count: u8,
+) -> Option<Pending> {
     if count == 0 {
         return None;
     }
-    res.awaiting = Some(AwaitingOp::HandToTopChoice { player });
-    Some(Pending::ChooseCards {
-        player,
-        options: cards,
-        min: count as u8,
-        max: count as u8,
-        prompt: ChoicePrompt::PutBackOnTop,
-        total: None,
-    })
+    while !players.is_empty() {
+        let player = players.remove(0);
+        let cards = state.zones.list(ZoneLocation::Hand(player)).clone();
+        let take = u32::from(count).min(cards.len() as u32);
+        if take == 0 {
+            continue;
+        }
+        res.awaiting = Some(AwaitingOp::HandToTopChoice {
+            player,
+            remaining: players,
+            count,
+        });
+        return Some(Pending::ChooseCards {
+            player,
+            options: cards,
+            min: take as u8,
+            max: take as u8,
+            prompt: ChoicePrompt::PutBackOnTop,
+            total: None,
+        });
+    }
+    None
 }
 
 pub(super) fn chosen_hand_to_top(
     state: &mut GameState,
     res: &mut Resolution,
     player: PlayerId,
+    remaining: Vec<PlayerId>,
+    count: u8,
     chosen: &[ObjectId],
 ) -> Option<Pending> {
     if chosen.len() < 2 {
-        return hand_transfer::place(state, res, player, chosen);
+        return hand_transfer::place(state, res, player, remaining, Some(count), chosen);
     }
-    res.awaiting = Some(AwaitingOp::HandToTop { player });
+    res.awaiting = Some(AwaitingOp::HandToTop {
+        player,
+        remaining,
+        count: Some(count),
+    });
     Some(Pending::Arrange {
         player,
         cards: chosen.to_vec(),

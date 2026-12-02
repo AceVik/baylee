@@ -195,6 +195,7 @@ fn ability_context(
         resolved_name: None,
         resolved_subtype: None,
         reference: None,
+        event_mana_value: None,
     }
 }
 
@@ -1308,6 +1309,7 @@ fn collect_for_objects(
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
             let is_phase_out_trigger = matches!(
                 trigger,
@@ -1551,6 +1553,7 @@ fn collect_for_objects(
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
             for entry in events {
                 let hit = departure_hit(&blitz_trigger, entry, permanent).unwrap_or_else(|| {
@@ -1728,6 +1731,7 @@ fn collect_for_objects(
                 resolved_name: None,
                 resolved_subtype: None,
                 reference: None,
+                event_mana_value: None,
             };
             let condition_reads_event = firing.condition.is_some_and(eval::condition_reads_event);
             let obj_condition_holds = !condition_reads_event

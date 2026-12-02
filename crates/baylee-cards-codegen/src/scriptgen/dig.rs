@@ -39,6 +39,8 @@ enum Rest {
     Bottom,
     /// Back on top (`LibraryPosition2$ 0`).
     Top,
+    /// Left in place in the library (immediately followed by a self-shuffle).
+    StayInOrder,
     /// Into a zone, each card on its own: a `SearchDest` expression.
     Move(&'static str),
 }
@@ -168,6 +170,11 @@ impl Tx<'_> {
         let rest_given = rest_zone.is_some() || rest_position.is_some();
         let has_valid = p.has("ChangeValid");
         let rest = match (rest_zone.as_deref(), rest_position.as_deref()) {
+            (None | Some("Library"), None)
+                if your_library && has_valid && !random && self.next_sub_is_self_shuffle =>
+            {
+                Rest::StayInOrder
+            }
             (None | Some("Library"), None | Some("-1")) => Rest::Bottom,
             (None | Some("Library"), Some("0")) => Rest::Top,
             (Some("Graveyard"), None) => Rest::Move("SearchDest::Graveyard"),
@@ -760,6 +767,7 @@ impl Tx<'_> {
                     match rest {
                         Rest::Bottom => "on the bottom",
                         Rest::Top => "on top",
+                        Rest::StayInOrder => "in the library",
                         Rest::Move("SearchDest::Graveyard") => "into the graveyard",
                         Rest::Move("SearchDest::Hand") => "into the hand",
                         Rest::Move(_) => "into exile",
@@ -944,6 +952,7 @@ impl Tx<'_> {
                 "PeekRestDest::BottomOfLibrary {{ random: {random} }}"
             )),
             Rest::Top => Some("PeekRestDest::TopAnyOrder".to_string()),
+            Rest::StayInOrder => Some("PeekRestDest::StayInOrder".to_string()),
             Rest::Move("SearchDest::Graveyard") => Some("PeekRestDest::Graveyard".to_string()),
             Rest::Move("SearchDest::Exile") => Some("PeekRestDest::Exile".to_string()),
             Rest::Move(_) => None,

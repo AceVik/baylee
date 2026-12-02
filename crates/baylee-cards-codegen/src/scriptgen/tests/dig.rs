@@ -1784,3 +1784,33 @@ A:SP$ Dig | DigNum$ 3 | Reveal$ False",
 {bad}");
     }
 }
+
+#[test]
+fn filtered_dig_followed_by_self_shuffle_stays_in_order() {
+    let card = read(
+        "Name:Synthetic Dig Shuffle\nManaCost:2 W\nTypes:Sorcery\n\
+         A:SP$ Dig | DigNum$ X | Optional$ True | ChangeNum$ Any | ChangeValid$ Card.Permanent+nonLand+cmcLE3 | DestinationZone$ Battlefield | DestinationZone2$ Library | SubAbility$ DBShuffle\n\
+         SVar:DBShuffle:DB$ Shuffle\n\
+         SVar:X:Count$YourLifeTotal",
+    );
+    let joined = card.abilities.join("\n");
+    assert!(
+        joined.contains("rest: PeekRestDest::StayInOrder")
+            && joined.contains("Effect::ShuffleLibrary { who: PlayerRel::You }"),
+        "{joined}"
+    );
+    // An explicit LibraryPosition2$ -1 still puts the rest on the bottom.
+    let explicit_bottom = read(
+        "Name:Synthetic Dig Bottom Shuffle\nManaCost:2 W\nTypes:Sorcery\n\
+         A:SP$ Dig | DigNum$ 4 | Optional$ True | ChangeNum$ Any | ChangeValid$ Card.Creature | DestinationZone$ Battlefield | DestinationZone2$ Library | LibraryPosition2$ -1 | SubAbility$ DBShuffle\n\
+         SVar:DBShuffle:DB$ Shuffle",
+    );
+    assert!(
+        explicit_bottom
+            .abilities
+            .join("\n")
+            .contains("rest: PeekRestDest::BottomOfLibrary { random: false }"),
+        "{:?}",
+        explicit_bottom.abilities
+    );
+}

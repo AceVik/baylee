@@ -254,6 +254,7 @@ impl GameState {
                         resolved_name: None,
                         resolved_subtype: fx.filter.chosen_subtype(),
                         reference: None,
+                        event_mana_value: None,
                     },
                 )
         })

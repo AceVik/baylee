@@ -598,6 +598,7 @@ pub(crate) fn amount_with_event_amount(
         Amount::EventAmount | Amount::ThisWay(_) | Amount::ThisWayBy { .. } => {
             event_amount.unwrap_or(0)
         }
+        Amount::EventManaValue => context.event_mana_value.unwrap_or(0),
         // Resolved in resolve.rs, which has the stack object these read.
         Amount::DevotionToManaColor
         | Amount::TargetPower
@@ -607,7 +608,6 @@ pub(crate) fn amount_with_event_amount(
         | Amount::TargetManaSpentToCast
         | Amount::EventLastToughness
         | Amount::EventPower
-        | Amount::EventManaValue
         | Amount::EventManaSpentToCast
         | Amount::LastDieRoll
         | Amount::CoinsWonThisResolution

@@ -291,7 +291,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return false;
                 };
                 let owner = object.owner;
-                let from_suspend = object.riders.contains(&crate::object::Rider::Suspend);
+                let from_suspend = self.object_has_suspend(object);
                 let _ = self.start_exile_free_cast(owner, card, from_suspend);
                 self.awaiting_answer
             }

@@ -849,7 +849,28 @@ pub(crate) fn copy_snapshot(
         ));
     }
     let old = state.source_object(target)?;
-    let mut base = old.base.clone();
+    let mut base = state
+        .effects
+        .as_slice()
+        .iter()
+        .rev()
+        .find_map(|fx| {
+            if fx.layer != baylee_cards_dsl::Layer::Copy {
+                return None;
+            }
+            if !matches!(
+                fx.filter,
+                crate::effects::EffectFilter::ObjectIs(id, ver) if id == target.object && ver == target.version
+            ) {
+                return None;
+            }
+            state
+                .copy_snapshots
+                .iter()
+                .find(|(id, _)| *id == fx.id)
+                .map(|(_, snap)| snap.clone())
+        })
+        .unwrap_or_else(|| old.base.clone());
     if base.front_mana_value.is_some_and(|value| value != 0) {
         Arc::make_mut(&mut base).front_mana_value = Some(0);
     }

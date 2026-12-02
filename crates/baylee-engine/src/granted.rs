@@ -143,6 +143,7 @@ impl GameState {
                         resolved_name: None,
                         resolved_subtype: None,
                         reference: None,
+                        event_mana_value: None,
                     },
                     Some(action.offer.source.version),
                     player,

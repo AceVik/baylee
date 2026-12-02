@@ -1704,11 +1704,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         }
         Effect::DiscardMatching { who, filter } => {
             let mut discards: Vec<(ObjectId, PlayerId)> = Vec::new();
-            let context = res.rule_context();
             for player in players_of(who, state, you, res) {
                 for &card in state.zones.list(ZoneLocation::Hand(player)) {
                     if state.object(card).is_some_and(|obj| {
-                        eval::matches_with_context(filter, state, obj, you, context)
+                        super::matches_in_resolution(filter, state, obj, you, res, None)
                     }) {
                         discards.push((card, player));
                     }
@@ -1722,7 +1721,6 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 return None;
             }
             let mut discards: Vec<(ObjectId, PlayerId)> = Vec::new();
-            let context = res.rule_context();
             for player in players_of(who, state, you, res) {
                 let mut matching: Vec<ObjectId> = state
                     .zones
@@ -1731,7 +1729,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                     .copied()
                     .filter(|&card| {
                         state.object(card).is_some_and(|obj| {
-                            eval::matches_with_context(filter, state, obj, you, context)
+                            super::matches_in_resolution(filter, state, obj, you, res, None)
                         })
                     })
                     .collect();

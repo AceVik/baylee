@@ -140,12 +140,44 @@ fn resolve_originals(
     let targets = match target {
         TargetSpec::ThisObject => return subjects::source(state, res).into_iter().collect(),
         TargetSpec::EventObject => return subjects::event(state, res).into_iter().collect(),
+        TargetSpec::Object(filter) if !res.targeted && *filter == Filter::AttachedToBySource => {
+            let attachment = super::super::source_attachment_lki(state, res.on_stack);
+            let host = crate::eval::attached_for_ability(
+                state,
+                res.source,
+                super::super::source_version(state, res),
+                attachment,
+            )
+            .map(|host| DamageSourceRef {
+                object: host.id,
+                version: host.version,
+            })
+            .or_else(|| attachment.map(|(object, version)| DamageSourceRef { object, version }));
+            return host.into_iter().collect();
+        }
         TargetSpec::CardInFirstTargetsGraveyard(_) => res.second_targets.as_slice(),
         _ => res.targets.as_slice(),
     };
     targets
         .iter()
-        .filter_map(|&id| state.source_identity(id))
+        .filter_map(|&id| {
+            let lki = res
+                .target_lki
+                .as_ref()
+                .and_then(|all| all.iter().find(|entry| entry.id == id))
+                .map(|entry| DamageSourceRef {
+                    object: id,
+                    version: entry.version,
+                });
+            let current_on_bf = state
+                .object(id)
+                .filter(|obj| obj.zone == crate::zone::Zone::Battlefield)
+                .map(|obj| DamageSourceRef {
+                    object: obj.id,
+                    version: obj.version,
+                });
+            current_on_bf.or(lki).or_else(|| state.source_identity(id))
+        })
         .collect()
 }
 

@@ -51,6 +51,7 @@ pub(crate) fn destroy_event_and_offer(
         resolved_name: None,
         resolved_subtype: None,
         reference: None,
+        event_mana_value: None,
     };
     let options: Vec<_> = state
         .battlefield_seen()

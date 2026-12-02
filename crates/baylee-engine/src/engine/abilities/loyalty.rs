@@ -195,6 +195,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 resolved_name: None,
                 resolved_subtype: effect.filter.chosen_subtype(),
                 reference: None,
+                event_mana_value: None,
             };
             if eval::matches_with_context(filter, &self.state, object, effect.controller, context) {
                 adjusted = adjusted.saturating_add(i16::from(delta));

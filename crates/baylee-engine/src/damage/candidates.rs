@@ -90,6 +90,7 @@ impl DamageWork {
                                 resolved_name: None,
                                 resolved_subtype: source.chosen_subtype,
                                 reference: None,
+                                event_mana_value: None,
                             },
                             source.chosen_color,
                             source.chosen_subtype,
@@ -139,6 +140,7 @@ impl DamageWork {
                                         resolved_name: None,
                                         resolved_subtype: chosen_subtype,
                                         reference: None,
+                                        event_mana_value: None,
                                     },
                                     chosen_color,
                                     chosen_subtype,
@@ -177,6 +179,7 @@ impl DamageWork {
                                             resolved_name: None,
                                             resolved_subtype: chosen_subtype,
                                             reference: None,
+                                            event_mana_value: None,
                                         },
                                         chosen_color,
                                         chosen_subtype,
@@ -239,6 +242,7 @@ impl DamageWork {
                                                 resolved_name: None,
                                                 resolved_subtype: chosen_subtype,
                                                 reference: None,
+                                                event_mana_value: None,
                                             },
                                             chosen_color,
                                             chosen_subtype,
@@ -344,6 +348,7 @@ impl DamageWork {
                             resolved_name: None,
                             resolved_subtype: None,
                             reference: None,
+                            event_mana_value: None,
                         },
                     ) {
                         continue;
@@ -391,6 +396,7 @@ impl DamageWork {
                             resolved_name: None,
                             resolved_subtype: None,
                             reference: None,
+                            event_mana_value: None,
                         },
                     ) {
                         continue;
@@ -448,6 +454,7 @@ impl DamageWork {
                             resolved_name: None,
                             resolved_subtype: None,
                             reference: None,
+                            event_mana_value: None,
                         },
                     ) {
                         continue;
@@ -479,6 +486,7 @@ impl DamageWork {
                             resolved_name: None,
                             resolved_subtype: None,
                             reference: None,
+                            event_mana_value: None,
                         },
                     ) {
                         continue;
@@ -511,6 +519,7 @@ impl DamageWork {
                             resolved_name: None,
                             resolved_subtype: None,
                             reference: None,
+                            event_mana_value: None,
                         },
                     ) {
                         continue;
@@ -549,6 +558,7 @@ impl DamageWork {
                         resolved_name: None,
                         resolved_subtype: chosen_subtype,
                         reference: None,
+                        event_mana_value: None,
                     };
                     if !crate::eval::matches_damage_source_with_choices(
                         sources,
@@ -618,6 +628,7 @@ impl DamageWork {
                         resolved_name: None,
                         resolved_subtype: chosen_subtype,
                         reference: None,
+                        event_mana_value: None,
                     };
                     if !crate::eval::matches_damage_source_with_choices(
                         sources,
@@ -784,6 +795,7 @@ impl DamageWork {
                             resolved_name: None,
                             resolved_subtype: None,
                             reference: None,
+                            event_mana_value: None,
                         },
                     );
                     if !fits {

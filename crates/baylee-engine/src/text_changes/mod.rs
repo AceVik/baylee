@@ -440,6 +440,11 @@ pub struct RuleContext {
     /// chosen, the first target. `None` everywhere else, where those filters
     /// match nothing.
     pub reference: Option<ObjectId>,
+    /// Mana value of the triggering event object/spell (`Rider::EventManaValue`),
+    /// populated during triggered-ability targeting and stack target legality
+    /// checks so `Filter::CmcEqualsAmount(&Amount::EventManaValue)` resolves
+    /// accurately even after the triggering spell leaves the stack.
+    pub event_mana_value: Option<u32>,
 }
 
 impl std::hash::Hash for RuleContext {
@@ -450,16 +455,20 @@ impl std::hash::Hash for RuleContext {
             resolved_name,
             resolved_subtype,
             reference,
+            event_mana_value,
         } = self;
         source.hash(state);
         text.hash(state);
         resolved_name.hash(state);
         reference.hash(state);
         // Write nothing while unset so games that never use resolution-time
-        // creature-type choices keep their exact replay hashes
-        // (`docs/engine-internals.md` §"The replay contract").
+        // creature-type choices or event mana values keep their exact replay
+        // hashes (`docs/engine-internals.md` §"The replay contract").
         if let Some(subtype) = resolved_subtype {
             subtype.hash(state);
+        }
+        if let Some(mv) = event_mana_value {
+            mv.hash(state);
         }
     }
 }

@@ -1533,7 +1533,7 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                         o.characteristics()
                             .types
                             .intersects(TypeSet::CREATURE.union(TypeSet::PLANESWALKER))
-                            && eval::matches_with_context(filter, state, o, you, res.rule_context())
+                            && super::matches_in_resolution(filter, state, o, you, res, None)
                     })
                 })
                 .map(|id| assignment(state, res, res.source, DamageTarget::Object(id), n))
