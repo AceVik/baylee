@@ -120,7 +120,7 @@ impl Tx<'_> {
             let saved_target = chain.target.clone();
             let saved_unclaimed = self.unclaimed.borrow().clone();
             let saved_statics_len = self.body.statics.len();
-            if let Some(effects) = self.prevention_effect_shield(probe, chain) {
+            if let Some(effects) = self.prevention_effect_shield(probe.clone(), chain) {
                 Self::push_effects_merging_kicked(&mut chain.effects, effects);
                 return self.chain_sub_ability(shield_sub, chain);
             }
@@ -237,6 +237,12 @@ impl Tx<'_> {
                 }
             }
             return None;
+        }
+        if api == "DealDamage"
+            && p.has("DivideEvenly")
+            && self.wave29_fireball_deal_damage(&p, chain).is_some()
+        {
+            return Some(());
         }
         let mut local_kicked_target: Option<String> = None;
         let (targets_here, mut sub) = if let Some(child_sub) =
@@ -766,6 +772,18 @@ impl Tx<'_> {
                 {
                     Some(())
                 }
+                "ChooseCard"
+                    if self.sub_is_api(sub.as_deref(), "Effect")
+                        && self
+                            .wave29_choose_card_prevent_next_from_source(
+                                p.clone(),
+                                sub.as_deref(),
+                                chain,
+                            )
+                            .is_some() =>
+                {
+                    Some(())
+                }
                 "ChooseCard" if !p.has("Choices") => {
                     if let Some(()) = self.choose_card_target_alias_chain(
                         &p,
@@ -907,12 +925,17 @@ impl Tx<'_> {
             Some(cost) => Some(self.unless(&cost, &mut p, target.as_deref(), sub.is_some())?),
             None => None,
         };
-        let optional_counter = if api == "Counter" {
+        let optional_counter = if api == "Counter"
+            || (api == "RemoveCounter"
+                && (p.peek("RememberRemoved") == Some("True")
+                    || p.peek("RememberAmount") == Some("True")
+                    || sub.is_none()))
+        {
             match p.take("Optional").as_deref() {
                 None => false,
                 Some("True") => true,
                 Some(other) => {
-                    return self.deny(format!("`Counter` with `Optional$ {other}`"));
+                    return self.deny(format!("`{api}` with `Optional$ {other}`"));
                 }
             }
         } else {
@@ -2222,6 +2245,47 @@ impl Tx<'_> {
                     chain.target_up_to_x = saved_up_to_x;
                     chain.target_distinct_mana_values = saved_distinct_cmc;
                     chain.target_constraint = saved_constraint;
+                    *self.unclaimed.borrow_mut() = saved_unclaimed;
+                    self.body.statics.truncate(saved_statics_len);
+                    None
+                }
+            } else {
+                None
+            };
+            let remembered_effects = if let Some(effects) = remembered_effects {
+                Some(effects)
+            } else if !second_target_here
+                && api == "RemoveCounter"
+                && (p.peek("RememberRemoved") == Some("True")
+                    || p.peek("RememberAmount") == Some("True"))
+                && sub.is_some()
+                && !self.sub_is_api(sub.as_deref(), "ImmediateTrigger")
+                && !self.sub_is_api(sub.as_deref(), "DelayedTrigger")
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !p.has("Condition")
+                && !p.has("ConditionPresent")
+                && !p.has("ConditionCheckSVar")
+                && !p.has("ConditionDefined")
+            {
+                let saved_unclaimed = self.unclaimed.borrow().clone();
+                let saved_statics_len = self.body.statics.len();
+                if let Some(effects) = self.wave29_remove_counter_remembered_chain(
+                    &mut p,
+                    &mut sub,
+                    optional_counter,
+                    target.as_deref(),
+                    LineFlags {
+                        targets_here,
+                        targets_a_player,
+                        single_target,
+                        prior_target_used,
+                    },
+                    chain,
+                ) {
+                    Some(effects)
+                } else {
                     *self.unclaimed.borrow_mut() = saved_unclaimed;
                     self.body.statics.truncate(saved_statics_len);
                     None
@@ -6186,7 +6250,12 @@ impl Tx<'_> {
                 vec![]
             }
             "RemoveCounter" => {
-                self.remove_counter_effect(p, target, targets_here, single_target)?
+                if let Some(effs) = self.wave29_remove_counter_attached_all(p, target, targets_here)
+                {
+                    effs
+                } else {
+                    self.remove_counter_effect(p, target, targets_here, single_target)?
+                }
             }
             "Scry" => {
                 if !matches!(p.take("Defined").as_deref(), None | Some("You")) {

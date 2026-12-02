@@ -2436,7 +2436,10 @@ impl Tx<'_> {
         if def.trim() == "Count$RememberedNumber" && self.remembered_cmc {
             return Some("Amount::TargetCmc".to_string());
         }
-        if let Some(expr) = self.chain_remembered_amount_expr
+        if let Some(expr) = self
+            .wave29_remembered_amount_expr
+            .as_deref()
+            .or(self.chain_remembered_amount_expr)
             && matches!(
                 def.trim(),
                 "Remembered$Amount" | "Count$RememberedSize" | "Count$RememberedNumber"
