@@ -510,6 +510,14 @@ fn claims_in(line: &Line) -> Vec<Claim> {
                     claim(Kind::Counters, Some(n));
                 }
             }
+            "modular" | "graft" | "fading" | "vanishing" => {
+                // Entry-counter keywords print their count as a numeral after
+                // the keyword ("Modular 6"); their reminder text is stripped,
+                // so read the keyword directly as a distinct entry-counter claim.
+                if let Some(n) = at(&words, i + 1).parse::<u16>().ok().filter(|&n| n > 0) {
+                    claim(Kind::Counters, Some(n));
+                }
+            }
             "puts" | "put" => {
                 // "put two +1/+1 counters on" — the noun sits a word or two
                 // past the number, because the counter's own name is in
@@ -1269,6 +1277,29 @@ fn entering_counters_have_their_own_printed_amount() {
     assert_eq!(claims[0].kind, Kind::Counters);
     assert_eq!(claims[0].amount, Some(7));
     assert!(!claims[0].conditional);
+
+    let modular = claims_of(
+        "At the beginning of your upkeep, put a +1/+1 counter on each creature you control with modular.\n\
+         Modular 6 (This creature enters with six +1/+1 counters on it. When it dies, you may put its +1/+1 counters on target artifact creature.)",
+    );
+    let amounts: Vec<Option<u16>> = modular
+        .iter()
+        .filter(|c| c.kind == Kind::Counters)
+        .map(|c| c.amount)
+        .collect();
+    assert_eq!(amounts, vec![Some(1), Some(6)]);
+    let mut tally = Tally::default();
+    assert!(
+        disagreements(
+            "Arcbound Overseer",
+            &modular,
+            &[(Kind::Counters, Some(6))],
+            false,
+            &mut tally
+        )
+        .is_empty()
+    );
+    assert_eq!(tally.ambiguous, 2);
 }
 
 #[test]
