@@ -3780,6 +3780,7 @@ impl Tx<'_> {
                             .or_else(|| self.wave27e_replacement(spec))
                             .or_else(|| self.wave16c_replacement(spec))
                             .or_else(|| self.wave28_filters_trig_replacement(spec))
+                            .or_else(|| self.wave30_replacement(spec))
                             .is_some()
                         {
                             return Some(());
@@ -3917,6 +3918,7 @@ impl Tx<'_> {
                 }
                 if self
                     .wave16b_conditional_self_uncounterable(p.clone())
+                    .or_else(|| self.wave30_conditional_self_uncounterable(p.clone()))
                     .is_some()
                 {
                     return Some(());
@@ -3929,6 +3931,9 @@ impl Tx<'_> {
             return None;
         }
         if event != "Moved" {
+            if self.wave30_replacement(spec).is_some() {
+                return Some(());
+            }
             self.note(format!("replacement `R: Event$ {event}`"));
             return None;
         }
@@ -3956,6 +3961,7 @@ impl Tx<'_> {
                 .or_else(|| self.wave16c_replacement(spec))
                 .or_else(|| self.enters_under_chosen_opponent_control(spec))
                 .or_else(|| self.wave28_filters_trig_replacement(spec))
+                .or_else(|| self.wave30_replacement(spec))
                 .is_some()
             {
                 return Some(());
@@ -5316,7 +5322,10 @@ impl Tx<'_> {
         let before_kw = self.body.keywords.len();
         let prev_x = std::mem::replace(&mut self.has_x, false);
         let prev_spell = std::mem::replace(&mut self.on_a_spell, false);
-        let ok = self.replacement(&svar);
+        let ok = match self.try_extra_replacement(&svar) {
+            super::saga_ward_convoke::ExtraOutcome::Handled(res) => res,
+            super::saga_ward_convoke::ExtraOutcome::Pass => self.replacement(&svar),
+        };
         self.has_x = prev_x;
         self.on_a_spell = prev_spell;
         ok?;
@@ -6291,7 +6300,7 @@ fn append_ability_condition(expr: &str, cond: &str) -> Option<String> {
         || expr.starts_with("activated!(")
         || expr.starts_with("mana_ability!("))
     {
-        return None;
+        return Tx::wave30_append_replacement_condition(expr, cond);
     }
     let without_close = expr.strip_suffix(')')?;
     if let Some(idx) = without_close.rfind(", condition = Some(")
