@@ -799,6 +799,9 @@ impl Tx<'_> {
         static_only: bool,
     ) -> Option<String> {
         let def = def.trim();
+        if let Some(expr) = self.wave29_top_count_expr(def, depth, static_only) {
+            return Some(expr);
+        }
         if !self.on_a_spell && matches!(def, "Equipped$CardPower" | "Enchanted$CardPower") {
             return Some("Amount::AttachedPower".to_string());
         }

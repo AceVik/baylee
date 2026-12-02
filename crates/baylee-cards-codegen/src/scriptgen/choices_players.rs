@@ -1258,11 +1258,22 @@ impl Tx<'_> {
         self.has_resolution_chosen_number = saved_num;
         self.random_number_range = saved_rng;
         res?;
-        if inner.effects.is_empty()
-            || inner.target != chain.target
-            || inner.second_target != chain.second_target
-        {
+        if inner.effects.is_empty() || inner.second_target != chain.second_target {
             return None;
+        }
+        if inner.target != chain.target {
+            if chain.target.is_some() || inner.target.is_none() {
+                return None;
+            }
+            chain.target = inner.target;
+            chain.target_is_x = inner.target_is_x;
+            chain.target_up_to_x = inner.target_up_to_x;
+            chain.target_up_to = inner.target_up_to;
+            chain.target_exact = inner.target_exact;
+            chain.target_range = inner.target_range;
+            chain.target_unique = inner.target_unique;
+            chain.target_distinct_mana_values = inner.target_distinct_mana_values;
+            chain.target_constraint = inner.target_constraint;
         }
         chain.could_add_mana |= inner.could_add_mana;
         chain.moves_library |= inner.moves_library;

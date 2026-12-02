@@ -556,6 +556,17 @@ impl Tx<'_> {
             chain.effects.extend(effects);
             return self.chain_sub_ability(sub, chain);
         }
+        if api == "RepeatEach"
+            && chain.target.is_none()
+            && !had_second_target
+            && !p.has("SubAbility")
+            && p.peek("RepeatPlayers") == Some("Player")
+            && p.has("RepeatSubAbility")
+            && let Some(effects) = self.wave29_top_pox_repeat_each(&mut p)
+        {
+            chain.effects.extend(effects);
+            return Some(());
+        }
         if api == "RepeatEach" {
             if let Some(effects) = self.choices_join_forces(&p, sub.as_deref(), chain) {
                 chain.effects.extend(effects);
@@ -2465,6 +2476,26 @@ impl Tx<'_> {
                 )
             {
                 vec![format!("Effect::WithSecondTarget(&[{}])", inner.join(", "))]
+            } else if !second_target_here
+                && !third_target_here
+                && unless.is_none()
+                && dying.is_none()
+                && at_end.is_none()
+                && !optional_counter
+                && let Some(effects) = self.wave29_top_special_chain(
+                    &api,
+                    &mut p,
+                    chain,
+                    LineFlags {
+                        targets_here,
+                        targets_a_player,
+                        single_target,
+                        prior_target_used,
+                    },
+                    had_second_target,
+                )
+            {
+                effects
             } else {
                 self.claim_followed_remember_flag(&api, &mut p, sub.as_deref());
                 if matches!(api.as_str(), "CopyPermanent" | "Token") {
@@ -2838,11 +2869,26 @@ impl Tx<'_> {
                     p.peek("ConditionDefined"),
                     Some("TriggeredCardLKICopy" | "TriggeredCard")
                 ) && (p.has("ConditionPresent") || p.has("ConditionNotPresent"))));
-        let mut effects = if condition_outside_unless {
-            effects
+        Self::wave29_top_claim_benign_line_flags(&api, &mut p);
+        let saved_cond_single_obj = std::mem::replace(
+            &mut self.single_object_target,
+            chain.target_exact.is_none()
+                && chain.target_range.is_none()
+                && !chain.target_is_x
+                && !chain.target_up_to_x
+                && chain.target_constraint.is_none()
+                && chain.target_up_to.is_none_or(|n| n <= 1)
+                && target
+                    .as_deref()
+                    .is_some_and(|t| t.starts_with("TargetSpec::Object(")),
+        );
+        let wrapped_res = if condition_outside_unless {
+            Some(effects)
         } else {
-            self.wrap_line_condition(&api, &mut p, &mut sub, target.as_deref(), effects)?
+            self.wrap_line_condition(&api, &mut p, &mut sub, target.as_deref(), effects)
         };
+        self.single_object_target = saved_cond_single_obj;
+        let mut effects = wrapped_res?;
         if prevent_damaged_regeneration {
             effects.push("Effect::DamagedThisWayCantBeRegenerated".to_string());
         }
@@ -3312,6 +3358,9 @@ impl Tx<'_> {
                         effects.join(", ")
                     )]);
                 }
+            }
+            if let Some(wrapped) = self.wave29_top_wrap_line_condition(api, p, target, &effects) {
+                return Some(wrapped);
             }
             if self.in_secret_remembered_player
                 && p.peek("ConditionPlayerDefined") == Some("Remembered")
@@ -3822,6 +3871,8 @@ impl Tx<'_> {
                         };
                         let name = self.body.filter_static("TARGET", &full);
                         Some(format!("TargetSpec::Object(&{name})"))
+                    } else if p.has("TargetsWithDefinedController") {
+                        self.wave29_top_defined_controller_target(valid, p)
                     } else {
                         self.target_spec(valid, api)
                     }
@@ -5485,6 +5536,11 @@ impl Tx<'_> {
             // questions of an `X`, so a count spelled with the same letter
             // is still refused.
             "GainLife" => {
+                if let Some(fx) =
+                    self.wave29_top_parent_target_gain_life(p, target, targets_a_player)
+                {
+                    return Some(fx);
+                }
                 let n = self.amount_or_count_ext(&p.take("LifeAmount")?)?;
                 let fixed = n
                     .strip_prefix("Amount::Fixed(")
@@ -5512,8 +5568,9 @@ impl Tx<'_> {
                 }
             }
             "LoseLife" => {
-                if let Some(fx) =
-                    self.wave29b_qualified_multi_player_lose_life(p, target, targets_a_player)
+                if let Some(fx) = self
+                    .wave29b_qualified_multi_player_lose_life(p, target, targets_a_player)
+                    .or_else(|| self.wave29_top_corrupted_lose_life(p, target, targets_a_player))
                 {
                     return Some(fx);
                 }
@@ -5813,6 +5870,11 @@ impl Tx<'_> {
             "Blight" => self.wave16b_blight_effect(p, target, targets_a_player)?,
             "Learn" => self.wave17a_learn_effect(p, target, prior_target_used, targets_here)?,
             "PutCounter" => {
+                if let Some(fx) =
+                    self.wave29_top_put_counter(p, target, targets_here, targets_a_player)
+                {
+                    return Some(fx);
+                }
                 if let Some(monstrosity) = p.take("Monstrosity") {
                     if self.on_a_spell
                         || target.is_some()
@@ -6144,7 +6206,7 @@ impl Tx<'_> {
                 // (CR 701.25a). 224 of them write `Amount$` and 219 of those
                 // write a plain number; the rest announce an `X`, and the
                 // constructor only fits the first kind.
-                let raw = p.take("Amount")?;
+                let raw = p.take("Amount").unwrap_or_else(|| "1".to_string());
                 if let Some(n) = self.plain_num(&raw) {
                     vec![format!("Effect::surveil({n})")]
                 } else {
@@ -6394,6 +6456,9 @@ impl Tx<'_> {
             // rather than read as a sweep of its target). `NoRegen$` is the
             // same two doors as the single destroy above (CR 701.19c).
             "DestroyAll" => {
+                if let Some(effs) = Self::wave29_top_destroy_all_effect(p) {
+                    return Some(effs);
+                }
                 if let Some(effs) = self.wave18c_destroy_all_effect(
                     p,
                     target,
@@ -7052,7 +7117,9 @@ impl Tx<'_> {
                 (Some(def), None) if self.is_event_object_defined(def) => {
                     vec!["Effect::RemoveEventObjectFromCombat { unblock: false }".to_string()]
                 }
-                _ => return None,
+                (defined, target) => {
+                    self.wave29_top_remove_from_combat_targeted(defined, target)?
+                }
             },
             // A fixed single skip owed by the resolving ability's controller.
             // Other players and counts are not represented by SkipNextTurn.

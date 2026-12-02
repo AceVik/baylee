@@ -10470,6 +10470,8 @@ impl Tx<'_> {
         }
         let effect = if next_api == "Attach" && np.has("Choices") {
             self.wave27b_token_then_attach_chosen(&mut np, &token)?
+        } else if next_api == "Attach" && np.peek("Optional") == Some("True") {
+            self.wave29_top_optional_token_attach(&mut np, &token)?
         } else if next_api == "Attach" {
             let obj_ok = match np.take("Object").as_deref() {
                 None | Some("Self") => true,
@@ -11911,9 +11913,16 @@ impl Tx<'_> {
             Some(raw) => raw.trim().parse::<i8>().ok()?,
         };
         let result_svar = p.take("ResultSVar");
+        let table_replace = result_svar
+            .as_deref()
+            .map(|v| (v.trim(), "Count$LastDieRoll"));
         let table = match p.take("ResultSubAbilities") {
             None => None,
-            Some(raw) => Some(self.parse_die_result_table(&raw, chain.target.as_deref())?),
+            Some(raw) => Some(self.parse_die_result_table_with_var(
+                &raw,
+                chain.target.as_deref(),
+                table_replace,
+            )?),
         };
         if let Some(sub_name) = sub.as_deref()
             && self.is_dummy_zero_mana_svar(sub_name)
@@ -11923,10 +11932,13 @@ impl Tx<'_> {
         let mut out = vec![format!(
             "Effect::RollDice {{ count: {count}, sides: {sides}, modifier: {modifier} }}"
         )];
+        let has_table = table.is_some();
         if let Some(branch_effect) = table {
             out.push(branch_effect);
         }
-        if let Some(var) = result_svar {
+        if let Some(var) = result_svar
+            && (sub.is_some() || !has_table)
+        {
             let sub_name = sub.take()?;
             let body = self.svars.get(&sub_name)?.clone();
             let rewritten = self.rewrite_svar_placeholder(&body, var.trim(), "Count$LastDieRoll");
@@ -11978,7 +11990,12 @@ impl Tx<'_> {
         Some(branch.effects)
     }
 
-    fn parse_die_result_table(&mut self, raw: &str, parent_target: Option<&str>) -> Option<String> {
+    fn parse_die_result_table_with_var(
+        &mut self,
+        raw: &str,
+        parent_target: Option<&str>,
+        replace_var: Option<(&str, &str)>,
+    ) -> Option<String> {
         let mut ranges: Vec<(u8, u8, Vec<String>)> = Vec::new();
         let mut else_branch: Option<Vec<String>> = None;
         let parts: Vec<&str> = raw
@@ -11992,7 +12009,7 @@ impl Tx<'_> {
         for (idx, part) in parts.iter().enumerate() {
             let (range_str, svar_name) = part.split_once(':')?;
             let range_str = range_str.trim();
-            let effects = self.parse_branch_svar(svar_name, parent_target, None)?;
+            let effects = self.parse_branch_svar(svar_name, parent_target, replace_var)?;
             if range_str == "Else" {
                 if idx + 1 != parts.len() {
                     return None;
