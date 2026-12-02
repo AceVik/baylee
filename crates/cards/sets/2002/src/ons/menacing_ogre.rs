@@ -13,7 +13,7 @@ card!(
     scryfall_id = "8de4b5cc-748c-45d1-852b-0f522b8838ba",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Menacing Ogre",
         mana_cost = mana!("{3}{R}{R}"),

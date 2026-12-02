@@ -15,7 +15,7 @@ card!(
     scryfall_id = "27201370-32cc-4b90-890d-8c3f5362ad70",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Boneshard Slasher",
         mana_cost = mana!("{1}{B}"),

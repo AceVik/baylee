@@ -15,7 +15,7 @@ card!(
     scryfall_id = "ba28f326-67d1-4afb-90fe-e9f036210942",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vital Surge",
         mana_cost = mana!("{1}{G}"),

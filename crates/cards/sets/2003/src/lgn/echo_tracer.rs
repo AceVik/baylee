@@ -12,7 +12,7 @@ card!(
     oracle_id = "34efa2fe-95ef-4a06-9a84-97f03ec68908",
     scryfall_id = "e856fbd5-0e8b-4f28-bfea-0ad73418d140",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Echo Tracer",
         mana_cost = mana!("{2}{U}"),

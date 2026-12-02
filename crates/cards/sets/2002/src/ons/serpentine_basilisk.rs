@@ -12,7 +12,7 @@ card!(
     oracle_id = "bf0f3d2a-6b6a-4822-888d-1d897a8b5aea",
     scryfall_id = "4052a5af-20b2-4817-8c94-78d488ee220f",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Serpentine Basilisk",
         mana_cost = mana!("{2}{G}{G}"),

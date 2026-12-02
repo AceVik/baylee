@@ -11,7 +11,7 @@ card!(
     oracle_id = "6d9af084-cd5d-4242-b0f0-24a36d0a75d4",
     scryfall_id = "fdfc2453-5a2b-4104-bf82-84f935de7b99",
     keywords = KeywordSet::MODULAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Worker",
         mana_cost = mana!("{1}"),

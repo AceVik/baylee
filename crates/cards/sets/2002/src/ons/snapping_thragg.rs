@@ -12,7 +12,7 @@ card!(
     oracle_id = "1a02cb6d-965a-4eeb-b126-8e153d4832a2",
     scryfall_id = "c8a47d41-b893-46b9-90c9-ccd8f9f78855",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Snapping Thragg",
         mana_cost = mana!("{4}{R}"),

@@ -9,7 +9,7 @@ card!(
     index = index::THOUGHT_DISSECTOR,
     oracle_id = "6702fcdb-0b06-4b17-966a-3c5e033c3341",
     scryfall_id = "eba0e921-b81a-4803-8e1b-f7ae556c1e6f",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thought Dissector",
         mana_cost = mana!("{4}"),

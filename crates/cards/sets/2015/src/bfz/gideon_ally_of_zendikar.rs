@@ -14,7 +14,7 @@ card!(
     oracle_id = "51eae7ff-fed9-4afe-8053-7690379449dd",
     scryfall_id = "187e887c-c39d-4d25-a506-cdc95fc70316",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gideon, Ally of Zendikar",
         mana_cost = mana!("{2}{W}{W}"),

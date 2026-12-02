@@ -20,7 +20,7 @@ card!(
     scryfall_id = "18d00132-6c25-42d3-bfe5-5f893b63a292",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Torrent of Stone",
         mana_cost = mana!("{3}{R}"),

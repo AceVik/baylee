@@ -12,7 +12,7 @@ card!(
     index = index::SUNCRUSHER,
     oracle_id = "4e81ead0-df8b-4d9d-b1cb-d1d9dc503d4c",
     scryfall_id = "66c22071-959e-4986-aa25-ed883a20796b",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Suncrusher",
         mana_cost = mana!("{9}"),

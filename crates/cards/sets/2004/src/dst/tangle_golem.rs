@@ -15,7 +15,7 @@ card!(
     index = index::TANGLE_GOLEM,
     oracle_id = "733c6e30-3c0c-41f0-b1e9-4c2eb76f7b82",
     scryfall_id = "e9915977-bd6b-477a-a495-f7ddbbeb82eb",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tangle Golem",
         mana_cost = mana!("{7}"),

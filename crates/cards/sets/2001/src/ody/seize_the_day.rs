@@ -11,7 +11,7 @@ card!(
     oracle_id = "2a6abd59-e448-46f1-9af8-bb9040645971",
     scryfall_id = "9cb5d064-f474-4db9-b349-b9f71c587742",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Seize the Day",
         mana_cost = mana!("{3}{R}"),

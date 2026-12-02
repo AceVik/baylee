@@ -11,7 +11,7 @@ card!(
     oracle_id = "9cc64a91-82d2-4be1-812f-531863e99801",
     scryfall_id = "bf9f85b3-eb8c-43de-aaac-8a887e9c58da",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gigadrowse",
         mana_cost = mana!("{U}"),

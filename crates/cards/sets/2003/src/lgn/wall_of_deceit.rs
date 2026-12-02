@@ -14,7 +14,7 @@ card!(
     scryfall_id = "6eab8bfb-6e46-44b7-8fb1-72bb1c1d04cc",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wall of Deceit",
         mana_cost = mana!("{1}{U}"),

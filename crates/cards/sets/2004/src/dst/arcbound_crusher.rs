@@ -15,7 +15,7 @@ card!(
     oracle_id = "ee496b34-d8e0-482a-a2c2-3122ea376da0",
     scryfall_id = "03c67a1b-32d7-4f66-bc6c-aaf09275a779",
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::MODULAR),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Crusher",
         mana_cost = mana!("{4}"),

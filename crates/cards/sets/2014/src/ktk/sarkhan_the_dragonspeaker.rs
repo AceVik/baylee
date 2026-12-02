@@ -13,7 +13,7 @@ card!(
     oracle_id = "80c26f58-04b0-4db0-b84e-9b136609abe0",
     scryfall_id = "c58064fd-4d8b-4f54-812f-0bb1d7e2ddc2",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sarkhan, the Dragonspeaker",
         mana_cost = mana!("{3}{R}{R}"),

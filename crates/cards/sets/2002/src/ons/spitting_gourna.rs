@@ -13,7 +13,7 @@ card!(
     scryfall_id = "746b98bf-5398-4a00-b4fe-a990ea9cfd77",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::REACH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spitting Gourna",
         mana_cost = mana!("{3}{G}{G}"),

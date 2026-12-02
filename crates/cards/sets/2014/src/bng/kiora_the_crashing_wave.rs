@@ -14,7 +14,7 @@ card!(
     oracle_id = "58cc2097-f4b4-4695-9076-78666050cdb6",
     scryfall_id = "0c5c6b15-b72d-4341-92c2-7469210452da",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kiora, the Crashing Wave",
         mana_cost = mana!("{2}{G}{U}"),

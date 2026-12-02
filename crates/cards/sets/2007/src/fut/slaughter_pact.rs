@@ -16,7 +16,7 @@ card!(
     oracle_id = "67c4b1d5-757c-46cf-8bb1-9889d9ed1a1f",
     scryfall_id = "81e00341-030f-433e-b22b-aca42e0a88d2",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slaughter Pact",
         mana_cost = mana!("{0}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "75b2da25-e551-4add-a252-6d4789366b5f",
     scryfall_id = "72cc64b9-f5b9-42d3-9921-564c4c9f2c77",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Stag Beetle",
         mana_cost = mana!("{3}{G}{G}"),

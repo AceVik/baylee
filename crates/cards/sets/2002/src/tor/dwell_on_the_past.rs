@@ -10,7 +10,7 @@ card!(
     oracle_id = "08f361c5-bcb5-4a9b-9610-70609cdc047f",
     scryfall_id = "77ac905a-839b-4fb5-8c17-7fd6c2c0c492",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dwell on the Past",
         mana_cost = mana!("{G}"),

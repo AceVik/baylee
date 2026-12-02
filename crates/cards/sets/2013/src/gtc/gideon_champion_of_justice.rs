@@ -13,7 +13,7 @@ card!(
     oracle_id = "5843bf12-27db-4e7d-81ee-98874bea72c7",
     scryfall_id = "cf6d8ac0-4dd2-4a34-bb12-7cfede95e14b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gideon, Champion of Justice",
         mana_cost = mana!("{2}{W}{W}"),

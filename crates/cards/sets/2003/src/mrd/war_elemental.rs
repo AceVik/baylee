@@ -12,7 +12,7 @@ card!(
     oracle_id = "07947d01-ebb1-46b7-9bdd-ea00e034805b",
     scryfall_id = "9cc32bfc-7d87-46d9-a424-eac64eefd7ea",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "War Elemental",
         mana_cost = mana!("{R}{R}{R}"),

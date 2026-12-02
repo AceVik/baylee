@@ -17,7 +17,7 @@ card!(
     oracle_id = "bb2fca84-fc19-4c04-b146-1059aa975535",
     scryfall_id = "12172d0e-0c73-4482-9f83-2c23ace9b7a0",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Weaver of Lies",
         mana_cost = mana!("{5}{U}{U}"),

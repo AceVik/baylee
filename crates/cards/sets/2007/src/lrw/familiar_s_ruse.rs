@@ -11,7 +11,7 @@ card!(
     oracle_id = "3b6d773b-e2f7-4e74-9e77-f2e0d369a31e",
     scryfall_id = "6179d2a5-4694-4dcc-9261-9f5201c53a67",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Familiar's Ruse",
         mana_cost = mana!("{U}{U}"),

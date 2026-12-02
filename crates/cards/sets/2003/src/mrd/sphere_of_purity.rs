@@ -12,7 +12,7 @@ card!(
     oracle_id = "790d3ee2-8b93-464c-9b16-afe62db0048c",
     scryfall_id = "392944d5-bff1-4125-86db-68d05682a430",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sphere of Purity",
         mana_cost = mana!("{3}{W}"),

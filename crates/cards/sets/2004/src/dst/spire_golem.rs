@@ -17,7 +17,7 @@ card!(
     oracle_id = "bfdc6bbc-7402-40ae-91be-658afca2f145",
     scryfall_id = "b299c599-1a10-4122-ac0b-8f52a9cec7b6",
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spire Golem",
         mana_cost = mana!("{6}"),

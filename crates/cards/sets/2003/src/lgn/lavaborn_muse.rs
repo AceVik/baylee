@@ -13,7 +13,7 @@ card!(
     oracle_id = "2825ff5a-5340-4494-bfde-80f6f5bce5a2",
     scryfall_id = "f9ac12fe-f895-4450-8516-1feb6a48f1bc",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lavaborn Muse",
         mana_cost = mana!("{3}{R}"),

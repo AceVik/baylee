@@ -12,7 +12,7 @@ card!(
     oracle_id = "65dc05d0-f885-4fe5-9a23-d6b75185c179",
     scryfall_id = "55aec3bd-b52f-4b23-a86a-429fa78a5a6a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Peel from Reality",
         mana_cost = mana!("{1}{U}"),

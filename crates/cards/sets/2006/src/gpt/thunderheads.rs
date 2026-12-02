@@ -12,7 +12,7 @@ card!(
     oracle_id = "9c5bc3a7-42fe-4f8f-b799-ece7dd98ea4d",
     scryfall_id = "bf0a2851-946d-4f10-b43b-7444daa54ae1",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Thunderheads",
         mana_cost = mana!("{2}{U}"),

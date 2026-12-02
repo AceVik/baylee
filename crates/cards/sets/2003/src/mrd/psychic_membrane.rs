@@ -13,7 +13,7 @@ card!(
     scryfall_id = "4ffd5a69-05b6-4fc4-8186-503a2e204330",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Psychic Membrane",
         mana_cost = mana!("{2}{U}"),

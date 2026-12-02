@@ -14,7 +14,7 @@ card!(
     oracle_id = "655ae8e7-372b-4d8d-b33f-4aca46831abb",
     scryfall_id = "742ac116-86ed-4ce6-9805-76f47a41c4c4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Force Bubble",
         mana_cost = mana!("{2}{W}{W}"),

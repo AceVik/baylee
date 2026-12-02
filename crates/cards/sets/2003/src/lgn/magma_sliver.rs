@@ -32,7 +32,7 @@ card!(
     oracle_id = "008ac258-763c-4379-bfcd-b9cc4d7296dd",
     scryfall_id = "9091d908-456f-4127-857d-b22fdb4f2fd9",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Magma Sliver",
         mana_cost = mana!("{3}{R}"),

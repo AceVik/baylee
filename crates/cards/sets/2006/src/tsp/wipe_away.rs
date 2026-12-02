@@ -12,7 +12,7 @@ card!(
     scryfall_id = "2ece0707-72f7-4a0a-8c37-9fbe0c694f9b",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SPLIT_SECOND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wipe Away",
         mana_cost = mana!("{1}{U}{U}"),

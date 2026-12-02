@@ -13,7 +13,7 @@ card!(
     scryfall_id = "13cfe45f-0b1f-489b-a0a6-679668589726",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Somber Hoverguard",
         mana_cost = mana!("{5}{U}"),

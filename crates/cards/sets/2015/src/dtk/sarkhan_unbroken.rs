@@ -19,7 +19,7 @@ card!(
     oracle_id = "1d37b453-f10c-42f2-8390-626a8a8eb27c",
     scryfall_id = "192452f8-93c2-4a20-a52b-0093741a9e45",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sarkhan Unbroken",
         mana_cost = mana!("{2}{G}{U}{R}"),

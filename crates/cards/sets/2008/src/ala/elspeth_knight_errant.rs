@@ -14,7 +14,7 @@ card!(
     oracle_id = "eab0d8b9-c66f-402f-b259-f46f15cefd78",
     scryfall_id = "746d56ef-7ac5-403b-bca3-1cd267de97df",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elspeth, Knight-Errant",
         mana_cost = mana!("{2}{W}{W}"),

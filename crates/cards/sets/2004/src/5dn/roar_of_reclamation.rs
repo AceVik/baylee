@@ -10,7 +10,7 @@ card!(
     oracle_id = "a4372c4c-3577-43ca-a801-1f2bd1488a2f",
     scryfall_id = "d560e242-44ef-4162-8589-965897e4cdad",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Roar of Reclamation",
         mana_cost = mana!("{5}{W}{W}"),

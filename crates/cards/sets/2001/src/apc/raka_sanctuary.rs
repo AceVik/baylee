@@ -31,7 +31,7 @@ card!(
     oracle_id = "0b085c90-95df-4823-ba67-9eb398b1ec94",
     scryfall_id = "62cab0be-589c-42a0-a297-1faaec46c73f",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Raka Sanctuary",
         mana_cost = mana!("{2}{R}"),

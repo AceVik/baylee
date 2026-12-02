@@ -15,7 +15,7 @@ card!(
     scryfall_id = "5aa3b25c-a1e1-4eb0-9b65-3c4c6b2a8903",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Glacial Ray",
         mana_cost = mana!("{1}{R}"),

@@ -9,7 +9,7 @@ card!(
     index = index::WINE_OF_BLOOD_AND_IRON,
     oracle_id = "22d85711-485b-47a2-b161-eaed135f1ddc",
     scryfall_id = "5f6f80dc-72a4-409b-bc92-69fa3885cd6d",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wine of Blood and Iron",
         mana_cost = mana!("{3}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "c4dee5fe-36f0-4155-9437-2c0504feba2c",
     scryfall_id = "e0c9b43c-e544-47eb-98f5-45d1b57aabb4",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skinthinner",
         mana_cost = mana!("{1}{B}"),

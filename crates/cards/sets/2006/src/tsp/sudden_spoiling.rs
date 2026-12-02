@@ -12,7 +12,7 @@ card!(
     scryfall_id = "73514b51-6c19-4b3c-9cf9-2cf5028d7708",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::SPLIT_SECOND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sudden Spoiling",
         mana_cost = mana!("{1}{B}{B}"),

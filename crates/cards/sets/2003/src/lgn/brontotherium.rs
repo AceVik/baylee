@@ -13,7 +13,7 @@ card!(
     scryfall_id = "a171f5e2-ed3d-4675-a4fc-953ebb907aa0",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE.union(KeywordSet::PROVOKE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brontotherium",
         mana_cost = mana!("{4}{G}{G}"),

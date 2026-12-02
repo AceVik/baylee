@@ -12,7 +12,7 @@ card!(
     index = index::GENERAL_S_KABUTO,
     oracle_id = "cf17889e-9201-4af7-bc2a-9539b04fea15",
     scryfall_id = "1382c339-256f-4ba1-a4cc-6307d0859964",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "General's Kabuto",
         mana_cost = mana!("{4}"),

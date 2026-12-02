@@ -9,7 +9,7 @@ card!(
     index = index::JUNKYO_BELL,
     oracle_id = "2935b603-d459-4f50-b244-0746febaaacd",
     scryfall_id = "7bd002c7-21ec-4f77-81be-2788fa267f21",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Junkyo Bell",
         mana_cost = mana!("{4}"),

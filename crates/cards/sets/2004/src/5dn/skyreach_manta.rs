@@ -12,7 +12,7 @@ card!(
     oracle_id = "58eab745-9afa-4db7-9d8a-f5eb0b9dca6c",
     scryfall_id = "3df1e8a0-6a54-4be9-bd0c-ac70f0ae9aa6",
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Skyreach Manta",
         mana_cost = mana!("{5}"),

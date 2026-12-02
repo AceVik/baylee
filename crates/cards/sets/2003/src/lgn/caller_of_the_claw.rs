@@ -14,7 +14,7 @@ card!(
     scryfall_id = "917c5e37-c15e-4260-b380-f1c73df2bf41",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Caller of the Claw",
         mana_cost = mana!("{2}{G}"),

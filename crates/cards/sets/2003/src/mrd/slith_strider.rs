@@ -12,7 +12,7 @@ card!(
     oracle_id = "6e52e48f-b7a0-4195-8fff-8baed7b7d3fc",
     scryfall_id = "ce9ae86a-3a1c-44bc-83bd-ab9422133548",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slith Strider",
         mana_cost = mana!("{1}{U}{U}"),

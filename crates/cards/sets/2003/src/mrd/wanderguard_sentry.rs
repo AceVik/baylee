@@ -11,7 +11,7 @@ card!(
     oracle_id = "cd02e276-3c2d-4177-aa60-294a31bae0db",
     scryfall_id = "562a6a76-7242-4a22-9545-e6aa2dbd5564",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wanderguard Sentry",
         mana_cost = mana!("{4}{U}"),

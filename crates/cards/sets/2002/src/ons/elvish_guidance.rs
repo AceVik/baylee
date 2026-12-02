@@ -14,7 +14,7 @@ card!(
     oracle_id = "8d6b94d5-bb53-4941-8c6b-7ebef764c1ce",
     scryfall_id = "8698c46b-2628-4482-88f9-e37a01ade274",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elvish Guidance",
         mana_cost = mana!("{2}{G}"),

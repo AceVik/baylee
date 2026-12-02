@@ -15,7 +15,7 @@ card!(
     oracle_id = "c9708a12-96b5-43c1-ac2d-d6dc6b03beb7",
     scryfall_id = "0ec35e03-022b-417c-9987-7379cf3956f9",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dragon Shadow",
         mana_cost = mana!("{1}{B}"),

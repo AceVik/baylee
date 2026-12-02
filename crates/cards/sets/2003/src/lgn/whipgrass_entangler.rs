@@ -13,7 +13,7 @@ card!(
     oracle_id = "098bbee7-df65-4167-9c65-ffa14fc0c6cc",
     scryfall_id = "c0b18b09-b1ff-479d-bd1c-cb8620a34fe4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Whipgrass Entangler",
         mana_cost = mana!("{2}{W}"),

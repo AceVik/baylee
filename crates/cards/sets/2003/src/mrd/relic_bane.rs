@@ -23,7 +23,7 @@ card!(
     oracle_id = "3609d300-af9f-4ddf-ad0e-8bebeca15a04",
     scryfall_id = "9cbafa51-693b-485c-807d-64020540f16a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Relic Bane",
         mana_cost = mana!("{1}{B}{B}"),

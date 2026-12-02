@@ -14,7 +14,7 @@ card!(
     oracle_id = "1d5ff280-7f4d-4801-aefd-9b6e6b1f2818",
     scryfall_id = "59793f1c-8c7e-433e-9c09-40aa3ce931a1",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani, Caller of the Pride",
         mana_cost = mana!("{1}{W}{W}"),

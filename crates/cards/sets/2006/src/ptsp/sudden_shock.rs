@@ -12,7 +12,7 @@ card!(
     scryfall_id = "5b659a3b-0f66-40f2-8e2e-f13b694e270e",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::SPLIT_SECOND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sudden Shock",
         mana_cost = mana!("{1}{R}"),

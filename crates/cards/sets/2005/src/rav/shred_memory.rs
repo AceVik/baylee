@@ -12,7 +12,7 @@ card!(
     scryfall_id = "e38192e5-814f-4269-bae8-13867a73e7fa",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::TRANSMUTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shred Memory",
         mana_cost = mana!("{1}{B}"),

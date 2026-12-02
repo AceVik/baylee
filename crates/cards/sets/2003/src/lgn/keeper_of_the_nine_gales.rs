@@ -18,7 +18,7 @@ card!(
     scryfall_id = "f75eef50-b474-44bb-8222-3e473928304a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Keeper of the Nine Gales",
         mana_cost = mana!("{2}{U}"),

@@ -46,7 +46,7 @@ card!(
     oracle_id = "20b8911e-6701-485c-ac62-2b3cc79ec288",
     scryfall_id = "abe9cf1e-d398-41e0-8b11-afe1015e4fd9",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Coral Net",
         mana_cost = mana!("{U}"),

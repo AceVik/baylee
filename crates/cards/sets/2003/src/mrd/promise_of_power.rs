@@ -14,7 +14,7 @@ card!(
     oracle_id = "fde459b2-f45f-40d2-b328-58f65440f494",
     scryfall_id = "b1b54b37-69f4-46bd-8ee7-216e65507478",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Promise of Power",
         mana_cost = mana!("{2}{B}{B}{B}"),

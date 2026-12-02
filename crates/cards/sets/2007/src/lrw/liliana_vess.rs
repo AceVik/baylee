@@ -13,7 +13,7 @@ card!(
     oracle_id = "a6c05941-2cfb-4dac-a7c0-ab808187eb7c",
     scryfall_id = "6087f146-f468-472a-b248-fc7386ea3e63",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Liliana Vess",
         mana_cost = mana!("{3}{B}{B}"),

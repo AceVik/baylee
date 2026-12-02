@@ -16,7 +16,7 @@ card!(
     scryfall_id = "0186a93c-000a-4b8f-983d-e1471185dc1f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::SPLICE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Evermind",
         types = TypeSet::INSTANT,

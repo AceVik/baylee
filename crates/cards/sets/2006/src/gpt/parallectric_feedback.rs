@@ -10,7 +10,7 @@ card!(
     oracle_id = "a01071c5-aca5-4faa-8a8a-30b50b642f42",
     scryfall_id = "891f1d29-377a-4f71-917f-ff10e785caee",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Parallectric Feedback",
         mana_cost = mana!("{3}{R}"),

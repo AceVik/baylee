@@ -13,7 +13,7 @@ card!(
     oracle_id = "8b33d890-7d67-44a8-a253-e2b171d7ca9d",
     scryfall_id = "0b915355-4e98-44df-81bd-961a3d3c86b8",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sprout Swarm",
         mana_cost = mana!("{1}{G}"),

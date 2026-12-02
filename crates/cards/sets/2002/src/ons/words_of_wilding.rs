@@ -11,7 +11,7 @@ card!(
     oracle_id = "888582df-4fe2-4d05-9b62-10c90aaa76f2",
     scryfall_id = "fdb9565f-5b09-4127-b169-3146079dab84",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Words of Wilding",
         mana_cost = mana!("{2}{G}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "7e6e2c37-3a06-456a-ae0f-37b7dc1a3e2b",
     scryfall_id = "db438720-5bfb-4cd9-b565-434839045f60",
     keywords = KeywordSet::FLYING.union(KeywordSet::MODULAR),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Stinger",
         mana_cost = mana!("{2}"),

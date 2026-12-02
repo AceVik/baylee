@@ -12,7 +12,7 @@ card!(
     oracle_id = "8d01c85c-5f83-4514-b81c-4165051d5722",
     scryfall_id = "889cfde2-42fa-4278-ae4e-7e4dd993cda8",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Unstable Hulk",
         mana_cost = mana!("{1}{R}{R}"),

@@ -25,7 +25,7 @@ card!(
     oracle_id = "e12f00f4-89f2-4d1d-94cf-460945d80a4e",
     scryfall_id = "0774771c-5373-4636-9174-d06e7d635183",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Venomspout Brackus",
         mana_cost = mana!("{6}{G}"),

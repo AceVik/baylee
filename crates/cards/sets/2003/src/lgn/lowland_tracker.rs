@@ -13,7 +13,7 @@ card!(
     scryfall_id = "f8eaaded-b18a-4614-b5b5-b4bb49a2e1b1",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FIRST_STRIKE.union(KeywordSet::PROVOKE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lowland Tracker",
         mana_cost = mana!("{4}{W}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "67a98359-6f02-4556-ad47-c01b643686d6",
     scryfall_id = "21637fbe-d9d3-4d5b-a361-0687385d4738",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Decree of Justice",
         mana_cost = mana!("{X}{X}{2}{W}{W}"),

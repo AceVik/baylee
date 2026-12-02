@@ -16,7 +16,7 @@ card!(
     scryfall_id = "fb4e4509-ffd8-4fd0-a678-19c9975d571b",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ob Nixilis of the Black Oath",
         mana_cost = mana!("{3}{B}{B}"),

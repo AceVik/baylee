@@ -15,7 +15,7 @@ card!(
     scryfall_id = "f7749b2d-05a6-40ec-8d6a-8c1223cd5a09",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::FLASH,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Quick Sliver",
         mana_cost = mana!("{1}{G}"),

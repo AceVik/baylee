@@ -21,7 +21,7 @@ card!(
     oracle_id = "cf0d1859-699e-47d4-bc91-7c5ff61fabe9",
     scryfall_id = "d2000219-0a57-48e6-ab0f-d5ad0fb7bcf6",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(name = "Temporal Anomaly", types = TypeSet::LAND,),],
     abilities = &[
         mana_ability!(&[Effect::mana(ManaColor::Colorless, 1)]),

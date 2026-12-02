@@ -12,7 +12,7 @@ card!(
     oracle_id = "932668fa-d6e3-41c0-ad0c-8e0a00e68d11",
     scryfall_id = "bd594aeb-f5cc-4435-8ea8-c35c5824b58c",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Decree of Pain",
         mana_cost = mana!("{6}{B}{B}"),

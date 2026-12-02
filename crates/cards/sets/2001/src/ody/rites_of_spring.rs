@@ -12,7 +12,7 @@ card!(
     oracle_id = "a7f682ce-3d1f-425c-b65a-11a15791aa9e",
     scryfall_id = "1bddb0ef-fdda-491b-a0cf-48cbdd761918",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rites of Spring",
         mana_cost = mana!("{1}{G}"),

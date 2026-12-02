@@ -11,7 +11,7 @@ card!(
     oracle_id = "3cbd4c8e-fe3f-4a7c-90a5-7bc656d7bb10",
     scryfall_id = "ae922301-181d-4824-802d-e3ba1714cade",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spikeshot Goblin",
         mana_cost = mana!("{2}{R}"),

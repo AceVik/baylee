@@ -13,7 +13,7 @@ card!(
     oracle_id = "963cfdbe-775c-4267-a617-66f10e9d7f4f",
     scryfall_id = "73cce010-a8e7-477b-9179-bbad38aa6438",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Parallel Evolution",
         mana_cost = mana!("{3}{G}{G}"),

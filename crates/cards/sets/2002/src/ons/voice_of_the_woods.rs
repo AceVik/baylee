@@ -17,7 +17,7 @@ card!(
     oracle_id = "12da8ba3-ca60-44c8-8627-1b4af2a2c4a3",
     scryfall_id = "d7a6315c-aa6f-4be1-a002-d7824bfad622",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Voice of the Woods",
         mana_cost = mana!("{3}{G}{G}"),

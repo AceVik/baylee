@@ -10,7 +10,7 @@ card!(
     oracle_id = "774e53b2-5aec-43e1-b4fe-8812b8430401",
     scryfall_id = "bd28bc8e-842f-4788-92a0-3019e3c2385f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Churning Eddy",
         mana_cost = mana!("{3}{U}"),

@@ -14,7 +14,7 @@ card!(
     oracle_id = "1f1f1ae7-dd00-4825-832e-3a049cf8ce73",
     scryfall_id = "da1a9643-34d6-4b4b-b896-2d4626eca40a",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sorin, Solemn Visitor",
         mana_cost = mana!("{2}{W}{B}"),

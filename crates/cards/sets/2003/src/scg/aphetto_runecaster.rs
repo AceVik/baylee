@@ -11,7 +11,7 @@ card!(
     oracle_id = "949eb86a-94b2-4c9f-8040-f4ad8e1a7e33",
     scryfall_id = "7c5de028-91ce-48d8-8557-ae12542adea2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aphetto Runecaster",
         mana_cost = mana!("{3}{U}"),

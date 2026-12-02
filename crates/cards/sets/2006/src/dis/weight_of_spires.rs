@@ -16,7 +16,7 @@ card!(
     oracle_id = "722324de-3e77-4a22-aa07-7f8a21be76c2",
     scryfall_id = "d5f26a87-4562-450c-800b-7d4acc1ae17b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Weight of Spires",
         mana_cost = mana!("{R}"),

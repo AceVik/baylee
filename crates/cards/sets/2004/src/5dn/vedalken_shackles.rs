@@ -22,7 +22,7 @@ card!(
     index = index::VEDALKEN_SHACKLES,
     oracle_id = "fddac567-c42c-453b-9c82-c3140b374a06",
     scryfall_id = "e3257833-b237-49ef-856a-3c1d1c752cf8",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vedalken Shackles",
         mana_cost = mana!("{3}"),

@@ -12,7 +12,7 @@ card!(
     oracle_id = "3c3067c4-0ae0-4c6a-9174-e3c981a20235",
     scryfall_id = "dceb8cf5-b31a-400e-aea5-ad0c3552d697",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cephalid Illusionist",
         mana_cost = mana!("{1}{U}"),

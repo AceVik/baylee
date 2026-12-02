@@ -10,7 +10,7 @@ card!(
     oracle_id = "c68b4003-e539-4b88-acc9-e95c100173c0",
     scryfall_id = "779cdad3-9d90-4de1-8071-f772fb85142b",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cerebral Vortex",
         mana_cost = mana!("{1}{U}{R}"),

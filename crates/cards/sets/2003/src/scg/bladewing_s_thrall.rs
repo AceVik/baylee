@@ -19,7 +19,7 @@ card!(
     oracle_id = "f068a0f3-48bc-4d5d-be79-c23c0be11c27",
     scryfall_id = "9d63d3d8-5699-4577-a908-4415bc96b404",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bladewing's Thrall",
         mana_cost = mana!("{2}{B}{B}"),

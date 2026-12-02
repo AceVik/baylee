@@ -11,7 +11,7 @@ card!(
     oracle_id = "769ae101-73cc-4ac5-8f46-8af8e7de6581",
     scryfall_id = "256a7a37-6f47-47a3-b149-5692aee8b34a",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cabal Interrogator",
         mana_cost = mana!("{1}{B}"),

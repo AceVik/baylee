@@ -11,7 +11,7 @@ card!(
     oracle_id = "3607d700-5a05-4e68-8863-3514c68566ef",
     scryfall_id = "2a8cc948-28ff-4bbe-b8c9-71de37478023",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Towering Baloth",
         mana_cost = mana!("{6}{G}{G}"),

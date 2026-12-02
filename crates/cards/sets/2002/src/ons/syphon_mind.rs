@@ -10,7 +10,7 @@ card!(
     oracle_id = "abc37d6c-6300-47b5-a679-9db5b83eb54f",
     scryfall_id = "be3f418b-25c3-4370-a1de-50e8e88c2ef6",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Syphon Mind",
         mana_cost = mana!("{3}{B}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "e245a736-5f65-4159-8e39-e279e1f8794f",
     scryfall_id = "32e166c2-4e4f-4004-a52f-7f0085c2db88",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chant of Vitu-Ghazi",
         mana_cost = mana!("{6}{W}{W}"),

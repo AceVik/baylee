@@ -22,7 +22,7 @@ card!(
     oracle_id = "943bbe5b-76cd-478d-a1fe-d4e557df3469",
     scryfall_id = "efa2d660-7c93-4087-a6e5-49c2ad21eb5a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shieldmage Elder",
         mana_cost = mana!("{5}{W}"),

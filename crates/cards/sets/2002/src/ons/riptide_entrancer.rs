@@ -12,7 +12,7 @@ card!(
     oracle_id = "d0bf59a2-347c-4c3e-85cf-b27a2af77192",
     scryfall_id = "2cd9abc9-f289-4294-bc0f-4addc8b92a4e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Riptide Entrancer",
         mana_cost = mana!("{1}{U}{U}"),

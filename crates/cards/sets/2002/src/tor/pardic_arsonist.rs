@@ -20,7 +20,7 @@ card!(
     oracle_id = "9ece4b78-9554-4e4e-8491-68a6091f9c6a",
     scryfall_id = "1c2538fa-2eb7-47ca-a1cf-e5546e26e584",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Pardic Arsonist",
         mana_cost = mana!("{2}{R}{R}"),

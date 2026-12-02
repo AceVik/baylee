@@ -10,7 +10,7 @@ card!(
     oracle_id = "8e560a3a-c81b-43b3-b622-5c66ef655647",
     scryfall_id = "14c5e0aa-d491-4caf-86c7-555ee1bb637b",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Erratic Explosion",
         mana_cost = mana!("{2}{R}"),

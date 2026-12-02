@@ -11,7 +11,7 @@ card!(
     oracle_id = "fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4",
     scryfall_id = "85835de4-66ea-4ba1-87ca-6bcec2a8660a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Think Twice",
         mana_cost = mana!("{1}{U}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "08261613-1af3-4bd7-9a4d-a366fd508d5f",
     scryfall_id = "b1e623a8-145e-4649-b2cc-d3bb8a93f0f3",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shower of Coals",
         mana_cost = mana!("{3}{R}{R}"),

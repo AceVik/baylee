@@ -15,7 +15,7 @@ card!(
     scryfall_id = "fdf5a106-5fb7-40e4-82a7-db559302a923",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::UNCOUNTERABLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Root Sliver",
         mana_cost = mana!("{3}{G}"),

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "34c3d19c-d4c6-4c5c-85eb-11d55959a89c",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::PROVOKE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Swooping Talon",
         mana_cost = mana!("{4}{W}{W}"),

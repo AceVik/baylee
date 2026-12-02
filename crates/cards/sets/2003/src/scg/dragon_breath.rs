@@ -16,7 +16,7 @@ card!(
     oracle_id = "3535daf2-7dce-4fda-92ce-ad2a1ee95197",
     scryfall_id = "0900c3b6-cf56-4089-a1e3-c1f53edcf23a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dragon Breath",
         mana_cost = mana!("{1}{R}"),

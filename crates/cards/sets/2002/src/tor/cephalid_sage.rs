@@ -22,7 +22,7 @@ card!(
     oracle_id = "29182a24-3bdb-4fd0-8a1d-a196340c0858",
     scryfall_id = "f4186eb4-5c79-4616-9a20-c48a6c3f5a82",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cephalid Sage",
         mana_cost = mana!("{3}{U}"),

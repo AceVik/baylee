@@ -11,7 +11,7 @@ card!(
     oracle_id = "1accf98a-0905-4a9d-9ab3-72e9f853f4ab",
     scryfall_id = "9a0d3142-4224-4b51-885d-33c8938418c1",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grand Melee",
         mana_cost = mana!("{3}{R}"),

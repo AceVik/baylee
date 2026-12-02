@@ -16,7 +16,7 @@ card!(
     oracle_id = "cd76e1a4-d6ff-419a-a881-1b77eb6ae581",
     scryfall_id = "fe3e0bd8-d80f-4cda-b381-ed185072d83c",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Charge Across the Araba",
         mana_cost = mana!("{4}{W}"),

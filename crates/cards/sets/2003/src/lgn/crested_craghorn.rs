@@ -13,7 +13,7 @@ card!(
     scryfall_id = "aadb40c8-3d54-4705-82dc-54e8d6e315d5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::HASTE.union(KeywordSet::PROVOKE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Crested Craghorn",
         mana_cost = mana!("{4}{R}"),

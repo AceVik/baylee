@@ -12,7 +12,7 @@ card!(
     oracle_id = "859502df-127f-4577-88c0-923119d37b9d",
     scryfall_id = "42658b33-9a12-403b-bc7d-807fbe1f1a36",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Shaleskin Plower",
         mana_cost = mana!("{3}{R}"),

@@ -10,7 +10,7 @@ card!(
     oracle_id = "398d57bb-4653-4652-aa42-7cea4317be0a",
     scryfall_id = "d4f04300-2a03-472f-b618-20fc9dcda988",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lash Out",
         mana_cost = mana!("{1}{R}"),

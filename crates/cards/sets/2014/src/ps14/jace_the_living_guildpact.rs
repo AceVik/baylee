@@ -15,7 +15,7 @@ card!(
     oracle_id = "55259de3-561d-4a9e-bb28-63c6a7ac5c68",
     scryfall_id = "99713bb4-186f-42b6-aa66-e94ec8858e6a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jace, the Living Guildpact",
         mana_cost = mana!("{2}{U}{U}"),

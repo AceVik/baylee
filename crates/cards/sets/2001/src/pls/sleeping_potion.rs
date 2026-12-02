@@ -14,7 +14,7 @@ card!(
     oracle_id = "c8fbcef0-2cbf-4a59-8322-374dd9153ebf",
     scryfall_id = "6f79f4b2-71cd-4f78-a161-d75b162c745e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sleeping Potion",
         mana_cost = mana!("{1}{U}"),

@@ -13,7 +13,7 @@ card!(
     oracle_id = "c151e8b7-4b28-4f03-8a81-9bf623f893d7",
     scryfall_id = "e25b3a89-3a99-4e02-bf0c-a3cf450da1a1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sorin Markov",
         mana_cost = mana!("{3}{B}{B}{B}"),

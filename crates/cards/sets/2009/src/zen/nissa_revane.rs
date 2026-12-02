@@ -35,7 +35,7 @@ card!(
     oracle_id = "113fc13a-6df9-4eed-b9d4-002a85a036a1",
     scryfall_id = "1b4c26ab-0f7b-4163-b9e4-a415b91352a6",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nissa Revane",
         mana_cost = mana!("{2}{G}{G}"),

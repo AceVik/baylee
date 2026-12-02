@@ -13,7 +13,7 @@ card!(
     oracle_id = "f3073e4f-ca7e-4fde-88a4-bd7b6ebfbc8c",
     scryfall_id = "004e1457-d951-4029-8bb6-17a290793e79",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Grizzly Fate",
         mana_cost = mana!("{3}{G}{G}"),

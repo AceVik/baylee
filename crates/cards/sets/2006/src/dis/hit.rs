@@ -18,7 +18,7 @@ card!(
     oracle_id = "2554a591-8592-4a9f-a4dc-eb9a7e6dc3eb",
     scryfall_id = "b44c30a9-1af4-4287-a809-d2de4e8b4070",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Hit",

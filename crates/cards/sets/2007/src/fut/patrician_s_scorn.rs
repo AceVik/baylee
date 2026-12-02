@@ -13,7 +13,7 @@ card!(
     oracle_id = "0dc9acfb-3f8b-4a34-b44c-5cc62689904b",
     scryfall_id = "4edfd70c-2923-4813-bf14-04194518163c",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Patrician's Scorn",
         mana_cost = mana!("{3}{W}"),

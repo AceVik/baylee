@@ -12,7 +12,7 @@ card!(
     scryfall_id = "4aa93215-9848-42d4-a386-6a248c2a1742",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::SPLIT_SECOND,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Word of Seizing",
         mana_cost = mana!("{3}{R}{R}"),

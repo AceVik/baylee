@@ -15,7 +15,7 @@ card!(
     oracle_id = "a762e8cb-9d33-41fc-b2e8-0c5ad4d7268e",
     scryfall_id = "499c4674-dd9f-4848-8447-721f842a0213",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Berserk Murlodont",
         mana_cost = mana!("{4}{G}"),

@@ -14,7 +14,7 @@ card!(
     scryfall_id = "ccaa4a19-8eba-4c43-8a9a-636e234df751",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING.union(KeywordSet::DEFENDER),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ageless Sentinels",
         mana_cost = mana!("{3}{W}"),

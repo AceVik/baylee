@@ -12,7 +12,7 @@ card!(
     index = index::UNEXPLORED_TERRITORY,
     oracle_id = "6e5d4bbd-4999-4acd-8775-25e02d901035",
     scryfall_id = "ca1e60f1-11a9-4bb8-9f6e-5b652b49c517",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(name = "Unexplored Territory", types = TypeSet::LAND,),],
     abilities = &[
         mana_ability!(&[Effect::mana(ManaColor::Colorless, 1)]),

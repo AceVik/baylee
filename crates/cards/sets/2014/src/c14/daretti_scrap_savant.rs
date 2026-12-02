@@ -17,7 +17,7 @@ card!(
     scryfall_id = "7cb9d4a0-66bd-454d-b676-80192a96c723",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Daretti, Scrap Savant",
         mana_cost = mana!("{3}{R}"),

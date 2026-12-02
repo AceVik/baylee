@@ -12,7 +12,7 @@ card!(
     oracle_id = "7f46839f-175d-4292-8057-c3e0da206075",
     scryfall_id = "a164420c-3619-4f5e-81cf-2aa5a4553bc3",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Haunted Cadaver",
         mana_cost = mana!("{3}{B}"),

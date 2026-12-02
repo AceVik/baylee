@@ -12,7 +12,7 @@ card!(
     oracle_id = "1a28a83a-de27-4aaa-b35f-1e7075fc1e43",
     scryfall_id = "ed62600f-84ae-421e-970a-fd0682c8f280",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(name = "Subspace Anomaly", types = TypeSet::LAND,),],
     abilities = &[
         mana_ability!(&[Effect::mana(ManaColor::Colorless, 1)]),

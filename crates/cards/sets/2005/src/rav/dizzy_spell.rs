@@ -12,7 +12,7 @@ card!(
     scryfall_id = "6e0db10d-fb6d-44df-9ff2-6f1e0e8f8209",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::TRANSMUTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dizzy Spell",
         mana_cost = mana!("{U}"),

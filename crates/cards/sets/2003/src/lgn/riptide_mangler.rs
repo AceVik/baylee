@@ -11,7 +11,7 @@ card!(
     oracle_id = "d5a4edda-fb04-43fa-8e0e-cc9f19b0776b",
     scryfall_id = "5314a802-85d6-4d7b-ae9a-ca64eec652cf",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Riptide Mangler",
         mana_cost = mana!("{1}{U}"),

@@ -10,7 +10,7 @@ card!(
     index = index::POSSESSED_PORTAL,
     oracle_id = "33345c43-3e77-4d9c-a9b5-5d723e1e5c69",
     scryfall_id = "616836e6-caf4-4398-a772-9c67f84c73c5",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Possessed Portal",
         mana_cost = mana!("{8}"),

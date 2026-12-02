@@ -13,7 +13,7 @@ card!(
     scryfall_id = "2d6343c0-3fb5-4bac-bea7-cba36498cd69",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     keywords = KeywordSet::DOUBLE_STRIKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Rockshard Elemental",
         mana_cost = mana!("{5}{R}{R}"),

@@ -25,7 +25,7 @@ card!(
     oracle_id = "f6209f18-9f40-44b4-9a8c-3445eda89928",
     scryfall_id = "0dc1aa36-5d3b-4d25-9d54-937cdabf72a4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heroic Defiance",
         mana_cost = mana!("{1}{W}"),

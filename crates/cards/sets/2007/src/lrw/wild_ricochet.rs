@@ -10,7 +10,7 @@ card!(
     oracle_id = "8c35fd11-be45-4984-bd83-6e4f3fbc47a9",
     scryfall_id = "8d3dddfa-9579-42d7-867b-7e37b83b3eeb",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wild Ricochet",
         mana_cost = mana!("{2}{R}{R}"),

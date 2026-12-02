@@ -11,7 +11,7 @@ card!(
     oracle_id = "cf3b1070-2c08-49b9-aa78-fe676fab38aa",
     scryfall_id = "c011b432-ec39-44c8-bf2a-1c3fec32a576",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Leap of Flame",
         mana_cost = mana!("{U}{R}"),

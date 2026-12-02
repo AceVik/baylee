@@ -13,7 +13,7 @@ card!(
     oracle_id = "ee9c57c6-41ef-4328-8417-e5a433eadf17",
     scryfall_id = "fa56d53c-836c-483d-988d-a288d0ad91bb",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Tibalt, the Fiend-Blooded",
         mana_cost = mana!("{R}{R}"),

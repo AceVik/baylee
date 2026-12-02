@@ -13,7 +13,7 @@ card!(
     scryfall_id = "d576b8f2-9b5b-47c0-8f9f-faa209d59595",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::PROVOKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Deftblade Elite",
         mana_cost = mana!("{W}"),

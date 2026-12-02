@@ -15,7 +15,7 @@ card!(
     oracle_id = "0131d2ac-d677-45fd-9729-a5428139cb5b",
     scryfall_id = "9754f52f-8937-4402-8956-2c18b520898a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dragon Fangs",
         mana_cost = mana!("{1}{G}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "32bb6d53-3b9e-4f13-a17e-46b564afd366",
     scryfall_id = "297d7326-ad03-464d-97e2-443042d48f92",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Bonethorn Valesk",
         mana_cost = mana!("{4}{R}"),

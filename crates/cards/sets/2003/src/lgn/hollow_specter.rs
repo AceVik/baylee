@@ -13,7 +13,7 @@ card!(
     scryfall_id = "2db779fd-0e01-417b-aee2-786db2c0b8c8",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hollow Specter",
         mana_cost = mana!("{1}{B}{B}"),

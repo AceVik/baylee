@@ -13,7 +13,7 @@ card!(
     oracle_id = "e88de17c-086d-4e2a-b5b2-2f9f57ca7c0f",
     scryfall_id = "367d46d1-fa7a-403d-8949-b478a1f83f46",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Snapback",
         mana_cost = mana!("{1}{U}"),

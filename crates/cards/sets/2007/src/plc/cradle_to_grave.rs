@@ -16,7 +16,7 @@ card!(
     oracle_id = "a86f9b53-ff44-4b08-a8e9-beef73595de1",
     scryfall_id = "3ec275cf-bb4e-4de0-9184-4d53dd87dad3",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Cradle to Grave",
         mana_cost = mana!("{1}{B}"),

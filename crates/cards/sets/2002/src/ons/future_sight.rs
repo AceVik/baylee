@@ -11,7 +11,7 @@ card!(
     oracle_id = "93a0e938-b916-47ec-9803-369e885e253c",
     scryfall_id = "639cb483-ffe2-4abc-a050-5cdc8aebd5a2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Future Sight",
         mana_cost = mana!("{2}{U}{U}{U}"),

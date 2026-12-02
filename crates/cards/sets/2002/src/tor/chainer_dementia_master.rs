@@ -16,7 +16,7 @@ card!(
     scryfall_id = "186c30e6-2b84-415d-83e4-ecddaeb11ca1",
     color_identity = ColorSet::from_slice(&[Color::Black]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chainer, Dementia Master",
         mana_cost = mana!("{3}{B}{B}"),

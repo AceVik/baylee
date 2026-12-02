@@ -17,7 +17,7 @@ card!(
     oracle_id = "a932e265-604a-4aed-b8a9-6234a3db16a5",
     scryfall_id = "05788d63-6210-44f2-9ae4-e55e9507a3a9",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Snarling Undorak",
         mana_cost = mana!("{2}{G}{G}"),

@@ -17,7 +17,7 @@ card!(
     oracle_id = "782dcbc4-5a11-42f5-b8d9-4572e36d45b3",
     scryfall_id = "ee0f88ac-8a90-4057-b0e6-c15fbd02da38",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Summoner's Pact",
         mana_cost = mana!("{0}"),

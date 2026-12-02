@@ -12,7 +12,7 @@ card!(
     oracle_id = "4fa113da-44aa-4c84-8f63-b1cad63da926",
     scryfall_id = "46b468b4-ceb7-4bbd-9d77-046df3b5ba61",
     keywords = KeywordSet::MODULAR,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Arcbound Slith",
         mana_cost = mana!("{2}"),

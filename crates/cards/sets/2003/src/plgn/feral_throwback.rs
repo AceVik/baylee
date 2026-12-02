@@ -13,7 +13,7 @@ card!(
     scryfall_id = "49e0c5e5-b293-419e-aac5-3b81af4b6498",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::PROVOKE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Feral Throwback",
         mana_cost = mana!("{4}{G}{G}"),

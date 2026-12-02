@@ -16,7 +16,7 @@ card!(
     oracle_id = "245b62a8-b606-4106-87c3-a60ce3e16906",
     scryfall_id = "46d7aaea-226b-4820-8db2-89dcdcbcc557",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Spurred Wolverine",
         mana_cost = mana!("{4}{R}"),

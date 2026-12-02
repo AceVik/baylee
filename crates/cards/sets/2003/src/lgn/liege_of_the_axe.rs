@@ -14,7 +14,7 @@ card!(
     scryfall_id = "eb518bf0-17ad-4bbf-b922-42ee76ffcbea",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::VIGILANCE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Liege of the Axe",
         mana_cost = mana!("{3}{W}"),

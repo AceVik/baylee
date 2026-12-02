@@ -12,7 +12,7 @@ card!(
     oracle_id = "0aae277e-e58e-4115-b5fd-0459451e17ec",
     scryfall_id = "6e6a3551-250c-4563-8c30-6d8f49e6429f",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Willbender",
         mana_cost = mana!("{1}{U}"),

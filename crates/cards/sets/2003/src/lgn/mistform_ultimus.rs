@@ -12,7 +12,7 @@ card!(
     scryfall_id = "b74feed4-840b-4f10-9861-7a6885ce7907",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mistform Ultimus",
         mana_cost = mana!("{3}{U}"),

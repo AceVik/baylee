@@ -18,7 +18,7 @@ card!(
     oracle_id = "c4df259a-cdd4-420a-8e3d-7b69da5c9f6f",
     scryfall_id = "76e4dd1d-b0bd-4fcf-b5c5-fe203af2fe8e",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Day of the Dragons",
         mana_cost = mana!("{4}{U}{U}{U}"),

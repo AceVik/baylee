@@ -11,7 +11,7 @@ card!(
     index = index::SOLARION,
     oracle_id = "4022e540-8fa0-4eee-bcf1-df5046289f2b",
     scryfall_id = "9070dd3e-7600-493e-84b9-931ac92f44bc",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Solarion",
         mana_cost = mana!("{7}"),

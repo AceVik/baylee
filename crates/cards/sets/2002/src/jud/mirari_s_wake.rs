@@ -11,7 +11,7 @@ card!(
     oracle_id = "852657c0-18a4-4b28-b9ae-7728acdb5044",
     scryfall_id = "ef4fa4e8-39e8-47a6-b975-ff5d46e59edd",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mirari's Wake",
         mana_cost = mana!("{3}{G}{W}"),

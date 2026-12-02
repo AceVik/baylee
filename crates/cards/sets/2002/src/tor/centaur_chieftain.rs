@@ -25,7 +25,7 @@ card!(
     scryfall_id = "cb106dd9-32f4-4716-9578-8e7164cc704a",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::HASTE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Centaur Chieftain",
         mana_cost = mana!("{3}{G}"),
