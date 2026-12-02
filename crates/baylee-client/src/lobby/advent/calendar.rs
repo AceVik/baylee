@@ -1,7 +1,7 @@
 //! Apply only a response matching its authenticated request and current door.
 #[cfg(test)]
 mod tests;
-use super::{Book, Calendar, Challenge, Screen, api};
+use super::{Book, Calendar, Challenge, Screen, Season, api};
 use baylee_account::Error;
 use std::time::{Duration, Instant};
 
@@ -33,19 +33,25 @@ impl Book {
         self.error = error;
     }
 
+    /// Central says there is no calendar now: the plaque comes down (a
+    /// hinted one too, whose press is dropped) and the calendar closes.
+    /// Whether anything shown changed.
+    fn no_calendar(&mut self) -> bool {
+        let changed = self.calendar.take().is_some() || self.hinted();
+        self.season = Season::Answered;
+        self.refresh = Instant::now() + Duration::from_secs(3600);
+        self.opening = None;
+        if matches!(self.screen, Screen::Calendar | Screen::Door(_)) {
+            self.screen = Screen::Closed;
+        }
+        changed
+    }
+
     fn apply(&mut self, request: &api::Request, reply: api::Response) -> Result<bool, Error> {
         use api::{Request, Response};
         match (request, reply) {
             (Request::CurrentCalendar {}, Response::NoCalendar {}) => {
-                let changed = self.calendar.take().is_some() || self.hinted();
-                self.answered = true;
-                self.open_on_answer = false;
-                self.refresh = Instant::now() + Duration::from_secs(3600);
-                self.opening = None;
-                if matches!(self.screen, Screen::Calendar | Screen::Door(_)) {
-                    self.screen = Screen::Closed;
-                }
-                return Ok(changed);
+                return Ok(self.no_calendar());
             }
             (Request::CurrentCalendar {}, reply @ Response::Calendar { year, .. }) => {
                 return self.apply(&Request::Calendar { year }, reply);
@@ -173,11 +179,9 @@ impl Book {
             doors,
             hero,
         });
-        self.answered = true;
-        if std::mem::take(&mut self.open_on_answer)
-            && self.released()
-            && self.screen == Screen::Closed
-        {
+        let pressed = self.season == Season::Asked { open: true };
+        self.season = Season::Answered;
+        if pressed && self.released() && self.screen == Screen::Closed {
             self.screen = Screen::Calendar;
         }
         if self.recovery.is_empty() {

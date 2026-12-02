@@ -588,7 +588,7 @@ fn parse_completion_response(answer: ehttp::Result<ehttp::Response>) -> Completi
     match response.status {
         200 => {}
         400 => return CompletionReply::Rejected,
-        403 | 404 | 405 => return CompletionReply::OfficialOnly,
+        403..=405 => return CompletionReply::OfficialOnly,
         409 => return CompletionReply::Closed,
         _ => return CompletionReply::Unavailable,
     }
@@ -688,41 +688,39 @@ mod tests {
         assert_eq!(puzzle.hints_revealed, 0);
     }
 
-    fn answer(status: u16, body: &[u8]) -> ehttp::Result<ehttp::Response> {
-        Ok(ehttp::Response {
+    /// What the client makes of the gateway answering `status` with `body`.
+    fn reply(status: u16, body: &[u8]) -> CompletionReply {
+        parse_completion_response(Ok(ehttp::Response {
             url: "http://127.0.0.1/v1/advent/complete".into(),
             ok: status == 200,
             status,
             status_text: String::new(),
             bytes: body.to_vec(),
             headers: ehttp::Headers::default(),
-        })
+        }))
     }
 
     #[test]
     fn completion_response_parser_handles_verified_rejected_and_missing_route_gracefully() {
         assert!(matches!(
-            parse_completion_response(answer(
+            reply(
                 200,
                 br#"{"verified":true,"door_state":"claimed","reward":null}"#
-            )),
+            ),
             CompletionReply::Verified {
                 door_state: Some(DoorState::Claimed),
                 reward: None
             }
         ));
         assert!(matches!(
-            parse_completion_response(answer(
+            reply(
                 200,
                 br#"{"verified":false,"door_state":null,"reward":null}"#
-            )),
+            ),
             CompletionReply::Rejected
         ));
         // An old or third-party host without the route credits no door.
-        assert!(matches!(
-            parse_completion_response(answer(404, b"")),
-            CompletionReply::OfficialOnly
-        ));
+        assert!(matches!(reply(404, b""), CompletionReply::OfficialOnly));
         assert!(matches!(
             parse_completion_response(Err("offline".into())),
             CompletionReply::Unavailable
@@ -744,16 +742,13 @@ mod tests {
             (500, SubmissionState::Unavailable),
             (503, SubmissionState::Unavailable),
         ] {
-            let state = settle(
-                false,
-                parse_completion_response(answer(status, br#"{"error":"refused"}"#)),
-            );
+            let state = settle(false, reply(status, br#"{"error":"refused"}"#));
             assert_eq!(state, expected, "status {status}");
             assert_eq!(state.can_resend(), status == 401 || status >= 429);
         }
         // A 200 that is not the documented body is no credit.
         assert_eq!(
-            settle(false, parse_completion_response(answer(200, b"<html>"))),
+            settle(false, reply(200, b"<html>")),
             SubmissionState::Unavailable
         );
     }

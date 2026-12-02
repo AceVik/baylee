@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::{Action, Book, Screen, api, collection, seasonal};
+use super::{Action, Book, Screen, Season, api, collection, seasonal};
 use crate::{
     hud::UiFonts,
     shellkit::{
@@ -234,7 +234,7 @@ pub(super) fn actions(
             // The plaque stands on last session's season while this one's
             // answer is out: the press opens the calendar on its arrival.
             Action::Open if b.hinted() => {
-                b.open_on_answer = true;
+                b.season = Season::Asked { open: true };
                 continue;
             }
             Action::Open | Action::Calendar => continue,

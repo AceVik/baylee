@@ -2721,7 +2721,13 @@ mod lane {
         };
         let screen = world.spawn(centred.clone()).id();
         world.spawn(Node::default()).add_children(&[header, screen]);
-        let node = |rig: &Rig| rig.app.world().get::<Node>(screen).cloned().expect("a node");
+        let node = |rig: &Rig| {
+            rig.app
+                .world()
+                .get::<Node>(screen)
+                .cloned()
+                .expect("a node")
+        };
         rig.frames(3);
         assert_eq!(node(&rig).margin, centred.margin, "untouched while shut");
 

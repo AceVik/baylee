@@ -335,8 +335,10 @@ fn the_plaque_stands_on_last_sessions_season_until_central_answers() {
     use bevy::{ecs::system::RunSystemOnce, prelude::*};
     let now = unix_now();
     let mut app = testing::app();
-    let mut book = Book::default();
-    book.hint = Some((now - DAY, now + DAY));
+    let book = Book {
+        hint: Some((now - DAY, now + DAY)),
+        ..Book::default()
+    };
     assert!(book.offered() && !book.released());
     app.insert_resource(book)
         .add_message::<Activated>()
@@ -359,7 +361,10 @@ fn the_plaque_stands_on_last_sessions_season_until_central_answers() {
     testing::click(&mut app, plaque);
     let mut book = app.world_mut().resource_mut::<Book>();
     assert_eq!(book.screen, Screen::Closed, "nothing to show yet");
-    assert!(book.open_on_answer);
+    assert_eq!(
+        book.season,
+        crate::lobby::advent::Season::Asked { open: true }
+    );
     book.accept(
         Request::CurrentCalendar {},
         Ok(canonical(OPEN + DAY, DoorState::Open)),
@@ -369,12 +374,12 @@ fn the_plaque_stands_on_last_sessions_season_until_central_answers() {
 
     let mut ended = Book {
         hint: Some((now - DAY, now + DAY)),
-        open_on_answer: true,
+        season: crate::lobby::advent::Season::Asked { open: true },
         ..Book::default()
     };
     ended.accept(Request::CurrentCalendar {}, Ok(Response::NoCalendar {}));
     assert!(!ended.offered(), "Central's answer takes the plaque down");
-    assert!(!ended.open_on_answer);
+    assert_eq!(ended.season, crate::lobby::advent::Season::Answered);
     assert_eq!(ended.screen, Screen::Closed);
 
     let stale = Book {

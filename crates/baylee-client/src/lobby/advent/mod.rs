@@ -100,7 +100,23 @@ enum Action {
     Retry,
 }
 
+/// Where this session stands with Central's `CurrentCalendar` answer.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+enum Season {
+    /// Not asked since the owner signed in; the play hub asks at once, so
+    /// it has its answer before it is first drawn.
+    #[default]
+    Unasked,
+    /// Asked, the answer still out. `open` is a press on the hinted plaque,
+    /// answered once the calendar arrives.
+    Asked { open: bool },
+    /// Central answered in this session.
+    Answered,
+}
+
 #[derive(Resource)]
+// The fourth flag is `dev_owner`, which no shipped build has.
+#[cfg_attr(feature = "dev-control", allow(clippy::struct_excessive_bools))]
 pub(crate) struct Book {
     owner: Option<AccountHandle>,
     calendar: Option<Calendar>,
@@ -123,19 +139,13 @@ pub(crate) struct Book {
     pending: Option<ResponseJob>,
     error: Option<Error>,
     media: assets::Library,
-    /// Whether `CurrentCalendar` was asked once since the owner signed in,
-    /// so the play hub has its answer before it is first drawn.
-    asked: bool,
-    /// Whether Central answered `CurrentCalendar` in this session.
-    answered: bool,
+    season: Season,
     /// The season's window the last session was told (`SeasonMemo`): the
     /// plaque stands on it from the lobby's first frame until this
     /// session's own answer arrives, instead of popping in a moment later
     /// and pushing the modes down (owner, 02.12.2026: "erst später
     /// reingerendert ... passieren auch Sprünge").
     hint: Option<(i64, i64)>,
-    /// A press on the hinted plaque, answered once the calendar arrives.
-    open_on_answer: bool,
     /// `dev-control` only: the lobby draws its entries as if an account
     /// held the seeded calendar (`/advent {"action":"lobby"}`).
     #[cfg(feature = "dev-control")]
@@ -185,10 +195,8 @@ impl Default for Book {
             pending: None,
             error: None,
             media: assets::Library::default(),
-            asked: false,
-            answered: false,
+            season: Season::Unasked,
             hint: None,
-            open_on_answer: false,
             #[cfg(feature = "dev-control")]
             dev_owner: false,
         }
@@ -316,7 +324,7 @@ impl Book {
     /// Whether the plaque stands on the last session's season window while
     /// this one's answer is still out.
     fn hinted(&self) -> bool {
-        !self.answered
+        self.season != Season::Answered
             && self.calendar.is_none()
             && self
                 .hint
@@ -535,7 +543,7 @@ fn tick(
             && let Some(job) = b.pending.take()
         {
             b.accept(job.request, response);
-            if b.answered
+            if b.season == Season::Answered
                 && let Some(memo) = memo.as_deref_mut()
             {
                 memo.store(b.calendar.as_ref().map(|c| (c.opens, c.closes)));
@@ -544,8 +552,12 @@ fn tick(
     }
     // Asked once at sign-in whatever hub is open, then while the plaque
     // stands or the calendar is up.
-    if (!b.asked || !entries.is_empty() || b.visible()) && Instant::now() >= b.refresh {
-        b.asked = true;
+    if (b.season == Season::Unasked || !entries.is_empty() || b.visible())
+        && Instant::now() >= b.refresh
+    {
+        if b.season == Season::Unasked {
+            b.season = Season::Asked { open: false };
+        }
         b.refresh = Instant::now() + Duration::from_secs(60);
         b.push(api::Request::CurrentCalendar {});
         if !b.inventory_loaded && b.inventory_retry.is_none() {

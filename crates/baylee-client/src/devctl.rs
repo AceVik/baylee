@@ -211,40 +211,49 @@ fn stage_advent(
                     out.write(crate::advent_duel::AdventCommand::Resubmit);
                     "{\"ok\":true}".to_string()
                 }
-                "victory" => {
-                    use crate::advent_duel::SubmissionState;
-                    let submission = match ask.submission.as_deref() {
-                        None | Some("official_only") => Some(SubmissionState::OfficialOnly),
-                        Some("unavailable") => Some(SubmissionState::Unavailable),
-                        Some("closed") => Some(SubmissionState::Closed),
-                        Some("rejected") => Some(SubmissionState::Rejected),
-                        Some("pending") => Some(SubmissionState::Pending),
-                        Some(_) => None,
-                    };
-                    let known = submission.is_some();
-                    if let Some(adv) = advent.as_deref_mut()
-                        && let Some(active) = adv.active.as_mut()
-                        && let Some(submission) = submission
-                    {
-                        active.outcome = Some(crate::advent_duel::PuzzleOutcome::Victory);
-                        active.submission = submission;
-                        adv.touch();
-                        if let Some(next) = next.as_deref_mut() {
-                            next.set(crate::DuelPhase::Finished);
-                        }
-                        "{\"ok\":true}".to_string()
-                    } else if !known {
-                        "{\"error\":\"unknown submission\"}".to_string()
-                    } else {
-                        "{\"error\":\"no active advent puzzle\"}".to_string()
-                    }
-                }
+                "victory" => stage_advent_victory(
+                    ask.submission.as_deref(),
+                    advent.as_deref_mut(),
+                    next.as_deref_mut(),
+                ),
                 other => format!("{{\"error\":\"unknown action {other}\"}}"),
             },
             Err(why) => format!("{{\"error\":\"{why}\"}}"),
         };
         let _ = job.reply.send(answer);
     }
+}
+
+/// `/advent {"action":"victory"}`: the running puzzle is won and the
+/// gateway's `submission` answer is drawn on the finish screen.
+#[cfg(not(target_arch = "wasm32"))]
+fn stage_advent_victory(
+    submission: Option<&str>,
+    advent: Option<&mut crate::advent_duel::AdventDuel>,
+    next: Option<&mut NextState<crate::DuelPhase>>,
+) -> String {
+    use crate::advent_duel::SubmissionState;
+    let submission = match submission {
+        None | Some("official_only") => SubmissionState::OfficialOnly,
+        Some("unavailable") => SubmissionState::Unavailable,
+        Some("closed") => SubmissionState::Closed,
+        Some("rejected") => SubmissionState::Rejected,
+        Some("pending") => SubmissionState::Pending,
+        Some(_) => return "{\"error\":\"unknown submission\"}".to_string(),
+    };
+    let Some(adv) = advent else {
+        return "{\"error\":\"no active advent puzzle\"}".to_string();
+    };
+    let Some(active) = adv.active.as_mut() else {
+        return "{\"error\":\"no active advent puzzle\"}".to_string();
+    };
+    active.outcome = Some(crate::advent_duel::PuzzleOutcome::Victory);
+    active.submission = submission;
+    adv.touch();
+    if let Some(next) = next {
+        next.set(crate::DuelPhase::Finished);
+    }
+    "{\"ok\":true}".to_string()
 }
 
 /// `/reveal {"count":3}`: a reveal by another seat of this seat's first
