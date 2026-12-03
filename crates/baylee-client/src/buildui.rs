@@ -782,6 +782,46 @@ pub(crate) fn icon_button(
     controls::hit(commands, kit, face, action)
 }
 
+/// [`icon_button`] drawn off: the glyph in the disabled ink on a dimmed
+/// face that does not light under the pointer, nothing acting on a press,
+/// and `reason` as its tooltip. It keeps its action and its stop, so the
+/// keyboard reaches it and reads the reason, as a dead button does
+/// (`controls::Disabled`).
+pub(crate) fn icon_button_off(
+    commands: &mut Commands,
+    kit: Kit,
+    mark: char,
+    reason: &str,
+    action: impl Bundle,
+) -> Entity {
+    let side = kit
+        .m
+        .control
+        .min(kit.m.scaled(36.0))
+        .max(kit.m.scaled(28.0));
+    let face = commands
+        .spawn((
+            Role::Button,
+            Node {
+                width: px_fixed(side),
+                height: px_fixed(side),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.6)),
+            BorderColor::all(tokens::BORDER),
+        ))
+        .id();
+    let mark = glyph(commands, kit, mark, kit.m.small, tokens::DISABLED);
+    commands.entity(face).add_child(mark);
+    let wrapper = controls::hit(commands, kit, face, (action, controls::Disabled));
+    controls::attach_tooltip(commands, wrapper, kit, reason);
+    wrapper
+}
+
 /// The least of buttons: words only, at the caption's size in the accent,
 /// in a hit area a finger can take ("— none · choose", "Collapse all",
 /// "Clear", "Retry").

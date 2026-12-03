@@ -294,7 +294,8 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
             if builder
                 && state
                     .assist
-                    .shows(baylee_client_core::assistant::Task::Search) =>
+                    .off(baylee_client_core::assistant::Task::Search)
+                    .is_none() =>
         {
             Some(Press::Assist(super::assistant::Action::Toggle))
         }

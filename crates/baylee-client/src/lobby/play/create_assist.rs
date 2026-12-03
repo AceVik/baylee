@@ -9,14 +9,41 @@ use super::*;
 use crate::lobby::assistant::{Action, draw};
 use baylee_client_core::assistant::{COUNT_FROM, Filled, MAX_PROMPT_CHARS, Task};
 
-/// Whether the form shows the assistant: Central offers tables, and the
-/// form is for a new one.
-pub(super) fn shown(state: &LobbyState, editing: bool) -> bool {
-    !editing && state.assist.shows(Task::Table)
+/// Whether the form shows the assistant: the form is for a new table. It
+/// is live where Central offers tables, and drawn off where it does not
+/// ([`off`]).
+pub(super) const fn shown(editing: bool) -> bool {
+    !editing
+}
+
+/// The assistant where Central offers no tables: one button drawn off,
+/// its tooltip saying why (no Central account, or a Central that does not
+/// offer it now).
+fn off(commands: &mut Commands, kit: Kit, lang: Lang, why: Phrase) -> Entity {
+    use crate::shellkit::controls::{self, Live, Weight};
+    let button = controls::button_with_icon(
+        commands,
+        kit,
+        crate::hud::glyph::ASSIST,
+        Phrase::AssistFillTable.text(lang),
+        Weight::Secondary,
+        Live::No(why.text(lang)),
+        None,
+        Press::Assist(Action::Nothing),
+    );
+    orders::stop(commands, button, &orders::CREATE, "assist");
+    commands
+        .entity(button)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.align_self = AlignSelf::FlexStart;
+        });
+    button
 }
 
 /// The prompt, the row under it, the privacy sentence on first use, and
-/// the line an answer left.
+/// the line an answer left; where Central offers no tables, the one button
+/// drawn off.
 pub(super) fn block(
     commands: &mut Commands,
     state: &LobbyState,
@@ -26,6 +53,9 @@ pub(super) fn block(
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let assist = &state.assist;
+    if let Some(why) = assist.off(Task::Table) {
+        return off(commands, kit, lang, why);
+    }
     let running = assist.core.running(Task::Table);
     let column = commands
         .spawn((

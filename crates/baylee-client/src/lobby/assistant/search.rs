@@ -39,6 +39,10 @@ pub(crate) struct Landed {
 /// Opens or closes the popover; the caret goes to its prompt.
 pub(crate) fn toggle(state: &mut LobbyState) {
     let open = !state.assist.search.open;
+    if open && state.assist.off(Task::Search).is_some() {
+        // Drawn off: its tooltip says why, and it opens nothing.
+        return;
+    }
     if !open && state.assist.core.running(Task::Search) {
         // A running job holds the popover; Cancel ends it first.
         return;

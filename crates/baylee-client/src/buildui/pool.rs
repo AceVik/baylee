@@ -204,10 +204,7 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
         },
         stop("search"),
     ));
-    let mut first = vec![search];
-    if super::assist::shown(env) {
-        first.push(super::assist::wand(commands, env));
-    }
+    let mut first = vec![search, super::assist::wand(commands, env)];
     if compact(env) {
         first.push(filters_button(commands, env));
     }

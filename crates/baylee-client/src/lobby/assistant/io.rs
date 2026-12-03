@@ -5,7 +5,7 @@
 //!
 //! An answer for a job the player called off, or for another account, is
 //! dropped. A Central without the assistant answers the offer with a
-//! refusal, which reads as nothing offered: nothing is drawn.
+//! refusal, which reads as nothing offered: the controls are drawn off.
 //!
 //! The lobby is drawn again only when something it shows moved
 //! ([`super::Seen`]): a frame that only waits for Central writes nothing.
@@ -43,6 +43,23 @@ pub(super) struct Io {
     asking: Option<Inbox<Result<Started, Error>>>,
     polling: Option<Polling>,
     polled_at: f64,
+}
+
+impl Io {
+    /// Whether the offer belongs to a Central session: without one the
+    /// controls ask the player to sign in.
+    pub(super) const fn signed_in(&self) -> bool {
+        self.session.is_some()
+    }
+
+    /// The calls of Central session `session`, none out yet.
+    #[cfg(test)]
+    pub(super) fn for_session(session: u64) -> Self {
+        Self {
+            session: Some(session),
+            ..Self::default()
+        }
+    }
 }
 
 pub(super) fn install(app: &mut App) {

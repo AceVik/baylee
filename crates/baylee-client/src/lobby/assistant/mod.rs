@@ -8,9 +8,11 @@
 //! the box), the Create-table form ([`table`], its settings) and the import
 //! dialog ([`deck`], a paste no format read whole). They share one
 //! [`Assistant`]: Central runs one job per account, so a second place waits
-//! for the first. The calls run on the account worker ([`io`], native only);
-//! where there is no Central account, or a Central without the assistant,
-//! nothing is offered and nothing of it is drawn.
+//! for the first. The calls run on the account worker ([`io`], native only).
+//! Its controls are always drawn, and live only where Central offers the
+//! assistant (owner, 3.12.2026): without a Central account, or at a Central
+//! that does not offer it, they are drawn off and their tooltip says why
+//! ([`Assist::off`]).
 
 pub(crate) mod deck;
 pub(crate) mod draw;
@@ -53,9 +55,31 @@ pub(crate) struct Assist {
 }
 
 impl Assist {
-    /// Whether `task`'s entry is drawn: Central offers it.
-    pub(crate) fn shows(&self, task: Task) -> bool {
-        self.core.offered(task)
+    /// Why `task`'s controls are drawn off, the sentence their tooltip
+    /// shows; `None` while Central offers it. Without a Central session the
+    /// player is asked to sign in; with one, Central does not offer it now
+    /// (not set up, switched off, or its answer has not come yet).
+    pub(crate) fn off(&self, task: Task) -> Option<Phrase> {
+        if self.core.offered(task) {
+            return None;
+        }
+        Some(if self.signed_in() {
+            Phrase::AssistNotOffered
+        } else {
+            Phrase::AssistNeedsCentral
+        })
+    }
+
+    /// Whether a Central session stands behind the offer.
+    fn signed_in(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.io.signed_in()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            false
+        }
     }
 
     /// The tiers offered, quickest first.
@@ -275,3 +299,6 @@ pub(super) fn escape(state: &mut LobbyState) -> bool {
     }
     false
 }
+
+#[cfg(test)]
+mod tests;

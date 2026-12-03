@@ -545,15 +545,13 @@ pub(super) struct AssistKey {
     privacy: Option<String>,
 }
 
-/// Whether the import dialog shows the assistant: Central reads decks, and
-/// the paste is one no format read whole, or the assistant is at it, or it
-/// left a sentence.
+/// Whether the import dialog shows the assistant: the paste is one no
+/// format read whole, or the assistant is at it, or it left a sentence.
+/// Where Central reads no decks its button is drawn off, its tooltip saying
+/// why.
 pub(super) fn assist_shown(state: &crate::lobby::LobbyState) -> bool {
     let assist = &state.assist;
-    assist.shows(Task::Deck)
-        && (deck::offered(state)
-            || assist.core.running(Task::Deck)
-            || assist.core.said(Task::Deck).is_some())
+    deck::wanted(state) || assist.core.running(Task::Deck) || assist.core.said(Task::Deck).is_some()
 }
 
 pub(super) fn assist_key(state: &crate::lobby::LobbyState) -> Option<AssistKey> {
@@ -566,7 +564,9 @@ pub(super) fn assist_key(state: &crate::lobby::LobbyState) -> Option<AssistKey> 
         running: assist.core.running(Task::Deck),
         progress: assist.progress(Task::Deck),
         said: assist.core.said(Task::Deck),
-        hold: assist.core.hold(Task::Deck),
+        hold: assist
+            .off(Task::Deck)
+            .or_else(|| assist.core.hold(Task::Deck)),
         tiers: assist.tiers().to_vec(),
         tier: assist.core.tier(),
         via: assist.via(lang),
@@ -613,9 +613,11 @@ fn assist_block(commands: &mut Commands, kit: Kit, lang: Lang, assist: &Assist) 
             Press::Assist(Action::Cancel(Task::Deck)),
         )
     } else {
+        // Off where Central reads no decks, its tooltip saying why; held
+        // while the day is spent or another job runs.
         let live = assist
-            .core
-            .hold(Task::Deck)
+            .off(Task::Deck)
+            .or_else(|| assist.core.hold(Task::Deck))
             .map_or(Live::Yes, |hold| Live::No(hold.text(lang)));
         controls::button_with_icon(
             commands,
@@ -630,6 +632,10 @@ fn assist_block(commands: &mut Commands, kit: Kit, lang: Lang, assist: &Assist) 
     };
     let head = line(commands, kit, &[mark, offer, ask]);
     commands.entity(column).add_child(head);
+    if assist.off(Task::Deck).is_some() {
+        // No tiers, no provider and nothing sent: the button says why.
+        return column;
+    }
     let meta = draw::meta_row(commands, kit, assist, lang, Task::Deck, None);
     commands.entity(column).add_child(meta);
     if !running && let Some(privacy) = assist.privacy(lang) {

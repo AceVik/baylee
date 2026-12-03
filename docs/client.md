@@ -5623,13 +5623,21 @@ die IO"). The wire, the limits and the provider settings are Central's
 filling, the deck's reading) and `lobby::assistant` (the calls, the three
 places that ask).
 
-**What is offered decides what is drawn.** The lobby asks Central for the
-offer while the builder or the form for a new table is up, and again every
-five minutes there. No Central account, a Central without the assistant
-(it answers the question with a refusal), an operator who switched it off
-or a provider without a key: nothing is drawn, nothing leaves a gap, and
-`Ctrl/Cmd+J` does nothing. The day's requests spent: the entry stays, its
-button is off, and one sentence says why.
+**What is offered decides what is live (owner, 3.12.2026).** The lobby
+asks Central for the offer while the builder or the form for a new table is
+up, and again every five minutes there. The controls are always drawn, and
+live only for what Central offers configured; everywhere else they are off,
+and their tooltip says why (`lobby::assistant::Assist::off`): without a
+Central account "The assistant needs a Baylee Central account. Sign in to
+use it."; with one, for a Central without the assistant (it answers the
+question with a refusal), an operator who switched it off, a provider
+without a key or an offer that has not come yet, "Baylee Central doesn't
+offer the assistant right now.". Off, the builder's wand is dimmed and
+opens nothing, and `Ctrl/Cmd+J` does nothing; the Create-table form shows
+"Fill in table" off in place of its prompt; the import dialog keeps "Read with
+the assistant" off, without tiers or the provider's line. The day's
+requests spent: the entry stays, its button is off, and one sentence says
+why.
 
 **One job at a time, paced by the lobby.** Central runs one job per
 account; the client asks once, then polls once a second, each a short call

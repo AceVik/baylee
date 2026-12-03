@@ -11681,6 +11681,9 @@ AssistMarked = Set by the assistant
 AssistTimeout = That took too long. Try fewer words or "Fast".
 AssistUnreadable = The answer wasn't usable. Try other words.
 AssistUnavailable = The assistant isn't available right now.
+# Why the assistant's controls are drawn off: their tooltip.
+AssistNeedsCentral = The assistant needs a Baylee Central account. Sign in to use it.
+AssistNotOffered = Baylee Central doesn't offer the assistant right now.
 AssistRunning = A request is still running. One moment.
 AssistExhausted = Used up for today. More tomorrow.
 AssistBusy = It's busy right now. Try again in a moment.

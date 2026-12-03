@@ -1,8 +1,9 @@
 //! The assistant over the search (`docs/client.md` §"The assistant"): the
 //! wand beside the box, its popover with the prompt, and the line an answer
 //! leaves under the toolbar. What it shows is the lobby's
-//! (`crate::lobby::assistant`); where Central offers no filter, nothing of
-//! it is drawn and nothing leaves a gap.
+//! (`crate::lobby::assistant`). The wand is always there; where Central
+//! offers no filter it is drawn off, and its tooltip says why
+//! (`crate::lobby::assistant::Assist::off`).
 
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;
@@ -20,34 +21,31 @@ const fn press(action: Action) -> Press {
     Press::Assist(action)
 }
 
-/// Whether the wand is drawn: Central offers a filter.
-pub(super) fn shown(env: &Env) -> bool {
-    env.state.assist.shows(Task::Search)
-}
-
 /// Whether the popover's prompt has the caret.
 fn prompt_has_caret(env: &Env) -> bool {
     env.ui().nav == Nav::Field && env.deck().focus() == BuildField::Assist
 }
 
-/// What the toolbar shows of the assistant: the wand lit, and the line an
-/// answer left.
+/// What the toolbar shows of the assistant: the wand lit or off, and the
+/// line an answer left.
 #[derive(Clone, PartialEq)]
 pub(super) struct BarKey {
     lit: bool,
+    off: Option<Phrase>,
     note: Option<String>,
 }
 
-pub(super) fn bar_key(env: &Env) -> Option<BarKey> {
+pub(super) fn bar_key(env: &Env) -> BarKey {
     let assist = &env.state.assist;
-    shown(env).then(|| BarKey {
+    BarKey {
         lit: assist.search.open || assist.core.running(Task::Search),
+        off: assist.off(Task::Search),
         note: assist
             .search
             .landed
             .as_ref()
             .map(|landed| landed.note.clone()),
-    })
+    }
 }
 
 /// Everything the popover shows: it is drawn again when one of them moves.
@@ -86,9 +84,22 @@ pub(super) fn pop_key(env: &Env) -> Option<PopKey> {
     })
 }
 
-/// The wand between the search and the gear.
+/// The wand between the search and the gear; drawn off, its tooltip saying
+/// why, where Central offers no filter.
 pub(super) fn wand(commands: &mut Commands, env: &Env) -> Entity {
     let assist = &env.state.assist;
+    let lang = env.lang();
+    if let Some(off) = assist.off(Task::Search) {
+        // "Assistant — Baylee Central doesn't offer the assistant right now."
+        let reason = format!("{} — {}", Phrase::AssistName.text(lang), off.text(lang));
+        return icon_button_off(
+            commands,
+            env.kit,
+            crate::hud::glyph::ASSIST,
+            &reason,
+            (press(Action::Toggle), stop("assist")),
+        );
+    }
     let lit = assist.search.open || assist.core.running(Task::Search);
     let wand = icon_button(
         commands,
@@ -98,7 +109,7 @@ pub(super) fn wand(commands: &mut Commands, env: &Env) -> Entity {
         (press(Action::Toggle), stop("assist")),
     );
     super::pool::elevate_icon_button(commands, wand);
-    controls::attach_tooltip(commands, wand, env.kit, Phrase::AssistName.text(env.lang()));
+    controls::attach_tooltip(commands, wand, env.kit, Phrase::AssistName.text(lang));
     wand
 }
 

@@ -29,14 +29,14 @@ fn pasted(state: &LobbyState) -> Option<&str> {
     }
 }
 
-/// Whether the dialog offers the assistant: Central reads decks and no
-/// format read this paste whole.
-pub(crate) fn offered(state: &LobbyState) -> bool {
-    state.assist.shows(Task::Deck)
-        && matches!(
-            state.lobby.builder().transfer(),
-            Some(Transfer::Import(importing)) if importing.for_the_assistant()
-        )
+/// Whether the dialog shows the assistant: no format read this paste whole.
+/// Its button is live where Central reads decks, and drawn off with the
+/// reason where it does not ([`super::Assist::off`]).
+pub(crate) fn wanted(state: &LobbyState) -> bool {
+    matches!(
+        state.lobby.builder().transfer(),
+        Some(Transfer::Import(importing)) if importing.for_the_assistant()
+    )
 }
 
 /// "Read with the assistant": the paste goes as it is.

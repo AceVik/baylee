@@ -165,7 +165,7 @@ pub(super) fn create_sheet(
     };
 
     // ---- The assistant: words into the form (`assistant::table`)
-    if create_assist::shown(state, editing) {
+    if create_assist::shown(editing) {
         body.push(create_assist::block(commands, state, metrics, kit));
     }
 

@@ -146,7 +146,7 @@ struct ToolbarKey {
     loaded: bool,
     commander_pick: Option<bool>,
     /// The assistant's wand and the line its answer left.
-    assist: Option<super::assist::BarKey>,
+    assist: super::assist::BarKey,
 }
 
 /// The pool list's key.
