@@ -451,8 +451,11 @@ def distill_loss(prepared, reference, batch, plans, scope, extra=None):
                 width = student.shape[1]
                 mask = get(prefix + "_mask")[:, t, :width]
                 free = get(prefix + "_free_mask")[:, t, :width]
-                taught = (selected & in_kind[:, t] & differs[:, t] if scope.combat
-                          else torch.zeros_like(selected))
+                # Only attackers and blockers the scope names; any other subset or pair keeps the KL.
+                combat_kinds = [k for k in scope.kinds if k in COMBAT_KINDS]
+                taught = (selected & differs[:, t]
+                          & torch.isin(get("pending_kind")[:, t], torch.tensor(combat_kinds, device=device))
+                          if scope.combat else torch.zeros_like(selected))
                 eligible = (selected & ~taught)[:, None] & mask & (free > 0)
                 kl = torch.where(eligible, _bernoulli_kl(torch.where(eligible, student, 0.),
                                                          torch.where(eligible, ref, 0.)), 0.)
