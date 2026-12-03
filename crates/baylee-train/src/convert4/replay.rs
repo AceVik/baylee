@@ -586,8 +586,11 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             && prov.source == SourceKind4::Net
                             && prov.temperature > super::asks::STOCHASTIC_ABOVE)
                     {
-                        let certifies = crate::features4::supports_behavior_probability4(
-                            &cands, &view, &pending,
+                        let certifies = crate::features4::certifies_behavior_probability4(
+                            asks.contract,
+                            &cands,
+                            &view,
+                            &pending,
                         );
                         if !certifies {
                             prov.clear_behavior_probability();
@@ -595,6 +598,25 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             return Err(format!(
                                 "input {input_n} of seat {seat_u8}: a draw from a menu that \
                                  certifies, without its probability"
+                            ));
+                        } else if matches!(cands.head, HeadKind4::SubsetPick | HeadKind4::PairPick)
+                            && !cur_sidecar.is_some_and(|entry| {
+                                entry.free_mask == target.free_mask
+                                    && crate::features4::combat_draw_is_canonical(
+                                        &cands,
+                                        &pending,
+                                        &target.multi_mask,
+                                        &entry.free_mask,
+                                    )
+                            })
+                        {
+                            // The trainer replays the probability over the
+                            // recorded free entries: they must be the sampler's
+                            // own for the executed answer, not ones re-derived
+                            // in another order.
+                            return Err(format!(
+                                "input {input_n} of seat {seat_u8}: a certified combat draw \
+                                 whose recorded free entries are not the sampler's"
                             ));
                         }
                     }

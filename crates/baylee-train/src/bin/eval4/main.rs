@@ -716,8 +716,10 @@ fn main() -> anyhow::Result<()> {
         // cannot say so; convert4 shows them in a replay only on this word.
         run[baylee_train::convert4::TeamHands::RUN_KEY] = json!(true);
         if collection.purpose == collector::Purpose::OnPolicyTraining {
+            // This collector certifies under the combat contract: its attackers'
+            // subsets and exact blocker assignments carry their probability.
             run["action_probability_contract"] =
-                json!(baylee_train_ops::admission::ACTION_PROBABILITY_CONTRACT);
+                json!(baylee_train_ops::admission::ProbabilityContract::COLLECTED.name());
         }
         if args.inference_batch > 0 {
             // Only batched runs name it, so unbatched records stay as they were.

@@ -308,6 +308,8 @@ impl NetPlayer4 {
                 );
                 // These optional modes can modify categorical logits or the
                 // executed answer. Exclude the menu regardless of this draw.
+                // The menu itself is certified under the contract this
+                // collector records (`ProbabilityContract::COLLECTED`).
                 if provenance.has_logprob
                     && (by_student
                         || self.search_student.is_some()
@@ -316,7 +318,12 @@ impl NetPlayer4 {
                         || self.adaptive.is_some()
                         || self.tactician.is_some()
                         || self.choice_guard.can_change_categorical_answer()
-                        || !crate::features4::supports_behavior_probability4(&cands, view, pending))
+                        || !crate::features4::certifies_behavior_probability4(
+                            baylee_train_ops::admission::ProbabilityContract::COLLECTED,
+                            &cands,
+                            view,
+                            pending,
+                        ))
                 {
                     provenance.clear_behavior_probability();
                 }

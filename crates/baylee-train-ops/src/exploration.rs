@@ -200,9 +200,11 @@ pub enum NetBehavior {
     /// A number: no density; π is the point mass at the net's own answer,
     /// which a played layer answer leaves.
     PointMass,
-    /// No behaviour probability (`has_logprob = false`): a subset, a pair or
-    /// a single choice `injective_categorical_menu_v1` does not certify. π is
-    /// unknown, and so is μ.
+    /// No behaviour probability (`has_logprob = false`): a choice the
+    /// collection's contract does not certify (`admission::ProbabilityContract`):
+    /// under `injective_categorical_menu_v1` every subset and pair, under the
+    /// combat contract the subsets and pairs it leaves out. π is unknown, and
+    /// so is μ.
     Unknown,
 }
 
