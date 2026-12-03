@@ -326,7 +326,8 @@ pub(crate) fn cross_read(root: &Path, scripts_dir: &Path, samples: usize) -> any
     // The token corpus, found the way the run that writes the ledger finds
     // it: a hand-written card that creates a token is read against the same
     // table its generated neighbours name.
-    let tokens = tokengen::TokenLookup::beside(&scripts_root(root, scripts_dir))?;
+    let dir = scripts_root(root, scripts_dir);
+    let tokens = tokengen::TokenLookup::beside(&dir)?;
 
     let index_path = root.join("data/script-index.json");
     let script_index: BTreeMap<String, String> =
@@ -337,6 +338,7 @@ pub(crate) fn cross_read(root: &Path, scripts_dir: &Path, samples: usize) -> any
         return Ok(());
     }
 
+    let lookup = scriptgen::ScriptLookup::new(dir.clone(), script_index);
     let files = card_files(&root.join(crate::layout::SETS_DIR))?;
     let (mut machine, mut not_implemented, mut no_script) = (0, 0, 0);
     // Two drops that used to be anonymous. A `continue` with no
@@ -387,16 +389,16 @@ pub(crate) fn cross_read(root: &Path, scripts_dir: &Path, samples: usize) -> any
             not_implemented += 1;
             continue;
         }
-        let Some(rel) = script_index.get(def.name()) else {
+        let Some(rel) = lookup.index().get(def.name()) else {
             no_script += 1;
             continue;
         };
-        let script_path = scripts_root(root, scripts_dir).join(rel);
+        let script_path = dir.join(rel);
         let Ok(script_text) = fs::read_to_string(&script_path) else {
             no_script += 1;
             continue;
         };
-        let script = scriptgen::parse(&script_text);
+        let script = lookup.parse(&script_text);
         // The transcoder is read at whichever of its two depths this script
         // reaches. Transcoding is the deeper one and needs every clause
         // claimed, which a hand-written card's script almost never offers —
