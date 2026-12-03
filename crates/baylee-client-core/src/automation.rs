@@ -240,7 +240,7 @@ impl RailRow {
     /// — if a state-based action is performed or an ability triggers during
     /// the step, the active player gets priority and another cleanup step
     /// follows. But that window exists only *because* something happened,
-    /// and the engine asks for it when it does. A green button here would
+    /// and the engine asks for it when it does. A lit button here would
     /// therefore be a stop nobody can arrange in advance: on the ordinary
     /// cleanup there is nothing to stop in, and on the exceptional one the
     /// question arrives whether the button was set or not — and stays asked,
@@ -269,8 +269,8 @@ impl RailRow {
 
 /// Which of the two rails a button belongs to: the phases of *your own*
 /// turns, or the phases of *other players'* turns. Both
-/// are priority controls — a red opponent-attackers row means "don't ask
-/// me for blocks", a red own-upkeep row means "don't ask me there".
+/// are priority controls — a skipped opponent-attackers row means "don't ask
+/// me for blocks", a skipped own-upkeep row means "don't ask me there".
 #[derive(
     Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, serde::Serialize, serde::Deserialize,
 )]
@@ -296,8 +296,38 @@ impl RailSide {
     }
 }
 
-/// Per-step standing orders for both rails: green means "I want priority
-/// here", red means "skip — take no action and move on".
+/// What one button of the rail orders.
+///
+/// Three, since the owner's report 01a23872 (03.12.2026): a stop the
+/// client's own skipping runs past was not the stop he had set.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum RailStop {
+    /// Dim: the client passes priority here for the seat.
+    Skip,
+    /// Lit: the table stops here and asks, unless the player asked the
+    /// client to skip ahead (the autopilot, or
+    /// [`crate::prefs::AutoRules::skip_opponent_turns`]).
+    Stop,
+    /// Red: the table stops here and asks even then.
+    Hard,
+}
+
+impl RailStop {
+    /// The next order a press puts on the button: each press holds harder,
+    /// and the hardest goes back to skipping.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Skip => Self::Stop,
+            Self::Stop => Self::Hard,
+            Self::Hard => Self::Skip,
+        }
+    }
+}
+
+/// Per-step standing orders for both rails: a lit step means "I want
+/// priority here", a dim one "skip — take no action and move on", and a red
+/// one "ask me here even while skipping ahead" ([`RailStop`]).
 ///
 /// A fresh account starts on [`RailPreset::Standard`]: the owner's word of
 /// 12.11.2026, that every player starts as his own account plays on the live
@@ -306,14 +336,29 @@ impl RailSide {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct PhaseOrders {
-    /// `true` = red (skip) at that rail index, per side.
+    /// `true` = skip at that rail index, per side.
     skip: [[bool; 12]; 2],
+    /// `true` = a hard stop ([`RailStop::Hard`]) at that rail index, per
+    /// side. Read only where `skip` is `false`, so the stored pair has no
+    /// fourth state, and a client that knows two states reads a hard stop
+    /// as the stop it also is. Such a client drops the field when it saves
+    /// the account's preferences, and the hard stops are plain stops again.
+    ///
+    /// Left out of a stored blob that has none, which is every blob from
+    /// before it.
+    #[serde(skip_serializing_if = "none_hard")]
+    hard: [[bool; 12]; 2],
     /// The keyboard-selected button (side + row), for Shift+W/S + Space.
     ///
     /// Never stored: which button the keyboard is resting on is a property
     /// of this screen right now, not of the account.
     #[serde(skip)]
     selected: Option<(RailSide, RailRow)>,
+}
+
+/// Whether a table of hard stops holds none.
+fn none_hard(hard: &[[bool; 12]; 2]) -> bool {
+    hard.iter().flatten().all(|hard| !hard)
 }
 
 impl Default for PhaseOrders {
@@ -328,26 +373,50 @@ impl PhaseOrders {
     pub fn of(preset: RailPreset) -> Self {
         Self {
             skip: preset.table(),
+            hard: [[false; 12]; 2],
             selected: None,
         }
     }
 
-    /// Toggles a button between green (priority) and red (skip).
+    /// Moves a button on to its next order: skip, stop, hard stop, skip
+    /// ([`RailStop::next`]). Every press of a rail button comes here — the
+    /// pointer's, the keyboard's and the settings page's.
     ///
     /// A row the rules hand no priority in has nothing to toggle, and this
     /// is where that is enforced rather than in the drawing: a rail that
-    /// merely *drew* the untap row as unclickable would still turn green
+    /// merely *drew* the untap row as unclickable would still light up
     /// under a keyboard, a preset, or a stored blob from a client that had
     /// the button. See [`RailRow::grants_priority`].
     pub fn toggle(&mut self, side: RailSide, row: RailRow) {
+        self.set(side, row, self.stop(side, row).next());
+    }
+
+    /// Puts one button to `stop`; nothing on a row without priority.
+    pub fn set(&mut self, side: RailSide, row: RailRow, stop: RailStop) {
         if !row.grants_priority() {
             return;
         }
-        let i = row.index();
-        self.skip[side.index()][i] = !self.skip[side.index()][i];
+        let (s, i) = (side.index(), row.index());
+        self.skip[s][i] = stop == RailStop::Skip;
+        self.hard[s][i] = stop == RailStop::Hard;
     }
 
-    /// Whether a button is red (skip).
+    /// What a button orders.
+    ///
+    /// Always [`RailStop::Skip`] for a step no player receives priority in,
+    /// whatever the stored table says — there is no window there to stop in.
+    #[must_use]
+    pub fn stop(&self, side: RailSide, row: RailRow) -> RailStop {
+        if self.is_skipped(side, row) {
+            RailStop::Skip
+        } else if self.hard[side.index()][row.index()] {
+            RailStop::Hard
+        } else {
+            RailStop::Stop
+        }
+    }
+
+    /// Whether a button skips.
     ///
     /// Always true for a step no player receives priority in, whatever the
     /// stored table says — there is no window there to stop in.
@@ -356,16 +425,23 @@ impl PhaseOrders {
         !row.grants_priority() || self.skip[side.index()][row.index()]
     }
 
-    /// Whether the given (phase, step) falls on a red row, given whose
+    /// What the button under the given (phase, step) orders, given whose
     /// turn it currently is.
     #[must_use]
-    pub fn is_skipped_at(&self, active_is_mine: bool, phase: Phase, step: Step) -> bool {
+    pub fn stop_at(&self, active_is_mine: bool, phase: Phase, step: Step) -> RailStop {
         let side = if active_is_mine {
             RailSide::Mine
         } else {
             RailSide::Theirs
         };
-        self.is_skipped(side, RailRow::current(phase, step))
+        self.stop(side, RailRow::current(phase, step))
+    }
+
+    /// Whether the given (phase, step) falls on a skipped row, given whose
+    /// turn it currently is.
+    #[must_use]
+    pub fn is_skipped_at(&self, active_is_mine: bool, phase: Phase, step: Step) -> bool {
+        self.stop_at(active_is_mine, phase, step) == RailStop::Skip
     }
 
     /// The keyboard-selected button, if any.
@@ -424,33 +500,34 @@ impl PhaseOrders {
         self.selected = Some(at(flat));
     }
 
-    /// One rail as (row, skipped) pairs, for drawing.
-    pub fn rows_for(&self, side: RailSide) -> impl Iterator<Item = (RailRow, bool)> + '_ {
-        RAIL_ROWS
-            .into_iter()
-            .map(move |r| (r, self.is_skipped(side, r)))
+    /// One rail as (row, order) pairs, for drawing.
+    pub fn rows_for(&self, side: RailSide) -> impl Iterator<Item = (RailRow, RailStop)> + '_ {
+        RAIL_ROWS.into_iter().map(move |r| (r, self.stop(side, r)))
     }
 
     /// Whether two order sets are identical (cheap change detection).
     #[must_use]
     pub fn same_as(&self, other: &Self) -> bool {
-        self.skip == other.skip && self.selected == other.selected
+        self.skip == other.skip && self.hard == other.hard && self.selected == other.selected
     }
 
     /// Puts the whole rail to a preset, leaving the keyboard selection alone.
+    /// A preset has no hard stops, so it takes them all down.
     pub fn set_to(&mut self, preset: RailPreset) {
         self.skip = preset.table();
+        self.hard = [[false; 12]; 2];
     }
 
     /// Whether the rail is exactly this preset.
     ///
     /// Which is how the chips are drawn lit: a preset is a starting point, and
     /// the moment one button is toggled by hand the rail is the player's own
-    /// again and no chip should go on claiming it.
+    /// again and no chip should go on claiming it. A hard stop is such a
+    /// press: no preset has one.
     ///
-    /// Read row by row as the rail is drawn ([`Self::is_skipped`]), not as
-    /// the table is stored: untap and cleanup are red whatever a blob says of
-    /// them, so a stored rail that differs from a preset only there is that
+    /// Read row by row as the rail is drawn ([`Self::stop`]), not as the
+    /// table is stored: untap and cleanup skip whatever a blob says of them,
+    /// so a stored rail that differs from a preset only there is that
     /// preset. The owner's own stored rail is the case: it says `false` on
     /// both, and it is [`RailPreset::Standard`].
     #[must_use]
@@ -459,7 +536,7 @@ impl PhaseOrders {
         RailSide::BOTH.into_iter().all(|side| {
             RAIL_ROWS
                 .into_iter()
-                .all(|row| self.is_skipped(side, row) == preset.is_skipped(side, row))
+                .all(|row| self.stop(side, row) == preset.stop(side, row))
         })
     }
 }
@@ -467,17 +544,17 @@ impl PhaseOrders {
 /// A ready-made rail.
 ///
 /// Four of them, because a preset with no way back is a trap: competitive
-/// stops turn seventeen of the twenty-four buttons red, and clicking them
-/// green again one at a time is not an undo. That argument is also why the
+/// stops skip seventeen of the twenty-four buttons, and lighting them
+/// again one at a time is not an undo. That argument is also why the
 /// default is one of them ([`Self::Standard`]) rather than living only in
 /// `PhaseOrders::default`: [`PhaseOrders::is`] lights a chip on a match, so a
 /// default nothing can name draws a fresh account with no chip lit and
 /// nothing to click to get back to it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum RailPreset {
-    /// Green everywhere. The safest rail there is, and slow.
+    /// A stop everywhere. The safest rail there is, and slow.
     EveryStep,
-    /// Green everywhere a decision is made, red in the five steps where one
+    /// A stop everywhere a decision is made, a skip in the five steps where one
     /// is not: untap, upkeep, draw, combat damage and cleanup.
     QuietSteps,
     /// The stops a game is played at, and no others: a player's own two main
@@ -541,7 +618,7 @@ impl RailPreset {
     }
 }
 
-/// The rail that is red everywhere but at `stops`.
+/// The rail that skips everywhere but at `stops`.
 fn red_but_at(stops: &[(RailSide, RailRow)]) -> [[bool; 12]; 2] {
     let mut skip = [[true; 12]; 2];
     for (side, row) in stops {
@@ -550,15 +627,15 @@ fn red_but_at(stops: &[(RailSide, RailRow)]) -> [[bool; 12]; 2] {
     skip
 }
 
-/// The nine windows [`RailPreset::Standard`] keeps green, which is where a
+/// The nine windows [`RailPreset::Standard`] keeps as stops, which is where a
 /// fresh account stops.
 ///
 /// The owner's own rail, read off his account on the live server on
 /// 12.11.2026 and made every player's start by his word of that day (the
 /// stored table is in this module's tests, verbatim). It is
 /// [`COMPETITIVE_STOPS`] and two more: on another player's turn it stops in
-/// both of their main phases as well. Both declaration rows are green on both
-/// sides, for the reason given there: red is not "pass" in a declaration
+/// both of their main phases as well. Both declaration rows are stops on both
+/// sides, for the reason given there: a skip is not "pass" in a declaration
 /// step.
 const STANDARD_STOPS: [(RailSide, RailRow); 9] = [
     (RailSide::Mine, RailRow::Main1),
@@ -572,10 +649,10 @@ const STANDARD_STOPS: [(RailSide, RailRow); 9] = [
     (RailSide::Theirs, RailRow::EndStep),
 ];
 
-/// The five rows [`RailPreset::QuietSteps`] turns red, on both sides.
+/// The five rows [`RailPreset::QuietSteps`] skips, on both sides.
 ///
 /// Untap and cleanup are on the list for completeness rather than for effect:
-/// both are dead rows ([`RailRow::grants_priority`]) and read as red whatever
+/// both are dead rows ([`RailRow::grants_priority`]) and read as skipped whatever
 /// any preset writes. The other three are on it because the window is real
 /// and empty: at upkeep and at draw nothing has changed since the end step
 /// before, and combat damage is resolved before priority is handed back, so
@@ -591,17 +668,17 @@ const QUIET_ROWS: [RailRow; 5] = [
     RailRow::Cleanup,
 ];
 
-/// The seven windows [`RailPreset::Competitive`] keeps green.
+/// The seven windows [`RailPreset::Competitive`] keeps as stops.
 ///
 /// Four of them are there because a player wants them: both of their own main
 /// phases, and the end step of an opponent's turn, which is where an instant
 /// goes.
 ///
-/// The other three are there because **red is not "pass" in a combat
-/// declaration step**. [`auto_answer`] turns a red row into
+/// The other three are there because **a skip is not "pass" in a combat
+/// declaration step**. [`auto_answer`] turns a skipped row into
 /// `DeclareNoAttackers` / `DeclareNoBlockers`, which is a decision and not a
 /// skipped window, so the row on whichever side actually asks this seat to
-/// declare has to stay green: attackers on its own turn, blockers on an
+/// declare has to stay a stop: attackers on its own turn, blockers on an
 /// opponent's. A preset that got this wrong would not merely stop asking — it
 /// would decline every block for the rest of the game.
 ///
@@ -628,12 +705,16 @@ pub enum AutoPilot {
     ToNextPhase {
         /// The phase the button was pressed in.
         from: Phase,
+        /// The step the button was pressed in, as the rail names it.
+        row: RailRow,
     },
     /// Pass priority (and declare no attackers) until the turn changes
     /// ("End turn"). Blockers and real decisions still go to the player.
     ToNextTurn {
         /// The turn number the button was pressed in.
         from_turn: u32,
+        /// The step the button was pressed in, as the rail names it.
+        row: RailRow,
     },
 }
 
@@ -642,8 +723,23 @@ impl AutoPilot {
     #[must_use]
     pub fn reached(&self, phase: Phase, turn: u32) -> bool {
         match self {
-            Self::ToNextPhase { from } => phase != *from,
-            Self::ToNextTurn { from_turn } => turn != *from_turn,
+            Self::ToNextPhase { from, .. } => phase != *from,
+            Self::ToNextTurn { from_turn, .. } => turn != *from_turn,
+        }
+    }
+
+    /// Whether the autopilot was engaged in the step `row` names.
+    ///
+    /// Its life is one phase or one turn, so the row is the window it was
+    /// pressed in (an extra combat aside). A hard stop does not hold it
+    /// there: the press that engaged it was the player's answer to that
+    /// window.
+    #[must_use]
+    pub fn pressed_in(&self, row: RailRow) -> bool {
+        match self {
+            Self::ToNextPhase { row: from, .. } | Self::ToNextTurn { row: from, .. } => {
+                *from == row
+            }
         }
     }
 }
@@ -719,10 +815,17 @@ pub struct Situation {
 /// is, the per-step rail, the account's automation rules and an optional
 /// autopilot, what is answered without asking?
 ///
-/// The rule of thumb: a red row means "I do nothing here" (pass, no
+/// The rule of thumb: a skipped row means "I do nothing here" (pass, no
 /// attackers, no blockers), the autopilot means "fast-forward to the
 /// boundary, but never make a real decision for me", and the rules are the
 /// same promise for the questions that are not really questions.
+///
+/// A hard stop ([`RailStop::Hard`]) holds against the two ways of skipping
+/// ahead, the autopilot and `skip_opponent_turns`, everywhere but the window
+/// the autopilot was pressed in. One answer above them still outranks it:
+/// a window with nothing to answer with is passed under
+/// `pass_when_nothing_to_do`. Nor does it reach an engine hold (F6, F7),
+/// which the engine keeps and under which this is never asked.
 ///
 /// One line that is deliberately *not* here: `skip_opponent_turns` passes
 /// priority on an opponent's turn and nothing more. It never declines a
@@ -739,8 +842,12 @@ pub fn auto_answer(
     if !at.mine {
         return AutoAnswer::None;
     }
-    let skipped = orders.is_skipped_at(at.active_is_mine, at.phase, at.step);
-    let quiet_turn = rules.skip_opponent_turns && !at.active_is_mine;
+    let stop = orders.stop_at(at.active_is_mine, at.phase, at.step);
+    let skipped = stop == RailStop::Skip;
+    let row = RailRow::current(at.phase, at.step);
+    let hard = stop == RailStop::Hard && !pilot.is_some_and(|pilot| pilot.pressed_in(row));
+    let pilot = pilot.filter(|_| !hard);
+    let quiet_turn = rules.skip_opponent_turns && !at.active_is_mine && !hard;
     match pending {
         // Nothing to answer with is nothing to answer with, stack or no
         // stack. This rule fires only when the seat has no land, no spell, no
@@ -757,7 +864,7 @@ pub fn auto_answer(
         // for the player, by this rule or any below: passing it settles the
         // payment, and a miracle or a tax left short is a spell lost. Its
         // lands are offered and nothing else is, so every rule here reads it
-        // as a quiet window — a red draw step and `skip_opponent_turns` alike,
+        // as a quiet window — a skipped draw step and `skip_opponent_turns` alike,
         // which is exactly where a miracle is revealed.
         Pending::Priority { .. } if at.owing => AutoAnswer::None,
         Pending::Priority { .. } if at.item_stack => AutoAnswer::None,
@@ -767,7 +874,7 @@ pub fn auto_answer(
             AutoAnswer::Pass
         }
         // Every other automatic pass stops while the other side has something
-        // on the stack. A red rail row means "I do nothing here when nothing
+        // on the stack. A skipped rail row means "I do nothing here when nothing
         // is happening"; it never meant "let their sorcery resolve
         // unanswered", and without this line it did, because `Situation`
         // carried no stack at all. The same goes for `skip_opponent_turns`
@@ -776,7 +883,7 @@ pub fn auto_answer(
         Pending::Priority { .. } if at.opposing_stack => AutoAnswer::None,
         // A cleanup window is the game's, not the player's: it opens only
         // because the step's check performed a state-based action or found
-        // a triggered ability (CR 514.3a). The row is dead, so its red is
+        // a triggered ability (CR 514.3a). The row is dead, so its skip is
         // no order anybody gave, and a fast-forward or a skipped turn was
         // asked for before whatever opened the window had happened. The
         // seat's own trigger on the stack is still news to the seat, so it
@@ -955,9 +1062,9 @@ mod tests {
 
     #[test]
     fn a_default_client_still_asks_wherever_the_game_is_played() {
-        // The default rail is not green everywhere (`STANDARD_STOPS`). What
+        // The default rail is not a stop everywhere (`STANDARD_STOPS`). What
         // that must not cost is this: in a window where the player has
-        // something to do, on a row the default keeps green, a fresh account
+        // something to do, on a row the default keeps as a stop, a fresh account
         // with a fresh account's rules is asked.
         let orders = PhaseOrders::default();
         for (active_is_mine, phase, step) in [
@@ -983,12 +1090,12 @@ mod tests {
 
     /// The one thing a preset must never do.
     ///
-    /// A red row is `DeclareNoAttackers` / `DeclareNoBlockers` in a
-    /// declaration step, not a pass — so a preset that reds the row where
+    /// A skipped row is `DeclareNoAttackers` / `DeclareNoBlockers` in a
+    /// declaration step, not a pass — so a preset that skips the row where
     /// *this* seat is the one declaring would not stop asking, it would
     /// answer, for the rest of the game. The test is written through
     /// `auto_answer` rather than against the table, because the table is not
-    /// the claim: what a red row means there is.
+    /// the claim: what a skipped row means there is.
     #[test]
     fn no_preset_ever_declares_for_its_player() {
         for preset in RailPreset::ALL {
@@ -1132,8 +1239,8 @@ mod tests {
     /// value for value, his row first and the others' second.
     ///
     /// Compared on the rows a player can set. The blob says `false` on untap
-    /// and on cleanup, which read red whatever is stored
-    /// ([`RailRow::grants_priority`]); the preset writes them red.
+    /// and on cleanup, which read as skipped whatever is stored
+    /// ([`RailRow::grants_priority`]); the preset writes them skipped.
     #[test]
     fn a_fresh_account_starts_on_the_owners_own_rail() {
         const LIVE: &str = r#"{"skip": [
@@ -1156,7 +1263,7 @@ mod tests {
             }
         }
         // And said as stops, so a row that moved is named by the failure:
-        // nine, and on no side a declaration among the red ones.
+        // nine, and on no side a declaration among the skipped ones.
         let stops = |side| {
             RAIL_ROWS
                 .into_iter()
@@ -1198,8 +1305,8 @@ mod tests {
             }
         }
         // Said the other way round, because this is the half that matters:
-        // every row where a decision is actually made is still green, and the
-        // two declaration rows are green because red is *not* pass there.
+        // every row where a decision is actually made is still a stop, and the
+        // two declaration rows are stops because a skip is *not* pass there.
         for side in RailSide::BOTH {
             for row in [
                 RailRow::Main1,
@@ -1210,21 +1317,21 @@ mod tests {
                 RailRow::Main2,
                 RailRow::EndStep,
             ] {
-                assert!(!orders.is_skipped(side, row), "{side:?} {row:?} went red");
+                assert!(!orders.is_skipped(side, row), "{side:?} {row:?} is skipped");
             }
         }
     }
 
     #[test]
-    fn a_red_row_passes_and_stays_out_of_combat() {
-        // From the all-green preset, so a toggle here means "turn this row
-        // red" — three of the twelve rows start red now, and a test that
-        // toggled one of those would be turning it green.
+    fn a_skipped_row_passes_and_stays_out_of_combat() {
+        // From the every-step preset, so the rows set here are skipped by
+        // hand — three of the twelve rows start skipped on the default, and a
+        // test that started there would be changing nothing.
         let mut orders = PhaseOrders::of(RailPreset::EveryStep);
         orders.set_to(RailPreset::EveryStep);
-        orders.toggle(RailSide::Mine, RailRow::Attackers);
-        orders.toggle(RailSide::Mine, RailRow::Blockers);
-        orders.toggle(RailSide::Mine, RailRow::Damage);
+        orders.set(RailSide::Mine, RailRow::Attackers, RailStop::Skip);
+        orders.set(RailSide::Mine, RailRow::Blockers, RailStop::Skip);
+        orders.set(RailSide::Mine, RailRow::Damage, RailStop::Skip);
         assert_eq!(
             auto_answer(
                 &priority_pending(),
@@ -1271,7 +1378,7 @@ mod tests {
             ),
             AutoAnswer::DeclareNoBlockers
         );
-        // …but a green row in the same phase is untouched.
+        // …but a stop in the same phase is untouched.
         assert_eq!(
             auto_answer(
                 &priority_pending(),
@@ -1282,7 +1389,7 @@ mod tests {
             ),
             AutoAnswer::None
         );
-        // …and the opponent rail is a separate switch: my red rows do not
+        // …and the opponent rail is a separate switch: my skipped rows do not
         // skip the opponent's turn.
         assert_eq!(
             auto_answer(
@@ -1296,7 +1403,7 @@ mod tests {
         );
     }
 
-    /// A red row means "I do nothing here when nothing is happening". It
+    /// A skipped row means "I do nothing here when nothing is happening". It
     /// never meant "let their sorcery resolve unanswered", and it did:
     /// `Situation` carried no stack, so every automatic pass fired straight
     /// through an opponent's spell.
@@ -1304,7 +1411,7 @@ mod tests {
     /// game, so nothing standing passes it. The dead row reads as skipped,
     /// yet it does not pass; neither does the autopilot of either kind, nor
     /// skipping the opponent's turn, with no opposing stack in any of them.
-    /// The end step, one row earlier, is the refusing half: the same red row
+    /// The end step, one row earlier, is the refusing half: the same skipped row
     /// and the same pilot do pass there.
     #[test]
     fn a_cleanup_window_is_always_asked() {
@@ -1320,8 +1427,12 @@ mod tests {
         let pilots = [
             AutoPilot::ToNextPhase {
                 from: Phase::Ending,
+                row: RailRow::EndStep,
             },
-            AutoPilot::ToNextTurn { from_turn: 3 },
+            AutoPilot::ToNextTurn {
+                from_turn: 3,
+                row: RailRow::Main1,
+            },
         ];
         for pilot in &pilots {
             assert_eq!(
@@ -1347,11 +1458,11 @@ mod tests {
         );
 
         let end = at(true, true, Phase::Ending, Step::End);
-        let mut red_end = PhaseOrders::of(RailPreset::EveryStep);
-        red_end.set_to(RailPreset::EveryStep);
-        red_end.toggle(RailSide::Mine, RailRow::EndStep);
+        let mut skipped_end = PhaseOrders::of(RailPreset::EveryStep);
+        skipped_end.set_to(RailPreset::EveryStep);
+        skipped_end.set(RailSide::Mine, RailRow::EndStep, RailStop::Skip);
         assert_eq!(
-            auto_answer(&priority_pending(), end, &red_end, &rules, None),
+            auto_answer(&priority_pending(), end, &skipped_end, &rules, None),
             AutoAnswer::Pass
         );
         for pilot in &pilots {
@@ -1365,11 +1476,11 @@ mod tests {
 
     #[test]
     fn nothing_automatic_passes_while_the_other_side_has_the_stack() {
-        // From all-green, so the toggle below reddens a row rather than
-        // greening one the new default already had red.
+        // From every-step, so the row set below is skipped by hand rather
+        // than left as the new default already had it.
         let mut orders = PhaseOrders::of(RailPreset::EveryStep);
         orders.set_to(RailPreset::EveryStep);
-        orders.toggle(RailSide::Mine, RailRow::Damage);
+        orders.set(RailSide::Mine, RailRow::Damage, RailStop::Skip);
         let held = Situation {
             opposing_stack: true,
             ..at(true, true, Phase::Combat, Step::CombatDamage)
@@ -1388,7 +1499,8 @@ mod tests {
                 &PhaseOrders::of(RailPreset::EveryStep),
                 &RULES,
                 Some(&AutoPilot::ToNextPhase {
-                    from: Phase::Combat
+                    from: Phase::Combat,
+                    row: RailRow::CombatBegin
                 }),
             ),
             AutoAnswer::None
@@ -1445,9 +1557,9 @@ mod tests {
     }
 
     #[test]
-    fn a_red_opponent_blockers_row_declines_to_block_on_their_turn() {
+    fn a_skipped_opponent_blockers_row_declines_to_block_on_their_turn() {
         let mut orders = PhaseOrders::of(RailPreset::EveryStep);
-        orders.toggle(RailSide::Theirs, RailRow::Blockers);
+        orders.set(RailSide::Theirs, RailRow::Blockers, RailStop::Skip);
         assert_eq!(
             auto_answer(
                 &Pending::ChooseBlockers {
@@ -1470,7 +1582,7 @@ mod tests {
             ),
             AutoAnswer::DeclareNoBlockers
         );
-        // On MY turn the same row is green and I am asked.
+        // On MY turn the same row is a stop and I am asked.
         assert_eq!(
             auto_answer(
                 &Pending::ChooseBlockers {
@@ -1496,12 +1608,12 @@ mod tests {
     }
 
     /// A creature that must block if able (CR 509.1c) makes the empty
-    /// declaration one the engine refuses, so the red row that declines
+    /// declaration one the engine refuses, so the skipped row that declines
     /// blocks asks instead.
     #[test]
-    fn a_red_blockers_row_asks_when_a_creature_must_block() {
+    fn a_skipped_blockers_row_asks_when_a_creature_must_block() {
         let mut orders = PhaseOrders::of(RailPreset::EveryStep);
-        orders.toggle(RailSide::Theirs, RailRow::Blockers);
+        orders.set(RailSide::Theirs, RailRow::Blockers, RailStop::Skip);
         let (blocker, lure) = (
             baylee_core::ids::ObjectId::new(7, 0),
             baylee_core::ids::ObjectId::new(8, 0),
@@ -1588,6 +1700,7 @@ mod tests {
         let orders = PhaseOrders::of(RailPreset::EveryStep);
         let pilot = AutoPilot::ToNextPhase {
             from: Phase::FirstMain,
+            row: RailRow::Main1,
         };
         assert_eq!(
             auto_answer(
@@ -1627,7 +1740,10 @@ mod tests {
             AutoAnswer::None
         );
         // …while End Turn declines the attack and stops at the boundary.
-        let end_turn = AutoPilot::ToNextTurn { from_turn: 3 };
+        let end_turn = AutoPilot::ToNextTurn {
+            from_turn: 3,
+            row: RailRow::Main1,
+        };
         assert_eq!(
             auto_answer(
                 &Pending::ChooseAttackers {
@@ -1654,9 +1770,152 @@ mod tests {
         assert!(!end_turn.reached(Phase::Ending, 3));
         assert!(
             AutoPilot::ToNextPhase {
-                from: Phase::Combat
+                from: Phase::Combat,
+                row: RailRow::CombatBegin
             }
             .reached(Phase::SecondMain, 3)
+        );
+    }
+
+    /// Each press holds harder, and the hardest goes back to skipping
+    /// (report 01a23872). A row without priority takes none of it.
+    #[test]
+    fn a_press_steps_a_button_through_skip_stop_and_hard_stop() {
+        let mut orders = PhaseOrders::of(RailPreset::Standard);
+        let (side, row) = (RailSide::Mine, RailRow::Upkeep);
+        assert_eq!(orders.stop(side, row), RailStop::Skip);
+        orders.toggle(side, row);
+        assert_eq!(orders.stop(side, row), RailStop::Stop);
+        orders.toggle(side, row);
+        assert_eq!(orders.stop(side, row), RailStop::Hard);
+        assert!(!orders.is_skipped(side, row), "a hard stop is a stop");
+        orders.toggle(side, row);
+        assert_eq!(orders.stop(side, row), RailStop::Skip);
+        assert!(orders.is(RailPreset::Standard), "the full round is no edit");
+
+        orders.set(side, RailRow::Main1, RailStop::Hard);
+        assert!(
+            !orders.is(RailPreset::Standard),
+            "no preset has a hard stop"
+        );
+        assert!(!orders.same_as(&PhaseOrders::default()));
+        orders.set_to(RailPreset::Standard);
+        assert_eq!(orders.stop(side, RailRow::Main1), RailStop::Stop);
+        assert!(orders.same_as(&PhaseOrders::default()));
+
+        for dead in [RailRow::Untap, RailRow::Cleanup] {
+            orders.set(side, dead, RailStop::Hard);
+            assert_eq!(orders.stop(side, dead), RailStop::Skip);
+        }
+    }
+
+    /// A rail without hard stops is stored as it always was, so a blob from
+    /// before them reads the same and an older client reads a new one; one
+    /// with a hard stop carries it, and a pair no press writes (skipped and
+    /// hard at once) reads as the skip a client of two states sees in it.
+    #[test]
+    fn hard_stops_are_stored_beside_the_rail_and_only_when_there_are_any() {
+        let plain = PhaseOrders::of(RailPreset::Standard);
+        let blob = serde_json::to_string(&plain).expect("writes");
+        assert!(!blob.contains("hard"), "{blob}");
+        let back: PhaseOrders = serde_json::from_str(&blob).expect("reads");
+        assert!(back.same_as(&plain));
+
+        let mut held = plain.clone();
+        held.set(RailSide::Theirs, RailRow::EndStep, RailStop::Hard);
+        let blob = serde_json::to_string(&held).expect("writes");
+        let back: PhaseOrders = serde_json::from_str(&blob).expect("reads");
+        assert_eq!(
+            back.stop(RailSide::Theirs, RailRow::EndStep),
+            RailStop::Hard
+        );
+
+        let mut both = plain;
+        both.skip[RailSide::Mine.index()][RailRow::Upkeep.index()] = true;
+        both.hard[RailSide::Mine.index()][RailRow::Upkeep.index()] = true;
+        assert_eq!(both.stop(RailSide::Mine, RailRow::Upkeep), RailStop::Skip);
+    }
+
+    /// The point of the third state: the autopilot and `skip_opponent_turns`
+    /// run past a stop and stop at a hard one, declarations included; the
+    /// window the autopilot was pressed in is passed, hard or not, since the
+    /// press was the answer to it.
+    #[test]
+    fn a_hard_stop_holds_against_skipping_ahead_but_not_where_the_skip_was_pressed() {
+        let rules = AutoRules {
+            skip_empty_attacks: false,
+            skip_empty_blocks: false,
+            ..RULES
+        };
+        let mut orders = PhaseOrders::of(RailPreset::EveryStep);
+        let main2 = at(true, true, Phase::SecondMain, Step::Main);
+        let end_turn = AutoPilot::ToNextTurn {
+            from_turn: 3,
+            row: RailRow::Main1,
+        };
+        let answer = |orders: &PhaseOrders, at, pilot: &AutoPilot| {
+            auto_answer(&priority_pending(), at, orders, &rules, Some(pilot))
+        };
+        assert_eq!(
+            answer(&orders, main2, &end_turn),
+            AutoAnswer::Pass,
+            "a stop"
+        );
+        orders.set(RailSide::Mine, RailRow::Main2, RailStop::Hard);
+        assert_eq!(
+            answer(&orders, main2, &end_turn),
+            AutoAnswer::None,
+            "a hard stop"
+        );
+        let next_phase = AutoPilot::ToNextPhase {
+            from: Phase::Combat,
+            row: RailRow::Attackers,
+        };
+        orders.set(RailSide::Mine, RailRow::Damage, RailStop::Hard);
+        let damage = at(true, true, Phase::Combat, Step::CombatDamage);
+        assert_eq!(answer(&orders, damage, &next_phase), AutoAnswer::None);
+
+        // Pressed in a hard-stopped main phase, it passes that phase.
+        orders.set(RailSide::Mine, RailRow::Main1, RailStop::Hard);
+        let main1 = at(true, true, Phase::FirstMain, Step::Main);
+        assert_eq!(answer(&orders, main1, &end_turn), AutoAnswer::Pass);
+        assert_eq!(answer(&orders, main2, &end_turn), AutoAnswer::None);
+
+        // "End turn" declines the attack, and a hard attackers row says no.
+        let attack = Pending::ChooseAttackers {
+            player: PlayerId::new(0),
+            attackers: vec![],
+            defenders: Vec::new(),
+            required: Vec::new(),
+            alone: Vec::new(),
+            minimum_required: None,
+            limits: Vec::new(),
+        };
+        let attackers = at(true, true, Phase::Combat, Step::DeclareAttackers);
+        let declare =
+            |orders: &PhaseOrders| auto_answer(&attack, attackers, orders, &rules, Some(&end_turn));
+        assert_eq!(declare(&orders), AutoAnswer::DeclareNoAttackers);
+        orders.set(RailSide::Mine, RailRow::Attackers, RailStop::Hard);
+        assert_eq!(declare(&orders), AutoAnswer::None);
+
+        // Passing through an opponent's turn stops at their hard end step.
+        let quiet = AutoRules {
+            skip_opponent_turns: true,
+            ..rules
+        };
+        let their_end = at(true, false, Phase::Ending, Step::End);
+        let pass = |orders: &PhaseOrders| {
+            auto_answer(&priority_pending(), their_end, orders, &quiet, None)
+        };
+        assert_eq!(pass(&orders), AutoAnswer::Pass);
+        orders.set(RailSide::Theirs, RailRow::EndStep, RailStop::Hard);
+        assert_eq!(pass(&orders), AutoAnswer::None);
+
+        // What sits above it still answers: a window with nothing in it.
+        assert_eq!(
+            auto_answer(&nothing_pending(), their_end, &orders, &quiet, None),
+            AutoAnswer::Pass,
+            "nothing to answer with"
         );
     }
 
@@ -1696,9 +1955,9 @@ mod tests {
     /// one (CR 514.3, 514.3a) — a window the engine opens on its own and
     /// which no button arranged in advance. So a rail button in either is a
     /// stop that can never fire whichever colour it is. A rail that only drew
-    /// them unclickable would still turn one green under a preset, a stored
+    /// them unclickable would still light one under a preset, a stored
     /// blob from a client that had the button, or a keyboard walking onto it
-    /// — and each of those is a green light that means nothing.
+    /// — and each of those is a lit stop that means nothing.
     #[test]
     fn the_steps_nobody_can_arrange_a_stop_in_cannot_be_switched_on() {
         let dead = [RailRow::Untap, RailRow::Cleanup];
@@ -1713,7 +1972,7 @@ mod tests {
                 );
             }
         }
-        // The all-green preset is the other way in, and it must not find one.
+        // The every-step preset is the other way in, and it must not find one.
         orders.set_to(RailPreset::EveryStep);
         for side in RailSide::BOTH {
             for row in dead {
@@ -1731,9 +1990,10 @@ mod tests {
     #[test]
     fn nothing_is_answered_for_someone_elses_choice() {
         let mut orders = PhaseOrders::of(RailPreset::EveryStep);
-        orders.toggle(RailSide::Mine, RailRow::Main1);
+        orders.set(RailSide::Mine, RailRow::Main1, RailStop::Skip);
         let pilot = AutoPilot::ToNextPhase {
             from: Phase::FirstMain,
+            row: RailRow::Main1,
         };
         assert_eq!(
             auto_answer(
@@ -2059,9 +2319,9 @@ mod tests {
     }
 
     /// A payment window is never passed for the player (a miracle revealed
-    /// in a red draw step on an opponent's turn is the case that lost the
+    /// in a skipped draw step on an opponent's turn is the case that lost the
     /// spell): not by `pass_when_nothing_to_do`, whose shape it has, not by
-    /// a red row, not by `skip_opponent_turns`, not by the autopilot.
+    /// a skipped row, not by `skip_opponent_turns`, not by the autopilot.
     #[test]
     fn a_payment_window_is_never_passed_for_the_player() {
         let rules = AutoRules {
@@ -2070,12 +2330,15 @@ mod tests {
             ..RULES
         };
         let mut orders = PhaseOrders::of(RailPreset::EveryStep);
-        orders.toggle(RailSide::Theirs, RailRow::Draw);
+        orders.set(RailSide::Theirs, RailRow::Draw, RailStop::Skip);
         let draw = Situation {
             owing: true,
             ..at(true, false, Phase::Beginning, Step::Draw)
         };
-        let pilot = AutoPilot::ToNextTurn { from_turn: 1 };
+        let pilot = AutoPilot::ToNextTurn {
+            from_turn: 1,
+            row: RailRow::Main1,
+        };
         for (pending, pilot) in [
             (nothing_pending(), None),
             (priority_pending(), None),

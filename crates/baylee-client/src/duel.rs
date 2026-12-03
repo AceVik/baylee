@@ -1472,6 +1472,7 @@ impl Duel {
             return;
         };
         let turn = view.turn;
+        let row = baylee_client_core::automation::RailRow::current(view.phase, view.step);
         let depth = u16::try_from(view.stack.len()).unwrap_or(u16::MAX);
         let hold = !view.stack.is_empty() && !view.priority_held;
         if hold {
@@ -1479,7 +1480,10 @@ impl Duel {
                 baylee_engine::choice::PriorityHold::UntilStackEmpty { depth },
             ));
         }
-        self.autopilot = Some(AutoPilot::ToNextTurn { from_turn: turn });
+        self.autopilot = Some(AutoPilot::ToNextTurn {
+            from_turn: turn,
+            row,
+        });
     }
 
     /// Whether the engine would take a draw offer right now.

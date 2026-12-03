@@ -411,7 +411,15 @@ fn skip_turn_lets_the_whole_current_stack_resolve_first() {
             PriorityHold::UntilStackEmpty { depth: 1 },
         ));
         assert_eq!(duel.outbox(), expected.as_slice());
-        assert_eq!(duel.autopilot, Some(AutoPilot::ToNextTurn { from_turn: 8 }));
+        let row = duel
+            .view
+            .as_ref()
+            .map(|v| baylee_client_core::automation::RailRow::current(v.phase, v.step))
+            .expect("a view");
+        assert_eq!(
+            duel.autopilot,
+            Some(AutoPilot::ToNextTurn { from_turn: 8, row })
+        );
     };
 
     let mut clicked = crate::Duel {

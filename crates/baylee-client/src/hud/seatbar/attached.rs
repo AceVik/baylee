@@ -1710,9 +1710,7 @@ fn spawn_phases(
                     player: seat.player,
                     side,
                     row,
-                    skipped: orders
-                        .rows_for(side)
-                        .any(|(r, skipped)| r == row && skipped),
+                    stop: orders.stop(side, row),
                     live: row.grants_priority(),
                     now: row == current,
                     gold: view.active == seat.player,

@@ -7,7 +7,7 @@
 //! turn belongs to, and a player arranging stops wants the whole
 //! arrangement in front of them.
 
-use baylee_client_core::automation::{RAIL_PHASES, RAIL_ROWS, RailPreset, RailSide};
+use baylee_client_core::automation::{RAIL_PHASES, RAIL_ROWS, RailPreset, RailSide, RailStop};
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::prefs::AutoRule;
 use baylee_client_core::settings_map::Row;
@@ -76,20 +76,25 @@ pub(crate) fn gameplay(out: &mut Out, view: &View) {
             // Lit is a stop, as a marked tile is on the table: the page and
             // the mat say the same thing the same way round (the owner,
             // 12.11.2026, on the marks going under). It was the skipped
-            // step that was lit here until then.
-            let stops = !prefs.orders.is_skipped(side, step);
-            chips.push(controls::chip(
-                out.commands,
-                out.kit,
-                step.name().text(lang),
-                stops,
-                None,
-                false,
-                (
-                    Press::Settings(SettingsPress::ToggleRail(side, step)),
-                    item(id, i),
+            // step that was lit here until then. A hard stop is lit and
+            // rimmed red, as its tile is washed red (report 01a23872).
+            let press = (
+                Press::Settings(SettingsPress::ToggleRail(side, step)),
+                item(id, i),
+            );
+            let name = step.name().text(lang);
+            chips.push(match prefs.orders.stop(side, step) {
+                RailStop::Hard => controls::hard_chip(out.commands, out.kit, name, press),
+                stop => controls::chip(
+                    out.commands,
+                    out.kit,
+                    name,
+                    stop == RailStop::Stop,
+                    None,
+                    false,
+                    press,
                 ),
-            ));
+            });
         }
         lines.push(by_phase(out, &chips));
     }

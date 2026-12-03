@@ -856,6 +856,28 @@ pub fn chip(
     removable: bool,
     action: impl Bundle,
 ) -> Entity {
+    let face = chip_face(commands, kit, text, on, None, count, removable);
+    hit(commands, kit, face, action)
+}
+
+/// A chip that is on and holds harder than on, rimmed in red: a step of the
+/// rail that stops even while the client skips ahead (report 01a23872).
+pub fn hard_chip(commands: &mut Commands, kit: Kit, text: &str, action: impl Bundle) -> Entity {
+    let face = chip_face(commands, kit, text, true, Some(tokens::DANGER), None, false);
+    hit(commands, kit, face, action)
+}
+
+/// A [`chip`]'s visual, rimmed in `rim` when given and as its state says
+/// otherwise.
+fn chip_face(
+    commands: &mut Commands,
+    kit: Kit,
+    text: &str,
+    on: bool,
+    rim: Option<Color>,
+    count: Option<u32>,
+    removable: bool,
+) -> Entity {
     // The visual is 40 under a finger and 32 under a pointer (S4-2); the
     // wrapper is 44 either way under Touch.
     let height = if kit.m.touch() {
@@ -863,11 +885,11 @@ pub fn chip(
     } else {
         kit.m.scaled(32.0)
     };
-    let rest_rim = if on {
+    let rest_rim = rim.unwrap_or(if on {
         tokens::ACCENT
     } else {
         Weight::Secondary.rim()
-    };
+    });
     let face = commands
         .spawn((
             Role::Chip,
@@ -944,7 +966,7 @@ pub fn chip(
             .id();
         commands.entity(face).add_child(mark);
     }
-    hit(commands, kit, face, action)
+    face
 }
 
 /// A row of tabs with an underline under the selected one; counts after

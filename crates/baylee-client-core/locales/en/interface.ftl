@@ -1852,7 +1852,7 @@ SwitchOn = on
 SwitchOff = off
 
 # A lit step is one the table stops at; the client passes the others.
-RailExplain = At a lit step the table stops and asks you; the client passes the others for you. A preset is a place to start: every step is yours to change.
+RailExplain = At a lit step the table stops and asks you; the client passes the others for you. A red step stops even while you skip to the next phase or turn or pass through opponents' turns. Each press moves a step on: off, lit, red. A preset is a place to start: every step is yours to change.
 
 # The button that writes a preset into the rail.
 UsePreset = use

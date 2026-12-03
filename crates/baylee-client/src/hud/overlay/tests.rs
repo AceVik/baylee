@@ -221,8 +221,10 @@ fn duel_not_asking(hold: bool, pilot: bool) -> Duel {
             },
             PlayerId::new(0),
         )),
-        autopilot: pilot
-            .then_some(baylee_client_core::automation::AutoPilot::ToNextTurn { from_turn: 1 }),
+        autopilot: pilot.then_some(baylee_client_core::automation::AutoPilot::ToNextTurn {
+            from_turn: 1,
+            row: baylee_client_core::automation::RailRow::Main1,
+        }),
         ..Duel::default()
     };
     let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();

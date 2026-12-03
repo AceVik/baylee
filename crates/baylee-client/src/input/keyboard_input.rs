@@ -310,9 +310,12 @@ pub(super) fn look_around(
     if fired.has(Action::RailDown) {
         prefs.rail_cursor().move_selection(1);
     }
-    if let Some(phase) = duel.view.as_ref().map(|v| v.phase) {
+    if let Some((phase, step)) = duel.view.as_ref().map(|v| (v.phase, v.step)) {
         if fired.has(Action::NextPhase) {
-            duel.autopilot = Some(AutoPilot::ToNextPhase { from: phase });
+            duel.autopilot = Some(AutoPilot::ToNextPhase {
+                from: phase,
+                row: baylee_client_core::automation::RailRow::current(phase, step),
+            });
         }
         if fired.has(Action::NextTurn) {
             duel.skip_turn();

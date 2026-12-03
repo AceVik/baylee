@@ -9868,9 +9868,26 @@ are buttons rather than a mode: a preset writes twenty-four buttons and then
 has nothing more to do with them. Its chip is drawn lit only while the rail
 still matches, so the first correction by hand puts every chip out and none
 goes on claiming a rail the player has since edited. Which rows
-`Competitive` keeps green is a rules question rather than a taste one — see
+`Competitive` keeps as stops is a rules question rather than a taste one — see
 `docs/keyboard-map.md` §Automation for why a declaration step can never be one
-of the red ones.
+of the skipped ones.
+
+**A button has three orders** (`RailStop`, report 01a23872, 03.12.2026): skip
+(dim), stop (lit), and a hard stop (red), which holds even while the client is
+skipping ahead for the player. Every press of a rail button, on the table, by
+keyboard or on this page, goes through `PhaseOrders::toggle` and moves it on:
+skip, stop, hard stop, skip. In `automation::auto_answer` a hard stop takes the
+autopilot (`Tab`, `⇧Tab`, "Skip turn", the declined attack included) and
+`skip_opponent_turns` off that window, except in the window the autopilot was
+pressed in (`AutoPilot::pressed_in`): that press was the answer to it. One
+answer still outranks it, `pass_when_nothing_to_do` on a window with nothing
+to answer with, and it cannot reach an `F6`/`F7` hold, which the engine keeps
+without asking. The table washes its tile and
+bar in `palette::DANGER` instead of `SEAT_STOP`, and this page rims its chip
+red (`controls::hard_chip`). The pair is stored beside `skip` as `hard`, read
+only where `skip` is off and left out of a blob that has none: a client from
+before it reads a hard stop as a stop, and drops it when it saves the
+account's preferences, after which it is a stop.
 
 `settings::ClientSettings` is the screen's: preview size, interface language,
 the text-view latch, and the gateway address. Those are properties of a

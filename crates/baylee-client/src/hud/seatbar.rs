@@ -41,7 +41,7 @@
 use super::rail::row_visual;
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
-use baylee_client_core::automation::{PhaseOrders, RailSide};
+use baylee_client_core::automation::{PhaseOrders, RailSide, RailStop};
 use baylee_client_core::board::SeatRole;
 use baylee_client_core::seatbar::{
     CELL_GAP, Cell, Density, HALO_OUT, SPLIT_COLUMN_GAP, SPLIT_LIFE_H, SPLIT_NAME_H,
@@ -1486,7 +1486,6 @@ fn steps(
     // is the game" from anywhere on the table — every bar says which step,
     // and gold says whose.
     let is_active_seat = view.active == seat.player;
-    let skipped = |step: RailRow| orders.rows_for(side).any(|(r, s)| r == step && s);
     for phase in baylee_client_core::automation::RAIL_PHASES {
         // A recessed channel joins the steps of one phase. No border or
         // padding: the existing tile arithmetic and hitboxes stay exact.
@@ -1535,7 +1534,7 @@ fn steps(
                     player: seat.player,
                     side,
                     row: step,
-                    skipped: skipped(step),
+                    stop: orders.stop(side, step),
                     live: step.grants_priority(),
                     now: step == current,
                     gold: is_active_seat,
@@ -1567,8 +1566,8 @@ struct TileState {
     player: PlayerId,
     side: RailSide,
     row: RailRow,
-    /// Whether the standing order says to skip this step.
-    skipped: bool,
+    /// What the standing order says of this step.
+    stop: RailStop,
     /// Whether a stop can be arranged here at all (CR 502.4, CR 514.3a).
     live: bool,
     /// Whether the game is in this step.
@@ -1585,8 +1584,8 @@ struct TileState {
 /// One step tile, with separate channels for each claim:
 ///
 /// - A standing stop is lit: a wash on the tile's ground and a bar along its
-///   whole top edge. A skipped step has neither and is written at under half
-///   the ink.
+///   whole top edge. A hard stop wears both in red. A skipped step has
+///   neither and is written at under half the ink.
 /// - Gold fill is the active seat's current live step. Other current steps
 ///   keep their under-tick, including untap and cleanup.
 /// - A frame is keyboard selection, never a standing order.
@@ -1608,7 +1607,7 @@ fn spawn_tile(
     // step light eases them away from as it comes on.
     let rest = if dead {
         palette::PARCHMENT.with_alpha(DEAD_INK)
-    } else if state.skipped {
+    } else if state.stop == RailStop::Skip {
         palette::PARCHMENT.with_alpha(SKIP_INK)
     } else {
         palette::PARCHMENT
@@ -1672,7 +1671,15 @@ fn spawn_tile(
             ..default()
         }]),
     ));
-    let stop = state.live && !state.skipped && !state.lost;
+    let stop = state.live && state.stop != RailStop::Skip && !state.lost;
+    // A hard stop (report 01a23872) is the same stop in red: it holds where
+    // the client skips ahead, and says so in the one colour on the bar that
+    // means "this will not be passed".
+    let lamp = if state.stop == RailStop::Hard {
+        palette::DANGER
+    } else {
+        palette::SEAT_STOP
+    };
     if stop {
         // Under the gold, which covers it on the step shown: off that step
         // this is the tile's whole ground.
@@ -1687,7 +1694,7 @@ fn spawn_tile(
                     border_radius: BorderRadius::all(px(TILE_RADIUS)),
                     ..default()
                 },
-                BackgroundColor(palette::SEAT_STOP.with_alpha(STOP_WASH)),
+                BackgroundColor(lamp.with_alpha(STOP_WASH)),
                 Pickable::IGNORE,
             ))
             .id();
@@ -1756,15 +1763,8 @@ fn spawn_tile(
                     border_radius: BorderRadius::all(px(1)),
                     ..default()
                 },
-                BackgroundColor(if here {
-                    palette::PARCHMENT_INK
-                } else {
-                    palette::SEAT_STOP
-                }),
-                StepInk {
-                    key,
-                    rest: palette::SEAT_STOP,
-                },
+                BackgroundColor(if here { palette::PARCHMENT_INK } else { lamp }),
+                StepInk { key, rest: lamp },
                 Pickable::IGNORE,
             ))
             .id();
