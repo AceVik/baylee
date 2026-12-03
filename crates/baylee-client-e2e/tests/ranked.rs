@@ -418,14 +418,9 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
         // still in placements stands on no public ladder.
         client.click(press("Ranked(Track(Deck))"))?;
         client.wait_until("deck-version identifier", |s| s.shows("01010101"))?;
-        client.click(press("Ranked(Seasons)"))?;
-        client.wait_until("previous season", |s| s.shows("Equinox"))?;
-        client.click(label("Equinox · 2026-01-01"))?;
-        client.wait_until("archive board", |s| {
-            s.shows("Equinox") && s.shows("01010101")
-        })?;
+        // The season picker left the board on 01.12.2026 (a7532255e): the
+        // narrow window keeps the deck ladder it showed.
         let narrow = client.resize(Viewport::NARROW)?;
-        narrow.expect_shows("Equinox")?;
         narrow.expect_shows("01010101")?;
         client.click(press("Ranked(Back)"))?;
         client.wait_until("returned to the original sign-in screen", |s| {
