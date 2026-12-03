@@ -160,11 +160,16 @@ pub fn build(root: &Path, split: &str, shards: &[String]) -> Result<Receipt> {
 }
 fn source_digests(root: &Path, paths: &[PathBuf]) -> Result<BTreeMap<String, String>> {
     let structure = root.join("card_structure.json");
-    paths
+    let sources: Vec<&PathBuf> = paths
         .iter()
         .chain(structure.exists().then_some(&structure))
-        .map(|path| Ok((path.to_string_lossy().into_owned(), files::sha256(path)?)))
-        .collect()
+        .collect();
+    let digests = files::ordered_map(&sources, |path| files::sha256(path))?;
+    Ok(sources
+        .into_iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .zip(digests)
+        .collect())
 }
 fn sealed(
     data: &Path,
