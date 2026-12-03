@@ -242,8 +242,8 @@ class CriticDriver(unittest.TestCase):
                     patch('recurrent_ppo4.checkpoint.native_verify_admission'), \
                     patch('recurrent_ppo4.checkpoint.native_source_digest', side_effect=file_digest):
                 main()
-            return (torch.load(output / 'net.pt', weights_only=False),
-                    json.loads(printed.getvalue().strip().splitlines()[-1]))
+            report = json.loads(printed.getvalue().strip().splitlines()[-1])
+            return (None if '--audit-only' in extra else torch.load(output / 'net.pt', weights_only=False)), report
 
         plain, plain_report = run(root / 'plain', 1)
         self.assertNotIn('critic_prefit', plain['full_ppo_contract'])
@@ -258,7 +258,13 @@ class CriticDriver(unittest.TestCase):
         spread = report['audit']['critic_prefit']['advantage_std_before_normalization']
         self.assertEqual(spread['source'], plain_report['audit']['advantage_std_before_normalization'])
         self.assertEqual(spread['fitted'], report['audit']['advantage_std_before_normalization'])
+        # The advantages were computed after the fit, from the fitted head.
+        self.assertNotEqual(spread['fitted'], spread['source'])
         self.assertEqual(fitted['full_ppo_progress']['attempts'], 2)
+        # The audit alone reports the same fit, before any PPO step.
+        _, audited = run(root / 'audited', 1, extra=(*prefit, '--audit-only'))
+        self.assertEqual(audited['probability_replay']['critic_prefit'], report['audit']['critic_prefit'])
+        self.assertFalse((root / 'audited').exists())
         # A run without the pre-fit does not resume with one, nor the other way round.
         mixed = root / 'mixed'
         mixed.mkdir()
@@ -278,6 +284,14 @@ class CriticDriver(unittest.TestCase):
         self.assertEqual(judged_report['audit']['baseline'], 'critic_checkpoint')
         self.assertEqual(judged_report['audit']['own_value_head']['advantage_std_before_normalization'],
                          plain_report['audit']['advantage_std_before_normalization'])
+        # Both: the critic's head is pre-fit, the policy's own head stays the source's.
+        both, both_report = run(root / 'both', 1, extra=(*prefit, '--critic-checkpoint', str(root / 'critic.pt')))
+        self.assertEqual(both['full_ppo_contract']['critic_prefit'], contract['critic_prefit'])
+        self.assertEqual(both['full_ppo_contract']['critic_checkpoint_sha256'], file_digest(root / 'critic.pt'))
+        spread = both_report['audit']['critic_prefit']['advantage_std_before_normalization']
+        self.assertEqual(spread['source'], judged_report['audit']['advantage_std_before_normalization'])
+        self.assertNotEqual(spread['fitted'], spread['source'])
+        self.assertEqual(both_report['audit']['own_value_head'], judged_report['audit']['own_value_head'])
         for name, forest, encoder in (('rules', {**small_forest(), 'dsl_source_sha256': 'other'}, 7),
                                       ('encoder', small_forest(), 8)):
             save_net(critic, root / f'{name}.pt', forest, encoder)
