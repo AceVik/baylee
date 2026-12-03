@@ -265,46 +265,21 @@ pub(crate) enum Cmd {
         #[arg(long)]
         list_read: bool,
     },
-    /// Name the cards the reader would write in full and this pool does not
-    /// have — the worklist §E8 step 1 is made of.
-    ///
-    /// `transcode-report` measures the corpus and ranks what is missing;
-    /// this answers the other half of the same reading, which is which
-    /// *cards* the transcoder could hand over today. The two differ in what
-    /// they walk: the report walks scripts, and a script is not a card here
-    /// until the ledger has a row for it and Scryfall has a name to fetch,
-    /// so this walks the **ledger** and looks the script up, which is the
-    /// order that cannot emit a name `codegen` would then fail loudly on.
-    ///
-    /// A name it writes is a claim about one reader and nothing else: that
-    /// `scriptgen` claims every clause of the script. Whether the card comes
-    /// out is still decided by the run — `stubgen::transcode_card` needs a
-    /// printing this cache may not hold, and an honest stub is a correct
-    /// outcome — so a batch is measured after `codegen`, never from here.
-    /// Take the next cards the reader can already write, and run the batch
-    /// procedure over them.
-    ///
-    /// `docs/mechanics-roadmap.md` §E8 writes this procedure out in prose,
-    /// and #49 writes it out twice more. A procedure written three times is
-    /// one that gets run wrong once — and the step that gets skipped is the
-    /// **second** `codegen`, whose absence looks exactly like success: the
-    /// cards are there, they compile, and the two tables built from the
-    /// compiled pool have no rows for them, so a client draws a stack entry
-    /// that says nothing. `codegen --check` is the only thing that sees it,
-    /// and it is in here.
-    ///
-    /// The list is measured fresh every time rather than sliced off the last
-    /// batch's file, because it moves when the reader moves: a refusal
-    /// learned in between takes names off it that a stale slice would still
-    /// propose.
+    /// Admit fully readable cards and verify their generated sources and tables.
     Batch {
         /// How many cards to take, in ledger order — oldest printing first,
         /// so two runs a week apart propose the same batch.
         #[arg(long, default_value_t = 100)]
         count: usize,
+        /// Explicit selection, reusable for verification. Repeat for multiple cards.
+        #[arg(long = "card", conflicts_with = "count")]
+        cards: Vec<String>,
         /// Say which names would be appended, and stop before writing.
         #[arg(long)]
         dry_run: bool,
+        /// Verify a previous selection after rebuilding its pool.
+        #[arg(long, requires = "cards", conflicts_with = "dry_run")]
+        check: bool,
         /// Path to the card-script reference cardsfolder.
         #[arg(long, default_value = "../mtg/card-scripts")]
         scripts: PathBuf,
