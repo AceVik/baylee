@@ -43,22 +43,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
-    /// Whether an effect keeps `id` from untapping this untap step
-    /// (CR 502.3, and CR 613.11 for what kind of effect that is).
-    ///
-    /// An ordinary restriction follows the affected permanent's controller
-    /// (Paralyze). "Your next untap step" instead refers to the resolving
-    /// ability's controller (CR 109.5), even after the permanent changes
-    /// hands. Its duration supplies that fixed seat as well as its deadline.
+    /// Whether an effect keeps `id` from untapping this untap step: the
+    /// active player's ([`crate::effects::keeps_tapped`], which a view asks
+    /// for the permanent's controller).
     fn keeps_tapped(&self, id: ObjectId) -> bool {
-        let Some(obj) = self.state.object(id) else {
-            return false;
-        };
-        self.state.effects.iter().any(|fx| {
-            matches!(fx.modifier, baylee_cards_dsl::Modifier::DoesNotUntap)
-                && (fx.duration != baylee_cards_dsl::Duration::UntilYourNextUntapStep
-                    || fx.controller == self.state.turn.active)
-                && crate::effects::applies_to(&self.state, fx, obj)
+        self.state.object(id).is_some_and(|obj| {
+            crate::effects::keeps_tapped(
+                &self.state,
+                crate::effects::untap_holds(&self.state),
+                obj,
+                self.state.turn.active,
+            )
         })
     }
 

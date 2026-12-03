@@ -1469,6 +1469,43 @@ pub fn applies_to(
     source_is_present(state, fx) && applies_to_snapshot(state, fx, obj)
 }
 
+/// The effects that keep permanents from untapping in an untap step
+/// (`Modifier::DoesNotUntap`, CR 502.3), in registration order.
+///
+/// Found once by a reader that asks about many permanents, such as a view
+/// of the whole board, and handed to [`keeps_tapped`] for each.
+pub fn untap_holds(state: &crate::state::GameState) -> impl Iterator<Item = &ContinuousEffect> {
+    state
+        .effects
+        .iter()
+        .filter(|fx| matches!(fx.modifier, Modifier::DoesNotUntap))
+}
+
+/// Whether one of `holds` keeps `obj` from untapping during `untapping`'s
+/// untap step (CR 502.3, and CR 613.11 for what kind of effect that is).
+///
+/// An ordinary restriction follows the affected permanent's controller
+/// (Paralyze). "Your next untap step" instead refers to the resolving
+/// ability's controller (CR 109.5), even after the permanent changes
+/// hands. Its duration supplies that fixed seat as well as its deadline.
+///
+/// The untap step asks it for the active player; a view asks it for the
+/// permanent's controller, whose untap step is the next one the permanent
+/// can untap in. One reading, so the table cannot say a permanent stays
+/// tapped while the engine untaps it.
+#[must_use]
+pub fn keeps_tapped<'a>(
+    state: &crate::state::GameState,
+    holds: impl IntoIterator<Item = &'a ContinuousEffect>,
+    obj: &crate::object::GameObject,
+    untapping: PlayerId,
+) -> bool {
+    holds.into_iter().any(|fx| {
+        (fx.duration != Duration::UntilYourNextUntapStep || fx.controller == untapping)
+            && applies_to(state, fx, obj)
+    })
+}
+
 /// Static grants are retained until death triggers have read their lookback;
 /// characteristic projection must stop using them as soon as the source leaves.
 pub(crate) fn source_is_present(state: &crate::state::GameState, fx: &ContinuousEffect) -> bool {
