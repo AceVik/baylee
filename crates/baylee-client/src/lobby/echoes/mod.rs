@@ -173,16 +173,13 @@ pub(crate) struct Ui {
 }
 
 impl Ui {
-    /// Whether this account's Central was found to delegate a Tower (owner,
-    /// 27.11.2026: Tower Echoes is not live for the open beta, and its tile
-    /// must not open onto an error). Not yet known is not there. The browser
-    /// build cannot ask and keeps the tile as it was.
-    /// What Central said about its Tower, for a test that needs the tile.
+    /// Seats the page at a run's game, for a test.
     #[cfg(test)]
     pub(crate) fn seat_for_test(&mut self, run: Uuid, game: Uuid) {
         self.playing = Some((run, game));
     }
 
+    /// What Central said about its Tower, for a test that needs the tile.
     #[cfg(test)]
     pub(crate) fn tower_answered(&mut self, live: bool) {
         #[cfg(not(target_arch = "wasm32"))]
@@ -193,6 +190,10 @@ impl Ui {
         let _ = live;
     }
 
+    /// Whether this account's Central was found to delegate a Tower (owner,
+    /// 27.11.2026: Tower Echoes is not live for the open beta, and its tile
+    /// must not open onto an error). Not yet known is not there. The browser
+    /// build cannot ask and keeps the tile as it was.
     pub(crate) fn tower_reached(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         {
