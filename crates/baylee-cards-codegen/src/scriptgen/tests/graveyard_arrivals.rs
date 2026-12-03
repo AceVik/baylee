@@ -29,6 +29,19 @@ fn graveyard_arrivals_may_draw_for_cards_owned_by_opponents() {
 }
 
 #[test]
+fn graveyard_arrivals_match_land_cards_in_your_graveyard() {
+    let body = read(
+        "Name:Peatkeeper\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Land.!token+YouOwn | \
+         TriggerZones$ Battlefield | Execute$ Count\n\
+         SVar:Count:DB$ GainLife | LifeAmount$ 1",
+    );
+    assert!(body.abilities[0].starts_with("triggered!(Trigger::CardPutIntoGraveyard("));
+    assert!(body.statics.contains("Filter::LAND"));
+    assert!(body.statics.contains("Filter::OwnedByYou"));
+}
+
+#[test]
 fn graveyard_arrivals_self_trigger_works_in_graveyard_and_shuffles_the_owner() {
     let body = read(
         "Name:Roaming Seed\nManaCost:2 G\nTypes:Creature Plant\nPT:1/1\n\
