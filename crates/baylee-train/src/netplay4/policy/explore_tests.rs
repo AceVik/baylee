@@ -682,3 +682,43 @@ fn a_played_answer_one_group_changed_names_the_group() {
         "{played:?}"
     );
 }
+
+/// The collector's own encoding of a board of identical creatures (E7,
+/// grouped) certifies under the combat contract, attacking and blocking, and
+/// every raw draw from it keeps exactly the product of its free terms; the
+/// answers' probabilities sum to one.
+#[test]
+fn grouped_menus_of_identical_creatures_keep_exact_combat_probabilities() {
+    for block in [false, true] {
+        let (view, pending) = combat(block);
+        let state = crate::features7::encode_state7(&view, Some(&pending), None, &[]);
+        let cands = crate::features7::encode_candidates7_grouped(&state, &view, &pending);
+        assert!(
+            crate::features4::supports_combat_probability4(&cands, &view, &pending),
+            "block {block}"
+        );
+        let width = if block {
+            cands.pairs.len()
+        } else {
+            cands.candidates.len()
+        };
+        let logits: Vec<f32> = (0..width).map(|i| [0.4, -0.2, 0.9][i % 3]).collect();
+        let mut answers = BTreeMap::new();
+        for seed in 0..3_000 {
+            let (target, lp, _) = decide(None, seed, &view, &pending, &cands, &logits, 0.2);
+            let lp = lp.expect("a draw from a certified menu keeps its probability");
+            let product = bernoulli_logprob(&logits, &target.multi_mask, &target.free_mask, TAU);
+            assert_eq!(lp.to_bits(), product.to_bits(), "{:?}", target.multi_mask);
+            assert!(crate::features4::combat_draw_is_canonical(
+                &cands,
+                &pending,
+                &target.multi_mask,
+                &target.free_mask
+            ));
+            answers.insert(target.multi_mask, lp);
+        }
+        assert_eq!(answers.len(), if block { 9 } else { 4 }, "block {block}");
+        let total: f64 = answers.values().map(|&lp| f64::from(lp).exp()).sum();
+        assert!((total - 1.0).abs() < 1e-5, "block {block}: Σ π = {total}");
+    }
+}
