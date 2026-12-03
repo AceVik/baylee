@@ -108,6 +108,10 @@ def main() -> None:
     ap.add_argument('--tf32-steps',action='store_true',
                     help='With --episode-batch on CUDA: the optimizer steps run their matmuls in TF32; every replay, '
                     'source readout and gate stays FP32')
+    ap.add_argument('--audit-batch-size',type=int,default=0,
+                    help='Lanes of every full-collection pass: the probability replay, the source readouts and each '
+                    'behavior gate; 0 runs them in --batch-size lanes. A history keeps its lane, so the count sets '
+                    'the speed of a pass (one kernel launch serves more histories), not what it measures')
     ap.add_argument('--seed',type=int,default=31431)
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
@@ -116,6 +120,9 @@ def main() -> None:
         ap.error('Invalid PPO settings')
     if args.episode_batch<0 or args.audit_every<1:
         ap.error('--episode-batch must be non-negative and --audit-every positive')
+    if args.audit_batch_size<0:
+        ap.error('--audit-batch-size must be non-negative')
+    audit_lanes=args.audit_batch_size or args.batch_size
     if args.audit_every>1 and not args.episode_batch:
         ap.error('--audit-every needs --episode-batch: segment updates are gated one by one')
     if args.episode_batch and args.anchor_data:
@@ -152,7 +159,7 @@ def main() -> None:
             raise ValueError('Rollout and policy rule catalogs differ')
         from policy_training4.admission import select_learner_histories, check_audit
         admission=select_learner_histories(dataset,args.admission,source_hash)
-        audit=prepare_policy_targets(net,dataset,device,batch_size=args.batch_size,board_chunk=0,
+        audit=prepare_policy_targets(net,dataset,device,batch_size=audit_lanes,board_chunk=0,
                                      denominator=args.behavior_denominator)
         resources.callback(dataset._policy_targets_directory.cleanup)
         check_audit(admission,audit)
@@ -169,7 +176,7 @@ def main() -> None:
         prefixes=episode_prefixes(dataset)
         # The frozen source at the decisions without a probability (attackers, blockers, numbers,
         # payments, aliased menus): every update is measured against it.
-        source_rows=source_readouts(net,dataset,prefixes,device,args.batch_size)
+        source_rows=source_readouts(net,dataset,prefixes,device,audit_lanes)
         segments=[idx for tr in dataset.trajectories for idx in tr]
         anchor_dataset=anchor_prefixes=None
         if args.anchor_data and args.anchor_mix_weight:
@@ -199,6 +206,9 @@ def main() -> None:
                                          lanes=args.batch_size,audit_every=args.audit_every)
             if args.tf32_steps:
                 contract['update_unit']['step_matmul']='tf32'
+        if args.audit_batch_size:
+            # Only a run that sets them names them, so earlier contracts stay as they were.
+            contract['audit_lanes']=audit_lanes
         if args.uncertified_target_kl is not None:
             # Only a run that refuses on it names it: one that measures is the experiment it was.
             contract['uncertified_drift']=dict(contract=DRIFT_CONTRACT,limit=args.uncertified_target_kl)
@@ -235,7 +245,7 @@ def main() -> None:
                     indices=tuple(anchor_ids[start:start+args.batch_size])
                     extra=lambda:args.anchor_mix_weight*supervised_loss(net,anchor_dataset,indices,anchor_prefixes,device)
                 record=transactional_update(net,optimizer,dataset,groups[batch_index],prefixes,device,
-                                            args.target_kl,args.clip_eps,args.batch_size,args.beta_kl,extra,
+                                            args.target_kl,args.clip_eps,audit_lanes,args.beta_kl,extra,
                                             source=source_rows,drift_limit=args.uncertified_target_kl)
                 progress['attempts']+=1
                 progress['accepted']+=int(record['accepted'])
@@ -260,7 +270,7 @@ def main() -> None:
         else:
             drift=Drift(source_rows)
             try:
-                final_kl=collection_divergence(net,dataset,prefixes,device,args.batch_size,drift)
+                final_kl=collection_divergence(net,dataset,prefixes,device,audit_lanes,drift)
             except FloatingPointError:
                 final_kl=float("inf")
             progress['final_uncertified_drift']=drift.report()

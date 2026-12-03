@@ -2,6 +2,7 @@
 import copy
 import types
 import unittest
+import unittest.mock
 
 import numpy as np
 import torch
@@ -130,6 +131,28 @@ class EpisodePPO(unittest.TestCase):
         E.episode_steps(self.net, torch.optim.AdamW(self.net.parameters(), lr=1e-2), self.data, self.prefixes,
                         self.device, settings(target_kl=1e-12), failed, source, lambda: None)
         self.assertNotIn('last_gate', failed)
+
+    def test_the_gate_runs_in_audit_lanes_and_measures_the_same_divergence(self):
+        source = source_readouts(self.net, self.data, self.prefixes, self.device, 2)
+        lanes, real = [], E.collection_divergence
+
+        def spy(net, dataset, prefixes, device, batch_size, drift=None):
+            lanes.append(batch_size)
+            return real(net, dataset, prefixes, device, batch_size, drift)
+
+        measured = []
+        for audit in (1, 0):
+            net = copy.deepcopy(self.net)
+            progress = fresh_progress()
+            with unittest.mock.patch.object(E, 'collection_divergence', spy):
+                E.episode_steps(net, torch.optim.AdamW(net.parameters(), lr=1e-4), self.data, self.prefixes,
+                                self.device, settings(audit_every=2, audit_batch_size=audit), progress, source,
+                                lambda: None)
+            measured.append(progress['last_gate']['collection_behavior_kl'])
+        # 0 keeps the step lanes (`batch_size` 2); the steps themselves never change.
+        self.assertEqual(lanes, [1, 2])
+        self.assertGreater(measured[0], 0)
+        torch.testing.assert_close(measured[0], measured[1], rtol=1e-4, atol=1e-12)
 
     def test_tf32_steps_restore_the_matmul_settings(self):
         before = torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32
