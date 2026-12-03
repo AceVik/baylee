@@ -57,6 +57,16 @@ class CombatLoss(unittest.TestCase):
         self.assertEqual((weight(stats, "kl_subset"), weight(stats, "bce_r_subset")), (12., 0.))
         self.assertEqual((weight(stats, "kl_pair"), weight(stats, "bce_r_pair")), (4., 4.))
 
+    def test_a_subset_at_another_distilled_kind_keeps_the_kl(self):
+        cand, pair, scalar = student_logits()
+        reference = outputs(torch.zeros(4, 3, 7), torch.zeros(4, 3, 4), torch.full((4, 3), .25))
+        batch = house_batch()
+        batch["pending_kind"][2] = 8   # the attackers' rows as a subset at ChooseTargets, N != R at t0 and t2
+        _, stats = D.distill_loss(outputs(cand, pair, scalar), reference, batch, plan_batch(batch, 0),
+                                  D.Scope(kinds=(0, 5, 6, 8), combat=1.))
+        self.assertEqual((weight(stats, "kl_subset"), weight(stats, "bce_r_subset")), (12., 0.))
+        self.assertEqual((weight(stats, "kl_pair"), weight(stats, "bce_r_pair")), (4., 4.))
+
     def test_options_refuse_combat_without_a_combat_kind(self):
         data = [SimpleNamespace(distill_subtypes=("cast",), distill_groups=("race",))]
         self.assertEqual(D.Scope.from_options((0, 5), 1., (), {}, data, combat=1.).combat, 1.)
