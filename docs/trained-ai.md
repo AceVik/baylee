@@ -1039,6 +1039,21 @@ names changed by the new `excluded_types` field. After #410 only drift binds
 an older export, and decks that play those cards are read without their
 trees.
 
+A field added to a rule type changes the tree of every card that holds one
+unless the encoder writes it only where it says something (`build.rs`:
+`FaceDef`'s later keywords, `third_targets`, `TargetReq.count_is_times_kicked`).
+The d67bfbbf export (3 December) against main showed what happens otherwise:
+23,755 of its 96,964 roots changed, 23,636 of them first at a `TargetReq`
+that had gained `count_is_times_kicked` in every targeted ability
+(`ed0ee8b1db`), so drift withdrew 10,876 cards and 43 tokens. Read with that
+field left out where it is false, 133 roots of 90 cards still differ, all
+rules changes (abilities added to cards that had none, effects rewritten).
+Written only where it is set, the field moves only the cards whose targets
+scale with kicking.
+`a_plain_face_keeps_its_41_children` and
+`a_plain_target_requirement_keeps_its_6_children` fail when a new field of
+either type is written always.
+
 A model meant to *play* drifted or new cards needs a new export instead.
 `refresh_structure4.py` rebinds the learned operator weights by name to a
 refreshed catalog (`card_structure4 --out`, then `export_onnx4.py`, then the
