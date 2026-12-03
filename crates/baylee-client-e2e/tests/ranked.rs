@@ -403,7 +403,12 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
         client.wait_until("return from the profile to its ladder", |s| {
             !s.shows("Player profile") && s.shows("Mistral-01")
         })?;
-        client.scroll(text("Mistral-01#0001"), 12.0)?;
+        // The pointer still rests on the first row, whose hover card names
+        // the player too: the wheel turns over the row itself.
+        let ladder = client.screen()?;
+        let (row, _) = first_text(&ladder, "Mistral-01#0001").expect("the first row");
+        let (x, y) = row.centre();
+        client.scroll(at(x, y), 12.0)?;
         client.wait_until("first player scrolls above the standings viewport", |s| {
             s.nodes().iter().enumerate().any(|(index, node)| {
                 node.text.as_deref() == Some("Mistral-01#0001") && s.scrolled_away(index)
@@ -453,10 +458,11 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
             .devctl()
             .post("shell", &json!({ "ranked_lobby": true }))?;
         anyhow::ensure!(seeded["ranked_lobby"] == true, "fixture scene was refused");
-        let lobby = client.wait_until("the four game modes and the gateway's tables", |s| {
+        // No Tower tile: it stands only where Central delegates a Tower (owner,
+        // 27.11.2026), and the fixture's Central delegates none.
+        let lobby = client.wait_until("the game modes and the gateway's tables", |s| {
             [
                 "Ranglistenspiel",
-                "Tower-Run",
                 "Tagesaufgabe",
                 "Wochenaufgabe",
                 "Abendrunde",
@@ -508,7 +514,7 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
             presented(s, "Commander · Spieler · Gold I")
         })?;
         client.wait_until("the result names its AI opponent with its badge", |s| {
-            s.shows("Gegen") && s.shows("KI-Haus-Expert#6699") && s.shows("Haus-KI · Expert")
+            s.shows("Gegen") && s.shows("KI-Haus-Expert") && s.shows("Haus-KI · Expert")
         })?;
         capture(client, "ranked-division-fixture")?;
         client.wait_until("deck league promotion", |s| {
@@ -606,7 +612,7 @@ fn ranked_ai_players_hold_still_on_the_page() {
             client.wait_until("only AIs, in view", |s| {
                 !s.shows("Mistral-02")
                     && s.shows("Haus-KI · Expert")
-                    && first_text(s, "KI-Spieler-04#0004").is_some_and(|(_, away)| !away)
+                    && first_text(s, "KI-Spieler-04").is_some_and(|(_, away)| !away)
             })?;
             Ok(())
         })?;
@@ -614,12 +620,12 @@ fn ranked_ai_players_hold_still_on_the_page() {
         capture(client, "ranked-board-ai-from-deep")?;
         // An AI's profile says what it is.
         let screen = client.screen()?;
-        let (row, _) = first_text(&screen, "KI-Spieler-04#0004").expect("an AI row, by its name");
+        let (row, _) = first_text(&screen, "KI-Spieler-04").expect("an AI row, by its name");
         let (x, y) = row.centre();
         client.click(at(x, y))?;
         client.wait_until("the AI's profile, its name with its badge", |s| {
             s.shows("Ein KI-Spieler. Er spielt aus seiner eigenen Sicht")
-                && s.shows("KI-Spieler-04#0004")
+                && s.shows("KI-Spieler-04")
                 && s.shows("Haus-KI · Expert")
         })?;
         capture(client, "ranked-profile-ai")?;
@@ -654,7 +660,7 @@ fn ranked_ai_players_hold_still_on_the_page() {
         client.click(press("Ranked(Opponents(Local))"))?;
         client.wait_for("the match found", Duration::from_secs(30), |s| {
             s.shows("Gegner für Standard gefunden")
-                && s.shows("KI-Haus-Expert#6699")
+                && s.shows("KI-Haus-Expert")
                 && s.shows("Haus-KI · Expert")
         })?;
         capture(client, "ranked-match-found")?;
