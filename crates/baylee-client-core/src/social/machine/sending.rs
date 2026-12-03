@@ -208,16 +208,21 @@ impl Social {
                 self.outbox[i].wait = Wait::Keys;
                 continue;
             }
-            let unconfirmed: Vec<&String> = tags
+            let mut tags = tags;
+            if matches!(conv, Conv::Table { .. } | Conv::Team { .. }) {
+                self.leave_out_chatless(&conv, &mut tags, now_ms);
+            }
+            let unconfirmed: Vec<String> = tags
                 .iter()
                 .filter(|tag| !self.keys_confirmed(tag))
+                .cloned()
                 .collect();
             if !unconfirmed.is_empty() {
                 // Only this account's own devices, at the game gateway, under
                 // Central's whitelist: no click can widen that, so the send
                 // waits only while old devices are being removed there, and
                 // fails visibly once nothing more can be done.
-                let own_only = unconfirmed.iter().all(|tag| **tag == self.me.tag);
+                let own_only = unconfirmed.iter().all(|tag| *tag == self.me.tag);
                 if own_only && self.prunes_own_devices() {
                     // Keys kept from an earlier run were never tidied.
                     self.prune_own_game_devices(out);
@@ -228,6 +233,7 @@ impl Social {
                     }
                     continue;
                 }
+                self.say_verification_holds(&conv, &unconfirmed, now_ms);
                 self.outbox[i].wait = Wait::Verification;
                 continue;
             }
@@ -256,6 +262,49 @@ impl Social {
         }
         let missing: Vec<String> = missing.into_iter().collect();
         self.request_keys(&missing, out);
+    }
+
+    /// Table members with no chat device at this gateway (chat turned off,
+    /// or an installation that never set it up there) can read nothing at
+    /// the table. They are left out of a send, which goes to the others, and
+    /// the table says so once per member and run. A gateway that hides a
+    /// member's devices keeps the message from that member only, as leaving
+    /// them out of the member list would; it reaches no one else.
+    fn leave_out_chatless(&mut self, conv: &ConvId, tags: &mut Vec<String>, now_ms: u64) {
+        let chatless: Vec<String> = tags
+            .iter()
+            .filter(|tag| {
+                **tag != self.me.tag
+                    && self
+                        .state
+                        .keys
+                        .get(tag)
+                        .is_some_and(|keys| keys.devices.is_empty())
+            })
+            .cloned()
+            .collect();
+        for tag in &chatless {
+            if self.told_chatless.insert((conv.to_string(), tag.clone())) {
+                let person = self.person_of(tag);
+                let name = self.shown_name(&person);
+                self.notice(conv, ChatPhrase::NoChatHere, vec![name], now_ms);
+            }
+        }
+        tags.retain(|tag| !chatless.contains(tag));
+    }
+
+    /// A send held until the player verifies someone's devices says so in
+    /// its conversation, once per person and run: a "devices changed" line
+    /// comes only with a change this run saw, and a contact kept from an
+    /// older client asks for one confirmation with no change at all.
+    fn say_verification_holds(&mut self, conv: &ConvId, tags: &[String], now_ms: u64) {
+        for tag in tags {
+            if self.told_verify.insert((conv.to_string(), tag.clone())) {
+                let person = self.person_of(tag);
+                let name = self.shown_name(&person);
+                self.notice(conv, ChatPhrase::VerifyToSend, vec![name], now_ms);
+            }
+        }
     }
 
     pub(super) fn fail(&mut self, key: &LineKey, phrase: ChatPhrase, _now_ms: u64) {

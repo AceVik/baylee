@@ -273,6 +273,12 @@ pub struct Social {
     pruned: BTreeSet<String>,
     /// Those of them whose answer has not come.
     pruning: BTreeSet<String>,
+    /// Table members without a chat device the table was told of, by
+    /// conversation and tag, once each per run.
+    told_chatless: BTreeSet<(String, String)>,
+    /// Sends held for a verification the conversation was told of, by
+    /// conversation and tag, once each per run.
+    told_verify: BTreeSet<(String, String)>,
 }
 
 impl Social {
@@ -373,6 +379,8 @@ impl Social {
             game_stale: BTreeSet::new(),
             pruned: BTreeSet::new(),
             pruning: BTreeSet::new(),
+            told_chatless: BTreeSet::new(),
+            told_verify: BTreeSet::new(),
         };
         for conv in social.state.convs.clone() {
             if let Ok(id) = conv.id.parse::<Conv>() {

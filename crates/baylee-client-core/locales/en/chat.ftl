@@ -79,12 +79,18 @@ DeviceRemoved = { $player } removed a device
 # Arguments: player
 VerifyAgain = { $player }'s devices changed · Verify again
 
+# A send held until the player verifies someone's devices (the lock beside the conversation).
+VerifyToSend = Your message waits until you verify { $player }'s devices · open the lock
+
 # This account gained a device.
 # Arguments: device, date
 OwnDeviceAdded = A new device was added to your account: { $device } · { $date }. Not you? Remove it under Settings → Chat & privacy → Your devices; the gateway's admin can reset your password.
 
 # The gateway listed someone the table doesn't show.
 RosterMismatch = The server listed someone who isn't at this table; your message wasn't sent to them
+
+# A table member with no chat device here: left out of table messages.
+NoChatHere = { $player } has no chat on this server and won't see your table messages
 
 # A send that failed for good.
 SendFailed = Not sent

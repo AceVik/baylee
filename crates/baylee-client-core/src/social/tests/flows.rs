@@ -379,10 +379,14 @@ fn a_table_send_central_cannot_vouch_for_fails_instead_of_waiting() {
 #[test]
 fn a_full_account_makes_room_for_its_central_identity() {
     let mut gw = world();
+    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
+    // The gateway refused this identity (`409`): five older devices fill
+    // the account and this one is not among them.
+    let this = alice.device();
+    gw.devices.retain(|d| d.id != this);
     let old: Vec<String> = (10..10 + baylee_protocol::social::MAX_DEVICES as u64)
         .map(|seed| Client::new(&mut gw, ALICE, "Alice#af03", seed).device())
         .collect();
-    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
     alice.social.use_account_transport();
     let own = vault::decode_secrets(alice.secrets.as_deref().unwrap()).unwrap();
     alice.social.trust_own_devices(vec![(own.ik(), own.dk())]);
@@ -393,10 +397,92 @@ fn a_full_account_makes_room_for_its_central_identity() {
     for id in &old {
         assert!(!gw.device_ids(ALICE).contains(id), "{id} is gone");
     }
-    assert!(
-        gw.device_ids(ALICE).contains(&alice.device()),
-        "this identity stays"
+    assert!(gw.device_ids(ALICE).is_empty(), "room for this identity");
+}
+
+#[test]
+fn a_table_member_without_chat_leaves_the_table_chat_to_the_others() {
+    let mut gw = world();
+    // Carol sits at the table but never set chat up at this gateway.
+    gw.tables.insert(
+        "tbl:g1".into(),
+        vec![ALICE.into(), BOB.into(), CAROL.into()],
     );
+    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
+    let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
+    alice.social.on_table(Some(waiting_room(vec![
+        seat(0, "Alice#af03"),
+        seat(1, "Bob#0012"),
+        seat(2, "Carol#0c11"),
+    ])));
+    alice.say(&mut gw, "/t hello table");
+    alice.say(&mut gw, "/t again");
+    bob.deliver(&mut gw);
+    assert_eq!(bob.texts("tbl:g1"), ["hello table", "again"]);
+    assert_eq!(last_state(&alice, "tbl:g1"), LineState::Final);
+    let told = phrases(&alice, "tbl:g1")
+        .into_iter()
+        .filter(|phrase| *phrase == ChatPhrase::NoChatHere)
+        .count();
+    assert_eq!(told, 1, "the table says so once");
+}
+
+#[test]
+fn a_direct_message_to_someone_without_chat_still_goes_nowhere() {
+    let (mut gw, mut alice, _bob) = pair();
+    gw.devices.retain(|device| device.tag != BOB);
+    alice.say(&mut gw, "/w Bob anyone there");
+    assert_eq!(gw.sends_from(&alice.device()), 0);
+    assert!(!phrases(&alice, DM_AB).contains(&ChatPhrase::NoChatHere));
+}
+
+/// A contact who played before Baylee Central moves to the account-derived
+/// identity: to everyone who pinned the old device that is a device that
+/// came. The send waits for the player to verify, and the conversation now
+/// says so; once verified it goes.
+fn a_contact_moved_to_the_account_identity(conv: &str, say: &str) {
+    let mut gw = world();
+    gw.befriend(ALICE, BOB);
+    gw.tables
+        .insert("tbl:g1".into(), vec![ALICE.into(), BOB.into()]);
+    let legacy = Client::new(&mut gw, ALICE, "Alice#af03", 4);
+    let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
+    bob.social.on_table(Some(waiting_room(vec![
+        seat(0, "Alice#af03"),
+        seat(1, "Bob#0012"),
+    ])));
+    bob.say(&mut gw, &format!("{say} first"));
+    let mut alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
+    let legacy_id = legacy.device();
+    gw.devices.retain(|d| d.id != legacy_id);
+    bob.say(&mut gw, &format!("{say} second"));
+    bob.say(&mut gw, &format!("{say} third"));
+    alice.deliver(&mut gw);
+    assert!(alice.texts(conv).is_empty(), "nothing goes unverified");
+    assert_eq!(last_state(&bob, conv), LineState::Pending);
+    let told = phrases(&bob, conv)
+        .into_iter()
+        .filter(|phrase| *phrase == ChatPhrase::VerifyToSend)
+        .count();
+    assert_eq!(
+        told, 1,
+        "the conversation says what the send waits for, once"
+    );
+    let conv_id: Conv = conv.parse().unwrap();
+    bob.act(&mut gw, Intent::OpenConv(conv_id));
+    verify(&mut bob, &mut gw, ALICE);
+    alice.deliver(&mut gw);
+    assert_eq!(alice.texts(conv), ["second", "third"]);
+}
+
+#[test]
+fn a_table_peer_who_moved_to_the_account_identity_is_verified_once() {
+    a_contact_moved_to_the_account_identity("tbl:g1", "/t");
+}
+
+#[test]
+fn a_friend_who_moved_to_the_account_identity_is_verified_once() {
+    a_contact_moved_to_the_account_identity(DM_AB, "/w Alice");
 }
 
 #[test]

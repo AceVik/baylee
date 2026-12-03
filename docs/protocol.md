@@ -4318,11 +4318,19 @@ one remain compatible. The account's other devices receive their own slots.
 Self-delivery uses the ordinary durable-history, deduplication and acknowledgement
 rules, so a successfully sent line is not shown twice.
 
+A member whose directory lists **no device** has no chat at this gateway. At a
+table or a team the client leaves that member out: the message goes to the others,
+and the conversation says once per member that this one won't see it. Completeness
+asks nothing for a member without devices, so the gateway accepts it. A direct
+message to an account without devices still waits: it would reach no one but the
+sender.
+
 Clients pin the first valid peer directory (TOFU). Any later device that comes, or
 known device whose identity or agreement keys change, pauses sends and retries until
-the player explicitly verifies the exact displayed set. A device that goes leaves
-fewer recipients and pauses nothing; the conversation still says so, and a verified
-mark drops with it. This barrier persists across refetches and restart;
+the player explicitly verifies the exact displayed set; the conversation says once
+whom a held send waits for. A device that goes leaves fewer recipients and pauses
+nothing; the conversation still says so, and a verified mark drops with it. This
+barrier persists across refetches and restart;
 ambiguous, duplicated or partially invalid directories never replace trusted keys.
 Central-backed clients additionally restrict their own-account recipients to public
 keys restored from their authenticated Central archive, including the active device.
