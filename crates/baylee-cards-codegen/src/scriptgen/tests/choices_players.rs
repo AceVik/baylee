@@ -458,7 +458,7 @@ fn choices_players_join_forces_plague_and_conditions() {
          SVar:X:TargetedController$Counters.Poison",
     );
     assert!(
-        bring_ending.abilities[0].contains("Condition::AmountAtLeast(Amount::PlayerCounters { player: PlayerRel::TargetController, kind: CounterKind::Poison }, 3)"),
+        bring_ending.abilities[0].contains("Condition::AmountAtLeast(Amount::PlayerCounters { player: PlayerRel::ControllerOfTarget, kind: CounterKind::Poison }, 3)"),
         "{:?}",
         bring_ending.abilities
     );

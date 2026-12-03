@@ -2002,78 +2002,19 @@ impl Tx<'_> {
             }
             Some(_) => return None,
         };
-        let is_obj_spec = spec.starts_with("TargetSpec::Object(");
-        let mut is_x = false;
-        let mut range = None;
-        let up_to = if p.peek("TargetMin") == Some("1")
-            && matches!(p.peek("TargetMax"), None | Some("1"))
-        {
-            p.take("TargetMin");
-            p.take("TargetMax");
-            None
-        } else if p.peek("TargetMin") == Some("0")
-            && matches!(p.peek("TargetMax"), None | Some("1"))
-        {
-            p.take("TargetMin");
-            p.take("TargetMax");
-            Some(1)
-        } else if self.has_x
-            && allow_multi
-            && let (Some(min), Some(max)) = (p.peek("TargetMin"), p.peek("TargetMax"))
-            && min == max
-            && self.svars.get(min.trim()).map(|s| s.trim()) == Some("Count$xPaid")
-        {
-            p.take("TargetMin");
-            p.take("TargetMax");
-            is_x = true;
-            None
-        } else if allow_multi
-            && p.peek("TargetMin") == Some("0")
-            && let Some(max) = p
-                .peek("TargetMax")
-                .and_then(|s| s.trim().parse::<u8>().ok())
-            && max > 1
-        {
-            p.take("TargetMin");
-            p.take("TargetMax");
-            Some(max)
-        } else if allow_multi
-            && p.peek("TargetMin") == Some("0")
-            && let Some(max_var) = p.peek("TargetMax")
-            && self.svars.get(max_var.trim()).is_some_and(|def| {
-                let def = def.trim();
-                def == format!("Count$Valid {valid}")
-                    || def
-                        .strip_prefix("Count$Valid ")
-                        .is_some_and(|cv| Self::same_valid_atoms(cv, valid))
-                    || (is_obj_spec && matches!(def, "Count$Valid Card" | "Count$Valid Permanent"))
-                    || (api == "ChangeZone"
-                        && p.peek("Origin") == Some("Graveyard")
-                        && def.strip_prefix("Count$ValidGraveyard ").is_some_and(|cv| {
-                            cv == valid
-                                || cv == "Card"
-                                || (matches!(cv, "Card.YouOwn" | "Card.YouCtrl")
-                                    && (valid.contains("YouOwn") || valid.contains("YouCtrl")))
-                                || Self::same_valid_atoms(
-                                    &cv.replace("YouOwn", "YouCtrl"),
-                                    &valid.replace("YouOwn", "YouCtrl"),
-                                )
-                        }))
-            })
-        {
-            p.take("TargetMin");
-            p.take("TargetMax");
-            Some(u8::MAX)
-        } else if let Some(r) = self.wave28a_take_extra_slot_range(api, p, valid, spec, allow_multi)
-        {
-            range = Some(r);
-            None
-        } else if p.has("TargetMin") || p.has("TargetMax") {
-            return None;
-        } else {
-            None
+        let policy = super::wave28a::BoundsPolicy {
+            allow_multi,
+            allow_up_to_one: true,
+            allow_exact_num: allow_multi
+                && !matches!(spec, "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent"),
+            x: super::wave28a::XBoundsPolicy::from_flags(allow_multi && self.has_x, false),
         };
-        Some((is_x, up_to, range, constraint))
+        let bounds = self.wave28a_parse_target_bounds(api, p, valid, spec, policy);
+        if p.has("TargetMin") || p.has("TargetMax") {
+            return None;
+        }
+        let range = bounds.range.or_else(|| bounds.exact.map(|n| (n, n)));
+        Some((bounds.is_x, bounds.up_to, range, constraint))
     }
 
     /// Wave 27c hook in `chain_target`: handles

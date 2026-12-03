@@ -47,7 +47,7 @@ pub(super) fn build_melded_token_static(
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            color_bits.push(color_word(word)?);
+            color_bits.push(color_word(word)?.strip_prefix("Mana")?);
         }
     }
     let colors_expr = if color_bits.is_empty() {

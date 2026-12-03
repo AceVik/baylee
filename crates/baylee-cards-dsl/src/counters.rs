@@ -302,6 +302,252 @@ pub const BRICK: CounterKind = CounterKind::Custom(85);
 
 /// Kick counters (Zethi, Arcane Blademaster / Chun-Li, Countless Kicks).
 pub const KICK: CounterKind = CounterKind::Custom(86);
+/// Acorn counters.
+pub const ACORN: CounterKind = CounterKind::Custom(87);
+/// Acquired taste counters.
+pub const ACQUIREDTASTE: CounterKind = CounterKind::Custom(88);
+/// Aegis counters.
+pub const AEGIS: CounterKind = CounterKind::Custom(89);
+/// Aim counters.
+pub const AIM: CounterKind = CounterKind::Custom(90);
+/// Awakening counters.
+pub const AWAKENING: CounterKind = CounterKind::Custom(91);
+/// Bait counters.
+pub const BAIT: CounterKind = CounterKind::Custom(92);
+/// Blaze counters.
+pub const BLAZE: CounterKind = CounterKind::Custom(93);
+/// Blessing counters.
+pub const BLESSING: CounterKind = CounterKind::Custom(94);
+/// Blight counters.
+pub const BLIGHT: CounterKind = CounterKind::Custom(95);
+/// Blood counters.
+pub const BLOOD: CounterKind = CounterKind::Custom(96);
+/// Bloodline counters.
+pub const BLOODLINE: CounterKind = CounterKind::Custom(97);
+/// Bloodstain counters.
+pub const BLOODSTAIN: CounterKind = CounterKind::Custom(98);
+/// Book counters.
+pub const BOOK: CounterKind = CounterKind::Custom(99);
+/// Brain counters.
+pub const BRAIN: CounterKind = CounterKind::Custom(100);
+/// Bribery counters.
+pub const BRIBERY: CounterKind = CounterKind::Custom(101);
+/// Cage counters.
+pub const CAGE: CounterKind = CounterKind::Custom(102);
+/// Cell counters.
+pub const CELL: CounterKind = CounterKind::Custom(103);
+/// Chorus counters.
+pub const CHORUS: CounterKind = CounterKind::Custom(104);
+/// Coin counters.
+pub const COIN: CounterKind = CounterKind::Custom(105);
+/// Collection counters.
+pub const COLLECTION: CounterKind = CounterKind::Custom(106);
+/// Component counters.
+pub const COMPONENT: CounterKind = CounterKind::Custom(107);
+/// Conqueror counters.
+pub const CONQUEROR: CounterKind = CounterKind::Custom(108);
+/// Contested counters.
+pub const CONTESTED: CounterKind = CounterKind::Custom(109);
+/// Corruption counters.
+pub const CORRUPTION: CounterKind = CounterKind::Custom(110);
+/// Croak counters.
+pub const CROAK: CounterKind = CounterKind::Custom(111);
+/// Delay counters.
+pub const DELAY: CounterKind = CounterKind::Custom(112);
+/// Descent counters.
+pub const DESCENT: CounterKind = CounterKind::Custom(113);
+/// Despair counters.
+pub const DESPAIR: CounterKind = CounterKind::Custom(114);
+/// Devotion counters.
+pub const DEVOTION: CounterKind = CounterKind::Custom(115);
+/// Discovery counters.
+pub const DISCOVERY: CounterKind = CounterKind::Custom(116);
+/// Egg counters.
+pub const EGG: CounterKind = CounterKind::Custom(117);
+/// Ember counters.
+pub const EMBER: CounterKind = CounterKind::Custom(118);
+/// Enlightened counters.
+pub const ENLIGHTENED: CounterKind = CounterKind::Custom(119);
+/// Eruption counters.
+pub const ERUPTION: CounterKind = CounterKind::Custom(120);
+/// Everything counters.
+pub const EVERYTHING: CounterKind = CounterKind::Custom(121);
+/// Exposure counters.
+pub const EXPOSURE: CounterKind = CounterKind::Custom(122);
+/// Eyeball counters.
+pub const EYEBALL: CounterKind = CounterKind::Custom(123);
+/// Eyestalk counters.
+pub const EYESTALK: CounterKind = CounterKind::Custom(124);
+/// Feeding counters.
+pub const FEEDING: CounterKind = CounterKind::Custom(125);
+/// Fetch counters.
+pub const FETCH: CounterKind = CounterKind::Custom(126);
+/// Filibuster counters.
+pub const FILIBUSTER: CounterKind = CounterKind::Custom(127);
+/// Flame counters.
+pub const FLAME: CounterKind = CounterKind::Custom(128);
+/// Flood counters.
+pub const FLOOD: CounterKind = CounterKind::Custom(129);
+/// Foreshadow counters.
+pub const FORESHADOW: CounterKind = CounterKind::Custom(130);
+/// Funk counters.
+pub const FUNK: CounterKind = CounterKind::Custom(131);
+/// Fury counters.
+pub const FURY: CounterKind = CounterKind::Custom(132);
+/// Ghostform counters.
+pub const GHOSTFORM: CounterKind = CounterKind::Custom(133);
+/// Glass counters.
+pub const GLASS: CounterKind = CounterKind::Custom(134);
+/// Gold counters.
+pub const GOLD: CounterKind = CounterKind::Custom(135);
+/// Harmony counters.
+pub const HARMONY: CounterKind = CounterKind::Custom(136);
+/// Hatching counters.
+pub const HATCHING: CounterKind = CounterKind::Custom(137);
+/// Hoofprint counters.
+pub const HOOFPRINT: CounterKind = CounterKind::Custom(138);
+/// Hourglass counters.
+pub const HOURGLASS: CounterKind = CounterKind::Custom(139);
+/// Husk counters.
+pub const HUSK: CounterKind = CounterKind::Custom(140);
+/// Impostor counters.
+pub const IMPOSTOR: CounterKind = CounterKind::Custom(141);
+/// Incarnation counters.
+pub const INCARNATION: CounterKind = CounterKind::Custom(142);
+/// Incubation counters.
+pub const INCUBATION: CounterKind = CounterKind::Custom(143);
+/// Influence counters.
+pub const INFLUENCE: CounterKind = CounterKind::Custom(144);
+/// Intel counters.
+pub const INTEL: CounterKind = CounterKind::Custom(145);
+/// Invasion counters.
+pub const INVASION: CounterKind = CounterKind::Custom(146);
+/// Invitation counters.
+pub const INVITATION: CounterKind = CounterKind::Custom(147);
+/// Judgment counters.
+pub const JUDGMENT: CounterKind = CounterKind::Custom(148);
+/// Ki counters.
+pub const KI: CounterKind = CounterKind::Custom(149);
+/// Knowledge counters.
+pub const KNOWLEDGE: CounterKind = CounterKind::Custom(150);
+/// Loot counters.
+pub const LOOT: CounterKind = CounterKind::Custom(151);
+/// Manabond counters.
+pub const MANABOND: CounterKind = CounterKind::Custom(152);
+/// Mannequin counters.
+pub const MANNEQUIN: CounterKind = CounterKind::Custom(153);
+/// Memory counters.
+pub const MEMORY: CounterKind = CounterKind::Custom(154);
+/// Midway counters.
+pub const MIDWAY: CounterKind = CounterKind::Custom(155);
+/// Mine counters.
+pub const MINE: CounterKind = CounterKind::Custom(156);
+/// Muster counters.
+pub const MUSTER: CounterKind = CounterKind::Custom(157);
+/// Nest counters.
+pub const NEST: CounterKind = CounterKind::Custom(158);
+/// Night counters.
+pub const NIGHT: CounterKind = CounterKind::Custom(159);
+/// Odor counters.
+pub const ODOR: CounterKind = CounterKind::Custom(160);
+/// Omen counters.
+pub const OMEN: CounterKind = CounterKind::Custom(161);
+/// Ore counters.
+pub const ORE: CounterKind = CounterKind::Custom(162);
+/// Palliation counters.
+pub const PALLIATION: CounterKind = CounterKind::Custom(163);
+/// Peace counters.
+pub const PEACE: CounterKind = CounterKind::Custom(164);
+/// Petrification counters.
+pub const PETRIFICATION: CounterKind = CounterKind::Custom(165);
+/// Phylactery counters.
+pub const PHYLACTERY: CounterKind = CounterKind::Custom(166);
+/// Phyresis counters.
+pub const PHYRESIS: CounterKind = CounterKind::Custom(167);
+/// Plan counters.
+pub const PLAN: CounterKind = CounterKind::Custom(168);
+/// Plot counters.
+pub const PLOT: CounterKind = CounterKind::Custom(169);
+/// Point counters.
+pub const POINT: CounterKind = CounterKind::Custom(170);
+/// Polyp counters.
+pub const POLYP: CounterKind = CounterKind::Custom(171);
+/// Possession counters.
+pub const POSSESSION: CounterKind = CounterKind::Custom(172);
+/// Prey counters.
+pub const PREY: CounterKind = CounterKind::Custom(173);
+/// Promotion counters.
+pub const PROMOTION: CounterKind = CounterKind::Custom(174);
+/// Rally counters.
+pub const RALLY: CounterKind = CounterKind::Custom(175);
+/// Refine counters.
+pub const REFINE: CounterKind = CounterKind::Custom(176);
+/// Rejection counters.
+pub const REJECTION: CounterKind = CounterKind::Custom(177);
+/// Release counters.
+pub const RELEASE: CounterKind = CounterKind::Custom(178);
+/// Rev counters.
+pub const REV: CounterKind = CounterKind::Custom(179);
+/// Ribbon counters.
+pub const RIBBON: CounterKind = CounterKind::Custom(180);
+/// Ritual counters.
+pub const RITUAL: CounterKind = CounterKind::Custom(181);
+/// Rope counters.
+pub const ROPE: CounterKind = CounterKind::Custom(182);
+/// Saurian counters.
+pub const SAURIAN: CounterKind = CounterKind::Custom(183);
+/// Scroll counters.
+pub const SCROLL: CounterKind = CounterKind::Custom(184);
+/// Shoe counters.
+pub const SHOE: CounterKind = CounterKind::Custom(185);
+/// Shred counters.
+pub const SHRED: CounterKind = CounterKind::Custom(186);
+/// Shy counters.
+pub const SHY: CounterKind = CounterKind::Custom(187);
+/// Silver counters.
+pub const SILVER: CounterKind = CounterKind::Custom(188);
+/// Sin counters.
+pub const SIN: CounterKind = CounterKind::Custom(189);
+/// Skewer counters.
+pub const SKEWER: CounterKind = CounterKind::Custom(190);
+/// Slime counters.
+pub const SLIME: CounterKind = CounterKind::Custom(191);
+/// Slumber counters.
+pub const SLUMBER: CounterKind = CounterKind::Custom(192);
+/// Spite counters.
+pub const SPITE: CounterKind = CounterKind::Custom(193);
+/// Stash counters.
+pub const STASH: CounterKind = CounterKind::Custom(194);
+/// Story counters.
+pub const STORY: CounterKind = CounterKind::Custom(195);
+/// Strife counters.
+pub const STRIFE: CounterKind = CounterKind::Custom(196);
+/// Supply counters.
+pub const SUPPLY: CounterKind = CounterKind::Custom(197);
+/// Takeover counters.
+pub const TAKEOVER: CounterKind = CounterKind::Custom(198);
+/// Theft counters.
+pub const THEFT: CounterKind = CounterKind::Custom(199);
+/// Tower counters.
+pub const TOWER: CounterKind = CounterKind::Custom(200);
+/// Training counters.
+pub const TRAINING: CounterKind = CounterKind::Custom(201);
+/// Trap counters.
+pub const TRAP: CounterKind = CounterKind::Custom(202);
+/// Unity counters.
+pub const UNITY: CounterKind = CounterKind::Custom(203);
+/// Unlock counters.
+pub const UNLOCK: CounterKind = CounterKind::Custom(204);
+/// Valor counters.
+pub const VALOR: CounterKind = CounterKind::Custom(205);
+/// Vow counters.
+pub const VOW: CounterKind = CounterKind::Custom(206);
+/// Voyage counters.
+pub const VOYAGE: CounterKind = CounterKind::Custom(207);
+/// Winch counters.
+pub const WINCH: CounterKind = CounterKind::Custom(208);
+/// Wreck counters.
+pub const WRECK: CounterKind = CounterKind::Custom(209);
 
 /// Every id this module assigns, with the word it stands for.
 ///
@@ -395,6 +641,129 @@ pub const ASSIGNED: &[(&str, CounterKind)] = &[
     ("isolation", ISOLATION),
     ("brick", BRICK),
     ("kick", KICK),
+    ("acorn", ACORN),
+    ("acquiredtaste", ACQUIREDTASTE),
+    ("aegis", AEGIS),
+    ("aim", AIM),
+    ("awakening", AWAKENING),
+    ("bait", BAIT),
+    ("blaze", BLAZE),
+    ("blessing", BLESSING),
+    ("blight", BLIGHT),
+    ("blood", BLOOD),
+    ("bloodline", BLOODLINE),
+    ("bloodstain", BLOODSTAIN),
+    ("book", BOOK),
+    ("brain", BRAIN),
+    ("bribery", BRIBERY),
+    ("cage", CAGE),
+    ("cell", CELL),
+    ("chorus", CHORUS),
+    ("coin", COIN),
+    ("collection", COLLECTION),
+    ("component", COMPONENT),
+    ("conqueror", CONQUEROR),
+    ("contested", CONTESTED),
+    ("corruption", CORRUPTION),
+    ("croak", CROAK),
+    ("delay", DELAY),
+    ("descent", DESCENT),
+    ("despair", DESPAIR),
+    ("devotion", DEVOTION),
+    ("discovery", DISCOVERY),
+    ("egg", EGG),
+    ("ember", EMBER),
+    ("enlightened", ENLIGHTENED),
+    ("eruption", ERUPTION),
+    ("everything", EVERYTHING),
+    ("exposure", EXPOSURE),
+    ("eyeball", EYEBALL),
+    ("eyestalk", EYESTALK),
+    ("feeding", FEEDING),
+    ("fetch", FETCH),
+    ("filibuster", FILIBUSTER),
+    ("flame", FLAME),
+    ("flood", FLOOD),
+    ("foreshadow", FORESHADOW),
+    ("funk", FUNK),
+    ("fury", FURY),
+    ("ghostform", GHOSTFORM),
+    ("glass", GLASS),
+    ("gold", GOLD),
+    ("harmony", HARMONY),
+    ("hatching", HATCHING),
+    ("hoofprint", HOOFPRINT),
+    ("hourglass", HOURGLASS),
+    ("husk", HUSK),
+    ("impostor", IMPOSTOR),
+    ("incarnation", INCARNATION),
+    ("incubation", INCUBATION),
+    ("influence", INFLUENCE),
+    ("intel", INTEL),
+    ("invasion", INVASION),
+    ("invitation", INVITATION),
+    ("judgment", JUDGMENT),
+    ("ki", KI),
+    ("knowledge", KNOWLEDGE),
+    ("loot", LOOT),
+    ("manabond", MANABOND),
+    ("mannequin", MANNEQUIN),
+    ("memory", MEMORY),
+    ("midway", MIDWAY),
+    ("mine", MINE),
+    ("muster", MUSTER),
+    ("nest", NEST),
+    ("night", NIGHT),
+    ("odor", ODOR),
+    ("omen", OMEN),
+    ("ore", ORE),
+    ("palliation", PALLIATION),
+    ("peace", PEACE),
+    ("petrification", PETRIFICATION),
+    ("phylactery", PHYLACTERY),
+    ("phyresis", PHYRESIS),
+    ("plan", PLAN),
+    ("plot", PLOT),
+    ("point", POINT),
+    ("polyp", POLYP),
+    ("possession", POSSESSION),
+    ("prey", PREY),
+    ("promotion", PROMOTION),
+    ("rally", RALLY),
+    ("refine", REFINE),
+    ("rejection", REJECTION),
+    ("release", RELEASE),
+    ("rev", REV),
+    ("ribbon", RIBBON),
+    ("ritual", RITUAL),
+    ("rope", ROPE),
+    ("saurian", SAURIAN),
+    ("scroll", SCROLL),
+    ("shoe", SHOE),
+    ("shred", SHRED),
+    ("shy", SHY),
+    ("silver", SILVER),
+    ("sin", SIN),
+    ("skewer", SKEWER),
+    ("slime", SLIME),
+    ("slumber", SLUMBER),
+    ("spite", SPITE),
+    ("stash", STASH),
+    ("story", STORY),
+    ("strife", STRIFE),
+    ("supply", SUPPLY),
+    ("takeover", TAKEOVER),
+    ("theft", THEFT),
+    ("tower", TOWER),
+    ("training", TRAINING),
+    ("trap", TRAP),
+    ("unity", UNITY),
+    ("unlock", UNLOCK),
+    ("valor", VALOR),
+    ("vow", VOW),
+    ("voyage", VOYAGE),
+    ("winch", WINCH),
+    ("wreck", WRECK),
 ];
 
 #[cfg(test)]

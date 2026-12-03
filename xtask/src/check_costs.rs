@@ -428,8 +428,9 @@ pub(crate) fn check_activation_cost_matches_the_printing(
     let mut paid: Vec<String> = Vec::new();
     let lists = std::iter::once(def.abilities).chain(def.faces.iter().map(|f| f.abilities));
     for ability in lists.flatten() {
-        let (AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. }) =
-            ability
+        let (AbilityDef::Activated { cost, .. }
+        | AbilityDef::ActivatedConditional { cost, .. }
+        | AbilityDef::ModalActivated { cost, .. }) = ability
         else {
             continue;
         };

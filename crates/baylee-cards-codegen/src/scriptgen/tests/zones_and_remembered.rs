@@ -193,10 +193,23 @@ fn honest_refusals_on_zones_and_remembered_boundaries() {
          T:Mode$ Discarded | ValidCard$ Card.OppOwn | TriggerZones$ Battlefield | Execute$ TrigExile\n\
          SVar:TrigExile:DB$ ChangeZone | Defined$ TriggeredCard | Origin$ Graveyard | Destination$ Exile | WithCountersType$ STASH",
     );
-    assert!(transcode(&parsed_stash, &cats(), Some(&tokens())).is_none());
+    let stash_body = transcode(&parsed_stash, &cats(), Some(&tokens()))
+        .expect("assigned STASH counter should read cleanly");
+    assert!(
+        stash_body.abilities[0].contains("counters::STASH"),
+        "{:?}",
+        stash_body.abilities
+    );
+
+    let parsed_unassigned_ctr = parse(
+        "Name:Tinybones Unassigned Proxy\nManaCost:1 B\nTypes:Creature Skeleton Rogue\nPT:1/3\n\
+         T:Mode$ Discarded | ValidCard$ Card.OppOwn | TriggerZones$ Battlefield | Execute$ TrigExile\n\
+         SVar:TrigExile:DB$ ChangeZone | Defined$ TriggeredCard | Origin$ Graveyard | Destination$ Exile | WithCountersType$ UNASSIGNED_XYZ",
+    );
+    assert!(transcode(&parsed_unassigned_ctr, &cats(), Some(&tokens())).is_none());
     assert_eq!(
-        refusal_reason(&parsed_stash, &cats(), Some(&tokens())).as_deref(),
-        Some("counter `STASH`")
+        refusal_reason(&parsed_unassigned_ctr, &cats(), Some(&tokens())).as_deref(),
+        Some("counter `UNASSIGNED_XYZ`")
     );
 
     let parsed_deaths_oasis = parse(

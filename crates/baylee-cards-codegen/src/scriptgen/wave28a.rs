@@ -32,6 +32,54 @@ use super::animation::supertype_const;
 use super::chains::LineFlags;
 use super::{Chain, Params, Tx, amount, card_type_const, color_const, keyword_const};
 
+/// Permitted `Count$xPaid` bound shapes for a targeting slot.
+#[derive(Clone, Copy)]
+pub(super) enum XBoundsPolicy {
+    None,
+    ExactOnly,
+    UpToOnly,
+    ExactAndUpTo,
+}
+
+impl XBoundsPolicy {
+    pub(super) const fn from_flags(allow_x: bool, allow_up_to_x: bool) -> Self {
+        match (allow_x, allow_up_to_x) {
+            (false, false) => Self::None,
+            (true, false) => Self::ExactOnly,
+            (false, true) => Self::UpToOnly,
+            (true, true) => Self::ExactAndUpTo,
+        }
+    }
+
+    const fn allows_exact(self) -> bool {
+        matches!(self, Self::ExactOnly | Self::ExactAndUpTo)
+    }
+
+    const fn allows_up_to(self) -> bool {
+        matches!(self, Self::UpToOnly | Self::ExactAndUpTo)
+    }
+}
+
+/// Policy flags controlling which `TargetMin$` / `TargetMax$` shapes
+/// [`Tx::wave28a_parse_target_bounds`] will consume on a targeting line.
+#[derive(Clone, Copy)]
+pub(super) struct BoundsPolicy {
+    pub(super) allow_multi: bool,
+    pub(super) allow_up_to_one: bool,
+    pub(super) allow_exact_num: bool,
+    pub(super) x: XBoundsPolicy,
+}
+
+/// Normalized target cardinality parsed from `TargetMin$` / `TargetMax$`.
+#[derive(Default)]
+pub(super) struct TargetBounds {
+    pub(super) exact: Option<u8>,
+    pub(super) up_to: Option<u8>,
+    pub(super) range: Option<(u8, u8)>,
+    pub(super) is_x: bool,
+    pub(super) up_to_x: bool,
+}
+
 impl Tx<'_> {
     // =========================================================================
     // Part 1: TargetMin..TargetMax range parsing & formatting
@@ -67,9 +115,10 @@ impl Tx<'_> {
             return false;
         };
         def == format!("Count$Valid {valid}")
-            || def
-                .strip_prefix("Count$Valid ")
-                .is_some_and(|cv| Self::same_valid_atoms(cv, valid))
+            || def.strip_prefix("Count$Valid ").is_some_and(|cv| {
+                Self::same_valid_atoms(cv, valid)
+                    || (is_obj_spec && Self::is_valid_superset(cv, valid))
+            })
             || (is_obj_spec && matches!(def, "Count$Valid Card" | "Count$Valid Permanent"))
             || (api == "ChangeZone"
                 && p.peek("Origin") == Some("Graveyard")
@@ -82,76 +131,120 @@ impl Tx<'_> {
                             &cv.replace("YouOwn", "YouCtrl"),
                             &valid.replace("YouOwn", "YouCtrl"),
                         )
+                        || Self::is_valid_superset(
+                            &cv.replace("YouOwn", "YouCtrl"),
+                            &valid.replace("YouOwn", "YouCtrl"),
+                        )
                 }))
     }
 
-    /// Claim a nonzero target range `TargetMin$ m | TargetMax$ n` (`1 <= m < n < 255`,
-    /// or `n` is a whole-pool `SVar` -> `u8::MAX`) for Slot 1.
-    ///
-    /// Strictly refuses player-only specs (`AnyPlayer` / `AnyOpponent`) because
-    /// `PlayerRel::Chosen` holds only one seat.
-    pub(super) fn wave28a_take_first_target_range(
+    /// Unified `TargetMin$` / `TargetMax$` parser across Slot 1, Slot 2, and
+    /// Slot 3 targeting lines. Unrecognized bounds remain unclaimed in `p` so
+    /// callers can either report `unclaimed parameter <api>.TargetMin` or fail
+    /// immediately.
+    pub(super) fn wave28a_parse_target_bounds(
         &self,
         api: &str,
         p: &mut Params,
         valid: &str,
         spec: &str,
-        multi_target_ok: bool,
-    ) -> Option<(u8, u8)> {
-        if !multi_target_ok || matches!(spec, "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent") {
-            return None;
+        policy: BoundsPolicy,
+    ) -> TargetBounds {
+        let mut out = TargetBounds::default();
+        if p.peek("TargetMin") == Some("1") && matches!(p.peek("TargetMax"), None | Some("1")) {
+            p.take("TargetMin");
+            p.take("TargetMax");
+            return out;
         }
-        let min = p.peek("TargetMin")?.trim().parse::<u8>().ok()?;
-        if min == 0 || min == u8::MAX {
-            return None;
+        if policy.x.allows_exact()
+            && let (Some(min), Some(max)) = (p.peek("TargetMin"), p.peek("TargetMax"))
+            && min == max
+            && self.svars.get(min.trim()).map(|s| s.trim()) == Some("Count$xPaid")
+        {
+            p.take("TargetMin");
+            p.take("TargetMax");
+            out.is_x = true;
+            return out;
         }
-        let raw_max = p.peek("TargetMax")?;
-        let max = if let Ok(n) = raw_max.trim().parse::<u8>() {
-            if n <= min || n == u8::MAX {
-                return None;
+        if policy.x.allows_up_to()
+            && p.peek("TargetMin") == Some("0")
+            && let Some(max) = p.peek("TargetMax")
+            && self.svars.get(max.trim()).map(|s| s.trim()) == Some("Count$xPaid")
+        {
+            p.take("TargetMin");
+            p.take("TargetMax");
+            out.up_to_x = true;
+            return out;
+        }
+        if policy.allow_up_to_one
+            && p.peek("TargetMin") == Some("0")
+            && matches!(p.peek("TargetMax"), None | Some("1"))
+        {
+            p.take("TargetMin");
+            p.take("TargetMax");
+            out.up_to = Some(1);
+            return out;
+        }
+        if policy.allow_multi
+            && p.peek("TargetMin") == Some("0")
+            && let Some(max) = p
+                .peek("TargetMax")
+                .and_then(|s| s.trim().parse::<u8>().ok())
+            && max > 0
+        {
+            p.take("TargetMin");
+            p.take("TargetMax");
+            out.up_to = Some(max);
+            return out;
+        }
+        if policy.allow_multi
+            && p.peek("TargetMin") == Some("0")
+            && let Some(max_var) = p.peek("TargetMax")
+            && self.wave28a_is_whole_pool_max_svar(api, p, valid, spec, max_var)
+        {
+            p.take("TargetMin");
+            p.take("TargetMax");
+            out.up_to = Some(u8::MAX);
+            return out;
+        }
+        if policy.allow_exact_num
+            && let (Some(min), Some(max)) = (p.peek("TargetMin"), p.peek("TargetMax"))
+            && min == max
+            && let Ok(n) = min.trim().parse::<u8>()
+            && n > 1
+            && n < u8::MAX
+        {
+            p.take("TargetMin");
+            p.take("TargetMax");
+            out.exact = Some(n);
+            return out;
+        }
+        if policy.allow_multi
+            && !matches!(spec, "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent")
+            && let Some(min) = p
+                .peek("TargetMin")
+                .and_then(|s| s.trim().parse::<u8>().ok())
+            && min > 0
+            && min < u8::MAX
+            && let Some(raw_max) = p.peek("TargetMax")
+        {
+            let max = if let Ok(n) = raw_max.trim().parse::<u8>()
+                && n > min
+                && n < u8::MAX
+            {
+                Some(n)
+            } else if self.wave28a_is_whole_pool_max_svar(api, p, valid, spec, raw_max) {
+                Some(u8::MAX)
+            } else {
+                None
+            };
+            if let Some(max) = max {
+                p.take("TargetMin");
+                p.take("TargetMax");
+                out.range = Some((min, max));
             }
-            n
-        } else if self.wave28a_is_whole_pool_max_svar(api, p, valid, spec, raw_max) {
-            u8::MAX
-        } else {
-            return None;
-        };
-        p.take("TargetMin");
-        p.take("TargetMax");
-        Some((min, max))
-    }
-
-    /// Claim a nonzero exact count (`m == n > 1`) or range (`1 <= m < n`) for
-    /// Slot 2 or Slot 3. Strictly refuses player-only specs.
-    pub(super) fn wave28a_take_extra_slot_range(
-        &self,
-        api: &str,
-        p: &mut Params,
-        valid: &str,
-        spec: &str,
-        allow_multi: bool,
-    ) -> Option<(u8, u8)> {
-        if !allow_multi || matches!(spec, "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent") {
-            return None;
         }
-        let min = p.peek("TargetMin")?.trim().parse::<u8>().ok()?;
-        if min == 0 || min == u8::MAX {
-            return None;
-        }
-        let raw_max = p.peek("TargetMax")?;
-        let max = if let Ok(n) = raw_max.trim().parse::<u8>() {
-            if n < min || n <= 1 || n == u8::MAX {
-                return None;
-            }
-            n
-        } else if self.wave28a_is_whole_pool_max_svar(api, p, valid, spec, raw_max) {
-            u8::MAX
-        } else {
-            return None;
-        };
-        p.take("TargetMin");
-        p.take("TargetMax");
-        Some((min, max))
+        out
     }
 
     // =========================================================================

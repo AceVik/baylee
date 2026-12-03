@@ -137,7 +137,12 @@ pub fn line_shape(line: &str) -> LineShape {
         .clone()
         .flat_map(|clause| clause.split(|c: char| !c.is_ascii_alphabetic()))
         .any(|word| matches!(word, "target" | "targets"));
-    let makes = |s: &str| s.starts_with("add ") && (s.contains('{') || s.contains("mana"));
+    let makes = |s: &str| {
+        (s.starts_with("add ")
+            || s.starts_with("a player of your choice adds ")
+            || s.starts_with("that player adds "))
+            && (s.contains('{') || s.contains("mana"))
+    };
     let adds_first = makes(&lower_body)
         || (lower_body.starts_with("for each color among ")
             && lower_body

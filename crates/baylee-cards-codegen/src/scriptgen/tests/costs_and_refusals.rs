@@ -1002,17 +1002,15 @@ fn a_refused_script_always_says_why() {
         // Both doors a counter noun comes through. A word the registry
         // has not assigned an id to is refused at each of them, and
         // neither door may invent one — `counters::ASSIGNED` is where
-        // that decision is made. Blaze counters (Obsidian Fireheart) are
-        // printed by no card in this pool and have no id. (This was
-        // hatchling until Eumidian Hatchery's word was assigned one.)
+        // that decision is made. Keep an unassigned synthetic word here.
         (
             "Name:X\nTypes:Creature\n\
-             A:AB$ PutCounter | Cost$ T | CounterType$ BLAZE | CounterNum$ 1",
-            "counter `BLAZE`",
+             A:AB$ PutCounter | Cost$ T | CounterType$ UNASSIGNED_XYZ | CounterNum$ 1",
+            "counter `UNASSIGNED_XYZ`",
         ),
         (
-            "Name:X\nTypes:Creature\nA:AB$ Untap | Cost$ AddCounter<1/BLAZE>",
-            "counter `BLAZE`",
+            "Name:X\nTypes:Creature\nA:AB$ Untap | Cost$ AddCounter<1/UNASSIGNED_XYZ>",
+            "counter `UNASSIGNED_XYZ`",
         ),
         // The count is read before the noun, and it is a number or
         // nothing: every one of the 434 `AddCounter<…>` costs in the
@@ -4847,7 +4845,7 @@ fn wave17a_retrace_monstrosity_cost_plumbing_and_refusals() {
         "Name:SoloHexActivated\nManaCost:1 U\nTypes:Creature Drake\nPT:2/2\nK:Hexproof:Activated:activated abilities",
         "Name:UncomparedCount\nManaCost:2 G\nTypes:Creature Beast\nPT:2/2\n\
          K:etbCounter:P1P1:1:CheckSVar$ L\nSVar:L:Count$Valid Creature.YouCtrl",
-        "Name:UnknownCounterKind\nManaCost:2 U\nTypes:Artifact\nK:etbCounter:OMEN:1",
+        "Name:UnknownCounterKind\nManaCost:2 U\nTypes:Artifact\nK:etbCounter:UNASSIGNED_XYZ:1",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }
