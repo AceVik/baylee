@@ -27,6 +27,8 @@ pub mod ancient_imperiosaur;
 pub mod anduril_flame_of_the_west;
 #[path = "ltc/anduril_narsil_reforged.rs"]
 pub mod anduril_narsil_reforged;
+#[path = "mom/angelic_intervention.rs"]
+pub mod angelic_intervention;
 #[path = "mat/animist_s_might.rs"]
 pub mod animist_s_might;
 #[path = "mom/arachnoid_adaptation.rs"]
@@ -53,6 +55,8 @@ pub mod arwen_undomiel;
 pub mod assault_on_osgiliath;
 #[path = "ltc/assemble_the_entmoot.rs"]
 pub mod assemble_the_entmoot;
+#[path = "mom/assimilate_essence.rs"]
+pub mod assimilate_essence;
 #[path = "mom/astral_wingspan.rs"]
 pub mod astral_wingspan;
 #[path = "mom/atraxa_s_fall.rs"]
@@ -345,6 +349,8 @@ pub mod fog_on_the_barrow_downs;
 pub mod forth_eorlingas;
 #[path = "ltc/frodo_adventurous_hobbit.rs"]
 pub mod frodo_adventurous_hobbit;
+#[path = "ltr/frodo_baggins.rs"]
+pub mod frodo_baggins;
 #[path = "ltr/frodo_determined_hero.rs"]
 pub mod frodo_determined_hero;
 #[path = "mom/furnace_gremlin.rs"]
@@ -547,6 +553,8 @@ pub mod invasion_of_zendikar;
 pub mod ioreth_of_the_healing_house;
 #[path = "mom/iridescent_blademaster.rs"]
 pub mod iridescent_blademaster;
+#[path = "ltc/isengard_unleashed.rs"]
+pub mod isengard_unleashed;
 #[path = "ltr/isildur_s_fateful_strike.rs"]
 pub mod isildur_s_fateful_strike;
 #[path = "ltr/isolation_at_orthanc.rs"]
@@ -595,6 +603,8 @@ pub mod lembas;
 pub mod leyline_immersion;
 #[path = "ltc/lidless_gaze.rs"]
 pub mod lidless_gaze;
+#[path = "mom/lithomantic_barrage.rs"]
+pub mod lithomantic_barrage;
 #[path = "ltr/lobelia_sackville_baggins.rs"]
 pub mod lobelia_sackville_baggins;
 #[path = "moc/locthwain_lancer.rs"]
@@ -669,8 +679,12 @@ pub mod mirror_style_master;
 pub mod mirrormere_guardian;
 #[path = "moc/mistmeadow_vanisher.rs"]
 pub mod mistmeadow_vanisher;
+#[path = "ltc/mists_of_lorien.rs"]
+pub mod mists_of_lorien;
 #[path = "ltr/mithril_coat.rs"]
 pub mod mithril_coat;
+#[path = "mom/moment_of_truth.rs"]
+pub mod moment_of_truth;
 #[path = "ltr/mordor_muster.rs"]
 pub mod mordor_muster;
 #[path = "ltc/mordor_on_the_march.rs"]
@@ -899,6 +913,8 @@ pub mod second_breakfast;
 pub mod seed_of_hope;
 #[path = "mom/seedpod_caretaker.rs"]
 pub mod seedpod_caretaker;
+#[path = "mom/seer_of_stolen_sight.rs"]
+pub mod seer_of_stolen_sight;
 #[path = "mom/seraph_of_new_capenna.rs"]
 pub mod seraph_of_new_capenna;
 #[path = "mom/serpent_blade_assailant.rs"]
@@ -985,6 +1001,8 @@ pub mod swarming_of_moria;
 pub mod sword_of_once_and_future;
 #[path = "ltr/tale_of_tinuviel.rs"]
 pub mod tale_of_tinuviel;
+#[path = "mom/tandem_takedown.rs"]
+pub mod tandem_takedown;
 #[path = "mom/tangled_skyline.rs"]
 pub mod tangled_skyline;
 #[path = "mom/tarkir_duneshaper.rs"]

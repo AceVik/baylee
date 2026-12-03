@@ -311,6 +311,8 @@ pub mod desecration_demon;
 pub mod desolate_lighthouse;
 #[path = "rtr/destroy_the_evidence.rs"]
 pub mod destroy_the_evidence;
+#[path = "rtr/detention_sphere.rs"]
+pub mod detention_sphere;
 #[path = "avr/devastation_tide.rs"]
 pub mod devastation_tide;
 #[path = "rtr/deviant_glee.rs"]
@@ -447,6 +449,8 @@ pub mod fencing_ace;
 pub mod fervent_cathar;
 #[path = "avr/fettergeist.rs"]
 pub mod fettergeist;
+#[path = "rtr/firemind_s_foresight.rs"]
+pub mod firemind_s_foresight;
 #[path = "dka/fires_of_undeath.rs"]
 pub mod fires_of_undeath;
 #[path = "m13/firewing_phoenix.rs"]
@@ -599,8 +603,12 @@ pub mod helvault;
 pub mod herald_of_war;
 #[path = "dka/highborn_ghoul.rs"]
 pub mod highborn_ghoul;
+#[path = "dka/hinterland_hermit.rs"]
+pub mod hinterland_hermit;
 #[path = "dka/hollowhenge_beast.rs"]
 pub mod hollowhenge_beast;
+#[path = "dka/hollowhenge_spirit.rs"]
+pub mod hollowhenge_spirit;
 #[path = "avr/holy_justiciar.rs"]
 pub mod holy_justiciar;
 #[path = "avr/homicidal_seclusion.rs"]

@@ -39,6 +39,8 @@ pub mod air_nomad_student;
 pub mod airship_engine_room;
 #[path = "tle/allied_teamwork.rs"]
 pub mod allied_teamwork;
+#[path = "tla/allies_at_last.rs"]
+pub mod allies_at_last;
 #[path = "tle/animal_attendant.rs"]
 pub mod animal_attendant;
 #[path = "tle/appa_aang_s_companion.rs"]
@@ -183,6 +185,8 @@ pub mod fancy_footwork;
 pub mod fang_roku_s_companion;
 #[path = "tla/fatal_fissure.rs"]
 pub mod fatal_fissure;
+#[path = "ptla/fated_firepower.rs"]
+pub mod fated_firepower;
 #[path = "ptla/fire_lord_azula.rs"]
 pub mod fire_lord_azula;
 #[path = "tle/fire_nation_ambushers.rs"]
@@ -421,6 +425,8 @@ pub mod path_to_redemption;
 pub mod phoenix_fleet_airship;
 #[path = "tla/pillar_launch.rs"]
 pub mod pillar_launch;
+#[path = "tle/pipsqueak_rebel_strongarm.rs"]
+pub mod pipsqueak_rebel_strongarm;
 #[path = "tla/pirate_peddlers.rs"]
 pub mod pirate_peddlers;
 #[path = "tla/platypus_bear.rs"]
@@ -573,6 +579,8 @@ pub mod the_terror_of_serpent_s_pass;
 pub mod the_unagi_of_kyoshi_island;
 #[path = "ptla/the_walls_of_ba_sing_se.rs"]
 pub mod the_walls_of_ba_sing_se;
+#[path = "tla/tiger_dillo.rs"]
+pub mod tiger_dillo;
 #[path = "ptla/tiger_seal.rs"]
 pub mod tiger_seal;
 #[path = "tla/tolls_of_war.rs"]
@@ -659,6 +667,8 @@ pub mod zhao_the_seething_flame;
 pub mod zuko_avatar_hunter;
 #[path = "tla/zuko_exiled_prince.rs"]
 pub mod zuko_exiled_prince;
+#[path = "tla/zuko_s_conviction.rs"]
+pub mod zuko_s_conviction;
 #[path = "tla/zuko_s_exile.rs"]
 pub mod zuko_s_exile;
 #[path = "tle/zuko_s_offense.rs"]

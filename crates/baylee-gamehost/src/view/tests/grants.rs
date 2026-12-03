@@ -647,6 +647,59 @@ fn granted_mana_refuses_a_priced_grant() {
         "the paid mana ability resolves immediately"
     );
     check_ninja_pizza_priced_grant();
+    check_goldspan_dragon_priced_grant();
+}
+
+/// Goldspan Dragon's Treasure grant costs `{T}` plus `SacrificeSelf`, so
+/// `granted_mana` omits it while the real board sacrifices the Treasure and adds
+/// two mana of any one color.
+fn check_goldspan_dragon_priced_grant() {
+    let me = PlayerId::new(0);
+    let goldspan = by_oracle_id("716b3ea2-45b7-4a8f-af72-de7f4e510eff")
+        .expect("Goldspan Dragon is in the pool")
+        .index;
+    let mimic = by_oracle_id("ba8156cd-2e78-4763-b61d-8bc85b2f3657")
+        .expect("Mimic is in the pool")
+        .index;
+    let (mut engine, source, treasure, ability_index) = priced_grant_board(goldspan, mimic);
+    assert_eq!(engine.state().players[0].mana_pool.total(), 0);
+    engine
+        .apply(
+            me,
+            PlayerAction::ActivateAbility {
+                source: treasure,
+                ability_index,
+            },
+        )
+        .expect("Goldspan Dragon's granted Treasure sacrifice mana ability activates");
+    if let Pending::ChooseColor { player, .. } = engine.pending().clone() {
+        engine
+            .apply(player, PlayerAction::ChooseColor(ManaColor::Red))
+            .expect("choosing red mana resolves Goldspan Dragon's grant");
+    }
+    assert!(matches!(
+        engine.pending(),
+        Pending::Priority { player, .. } if *player == me
+    ));
+    assert!(engine.state().zones.list(ZoneLocation::Stack).is_empty());
+    let state = engine.state();
+    assert!(
+        state
+            .zones
+            .list(ZoneLocation::Graveyard(me))
+            .contains(&treasure),
+        "Goldspan Dragon sacrifices the granted Treasure, not itself"
+    );
+    let battlefield = state.zones.list(ZoneLocation::Battlefield);
+    assert!(battlefield.contains(&source));
+    assert!(!battlefield.contains(&treasure));
+    assert_eq!(
+        engine.state().players[0]
+            .mana_pool
+            .available(ManaColor::Red),
+        2
+    );
+    assert_eq!(engine.state().players[0].mana_pool.total(), 2);
 }
 
 /// Ninja Pizza's Food grant costs `{T}` plus `SacrificeSelf`, so `granted_mana`

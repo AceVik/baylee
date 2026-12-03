@@ -21,6 +21,8 @@ pub mod agatha_of_the_vile_cauldron;
 pub mod agatha_s_champion;
 #[path = "pwoe/agatha_s_soul_cauldron.rs"]
 pub mod agatha_s_soul_cauldron;
+#[path = "woc/alela_cunning_conqueror.rs"]
+pub mod alela_cunning_conqueror;
 #[path = "cmm/anikthea_hand_of_erebos.rs"]
 pub mod anikthea_hand_of_erebos;
 #[path = "woe/archive_dragon.rs"]
@@ -149,6 +151,8 @@ pub mod eriette_s_whisper;
 pub mod expel_the_interlopers;
 #[path = "woe/experimental_confectioner.rs"]
 pub mod experimental_confectioner;
+#[path = "pwoe/extraordinary_journey.rs"]
+pub mod extraordinary_journey;
 #[path = "woc/faerie_bladecrafter.rs"]
 pub mod faerie_bladecrafter;
 #[path = "woe/faerie_dreamthief.rs"]
@@ -159,6 +163,8 @@ pub mod faerie_fencing;
 pub mod farsight_ritual;
 #[path = "pwoe/faunsbane_troll.rs"]
 pub mod faunsbane_troll;
+#[path = "woe/feed_the_cauldron.rs"]
+pub mod feed_the_cauldron;
 #[path = "woe/fell_horseman.rs"]
 pub mod fell_horseman;
 #[path = "woe/ferocious_werefox.rs"]
@@ -463,6 +469,8 @@ pub mod territorial_witchstalker;
 pub mod the_goose_mother;
 #[path = "pwoe/the_huntsman_s_redemption.rs"]
 pub mod the_huntsman_s_redemption;
+#[path = "pwoe/the_irencrag.rs"]
+pub mod the_irencrag;
 #[path = "woe/the_princess_takes_flight.rs"]
 pub mod the_princess_takes_flight;
 #[path = "woe/the_witch_s_vanity.rs"]

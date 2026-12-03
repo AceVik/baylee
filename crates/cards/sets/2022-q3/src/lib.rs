@@ -103,6 +103,8 @@ pub mod cult_conscript;
 pub mod deathbloom_gardener;
 #[path = "dmu/destroy_evil.rs"]
 pub mod destroy_evil;
+#[path = "dmu/djinn_of_the_fountain.rs"]
+pub mod djinn_of_the_fountain;
 #[path = "dmu/drag_to_the_bottom.rs"]
 pub mod drag_to_the_bottom;
 #[path = "dmu/eerie_soultender.rs"]
@@ -253,8 +255,12 @@ pub mod molten_monstrosity;
 pub mod molten_tributary;
 #[path = "dmu/mossbeard_ancient.rs"]
 pub mod mossbeard_ancient;
+#[path = "dmu/nael_avizoa_aeronaut.rs"]
+pub mod nael_avizoa_aeronaut;
 #[path = "dmu/najal_the_storm_runner.rs"]
 pub mod najal_the_storm_runner;
+#[path = "dmu/nemata_primeval_warden.rs"]
+pub mod nemata_primeval_warden;
 #[path = "dmu/nishoba_brawler.rs"]
 pub mod nishoba_brawler;
 #[path = "dmc/obsidian_obelisk.rs"]
@@ -333,6 +339,8 @@ pub mod scout_the_wilderness;
 pub mod sengir_connoisseur;
 #[path = "dmu/serra_redeemer.rs"]
 pub mod serra_redeemer;
+#[path = "dmu/shadow_prophecy.rs"]
+pub mod shadow_prophecy;
 #[path = "dmu/shadow_rite_priest.rs"]
 pub mod shadow_rite_priest;
 #[path = "dmu/shalai_s_acolyte.rs"]
@@ -453,6 +461,8 @@ pub mod vanquisher_s_axe;
 pub mod viashino_branchrider;
 #[path = "dmu/vineshaper_prodigy.rs"]
 pub mod vineshaper_prodigy;
+#[path = "dmu/voda_sea_scavenger.rs"]
+pub mod voda_sea_scavenger;
 #[path = "dmu/vodalian_hexcatcher.rs"]
 pub mod vodalian_hexcatcher;
 #[path = "dmu/vodalian_mindsinger.rs"]

@@ -85,12 +85,13 @@ fn the_census_tells_a_filter_it_can_read_from_one_it_cannot() {
 /// `PutIntoGraveyardThisTurn`, `BlockedThisTurn`, `BlockedThisTurnBy`,
 /// `PlayerWhoAttackedThisTurn`, `CastFromZone`), unannounced X (`CmcAtMostX`,
 /// `CmcExactlyX`, `PowerAtMostAmount(X)`), stack ability source/kind
-/// (`ActivatedAbilityFrom`), or wire-untranslated counters (`CountersAtLeast`).
-const EXPECTED_BLIND: [&str; 31] = [
+/// (`ActivatedAbilityFrom`), team membership (`ControlledByYourTeam`), or wire-untranslated counters (`CountersAtLeast`).
+const EXPECTED_BLIND: [&str; 32] = [
     "Avenging Arrow",
     "Backslide",
     "Bind",
     "Blue Sun's Twilight",
+    "Combo Attack",
     "Cradle to Grave",
     "Crushing Pain",
     "Detonate",

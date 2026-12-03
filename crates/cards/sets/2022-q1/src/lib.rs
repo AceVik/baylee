@@ -163,6 +163,8 @@ pub mod goro_goro_disciple_of_ryusei;
 pub mod grafted_growth;
 #[path = "neo/gravelighter.rs"]
 pub mod gravelighter;
+#[path = "neo/greasefang_okiba_boss.rs"]
+pub mod greasefang_okiba_boss;
 #[path = "neo/greater_tanuki.rs"]
 pub mod greater_tanuki;
 #[path = "neo/guardians_of_oboro.rs"]
@@ -477,6 +479,8 @@ pub mod walking_skyscraper;
 pub mod wanderer_s_intervention;
 #[path = "neo/webspinner_cuff.rs"]
 pub mod webspinner_cuff;
+#[path = "neo/when_we_were_young.rs"]
+pub mod when_we_were_young;
 #[path = "nec/yoshimaru_ever_faithful.rs"]
 pub mod yoshimaru_ever_faithful;
 #[path = "neo/you_are_already_dead.rs"]

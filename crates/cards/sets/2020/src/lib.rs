@@ -235,6 +235,8 @@ pub mod bushmeat_poacher;
 pub mod caged_zombie;
 #[path = "znr/canopy_baloth.rs"]
 pub mod canopy_baloth;
+#[path = "m21/canopy_stalker.rs"]
+pub mod canopy_stalker;
 #[path = "znr/canyon_jerboa.rs"]
 pub mod canyon_jerboa;
 #[path = "cmr/captain_vargus_wrath.rs"]
@@ -527,6 +529,8 @@ pub mod feast_of_succession;
 pub mod feed_the_swarm;
 #[path = "pznr/felidar_retreat.rs"]
 pub mod felidar_retreat;
+#[path = "m21/feline_sovereign.rs"]
+pub mod feline_sovereign;
 #[path = "znr/field_research.rs"]
 pub mod field_research;
 #[path = "iko/fiend_artisan.rs"]
@@ -611,6 +615,8 @@ pub mod gemrazer;
 pub mod general_kudro_of_drannith;
 #[path = "iko/general_s_enforcer.rs"]
 pub mod general_s_enforcer;
+#[path = "iko/genesis_ultimatum.rs"]
+pub mod genesis_ultimatum;
 #[path = "znc/geode_rager.rs"]
 pub mod geode_rager;
 #[path = "znr/ghastly_gloomhunter.rs"]
@@ -621,6 +627,8 @@ pub mod ghen_arcanum_weaver;
 pub mod ghostly_pilferer;
 #[path = "znr/glacial_grasp.rs"]
 pub mod glacial_grasp;
+#[path = "cmr/glacian_powerstone_engineer.rs"]
+pub mod glacian_powerstone_engineer;
 #[path = "pznr/glasspool_mimic.rs"]
 pub mod glasspool_mimic;
 #[path = "iko/glimmerbell.rs"]
@@ -1007,6 +1015,8 @@ pub mod mogis_s_favor;
 pub mod molten_blast;
 #[path = "c20/molten_echoes.rs"]
 pub mod molten_echoes;
+#[path = "iko/momentum_rumbler.rs"]
+pub mod momentum_rumbler;
 #[path = "thb/moss_viper.rs"]
 pub mod moss_viper;
 #[path = "iko/mosscoat_goriak.rs"]
@@ -1029,6 +1039,10 @@ pub mod mystic_repeal;
 pub mod mystic_skyfish;
 #[path = "iko/mystic_subdual.rs"]
 pub mod mystic_subdual;
+#[path = "iko/mythos_of_brokkos.rs"]
+pub mod mythos_of_brokkos;
+#[path = "iko/mythos_of_vadrok.rs"]
+pub mod mythos_of_vadrok;
 #[path = "cmr/nadier_agent_of_the_duskenel.rs"]
 pub mod nadier_agent_of_the_duskenel;
 #[path = "cmr/nadier_s_nightblade.rs"]
@@ -1195,6 +1209,8 @@ pub mod pouncing_shoreshark;
 pub mod practiced_tactics;
 #[path = "cmr/prava_of_the_steel_legion.rs"]
 pub mod prava_of_the_steel_legion;
+#[path = "c20/predatory_impetus.rs"]
+pub mod predatory_impetus;
 #[path = "m21/predatory_wurm.rs"]
 pub mod predatory_wurm;
 #[path = "iko/prickly_marmoset.rs"]
@@ -1215,6 +1231,8 @@ pub mod proud_wildbonder;
 pub mod prowling_felidar;
 #[path = "c20/psychic_impetus.rs"]
 pub mod psychic_impetus;
+#[path = "pthb/purphoros_bronze_blooded.rs"]
+pub mod purphoros_bronze_blooded;
 #[path = "pthb/purphoros_s_intervention.rs"]
 pub mod purphoros_s_intervention;
 #[path = "m21/pursued_whale.rs"]
@@ -1637,6 +1655,8 @@ pub mod tazeem_roilmage;
 pub mod tazri_beacon_of_unity;
 #[path = "znr/teeterpeak_ambusher.rs"]
 pub mod teeterpeak_ambusher;
+#[path = "m21/teferi_master_of_time.rs"]
+pub mod teferi_master_of_time;
 #[path = "m21/teferi_s_ageless_insight.rs"]
 pub mod teferi_s_ageless_insight;
 #[path = "m21/teferi_s_protege.rs"]
@@ -1657,6 +1677,8 @@ pub mod territorial_scythecat;
 pub mod terror_of_mount_velus;
 #[path = "m21/terror_of_the_peaks.rs"]
 pub mod terror_of_the_peaks;
+#[path = "pthb/thassa_deep_dwelling.rs"]
+pub mod thassa_deep_dwelling;
 #[path = "pthb/thassa_s_oracle.rs"]
 pub mod thassa_s_oracle;
 #[path = "thb/thaumaturge_s_familiar.rs"]
@@ -1675,6 +1697,8 @@ pub mod the_triumph_of_anax;
 pub mod thieves_guild_enforcer;
 #[path = "iko/thieving_otter.rs"]
 pub mod thieving_otter;
+#[path = "thb/thirst_for_meaning.rs"]
+pub mod thirst_for_meaning;
 #[path = "thb/threnody_singer.rs"]
 pub mod threnody_singer;
 #[path = "jmp/thriving_bluff.rs"]
@@ -1723,6 +1747,8 @@ pub mod tome_anima;
 pub mod tormod_the_desecrator;
 #[path = "thb/towering_wave_mystic.rs"]
 pub mod towering_wave_mystic;
+#[path = "m21/track_down.rs"]
+pub mod track_down;
 #[path = "cmr/training_center.rs"]
 pub mod training_center;
 #[path = "m21/traitorous_greed.rs"]
@@ -1847,6 +1873,8 @@ pub mod waker_of_waves;
 pub mod war_room;
 #[path = "m21/warded_battlements.rs"]
 pub mod warded_battlements;
+#[path = "thb/warden_of_the_chained.rs"]
+pub mod warden_of_the_chained;
 #[path = "m21/warden_of_the_woods.rs"]
 pub mod warden_of_the_woods;
 #[path = "m21/watcher_of_the_spheres.rs"]

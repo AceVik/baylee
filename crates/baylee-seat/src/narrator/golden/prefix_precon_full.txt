@@ -29,6 +29,8 @@ Main deck:
     When this creature enters, reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put that card into your hand.
   1× Command Tower · Land
     {T}: Add one mana of any color in your commander's color identity.
+  1× Compulsive Research {2}{U} · Sorcery
+    Target player draws three cards. Then that player discards two cards unless they discard a land card.
   1× Coral Atoll · Land
     This land enters tapped.
     When this land enters, sacrifice it unless you return an untapped Island you control to its owner's hand.
@@ -91,6 +93,11 @@ Main deck:
     Other green creatures you control get +1/+1.
     Other blue creatures you control get +1/+1.
     Untap all green and/or blue creatures you control during each other player's untap step.
+  1× Nezahal, Primal Tide {5}{U}{U} · Legendary Creature — Elder Dinosaur · 7/7
+    This spell can't be countered.
+    You have no maximum hand size.
+    Whenever an opponent casts a noncreature spell, draw a card.
+    Discard three cards: Exile Nezahal. Return it to the battlefield tapped under its owner's control at the beginning of the next end step.
   1× Peel from Reality {1}{U} · Instant
     Return target creature you control and target creature you don't control to their owners' hands.
   1× Rampaging Baloths {4}{G}{G} · Creature — Beast · 6/6
@@ -206,6 +213,10 @@ Main deck:
   1× Blasphemous Act {8}{R} · Sorcery
     This spell costs {1} less to cast for each creature on the battlefield.
     Blasphemous Act deals 13 damage to each creature.
+  1× Cavalier of Thorns {2}{G}{G}{G} · Creature — Elemental Knight · 5/6
+    Reach
+    When this creature enters, reveal the top five cards of your library. Put a land card from among them onto the battlefield and the rest into your graveyard.
+    When this creature dies, you may exile it. If you do, put another target card from your graveyard on top of your library.
   1× Chromatic Lantern {3} · Artifact
     Lands you control have "{T}: Add one mana of any color."
     {T}: Add one mana of any color.
@@ -238,13 +249,3 @@ Main deck:
     Whenever enchanted land is tapped for mana, its controller adds an additional one mana of any color.
   1× Flamebraider {1}{R} · Creature — Elemental Bard · 2/2
     {T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elemental sources.
-  1× Flamekin Village · Land
-    As this land enters, you may reveal an Elemental card from your hand. If you don't, this land enters tapped.
-    {T}: Add {R}.
-    {R}, {T}: Target creature gains haste until end of turn.
-  1× Foundation Breaker {3}{G} · Creature — Elemental · 2/2
-    When this creature enters, you may destroy target artifact or enchantment.
-    Evoke {1}{G} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)
-  1× Frontier Bivouac · Land
-    This land enters tapped.
-    {T}: Add {G}, {U}, or {R}.

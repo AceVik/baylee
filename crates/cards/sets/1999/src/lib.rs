@@ -657,6 +657,8 @@ pub mod kyren_negotiations;
 pub mod kyren_sniper;
 #[path = "mmq/kyren_toy.rs"]
 pub mod kyren_toy;
+#[path = "ptk/lady_sun.rs"]
+pub mod lady_sun;
 #[path = "ptk/lady_zhurong_warrior_queen.rs"]
 pub mod lady_zhurong_warrior_queen;
 #[path = "mmq/land_grant.rs"]

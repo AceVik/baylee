@@ -205,6 +205,8 @@ pub mod coral_sword;
 pub mod cori_mountain_monastery;
 #[path = "tdm/cori_mountain_stalwart.rs"]
 pub mod cori_mountain_stalwart;
+#[path = "ptdm/cori_steel_cutter.rs"]
+pub mod cori_steel_cutter;
 #[path = "fin/cornered_by_black_mages.rs"]
 pub mod cornered_by_black_mages;
 #[path = "tdm/corroding_dragonstorm.rs"]
@@ -271,6 +273,8 @@ pub mod dragonfire_blade;
 pub mod dragonologist;
 #[path = "tdm/dragonstorm_forecaster.rs"]
 pub mod dragonstorm_forecaster;
+#[path = "tdm/dragonstorm_globe.rs"]
+pub mod dragonstorm_globe;
 #[path = "fin/dragoon_s_lance.rs"]
 pub mod dragoon_s_lance;
 #[path = "fin/dragoon_s_wyvern.rs"]
@@ -359,6 +363,8 @@ pub mod formation_breaker;
 pub mod fortress_kin_guard;
 #[path = "tdm/fresh_start.rs"]
 pub mod fresh_start;
+#[path = "fin/from_father_to_son.rs"]
+pub mod from_father_to_son;
 #[path = "tdm/frontline_rush.rs"]
 pub mod frontline_rush;
 #[path = "ptdm/frostcliff_siege.rs"]
@@ -493,6 +499,8 @@ pub mod jumbo_cactuar;
 pub mod kain_traitorous_dragoon;
 #[path = "tdm/kheru_goldkeeper.rs"]
 pub mod kheru_goldkeeper;
+#[path = "fic/kimahri_valiant_guardian.rs"]
+pub mod kimahri_valiant_guardian;
 #[path = "tdm/kin_tree_nurturer.rs"]
 pub mod kin_tree_nurturer;
 #[path = "tdm/kin_tree_severance.rs"]
@@ -563,6 +571,8 @@ pub mod mardu_devotee;
 pub mod mardu_monument;
 #[path = "tdm/marshal_of_the_lost.rs"]
 pub mod marshal_of_the_lost;
+#[path = "fin/matoya_archon_elder.rs"]
+pub mod matoya_archon_elder;
 #[path = "fic/mega_flare.rs"]
 pub mod mega_flare;
 #[path = "tdm/meticulous_artisan.rs"]
@@ -625,6 +635,8 @@ pub mod poised_practitioner;
 pub mod poison_the_waters;
 #[path = "fic/protection_magic.rs"]
 pub mod protection_magic;
+#[path = "fin/pu_pu_ufo.rs"]
+pub mod pu_pu_ufo;
 #[path = "tdm/purging_stormbrood.rs"]
 pub mod purging_stormbrood;
 #[path = "ptdm/qarsi_revenant.rs"]
@@ -671,6 +683,8 @@ pub mod reigning_victor;
 pub mod relentless_x_atm092;
 #[path = "fin/relm_s_sketching.rs"]
 pub mod relm_s_sketching;
+#[path = "fin/reno_and_rude.rs"]
+pub mod reno_and_rude;
 #[path = "tdm/reputable_merchant.rs"]
 pub mod reputable_merchant;
 #[path = "tdm/rescue_leopard.rs"]
@@ -713,6 +727,8 @@ pub mod rydia_summoner_of_mist;
 pub mod sabotender;
 #[path = "tdm/sage_of_the_fang.rs"]
 pub mod sage_of_the_fang;
+#[path = "ptdm/sage_of_the_skies.rs"]
+pub mod sage_of_the_skies;
 #[path = "fin/sage_s_nouliths.rs"]
 pub mod sage_s_nouliths;
 #[path = "tdm/sagu_pummeler.rs"]

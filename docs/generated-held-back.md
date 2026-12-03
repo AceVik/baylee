@@ -62,6 +62,23 @@ never a reason to edit a card by hand.
   - `Valleymaker`, `Victory Chimes`: `mana::sheet` row cannot name its printed sentence (`reader-gap`).
   - `Captive Audience`: `departed_control_tests` flags `"enters under the control of an opponent"` as player control (`lint-gap`).
   - `Cytoshape`, `Geier Reach Bandit // Vildin-Pack Alpha`, `Sigarda's Aid`, `Hammer of Nazahn`, `Rhuk, Hexgold Nabber`, `Unexpected Request`: `EventObject` field unread by engine in `this_object_tests` (`engine-gap`).
+- Phase 2 Tier-1 drain holds (27 cards in `data/held-back.tsv` — 10 reader gaps, 11 lint gaps, 6 engine gaps including 1 lore/time-counter AI-guard hold; plus 3 readable stubs left uncompleted: `Mesmeric Fiend`, `Tayam, Luminous Enigma`, and `Dodecapod`):
+  - `Brine Comber // Brinebound Gift`, `Silence the Believers`: emits nonexistent `Filter::AURA` (`reader-gap`).
+  - `Thunderous Debut`: emits nonexistent `Condition::WasBargained` instead of `Bargained` (`reader-gap`).
+  - `Emeria Shepherd`: emits nonexistent `Effect::IfObjectMatches` instead of `IfTargetMatches` (`reader-gap`).
+  - `Fearsome Awakening`: `Effect::AddCounter` emits nonexistent `target` field (`reader-gap`).
+  - `Lost in the Woods`: emits nonexistent `Effect::RemoveFromCombat` (`reader-gap`).
+  - `The Sea Devils`: emits nonexistent `TargetSpec::Target` (`reader-gap`).
+  - `Talara's Bane`: `Effect::ForEachRemembered` omits required `filter` field (`reader-gap`).
+  - `Overflow Submatrix`: `xtask validate` `check_optional` flags omitted `"you may"` (`reader-gap`).
+  - `Slimefoot's Survey`: spells basic land search as five subtypes instead of `SupertypeSet::BASIC` (`reader-gap`).
+  - `Endrider Catalyzer`, `Gas Guzzler`, `Howlsquad Heavy`, `Kickoff Celebrations`, `Starting Column`: `every_grant_is_found_on_its_own_face` flags Max speed `Static` grant missing printed line (`lint-gap`).
+  - `Littjara Kinseekers`, `Synchronized Eviction`: `xtask validate` `check_text` requires `Filter::ControlledByYou` (`lint-gap`).
+  - `Loxodon Smiter`, `Nullhide Ferox`, `Obstinate Baloth`, `Wilt-Leaf Liege`: `xtask validate` `check_text` requires `Filter::ControlledByOpponent` beside `PutOntoBattlefieldOnOpponentDiscard` (`lint-gap`).
+  - `Heaven Sent`: `Effect::ExileWithPermission { target: TargetSpec::ThisObject }` unread by resolver in `this_object_tests` (`engine-gap`).
+  - `Brudiclad, Telchor Engineer`: `BecomeCopy { subject: This, original: EventObject }` unread by engine in `this_object_tests` (`engine-gap`).
+  - `Jace Reawakened`, `Kellan Joins Up`, `Make Your Own Luck`: `Effect::Plot { target: TargetSpec::EventObject }` unread by engine in `this_object_tests` (`engine-gap`).
+  - `The Moment`: upkeep time-counter trigger requires `#166` AI regression guard (`engine-gap`).
 
 ## Engine gaps
 
@@ -77,3 +94,4 @@ never a reason to edit a card by hand.
 - Hollow Warrior: `Pending::ChooseAttackers` does not yet expose cross-creature `CantAttackUnlessYouTap` non-attacking tap-cost constraints, so the house AI declares Hollow Warrior alongside the last untapped creature and is refused in `every_implemented_card_survives_a_game_6`.
 - **Wave 19 (2026-11-27)**: promoted **61** stubs + **2** partials to `Implemented` (including *Shallow Grave*) and unlocked **41** stubs to `Generated` (with **5** honest-refusal reverts to stub and **1** hold on *Hollow Warrior*), bringing the pool to **26,686** total definitions (**26,184** finished — **2,844** hand-owned, **23,340** machine-owned — and **502** stubs, **92/1,203** precons playable; `0` Un-set/Acorn or Alchemy entries). On the client targeting side, **29** cards are in `EXPECTED_BLIND` (+1: *Backslide*, whose `Filter::HasMorph` checks face-down state intentionally hidden from client targeting).
 - **Batch Drain (0.3.0 playable papers & stubs)**: completed **11** readable pool stubs (`-11` stubs, bringing the post-PR-#516 pool from `497` to **486** stubs; the remaining 6 readable stubs are `Hollow Warrior` plus 5 Conspiracy `Draft:`-only cards whose rules `scriptgen` reads as empty) and drained **524** pure-paper cards across Waves 1–3 (excluding **39** reader/lint/engine holds into `data/held-back.tsv` and **1** silver-bordered Un-set card `Mise` into `data/unplayable.tsv`), bringing the pool to **27,276** total definitions (**26,790** finished — **2,864** hand-owned, **23,926** machine-owned — and **486** stubs, **303/1,203** offered and **107/1,203** playable in training). On the client targeting side, **31** cards are in `EXPECTED_BLIND` (+2: *Grim Return* via `EnteredCurrentZoneThisTurn` and *Lullmage's Domination* via `CmcExactlyX`).
+- **Phase 2 Tier-1 Immediate Free Drain (`agy/goal-drain-tier1` -> `agy/goal-all-paper-cards`)**: completed **20** newly readable pool stubs (`482 -> 462` stubs, `Coverage::Generated`; leaving `Hollow Warrior`, 5 Conspiracy `Draft:`-only stubs, and 3 held stub candidates *Mesmeric Fiend*, *Tayam, Luminous Enigma*, and *Dodecapod*) and drained **505** readable pure-paper cards (**525** total unlocked, holding **27** cards in `data/held-back.tsv` and **1** `mb2` playtest card *Common Black Removal* in `data/unplayable.tsv`), bringing the pool to **27,817** total definitions (**27,355** finished — **2,865** hand-owned, **24,490** machine-owned — and **462** stubs, **308/1,203** offered and **112/1,203** playable in training; `0` Un-set/Acorn or Alchemy entries). On the client targeting side, **32** cards are in `EXPECTED_BLIND` (+1: *Combo Attack* via `Filter::ControlledByYourTeam`). On the gamehost side, *Goldspan Dragon* (added in PR #520) is recorded in `priced_grants.rs` alongside real-board *Mimic* Treasure coverage in `view::tests::grants`.

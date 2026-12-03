@@ -27,6 +27,8 @@ pub mod balin_loremaster;
 pub mod bard_heir_of_girion;
 #[path = "hob/bard_king_of_dale.rs"]
 pub mod bard_king_of_dale;
+#[path = "hob/bard_s_company.rs"]
+pub mod bard_s_company;
 #[path = "hob/bard_the_bowman.rs"]
 pub mod bard_the_bowman;
 #[path = "hob/bejeweled_warg.rs"]
@@ -65,8 +67,12 @@ pub mod boughside_wanderers;
 pub mod burn_burn_tree_and_fern;
 #[path = "hob/cantankerous_keepers.rs"]
 pub mod cantankerous_keepers;
+#[path = "hob/celebrate_the_mountain_king.rs"]
+pub mod celebrate_the_mountain_king;
 #[path = "hoc/chief_of_the_wilds.rs"]
 pub mod chief_of_the_wilds;
+#[path = "hob/chief_warg_s_company.rs"]
+pub mod chief_warg_s_company;
 #[path = "hob/confusticate_and_bebother.rs"]
 pub mod confusticate_and_bebother;
 #[path = "hob/crude_bent_blade.rs"]
@@ -121,6 +127,10 @@ pub mod elven_raft_steerer;
 pub mod elvenking_s_halls;
 #[path = "hob/elvenking_s_harper.rs"]
 pub mod elvenking_s_harper;
+#[path = "hob/enchanted_river_s_grasp.rs"]
+pub mod enchanted_river_s_grasp;
+#[path = "hob/esgaroth_garrison.rs"]
+pub mod esgaroth_garrison;
 #[path = "hob/fateful_discovery.rs"]
 pub mod fateful_discovery;
 #[path = "hob/fearsome_goblin_pair.rs"]
@@ -161,6 +171,8 @@ pub mod gollum_silent_slinker;
 pub mod gollum_the_abandoned;
 #[path = "hob/great_fierce_bee.rs"]
 pub mod great_fierce_bee;
+#[path = "hob/great_gilded_boat.rs"]
+pub mod great_gilded_boat;
 #[path = "hoc/great_goblin_foul_hearted.rs"]
 pub mod great_goblin_foul_hearted;
 #[path = "hob/great_ugly_looking_goblin.rs"]
@@ -169,6 +181,8 @@ pub mod great_ugly_looking_goblin;
 pub mod guardian_of_the_halls;
 #[path = "hob/gundabad_opportunist.rs"]
 pub mod gundabad_opportunist;
+#[path = "hob/head_of_the_hunt.rs"]
+pub mod head_of_the_hunt;
 #[path = "hob/hobbit_hole.rs"]
 pub mod hobbit_hole;
 #[path = "hob/iron_hills.rs"]
@@ -195,6 +209,8 @@ pub mod last_light_of_durin_s_day;
 pub mod little_bear;
 #[path = "hob/long_bodied_grey_dog.rs"]
 pub mod long_bodied_grey_dog;
+#[path = "hob/long_lake_nuisance.rs"]
+pub mod long_lake_nuisance;
 #[path = "hoc/long_lost_lances.rs"]
 pub mod long_lost_lances;
 #[path = "hob/magnificent_end.rs"]
@@ -241,6 +257,8 @@ pub mod ori_keeper_of_songs;
 pub mod ori_plate_stacker;
 #[path = "hob/part_in_friendship.rs"]
 pub mod part_in_friendship;
+#[path = "hob/patient_instructor.rs"]
+pub mod patient_instructor;
 #[path = "hob/pinecone_strike.rs"]
 pub mod pinecone_strike;
 #[path = "hob/plunder_the_trollshaws.rs"]
@@ -275,6 +293,8 @@ pub mod smaug_the_great_calamity;
 pub mod smaug_the_magnificent;
 #[path = "hob/snowslope_hunter.rs"]
 pub mod snowslope_hunter;
+#[path = "hob/sound_the_trumpets.rs"]
+pub mod sound_the_trumpets;
 #[path = "hob/sting_bilbo_s_sword.rs"]
 pub mod sting_bilbo_s_sword;
 #[path = "hob/stir_up_trouble.rs"]
@@ -285,6 +305,8 @@ pub mod stone_by_sunlight;
 pub mod stone_giant_of_high_pass;
 #[path = "hob/stony_voiced_goblins.rs"]
 pub mod stony_voiced_goblins;
+#[path = "hob/supper_for_spiders.rs"]
+pub mod supper_for_spiders;
 #[path = "hob/the_arkenstone.rs"]
 pub mod the_arkenstone;
 #[path = "hob/the_chief_warg.rs"]
@@ -295,8 +317,12 @@ pub mod the_lonely_mountain;
 pub mod the_lord_of_the_eagles;
 #[path = "hob/the_misty_mountains_cold.rs"]
 pub mod the_misty_mountains_cold;
+#[path = "hob/the_mountain_king_s_return.rs"]
+pub mod the_mountain_king_s_return;
 #[path = "hob/the_notary_hobbits.rs"]
 pub mod the_notary_hobbits;
+#[path = "hob/the_queen_of_dale.rs"]
+pub mod the_queen_of_dale;
 #[path = "hob/the_sackville_bagginses.rs"]
 pub mod the_sackville_bagginses;
 #[path = "hoc/thorin_king_of_durin_s_folk.rs"]
@@ -305,6 +331,8 @@ pub mod thorin_king_of_durin_s_folk;
 pub mod thorin_oakenshield;
 #[path = "hob/thorin_s_last_stand.rs"]
 pub mod thorin_s_last_stand;
+#[path = "hob/thranduil_s_company.rs"]
+pub mod thranduil_s_company;
 #[path = "hob/thranduil_sindarin_liege.rs"]
 pub mod thranduil_sindarin_liege;
 #[path = "hob/thranduil_the_elvenking.rs"]
@@ -313,6 +341,8 @@ pub mod thranduil_the_elvenking;
 pub mod thranduil_the_strategist;
 #[path = "hob/thror_s_map.rs"]
 pub mod thror_s_map;
+#[path = "hob/through_the_forest_gate.rs"]
+pub mod through_the_forest_gate;
 #[path = "hob/tidings_of_war.rs"]
 pub mod tidings_of_war;
 #[path = "hob/troll_negotiations.rs"]

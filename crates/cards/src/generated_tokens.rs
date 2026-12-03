@@ -8266,6 +8266,149 @@ pub static HUMAN_1_1_WHITE_AB7642BA5: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 2/1 black Skeleton.
+pub static SKELETON_2_1_BLACK: TokenDef = TokenDef {
+    name: "Skeleton",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SKELETON],
+    power: Some(2),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 black Knight with flanking and haste and protection from white.
+pub static KNIGHT_2_2_BLACK_FLANKING_HASTE_PROTECTION_FROM_WHITE: TokenDef = TokenDef {
+    name: "Knight",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::KNIGHT],
+    power: Some(2),
+    toughness: Some(2),
+    keywords: KeywordSet::FLANKING.union(KeywordSet::HASTE),
+    abilities: &[static_ability!(
+        Filter::This,
+        Modifier::ProtectionFrom(&Filter::HasColor(ColorSet::from_slice(&[Color::White])))
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 black Phyrexian Zombie.
+pub static PHYREXIAN_ZOMBIE_2_2_BLACK: TokenDef = TokenDef {
+    name: "Phyrexian Zombie",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::PHYREXIAN, creature::ZOMBIE],
+    power: Some(2),
+    toughness: Some(2),
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 black Demon.
+pub static DEMON_3_3_BLACK: TokenDef = TokenDef {
+    name: "Demon",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::DEMON],
+    power: Some(3),
+    toughness: Some(3),
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 black green enchantment Snake with deathtouch.
+pub static SNAKE_ENCHANTMENT_1_1_BLACK_GREEN_DEATHTOUCH: TokenDef = TokenDef {
+    name: "Snake",
+    colors: ColorSet::from_slice(&[Color::Black, Color::Green]),
+    types: TypeSet::ENCHANTMENT.union(TypeSet::CREATURE),
+    subtypes: &[creature::SNAKE],
+    power: Some(1),
+    toughness: Some(1),
+    keywords: KeywordSet::DEATHTOUCH,
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 green Alien Salamander with islandwalk.
+pub static ALIEN_SALAMANDER_2_2_GREEN_ISLANDWALK: TokenDef = TokenDef {
+    name: "Alien Salamander",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ALIEN, creature::SALAMANDER],
+    power: Some(2),
+    toughness: Some(2),
+    keywords: KeywordSet::ISLANDWALK,
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 blue green Snake.
+pub static SNAKE_1_1_BLUE_GREEN: TokenDef = TokenDef {
+    name: "Snake",
+    colors: ColorSet::from_slice(&[Color::Blue, Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SNAKE],
+    power: Some(1),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// 5/4 red green Dragon Spirit.
+pub static DRAGON_SPIRIT_5_4_RED_GREEN_A298B0A27: TokenDef = TokenDef {
+    name: "Dragon Spirit",
+    colors: ColorSet::from_slice(&[Color::Red, Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::DRAGON, creature::SPIRIT],
+    power: Some(5),
+    toughness: Some(4),
+    abilities: &[triggered!(
+        Trigger::DealsDamage(&Filter::This),
+        &[Effect::SacrificeSelf]
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 2/1 blue artifact Phyrexian Myr.
+pub static PHYREXIAN_MYR_ARTIFACT_2_1_BLUE: TokenDef = TokenDef {
+    name: "Phyrexian Myr",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::PHYREXIAN, creature::MYR],
+    power: Some(2),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 blue Illusion.
+pub static ILLUSION_2_2_BLUE_A7EAAD797: TokenDef = TokenDef {
+    name: "Illusion",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ILLUSION],
+    power: Some(2),
+    toughness: Some(2),
+    abilities: &[triggered!(
+        Trigger::BecomesTargetEx {
+            target: Some(&Filter::This),
+            you: false,
+            any_player: false,
+            source: TargetSourceKind::Spell,
+            source_controller: None,
+            first_time_each_turn: false
+        },
+        &[Effect::SacrificeSelf]
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 black Walker.
+pub static WALKER_2_2_BLACK: TokenDef = TokenDef {
+    name: "Walker",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ZOMBIE],
+    power: Some(2),
+    toughness: Some(2),
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9682,6 +9825,17 @@ pub static ALL: &[&TokenDef] = &[
     &MUTANT_3_3_GREEN_DEATHTOUCH,
     &IMP_2_2_RED_AE50D3D6F,
     &HUMAN_1_1_WHITE_AB7642BA5,
+    &SKELETON_2_1_BLACK,
+    &KNIGHT_2_2_BLACK_FLANKING_HASTE_PROTECTION_FROM_WHITE,
+    &PHYREXIAN_ZOMBIE_2_2_BLACK,
+    &DEMON_3_3_BLACK,
+    &SNAKE_ENCHANTMENT_1_1_BLACK_GREEN_DEATHTOUCH,
+    &ALIEN_SALAMANDER_2_2_GREEN_ISLANDWALK,
+    &SNAKE_1_1_BLUE_GREEN,
+    &DRAGON_SPIRIT_5_4_RED_GREEN_A298B0A27,
+    &PHYREXIAN_MYR_ARTIFACT_2_1_BLUE,
+    &ILLUSION_2_2_BLUE_A7EAAD797,
+    &WALKER_2_2_BLACK,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -10309,6 +10463,17 @@ pub static GENERATED: &[&TokenDef] = &[
     &MUTANT_3_3_GREEN_DEATHTOUCH,
     &IMP_2_2_RED_AE50D3D6F,
     &HUMAN_1_1_WHITE_AB7642BA5,
+    &SKELETON_2_1_BLACK,
+    &KNIGHT_2_2_BLACK_FLANKING_HASTE_PROTECTION_FROM_WHITE,
+    &PHYREXIAN_ZOMBIE_2_2_BLACK,
+    &DEMON_3_3_BLACK,
+    &SNAKE_ENCHANTMENT_1_1_BLACK_GREEN_DEATHTOUCH,
+    &ALIEN_SALAMANDER_2_2_GREEN_ISLANDWALK,
+    &SNAKE_1_1_BLUE_GREEN,
+    &DRAGON_SPIRIT_5_4_RED_GREEN_A298B0A27,
+    &PHYREXIAN_MYR_ARTIFACT_2_1_BLUE,
+    &ILLUSION_2_2_BLUE_A7EAAD797,
+    &WALKER_2_2_BLACK,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

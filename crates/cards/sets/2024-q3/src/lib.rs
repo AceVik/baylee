@@ -61,6 +61,8 @@ pub mod aya_of_alexandria;
 pub mod azure_beastbinder;
 #[path = "blb/bakersbane_duo.rs"]
 pub mod bakersbane_duo;
+#[path = "dsk/balemurk_leech.rs"]
+pub mod balemurk_leech;
 #[path = "acr/ballad_of_the_black_flag.rs"]
 pub mod ballad_of_the_black_flag;
 #[path = "dsk/balustrade_wurm.rs"]
@@ -125,6 +127,8 @@ pub mod bria_riptide_rogue;
 pub mod brightblade_stoat;
 #[path = "blc/brightcap_badger.rs"]
 pub mod brightcap_badger;
+#[path = "dsk/broodspinner.rs"]
+pub mod broodspinner;
 #[path = "acr/brotherhood_ambushers.rs"]
 pub mod brotherhood_ambushers;
 #[path = "acr/brotherhood_headquarters.rs"]
@@ -163,6 +167,8 @@ pub mod calamity_of_cinders;
 pub mod caretaker_s_talent;
 #[path = "blb/carrot_cake.rs"]
 pub mod carrot_cake;
+#[path = "dsk/cathartic_parting.rs"]
+pub mod cathartic_parting;
 #[path = "dsk/cautious_survivor.rs"]
 pub mod cautious_survivor;
 #[path = "dsk/charred_foyer.rs"]
@@ -185,14 +191,24 @@ pub mod commune_with_evil;
 pub mod conduct_electricity;
 #[path = "dsc/convert_to_slime.rs"]
 pub mod convert_to_slime;
+#[path = "dsk/coordinated_clobbering.rs"]
+pub mod coordinated_clobbering;
 #[path = "blb/coruscation_mage.rs"]
 pub mod coruscation_mage;
 #[path = "dsc/cramped_vents.rs"]
 pub mod cramped_vents;
+#[path = "blb/cruelclaw_s_heist.rs"]
+pub mod cruelclaw_s_heist;
 #[path = "blb/crumb_and_get_it.rs"]
 pub mod crumb_and_get_it;
+#[path = "dsk/cryptid_inspector.rs"]
+pub mod cryptid_inspector;
 #[path = "acr/crystal_skull_isu_spyglass.rs"]
 pub mod crystal_skull_isu_spyglass;
+#[path = "dsk/cult_healer.rs"]
+pub mod cult_healer;
+#[path = "dsc/curator_beastie.rs"]
+pub mod curator_beastie;
 #[path = "blb/curious_forager.rs"]
 pub mod curious_forager;
 #[path = "dsk/cursed_recording.rs"]
@@ -207,6 +223,8 @@ pub mod daggermaw_megalodon;
 pub mod daring_waverider;
 #[path = "blb/darkstar_augur.rs"]
 pub mod darkstar_augur;
+#[path = "dsk/dashing_bloodsucker.rs"]
+pub mod dashing_bloodsucker;
 #[path = "blb/dawn_s_truce.rs"]
 pub mod dawn_s_truce;
 #[path = "blb/dazzling_denial.rs"]
@@ -241,6 +259,8 @@ pub mod disturbing_mirth;
 pub mod diversion_specialist;
 #[path = "dsk/dollmaker_s_shop.rs"]
 pub mod dollmaker_s_shop;
+#[path = "dsk/don_t_make_a_sound.rs"]
+pub mod don_t_make_a_sound;
 #[path = "blb/downwind_ambusher.rs"]
 pub mod downwind_ambusher;
 #[path = "dsk/drag_to_the_roots.rs"]
@@ -277,6 +297,10 @@ pub mod enduring_tenacity;
 pub mod enduring_vitality;
 #[path = "dsk/enter_the_enigma.rs"]
 pub mod enter_the_enigma;
+#[path = "dsk/entity_tracker.rs"]
+pub mod entity_tracker;
+#[path = "dsk/erratic_apparition.rs"]
+pub mod erratic_apparition;
 #[path = "acr/escape_detection.rs"]
 pub mod escape_detection;
 #[path = "acr/escarpment_fortress.rs"]
@@ -295,6 +319,8 @@ pub mod ezio_blade_of_vengeance;
 pub mod ezio_brash_novice;
 #[path = "dsk/fear_of_abduction.rs"]
 pub mod fear_of_abduction;
+#[path = "dsk/fear_of_being_hunted.rs"]
+pub mod fear_of_being_hunted;
 #[path = "dsk/fear_of_exposure.rs"]
 pub mod fear_of_exposure;
 #[path = "dsk/fear_of_failed_tests.rs"]
@@ -303,6 +329,8 @@ pub mod fear_of_failed_tests;
 pub mod fear_of_falling;
 #[path = "dsk/fear_of_immobility.rs"]
 pub mod fear_of_immobility;
+#[path = "dsk/fear_of_infinity.rs"]
+pub mod fear_of_infinity;
 #[path = "dsk/fear_of_isolation.rs"]
 pub mod fear_of_isolation;
 #[path = "dsk/fear_of_lost_teeth.rs"]
@@ -395,6 +423,8 @@ pub mod grand_entryway;
 pub mod grasping_longneck;
 #[path = "dsk/greenhouse.rs"]
 pub mod greenhouse;
+#[path = "dsk/gremlin_tamer.rs"]
+pub mod gremlin_tamer;
 #[path = "dsk/hand_that_feeds.rs"]
 pub mod hand_that_feeds;
 #[path = "dsk/hardened_escort.rs"]
@@ -469,6 +499,8 @@ pub mod huskburster_swarm;
 pub mod impossible_inferno;
 #[path = "mb2/indicate.rs"]
 pub mod indicate;
+#[path = "dsk/infernal_phantom.rs"]
+pub mod infernal_phantom;
 #[path = "blb/innkeeper_s_talent.rs"]
 pub mod innkeeper_s_talent;
 #[path = "dsk/innocuous_rat.rs"]
@@ -637,6 +669,8 @@ pub mod oakhollow_village;
 pub mod octomancer;
 #[path = "dsk/omnivorous_flytrap.rs"]
 pub mod omnivorous_flytrap;
+#[path = "dsk/optimistic_scavenger.rs"]
+pub mod optimistic_scavenger;
 #[path = "acr/origin_of_the_hidden_ones.rs"]
 pub mod origin_of_the_hidden_ones;
 #[path = "dsk/orphans_of_the_wheat.rs"]
@@ -671,6 +705,8 @@ pub mod pawpatch_formation;
 pub mod pearl_of_wisdom;
 #[path = "dsk/peculiar_lighthouse.rs"]
 pub mod peculiar_lighthouse;
+#[path = "dsk/peer_past_the_veil.rs"]
+pub mod peer_past_the_veil;
 #[path = "blc/perch_protection.rs"]
 pub mod perch_protection;
 #[path = "blb/persistent_marshstalker.rs"]
@@ -777,6 +813,8 @@ pub mod sawblade_skinripper;
 pub mod scales_of_shale;
 #[path = "blb/scavenger_s_talent.rs"]
 pub mod scavenger_s_talent;
+#[path = "dsk/scrabbling_skullcrab.rs"]
+pub mod scrabbling_skullcrab;
 #[path = "blb/scrapshooter.rs"]
 pub mod scrapshooter;
 #[path = "blc/scurry_of_squirrels.rs"]
@@ -819,6 +857,8 @@ pub mod shroudstomper;
 pub mod silent_hallcreeper;
 #[path = "blb/sinister_monolith.rs"]
 pub mod sinister_monolith;
+#[path = "dsk/skullsnap_nuisance.rs"]
+pub mod skullsnap_nuisance;
 #[path = "blb/skyskipper_duo.rs"]
 pub mod skyskipper_duo;
 #[path = "dsk/slavering_branchsnapper.rs"]
@@ -847,6 +887,8 @@ pub mod split_up;
 pub mod sporogenic_infection;
 #[path = "acr/staff_of_eden_vault_s_key.rs"]
 pub mod staff_of_eden_vault_s_key;
+#[path = "dsk/stalked_researcher.rs"]
+pub mod stalked_researcher;
 #[path = "blb/star_charter.rs"]
 pub mod star_charter;
 #[path = "blb/starfall_invocation.rs"]

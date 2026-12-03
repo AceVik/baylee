@@ -43,6 +43,8 @@ pub mod aetherborn_marauder;
 pub mod aetherflux_reservoir;
 #[path = "kld/aethersquall_ancient.rs"]
 pub mod aethersquall_ancient;
+#[path = "kld/aetherstorm_roc.rs"]
+pub mod aetherstorm_roc;
 #[path = "kld/aethertorch_renegade.rs"]
 pub mod aethertorch_renegade;
 #[path = "ogw/affa_protector.rs"]
@@ -675,6 +677,8 @@ pub mod grapple_with_the_past;
 pub mod grave_upheaval;
 #[path = "ogw/gravity_negator.rs"]
 pub mod gravity_negator;
+#[path = "cn2/grenzo_havoc_raiser.rs"]
+pub mod grenzo_havoc_raiser;
 #[path = "cn2/grenzo_s_ruffians.rs"]
 pub mod grenzo_s_ruffians;
 #[path = "emn/grim_flayer.rs"]
@@ -827,6 +831,8 @@ pub mod jori_en_ruin_diver;
 pub mod just_the_wind;
 #[path = "ogw/jwar_isle_avenger.rs"]
 pub mod jwar_isle_avenger;
+#[path = "ogw/kalitas_traitor_of_ghet.rs"]
+pub mod kalitas_traitor_of_ghet;
 #[path = "kld/kambal_consul_of_allocation.rs"]
 pub mod kambal_consul_of_allocation;
 #[path = "ogw/kazuul_s_toll_collector.rs"]
@@ -1039,6 +1045,10 @@ pub mod night_market_lookout;
 pub mod nimble_innovator;
 #[path = "kld/ninth_bridge_patrol.rs"]
 pub mod ninth_bridge_patrol;
+#[path = "kld/nissa_nature_s_artisan.rs"]
+pub mod nissa_nature_s_artisan;
+#[path = "ogw/nissa_s_judgment.rs"]
+pub mod nissa_s_judgment;
 #[path = "kld/nissa_vital_force.rs"]
 pub mod nissa_vital_force;
 #[path = "ogw/nissa_voice_of_zendikar.rs"]
@@ -1053,6 +1063,8 @@ pub mod noxious_gearhulk;
 pub mod null_caller;
 #[path = "ogw/oath_of_chandra.rs"]
 pub mod oath_of_chandra;
+#[path = "ogw/oath_of_gideon.rs"]
+pub mod oath_of_gideon;
 #[path = "ogw/oath_of_jace.rs"]
 pub mod oath_of_jace;
 #[path = "emn/oath_of_liliana.rs"]
@@ -1477,6 +1489,8 @@ pub mod tamiyo_field_researcher;
 pub mod tamiyo_s_journal;
 #[path = "c16/tana_the_bloodsower.rs"]
 pub mod tana_the_bloodsower;
+#[path = "emn/tangleclaw_werewolf.rs"]
+pub mod tangleclaw_werewolf;
 #[path = "ogw/tar_snare.rs"]
 pub mod tar_snare;
 #[path = "kld/tasseled_dromedary.rs"]
@@ -1565,6 +1579,8 @@ pub mod traverse_the_ulvenwald;
 pub mod treacherous_terrain;
 #[path = "soi/true_faith_censer.rs"]
 pub mod true_faith_censer;
+#[path = "kld/trusty_companion.rs"]
+pub mod trusty_companion;
 #[path = "soi/twins_of_maurer_estate.rs"]
 pub mod twins_of_maurer_estate;
 #[path = "emn/ulrich_of_the_krallenhorde.rs"]

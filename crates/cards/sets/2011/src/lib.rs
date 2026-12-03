@@ -47,6 +47,8 @@ pub mod angelic_destiny;
 pub mod angelic_overseer;
 #[path = "cmd/animar_soul_of_elements.rs"]
 pub mod animar_soul_of_elements;
+#[path = "nph/apostle_s_blessing.rs"]
+pub mod apostle_s_blessing;
 #[path = "m12/arachnus_web.rs"]
 pub mod arachnus_web;
 #[path = "m12/arbalest_elite.rs"]
@@ -57,6 +59,8 @@ pub mod archangel_of_strife;
 pub mod ardent_recruit;
 #[path = "nph/argent_mutation.rs"]
 pub mod argent_mutation;
+#[path = "nph/arm_with_aether.rs"]
+pub mod arm_with_aether;
 #[path = "isd/armored_skaab.rs"]
 pub mod armored_skaab;
 #[path = "m12/armored_warhorse.rs"]
@@ -95,6 +99,8 @@ pub mod beast_within;
 pub mod benalish_veteran;
 #[path = "nph/birthing_pod.rs"]
 pub mod birthing_pod;
+#[path = "mbs/black_sun_s_zenith.rs"]
+pub mod black_sun_s_zenith;
 #[path = "nph/blade_splicer.rs"]
 pub mod blade_splicer;
 #[path = "mbs/bladed_sentinel.rs"]
@@ -109,6 +115,8 @@ pub mod blightsteel_colossus;
 pub mod blightwidow;
 #[path = "nph/blind_zealot.rs"]
 pub mod blind_zealot;
+#[path = "nph/blinding_souleater.rs"]
+pub mod blinding_souleater;
 #[path = "mbs/blisterstick_shaman.rs"]
 pub mod blisterstick_shaman;
 #[path = "m12/blood_ogre.rs"]
@@ -123,6 +131,8 @@ pub mod bloodline_keeper;
 pub mod bloodlord_of_vaasgoth;
 #[path = "m12/bloodrage_vampire.rs"]
 pub mod bloodrage_vampire;
+#[path = "mbs/blue_sun_s_zenith.rs"]
+pub mod blue_sun_s_zenith;
 #[path = "isd/bonds_of_faith.rs"]
 pub mod bonds_of_faith;
 #[path = "m12/bonebreaker_giant.rs"]
@@ -249,6 +259,8 @@ pub mod darkthicket_wolf;
 pub mod daybreak_ranger;
 #[path = "isd/dead_weight.rs"]
 pub mod dead_weight;
+#[path = "isd/dearly_departed.rs"]
+pub mod dearly_departed;
 #[path = "nph/death_hood_cobra.rs"]
 pub mod death_hood_cobra;
 #[path = "nph/deceiver_exarch.rs"]
@@ -295,6 +307,8 @@ pub mod due_respect;
 pub mod dungrove_elder;
 #[path = "m12/duskhunter_bat.rs"]
 pub mod duskhunter_bat;
+#[path = "cmd/edric_spymaster_of_trest.rs"]
+pub mod edric_spymaster_of_trest;
 #[path = "isd/elder_cathar.rs"]
 pub mod elder_cathar;
 #[path = "isd/elder_of_laurels.rs"]
@@ -459,6 +473,8 @@ pub mod gruesome_encore;
 pub mod guardians_pledge;
 #[path = "mbs/gust_skimmer.rs"]
 pub mod gust_skimmer;
+#[path = "nph/gut_shot.rs"]
+pub mod gut_shot;
 #[path = "isd/hamlet_captain.rs"]
 pub mod hamlet_captain;
 #[path = "isd/hanweir_watchkeep.rs"]
@@ -569,6 +585,8 @@ pub mod leeching_bite;
 pub mod leonin_relic_warder;
 #[path = "nph/life_s_finale.rs"]
 pub mod life_s_finale;
+#[path = "isd/liliana_of_the_veil.rs"]
+pub mod liliana_of_the_veil;
 #[path = "m12/lord_of_the_unreal.rs"]
 pub mod lord_of_the_unreal;
 #[path = "isd/lost_in_the_mist.rs"]
@@ -605,6 +623,8 @@ pub mod manor_gargoyle;
 pub mod manor_skeleton;
 #[path = "isd/markov_patrician.rs"]
 pub mod markov_patrician;
+#[path = "nph/marrow_shards.rs"]
+pub mod marrow_shards;
 #[path = "isd/mask_of_avacyn.rs"]
 pub mod mask_of_avacyn;
 #[path = "mbs/massacre_wurm.rs"]
@@ -687,6 +707,8 @@ pub mod mortis_dogs;
 pub mod murder_of_crows;
 #[path = "nph/mutagenic_growth.rs"]
 pub mod mutagenic_growth;
+#[path = "nph/mycosynth_fiend.rs"]
+pub mod mycosynth_fiend;
 #[path = "nph/mycosynth_wellspring.rs"]
 pub mod mycosynth_wellspring;
 #[path = "mbs/myr_sire.rs"]
@@ -699,6 +721,8 @@ pub mod myr_welder;
 pub mod necropouncer;
 #[path = "isd/nephalia_drownyard.rs"]
 pub mod nephalia_drownyard;
+#[path = "mbs/nested_ghoul.rs"]
+pub mod nested_ghoul;
 #[path = "mbs/neurok_commando.rs"]
 pub mod neurok_commando;
 #[path = "isd/nevermore.rs"]
@@ -725,6 +749,8 @@ pub mod ogre_menial;
 pub mod ogre_resister;
 #[path = "isd/olivia_voldaren.rs"]
 pub mod olivia_voldaren;
+#[path = "nph/omen_machine.rs"]
+pub mod omen_machine;
 #[path = "isd/one_eyed_scarecrow.rs"]
 pub mod one_eyed_scarecrow;
 #[path = "m12/onyx_mage.rs"]
@@ -735,6 +761,8 @@ pub mod orchard_spirit;
 pub mod parallel_lives;
 #[path = "isd/paraselene.rs"]
 pub mod paraselene;
+#[path = "nph/parasitic_implant.rs"]
+pub mod parasitic_implant;
 #[path = "isd/past_in_flames.rs"]
 pub mod past_in_flames;
 #[path = "mbs/peace_strider.rs"]
@@ -831,6 +859,8 @@ pub mod reaper_from_the_abyss;
 pub mod rebuke;
 #[path = "isd/reckless_waif.rs"]
 pub mod reckless_waif;
+#[path = "mbs/red_sun_s_zenith.rs"]
+pub mod red_sun_s_zenith;
 #[path = "nph/remember_the_fallen.rs"]
 pub mod remember_the_fallen;
 #[path = "cmd/riddlekeeper.rs"]
@@ -885,6 +915,8 @@ pub mod sensor_splicer;
 pub mod sensory_deprivation;
 #[path = "mbs/serum_raker.rs"]
 pub mod serum_raker;
+#[path = "isd/sever_the_bloodline.rs"]
+pub mod sever_the_bloodline;
 #[path = "cmd/shared_trauma.rs"]
 pub mod shared_trauma;
 #[path = "isd/sharpened_pitchfork.rs"]
@@ -1037,6 +1069,8 @@ pub mod tangle_mantis;
 pub mod taste_of_blood;
 #[path = "m12/tectonic_rift.rs"]
 pub mod tectonic_rift;
+#[path = "mbs/tezzeret_agent_of_bolas.rs"]
+pub mod tezzeret_agent_of_bolas;
 #[path = "nph/tezzeret_s_gambit.rs"]
 pub mod tezzeret_s_gambit;
 #[path = "pmbs/thopter_assembly.rs"]
@@ -1183,6 +1217,8 @@ pub mod warstorm_surge;
 pub mod whipflare;
 #[path = "nph/whispering_specter.rs"]
 pub mod whispering_specter;
+#[path = "mbs/white_sun_s_zenith.rs"]
+pub mod white_sun_s_zenith;
 #[path = "nph/wing_splicer.rs"]
 pub mod wing_splicer;
 #[path = "isd/woodland_cemetery.rs"]

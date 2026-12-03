@@ -77,6 +77,8 @@ pub mod blades_of_velis_vel;
 pub mod blightspeaker;
 #[path = "fut/blind_phantasm.rs"]
 pub mod blind_phantasm;
+#[path = "lrw/blind_spot_giant.rs"]
+pub mod blind_spot_giant;
 #[path = "plc/blood_knight.rs"]
 pub mod blood_knight;
 #[path = "fut/bloodshot_trainee.rs"]
@@ -119,6 +121,8 @@ pub mod brain_gorgers;
 pub mod briarhorn;
 #[path = "fut/bridge_from_below.rs"]
 pub mod bridge_from_below;
+#[path = "lrw/brigid_hero_of_kinsbaile.rs"]
+pub mod brigid_hero_of_kinsbaile;
 #[path = "lrw/brion_stoutarm.rs"]
 pub mod brion_stoutarm;
 #[path = "lrw/broken_ambitions.rs"]
@@ -401,6 +405,8 @@ pub mod horizon_canopy;
 pub mod hornet_harasser;
 #[path = "lrw/howltooth_hollow.rs"]
 pub mod howltooth_hollow;
+#[path = "lrw/hunt_down.rs"]
+pub mod hunt_down;
 #[path = "lrw/hunter_of_eyeblights.rs"]
 pub mod hunter_of_eyeblights;
 #[path = "lrw/hurly_burly.rs"]
@@ -435,6 +441,8 @@ pub mod jagged_scar_archers;
 pub mod jodah_s_avenger;
 #[path = "lrw/judge_of_currents.rs"]
 pub mod judge_of_currents;
+#[path = "fut/judge_unworthy.rs"]
+pub mod judge_unworthy;
 #[path = "plc/kavu_predator.rs"]
 pub mod kavu_predator;
 #[path = "fut/kavu_primarch.rs"]
@@ -669,12 +677,16 @@ pub mod protective_bubble;
 pub mod prowess_of_the_fair;
 #[path = "plc/psychotrope_thallid.rs"]
 pub mod psychotrope_thallid;
+#[path = "fut/putrid_cyclops.rs"]
+pub mod putrid_cyclops;
 #[path = "plc/pyrohemia.rs"]
 pub mod pyrohemia;
 #[path = "fut/pyromancer_s_swath.rs"]
 pub mod pyromancer_s_swath;
 #[path = "fut/quagnoth.rs"]
 pub mod quagnoth;
+#[path = "fut/quiet_disrepair.rs"]
+pub mod quiet_disrepair;
 #[path = "lrw/quill_slinger_boggart.rs"]
 pub mod quill_slinger_boggart;
 #[path = "plc/radha_heir_to_keld.rs"]
@@ -697,8 +709,14 @@ pub mod reflex_sliver;
 pub mod retether;
 #[path = "plc/revered_dead.rs"]
 pub mod revered_dead;
+#[path = "fut/riddle_of_lightning.rs"]
+pub mod riddle_of_lightning;
 #[path = "plc/ridged_kusite.rs"]
 pub mod ridged_kusite;
+#[path = "plc/riftmarked_knight.rs"]
+pub mod riftmarked_knight;
+#[path = "lrw/rings_of_brighthearth.rs"]
+pub mod rings_of_brighthearth;
 #[path = "lrw/ringskipper.rs"]
 pub mod ringskipper;
 #[path = "plc/riptide_pilferer.rs"]
@@ -713,6 +731,8 @@ pub mod rough;
 pub mod runed_stalactite;
 #[path = "plc/saltfield_recluse.rs"]
 pub mod saltfield_recluse;
+#[path = "fut/saltskitter.rs"]
+pub mod saltskitter;
 #[path = "fut/sarcomite_myr.rs"]
 pub mod sarcomite_myr;
 #[path = "lrw/scarred_vinebreeder.rs"]
@@ -897,6 +917,8 @@ pub mod triclopean_sight;
 pub mod turtleshell_changeling;
 #[path = "plc/uktabi_drake.rs"]
 pub mod uktabi_drake;
+#[path = "fut/unblinking_bleb.rs"]
+pub mod unblinking_bleb;
 #[path = "plc/urborg_tomb_of_yawgmoth.rs"]
 pub mod urborg_tomb_of_yawgmoth;
 #[path = "fut/utopia_mycon.rs"]
@@ -907,6 +929,8 @@ pub mod utopia_vow;
 pub mod vampiric_link;
 #[path = "fut/vedalken_aethermage.rs"]
 pub mod vedalken_aethermage;
+#[path = "plc/veiling_oddity.rs"]
+pub mod veiling_oddity;
 #[path = "fut/veilstone_amulet.rs"]
 pub mod veilstone_amulet;
 #[path = "plc/venarian_glimmer.rs"]

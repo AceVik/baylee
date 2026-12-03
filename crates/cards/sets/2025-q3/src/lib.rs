@@ -25,6 +25,8 @@ pub mod alien_symbiosis;
 pub mod all_fates_scroll;
 #[path = "eoe/all_fates_stalker.rs"]
 pub mod all_fates_stalker;
+#[path = "eoe/alpharael_dreaming_acolyte.rs"]
+pub mod alpharael_dreaming_acolyte;
 #[path = "spe/amateur_hero.rs"]
 pub mod amateur_hero;
 #[path = "om1/amazing_acrobatics.rs"]
@@ -77,6 +79,8 @@ pub mod brightspear_zealot;
 pub mod broodguard_elite;
 #[path = "eoe/bygone_colossus.rs"]
 pub mod bygone_colossus;
+#[path = "om1/carnage_crimson_chaos.rs"]
+pub mod carnage_crimson_chaos;
 #[path = "eoe/cerebral_download.rs"]
 pub mod cerebral_download;
 #[path = "eoe/chorale_of_the_void.rs"]
@@ -137,6 +141,8 @@ pub mod desculpting_blast;
 pub mod devastating_onslaught;
 #[path = "eoe/diplomatic_relations.rs"]
 pub mod diplomatic_relations;
+#[path = "eoe/divert_disaster.rs"]
+pub mod divert_disaster;
 #[path = "spe/doc_ock_evil_inventor.rs"]
 pub mod doc_ock_evil_inventor;
 #[path = "om1/doc_ock_s_henchmen.rs"]
@@ -197,6 +203,8 @@ pub mod extinguisher_battleship;
 pub mod ezekiel_sims_spider_totem;
 #[path = "eoe/faller_s_faithful.rs"]
 pub mod faller_s_faithful;
+#[path = "eoe/famished_worldsire.rs"]
+pub mod famished_worldsire;
 #[path = "eoe/fell_gravship.rs"]
 pub mod fell_gravship;
 #[path = "eoc/festering_thicket.rs"]
@@ -225,6 +233,8 @@ pub mod gallant_citizen;
 pub mod galvanizing_sawship;
 #[path = "eoe/gene_pollinator.rs"]
 pub mod gene_pollinator;
+#[path = "eoe/genemorph_imago.rs"]
+pub mod genemorph_imago;
 #[path = "eoe/germinating_wurm.rs"]
 pub mod germinating_wurm;
 #[path = "spe/ghost_spider_gwen_stacy.rs"]
@@ -431,6 +441,8 @@ pub mod mouth_of_the_storm;
 pub mod moxite_refinery;
 #[path = "om1/multiversal_passage.rs"]
 pub mod multiversal_passage;
+#[path = "om1/mysterio_master_of_illusion.rs"]
+pub mod mysterio_master_of_illusion;
 #[path = "om1/mysterio_s_phantasm.rs"]
 pub mod mysterio_s_phantasm;
 #[path = "eoe/nanoform_sentinel.rs"]
@@ -701,6 +713,8 @@ pub mod symbiote_spawn;
 pub mod symbiote_spider_man;
 #[path = "eoe/synthesizer_labship.rs"]
 pub mod synthesizer_labship;
+#[path = "eoe/syr_vondam_sunstar_exemplar.rs"]
+pub mod syr_vondam_sunstar_exemplar;
 #[path = "eoe/syr_vondam_the_lucent.rs"]
 pub mod syr_vondam_the_lucent;
 #[path = "eoc/szarel_genesis_shepherd.rs"]
@@ -715,6 +729,8 @@ pub mod taxi_driver;
 pub mod temporal_intervention;
 #[path = "eoe/terminal_velocity.rs"]
 pub mod terminal_velocity;
+#[path = "om1/terrific_team_up.rs"]
+pub mod terrific_team_up;
 #[path = "eoe/territorial_bruntar.rs"]
 pub mod territorial_bruntar;
 #[path = "eoe/tezzeret_cruel_captain.rs"]
@@ -831,5 +847,7 @@ pub mod wraith_vicious_vigilante;
 pub mod wurmwall_sweeper;
 #[path = "eoe/xu_ifit_osteoharmonist.rs"]
 pub mod xu_ifit_osteoharmonist;
+#[path = "eoe/zealous_display.rs"]
+pub mod zealous_display;
 #[path = "eoe/zookeeper_mechan.rs"]
 pub mod zookeeper_mechan;

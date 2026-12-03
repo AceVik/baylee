@@ -85,6 +85,8 @@ pub mod bottle_cap_blast;
 pub mod branch_of_vitu_ghazi;
 #[path = "pip/break_down.rs"]
 pub mod break_down;
+#[path = "mkm/break_out.rs"]
+pub mod break_out;
 #[path = "pip/brotherhood_outcast.rs"]
 pub mod brotherhood_outcast;
 #[path = "pip/brotherhood_vertibird.rs"]
@@ -101,6 +103,24 @@ pub mod call_a_surprise_witness;
 pub mod candlestick;
 #[path = "clu/carnage_interpreter.rs"]
 pub mod carnage_interpreter;
+#[path = "mkm/case_of_the_crimson_pulse.rs"]
+pub mod case_of_the_crimson_pulse;
+#[path = "mkm/case_of_the_filched_falcon.rs"]
+pub mod case_of_the_filched_falcon;
+#[path = "mkm/case_of_the_gorgon_s_kiss.rs"]
+pub mod case_of_the_gorgon_s_kiss;
+#[path = "mkm/case_of_the_pilfered_proof.rs"]
+pub mod case_of_the_pilfered_proof;
+#[path = "mkm/case_of_the_ransacked_lab.rs"]
+pub mod case_of_the_ransacked_lab;
+#[path = "mkm/case_of_the_shattered_pact.rs"]
+pub mod case_of_the_shattered_pact;
+#[path = "mkc/case_of_the_shifting_visage.rs"]
+pub mod case_of_the_shifting_visage;
+#[path = "mkm/case_of_the_stashed_skeleton.rs"]
+pub mod case_of_the_stashed_skeleton;
+#[path = "mkm/case_of_the_trampled_garden.rs"]
+pub mod case_of_the_trampled_garden;
 #[path = "pip/cathedral_acolyte.rs"]
 pub mod cathedral_acolyte;
 #[path = "mkm/caught_red_handed.rs"]
@@ -143,6 +163,8 @@ pub mod conservatory;
 pub mod contaminated_drink;
 #[path = "mkm/convenient_target.rs"]
 pub mod convenient_target;
+#[path = "mkc/copy_catchers.rs"]
+pub mod copy_catchers;
 #[path = "mkm/cornered_crook.rs"]
 pub mod cornered_crook;
 #[path = "clu/corporeal_projection.rs"]
@@ -221,6 +243,8 @@ pub mod escape_tunnel;
 pub mod essence_of_antiquity;
 #[path = "mkm/exit_specialist.rs"]
 pub mod exit_specialist;
+#[path = "mkc/experiment_twelve.rs"]
+pub mod experiment_twelve;
 #[path = "mkc/eye_of_duskmantle.rs"]
 pub mod eye_of_duskmantle;
 #[path = "mkm/ezrim_agency_chief.rs"]
@@ -249,6 +273,10 @@ pub mod forensic_researcher;
 pub mod forum_familiar;
 #[path = "clu/frenzied_gorespawn.rs"]
 pub mod frenzied_gorespawn;
+#[path = "clu/furious_spinesplitter.rs"]
+pub mod furious_spinesplitter;
+#[path = "mkm/furtive_courier.rs"]
+pub mod furtive_courier;
 #[path = "mkm/fuss.rs"]
 pub mod fuss;
 #[path = "mkm/galvanize.rs"]
@@ -287,6 +315,8 @@ pub mod hedge_maze;
 pub mod hedge_whisperer;
 #[path = "pip/helios_one.rs"]
 pub mod helios_one;
+#[path = "clu/herald_of_ilharg.rs"]
+pub mod herald_of_ilharg;
 #[path = "mkm/homicide_investigator.rs"]
 pub mod homicide_investigator;
 #[path = "mkm/hotshot_investigators.rs"]
@@ -349,6 +379,8 @@ pub mod leyline_of_the_guildpact;
 pub mod liberty_prime_recharged;
 #[path = "clu/library.rs"]
 pub mod library;
+#[path = "pip/lily_bowen_raging_grandma.rs"]
+pub mod lily_bowen_raging_grandma;
 #[path = "mkm/living_conundrum.rs"]
 pub mod living_conundrum;
 #[path = "mkm/long_goodbye.rs"]
@@ -357,6 +389,8 @@ pub mod long_goodbye;
 pub mod lounge;
 #[path = "mkm/loxodon_eavesdropper.rs"]
 pub mod loxodon_eavesdropper;
+#[path = "pip/luck_bobblehead.rs"]
+pub mod luck_bobblehead;
 #[path = "mkm/lush_portico.rs"]
 pub mod lush_portico;
 #[path = "pip/mac_cready_lamplight_mayor.rs"]
@@ -393,6 +427,8 @@ pub mod mister_gutsy;
 pub mod mistway_spy;
 #[path = "mkc/morska_undersea_sleuth.rs"]
 pub mod morska_undersea_sleuth;
+#[path = "pip/mr_house_president_and_ceo.rs"]
+pub mod mr_house_president_and_ceo;
 #[path = "mkm/museum_nightwatch.rs"]
 pub mod museum_nightwatch;
 #[path = "pip/mutational_advantage.rs"]
@@ -467,6 +503,8 @@ pub mod proft_s_eidetic_memory;
 pub mod projektor_inspector;
 #[path = "mkm/public_thoroughfare.rs"]
 pub mod public_thoroughfare;
+#[path = "mkm/pyrotechnic_performer.rs"]
+pub mod pyrotechnic_performer;
 #[path = "pip/radstorm.rs"]
 pub mod radstorm;
 #[path = "mkm/raucous_theater.rs"]
@@ -497,6 +535,8 @@ pub mod resonance_technician;
 pub mod robobrain_war_mind;
 #[path = "mkm/rope.rs"]
 pub mod rope;
+#[path = "pip/rose_cutthroat_raider.rs"]
+pub mod rose_cutthroat_raider;
 #[path = "mkm/rot_farm_mortipede.rs"]
 pub mod rot_farm_mortipede;
 #[path = "mkm/rubblebelt_braggart.rs"]
@@ -547,6 +587,8 @@ pub mod sophia_dogged_detective;
 pub mod soul_enervation;
 #[path = "mkm/soul_search.rs"]
 pub mod soul_search;
+#[path = "mkm/steamcore_scholar.rs"]
+pub mod steamcore_scholar;
 #[path = "pip/strength_bobblehead.rs"]
 pub mod strength_bobblehead;
 #[path = "pip/strong_back.rs"]
@@ -565,6 +607,8 @@ pub mod super_mutant_scavenger;
 pub mod suspicious_detonation;
 #[path = "clu/syndicate_heavy.rs"]
 pub mod syndicate_heavy;
+#[path = "pip/synth_eradicator.rs"]
+pub mod synth_eradicator;
 #[path = "mkc/take_the_bait.rs"]
 pub mod take_the_bait;
 #[path = "mkc/tangletrove_kelp.rs"]
@@ -597,6 +641,8 @@ pub mod treacherous_greed;
 pub mod tribune_of_rot;
 #[path = "mkm/trostani_three_whispers.rs"]
 pub mod trostani_three_whispers;
+#[path = "mkc/true_identity.rs"]
+pub mod true_identity;
 #[path = "mkm/tunnel_tipster.rs"]
 pub mod tunnel_tipster;
 #[path = "mkm/unauthorized_exit.rs"]

@@ -1,0 +1,13 @@
+# Tier-1 drain (20 completed stubs incl. Mana Cache + 505 pure-paper cards)
+note	Tier-1 drain: 20 stubs (Mana Cache other->playable) + 505 batch cards
+playable_eligible	+11	838 -> 849
+other_eligible	-1	12 -> 11
+playable_readable	+8	668 -> 676
+colors	+22	800 -> 822
+routes	+6	320 -> 326
+promises	+6	313 -> 319
+creatures	+3	477 -> 480
+triggered_lines	+2	87 -> 89
+unparsed	+3	172 -> 175
+conditional	+1	15 -> 16
+unreadable	+3	176 -> 179

@@ -45,6 +45,8 @@ pub mod ancestral_reminiscence;
 pub mod anim_pakal_thousandth_moon;
 #[path = "lci/another_chance.rs"]
 pub mod another_chance;
+#[path = "lcc/arm_mounted_anchor.rs"]
+pub mod arm_mounted_anchor;
 #[path = "who/ashad_the_lone_cyberman.rs"]
 pub mod ashad_the_lone_cyberman;
 #[path = "who/astrid_peth.rs"]
@@ -205,6 +207,8 @@ pub mod digsite_conservator;
 pub mod dinosaur_egg;
 #[path = "lci/dinotomaton.rs"]
 pub mod dinotomaton;
+#[path = "who/displaced_dinosaurs.rs"]
+pub mod displaced_dinosaurs;
 #[path = "lci/disruptor_wanderglyph.rs"]
 pub mod disruptor_wanderglyph;
 #[path = "lcc/don_andres_the_renegade.rs"]
@@ -341,6 +345,8 @@ pub mod idol_of_the_deep_king;
 pub mod illustrious_wanderglyph;
 #[path = "who/impending_flux.rs"]
 pub mod impending_flux;
+#[path = "who/into_the_time_vortex.rs"]
+pub mod into_the_time_vortex;
 #[path = "lci/inverted_iceberg.rs"]
 pub mod inverted_iceberg;
 #[path = "who/iraxxa_empress_of_mars.rs"]
@@ -353,6 +359,8 @@ pub mod ixalli_s_lorekeeper;
 pub mod jamie_mc_crimmon;
 #[path = "who/jenny_flint.rs"]
 pub mod jenny_flint;
+#[path = "who/jenny_generated_anomaly.rs"]
+pub mod jenny_generated_anomaly;
 #[path = "lci/join_the_dead.rs"]
 pub mod join_the_dead;
 #[path = "who/k_9_mark_i.rs"]
@@ -375,6 +383,8 @@ pub mod leela_sevateem_warrior;
 pub mod life_finds_a_way;
 #[path = "lci/lodestone_needle.rs"]
 pub mod lodestone_needle;
+#[path = "who/madame_vastra.rs"]
+pub mod madame_vastra;
 #[path = "lci/malamet_battle_glyph.rs"]
 pub mod malamet_battle_glyph;
 #[path = "lci/malamet_brawler.rs"]
@@ -485,12 +495,16 @@ pub mod radiant_smite;
 pub mod rampaging_ceratops;
 #[path = "lci/rampaging_spiketail.rs"]
 pub mod rampaging_spiketail;
+#[path = "who/rassilon_the_war_president.rs"]
+pub mod rassilon_the_war_president;
 #[path = "lci/ray_of_ruin.rs"]
 pub mod ray_of_ruin;
 #[path = "lcc/redemption_choir.rs"]
 pub mod redemption_choir;
 #[path = "lci/relic_s_roar.rs"]
 pub mod relic_s_roar;
+#[path = "who/renegade_silent.rs"]
+pub mod renegade_silent;
 #[path = "lci/restless_anchorage.rs"]
 pub mod restless_anchorage;
 #[path = "lci/restless_prairie.rs"]
@@ -713,6 +727,8 @@ pub mod wave_goodbye;
 pub mod waylaying_pirates;
 #[path = "lcc/wayta_trainer_prodigy.rs"]
 pub mod wayta_trainer_prodigy;
+#[path = "who/weeping_angel.rs"]
+pub mod weeping_angel;
 #[path = "rex/welcome_to.rs"]
 pub mod welcome_to;
 #[path = "who/wilfred_mott.rs"]

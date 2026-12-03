@@ -747,6 +747,8 @@ pub mod raise_the_alarm;
 pub mod raven_guild_initiate;
 #[path = "scg/raven_guild_master.rs"]
 pub mod raven_guild_master;
+#[path = "mrd/razor_barrier.rs"]
+pub mod razor_barrier;
 #[path = "scg/reaping_the_graves.rs"]
 pub mod reaping_the_graves;
 #[path = "scg/recuperate.rs"]
@@ -945,6 +947,8 @@ pub mod temporal_cascade;
 pub mod temporal_fissure;
 #[path = "scg/tendrils_of_agony.rs"]
 pub mod tendrils_of_agony;
+#[path = "mrd/thirst_for_knowledge.rs"]
+pub mod thirst_for_knowledge;
 #[path = "mrd/thoughtcast.rs"]
 pub mod thoughtcast;
 #[path = "scg/thundercloud_elemental.rs"]
@@ -1085,6 +1089,8 @@ pub mod woebearer;
 pub mod woodcloaker;
 #[path = "mrd/worldslayer.rs"]
 pub mod worldslayer;
+#[path = "mrd/wrench_mind.rs"]
+pub mod wrench_mind;
 #[path = "mrd/wurmskin_forger.rs"]
 pub mod wurmskin_forger;
 #[path = "scg/xantid_swarm.rs"]

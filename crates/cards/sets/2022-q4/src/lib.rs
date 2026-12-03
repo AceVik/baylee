@@ -373,6 +373,8 @@ pub mod lat_nam_adept;
 pub mod launch_mishap;
 #[path = "bro/lay_down_arms.rs"]
 pub mod lay_down_arms;
+#[path = "bro/legions_to_ashes.rs"]
+pub mod legions_to_ashes;
 #[path = "40k/let_the_galaxy_burn.rs"]
 pub mod let_the_galaxy_burn;
 #[path = "bro/levitating_statue.rs"]
@@ -429,6 +431,8 @@ pub mod mishra_eminent_one;
 pub mod mishra_excavation_prodigy;
 #[path = "bro/mishra_s_command.rs"]
 pub mod mishra_s_command;
+#[path = "bro/mishra_s_domination.rs"]
+pub mod mishra_s_domination;
 #[path = "bro/mishra_s_foundry.rs"]
 pub mod mishra_s_foundry;
 #[path = "bro/mishra_s_juggernaut.rs"]
@@ -515,12 +519,16 @@ pub mod primaris_eliminator;
 pub mod primeval_herald;
 #[path = "bro/prison_sentence.rs"]
 pub mod prison_sentence;
+#[path = "40k/psychomancer.rs"]
+pub mod psychomancer;
 #[path = "40k/purestrain_genestealer.rs"]
 pub mod purestrain_genestealer;
 #[path = "bro/pyrrhic_blast.rs"]
 pub mod pyrrhic_blast;
 #[path = "j22/rampaging_growth.rs"]
 pub mod rampaging_growth;
+#[path = "40k/ravener.rs"]
+pub mod ravener;
 #[path = "bro/raze_to_the_ground.rs"]
 pub mod raze_to_the_ground;
 #[path = "bro/razorlash_transmogrant.rs"]
@@ -573,8 +581,12 @@ pub mod scrapwork_mutt;
 pub mod scrapwork_rager;
 #[path = "40k/screamer_killer.rs"]
 pub mod screamer_killer;
+#[path = "40k/shadow_in_the_warp.rs"]
+pub mod shadow_in_the_warp;
 #[path = "40k/shard_of_the_nightbringer.rs"]
 pub mod shard_of_the_nightbringer;
+#[path = "40k/shard_of_the_void_dragon.rs"]
+pub mod shard_of_the_void_dragon;
 #[path = "bro/shoot_down.rs"]
 pub mod shoot_down;
 #[path = "bro/sibling_rivalry.rs"]
@@ -601,6 +613,8 @@ pub mod skullslither_worm;
 pub mod skyfisher_spider;
 #[path = "bro/skystrike_officer.rs"]
 pub mod skystrike_officer;
+#[path = "bro/slagstone_refinery.rs"]
+pub mod slagstone_refinery;
 #[path = "j22/soul_read.rs"]
 pub mod soul_read;
 #[path = "40k/space_marine_devastator.rs"]

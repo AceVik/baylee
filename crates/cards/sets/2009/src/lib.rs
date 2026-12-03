@@ -71,6 +71,8 @@ pub mod bala_ged_thief;
 pub mod baloth_cage_trap;
 #[path = "zen/baloth_woodcrasher.rs"]
 pub mod baloth_woodcrasher;
+#[path = "con_/banefire.rs"]
+pub mod banefire;
 #[path = "m10/baneslayer_angel.rs"]
 pub mod baneslayer_angel;
 #[path = "arb/bant_sojourners.rs"]
@@ -227,6 +229,8 @@ pub mod disorient;
 pub mod divination;
 #[path = "m10/divine_verdict.rs"]
 pub mod divine_verdict;
+#[path = "m10/djinn_of_wishes.rs"]
+pub mod djinn_of_wishes;
 #[path = "m10/doom_blade.rs"]
 pub mod doom_blade;
 #[path = "con_/drag_down.rs"]
@@ -407,6 +411,8 @@ pub mod grixis_sojourners;
 pub mod grizzled_leotau;
 #[path = "m10/guardian_seraph.rs"]
 pub mod guardian_seraph;
+#[path = "zen/guul_draz_specter.rs"]
+pub mod guul_draz_specter;
 #[path = "zen/guul_draz_vampire.rs"]
 pub mod guul_draz_vampire;
 #[path = "zen/hagra_crocodile.rs"]
@@ -463,6 +469,8 @@ pub mod into_the_roil;
 pub mod iona_shield_of_emeria;
 #[path = "zen/ior_ruin_expedition.rs"]
 pub mod ior_ruin_expedition;
+#[path = "m10/jackal_familiar.rs"]
+pub mod jackal_familiar;
 #[path = "arb/jenara_asura_of_war.rs"]
 pub mod jenara_asura_of_war;
 #[path = "con_/jhessian_balmgiver.rs"]
@@ -687,6 +695,8 @@ pub mod nimana_sell_sword;
 pub mod nimbus_wings;
 #[path = "zen/nissa_revane.rs"]
 pub mod nissa_revane;
+#[path = "zen/nissa_s_chosen.rs"]
+pub mod nissa_s_chosen;
 #[path = "con_/noble_hierarch.rs"]
 pub mod noble_hierarch;
 #[path = "zen/noble_vestige.rs"]
