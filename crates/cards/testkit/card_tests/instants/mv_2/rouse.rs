@@ -29,6 +29,10 @@ fn rouse_gives_target_creature_plus_two_plus_zero_until_end_of_turn() {
 
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, rouse());
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     engine
         .apply(
             p0,

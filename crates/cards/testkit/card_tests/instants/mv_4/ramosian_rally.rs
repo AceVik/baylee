@@ -40,6 +40,10 @@ fn ramosian_rally_gives_creatures_you_control_plus_one_plus_one_until_end_of_tur
     let their_bears = on_battlefield(&engine, p1, grizzly_bears()).unwrap();
 
     cast_from_hand(&mut engine, p0, ramosian_rally());
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(pt(&engine, my_bears), (3, 3));

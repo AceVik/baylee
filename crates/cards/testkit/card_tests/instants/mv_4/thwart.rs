@@ -13,7 +13,7 @@ fn thwart() -> CardIndex {
     card_index("615a149a-2869-4b18-bbbe-9ec1825049d7")
 }
 
-/// `Thwart` (`Coverage::Partial`: base mana cost `{2}{U}{U}`):
+/// `Thwart` (base mana cost `{2}{U}{U}`):
 /// "Counter target spell."
 #[test]
 fn thwart_counters_target_spell() {
@@ -30,6 +30,10 @@ fn thwart_counters_target_spell() {
     engine.apply(P0, PlayerAction::PassPriority).unwrap();
 
     cast_from_hand(&mut engine, P1, thwart());
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(P1, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     lk::aim(&mut engine, &[spell_id], &[]);
     pass_until(&mut engine, stack_is_empty);
 
