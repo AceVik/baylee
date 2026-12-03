@@ -177,6 +177,8 @@ pub fn run() {
     app.add_plugins(crate::quality::QualityPlugin);
     // Bevy's light work for a client with no light in it (`crate::unlit`).
     crate::unlit::install(&mut app);
+    // A mouse switch that bounces clicks twice (`crate::chatter`).
+    crate::chatter::install(&mut app);
     #[cfg(target_os = "macos")]
     app.add_systems(Startup, super::app_icon::install);
     if HIDDEN_UNTIL_DRAWN {

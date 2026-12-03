@@ -1269,6 +1269,7 @@ fn pump(
     mut clock: ResMut<Time<Virtual>>,
     mut measured: Measured,
     monitors: Option<Res<bevy::winit::WinitMonitors>>,
+    mut chatter: Option<ResMut<crate::chatter::Debounce>>,
 ) {
     control.frame += 1;
     catch_the_clock(&mut control, &mut clock);
@@ -1279,6 +1280,7 @@ fn pump(
     }
     let window = windows.single_mut().ok().map(|(entity, _)| entity);
     if let Ok((entity, mut win)) = windows.single_mut() {
+        trust_harness_presses(&control, chatter.as_deref_mut());
         advance_clicks(
             &mut control,
             entity,
@@ -1751,6 +1753,20 @@ struct ButtonDeed {
     hold: bool,
     /// What the answer calls it.
     word: &'static str,
+}
+
+/// Marks every press [`advance_clicks`] writes this frame as meant: the
+/// harness's presses come frames apart and are not a bouncing switch
+/// (`crate::chatter`), however fast the frames run.
+fn trust_harness_presses(control: &DevControl, guard: Option<&mut crate::chatter::Debounce>) {
+    let Some(guard) = guard else { return };
+    for click in &control.clicking {
+        if click.stage == ClickStage::Press
+            && let Some(button) = click.button.and_then(crate::chatter::pointer_button)
+        {
+            guard.trust(button);
+        }
+    }
 }
 
 /// Plays the next stage of every pointer deed in flight, one stage per frame.

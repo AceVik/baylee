@@ -9662,6 +9662,42 @@ recesses, the face-down pile backs, the counted-stack backs and every contact
 shadow are `Pickable::IGNORE`, so nothing under a card can answer a click
 meant for the card.
 
+## One press of the finger is one click
+
+A worn mouse switch bounces: one press reaches the client as press,
+release, press, release, the second pair a few milliseconds after the first
+(the owner, report 01a2389b, 02.12.2026, on "Passen", where the echo passes
+the next window too). `crate::chatter` drops the echo before anything can
+read it: `drop_chatter` filters bevy's `PointerInput` in `First`
+(`PickingSystems::PostInput`), after the backends wrote it and before
+`pointer_events` turns it into `Pointer<Press>` and `Pointer<Click>`, so
+`ButtonClick`, `pointing::pointer`, every observer and the lobby's
+`Pressing` see one click without knowing why. A mouse press less than
+`CHATTER` (35 ms) after the same button came up, within `SAME_PLACE` (4 px)
+of it, is swallowed with its release; nothing here reads a double click, and
+a hand clicking as fast as it can leaves some 50 ms between letting go and
+pressing again. The input carries no time of its own, only the frame it is
+read in, so the gap counts the release's whole frame as possibly spent: a
+press is swallowed only when it was under 35 ms behind however early the
+release came, and kept whenever a long or hitching frame leaves that open.
+A bounce can slip through a slow frame; a click a hand made 35 ms or more
+after the last is never eaten. At 60 frames a second a bounce read in the
+release's frame or the next is caught (`chatter::tests`). A bounce inside a
+held press leaves the first click standing, and the swallowed press is
+handed back once the pointer travels `DRAG` (6 px) with the button down, so
+a drag still starts. Touch is not filtered, and neither is
+`ButtonInput<MouseButton>`, whose readers here close, park or start
+something on a press and do it once either way. Dev-control's presses are
+trusted (`Debounce::trust`): they are frames apart and meant, however fast
+the frames run.
+
+The filter keeps a cursor of its own rather than reading "this frame's"
+buffer: under `TimePlugin` the buffers swap only after a fixed update, so at
+120 frames a second the current one still holds input every reader has
+read. On a frame with something to drop it clears the buffers and writes the
+new survivors again; `clear` keeps the count, so they arrive past every
+reader's cursor, once (`chatter::tests`).
+
 ## The pointer only speaks when it moves
 
 `Pointer<Over>` fires when the *card* moves under the pointer exactly as

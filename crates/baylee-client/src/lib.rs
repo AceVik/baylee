@@ -60,6 +60,7 @@ pub mod cardmat;
 pub mod cardtext;
 pub mod castmodes;
 mod challenge_art;
+pub(crate) mod chatter;
 pub mod choices;
 mod combatfx;
 pub mod combatlines;
