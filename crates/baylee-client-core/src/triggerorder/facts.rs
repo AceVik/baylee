@@ -344,6 +344,7 @@ const fn counted(amount: Amount) -> Stuff {
         | Amount::LifeLostThisTurn(..)
         | Amount::HighestLifeLostThisTurn(..) => Stuff::LIFE,
         Amount::SourcePower | Amount::TargetPower | Amount::EventPower => Stuff::POWER,
+        Amount::GreatestToughnessAmong(_) => Stuff(Stuff::BOARD.0 | Stuff::POWER.0),
         Amount::IfCondition {
             then, otherwise, ..
         } => Stuff(counted(*then).0 | counted(*otherwise).0),

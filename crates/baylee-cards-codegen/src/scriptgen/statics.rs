@@ -7031,14 +7031,14 @@ impl Tx<'_> {
     /// Wave 14a/b `Amount` readers usable in static cost adjustments
     /// (`Modifier::AdjustSpellCostByAmount`) and `CheckSVar` conditions:
     /// `Devotion`, `DevotionDual`, `PartySize`, `TotalPowerAmong`,
-    /// `GreatestPowerAmong`, `GreatestManaValueAmong` (with optional arithmetic
+    /// `GreatestPowerAmong`, `GreatestToughnessAmong`, `GreatestManaValueAmong` (with optional arithmetic
     /// suffixes `/Times.N`, `/Twice`, `/Plus.N`, `/Minus.N`, `/HalfDown`, `/HalfUp`).
     pub(super) fn wave14_static_amount(&mut self, def: &str) -> Option<String> {
         self.wave14_amount_depth(def, 0, true, false)
     }
 
     /// Wave 14a/b `Amount` readers safe inside Layer 7c P/T modifiers
-    /// (excludes `TotalPowerAmong`/`GreatestPowerAmong` to avoid P/T circularity,
+    /// (excludes power and toughness scans to avoid P/T circularity,
     /// includes `CardsDrawnThisTurn`).
     pub(super) fn wave14_non_power_amount(&mut self, def: &str) -> Option<String> {
         self.wave14_amount_depth(def, 0, false, true)
@@ -7174,6 +7174,9 @@ impl Tx<'_> {
     }
 
     fn wave14_valid_stat_amount(&mut self, rest: &str, allow_power_scan: bool) -> Option<String> {
+        if allow_power_scan && let Some(expr) = super::atoms::greatest_toughness_among(rest) {
+            return Some(expr);
+        }
         let (valid, variant) = if let Some(valid) = rest.strip_suffix("$CardPower")
             && allow_power_scan
         {

@@ -1442,10 +1442,19 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 .count() as u32
         }
         Amount::GreatestPowerAmong(filter) => {
-            greatest_among_in_resolution(state, you, res, filter, true)
+            eval::greatest_among(state, filter, eval::GreatestMetric::Power, |object| {
+                matches_in_resolution(filter, state, object, you, res, None)
+            })
+        }
+        Amount::GreatestToughnessAmong(filter) => {
+            eval::greatest_among(state, filter, eval::GreatestMetric::Toughness, |object| {
+                matches_in_resolution(filter, state, object, you, res, None)
+            })
         }
         Amount::GreatestManaValueAmong(filter) => {
-            greatest_among_in_resolution(state, you, res, filter, false)
+            eval::greatest_among(state, filter, eval::GreatestMetric::ManaValue, |object| {
+                matches_in_resolution(filter, state, object, you, res, None)
+            })
         }
         Amount::EnteredThisTurn {
             filter,
@@ -1689,45 +1698,6 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             eval::energy_removed_for_seats(state, &seats)
         }
         other => eval::amount_with_context(other, state, you, res.rule_context(), res.x),
-    }
-}
-
-fn greatest_among_in_resolution(
-    state: &GameState,
-    you: PlayerId,
-    res: &Resolution,
-    filter: &baylee_cards_dsl::Filter,
-    read_power: bool,
-) -> u32 {
-    let metric = |obj: &GameObject| -> Option<u32> {
-        let chars = obj.characteristics();
-        if read_power {
-            chars.power.map(|p| u32::try_from(p.max(0)).unwrap_or(0))
-        } else {
-            Some(chars.mana_value())
-        }
-    };
-    if crate::state::filter_reaches_other_zones(filter) {
-        state
-            .arena
-            .iter()
-            .filter(|(_, o)| {
-                o.zone != crate::zone::Zone::OutsideGame
-                    && !(o.zone == crate::zone::Zone::Battlefield
-                        && o.status.contains(crate::object::Status::PHASED_OUT))
-                    && matches_in_resolution(filter, state, o, you, res, None)
-            })
-            .filter_map(|(_, o)| metric(o))
-            .max()
-            .unwrap_or(0)
-    } else {
-        state
-            .battlefield_seen()
-            .filter_map(|id| state.object(id))
-            .filter(|o| matches_in_resolution(filter, state, o, you, res, None))
-            .filter_map(metric)
-            .max()
-            .unwrap_or(0)
     }
 }
 
@@ -2199,6 +2169,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::CountOf { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }
         | A::GreatestPowerAmong(f)
+        | A::GreatestToughnessAmong(f)
         | A::GreatestManaValueAmong(f) => filter_reads_resolution_player_at(f, depth + 1),
         A::Half { base: a, .. }
         | A::Divided { base: a, .. }
@@ -2248,6 +2219,10 @@ pub(super) fn matches_in_resolution_with_chars(
         return false;
     }
     match filter {
+        Filter::Another => {
+            obj.id != res.source
+                || subjects::source(state, res).is_some_and(|source| source.version != obj.version)
+        }
         Filter::ControlledBy(rel) => players_of(*rel, state, you, res).contains(&obj.controller),
         Filter::OwnedBy(rel) => players_of(*rel, state, you, res).contains(&obj.owner),
         Filter::ControlledByChooser => chooser == Some(obj.controller),
