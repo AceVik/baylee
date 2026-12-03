@@ -9,8 +9,8 @@ current coverage manifest and does not change any card's coverage.
 
 | Audit status | Cards | Meaning |
 | --- | ---: | --- |
-| `plausible` | 77 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
-| `blocked` | 22 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
+| `plausible` | 76 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
+| `blocked` | 23 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
 | `review` | 26 | The candidate or a dependent seat, interaction, or rule boundary needs further investigation. |
 
 The four audits covered ICE–VIS, WTH–STH, EXO–UDS and MMQ–PCY. The ICE–VIS
@@ -42,6 +42,13 @@ controller in `crates/baylee-engine/src/aura_bindings/reanimation.rs`.
 The delayed ability instead instructs its own controller to sacrifice the
 token. A token controlled by another player must survive that trigger.
 [Comprehensive Rules, CR 701.21a](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+
+Shadow Guildmage moved from `plausible` to `blocked` because the generated
+red ability separates the target damage and controller damage into two
+events. The grouping in `crates/baylee-engine/src/resolve/life.rs` covers an
+untargeted creature-and-player instruction. If the Guildmage targets its own
+controller, a shield against the next damage from that source must prevent
+both points. [Double Masters 2022 release notes, Firesong and Sunspeaker](https://magic.wizards.com/en/news/feature/double-masters-2022-release-notes-2022-06-24)
 
 The 125 rows reconcile one-to-one with the baseline by name and Oracle ID;
 the EXO–UDS source identified its 27 rows by name, resolved here against the
