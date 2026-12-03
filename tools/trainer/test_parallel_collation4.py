@@ -73,10 +73,10 @@ class ParallelCollation(unittest.TestCase):
         self.assertEqual(loader_workers(5, 12, 32, 32, 0, 0), 5)
         # A 32 x 32 batch is at most 0.5 GiB: 0.8 of 4 GiB of /dev/shm holds 6 in flight, 2 of them the parent's.
         self.assertEqual(loader_workers(-1, 12, 32, 32, 4 * gib, 64 * gib), 4)
-        # Typically 0.25 GiB: a worker takes 1.25 GiB of memory, and 0.5 GiB more sits in /dev/shm for the
-        # parent; 0.6 of 8 GiB keeps 3.
+        # A worker takes 0.5 GiB of its own and two batches of memory, the parent two batches: 0.8 of 8 GiB
+        # keeps 3.
         self.assertEqual(loader_workers(-1, 12, 32, 32, 64 * gib, 8 * gib), 3)
-        # The L4's 128-lane audit (25.5 GiB of /dev/shm, 46.2 GiB available) had 3; memory now keeps 7.
+        # The L4's 128-lane audit (2 GiB batches; 25.5 GiB of /dev/shm, 46.2 GiB available) had 3; now 7.
         self.assertEqual(loader_workers(-1, 12, 128, 32, int(25.5 * gib), int(46.2 * gib)), 7)
         self.assertEqual(loader_workers(-1, 12, 32, 32, 0, 64 * gib), 0)
         self.assertEqual(loader_workers(-1, 1, 2, 3, 64 * gib, 64 * gib), 0)
