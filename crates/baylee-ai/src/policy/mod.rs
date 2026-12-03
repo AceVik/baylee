@@ -3139,6 +3139,7 @@ fn card_as_object(
         times_kicked: 0,
         bought_back: false,
         summoning_sick: false,
+        does_not_untap: false,
         ability_mana_spending: baylee_core::mana::ManaSpending::EXACT,
         granted_mana: None,
         board_mana: None,

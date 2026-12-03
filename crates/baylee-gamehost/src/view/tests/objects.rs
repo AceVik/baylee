@@ -603,3 +603,110 @@ fn a_spell_on_the_stack_shows_every_seat_how_it_was_kicked_and_bought_back() {
         assert!(!on_table.bought_back);
     }
 }
+
+/// Answers every question until `seat` has priority in its own first main
+/// phase with an empty stack, aiming a target question at `aim`.
+fn main_of(engine: &mut Engine<Registry>, seat: PlayerId, aim: Option<ObjectId>) {
+    for _ in 0..200 {
+        let state = engine.state();
+        let (player, action) = match engine.pending().clone() {
+            Pending::Mulligan { player, .. } => (player, PlayerAction::MulliganKeep),
+            Pending::Priority { player, .. }
+                if player == seat
+                    && state.turn.active == seat
+                    && state.turn.phase == baylee_engine::turn::Phase::FirstMain
+                    && state.zones.list(ZoneLocation::Stack).is_empty() =>
+            {
+                return;
+            }
+            Pending::Priority { player, .. } => (player, PlayerAction::PassPriority),
+            Pending::ChooseTargets { player, .. } => (
+                player,
+                PlayerAction::ChooseObjects {
+                    objects: aim.into_iter().collect(),
+                },
+            ),
+            Pending::ChooseAttackers { player, .. } => {
+                (player, PlayerAction::DeclareAttackers { attackers: vec![] })
+            }
+            other => panic!("unexpected question: {other:?}"),
+        };
+        engine.apply(player, action).expect("a legal answer");
+    }
+    panic!("{seat:?} never came to its main phase");
+}
+
+/// Report 01a23845: a permanent an effect keeps tapped through its
+/// controller's next untap step says so to every seat and to spectators,
+/// through the other player's untap step, until its own untap step has been
+/// held; then it is still tapped, and no longer held.
+#[test]
+fn a_permanent_kept_tapped_says_so_to_every_seat_until_its_untap_step() {
+    let mut preset = mixed_print_preset();
+    let entry = |name: &str| DeckEntry {
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+        card: baylee_cards::decks::by_name(name).unwrap(),
+        print: PrintRef::new(0),
+    };
+    preset.seats[0].starting_battlefield = vec![
+        entry("Island"),
+        entry("Island"),
+        entry("Island"),
+        entry("Grizzly Bears"),
+    ];
+    preset.seats[0].starting_hand = Some(vec![entry("Frost Breath")]);
+    let mut engine = Engine::new(&preset, Registry).unwrap();
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    main_of(&mut engine, me, None);
+    let named = |engine: &Engine<Registry>, name: &str| {
+        let card = baylee_cards::decks::by_name(name).unwrap();
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Battlefield)
+            .iter()
+            .copied()
+            .filter(|&id| engine.state().object(id).unwrap().card.map(|c| c.index) == Some(card))
+            .collect::<Vec<_>>()
+    };
+    let bear = named(&engine, "Grizzly Bears")[0];
+    let seen = |engine: &Engine<Registry>| {
+        let mut said = Vec::new();
+        for seat in [me, them] {
+            let view = seen_by(engine, seat);
+            let object = view.battlefield.iter().find(|o| o.id == bear).unwrap();
+            said.push((object.does_not_untap, object.status.is_tapped()));
+        }
+        let view = spectator_view(
+            engine.state(),
+            0,
+            None,
+            SeatSet::new(),
+            SeatSet::new(),
+            &[],
+            &[],
+        );
+        let object = view.battlefield.iter().find(|o| o.id == bear).unwrap();
+        said.push((object.does_not_untap, object.status.is_tapped()));
+        assert!(said.windows(2).all(|w| w[0] == w[1]), "{said:?}");
+        said[0]
+    };
+    assert_eq!(seen(&engine), (false, false));
+    for island in named(&engine, "Island") {
+        engine
+            .apply(me, PlayerAction::ActivateManaAbility { source: island })
+            .unwrap();
+    }
+    let spell = engine.state().zones.list(ZoneLocation::Hand(me))[0];
+    engine
+        .apply(me, PlayerAction::CastSpell { card: spell })
+        .unwrap();
+    main_of(&mut engine, me, Some(bear));
+    assert_eq!(seen(&engine), (true, true), "held and tapped");
+    // The opponent's turn: their untap step is not the bear's.
+    main_of(&mut engine, them, None);
+    assert_eq!(seen(&engine), (true, true), "still held");
+    main_of(&mut engine, me, None);
+    assert_eq!(seen(&engine), (false, true), "held once, still tapped");
+}

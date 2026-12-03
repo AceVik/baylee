@@ -349,9 +349,12 @@ type or face. The detail label identifies any level counters separately.
 Stun counters are named on the same label, in full at both sizes ("1 stun
 counter"): they are why a tapped permanent stays tapped (CR 122.1d), and the
 counter chip carries ±1/±1 alone (report 01a23845, 03.12.2026). An effect
-that keeps a permanent tapped without a counter, Ojutai, Soul of Winter's
-"doesn't untap during its controller's next untap step", has no field in the
-view yet and is not drawn.
+that keeps a permanent tapped without a counter, such as Ojutai, Soul of
+Winter's "doesn't untap during its controller's next untap step", an exert
+or a Paralyze, comes as `PublicObject::does_not_untap` (view 115) and is
+labelled "Doesn't untap" ("Enttappt nicht"), before the counters. The flag
+is the untap step's own reading for the controller's next untap step, so the
+label goes away with the step it held.
 
 Hidden information is unrepresentable rather than merely omitted: library
 contents have no field, another seat's hand is a count, and a face-down

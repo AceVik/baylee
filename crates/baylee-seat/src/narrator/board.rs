@@ -447,6 +447,9 @@ fn details(table: &Table<'_>, object: &PublicObject) -> Vec<String> {
     if object.suspected {
         out.push("suspected".into());
     }
+    if object.does_not_untap {
+        out.push("doesn't untap during its controller's next untap step".into());
+    }
     if let Some(level) = object.class_level {
         out.push(format!("Class level {level}"));
     }

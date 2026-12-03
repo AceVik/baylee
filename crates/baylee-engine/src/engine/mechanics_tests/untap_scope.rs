@@ -213,3 +213,52 @@ fn spectral_bears_untaps_for_a_new_controller() {
         "539899f3-f3f2-4f7a-a6f6-e80d4a39f753",
     ));
 }
+
+/// What a view says of `id` (`PublicObject::does_not_untap`): whether its
+/// controller's next untap step will leave it tapped.
+fn held(engine: &Bench, id: ObjectId) -> bool {
+    let state = engine.state();
+    let obj = state.object(id).unwrap();
+    crate::effects::keeps_tapped(
+        state,
+        crate::effects::untap_holds(state),
+        obj,
+        obj.controller,
+    )
+}
+
+/// Report 01a23845: the table is told what the untap step will do, through
+/// the same reading. "Your next untap step" stops holding once another
+/// player controls the creature and holds again when it comes back; a
+/// restriction on the creature's controller follows it to the new one. Both
+/// end with the untap step they spent.
+#[test]
+fn the_view_reads_what_the_next_untap_step_will_do() {
+    let (mut engine, locker, victim) = fixture(LOCKER);
+    assert!(!held(&engine, victim));
+    target(&mut engine, me(), locker, 0, victim);
+    assert!(held(&engine, victim), "your next untap step keeps it");
+    take(&mut engine, them(), victim);
+    assert!(!held(&engine, victim), "theirs does not");
+    to_main(&mut engine, them());
+    assert!(!tapped(&engine, victim) && !held(&engine, victim));
+    take(&mut engine, me(), victim);
+    assert!(held(&engine, victim), "back under you, yours still waits");
+    let source = steward(&mut engine, me());
+    target(&mut engine, me(), source, 1, victim);
+    to_main(&mut engine, me());
+    assert!(tapped(&engine, victim));
+    assert!(!held(&engine, victim), "spent: the next one untaps it");
+
+    let (mut engine, locker, victim) = fixture(LOCKER);
+    target(&mut engine, me(), locker, 1, victim);
+    assert!(held(&engine, victim));
+    take(&mut engine, them(), victim);
+    assert!(
+        held(&engine, victim),
+        "the new controller's step is the one held"
+    );
+    to_main(&mut engine, them());
+    assert!(tapped(&engine, victim));
+    assert!(!held(&engine, victim), "spent: the next one untaps it");
+}

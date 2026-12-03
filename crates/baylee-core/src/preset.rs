@@ -740,12 +740,16 @@ impl AIProfile {
     /// their charge threshold, tap the highest-power helper, and allow
     /// summoning-sick creatures to pay `TapOther` costs (CR 302.6).
     pub const STATION_ACTIVATION: u16 = 33;
+    /// A tapped creature an effect keeps tapped through its controller's next
+    /// untap step (`PublicObject::does_not_untap`, CR 502.3) is no attacker
+    /// in the counterattack the attack search expects.
+    pub const UNTAP_HOLDS: u16 = 34;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::STATION_ACTIVATION;
+    pub const GENERATION: u16 = Self::UNTAP_HOLDS;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.

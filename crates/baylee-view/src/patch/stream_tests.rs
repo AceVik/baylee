@@ -91,6 +91,57 @@ fn frozen_113_digest_matches_struct_without_carried_mana_fields() {
     );
 }
 
+/// View 115's `PublicObject::does_not_untap` is the first object field a
+/// frozen version-113 worker does not have. On its layout the field is
+/// neither written nor read nor hashed: the object is one byte shorter, as
+/// that worker writes it, it reads back as `false`, and a stream of such
+/// objects reads through a snapshot and patches.
+#[test]
+fn the_frozen_113_layout_has_no_untap_hold_on_its_objects() {
+    use crate::patch::digest::fingerprint;
+
+    let mut held = obj(7, 1);
+    held.does_not_untap = true;
+    let modern = baylee_core::wire::encode(&held);
+    let legacy = with_legacy_mana(|| baylee_core::wire::encode(&held));
+    assert_eq!(
+        modern.len(),
+        legacy.len() + 1,
+        "the flag is one byte, and only there"
+    );
+    let read: crate::PublicObject =
+        with_legacy_mana(|| baylee_core::wire::decode(&legacy)).expect("the old layout reads");
+    assert_eq!(
+        read,
+        obj(7, 1),
+        "absent on the old layout reads as not held"
+    );
+    assert!(
+        baylee_core::wire::decode::<crate::PublicObject>(&legacy).is_err(),
+        "the current layout does not read the old one silently"
+    );
+
+    // The worker's digest never saw the field, held or not.
+    assert_eq!(
+        with_legacy_mana(|| fingerprint(&held)),
+        with_legacy_mana(|| fingerprint(&obj(7, 1)))
+    );
+    assert_ne!(fingerprint(&held), fingerprint(&obj(7, 1)));
+
+    let mut table = view(2);
+    table.battlefield.push(obj(7, 1));
+    let mut sender = ViewSender::default();
+    let mut reader = ViewReader::default();
+    let snapshot = with_legacy_mana(|| sender.next(&table));
+    assert_eq!(reader.read(&snapshot).unwrap(), Some(&table));
+    table.seq += 1;
+    table.battlefield[0].status = crate::ObjectStatus::TAPPED;
+    table.battlefield.push(obj(8, 0));
+    let patch = with_legacy_mana(|| sender.next(&table));
+    assert_eq!(reader.read(&patch).unwrap(), Some(&table));
+    assert!(!reader.is_waiting());
+}
+
 fn told(sender: &mut ViewSender, reader: &mut ViewReader, view: &PlayerView) {
     let frame = sender.next(view);
     let got = reader.read(&frame).expect("a frame reads").cloned();

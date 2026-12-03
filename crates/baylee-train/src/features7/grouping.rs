@@ -78,6 +78,8 @@ struct PermanentGroupKey7 {
     unlocked_doors: Option<[bool; 2]>,
     prepared_spell: Option<(u32, u8)>,
     suspected: bool,
+    /// A Paralyzed token misses its next turn; its twin does not.
+    does_not_untap: bool,
     class_level: Option<u8>,
     colors_bits: u8,
     keywords_bits: u128,
@@ -354,6 +356,7 @@ fn build_group_key(
         unlocked_doors: obj.unlocked_doors,
         prepared_spell: obj.prepared_spell.map(|r| (r.card.get(), r.face)),
         suspected: obj.suspected,
+        does_not_untap: obj.does_not_untap,
         class_level: obj.class_level,
         colors_bits: obj.colors.bits(),
         keywords_bits: obj.keywords,

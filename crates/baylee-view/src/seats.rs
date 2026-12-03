@@ -8,7 +8,11 @@ thread_local! {
 }
 
 pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
-    LEGACY_MANA.get() && matches!(key, "until_end_of_turn" | "until_end_of_combat")
+    LEGACY_MANA.get()
+        && matches!(
+            key,
+            "until_end_of_turn" | "until_end_of_combat" | "does_not_untap"
+        )
 }
 
 pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {
@@ -31,6 +35,25 @@ fn read_carried_mana<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<[u32
         Ok([0; 6])
     } else {
         <[u32; 6]>::deserialize(reader)
+    }
+}
+
+/// A flag the frozen version-113 layout does not have: never written there,
+/// and otherwise left out like any default (`wire::left_out`).
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
+pub(crate) fn omit_legacy_flag(value: &bool) -> bool {
+    LEGACY_MANA.get() || baylee_core::wire::left_out(value)
+}
+
+/// Reads a flag the frozen version-113 layout does not have as `false`
+/// there, without consuming a byte.
+pub(crate) fn read_legacy_flag<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<bool, D::Error> {
+    if LEGACY_MANA.get() {
+        Ok(false)
+    } else {
+        bool::deserialize(reader)
     }
 }
 

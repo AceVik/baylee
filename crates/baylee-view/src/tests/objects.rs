@@ -370,6 +370,7 @@ fn every_field_the_key_is_made_of_keeps_two_objects_apart() {
         }),
         ("attached", |o| o.attached_to = Some(ObjectId::new(99, 0))),
         ("summoning_sick", |o| o.summoning_sick = true),
+        ("does_not_untap", |o| o.does_not_untap = true),
         ("token", |o| o.token = Some(3)),
         ("owner", |o| o.owner = PlayerId::new(1)),
         ("battle_protector", |o| {

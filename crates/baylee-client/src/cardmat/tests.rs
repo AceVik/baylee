@@ -94,6 +94,7 @@ fn permanent(types: baylee_core::types::TypeSet) -> baylee_view::PublicObject {
         times_kicked: 0,
         bought_back: false,
         summoning_sick: false,
+        does_not_untap: false,
         ability_mana_spending: baylee_core::mana::ManaSpending::EXACT,
         granted_mana: None,
         board_mana: None,

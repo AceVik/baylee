@@ -613,9 +613,17 @@ fn attack_position(
     if defenders.len() > MAX * 2 {
         return None;
     }
+    // From `UNTAP_HOLDS`, a tapped creature an effect keeps tapped through
+    // its controller's next untap step (Ojutai, Paralyze; CR 502.3) strikes
+    // no counterblow: it is still tapped when that turn's attackers are
+    // declared. Tapped, it is no blocker either, so no bit is lost.
+    let holds = profile.plays(AIProfile::UNTAP_HOLDS);
     let mut retaliation: Vec<_> = defending
         .iter()
         .enumerate()
+        .filter(|(_, (o, _))| {
+            !(holds && o.does_not_untap && o.status.contains(ObjectStatus::TAPPED))
+        })
         .map(|(i, (o, f))| {
             (
                 if i < blockers.len() { 1 << i } else { 0 },

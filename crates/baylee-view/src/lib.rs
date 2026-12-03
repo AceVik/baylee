@@ -349,7 +349,9 @@ pub use turn::{DayNight, Phase, Step};
 /// recognises it on the initial snapshot and follows that layout for its patches.
 /// Version 114 adds `ManaPoolView::until_end_of_combat` so combat-scoped mana
 /// (such as firebending, CR 702.189a) is distinguished from turn-scoped mana.
-pub const VIEW_VERSION: u32 = 114;
+/// Version 115 adds [`PublicObject::does_not_untap`] (CR 502.3), which the
+/// frozen version-113 layout leaves out and reads as `false`.
+pub const VIEW_VERSION: u32 = 115;
 
 // ------------------------------------------------------------------- targets
 

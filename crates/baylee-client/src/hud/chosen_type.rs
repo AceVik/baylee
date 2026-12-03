@@ -1,7 +1,8 @@
 //! Persistent labels for what a permanent named on entering: a creature type
 //! (Cavern of Souls), or a card name (Pithing Needle); for the doors of a
 //! Room still locked (CR 709.5); for Class levels and level counters, and
-//! for a permanent that has lost all its abilities (report 21).
+//! for a permanent that has lost all its abilities (report 21) or that an
+//! effect keeps from untapping (report 01a23845).
 use super::{UiFonts, glyph, icon_tf, palette, tf};
 use crate::{Duel, settings::ClientSettings, table};
 use baylee_client_core::{
@@ -48,6 +49,12 @@ fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option
     }
     if object.suspected {
         parts.push(Phrase::HudSuspected.text(lang).to_string());
+    }
+    // Why a tapped permanent will still be tapped next turn: Ojutai's
+    // trigger, an exert, a Paralyze (report 01a23845). The stun counter's
+    // reason is named with the counters below.
+    if object.does_not_untap {
+        parts.push(Phrase::HudDoesNotUntap.text(lang).to_string());
     }
     parts.extend(choice_words(object, lang));
     if object.types.contains(baylee_core::types::TypeSet::DUNGEON)
@@ -660,6 +667,38 @@ mod tests {
         assert_eq!(counter_icon(&ring), Some(glyph::CHARGE));
         ring.counters[0].count = 0;
         assert_eq!(words(&ring, Lang::De, false).as_deref(), Some("3 "));
+    }
+
+    /// Report 01a23845: Ojutai, Soul of Winter tapped a permanent that
+    /// "doesn't untap during its controller's next untap step", and the
+    /// table said so nowhere. The view's flag is named at both sizes, before
+    /// the counters, and the label goes with the flag.
+    #[test]
+    fn a_permanent_kept_from_untapping_says_so() {
+        let mut bear = crate::registry_printed(1, 0, "Grizzly Bears");
+        assert_eq!(words(&bear, Lang::En, false), None);
+        bear.does_not_untap = true;
+        assert_eq!(
+            words(&bear, Lang::De, false).as_deref(),
+            Some("Enttappt nicht")
+        );
+        assert_eq!(
+            words(&bear, Lang::En, true).as_deref(),
+            Some("Doesn't untap")
+        );
+        bear.counters.push(baylee_view::CounterEntry {
+            kind: baylee_view::CounterKind::Stun,
+            count: 1,
+        });
+        assert_eq!(
+            words(&bear, Lang::En, false).as_deref(),
+            Some("Doesn't untap · 1 stun counter")
+        );
+        bear.does_not_untap = false;
+        assert_eq!(
+            words(&bear, Lang::En, false).as_deref(),
+            Some("1 stun counter")
+        );
     }
 
     /// Reports 21 and 30: a permanent that lost all its abilities is labelled

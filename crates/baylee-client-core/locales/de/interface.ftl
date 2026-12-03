@@ -1440,6 +1440,7 @@ RiotAskNamed = Aufruhr ({ $permanent }): mit einer +1/+1-Marke ins Spiel kommen?
 UnleashAsk = Entfesseln: mit einer +1/+1-Marke ins Spiel kommen? (Kann mit einer +1/+1-Marke nicht blocken)
 UnleashAskNamed = Entfesseln ({ $permanent }): mit einer +1/+1-Marke ins Spiel kommen? (Kann mit einer +1/+1-Marke nicht blocken)
 HudSuspected = Verdächtigt
+HudDoesNotUntap = Enttappt nicht
 ChooseFirstCostBranchAsk = Die erste Kostenoption zahlen? („Nein“ zahlt stattdessen die zweite Option.)
 OpeningHandBattlefieldAsk = Starthand: das Spiel mit dieser Karte auf dem Schlachtfeld beginnen?
 OpeningHandRevealAsk = Starthand: diese Karte aus deiner Starthand offen vorzeigen?

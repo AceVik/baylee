@@ -18,7 +18,7 @@ pub(super) type SourceReferences =
 
 /// What every object of one view reads alike, found once for the view.
 ///
-/// A view walks every public object of the table, and these two answers are
+/// A view walks every public object of the table, and these answers are
 /// about the board rather than the object. Borrowing the state is what makes
 /// keeping them sound: nothing can write the board while a view is built.
 pub(super) struct ViewBoard<'a> {
@@ -33,6 +33,10 @@ pub(super) struct ViewBoard<'a> {
     )>,
     /// What the board's lands make, solved for the first permanent that asks.
     lands: std::cell::OnceCell<baylee_engine::resolve::LandProduction<'a>>,
+    /// The effects that keep permanents from untapping
+    /// ([`baylee_engine::effects::untap_holds`]), usually none, so that a
+    /// board without one asks no permanent about them.
+    untap_holds: Vec<&'a baylee_engine::effects::ContinuousEffect>,
 }
 
 impl<'a> ViewBoard<'a> {
@@ -43,6 +47,7 @@ impl<'a> ViewBoard<'a> {
                 .map(|effect| (effect, state.effect_text(effect)))
                 .collect(),
             lands: std::cell::OnceCell::new(),
+            untap_holds: baylee_engine::effects::untap_holds(state).collect(),
         }
     }
 
@@ -549,6 +554,19 @@ pub(super) fn public_object(
         // is offered, so the drawing and the offer cannot disagree.
         summoning_sick: obj.kind == ObjectKind::Permanent
             && baylee_engine::combat::summoning_sick(state, obj),
+        // The untap step's own reading, asked for the controller whose
+        // untap step is the next one this permanent can untap in.
+        does_not_untap: obj.zone == Zone::Battlefield
+            && !obj
+                .status
+                .contains(baylee_engine::object::Status::PHASED_OUT)
+            && !board.untap_holds.is_empty()
+            && baylee_engine::effects::keeps_tapped(
+                state,
+                board.untap_holds.iter().copied(),
+                obj,
+                obj.controller,
+            ),
         // Permanents only, for the same reason as `summoning_sick`: nothing
         // else can be tapped for it. The engine's own offer reads the grant
         // through the same function, so what the planner is told a land makes

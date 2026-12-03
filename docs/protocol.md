@@ -241,6 +241,28 @@ the seat was not already shown, so nothing was added to the question or the
 view: the frame, `VIEW_VERSION`, `PROTOCOL_VERSION` and `snapshot_hash` are as
 they were.
 
+## Permanents kept from untapping (view 115)
+
+`PublicObject.does_not_untap` says that an effect keeps a battlefield
+permanent from untapping during its controller's next untap step (CR 502.3):
+Ojutai, Soul of Winter's trigger, Frost Breath, an exert (CR 701.43a), a
+Paralyze. The gamehost fills it from the untap step's own reading
+(`baylee_engine::effects::keeps_tapped`), asked for the permanent's
+controller, so a "your next untap step" that another player's ability set
+stops holding while someone else controls the permanent. A stun counter is
+not this flag; it stays in `counters` (CR 122.1d). The flag is public, the
+same for every seat and for spectators, and absent off the battlefield and
+while phased out.
+
+On a positional frame it is one more field, which moves `VIEW_VERSION` to
+115. `PROTOCOL_VERSION` stays 70: a Tower worker's hello must match it
+(`engine/tower.rs`), and the frozen version-113 layout those workers send
+has no such field. A reader that recognises that layout
+(`seats::with_legacy_mana`) neither reads, writes nor hashes the field
+there, so it reads as `false` (`patch/stream_tests.rs`). A gateway and a
+client on either side of this version do not read each other's frames, as
+for every view bump; the client's gateway list warns about it.
+
 ## Class levels (protocol 65, view 108)
 
 `PublicObject.class_level` names a battlefield permanent's Class designation

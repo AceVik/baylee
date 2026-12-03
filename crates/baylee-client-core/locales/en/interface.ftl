@@ -4196,6 +4196,10 @@ UnleashAskNamed = Unleash ({ $permanent }): enter with a +1/+1 counter? (Can't b
 # Suspected battlefield designation label (CR 701.60)
 HudSuspected = Suspected
 
+# A permanent an effect keeps from untapping during its controller's next
+# untap step (CR 502.3), such as after Ojutai, Soul of Winter's trigger
+HudDoesNotUntap = Doesn't untap
+
 # Alternative additional cost branch choice (CR 118.8)
 ChooseFirstCostBranchAsk = Pay the first cost option? ("No" pays the second option instead.)
 

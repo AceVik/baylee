@@ -461,6 +461,25 @@ pub struct PublicObject {
     /// measured against is the controller's own.
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub summoning_sick: bool,
+    /// Whether an effect keeps this permanent from untapping during its
+    /// controller's next untap step (CR 502.3): Ojutai's "doesn't untap
+    /// during its controller's next untap step", an exerted creature
+    /// (CR 701.43a), a Paralyze. The engine's untap step reads the same
+    /// rule (`baylee_engine::effects::keeps_tapped`).
+    ///
+    /// Battlefield and phased in only. A stun counter is not this: it is in
+    /// [`Self::counters`] and replaces the untap rather than forbidding it
+    /// (CR 122.1d). Untapped permanents can carry it too, since the effect
+    /// waits for the next untap step either way.
+    ///
+    /// Left out of the frozen version-113 layout a Tower worker still sends
+    /// (`crate::seats::with_legacy_mana`): there it reads `false`.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::seats::omit_legacy_flag",
+        deserialize_with = "crate::seats::read_legacy_flag"
+    )]
+    pub does_not_untap: bool,
     /// Mana this permanent can make through an ability it does not print.
     ///
     /// A projected *characteristic* like the ones above, and carried for the
@@ -771,6 +790,7 @@ impl PublicObject {
                 || self.attached_player().is_some()
                 || self.paired_with().is_some(),
             summoning_sick: self.summoning_sick,
+            does_not_untap: self.does_not_untap,
             granted_mana: self.granted_mana.clone(),
             board_mana: self.board_mana.clone(),
             grants: self.grants.clone(),
@@ -840,6 +860,8 @@ pub struct ObjectSummaryKey {
     counters: Vec<CounterEntry>,
     attached: bool,
     summoning_sick: bool,
+    /// A Paralyzed token is not its twin: one of them misses the next turn.
+    does_not_untap: bool,
     /// What the permanent taps for when its card does not say: a land a
     /// spell made tap for any colour is not the Forest beside it.
     granted_mana: Option<GrantedMana>,
@@ -884,6 +906,7 @@ impl core::hash::Hash for ObjectSummaryKey {
         }
         self.attached.hash(state);
         self.summoning_sick.hash(state);
+        self.does_not_untap.hash(state);
         self.granted_mana.hash(state);
         self.board_mana.hash(state);
         self.grants.hash(state);

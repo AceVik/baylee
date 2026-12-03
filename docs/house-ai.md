@@ -1840,6 +1840,12 @@ asks `profile.plays(...)`. The generations so far:
 33. `STATION_ACTIVATION`: Station activations (`TapOther` with
     `Amount::TappedPower`) are valued up to their charge threshold, tap the
     highest-power helper, and allow summoning-sick creatures to pay `TapOther`.
+34. `UNTAP_HOLDS`: the attack search's counterattack leaves out a tapped
+    creature an effect keeps tapped through its controller's next untap step
+    (`PublicObject::does_not_untap`, view 115, CR 502.3), as after Ojutai,
+    Soul of Winter's trigger or a Paralyze. The search positions of
+    generations from 32 hash the current view and so now carry the flag;
+    the frozen ones before 32 keep their own encoding without it.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order
