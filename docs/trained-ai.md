@@ -3815,4 +3815,3 @@ It uses greedy selection. An unsupported choice, observation failure, loop
 guard or rejected answer stops that deal before any replacement is played.
 The summary reports `net_strict_aborts` and names the seat and reason on each
 affected row. Aborted and capped rows have no utility and their records are incomplete.
-
