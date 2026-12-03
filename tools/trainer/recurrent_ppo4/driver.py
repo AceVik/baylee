@@ -99,12 +99,24 @@ def main() -> None:
     ap.add_argument('--beta-kl',type=float,default=.02,help='Sampled behavior-divergence regularizer')
     ap.add_argument('--gamma',type=float,default=1.)
     ap.add_argument('--gae-lambda',type=float,default=1.)
+    ap.add_argument('--episode-batch',type=int,default=0,
+                    help='Whole-episode steps (recurrent_ppo4.episodes): each optimizer step accumulates the gradient '
+                    'of this many complete learner histories, run in --batch-size lanes; 0 keeps segment updates')
+    ap.add_argument('--audit-every',type=int,default=1,
+                    help='With --episode-batch: the whole-collection behavior gate runs after every this many steps and '
+                    'at the end of each epoch; a failed gate restores the last audited weights, optimizer and RNG and stops')
     ap.add_argument('--seed',type=int,default=31431)
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
     if (min(args.batch_size,args.unroll,args.epochs,args.max_steps)<1 or args.lr<=0
             or not 0<args.clip_eps<1 or args.target_kl<=0 or args.beta_kl<0 or args.anchor_mix_weight<0):
         ap.error('Invalid PPO settings')
+    if args.episode_batch<0 or args.audit_every<1:
+        ap.error('--episode-batch must be non-negative and --audit-every positive')
+    if args.audit_every>1 and not args.episode_batch:
+        ap.error('--audit-every needs --episode-batch: segment updates are gated one by one')
+    if args.episode_batch and args.anchor_data:
+        ap.error('--episode-batch takes no supervised anchor')
     if args.uncertified_target_kl is not None and not 0<args.uncertified_target_kl<float('inf'):
         ap.error('--uncertified-target-kl must be positive and finite')
     if args.thinking_steps!=2 or args.max_shards or args.gamma!=1 or args.gae_lambda!=1:
@@ -176,6 +188,10 @@ def main() -> None:
                       lr=args.lr,target_kl=args.target_kl,clip_eps=args.clip_eps,beta_kl=args.beta_kl,
                       anchor_dataset_fingerprint=None if anchor_dataset is None else anchor_dataset.fingerprint,
                       anchor_mix_weight=args.anchor_mix_weight,epochs=args.epochs)
+        if args.episode_batch:
+            # Only a run in whole-episode steps names them: a segment run keeps its earlier contract.
+            contract['update_unit']=dict(kind='whole_episode_groups_v1',games=args.episode_batch,
+                                         lanes=args.batch_size,audit_every=args.audit_every)
         if args.uncertified_target_kl is not None:
             # Only a run that refuses on it names it: one that measures is the experiment it was.
             contract['uncertified_drift']=dict(contract=DRIFT_CONTRACT,limit=args.uncertified_target_kl)
@@ -191,6 +207,10 @@ def main() -> None:
         def save():
             atomic_save(training_payload(net,optimizer,source,contract,progress),out/'last.pt')
         stopped=bool(progress['terminal'])
+        if args.episode_batch and not stopped:
+            from .episodes import episode_steps
+            episode_steps(net,optimizer,dataset,prefixes,device,args,progress,source_rows,save)
+            stopped=True
         for epoch in range(progress['epoch'],args.epochs):
             if stopped:break
             generator=torch.Generator().manual_seed(args.seed+epoch)
