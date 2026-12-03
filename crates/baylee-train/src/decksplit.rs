@@ -358,11 +358,28 @@ impl TrainOnly {
     /// When another thread panicked while reading a deck (a poisoned cache).
     #[must_use]
     pub fn refusal(&self, seats: &[Seat]) -> Option<String> {
+        self.refusal_of(&self.identify(seats))
+    }
+
+    /// Which manifest deck each of `seats` is, and how that was read.
+    ///
+    /// # Panics
+    /// When another thread panicked while reading a deck (a poisoned cache).
+    #[must_use]
+    pub fn identify(&self, seats: &[Seat]) -> Vec<Match> {
         let mut cache = self.cache.lock().expect("deck cache lock");
-        seats.iter().find_map(|seat| {
-            let found = self.book.identify(seat, NEAR, &mut cache);
-            let id = found.id?;
-            let split = self.book.split(&id)?;
+        seats
+            .iter()
+            .map(|seat| self.book.identify(seat, NEAR, &mut cache))
+            .collect()
+    }
+
+    /// [`Self::refusal`] of seats already identified.
+    #[must_use]
+    pub fn refusal_of(&self, found: &[Match]) -> Option<String> {
+        found.iter().find_map(|found| {
+            let id = found.id.as_ref()?;
+            let split = self.book.split(id)?;
             (split != "train").then(|| {
                 format!(
                     "seats deck {id}, which {} puts in the {split} split (read by {}); \

@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use baylee_train::decksplit::{Cards, Seat, TrainOnly, record_seats, run_deck_keys};
+use baylee_train::decksplit::{Cards, Match, Seat, TrainOnly, record_seats, run_deck_keys};
 use serde_json::Value;
 
 use super::GameRef;
@@ -38,7 +38,21 @@ fn run_of(shard: &Path) -> Option<&Path> {
 /// # Errors
 /// A record whose header cannot be read.
 pub(super) fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<Vec<String>> {
+    Ok(readings(guard, games)?.1)
+}
+
+/// Each game's seated decks, as the manifest reads them (one entry per seat
+/// of the record's header), and why each game may not be trained on, if any
+/// may not.
+///
+/// # Errors
+/// A record whose header cannot be read.
+pub(super) fn readings(
+    guard: &TrainOnly,
+    games: &[GameRef],
+) -> anyhow::Result<(Vec<Vec<Match>>, Vec<String>)> {
     let mut named: BTreeMap<PathBuf, BTreeMap<Cards, String>> = BTreeMap::new();
+    let mut seated = Vec::with_capacity(games.len());
     let mut refused = Vec::new();
     for game in games {
         let seats = record_seats(&game.shard_path, game.offset, game.len)?;
@@ -62,7 +76,8 @@ pub(super) fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<V
                 cards: Some(cards),
             })
             .collect();
-        if let Some(why) = guard.refusal(&seats) {
+        let found = guard.identify(&seats);
+        if let Some(why) = guard.refusal_of(&found) {
             refused.push(format!(
                 "{} at {} (game {}): {why}",
                 game.shard_path.display(),
@@ -70,16 +85,22 @@ pub(super) fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<V
                 game.game_id
             ));
         }
+        seated.push(found);
     }
-    Ok(refused)
+    Ok((seated, refused))
 }
 
-/// Refuses the conversion when any game seated a deck outside `train`.
+/// Refuses the conversion when any game seated a deck outside `train`; else
+/// each game's seated manifest decks by seat (`None` where none matched), for
+/// its `ready` marker: what a critic holds out whole decks by.
 ///
 /// # Errors
 /// As [`refusals`], and the refused games, the first twenty named.
-pub(super) fn check(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<()> {
-    let refused = refusals(guard, games)?;
+pub(super) fn check(
+    guard: &TrainOnly,
+    games: &[GameRef],
+) -> anyhow::Result<Vec<Vec<Option<String>>>> {
+    let (seated, refused) = readings(guard, games)?;
     anyhow::ensure!(
         refused.is_empty(),
         "{} of {} games seated a deck outside the train split; take their runs out:\n{}",
@@ -92,7 +113,10 @@ pub(super) fn check(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<()> 
             .collect::<Vec<_>>()
             .join("\n")
     );
-    Ok(())
+    Ok(seated
+        .into_iter()
+        .map(|found| found.into_iter().map(|found| found.id).collect())
+        .collect())
 }
 
 #[cfg(test)]
@@ -137,6 +161,7 @@ mod tests {
             #[cfg(feature = "onnx")]
             search_roots: None,
             deck_keys: keys,
+            seated_decks: Vec::new(),
         }
     }
 
@@ -202,7 +227,25 @@ mod tests {
         assert!(refused[1].contains("(game 3)") && refused[1].contains("pool/fliers"));
         let error = check(&guard, &games).unwrap_err().to_string();
         assert!(error.contains("2 of 3 games"), "{error}");
-        assert!(check(&guard, &games[..1]).is_ok());
+        // Every seat's manifest deck: by the run's key, the row's key or the cards.
+        let named = |ids: [&str; 2]| ids.map(|id| Some(id.to_owned())).to_vec();
+        let (seated, _) = readings(&guard, &games).unwrap();
+        let seated: Vec<Vec<Option<String>>> = seated
+            .into_iter()
+            .map(|found| found.into_iter().map(|found| found.id).collect())
+            .collect();
+        assert_eq!(
+            seated,
+            [
+                named(["pool/burn", "pool/burn"]),
+                named(["pool/burn", "pool/azorius"]),
+                named(["pool/fliers", "pool/burn"]),
+            ]
+        );
+        assert_eq!(
+            check(&guard, &games[..1]).unwrap(),
+            [named(["pool/burn", "pool/burn"])]
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
