@@ -17,6 +17,11 @@ static BLACK_OPPONENT_CARD: Filter = Filter::And(&[
     Filter::HasColor(BLACK),
     Filter::OwnedBy(PlayerRel::EachOpponent),
 ]);
+const TURN_SOURCE_FACE_DOWN: Effect = Effect::SetState {
+    subject: StateSubject::Source,
+    transition: StateTransition::TurnFaceDown(FaceDownSpec::DEFAULT),
+    if_cant: &[],
+};
 static SEAL_ABILITIES: &[AbilityDef] = &[
     triggered!(
         Trigger::CardPutIntoGraveyard(&Filter::Another),
@@ -29,16 +34,20 @@ static SEAL_ABILITIES: &[AbilityDef] = &[
                 target: PlayerRel::You,
                 amount: Amount::Fixed(1)
             },
-            Effect::SetState {
-                subject: StateSubject::Source,
-                transition: StateTransition::TurnFaceDown(FaceDownSpec::DEFAULT),
-                if_cant: &[],
-            },
+            TURN_SOURCE_FACE_DOWN,
         ]
     ),
     activated!(
         cost!("", Sacrifice(&Filter::CREATURE), SacrificeSelf),
         &[Effect::gain_life(1)]
+    ),
+    activated!(
+        cost!(""),
+        &[Effect::SacrificeNOrElse {
+            filter: &Filter::LAND,
+            count: 2,
+            otherwise: &[TURN_SOURCE_FACE_DOWN],
+        }]
     ),
 ];
 static CLERK_ABILITIES: &[AbilityDef] = &[triggered!(
@@ -199,6 +208,32 @@ fn graveyard_arrivals_survive_the_observer_turning_face_down_during_resolution()
     assert!(observer.status.contains(Status::FACE_DOWN));
     assert_eq!(observer.version, initial_version);
     assert!(engine.state.zones.contains(top, ZoneLocation::Exile(ME)));
+}
+
+#[test]
+fn graveyard_arrivals_preserve_sacrifice_triggers_before_an_inline_fallback() {
+    let mut engine = game(&[SEAL, SWEEPER], &[]);
+    let source = synthetic::permanents(&engine, SEAL)[0];
+    let land = synthetic::permanents(&engine, SWEEPER)[0];
+    engine
+        .apply(
+            ME,
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index: 3,
+            },
+        )
+        .unwrap();
+    resolve_stack(&mut engine);
+    assert!(
+        engine
+            .state
+            .object(source)
+            .unwrap()
+            .status
+            .contains(Status::FACE_DOWN)
+    );
+    assert!(engine.state.zones.contains(land, ZoneLocation::Exile(ME)));
 }
 
 #[test]

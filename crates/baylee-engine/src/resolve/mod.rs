@@ -3404,6 +3404,7 @@ pub(crate) fn sacrifice_in_resolution(
     victims: &[ObjectId],
     cause_controller: Option<PlayerId>,
 ) -> Vec<ObjectId> {
+    let since = state.journal.last_seq();
     let entries: Vec<_> = victims
         .iter()
         .copied()
@@ -3446,6 +3447,9 @@ pub(crate) fn sacrifice_in_resolution(
             actually_sacrificed.push(victim);
         }
     }
+    // A caller can execute a fallback or "if you do" instruction inline.
+    // The sacrifice's observers are taken before that instruction changes them.
+    crate::trigger::capture_graveyard_arrivals(state, since);
     actually_sacrificed
 }
 
