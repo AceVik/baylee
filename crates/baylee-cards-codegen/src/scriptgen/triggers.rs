@@ -3046,6 +3046,15 @@ impl Tx<'_> {
             }
             final_clauses.extend(tagged_clauses.into_iter().map(|(_, c)| c));
         }
+        if trigger.starts_with("Trigger::CardPutIntoGraveyard(")
+            && final_clauses
+                .iter()
+                .any(|clause| clause.starts_with("Condition::CountersOnSelf("))
+        {
+            return self.deny(
+                "a graveyard arrival that rechecks counters on a departed source".to_string(),
+            );
+        }
         let condition = join_all(final_clauses)
             .map_or_else(String::new, |expr| format!(", condition = Some({expr})"));
         let once_per_turn = match p.take("ActivationLimit").as_deref() {
@@ -3485,6 +3494,16 @@ impl Tx<'_> {
         self.in_discard_hand_may = false;
         self.in_resolution_chosen_x = false;
         chain_ok?;
+        if trigger.starts_with("Trigger::CardPutIntoGraveyard(")
+            && chain
+                .effects
+                .iter()
+                .any(|effect| effect.contains("Effect::TransformSource"))
+        {
+            return self.deny(
+                "a graveyard arrival that can transform a later source incarnation".to_string(),
+            );
+        }
         if let Some(color) = etb_mana_not_spent {
             if chain.target.is_some()
                 || chain.second_target.is_some()

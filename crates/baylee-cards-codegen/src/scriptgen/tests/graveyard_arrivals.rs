@@ -50,6 +50,34 @@ fn graveyard_arrivals_refuse_an_optional_copy_of_the_arriving_card() {
 }
 
 #[test]
+fn graveyard_arrivals_refuse_intervening_counters_that_need_last_known_information() {
+    let script = "Name:Ossuary Beacon\nManaCost:B\nTypes:Enchantment\n\
+                  T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.OppOwn | TriggerZones$ Battlefield | IsPresent$ Card.Self+counters_GE3_QUEST | Execute$ Light\n\
+                  SVar:Light:DB$ GainLife | LifeAmount$ 1";
+    assert_eq!(
+        refusal_reason(&parse(script), &cats(), None).as_deref(),
+        Some("a graveyard arrival that rechecks counters on a departed source"),
+    );
+    let trigger_only = script.replace("Execute$ Light", "NoResolvingCheck$ True | Execute$ Light");
+    let body = read(&trigger_only);
+    assert!(body.abilities[0].contains("Condition::TriggerOnly"));
+}
+
+#[test]
+fn graveyard_arrivals_refuse_transforming_an_unbound_source_incarnation() {
+    let script = "Name:Ossuary Tablet\nManaCost:1 U\nTypes:Artifact\nK:etbCounter:OMEN:3\n\
+                  T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.Creature+YouOwn | TriggerZones$ Battlefield | Execute$ Mark\n\
+                  SVar:Mark:DB$ RemoveCounter | Defined$ Self | CounterType$ OMEN | CounterNum$ 1 | SubAbility$ Open\n\
+                  SVar:Open:DB$ SetState | ConditionPresent$ Card.Self+counters_EQ0_OMEN | Defined$ Self | Mode$ Transform\n\
+                  AlternateMode:DoubleFaced\n\nALTERNATE\n\n\
+                  Name:Tablet Ghost\nManaCost:no cost\nColors:blue\nTypes:Creature Spirit\nPT:2/2\nK:Flying";
+    assert_eq!(
+        refusal_reason(&parse(script), &cats(), None).as_deref(),
+        Some("a graveyard arrival that can transform a later source incarnation"),
+    );
+}
+
+#[test]
 fn graveyard_arrivals_self_trigger_works_in_graveyard_and_shuffles_the_owner() {
     let body = read(
         "Name:Roaming Seed\nManaCost:2 G\nTypes:Creature Plant\nPT:1/1\n\
