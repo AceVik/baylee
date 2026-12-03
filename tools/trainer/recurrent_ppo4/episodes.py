@@ -1,0 +1,217 @@
+"""Whole-episode PPO steps (`--episode-batch`): one optimizer step per group of complete
+learner histories, each frame computed once under the current weights.
+
+`segment_outputs` rebuilds each sampled segment's memory from its episode's start at
+batch one. An update over B segments therefore costs the square of the episodes' lengths
+and still sees only B·U frames. Here a group's histories run in persistent lanes, as the
+collection audit runs them (`collection.stream_collection_batches`). The memory is carried
+within a history under the weights of this step and detached at every unroll boundary,
+just as `segment_outputs` detaches its burn-in, so the gradient is the same truncated BPTT.
+Every certified decision and every frame of the group enters one accumulated gradient. It
+is normalised by the group's own counts, so the step is the mean loss over the group:
+exactly what one `optimization.ppo_loss` over the group's segments would give.
+"""
+from __future__ import annotations
+
+import copy
+import heapq
+import json
+import math
+import random
+from itertools import zip_longest
+
+import torch
+
+import dataset4 as D
+import model4 as M
+from checkpoint4 import rng_state, restore_rng
+from policy_math4 import action_logprob_and_kl
+from policy_training4.drift import Drift
+from .forward import advance
+from .optimization import behavior_divergence, collection_divergence
+
+
+def episode_groups(dataset, games, seed, epoch):
+    """The learner histories of one epoch, shuffled and cut into groups of `games`."""
+    if games < 1:
+        raise ValueError('An episode group holds at least one history')
+    histories = [tuple(history) for history in dataset.trajectories if history]
+    random.Random(seed * 1_000_003 + epoch).shuffle(histories)
+    return [histories[start:start + games] for start in range(0, len(histories), games)]
+
+
+def lane_schedule(histories, lanes):
+    """Whole histories to equally loaded lanes, longest first, padded with -1 at the tail.
+
+    A lane plays its histories one after another; a history never changes lanes."""
+    width = min(max(1, lanes), len(histories))
+    streams = [[] for _ in range(width)]
+    loads = [(0, lane) for lane in range(width)]
+    for history in sorted(histories, key=len, reverse=True):
+        load, lane = heapq.heappop(loads)
+        streams[lane].extend(history)
+        heapq.heappush(loads, (load + len(history), lane))
+    return [list(batch) for batch in zip_longest(*streams, fillvalue=-1)]
+
+
+def group_counts(dataset, histories):
+    """Certified decisions and valid frames of a group, from the audited target cache."""
+    actor = dataset.ppo_cache['actor_mask']
+    decisions = frames = 0
+    for history in histories:
+        for segment in history:
+            decisions += int(actor[segment].sum())
+            frames += len(dataset.segments[segment])
+    return decisions, frames
+
+
+def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
+                 clip_eps=.2, beta_kl=.02):
+    """Accumulate one group's PPO gradient over its complete histories and take one step."""
+    decisions, frames = group_counts(dataset, histories)
+    if not frames:
+        raise ValueError('Empty PPO episode group')
+    totals = dict(policy=0., value=0., regularizer=0.)
+    net.eval()
+    optimizer.zero_grad(set_to_none=True)
+    hidden = previous = None
+    try:
+        for indices in lane_schedule(histories, lanes):
+            if hidden is None:
+                hidden = torch.zeros(len(indices), M.RECURRENT_SLOTS, net.cfg.d_model, device=device)
+                previous = [None] * len(indices)
+            reset = []
+            for lane, index in enumerate(indices):
+                prefix = () if index < 0 else prefixes[index]
+                if prefix and previous[lane] != prefix[-1]:
+                    raise ValueError('PPO episode lane is not a contiguous history')
+                reset.append(not prefix)
+                previous[lane] = index if index >= 0 else None
+            # Truncated BPTT: the memory crosses the unroll boundary as a value, not a graph.
+            hidden = torch.where(torch.tensor(reset, device=device)[:, None, None],
+                                 torch.zeros_like(hidden), hidden.detach())
+            batch = D.collate_trajectories([dataset[index] for index in indices])
+            net.clear_structure()
+            net.prepare_structure((batch['entity_rules'], batch['cand_rules']))
+            outputs, hidden = advance(net, batch, hidden, device)
+            current, recorded, advantage, values, returns = [], [], [], [], []
+            for t, out in enumerate(outputs):
+                mask = batch['actor_mask'][:, t].to(device).bool()
+                lp, _ = action_logprob_and_kl(*out[1:4], *[x.detach() for x in out[1:4]], batch, t)
+                current.append(lp[mask])
+                recorded.append(batch['behavior_lp'][:, t].to(device)[mask])
+                advantage.append(batch['advantages'][:, t].to(device)[mask])
+                valid = batch['step_valid'][:, t].to(device).bool()
+                values.append(out[4][valid])
+                returns.append(batch['returns'][:, t].to(device)[valid])
+            lp, old, adv = torch.cat(current), torch.cat(recorded), torch.cat(advantage)
+            value, target = torch.cat(values), torch.cat(returns)
+            squared = (value - target).square().sum()
+            loss = .5 * squared / frames
+            totals['value'] += float(squared.detach())
+            if lp.numel():
+                ratio = (lp - old).exp()
+                policy = -torch.minimum(ratio * adv, ratio.clamp(1 - clip_eps, 1 + clip_eps) * adv).sum()
+                regularizer = behavior_divergence(lp, old)
+                loss = loss + (policy + beta_kl * regularizer) / decisions
+                totals['policy'] += float(policy.detach())
+                totals['regularizer'] += float(regularizer.detach())
+            if not bool(torch.isfinite(loss)):
+                raise FloatingPointError('Nonfinite PPO loss')
+            loss.backward()
+            net.clear_structure()
+        norm = torch.nn.utils.clip_grad_norm_(net.parameters(), 1, error_if_nonfinite=True)
+        optimizer.step()
+    finally:
+        net.clear_structure()
+    per_decision = max(decisions, 1)
+    return dict(histories=len(histories), decisions=decisions, frames=frames, grad_norm=float(norm),
+                policy_loss=totals['policy'] / per_decision, value_loss=.5 * totals['value'] / frames,
+                behavior_regularizer=totals['regularizer'] / per_decision,
+                loss=(totals['policy'] + beta_kl * totals['regularizer']) / per_decision
+                     + .5 * totals['value'] / frames)
+
+
+def _snapshot(net, optimizer, progress):
+    return dict(state={key: value.detach().cpu().clone() for key, value in net.state_dict().items()},
+                optimizer=copy.deepcopy(optimizer.state_dict()), rng=rng_state(),
+                progress=copy.deepcopy(progress))
+
+
+def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, source, save):
+    """The epochs of whole-episode steps, gated every `args.audit_every` steps.
+
+    A gate is the whole-collection behavior divergence of the certified decisions, with the
+    uncertified heads' drift against the frozen source (`policy_training4.drift`), exactly as
+    `optimization.transactional_update` gates one update. Passed, it keeps the steps since the
+    last gate and saves `last.pt`, so a resume starts at a gated state. Failed, it restores the
+    last gated weights, optimizer and RNG, records the rejected steps and stops."""
+    audited = _snapshot(net, optimizer, progress)
+    pending = []
+
+    def gate():
+        drift = Drift(source)
+        try:
+            divergence = collection_divergence(net, dataset, prefixes, device, args.batch_size, drift)
+        except FloatingPointError:
+            divergence = float('inf')
+        drifted = drift.refused(args.uncertified_target_kl)
+        report = drift.report()
+        if not math.isfinite(divergence) or divergence > args.target_kl:
+            return False, 'collection_behavior_kl_rejected', divergence, report
+        if drifted:
+            return False, 'uncertified_drift_rejected: ' + ', '.join(drifted), divergence, report
+        return True, 'accepted', divergence, report
+
+    for epoch in range(progress['epoch'], args.epochs):
+        groups = episode_groups(dataset, args.episode_batch, args.seed, epoch)
+        start = progress['next_batch'] if epoch == progress['epoch'] else 0
+        for group_index in range(start, len(groups)):
+            if progress['attempts'] >= args.max_steps:
+                break
+            failure = None
+            try:
+                record = episode_step(net, optimizer, dataset, groups[group_index], prefixes, device,
+                                      args.batch_size, args.clip_eps, args.beta_kl)
+            except FloatingPointError as error:
+                failure, record = str(error), {}
+            progress['attempts'] += 1
+            progress['epoch'], progress['next_batch'] = epoch, group_index + 1
+            pending.append(dict(epoch=epoch, group=group_index, **record))
+            print('[episode-ppo-step] ' + json.dumps(pending[-1], sort_keys=True), flush=True)
+            closing = progress['attempts'] >= args.max_steps or group_index == len(groups) - 1
+            if failure is None and len(pending) < args.audit_every and not closing:
+                continue
+            if failure is None:
+                kept, reason, divergence, report = gate()
+            else:
+                kept, reason, divergence, report = False, failure, None, None
+            for entry in pending:
+                entry.update(accepted=kept, reason=reason)
+            pending[-1].update(collection_behavior_kl=divergence, uncertified_drift=report)
+            if not kept:
+                rejected = pending
+                net.load_state_dict(audited['state'], strict=True)
+                optimizer.load_state_dict(audited['optimizer'])
+                restore_rng(audited['rng'])
+                net.clear_structure()
+                progress.clear()
+                progress.update(audited['progress'])
+                progress['updates'].extend(rejected)
+                progress['terminal'] = True
+                print('[episode-ppo-gate] ' + json.dumps(dict(accepted=False, reason=reason,
+                      collection_behavior_kl=divergence, rolled_back_steps=len(rejected)), sort_keys=True), flush=True)
+                save()
+                return
+            progress['accepted'] += len(pending)
+            progress['updates'].extend(pending)
+            pending = []
+            print('[episode-ppo-gate] ' + json.dumps(dict(accepted=True, collection_behavior_kl=divergence,
+                  attempts=progress['attempts']), sort_keys=True), flush=True)
+            save()
+            audited = _snapshot(net, optimizer, progress)
+        if progress['attempts'] >= args.max_steps:
+            break
+        progress['epoch'], progress['next_batch'] = epoch + 1, 0
+        save()
+        audited = _snapshot(net, optimizer, progress)
