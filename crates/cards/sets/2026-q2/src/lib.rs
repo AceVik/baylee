@@ -245,6 +245,8 @@ pub mod charging_strifeknight;
 pub mod chase_inspiration;
 #[path = "msc/chase_stein_runaway.rs"]
 pub mod chase_stein_runaway;
+#[path = "sos/cheerful_osteomancer.rs"]
+pub mod cheerful_osteomancer;
 #[path = "sos/chelonian_tackle.rs"]
 pub mod chelonian_tackle;
 #[path = "msc/citizen_v_helmut_zemo.rs"]
