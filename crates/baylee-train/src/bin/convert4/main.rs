@@ -190,8 +190,8 @@ struct GameRef {
     llm_focal_seat: Option<u8>,
     /// The deck keys the game's row gives its seats, if any.
     deck_keys: Vec<Option<String>>,
-    /// The manifest decks the guard read its seats as, by seat (`None` where
-    /// none matched); empty until the guard has run.
+    /// Each seat's deck: the manifest deck the guard read it as, else the key its
+    /// row or run gives it, else `None`; empty until the guard has run.
     seated_decks: Vec<Option<String>>,
 }
 

@@ -386,7 +386,7 @@ pub(super) fn publish_ready(
             "shard": shard, "steps": steps, "structure_sha256": structure_sha256,
             "source_shard": game.shard_path, "source_offset": game.offset, "source_len": game.len,
             "replay_hashes_checked": true, "unencoded_decisions": 0,
-            // The manifest deck of each seat (`train_decks::check`), by which a
+            // Each seat's deck (`train_decks::readings`: the manifest's, else its key), by which a
             // value critic holds out whole decks; packages carry it on.
             "seated_decks": game.seated_decks,
         }))?,
