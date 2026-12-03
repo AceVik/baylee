@@ -329,3 +329,61 @@ fn the_forced_attack_bits_are_the_samplers() {
         );
     }
 }
+
+/// The collector's grouped menu (E7: two identical bears ranked as one group,
+/// against two opponents) certifies under the combat contract, and every raw
+/// draw from it at 0.7 keeps exactly its own probability: each is its own
+/// legal declaration, re-encoding to the drawn mask with the sampler's free
+/// entries, and the probabilities of the answers sum to one.
+#[test]
+fn raw_grouped_attack_draws_keep_their_exact_probability() {
+    let (_session, pending, view, menu) = attack();
+    assert!(crate::features4::supports_combat_probability4(
+        &menu, &view, &pending
+    ));
+    let logits: Vec<f32> = (0..menu.candidates.len())
+        .map(|i| [0.6, -0.4, 0.2, 1.1][i % 4])
+        .collect();
+    let mut answers = std::collections::BTreeMap::new();
+    for seed in 0..3_000 {
+        let mut rng = Rng::new(seed);
+        let (action, _, lp, target) = PolicySampler4 {
+            tactician: None,
+            distill: None,
+            explorer: None,
+            mode: PolicyMode4::Raw,
+            temperature: 0.7,
+            rng: &mut rng,
+            active_source: None,
+            guard: &mut crate::netplay4::ChoiceGuard4::default(),
+            rules: &mut crate::netplay4::TacticRules4::default(),
+        }
+        .select(
+            &menu,
+            &view,
+            &pending,
+            PolicyOutputs4 {
+                embeddings: None,
+                cand_logits: &logits,
+                pair_logits: &[],
+                scalar_pred: 0.0,
+                value: 0.5,
+            },
+        )
+        .expect("every raw draw is its own answer");
+        let lp = lp.expect("a draw from a certified menu keeps its probability");
+        let product = bernoulli_logprob(&logits, &target.multi_mask, &target.free_mask, 0.7);
+        assert_eq!(lp.to_bits(), product.to_bits(), "{:?}", target.multi_mask);
+        assert!(pending.answer_fault(&action).is_none(), "{action:?}");
+        assert!(crate::features4::combat_draw_is_canonical(
+            &menu,
+            &pending,
+            &target.multi_mask,
+            &target.free_mask
+        ));
+        answers.insert(target.multi_mask, lp);
+    }
+    assert_eq!(answers.len(), 9, "each bear attacks either opponent or not");
+    let total: f64 = answers.values().map(|&lp| f64::from(lp).exp()).sum();
+    assert!((total - 1.0).abs() < 1e-5, "Σ π = {total}");
+}
