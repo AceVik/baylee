@@ -1897,6 +1897,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                     })
                 })
                 .collect();
+            if cards.len() > 1 {
+                state.entries.stage_simultaneous(&cards);
+            }
             for card in cards {
                 if let Some(obj) = state.object_mut(card) {
                     obj.kind = ObjectKind::Permanent;

@@ -25,7 +25,16 @@ pub(super) fn question(state: &GameState, entry: &mut Attempt) -> Option<(Questi
                 .iter()
                 .copied()
         }))
-        .filter(|host| crate::aura_bindings::can_attach(state, entry.object, *host))
+        .filter(|host| {
+            let coentrant = state.entries.simultaneous
+                && super::unavailable(state).contains(host)
+                && state
+                    .entries
+                    .ready
+                    .iter()
+                    .any(|other| other.object == *host && !other.is_cancelled());
+            !coentrant && crate::aura_bindings::can_attach(state, entry.object, *host)
+        })
         .collect();
     let player_options: Vec<_> = state
         .players

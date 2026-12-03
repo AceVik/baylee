@@ -553,7 +553,11 @@ impl GameState {
         if from_zone == Zone::Battlefield {
             self.capture_entry_history();
         }
-        let blocked_entry = from_zone != Zone::Battlefield
+        let committing_cohort = self.entries.committing_simultaneous(id);
+        // A staged entry was permitted before any cohort member moved.
+        // Static abilities of earlier commits cannot change that same event.
+        let blocked_entry = !committing_cohort
+            && from_zone != Zone::Battlefield
             && to == ZoneLocation::Battlefield
             && self.effects.may_change_cast_timing_or_lock()
             && self.object(id).is_some_and(|o| {
@@ -587,7 +591,8 @@ impl GameState {
         // host or a permanent forbidden from entering the battlefield does not
         // enter at all. A spell goes to its owner's graveyard; an object coming
         // from another zone stays where it was.
-        let blocked_aura = !blocked_entry
+        let blocked_aura = !committing_cohort
+            && !blocked_entry
             && from_zone != Zone::Battlefield
             && to == ZoneLocation::Battlefield
             && self.object(id).is_some_and(|o| {
