@@ -23,6 +23,8 @@ pub mod adaptive_omnitool;
 pub mod aether_syphon;
 #[path = "drc/aetherflux_conduit.rs"]
 pub mod aetherflux_conduit;
+#[path = "drc/aetheric_amplifier.rs"]
+pub mod aetheric_amplifier;
 #[path = "dft/aetherjacket.rs"]
 pub mod aetherjacket;
 #[path = "dft/agonasaur_rex.rs"]

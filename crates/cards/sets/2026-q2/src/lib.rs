@@ -61,6 +61,8 @@ pub mod ajani_s_response;
 pub mod alex_wilder_runaway;
 #[path = "ysos/algorithmic_ferocity.rs"]
 pub mod algorithmic_ferocity;
+#[path = "msh/alien_invasion.rs"]
+pub mod alien_invasion;
 #[path = "msc/ancestral_communion.rs"]
 pub mod ancestral_communion;
 #[path = "msh/ant_man_colony_commander.rs"]
@@ -345,6 +347,8 @@ pub mod doctor_spectrum;
 pub mod doctor_strange_surgeon;
 #[path = "msc/donald_blake_guise_of_thor.rs"]
 pub mod donald_blake_guise_of_thor;
+#[path = "msh/doom_reigns_supreme.rs"]
+pub mod doom_reigns_supreme;
 #[path = "msc/doom_s_servo_guards.rs"]
 pub mod doom_s_servo_guards;
 #[path = "msc/doombot_harbinger.rs"]
@@ -927,6 +931,8 @@ pub mod photon_mighty_marvel;
 pub mod pigment_wrangler;
 #[path = "sos/poisoner_s_apprentice.rs"]
 pub mod poisoner_s_apprentice;
+#[path = "msh/political_triumph.rs"]
+pub mod political_triumph;
 #[path = "psos/postmortem_professor.rs"]
 pub mod postmortem_professor;
 #[path = "sos/potioner_s_trove.rs"]
@@ -1037,6 +1043,8 @@ pub mod return_of_the_mole_man;
 pub mod ribtruss_roaster;
 #[path = "msh/rick_jones_destined_sidekick.rs"]
 pub mod rick_jones_destined_sidekick;
+#[path = "msh/robot_domination.rs"]
+pub mod robot_domination;
 #[path = "sos/root_manipulation.rs"]
 pub mod root_manipulation;
 #[path = "msh/roxxon_brutes.rs"]
@@ -1205,6 +1213,8 @@ pub mod summoned_dromedary;
 pub mod super_intelligence;
 #[path = "msh/super_skrull.rs"]
 pub mod super_skrull;
+#[path = "msh/super_soldier_serum.rs"]
+pub mod super_soldier_serum;
 #[path = "msh/super_speed.rs"]
 pub mod super_speed;
 #[path = "msh/super_strength.rs"]
@@ -1395,6 +1405,8 @@ pub mod vicious_rivalry;
 pub mod victor_timely_wily_tycoon;
 #[path = "msh/villainous_hideout.rs"]
 pub mod villainous_hideout;
+#[path = "msc/villainous_syndication.rs"]
+pub mod villainous_syndication;
 #[path = "msc/virtuous_variant.rs"]
 pub mod virtuous_variant;
 #[path = "msh/vision_of_love.rs"]

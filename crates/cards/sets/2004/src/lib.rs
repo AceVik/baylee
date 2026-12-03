@@ -125,6 +125,8 @@ pub mod blinkmoth_nexus;
 pub mod blood_rites;
 #[path = "chk/blood_speaker.rs"]
 pub mod blood_speaker;
+#[path = "chk/bloodthirsty_ogre.rs"]
+pub mod bloodthirsty_ogre;
 #[path = "chk/boseiju_who_shelters_all.rs"]
 pub mod boseiju_who_shelters_all;
 #[path = "5dn/bringer_of_the_black_dawn.rs"]
@@ -709,6 +711,8 @@ pub mod peer_through_depths;
 pub mod pentad_prism;
 #[path = "chk/pinecrest_ridge.rs"]
 pub mod pinecrest_ridge;
+#[path = "chk/pious_kitsune.rs"]
+pub mod pious_kitsune;
 #[path = "5dn/plasma_elemental.rs"]
 pub mod plasma_elemental;
 #[path = "5dn/plunge_into_darkness.rs"]

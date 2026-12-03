@@ -285,6 +285,8 @@ pub mod delayed_blast_fireball;
 pub mod demon_s_due;
 #[path = "psnc/depopulate.rs"]
 pub mod depopulate;
+#[path = "clb/descent_into_avernus.rs"]
+pub mod descent_into_avernus;
 #[path = "ncc/determined_iteration.rs"]
 pub mod determined_iteration;
 #[path = "psnc/devilish_valet.rs"]
@@ -409,6 +411,8 @@ pub mod gilded_pinions;
 pub mod girder_goons;
 #[path = "clb/githzerai_monk.rs"]
 pub mod githzerai_monk;
+#[path = "snc/glittering_stockpile.rs"]
+pub mod glittering_stockpile;
 #[path = "snc/glittermonger.rs"]
 pub mod glittermonger;
 #[path = "clb/gnoll_war_band.rs"]
@@ -557,6 +561,8 @@ pub mod lulu_loyal_hollyphant;
 pub mod lurking_green_dragon;
 #[path = "snc/luxurious_libation.rs"]
 pub mod luxurious_libation;
+#[path = "psnc/maestros_ascendancy.rs"]
+pub mod maestros_ascendancy;
 #[path = "snc/maestros_charm.rs"]
 pub mod maestros_charm;
 #[path = "ncc/maestros_confluence.rs"]
@@ -635,6 +641,8 @@ pub mod nimble_larcenist;
 pub mod nimbleclaw_adept;
 #[path = "clb/nimblewright_schematic.rs"]
 pub mod nimblewright_schematic;
+#[path = "clb/noble_s_purse.rs"]
+pub mod noble_s_purse;
 #[path = "clb/nothic.rs"]
 pub mod nothic;
 #[path = "psnc/obscura_ascendancy.rs"]

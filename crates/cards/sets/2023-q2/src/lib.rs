@@ -141,6 +141,8 @@ pub mod captain_of_umbar;
 pub mod captive_weird;
 #[path = "ltr/cast_into_the_fire.rs"]
 pub mod cast_into_the_fire;
+#[path = "ltc/cavern_hoard_dragon.rs"]
+pub mod cavern_hoard_dragon;
 #[path = "ltr/celeborn_the_wise.rs"]
 pub mod celeborn_the_wise;
 #[path = "ltc/champions_of_minas_tirith.rs"]
@@ -685,6 +687,8 @@ pub mod mists_of_lorien;
 pub mod mithril_coat;
 #[path = "mom/moment_of_truth.rs"]
 pub mod moment_of_truth;
+#[path = "ltc/monstrosity_of_the_lake.rs"]
+pub mod monstrosity_of_the_lake;
 #[path = "ltr/mordor_muster.rs"]
 pub mod mordor_muster;
 #[path = "ltc/mordor_on_the_march.rs"]
@@ -783,6 +787,8 @@ pub mod polukranos_reborn;
 pub mod preening_champion;
 #[path = "ltr/prince_imrahil_the_fair.rs"]
 pub mod prince_imrahil_the_fair;
+#[path = "ltc/prize_pig.rs"]
+pub mod prize_pig;
 #[path = "ltr/protector_of_gondor.rs"]
 pub mod protector_of_gondor;
 #[path = "mom/protocol_knight.rs"]

@@ -53,6 +53,8 @@ pub mod al_bhed_salvagers;
 pub mod alchemist_s_assistant;
 #[path = "tdm/alesha_s_legacy.rs"]
 pub mod alesha_s_legacy;
+#[path = "tdc/aligned_heart.rs"]
+pub mod aligned_heart;
 #[path = "fic/alisaie_leveilleur.rs"]
 pub mod alisaie_leveilleur;
 #[path = "fic/alphinaud_leveilleur.rs"]
@@ -611,6 +613,8 @@ pub mod new_way_forward;
 pub mod nightblade_brigade;
 #[path = "fin/ninja_s_blades.rs"]
 pub mod ninja_s_blades;
+#[path = "fin/noctis_prince_of_lucis.rs"]
+pub mod noctis_prince_of_lucis;
 #[path = "fic/o_aka_traveling_merchant.rs"]
 pub mod o_aka_traveling_merchant;
 #[path = "fin/omega_heartless_evolution.rs"]

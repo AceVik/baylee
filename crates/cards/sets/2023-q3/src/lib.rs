@@ -65,6 +65,8 @@ pub mod bestial_bloodline;
 pub mod bitter_chill;
 #[path = "pwoe/blossoming_tortoise.rs"]
 pub mod blossoming_tortoise;
+#[path = "cmm/boon_of_the_spirit_realm.rs"]
+pub mod boon_of_the_spirit_realm;
 #[path = "woe/boundary_lands_ranger.rs"]
 pub mod boundary_lands_ranger;
 #[path = "pwoe/bramble_familiar.rs"]
@@ -311,6 +313,8 @@ pub mod obyra_s_attendants;
 pub mod ogre_chitterlord;
 #[path = "woe/old_flitterfang.rs"]
 pub mod old_flitterfang;
+#[path = "cmm/onakke_oathkeeper.rs"]
+pub mod onakke_oathkeeper;
 #[path = "woc/ox_drover.rs"]
 pub mod ox_drover;
 #[path = "woe/pests_of_honor.rs"]

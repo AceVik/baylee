@@ -661,6 +661,8 @@ pub mod yue_the_moon_spirit;
 pub mod yuyan_archers;
 #[path = "tla/zhao_ruthless_admiral.rs"]
 pub mod zhao_ruthless_admiral;
+#[path = "ptla/zhao_the_moon_slayer.rs"]
+pub mod zhao_the_moon_slayer;
 #[path = "tle/zhao_the_seething_flame.rs"]
 pub mod zhao_the_seething_flame;
 #[path = "tle/zuko_avatar_hunter.rs"]

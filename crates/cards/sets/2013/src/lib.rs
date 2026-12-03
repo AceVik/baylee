@@ -93,6 +93,8 @@ pub mod ascended_lawmage;
 pub mod ashen_rider;
 #[path = "ths/asphodel_wanderer.rs"]
 pub mod asphodel_wanderer;
+#[path = "gtc/assemble_the_legion.rs"]
+pub mod assemble_the_legion;
 #[path = "m14/awaken_the_ancient.rs"]
 pub mod awaken_the_ancient;
 #[path = "dgm/awe_for_the_guilds.rs"]
@@ -417,6 +419,8 @@ pub mod firedrinker_satyr;
 pub mod firefist_striker;
 #[path = "pgtc/firemane_avenger.rs"]
 pub mod firemane_avenger;
+#[path = "gtc/five_alarm_fire.rs"]
+pub mod five_alarm_fire;
 #[path = "ths/flamecast_wheel.rs"]
 pub mod flamecast_wheel;
 #[path = "ths/flamespeaker_adept.rs"]
@@ -465,6 +469,8 @@ pub mod gift_of_orzhova;
 pub mod give;
 #[path = "ths/glare_of_heresy.rs"]
 pub mod glare_of_heresy;
+#[path = "gtc/glaring_spotlight.rs"]
+pub mod glaring_spotlight;
 #[path = "dgm/gleam_of_battle.rs"]
 pub mod gleam_of_battle;
 #[path = "m14/glimpse_the_future.rs"]

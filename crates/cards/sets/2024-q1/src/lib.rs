@@ -75,6 +75,8 @@ pub mod billiard_room;
 pub mod bite_down_on_crime;
 #[path = "pip/bloatfly_swarm.rs"]
 pub mod bloatfly_swarm;
+#[path = "mkm/blood_spatter_analysis.rs"]
+pub mod blood_spatter_analysis;
 #[path = "mkm/bolrac_clan_basher.rs"]
 pub mod bolrac_clan_basher;
 #[path = "pip/boomer_scrapper.rs"]
@@ -179,6 +181,8 @@ pub mod crime_novelist;
 pub mod crimestopper_sprite;
 #[path = "pip/crimson_caravaneer.rs"]
 pub mod crimson_caravaneer;
+#[path = "mkm/cryptex.rs"]
+pub mod cryptex;
 #[path = "mkm/culvert_ambusher.rs"]
 pub mod culvert_ambusher;
 #[path = "mkm/curious_cadaver.rs"]
@@ -531,6 +535,8 @@ pub mod repeat_offender;
 pub mod repulsive_mutation;
 #[path = "clu/resonance_technician.rs"]
 pub mod resonance_technician;
+#[path = "pip/rex_cyber_hound.rs"]
+pub mod rex_cyber_hound;
 #[path = "pip/robobrain_war_mind.rs"]
 pub mod robobrain_war_mind;
 #[path = "mkm/rope.rs"]

@@ -195,6 +195,8 @@ pub mod cast_through_time;
 pub mod caustic_crawler;
 #[path = "pwwk/celestial_colonnade.rs"]
 pub mod celestial_colonnade;
+#[path = "som/cerebral_eruption.rs"]
+pub mod cerebral_eruption;
 #[path = "wwk/chain_reaction.rs"]
 pub mod chain_reaction;
 #[path = "roe/champion_s_drake.rs"]
@@ -1117,6 +1119,8 @@ pub mod temple_bell;
 pub mod terra_eternal;
 #[path = "wwk/thada_adel_acquisitor.rs"]
 pub mod thada_adel_acquisitor;
+#[path = "roe/thought_gorger.rs"]
+pub mod thought_gorger;
 #[path = "som/throne_of_geth.rs"]
 pub mod throne_of_geth;
 #[path = "som/thrummingbird.rs"]

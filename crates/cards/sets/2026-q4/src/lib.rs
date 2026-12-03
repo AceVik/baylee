@@ -93,6 +93,8 @@ pub mod bat_leth;
 pub mod battle_of_wolf_359;
 #[path = "trk/battle_scarred_survivalist.rs"]
 pub mod battle_scarred_survivalist;
+#[path = "trk/beckett_mariner_impetuous_ensign.rs"]
+pub mod beckett_mariner_impetuous_ensign;
 #[path = "fra/bestial_incursion.rs"]
 pub mod bestial_incursion;
 #[path = "trc/beverly_crusher_ship_s_doctor.rs"]
@@ -295,6 +297,8 @@ pub mod dot_7_repair_squad;
 pub mod dr_beverly_crusher;
 #[path = "trk/dr_joseph_m_benga.rs"]
 pub mod dr_joseph_m_benga;
+#[path = "trk/dr_leonard_bones_mc_coy.rs"]
+pub mod dr_leonard_bones_mc_coy;
 #[path = "trc/dr_pulaski_cynical_clinician.rs"]
 pub mod dr_pulaski_cynical_clinician;
 #[path = "fra/draconic_visitor.rs"]
@@ -733,6 +737,8 @@ pub mod overwrite_the_multiverse;
 pub mod own_the_day;
 #[path = "trk/pah_wraith.rs"]
 pub mod pah_wraith;
+#[path = "trk/peace_in_our_time.rs"]
+pub mod peace_in_our_time;
 #[path = "trc/pelia_immortal_innovator.rs"]
 pub mod pelia_immortal_innovator;
 #[path = "fra/perfected_theory.rs"]

@@ -308,7 +308,7 @@ fn choices_players_effects_secret_join_forces_and_conditions() {
          SVar:DBMana:DB$ Mana | Produced$ Any | Defined$ ChosenPlayer",
     );
     assert!(
-        searchlight.abilities[0].starts_with("activated!(")
+        searchlight.abilities[0].starts_with("mana_ability!(")
             && searchlight.abilities[0].contains("Effect::ChoosePlayerEx")
             && searchlight.abilities[0].contains("Effect::AddManaChoiceFor"),
         "{:?}",

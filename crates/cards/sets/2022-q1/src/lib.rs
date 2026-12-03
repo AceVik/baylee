@@ -427,6 +427,8 @@ pub mod tatsunari_toad_rider;
 pub mod teachings_of_the_kirin;
 #[path = "neo/tempered_in_solitude.rs"]
 pub mod tempered_in_solitude;
+#[path = "neo/the_kami_war.rs"]
+pub mod the_kami_war;
 #[path = "neo/the_long_reach_of_night.rs"]
 pub mod the_long_reach_of_night;
 #[path = "neo/the_modern_age.rs"]

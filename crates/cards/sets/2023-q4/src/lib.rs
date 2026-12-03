@@ -347,6 +347,8 @@ pub mod illustrious_wanderglyph;
 pub mod impending_flux;
 #[path = "who/into_the_time_vortex.rs"]
 pub mod into_the_time_vortex;
+#[path = "lci/intrepid_paleontologist.rs"]
+pub mod intrepid_paleontologist;
 #[path = "lci/inverted_iceberg.rs"]
 pub mod inverted_iceberg;
 #[path = "who/iraxxa_empress_of_mars.rs"]
@@ -643,6 +645,8 @@ pub mod the_ancient_one;
 pub mod the_belligerent;
 #[path = "who/the_curse_of_fenric.rs"]
 pub mod the_curse_of_fenric;
+#[path = "who/the_eighth_doctor.rs"]
+pub mod the_eighth_doctor;
 #[path = "who/the_eleventh_hour.rs"]
 pub mod the_eleventh_hour;
 #[path = "lci/the_everflowing_well.rs"]
@@ -739,6 +743,8 @@ pub mod wrathful_raptors;
 pub mod wreck_and_rebuild;
 #[path = "lcc/xavier_sal_infested_captain.rs"]
 pub mod xavier_sal_infested_captain;
+#[path = "lcc/xolatoyac_the_smiling_flood.rs"]
+pub mod xolatoyac_the_smiling_flood;
 #[path = "lci/zoetic_glyph.rs"]
 pub mod zoetic_glyph;
 #[path = "lci/zoyowa_lava_tongue.rs"]

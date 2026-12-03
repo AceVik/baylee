@@ -1311,6 +1311,8 @@ pub mod wolfir_silverheart;
 pub mod worldfire;
 #[path = "dka/wrack_with_madness.rs"]
 pub mod wrack_with_madness;
+#[path = "pm13/xathrid_gorgon.rs"]
+pub mod xathrid_gorgon;
 #[path = "m13/yeva_nature_s_herald.rs"]
 pub mod yeva_nature_s_herald;
 #[path = "m13/yeva_s_forcemage.rs"]

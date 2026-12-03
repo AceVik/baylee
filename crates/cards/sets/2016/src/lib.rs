@@ -239,6 +239,8 @@ pub mod chandra_pyrogenius;
 pub mod chandra_s_pyrohelix;
 #[path = "soi/chaplain_s_blessing.rs"]
 pub mod chaplain_s_blessing;
+#[path = "c16/charging_cinderhorn.rs"]
+pub mod charging_cinderhorn;
 #[path = "emn/chilling_grasp.rs"]
 pub mod chilling_grasp;
 #[path = "ogw/chitinous_cloak.rs"]
@@ -335,6 +337,8 @@ pub mod curio_vendor;
 pub mod curious_homunculus;
 #[path = "cn2/custodi_soulcaller.rs"]
 pub mod custodi_soulcaller;
+#[path = "ogw/cyclone_sire.rs"]
+pub mod cyclone_sire;
 #[path = "soi/dance_with_devils.rs"]
 pub mod dance_with_devils;
 #[path = "soi/daring_sleuth.rs"]
@@ -349,6 +353,8 @@ pub mod dawn_gryff;
 pub mod dazzling_reflection;
 #[path = "kld/deadlock_trap.rs"]
 pub mod deadlock_trap;
+#[path = "cn2/deadly_designs.rs"]
+pub mod deadly_designs;
 #[path = "psoi/deathcap_cultivator.rs"]
 pub mod deathcap_cultivator;
 #[path = "emn/decimator_of_the_provinces.rs"]
@@ -1667,6 +1673,8 @@ pub mod voltaic_brawler;
 pub mod wailing_ghoul;
 #[path = "ogw/walker_of_the_wastes.rs"]
 pub mod walker_of_the_wastes;
+#[path = "ogw/wall_of_resurgence.rs"]
+pub mod wall_of_resurgence;
 #[path = "ogw/wandering_fumarole.rs"]
 pub mod wandering_fumarole;
 #[path = "ogw/warden_of_geometries.rs"]

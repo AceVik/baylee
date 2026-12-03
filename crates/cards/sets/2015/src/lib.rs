@@ -503,6 +503,8 @@ pub mod feral_krushok;
 pub mod fertile_thicket;
 #[path = "ori/fetid_imp.rs"]
 pub mod fetid_imp;
+#[path = "ugin/fierce_invocation.rs"]
+pub mod fierce_invocation;
 #[path = "c15/fiery_confluence.rs"]
 pub mod fiery_confluence;
 #[path = "ori/fiery_impulse.rs"]
@@ -521,6 +523,8 @@ pub mod flamewake_phoenix;
 pub mod flatten;
 #[path = "ddp/forerunner_of_slaughter.rs"]
 pub mod forerunner_of_slaughter;
+#[path = "ugin/formless_nurturing.rs"]
+pub mod formless_nurturing;
 #[path = "bfz/fortified_rampart.rs"]
 pub mod fortified_rampart;
 #[path = "dtk/foul_renewal.rs"]
@@ -769,6 +773,8 @@ pub mod lavastep_raider;
 pub mod learn_from_the_past;
 #[path = "bfz/lifespring_druid.rs"]
 pub mod lifespring_druid;
+#[path = "frf/lightform.rs"]
+pub mod lightform;
 #[path = "dtk/lightning_berserker.rs"]
 pub mod lightning_berserker;
 #[path = "ori/lightning_javelin.rs"]
@@ -901,6 +907,8 @@ pub mod nissa_vastwood_seer;
 pub mod nivix_barrier;
 #[path = "frf/noxious_dragon.rs"]
 pub mod noxious_dragon;
+#[path = "bfz/noyan_dar_roil_shaper.rs"]
+pub mod noyan_dar_roil_shaper;
 #[path = "dtk/obscuring_aether.rs"]
 pub mod obscuring_aether;
 #[path = "dtk/ojutai_exemplars.rs"]
@@ -951,6 +959,8 @@ pub mod palace_siege;
 pub mod part_the_waterveil;
 #[path = "c15/pathbreaker_ibex.rs"]
 pub mod pathbreaker_ibex;
+#[path = "bfz/pathway_arrows.rs"]
+pub mod pathway_arrows;
 #[path = "ori/patron_of_the_valiant.rs"]
 pub mod patron_of_the_valiant;
 #[path = "ori/pharika_s_disciple.rs"]
@@ -1001,6 +1011,8 @@ pub mod rabid_bloodsucker;
 pub mod radiant_flames;
 #[path = "dtk/radiant_purge.rs"]
 pub mod radiant_purge;
+#[path = "frf/rageform.rs"]
+pub mod rageform;
 #[path = "dtk/rakshasa_gravecaller.rs"]
 pub mod rakshasa_gravecaller;
 #[path = "frf/rakshasa_s_disdain.rs"]
@@ -1479,6 +1491,8 @@ pub mod whisperwood_elemental;
 pub mod wild_instincts;
 #[path = "frf/wild_slash.rs"]
 pub mod wild_slash;
+#[path = "ugin/wildcall.rs"]
+pub mod wildcall;
 #[path = "frf/will_of_the_naga.rs"]
 pub mod will_of_the_naga;
 #[path = "ori/willbreaker.rs"]

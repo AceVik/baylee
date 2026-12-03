@@ -41,6 +41,7 @@ pub fn could_add_mana(effects: &[Effect]) -> bool {
                 | Effect::AddManaUnlessAnyPlayerPays { .. }
                 | Effect::AddManaFor { .. }
                 | Effect::AddManaAmountFor { .. }
+                | Effect::AddManaChoiceFor { .. }
                 | Effect::AddManaLikeEvent { .. }
                 | Effect::ManaForColorsAmong(_)
         ) || {

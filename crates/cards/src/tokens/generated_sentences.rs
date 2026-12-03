@@ -659,4 +659,14 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
         &token::ILLUSION_2_2_BLUE_A7EAAD797,
         &["When this token becomes the target of a spell, sacrifice it."],
     ),
+    // Alien Invasion.
+    (
+        &token::ALIEN_1_1_RED_HASTE_AFB98BE81,
+        &["This token attacks each combat if able."],
+    ),
+    // Replicating Ring.
+    (
+        &token::REPLICATED_RING_SNOW_ARTIFACT_A20C146E5,
+        &["{T}: Add one mana of any color."],
+    ),
 ];
