@@ -124,15 +124,21 @@ fn combat(rows: &mut [Value], head: u8, kind: u8, free_mask: Value) {
 /// single choice does; the receipt names the contract.
 #[test]
 fn combat_contract_counts_attacker_and_blocker_draws() {
-    for (head, kind) in [(1, ATTACKERS_PENDING_KIND), (2, BLOCKERS_PENDING_KIND)] {
-        let (temp, checkpoint, manifest) = setup_under(ProbabilityContract::Combat, |rows, _| {
+    for (contract, head, kind) in [ProbabilityContract::Combat, ProbabilityContract::CombatMana]
+        .into_iter()
+        .flat_map(|contract| {
+            [(1, ATTACKERS_PENDING_KIND), (2, BLOCKERS_PENDING_KIND)]
+                .map(|(head, kind)| (contract, head, kind))
+        })
+    {
+        let (temp, checkpoint, manifest) = setup_under(contract, |rows, _| {
             combat(rows, head, kind, json!([1, 1]));
         });
         let report = admit(temp.path(), &checkpoint, &manifest).unwrap();
         assert_eq!(report["decisions"], 2, "head {head}");
         assert_eq!(
             report["collection_contract"]["action_probability_contract"],
-            COMBAT_PROBABILITY_CONTRACT
+            contract.name()
         );
         let receipt = temp.path().join("admission.json");
         files::atomic_json(&receipt, &report).unwrap();
@@ -166,10 +172,11 @@ fn combat_probabilities_outside_the_contract_are_refused() {
             rows[0]["provenance"]["behavior_logprob"] = json!(0.5);
         }),
     ];
-    for (why, edit) in variants {
-        let (temp, checkpoint, manifest) =
-            setup_under(ProbabilityContract::Combat, |rows, _| edit(rows));
-        assert!(admit(temp.path(), &checkpoint, &manifest).is_err(), "{why}");
+    for contract in [ProbabilityContract::Combat, ProbabilityContract::CombatMana] {
+        for (why, edit) in variants {
+            let (temp, checkpoint, manifest) = setup_under(contract, |rows, _| edit(rows));
+            assert!(admit(temp.path(), &checkpoint, &manifest).is_err(), "{why}");
+        }
     }
     for (head, kind) in [(1, ATTACKERS_PENDING_KIND), (2, BLOCKERS_PENDING_KIND)] {
         let (temp, checkpoint, manifest) =
@@ -196,6 +203,8 @@ fn dataset_and_collection_must_name_the_same_contract() {
             ProbabilityContract::Combat,
             ProbabilityContract::Categorical,
         ),
+        (ProbabilityContract::Combat, ProbabilityContract::CombatMana),
+        (ProbabilityContract::CombatMana, ProbabilityContract::Combat),
     ] {
         let (temp, checkpoint, manifest) = setup_under(dataset, |_, _| {});
         let mut value = files::read_json(&manifest).unwrap();
@@ -230,6 +239,19 @@ fn categorical_receipts_are_unchanged() {
     assert_eq!(
         ProbabilityContract::of(&json!(COMBAT_PROBABILITY_CONTRACT)),
         Some(ProbabilityContract::Combat)
+    );
+    assert_eq!(
+        ProbabilityContract::of(&json!(MANA_PROBABILITY_CONTRACT)),
+        Some(ProbabilityContract::CombatMana)
+    );
+    assert_eq!(
+        ProbabilityContract::COLLECTED,
+        ProbabilityContract::CombatMana
+    );
+    assert!(ProbabilityContract::CombatMana.certifies_combat());
+    assert!(
+        !ProbabilityContract::Combat.certifies_mana_aliases()
+            && !ProbabilityContract::Categorical.certifies_mana_aliases()
     );
     assert_eq!(ProbabilityContract::of(&Value::Null), None);
 }

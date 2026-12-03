@@ -730,9 +730,11 @@ the step claims no probability. Only a menu the collector's contract
 certifies (`features4::certifies_behavior_probability4`, `docs/training-runbook.md`)
 has a π and a μ, and both are exact: under `injective_categorical_menu_v1` a
 single choice whose whole menu has a one-to-one action mapping, under
-`injective_categorical_menu_exact_combat_v2` (what `eval4` collects under) also
-an attackers' subset or a blockers' assignment every draw of which is its own
-answer, whose π for the layer's answer is the product of the sampler's terms
+`injective_categorical_menu_exact_combat_v2` also an attackers' subset or a
+blockers' assignment every draw of which is its own answer (and under
+`injective_categorical_menu_exact_combat_mana_v3`, what `eval4` collects under,
+a menu whose one alias is a land's intrinsic mana beside its own indexed
+activation, with the drawn index's π), whose π for the layer's answer is the product of the sampler's terms
 over that answer's canonical free entries. Any other subset or pair and any other single
 choice (a duplicate or aliased action, a payment, a question kind the predicate
 does not name) may reach the executed answer from several draws, and the sum
@@ -883,7 +885,11 @@ above 0.35 and for the menus the collection's contract certifies (the runbook's
 "Record, replay and admit PPO data"): categorical menus under
 `injective_categorical_menu_v1`, and under `injective_categorical_menu_exact_combat_v2`
 also attackers' subsets and blockers' assignments whose every draw is its own
-answer. Temperature zero is greedy and has no PPO behavior probability. Numbers,
+answer; under `injective_categorical_menu_exact_combat_mana_v3` (what `eval4`
+collects under now) besides those the priority menus whose one alias is a
+land's intrinsic mana beside its own indexed activation, with the probability
+of the drawn index, which the sidecar names and the converter checks against
+the recorded answer. Temperature zero is greedy and has no PPO behavior probability. Numbers,
 payments, aliased menus, other subsets and pairs, and every block whose attackers'
 counts can move a draw record none. A blocker draw that the attackers' stated
 counts changed (menace: a lone blocker joined or withdrawn,

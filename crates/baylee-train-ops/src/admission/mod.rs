@@ -25,6 +25,11 @@ pub const ACTION_PROBABILITY_CONTRACT: &str = "injective_categorical_menu_v1";
 /// ([`ProbabilityContract::Combat`]).
 pub const COMBAT_PROBABILITY_CONTRACT: &str = "injective_categorical_menu_exact_combat_v2";
 
+/// [`COMBAT_PROBABILITY_CONTRACT`], and beside it the single choices whose
+/// one alias is a land's intrinsic mana beside its own indexed activation
+/// ([`ProbabilityContract::CombatMana`]).
+pub const MANA_PROBABILITY_CONTRACT: &str = "injective_categorical_menu_exact_combat_mana_v3";
+
 /// `PendingKind4::DeclareAttackers` (`baylee-train`): the one subset question
 /// [`ProbabilityContract::Combat`] certifies.
 pub const ATTACKERS_PENDING_KIND: u8 = 5;
@@ -48,11 +53,20 @@ pub enum ProbabilityContract {
     /// (`baylee_train::features4::supports_combat_probability4`). Such a
     /// frame has at least one free entry.
     Combat,
+    /// [`MANA_PROBABILITY_CONTRACT`]: those, and the single choices whose one
+    /// alias is a land's CR 305.6 intrinsic mana (`ActivateManaAbility`)
+    /// beside an indexed activation of the same land, outside payments and
+    /// casts (`baylee_train::features4::supports_single_probability4`). What
+    /// it certifies is the probability of the recorded answer, the menu index
+    /// the sampler drew: two indices may share one effect, each keeps its
+    /// own probability, and the collector writes the drawn index beside the
+    /// step for the converter to check against the recorded answer's.
+    CombatMana,
 }
 
 impl ProbabilityContract {
     /// What a collector of this build records an on-policy collection under.
-    pub const COLLECTED: Self = Self::Combat;
+    pub const COLLECTED: Self = Self::CombatMana;
 
     /// The contract's name in run, dataset, collection and receipt.
     #[must_use]
@@ -60,13 +74,14 @@ impl ProbabilityContract {
         match self {
             Self::Categorical => ACTION_PROBABILITY_CONTRACT,
             Self::Combat => COMBAT_PROBABILITY_CONTRACT,
+            Self::CombatMana => MANA_PROBABILITY_CONTRACT,
         }
     }
 
     /// The contract a name says, `None` for any other name.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Categorical, Self::Combat]
+        [Self::Categorical, Self::Combat, Self::CombatMana]
             .into_iter()
             .find(|contract| contract.name() == name)
     }
@@ -80,7 +95,15 @@ impl ProbabilityContract {
     /// Whether attackers' subsets and blockers' pairs may carry a probability.
     #[must_use]
     pub const fn certifies_combat(self) -> bool {
-        matches!(self, Self::Combat)
+        matches!(self, Self::Combat | Self::CombatMana)
+    }
+
+    /// Whether a single choice whose one alias is a land's intrinsic mana
+    /// beside its own indexed activation may carry the drawn index's
+    /// probability.
+    #[must_use]
+    pub const fn certifies_mana_aliases(self) -> bool {
+        matches!(self, Self::CombatMana)
     }
 }
 

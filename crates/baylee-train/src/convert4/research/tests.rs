@@ -240,3 +240,93 @@ fn a_certified_games_every_certified_draw_has_its_probability() {
     ordinary(&fixture, &without(certified, 0.0), true).unwrap();
     ordinary(&fixture, &without(uncertified, 0.7), true).unwrap();
 }
+
+/// The frames of `fixture`'s on-policy game with `sidecar` converted under
+/// `contract`, or why it is refused.
+fn under(
+    fixture: &fixtures::Fixture,
+    sidecar: &[RolloutStepSidecar4],
+    contract: baylee_train_ops::admission::ProbabilityContract,
+) -> Result<Vec<Step4>, String> {
+    let mut frames = Vec::new();
+    crate::convert4::stream_game4_asking(
+        &fixture.record,
+        1,
+        true,
+        Some(sidecar),
+        None,
+        None,
+        false,
+        7,
+        None,
+        crate::convert4::TeamHands::Unknown,
+        crate::convert4::Asks4 {
+            certified: true,
+            contract,
+            ..crate::convert4::Asks4::default()
+        },
+        |step| {
+            frames.push(step);
+            Ok(())
+        },
+    )?;
+    Ok(frames)
+}
+
+/// Under the combat-mana contract two menu indices may share an effect, so
+/// a single choice's probability is its drawn index's: the collector writes
+/// that index beside the step, and the replay refuses a certified draw whose
+/// recorded answer re-encodes to another index, or that names none. The
+/// other contracts never read it, and it changes nothing they keep.
+#[test]
+fn a_combat_mana_draw_is_bound_to_the_index_the_collector_drew() {
+    use crate::features4::HeadKind4;
+    use baylee_train_ops::admission::ProbabilityContract;
+    let fixture = fixtures::natural_episode(0);
+    let input_of = |frame: &Step4| frame.seat_input.map(|at| at as usize);
+    let categorical = ordinary(&fixture, &fixture.sidecar, true).unwrap();
+    // The fixture's sidecar names no index: every certified single draw is refused.
+    let error = under(&fixture, &fixture.sidecar, ProbabilityContract::CombatMana)
+        .err()
+        .unwrap();
+    assert!(error.contains("not the drawn index None"), "{error}");
+    // The index each answer re-encodes to, written where the collector writes it.
+    let mut drawn = fixture.sidecar.clone();
+    for frame in categorical
+        .iter()
+        .filter(|frame| frame.is_decision && frame.head == HeadKind4::SingleChoice as u8)
+    {
+        if let Some(at) = input_of(frame) {
+            drawn[at].single_idx = Some(frame.target.single_idx);
+        }
+    }
+    let mana = under(&fixture, &drawn, ProbabilityContract::CombatMana).unwrap();
+    assert_eq!(mana.len(), categorical.len());
+    let kept = |frames: &[Step4]| frames.iter().filter(|f| f.provenance.has_logprob).count();
+    assert!(kept(&mana) >= kept(&categorical) && kept(&categorical) > 0);
+    for (old, new) in categorical.iter().zip(&mana) {
+        assert_eq!(old.target, new.target);
+        assert!(!old.provenance.has_logprob || new.provenance.has_logprob);
+    }
+    // The other contracts read the index nowhere: the same frames as before.
+    for contract in [ProbabilityContract::Categorical, ProbabilityContract::Combat] {
+        let frames = under(&fixture, &drawn, contract).unwrap();
+        let before = under(&fixture, &fixture.sidecar, contract).unwrap();
+        assert_eq!(
+            serde_json::to_value(&frames).unwrap(),
+            serde_json::to_value(&before).unwrap()
+        );
+    }
+    // A certified draw whose recorded answer is another index than the drawn one.
+    let certified = mana
+        .iter()
+        .find(|frame| frame.provenance.has_logprob && frame.head == HeadKind4::SingleChoice as u8)
+        .and_then(input_of)
+        .expect("a certified single draw");
+    let mut moved = drawn.clone();
+    moved[certified].single_idx = moved[certified].single_idx.map(|index| index + 1);
+    let error = under(&fixture, &moved, ProbabilityContract::CombatMana)
+        .err()
+        .unwrap();
+    assert!(error.contains("not the drawn index"), "{error}");
+}

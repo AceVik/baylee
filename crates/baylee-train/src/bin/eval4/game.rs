@@ -484,6 +484,7 @@ fn play_one_table(
                         free_mask: Vec::new(),
                         pick_sequence: Vec::new(),
                         exploration: None,
+                        single_idx: None,
                     });
                     if let Some(n) = net.as_deref_mut() {
                         n.distill_step(pid.get(), sequence, record_offset, false);
@@ -661,6 +662,7 @@ fn play_one_table(
                                 free_mask: ans.target.free_mask.clone(),
                                 pick_sequence: ans.target.pick_sequence.clone(),
                                 exploration: None,
+                                single_idx: None,
                             },
                         )
                     })
@@ -705,11 +707,20 @@ fn play_one_table(
                         research_samples.push(binding);
                     }
                     if record_steps {
+                        // A draw that keeps its probability with no mask is a
+                        // single choice's: its index, for the converter to
+                        // bind the recorded answer to (`RolloutStepSidecar4::single_idx`).
+                        let single_idx = (baylee_train_ops::admission::ProbabilityContract::COLLECTED
+                            .certifies_mana_aliases()
+                            && ans.provenance.has_logprob
+                            && ans.target.multi_mask.is_empty())
+                        .then_some(ans.target.single_idx);
                         rollout_sidecar.push(RolloutStepSidecar4 {
                             provenance: ans.provenance,
                             free_mask: ans.target.free_mask,
                             pick_sequence: ans.target.pick_sequence,
                             exploration,
+                            single_idx,
                         });
                         n.distill_step(
                             pid.get(),
@@ -760,6 +771,7 @@ fn play_one_table(
                             free_mask: Vec::new(),
                             pick_sequence: Vec::new(),
                             exploration: None,
+                            single_idx: None,
                         });
                         n.distill_step(pid.get(), fb_sequence, fb_offset, false);
                     }
