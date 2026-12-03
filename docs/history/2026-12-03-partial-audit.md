@@ -9,8 +9,8 @@ current coverage manifest and does not change any card's coverage.
 
 | Audit status | Cards | Meaning |
 | --- | ---: | --- |
-| `plausible` | 78 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
-| `blocked` | 21 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
+| `plausible` | 77 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
+| `blocked` | 22 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
 | `review` | 26 | The candidate or a dependent seat, interaction, or rule boundary needs further investigation. |
 
 The four audits covered ICE–VIS, WTH–STH, EXO–UDS and MMQ–PCY. The ICE–VIS
@@ -35,6 +35,13 @@ the attacked planeswalker or battle has left combat, even if a blocker
 remains. Choosing to assign as though unblocked assigns zero in that case.
 Declining the choice assigns damage to the remaining blocker. Rhox shares
 the same engine defect. [Comprehensive Rules, CR 510.1b–c](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+
+Balduvian Dead moved from `plausible` to `blocked` after review of the
+delayed sacrifice. The generated `SacrificeEvent` follows the token's
+controller in `crates/baylee-engine/src/aura_bindings/reanimation.rs`.
+The delayed ability instead instructs its own controller to sacrifice the
+token. A token controlled by another player must survive that trigger.
+[Comprehensive Rules, CR 701.21a](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 
 The 125 rows reconcile one-to-one with the baseline by name and Oracle ID;
 the EXO–UDS source identified its 27 rows by name, resolved here against the
