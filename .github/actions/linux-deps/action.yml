@@ -50,6 +50,12 @@ runs:
           -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
         # Native credential storage uses libsecret's reviewed safe Rust API.
         pkgs=(libasound2-dev libudev-dev libwayland-dev libsecret-1-dev)
+        # acenb's 22.04 container runner has them in its image and no sudo:
+        # ask dpkg first and leave apt alone when nothing is missing.
+        if dpkg -s "${pkgs[@]}" >/dev/null 2>&1; then
+          echo "${pkgs[*]} already installed"
+          exit 0
+        fi
         if ! "${apt[@]}" install --no-install-recommends -y "${pkgs[@]}"; then
           "${apt[@]}" update
           "${apt[@]}" install --no-install-recommends -y "${pkgs[@]}"
