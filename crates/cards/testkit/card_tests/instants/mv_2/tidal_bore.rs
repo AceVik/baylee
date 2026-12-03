@@ -9,7 +9,7 @@ fn tidal_bore() -> CardIndex {
     card_index("513ad32a-2887-4825-adad-86a87cf1d2cb")
 }
 
-/// `Tidal Bore` (`Coverage::Partial`: base mana cost `{1}{U}`):
+/// `Tidal Bore` (base mana cost `{1}{U}`):
 /// "You may tap or untap target creature."
 #[test]
 fn tidal_bore_taps_or_untaps_target_creature() {
@@ -27,6 +27,10 @@ fn tidal_bore_taps_or_untaps_target_creature() {
 
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, tidal_bore());
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     engine
         .apply(
             p0,
@@ -54,6 +58,10 @@ fn tidal_bore_taps_or_untaps_target_creature() {
 
     // Second Tidal Bore untaps the tapped creature.
     cast_with_floating(&mut engine, p0, tidal_bore());
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     engine
         .apply(
             p0,
