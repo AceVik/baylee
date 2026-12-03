@@ -226,7 +226,7 @@ impl Social {
                 if own_only && self.prunes_own_devices() {
                     // Keys kept from an earlier run were never tidied.
                     self.prune_own_game_devices(out);
-                    if self.pruning.is_empty() {
+                    if self.this_run.pruning.is_empty() {
                         failed.push((i, ChatPhrase::SendFailed));
                     } else {
                         self.outbox[i].wait = Wait::Keys;
@@ -284,7 +284,11 @@ impl Social {
             .cloned()
             .collect();
         for tag in &chatless {
-            if self.told_chatless.insert((conv.to_string(), tag.clone())) {
+            if self
+                .this_run
+                .told_chatless
+                .insert((conv.to_string(), tag.clone()))
+            {
                 let person = self.person_of(tag);
                 let name = self.shown_name(&person);
                 self.notice(conv, ChatPhrase::NoChatHere, vec![name], now_ms);
@@ -299,7 +303,11 @@ impl Social {
     /// older client asks for one confirmation with no change at all.
     fn say_verification_holds(&mut self, conv: &ConvId, tags: &[String], now_ms: u64) {
         for tag in tags {
-            if self.told_verify.insert((conv.to_string(), tag.clone())) {
+            if self
+                .this_run
+                .told_verify
+                .insert((conv.to_string(), tag.clone()))
+            {
                 let person = self.person_of(tag);
                 let name = self.shown_name(&person);
                 self.notice(conv, ChatPhrase::VerifyToSend, vec![name], now_ms);

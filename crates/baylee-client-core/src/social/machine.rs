@@ -268,16 +268,23 @@ pub struct Social {
     game_fetching: BTreeSet<String>,
     game_refetched: BTreeSet<String>,
     game_stale: BTreeSet<String>,
-    /// Own devices at the game gateway this run asked to remove
+    /// What this run did once and does not do again; never stored.
+    this_run: ThisRun,
+}
+
+/// What a run of the machine did once and does not do again; never stored.
+#[derive(Default)]
+struct ThisRun {
+    /// Own devices at the game gateway it asked to remove
     /// ([`HttpTag::PruneDevice`]), each once, at most [`MAX_PRUNED`].
     pruned: BTreeSet<String>,
     /// Those of them whose answer has not come.
     pruning: BTreeSet<String>,
     /// Table members without a chat device the table was told of, by
-    /// conversation and tag, once each per run.
+    /// conversation and tag.
     told_chatless: BTreeSet<(String, String)>,
     /// Sends held for a verification the conversation was told of, by
-    /// conversation and tag, once each per run.
+    /// conversation and tag.
     told_verify: BTreeSet<(String, String)>,
 }
 
@@ -377,10 +384,7 @@ impl Social {
             game_fetching: BTreeSet::new(),
             game_refetched: BTreeSet::new(),
             game_stale: BTreeSet::new(),
-            pruned: BTreeSet::new(),
-            pruning: BTreeSet::new(),
-            told_chatless: BTreeSet::new(),
-            told_verify: BTreeSet::new(),
+            this_run: ThisRun::default(),
         };
         for conv in social.state.convs.clone() {
             if let Ok(id) = conv.id.parse::<Conv>() {
@@ -725,8 +729,8 @@ impl Social {
                 // account's devices there are fetched again once the last
                 // answer is in, and a send that still cannot go fails then
                 // (`pump_scope`).
-                self.pruning.remove(&id);
-                if self.pruning.is_empty() {
+                self.this_run.pruning.remove(&id);
+                if self.this_run.pruning.is_empty() {
                     self.stale.insert(self.me.tag.clone());
                 }
                 self.pump(now_ms, rng, &mut out);

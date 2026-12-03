@@ -127,16 +127,16 @@ impl Social {
         let others: Vec<String> = self.state.keys.get(&self.me.tag).map_or_default(|keys| {
             keys.devices
                 .iter()
-                .filter(|device| device.id != current && !self.pruned.contains(&device.id))
+                .filter(|device| device.id != current && !self.this_run.pruned.contains(&device.id))
                 .map(|device| device.id.clone())
                 .collect()
         });
         for id in others {
-            if self.pruned.len() >= MAX_PRUNED {
+            if self.this_run.pruned.len() >= MAX_PRUNED {
                 break;
             }
-            self.pruned.insert(id.clone());
-            self.pruning.insert(id.clone());
+            self.this_run.pruned.insert(id.clone());
+            self.this_run.pruning.insert(id.clone());
             out.push(http(
                 HttpTag::PruneDevice(id.clone()),
                 Method::Delete,
