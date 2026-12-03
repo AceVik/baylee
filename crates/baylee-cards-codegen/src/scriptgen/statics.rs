@@ -842,6 +842,11 @@ impl Tx<'_> {
             .or_else(|| self.promised_gift_svar_condition(var, cmp))
             .or_else(|| self.reduce_cost_svar_condition(var, cmp))
         {
+            if cond.contains("Amount::GreatestToughnessAmong(") {
+                return self.deny(
+                    "a continuous condition reading projected greatest toughness".to_string(),
+                );
+            }
             return Some(cond);
         }
         let raw = if var.trim().starts_with("Count$") || var.trim().starts_with("PlayerCount") {
@@ -1769,6 +1774,9 @@ impl Tx<'_> {
             let (a_str, b_str) = rest.split_once('.')?;
             let (lhs_var, cmp) = check_part.trim().split_once(' ')?;
             let cond = self.svar_condition_clause(lhs_var.trim(), cmp.trim())?;
+            if cond.contains("Amount::GreatestToughnessAmong(") {
+                return None;
+            }
             (
                 cond,
                 a_str.trim().parse::<i16>().ok()?,
