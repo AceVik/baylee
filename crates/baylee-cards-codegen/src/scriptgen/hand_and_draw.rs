@@ -459,7 +459,7 @@ impl Tx<'_> {
                  filter: {filter_ref}, min: 1, max: Amount::Fixed(1), \
                  reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, \
                  then: &[], for_unchosen: &[] }}], \
-                 then: &[Effect::ForEachRemembered {{ effects: &[ \
+                 then: &[Effect::ForEachRemembered {{ filter: &Filter::Any, effects: &[ \
                  Effect::GainLife {{ amount: Amount::RememberedToughness }}, \
                  Effect::DiscardDefined {{ cards: DefinedObjects::Spec(TargetSpec::EventObject) }}] }}] }}"
             ));
@@ -559,7 +559,7 @@ impl Tx<'_> {
                 &format!("Filter::And(&[Filter::InZone(ZoneRef::Exile), {cond_expr}])"),
             );
             let then_fx = format!(
-                "Effect::ForEachRemembered {{ effects: &[Effect::IfEventObjectMatches {{ \
+                "Effect::ForEachRemembered {{ filter: &Filter::Any, effects: &[Effect::IfEventObjectMatches {{ \
                  filter: &{cond_filter}, \
                  then: &[Effect::ChooseCardEx {{ chooser: PlayerRel::You, \
                  zone: ChooseZone::Hand(PlayerRel::You), filter: &Filter::Any, min: 1, \
@@ -1009,7 +1009,7 @@ impl Tx<'_> {
             let expr = self.filter_expr_in_zone(&present, true)?;
             let filter = self.body.filter_static("REVEAL", &expr);
             then_effs.push(format!(
-                "Effect::ForEachRemembered {{ effects: &[Effect::IfEventObjectMatches {{ \
+                "Effect::ForEachRemembered {{ filter: &Filter::Any, effects: &[Effect::IfEventObjectMatches {{ \
                  filter: &{filter}, then: &[Effect::ReturnToHand {{ target: TargetSpec::ThisObject }}] }}] }}"
             ));
             return Some(TrailingSub::from_opt(
@@ -1307,7 +1307,7 @@ impl Tx<'_> {
              filter: &{filter_name}, min: 1, max: Amount::Fixed(1), reveal_chosen: false, \
              movement: ChooseMove::Hand, not_chosen_movement: ChooseMove::None, \
              then: &[], for_unchosen: &[] }}], \
-             then: &[Effect::ForEachRemembered {{ effects: &[Effect::PumpTargetSlot {{ \
+             then: &[Effect::ForEachRemembered {{ filter: &Filter::Any, effects: &[Effect::PumpTargetSlot {{ \
              slot: TargetSlot::This, power: Amount::RememberedManaValue, \
              toughness: Amount::Fixed(0), keywords: KeywordSet::EMPTY, \
              duration: Duration::UntilEndOfTurn }}] }}] }}"

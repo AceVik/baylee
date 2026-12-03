@@ -772,8 +772,8 @@ impl Tx<'_> {
                 _ => counter_kind(kind_raw)?,
             };
             let player = match prefix {
-                "TargetedController" => "PlayerRel::TargetController",
-                "TargetedPlayer" => "PlayerRel::TargetPlayer",
+                "TargetedController" => "PlayerRel::ControllerOfTarget",
+                "TargetedPlayer" => "PlayerRel::TargetPlayerOrController",
                 "TriggeredTarget" | "TriggeredPlayer" => "PlayerRel::EventPlayer",
                 "PlayerCountRemembered" if self.in_repeat_player => "PlayerRel::EventPlayer",
                 _ => return None,

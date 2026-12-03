@@ -595,32 +595,6 @@ fn wave19_persistent_damage_prevention_and_redirection() {
         altisaur.abilities
     );
 
-    let toks = TokenLookup::held(&[(
-        "c_1_1_spirit",
-        "Name:Spirit\nTypes:Creature Spirit\nColors:colorless\nPT:1/1",
-    )]);
-    let sekki = transcode(
-        &parse(
-            "Name:Sekki, Seasons' Guide\nManaCost:5 G G G\nTypes:Legendary Creature Spirit\nPT:0/0\n\
-             K:etbCounter:P1P1:8\n\
-             R:Event$ DamageDone | ActiveZones$ Battlefield | ValidTarget$ Card.Self | ReplaceWith$ SekkiCounters | PreventionEffect$ True | AlwaysReplace$ True\n\
-             SVar:SekkiCounters:DB$ RemoveCounter | CounterType$ P1P1 | CounterNum$ SekkiX | SubAbility$ DBSekkiToken\n\
-             SVar:DBSekkiToken:DB$ Token | TokenAmount$ SekkiX | TokenScript$ c_1_1_spirit\n\
-             SVar:SekkiX:ReplaceCount$DamageAmount",
-        ),
-        &c,
-        Some(&toks),
-    )
-    .expect("Sekki reads with c_1_1_spirit");
-    assert!(
-        sekki.abilities.iter().any(|a| a
-            .contains("Modifier::ReplaceOrPreventDamageScopedWithThen")
-            && a.contains("Effect::RemoveCounterSelf")
-            && a.contains("Effect::CreateTokenN")),
-        "{:?}",
-        sekki.abilities
-    );
-
     let swans = read(
         "Name:Swans Shape\nManaCost:2 W/U W/U\nTypes:Creature\nPT:4/3\n\
          R:Event$ DamageDone | ActiveZones$ Battlefield | ValidTarget$ Card.Self | PreventionEffect$ True | ExecuteMode$ PerSource | ReplaceWith$ DrawIt\n\
@@ -645,6 +619,42 @@ fn wave19_persistent_damage_prevention_and_redirection() {
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
     }
+}
+
+#[test]
+fn wave19_sekki_damage_prevention_to_tokens() {
+    let mut c = cats();
+    c.creature.push("Spirit".into());
+    c.normalize();
+    let toks = TokenLookup::held(&[(
+        "c_1_1_spirit",
+        "Name:Spirit\nTypes:Creature Spirit\nColors:colorless\nPT:1/1",
+    )]);
+    let sekki = transcode(
+        &parse(
+            "Name:Sekki, Seasons' Guide\nManaCost:5 G G G\nTypes:Legendary Creature Spirit\nPT:0/0\n\
+             K:etbCounter:P1P1:8\n\
+             R:Event$ DamageDone | ActiveZones$ Battlefield | ValidTarget$ Card.Self | ReplaceWith$ SekkiCounters | PreventionEffect$ True | AlwaysReplace$ True\n\
+             SVar:SekkiCounters:DB$ RemoveCounter | CounterType$ P1P1 | CounterNum$ SekkiX | SubAbility$ DBSekkiToken\n\
+             SVar:DBSekkiToken:DB$ Token | TokenAmount$ SekkiX | TokenScript$ c_1_1_spirit\n\
+             SVar:SekkiX:ReplaceCount$DamageAmount",
+        ),
+        &c,
+        Some(&toks),
+    )
+    .expect("Sekki reads with c_1_1_spirit");
+    assert!(
+        sekki.abilities.iter().any(|a| a
+            .contains("Modifier::ReplaceOrPreventDamageScopedWithThen")
+            && a.contains(
+                "Effect::RemoveCounters { subject: RemoveCounterSubject::Source, \
+                 kind: Some(CounterKind::P1P1), \
+                 count: RemoveCounterCount::Exact(Amount::ThisWay(ThisWay::DamagePrevented)) }"
+            )
+            && a.contains("Effect::CreateTokenN")),
+        "{:?}",
+        sekki.abilities
+    );
 }
 
 #[test]

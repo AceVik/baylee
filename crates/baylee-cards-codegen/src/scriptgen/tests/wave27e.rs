@@ -528,7 +528,11 @@ fn wave27e_damage_and_rider_refusals() {
     .expect("SekkiProbe reads via ReplaceOrPreventDamageScopedWithThen");
     assert!(
         sekki.abilities[0].contains("Modifier::ReplaceOrPreventDamageScopedWithThen")
-            && sekki.abilities[0].contains("Effect::RemoveCounterSelf")
+            && sekki.abilities[0].contains(
+                "Effect::RemoveCounters { subject: RemoveCounterSubject::Source, \
+                 kind: Some(CounterKind::P1P1), \
+                 count: RemoveCounterCount::Exact(Amount::ThisWay(ThisWay::DamagePrevented)) }"
+            )
             && sekki.abilities[0].contains("Effect::CreateTokenN"),
         "{:?}",
         sekki.abilities

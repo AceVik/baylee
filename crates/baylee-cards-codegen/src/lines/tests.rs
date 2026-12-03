@@ -1683,3 +1683,15 @@ fn loyalty_mana_and_outlast_keyword_headers_keep_their_printed_lines() {
         "Outlast {W} ({W}, {T}: Put a +1/+1 counter on this creature. Outlast only as a sorcery.)"
     ));
 }
+
+#[test]
+fn player_choice_mana_lines_share_mana_shape() {
+    assert_eq!(
+        line_shape("{T}: A player of your choice adds {C}."),
+        LineShape::Mana
+    );
+    assert_eq!(
+        line_shape("{T}, Sacrifice a Forest: Choose a player. That player adds {G}{G}{G}."),
+        LineShape::Mana
+    );
+}

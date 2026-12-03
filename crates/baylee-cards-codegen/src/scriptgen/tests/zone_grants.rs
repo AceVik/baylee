@@ -285,11 +285,21 @@ fn exiled_by_you_and_mana_spending_permissions() {
         any_type.abilities
     );
 
-    // Haldan's unsupported FETCH counter and ambiguous MayPlayIgnoreType must remain refused.
-    assert!(refused(
+    // Assigned FETCH counter now lowers cleanly; unassigned counter and ambiguous MayPlayIgnoreType remain refused.
+    let haldan = read(
         "Name:Haldan, Avid Arcanist\nManaCost:2 U\nTypes:Legendary Creature\nPT:1/4\n\
          Oracle:You may play lands and cast noncreature spells from among cards you exiled that have fetch counters on them, and you may spend mana as though it were mana of any color to cast those spells.\n\
-         S:Mode$ Continuous | Affected$ Card.ExiledByYou+counters_GE1_FETCH | AffectedZone$ Exile | MayPlay$ True | MayPlayIgnoreColor$ True | ValidAfterStack$ Spell.nonCreature"
+         S:Mode$ Continuous | Affected$ Card.ExiledByYou+counters_GE1_FETCH | AffectedZone$ Exile | MayPlay$ True | MayPlayIgnoreColor$ True | ValidAfterStack$ Spell.nonCreature",
+    );
+    assert!(
+        haldan.abilities[0].contains("counters::FETCH")
+            && haldan.abilities[0].contains("ZonePlayManaSpending::AnyColor"),
+        "{:?}",
+        haldan.abilities
+    );
+    assert!(refused(
+        "Name:UnknownCounterGrant\nManaCost:2 U\nTypes:Legendary Creature\nPT:1/4\n\
+         S:Mode$ Continuous | Affected$ Card.ExiledByYou+counters_GE1_UNASSIGNED_XYZ | AffectedZone$ Exile | MayPlay$ True | MayPlayIgnoreColor$ True | ValidAfterStack$ Spell.nonCreature"
     ));
     assert!(refused(
         "Name:AmbiguousIgnoreType\nManaCost:2 U B\nTypes:Creature\nPT:2/2\n\

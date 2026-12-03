@@ -223,7 +223,9 @@ fn hand_and_draw_reveal_hand_unlocks_and_refusals() {
          Oracle:Target opponent reveals their hand. You choose a green or white creature card from it. You gain life equal to that creature card's toughness, then that player discards that card.",
     );
     assert!(
-        talara.abilities[0].contains("Effect::GainLife { amount: Amount::RememberedToughness }")
+        talara.abilities[0].contains("Effect::ForEachRemembered { filter: &Filter::Any, effects:")
+            && talara.abilities[0]
+                .contains("Effect::GainLife { amount: Amount::RememberedToughness }")
             && talara.abilities[0].contains(
                 "Effect::DiscardDefined { cards: DefinedObjects::Spec(TargetSpec::EventObject) }"
             ),

@@ -2601,12 +2601,12 @@ fn wave28_token_exile_riders_and_moved_refusals() {
          R:Event$ Moved | ValidCard$ Creature | ValidCause$ LandAbility.OppCtrl,Spell.wasCast+Permanent+CastSa Spell.OppCtrl | \
          Destination$ Battlefield | ReplaceWith$ T | ReplacementResult$ Updated | ActiveZones$ Battlefield\n\
          SVar:T:DB$ Tap | ETB$ True | Defined$ ReplacedCard",
-        // Unregistered custom counter (`EGG`).
-        "Name:BadEggCounter\nManaCost:4 B R G\nTypes:Creature Dragon\nPT:7/7\n\
+        // Unregistered custom counter (`UNASSIGNED_XYZ`).
+        "Name:BadUnknownCounter\nManaCost:4 B R G\nTypes:Creature Dragon\nPT:7/7\n\
          R:Event$ Moved | ActiveZones$ Battlefield | Origin$ Battlefield | Destination$ Graveyard | \
          ValidCard$ Card.Self | ReplaceWith$ Ex\n\
          SVar:Ex:DB$ ChangeZone | Origin$ Battlefield | Destination$ Exile | Defined$ ReplacedCard | \
-         WithCountersType$ EGG | WithCountersAmount$ 3",
+         WithCountersType$ UNASSIGNED_XYZ | WithCountersAmount$ 3",
         // Library discard-to-top with Shuffle$ True must not lower as MayDiscardToLibraryTop.
         "Name:BadDiscardShuffle\nManaCost:1\nTypes:Artifact\n\
          R:Event$ Moved | ActiveZones$ Battlefield | ValidCard$ Card.YouCtrl | Discard$ True | \

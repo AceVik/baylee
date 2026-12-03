@@ -2974,7 +2974,7 @@ impl Tx<'_> {
                 }
                 info.uses_sequence_only_op = true;
                 format!(
-                    "Effect::RemoveCounterSelf {{ kind: {kind}, n: Amount::ThisWay(ThisWay::DamagePrevented) }}"
+                    "Effect::RemoveCounters {{ subject: RemoveCounterSubject::Source, kind: Some({kind}), count: RemoveCounterCount::Exact(Amount::ThisWay(ThisWay::DamagePrevented)) }}"
                 )
             }
             "Token" => {

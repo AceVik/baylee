@@ -1161,3 +1161,170 @@ fn batch_registry_growth_is_expected_but_other_module_changes_are_not() {
         assert_eq!(super::drift_from_status(line, &asked).len(), 1, "{line}");
     }
 }
+
+#[test]
+fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() {
+    use baylee_cards::dsl::{
+        AbilityDef, AltCastPrice, AltCastZones, Amount, AttackTaxTarget, CardDef, Coverage, Effect,
+        Filter, Modifier, PlayerRel, SpellMode, ZonePlayCastRider, ZonePlayGrant,
+        ZonePlayManaSpending, cost, modal_activated, spell, static_ability,
+    };
+
+    // 1. `check_activation_cost_matches_the_printing` reads `AbilityDef::ModalActivated`.
+    static MODAL_MODES: [SpellMode; 1] = [SpellMode {
+        effects: &[Effect::draw(1)],
+        targets: None,
+        second_targets: None,
+        cost_override: None,
+        additional_cost: None,
+    }];
+    static MODAL_ABILITIES: [AbilityDef; 1] =
+        [modal_activated!(cost!("{4}", TapSelf), &MODAL_MODES)];
+    static MODAL_CARD: CardDef = CardDef {
+        coverage: Coverage::Generated,
+        abilities: &MODAL_ABILITIES,
+        ..CardDef::DEFAULT
+    };
+    let mut tally = crate::PrintingTally::default();
+    let mut problems = 0;
+    super::check_activation_cost_matches_the_printing(
+        "modal_proxy",
+        &MODAL_CARD,
+        "{4}, {T}: Choose one \u{2014}\n\u{2022} Draw a card.",
+        &mut tally,
+        &mut problems,
+    );
+    assert_eq!(problems, 0, "modal_activated cost must match printed {{4}}");
+    assert_eq!(tally.activation_costs, 1);
+
+    // 2. `check_optional_clauses_are_offered` treats `grant_zone_permission: true` as optional.
+    static ZONE_GRANT_ABILITIES: [AbilityDef; 1] = [static_ability!(
+        Filter::Any,
+        Modifier::ZonePlayGrant(ZonePlayGrant {
+            who: PlayerRel::You,
+            zones: AltCastZones::LinkedExile,
+            grant_zone_permission: true,
+            allow_lands: true,
+            with_flash: false,
+            max_mana_value: None,
+            once_per_turn: false,
+            price: AltCastPrice::Normal,
+            mana_spending: ZonePlayManaSpending::AnyColor,
+            rider: ZonePlayCastRider::None,
+            your_turn_only: false,
+            as_sorcery_only: false,
+            mana_cost_must_contain: None,
+        })
+    )];
+    static ZONE_GRANT_CARD: CardDef = CardDef {
+        coverage: Coverage::Generated,
+        abilities: &ZONE_GRANT_ABILITIES,
+        ..CardDef::DEFAULT
+    };
+    let zone_payload = serde_json::json!({"oracle_text": "You may play cards from among cards exiled with this creature."});
+    super::check_text::check_optional_clauses_are_offered(
+        "zone_grant_proxy",
+        &ZONE_GRANT_CARD,
+        &zone_payload,
+        &mut tally,
+        &mut problems,
+    );
+    assert_eq!(
+        problems, 0,
+        "ZonePlayGrant with permission must satisfy check_optional"
+    );
+
+    // 3. `check_scope_matches_the_text` covers IgnoreOpponentsHexproofMatching,
+    //    PlaneswalkersYouControl, and HighestControlledCount { among: EachOpponent }.
+    static HEXPROOF_ABILITIES: [AbilityDef; 1] = [static_ability!(
+        Filter::Any,
+        Modifier::IgnoreOpponentsHexproofMatching {
+            permanent_filter: &Filter::CREATURE,
+            players: true,
+        }
+    )];
+    static HEXPROOF_CARD: CardDef = CardDef {
+        coverage: Coverage::Generated,
+        abilities: &HEXPROOF_ABILITIES,
+        ..CardDef::DEFAULT
+    };
+    super::check_scope_matches_the_text(
+        "hexproof_proxy",
+        "Not An Exception",
+        &HEXPROOF_CARD,
+        &serde_json::json!({
+            "oracle_text": "Creatures you control can target creatures an opponent controls with hexproof."
+        }),
+        &mut problems,
+    );
+    assert_eq!(
+        problems, 0,
+        "IgnoreOpponentsHexproofMatching must cover both scopes"
+    );
+
+    static TAX_ABILITIES: [AbilityDef; 1] = [static_ability!(
+        Filter::Any,
+        Modifier::AttackManaTax {
+            target: AttackTaxTarget::PlaneswalkersYouControl,
+            amount: Amount::Fixed(1),
+        }
+    )];
+    static TAX_CARD: CardDef = CardDef {
+        coverage: Coverage::Generated,
+        abilities: &TAX_ABILITIES,
+        ..CardDef::DEFAULT
+    };
+    super::check_scope_matches_the_text(
+        "tax_proxy",
+        "Not An Exception",
+        &TAX_CARD,
+        &serde_json::json!({
+            "oracle_text": "Creatures can't attack planeswalkers you control unless their controller pays {1}."
+        }),
+        &mut problems,
+    );
+    assert_eq!(
+        problems, 0,
+        "PlaneswalkersYouControl must satisfy you-control scope"
+    );
+
+    static DRAGON_ABILITIES: [AbilityDef; 1] = [spell!(&[Effect::GainLife {
+        amount: Amount::HighestControlledCount {
+            among: PlayerRel::EachOpponent,
+            filter: &Filter::ARTIFACT,
+        },
+    }])];
+    static DRAGON_CARD: CardDef = CardDef {
+        coverage: Coverage::Generated,
+        abilities: &DRAGON_ABILITIES,
+        ..CardDef::DEFAULT
+    };
+    super::check_scope_matches_the_text(
+        "dragon_proxy",
+        "Not An Exception",
+        &DRAGON_CARD,
+        &serde_json::json!({
+            "oracle_text": "You gain X life, where X is the greatest number of artifacts an opponent controls."
+        }),
+        &mut problems,
+    );
+    assert_eq!(
+        problems, 0,
+        "HighestControlledCount(EachOpponent) must satisfy opponent-controls scope"
+    );
+
+    // 4. `check_target_counts_match_the_printing` accepts `RemoveCounterCount::UpTo(`.
+    super::check_target_counts_match_the_printing(
+        "gremlin_mine_proxy",
+        "Effect::RemoveCounters { subject: RemoveCounterSubject::Target, kind: Some(CounterKind::CHARGE), count: RemoveCounterCount::UpTo(Amount::Fixed(4)) }",
+        &serde_json::json!({
+            "oracle_text": "{1}, {T}, Sacrifice this artifact: Remove up to four charge counters from target artifact."
+        }),
+        &mut tally,
+        &mut problems,
+    );
+    assert_eq!(
+        problems, 0,
+        "RemoveCounterCount::UpTo must satisfy up-to counter target check"
+    );
+}

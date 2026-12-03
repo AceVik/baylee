@@ -234,6 +234,28 @@ fn meld_pair_secondary_and_primary_cards_lower_cleanly() {
     );
     assert_eq!(primary.meld_partner.as_deref(), Some("Mightstone Proxy"));
     assert!(primary.back.is_none());
+
+    // Melded back face with `Colors:` must emit `Color::*` inside `ColorSet::from_slice`, not `ManaColor::*`.
+    let colored_meld = read_rich(
+        "Name:Titania Proxy\nManaCost:1 G G\nTypes:Legendary Creature Goblin\nPT:3/4\n\
+         A:AB$ Meld | Cost$ 1 | ConditionPresent$ Card.Self+YouCtrl+YouOwn | ConditionCheckSVar$ X | \
+         Name$ Titania Melded | Primary$ Titania Proxy | Secondary$ Argoth Proxy | \
+         SecondaryType$ Land | SorcerySpeed$ True\n\
+         SVar:X:Count$Valid Land.YouCtrl+YouOwn+namedArgoth Proxy\n\
+         MeldPair:Argoth Proxy\n\
+         AlternateMode:Meld\n\
+         ALTERNATE\n\
+         Name:Titania Melded\nManaCost:no cost\nTypes:Legendary Creature Goblin\nColors:green\nPT:7/7\n\
+         K:Trample",
+    );
+    assert!(
+        colored_meld
+            .statics
+            .contains("colors: ColorSet::from_slice(&[Color::Green]),")
+            && !colored_meld.statics.contains("ManaColor::"),
+        "{}",
+        colored_meld.statics
+    );
     assert!(
         primary
             .statics

@@ -118,6 +118,7 @@ pub(crate) fn check_target_counts_match_the_printing(
         // Exactly one permanent is targeted, then its controller may remove
         // zero through `maximum` counters across any kinds present.
         "RemoveUpToCountersTarget",
+        "RemoveCounterCount::UpTo(",
     ]
     .iter()
     .any(|way| content.contains(way))
@@ -466,6 +467,7 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "MayActivateLoyaltyAsInstant",
     "TaintedPact",
     "revert_cost: Some(",
+    "grant_zone_permission: true",
 ];
 
 pub(crate) fn check_optional_clauses_are_offered(
@@ -935,8 +937,9 @@ pub(crate) fn check_scope_matches_the_text(
     // `Modifier::GainControl` is "you control enchanted creature" (Control
     // Magic, Steal Artifact, Treachery): the sentence is the change of
     // control itself, whose new controller is the effect's (CR 613.1b).
-    let compares_controllers =
-        built.contains("OpponentControlsMore(") || built.contains("OpponentControlsMoreBy(");
+    let compares_controllers = built.contains("OpponentControlsMore(")
+        || built.contains("OpponentControlsMoreBy(")
+        || built.contains("IgnoreOpponentsHexproof");
     let filters_you = compares_controllers
         || built.contains("ControlledByYou")
         || built.contains("TargetsPermanentYouControl")
@@ -983,7 +986,9 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("CantAttackUnlessYouTap")
         || built.contains("CantBlockUnlessYouTap")
         || built.contains("CantAttackUnlessYouReturn")
-        || built.contains("source_controller: Some(You)");
+        || built.contains("source_controller: Some(You)")
+        || built.contains("DamagedByScope::SourceControllerThisTurn")
+        || built.contains("PlaneswalkersYouControl");
     let filters_theirs = compares_controllers
         || built.contains("ControlledByOpponent")
         || built.contains("ObjectOfEachOpponent(")
@@ -1010,7 +1015,8 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("opponents_only: true")
         || built.contains("controller_lki: Some(Opponent)")
         || built.contains("source_controller: Some(Opponent)")
-        || built.contains("controller_lki: Some(EachOpponent)");
+        || built.contains("controller_lki: Some(EachOpponent)")
+        || built.contains("HighestControlledCount { among: EachOpponent,");
 
     if says_you && !filters_you {
         println!(

@@ -105,7 +105,7 @@ pub(super) fn counter_kind(code: &str) -> Option<String> {
             "LOYALTY" => "CounterKind::Loyalty",
             "DEFENSE" => "CounterKind::Defense",
             "LORE" => "CounterKind::Lore",
-            "TIME" => "CounterKind::Time",
+            "TIME" | "Time" => "CounterKind::Time",
             "CHARGE" => "CounterKind::Charge",
             "POISON" => "CounterKind::Poison",
             "ENERGY" => "CounterKind::Energy",

@@ -1128,3 +1128,166 @@ fn wave28a_p3_targeted_base_emblem_and_search_chains() {
         assert!(refused_w28a(bad), "must refuse:\n{bad}");
     }
 }
+
+#[test]
+fn wave1_named_flavor_and_mixed_case_time_counters() {
+    // 1. Newly assigned flavor counters and mixed-case `Time` -> `CounterKind::Time`.
+    let flavor = read_w28a(
+        "Name:FlavorCountersProxy\nManaCost:3\nTypes:Artifact\n\
+         K:etbCounter:Time:2\n\
+         A:AB$ PutCounter | Cost$ T | Defined$ Self | CounterType$ ACORN | CounterNum$ 1\n\
+         A:AB$ PutCounter | Cost$ 1 T | Defined$ Self | CounterType$ AcquiredTaste | CounterNum$ 1\n\
+         A:AB$ PutCounter | Cost$ 2 T | Defined$ Self | CounterType$ PLAN | CounterNum$ 1",
+    );
+    assert!(
+        flavor
+            .enter_modifiers
+            .iter()
+            .any(|m| m.contains("CounterKind::Time"))
+            && flavor
+                .abilities
+                .iter()
+                .any(|a| a.contains("counters::ACORN"))
+            && flavor
+                .abilities
+                .iter()
+                .any(|a| a.contains("counters::ACQUIREDTASTE"))
+            && flavor
+                .abilities
+                .iter()
+                .any(|a| a.contains("counters::PLAN")),
+        "{:?} / {:?}",
+        flavor.enter_modifiers,
+        flavor.abilities
+    );
+
+    // Excluded player / intrinsic keyword counters must stay refused.
+    for excluded in ["TICKET", "Experience", "Contract", "Decayed", "Exalted"] {
+        let script = format!(
+            "Name:ExcludedCtrProxy\nManaCost:2\nTypes:Artifact\n\
+             A:AB$ PutCounter | Cost$ T | Defined$ Self | CounterType$ {excluded} | CounterNum$ 1"
+        );
+        assert!(
+            refused_w28a(&script),
+            "must refuse excluded counter {excluded}"
+        );
+    }
+}
+
+#[test]
+fn wave1_target_min_sound_unlocks_and_refusals() {
+    // 2. Newly unlocked multi-target & 0..=1 `TargetMin$` shapes.
+    let becomes_blocked = read_w28a(
+        "Name:ChokingVinesProxy\nManaCost:1 G\nTypes:Instant\n\
+         A:SP$ BecomesBlocked | ValidTgts$ Creature.attacking | TargetMin$ 0 | TargetMax$ MaxTgt\n\
+         SVar:MaxTgt:Count$Valid Creature.attacking",
+    );
+    assert!(
+        becomes_blocked.abilities[0].contains("Effect::BecomesBlocked")
+            && becomes_blocked.abilities[0].contains("TargetReq::up_to(")
+            && becomes_blocked.abilities[0].contains(", 255)"),
+        "{:?}",
+        becomes_blocked.abilities
+    );
+
+    let prot = read_w28a(
+        "Name:MultiProtProxy\nManaCost:1 W\nTypes:Instant\n\
+         A:SP$ Protection | ValidTgts$ Creature | Gains$ Black | TargetMin$ 1 | TargetMax$ 3",
+    );
+    assert!(
+        prot.abilities[0].contains("Effect::ModifyTargets { modifier: Modifier::ProtectionFrom(")
+            && prot.abilities[0].contains("min: 1, ..TargetReq::up_to("),
+        "{:?}",
+        prot.abilities
+    );
+    assert!(
+        refused_w28a(
+            "Name:BadChoiceProt\nManaCost:X W\nTypes:Instant\n\
+             A:SP$ Protection | ValidTgts$ Creature | Gains$ Choice | Choices$ AnyColor | TargetMin$ X | TargetMax$ X\n\
+             SVar:X:Count$xPaid"
+        ),
+        "Choice protection must stay refused on multi-target"
+    );
+
+    let equip_multi = read_w28a(
+        "Name:SuperSoldierProxy\nManaCost:1 W\nTypes:Enchantment Aura\n\
+         K:Enchant:Creature\n\
+         T:Mode$ Attacks | ValidCard$ Card.AttachedBy | TriggerZones$ Battlefield | Execute$ TrigAttach\n\
+         SVar:TrigAttach:DB$ Attach | ValidTgts$ Equipment.YouCtrl | TargetMin$ 0 | TargetMax$ MaxTgt | Object$ Targeted | Defined$ TriggeredAttackerLKICopy\n\
+         SVar:MaxTgt:Count$Valid Equipment",
+    );
+    assert!(
+        equip_multi.abilities[1].contains("Effect::AttachObject { object: TargetSpec::Object(")
+            && equip_multi.abilities[1].contains("TargetReq::up_to(")
+            && equip_multi.abilities[1].contains(", 255)"),
+        "{:?}",
+        equip_multi.abilities
+    );
+    assert!(
+        refused_w28a(
+            "Name:BadSubsetPoolAttach\nManaCost:1 W\nTypes:Enchantment Aura\n\
+             K:Enchant:Creature\n\
+             T:Mode$ Attacks | ValidCard$ Card.AttachedBy | TriggerZones$ Battlefield | Execute$ TrigAttach\n\
+             SVar:TrigAttach:DB$ Attach | ValidTgts$ Equipment.YouCtrl | TargetMin$ 0 | TargetMax$ MaxTgt | Object$ Targeted | Defined$ TriggeredAttackerLKICopy\n\
+             SVar:MaxTgt:Count$Valid Equipment.OppCtrl"
+        ),
+        "non-superset Count$Valid must be refused"
+    );
+}
+
+#[test]
+fn wave1_target_min_up_to_one_and_for_each_remembered_filter() {
+    let endurance = read_w28a(
+        "Name:EnduranceProxy\nManaCost:1 G G\nTypes:Creature Elemental\nPT:3/4\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigBottom\n\
+         SVar:TrigBottom:DB$ ChangeZoneAll | ValidTgts$ Player | TargetMin$ 0 | TargetMax$ 1 | ChangeType$ Card | Origin$ Graveyard | Destination$ Library | LibraryPosition$ -1 | RandomOrder$ True",
+    );
+    assert!(
+        endurance.abilities[0]
+            .contains("Effect::GraveyardToLibraryBottom { player: PlayerRel::Chosen }")
+            && endurance.abilities[0].contains("TargetReq::up_to_one(TargetSpec::AnyPlayer)"),
+        "{:?}",
+        endurance.abilities
+    );
+    assert!(
+        refused_w28a(
+            "Name:BadMultiPlayerChangeZoneAll\nManaCost:2 B\nTypes:Sorcery\n\
+             A:SP$ ChangeZoneAll | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Player | TargetMin$ 0 | TargetMax$ 2 | ChangeType$ Card"
+        ),
+        "multi-player ChangeZoneAll (>1) must stay refused while TargetPlayerOrController reads one seat"
+    );
+
+    let delayed_opt = read_w28a(
+        "Name:McCoyProxy\nManaCost:1 G G\nTypes:Creature Human\nPT:3/2\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDelay\n\
+         SVar:TrigDelay:DB$ DelayedTrigger | TargetMin$ 0 | TargetMax$ 1 | ValidTgts$ Creature.Other | Mode$ ChangesZone | RememberObjects$ Targeted | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | ThisTurn$ True | Execute$ TrigBounce\n\
+         SVar:TrigBounce:DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Graveyard | Destination$ Hand",
+    );
+    assert!(
+        delayed_opt.abilities[0].contains("Effect::RegisterDelayedTrigger")
+            && delayed_opt.abilities[0].contains("TargetReq::up_to_one(TargetSpec::Object("),
+        "{:?}",
+        delayed_opt.abilities
+    );
+    assert!(refused_w28a(
+        "Name:BadMultiDelayed\nManaCost:2 G\nTypes:Sorcery\n\
+             A:SP$ DelayedTrigger | TargetMin$ 0 | TargetMax$ 2 | ValidTgts$ Creature | Mode$ ChangesZone | RememberObjects$ Targeted | ValidCard$ Card.IsTriggerRemembered | Origin$ Battlefield | Destination$ Graveyard | ThisTurn$ True | Execute$ TrigBounce\n\
+             SVar:TrigBounce:DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Graveyard | Destination$ Hand"
+    ));
+
+    // 3. ForEachRemembered `filter: &Filter::Any,` fix in hand_and_draw.rs (Cerebral Eruption shape).
+    let eruption = read_w28a(
+        "Name:EruptionProxy\nManaCost:2 R R\nTypes:Sorcery\n\
+         A:SP$ PeekAndReveal | ValidTgts$ Opponent | NoPeek$ True | RememberRevealed$ True | SubAbility$ DBDamage\n\
+         SVar:DBDamage:DB$ DamageAll | ValidCards$ Creature.TargetedPlayerCtrl | ValidPlayers$ Targeted | NumDmg$ X | SubAbility$ DBReturn\n\
+         SVar:DBReturn:DB$ ChangeZone | Defined$ Parent | Origin$ Stack | Destination$ Hand | ConditionDefined$ Remembered | ConditionPresent$ Land | SubAbility$ DBCleanup\n\
+         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
+         SVar:X:Remembered$CardManaCost",
+    );
+    assert!(
+        eruption.abilities[0]
+            .contains("Effect::ForEachRemembered { filter: &Filter::Any, effects:"),
+        "{:?}",
+        eruption.abilities
+    );
+}

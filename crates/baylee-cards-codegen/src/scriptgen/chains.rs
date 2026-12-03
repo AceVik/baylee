@@ -4423,62 +4423,25 @@ impl Tx<'_> {
             if !allowed {
                 return self.deny("unsupported independent target in one chain".to_string());
             }
-            if p.peek("TargetMin") == Some("1") && matches!(p.peek("TargetMax"), None | Some("1")) {
-                p.take("TargetMin");
-                p.take("TargetMax");
-            } else if p.peek("TargetMin") == Some("0")
-                && matches!(p.peek("TargetMax"), None | Some("1"))
-            {
-                p.take("TargetMin");
-                p.take("TargetMax");
-                chain.second_target_up_to = Some(1);
-            } else if Self::wave26c_second_target_multi_ok(api, p)
-                && p.peek("TargetMin") == Some("0")
-                && let Some(max) = p
-                    .peek("TargetMax")
-                    .and_then(|s| s.trim().parse::<u8>().ok())
-                && max > 1
-            {
-                p.take("TargetMin");
-                p.take("TargetMax");
-                chain.second_target_up_to = Some(max);
-            } else if Self::wave26c_second_target_multi_ok(api, p)
-                && p.peek("TargetMin") == Some("0")
-                && let Some(max_var) = p.peek("TargetMax")
-                && self.svars.get(max_var.trim()).is_some_and(|def| {
-                    let def = def.trim();
-                    def == format!("Count$Valid {valid}")
-                        || def
-                            .strip_prefix("Count$Valid ")
-                            .is_some_and(|cv| Self::same_valid_atoms(cv, valid))
-                        || (is_obj_spec
-                            && matches!(def, "Count$Valid Card" | "Count$Valid Permanent"))
-                        || (api == "ChangeZone"
-                            && p.peek("Origin") == Some("Graveyard")
-                            && def.strip_prefix("Count$ValidGraveyard ").is_some_and(|cv| {
-                                cv == valid
-                                    || cv == "Card"
-                                    || (matches!(cv, "Card.YouOwn" | "Card.YouCtrl")
-                                        && (valid.contains("YouOwn") || valid.contains("YouCtrl")))
-                                    || Self::same_valid_atoms(
-                                        &cv.replace("YouOwn", "YouCtrl"),
-                                        &valid.replace("YouOwn", "YouCtrl"),
-                                    )
-                            }))
-                })
-            {
-                p.take("TargetMin");
-                p.take("TargetMax");
-                chain.second_target_up_to = Some(u8::MAX);
-            } else if let Some(r) = self.wave28a_take_extra_slot_range(
+            let allow_multi = Self::wave26c_second_target_multi_ok(api, p);
+            let bounds = self.wave28a_parse_target_bounds(
                 api,
                 p,
                 valid,
                 &spec,
-                Self::wave26c_second_target_multi_ok(api, p),
-            ) {
-                chain.second_target_range = Some(r);
-            }
+                super::wave28a::BoundsPolicy {
+                    allow_multi,
+                    allow_up_to_one: true,
+                    allow_exact_num: allow_multi
+                        && !matches!(
+                            spec.as_str(),
+                            "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent"
+                        ),
+                    x: super::wave28a::XBoundsPolicy::None,
+                },
+            );
+            chain.second_target_up_to = bounds.up_to;
+            chain.second_target_range = bounds.range.or_else(|| bounds.exact.map(|n| (n, n)));
             if matches!(api, "MoveCounter" | "EachDamage") && p.peek("TargetUnique") == Some("True")
             {
                 p.take("TargetUnique");
@@ -4572,7 +4535,11 @@ impl Tx<'_> {
                         | "Detain"
                         | "Animate"
                         | "SwitchBlock"
+                        | "BecomesBlocked"
                 ) || api == "MultiplyCounter"
+                    || (api == "Protection"
+                        && !p.has("Choices")
+                        && p.peek("Gains") != Some("Choice"))
                     || (api == "MoveCounter"
                         && p.peek("TargetMin") == Some("2")
                         && p.peek("TargetMax") == Some("2"))
@@ -4590,8 +4557,12 @@ impl Tx<'_> {
                             Some("TurnFaceUp" | "TurnFaceDown" | "Transform" | "Flip")
                         ))
                     || (api == "Attach"
+                        && !p.has("Choices")
+                        && !p.has("Move")
                         && p.peek("Object") == Some("Targeted")
-                        && p.peek("Defined") == Some("Self"))
+                        && p.peek("Defined")
+                            .is_some_and(|d| d == "Self" || self.is_event_object_defined(d))
+                        && p.peek("Optional").is_none_or(|o| o == "False"))
                     || (api == "Effect" && p.peek("RememberObjects") == Some("Targeted"))
                     || (api == "RepeatEach" && p.peek("DefinedCards") == Some("Targeted"))
                     || (api == "ChangeZone"
@@ -4619,61 +4590,7 @@ impl Tx<'_> {
                                 && p.peek("Destination") == Some("Library")
                                 && !p.has("Shuffle")
                                 && matches!(p.peek("LibraryPosition"), None | Some("0" | "-1")))));
-                if multi_target_ok
-                    && p.peek("TargetsForEachPlayer") == Some("True")
-                    && p.peek("TargetMin") == Some("0")
-                    && spec.starts_with("TargetSpec::Object(")
-                    && p.peek("TargetMax")
-                        .map(|v| self.svars.get(v.trim()).map_or(v.trim(), |s| s.trim()))
-                        == Some("PlayerCountOpponents$Amount")
-                    && let Some(stripped) = Self::strip_opp_ctrl_from_valid(valid)
-                {
-                    let expr = self.filter_expr(&stripped)?;
-                    let filter_name = self.body.filter_static("TARGET", &expr);
-                    p.take("TargetsForEachPlayer");
-                    p.take("TargetMin");
-                    p.take("TargetMax");
-                    spec = format!("TargetSpec::ObjectOfEachOpponent(&{filter_name})");
-                    chain.target_up_to = Some(u8::MAX);
-                } else if multi_target_ok
-                    && p.peek("TargetsForEachPlayer") == Some("True")
-                    && self.try_one_per_player_target(p, valid, &mut spec, chain)?
-                {
-                } else if p.peek("TargetMin") == Some("1")
-                    && matches!(p.peek("TargetMax"), None | Some("1"))
-                {
-                    p.take("TargetMin");
-                    p.take("TargetMax");
-                } else if api == "Fight" && Self::wave28d_fight_two_targets(p, &spec, chain) {
-                    return Some(());
-                } else if (self.has_x
-                    || (self.is_etb_self_trigger && self.has_x_mana_cost && !self.in_delayed))
-                    && multi_target_ok
-                    && let (Some(min), Some(max)) = (p.peek("TargetMin"), p.peek("TargetMax"))
-                    && min == max
-                    && self.svars.get(min.trim()).map(|s| s.trim()) == Some("Count$xPaid")
-                {
-                    p.take("TargetMin");
-                    p.take("TargetMax");
-                    chain.target_is_x = true;
-                } else if (((self.has_x
-                    || (self.is_etb_self_trigger && self.has_x_mana_cost && !self.in_delayed))
-                    && multi_target_ok)
-                    || (self.has_x
-                        && (api == "PutCounter"
-                            || (api == "RepeatEach"
-                                && p.peek("DefinedCards") == Some("Targeted"))
-                            || (api == "ChangeZone"
-                                && p.peek("Origin") == Some("Graveyard")
-                                && matches!(p.peek("Destination"), Some("Hand" | "Exile"))))))
-                    && p.peek("TargetMin") == Some("0")
-                    && let Some(max) = p.peek("TargetMax")
-                    && self.svars.get(max.trim()).map(|s| s.trim()) == Some("Count$xPaid")
-                {
-                    p.take("TargetMin");
-                    p.take("TargetMax");
-                    chain.target_up_to_x = true;
-                } else if (multi_target_ok
+                let up_to_one_ok = multi_target_ok
                     || matches!(
                         api,
                         "Fight"
@@ -4702,6 +4619,18 @@ impl Tx<'_> {
                     || (api == "AlterAttribute" && p.peek("Attributes") == Some("Suspected"))
                     || (api == "DealDamage" && !p.has("DividedAsYouChoose"))
                     || (api == "Token" && (p.has("AttachedTo") || p.has("AttachedToPlayer")))
+                    || (api == "DelayedTrigger"
+                        && p.peek("RememberObjects").is_some_and(|r| {
+                            matches!(r, "Targeted" | "ParentTarget" | "TargetedCard")
+                        }))
+                    || (api == "ChangeZoneAll"
+                        && p.peek("Origin") == Some("Graveyard")
+                        && p.peek("ChangeType") == Some("Card")
+                        && (p.peek("Destination") == Some("Exile")
+                            || (p.peek("Destination") == Some("Library")
+                                && p.peek("LibraryPosition") == Some("-1")
+                                && p.peek("RandomOrder") == Some("True")
+                                && !p.has("Shuffle"))))
                     || (api == "ChangeZone"
                         && matches!(
                             (p.peek("Origin"), p.peek("Destination")),
@@ -4718,70 +4647,61 @@ impl Tx<'_> {
                                 Some("Exile"),
                                 Some("Battlefield" | "Hand" | "Graveyard" | "Library")
                             ) | (Some("Battlefield"), Some("Graveyard"))
-                        )))
+                        ));
+                if multi_target_ok
+                    && p.peek("TargetsForEachPlayer") == Some("True")
                     && p.peek("TargetMin") == Some("0")
-                    && matches!(p.peek("TargetMax"), None | Some("1"))
+                    && spec.starts_with("TargetSpec::Object(")
+                    && p.peek("TargetMax")
+                        .map(|v| self.svars.get(v.trim()).map_or(v.trim(), |s| s.trim()))
+                        == Some("PlayerCountOpponents$Amount")
+                    && let Some(stripped) = Self::strip_opp_ctrl_from_valid(valid)
                 {
+                    let expr = self.filter_expr(&stripped)?;
+                    let filter_name = self.body.filter_static("TARGET", &expr);
+                    p.take("TargetsForEachPlayer");
                     p.take("TargetMin");
                     p.take("TargetMax");
-                    chain.target_up_to = Some(1);
-                } else if multi_target_ok
-                    && p.peek("TargetMin") == Some("0")
-                    && let Some(max) = p
-                        .peek("TargetMax")
-                        .and_then(|s| s.trim().parse::<u8>().ok())
-                    && max > 0
-                {
-                    p.take("TargetMin");
-                    p.take("TargetMax");
-                    chain.target_up_to = Some(max);
-                } else if multi_target_ok
-                    && p.peek("TargetMin") == Some("0")
-                    && let Some(max_var) = p.peek("TargetMax")
-                    && self.svars.get(max_var.trim()).is_some_and(|def| {
-                        let def = def.trim();
-                        def == format!("Count$Valid {valid}")
-                            || def
-                                .strip_prefix("Count$Valid ")
-                                .is_some_and(|cv| Self::same_valid_atoms(cv, valid))
-                            || (spec.starts_with("TargetSpec::Object(")
-                                && matches!(def, "Count$Valid Card" | "Count$Valid Permanent"))
-                            || (api == "ChangeZone"
-                                && p.peek("Origin") == Some("Graveyard")
-                                && def.strip_prefix("Count$ValidGraveyard ").is_some_and(|cv| {
-                                    cv == valid
-                                        || cv == "Card"
-                                        || (matches!(cv, "Card.YouOwn" | "Card.YouCtrl")
-                                            && (valid.contains("YouOwn")
-                                                || valid.contains("YouCtrl")))
-                                        || Self::same_valid_atoms(
-                                            &cv.replace("YouOwn", "YouCtrl"),
-                                            &valid.replace("YouOwn", "YouCtrl"),
-                                        )
-                                        || Self::is_valid_superset(
-                                            &cv.replace("YouOwn", "YouCtrl"),
-                                            &valid.replace("YouOwn", "YouCtrl"),
-                                        )
-                                }))
-                    })
-                {
-                    p.take("TargetMin");
-                    p.take("TargetMax");
+                    spec = format!("TargetSpec::ObjectOfEachOpponent(&{filter_name})");
                     chain.target_up_to = Some(u8::MAX);
-                } else if (multi_target_ok
-                    || (self.on_a_spell && api == "DealDamage" && p.peek("DamageSource").is_none()))
-                    && let (Some(min), Some(max)) = (p.peek("TargetMin"), p.peek("TargetMax"))
-                    && min == max
-                    && let Ok(n) = min.trim().parse::<u8>()
-                    && n > 1
+                } else if multi_target_ok
+                    && p.peek("TargetsForEachPlayer") == Some("True")
+                    && self.try_one_per_player_target(p, valid, &mut spec, chain)?
                 {
-                    p.take("TargetMin");
-                    p.take("TargetMax");
-                    chain.target_exact = Some(n);
-                } else if let Some(r) =
-                    self.wave28a_take_first_target_range(api, p, valid, &spec, multi_target_ok)
-                {
-                    chain.target_range = Some(r);
+                } else if api == "Fight" && Self::wave28d_fight_two_targets(p, &spec, chain) {
+                    return Some(());
+                } else {
+                    let allow_x = (self.has_x
+                        || (self.is_etb_self_trigger && self.has_x_mana_cost && !self.in_delayed))
+                        && multi_target_ok;
+                    let allow_up_to_x = allow_x
+                        || (self.has_x
+                            && (api == "PutCounter"
+                                || (api == "RepeatEach"
+                                    && p.peek("DefinedCards") == Some("Targeted"))
+                                || (api == "ChangeZone"
+                                    && p.peek("Origin") == Some("Graveyard")
+                                    && matches!(p.peek("Destination"), Some("Hand" | "Exile")))));
+                    let bounds = self.wave28a_parse_target_bounds(
+                        api,
+                        p,
+                        valid,
+                        &spec,
+                        super::wave28a::BoundsPolicy {
+                            allow_multi: multi_target_ok,
+                            allow_up_to_one: up_to_one_ok,
+                            allow_exact_num: multi_target_ok
+                                || (self.on_a_spell
+                                    && api == "DealDamage"
+                                    && p.peek("DamageSource").is_none()),
+                            x: super::wave28a::XBoundsPolicy::from_flags(allow_x, allow_up_to_x),
+                        },
+                    );
+                    chain.target_is_x = bounds.is_x;
+                    chain.target_up_to_x = bounds.up_to_x;
+                    chain.target_up_to = bounds.up_to;
+                    chain.target_exact = bounds.exact;
+                    chain.target_range = bounds.range;
                 }
                 if single_slot_target_unique
                     && target_only_multi_safe
@@ -7154,20 +7074,7 @@ impl Tx<'_> {
                 };
                 if !single_target && target.is_some() {
                     effs.into_iter()
-                        .map(|eff| {
-                            let inner = eff
-                                .strip_prefix("Effect::continuous(&Filter::This, ")?
-                                .strip_suffix(')')?;
-                            let (modifier, duration) = inner.rsplit_once(", ")?;
-                            if !modifier.starts_with("Modifier::")
-                                || !duration.starts_with("Duration::")
-                            {
-                                return None;
-                            }
-                            Some(format!(
-                                "Effect::ModifyTargets {{ modifier: {modifier}, duration: {duration} }}"
-                            ))
-                        })
+                        .map(|eff| Self::continuous_this_to_modify_targets(&eff))
                         .collect::<Option<Vec<_>>>()?
                 } else {
                     effs
@@ -7628,7 +7535,14 @@ impl Tx<'_> {
                     Some("Permanent") => "Duration::Indefinitely",
                     Some(_) => return None,
                 };
-                self.wave30_top_protection_effect(p, duration)?
+                let effs = self.wave30_top_protection_effect(p, duration)?;
+                if !single_target && target.is_some() {
+                    effs.into_iter()
+                        .map(|eff| Self::continuous_this_to_modify_targets(&eff))
+                        .collect::<Option<Vec<_>>>()?
+                } else {
+                    effs
+                }
             }
             "Counter" => self.wave29_modal_mana_counter_effect(p, target, targets_here)?,
             "Attach" => {
@@ -9482,20 +9396,24 @@ impl Tx<'_> {
             })
     }
 
+    fn continuous_this_to_modify_targets(eff: &str) -> Option<String> {
+        let inner = eff
+            .strip_prefix("Effect::continuous(&Filter::This, ")?
+            .strip_suffix(')')?;
+        let (modifier, duration) = inner.rsplit_once(", ")?;
+        if !modifier.starts_with("Modifier::") || !duration.starts_with("Duration::") {
+            return None;
+        }
+        Some(format!(
+            "Effect::ModifyTargets {{ modifier: {modifier}, duration: {duration} }}"
+        ))
+    }
+
     pub(super) fn rewrite_multi_target_gain_control(effs: Vec<String>) -> Option<Vec<String>> {
         effs.into_iter()
             .map(|eff| {
-                if let Some(inner) = eff
-                    .strip_prefix("Effect::continuous(&Filter::This, ")
-                    .and_then(|s| s.strip_suffix(')'))
-                {
-                    let (modifier, duration) = inner.rsplit_once(", ")?;
-                    if !modifier.starts_with("Modifier::") || !duration.starts_with("Duration::") {
-                        return None;
-                    }
-                    Some(format!(
-                        "Effect::ModifyTargets {{ modifier: {modifier}, duration: {duration} }}"
-                    ))
+                if eff.starts_with("Effect::continuous(&Filter::This, ") {
+                    Self::continuous_this_to_modify_targets(&eff)
                 } else if eff == "Effect::UntapTarget"
                     || eff.starts_with("Effect::PumpTarget {")
                     || eff.starts_with("Effect::GainControlEx {")
