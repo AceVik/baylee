@@ -80,7 +80,12 @@ DeviceRemoved = { $player } removed a device
 VerifyAgain = { $player }'s devices changed · Verify again
 
 # A send held until the player verifies someone's devices (the lock beside the conversation).
+# Arguments: player
 VerifyToSend = Your message waits until you verify { $player }'s devices · open the lock
+
+# A message held until the player verifies its sender's devices.
+# Arguments: player
+VerifyToRead = { $player } wrote from devices you haven't verified yet · open the lock to read it
 
 # This account gained a device.
 # Arguments: device, date
@@ -90,6 +95,7 @@ OwnDeviceAdded = A new device was added to your account: { $device } · { $date 
 RosterMismatch = The server listed someone who isn't at this table; your message wasn't sent to them
 
 # A table member with no chat device here: left out of table messages.
+# Arguments: player
 NoChatHere = { $player } has no chat on this server and won't see your table messages
 
 # A send that failed for good.

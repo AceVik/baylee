@@ -212,27 +212,31 @@ impl Social {
             if matches!(conv, Conv::Table { .. } | Conv::Team { .. }) {
                 self.leave_out_chatless(&conv, &mut tags, now_ms);
             }
-            let unconfirmed: Vec<String> = tags
+            let mut unconfirmed: Vec<String> = tags
                 .iter()
                 .filter(|tag| !self.keys_confirmed(tag))
                 .cloned()
                 .collect();
             if !unconfirmed.is_empty() {
-                // Only this account's own devices, at the game gateway, under
-                // Central's whitelist: no click can widen that, so the send
-                // waits only while old devices are being removed there, and
-                // fails visibly once nothing more can be done.
-                let own_only = unconfirmed.iter().all(|tag| *tag == self.me.tag);
-                if own_only && self.prunes_own_devices() {
+                // This account's own devices at the game gateway, under
+                // Central's whitelist: no click can widen that, so they wait
+                // only while old devices are being removed there, and the
+                // send fails visibly once nothing more can be done.
+                if unconfirmed.contains(&self.me.tag) && self.prunes_own_devices() {
                     // Keys kept from an earlier run were never tidied.
                     self.prune_own_game_devices(out);
                     if self.this_run.pruning.is_empty() {
                         failed.push((i, ChatPhrase::SendFailed));
-                    } else {
-                        self.outbox[i].wait = Wait::Keys;
+                        continue;
                     }
-                    continue;
+                    unconfirmed.retain(|tag| *tag != self.me.tag);
+                    if unconfirmed.is_empty() {
+                        self.outbox[i].wait = Wait::Keys;
+                        continue;
+                    }
                 }
+                // Someone else's devices: the player's to verify. Verifying
+                // sends it on; by then the removals have been answered.
                 self.say_verification_holds(&conv, &unconfirmed, now_ms);
                 self.outbox[i].wait = Wait::Verification;
                 continue;

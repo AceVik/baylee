@@ -4328,9 +4328,10 @@ sender.
 Clients pin the first valid peer directory (TOFU). Any later device that comes, or
 known device whose identity or agreement keys change, pauses sends and retries until
 the player explicitly verifies the exact displayed set; the conversation says once
-whom a held send waits for. A device that goes leaves fewer recipients and pauses
-nothing; the conversation still says so, and a verified mark drops with it. This
-barrier persists across refetches and restart;
+whom a held send waits for, and once per sender that a delivery from a device not
+yet verified is held unread until then. A device that goes leaves fewer
+recipients and pauses nothing; the conversation still says so, and a verified
+mark drops with it. This barrier persists across refetches and restart;
 ambiguous, duplicated or partially invalid directories never replace trusted keys.
 Central-backed clients additionally restrict their own-account recipients to public
 keys restored from their authenticated Central archive, including the active device.

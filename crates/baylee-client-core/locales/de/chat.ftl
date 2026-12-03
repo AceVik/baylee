@@ -26,6 +26,7 @@ DeviceAdded = { $player } hat ein Gerät hinzugefügt ({ $device } · { $date })
 DeviceRemoved = { $player } hat ein Gerät entfernt
 VerifyAgain = Die Geräte von { $player } haben sich geändert · Erneut verifizieren
 VerifyToSend = Deine Nachricht wartet, bis du die Geräte von { $player } verifizierst · öffne das Schloss
+VerifyToRead = { $player } hat von Geräten geschrieben, die du noch nicht verifiziert hast · öffne das Schloss, um es zu lesen
 OwnDeviceAdded = Deinem Account wurde ein neues Gerät hinzugefügt: { $device } · { $date }. Warst du das nicht? Entferne es unter Einstellungen → Chat & Privatsphäre → Deine Geräte; der Admin des Gateways kann dein Passwort zurücksetzen.
 RosterMismatch = Der Server hat jemanden genannt, der nicht an diesem Tisch sitzt; deine Nachricht ging nicht an diese Person
 NoChatHere = { $player } hat auf diesem Server keinen Chat und sieht deine Tischnachrichten nicht

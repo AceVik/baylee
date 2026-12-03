@@ -248,6 +248,18 @@ impl Social {
                 keys.device(&msg.from.device).is_some()
                     || keys.pinned_device(&msg.from.device).is_some()
             }) {
+                // A device the directory lists but the player has not
+                // confirmed: held until they verify, and the conversation
+                // says so once per person and run instead of staying empty.
+                if msg.from.tag != self.me.tag
+                    && self
+                        .this_run
+                        .told_held
+                        .insert((conv.to_string(), msg.from.tag.clone()))
+                {
+                    let name = self.shown_name(&self.person_of(&msg.from.tag));
+                    self.notice(&conv, ChatPhrase::VerifyToRead, vec![name], now_ms);
+                }
                 return Verdict::Hold;
             }
             if !retried && !self.refetched.contains(&msg.from.tag) {

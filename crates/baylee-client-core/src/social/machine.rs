@@ -286,6 +286,9 @@ struct ThisRun {
     /// Sends held for a verification the conversation was told of, by
     /// conversation and tag.
     told_verify: BTreeSet<(String, String)>,
+    /// Deliveries held for a verification the conversation was told of, by
+    /// conversation and sender.
+    told_held: BTreeSet<(String, String)>,
 }
 
 impl Social {
