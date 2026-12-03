@@ -99,6 +99,8 @@ pub mod arclight_phoenix;
 pub mod arena_rector;
 #[path = "m19/arisen_gorgon.rs"]
 pub mod arisen_gorgon;
+#[path = "c18/arixmethes_slumbering_isle.rs"]
+pub mod arixmethes_slumbering_isle;
 #[path = "gs1/armored_whirl_turtle.rs"]
 pub mod armored_whirl_turtle;
 #[path = "rix/arterial_flow.rs"]
@@ -431,6 +433,8 @@ pub mod doublecast;
 pub mod douser_of_lights;
 #[path = "m19/draconic_disciple.rs"]
 pub mod draconic_disciple;
+#[path = "m19/dragon_s_hoard.rs"]
+pub mod dragon_s_hoard;
 #[path = "gs1/dragon_s_presence.rs"]
 pub mod dragon_s_presence;
 #[path = "dom/dread_shade.rs"]
@@ -1539,6 +1543,8 @@ pub mod territorial_allosaurus;
 pub mod teshar_ancestor_s_apostle;
 #[path = "dom/tetsuko_umezawa_fugitive.rs"]
 pub mod tetsuko_umezawa_fugitive;
+#[path = "prix/tetzimoc_primal_death.rs"]
+pub mod tetzimoc_primal_death;
 #[path = "m19/tezzeret_artifice_master.rs"]
 pub mod tezzeret_artifice_master;
 #[path = "m19/tezzeret_s_gatebreaker.rs"]
@@ -1677,6 +1683,8 @@ pub mod vernadi_shieldmate;
 pub mod viashino_pyromancer;
 #[path = "dom/vicious_offering.rs"]
 pub mod vicious_offering;
+#[path = "bbd/victory_chimes.rs"]
+pub mod victory_chimes;
 #[path = "m19/vigilant_baloth.rs"]
 pub mod vigilant_baloth;
 #[path = "grn/vigorspore_wurm.rs"]

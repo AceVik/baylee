@@ -1695,3 +1695,65 @@ fn player_choice_mana_lines_share_mana_shape() {
         LineShape::Mana
     );
 }
+
+#[test]
+fn add_mana_choice_for_and_player_mana_triggers_align_under_cr_605_1() {
+    use baylee_cards_dsl::{
+        AbilityDef, Amount, Cost, Effect, Filter, ManaColor, ManaDistribution, ManaSource,
+        PlayerFilter, PlayerRel, Trigger, mana_ability, triggered,
+    };
+
+    static CHOICE_COLORS: [ManaColor; 5] = [
+        ManaColor::White,
+        ManaColor::Blue,
+        ManaColor::Black,
+        ManaColor::Red,
+        ManaColor::Green,
+    ];
+    static CHOICE_FOR: [Effect; 1] = [Effect::AddManaChoiceFor {
+        who: PlayerRel::Chosen,
+        source: ManaSource::Choice(&CHOICE_COLORS),
+        amount: Amount::Fixed(1),
+        distribution: ManaDistribution::OneColor,
+        restriction: None,
+    }];
+    static SEARCHLIGHT_EFFECTS: [Effect; 1] = [Effect::ChoosePlayerEx {
+        chooser: PlayerRel::You,
+        filter: PlayerFilter::Among(PlayerRel::EachPlayer),
+        random: false,
+        remember: false,
+        if_none: &[],
+        then: &CHOICE_FOR,
+    }];
+    static SEARCHLIGHT: AbilityDef = mana_ability!(Cost::TAP, &SEARCHLIGHT_EFFECTS);
+    static FERTILE: AbilityDef = triggered!(
+        Trigger::TappedForMana {
+            by: PlayerRel::EachPlayer,
+            filter: &Filter::AttachedToBySource,
+        },
+        &CHOICE_FOR
+    );
+    let searchlight_text =
+        "{T}: Choose a player. That player adds one mana of any color they choose.";
+    assert_eq!(line_shape(searchlight_text), LineShape::Mana);
+    assert_eq!(ability_shape(&SEARCHLIGHT), LineShape::Mana);
+    assert_eq!(map(&[SEARCHLIGHT], searchlight_text).lines, vec![Some(0)]);
+
+    let fertile_text = "Whenever enchanted land is tapped for mana, its controller adds an additional one mana of any color.";
+    assert_eq!(line_shape(fertile_text), LineShape::Mana);
+    assert_eq!(ability_shape(&FERTILE), LineShape::Mana);
+    assert_eq!(map(&[FERTILE], fertile_text).lines, vec![Some(0)]);
+
+    assert_eq!(
+        line_shape(
+            "Whenever a player taps a land for mana, that player adds one mana of any type that land produced."
+        ),
+        LineShape::Mana
+    );
+    assert_eq!(
+        line_shape(
+            "At the beginning of each upkeep, count the number of permanents. If the number is odd, until end of turn, red creatures get +1/+1 and whenever a player taps a Mountain for mana, that player adds an additional {R}."
+        ),
+        LineShape::Triggered
+    );
+}

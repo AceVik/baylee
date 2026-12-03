@@ -415,6 +415,8 @@ pub mod guardian_seraph;
 pub mod guul_draz_specter;
 #[path = "zen/guul_draz_vampire.rs"]
 pub mod guul_draz_vampire;
+#[path = "con_/gwafa_hazid_profiteer.rs"]
+pub mod gwafa_hazid_profiteer;
 #[path = "zen/hagra_crocodile.rs"]
 pub mod hagra_crocodile;
 #[path = "zen/hagra_diabolist.rs"]
@@ -711,6 +713,8 @@ pub mod oakenform;
 pub mod ob_nixilis_the_fallen;
 #[path = "con_/obelisk_of_alara.rs"]
 pub mod obelisk_of_alara;
+#[path = "zen/obsidian_fireheart.rs"]
+pub mod obsidian_fireheart;
 #[path = "arb/offering_to_asha.rs"]
 pub mod offering_to_asha;
 #[path = "zen/ondu_cleric.rs"]

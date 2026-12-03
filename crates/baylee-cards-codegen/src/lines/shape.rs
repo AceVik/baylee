@@ -54,7 +54,7 @@ pub fn line_shape(line: &str) -> LineShape {
         // Cub's "Whenever you tap a creature for mana, add an additional
         // {G}." Forbidden Orchard's, which targets an opponent, stays a
         // trigger.
-        if lower.contains(" for mana, add ") && !lower.contains("target") {
+        if is_triggered_mana_line(lower) {
             return LineShape::Mana;
         }
         return LineShape::Triggered;
@@ -166,4 +166,13 @@ pub fn line_shape(line: &str) -> LineShape {
     } else {
         LineShape::Other
     }
+}
+
+fn is_triggered_mana_line(lower: &str) -> bool {
+    !lower.contains("target")
+        && (lower.contains(" for mana, add ")
+            || (lower.starts_with("whenever ")
+                && (lower.contains(" for mana, its controller adds ")
+                    || lower.contains(" for mana, that player adds ")
+                    || lower.contains(" for mana, if this creature is tapped, that player adds "))))
 }

@@ -39,6 +39,8 @@ pub mod ashes_of_the_fallen;
 pub mod autochthon_wurm;
 #[path = "sok/ayumi_the_last_visitor.rs"]
 pub mod ayumi_the_last_visitor;
+#[path = "bok/baku_altar.rs"]
+pub mod baku_altar;
 #[path = "psal/balduvian_rage.rs"]
 pub mod balduvian_rage;
 #[path = "rav/barbarian_riftcutter.rs"]
@@ -49,6 +51,8 @@ pub mod barrel_down_sokenzan;
 pub mod benevolent_ancestor;
 #[path = "bok/bile_urchin.rs"]
 pub mod bile_urchin;
+#[path = "bok/blademane_baku.rs"]
+pub mod blademane_baku;
 #[path = "rav/blazing_archon.rs"]
 pub mod blazing_archon;
 #[path = "bok/blessing_of_leeches.rs"]
@@ -59,6 +63,8 @@ pub mod blockbuster;
 pub mod blood_clock;
 #[path = "rav/blood_funnel.rs"]
 pub mod blood_funnel;
+#[path = "rav/bloodletter_quill.rs"]
+pub mod bloodletter_quill;
 #[path = "bok/body_of_jukai.rs"]
 pub mod body_of_jukai;
 #[path = "rav/boros_fury_shield.rs"]
@@ -81,10 +87,14 @@ pub mod brainspoil;
 pub mod breath_of_fury;
 #[path = "sok/briarknit_kami.rs"]
 pub mod briarknit_kami;
+#[path = "bok/budoka_pupil.rs"]
+pub mod budoka_pupil;
 #[path = "psal/burning_tree_bloodscale.rs"]
 pub mod burning_tree_bloodscale;
 #[path = "bok/call_for_blood.rs"]
 pub mod call_for_blood;
+#[path = "bok/callow_jushi.rs"]
+pub mod callow_jushi;
 #[path = "sok/captive_flame.rs"]
 pub mod captive_flame;
 #[path = "rav/caregiver.rs"]
@@ -141,6 +151,8 @@ pub mod cowed_by_wisdom;
 pub mod crack_the_earth;
 #[path = "bok/crawling_filth.rs"]
 pub mod crawling_filth;
+#[path = "bok/cunning_bandit.rs"]
+pub mod cunning_bandit;
 #[path = "sok/curtain_of_light.rs"]
 pub mod curtain_of_light;
 #[path = "sok/cut_the_earthly_bond.rs"]
@@ -229,6 +241,8 @@ pub mod excruciator;
 pub mod exile_into_darkness;
 #[path = "rav/faith_s_fetters.rs"]
 pub mod faith_s_fetters;
+#[path = "bok/faithful_squire.rs"]
+pub mod faithful_squire;
 #[path = "rav/farseek.rs"]
 pub mod farseek;
 #[path = "sok/feral_lightning.rs"]
@@ -401,6 +415,8 @@ pub mod hex;
 pub mod hidetsugu_s_second_rite;
 #[path = "bok/higure_the_still_wind.rs"]
 pub mod higure_the_still_wind;
+#[path = "bok/hired_muscle.rs"]
+pub mod hired_muscle;
 #[path = "sok/homura_human_ascendant.rs"]
 pub mod homura_human_ascendant;
 #[path = "bok/horobi_s_whisper.rs"]
@@ -679,6 +695,8 @@ pub mod peel_from_reality;
 pub mod peregrine_mask;
 #[path = "rav/perilous_forays.rs"]
 pub mod perilous_forays;
+#[path = "bok/petalmane_baku.rs"]
+pub mod petalmane_baku;
 #[path = "rav/phytohydra.rs"]
 pub mod phytohydra;
 #[path = "sok/pithing_needle.rs"]
@@ -855,6 +873,8 @@ pub mod sisters_of_stone_death;
 pub mod skarrg_the_rage_pits;
 #[path = "sok/skull_collector.rs"]
 pub mod skull_collector;
+#[path = "bok/skullmane_baku.rs"]
+pub mod skullmane_baku;
 #[path = "bok/skullsnatcher.rs"]
 pub mod skullsnatcher;
 #[path = "sok/skyfire_kirin.rs"]
@@ -1051,6 +1071,8 @@ pub mod ward_of_piety;
 pub mod watchwolf;
 #[path = "rav/watery_grave.rs"]
 pub mod watery_grave;
+#[path = "bok/waxmane_baku.rs"]
+pub mod waxmane_baku;
 #[path = "psal/whitemane_lion.rs"]
 pub mod whitemane_lion;
 #[path = "sok/wine_of_blood_and_iron.rs"]

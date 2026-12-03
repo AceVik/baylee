@@ -161,6 +161,8 @@ pub mod clever_conjurer;
 pub mod cloister_gargoyle;
 #[path = "mid/component_collector.rs"]
 pub mod component_collector;
+#[path = "afc/component_pouch.rs"]
+pub mod component_pouch;
 #[path = "mid/consider.rs"]
 pub mod consider;
 #[path = "afr/contact_other_plane.rs"]
@@ -327,6 +329,8 @@ pub mod fifty_feet_of_rope;
 pub mod find_the_path;
 #[path = "mid/firmament_sage.rs"]
 pub mod firmament_sage;
+#[path = "mid/flame_channeler.rs"]
+pub mod flame_channeler;
 #[path = "mid/flare_of_faith.rs"]
 pub mod flare_of_faith;
 #[path = "mid/fleshtaker.rs"]
@@ -411,6 +415,8 @@ pub mod harvesttide_sentry;
 pub mod haunted_ridge;
 #[path = "mid/hedgewitch_s_mask.rs"]
 pub mod hedgewitch_s_mask;
+#[path = "mid/heirloom_mirror.rs"]
+pub mod heirloom_mirror;
 #[path = "afr/herald_of_hadar.rs"]
 pub mod herald_of_hadar;
 #[path = "mic/heronblade_elite.rs"]
@@ -461,6 +467,8 @@ pub mod infernal_grasp;
 pub mod ingenious_smith;
 #[path = "afr/inspiring_bard.rs"]
 pub mod inspiring_bard;
+#[path = "afr/instrument_of_the_bards.rs"]
+pub mod instrument_of_the_bards;
 #[path = "afr/intrepid_outlander.rs"]
 pub mod intrepid_outlander;
 #[path = "afr/iron_golem.rs"]
@@ -741,6 +749,8 @@ pub mod sigarda_s_vanguard;
 pub mod sigardian_savior;
 #[path = "mic/sigardian_zealot.rs"]
 pub mod sigardian_zealot;
+#[path = "mid/silver_bolt.rs"]
+pub mod silver_bolt;
 #[path = "afr/silver_raven.rs"]
 pub mod silver_raven;
 #[path = "mid/skaab_wrangler.rs"]
@@ -751,6 +761,10 @@ pub mod skeletal_swarming;
 pub mod skullport_merchant;
 #[path = "mid/slaughter_specialist.rs"]
 pub mod slaughter_specialist;
+#[path = "mid/sludge_monster.rs"]
+pub mod sludge_monster;
+#[path = "mid/smoldering_egg.rs"]
+pub mod smoldering_egg;
 #[path = "mid/snarling_wolf.rs"]
 pub mod snarling_wolf;
 #[path = "mic/somberwald_beastmaster.rs"]

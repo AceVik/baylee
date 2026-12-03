@@ -167,6 +167,8 @@ pub mod charge_through;
 pub mod chatterfang_squirrel_general;
 #[path = "mh2/chatterstorm.rs"]
 pub mod chatterstorm;
+#[path = "pmh2/chitterspitter.rs"]
+pub mod chitterspitter;
 #[path = "mh2/chrome_courier.rs"]
 pub mod chrome_courier;
 #[path = "mh2/clattering_augur.rs"]
@@ -379,6 +381,8 @@ pub mod galazeth_prismari;
 pub mod gargadon;
 #[path = "pmh2/general_ferrous_rokiric.rs"]
 pub mod general_ferrous_rokiric;
+#[path = "pmh2/geyadrone_dihada.rs"]
+pub mod geyadrone_dihada;
 #[path = "mh2/ghost_lit_drifter.rs"]
 pub mod ghost_lit_drifter;
 #[path = "mh2/gilt_blade_prowler.rs"]
@@ -809,6 +813,8 @@ pub mod specimen_collector;
 pub mod spectacle_mage;
 #[path = "stx/specter_of_the_fens.rs"]
 pub mod specter_of_the_fens;
+#[path = "stx/spell_satchel.rs"]
+pub mod spell_satchel;
 #[path = "stx/spined_karok.rs"]
 pub mod spined_karok;
 #[path = "stx/spirit_summoning.rs"]

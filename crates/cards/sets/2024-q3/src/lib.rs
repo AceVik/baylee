@@ -171,6 +171,8 @@ pub mod carrot_cake;
 pub mod cathartic_parting;
 #[path = "dsk/cautious_survivor.rs"]
 pub mod cautious_survivor;
+#[path = "dsk/chainsaw.rs"]
+pub mod chainsaw;
 #[path = "dsk/charred_foyer.rs"]
 pub mod charred_foyer;
 #[path = "yblb/cindercone_smite.rs"]
@@ -191,6 +193,8 @@ pub mod come_back_wrong;
 pub mod commune_with_evil;
 #[path = "blb/conduct_electricity.rs"]
 pub mod conduct_electricity;
+#[path = "dsk/conductive_machete.rs"]
+pub mod conductive_machete;
 #[path = "dsc/convert_to_slime.rs"]
 pub mod convert_to_slime;
 #[path = "dsk/coordinated_clobbering.rs"]
@@ -215,6 +219,8 @@ pub mod curator_beastie;
 pub mod curious_forager;
 #[path = "dsk/cursed_recording.rs"]
 pub mod cursed_recording;
+#[path = "dsk/cursed_windbreaker.rs"]
+pub mod cursed_windbreaker;
 #[path = "dsk/cynical_loner.rs"]
 pub mod cynical_loner;
 #[path = "blb/daggerfang_duo.rs"]
@@ -253,6 +259,8 @@ pub mod detained_by_legionnaires;
 pub mod dire_downdraft;
 #[path = "blb/diresight.rs"]
 pub mod diresight;
+#[path = "dsk/dissection_tools.rs"]
+pub mod dissection_tools;
 #[path = "acr/distract_the_guards.rs"]
 pub mod distract_the_guards;
 #[path = "dsk/disturbing_mirth.rs"]
@@ -475,6 +483,8 @@ pub mod high_stride;
 pub mod hired_claw;
 #[path = "blb/hivespine_wolverine.rs"]
 pub mod hivespine_wolverine;
+#[path = "blb/hoarder_s_overflow.rs"]
+pub mod hoarder_s_overflow;
 #[path = "blb/honored_dreyleader.rs"]
 pub mod honored_dreyleader;
 #[path = "acr/hookblade.rs"]
@@ -531,6 +541,8 @@ pub mod jump_scare;
 pub mod junkblade_bruiser;
 #[path = "acr/keen_eyed_raven.rs"]
 pub mod keen_eyed_raven;
+#[path = "dsk/killer_s_mask.rs"]
+pub mod killer_s_mask;
 #[path = "blb/kindlespark_duo.rs"]
 pub mod kindlespark_duo;
 #[path = "blb/kitnap.rs"]
@@ -623,6 +635,8 @@ pub mod mistbreath_elder;
 pub mod misthios_s_fury;
 #[path = "acr/mjolnir_storm_hammer.rs"]
 pub mod mjolnir_storm_hammer;
+#[path = "dsk/moldering_gym.rs"]
+pub mod moldering_gym;
 #[path = "dsk/monstrous_emergence.rs"]
 pub mod monstrous_emergence;
 #[path = "blb/moonrise_cleric.rs"]
@@ -799,6 +813,8 @@ pub mod rootcast_apprenticeship;
 pub mod rootwise_survivor;
 #[path = "acr/roshan_hidden_magister.rs"]
 pub mod roshan_hidden_magister;
+#[path = "blb/rottenmouth_viper.rs"]
+pub mod rottenmouth_viper;
 #[path = "blb/roughshod_duo.rs"]
 pub mod roughshod_duo;
 #[path = "blb/rust_shield_rampager.rs"]
@@ -909,6 +925,8 @@ pub mod steampath_charger;
 pub mod steelburr_champion;
 #[path = "blb/stickytongue_sentinel.rs"]
 pub mod stickytongue_sentinel;
+#[path = "blb/stocking_the_pantry.rs"]
+pub mod stocking_the_pantry;
 #[path = "mb2/stone_drake.rs"]
 pub mod stone_drake;
 #[path = "blb/stormcatch_mentor.rs"]
@@ -1019,6 +1037,8 @@ pub mod tyvar_the_pummeler;
 pub mod under_construction_skyscraper;
 #[path = "dsk/under_the_skin.rs"]
 pub mod under_the_skin;
+#[path = "dsk/underwater_tunnel.rs"]
+pub mod underwater_tunnel;
 #[path = "dsk/unholy_annex.rs"]
 pub mod unholy_annex;
 #[path = "dsk/unnerving_grasp.rs"]

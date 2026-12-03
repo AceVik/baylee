@@ -561,6 +561,8 @@ pub mod hearthfire_hobgoblin;
 pub mod heartlash_cinder;
 #[path = "shm/heartmender.rs"]
 pub mod heartmender;
+#[path = "eve/helix_pinnacle.rs"]
+pub mod helix_pinnacle;
 #[path = "ala/hell_s_thunder.rs"]
 pub mod hell_s_thunder;
 #[path = "drb/hellkite_overlord.rs"]
@@ -1393,6 +1395,8 @@ pub mod unnerving_assault;
 pub mod unstoppable_ash;
 #[path = "eve/unwilling_recruit.rs"]
 pub mod unwilling_recruit;
+#[path = "shm/valleymaker.rs"]
+pub mod valleymaker;
 #[path = "ala/vectis_silencers.rs"]
 pub mod vectis_silencers;
 #[path = "ala/vein_drinker.rs"]

@@ -1,0 +1,15 @@
+# Stage 2 drain (9 completed stubs + 118 batch/unblocked cards; Spectral Searchlight CR 605.1 mana ability)
+note	Stage 2 drain (9 stubs + 118 batch/unblocked cards; Spectral Searchlight CR 605.1)
+playable_eligible	+18
+playable_readable	+15
+colors	+30
+routes	+6
+promises	+6
+creatures	+6
+creature_promises	+2
+costly_lines	+5
+triggered_lines	+2
+granted_lines	+1
+unparsed	+3
+costly	+6
+unreadable	+5

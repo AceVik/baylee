@@ -337,6 +337,8 @@ pub mod samite_herbalist;
 pub mod scout_the_wilderness;
 #[path = "dmu/sengir_connoisseur.rs"]
 pub mod sengir_connoisseur;
+#[path = "dmu/serra_paragon.rs"]
+pub mod serra_paragon;
 #[path = "dmu/serra_redeemer.rs"]
 pub mod serra_redeemer;
 #[path = "dmu/shadow_prophecy.rs"]
@@ -475,6 +477,8 @@ pub mod volshe_tideturner;
 pub mod walking_bulwark;
 #[path = "dmu/warhost_s_frenzy.rs"]
 pub mod warhost_s_frenzy;
+#[path = "dmu/weatherlight_compleated.rs"]
+pub mod weatherlight_compleated;
 #[path = "dmu/wingmantle_chaplain.rs"]
 pub mod wingmantle_chaplain;
 #[path = "dmu/wooded_ridgeline.rs"]

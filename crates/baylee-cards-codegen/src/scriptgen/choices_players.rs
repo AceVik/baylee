@@ -982,11 +982,7 @@ impl Tx<'_> {
             {
                 return None;
             }
-            chain.could_add_mana |= none_chain.could_add_mana
-                && !none_chain
-                    .effects
-                    .iter()
-                    .any(|e| e.contains("AddManaChoiceFor"));
+            chain.could_add_mana |= none_chain.could_add_mana;
             chain.moves_library |= none_chain.moves_library;
             none_chain.effects
         } else {
@@ -1055,6 +1051,7 @@ impl Tx<'_> {
             || eff.starts_with("Effect::AddManaUnlessAnyPlayerPays")
             || eff.starts_with("Effect::AddManaFor")
             || eff.starts_with("Effect::AddManaAmountFor")
+            || eff.starts_with("Effect::AddManaChoiceFor")
             || eff.starts_with("Effect::AddManaLikeEvent")
             || eff.starts_with("Effect::ManaForColorsAmong")
     }
@@ -1102,11 +1099,7 @@ impl Tx<'_> {
                 if single_chain.effects.is_empty() || single_chain.target != outer.target {
                     return None;
                 }
-                outer.could_add_mana |= single_chain.could_add_mana
-                    && !single_chain
-                        .effects
-                        .iter()
-                        .any(|e| e.contains("AddManaChoiceFor"));
+                outer.could_add_mana |= single_chain.could_add_mana;
                 outer.moves_library |= single_chain.moves_library;
                 consumed = true;
                 out.extend(single_chain.effects);

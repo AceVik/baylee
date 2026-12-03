@@ -35,6 +35,8 @@ pub mod arterial_alchemy;
 pub mod ascendant_packleader;
 #[path = "pvow/avabruck_caretaker.rs"]
 pub mod avabruck_caretaker;
+#[path = "vow/ballista_watcher.rs"]
+pub mod ballista_watcher;
 #[path = "vow/belligerent_guest.rs"]
 pub mod belligerent_guest;
 #[path = "vow/binding_geist.rs"]
@@ -139,6 +141,8 @@ pub mod drogskol_infantry;
 pub mod drogskol_reinforcements;
 #[path = "pvow/dying_to_serve.rs"]
 pub mod dying_to_serve;
+#[path = "pvow/edgar_charmed_groom.rs"]
+pub mod edgar_charmed_groom;
 #[path = "vow/end_the_festivities.rs"]
 pub mod end_the_festivities;
 #[path = "pvow/eruth_tormented_prophet.rs"]
@@ -161,6 +165,8 @@ pub mod fell_stinger;
 pub mod flame_blessed_bolt;
 #[path = "vow/fleeting_spirit.rs"]
 pub mod fleeting_spirit;
+#[path = "vow/foreboding_statue.rs"]
+pub mod foreboding_statue;
 #[path = "ymid/forsaken_crossroads.rs"]
 pub mod forsaken_crossroads;
 #[path = "vow/frenzied_devils.rs"]
@@ -395,6 +401,8 @@ pub mod timin_youthful_geist;
 pub mod torens_fist_of_the_angels;
 #[path = "vow/toxic_scorpion.rs"]
 pub mod toxic_scorpion;
+#[path = "pvow/toxrill_the_corrosive.rs"]
+pub mod toxrill_the_corrosive;
 #[path = "vow/traveling_minister.rs"]
 pub mod traveling_minister;
 #[path = "vow/twinblade_geist.rs"]
@@ -435,6 +443,8 @@ pub mod wanderlight_spirit;
 pub mod weary_prisoner;
 #[path = "vow/weaver_of_blossoms.rs"]
 pub mod weaver_of_blossoms;
+#[path = "pvow/wedding_announcement.rs"]
+pub mod wedding_announcement;
 #[path = "vow/wedding_invitation.rs"]
 pub mod wedding_invitation;
 #[path = "vow/wedding_security.rs"]

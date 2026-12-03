@@ -1043,6 +1043,8 @@ pub mod karn_the_great_creator;
 pub mod kasmina_enigmatic_mentor;
 #[path = "war/kasmina_s_transmutation.rs"]
 pub mod kasmina_s_transmutation;
+#[path = "pwar/kaya_bane_of_the_dead.rs"]
+pub mod kaya_bane_of_the_dead;
 #[path = "war/kaya_s_ghostform.rs"]
 pub mod kaya_s_ghostform;
 #[path = "mh1/kaya_s_guile.rs"]
@@ -1163,6 +1165,8 @@ pub mod mantle_of_tides;
 pub mod maraleaf_pixie;
 #[path = "eld/maraleaf_rider.rs"]
 pub mod maraleaf_rider;
+#[path = "m20/marauding_raptor.rs"]
+pub mod marauding_raptor;
 #[path = "c19/marisi_breaker_of_the_coil.rs"]
 pub mod marisi_breaker_of_the_coil;
 #[path = "mh1/marit_lage_s_slumber.rs"]
@@ -1465,6 +1469,8 @@ pub mod reap_the_past;
 pub mod reckless_air_strike;
 #[path = "mh1/recruit_the_worthy.rs"]
 pub mod recruit_the_worthy;
+#[path = "eld/redcap_melee.rs"]
+pub mod redcap_melee;
 #[path = "eld/redcap_raiders.rs"]
 pub mod redcap_raiders;
 #[path = "rna/regenesis.rs"]
@@ -1737,6 +1743,8 @@ pub mod spark_reaper;
 pub mod spawn_of_mayhem;
 #[path = "rna/spear_spewer.rs"]
 pub mod spear_spewer;
+#[path = "eld/specter_s_shriek.rs"]
+pub mod specter_s_shriek;
 #[path = "m20/spectral_sailor.rs"]
 pub mod spectral_sailor;
 #[path = "mh1/spell_snuff.rs"]
@@ -1883,6 +1891,8 @@ pub mod the_first_sliver;
 pub mod the_great_henge;
 #[path = "sld/the_howling_abomination.rs"]
 pub mod the_howling_abomination;
+#[path = "eld/the_magic_mirror.rs"]
+pub mod the_magic_mirror;
 #[path = "sld/the_meep.rs"]
 pub mod the_meep;
 #[path = "pwar/the_wanderer.rs"]

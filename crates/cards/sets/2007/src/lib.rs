@@ -397,6 +397,8 @@ pub mod herbal_poultice;
 pub mod heroes_remembered;
 #[path = "lrw/hillcomber_giant.rs"]
 pub mod hillcomber_giant;
+#[path = "lrw/hoofprints_of_the_stag.rs"]
+pub mod hoofprints_of_the_stag;
 #[path = "lrw/horde_of_notions.rs"]
 pub mod horde_of_notions;
 #[path = "fut/horizon_canopy.rs"]

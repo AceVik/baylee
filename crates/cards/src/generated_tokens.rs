@@ -8409,6 +8409,62 @@ pub static WALKER_2_2_BLACK: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// 1/1 black Slug.
+pub static SLUG_1_1_BLACK: TokenDef = TokenDef {
+    name: "Slug",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SLUG],
+    power: Some(1),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 red Alien with haste.
+pub static ALIEN_1_1_RED_HASTE_AFB98BE81: TokenDef = TokenDef {
+    name: "Alien",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ALIEN],
+    power: Some(1),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE,
+    abilities: &[static_ability!(Filter::This, Modifier::AttacksEachCombat)],
+    ..TokenDef::DEFAULT
+};
+
+/// colorless snow artifact Replicated Ring.
+pub static REPLICATED_RING_SNOW_ARTIFACT_A20C146E5: TokenDef = TokenDef {
+    name: "Replicated Ring",
+    types: TypeSet::ARTIFACT,
+    supertypes: SupertypeSet::SNOW,
+    abilities: &[mana_ability!(&[Effect::mana_of_any_color()])],
+    ..TokenDef::DEFAULT
+};
+
+/// 8/8 blue Kraken.
+pub static KRAKEN_8_8_BLUE: TokenDef = TokenDef {
+    name: "Kraken",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::KRAKEN],
+    power: Some(8),
+    toughness: Some(8),
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 white Elemental with flying.
+pub static ELEMENTAL_4_4_WHITE_FLYING: TokenDef = TokenDef {
+    name: "Elemental",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELEMENTAL],
+    power: Some(4),
+    toughness: Some(4),
+    keywords: KeywordSet::FLYING,
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9836,6 +9892,11 @@ pub static ALL: &[&TokenDef] = &[
     &PHYREXIAN_MYR_ARTIFACT_2_1_BLUE,
     &ILLUSION_2_2_BLUE_A7EAAD797,
     &WALKER_2_2_BLACK,
+    &SLUG_1_1_BLACK,
+    &ALIEN_1_1_RED_HASTE_AFB98BE81,
+    &REPLICATED_RING_SNOW_ARTIFACT_A20C146E5,
+    &KRAKEN_8_8_BLUE,
+    &ELEMENTAL_4_4_WHITE_FLYING,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -10474,6 +10535,11 @@ pub static GENERATED: &[&TokenDef] = &[
     &PHYREXIAN_MYR_ARTIFACT_2_1_BLUE,
     &ILLUSION_2_2_BLUE_A7EAAD797,
     &WALKER_2_2_BLACK,
+    &SLUG_1_1_BLACK,
+    &ALIEN_1_1_RED_HASTE_AFB98BE81,
+    &REPLICATED_RING_SNOW_ARTIFACT_A20C146E5,
+    &KRAKEN_8_8_BLUE,
+    &ELEMENTAL_4_4_WHITE_FLYING,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

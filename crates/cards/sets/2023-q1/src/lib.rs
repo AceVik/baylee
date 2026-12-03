@@ -23,6 +23,8 @@ pub mod ambulatory_edifice;
 pub mod annex_sentry;
 #[path = "one/annihilating_glare.rs"]
 pub mod annihilating_glare;
+#[path = "one/anoint_with_affliction.rs"]
+pub mod anoint_with_affliction;
 #[path = "one/apostle_of_invasion.rs"]
 pub mod apostle_of_invasion;
 #[path = "one/archfiend_of_the_dross.rs"]
@@ -65,6 +67,8 @@ pub mod blue_sun_s_twilight;
 pub mod bonepicker_skirge;
 #[path = "one/branchblight_stalker.rs"]
 pub mod branchblight_stalker;
+#[path = "one/bring_the_ending.rs"]
+pub mod bring_the_ending;
 #[path = "one/cacophony_scamp.rs"]
 pub mod cacophony_scamp;
 #[path = "one/cankerbloom.rs"]

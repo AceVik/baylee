@@ -693,6 +693,8 @@ pub mod outrider_en_kor;
 pub mod overrule;
 #[path = "dis/paladin_of_prahv.rs"]
 pub mod paladin_of_prahv;
+#[path = "dis/palliation_accord.rs"]
+pub mod palliation_accord;
 #[path = "tsp/paradise_plume.rs"]
 pub mod paradise_plume;
 #[path = "gpt/parallectric_feedback.rs"]

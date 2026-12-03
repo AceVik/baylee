@@ -15,7 +15,7 @@ card!(
         mana_cost = mana!("{3}"),
         types = TypeSet::ARTIFACT,
     ),],
-    abilities = &[activated!(
+    abilities = &[mana_ability!(
         Cost::TAP,
         &[Effect::ChoosePlayerEx {
             chooser: PlayerRel::You,

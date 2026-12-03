@@ -195,6 +195,8 @@ pub mod bontu_s_last_reckoning;
 pub mod bontu_s_monument;
 #[path = "akh/bontu_the_glorified.rs"]
 pub mod bontu_the_glorified;
+#[path = "akh/bounty_of_the_luxa.rs"]
+pub mod bounty_of_the_luxa;
 #[path = "hou/brambleweft_behemoth.rs"]
 pub mod brambleweft_behemoth;
 #[path = "xln/brazen_buccaneers.rs"]
@@ -207,6 +209,8 @@ pub mod burning_fist_minotaur;
 pub mod burning_sun_s_avatar;
 #[path = "akh/by_force.rs"]
 pub mod by_force;
+#[path = "aer/call_for_unity.rs"]
+pub mod call_for_unity;
 #[path = "xln/call_to_the_feast.rs"]
 pub mod call_to_the_feast;
 #[path = "akh/canyon_slough.rs"]

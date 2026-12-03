@@ -223,8 +223,12 @@ pub mod core_prowler;
 pub mod corrosive_gale;
 #[path = "mbs/corrupted_conscience.rs"]
 pub mod corrupted_conscience;
+#[path = "nph/corrupted_resolve.rs"]
+pub mod corrupted_resolve;
 #[path = "mbs/creeping_corrosion.rs"]
 pub mod creeping_corrosion;
+#[path = "cmd/crescendo_of_war.rs"]
+pub mod crescendo_of_war;
 #[path = "m12/crimson_mage.rs"]
 pub mod crimson_mage;
 #[path = "isd/crossway_vampire.rs"]
@@ -455,6 +459,8 @@ pub mod greatsword;
 pub mod green_sun_s_zenith;
 #[path = "nph/greenhilt_trainee.rs"]
 pub mod greenhilt_trainee;
+#[path = "nph/gremlin_mine.rs"]
+pub mod gremlin_mine;
 #[path = "m12/griffin_rider.rs"]
 pub mod griffin_rider;
 #[path = "nph/grim_affliction.rs"]

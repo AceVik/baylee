@@ -99,6 +99,8 @@ pub mod dionus_elvish_archdruid;
 pub mod divine_resilience;
 #[path = "fdn/dragon_trainer.rs"]
 pub mod dragon_trainer;
+#[path = "fdn/drake_hatcher.rs"]
+pub mod drake_hatcher;
 #[path = "fdn/dreadwing_scavenger.rs"]
 pub mod dreadwing_scavenger;
 #[path = "fdn/dropkick_bomber.rs"]
@@ -221,6 +223,8 @@ pub mod midnight_snack;
 pub mod mischievous_mystic;
 #[path = "fdn/mossborn_hydra.rs"]
 pub mod mossborn_hydra;
+#[path = "j25/nazar_the_velvet_fang.rs"]
+pub mod nazar_the_velvet_fang;
 #[path = "fdn/needletooth_pack.rs"]
 pub mod needletooth_pack;
 #[path = "j25/ozox_the_clattering_king.rs"]

@@ -683,6 +683,8 @@ pub mod hagra_constrictor;
 pub mod hagra_mauling;
 #[path = "cmr/halana_kessig_ranger.rs"]
 pub mod halana_kessig_ranger;
+#[path = "c20/haldan_avid_arcanist.rs"]
+pub mod haldan_avid_arcanist;
 #[path = "anb/hallowed_priest.rs"]
 pub mod hallowed_priest;
 #[path = "iko/hampering_snare.rs"]
@@ -1099,6 +1101,8 @@ pub mod nimana_skydancer;
 pub mod nimble_pilferer;
 #[path = "pznr/nimble_trapfinder.rs"]
 pub mod nimble_trapfinder;
+#[path = "m21/nine_lives.rs"]
+pub mod nine_lives;
 #[path = "znr/nissa_s_zendikon.rs"]
 pub mod nissa_s_zendikon;
 #[path = "jmp/nocturnal_feeder.rs"]
@@ -1147,6 +1151,8 @@ pub mod omen_of_the_hunt;
 pub mod omen_of_the_sea;
 #[path = "thb/omen_of_the_sun.rs"]
 pub mod omen_of_the_sun;
+#[path = "iko/ominous_seas.rs"]
+pub mod ominous_seas;
 #[path = "pznr/omnath_locus_of_creation.rs"]
 pub mod omnath_locus_of_creation;
 #[path = "pznr/ondu_inversion.rs"]

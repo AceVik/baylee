@@ -69,6 +69,8 @@ pub mod aven_interrupter;
 pub mod back_in_town;
 #[path = "otj/badlands_revival.rs"]
 pub mod badlands_revival;
+#[path = "otj/bandit_s_haul.rs"]
+pub mod bandit_s_haul;
 #[path = "otj/baron_bertram_graywater.rs"]
 pub mod baron_bertram_graywater;
 #[path = "m3c/barrowgoyf.rs"]

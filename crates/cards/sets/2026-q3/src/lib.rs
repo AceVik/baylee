@@ -309,6 +309,8 @@ pub mod stony_voiced_goblins;
 pub mod supper_for_spiders;
 #[path = "hob/the_arkenstone.rs"]
 pub mod the_arkenstone;
+#[path = "hob/the_black_arrow.rs"]
+pub mod the_black_arrow;
 #[path = "hob/the_chief_warg.rs"]
 pub mod the_chief_warg;
 #[path = "hob/the_lonely_mountain.rs"]

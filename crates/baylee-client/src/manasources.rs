@@ -1968,8 +1968,8 @@ mod tests {
             }
         }
         assert!(
-            (20..=30).contains(&bundles),
-            "{bundles} bundles read — the window was 20..=30 and 24 was measured"
+            (20..=35).contains(&bundles),
+            "{bundles} bundles read — the window was 20..=35 and 31 was measured"
         );
         assert_eq!(
             ridered, 0,

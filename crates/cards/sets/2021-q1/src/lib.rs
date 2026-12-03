@@ -127,6 +127,8 @@ pub mod doomskar_oracle;
 pub mod doomskar_titan;
 #[path = "khm/dragonkin_berserker.rs"]
 pub mod dragonkin_berserker;
+#[path = "khm/draugr_necromancer.rs"]
+pub mod draugr_necromancer;
 #[path = "khm/draugr_recruiter.rs"]
 pub mod draugr_recruiter;
 #[path = "khm/draugr_s_helm.rs"]
@@ -201,6 +203,8 @@ pub mod gilded_assault_cart;
 pub mod glacial_floodplain;
 #[path = "khm/gladewalker_ritualist.rs"]
 pub mod gladewalker_ritualist;
+#[path = "khm/glimpse_the_cosmos.rs"]
+pub mod glimpse_the_cosmos;
 #[path = "khm/glittering_frost.rs"]
 pub mod glittering_frost;
 #[path = "khm/gnottvold_recluse.rs"]
@@ -341,6 +345,8 @@ pub mod reflections_of_littjara;
 pub mod reidane_god_of_the_worthy;
 #[path = "khm/renegade_reaper.rs"]
 pub mod renegade_reaper;
+#[path = "khm/replicating_ring.rs"]
+pub mod replicating_ring;
 #[path = "khm/return_upon_the_tide.rs"]
 pub mod return_upon_the_tide;
 #[path = "khm/righteous_valkyrie.rs"]
