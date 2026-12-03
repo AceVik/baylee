@@ -8,7 +8,7 @@ fn pulverize() -> CardIndex {
     card_index("d403d1f3-5a92-4f4c-aff2-cff6a0b3b1ec")
 }
 
-/// `Pulverize` (`Coverage::Partial` — mana-cost mode `{4}{R}{R}`):
+/// `Pulverize` (mana-cost mode `{4}{R}{R}`):
 /// "Destroy all artifacts."
 ///
 /// Verifies that `Pulverize` destroys every artifact on both sides of the

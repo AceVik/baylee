@@ -8,7 +8,7 @@ fn ramosian_rally() -> CardIndex {
     card_index("2731c237-eda1-4b74-a294-502d574f4435")
 }
 
-/// `Ramosian Rally` (`Coverage::Partial` — mana-cost mode `{3}{W}`):
+/// `Ramosian Rally` (mana-cost mode `{3}{W}`):
 /// "Creatures you control get +1/+1 until end of turn."
 ///
 /// Verifies that `Ramosian Rally` gives all creatures its controller controls

@@ -9,7 +9,7 @@ fn rouse() -> CardIndex {
     card_index("475099d9-4743-420a-ada8-3932f5ef9e82")
 }
 
-/// `Rouse` (`Coverage::Partial`):
+/// `Rouse`:
 /// "Target creature gets +2/+0 until end of turn."
 ///
 /// Verifies that casting `Rouse` for `{1}{B}` gives target creature +2/+0
