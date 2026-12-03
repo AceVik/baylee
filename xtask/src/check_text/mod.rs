@@ -4,7 +4,7 @@
 use crate::{Path, Pinned, PrintingTally, lines, pinned_printing, set_header_line, stubgen};
 
 mod oracle;
-pub(crate) use oracle::check_oracle_matches_the_printing;
+pub(crate) use oracle::{check_oracle_matches_the_printing, header_disagrees};
 
 /// The `//! Set:` line against the printing it claims to name.
 ///

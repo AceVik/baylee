@@ -1,7 +1,7 @@
 //! Offline checks with two printings whose reminder text differs.
 
 use crate::adopt::{refresh_oracle, set_header_line};
-use crate::check_text::check_oracle_matches_the_printing;
+use crate::check_text::{check_oracle_matches_the_printing, header_disagrees};
 use crate::validate::PrintingTally;
 use baylee_cards_codegen::{layout, scryfall};
 use serde_json::{Value, json};
@@ -129,4 +129,22 @@ fn validation_accepts_the_pinned_oracle_and_rejects_the_reprint_text() {
 fn validation_reports_the_missing_pinned_printing_without_comparing_the_reprint() {
     let fixture = Fixture::new(REPRINT_ORACLE, false);
     assert_eq!(fixture.validate_oracle(), (0, 1));
+}
+
+/// What `scryfall-cache` fetches again: a held payload whose wording the
+/// header no longer shares (Scryfall reworded it since it was fetched), and
+/// nothing over whitespace or a card without the header.
+#[test]
+fn a_header_disagrees_with_a_payload_only_in_its_wording() {
+    let card = |oracle: &str| format!("//! {NAME} — {{2}} — Artifact\n//! Oracle: {oracle}\n");
+    let held = json!({ "oracle_text": REPRINT_ORACLE });
+    assert!(header_disagrees(&card(PINNED_ORACLE), &held));
+    assert!(!header_disagrees(
+        &card(&format!("  {REPRINT_ORACLE}  ")),
+        &held
+    ));
+    assert!(!header_disagrees(
+        &format!("//! {NAME} — {{2}} — Artifact\n"),
+        &held
+    ));
 }

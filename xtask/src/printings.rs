@@ -214,6 +214,83 @@ pub(crate) fn scryfall_cache(root: &Path, cache: &Path, refetch: bool) -> anyhow
         after - before
     );
     fill_pinned_printings(root, &names, &agent, &cache)?;
+    refetch_disagreeing_payloads(root, &names, &agent, &cache)?;
+    Ok(())
+}
+
+/// Fetches again each held payload a card's `//! Oracle:` header disagrees
+/// with: the name's, or the printing the header pins.
+///
+/// A plain run fills what is missing and never looks at what it holds, so a
+/// payload keeps the wording it was fetched with for good. Scryfall rewords
+/// Oracle text now and then, and a header written from a fresher payload then
+/// reads as the card's own defect to `validate` on every machine with an
+/// older cache, while CI, reading Scryfall live, stays green: on 03.12.2026
+/// five cards a batch had added that morning ("When you cycle this card")
+/// failed every local gate against payloads of 21.11. ("When you cycle
+/// Radiant Smite"). One request per disagreeing card; a header that still
+/// disagrees afterwards is `validate`'s finding, and a fetch that fails
+/// leaves the held payload where it was.
+pub(crate) fn refetch_disagreeing_payloads(
+    root: &Path,
+    names: &[String],
+    agent: &ureq::Agent,
+    cache: &Path,
+) -> anyhow::Result<()> {
+    let files = card_files(&root.join(crate::layout::SETS_DIR))?;
+    let (mut disagreeing, mut refetched) = (0usize, 0usize);
+    for name in names {
+        let (Some(path), Some(payload)) =
+            (files.get(&front_face_slug(name)), payload_in(cache, name))
+        else {
+            continue;
+        };
+        let content = fs::read_to_string(path)?;
+        let pinned = header_scryfall_id(&content)
+            .filter(|id| payload.get("id").and_then(serde_json::Value::as_str) != Some(*id));
+        let held = match pinned {
+            Some(id) => scryfall::printing_cache_path(cache, id),
+            None => cache.join(format!("{}.json", stubgen::slug(name))),
+        };
+        let printing = match pinned {
+            // `fill_pinned_printings` fetched it just before, or failed to.
+            Some(_) => match fs::read_to_string(&held)
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+            {
+                Some(printing) => printing,
+                None => continue,
+            },
+            None => payload,
+        };
+        if !crate::check_text::header_disagrees(&content, &printing) {
+            continue;
+        }
+        disagreeing += 1;
+        let aside = held.with_extension("json.stale");
+        fs::rename(&held, &aside)?;
+        let fetched = match pinned {
+            Some(id) => scryfall::fetch_printing(id, agent, cache).map(drop),
+            None => scryfall::fetch_named(name, agent, cache).map(drop),
+        };
+        match fetched {
+            Ok(()) => {
+                fs::remove_file(&aside)?;
+                refetched += 1;
+            }
+            Err(error) => {
+                fs::rename(&aside, &held)?;
+                eprintln!(
+                    "scryfall cache: {name} could not be fetched again ({error}); \
+                     the held payload stays"
+                );
+            }
+        }
+    }
+    println!(
+        "scryfall cache: {disagreeing} header(s) disagree with their held payload \
+         ({refetched} fetched again this run)"
+    );
     Ok(())
 }
 

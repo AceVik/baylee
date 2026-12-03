@@ -25,11 +25,7 @@ pub(crate) fn check_oracle_matches_the_printing(
             return;
         }
     };
-    let header = content
-        .lines()
-        .filter_map(|line| line.strip_prefix("//! Oracle:"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let header = oracle_header(content);
     let printed = printed_text(printing);
     tally.oracle += 1;
     if squash(&header) == squash(&printed) {
@@ -40,4 +36,21 @@ pub(crate) fn check_oracle_matches_the_printing(
         println!("    {line}");
     }
     *problems += 1;
+}
+
+/// A card's `//! Oracle:` header lines, joined.
+fn oracle_header(content: &str) -> String {
+    content
+        .lines()
+        .filter_map(|line| line.strip_prefix("//! Oracle:"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Whether a card's `//! Oracle:` header says something other than
+/// `printing`, forgiving whitespace as [`check_oracle_matches_the_printing`]
+/// does. A card with no such header disagrees with nothing here.
+pub(crate) fn header_disagrees(content: &str, printing: &serde_json::Value) -> bool {
+    let header = oracle_header(content);
+    !header.is_empty() && squash(&header) != squash(&printed_text(printing))
 }
