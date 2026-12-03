@@ -327,6 +327,7 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "TD0/boltslinger", text: include_str!("../../../../data/decks/precon/TD0/boltslinger.txt") },
     Precon { key: "THS/anthousa-s-army", text: include_str!("../../../../data/decks/precon/THS/anthousa-s-army.txt") },
     Precon { key: "THS/manipulative-monstrosities", text: include_str!("../../../../data/decks/precon/THS/manipulative-monstrosities.txt") },
+    Precon { key: "TOR/grave-danger", text: include_str!("../../../../data/decks/precon/TOR/grave-danger.txt") },
     Precon { key: "TOR/sacrilege", text: include_str!("../../../../data/decks/precon/TOR/sacrilege.txt") },
     Precon { key: "UDS/battle-surge-enhanced-deck", text: include_str!("../../../../data/decks/precon/UDS/battle-surge-enhanced-deck.txt") },
     Precon { key: "ULG/crusher", text: include_str!("../../../../data/decks/precon/ULG/crusher.txt") },
