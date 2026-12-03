@@ -21,6 +21,10 @@ use std::{
 
 const CACHE_SCHEMA: &str = "failure_terminal_research_cache_v1";
 const MAX_FRAME: u64 = 64 * 1024 * 1024;
+/// `card_structure.json` grows with the pool, about 2.4 KB a card: the 27,817
+/// cards of 03.12.2026 passed [`MAX_FRAME`], and the research cache refused
+/// every collection made on them.
+const MAX_STRUCTURE: u64 = 256 * 1024 * 1024;
 const MAX_EPISODE: u64 = 2 * 1024 * 1024 * 1024;
 const DATA_MAGIC: &[u8; 8] = b"BRC1\x01\0\0\0";
 const INDEX_MAGIC: &[u8; 8] = b"BRI1\x01\0\0\0";
@@ -61,9 +65,12 @@ fn bound(root: &Path, name: &str) -> Result<PathBuf> {
     Ok(path)
 }
 fn read_json(path: &Path) -> Result<Value> {
+    read_json_within(path, MAX_FRAME)
+}
+fn read_json_within(path: &Path, limit: u64) -> Result<Value> {
     regular(path)?;
     ensure!(
-        path.metadata()?.len() <= MAX_FRAME,
+        path.metadata()?.len() <= limit,
         "research metadata exceeds size limit"
     );
     files::read_json(path)

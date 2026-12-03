@@ -58,7 +58,7 @@ fn scan(
     source: &source::Source,
     mut frame: impl FnMut(&[u8], &rows::Metadata, u64) -> Result<()>,
 ) -> Result<Vec<Value>> {
-    let structure = read_json(&source.root.join("card_structure.json"))?;
+    let structure = read_json_within(&source.root.join("card_structure.json"), MAX_STRUCTURE)?;
     let roots: BTreeMap<String, u32> = serde_json::from_value(structure["roots"].clone())?;
     let encoder = uint(&source.manifest["encoder_version"])?;
     let mut histories = Vec::new();
