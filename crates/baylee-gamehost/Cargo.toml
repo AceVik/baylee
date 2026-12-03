@@ -33,6 +33,9 @@ foresight = ["baylee-engine/fork"]
 simulation = ["foresight"]
 
 [dependencies]
+# The Advent doors as data (catalogue and presets); `advent_puzzles` launches
+# and verifies them on a real `Session` and re-exports the rest.
+baylee-advent.workspace = true
 baylee-ai.workspace = true
 # The build a record's header names, which decides how a replay checks it
 # (`record::this_build`). No dependencies of its own.

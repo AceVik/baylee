@@ -882,6 +882,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-advent"
+version = "0.3.1-beta.o1"
+dependencies = [
+ "baylee-cards",
+ "baylee-cards-pool",
+ "baylee-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "baylee-agent"
 version = "0.3.1-beta.o1"
 dependencies = [
@@ -2200,6 +2211,7 @@ dependencies = [
 name = "baylee-gamehost"
 version = "0.3.1-beta.o1"
 dependencies = [
+ "baylee-advent",
  "baylee-ai",
  "baylee-build",
  "baylee-cards",

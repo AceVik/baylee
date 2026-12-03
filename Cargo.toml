@@ -70,6 +70,7 @@ baylee-local-host = { path = "crates/baylee-local-host" }
 baylee-record = { path = "crates/baylee-record" }
 baylee-local-link = { path = "crates/baylee-local-link" }
 baylee-gamehost = { path = "crates/baylee-gamehost" }
+baylee-advent = { path = "crates/baylee-advent" }
 baylee-engine-server = { path = "crates/baylee-engine-server" }
 baylee-agent = { path = "crates/baylee-agent" }
 baylee-worker = { path = "crates/baylee-worker" }

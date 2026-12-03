@@ -1,0 +1,23 @@
+[package]
+name = "baylee-advent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The 24 Advent Calendar puzzles as data: catalogue and deterministic presets, no rules"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-core.workspace = true
+# A door's cards are looked up by name (`decks::by_name`) and printed
+# with their reference printing; the registry, not the engine.
+baylee-cards.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+# The tests look cards up, so they hold the pool (`baylee-cards-pool`).
+baylee-cards-pool.workspace = true
+serde_json.workspace = true
