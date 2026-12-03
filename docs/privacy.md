@@ -319,6 +319,34 @@ account, only the accounts on the profile's list, or nobody.
   naming the admin, the profile id, the policy, and the account ids added
   or taken off; never a username, display name or handle.
 
+## The assistant
+
+The client's assistant (`docs/client.md` §"The assistant") is Baylee
+Central's: the client sends what the player asks for to Central under the
+player's Central session, and Central asks the language model the operator
+configured. What goes out, by place:
+
+- **The builder's search**: the player's sentence and the box's current
+  filter.
+- **A new table**: the sentence and the clocks the form lists (and the house
+  AI's levels, a list the form sends empty today); never the table's name,
+  password or anything else already typed into the form.
+- **The import dialog**: the pasted text as it is, up to 60,000 characters,
+  and only when the player presses "Read with the assistant". No link is
+  ever fetched.
+
+Each carries the client's language and the chosen tier, nothing else. The
+provider learns no one (Central's `docs/assistant.md` §6): no account id,
+name, tag or address, no `user` or metadata field. Central keeps a job in
+memory until it is read, at most two minutes after it finished, and the
+daily counts per account in memory too (a restart forgets them); it logs a
+job's task, tier, outcome, duration and token counts, never the words, the
+filter, the pasted text or the answer. The client keeps none of them past
+the screen: the only thing it stores is the name of the provider whose
+privacy sentence it showed (`ClientSettings::assistant_told`), so the
+sentence stands again when Central names another. The words never reach the
+client's log or dev-control's `/state`.
+
 ## Accounts
 
 `crates/baylee-db/src/entity/account.rs`. The gateway writes a guest
@@ -1314,3 +1342,8 @@ to weigh, not conclusions.
    public.
 6. **Reports:** a screenshot can show other players' names, and the text
    the player writes can contain anything; neither is filtered.
+7. **The assistant's provider** (§"The assistant") receives what a player
+   asks and what they paste. Central's privacy text must name the provider
+   as a recipient before the operator switches the assistant on in
+   production (Central's `docs/assistant.md` §6; an owner decision, like
+   the provider itself).
