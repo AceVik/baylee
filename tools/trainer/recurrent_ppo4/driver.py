@@ -99,6 +99,7 @@ def main() -> None:
     from policy_training4.drift import Drift,CONTRACT as DRIFT_CONTRACT
     from .supervised import supervised_loss
     from policy_training4.targets import prepare_policy_targets,BEHAVIOR_DENOMINATORS
+    from policy_training4.breakdown import AdvantageBreakdown
     ap=argparse.ArgumentParser(description='FP32 full-model recurrent PPO with current-policy burn-in and collection-wide KL rollback')
     ap.add_argument('--init',required=True)
     ap.add_argument('--rollout-data','--rollout',dest='rollout_data',required=True)
@@ -110,6 +111,10 @@ def main() -> None:
                     help='Like --audit-only, then the PPO policy gradient of each half of the learner histories '
                     'at the source weights (--batch-size lanes): their cosine, and the norms of the policy and '
                     'value gradients over all parameters and the trunk alone (recurrent_ppo4.probe); no update')
+    ap.add_argument('--advantage-breakdown',action='store_true',
+                    help='With --audit-only or --gradient-probe: the audit\'s decisions by prompt kind and chosen '
+                    'action variant, certified and not, with their advantage and chosen probability; Priority '
+                    'split by whether the menu offered a mana ability (policy_training4.breakdown)')
     ap.add_argument('--behavior-denominator',choices=BEHAVIOR_DENOMINATORS,default=None,
                     help='PPO denominator: the recorded executed-action probability (default) or, for '
                     'exploration records (eval4 --explore-rules), their behaviour mixture; such data names one')
@@ -182,6 +187,8 @@ def main() -> None:
         ap.error('--episode-batch must be non-negative and --audit-every positive')
     if args.loader_workers<-1:
         ap.error('--loader-workers must be -1 (automatic) or more')
+    if args.advantage_breakdown and not (args.audit_only or args.gradient_probe):
+        ap.error('--advantage-breakdown reports an audit: use it with --audit-only or --gradient-probe')
     if args.audit_batch_size<0:
         ap.error('--audit-batch-size must be non-negative')
     audit_lanes=args.audit_batch_size or args.batch_size
@@ -268,7 +275,8 @@ def main() -> None:
                                  fit_data=fit_data)
             fit_data=None
         audit=prepare_policy_targets(net,dataset,device,batch_size=audit_lanes,board_chunk=0,
-                                     denominator=args.behavior_denominator,critic=critic,thinking_steps=2)
+                                     denominator=args.behavior_denominator,critic=critic,thinking_steps=2,
+                                     breakdown=AdvantageBreakdown(dataset) if args.advantage_breakdown else None)
         resources.callback(dataset._policy_targets_directory.cleanup)
         check_audit(admission,audit)
         critic=None  # its values are in the target cache

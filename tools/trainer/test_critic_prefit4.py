@@ -43,10 +43,11 @@ def save_net(net, path, forest, encoder=7):
                     structure=forest, state_dict=net.state_dict()), path)
 
 
-def write_collection(root, net, seed=5, house_games=()):
+def write_collection(root, net, seed=5, house_games=(), edit=None):
     """Nine one-seat learner games of two present seats, decisions at odd cursors with the net's
     own probabilities, outcomes the side's win, and a source checkpoint with its admission.
-    `seed` draws the features; the house answers `house_games` without a probability."""
+    `seed` draws the features; the house answers `house_games` without a probability; `edit`
+    may change each step before its probability is recorded."""
     data = root / 'data'
     data.mkdir()
     write_dataset(data, [5 + game % 3 for game in range(GAMES)], candidates=3)
@@ -73,6 +74,8 @@ def write_collection(root, net, seed=5, house_games=()):
                    target={'single_idx': cursor % 3, 'scalar_norm': 0.},
                    provenance={'source': 'House' if house else 'Net', 'has_logprob': answered,
                                'behavior_logprob': 0., 'temperature': .7, 'thinking_steps': 2 if answered else 0})
+        if edit is not None:
+            edit(row)
 
     def write_rows():
         with gzip.open(data / 'train/steps.jsonl.gz', 'wt') as stream:
