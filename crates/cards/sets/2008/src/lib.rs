@@ -149,6 +149,8 @@ pub mod boon_reflection;
 pub mod borderland_behemoth;
 #[path = "mor/bosk_banneret.rs"]
 pub mod bosk_banneret;
+#[path = "mor/bramblewood_paragon.rs"]
+pub mod bramblewood_paragon;
 #[path = "ala/branching_bolt.rs"]
 pub mod branching_bolt;
 #[path = "shm/briarberry_cohort.rs"]
@@ -177,6 +179,8 @@ pub mod call_the_skybreaker;
 pub mod call_to_heel;
 #[path = "eve/canker_abomination.rs"]
 pub mod canker_abomination;
+#[path = "eve/cankerous_thirst.rs"]
+pub mod cankerous_thirst;
 #[path = "ala/carrion_thrash.rs"]
 pub mod carrion_thrash;
 #[path = "eve/cascade_bluffs.rs"]
@@ -483,6 +487,8 @@ pub mod gift_of_the_deity;
 pub mod gilder_bairn;
 #[path = "shm/glamer_spinners.rs"]
 pub mod glamer_spinners;
+#[path = "eve/glamerdye.rs"]
+pub mod glamerdye;
 #[path = "ala/glaze_fiend.rs"]
 pub mod glaze_fiend;
 #[path = "shm/gleeful_sabotage.rs"]
@@ -597,6 +603,8 @@ pub mod incurable_ogre;
 pub mod indigo_faerie;
 #[path = "mor/indomitable_ancients.rs"]
 pub mod indomitable_ancients;
+#[path = "shm/inescapable_brute.rs"]
+pub mod inescapable_brute;
 #[path = "mor/ink_dissolver.rs"]
 pub mod ink_dissolver;
 #[path = "shm/inkfathom_infiltrator.rs"]
@@ -739,6 +747,8 @@ pub mod memory_erosion;
 pub mod memory_plunder;
 #[path = "shm/memory_sluice.rs"]
 pub mod memory_sluice;
+#[path = "shm/mercy_killing.rs"]
+pub mod mercy_killing;
 #[path = "eve/merrow_bonegnawer.rs"]
 pub mod merrow_bonegnawer;
 #[path = "shm/merrow_grimeblotter.rs"]
@@ -867,6 +877,8 @@ pub mod offalsnout;
 pub mod old_ghastbark;
 #[path = "ala/onyx_goblet.rs"]
 pub mod onyx_goblet;
+#[path = "mor/oona_s_blackguard.rs"]
+pub mod oona_s_blackguard;
 #[path = "shm/oona_s_gatewarden.rs"]
 pub mod oona_s_gatewarden;
 #[path = "eve/oona_s_grace.rs"]
@@ -939,6 +951,8 @@ pub mod puppet_conjurer;
 pub mod puppeteer_clique;
 #[path = "shm/puresight_merrow.rs"]
 pub mod puresight_merrow;
+#[path = "shm/put_away.rs"]
+pub mod put_away;
 #[path = "shm/pyre_charger.rs"]
 pub mod pyre_charger;
 #[path = "mor/pyroclast_consul.rs"]
@@ -983,6 +997,8 @@ pub mod recumbent_bliss;
 pub mod redeem_the_lost;
 #[path = "eve/regal_force.rs"]
 pub mod regal_force;
+#[path = "eve/rekindled_flame.rs"]
+pub mod rekindled_flame;
 #[path = "shm/reknit.rs"]
 pub mod reknit;
 #[path = "mor/release_the_ants.rs"]
@@ -1065,6 +1081,8 @@ pub mod safehold_elite;
 pub mod safehold_sentry;
 #[path = "shm/safewright_quest.rs"]
 pub mod safewright_quest;
+#[path = "mor/sage_of_fables.rs"]
+pub mod sage_of_fables;
 #[path = "mor/sage_s_dousing.rs"]
 pub mod sage_s_dousing;
 #[path = "ala/salvage_titan.rs"]
@@ -1103,6 +1121,8 @@ pub mod scourge_devil;
 pub mod scourge_of_the_nobilis;
 #[path = "ala/scourglass.rs"]
 pub mod scourglass;
+#[path = "shm/scrapbasket.rs"]
+pub mod scrapbasket;
 #[path = "shm/scuttlemutt.rs"]
 pub mod scuttlemutt;
 #[path = "shm/scuzzback_marauders.rs"]
@@ -1233,6 +1253,8 @@ pub mod squeaking_pie_grubfellows;
 pub mod stalker_hag;
 #[path = "shm/steel_of_the_godhead.rs"]
 pub mod steel_of_the_godhead;
+#[path = "ala/steelclad_serpent.rs"]
+pub mod steelclad_serpent;
 #[path = "mor/stenchskipper.rs"]
 pub mod stenchskipper;
 #[path = "ala/steward_of_valeron.rs"]
@@ -1429,6 +1451,8 @@ pub mod weight_of_conscience;
 pub mod weirding_shaman;
 #[path = "ala/welkin_guide.rs"]
 pub mod welkin_guide;
+#[path = "shm/wheel_of_sun_and_moon.rs"]
+pub mod wheel_of_sun_and_moon;
 #[path = "ala/where_ancients_tread.rs"]
 pub mod where_ancients_tread;
 #[path = "shm/whimwader.rs"]
@@ -1439,6 +1463,8 @@ pub mod wicker_warcrawler;
 pub mod wickerbough_elder;
 #[path = "ala/wild_nacatl.rs"]
 pub mod wild_nacatl;
+#[path = "shm/wild_swing.rs"]
+pub mod wild_swing;
 #[path = "eve/wilderness_hypnotist.rs"]
 pub mod wilderness_hypnotist;
 #[path = "shm/wildslayer_elves.rs"]

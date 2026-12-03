@@ -118,3 +118,30 @@ f4497af5-8b81-46b3-bb52-eaed1999809b	Unexpected Request	engine-gap: Unattach { t
 57098671-016e-4adb-ba7d-ab2dd2bc34e3	Valleymaker	reader-gap: mana sheet row cannot name its printed sentence
 be8b36ce-52c1-4ca0-9141-4c9a80dca3ea	Victory Chimes	reader-gap: mana sheet row cannot name its printed sentence
 fc25ca51-f351-4877-a092-525fb48524a1	Captive Audience	lint-gap: departed_control_tests flags "enters under the control of an opponent" as player control
+8845ba0d-c2f4-49e4-b06e-54a06a8297e0	Brine Comber // Brinebound Gift	reader-gap: emits nonexistent Filter::AURA
+3c2de008-5747-49c0-89c1-83331cb55896	Silence the Believers	reader-gap: emits nonexistent Filter::AURA
+07995092-af6c-43b8-b30b-17e020ead37c	Thunderous Debut	reader-gap: emits nonexistent Condition::WasBargained instead of Bargained
+473da1b6-232b-4428-a66d-30262246b47a	Emeria Shepherd	reader-gap: emits nonexistent Effect::IfObjectMatches instead of IfTargetMatches
+b6e87f78-d4dd-44b2-bf70-92436ce583c9	Fearsome Awakening	reader-gap: Effect::AddCounter emits nonexistent target field
+a354b7f3-bfd0-47c6-bb16-1a5f8e26467d	Lost in the Woods	reader-gap: emits nonexistent Effect::RemoveFromCombat
+09d7a2d5-9e6e-4d84-8f97-c36b11ccc6fb	The Sea Devils	reader-gap: emits nonexistent TargetSpec::Target
+2a573cc3-0a2f-4f06-bbac-c762adb9bae4	Talara's Bane	reader-gap: Effect::ForEachRemembered omits required filter field
+b4d970ed-f332-440c-8c2f-8a8a0191410b	Endrider Catalyzer	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
+7c98626b-ba97-4d1e-9be7-291480ae8d22	Gas Guzzler	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
+cd45a29f-73bc-435c-9d50-09a4ecaa77be	Howlsquad Heavy	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
+94868faf-9e88-4221-8db6-3ad10aa02da5	Kickoff Celebrations	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
+67ff2880-1998-48e9-88c7-2aa012697401	Littjara Kinseekers	lint-gap: validate check_text requires Filter::ControlledByYou
+18ac2282-83af-4acc-b20b-6a95771da688	Loxodon Smiter	lint-gap: validate check_text requires Filter::ControlledByOpponent beside PutOntoBattlefieldOnOpponentDiscard
+5b04a337-3152-481e-973f-a11dbd615f93	Nullhide Ferox	lint-gap: validate check_text requires Filter::ControlledByOpponent beside PutOntoBattlefieldOnOpponentDiscard
+ee2ab1ab-be1e-4e56-99f2-7784f7350b41	Obstinate Baloth	lint-gap: validate check_text requires Filter::ControlledByOpponent beside PutOntoBattlefieldOnOpponentDiscard
+523c244b-7292-40c7-8b12-27106fffe63f	Overflow Submatrix	reader-gap: validate check_optional flags "you may" omitted in codegen
+8ace9425-fcdd-45b0-abf0-1a7d601de25e	Slimefoot's Survey	reader-gap: spells basic land search as five subtypes instead of SupertypeSet::BASIC
+d608a3fa-faee-44a4-9ab6-be701d3b7a49	Starting Column	lint-gap: every_grant_is_found_on_its_own_face flags Max speed Static grant missing line
+ad64b05a-4702-47ef-a81e-1b481e57ab55	Synchronized Eviction	lint-gap: validate check_text requires Filter::ControlledByYou
+2441696b-a9ba-4813-ba2e-e71f85281d05	Wilt-Leaf Liege	lint-gap: validate check_text requires Filter::ControlledByOpponent beside PutOntoBattlefieldOnOpponentDiscard
+1863ba60-f786-4e52-90fc-f3135ca0257f	Heaven Sent	engine-gap: Effect::ExileWithPermission { target: TargetSpec::ThisObject } unread by resolver in this_object_tests
+a7ac5d98-805e-4212-be94-333a0c0c44a7	Brudiclad, Telchor Engineer	engine-gap: BecomeCopy { subject: This, original: EventObject } unread by engine in this_object_tests
+cbd483b5-5554-43ed-a729-535d01b0d5d3	Jace Reawakened	engine-gap: Effect::Plot { target: TargetSpec::EventObject } unread by engine in this_object_tests
+9b3ddd31-c058-4846-8784-25c7a9bbcb31	Kellan Joins Up	engine-gap: Effect::Plot { target: TargetSpec::EventObject } unread by engine in this_object_tests
+41246140-4b44-40c4-b92b-501e49c50bf7	Make Your Own Luck	engine-gap: Effect::Plot { target: TargetSpec::EventObject } unread by engine in this_object_tests
+8a5259cc-224d-4748-b764-63ad0e4e02f1	The Moment	engine-gap: upkeep time counter trigger requires #166 AI regression guard

@@ -21,6 +21,8 @@ pub mod abyssal_persecutor;
 pub mod accorder_s_shield;
 #[path = "som/acid_web_spider.rs"]
 pub mod acid_web_spider;
+#[path = "wwk/admonition_angel.rs"]
+pub mod admonition_angel;
 #[path = "m11/aether_adept.rs"]
 pub mod aether_adept;
 #[path = "wwk/aether_tradewinds.rs"]
@@ -125,6 +127,8 @@ pub mod blackcleave_goblin;
 pub mod blade_tribe_berserkers;
 #[path = "som/bladed_pinions.rs"]
 pub mod bladed_pinions;
+#[path = "som/bleak_coven_vampires.rs"]
+pub mod bleak_coven_vampires;
 #[path = "som/blight_mamba.rs"]
 pub mod blight_mamba;
 #[path = "som/blistergrub.rs"]
@@ -151,6 +155,8 @@ pub mod bojuka_brigand;
 pub mod bonds_of_quicksilver;
 #[path = "roe/bramblesnap.rs"]
 pub mod bramblesnap;
+#[path = "roe/brimstone_mage.rs"]
+pub mod brimstone_mage;
 #[path = "m11/brindle_boar.rs"]
 pub mod brindle_boar;
 #[path = "wwk/brink_of_disaster.rs"]
@@ -347,6 +353,8 @@ pub mod emerge_unscathed;
 pub mod emrakul_s_hatcher;
 #[path = "roe/enatu_golem.rs"]
 pub mod enatu_golem;
+#[path = "roe/enclave_cryptologist.rs"]
+pub mod enclave_cryptologist;
 #[path = "wwk/enclave_elite.rs"]
 pub mod enclave_elite;
 #[path = "som/engulfing_slagwurm.rs"]
@@ -483,6 +491,8 @@ pub mod growth_spasm;
 pub mod guard_duty;
 #[path = "wwk/guardian_zendikon.rs"]
 pub mod guardian_zendikon;
+#[path = "proe/guul_draz_assassin.rs"]
+pub mod guul_draz_assassin;
 #[path = "wwk/hada_freeblade.rs"]
 pub mod hada_freeblade;
 #[path = "roe/hada_spy_patrol.rs"]
@@ -519,6 +529,8 @@ pub mod hellcarver_demon;
 pub mod hellion_eruption;
 #[path = "som/hoard_smelter_dragon.rs"]
 pub mod hoard_smelter_dragon;
+#[path = "m11/hoarding_dragon.rs"]
+pub mod hoarding_dragon;
 #[path = "wwk/horizon_drake.rs"]
 pub mod horizon_drake;
 #[path = "som/horizon_spellbomb.rs"]
@@ -575,6 +587,10 @@ pub mod jwari_shapeshifter;
 pub mod kabira_vindicator;
 #[path = "wwk/kalastria_highborn.rs"]
 pub mod kalastria_highborn;
+#[path = "roe/kargan_dragonlord.rs"]
+pub mod kargan_dragonlord;
+#[path = "roe/kazandu_tuskcaller.rs"]
+pub mod kazandu_tuskcaller;
 #[path = "wwk/kazuul_tyrant_of_the_cliffs.rs"]
 pub mod kazuul_tyrant_of_the_cliffs;
 #[path = "roe/keening_stone.rs"]
@@ -775,6 +791,8 @@ pub mod nomads_assembly;
 pub mod not_of_this_world;
 #[path = "wwk/novablast_wurm.rs"]
 pub mod novablast_wurm;
+#[path = "roe/null_champion.rs"]
+pub mod null_champion;
 #[path = "roe/ogre_s_cleaver.rs"]
 pub mod ogre_s_cleaver;
 #[path = "roe/ogre_sentry.rs"]
@@ -957,6 +975,8 @@ pub mod sejiri_steppe;
 pub mod selective_memory;
 #[path = "m11/serra_ascendant.rs"]
 pub mod serra_ascendant;
+#[path = "som/shape_anew.rs"]
+pub mod shape_anew;
 #[path = "roe/shared_discovery.rs"]
 pub mod shared_discovery;
 #[path = "wwk/shoreline_salvager.rs"]
@@ -1085,6 +1105,8 @@ pub mod tajuru_preserver;
 pub mod tangle_angler;
 #[path = "wwk/tectonic_edge.rs"]
 pub mod tectonic_edge;
+#[path = "som/tel_jilad_defiance.rs"]
+pub mod tel_jilad_defiance;
 #[path = "som/tel_jilad_fallen.rs"]
 pub mod tel_jilad_fallen;
 #[path = "som/tempered_steel.rs"]

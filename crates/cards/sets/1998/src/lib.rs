@@ -199,6 +199,8 @@ pub mod claws_of_gix;
 pub mod clear;
 #[path = "usg/cloak_of_mists.rs"]
 pub mod cloak_of_mists;
+#[path = "p02/coastal_wizard.rs"]
+pub mod coastal_wizard;
 #[path = "exo/coat_of_arms.rs"]
 pub mod coat_of_arms;
 #[path = "usg/confiscate.rs"]

@@ -63,6 +63,8 @@ pub mod alex_wilder_runaway;
 pub mod algorithmic_ferocity;
 #[path = "msc/ancestral_communion.rs"]
 pub mod ancestral_communion;
+#[path = "msh/ant_man_colony_commander.rs"]
+pub mod ant_man_colony_commander;
 #[path = "msc/ant_man_elusive_avenger.rs"]
 pub mod ant_man_elusive_avenger;
 #[path = "msc/ant_man_reformed_rogue.rs"]
@@ -111,6 +113,8 @@ pub mod atlantean_skirmisher;
 pub mod atlas_sizable_stooge;
 #[path = "msh/attuma_atlantean_warlord.rs"]
 pub mod attuma_atlantean_warlord;
+#[path = "msc/avenge.rs"]
+pub mod avenge;
 #[path = "msh/avengers_assemble.rs"]
 pub mod avengers_assemble;
 #[path = "msh/avengers_disassembled.rs"]
@@ -195,6 +199,8 @@ pub mod bucky_barnes_eager_ally;
 pub mod bullseye_death_dealer;
 #[path = "sos/burrog_banemaker.rs"]
 pub mod burrog_banemaker;
+#[path = "sos/burrog_barrage.rs"]
+pub mod burrog_barrage;
 #[path = "msc/bushmaster_coiled_henchman.rs"]
 pub mod bushmaster_coiled_henchman;
 #[path = "sos/campus_composer.rs"]
@@ -539,6 +545,8 @@ pub mod hawkeye_s_bow;
 pub mod hawkeye_s_shot;
 #[path = "msc/hawkeye_trick_shot.rs"]
 pub mod hawkeye_trick_shot;
+#[path = "msh/hawkeye_young_avenger.rs"]
+pub mod hawkeye_young_avenger;
 #[path = "msc/heart_shaped_herb.rs"]
 pub mod heart_shaped_herb;
 #[path = "sos/heated_argument.rs"]
@@ -675,6 +683,8 @@ pub mod jocasta_automaton_avenger;
 pub mod k_un_lun_warrior;
 #[path = "msh/ka_zar_of_the_savage_land.rs"]
 pub mod ka_zar_of_the_savage_land;
+#[path = "msc/kang_dynasty.rs"]
+pub mod kang_dynasty;
 #[path = "msh/kang_temporal_tyrant.rs"]
 pub mod kang_temporal_tyrant;
 #[path = "msc/karolina_dean_runaway.rs"]
@@ -697,6 +707,8 @@ pub mod kingpin_wilson_fisk;
 pub mod kirol_history_buff;
 #[path = "msh/klaw_sonic_subjugator.rs"]
 pub mod klaw_sonic_subjugator;
+#[path = "msh/knight_of_wundagore.rs"]
+pub mod knight_of_wundagore;
 #[path = "msh/kree_commandos.rs"]
 pub mod kree_commandos;
 #[path = "msh/kree_sentinel.rs"]
@@ -921,6 +933,8 @@ pub mod postmortem_professor;
 pub mod potioner_s_trove;
 #[path = "msc/power_boost.rs"]
 pub mod power_boost;
+#[path = "psos/pox_plague.rs"]
+pub mod pox_plague;
 #[path = "sos/practiced_scrollsmith.rs"]
 pub mod practiced_scrollsmith;
 #[path = "sos/primary_research.rs"]
@@ -983,6 +997,8 @@ pub mod raft_security_officer;
 pub mod rancorous_archaic;
 #[path = "msh/rapid_rescue.rs"]
 pub mod rapid_rescue;
+#[path = "sos/rapier_wit.rs"]
+pub mod rapier_wit;
 #[path = "sos/rapturous_moment.rs"]
 pub mod rapturous_moment;
 #[path = "sos/rearing_embermare.rs"]
@@ -1001,6 +1017,8 @@ pub mod rehearsed_debater;
 pub mod relic_retriever;
 #[path = "sos/render_speechless.rs"]
 pub mod render_speechless;
+#[path = "soc/renegade_bull.rs"]
+pub mod renegade_bull;
 #[path = "msh/reptil_dinomorpher.rs"]
 pub mod reptil_dinomorpher;
 #[path = "msc/repulsor_bots.rs"]
@@ -1057,6 +1075,8 @@ pub mod secure_detention;
 pub mod send_in_the_pest;
 #[path = "msh/serpent_specialist.rs"]
 pub mod serpent_specialist;
+#[path = "msc/shang_chi_and_the_ten_rings.rs"]
+pub mod shang_chi_and_the_ten_rings;
 #[path = "msc/shang_chi_martial_mentor.rs"]
 pub mod shang_chi_martial_mentor;
 #[path = "sos/shattered_acolyte.rs"]
@@ -1213,6 +1233,8 @@ pub mod team_transmitter;
 pub mod tenured_concocter;
 #[path = "msc/thanos_death_s_consort.rs"]
 pub mod thanos_death_s_consort;
+#[path = "msh/the_astonishing_ant_man.rs"]
+pub mod the_astonishing_ant_man;
 #[path = "msh/the_coming_of_galactus.rs"]
 pub mod the_coming_of_galactus;
 #[path = "psos/the_dawning_archaic.rs"]
@@ -1223,6 +1245,8 @@ pub mod the_fabulous_frog_man;
 pub mod the_falcon_sam_wilson;
 #[path = "msc/the_fantastic_four.rs"]
 pub mod the_fantastic_four;
+#[path = "msc/the_frightful_four.rs"]
+pub mod the_frightful_four;
 #[path = "msc/the_great_mound.rs"]
 pub mod the_great_mound;
 #[path = "msc/the_howling_commandos.rs"]
@@ -1347,6 +1371,8 @@ pub mod unstable_molecule_suit;
 pub mod unsubtle_mockery;
 #[path = "msc/valentina_allegra_de_fontaine.rs"]
 pub mod valentina_allegra_de_fontaine;
+#[path = "msc/valeria_richards_precocious.rs"]
+pub mod valeria_richards_precocious;
 #[path = "msc/valkyrior_skyrider.rs"]
 pub mod valkyrior_skyrider;
 #[path = "soc/vanguard_of_the_restless.rs"]
@@ -1465,5 +1491,7 @@ pub mod zaffai_and_the_tempests;
 pub mod zarda_the_power_princess;
 #[path = "sos/zealous_lorecaster.rs"]
 pub mod zealous_lorecaster;
+#[path = "sos/zimone_s_experiment.rs"]
+pub mod zimone_s_experiment;
 #[path = "msc/zuri_warrior_of_wakanda.rs"]
 pub mod zuri_warrior_of_wakanda;

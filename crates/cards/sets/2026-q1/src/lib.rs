@@ -47,6 +47,8 @@ pub mod arcade_cabinet;
 pub mod armaggon_future_shark;
 #[path = "ecl/ashling_rekindled.rs"]
 pub mod ashling_rekindled;
+#[path = "ecl/ashling_s_command.rs"]
+pub mod ashling_s_command;
 #[path = "ecc/ashling_the_limitless.rs"]
 pub mod ashling_the_limitless;
 #[path = "ecl/assert_perfection.rs"]
@@ -187,6 +189,8 @@ pub mod dawnhand_eulogist;
 pub mod death_in_the_family;
 #[path = "ecl/deceit.rs"]
 pub mod deceit;
+#[path = "pw26/deep_space_scan.rs"]
+pub mod deep_space_scan;
 #[path = "ecl/deepchannel_duelist.rs"]
 pub mod deepchannel_duelist;
 #[path = "ecl/deepway_navigator.rs"]
@@ -265,6 +269,8 @@ pub mod everything_pizza;
 pub mod exploding_barrel;
 #[path = "ecl/explosive_prodigy.rs"]
 pub mod explosive_prodigy;
+#[path = "tmc/fast_forward.rs"]
+pub mod fast_forward;
 #[path = "tmt/featherbrained_filcher.rs"]
 pub mod featherbrained_filcher;
 #[path = "ecl/feed_the_flames.rs"]
@@ -303,6 +309,8 @@ pub mod frog_butler;
 pub mod fugitive_droid;
 #[path = "ecl/gallant_fowlknight.rs"]
 pub mod gallant_fowlknight;
+#[path = "tmc/game_over.rs"]
+pub mod game_over;
 #[path = "ecl/gangly_stompling.rs"]
 pub mod gangly_stompling;
 #[path = "ecl/gathering_stone.rs"]
@@ -389,6 +397,8 @@ pub mod improvised_arsenal;
 pub mod impulsivity;
 #[path = "tmt/insectoid_exterminator.rs"]
 pub mod insectoid_exterminator;
+#[path = "tmc/irma_part_time_mutant.rs"]
+pub mod irma_part_time_mutant;
 #[path = "ecl/iron_shield_elf.rs"]
 pub mod iron_shield_elf;
 #[path = "tmt/jennika_bad_apple_big_sister.rs"]
@@ -529,6 +539,8 @@ pub mod mornsong_aria;
 pub mod mouser_attack;
 #[path = "tmt/mouser_foundry.rs"]
 pub mod mouser_foundry;
+#[path = "tmt/mouser_mark_iii.rs"]
+pub mod mouser_mark_iii;
 #[path = "ecl/mudbutton_cursetosser.rs"]
 pub mod mudbutton_cursetosser;
 #[path = "tmt/mutagen_man_living_ooze.rs"]
@@ -615,12 +627,16 @@ pub mod rain_slicked_copse;
 pub mod raph_mikey_troublemakers;
 #[path = "tmc/raph_s_bravado.rs"]
 pub mod raph_s_bravado;
+#[path = "tmt/raphael_ninja_destroyer.rs"]
+pub mod raphael_ninja_destroyer;
 #[path = "tmt/raphael_the_nightwatcher.rs"]
 pub mod raphael_the_nightwatcher;
 #[path = "tmt/raphael_tough_turtle.rs"]
 pub mod raphael_tough_turtle;
 #[path = "tmc/rat_king_pale_piper.rs"]
 pub mod rat_king_pale_piper;
+#[path = "tmt/rat_king_verminister.rs"]
+pub mod rat_king_verminister;
 #[path = "tmt/ravenous_robots.rs"]
 pub mod ravenous_robots;
 #[path = "tmt/ray_fillet_man_ray.rs"]
@@ -637,6 +653,8 @@ pub mod reluctant_dounguard;
 pub mod renet_temporal_apprentice;
 #[path = "ecl/requiting_hex.rs"]
 pub mod requiting_hex;
+#[path = "ecl/retched_wretch.rs"]
+pub mod retched_wretch;
 #[path = "tmt/retro_mutation.rs"]
 pub mod retro_mutation;
 #[path = "tmt/return_to_the_sewers.rs"]
@@ -667,6 +685,8 @@ pub mod safewright_cavalry;
 pub mod sally_pride_lioness_leader;
 #[path = "ecl/sapling_nursery.rs"]
 pub mod sapling_nursery;
+#[path = "tmt/savanti_romero_time_s_exile.rs"]
+pub mod savanti_romero_time_s_exile;
 #[path = "tmt/saved_by_the_shell.rs"]
 pub mod saved_by_the_shell;
 #[path = "ecl/scarblade_s_malice.rs"]
@@ -765,6 +785,8 @@ pub mod sygg_s_command;
 pub mod sygg_wanderwine_wisdom;
 #[path = "tmt/tainted_treats.rs"]
 pub mod tainted_treats;
+#[path = "ecl/tam_mindful_first_year.rs"]
+pub mod tam_mindful_first_year;
 #[path = "ecl/tanufel_rimespeaker.rs"]
 pub mod tanufel_rimespeaker;
 #[path = "tmt/tcri_building.rs"]
@@ -783,6 +805,8 @@ pub mod the_cloning_of_shredder;
 pub mod the_last_ronin;
 #[path = "ecc/the_reaper_king_no_more.rs"]
 pub mod the_reaper_king_no_more;
+#[path = "ecl/thirst_for_identity.rs"]
+pub mod thirst_for_identity;
 #[path = "ecl/thoughtweft_charge.rs"]
 pub mod thoughtweft_charge;
 #[path = "ecl/thoughtweft_imbuer.rs"]
@@ -837,6 +861,8 @@ pub mod venus_torn_between_worlds;
 pub mod vibrance;
 #[path = "ecc/village_pillagers.rs"]
 pub mod village_pillagers;
+#[path = "ecl/vinebred_brawler.rs"]
+pub mod vinebred_brawler;
 #[path = "ecl/virulent_emissary.rs"]
 pub mod virulent_emissary;
 #[path = "ecl/voracious_tome_skimmer.rs"]

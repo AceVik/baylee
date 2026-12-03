@@ -119,6 +119,8 @@ pub mod cloudhoof_kirin;
 pub mod clutch_of_the_undercity;
 #[path = "rav/coalhauler_swine.rs"]
 pub mod coalhauler_swine;
+#[path = "rav/compulsive_research.rs"]
+pub mod compulsive_research;
 #[path = "rav/conclave_equenaut.rs"]
 pub mod conclave_equenaut;
 #[path = "rav/conclave_phalanx.rs"]
@@ -163,6 +165,8 @@ pub mod deathmask_nezumi;
 pub mod dense_canopy;
 #[path = "sok/descendant_of_kiyomaro.rs"]
 pub mod descendant_of_kiyomaro;
+#[path = "sok/descendant_of_masumaro.rs"]
+pub mod descendant_of_masumaro;
 #[path = "psal/detainment_spell.rs"]
 pub mod detainment_spell;
 #[path = "rav/devouring_light.rs"]
@@ -219,6 +223,8 @@ pub mod erayo_soratami_ascendant;
 pub mod ethereal_usher;
 #[path = "sok/evermind.rs"]
 pub mod evermind;
+#[path = "rav/excruciator.rs"]
+pub mod excruciator;
 #[path = "sok/exile_into_darkness.rs"]
 pub mod exile_into_darkness;
 #[path = "rav/faith_s_fetters.rs"]
@@ -259,6 +265,8 @@ pub mod floodbringer;
 pub mod flow_of_ideas;
 #[path = "rav/followed_footsteps.rs"]
 pub mod followed_footsteps;
+#[path = "sok/footsteps_of_the_goryo.rs"]
+pub mod footsteps_of_the_goryo;
 #[path = "sok/freed_from_the_real.rs"]
 pub mod freed_from_the_real;
 #[path = "psal/freewind_equenaut.rs"]
@@ -319,6 +327,8 @@ pub mod glitterfang;
 pub mod gnarled_mass;
 #[path = "bok/goblin_cohort.rs"]
 pub mod goblin_cohort;
+#[path = "psal/goblin_fire_fiend.rs"]
+pub mod goblin_fire_fiend;
 #[path = "sok/godo_s_irregulars.rs"]
 pub mod godo_s_irregulars;
 #[path = "bok/gods_eye_gate_to_the_reikai.rs"]
@@ -353,6 +363,8 @@ pub mod greater_mossdog;
 pub mod grozoth;
 #[path = "psal/gruul_nodorog.rs"]
 pub mod gruul_nodorog;
+#[path = "psal/gruul_scrapper.rs"]
+pub mod gruul_scrapper;
 #[path = "rav/guardian_of_vitu_ghazi.rs"]
 pub mod guardian_of_vitu_ghazi;
 #[path = "psal/guardian_s_magemark.rs"]
@@ -507,6 +519,8 @@ pub mod kitsune_dawnblade;
 pub mod kitsune_loreweaver;
 #[path = "psok/kiyomaro_first_to_stand.rs"]
 pub mod kiyomaro_first_to_stand;
+#[path = "bok/kumano_s_blessing.rs"]
+pub mod kumano_s_blessing;
 #[path = "sok/kuon_ogre_ascendant.rs"]
 pub mod kuon_ogre_ascendant;
 #[path = "sok/kuro_s_taken.rs"]
@@ -563,6 +577,8 @@ pub mod matsu_tribe_sniper;
 pub mod meishin_the_mind_cage;
 #[path = "bok/mending_hands.rs"]
 pub mod mending_hands;
+#[path = "sok/michiko_konda_truth_seeker.rs"]
+pub mod michiko_konda_truth_seeker;
 #[path = "sok/mikokoro_center_of_the_sea.rs"]
 pub mod mikokoro_center_of_the_sea;
 #[path = "bok/minamo_sightbender.rs"]
@@ -591,6 +607,8 @@ pub mod moroii;
 pub mod mortipede;
 #[path = "rav/muddle_the_mixture.rs"]
 pub mod muddle_the_mixture;
+#[path = "psal/nacatl_war_pride.rs"]
+pub mod nacatl_war_pride;
 #[path = "psal/necromantic_thirst.rs"]
 pub mod necromantic_thirst;
 #[path = "rav/necroplasm.rs"]
@@ -837,6 +855,8 @@ pub mod sisters_of_stone_death;
 pub mod skarrg_the_rage_pits;
 #[path = "sok/skull_collector.rs"]
 pub mod skull_collector;
+#[path = "bok/skullsnatcher.rs"]
+pub mod skullsnatcher;
 #[path = "sok/skyfire_kirin.rs"]
 pub mod skyfire_kirin;
 #[path = "pal05/skyknight_legionnaire.rs"]
@@ -917,6 +937,8 @@ pub mod takenuma_bleeder;
 pub mod tattered_drake;
 #[path = "bok/teardrop_kami.rs"]
 pub mod teardrop_kami;
+#[path = "rav/telling_time.rs"]
+pub mod telling_time;
 #[path = "rav/temple_garden.rs"]
 pub mod temple_garden;
 #[path = "bok/tendo_ice_bridge.rs"]

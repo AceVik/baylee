@@ -183,6 +183,8 @@ pub mod bloodwater_entity;
 pub mod blossom_dryad;
 #[path = "hou/blur_of_blades.rs"]
 pub mod blur_of_blades;
+#[path = "xln/bonded_horncrest.rs"]
+pub mod bonded_horncrest;
 #[path = "akh/bone_picker.rs"]
 pub mod bone_picker;
 #[path = "c17/boneyard_scourge.rs"]
@@ -347,6 +349,8 @@ pub mod deadeye_tracker;
 pub mod deathgorge_scavenger;
 #[path = "xln/deathless_ancient.rs"]
 pub mod deathless_ancient;
+#[path = "akh/decimator_beetle.rs"]
+pub mod decimator_beetle;
 #[path = "akh/decision_paralysis.rs"]
 pub mod decision_paralysis;
 #[path = "aer/decommission.rs"]
@@ -477,6 +481,8 @@ pub mod emberhorn_minotaur;
 pub mod embraal_gear_smasher;
 #[path = "xln/emissary_of_sunrise.rs"]
 pub mod emissary_of_sunrise;
+#[path = "pxln/emperor_s_vanguard.rs"]
+pub mod emperor_s_vanguard;
 #[path = "xln/encampment_keeper.rs"]
 pub mod encampment_keeper;
 #[path = "hou/endless_sands.rs"]
@@ -569,6 +575,8 @@ pub mod galestrike;
 pub mod ghirapur_osprey;
 #[path = "akh/gideon_martial_paragon.rs"]
 pub mod gideon_martial_paragon;
+#[path = "akh/gideon_of_the_trials.rs"]
+pub mod gideon_of_the_trials;
 #[path = "hou/gideon_s_defeat.rs"]
 pub mod gideon_s_defeat;
 #[path = "akh/gideon_s_intervention.rs"]
@@ -711,6 +719,8 @@ pub mod hostile_desert;
 pub mod hour_of_devastation;
 #[path = "hou/hour_of_eternity.rs"]
 pub mod hour_of_eternity;
+#[path = "hou/hour_of_glory.rs"]
+pub mod hour_of_glory;
 #[path = "hou/hour_of_promise.rs"]
 pub mod hour_of_promise;
 #[path = "hou/hour_of_revelation.rs"]
@@ -785,6 +795,8 @@ pub mod ixalli_s_diviner;
 pub mod ixalli_s_keeper;
 #[path = "c17/izzet_chemister.rs"]
 pub mod izzet_chemister;
+#[path = "pxln/jace_cunning_castaway.rs"]
+pub mod jace_cunning_castaway;
 #[path = "xln/jace_ingenious_mind_mage.rs"]
 pub mod jace_ingenious_mind_mage;
 #[path = "xln/jace_s_sentinel.rs"]
@@ -817,6 +829,8 @@ pub mod kindred_boon;
 pub mod kindred_charge;
 #[path = "c17/kindred_discovery.rs"]
 pub mod kindred_discovery;
+#[path = "c17/kindred_dominance.rs"]
+pub mod kindred_dominance;
 #[path = "c17/kindred_summons.rs"]
 pub mod kindred_summons;
 #[path = "xln/kinjalli_s_caller.rs"]
@@ -915,6 +929,8 @@ pub mod merciless_eternal;
 pub mod merciless_javelineer;
 #[path = "xln/merfolk_branchwalker.rs"]
 pub mod merfolk_branchwalker;
+#[path = "aer/metallic_mimic.rs"]
+pub mod metallic_mimic;
 #[path = "aer/metallic_rebuke.rs"]
 pub mod metallic_rebuke;
 #[path = "akh/miasmic_mummy.rs"]
@@ -991,6 +1007,8 @@ pub mod oketra_s_avenger;
 pub mod oketra_s_last_mercy;
 #[path = "akh/oketra_s_monument.rs"]
 pub mod oketra_s_monument;
+#[path = "akh/oketra_the_true.rs"]
+pub mod oketra_the_true;
 #[path = "pxln/old_growth_dryads.rs"]
 pub mod old_growth_dryads;
 #[path = "hou/ominous_sphinx.rs"]
@@ -1173,6 +1191,8 @@ pub mod rhonas_s_last_stand;
 pub mod rhonas_s_monument;
 #[path = "hou/rhonas_s_stalwart.rs"]
 pub mod rhonas_s_stalwart;
+#[path = "akh/rhonas_the_indomitable.rs"]
+pub mod rhonas_the_indomitable;
 #[path = "hou/riddleform.rs"]
 pub mod riddleform;
 #[path = "aer/ridgescale_tusker.rs"]
@@ -1231,6 +1251,8 @@ pub mod sandwurm_convergence;
 pub mod sanguine_sacrament;
 #[path = "xln/savage_stomp.rs"]
 pub mod savage_stomp;
+#[path = "hou/saving_grace.rs"]
+pub mod saving_grace;
 #[path = "akh/scaled_behemoth.rs"]
 pub mod scaled_behemoth;
 #[path = "c17/scalelord_reckoner.rs"]
@@ -1279,6 +1301,8 @@ pub mod shaper_apprentice;
 pub mod shapers_of_nature;
 #[path = "pxln/shapers_sanctuary.rs"]
 pub mod shapers_sanctuary;
+#[path = "akh/shed_weakness.rs"]
+pub mod shed_weakness;
 #[path = "hou/shefet_dunes.rs"]
 pub mod shefet_dunes;
 #[path = "akh/shefet_monitor.rs"]
@@ -1399,6 +1423,8 @@ pub mod struggle;
 pub mod sun_blessed_mount;
 #[path = "xln/sun_crowned_hunters.rs"]
 pub mod sun_crowned_hunters;
+#[path = "pxln/sunbird_s_invocation.rs"]
+pub mod sunbird_s_invocation;
 #[path = "xln/sunrise_seeker.rs"]
 pub mod sunrise_seeker;
 #[path = "akh/sunscorched_desert.rs"]
@@ -1447,6 +1473,8 @@ pub mod tempest_caller;
 pub mod tenacious_hunter;
 #[path = "xln/territorial_hammerskull.rs"]
 pub mod territorial_hammerskull;
+#[path = "c17/territorial_hellkite.rs"]
+pub mod territorial_hellkite;
 #[path = "aer/tezzeret_s_betrayal.rs"]
 pub mod tezzeret_s_betrayal;
 #[path = "aer/tezzeret_s_simulacrum.rs"]

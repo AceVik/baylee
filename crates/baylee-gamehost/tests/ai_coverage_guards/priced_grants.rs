@@ -79,6 +79,9 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
     // `baylee-gamehost::view::tests::grants::granted_mana_refuses_a_priced_grant`
     // also builds Ninja Pizza + Bagel and Schmear, asserts the projection
     // omits free mana, sacrifices the Food, and verifies `{G}` enters the pool.
+    // `check_goldspan_dragon_priced_grant` also pairs Goldspan Dragon with
+    // Mimic (a Treasure artifact), checks both mana fields stay `None`,
+    // sacrifices the Treasure, and verifies `{R}{R}` enters the pool.
     // None of these grants can be planned by the AI today;
     // docs/ai-coverage-todo.md records the price-aware planning debt.
     // Sort names so this is membership, independent of generated index order.
@@ -89,6 +92,7 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
         [
             "Basal Sliver",
             "Forgotten Monument",
+            "Goldspan Dragon",
             "Ninja Pizza",
             "Rain of Filth"
         ],

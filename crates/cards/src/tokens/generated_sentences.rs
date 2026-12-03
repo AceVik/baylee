@@ -644,4 +644,19 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
             "When enchanted creature dies, it deals 1 damage to its controller and you create a Treasure token.",
         ],
     ),
+    // Riftmarked Knight.
+    (
+        &token::KNIGHT_2_2_BLACK_FLANKING_HASTE_PROTECTION_FROM_WHITE,
+        &["Protection from white"],
+    ),
+    // Vrondiss, Rage of Ancients.
+    (
+        &token::DRAGON_SPIRIT_5_4_RED_GREEN_A298B0A27,
+        &["When this token deals damage, sacrifice it."],
+    ),
+    // Jace, Cunning Castaway.
+    (
+        &token::ILLUSION_2_2_BLUE_A7EAAD797,
+        &["When this token becomes the target of a spell, sacrifice it."],
+    ),
 ];

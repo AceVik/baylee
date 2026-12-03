@@ -16,6 +16,7 @@ Main deck:
   1× Blighted Woodland
   1× Coiling Oracle
   1× Command Tower
+  1× Compulsive Research
   1× Coral Atoll
   1× Counterspell
   1× Cultivate
@@ -39,6 +40,7 @@ Main deck:
   1× Molimo, Maro-Sorcerer
   1× Mulldrifter
   1× Murkfiend Liege
+  1× Nezahal, Primal Tide
   1× Peel from Reality
   1× Rampaging Baloths
   1× Rampant Growth
@@ -79,6 +81,7 @@ Main deck:
   1× Bane of Progress
   1× Belonging
   1× Blasphemous Act
+  1× Cavalier of Thorns
   1× Chromatic Lantern
   1× Cream of the Crop
   1× Crib Swap
@@ -91,6 +94,3 @@ Main deck:
   1× Fellwar Stone
   1× Fertile Ground
   1× Flamebraider
-  1× Flamekin Village
-  1× Foundation Breaker
-  1× Frontier Bivouac

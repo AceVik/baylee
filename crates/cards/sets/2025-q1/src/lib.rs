@@ -205,6 +205,8 @@ pub mod hazard_of_the_dunes;
 pub mod hazoret_godseeker;
 #[path = "dft/hellish_sideswipe.rs"]
 pub mod hellish_sideswipe;
+#[path = "dft/hour_of_victory.rs"]
+pub mod hour_of_victory;
 #[path = "dft/howler_s_heavy.rs"]
 pub mod howler_s_heavy;
 #[path = "dft/hulldrifter.rs"]
@@ -287,6 +289,8 @@ pub mod pactdoll_terror;
 pub mod pedal_to_the_metal;
 #[path = "drc/peema_trailblazer.rs"]
 pub mod peema_trailblazer;
+#[path = "dft/perilous_snare.rs"]
+pub mod perilous_snare;
 #[path = "dft/plow_through.rs"]
 pub mod plow_through;
 #[path = "dft/possession_engine.rs"]
@@ -479,3 +483,5 @@ pub mod wreck_remover;
 pub mod wreckage_wickerfolk;
 #[path = "dft/wretched_doll.rs"]
 pub mod wretched_doll;
+#[path = "dft/zahur_glory_s_past.rs"]
+pub mod zahur_glory_s_past;

@@ -245,6 +245,8 @@ pub mod quilled_greatwurm;
 pub mod raise_the_past;
 #[path = "fdn/ravenous_amulet.rs"]
 pub mod ravenous_amulet;
+#[path = "j25/razorgrass_invoker.rs"]
+pub mod razorgrass_invoker;
 #[path = "fdn/refute.rs"]
 pub mod refute;
 #[path = "fdn/revenge_of_the_rats.rs"]
@@ -283,6 +285,8 @@ pub mod skyknight_squire;
 pub mod skyship_buccaneer;
 #[path = "j25/slimy_piper.rs"]
 pub mod slimy_piper;
+#[path = "j25/slinza_the_spiked_stampede.rs"]
+pub mod slinza_the_spiked_stampede;
 #[path = "fdn/slumbering_cerberus.rs"]
 pub mod slumbering_cerberus;
 #[path = "fdn/soul_shackled_zombie.rs"]

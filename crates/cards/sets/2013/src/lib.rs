@@ -31,6 +31,8 @@ pub mod advocate_of_the_beast;
 pub mod aerial_maneuver;
 #[path = "gtc/aetherize.rs"]
 pub mod aetherize;
+#[path = "dgm/aetherling.rs"]
+pub mod aetherling;
 #[path = "ths/agent_of_horizons.rs"]
 pub mod agent_of_horizons;
 #[path = "ths/agent_of_the_fates.rs"]
@@ -273,6 +275,8 @@ pub mod crowned_ceratok;
 pub mod crypt_ghast;
 #[path = "dgm/crypt_incursion.rs"]
 pub mod crypt_incursion;
+#[path = "c13/curse_of_chaos.rs"]
+pub mod curse_of_chaos;
 #[path = "ths/curse_of_the_swine.rs"]
 pub mod curse_of_the_swine;
 #[path = "ths/cutthroat_maneuver.rs"]
@@ -765,6 +769,8 @@ pub mod nylea_s_presence;
 pub mod oath_of_the_ancient_wood;
 #[path = "ths/observant_alseid.rs"]
 pub mod observant_alseid;
+#[path = "gtc/obzedat_ghost_council.rs"]
+pub mod obzedat_ghost_council;
 #[path = "dgm/obzedat_s_aid.rs"]
 pub mod obzedat_s_aid;
 #[path = "pdp14/ogre_battledriver.rs"]
@@ -797,6 +803,8 @@ pub mod ordeal_of_purphoros;
 pub mod ordeal_of_thassa;
 #[path = "gtc/ordruun_veteran.rs"]
 pub mod ordruun_veteran;
+#[path = "gtc/orzhov_charm.rs"]
+pub mod orzhov_charm;
 #[path = "dgm/orzhov_cluestone.rs"]
 pub mod orzhov_cluestone;
 #[path = "gtc/orzhov_guildgate.rs"]
@@ -825,6 +833,8 @@ pub mod pilfered_plans;
 pub mod pit_fight;
 #[path = "dgm/plasm_capture.rs"]
 pub mod plasm_capture;
+#[path = "ths/polis_crusher.rs"]
+pub mod polis_crusher;
 #[path = "dgm/pontiff_of_blight.rs"]
 pub mod pontiff_of_blight;
 #[path = "ths/portent_of_betrayal.rs"]
@@ -1185,6 +1195,8 @@ pub mod towering_thunderfist;
 pub mod toxic_deluge;
 #[path = "m14/trained_condor.rs"]
 pub mod trained_condor;
+#[path = "dgm/trait_doctoring.rs"]
+pub mod trait_doctoring;
 #[path = "ths/traveling_philosopher.rs"]
 pub mod traveling_philosopher;
 #[path = "pgtc/treasury_thrull.rs"]

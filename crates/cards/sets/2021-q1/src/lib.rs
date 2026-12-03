@@ -95,6 +95,8 @@ pub mod cosmic_intervention;
 pub mod cosmos_charger;
 #[path = "khm/cosmos_elixir.rs"]
 pub mod cosmos_elixir;
+#[path = "khm/craven_hulk.rs"]
+pub mod craven_hulk;
 #[path = "khm/crippling_fear.rs"]
 pub mod crippling_fear;
 #[path = "khc/crown_of_skemfar.rs"]
@@ -369,6 +371,8 @@ pub mod runeforge_champion;
 pub mod ruthless_winnower;
 #[path = "khc/sage_of_the_beyond.rs"]
 pub mod sage_of_the_beyond;
+#[path = "khm/sarulf_realm_eater.rs"]
+pub mod sarulf_realm_eater;
 #[path = "khm/sarulf_s_packmate.rs"]
 pub mod sarulf_s_packmate;
 #[path = "khm/saw_it_coming.rs"]

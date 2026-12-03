@@ -97,8 +97,16 @@ pub mod baton_of_courage;
 pub mod battered_golem;
 #[path = "chk/battle_mad_ronin.rs"]
 pub mod battle_mad_ronin;
+#[path = "5dn/beacon_of_creation.rs"]
+pub mod beacon_of_creation;
 #[path = "5dn/beacon_of_destruction.rs"]
 pub mod beacon_of_destruction;
+#[path = "5dn/beacon_of_immortality.rs"]
+pub mod beacon_of_immortality;
+#[path = "5dn/beacon_of_tomorrows.rs"]
+pub mod beacon_of_tomorrows;
+#[path = "5dn/beacon_of_unrest.rs"]
+pub mod beacon_of_unrest;
 #[path = "chk/ben_ben_akki_hermit.rs"]
 pub mod ben_ben_akki_hermit;
 #[path = "5dn/blasting_station.rs"]
@@ -129,6 +137,8 @@ pub mod bringer_of_the_green_dawn;
 pub mod bringer_of_the_red_dawn;
 #[path = "5dn/bringer_of_the_white_dawn.rs"]
 pub mod bringer_of_the_white_dawn;
+#[path = "chk/brutal_deceiver.rs"]
+pub mod brutal_deceiver;
 #[path = "chk/budoka_gardener.rs"]
 pub mod budoka_gardener;
 #[path = "dst/burden_of_greed.rs"]
@@ -143,6 +153,8 @@ pub mod cackling_imp;
 pub mod cage_of_hands;
 #[path = "chk/call_to_glory.rs"]
 pub mod call_to_glory;
+#[path = "chk/callous_deceiver.rs"]
+pub mod callous_deceiver;
 #[path = "dst/carry_away.rs"]
 pub mod carry_away;
 #[path = "5dn/channel_the_suns.rs"]
@@ -253,6 +265,8 @@ pub mod ebon_drake;
 pub mod echoing_calm;
 #[path = "dst/echoing_ruin.rs"]
 pub mod echoing_ruin;
+#[path = "dst/echoing_truth.rs"]
+pub mod echoing_truth;
 #[path = "chk/eerie_procession.rs"]
 pub mod eerie_procession;
 #[path = "chk/eiganjo_castle.rs"]
@@ -287,6 +301,8 @@ pub mod fangren_firstborn;
 pub mod fangren_pathcutter;
 #[path = "5dn/feedback_bolt.rs"]
 pub mod feedback_bolt;
+#[path = "chk/feral_deceiver.rs"]
+pub mod feral_deceiver;
 #[path = "5dn/ferocious_charge.rs"]
 pub mod ferocious_charge;
 #[path = "5dn/ferropede.rs"]
@@ -371,6 +387,8 @@ pub mod hearth_kami;
 pub mod heliophial;
 #[path = "chk/hideous_laughter.rs"]
 pub mod hideous_laughter;
+#[path = "chk/hikari_twilight_guardian.rs"]
+pub mod hikari_twilight_guardian;
 #[path = "chk/hisoka_minamo_sensei.rs"]
 pub mod hisoka_minamo_sensei;
 #[path = "chk/hisoka_s_defiance.rs"]
@@ -619,6 +637,8 @@ pub mod nemesis_mask;
 pub mod neurok_prodigy;
 #[path = "5dn/neurok_stealthsuit.rs"]
 pub mod neurok_stealthsuit;
+#[path = "dst/neurok_transmuter.rs"]
+pub mod neurok_transmuter;
 #[path = "chk/nezumi_bone_reader.rs"]
 pub mod nezumi_bone_reader;
 #[path = "chk/nezumi_cutthroat.rs"]
@@ -749,6 +769,8 @@ pub mod reshape;
 pub mod retract;
 #[path = "5dn/reversal_of_fortune.rs"]
 pub mod reversal_of_fortune;
+#[path = "chk/reweave.rs"]
+pub mod reweave;
 #[path = "5dn/rite_of_passage.rs"]
 pub mod rite_of_passage;
 #[path = "dst/ritual_of_restoration.rs"]
@@ -871,6 +893,8 @@ pub mod sparring_collar;
 pub mod spawning_pit;
 #[path = "dst/specter_s_shroud.rs"]
 pub mod specter_s_shroud;
+#[path = "5dn/spectral_shift.rs"]
+pub mod spectral_shift;
 #[path = "dst/spellbinder.rs"]
 pub mod spellbinder;
 #[path = "5dn/spinal_parasite.rs"]
@@ -913,10 +937,14 @@ pub mod swallowing_plague;
 pub mod sword_of_fire_and_ice;
 #[path = "pmrd/sword_of_kaldra.rs"]
 pub mod sword_of_kaldra;
+#[path = "dst/sword_of_light_and_shadow.rs"]
+pub mod sword_of_light_and_shadow;
 #[path = "5dn/sylvok_explorer.rs"]
 pub mod sylvok_explorer;
 #[path = "dst/synod_artificer.rs"]
 pub mod synod_artificer;
+#[path = "5dn/synod_centurion.rs"]
+pub mod synod_centurion;
 #[path = "dst/talon_of_pain.rs"]
 pub mod talon_of_pain;
 #[path = "5dn/tangle_asp.rs"]

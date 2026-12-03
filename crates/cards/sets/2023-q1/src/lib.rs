@@ -129,6 +129,8 @@ pub mod experimental_augury;
 pub mod exuberant_fuseling;
 #[path = "one/eye_of_malcator.rs"]
 pub mod eye_of_malcator;
+#[path = "one/feed_the_infection.rs"]
+pub mod feed_the_infection;
 #[path = "one/fleshless_gladiator.rs"]
 pub mod fleshless_gladiator;
 #[path = "one/font_of_progress.rs"]
@@ -269,6 +271,8 @@ pub mod oxidda_finisher;
 pub mod paladin_of_predation;
 #[path = "one/pestilent_syphoner.rs"]
 pub mod pestilent_syphoner;
+#[path = "one/phyrexian_atlas.rs"]
+pub mod phyrexian_atlas;
 #[path = "one/planar_disruption.rs"]
 pub mod planar_disruption;
 #[path = "one/plated_onslaught.rs"]
@@ -279,8 +283,12 @@ pub mod predation_steward;
 pub mod prologue_to_phyresis;
 #[path = "one/quicksilver_fisher.rs"]
 pub mod quicksilver_fisher;
+#[path = "one/ravenous_necrotitan.rs"]
+pub mod ravenous_necrotitan;
 #[path = "one/rebel_salvo.rs"]
 pub mod rebel_salvo;
+#[path = "one/reject_imperfection.rs"]
+pub mod reject_imperfection;
 #[path = "one/resistance_reunited.rs"]
 pub mod resistance_reunited;
 #[path = "one/resistance_skywarden.rs"]
@@ -397,6 +405,8 @@ pub mod venerated_rotpriest;
 pub mod venomous_brutalizer;
 #[path = "one/vindictive_flamestoker.rs"]
 pub mod vindictive_flamestoker;
+#[path = "onc/vishgraz_the_doomhive.rs"]
+pub mod vishgraz_the_doomhive;
 #[path = "one/vivisection_evangelist.rs"]
 pub mod vivisection_evangelist;
 #[path = "one/vivisurgeon_s_insight.rs"]

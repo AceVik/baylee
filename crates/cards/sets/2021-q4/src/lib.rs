@@ -107,6 +107,8 @@ pub mod dawnhart_geist;
 pub mod daybreak_combatants;
 #[path = "pvow/deathcap_glade.rs"]
 pub mod deathcap_glade;
+#[path = "pvow/demonic_bargain.rs"]
+pub mod demonic_bargain;
 #[path = "vow/desperate_farmer.rs"]
 pub mod desperate_farmer;
 #[path = "vow/diregraf_scavenger.rs"]
@@ -157,6 +159,8 @@ pub mod fearful_villager;
 pub mod fell_stinger;
 #[path = "vow/flame_blessed_bolt.rs"]
 pub mod flame_blessed_bolt;
+#[path = "vow/fleeting_spirit.rs"]
+pub mod fleeting_spirit;
 #[path = "ymid/forsaken_crossroads.rs"]
 pub mod forsaken_crossroads;
 #[path = "vow/frenzied_devils.rs"]
@@ -181,6 +185,8 @@ pub mod grisly_ritual;
 pub mod gryff_rider;
 #[path = "vow/gryffwing_cavalry.rs"]
 pub mod gryffwing_cavalry;
+#[path = "vow/gutter_skulker.rs"]
+pub mod gutter_skulker;
 #[path = "pvow/halana_and_alena_partners.rs"]
 pub mod halana_and_alena_partners;
 #[path = "pvow/hallowed_haunting.rs"]
@@ -261,6 +267,8 @@ pub mod markov_retribution;
 pub mod markov_waltzer;
 #[path = "vow/massive_might.rs"]
 pub mod massive_might;
+#[path = "vow/militia_rallier.rs"]
+pub mod militia_rallier;
 #[path = "voc/millicent_restless_revenant.rs"]
 pub mod millicent_restless_revenant;
 #[path = "vow/mindleech_ghoul.rs"]
@@ -377,6 +385,8 @@ pub mod sundown_pass;
 pub mod supernatural_rescue;
 #[path = "vow/syphon_essence.rs"]
 pub mod syphon_essence;
+#[path = "vow/thirst_for_discovery.rs"]
+pub mod thirst_for_discovery;
 #[path = "voc/thundering_mightmare.rs"]
 pub mod thundering_mightmare;
 #[path = "voc/timin_youthful_geist.rs"]

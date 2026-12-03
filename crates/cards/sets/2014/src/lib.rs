@@ -225,6 +225,8 @@ pub mod claim_of_erebos;
 pub mod clever_impersonator;
 #[path = "jou/cloaked_siren.rs"]
 pub mod cloaked_siren;
+#[path = "cns/coercive_portal.rs"]
+pub mod coercive_portal;
 #[path = "cns/cogwork_librarian.rs"]
 pub mod cogwork_librarian;
 #[path = "jou/colossal_heroics.rs"]
@@ -329,6 +331,8 @@ pub mod disdainful_stroke;
 pub mod dismal_backwater;
 #[path = "ktk/disowned_ancestor.rs"]
 pub mod disowned_ancestor;
+#[path = "c14/domineering_will.rs"]
+pub mod domineering_will;
 #[path = "pjou/doomwake_giant.rs"]
 pub mod doomwake_giant;
 #[path = "ktk/dragon_grip.rs"]
@@ -349,6 +353,8 @@ pub mod dreadbringer_lampads;
 pub mod drown_in_sorrow;
 #[path = "c14/dualcaster_mage.rs"]
 pub mod dualcaster_mage;
+#[path = "c14/dulcet_sirens.rs"]
+pub mod dulcet_sirens;
 #[path = "ktk/duneblast.rs"]
 pub mod duneblast;
 #[path = "ktk/dutiful_return.rs"]
@@ -409,6 +415,16 @@ pub mod fall_of_the_hammer;
 pub mod fanatic_of_xenagos;
 #[path = "bng/fate_unraveler.rs"]
 pub mod fate_unraveler;
+#[path = "pbng/fated_conflagration.rs"]
+pub mod fated_conflagration;
+#[path = "bng/fated_infatuation.rs"]
+pub mod fated_infatuation;
+#[path = "bng/fated_intervention.rs"]
+pub mod fated_intervention;
+#[path = "bng/fated_retribution.rs"]
+pub mod fated_retribution;
+#[path = "bng/fated_return.rs"]
+pub mod fated_return;
 #[path = "bng/fearsome_temper.rs"]
 pub mod fearsome_temper;
 #[path = "jou/feast_of_dreams.rs"]
@@ -649,6 +665,8 @@ pub mod karametra_s_favor;
 pub mod kheru_bloodsucker;
 #[path = "ktk/kheru_dreadmaw.rs"]
 pub mod kheru_dreadmaw;
+#[path = "ktk/kheru_spellsnatcher.rs"]
+pub mod kheru_spellsnatcher;
 #[path = "ktk/kill_shot.rs"]
 pub mod kill_shot;
 #[path = "ktk/kin_tree_warden.rs"]
@@ -675,6 +693,8 @@ pub mod krenko_s_enforcer;
 pub mod krumar_bond_kin;
 #[path = "jou/kruphix_s_insight.rs"]
 pub mod kruphix_s_insight;
+#[path = "m15/kurkesh_onakke_ancient.rs"]
+pub mod kurkesh_onakke_ancient;
 #[path = "jou/lagonna_band_trailblazer.rs"]
 pub mod lagonna_band_trailblazer;
 #[path = "jou/launch_the_fleet.rs"]
@@ -699,6 +719,8 @@ pub mod living_totem;
 pub mod longshot_squad;
 #[path = "cns/lore_seeker.rs"]
 pub mod lore_seeker;
+#[path = "bng/loyal_pegasus.rs"]
+pub mod loyal_pegasus;
 #[path = "cns/magister_of_worth.rs"]
 pub mod magister_of_worth;
 #[path = "c14/malicious_affliction.rs"]
@@ -805,6 +827,8 @@ pub mod necropolis_fiend;
 pub mod nessian_demolok;
 #[path = "jou/nessian_game_warden.rs"]
 pub mod nessian_game_warden;
+#[path = "pbng/nessian_wilds_ravager.rs"]
+pub mod nessian_wilds_ravager;
 #[path = "m15/netcaster_spider.rs"]
 pub mod netcaster_spider;
 #[path = "m15/nightfire_giant.rs"]
@@ -889,6 +913,8 @@ pub mod perilous_vault;
 pub mod phalanx_formation;
 #[path = "bng/pharagax_giant.rs"]
 pub mod pharagax_giant;
+#[path = "jou/pharika_god_of_affliction.rs"]
+pub mod pharika_god_of_affliction;
 #[path = "jou/pharika_s_chosen.rs"]
 pub mod pharika_s_chosen;
 #[path = "bng/phenax_god_of_deception.rs"]
@@ -907,6 +933,8 @@ pub mod pillar_of_light;
 pub mod pillar_of_war;
 #[path = "jou/pin_to_the_earth.rs"]
 pub mod pin_to_the_earth;
+#[path = "ktk/pine_walker.rs"]
+pub mod pine_walker;
 #[path = "bng/pinnacle_of_rage.rs"]
 pub mod pinnacle_of_rage;
 #[path = "bng/plea_for_guidance.rs"]
@@ -977,6 +1005,8 @@ pub mod returned_reveler;
 pub mod revel_of_the_fallen_god;
 #[path = "jou/reviving_melody.rs"]
 pub mod reviving_melody;
+#[path = "ktk/ride_down.rs"]
+pub mod ride_down;
 #[path = "jou/riptide_chimera.rs"]
 pub mod riptide_chimera;
 #[path = "jou/rise_of_eagles.rs"]
@@ -1031,6 +1061,8 @@ pub mod sandsteppe_citadel;
 pub mod sanguimancy;
 #[path = "ktk/sarkhan_the_dragonspeaker.rs"]
 pub mod sarkhan_the_dragonspeaker;
+#[path = "bng/satyr_firedancer.rs"]
+pub mod satyr_firedancer;
 #[path = "jou/satyr_grovedancer.rs"]
 pub mod satyr_grovedancer;
 #[path = "jou/satyr_hoplite.rs"]
@@ -1107,6 +1139,8 @@ pub mod siege_behemoth;
 pub mod siege_rhino;
 #[path = "ktk/siegecraft.rs"]
 pub mod siegecraft;
+#[path = "jou/sightless_brawler.rs"]
+pub mod sightless_brawler;
 #[path = "jou/sigiled_skink.rs"]
 pub mod sigiled_skink;
 #[path = "jou/sigiled_starfish.rs"]
@@ -1205,6 +1239,8 @@ pub mod sultai_charm;
 pub mod sultai_flayer;
 #[path = "ktk/sultai_scavenger.rs"]
 pub mod sultai_scavenger;
+#[path = "ktk/sultai_soothsayer.rs"]
+pub mod sultai_soothsayer;
 #[path = "ktk/summit_prowler.rs"]
 pub mod summit_prowler;
 #[path = "m15/sunblade_elf.rs"]

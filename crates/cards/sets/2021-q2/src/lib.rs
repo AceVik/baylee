@@ -17,6 +17,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 pub mod abiding_grace;
 #[path = "sta/abundant_harvest.rs"]
 pub mod abundant_harvest;
+#[path = "stx/academic_dispute.rs"]
+pub mod academic_dispute;
 #[path = "pmh2/academy_manufactor.rs"]
 pub mod academy_manufactor;
 #[path = "stx/access_tunnel.rs"]
@@ -81,6 +83,8 @@ pub mod basic_conjuration;
 pub mod batterbone;
 #[path = "mh2/battle_plan.rs"]
 pub mod battle_plan;
+#[path = "c21/battlemage_s_bracers.rs"]
+pub mod battlemage_s_bracers;
 #[path = "stx/bayou_groff.rs"]
 pub mod bayou_groff;
 #[path = "stx/beaming_defiance.rs"]
@@ -129,6 +133,8 @@ pub mod brackish_trudge;
 pub mod brainstone;
 #[path = "mh2/break_ties.rs"]
 pub mod break_ties;
+#[path = "mh2/breathless_knight.rs"]
+pub mod breathless_knight;
 #[path = "pmh2/breya_s_apprentice.rs"]
 pub mod breya_s_apprentice;
 #[path = "c21/bronze_guardian.rs"]
@@ -259,8 +265,12 @@ pub mod dueling_coach;
 pub mod duskshell_crawler;
 #[path = "stx/eager_first_year.rs"]
 pub mod eager_first_year;
+#[path = "mh2/echoing_return.rs"]
+pub mod echoing_return;
 #[path = "pstx/efreet_flamepainter.rs"]
 pub mod efreet_flamepainter;
+#[path = "pstx/elemental_expressionist.rs"]
+pub mod elemental_expressionist;
 #[path = "stx/elemental_masterpiece.rs"]
 pub mod elemental_masterpiece;
 #[path = "stx/elemental_summoning.rs"]
@@ -507,6 +517,8 @@ pub mod lorehold_pledgemage;
 pub mod lose_focus;
 #[path = "c21/losheel_clockwork_scholar.rs"]
 pub mod losheel_clockwork_scholar;
+#[path = "mh2/lucid_dreams.rs"]
+pub mod lucid_dreams;
 #[path = "stx/maelstrom_muse.rs"]
 pub mod maelstrom_muse;
 #[path = "stx/mage_duel.rs"]
@@ -625,6 +637,8 @@ pub mod poet_s_quill;
 pub mod pop_quiz;
 #[path = "mh2/power_depot.rs"]
 pub mod power_depot;
+#[path = "stx/practical_research.rs"]
+pub mod practical_research;
 #[path = "pmh2/priest_of_fell_rites.rs"]
 pub mod priest_of_fell_rites;
 #[path = "stx/prismari_apprentice.rs"]
@@ -759,6 +773,8 @@ pub mod silverquill_pledgemage;
 pub mod sinister_starfish;
 #[path = "mh2/skophos_reaver.rs"]
 pub mod skophos_reaver;
+#[path = "mh2/skyblade_s_boon.rs"]
+pub mod skyblade_s_boon;
 #[path = "mh2/slag_strider.rs"]
 pub mod slag_strider;
 #[path = "mh2/slagwoods_bridge.rs"]

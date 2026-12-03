@@ -23,6 +23,8 @@ pub mod aerie_auxiliary;
 pub mod aether_refinery;
 #[path = "mh3/aether_spike.rs"]
 pub mod aether_spike;
+#[path = "m3c/aggressive_biomancy.rs"]
+pub mod aggressive_biomancy;
 #[path = "mh3/ajani_fells_the_godsire.rs"]
 pub mod ajani_fells_the_godsire;
 #[path = "otj/akul_the_unrepentant.rs"]
@@ -59,6 +61,8 @@ pub mod arid_archway;
 pub mod armored_armadillo;
 #[path = "otj/at_knifepoint.rs"]
 pub mod at_knifepoint;
+#[path = "m3c/aurora_shifter.rs"]
+pub mod aurora_shifter;
 #[path = "otj/aven_interrupter.rs"]
 pub mod aven_interrupter;
 #[path = "otc/back_in_town.rs"]
@@ -205,6 +209,8 @@ pub mod disruptor_flute;
 pub mod djinn_of_fool_s_fall;
 #[path = "otj/doc_aurlock_grizzled_genius.rs"]
 pub mod doc_aurlock_grizzled_genius;
+#[path = "mh3/dog_umbra.rs"]
+pub mod dog_umbra;
 #[path = "otj/double_down.rs"]
 pub mod double_down;
 #[path = "mh3/dreadmobile.rs"]
@@ -237,6 +243,8 @@ pub mod electrozoa;
 pub mod elemental_eruption;
 #[path = "otc/embrace_the_unknown.rs"]
 pub mod embrace_the_unknown;
+#[path = "otj/emergent_haunting.rs"]
+pub mod emergent_haunting;
 #[path = "mh3/emperor_of_bones.rs"]
 pub mod emperor_of_bones;
 #[path = "mh3/emrakul_s_messenger.rs"]
@@ -605,6 +613,8 @@ pub mod pest_control;
 pub mod petrifying_meddler;
 #[path = "otj/phantom_interference.rs"]
 pub mod phantom_interference;
+#[path = "mh3/phlage_titan_of_fire_s_fury.rs"]
+pub mod phlage_titan_of_fire_s_fury;
 #[path = "mh3/phyrexian_ironworks.rs"]
 pub mod phyrexian_ironworks;
 #[path = "otj/pillage_the_bog.rs"]
@@ -619,6 +629,8 @@ pub mod plan_the_heist;
 pub mod planar_nexus;
 #[path = "m3c/polygoyf.rs"]
 pub mod polygoyf;
+#[path = "mh3/powerbalance.rs"]
+pub mod powerbalance;
 #[path = "otj/prickly_pair.rs"]
 pub mod prickly_pair;
 #[path = "mh3/propagator_drone.rs"]
@@ -757,6 +769,8 @@ pub mod shoot_the_sheriff;
 pub mod siege_gang_lieutenant;
 #[path = "mh3/siege_smash.rs"]
 pub mod siege_smash;
+#[path = "mh3/signature_slam.rs"]
+pub mod signature_slam;
 #[path = "otj/silver_deputy.rs"]
 pub mod silver_deputy;
 #[path = "m3c/silverquill_lecturer.rs"]
@@ -989,6 +1003,8 @@ pub mod wrangler_of_the_damned;
 pub mod wrath_of_the_skies;
 #[path = "mh3/writhing_chrysalis.rs"]
 pub mod writhing_chrysalis;
+#[path = "mh3/wumpus_aberration.rs"]
+pub mod wumpus_aberration;
 #[path = "mh3/wurmcoil_larva.rs"]
 pub mod wurmcoil_larva;
 #[path = "otj/wylie_duke_atiin_hero.rs"]

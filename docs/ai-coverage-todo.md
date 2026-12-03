@@ -68,7 +68,7 @@ exactly one black mana with no stack item, opposing and later lands receive
 no grant, and the remaining grant expires. This engine test covers the paid
 activation, not the gamehost projection. The exact membership guard
 `no_granted_mana_ability_charges_more_than_the_tap` now names Basal Sliver,
-Forgotten Monument and Rain of Filth; every additional name owes real-board
+Forgotten Monument, Goldspan Dragon, Ninja Pizza, and Rain of Filth; every additional name owes real-board
 paid-activation evidence and a documented limitation.
 
 Two mechanics the table names have **no figure and can never get one from
