@@ -836,19 +836,65 @@ fn serve(port: u16) -> Option<Receiver<Job>> {
             return None;
         }
     };
+    baylee_client_core::say_err!("dev control: listening on http://127.0.0.1:{port}");
+    answer_on(listener)
+}
+
+/// Answers every connection to `listener` on a thread of its own, one at a
+/// time, and hands each request to the app.
+///
+/// Every connection is ended for whoever else holds its socket. A process
+/// the client starts may inherit the socket of a request still waiting for
+/// its answer: Windows makes an accepted socket inheritable, and the house
+/// game's engine, started while a test waited on `/state`, kept that
+/// connection open for as long as the game ran, so the reply arrived whole
+/// and its caller waited for the close until it gave up (03.12.2026).
+fn answer_on(listener: TcpListener) -> Option<Receiver<Job>> {
     let (tx, rx) = channel();
     std::thread::Builder::new()
         .name("baylee-dev-control".to_string())
         .spawn(move || {
-            baylee_client_core::say_err!("dev control: listening on http://127.0.0.1:{port}");
             for stream in listener.incoming().flatten() {
+                if let Err(err) = keep_from_children(&stream) {
+                    baylee_client_core::say_err!("dev control: {err}");
+                }
                 if let Err(err) = handle(&stream, &tx) {
                     baylee_client_core::say_err!("dev control: {err}");
                 }
+                // Closing only drops this process's handle; a child that
+                // inherited one more would hold the connection open.
+                let _ = stream.shutdown(std::net::Shutdown::Write);
             }
         })
         .ok()?;
     Some(rx)
+}
+
+/// Keeps an accepted connection out of every process the client starts from
+/// now on (std creates its own sockets so, but not the ones `accept` makes).
+#[cfg(windows)]
+fn keep_from_children(stream: &TcpStream) -> Result<(), String> {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
+    // SAFETY: the socket is open and owned by `stream`, which outlives the
+    // call; a SOCKET is a kernel handle, as std's own `set_no_inherit` reads
+    // it. The call changes only its inherit flag.
+    let done =
+        unsafe { SetHandleInformation(stream.as_raw_socket() as HANDLE, HANDLE_FLAG_INHERIT, 0) };
+    if done == 0 {
+        return Err(format!(
+            "a connection stays inheritable: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
+}
+
+/// Sockets are close-on-exec here already.
+#[cfg(not(windows))]
+#[allow(clippy::unnecessary_wraps)]
+fn keep_from_children(_: &TcpStream) -> Result<(), String> {
+    Ok(())
 }
 
 /// Reads one request, hands it to the app, writes the answer back.

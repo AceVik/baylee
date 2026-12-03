@@ -817,3 +817,52 @@ fn an_idle_passive_client_closes_and_a_request_restarts_the_wait() {
     assert!(!super::idle_over(3, seen, at(1189), limit).0);
     assert!(super::idle_over(3, seen, at(1190), limit).0);
 }
+
+/// A process the client starts while a request waits for its answer must
+/// not hold that request's connection open: the house game's engine did on
+/// Windows, and every test that asked for `/state` as a game started waited
+/// on a reply that had arrived whole until it gave up (03.12.2026).
+#[test]
+fn a_child_started_while_a_request_waits_does_not_hold_its_connection() {
+    use std::time::{Duration, Instant};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let jobs = answer_on(listener).unwrap();
+    let caller = std::thread::spawn(move || {
+        let mut stream = TcpStream::connect(address).unwrap();
+        write!(
+            stream,
+            "GET /health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(20)))
+            .unwrap();
+        let mut reply = String::new();
+        let _ = stream.read_to_string(&mut reply);
+        reply
+    });
+    // The connection is accepted and waits for the app: start a child that
+    // outlives the answer, as the engine outlives a game's first request.
+    let job = jobs.recv_timeout(Duration::from_secs(10)).unwrap();
+    let mut child = if cfg!(windows) {
+        std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+    } else {
+        std::process::Command::new("sleep").arg("30").spawn()
+    }
+    .expect("a child process");
+    let answered = Instant::now();
+    job.reply.send(r#"{"ok":true}"#.into()).unwrap();
+    let reply = caller.join().unwrap();
+    let closed = answered.elapsed();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(reply.ends_with(r#"{"ok":true}"#), "got {reply:?}");
+    assert!(
+        closed < Duration::from_secs(5),
+        "the connection ended only {closed:?} after the answer"
+    );
+}
