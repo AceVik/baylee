@@ -295,32 +295,24 @@ fn ai_players_on_the_ladder(client: &mut Client, ladder: Rect) -> Result<()> {
     Ok(())
 }
 
-/// The first search asks whom it accepts, with nothing picked, and
-/// searches only once a choice is confirmed; the fill-in countdown comes
-/// into its own room, and one click to people only takes it away, with
-/// Leave standing still throughout.
-fn first_search_asks_counts_down_and_goes_to_people(
+/// The desk's one switch stands on "people only" until it is turned; with it
+/// off the search starts at once, the fill-in countdown comes into its own
+/// room, and one click to people only takes it away and turns the switch
+/// back on, with Leave standing still throughout.
+fn the_switch_counts_down_and_goes_to_people(
     client: &mut Client,
     ladder: Rect,
 ) -> Result<()> {
+    client.wait_until("the switch, on people only", |s| {
+        s.shows("Nur gegen menschliche Spieler")
+            && s.control("Ranked(Opponents(Any))").is_some()
+    })?;
+    client.click(press("Ranked(Opponents(Any))"))?;
+    client.wait_until("the switch off: AIs may fill the search", |s| {
+        s.control("Ranked(Opponents(People))").is_some()
+    })?;
+    capture(client, "ranked-opponents-switch")?;
     client.click(press("Ranked(Join)"))?;
-    client.wait_until("the sheet asking whom the search accepts", |s| {
-        s.shows("Wer darf gegen dich spielen?")
-            && s.shows("Der Anbieter eines Sprachmodells erhält die Züge dieser Partie.")
-    })?;
-    capture(client, "ranked-opponents-sheet")?;
-    anyhow::ensure!(
-        client
-            .screen()?
-            .control("Shared(ConfirmDestructive)")
-            .is_none(),
-        "Search answers nothing before a choice is picked"
-    );
-    client.click(press("Ranked(PickOpponents(Local))"))?;
-    client.wait_until("Search answers once a choice is picked", |s| {
-        s.control("Shared(ConfirmDestructive)").is_some()
-    })?;
-    client.click(press("Shared(ConfirmDestructive)"))?;
     let waiting = client.wait_until("the waiting queue beside the ladder", |s| {
         s.shows("Gegner für Highlander wird gesucht") && s.shows("Reed-01")
     })?;
@@ -331,7 +323,7 @@ fn first_search_asks_counts_down_and_goes_to_people(
     let leave = waiting.locate(&press("Ranked(Cancel)"))?;
     capture(client, "ranked-page-waiting")?;
     let counting = client.wait_until("the fill-in countdown", |s| {
-        s.shows("KI-Gegner in") && s.shows("Lokale KIs")
+        s.shows("KI-Gegner in") && s.shows("Gegen Menschen und alle KIs")
     })?;
     anyhow::ensure!(
         counting.locate(&press("Ranked(Cancel)"))? == leave,
@@ -340,7 +332,7 @@ fn first_search_asks_counts_down_and_goes_to_people(
     capture(client, "ranked-page-countdown")?;
     client.click(press("Ranked(PeopleOnly)"))?;
     let people = client.wait_until("a search for people only", |s| {
-        !s.shows("KI-Gegner in") && s.shows("Du wartest auf einen Menschen")
+        !s.shows("KI-Gegner in") && s.control("Ranked(Opponents(Any))").is_some()
     })?;
     anyhow::ensure!(
         people.locate(&press("Ranked(Cancel)"))? == leave,
@@ -422,9 +414,8 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
         client.wait_until("first page restored", |s| {
             s.shows("Page 1") && s.shows("Mistral-01")
         })?;
-        client.click(press("Ranked(League(Unranked))"))?;
-        client.wait_until("seven completed placements", |s| s.shows("7/10 placements"))?;
-        capture(client, "ranked-placement")?;
+        // The board offers Paper to Champion only (01.12.2026): a player
+        // still in placements stands on no public ladder.
         client.click(press("Ranked(Track(Deck))"))?;
         client.wait_until("deck-version identifier", |s| s.shows("01010101"))?;
         client.click(press("Ranked(Seasons)"))?;
@@ -500,7 +491,7 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
         })?;
         capture(client, "ranked-page")?;
         ai_players_on_the_ladder(client, ladder)?;
-        first_search_asks_counts_down_and_goes_to_people(client, ladder)?;
+        the_switch_counts_down_and_goes_to_people(client, ladder)?;
         client.click(press("Ranked(Cancel)"))?;
         client.wait_until("back in the same format after cancelling", |s| {
             s.shows("Sternenmeer") && s.control("Ranked(Join)").is_some()
@@ -631,16 +622,14 @@ fn ranked_ai_players_hold_still_on_the_page() {
         capture(client, "ranked-profile-ai")?;
         client.press(Key::named("Escape"))?;
         client.wait_until("back on the ladder", |s| !s.shows("Ein KI-Spieler."))?;
-        // The first search: the sheet, then the countdown fading in.
-        client.click(press("Ranked(Join)"))?;
-        client.wait_until("the sheet", |s| s.shows("Wer darf gegen dich spielen?"))?;
-        client.click(press("Ranked(PickOpponents(Local))"))?;
-        client.wait_until("Search answers", |s| {
-            s.control("Shared(ConfirmDestructive)").is_some()
+        // The first search: the switch off, then the countdown fading in.
+        client.click(press("Ranked(Opponents(Any))"))?;
+        client.wait_until("the switch off", |s| {
+            s.control("Ranked(Opponents(People))").is_some()
         })?;
-        capture(client, "ranked-opponents-sheet-picked")?;
+        capture(client, "ranked-opponents-switch-off")?;
         let fade = recorded(client, 6000, 12, |client| {
-            client.click(press("Shared(ConfirmDestructive)"))?;
+            client.click(press("Ranked(Join)"))?;
             client.wait_for("the countdown", Duration::from_secs(10), |s| {
                 s.shows("KI-Gegner in")
             })?;
@@ -655,13 +644,14 @@ fn ranked_ai_players_hold_still_on_the_page() {
         })?;
         notes.push(format!("people-only: {people}"));
         capture(client, "ranked-people-only")?;
-        // Back to the local AIs: the fixture seats the house after the
-        // countdown, and the match found names it with its badge.
-        client.click(press("Ranked(Opponents(Local))"))?;
+        // The switch off again: the search takes every AI, the fixture seats
+        // a language model after the countdown, and the match found names it
+        // with its badge.
+        client.click(press("Ranked(Opponents(Any))"))?;
         client.wait_for("the match found", Duration::from_secs(30), |s| {
             s.shows("Gegner für Standard gefunden")
-                && s.shows("KI-Haus-Expert")
-                && s.shows("Haus-KI · Expert")
+                && s.shows("KI-Haiku-Hoch")
+                && s.shows("Claude Haiku · Hoch")
         })?;
         capture(client, "ranked-match-found")?;
         let dir = client.dir().join("recordings.txt");
