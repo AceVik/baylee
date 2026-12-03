@@ -66,6 +66,7 @@ pub fn token(slot: u32, controller: u8, name: &str, power: i16, toughness: i16) 
         battle_protector: None,
         ability_sources: Vec::new(),
         word_changes: Vec::new(),
+        has_x_in_mana_cost: None,
         mana_value: 0,
         id: ObjectId::new(slot, 0),
         card: None,

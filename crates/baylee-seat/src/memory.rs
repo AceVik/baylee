@@ -86,7 +86,7 @@ impl TableMemory {
         };
         match msg {
             v1::envelope::Msg::GameStatic(msg) => {
-                if msg.view_version != baylee_view::VIEW_VERSION {
+                if !baylee_view::reads_view_version(msg.view_version) {
                     return Heard::Incompatible(format!(
                         "this bridge reads game views version {}, the table speaks {}",
                         baylee_view::VIEW_VERSION,

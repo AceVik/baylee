@@ -670,6 +670,7 @@ fn matches_at(
         }
         Filter::CmcAtMost(n) => object.mana_value <= *n,
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
+        Filter::HasXInManaCost => object.has_x_in_mana_cost?,
         Filter::ToughnessAtMost(n) => object.toughness.is_some_and(|t| t <= *n),
         Filter::ToughnessAtLeast(n) => object.toughness.is_some_and(|t| t >= *n),
         // The view carries the *projected* power, which is the number the

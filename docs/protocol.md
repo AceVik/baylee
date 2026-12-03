@@ -263,6 +263,20 @@ there, so it reads as `false` (`patch/stream_tests.rs`). A gateway and a
 client on either side of this version do not read each other's frames, as
 for every view bump; the client's gateway list warns about it.
 
+## X in an object's mana cost (view 116)
+
+`PublicObject.has_x_in_mana_cost` is the presence of the symbol `{X}` in
+the current characteristics. For a spell it follows the actual face or
+prototype; a face-down spell or permanent has no mana cost (CR 708.2).
+The fact is absent for face-down exile. `chosen_x` is the announced value.
+
+Version 116 prefixes the positional player-view frame with the byte 2.
+Earlier frames begin with the snapshot tag 0 or the patch tag 1. The
+reader still reads 115 and frozen-113 frames, where the fact is unknown.
+A patch uses the layout of its base; a compatible full snapshot can
+establish a new base even if its layout changed. Old 115 JSON snapshots
+and replay tapes leave the field unknown. The envelope protocol stays 70.
+
 ## Class levels (protocol 65, view 108)
 
 `PublicObject.class_level` names a battlefield permanent's Class designation

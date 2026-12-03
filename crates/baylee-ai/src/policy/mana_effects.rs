@@ -288,6 +288,7 @@ pub(crate) fn spell_mana_increase(
             // CR 719.3a-b: cast restrictions and taxes see the prototype's
             // alternative characteristics, including its colored mana cost.
             obj.colors = prototype.cost.colors();
+            obj.has_x_in_mana_cost = Some(prototype.cost.has_x());
             obj.mana_value = prototype.cost.cmc();
             obj.power = Some(prototype.power);
             obj.toughness = Some(prototype.toughness);

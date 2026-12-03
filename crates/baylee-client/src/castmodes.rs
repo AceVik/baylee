@@ -816,17 +816,22 @@ fn behold_payable(view: &PlayerView, card: ObjectId, filter: &Filter) -> bool {
 fn hand_reveal_payable(view: &PlayerView, card: ObjectId, filter: &Filter) -> bool {
     baylee_client_core::decision::hand(view)
         .iter()
-        .any(|h| h.id != card && hand_matches_behold(h, filter))
+        .any(|h| h.id != card && hand_matches_behold(h, filter) == Some(true))
 }
 
-fn hand_matches_behold(hand: &baylee_view::HandObject, filter: &Filter) -> bool {
-    match filter {
+fn hand_matches_behold(hand: &baylee_view::HandObject, filter: &Filter) -> Option<bool> {
+    Some(match filter {
         Filter::Any | Filter::Another => true,
-        Filter::And(parts) => parts.iter().all(|part| hand_matches_behold(hand, part)),
-        Filter::Or(parts) => parts.iter().any(|part| hand_matches_behold(hand, part)),
-        Filter::Not(inner) => !hand_matches_behold(hand, inner),
+        Filter::And(parts) => parts.iter().try_fold(true, |all, part| {
+            Some(all && hand_matches_behold(hand, part)?)
+        })?,
+        Filter::Or(parts) => parts.iter().try_fold(false, |any, part| {
+            Some(any || hand_matches_behold(hand, part)?)
+        })?,
+        Filter::Not(inner) => !hand_matches_behold(hand, inner)?,
         Filter::HasType(types) => hand.types.intersects(*types),
         Filter::LacksType(types) => !hand.types.intersects(*types),
+        Filter::HasXInManaCost => baylee_client_core::decision::hand_has_x(hand.card)?,
         Filter::HasColor(colors) => hand.colors.intersects(*colors),
         Filter::IsColorless => hand.colors.is_colorless(),
         Filter::Monocolored => hand.colors.len() == 1,
@@ -848,7 +853,7 @@ fn hand_matches_behold(hand: &baylee_view::HandObject, filter: &Filter) -> bool 
                 .is_some_and(|face| face.supertypes.contains(*sup))
         }),
         _ => false,
-    }
+    })
 }
 
 /// Match sacrifices, returns and nonsymbol taps to distinct permanents this seat

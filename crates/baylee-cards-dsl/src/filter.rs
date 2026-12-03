@@ -661,6 +661,9 @@ pub enum Filter {
     /// resolution's [`crate::Effect::CaptureAffected`] scope (*Trial*).
     /// Appended to preserve replay identities.
     BlockedByRemembered,
+    /// Its current mana cost contains the symbol `{X}` (CR 107.3, 202.1).
+    /// Appended to preserve replay identities.
+    HasXInManaCost,
 }
 
 /// Zone references for filters (engine zones, DSL view).

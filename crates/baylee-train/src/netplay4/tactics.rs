@@ -6,8 +6,8 @@ pub mod rules;
 mod sweep;
 
 use baylee_cards_dsl::{
-    AbilityDef, ActivationTiming, Amount, Condition, CostPart, CounterKind, Effect, Filter,
-    ManaRestriction, ManaSource, PlayerRel, SearchDest, StepKind, TargetSpec, Trigger,
+    AbilityDef, ActivationTiming, Amount, Condition, CostPart, CounterKind, Effect, FaceDef,
+    Filter, ManaRestriction, ManaSource, PlayerRel, SearchDest, StepKind, TargetSpec, Trigger,
 };
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::generated::subtypes::land as land_subtypes;
@@ -1842,7 +1842,7 @@ fn has_proactive_draw_ability_play(view: &PlayerView, legal: &LegalActions) -> b
 fn spell_matches_cast_filter(
     actor: PlayerId,
     perm_controller: PlayerId,
-    spell_types: TypeSet,
+    face: &FaceDef,
     spell_cmc: u32,
     filter: &Filter,
 ) -> bool {
@@ -1850,16 +1850,18 @@ fn spell_matches_cast_filter(
         Filter::Any => true,
         Filter::ControlledByYou => perm_controller == actor,
         Filter::ControlledByOpponent => perm_controller != actor,
-        Filter::HasType(ts) => spell_types.intersects(*ts),
-        Filter::LacksType(ts) => !spell_types.intersects(*ts),
+        Filter::HasType(ts) => face.types.intersects(*ts),
+        Filter::LacksType(ts) => !face.types.intersects(*ts),
         Filter::CmcAtMost(max_c) => spell_cmc <= *max_c,
         Filter::CmcAtLeast(min_c) => spell_cmc >= *min_c,
+        Filter::HasXInManaCost => face.mana_cost.has_x(),
+        Filter::Not(Filter::HasXInManaCost) => !face.mana_cost.has_x(),
         Filter::And(list) => list
             .iter()
-            .all(|f| spell_matches_cast_filter(actor, perm_controller, spell_types, spell_cmc, f)),
+            .all(|f| spell_matches_cast_filter(actor, perm_controller, face, spell_cmc, f)),
         Filter::Or(list) => list
             .iter()
-            .any(|f| spell_matches_cast_filter(actor, perm_controller, spell_types, spell_cmc, f)),
+            .any(|f| spell_matches_cast_filter(actor, perm_controller, face, spell_cmc, f)),
         _ => false,
     }
 }
@@ -1867,7 +1869,7 @@ fn spell_matches_cast_filter(
 fn cast_trigger_self_damage(
     view: &PlayerView,
     actor: PlayerId,
-    spell_types: TypeSet,
+    face: &FaceDef,
     spell_cmc: u32,
 ) -> i32 {
     let mut total_loss = 0_i32;
@@ -1895,7 +1897,7 @@ fn cast_trigger_self_damage(
                 } => (*f, *effects),
                 _ => continue,
             };
-            if !spell_matches_cast_filter(actor, obj.controller, spell_types, spell_cmc, filter) {
+            if !spell_matches_cast_filter(actor, obj.controller, face, spell_cmc, filter) {
                 continue;
             }
             for e in effects {
@@ -2038,13 +2040,7 @@ fn is_spell_worth_casting_now_inner(view: &PlayerView, id: ObjectId) -> bool {
                     effects,
                     ..
                 } = pab
-                    && spell_matches_cast_filter(
-                        actor,
-                        perm.controller,
-                        face.types,
-                        spell_cmc,
-                        filter,
-                    )
+                    && spell_matches_cast_filter(actor, perm.controller, face, spell_cmc, filter)
                 {
                     if perm.controller == actor {
                         mandatory_draws = mandatory_draws.saturating_add(count_self_draws(effects));
@@ -2159,7 +2155,7 @@ fn is_spell_worth_casting_now_inner(view: &PlayerView, id: ObjectId) -> bool {
                 return false;
             }
         }
-        let cast_self_loss = cast_trigger_self_damage(view, actor, face.types, spell_cmc);
+        let cast_self_loss = cast_trigger_self_damage(view, actor, face, spell_cmc);
         existing_cast_self_loss = cast_self_loss;
         if cast_self_loss > 0 && my_life <= cast_self_loss {
             return false;
@@ -4917,13 +4913,7 @@ fn spell_colors_reachable_inner_opts(
                             ..
                         } = eff
                             && rest.restricts
-                            && face_matches_mana_filter(
-                                obj,
-                                face.supertypes,
-                                face.types,
-                                face.subtypes,
-                                rest.filter,
-                            )
+                            && face_matches_mana_filter(obj, face, rest.filter)
                         {
                             mark_single_mana_source_with_view(Some((view, actor)), source, &mut sc);
                         }
@@ -5380,26 +5370,23 @@ fn mark_effect_mana_colors_for_payable(
     }
 }
 
-fn face_matches_mana_filter(
-    src_obj: &PublicObject,
-    supertypes: baylee_core::types::SupertypeSet,
-    types: TypeSet,
-    subtypes: &[baylee_core::ids::SubtypeId],
-    filter: &Filter,
-) -> bool {
+fn face_matches_mana_filter(src_obj: &PublicObject, face: &FaceDef, filter: &Filter) -> bool {
     match filter {
-        Filter::HasSupertype(st) => supertypes.contains(*st),
-        Filter::HasType(ts) => types.intersects(*ts),
-        Filter::HasSubtype(st) => subtypes.contains(st),
+        Filter::HasSupertype(st) => face.supertypes.contains(*st),
+        Filter::HasType(ts) => face.types.intersects(*ts),
+        Filter::HasSubtype(st) => face.subtypes.contains(st),
+        Filter::CmcAtLeast(n) => face.mana_cost.cmc() >= *n,
+        Filter::HasXInManaCost => face.mana_cost.has_x(),
+        Filter::Not(Filter::HasXInManaCost) => !face.mana_cost.has_x(),
         Filter::MatchesChosenTypeOfSource => src_obj
             .chosen_subtype
-            .is_some_and(|st| subtypes.contains(&st)),
+            .is_some_and(|st| face.subtypes.contains(&st)),
         Filter::Or(list) => list
             .iter()
-            .any(|f| face_matches_mana_filter(src_obj, supertypes, types, subtypes, f)),
+            .any(|f| face_matches_mana_filter(src_obj, face, f)),
         Filter::And(list) => list
             .iter()
-            .all(|f| face_matches_mana_filter(src_obj, supertypes, types, subtypes, f)),
+            .all(|f| face_matches_mana_filter(src_obj, face, f)),
         _ => false,
     }
 }
@@ -5438,13 +5425,7 @@ fn payable_admits_mana_restriction(
         let Some(face) = def.faces.get(usize::from(ci.face)) else {
             continue;
         };
-        if face_matches_mana_filter(
-            src_obj,
-            face.supertypes,
-            face.types,
-            face.subtypes,
-            rest.filter,
-        ) {
+        if face_matches_mana_filter(src_obj, face, rest.filter) {
             return true;
         }
     }

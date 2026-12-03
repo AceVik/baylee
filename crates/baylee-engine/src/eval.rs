@@ -1155,6 +1155,7 @@ pub(crate) fn matches_projected_with_choices(
             chars.mana_value() <= u32::from(colors)
         }
         Filter::CmcAtLeast(n) => chars.mana_value() >= *n,
+        Filter::HasXInManaCost => chars.mana_cost.has_x(),
         Filter::ToughnessAtMost(n) => chars.toughness.is_some_and(|t| t <= *n),
         Filter::ToughnessAtLeast(n) => chars.toughness.is_some_and(|t| t >= *n),
         // `is_some_and`, so an object with no power at all — a land, an

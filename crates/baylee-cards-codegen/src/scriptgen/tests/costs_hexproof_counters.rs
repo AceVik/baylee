@@ -1,6 +1,61 @@
 use super::*;
 
 #[test]
+fn x_mana_cost_filters_read_the_symbol_and_preserve_negation() {
+    let counterspell = read(
+        "Name:Ember Quencher\nManaCost:U\nTypes:Instant\n\
+         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card.hasXCost",
+    );
+    assert!(counterspell.statics.contains("Filter::HasXInManaCost"));
+    assert!(counterspell.abilities[0].contains("TargetSpec::Spell("));
+
+    let mana_source = read(
+        "Name:Hall of Embers\nManaCost:2\nTypes:Artifact\n\
+         A:AB$ Mana | Cost$ T | Produced$ R | RestrictValid$ Spell.Creature+!hasXCost",
+    );
+    assert!(
+        mana_source.statics.contains("Filter::CREATURE")
+            && mana_source
+                .statics
+                .contains("Filter::Not(&Filter::HasXInManaCost)")
+    );
+}
+
+#[test]
+fn first_cast_with_x_in_mana_cost_is_qualified_history() {
+    let body = read(
+        "Name:Ember Historian\nManaCost:U\nTypes:Enchantment\n\
+         T:Mode$ SpellCast | ValidCard$ Card.hasXCost | ValidActivatingPlayer$ You | \
+         ActivatorThisTurnCast$ EQ1 | Execute$ Reward | TriggerZones$ Battlefield\n\
+         SVar:Reward:DB$ Draw | Defined$ You | NumCards$ 1",
+    );
+    assert!(body.abilities[0].contains("Trigger::SpellCast("));
+    assert!(
+        body.statics
+            .contains("Filter::FirstMatchingSpellThisTurn(&Filter::HasXInManaCost)")
+            && body.statics.contains("Filter::ControlledByYou")
+    );
+}
+
+#[test]
+fn x_mana_cost_and_mana_value_prohibitions_are_independent() {
+    let body = read(
+        "Name:Threshold Sentry\nManaCost:G W\nTypes:Creature Soldier\nPT:2/2\n\
+         S:Mode$ CantBeCast | ValidCard$ Card.nonCreature+cmcGE4\n\
+         S:Mode$ CantBeCast | ValidCard$ Card.nonCreature+hasXCost",
+    );
+    assert_eq!(
+        body.abilities
+            .iter()
+            .filter(|a| a.contains("Modifier::PlayersCantCast { who: PlayerRel::EachPlayer"))
+            .count(),
+        2
+    );
+    assert!(body.statics.contains("Filter::CmcAtLeast(4)"));
+    assert!(body.statics.contains("Filter::HasXInManaCost"));
+}
+
+#[test]
 fn wave2_mana_cost_activation_zone_is_part_of_the_restriction() {
     let restricted = read(
         "Name:Orchard Lathe\nManaCost:2\nTypes:Artifact\n\
@@ -17,7 +72,7 @@ fn wave2_mana_cost_activation_zone_is_part_of_the_restriction() {
     for restriction in [
         "Spell.",
         "Activated.",
-        "Spell,Spell.hasXCost",
+        "Spell,Spell.CostContainsX",
         "Activated,Activated.Equip",
         "Spell.Instant,Static.Foretelling",
         "CostContainsX",

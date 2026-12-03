@@ -15,6 +15,7 @@ mod wire_shape;
 pub(crate) fn obj(id: u32, controller: u8) -> PublicObject {
     PublicObject {
         battle_protector: None,
+        has_x_in_mana_cost: None,
         mana_value: 0,
         id: ObjectId::new(id, 0),
         card: None,

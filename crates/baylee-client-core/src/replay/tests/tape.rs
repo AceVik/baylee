@@ -331,6 +331,8 @@ fn a_tape_is_refused_for_its_version_or_its_lines() {
     let body = steps.split_once('\n').expect("a header").1;
     let read = |header: String| Tape::read_lines(format!("{header}\n{body}").as_bytes());
 
+    assert!(read(header_line(1, 115, "seat", 0)).is_ok());
+
     assert_eq!(
         read(header_line(2, VIEW, "seat", 0)).expect_err("another tape"),
         TapeRefusal::OtherTape(2)

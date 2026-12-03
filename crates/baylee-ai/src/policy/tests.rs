@@ -261,6 +261,7 @@ fn test_public_object(
         class_level: None,
         token: None,
         colors: face.mana_cost.colors().union(face.color_indicator),
+        has_x_in_mana_cost: None,
         mana_value: face.mana_cost.cmc(),
         keywords: def.keywords_for_face(0).bits(),
         power: face.power,

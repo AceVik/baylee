@@ -6,6 +6,66 @@ use baylee_core::ids::{ObjectId, PlayerId};
 use proptest::prelude::*;
 
 #[test]
+fn x_mana_cost_fact_round_trips_and_stays_unknown_on_view_115() {
+    for modern in [false, true] {
+        let mut table = view(2);
+        let mut sender = ViewSender::default();
+        let mut reader = ViewReader::default();
+        let snapshot = if modern {
+            sender.next(&table)
+        } else {
+            with_view_115(|| sender.next(&table))
+        };
+        assert_eq!(reader.read(&snapshot).unwrap(), Some(&table));
+        assert_eq!(ViewFrame::whole(&snapshot), Some(table.clone()));
+
+        table.seq += 1;
+        let mut spell = obj(8, 0);
+        if modern {
+            spell.has_x_in_mana_cost = Some(true);
+        }
+        table.stack.push(spell);
+        let patch = if modern {
+            sender.next(&table)
+        } else {
+            with_view_115(|| sender.next(&table))
+        };
+        assert_eq!(reader.read(&patch).unwrap(), Some(&table));
+        assert!(!reader.is_waiting());
+    }
+
+    let mut spell = obj(8, 0);
+    spell.has_x_in_mana_cost = Some(true);
+    let bytes = with_view_115(|| wire::encode(&spell));
+    let old: crate::PublicObject = with_view_115(|| wire::decode(&bytes)).unwrap();
+    assert_eq!(old.has_x_in_mana_cost, None);
+}
+
+#[test]
+fn upgraded_stream_uses_a_modern_snapshot_to_replace_its_legacy_base() {
+    let mut table = view(2);
+    table.stack.push(obj(8, 0));
+    let mut sender = ViewSender::default();
+    let mut reader = ViewReader::default();
+    let legacy = with_view_115(|| sender.next(&table));
+    assert_eq!(reader.read(&legacy).unwrap(), Some(&table));
+
+    table.seq += 1;
+    table.stack[0].has_x_in_mana_cost = Some(true);
+    assert!(matches!(
+        reader.read(&sender.next(&table)),
+        Err(ViewLost::Unreadable(_))
+    ));
+    assert!(reader.is_waiting());
+    assert_eq!(reader.read(&sender.snapshot(&table)).unwrap(), Some(&table));
+    assert!(!reader.is_waiting());
+
+    table.seq += 1;
+    table.stack[0].has_x_in_mana_cost = Some(false);
+    assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
+}
+
+#[test]
 fn the_frozen_113_mana_layout_reads_a_snapshot_and_subsequent_patches() {
     let mut table = view(2);
     let mut sender = ViewSender::default();
@@ -418,12 +478,15 @@ fn a_frames_bytes_are_pinned() {
         fields: vec![ViewField::Turn(9)],
         digest: ViewDigest(0x0102),
     }));
-    let bytes = wire::encode(&frame);
+    let ViewFrame::Patch(patch) = &frame else {
+        unreachable!()
+    };
+    let bytes = Written::Patch(patch).encode();
     assert_eq!(
         bytes,
         [
-            0x01, 0x01, 0xac, 0x02, 0xad, 0x02, 0x01, 0x02, 0x01, 0x01, 0x07, 0x00, 0x00, 0x00,
-            0x00, 0x01, 0x07, 0x09, 0x82, 0x02,
+            0x02, 0x01, 0x01, 0xac, 0x02, 0xad, 0x02, 0x01, 0x02, 0x01, 0x01, 0x07, 0x00, 0x00,
+            0x00, 0x00, 0x01, 0x07, 0x09, 0x82, 0x02,
         ],
         "{bytes:02x?}"
     );

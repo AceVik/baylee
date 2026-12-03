@@ -657,7 +657,10 @@ pub fn encode_candidates4(
                 let mut c = Candidate4::default();
                 c.feat[6] = 1.0;
                 if *prompt == baylee_engine::choice::ChoicePrompt::Vote {
-                    c.feat[16] = unit(view.ballots.iter().filter(|b| b.choice == oid).count() as f32, 8.0);
+                    c.feat[16] = unit(
+                        view.ballots.iter().filter(|b| b.choice == oid).count() as f32,
+                        8.0,
+                    );
                     c.feat[17] = 1.0;
                     c.feat[18] = unit(view.ballots.len() as f32, 8.0);
                 }
@@ -796,9 +799,9 @@ pub fn bounded_scalar_max(
         return max.max(min);
     }
     let actor = view.decision_player.unwrap_or(view.seat);
-    let pool_total = view
-        .seat(actor)
-        .map_or(0, |s| u32::try_from(s.mana_pool.total()).unwrap_or(u32::MAX));
+    let pool_total = view.seat(actor).map_or(0, |s| {
+        u32::try_from(s.mana_pool.total()).unwrap_or(u32::MAX)
+    });
     match prompt {
         baylee_engine::choice::NumberPrompt::ManaPayment { preventable_damage } => {
             let cap = if preventable_damage > 0 {
@@ -1055,16 +1058,22 @@ pub fn public_object_matches_basic_filter(
     obj: &PublicObject,
     filter: &baylee_cards_dsl::Filter,
 ) -> bool {
-    match filter {
-        baylee_cards_dsl::Filter::And(parts) => parts
-            .iter()
-            .all(|f| public_object_matches_basic_filter(actor, obj, f)),
-        baylee_cards_dsl::Filter::Or(parts) => parts
-            .iter()
-            .any(|f| public_object_matches_basic_filter(actor, obj, f)),
-        baylee_cards_dsl::Filter::Not(inner) => {
-            !public_object_matches_basic_filter(actor, obj, inner)
-        }
+    public_object_matches_filter(actor, obj, filter) == Some(true)
+}
+
+fn public_object_matches_filter(
+    actor: PlayerId,
+    obj: &PublicObject,
+    filter: &baylee_cards_dsl::Filter,
+) -> Option<bool> {
+    Some(match filter {
+        baylee_cards_dsl::Filter::And(parts) => parts.iter().try_fold(true, |all, f| {
+            Some(all && public_object_matches_filter(actor, obj, f)?)
+        })?,
+        baylee_cards_dsl::Filter::Or(parts) => parts.iter().try_fold(false, |any, f| {
+            Some(any || public_object_matches_filter(actor, obj, f)?)
+        })?,
+        baylee_cards_dsl::Filter::Not(inner) => !public_object_matches_filter(actor, obj, inner)?,
         baylee_cards_dsl::Filter::HasType(ts) => obj.types.intersects(*ts),
         baylee_cards_dsl::Filter::LacksType(ts) => !obj.types.intersects(*ts),
         baylee_cards_dsl::Filter::HasSupertype(st) => obj.supertypes.contains(*st),
@@ -1077,6 +1086,7 @@ pub fn public_object_matches_basic_filter(
         baylee_cards_dsl::Filter::IsCommander => obj.commander,
         baylee_cards_dsl::Filter::CmcAtMost(n) => obj.mana_value <= *n,
         baylee_cards_dsl::Filter::CmcAtLeast(n) => obj.mana_value >= *n,
+        baylee_cards_dsl::Filter::HasXInManaCost => obj.has_x_in_mana_cost?,
         baylee_cards_dsl::Filter::PowerAtMost(n) => obj.power.is_some_and(|p| p <= *n),
         baylee_cards_dsl::Filter::PowerAtLeast(n) => obj.power.is_some_and(|p| p >= *n),
         baylee_cards_dsl::Filter::ToughnessAtMost(n) => obj.toughness.is_some_and(|t| t <= *n),
@@ -1102,7 +1112,7 @@ pub fn public_object_matches_basic_filter(
         }
         baylee_cards_dsl::Filter::HasAnyCounter => !obj.counters.is_empty(),
         _ => true,
-    }
+    })
 }
 
 fn single_object_mana_production(obj: &PublicObject) -> u32 {

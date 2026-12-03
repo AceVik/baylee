@@ -203,6 +203,37 @@ fn a_face_down_permanent_is_blank_to_everyone_but_its_controller() {
 }
 
 #[test]
+fn x_mana_cost_fact_follows_the_projection_and_keeps_masks_private() {
+    use super::super::object::{ViewBoard, public_object};
+    use baylee_core::mana::ManaCost;
+    use baylee_engine::casting::SpellForm;
+    use baylee_engine::object::ObjectKind;
+
+    let mut state = GameState::from_preset(&mixed_print_preset(), &Registry).unwrap();
+    let owner = PlayerId::new(0);
+    let name = state.names.intern("Cast projection");
+    let id = state.create_bare(owner, ObjectKind::Spell, name, ZoneLocation::Stack);
+    let spell = state.object_mut(id).unwrap();
+    spell.base_mut().mana_cost = ManaCost::parse("{X}{U}");
+    let ordinary = spell.clone();
+    let prototype = SpellForm::Prototype(baylee_cards_dsl::Prototype {
+        cost: ManaCost::parse("{1}{U}"),
+        power: 2,
+        toughness: 2,
+    })
+    .project(&ordinary);
+    let disguised = SpellForm::Disguise.project(&ordinary);
+    for (spell, expected) in [(ordinary, true), (prototype, false), (disguised, false)] {
+        *state.object_mut(id).unwrap() = spell;
+        let board = ViewBoard::new(&state);
+        for seat in [owner, PlayerId::new(1), super::super::SPECTATOR] {
+            let shown = public_object(&board, id, seat).unwrap();
+            assert_eq!(shown.has_x_in_mana_cost, Some(expected));
+        }
+    }
+}
+
+#[test]
 fn a_face_down_token_only_shows_its_art_key_to_its_controller() {
     use baylee_engine::object::{ObjectKind, Status};
 

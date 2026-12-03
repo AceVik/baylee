@@ -130,6 +130,7 @@ fn permanent(id: ObjectId, controller: PlayerId, power: i16) -> PublicObject {
         class_level: None,
         token: None,
         colors: ColorSet::EMPTY,
+        has_x_in_mana_cost: None,
         mana_value: 1,
         keywords: 0,
         power: Some(power),

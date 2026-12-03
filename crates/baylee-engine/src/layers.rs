@@ -948,6 +948,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
             parts.iter().any(|f| could_change_match(modifier, f, layer))
         }
         Filter::Not(f) => could_change_match(modifier, f, layer),
+        Filter::HasXInManaCost => matches!(modifier, Modifier::BecomeCopyOf(_)),
         // Nothing in the modifier vocabulary changes any of these. Ownership
         // and tokenhood are fixed for as long as the object exists (CR
         // 108.3, CR 111.1); tapped, attacking, attachment and zone are game

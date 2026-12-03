@@ -185,29 +185,30 @@ fn extract_uniform_other(valid: &str) -> Option<(String, bool)> {
     Some((out.join(","), all_other))
 }
 
-fn has_unmodelled_turn_atom(valid: &str) -> bool {
+fn has_unmodelled_turn_atom(valid: &str, cast_snapshot: bool) -> bool {
     valid.contains(['$', '/', ';'])
         || valid.split(',').any(|alt| {
             let (base, atoms) = split_valid_alt(alt);
             base.is_empty()
                 || atoms.iter().any(|a| {
-                    matches!(
-                        *a,
-                        "tokenCreated"
-                            | "Self"
-                            | "EffectSource"
-                            | "IsRemembered"
-                            | "!IsRemembered"
-                            | "TriggeredCard"
-                            | "!TriggeredCard"
-                            | "CastSaSource"
-                            | "!CastSaSource"
-                            | "hasXCost"
-                            | "RememberedPlayerCtrl"
-                            | "ChosenType"
-                            | "ChosenColor"
-                            | "NamedCard"
-                    ) || a.starts_with("CastSa ")
+                    (!cast_snapshot && matches!(*a, "hasXCost" | "!hasXCost"))
+                        || matches!(
+                            *a,
+                            "tokenCreated"
+                                | "Self"
+                                | "EffectSource"
+                                | "IsRemembered"
+                                | "!IsRemembered"
+                                | "TriggeredCard"
+                                | "!TriggeredCard"
+                                | "CastSaSource"
+                                | "!CastSaSource"
+                                | "RememberedPlayerCtrl"
+                                | "ChosenType"
+                                | "ChosenColor"
+                                | "NamedCard"
+                        )
+                        || a.starts_with("CastSa ")
                         || a.starts_with("sharesNameWith ")
                         || a.contains("TriggeredActivator")
                 })
@@ -446,7 +447,7 @@ impl Tx<'_> {
         } else {
             (None, tail.trim())
         };
-        if valid_raw.is_empty() || has_unmodelled_turn_atom(valid_raw) {
+        if valid_raw.is_empty() || has_unmodelled_turn_atom(valid_raw, false) {
             return None;
         }
         let from_is_bf = from_ref == Some("ZoneRef::Battlefield");
@@ -517,7 +518,7 @@ impl Tx<'_> {
 
     fn wave27a_spells_cast_matching(&mut self, rest: &str) -> Option<String> {
         let valid_raw = rest.trim();
-        if valid_raw.is_empty() || has_unmodelled_turn_atom(valid_raw) {
+        if valid_raw.is_empty() || has_unmodelled_turn_atom(valid_raw, true) {
             return None;
         }
         // `Card.wasCastFromYourHandByYou` combines `caster: PlayerRel::You` and
@@ -580,7 +581,7 @@ impl Tx<'_> {
     }
 
     fn wave27a_creatures_attacked_this_turn(&mut self, valid: &str) -> Option<String> {
-        if valid.is_empty() || has_unmodelled_turn_atom(valid) {
+        if valid.is_empty() || has_unmodelled_turn_atom(valid, false) {
             return None;
         }
         // In Forge (`AbilityUtils.java`), `Count$CreaturesAttackedThisTurn <valid>`

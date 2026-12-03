@@ -351,7 +351,16 @@ pub use turn::{DayNight, Phase, Step};
 /// (such as firebending, CR 702.189a) is distinguished from turn-scoped mana.
 /// Version 115 adds [`PublicObject::does_not_untap`] (CR 502.3), which the
 /// frozen version-113 layout leaves out and reads as `false`.
-pub const VIEW_VERSION: u32 = 115;
+/// Version 116 carries whether a visible object's current mana cost has X.
+/// A frame prefix distinguishes it from earlier snapshots and patches.
+pub const VIEW_VERSION: u32 = 116;
+
+/// Whether this build can read this view version, including snapshots
+/// and records from the layout immediately preceding the X mana-cost fact.
+#[must_use]
+pub const fn reads_view_version(version: u32) -> bool {
+    matches!(version, 115 | VIEW_VERSION)
+}
 
 // ------------------------------------------------------------------- targets
 

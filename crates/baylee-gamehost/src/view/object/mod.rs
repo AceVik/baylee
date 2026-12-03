@@ -524,6 +524,14 @@ pub(super) fn public_object(
             .then(|| baylee_engine::battle::protector(state, obj.id))
             .flatten(),
         mana_value: chars.mana_value(),
+        has_x_in_mana_cost: if public_face {
+            Some(chars.mana_cost.has_x())
+        } else if matches!(obj.zone, Zone::Battlefield | Zone::Stack) {
+            // These face-down objects publicly have no mana cost (CR 708.2).
+            Some(false)
+        } else {
+            None
+        },
         damage: obj.damage,
         counters: obj
             .counters

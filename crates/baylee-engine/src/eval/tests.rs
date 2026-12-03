@@ -108,6 +108,88 @@ fn buried_card(state: &mut GameState, types: TypeSet) -> ObjectId {
 }
 
 #[test]
+fn x_mana_cost_filter_uses_projected_symbol_even_at_zero() {
+    use baylee_core::mana::ManaCost;
+
+    let mut state = empty_state();
+    let id = buried_card(&mut state, TypeSet::SORCERY);
+    state.object_mut(id).unwrap().base_mut().mana_cost = ManaCost::parse("{X}{R}");
+    let spell = state.object(id).unwrap();
+    let filter = Filter::HasXInManaCost;
+    let negation = Filter::Not(&Filter::HasXInManaCost);
+    assert!(matches(&filter, &state, spell, P0, id));
+    assert!(!matches(&negation, &state, spell, P0, id));
+
+    let mut projection = spell.characteristics().clone();
+    projection.mana_cost = ManaCost::parse("{Y}{Z}{R}");
+    projection.x_on_stack = 5;
+    assert!(!matches_projected(
+        &filter,
+        &state,
+        spell,
+        &projection,
+        P0,
+        id
+    ));
+    assert!(matches_projected(
+        &negation,
+        &state,
+        spell,
+        &projection,
+        P0,
+        id
+    ));
+
+    projection.mana_cost = ManaCost::ZERO;
+    assert!(!matches_projected(
+        &filter,
+        &state,
+        spell,
+        &projection,
+        P0,
+        id
+    ));
+}
+
+#[test]
+fn first_x_spell_matches_the_casters_earlier_projected_casts() {
+    use baylee_core::mana::ManaCost;
+
+    let mut state = empty_state();
+    let mut spell = |controller, mana| {
+        let name = state.names.intern("Cast fixture");
+        let id = state.create_bare(controller, ObjectKind::Spell, name, ZoneLocation::Stack);
+        state.object_mut(id).unwrap().base_mut().mana_cost = ManaCost::parse(mana);
+        let snapshot = std::sync::Arc::new(state.object(id).unwrap().clone());
+        state
+            .per_turn
+            .cast_spells_this_turn
+            .items
+            .push(crate::state::CastSpellRecord {
+                source: baylee_core::ids::DamageSourceRef {
+                    object: id,
+                    version: snapshot.version,
+                },
+                controller,
+                snapshot,
+            });
+        id
+    };
+    spell(P0, "{U}");
+    let opponents_first = spell(P1, "{X}{U}");
+    let first = spell(P0, "{X}{G}");
+    let second = spell(P0, "{X}{G}");
+
+    // The historic spell was captured before its characteristics changed.
+    state.object_mut(first).unwrap().base_mut().mana_cost = ManaCost::parse("{G}");
+    let filter = Filter::FirstMatchingSpellThisTurn(&Filter::HasXInManaCost);
+    let is_first = |id| matches(&filter, &state, state.object(id).unwrap(), P0, first);
+    assert!(is_first(opponents_first));
+    assert!(is_first(first));
+    assert!(!is_first(second));
+}
+
+#[test]
 fn graveyard_cards_above_counts_only_matching_cards_above_the_source() {
     let mut state = empty_state();
     for _ in 0..3 {

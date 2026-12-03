@@ -155,6 +155,19 @@ impl Tx<'_> {
             return self.spell_cast_targeting_trigger(&valid, whose, &targets_valid, p);
         }
         if let Some(count) = p.take("ActivatorThisTurnCast") {
+            if count == "EQ1" && valid == "Card.hasXCost" {
+                let first = "Filter::FirstMatchingSpellThisTurn(&Filter::HasXInManaCost)";
+                let control = match whose {
+                    "" => "",
+                    ".YouCtrl" => ", Filter::ControlledByYou",
+                    ".OppCtrl" => ", Filter::ControlledByOpponent",
+                    ".YouDontCtrl" => ", Filter::Not(&Filter::ControlledByYou)",
+                    _ => return self.deny(format!("cast history `{valid}` compared `{count}`")),
+                };
+                let expr = format!("Filter::And(&[Filter::HasXInManaCost, {first}{control}])");
+                let filter = self.body.filter_static("TRIGGER", &expr);
+                return Some(format!("Trigger::SpellCast(&{filter})"));
+            }
             if count == "GT1" && valid == "Instant" {
                 let who = match whose {
                     "" => "PlayerRel::EachPlayer",

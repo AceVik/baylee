@@ -15,7 +15,7 @@ pub(crate) fn from_env() -> Result<Option<Box<dyn DuelHost>>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("profiling snapshot: {e}"))?;
     let (statics, view): (GameStatic, PlayerView) =
         serde_json::from_slice(&bytes).map_err(|e| format!("profiling snapshot: {e}"))?;
-    if statics.view_version != baylee_view::VIEW_VERSION {
+    if !baylee_view::reads_view_version(statics.view_version) {
         return Err("profiling snapshot uses a different view version".into());
     }
     Ok(Some(Box::new(SnapshotHost {

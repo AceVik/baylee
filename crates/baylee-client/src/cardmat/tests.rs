@@ -39,6 +39,7 @@ fn permanent(types: baylee_core::types::TypeSet) -> baylee_view::PublicObject {
         prepared_spell: None,
         ability_sources: Vec::new(),
         word_changes: Vec::new(),
+        has_x_in_mana_cost: None,
         mana_value: 0,
         id: ObjectId::new(1, 0),
         // A card, and it matters: `card: None` is a *token*, and every

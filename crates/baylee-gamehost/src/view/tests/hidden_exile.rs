@@ -48,6 +48,7 @@ fn hidden_exile_views_and_logs_require_explicit_permission_even_for_the_owner() 
             let shown = player_view(&state, viewer, 0, None, &SeatContext::default(), &[]);
             let object = shown.exile.iter().flatten().find(|o| o.id == card).unwrap();
             assert_eq!(object.card.is_some(), seen.contains(viewer));
+            assert_eq!(object.has_x_in_mana_cost, None);
             assert_eq!(
                 object.name,
                 if seen.contains(viewer) {

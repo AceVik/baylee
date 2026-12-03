@@ -4974,6 +4974,7 @@ pub(crate) fn hand_matches(filter: &Filter, h: &baylee_view::HandObject) -> Opti
         Filter::Any => true,
         Filter::HasType(t) => h.types.intersects(*t),
         Filter::LacksType(t) => !h.types.intersects(*t),
+        Filter::HasXInManaCost => baylee_client_core::decision::hand_has_x(h.card)?,
         Filter::And(parts) => {
             for f in *parts {
                 if !hand_matches(f, h)? {

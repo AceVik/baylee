@@ -162,6 +162,7 @@ pub(super) fn has_unmodelled_turn_atom(valid: &str, allow_token_created: bool) -
                                 | "CastSaSource"
                                 | "!CastSaSource"
                                 | "hasXCost"
+                                | "!hasXCost"
                                 | "RememberedPlayerCtrl"
                                 | "ChosenType"
                                 | "ChosenColor"

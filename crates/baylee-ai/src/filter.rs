@@ -474,6 +474,7 @@ impl HeuristicAgent {
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
+            Filter::HasXInManaCost => object.has_x_in_mana_cost,
             Filter::ToughnessAtMost(n) => Some(object.toughness.is_some_and(|t| t <= *n)),
             Filter::ToughnessAtLeast(n) => Some(object.toughness.is_some_and(|t| t >= *n)),
             Filter::PowerAtLeast(n) => Some(object.power.is_some_and(|p| p >= *n)),

@@ -472,6 +472,12 @@ impl ManaCost {
         self.present & VARIABLE_BITS != 0
     }
 
+    /// Whether this cost contains the mana symbol `{X}`.
+    #[must_use]
+    pub const fn has_x(&self) -> bool {
+        self.present & (1 << VARIABLES) != 0
+    }
+
     /// All colors referenced by the cost (hybrid counts both).
     #[must_use]
     pub const fn colors(&self) -> ColorSet {

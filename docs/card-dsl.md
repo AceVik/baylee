@@ -3145,6 +3145,13 @@ Filters, conditions, modifiers and durations:
   announced before targets are chosen (CR 601.2b, 601.2c), so the target
   menu is the objects of the X just announced; the cast is offered while
   any X would find one.
+- **`Filter::HasXInManaCost`** checks for the symbol `{X}` among an object's
+  current mana-cost characteristics (CR 107.3, CR 202.1). On the stack this
+  means the chosen spell form, including its prototype or face-down costs
+  (CR 708.2, CR 709.3b, CR 719.3). Outside the stack a split card combines its
+  halves as usual (CR 709.4b). An announced X of zero still matches. Alternate
+  payments and variable symbols in other costs do not affect the answer.
+  `FirstMatchingSpellThisTurn` checks the same caster's saved cast forms.
 - **`Effect::PlayerMayPayManaOr { player, cost, effect }`** and
   **`PlayerMayPayManaThen { player, cost, effects }`** are `PlayerMayPayOr`
   and `PlayerMayPayThen` with a printed price that has colour in it:

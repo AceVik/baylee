@@ -398,6 +398,14 @@ pub struct PublicObject {
     /// its card prints, and a graveyard or exile card is often the one whose
     /// cost decides whether it can be played from there.
     pub mana_value: u32,
+    /// Whether the object's current mana cost contains the symbol `{X}`.
+    /// `None` if that characteristic is hidden or the view predates the field.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::seats::omit_x_fact",
+        deserialize_with = "crate::seats::read_x_fact"
+    )]
+    pub has_x_in_mana_cost: Option<bool>,
     /// Projected keyword bitset (`baylee_cards_dsl::KeywordSet` bits).
     pub keywords: u128,
     /// Projected power, for creatures.
@@ -785,6 +793,7 @@ impl PublicObject {
             base_toughness: self.base_toughness,
             damage: self.damage,
             loyalty: self.loyalty,
+            has_x_in_mana_cost: self.has_x_in_mana_cost,
             counters,
             attached: self.attached_to.is_some()
                 || self.attached_player().is_some()
@@ -857,6 +866,7 @@ pub struct ObjectSummaryKey {
     base_toughness: Option<i16>,
     damage: u16,
     loyalty: Option<u16>,
+    has_x_in_mana_cost: Option<bool>,
     counters: Vec<CounterEntry>,
     attached: bool,
     summoning_sick: bool,

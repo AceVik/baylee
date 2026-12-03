@@ -5,14 +5,16 @@ use serde::{Deserialize, Serialize};
 thread_local! {
     // A frozen native worker can still send the first version-113 layout.
     static LEGACY_MANA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BEFORE_X_FACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
-    LEGACY_MANA.get()
-        && matches!(
-            key,
-            "until_end_of_turn" | "until_end_of_combat" | "does_not_untap"
-        )
+    (key == "has_x_in_mana_cost" && omits_x_fact())
+        || LEGACY_MANA.get()
+            && matches!(
+                key,
+                "until_end_of_turn" | "until_end_of_combat" | "does_not_untap"
+            )
 }
 
 pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {
@@ -24,6 +26,36 @@ pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {
     }
     let _restore = Restore(LEGACY_MANA.replace(true));
     read()
+}
+
+pub(crate) fn with_view_115<T>(read: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            BEFORE_X_FACT.set(self.0);
+        }
+    }
+    let _restore = Restore(BEFORE_X_FACT.replace(true));
+    read()
+}
+
+pub(crate) fn omits_x_fact() -> bool {
+    BEFORE_X_FACT.get() || LEGACY_MANA.get()
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip predicate takes a reference
+pub(crate) fn omit_x_fact(value: &Option<bool>) -> bool {
+    omits_x_fact() || baylee_core::wire::left_out(value)
+}
+
+pub(crate) fn read_x_fact<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Option<bool>, D::Error> {
+    if omits_x_fact() {
+        Ok(None)
+    } else {
+        Option::<bool>::deserialize(reader)
+    }
 }
 
 fn omit_carried_mana(value: &[u32; 6]) -> bool {

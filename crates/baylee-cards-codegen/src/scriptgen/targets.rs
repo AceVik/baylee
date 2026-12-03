@@ -1010,6 +1010,8 @@ impl Tx<'_> {
         state: &mut FilterAltState,
     ) -> AtomParse {
         let clause = match atom {
+            "hasXCost" => "Filter::HasXInManaCost".to_string(),
+            "!hasXCost" => "Filter::Not(&Filter::HasXInManaCost)".to_string(),
             // "Enchanted creature gets +2/+1", "equipped creature has
             // flying": one filter for both, because there is one
             // question — what is this permanent attached to — and the

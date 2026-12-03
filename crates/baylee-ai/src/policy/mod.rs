@@ -3122,6 +3122,7 @@ fn card_as_object(
         class_level: None,
         token: None,
         colors,
+        has_x_in_mana_cost: Some(f.mana_cost.has_x()),
         mana_value: f.mana_cost.cmc(),
         keywords: baylee_cards::by_index(card.index).map_or(0, |def| {
             def.keywords_for_face(usize::from(card.face)).bits()

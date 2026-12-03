@@ -160,7 +160,7 @@ impl Builder {
         if header.tape != wire::TAPE_VERSION {
             return Err(TapeRefusal::OtherTape(header.tape));
         }
-        if header.view != baylee_view::VIEW_VERSION {
+        if !baylee_view::reads_view_version(header.view) {
             return Err(TapeRefusal::OtherView {
                 tape: header.view,
                 ours: baylee_view::VIEW_VERSION,
@@ -275,7 +275,7 @@ impl Tape {
         let Some(header) = wire::parse_header(first) else {
             return Err(match wire::header_version(first) {
                 Some((tape, _)) if tape != wire::TAPE_VERSION => TapeRefusal::OtherTape(tape),
-                Some((_, Some(view))) if view != baylee_view::VIEW_VERSION => {
+                Some((_, Some(view))) if !baylee_view::reads_view_version(view) => {
                     TapeRefusal::OtherView {
                         tape: view,
                         ours: baylee_view::VIEW_VERSION,
@@ -497,7 +497,7 @@ fn lines_of(moment: &TapeMoment) -> Result<Vec<Line>, TapeRefusal> {
         let Some(msg) = &envelope.msg else { continue };
         match msg {
             v1::envelope::Msg::GameStatic(msg) => {
-                if msg.view_version != baylee_view::VIEW_VERSION {
+                if !baylee_view::reads_view_version(msg.view_version) {
                     return Err(TapeRefusal::OtherView {
                         tape: msg.view_version,
                         ours: baylee_view::VIEW_VERSION,

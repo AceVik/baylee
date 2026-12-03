@@ -63,7 +63,7 @@ impl HeuristicAgent {
         !matches!(
             restriction.uses,
             ManaUse::Abilities | ManaUse::CumulativeUpkeep
-        ) && spell_object(view, spell).is_some_and(|object| {
+        ) && spell_object(view, spell, ZoneRef::Stack).is_some_and(|object| {
             self.filter_matches(restriction.filter, view, &object, ZoneRef::Stack, source)
                 == Some(true)
         })
@@ -109,7 +109,7 @@ impl HeuristicAgent {
         } else {
             ZoneRef::Hand
         };
-        spell_object(view, activated).is_some_and(|object| {
+        spell_object(view, activated, zone).is_some_and(|object| {
             self.filter_matches(filter, view, &object, zone, source) == Some(true)
         })
     }
@@ -130,7 +130,7 @@ fn linked_exile(view: &PlayerView, source: Option<ObjectId>, spell: ObjectId) ->
 /// hand is a `HandObject`, which carries no subtypes or supertypes, so those
 /// come from the printed face — what the engine's filter reads of a card in
 /// hand as well.
-fn spell_object(view: &PlayerView, id: ObjectId) -> Option<Cow<'_, PublicObject>> {
+fn spell_object(view: &PlayerView, id: ObjectId, zone: ZoneRef) -> Option<Cow<'_, PublicObject>> {
     if let Some(object) = view.object(id) {
         return Some(Cow::Borrowed(object));
     }
@@ -176,6 +176,11 @@ fn spell_object(view: &PlayerView, id: ObjectId) -> Option<Cow<'_, PublicObject>
         class_level: None,
         token: None,
         colors: held.colors,
+        has_x_in_mana_cost: if zone == ZoneRef::Stack {
+            Some(face.mana_cost.has_x())
+        } else {
+            baylee_client_core::decision::hand_has_x(held.card)
+        },
         mana_value: held.mana_value,
         keywords: keywords.bits(),
         power: face.power,

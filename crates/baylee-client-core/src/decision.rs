@@ -66,6 +66,17 @@ pub fn known_cards(view: &PlayerView) -> impl Iterator<Item = &HandObject> {
         .chain(view.shared_hands.iter().flat_map(|h| &h.cards))
 }
 
+/// Whether a known card in hand has X in its mana cost. A split card in
+/// hand has the combined mana costs of both halves (CR 709.4b).
+#[must_use]
+pub fn hand_has_x(card: baylee_view::CardIdentity) -> Option<bool> {
+    let def = baylee_cards::by_index(card.index)?;
+    if def.is_split_spell_card() {
+        return Some(def.faces.iter().any(|face| face.mana_cost.has_x()));
+    }
+    Some(def.faces.get(usize::from(card.face))?.mana_cost.has_x())
+}
+
 /// The one player who owns every card of `cards` the view shows, which is
 /// whose library a question about them means: a card goes only into its
 /// owner's library or graveyard (CR 400.3), so the cards an arrangement puts
