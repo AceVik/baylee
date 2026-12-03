@@ -588,9 +588,8 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
 }
 
 fn finish_or_suspend(state: &mut GameState, mut entry: Attempt) -> Option<Pending> {
-    if !state.entries.simultaneous
-        && let Some((question, pending)) = super::auras::question(state, &mut entry)
-    {
+    let simultaneous = state.entries.simultaneous_members.contains(&entry.object);
+    if !simultaneous && let Some((question, pending)) = super::auras::question(state, &mut entry) {
         return Some(ask(state, entry, question, pending));
     }
     if let Some((question, pending)) = super::battles::question(state, &mut entry) {
@@ -610,7 +609,7 @@ fn finish_or_suspend(state: &mut GameState, mut entry: Attempt) -> Option<Pendin
         return Some(ask(state, entry, Question::Counters, pending));
     }
     state.entries.chosen_entry = None;
-    if state.entries.counter_transaction || state.entries.simultaneous {
+    if state.entries.counter_transaction || simultaneous {
         state.entries.ready.push_back(entry);
     } else {
         finish(state, entry);
@@ -1086,23 +1085,26 @@ fn discard_stale(state: &mut GameState, entry: &Attempt) -> bool {
 fn finish_ready(state: &mut GameState) -> Option<Pending> {
     // All entry replacements and their payments have settled. The original
     // battlefield is still present, apart from events caused by those payments.
-    if state.entries.simultaneous {
-        while let Some(index) = state.entries.ready.iter().position(|entry| {
-            !entry.is_cancelled() && super::auras::needs_choice(state, entry.object)
-        }) {
-            let mut entry = state.entries.ready.remove(index).expect("cohort entrant");
-            if let Some((question, pending)) = super::auras::question(state, &mut entry) {
-                state.entries.aura_host_index = Some(index);
-                return Some(ask(state, entry, question, pending));
-            }
-            state.entries.ready.insert(index, entry);
+    while let Some(index) = state.entries.ready.iter().position(|entry| {
+        state.entries.simultaneous_members.contains(&entry.object)
+            && !entry.is_cancelled()
+            && state
+                .object(entry.object)
+                .is_some_and(|o| o.version == entry.version)
+            && super::auras::needs_choice(state, entry.object)
+    }) {
+        let mut entry = state.entries.ready.remove(index).expect("cohort entrant");
+        if let Some((question, pending)) = super::auras::question(state, &mut entry) {
+            state.entries.aura_host_index = Some(index);
+            return Some(ask(state, entry, question, pending));
         }
+        state.entries.ready.insert(index, entry);
     }
     while let Some(entry) = state.entries.ready.pop_front() {
         finish(state, entry);
     }
     state.entries.counter_transaction = false;
-    state.entries.simultaneous = false;
+    state.entries.simultaneous_members.clear();
     state.entries.pending_objects.clear();
     state.entries.order_prepared = false;
     state.entries.putter = None;

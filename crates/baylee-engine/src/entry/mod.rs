@@ -42,7 +42,7 @@ pub struct Entries {
     /// Co-arrivals retained until every pre-entry decision has been made.
     ready: VecDeque<Attempt>,
     counter_transaction: bool,
-    simultaneous: bool,
+    simultaneous_members: BTreeSet<ObjectId>,
     /// Restore the entrant's place in the cohort after its final host decision.
     aura_host_index: Option<usize>,
     /// Lookup only; the queue is the authoritative ordered pending state.
@@ -466,8 +466,8 @@ impl Hash for Entries {
         self.committing.hash(h);
         self.after.hash(h);
         self.chosen_entry.hash(h);
-        if self.simultaneous {
-            self.simultaneous.hash(h);
+        if !self.simultaneous_members.is_empty() {
+            self.simultaneous_members.hash(h);
             self.aura_host_index.hash(h);
         }
         // Event participants affect replacement choices only while an arrival is pending.
@@ -483,19 +483,19 @@ impl Entries {
         if self.pending.is_empty() && self.ready.is_empty() && self.question.is_none() {
             self.event_objects.clear();
             self.counter_transaction = false;
-            self.simultaneous = false;
+            self.simultaneous_members.clear();
             self.putter = putter;
         }
     }
     /// Stage an explicit simultaneous entry instead of letting ordinary
     /// entrants move before a sibling's pre-entry choices (CR 303.4f, 614.12).
     pub(crate) fn stage_simultaneous(&mut self, cards: &[ObjectId]) {
-        self.simultaneous = true;
+        self.simultaneous_members.extend(cards.iter().copied());
         self.event_objects.extend(cards.iter().copied());
     }
 
     pub(crate) fn committing_simultaneous(&self, id: ObjectId) -> bool {
-        self.simultaneous && self.committing == Some(id)
+        self.committing == Some(id) && self.simultaneous_members.contains(&id)
     }
 
     pub(crate) fn copying(&self) -> Option<(ObjectId, &'static [CopyMod])> {
@@ -692,7 +692,8 @@ pub(crate) fn defer(
         || sagas::needs_entry(state, id);
     let maybe_kw_entry = may_have_keyword_entry(state, id);
     state.entries.counter_transaction |= counter_entry;
-    if !state.entries.simultaneous
+    let simultaneous = state.entries.simultaneous_members.contains(&id);
+    if !simultaneous
         && !aura
         && !external
         && !counter_entry
@@ -715,7 +716,7 @@ pub(crate) fn defer(
     if lost {
         modifiers = &[];
     }
-    if !state.entries.simultaneous
+    if !simultaneous
         && (lost || copy.is_none())
         && !modifiers.iter().any(needs_before_entry)
         && !external

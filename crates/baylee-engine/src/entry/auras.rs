@@ -23,6 +23,7 @@ pub(super) fn question(state: &GameState, entry: &mut Attempt) -> Option<(Questi
     if aura.controller != entry.controller {
         aura.to_mut().set_controller(entry.controller);
     }
+    let simultaneous = &state.entries.simultaneous_members;
     let options: Vec<_> = state
         .battlefield_seen()
         .chain(state.players.iter().flat_map(|player| {
@@ -33,13 +34,15 @@ pub(super) fn question(state: &GameState, entry: &mut Attempt) -> Option<(Questi
                 .copied()
         }))
         .filter(|host| {
-            let coentrant = state.entries.simultaneous
-                && super::unavailable(state).contains(host)
-                && state
-                    .entries
-                    .ready
-                    .iter()
-                    .any(|other| other.object == *host && !other.is_cancelled());
+            let coentrant = simultaneous.contains(&entry.object)
+                && simultaneous.contains(host)
+                && state.entries.ready.iter().any(|other| {
+                    other.object == *host
+                        && !other.is_cancelled()
+                        && state
+                            .object(*host)
+                            .is_some_and(|o| o.version == other.version)
+                });
             !coentrant && crate::aura_bindings::can_attach_object(state, &aura, *host)
         })
         .collect();
