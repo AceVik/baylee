@@ -20,6 +20,70 @@ use std::{
 /// The converter certifies all options of each admitted categorical menu.
 pub const ACTION_PROBABILITY_CONTRACT: &str = "injective_categorical_menu_v1";
 
+/// [`ACTION_PROBABILITY_CONTRACT`], and beside it every attacker subset and
+/// every blocker assignment whose probability is its own draw's
+/// ([`ProbabilityContract::Combat`]).
+pub const COMBAT_PROBABILITY_CONTRACT: &str = "injective_categorical_menu_exact_combat_v2";
+
+/// `PendingKind4::DeclareAttackers` (`baylee-train`): the one subset question
+/// [`ProbabilityContract::Combat`] certifies.
+pub const ATTACKERS_PENDING_KIND: u8 = 5;
+/// `PendingKind4::DeclareBlockers` (`baylee-train`): the one pair question.
+pub const BLOCKERS_PENDING_KIND: u8 = 6;
+
+/// Which decisions of a collection carry a behaviour probability. A dataset,
+/// its collection and its receipt name one, so collections recorded under
+/// two never meet in one dataset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ProbabilityContract {
+    /// [`ACTION_PROBABILITY_CONTRACT`]: single choices whose whole menu maps
+    /// one to one onto actions, and nothing else. What a conversion that
+    /// names no contract reads, and what every research conversion keeps.
+    #[default]
+    Categorical,
+    /// [`COMBAT_PROBABILITY_CONTRACT`]: those, and the attackers' subsets and
+    /// the blockers' assignments whose every draw decodes to exactly itself,
+    /// legal, and whose probability is the product of the sampler's
+    /// Bernoulli terms over the draw's free entries
+    /// (`baylee_train::features4::supports_combat_probability4`). Such a
+    /// frame has at least one free entry.
+    Combat,
+}
+
+impl ProbabilityContract {
+    /// What a collector of this build records an on-policy collection under.
+    pub const COLLECTED: Self = Self::Combat;
+
+    /// The contract's name in run, dataset, collection and receipt.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Categorical => ACTION_PROBABILITY_CONTRACT,
+            Self::Combat => COMBAT_PROBABILITY_CONTRACT,
+        }
+    }
+
+    /// The contract a name says, `None` for any other name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Categorical, Self::Combat]
+            .into_iter()
+            .find(|contract| contract.name() == name)
+    }
+
+    /// The contract a JSON field says, `None` for a missing or unknown one.
+    #[must_use]
+    pub fn of(value: &Value) -> Option<Self> {
+        value.as_str().and_then(Self::from_name)
+    }
+
+    /// Whether attackers' subsets and blockers' pairs may carry a probability.
+    #[must_use]
+    pub const fn certifies_combat(self) -> bool {
+        matches!(self, Self::Combat)
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 #[allow(
@@ -177,7 +241,7 @@ fn collection_roles(
             && collection.precision == "float32"
             && collection.policy_provenance_version == 2
             && collection.sampling_version == 2
-            && collection.action_probability_contract == ACTION_PROBABILITY_CONTRACT,
+            && ProbabilityContract::from_name(&collection.action_probability_contract).is_some(),
         "incompatible or non-training collection contract"
     );
     ensure!(
@@ -302,12 +366,14 @@ pub fn admit(root: &Path, checkpoint: &Path, collection_path: &Path) -> Result<V
     let collection_sha = files::sha256(collection_path)?;
     let collection: Collection = serde_json::from_slice(&fs::read(collection_path)?)?;
     let roles = collection_roles(&collection, &source_sha)?;
+    let contract = ProbabilityContract::from_name(&collection.action_probability_contract)
+        .context("collection action probability contract")?;
     let meta = files::read_json(&root.join("meta.json"))?;
     ensure!(
         meta["trajectory_version"] == 2
             && meta["sampling_version"] == 2
             && meta["policy_provenance_version"] == 2
-            && meta["action_probability_contract"] == ACTION_PROBABILITY_CONTRACT
+            && meta["action_probability_contract"] == contract.name()
             && matches!(meta["encoder_version"].as_u64(), Some(7..=10)),
         "dataset trajectory/encoder/provenance contract mismatch"
     );
@@ -350,7 +416,7 @@ pub fn admit(root: &Path, checkpoint: &Path, collection_path: &Path) -> Result<V
             histories
                 .entry(key)
                 .or_default()
-                .observe(row, role, &mixtures)?;
+                .observe(row, role, &mixtures, contract)?;
         }
     }
     ensure!(
@@ -388,7 +454,7 @@ pub fn admit(root: &Path, checkpoint: &Path, collection_path: &Path) -> Result<V
             && dataset_fingerprint(root)? == fingerprint,
         "inputs changed during admission"
     );
-    let mut receipt = json!({"version":1,"admitted":true,"source_checkpoint_sha256":source_sha,"dataset_fingerprint":fingerprint,"collection_contract":{"mode":"raw","actor_role":"learner","precision":"float32","thinking_steps":2,"temperature":0.7,"action_probability_contract":ACTION_PROBABILITY_CONTRACT},"admitted_learner_histories":admitted,"completed_games":collection.games.len(),"learner_histories":admitted.len(),"decisions":decisions,"excluded_invalid_games":0,"dataset_files":inputs,"collection_manifest":collection_path.canonicalize()?,"collection_manifest_sha256":collection_sha,"probability_replay_required":true});
+    let mut receipt = json!({"version":1,"admitted":true,"source_checkpoint_sha256":source_sha,"dataset_fingerprint":fingerprint,"collection_contract":{"mode":"raw","actor_role":"learner","precision":"float32","thinking_steps":2,"temperature":0.7,"action_probability_contract":contract.name()},"admitted_learner_histories":admitted,"completed_games":collection.games.len(),"learner_histories":admitted.len(),"decisions":decisions,"excluded_invalid_games":0,"dataset_files":inputs,"collection_manifest":collection_path.canonicalize()?,"collection_manifest_sha256":collection_sha,"probability_replay_required":true});
     if !mixtures.games.is_empty() {
         // Only exploring collections name it, so other receipts stay as they were.
         receipt["behavior_mixture"] = json!({"contract":crate::exploration::CONTRACT,

@@ -1,6 +1,9 @@
 /// Samples a valid subset mask for `SubsetPick` (`ChooseAttackers`, `ChooseCards`,
 /// `ChooseTargets`, `MulliganBottom`, `DiscardChoice`) while tracking exact
-/// conditional `free_mask` and `logprob` (`P0-3`).
+/// conditional `free_mask` and `logprob` (`P0-3`): the sum of
+/// [`bernoulli_entry_logprob`] over the free entries, visited in canonical
+/// order. No mask is repaired after the draw, so above sampler 2's boundary
+/// this is the drawn mask's own probability.
 ///
 /// # Panics
 /// If the internal attacker-count map loses an entry inserted in the same call.
@@ -92,11 +95,7 @@ pub fn sample_subset_constrained(
                 subset.take(id);
             }
             if free {
-                total_lp += if take {
-                    p.max(1e-7).ln()
-                } else {
-                    (1.0 - p).max(1e-7).ln()
-                };
+                total_lp += bernoulli_entry_logprob(logits[i], scale, take);
             }
         }
         return (mask, free_mask, visit_seq, total_lp);
@@ -160,14 +159,37 @@ pub fn sample_subset_constrained(
             if take {
                 mask[i] = 1;
                 picked += 1;
-                total_lp += p.max(1e-7).ln();
             } else {
                 mask[i] = 0;
-                total_lp += (1.0 - p).max(1e-7).ln();
             }
+            total_lp += bernoulli_entry_logprob(logits[i], scale, take);
         }
     }
     (mask, free_mask, visit_seq, total_lp)
+}
+
+/// One free entry's log-probability under the subset and pair samplers:
+/// `ln σ(z)` where the entry is taken and `ln σ(−z)` where it is not, at
+/// `z = logit · scale`, in the numerically stable form the trainer's replay
+/// uses (`policy_math4.py`, `F.logsigmoid`). A draw's log-probability is the
+/// sum of these over its free entries in canonical order; the samplers draw
+/// each entry with `σ(z)` and accumulate exactly this term, so the recorded
+/// number is the one the draw was made with, with no `1 − p` cancellation
+/// where `σ(z)` rounds to one.
+#[must_use]
+pub fn bernoulli_entry_logprob(logit: f32, scale: f32, picked: bool) -> f32 {
+    let z = logit * scale;
+    if picked {
+        if z >= 0.0 {
+            -((-z).exp().ln_1p())
+        } else {
+            z - z.exp().ln_1p()
+        }
+    } else if z >= 0.0 {
+        -z - (-z).exp().ln_1p()
+    } else {
+        -z.exp().ln_1p()
+    }
 }
 
 /// Samples a valid blocker assignment mask for `PairPick` (`ChooseBlockers`)
@@ -393,11 +415,10 @@ fn sample_pairs_free(
             if take {
                 mask[i] = 1;
                 used_blockers.push(blk);
-                total_lp += p.max(1e-7).ln();
             } else {
                 mask[i] = 0;
-                total_lp += (1.0 - p).max(1e-7).ln();
             }
+            total_lp += bernoulli_entry_logprob(logits[i], scale, take);
         }
     }
     (mask, free_mask, visit_seq, total_lp)

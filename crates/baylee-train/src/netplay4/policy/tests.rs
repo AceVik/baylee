@@ -1,6 +1,7 @@
 use super::*;
 use baylee_core::preset::AIProfile;
 use baylee_engine::choice::{AttackerBound, BlockDemand, BlockOption, NumberPrompt};
+use baylee_train_ops::admission::ProbabilityContract;
 
 #[test]
 fn strict_subset_map_uses_logits_and_only_cardinality_constraints() {
@@ -265,7 +266,9 @@ fn tactical_demonstrations_are_house_never_ppo_and_raw_greedy_scalar_are_not_sto
         assert_eq!(greedy.source, SourceKind4::Net);
         assert!(!greedy.has_logprob);
         let stochastic = PolicyMode4::Raw.provenance(0.8, 4, head, Some(-2.0));
-        assert_eq!(stochastic.has_logprob, head == HeadKind4::SingleChoice);
+        // Every sampled head keeps its draw's probability; the menu decides
+        // whether the answer does (`certifies_behavior_probability4`).
+        assert_eq!(stochastic.has_logprob, head != HeadKind4::ScalarValue);
         if stochastic.has_logprob {
             assert_eq!(stochastic.behavior_logprob, -2.0);
         }
@@ -326,8 +329,13 @@ fn raw_single_bypasses_mulligan_rules_and_matches_raw_categorical_probability() 
     assert!(lp.is_some_and(|lp| (lp - expected).abs() < 1e-6));
 }
 
+/// The raw subset and pair samplers' draws are returned as drawn, with the
+/// drawn mask's own probability where no count can move it; whether the
+/// answer keeps it is the menu's question: a discard's decoder may fill a
+/// short draw, so its menu is not certified, nor is a block of creatures
+/// the encoder places on no entity.
 #[test]
-fn raw_subset_and_pair_preserve_unmodified_sampler_masks_without_a_probability() {
+fn raw_subset_and_pair_preserve_unmodified_sampler_masks_with_their_draw_probability() {
     let view = view();
     let subset = Pending::DiscardChoice {
         player: view.seat,
@@ -336,7 +344,7 @@ fn raw_subset_and_pair_preserve_unmodified_sampler_masks_without_a_probability()
     let subset_menu = menu(&view, &subset);
     let subset_logits = vec![0.4; subset_menu.candidates.len()];
     let mut rng = Rng::new(77);
-    let (mask, free, seq, _) =
+    let (mask, free, seq, lp) =
         sample_subset_constrained(&subset_logits, &subset_menu, &subset, 0.8, &mut rng);
     let (_, raw_lp, target) = select(
         PolicyMode4::Raw,
@@ -350,7 +358,18 @@ fn raw_subset_and_pair_preserve_unmodified_sampler_masks_without_a_probability()
         (target.multi_mask, target.free_mask, target.pick_sequence),
         (mask, free, seq)
     );
-    assert_eq!(raw_lp, None);
+    assert_eq!(raw_lp.map(f32::to_bits), Some(lp.to_bits()));
+    for contract in [
+        ProbabilityContract::Categorical,
+        ProbabilityContract::Combat,
+    ] {
+        assert!(!crate::features4::certifies_behavior_probability4(
+            contract,
+            &subset_menu,
+            &view,
+            &subset
+        ));
+    }
     let a = ObjectId::new(111, 0);
     let b = ObjectId::new(112, 0);
     let pair = Pending::ChooseBlockers {
@@ -368,7 +387,7 @@ fn raw_subset_and_pair_preserve_unmodified_sampler_masks_without_a_probability()
     let pair_menu = menu(&view, &pair);
     let pair_logits = vec![0.4; pair_menu.pairs.len()];
     let mut rng = Rng::new(77);
-    let (mask, free, seq, _) =
+    let (mask, free, seq, lp) =
         sample_pairs_constrained(&pair_logits, &pair_menu, &pair, 0.8, &mut rng);
     let (_, raw_lp, target) = select(
         PolicyMode4::Raw,
@@ -382,7 +401,31 @@ fn raw_subset_and_pair_preserve_unmodified_sampler_masks_without_a_probability()
         (target.multi_mask, target.free_mask, target.pick_sequence),
         (mask, free, seq)
     );
-    assert_eq!(raw_lp, None);
+    assert_eq!(raw_lp.map(f32::to_bits), lp.map(f32::to_bits));
+    assert!(raw_lp.is_some(), "no count moves a plain block");
+    // These creatures stand on no entity of the view, so the encoder places
+    // no pair and even the combat contract leaves the menu out
+    // (`features4::combat_probability_tests` certifies placed ones).
+    assert!(
+        pair_menu
+            .pairs
+            .iter()
+            .all(|&[blocker, attacker]| blocker < 0 || attacker < 0),
+        "{:?}",
+        pair_menu.pairs
+    );
+    assert!(!crate::features4::certifies_behavior_probability4(
+        ProbabilityContract::Combat,
+        &pair_menu,
+        &view,
+        &pair
+    ));
+    assert!(!crate::features4::certifies_behavior_probability4(
+        ProbabilityContract::Categorical,
+        &pair_menu,
+        &view,
+        &pair
+    ));
 }
 
 /// A blocker draw a menace attacker's count changed (CR 702.111b) is no draw

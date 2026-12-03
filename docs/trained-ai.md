@@ -723,10 +723,14 @@ layer has no answer that decodes exactly); `rule` (`same`, `differs`,
 `absent`), `played`, the coin and its draw index, and the proposer: `net`,
 `rule:<group>` when exactly one group changed the layer's answer, else
 `rules`. A number has no density: π is the point mass at the net's answer and
-the step claims no probability. Under `injective_categorical_menu_v1`
-(`docs/training-runbook.md`) only a single choice whose whole menu has a
-one-to-one action mapping (`features4::supports_behavior_probability4`) has a π
-and a μ, and both are exact. A subset, a blocker pair and any other single
+the step claims no probability. Only a menu the collector's contract
+certifies (`features4::certifies_behavior_probability4`, `docs/training-runbook.md`)
+has a π and a μ, and both are exact: under `injective_categorical_menu_v1` a
+single choice whose whole menu has a one-to-one action mapping, under
+`injective_categorical_menu_exact_combat_v2` (what `eval4` collects under) also
+an attackers' subset or a blockers' assignment every draw of which is its own
+answer, whose π for the layer's answer is the product of the sampler's terms
+over that answer's canonical free entries. Any other subset or pair and any other single
 choice (a duplicate or aliased action, a payment, a question kind the predicate
 does not name) may reach the executed answer from several draws, and the sum
 over them is not computed: the step records no π (`has_logprob` false, logprob
@@ -872,10 +876,13 @@ outputs and the sampling-version-2 constraints (`raw_neural_sampler2_v1`).
 successful non-forced answers as House demonstrations
 (`tactical_house_demonstrations_v1`), without neural behavior probabilities.
 Raw mode records stochastic neural probabilities only at finite temperature
-above 0.35 and for certified categorical menus (`injective_categorical_menu_v1`,
-the runbook's "Record, replay and admit PPO data"); temperature zero is greedy and
-has no PPO behavior probability. Attackers, blockers, numbers, payments and aliased
-menus record none. A blocker draw that the attackers' stated
+above 0.35 and for the menus the collection's contract certifies (the runbook's
+"Record, replay and admit PPO data"): categorical menus under
+`injective_categorical_menu_v1`, and under `injective_categorical_menu_exact_combat_v2`
+also attackers' subsets and blockers' assignments whose every draw is its own
+answer. Temperature zero is greedy and has no PPO behavior probability. Numbers,
+payments, aliased menus, other subsets and pairs, and every block whose attackers'
+counts can move a draw record none. A blocker draw that the attackers' stated
 counts changed (menace: a lone blocker joined or withdrawn,
 `sample_pairs_constrained`) shows why: its free bits describe the
 draw, not the answer, and its exact probability would be a sum over every draw

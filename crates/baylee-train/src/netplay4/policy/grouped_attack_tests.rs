@@ -104,7 +104,14 @@ fn sample(
         },
     )
     .expect("legal grouped attack must retain its raw policy decision");
-    assert_eq!(lp, None, "a subset carries no behaviour probability");
+    // A greedy answer is no draw: whatever the sampler sums, no step
+    // claims it as a behaviour probability.
+    assert!(
+        !PolicyMode4::Raw
+            .provenance(0.0, 2, HeadKind4::SubsetPick, lp)
+            .has_logprob,
+        "a greedy subset carries no behaviour probability"
+    );
     assert_eq!(
         action,
         PlayerAction::DeclareAttackers {

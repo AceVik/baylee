@@ -20,11 +20,14 @@
 //! single choices (targets, modes, mulligans), subsets (attackers, several
 //! targets, cards), blocker pairs and numbers. A number has no density: π is
 //! the point mass at the net's answer, and its step claims no probability.
-//! Under `injective_categorical_menu_v1` only a single choice whose whole menu
-//! has a one-to-one action mapping
-//! (`features4::supports_behavior_probability4`) has a π and a μ, and both are
-//! exact. A subset, a blocker pair and any other menu may reach the executed
-//! answer from several draws, so the step keeps neither.
+//! Only a menu the collector's contract certifies
+//! (`features4::certifies_behavior_probability4` under
+//! `ProbabilityContract::COLLECTED`) has a π and a μ, and both are exact: a
+//! single choice whose whole menu has a one-to-one action mapping, and under
+//! the combat contract an attackers' subset or a blockers' assignment whose
+//! every draw is its own answer. Any other subset, pair or menu may reach the
+//! executed answer from several draws, or from none the engine takes, so the
+//! step keeps neither.
 //!
 //! The layer's answer is an action taken, never a label.
 
@@ -166,16 +169,17 @@ impl RuleExplorer4 {
             logprob = play(step, answer, target)?;
             self.played += 1;
         }
-        // Under `injective_categorical_menu_v1`, only supported SingleChoice
-        // categorical menus carry a behavior probability π(a) and mixture
-        // log-probability μ(a). SubsetPick, PairPick, and unsafe SingleChoice
-        // menus have none.
-        let supports_prob = step.cands.head == HeadKind4::SingleChoice
-            && crate::features4::supports_behavior_probability4(
-                step.cands,
-                step.view,
-                step.pending,
-            );
+        // Only a menu the collector's contract certifies carries a behaviour
+        // probability π(a) and mixture log-probability μ(a): a supported
+        // single choice, and under the combat contract an attackers' subset
+        // or a blockers' assignment no count can move. Every other menu has
+        // neither.
+        let supports_prob = crate::features4::certifies_behavior_probability4(
+            baylee_train_ops::admission::ProbabilityContract::COLLECTED,
+            step.cands,
+            step.view,
+            step.pending,
+        );
         if step.cands.head != HeadKind4::ScalarValue && !supports_prob {
             logprob = None;
         }

@@ -23,10 +23,11 @@ impl PolicyMode4 {
     }
 
     /// `logprob` is the answer's log-probability under the sampler, `None`
-    /// where the answer is no plain draw from it. Only a single choice keeps
-    /// one, and only where its whole menu has a one-to-one action mapping
-    /// (`features4::supports_behavior_probability4`, which the decision
-    /// checks next).
+    /// where the answer is no plain draw from it. A single choice, an
+    /// attackers' subset and a blockers' assignment keep one, and only where
+    /// the collection's contract certifies the whole menu
+    /// (`features4::certifies_behavior_probability4`, which the decision
+    /// checks next); a number never does.
     pub(super) fn provenance(
         self,
         temperature: f32,
@@ -39,7 +40,7 @@ impl PolicyMode4 {
             neural
                 && temperature > 0.35
                 && valid_raw_temperature(temperature)
-                && head == HeadKind4::SingleChoice
+                && head != HeadKind4::ScalarValue
         });
         StepProvenance4 {
             source: if neural {
@@ -361,7 +362,8 @@ impl PolicySampler4<'_> {
                         ));
                     }
                     let active_source = self.active_source;
-                    let adj_logits = if raw && !parts.subset {
+                    let plain = raw && !parts.subset;
+                    let adj_logits = if plain {
                         raw_logits.to_vec()
                     } else {
                         tactical_subset_logits(
@@ -373,7 +375,7 @@ impl PolicySampler4<'_> {
                             active_source,
                         )
                     };
-                    let (mask, free_mask, seq, _) = sample_subset_constrained(
+                    let (mask, free_mask, seq, lp) = sample_subset_constrained(
                         &adj_logits,
                         cands,
                         pending,
@@ -383,8 +385,12 @@ impl PolicySampler4<'_> {
                     target.multi_mask = mask;
                     target.free_mask = free_mask;
                     target.pick_sequence = seq;
-                    // SubsetPick is excluded under `injective_categorical_menu_v1`.
-                    None
+                    // The subset sampler repairs no draw: on the raw logits its
+                    // sum is the drawn mask's own probability. Whether the
+                    // answer keeps it is the menu's question (the attackers'
+                    // under the combat contract,
+                    // `features4::certifies_behavior_probability4`).
+                    plain.then_some(lp)
                 }
                 HeadKind4::PairPick => {
                     let n = cands.pairs.len();
@@ -400,12 +406,13 @@ impl PolicySampler4<'_> {
                             target,
                         ));
                     }
-                    let adj_logits = if raw && !parts.pair {
+                    let plain = raw && !parts.pair;
+                    let adj_logits = if plain {
                         raw_logits.to_vec()
                     } else {
                         tactical_pair_logits(self.rules, cands, raw_logits, view, pending)
                     };
-                    let (mask, free_mask, seq, _) = sample_pairs_constrained(
+                    let (mask, free_mask, seq, lp) = sample_pairs_constrained(
                         &adj_logits,
                         cands,
                         pending,
@@ -415,14 +422,23 @@ impl PolicySampler4<'_> {
                     target.multi_mask = mask;
                     target.free_mask = free_mask;
                     target.pick_sequence = seq;
-                    // PairPick is excluded under `injective_categorical_menu_v1`.
                     if self.temperature == 0.0
                         && let Some((action, repaired)) =
                             required_block(cands, view, pending, &target, &adj_logits)?
                     {
                         return Ok((action, value, None, repaired));
                     }
-                    None
+                    // A draw's probability is its own only where no attacker's
+                    // count can move any draw: elsewhere an answer that stands
+                    // also receives the mass of the draws repaired into it.
+                    // Read from the question, never from this draw.
+                    let exact =
+                        plain && !crate::features4::attacker_counts_may_move(cands, pending);
+                    anyhow::ensure!(
+                        !exact || lp.is_some(),
+                        "a blocker draw was repaired where no attacker's count can move one"
+                    );
+                    lp.filter(|_| exact)
                 }
                 HeadKind4::ScalarValue => {
                     let chosen_int = if raw && !parts.scalar {
@@ -808,20 +824,9 @@ pub(super) fn bernoulli_logprob(
     let mut acc = 0.0_f32;
     for (i, &raw_l) in raw_logits.iter().enumerate() {
         if free_mask.get(i).copied().unwrap_or(0) == 1 {
-            let z = raw_l * scale;
             let picked = mask.get(i).copied().unwrap_or(0) == 1;
-            let step_lp = if picked {
-                if z >= 0.0 {
-                    -((-z).exp().ln_1p())
-                } else {
-                    z - z.exp().ln_1p()
-                }
-            } else if z >= 0.0 {
-                -z - (-z).exp().ln_1p()
-            } else {
-                -z.exp().ln_1p()
-            };
-            acc += step_lp;
+            // The samplers' own term, so a mask they draw reads the same here.
+            acc += crate::features4::bernoulli_entry_logprob(raw_l, scale, picked);
         }
     }
     acc

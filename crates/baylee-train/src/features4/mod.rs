@@ -183,4 +183,8 @@ include!("candidates.rs");
 include!("attack_subset.rs");
 include!("targets.rs");
 include!("sampling.rs");
+include!("combat_probability.rs");
 include!("tests.rs");
+
+#[cfg(test)]
+mod combat_probability_tests;
