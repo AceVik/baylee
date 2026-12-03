@@ -169,28 +169,36 @@ pub(crate) fn restriction_with(
 
 /// The shared attachment rule, also usable before the Aura enters.
 pub(crate) fn can_attach(state: &GameState, aura: ObjectId, host: ObjectId) -> bool {
-    let Some(object) = state.object(aura) else {
-        return false;
-    };
-    let restriction = restriction(state, object).unwrap_or(EnchantRestriction::Permanent(
+    state
+        .object(aura)
+        .is_some_and(|object| can_attach_object(state, object, host))
+}
+
+pub(crate) fn can_attach_object(state: &GameState, aura: &GameObject, host: ObjectId) -> bool {
+    let restriction = restriction(state, aura).unwrap_or(EnchantRestriction::Permanent(
         &Filter::Any,
-        crate::eval::live_context(state, aura),
+        crate::eval::live_context(state, aura.id),
     ));
-    crate::permanent_guards::permits_new_enchantment(state, host, aura)
-        && can_enchant(state, aura, host, restriction)
+    crate::permanent_guards::permits_new_enchantment(state, host, aura.id)
+        && can_enchant_object(state, aura, host, restriction)
 }
 
 /// Whether `aura` may attach to `player` (CR 303.4f, CR 303.4j, CR 702.16c).
 /// Untargeted Aura entry and attachment checks ignore hexproof/shroud, asking
 /// only the Aura's own enchant restriction and protection.
 pub(crate) fn can_attach_player(state: &GameState, aura: ObjectId, player: PlayerId) -> bool {
-    let Some(object) = state.object(aura) else {
-        return false;
-    };
-    let Some(restriction) = restriction(state, object) else {
-        return false;
-    };
-    can_enchant_player(state, aura, player, restriction)
+    state
+        .object(aura)
+        .is_some_and(|object| can_attach_object_to_player(state, object, player))
+}
+
+pub(crate) fn can_attach_object_to_player(
+    state: &GameState,
+    aura: &GameObject,
+    player: PlayerId,
+) -> bool {
+    restriction(state, aura)
+        .is_some_and(|restriction| can_enchant_player_with(state, aura, player, restriction))
 }
 
 /// Whether `aura` may enchant `player` under `restriction` (CR 303.4c, CR 702.16c).
@@ -200,9 +208,18 @@ pub(crate) fn can_enchant_player(
     player: PlayerId,
     restriction: EnchantRestriction,
 ) -> bool {
-    let Some(aura_obj) = state.object(aura) else {
-        return false;
-    };
+    state
+        .object(aura)
+        .is_some_and(|object| can_enchant_player_with(state, object, player, restriction))
+}
+
+fn can_enchant_player_with(
+    state: &GameState,
+    aura_obj: &GameObject,
+    player: PlayerId,
+    restriction: EnchantRestriction,
+) -> bool {
+    let aura = aura_obj.id;
     if state.has_left(player)
         || aura_obj
             .characteristics()
@@ -254,7 +271,7 @@ pub(crate) fn can_enchant_player(
         | EnchantRestriction::GraveyardCard(..)
         | EnchantRestriction::ReturnedBy(_) => false,
     };
-    permitted && !crate::eval::player_protected_from(state, player, aura)
+    permitted && !crate::eval::player_protected_from_object(state, player, aura_obj)
 }
 
 /// Attachment legality is distinct from targeting. Shroud and hexproof do
@@ -265,7 +282,18 @@ pub(crate) fn can_enchant(
     host: ObjectId,
     restriction: EnchantRestriction,
 ) -> bool {
-    let (Some(aura), Some(host)) = (state.object(aura), state.object(host)) else {
+    state
+        .object(aura)
+        .is_some_and(|object| can_enchant_object(state, object, host, restriction))
+}
+
+fn can_enchant_object(
+    state: &GameState,
+    aura: &GameObject,
+    host: ObjectId,
+    restriction: EnchantRestriction,
+) -> bool {
+    let Some(host) = state.object(host) else {
         return false;
     };
     if aura.id == host.id
@@ -313,7 +341,7 @@ pub(crate) fn can_enchant(
     };
     permitted
         && (host.zone != Zone::Battlefield
-            || (!crate::eval::protected_from(state, host.id, aura.id)
+            || (!crate::eval::protected_from_object(state, host.id, aura)
                 && crate::eval::permits_enchantment(state, host.id, aura.id)))
 }
 

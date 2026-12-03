@@ -5,12 +5,14 @@ use crate::choice::ChoicePrompt;
 use crate::event::{Cause, GameEvent};
 use crate::object::ObjectKind;
 use crate::zone::{Zone, ZonePosition};
-use baylee_cards_dsl::{Filter, Find, PlayerRel, TargetSpec, spell};
+use baylee_cards_dsl::{Filter, Find, Modifier, PlayerRel, TargetSpec, spell, static_ability};
 use baylee_core::generated::subtypes::enchantment::AURA;
 
 const SEARCHER: u32 = 98_360;
 const AURA_CARD: u32 = 98_361;
 const CREATURE: u32 = 98_362;
+const OTHER_CREATURE: u32 = 98_363;
+const ENTRY_REPLACER: u32 = 98_364;
 
 const TARGET: TargetSpec = TargetSpec::Object(&Filter::ENCHANTMENT);
 static SEARCH: &[AbilityDef] = &[free(
@@ -38,8 +40,12 @@ static ENCHANT_YOUR_CREATURE: &[AbilityDef] = &[spell!(
     }],
     targets = Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE)))
 )];
+static CLAIM_INCOMING_AURA: &[AbilityDef] = &[static_ability!(
+    Filter::This,
+    Modifier::EnterUnderYourControl(&Filter::HasSubtype(AURA))
+)];
 
-fn setup(enchant: &'static [AbilityDef]) -> (Bench, ObjectId, ObjectId) {
+fn setup(enchant: &'static [AbilityDef], redirect: bool) -> (Bench, ObjectId, ObjectId) {
     let cards = vec![
         card(
             SEARCHER,
@@ -62,6 +68,18 @@ fn setup(enchant: &'static [AbilityDef]) -> (Bench, ObjectId, ObjectId) {
             KeywordSet::HEXPROOF,
             &[],
         ),
+        card(
+            OTHER_CREATURE,
+            creature_face("Accomplished Weaver", "{2}", 2, 2),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+        card(
+            ENTRY_REPLACER,
+            face("Claiming Engine", "{3}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            CLAIM_INCOMING_AURA,
+        ),
     ];
     let mut engine = bench(
         18_360,
@@ -69,7 +87,11 @@ fn setup(enchant: &'static [AbilityDef]) -> (Bench, ObjectId, ObjectId) {
         [
             Seat::with(&[SEARCHER]),
             Seat::with(&[CREATURE]).holding(&[AURA_CARD, AURA_CARD]),
-            Seat::with(&[]),
+            if redirect {
+                Seat::with(&[OTHER_CREATURE, ENTRY_REPLACER])
+            } else {
+                Seat::with(&[])
+            },
         ],
     );
     to_main(&mut engine, me());
@@ -167,7 +189,7 @@ fn move_and_shuffle_events(engine: &Bench, object: ObjectId, since: u64) -> Vec<
 
 #[test]
 fn foreign_aura_search_waits_for_host_before_entering_and_shuffling() {
-    let (mut engine, aura, host) = setup(ENCHANT_CREATURE);
+    let (mut engine, aura, host) = setup(ENCHANT_CREATURE, false);
     let since = engine.journal().last_seq();
     let contents = engine
         .state()
@@ -223,7 +245,7 @@ fn foreign_aura_search_waits_for_host_before_entering_and_shuffling() {
 
 #[test]
 fn foreign_aura_search_refusal_preserves_the_card_then_shuffles_once() {
-    let (mut engine, aura, _) = setup(ENCHANT_YOUR_CREATURE);
+    let (mut engine, aura, _) = setup(ENCHANT_YOUR_CREATURE, false);
     let since = engine.journal().last_seq();
     let version = engine.state().object(aura).unwrap().version;
     find(&mut engine, aura);
@@ -250,4 +272,52 @@ fn foreign_aura_search_refusal_preserves_the_card_then_shuffles_once() {
             .contains(&aura)
     );
     assert!(engine.inspected_cards().is_empty());
+}
+
+#[test]
+fn foreign_aura_search_uses_the_replaced_controller_without_sharing_inspection() {
+    let (mut engine, aura, _) = setup(ENCHANT_YOUR_CREATURE, true);
+    let since = engine.journal().last_seq();
+    let controller = PlayerId::new(2);
+    let host = the(&engine, ZoneLocation::Battlefield, OTHER_CREATURE);
+    find(&mut engine, aura);
+
+    let Pending::ChooseCards {
+        player,
+        options,
+        prompt: ChoicePrompt::NewHost { aura: entering },
+        ..
+    } = engine.pending()
+    else {
+        panic!(
+            "expected the new controller's host choice, got {:?}",
+            engine.pending()
+        );
+    };
+    assert_eq!(
+        (*player, *entering, options.as_slice()),
+        (controller, aura, &[host][..])
+    );
+    assert!(engine.inspected_cards().is_empty());
+    assert!(engine.information_pending_for(me()).is_none());
+    assert!(move_and_shuffle_events(&engine, aura, since).is_empty());
+
+    engine
+        .apply(
+            controller,
+            PlayerAction::ChooseObjects {
+                objects: vec![host],
+            },
+        )
+        .unwrap();
+    settle(&mut engine, me());
+    let object = engine.state().object(aura).unwrap();
+    assert_eq!(
+        (object.owner, object.controller, object.attached_to),
+        (them(), controller, Some(host))
+    );
+    assert_eq!(
+        move_and_shuffle_events(&engine, aura, since),
+        [FindEvent::Entered, FindEvent::Shuffled(them())]
+    );
 }

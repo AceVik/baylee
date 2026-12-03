@@ -1,5 +1,6 @@
 //! Untargeted Aura attachment choices before entering (CR 303.4f–g).
 use super::{Attempt, ChoicePrompt, GameState, ObjectId, Pending, Question, Zone, ZoneLocation};
+use std::borrow::Cow;
 
 pub(super) fn needs_choice(state: &GameState, id: ObjectId) -> bool {
     state.object(id).is_some_and(|object| {
@@ -15,6 +16,12 @@ pub(super) fn needs_choice(state: &GameState, id: ObjectId) -> bool {
 pub(super) fn question(state: &GameState, entry: &mut Attempt) -> Option<(Question, Pending)> {
     if entry.is_cancelled() || !needs_choice(state, entry.object) {
         return None;
+    }
+    // The prospective controller applies to enchant restrictions without
+    // changing control of the card while it is still in its old zone.
+    let mut aura = Cow::Borrowed(state.object(entry.object)?);
+    if aura.controller != entry.controller {
+        aura.to_mut().set_controller(entry.controller);
     }
     let options: Vec<_> = state
         .battlefield_seen()
@@ -33,14 +40,14 @@ pub(super) fn question(state: &GameState, entry: &mut Attempt) -> Option<(Questi
                     .ready
                     .iter()
                     .any(|other| other.object == *host && !other.is_cancelled());
-            !coentrant && crate::aura_bindings::can_attach(state, entry.object, *host)
+            !coentrant && crate::aura_bindings::can_attach_object(state, &aura, *host)
         })
         .collect();
     let player_options: Vec<_> = state
         .players
         .iter()
         .map(|player| player.id)
-        .filter(|&player| crate::aura_bindings::can_attach_player(state, entry.object, player))
+        .filter(|&player| crate::aura_bindings::can_attach_object_to_player(state, &aura, player))
         .collect();
     if options.is_empty() && player_options.is_empty() {
         entry.refusal = Some(super::Refusal::StayInZone);
