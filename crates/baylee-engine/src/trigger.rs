@@ -356,7 +356,7 @@ fn collect_inner(
 ) -> Vec<PendingTrigger> {
     let events = &state.journal.entries()[from_seq as usize..];
     if events.is_empty()
-        && (!include_graveyard_arrivals || state.journal.graveyard_triggers().len() == 0)
+        && (!include_graveyard_arrivals || state.journal.graveyard_triggers().next().is_none())
     {
         return Vec::new();
     }

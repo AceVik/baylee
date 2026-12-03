@@ -19,7 +19,9 @@ pub(super) fn collect(
     journal: &[JournalEntry],
     triggers: &mut Vec<PendingTrigger>,
 ) {
-    collect_at(state, lookup, journal, None, triggers);
+    if state.bases.watches_graveyard_arrivals {
+        collect_at(state, lookup, journal, None, triggers);
+    }
 }
 
 pub(crate) fn watches_graveyard_arrivals(ability: &'static AbilityDef) -> bool {

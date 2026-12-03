@@ -1108,7 +1108,7 @@ impl Journal {
 
     pub(crate) fn graveyard_triggers(
         &self,
-    ) -> impl ExactSizeIterator<Item = &crate::trigger::PendingTrigger> + '_ {
+    ) -> impl Iterator<Item = &crate::trigger::PendingTrigger> + '_ {
         self.graveyard_triggers.iter().map(|(_, trigger)| trigger)
     }
 
@@ -1147,11 +1147,13 @@ impl Journal {
         if len < self.entries.len() {
             let entries = Arc::make_mut(&mut self.entries);
             entries.truncate(len);
-            for entry in entries
-                .iter_mut()
-                .filter(|entry| entry.zone_change_end.is_some_and(|end| end > len as u64))
-            {
-                entry.zone_change_end = None;
+            if self.closed_zone_changes_through > len as u64 {
+                for entry in entries
+                    .iter_mut()
+                    .filter(|entry| entry.zone_change_end.is_some_and(|end| end > len as u64))
+                {
+                    entry.zone_change_end = None;
+                }
             }
         }
         self.closed_zone_changes_through = self.closed_zone_changes_through.min(len as u64);

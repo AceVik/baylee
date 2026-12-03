@@ -1811,6 +1811,20 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                 }));
             }
         }
+        // A payment may already have scanned the arrival rows, while their
+        // simultaneous-event triggers are still waiting in the journal.
+        for trigger in self.state.journal.graveyard_triggers() {
+            extra = extra
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    trigger.source,
+                    trigger.controller,
+                    trigger.ability_index,
+                    trigger.timestamp,
+                    trigger.event_object,
+                    trigger.event_player,
+                )));
+        }
         for trigger in self
             .trigger_queue
             .iter()
