@@ -17,7 +17,8 @@ from torch.utils.data import DataLoader
 
 import dataset4 as D
 import model4 as M
-from policy_training4.targets import _learner_histories, actor_mask
+from policy_training4.targets import (CATEGORICAL_CONTRACT, COMBAT_CONTRACT, _learner_histories,
+                                      actor_mask)
 from train_rl4 import action_logprob_and_kl
 from training4.execution import encode_boards
 from value_calibration4.checkpoint import load_source
@@ -26,7 +27,11 @@ from value_calibration4.checkpoint import load_source
 @torch.no_grad()
 def gaps(net, dataset, device, lanes, board_chunk, workers):
     """Per audited choice: learner minus recorded log probability, and its head."""
-    dataset.trajectories = _learner_histories(dataset)
+    # The choices the dataset's contract certifies: the combat contract's attackers and
+    # blockers too, every other dataset's categorical menus as before.
+    contract = (COMBAT_CONTRACT if dataset.meta.get('action_probability_contract') == COMBAT_CONTRACT
+                else CATEGORICAL_CONTRACT)
+    dataset.trajectories = _learner_histories(dataset, contract)
     loader = DataLoader(dataset, batch_sampler=D.StatefulBatchSampler4(dataset, lanes, shuffle=False),
                         collate_fn=D.collate_trajectories, num_workers=workers,
                         prefetch_factor=4 if workers else None)
@@ -40,7 +45,7 @@ def gaps(net, dataset, device, lanes, board_chunk, workers):
             memory = torch.zeros(host['step_valid'].shape[0], M.RECURRENT_SLOTS, net.cfg.d_model, device=device)
         memory = torch.where(host['is_new_traj'].to(device)[:, None, None], torch.zeros_like(memory), memory)
         boards = encode_boards(net, host, board_chunk, device)
-        mask = actor_mask(host)
+        mask = actor_mask(host, contract)
         for t in range(host['step_valid'].shape[1]):
             decision = host['is_decision'][:, t].to(device)
             recorded = host['thinking_steps'][:, t].to(device)
