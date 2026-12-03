@@ -11979,6 +11979,10 @@ impl Tx<'_> {
         } else {
             return None;
         };
+        if self.trigger_card_put_into_graveyard && optional && original == "TargetSpec::EventObject"
+        {
+            return self.deny("an optional copy of the card entering a graveyard".to_string());
+        }
         let effect = format!(
             "Effect::BecomeCopy {{ subject: {subject}, subject_filter: {subject_filter}, \
              original: {original}, original_is_second_target: {original_is_second}, \

@@ -42,6 +42,14 @@ fn graveyard_arrivals_match_land_cards_in_your_graveyard() {
 }
 
 #[test]
+fn graveyard_arrivals_refuse_an_optional_copy_of_the_arriving_card() {
+    let script = "Name:Ossuary Mimic\nManaCost:2 U B\nTypes:Creature Shapeshifter\nPT:2/2\n\
+                  T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Creature.OppOwn | TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ Mimic\n\
+                  SVar:Mimic:DB$ Clone | Defined$ TriggeredCardLKICopy | GainThisAbility$ True | Optional$ True";
+    assert!(refused(script));
+}
+
+#[test]
 fn graveyard_arrivals_self_trigger_works_in_graveyard_and_shuffles_the_owner() {
     let body = read(
         "Name:Roaming Seed\nManaCost:2 G\nTypes:Creature Plant\nPT:1/1\n\
