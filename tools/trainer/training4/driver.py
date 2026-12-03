@@ -331,7 +331,8 @@ def main(default_architecture="v4") -> None:
                                    args.distill_out_of_scope, args.distill_out_of_scope_weight,
                                    args.distill_coarse, args.distill_teacher, args.distill_value_weight,
                                    args.distill_advantage, args.distill_advantage_beta, args.distill_advantage_clip,
-                                   args.distill_advantage_weight, args.distill_advantage_min_worlds, advantage_rows)
+                                   args.distill_advantage_weight, args.distill_advantage_min_worlds, advantage_rows,
+                                   args.distill_combat)
         identity["bundle_distillation"] = dict(contract=CONTRACTS[args.distill_teacher], kinds=list(kinds),
                                                subtypes=list(args.distill_subtypes) or None,
                                                group_weights=args.distill_group_weights or None,
@@ -341,6 +342,11 @@ def main(default_architecture="v4") -> None:
             identity["bundle_distillation"]["house"] = dict(loss="house_distillation_loss_v1",
                                                             value_weight=args.distill_value_weight,
                                                             teacher=train_ds.meta["bundle_distillation"].get("teacher"))
+        if args.distill_combat:
+            # Named only when set, so every earlier run's identity stays as it was.
+            identity["bundle_distillation"]["combat"] = dict(weight=args.distill_combat,
+                                                             kinds=[k for k in kinds if k in (5, 6)],
+                                                             loss="bce_r_subset_pair_at_n_ne_r_v1")
         if args.distill_out_of_scope != "kl":
             # Named only when set, so every earlier run's identity stays as it was.
             identity["bundle_distillation"]["out_of_scope"] = dict(mode=args.distill_out_of_scope,
