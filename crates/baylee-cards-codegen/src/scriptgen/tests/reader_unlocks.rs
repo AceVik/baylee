@@ -5783,6 +5783,27 @@ fn exchange_control_modal_target_groups_stay_scoped_to_one_mode() {
 
     let repeat = later_creature.replace("CharmNum$ 2", "CharmNum$ 2 | CanRepeatModes$ True");
     assert!(refused(&repeat));
+
+    let conditional = pairs.replace(
+        "ValidTgts$ Artifact",
+        "ValidTgts$ Artifact | Condition$ Metalcraft",
+    );
+    assert!(refused(&conditional));
+    assert!(
+        read(&conditional.replace("CharmNum$ 2", "CharmNum$ 1")).abilities[0]
+            .contains("Effect::IfCondition")
+    );
+
+    let later_distinct = "Name:Modal Exchange and Bounce\nManaCost:4 U\nTypes:Sorcery\n\
+         A:SP$ Charm | CharmNum$ 2 | Choices$ Swap,Bounce\n\
+         SVar:Swap:DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature\n\
+         SVar:Bounce:DB$ ChangeZone | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Hand | SubAbility$ BounceOther\n\
+         SVar:BounceOther:DB$ ChangeZone | ValidTgts$ Creature | TargetUnique$ True | Origin$ Battlefield | Destination$ Hand";
+    assert!(refused(later_distinct));
+    assert!(
+        read(&later_distinct.replace("CharmNum$ 2", "CharmNum$ 1")).abilities[0]
+            .contains("Effect::ExchangeControl")
+    );
 }
 
 #[test]

@@ -1808,18 +1808,18 @@ impl Tx<'_> {
             if chain.effects.is_empty() {
                 return self.deny("a charm mode that reads as no effect at all".to_string());
             }
-            let exchange_pair = chain
-                .effects
-                .iter()
-                .any(|effect| effect == "Effect::ExchangeControl")
-                && chain.second_target_constraint
-                    == Some("TargetConstraint::DistinctFromPriorTargetGroups");
+            let distinct_permanent_target = chain.second_target_constraint
+                == Some("TargetConstraint::DistinctFromPriorTargetGroups")
+                && chain
+                    .second_target
+                    .as_deref()
+                    .is_some_and(modal_target_may_include_permanent);
             if multiplicity != ModalMultiplicity::Single
-                && exchange_pair
+                && distinct_permanent_target
                 && (prior_permanent_target || multiplicity == ModalMultiplicity::Repeated)
             {
                 return self.deny(
-                    "concurrent charm modes with overlapping exchange target groups".to_string(),
+                    "concurrent charm modes with overlapping distinct target groups".to_string(),
                 );
             }
             prior_permanent_target |= chain
