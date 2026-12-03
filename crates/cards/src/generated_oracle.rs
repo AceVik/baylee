@@ -44336,7 +44336,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of combat on your turn, put two +1/+1 counters on target creature you control.\n• Dragons — At the beginning of combat on each opponent's turn, tap target creature that player controls.",
     ],
-    &[],
+    // Cloudform
+    &[
+        "When this enchantment enters, it becomes an Aura with enchant creature. Manifest the top card of your library and attach this enchantment to it. (To manifest a card, put it onto the battlefield face down as a 2/2 creature. Turn it face up any time for its mana cost if it's a creature card.)\nEnchanted creature has flying and hexproof.",
+    ],
     // Collateral Damage
     &[
         "As an additional cost to cast this spell, sacrifice a creature.\nCollateral Damage deals 3 damage to any target.",
@@ -47616,7 +47619,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Counter target spell.\nMadness {3}{U} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)",
     ],
-    &[],
+    // Burn from Within
+    &[
+        "Burn from Within deals X damage to any target. If a creature is dealt damage this way, it loses indestructible until end of turn. If that creature would die this turn, exile it instead.",
+    ],
     // Bygone Bishop
     &[
         "Flying\nWhenever you cast a creature spell with mana value 3 or less, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
@@ -87317,7 +87323,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn.",
     ],
-    &[],
+    // Come Back Wrong
+    &[
+        "Destroy target creature. If a creature card is put into a graveyard this way, return it to the battlefield under your control. Sacrifice it at the beginning of your next end step.",
+    ],
     // Commune with Evil
     &[
         "Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard. You gain 3 life.",

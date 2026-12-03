@@ -96,6 +96,8 @@ fn a_continuous_player_relation_is_one_the_state_can_answer() {
                     | PlayerRel::SecondTargetPlayerOrController
                     | PlayerRel::ThirdTargetPlayerOrController
                     | PlayerRel::RememberedController
+                    | PlayerRel::RememberedOwner
+                    | PlayerRel::RememberedPlayer
                     | PlayerRel::ControllerOfEvent
                     | PlayerRel::DamagedPlayer
                     | PlayerRel::EventPlayer

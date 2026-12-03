@@ -152,6 +152,7 @@ fn after_destinations(
             for &(card, player) in discards {
                 if state.zones.list(ZoneLocation::Hand(player)).contains(&card) {
                     state.discard_card(card, player, Cause::Effect, Some(res.controller));
+                    res.subject.note_captured_players(&[player]);
                 }
             }
             state.forget_discard_answers();
@@ -179,6 +180,7 @@ pub(super) fn discard_or_ask(
     }
     for &(card, player) in discards {
         state.discard_card(card, player, Cause::Effect, Some(res.controller));
+        res.subject.note_captured_players(&[player]);
     }
     None
 }
@@ -290,6 +292,7 @@ fn next_in_chain(
     for (card, player) in selected {
         if state.zones.list(ZoneLocation::Hand(player)).contains(&card) {
             state.discard_card(card, player, Cause::Effect, Some(res.controller));
+            res.subject.note_captured_players(&[player]);
         }
     }
     state.forget_discard_answers();

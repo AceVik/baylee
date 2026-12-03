@@ -482,4 +482,5 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
     }
 }
 
+mod goal_mem_slice_a;
 mod mech_engine_gaps_w29;

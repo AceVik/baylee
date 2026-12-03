@@ -305,7 +305,7 @@ fn prepare_source_aura(
     }
 }
 
-fn move_and_modify(state: &mut GameState, res: &Resolution, spec: MoveAndModifySpec) {
+fn move_and_modify(state: &mut GameState, res: &mut Resolution, spec: MoveAndModifySpec) {
     let live_source = subjects::source(state, res).filter(|r| subjects::on_battlefield(state, *r));
     if spec.attach_source {
         let Some(aura) = live_source else {
@@ -386,6 +386,24 @@ fn move_and_modify(state: &mut GameState, res: &Resolution, spec: MoveAndModifyS
     };
     for id in arriving {
         enter_with_modifiers(state, res, id, spec, counter_pair, live_source);
+        if state
+            .object(id)
+            .is_some_and(|o| o.zone == Zone::Battlefield)
+        {
+            res.subject.note_captured_ids(&[id]);
+            if res.event_object == Some(id)
+                && let Some(obj) = state.object(id)
+            {
+                let power = obj.characteristics().power.unwrap_or(0);
+                res.subject.set_event_identity(Some((
+                    baylee_core::ids::DamageSourceRef {
+                        object: id,
+                        version: obj.version,
+                    },
+                    power,
+                )));
+            }
+        }
     }
 }
 

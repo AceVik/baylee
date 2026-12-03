@@ -18240,6 +18240,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2019::garenbrig_squire::CARD,
     ),
     (
+        "2a9783c5-084b-4cd3-b7fa-ae9d7fed51d1",
+        &baylee_cards_2024_q3::come_back_wrong::CARD,
+    ),
+    (
         "2a98f634-d739-47a7-98cb-b7f935cd65ef",
         &baylee_cards_2015::sabertooth_outrider::CARD,
     ),
@@ -18650,6 +18654,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "2b934761-5720-477b-94b7-d1d91dc581a6",
         &baylee_cards_2004::marrow_gnawer::CARD,
+    ),
+    (
+        "2b9384a0-db2d-49e2-b121-6b81a0d77722",
+        &baylee_cards_2015::cloudform::CARD,
     ),
     (
         "2b947703-751a-4d95-b5de-e2d6b1fcb502",
@@ -59670,6 +59678,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "8a1a5862-c027-4c15-99a7-1795d0da96da",
         &baylee_cards_2023_q3::tough_cookie::CARD,
+    ),
+    (
+        "8a1ccbdb-3d89-42fb-a731-6db4241acf24",
+        &baylee_cards_2016::burn_from_within::CARD,
     ),
     (
         "8a1d14c2-ca31-4711-b385-f4af0c1c0b04",
@@ -125852,7 +125864,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2015::cached_defenses::CARD),
     None,
     Some(&baylee_cards_2015::citadel_siege::CARD),
-    None,
+    Some(&baylee_cards_2015::cloudform::CARD),
     Some(&baylee_cards_2015::collateral_damage::CARD),
     Some(&baylee_cards_2015::crucible_of_the_spirit_dragon::CARD),
     Some(&baylee_cards_2015::crux_of_fate::CARD),
@@ -126880,7 +126892,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2016::breakneck_rider::CARD),
     None,
     Some(&baylee_cards_2016::broken_concentration::CARD),
-    None,
+    Some(&baylee_cards_2016::burn_from_within::CARD),
     Some(&baylee_cards_2016::bygone_bishop::CARD),
     Some(&baylee_cards_2016::byway_courier::CARD),
     Some(&baylee_cards_2016::call_the_bloodline::CARD),
@@ -140313,7 +140325,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q3::charred_foyer::CARD),
     Some(&baylee_cards_2024_q3::clammy_prowler::CARD),
     Some(&baylee_cards_2024_q3::clockwork_percussionist::CARD),
-    None,
+    Some(&baylee_cards_2024_q3::come_back_wrong::CARD),
     Some(&baylee_cards_2024_q3::commune_with_evil::CARD),
     None,
     Some(&baylee_cards_2024_q3::convert_to_slime::CARD),
@@ -145523,7 +145535,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x6e0ce86aeca6a5a5;
+pub const POOL_HASH: u64 = 0x135001862ef85bc3;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

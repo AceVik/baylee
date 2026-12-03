@@ -128,6 +128,7 @@ impl GameState {
             resolution_chosen_color: None,
             resolution_chosen_number: None,
             resolution_remembered: None,
+            resolution_remembered_players: None,
             active_exiler: None,
             discovered: Vec::new(),
             divided: Vec::new(),

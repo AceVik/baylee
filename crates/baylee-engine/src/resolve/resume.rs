@@ -81,6 +81,11 @@ pub(super) fn resume_inner(
                         .find(|id| state.zones.contains(*id, library))
                 });
             let manifested = picked.is_some_and(|card| state.manifest_card(res.controller, card));
+            if manifested && let Some(card) = picked {
+                res.subject.note_captured_ids(&[card]);
+            } else {
+                super::remembered::note_captured_empty(res);
+            }
             for card in looked {
                 if !(manifested && Some(card) == picked) && state.zones.contains(card, library) {
                     let owner = state.object(card).map_or(res.controller, |o| o.owner);

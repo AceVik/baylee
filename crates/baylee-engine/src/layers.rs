@@ -1039,6 +1039,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::AttachedToSource
         | Filter::CreatedBySource
         | Filter::AttachedHostOfRemembered
+        | Filter::BlockedByRemembered
         | Filter::IsAttached
         | Filter::CmcAtMost(_)
         | Filter::CmcAtMostX

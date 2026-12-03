@@ -327,7 +327,22 @@ fn regeneration_exile_damaged_this_way_and_refusals() {
     // 2. Burn from Within shape where a later sub-ability consumes Remembered (Pump | Defined$ Remembered).
     // 3. ReplaceDyingCondition$ present.
     // 4. Non-self DamageSource$.
-    // 5. Remembered.Creature on a permanent activated ability (multi-activation bleed).
+    // 5. Remembered.Creature on a permanent activated ability now lowers via
+    // resolution-scoped `Effect::CaptureAffected` (no multi-activation bleed!).
+    let perm_rem = read_w26h(
+        "Name:PermRememberedCreature\nManaCost:2 R\nTypes:Creature Wizard\nPT:1/1\n\
+         A:AB$ DealDamage | Cost$ T | ValidTgts$ Any | NumDmg$ 1 | RememberDamaged$ True | ReplaceDyingDefined$ Remembered.Creature | SubAbility$ DBCleanup\n\
+         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
+    );
+    assert!(
+        perm_rem.abilities[0].contains("Effect::CaptureAffected")
+            && perm_rem.abilities[0].contains("Effect::ExileIfDiesThisTurn")
+            && !perm_rem.statics.contains("DealtDamageBySourceThisTurn"),
+        "{:?} / {}",
+        perm_rem.abilities,
+        perm_rem.statics
+    );
+
     for bad in [
         "Name:NoRemember\nManaCost:R\nTypes:Sorcery\n\
          A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 3 | ReplaceDyingDefined$ Remembered.Creature",
@@ -341,9 +356,6 @@ fn regeneration_exile_damaged_this_way_and_refusals() {
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
         "Name:NonSelfSource\nManaCost:1 R\nTypes:Instant\n\
          A:SP$ DealDamage | ValidTgts$ Creature | DamageSource$ Targeted | NumDmg$ 2 | RememberDamaged$ True | ReplaceDyingDefined$ Remembered | SubAbility$ DBCleanup\n\
-         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
-        "Name:PermRememberedCreature\nManaCost:2 R\nTypes:Creature Wizard\nPT:1/1\n\
-         A:AB$ DealDamage | Cost$ T | ValidTgts$ Any | NumDmg$ 1 | RememberDamaged$ True | ReplaceDyingDefined$ Remembered.Creature | SubAbility$ DBCleanup\n\
          SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
     ] {
         assert!(refused_w26h(bad), "must refuse: {bad}");

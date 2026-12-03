@@ -14,7 +14,7 @@ use super::{
     Pending, Resolution, flatten, matches_in_resolution, matches_in_resolution_with_chars, subjects,
 };
 use crate::{
-    event::{Cause, Departure, GameEvent},
+    event::{Cause, DamageTarget, Departure, GameEvent},
     object::{Characteristics, GameObject},
     state::GameState,
     zone::Zone,
@@ -113,6 +113,8 @@ pub(in crate::resolve) enum CapturePhase {
         since_seq: u64,
         pre_lki: Vec<(ObjectId, RememberedLki)>,
         explicit_ids: Vec<ObjectId>,
+        explicit_players: smallvec::SmallVec<[PlayerId; 4]>,
+        initial_remembered_players_len: usize,
         explicit_empty: bool,
         saved_found: Vec<DamageSourceRef>,
     },
@@ -126,6 +128,7 @@ pub(in crate::resolve) enum CapturePhase {
 pub(in crate::resolve) struct CaptureFrame {
     pub(crate) tail_from_end: usize,
     pub(crate) saved_remembered: Option<Arc<[RememberedObject]>>,
+    pub(crate) saved_remembered_players: smallvec::SmallVec<[PlayerId; 4]>,
     pub(crate) phase: CapturePhase,
 }
 
@@ -175,15 +178,31 @@ pub(super) fn note_captured_empty(res: &mut Resolution) {
     }
 }
 
+fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
+    state.resolution_remembered = res
+        .subject
+        .remembered_objects
+        .as_ref()
+        .map(|r| (res.source, Arc::clone(r)));
+    state.resolution_remembered_players = if res.subject.remembered_players.is_empty() {
+        None
+    } else {
+        Some((res.source, res.subject.remembered_players.clone()))
+    };
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn harvest_captured(
     state: &mut GameState,
     res: &mut Resolution,
     since_seq: u64,
     pre_lki: &[(ObjectId, RememberedLki)],
     explicit_ids: &[ObjectId],
+    explicit_players: &[PlayerId],
+    initial_remembered_players_len: usize,
     explicit_empty: bool,
     saved_found: Vec<DamageSourceRef>,
-) -> Arc<[RememberedObject]> {
+) -> (Arc<[RememberedObject]>, smallvec::SmallVec<[PlayerId; 4]>) {
     state.refresh_characteristics();
     let mut ids: Vec<ObjectId> = Vec::new();
     let mut departures: Vec<(ObjectId, Departure)> = Vec::new();
@@ -220,6 +239,39 @@ fn harvest_captured(
         if ids.is_empty() {
             for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
                 if let GameEvent::ControllerChanged { object, .. } = entry.event {
+                    push_unique(&mut ids, object);
+                }
+            }
+        }
+        if ids.is_empty() {
+            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
+                if let GameEvent::DamageDealt {
+                    target: DamageTarget::Object(object),
+                    amount,
+                    ..
+                } = entry.event
+                    && amount > 0
+                {
+                    push_unique(&mut ids, object);
+                }
+            }
+        }
+        if ids.is_empty() {
+            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
+                if let GameEvent::ObjectTapped { object, cause } = entry.event
+                    && matches!(cause, Cause::Effect | Cause::Spell | Cause::Ability)
+                {
+                    push_unique(&mut ids, object);
+                }
+            }
+        }
+        if ids.is_empty() {
+            for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
+                if let GameEvent::CounterChanged {
+                    object, old, new, ..
+                } = entry.event
+                    && new > old
+                {
                     push_unique(&mut ids, object);
                 }
             }
@@ -267,10 +319,41 @@ fn harvest_captured(
         };
         out.push(RememberedObject { reference, lki });
     }
-    Arc::from(out)
+    let mut players: smallvec::SmallVec<[PlayerId; 4]> = smallvec::SmallVec::new();
+    for &p in explicit_players {
+        if !players.contains(&p) {
+            players.push(p);
+        }
+    }
+    for &p in res
+        .subject
+        .remembered_players
+        .iter()
+        .skip(initial_remembered_players_len)
+    {
+        if !players.contains(&p) {
+            players.push(p);
+        }
+    }
+    if players.is_empty() && !explicit_empty {
+        for entry in state.journal.entries().iter().filter(|e| e.seq > since_seq) {
+            if let GameEvent::DamageDealt {
+                target: DamageTarget::Player(p),
+                amount,
+                ..
+            } = entry.event
+                && amount > 0
+                && !players.contains(&p)
+            {
+                players.push(p);
+            }
+        }
+    }
+    (Arc::from(out), players)
 }
 
 /// Entry, transition, and exit handler for [`Effect::CaptureAffected`].
+#[allow(clippy::too_many_lines)]
 pub(super) fn exec_capture_affected(
     state: &mut GameState,
     res: &mut Resolution,
@@ -294,11 +377,14 @@ pub(super) fn exec_capture_affected(
             let Some(CaptureFrame {
                 tail_from_end,
                 saved_remembered,
+                saved_remembered_players,
                 phase:
                     CapturePhase::RunningFirst {
                         since_seq,
                         pre_lki,
                         explicit_ids,
+                        explicit_players,
+                        initial_remembered_players_len,
                         explicit_empty,
                         saved_found,
                     },
@@ -306,20 +392,24 @@ pub(super) fn exec_capture_affected(
             else {
                 unreachable!()
             };
-            let captured = harvest_captured(
+            let (captured, captured_players) = harvest_captured(
                 state,
                 res,
                 since_seq,
                 &pre_lki,
                 &explicit_ids,
+                &explicit_players,
+                initial_remembered_players_len,
                 explicit_empty,
                 saved_found,
             );
-            res.subject.remembered_objects = Some(Arc::clone(&captured));
-            state.resolution_remembered = Some((res.source, captured));
+            res.subject.remembered_objects = Some(captured);
+            res.subject.remembered_players = captured_players;
+            sync_state_remembered(state, res);
             res.subject.capture_frames.push(CaptureFrame {
                 tail_from_end,
                 saved_remembered,
+                saved_remembered_players,
                 phase: CapturePhase::RunningThen,
             });
             let mut body = flatten(then);
@@ -330,11 +420,8 @@ pub(super) fn exec_capture_affected(
         }
         let frame = res.subject.capture_frames.pop().expect("matched above");
         res.subject.remembered_objects = frame.saved_remembered;
-        state.resolution_remembered = res
-            .subject
-            .remembered_objects
-            .as_ref()
-            .map(|r| (res.source, Arc::clone(r)));
+        res.subject.remembered_players = frame.saved_remembered_players;
+        sync_state_remembered(state, res);
         return None;
     }
 
@@ -348,11 +435,13 @@ pub(super) fn exec_capture_affected(
 
     if first.is_empty() {
         let empty: Arc<[RememberedObject]> = Arc::from(&[][..]);
-        let saved_remembered = res.subject.remembered_objects.replace(Arc::clone(&empty));
-        state.resolution_remembered = Some((res.source, empty));
+        let saved_remembered = res.subject.remembered_objects.replace(empty);
+        let saved_remembered_players = std::mem::take(&mut res.subject.remembered_players);
+        sync_state_remembered(state, res);
         res.subject.capture_frames.push(CaptureFrame {
             tail_from_end: after_len,
             saved_remembered,
+            saved_remembered_players,
             phase: CapturePhase::RunningThen,
         });
         let mut body = flatten(then);
@@ -365,13 +454,17 @@ pub(super) fn exec_capture_affected(
     let pre_lki = snapshot_pre_lki(state, res);
     let saved_found = std::mem::take(&mut res.subject.found);
     let since_seq = state.journal.last_seq();
+    let initial_remembered_players_len = res.subject.remembered_players.len();
     res.subject.capture_frames.push(CaptureFrame {
         tail_from_end: after_len,
         saved_remembered: res.subject.remembered_objects.clone(),
+        saved_remembered_players: res.subject.remembered_players.clone(),
         phase: CapturePhase::RunningFirst {
             since_seq,
             pre_lki,
             explicit_ids: Vec::new(),
+            explicit_players: smallvec::SmallVec::new(),
+            initial_remembered_players_len,
             explicit_empty: false,
             saved_found,
         },
@@ -400,11 +493,8 @@ pub(super) fn exec_capture_matching(
     if top_matches {
         let frame = res.subject.capture_frames.pop().expect("matched above");
         res.subject.remembered_objects = frame.saved_remembered;
-        state.resolution_remembered = res
-            .subject
-            .remembered_objects
-            .as_ref()
-            .map(|r| (res.source, Arc::clone(r)));
+        res.subject.remembered_players = frame.saved_remembered_players;
+        sync_state_remembered(state, res);
         return None;
     }
     if then.is_empty() {
@@ -426,14 +516,13 @@ pub(super) fn exec_capture_matching(
         })
         .collect();
     let captured: Arc<[RememberedObject]> = Arc::from(captured_vec);
-    let saved_remembered = res
-        .subject
-        .remembered_objects
-        .replace(Arc::clone(&captured));
-    state.resolution_remembered = Some((res.source, captured));
+    let saved_remembered = res.subject.remembered_objects.replace(captured);
+    let saved_remembered_players = res.subject.remembered_players.clone();
+    sync_state_remembered(state, res);
     res.subject.capture_frames.push(CaptureFrame {
         tail_from_end: after_len,
         saved_remembered,
+        saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
     let mut body = flatten(then);
@@ -459,11 +548,8 @@ pub(super) fn exec_remember_targets_then(
     if top_matches {
         let frame = res.subject.capture_frames.pop().expect("matched above");
         res.subject.remembered_objects = frame.saved_remembered;
-        state.resolution_remembered = res
-            .subject
-            .remembered_objects
-            .as_ref()
-            .map(|r| (res.source, Arc::clone(r)));
+        res.subject.remembered_players = frame.saved_remembered_players;
+        sync_state_remembered(state, res);
         return None;
     }
     if then.is_empty() {
@@ -485,14 +571,16 @@ pub(super) fn exec_remember_targets_then(
         })
         .collect();
     let captured: Arc<[RememberedObject]> = Arc::from(captured_vec);
-    let saved_remembered = res
-        .subject
-        .remembered_objects
-        .replace(Arc::clone(&captured));
-    state.resolution_remembered = Some((res.source, captured));
+    let saved_remembered = res.subject.remembered_objects.replace(captured);
+    let saved_remembered_players = res.subject.remembered_players.clone();
+    if !res.target_players.is_empty() {
+        res.subject.remembered_players = res.target_players.iter().collect();
+    }
+    sync_state_remembered(state, res);
     res.subject.capture_frames.push(CaptureFrame {
         tail_from_end: after_len,
         saved_remembered,
+        saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
     let mut body = flatten(then);
@@ -658,6 +746,39 @@ pub(crate) fn remembered_controllers(
     let mut out: Vec<PlayerId> = Vec::new();
     for r in list {
         let p = r.lki.controller;
+        if !state.has_left(p) && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Deduplicated seats of [`baylee_cards_dsl::PlayerRel::RememberedOwner`]
+/// still in the game (`CR 108.3`, `CR 608.2h`, `CR 800.4a`).
+#[must_use]
+pub(crate) fn remembered_owners(
+    state: &GameState,
+    remembered: Option<&[RememberedObject]>,
+) -> Vec<PlayerId> {
+    let Some(list) = remembered else {
+        return Vec::new();
+    };
+    let mut out: Vec<PlayerId> = Vec::new();
+    for r in list {
+        let p = r.lki.owner;
+        if !state.has_left(p) && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Deduplicated living seats of [`baylee_cards_dsl::PlayerRel::RememberedPlayer`]
+/// (`CR 800.4a`).
+#[must_use]
+pub(crate) fn remembered_players_live(state: &GameState, players: &[PlayerId]) -> Vec<PlayerId> {
+    let mut out: Vec<PlayerId> = Vec::new();
+    for &p in players {
         if !state.has_left(p) && !out.contains(&p) {
             out.push(p);
         }

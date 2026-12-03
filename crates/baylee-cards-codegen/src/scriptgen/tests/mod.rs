@@ -19,6 +19,7 @@ mod dredge;
 mod effects;
 mod exile_trig_and_dig_hand;
 mod flip_omen_set_state_meld;
+mod goal_mem_slice_a;
 mod hand_and_draw;
 mod imprison;
 mod kicker;

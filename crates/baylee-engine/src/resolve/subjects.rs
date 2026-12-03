@@ -283,6 +283,29 @@ impl SubjectContext {
         }
     }
 
+    /// Record explicit affected/chosen players into an enclosing
+    /// `CaptureAffected`'s `first` phase (`ChoosePlayer*`, `Discard`, `DealDamage`).
+    pub(crate) fn note_captured_players(&mut self, players: &[baylee_core::ids::PlayerId]) {
+        if let Some(super::remembered::CaptureFrame {
+            phase:
+                super::remembered::CapturePhase::RunningFirst {
+                    explicit_players, ..
+                },
+            ..
+        }) = self.capture_frames.last_mut()
+        {
+            for &p in players {
+                if !explicit_players.contains(&p) {
+                    explicit_players.push(p);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn remembered_players(&self) -> &[baylee_core::ids::PlayerId] {
+        &self.remembered_players
+    }
+
     pub(crate) fn with_modal_steps(mut self, steps: Vec<ModalTargetStep>) -> Self {
         self.modal_steps = steps;
         self

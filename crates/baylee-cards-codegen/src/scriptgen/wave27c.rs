@@ -86,7 +86,7 @@ impl Tx<'_> {
                 "ControlledBy RememberedController" => {
                     "Filter::ControlledBy(PlayerRel::RememberedController)"
                 }
-                _ => return None,
+                other => self.goal_mem_a_remembered_filter_atom(other)?,
             }
             .to_string(),
         )
@@ -99,7 +99,7 @@ impl Tx<'_> {
             "RememberedController" | "Player.RememberedController" => {
                 Some("PlayerRel::RememberedController")
             }
-            _ => None,
+            other => self.goal_mem_a_remembered_player_rel(other),
         }
     }
 
@@ -167,10 +167,15 @@ impl Tx<'_> {
         raw: &str,
         allow_parent_target_first_player: bool,
     ) -> Option<&'static str> {
-        if raw == "RememberedController"
-            && self.capture_scope.as_ref().is_some_and(|s| s.single_object)
-        {
-            return Some("PlayerRel::RememberedController");
+        if self.capture_scope.as_ref().is_some_and(|s| s.single_object) {
+            match raw {
+                "RememberedController" => return Some("PlayerRel::RememberedController"),
+                "RememberedOwner" => return Some("PlayerRel::RememberedOwner"),
+                "RememberedPlayer" | "Player.IsRemembered" => {
+                    return Some("PlayerRel::RememberedPlayer");
+                }
+                _ => {}
+            }
         }
         if allow_parent_target_first_player && raw == "ParentTarget" {
             return Some("PlayerRel::FirstTargetPlayerOrController");
@@ -360,17 +365,35 @@ impl Tx<'_> {
             "Token" | "CopyPermanent" => "RememberTokens",
             "Discard" => "RememberDiscarded",
             "Draw" => "RememberDrawn",
-            "ChooseCard" => "RememberChosen",
+            "ChooseCard" | "ChoosePlayer" => "RememberChosen",
             "Reveal" => "RememberRevealed",
-            "Tap" => "RememberTapped",
+            "Tap" | "TapAll" => "RememberTapped",
+            "Manifest" | "ManifestDread" => "RememberManifested",
+            "DealDamage" | "DamageAll" => "RememberDamaged",
+            "PutCounter" => "RememberPut",
+            "TargetOnly" => "RememberTargets",
             _ => return None,
         };
         if p.peek(primary) == Some("True") {
             return Some(primary);
         }
-        if api == "ChangeZone"
+        if api == "PutCounter"
+            && p.peek("RememberCards") == Some("True")
+            && !p.has("RememberPut")
+            && !p.has("Choices")
+        {
+            return Some("RememberCards");
+        }
+        if api == "Discard"
+            && p.peek("RememberDiscardingPlayers") == Some("True")
+            && !p.has("RememberDiscarded")
+        {
+            return Some("RememberDiscardingPlayers");
+        }
+        if matches!(api, "ChangeZone" | "Destroy")
             && p.peek("RememberTargets") == Some("True")
             && !p.has("RememberChanged")
+            && !p.has("RememberDestroyed")
             && !p.has("Optional")
         {
             return Some("RememberTargets");
@@ -419,6 +442,12 @@ impl Tx<'_> {
                 | "DestroyAll"
                 | "GainControl"
                 | "Tap"
+                | "TapAll"
+                | "PutCounter"
+                | "Manifest"
+                | "ManifestDread"
+                | "DealDamage"
+                | "DamageAll"
                 | "Token"
                 | "CopyPermanent"
         ) || (matches!(api, "ChangeZone" | "ChangeZoneAll")
@@ -455,10 +484,22 @@ impl Tx<'_> {
         };
 
         let single_object = match api {
-            "Destroy" => {
+            "Destroy" | "DealDamage" | "TargetOnly" | "PutCounter" => {
                 (flags.targets_here && flags.single_target && chain.third_target.is_none())
-                    || p.peek("Defined") == Some("Self")
+                    || matches!(
+                        p.peek("Defined"),
+                        Some(
+                            "Self"
+                                | "TriggeredCard"
+                                | "TriggeredCardLKICopy"
+                                | "Equipped"
+                                | "Enchanted"
+                                | "Targeted"
+                                | "ParentTarget"
+                        )
+                    )
             }
+            "Manifest" | "ManifestDread" => matches!(p.peek("Amount"), None | Some("1")),
             "ChangeZone" => {
                 if flags.targets_here {
                     flags.single_target && chain.third_target.is_none()
@@ -600,7 +641,15 @@ impl Tx<'_> {
             if present == guaranteed {
                 return true;
             }
-            if let Some(rest) = present.strip_prefix("Card.")
+            // On the battlefield, `Card.<Type>` excludes tokens (CR 111.8), so
+            // a bare `<Type>` guarantee does NOT guarantee `Card.<Type>`.
+            let present_card_only = scope.from_battlefield
+                && present.starts_with("Card.")
+                && !guaranteed.starts_with("Card.")
+                && !guaranteed.contains("!token")
+                && !guaranteed.contains("nonToken");
+            if !present_card_only
+                && let Some(rest) = present.strip_prefix("Card.")
                 && rest == guaranteed
             {
                 return true;
@@ -613,7 +662,8 @@ impl Tx<'_> {
             // If guaranteed is `Creature.StrictlyOther` or `Creature.!token`,
             // its base type `Creature` is guaranteed.
             if let Some((base, _)) = guaranteed.split_once('.')
-                && (present == base || present.strip_prefix("Card.") == Some(base))
+                && (present == base
+                    || (!present_card_only && present.strip_prefix("Card.") == Some(base)))
             {
                 return true;
             }
@@ -716,7 +766,7 @@ impl Tx<'_> {
         let flag_key = Self::wave27c_capture_flag(api, p)?;
         if flag_key == "RememberTargets"
             && (!flags.targets_here
-                || !flags.single_target
+                || (!flags.single_target && api != "Destroy")
                 || self.has_linked_exile_reader()
                 || self.oracle.to_ascii_lowercase().contains("you may "))
         {
@@ -753,13 +803,36 @@ impl Tx<'_> {
         {
             probe_p.take("ForgetOtherTargets");
         }
+        let replace_dying_rem = if matches!(api, "DealDamage" | "DamageAll")
+            && flag_key == "RememberDamaged"
+            && !probe_p.has("ReplaceDyingCondition")
+            && matches!(probe_p.peek("DamageSource"), None | Some("Self"))
+        {
+            match probe_p.peek("ReplaceDyingDefined") {
+                Some("Remembered") => {
+                    probe_p.take("ReplaceDyingDefined");
+                    Some("&Filter::Any")
+                }
+                Some("Remembered.Creature") => {
+                    probe_p.take("ReplaceDyingDefined");
+                    Some("&Filter::CREATURE")
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
         let scope =
             Self::compute_capture_scope(api, &probe_p, target, flags, chain, self.in_delayed);
 
+        // `TargetOnly | RememberTargets$ True` wraps `then` directly in `Effect::RememberTargetsThen`.
+        let is_remember_targets_only = api == "TargetOnly" && flag_key == "RememberTargets";
         // Lower `first` without `flag_key` (keeping outer capture_scope active
         // while lowering `first` so nested steps like `ChangeZone | ChangeType$ Land.IsRemembered`
         // can still read the outer remembered set!).
-        let first_effects = if let Some(override_effs) = line_first_override {
+        let first_effects = if is_remember_targets_only {
+            Vec::new()
+        } else if let Some(override_effs) = line_first_override {
             override_effs
         } else {
             self.wave27c_lower_capture_first(api, &mut probe_p, target, flags)?
@@ -768,7 +841,9 @@ impl Tx<'_> {
             && (probe_p.peek("ConditionPresent").is_some()
                 || probe_p.peek("ConditionCheckSVar").is_some())
             && Self::only_condition_keys_left(&probe_p);
-        if (!probe_p.exhausted() && !allow_line_cond) || first_effects.is_empty() {
+        if (!probe_p.exhausted() && !allow_line_cond)
+            || (!is_remember_targets_only && first_effects.is_empty())
+        {
             return None;
         }
 
@@ -797,6 +872,14 @@ impl Tx<'_> {
         self.capture_scope = saved_scope;
         let (closed_by_cleanup, after_cleanup) = walked?;
 
+        if let Some(exile_filter) = replace_dying_rem {
+            then_chain.effects.insert(
+                0,
+                format!(
+                    "Effect::ForEachRemembered {{ filter: {exile_filter},                      effects: &[Effect::ExileIfDiesThisTurn {{ target: TargetSpec::EventObject }}] }}"
+                ),
+            );
+        }
         if then_chain.effects.is_empty() {
             return None;
         }
@@ -873,6 +956,20 @@ impl Tx<'_> {
         {
             return None;
         }
+        if is_remember_targets_only {
+            return Some(vec![format!(
+                "Effect::RememberTargetsThen {{ then: &[{}] }}",
+                then_chain.effects.join(", "),
+            )]);
+        }
+        if api == "Destroy" && flag_key == "RememberTargets" {
+            let mut combined = first_effects;
+            combined.extend(then_chain.effects);
+            return Some(vec![format!(
+                "Effect::RememberTargetsThen {{ then: &[{}] }}",
+                combined.join(", "),
+            )]);
+        }
         Some(vec![format!(
             "Effect::CaptureAffected {{ first: &[{}], then: &[{}] }}",
             first_effects.join(", "),
@@ -894,6 +991,16 @@ impl Tx<'_> {
             && let Some(effs) = self.wave27c_remembered_step(api, p, target, flags)
         {
             return Some(effs);
+        }
+        if api == "ChoosePlayer" {
+            let mut probe = p.clone();
+            if let Some(effs) = Self::goal_mem_a_choose_player_first(&mut probe)
+                && probe.exhausted()
+            {
+                *p = probe;
+                return Some(effs);
+            }
+            return None;
         }
         // `Sacrifice | Optional$ True | ...` or `Sacrifice | StrictAmount$ True | Optional$ True`:
         // Never fall through to `sacrifice_effect` when `Optional$ True` is present,
@@ -1330,7 +1437,7 @@ impl Tx<'_> {
 
     /// True when `probe` has no unclaimed parameters other than line-level
     /// `Condition*` / `Present*` keys that `wrap_line_condition` claims next.
-    fn only_condition_keys_left(p: &Params) -> bool {
+    pub(super) fn only_condition_keys_left(p: &Params) -> bool {
         p.entries
             .iter()
             .all(|(k, _)| k.starts_with("Condition") || k.starts_with("Present"))
@@ -1353,6 +1460,11 @@ impl Tx<'_> {
         let scope = self.capture_scope.as_ref()?.clone();
         if flags.targets_here {
             return None;
+        }
+
+        // Case 0a: Slice A `Remembered[.<Sub>]` follow-ups (`Attach`, `Debuff`, `ChangeZone+AtEOT`).
+        if let Some(effs) = self.goal_mem_a_remembered_step(api, p, target, flags) {
+            return Some(effs);
         }
 
         // Case 0: Wave 29c `ChangeZone` extensions inside `CaptureAffected::then`.
@@ -1580,8 +1692,8 @@ impl Tx<'_> {
             return Some(updated);
         }
 
-        // Case 2: `Defined$ Remembered` on standard battlefield/zone operations.
-        if p.peek("Defined") != Some("Remembered") {
+        // Case 2: `Defined$ Remembered` / `Defined$ RememberedCard` on standard operations.
+        if !matches!(p.peek("Defined"), Some("Remembered" | "RememberedCard")) {
             return None;
         }
         match api {
@@ -1875,7 +1987,17 @@ impl Tx<'_> {
         // remembered object matches `<present>`" -> `Effect::ForEachRemembered { filter, effects }`!
         // (e.g. Shredder's Technique: Destroy Creature,Enchantment -> if Enchantment, lose 2 life).
         if scope.single_object && matches!(cmp.trim(), "GE1" | "EQ1" | "GT0") {
-            let filter_expr = self.filter_expr_in_zone(&present, !scope.from_battlefield)?;
+            let mut filter_expr = self.filter_expr_in_zone(&present, !scope.from_battlefield)?;
+            if scope.from_battlefield
+                && present.starts_with("Card.")
+                && !present.contains("nonToken")
+            {
+                filter_expr = if filter_expr == "Filter::CREATURE" {
+                    "Filter::NONTOKEN_CREATURE".to_string()
+                } else {
+                    format!("Filter::And(&[Filter::Not(&Filter::IsToken), {filter_expr}])")
+                };
+            }
             let filter_name = self.body.filter_static("REM_COND", &filter_expr);
             *p = probe;
             return Some(vec![format!(

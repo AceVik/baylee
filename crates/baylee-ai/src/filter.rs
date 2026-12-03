@@ -555,6 +555,7 @@ impl HeuristicAgent {
             | Filter::ControlledByPlayerWhoChoseMode(_)
             | Filter::CreatedBySource
             | Filter::AttachedHostOfRemembered
+            | Filter::BlockedByRemembered
             | Filter::AttackedThisTurn
             | Filter::ControlledSinceTurnBegan
             | Filter::SharesSubtypeWithCommander
@@ -1513,6 +1514,8 @@ impl HeuristicAgent {
             | PlayerRel::SecondTargetPlayerOrController
             | PlayerRel::ThirdTargetPlayerOrController
             | PlayerRel::RememberedController
+            | PlayerRel::RememberedOwner
+            | PlayerRel::RememberedPlayer
             | PlayerRel::ControllerOfEvent
             | PlayerRel::DamagedPlayer
             | PlayerRel::EventPlayer

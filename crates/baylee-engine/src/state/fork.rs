@@ -106,6 +106,7 @@ impl GameState {
             resolution_chosen_color: _,
             resolution_chosen_number: _,
             resolution_remembered: _,
+            resolution_remembered_players: _,
             active_exiler: _,
             discovered,
             divided: _,

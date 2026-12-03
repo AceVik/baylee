@@ -468,10 +468,23 @@ impl Tx<'_> {
             chain.second_target.clone_from(&saved_second);
             self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
             self.body.statics.truncate(saved_statics_len);
-            let effects =
-                self.choices_choose_player_chain(&mut p, &mut sub, targets_here, chain)?;
-            chain.effects.extend(effects);
-            return self.chain_sub_ability(sub, chain);
+            if let Some(effects) =
+                self.choices_choose_player_chain(&mut p, &mut sub, targets_here, chain)
+            {
+                chain.effects.extend(effects);
+                return self.chain_sub_ability(sub, chain);
+            }
+            if saved_p.peek("RememberChosen") == Some("True") && saved_sub.is_some() {
+                p.clone_from(&saved_p);
+                sub.clone_from(&saved_sub);
+                chain.effects.truncate(saved_effects_len);
+                chain.target.clone_from(&saved_target);
+                chain.second_target.clone_from(&saved_second);
+                self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
+                self.body.statics.truncate(saved_statics_len);
+            } else {
+                return None;
+            }
         }
         if api == "GenericChoice" {
             let saved_p = p.clone();
@@ -1016,9 +1029,22 @@ impl Tx<'_> {
         };
         // "If that creature would die this turn, exile it instead": a rider
         // on whatever the line does to its target, read for every API.
-        let dying = match p.take("ReplaceDyingDefined") {
-            Some(defined) => Some(self.exile_if_dies(&defined, target.as_deref())?),
-            None => None,
+        let dying = if matches!(api.as_str(), "DealDamage" | "DamageAll")
+            && p.peek("RememberDamaged") == Some("True")
+            && !p.has("ReplaceDyingCondition")
+            && matches!(p.peek("DamageSource"), None | Some("Self"))
+            && matches!(
+                p.peek("ReplaceDyingDefined"),
+                Some("Remembered" | "Remembered.Creature")
+            )
+            && sub.is_some()
+        {
+            None
+        } else {
+            match p.take("ReplaceDyingDefined") {
+                Some(defined) => Some(self.exile_if_dies(&defined, target.as_deref())?),
+                None => None,
+            }
         };
         let at_end = if api == "CopyPermanent"
             || api == "EndOfTurn"
@@ -2113,7 +2139,8 @@ impl Tx<'_> {
                 && !chain.has_times_kicked_target()
                 && chain.target_constraint.is_none()
                 && chain.target_up_to.is_none_or(|n| n == 1);
-            let prior_target_used = !targets_here && !chain.effects.is_empty();
+            let prior_target_used =
+                !targets_here && (!chain.effects.is_empty() || self.capture_scope.is_some());
             let try_midnight_ritual = !second_target_here
                 && api == "ChangeZone"
                 && targets_here
@@ -3086,7 +3113,8 @@ impl Tx<'_> {
                         || chain.target_constraint.is_some()
                         || chain.target_up_to.is_some_and(|n| n > 1);
                     let single_target = !is_multi_target;
-                    let prior_target_used = !targets_here && !chain.effects.is_empty();
+                    let prior_target_used = !targets_here
+                        && (!chain.effects.is_empty() || self.capture_scope.is_some());
                     let saved_single_obj = std::mem::replace(
                         &mut self.single_object_target,
                         single_target

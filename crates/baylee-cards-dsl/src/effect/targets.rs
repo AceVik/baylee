@@ -211,6 +211,13 @@ pub enum PlayerRel {
     /// The resolving controller and the first targeted opponent, in APNAP
     /// order (*Expert-Level Safe*). Appended to preserve replay identities.
     YouAndTargetOpponent,
+    /// Living player(s) recorded in the current resolution's player memory
+    /// (`Effect::CaptureAffected`, `Effect::ChoosePlayerEx`,
+    /// `Effect::RememberTargetsThen`). Appended to preserve replay identities.
+    RememberedPlayer,
+    /// Living owner(s) of the object(s) remembered by `Effect::CaptureAffected`
+    /// (`CR 108.3`, `CR 608.2h`). Appended to preserve replay identities.
+    RememberedOwner,
 }
 
 impl PlayerRel {

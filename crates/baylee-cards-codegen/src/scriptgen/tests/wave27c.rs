@@ -586,11 +586,6 @@ fn wave27c_honest_refusals_and_pure_paper_guardrails() {
         "Name:BadRememberControlled\nManaCost:2 U\nTypes:Sorcery\n\
          A:SP$ TargetOnly | ValidTgts$ Opponent | SubAbility$ DBGain\n\
          SVar:DBGain:DB$ GainControl | ValidTgts$ Permanent.YouCtrl | NewController$ ParentTarget | RememberControlled$ True",
-        // RememberedOwner (not a PlayerRel variant).
-        "Name:BadRememberedOwner\nManaCost:2 W\nTypes:Sorcery\n\
-         A:SP$ Destroy | ValidTgts$ Creature | RememberDestroyed$ True | SubAbility$ DBDraw\n\
-         SVar:DBDraw:DB$ Draw | Defined$ RememberedOwner | SubAbility$ DBCleanup\n\
-         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True",
         // Multi-object first with narrowed ConditionPresent$ (cannot count filtered subset with RememberedCount).
         "Name:BadNarrowedMultiCond\nManaCost:2 G\nTypes:Sorcery\n\
          A:SP$ SacrificeAll | ValidCards$ Permanent.YouCtrl | RememberSacrificed$ True | SubAbility$ DBDraw\n\
