@@ -86,6 +86,22 @@ fn a_control_is_the_same_place_by_its_press_and_by_its_label() {
 }
 
 #[test]
+fn an_icon_before_the_words_is_not_part_of_the_label() {
+    // The lobby draws its buttons as an icon font glyph beside the words,
+    // each its own text node: "\u{f04b}" then "Play the house".
+    let front = edited(FRONT_LAPTOP, |_, state| {
+        let nodes = state["shell_nodes"].as_array_mut().unwrap();
+        let at = nodes.iter().position(|n| n["t"] == "Play offline").unwrap();
+        let mut icon = nodes[at].clone();
+        icon["t"] = Value::from("\u{f04b}");
+        nodes.insert(at, icon);
+    });
+    let by_press = front.locate(&press("Front(PlayOffline)")).unwrap();
+    assert_eq!(front.locate(&label("Play offline")).unwrap(), by_press);
+    assert!(front.locate(&label("\u{f04b} Play offline")).is_err());
+}
+
+#[test]
 fn a_target_that_is_missing_or_ambiguous_is_refused_with_the_alternatives() {
     let front = screen(FRONT_PHONE);
     let both = front

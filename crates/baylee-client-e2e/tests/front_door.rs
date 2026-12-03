@@ -79,9 +79,11 @@ fn going_on_without_an_account_reaches_the_gateways_and_comes_back() {
 #[ignore = "opens a client window: cargo dev e2e"]
 fn playing_offline_offers_the_house_and_a_deck() {
     e2e::run(|client| {
+        // `play_offline` waited for the offline account; the header no longer
+        // writes "Offline · local decks", its pill says "Connection".
         let lobby = client.play_offline()?;
         lobby.locate(&label("Play the house"))?;
-        lobby.expect_shows("Offline · local decks")?;
+        lobby.locate(&press("Play(ChangeDeck)"))?;
         lobby.expect_layout_ok()
     });
 }

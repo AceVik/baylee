@@ -68,7 +68,16 @@ pub fn run(options: &E2e) -> Result<i32> {
         binary.display(),
         dir.display()
     );
-    let mut tests = cargo_with(["test", "-p", "baylee-client-e2e", "--tests", "--"]);
+    // Every test file runs even when an earlier one failed: one run reports
+    // every red.
+    let mut tests = cargo_with([
+        "test",
+        "-p",
+        "baylee-client-e2e",
+        "--tests",
+        "--no-fail-fast",
+        "--",
+    ]);
     tests
         .arg("--ignored")
         .arg(format!("--test-threads={}", options.jobs.max(1)))

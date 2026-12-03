@@ -361,7 +361,10 @@ impl Screen {
     }
 
     /// The node's own text and every descendant's, in tree order, joined by
-    /// a space: what a person reads on it.
+    /// a space: what a person reads on it. An icon is not read: a run made
+    /// only of the icon font's glyphs (Unicode's private use area, where
+    /// Font Awesome keeps them) is left out, so `label("Play the house")`
+    /// names the button that draws `\u{f04b}` before its words.
     pub fn label_of(&self, index: usize) -> String {
         let mut words: Vec<&str> = Vec::new();
         for (at, node) in self.subtree(index) {
@@ -369,7 +372,7 @@ impl Screen {
                 && let Some(text) = node.text.as_deref()
             {
                 let text = text.trim();
-                if !text.is_empty() {
+                if !text.is_empty() && !text.chars().all(is_icon) {
                     words.push(text);
                 }
             }
@@ -720,4 +723,9 @@ fn cards(state: &Value) -> Vec<Card> {
             ),
         })
         .collect()
+}
+
+/// A glyph of the icon font: the Basic Multilingual Plane's private use area.
+fn is_icon(c: char) -> bool {
+    ('\u{e000}'..='\u{f8ff}').contains(&c)
 }
