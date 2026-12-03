@@ -1,6 +1,8 @@
-"""The combat contract (`injective_categorical_menu_exact_combat_v2`) in the trainer: which
-recorded attackers' and blockers' draws PPO reads, that it replays the probability the
-collector recorded for them, and that data of the categorical contract trains as before."""
+"""The combat contracts (`injective_categorical_menu_exact_combat_v2` and
+`injective_categorical_menu_exact_combat_mana_v3`) in the trainer: which recorded attackers' and
+blockers' draws PPO reads, that it replays the probability the collector recorded for them, and
+that data of the categorical contract trains as before. Each test runs under both: the mana
+contract adds single choices the trainer replays as any categorical menu's."""
 import math
 import unittest
 
@@ -9,7 +11,8 @@ import torch
 
 import model4 as M
 from policy_math4 import action_logprob_and_kl
-from policy_training4.targets import (CATEGORICAL_CONTRACT, COMBAT_CONTRACT, _bst4_choice,
+from policy_training4.targets import (CATEGORICAL_CONTRACT, COMBAT_CONTRACT, COMBAT_CONTRACTS,
+                                      MANA_CONTRACT, _bst4_choice,
                                       _raw_choice, actor_mask, prepare_policy_targets,
                                       probability_contract)
 from test_policy_targets4 import Dataset, Frozen
@@ -95,22 +98,22 @@ class Replay(unittest.TestCase):
 
 
 class Selection(unittest.TestCase):
-    def test_only_the_combat_contract_selects_a_combat_draw(self):
-        for head in (1, 2):
+    def test_only_the_combat_contracts_select_a_combat_draw(self):
+        for head, contract in ((head, contract) for head in (1, 2) for contract in COMBAT_CONTRACTS):
             recorded = step(head)
             blob = pack_step_bst4(recorded, {})
-            with self.subTest(head=head):
-                self.assertTrue(_raw_choice(recorded, COMBAT_CONTRACT))
-                self.assertTrue(_bst4_choice(blob, COMBAT_CONTRACT))
+            with self.subTest(head=head, contract=contract):
+                self.assertTrue(_raw_choice(recorded, contract))
+                self.assertTrue(_bst4_choice(blob, contract))
                 # The categorical contract reads exactly as before: no subset or pair draw.
                 self.assertFalse(_raw_choice(recorded))
                 self.assertFalse(_bst4_choice(blob))
                 self.assertFalse(_bst4_choice(blob, CATEGORICAL_CONTRACT))
                 # Without a probability, or another seat's, there is no draw to select.
                 unclaimed = step(head, provenance={**recorded['provenance'], 'has_logprob': False})
-                self.assertFalse(_bst4_choice(pack_step_bst4(unclaimed, {}), COMBAT_CONTRACT))
+                self.assertFalse(_bst4_choice(pack_step_bst4(unclaimed, {}), contract))
                 house = step(head, provenance={**recorded['provenance'], 'source': 'House'})
-                self.assertFalse(_raw_choice(house, COMBAT_CONTRACT))
+                self.assertFalse(_raw_choice(house, contract))
 
     def test_a_combat_draw_the_trainer_cannot_replay_exactly_is_refused(self):
         bad = dict(
@@ -118,14 +121,14 @@ class Selection(unittest.TestCase):
             short_free_mask=dict(free_mask=[1, 1]),
             nothing_free=dict(free_mask=[0, 0, 0]),
             non_binary=dict(multi_mask=[2, 0, 1]))
-        for head in (1, 2):
+        for head, contract in ((head, contract) for head in (1, 2) for contract in COMBAT_CONTRACTS):
             for name, edits in bad.items():
                 recorded = step(head, **edits)
-                with self.subTest(head=head, failure=name):
+                with self.subTest(head=head, failure=name, contract=contract):
                     with self.assertRaises(ValueError):
-                        _raw_choice(recorded, COMBAT_CONTRACT)
+                        _raw_choice(recorded, contract)
                     with self.assertRaises(ValueError):
-                        _bst4_choice(pack_step_bst4(recorded, {}), COMBAT_CONTRACT)
+                        _bst4_choice(pack_step_bst4(recorded, {}), contract)
         # A pair on an entity the frame does not hold would leave the replay.
         recorded = step(2, pairs=[[0, 2], [1, 3], [0, 1]])
         with self.assertRaisesRegex(ValueError, 'entities'):
@@ -145,15 +148,17 @@ class Selection(unittest.TestCase):
                & (b['temperature'] > 0.35) & (b['head'] == 0) & (b['cand_mask'].sum(-1) > 1))
         self.assertTrue(torch.equal(actor_mask(b), old))
         self.assertTrue(torch.equal(actor_mask(b, CATEGORICAL_CONTRACT), old))
-        self.assertEqual(actor_mask(b, COMBAT_CONTRACT).tolist(), [[False, True, True, False, True, False]])
+        for contract in COMBAT_CONTRACTS:
+            self.assertEqual(actor_mask(b, contract).tolist(), [[False, True, True, False, True, False]])
         b['temperature'][0, 2] = .35
         b['source_kind'][0, 4] = 1
-        self.assertEqual(actor_mask(b, COMBAT_CONTRACT).tolist(), [[False, True, False, False, False, False]])
+        for contract in COMBAT_CONTRACTS:
+            self.assertEqual(actor_mask(b, contract).tolist(), [[False, True, False, False, False, False]])
         with self.assertRaises(ValueError):
             actor_mask(b, 'injective_categorical_menu_v3')
 
-    def test_a_dataset_names_one_of_the_two_contracts(self):
-        for contract in (CATEGORICAL_CONTRACT, COMBAT_CONTRACT):
+    def test_a_dataset_names_one_of_the_three_contracts(self):
+        for contract in (CATEGORICAL_CONTRACT, COMBAT_CONTRACT, MANA_CONTRACT):
             self.assertEqual(probability_contract({'action_probability_contract': contract}), contract)
         for meta in ({}, {'action_probability_contract': None},
                      {'action_probability_contract': 'injective_categorical_menu_v3'}):
@@ -197,21 +202,26 @@ class Targets(unittest.TestCase):
     def setUp(self):
         torch.set_num_threads(1)
 
-    def test_an_attackers_draw_is_audited_and_trained_under_the_combat_contract(self):
-        data = CombatDataset()
-        report = prepare_policy_targets(Scorer(), data, 'cpu', batch_size=2, board_chunk=0)
-        self.assertEqual(report['decisions_checked'], 1)
-        self.assertLess(report['max_logprob_error'], TOLERANCE)
-        self.assertEqual(data.trajectories, [[0, 1]])
-        self.assertEqual(int(np.asarray(data.ppo_cache['actor_mask']).sum()), 1)
-        self.assertTrue(data.ppo_cache['actor_mask'][1, 0])
-        self.assertAlmostEqual(float(data.ppo_cache['behavior_lp'][1, 0]), RECORDED, places=6)
+    def test_an_attackers_draw_is_audited_and_trained_under_the_combat_contracts(self):
+        for contract in COMBAT_CONTRACTS:
+            with self.subTest(contract=contract):
+                data = CombatDataset(contract)
+                report = prepare_policy_targets(Scorer(), data, 'cpu', batch_size=2, board_chunk=0)
+                self.assertEqual(report['decisions_checked'], 1)
+                self.assertLess(report['max_logprob_error'], TOLERANCE)
+                # The gradient's decisions by question kind, as the log prints them.
+                self.assertEqual(report['decisions_by_kind'], {'attackers': {'decisions': 1, 'share': 1.0}})
+                self.assertEqual(data.trajectories, [[0, 1]])
+                self.assertEqual(int(np.asarray(data.ppo_cache['actor_mask']).sum()), 1)
+                self.assertTrue(data.ppo_cache['actor_mask'][1, 0])
+                self.assertAlmostEqual(float(data.ppo_cache['behavior_lp'][1, 0]), RECORDED, places=6)
 
     def test_the_audit_refuses_a_combat_draw_whose_probability_does_not_replay(self):
-        data = CombatDataset(recorded=RECORDED + .01)
-        with self.assertRaisesRegex(ValueError, 'probability mismatch'):
-            prepare_policy_targets(Scorer(), data, 'cpu', batch_size=2, board_chunk=0)
-        self.assertFalse(hasattr(data, 'ppo_cache'))
+        for contract in COMBAT_CONTRACTS:
+            data = CombatDataset(contract, recorded=RECORDED + .01)
+            with self.assertRaisesRegex(ValueError, 'probability mismatch'):
+                prepare_policy_targets(Scorer(), data, 'cpu', batch_size=2, board_chunk=0)
+            self.assertFalse(hasattr(data, 'ppo_cache'))
 
     def test_the_categorical_contract_never_reads_the_same_draw(self):
         with self.assertRaisesRegex(ValueError, 'No genuine'):
