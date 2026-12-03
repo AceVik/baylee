@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use baylee_train::decksplit::{Cards, Match, Seat, TrainOnly, record_seats, run_deck_keys};
+use baylee_train::decksplit::{Cards, Seat, TrainOnly, record_seats, run_deck_keys};
 use serde_json::Value;
 
 use super::GameRef;
@@ -41,16 +41,17 @@ pub(super) fn refusals(guard: &TrainOnly, games: &[GameRef]) -> anyhow::Result<V
     Ok(readings(guard, games)?.1)
 }
 
-/// Each game's seated decks, as the manifest reads them (one entry per seat
-/// of the record's header), and why each game may not be trained on, if any
-/// may not.
+/// Each game's seated decks (one entry per seat of the record's header), and
+/// why each game may not be trained on, if any may not. A seat's deck is the
+/// manifest deck the guard reads it as, else the key its game's row or run
+/// gives it, else `None`.
 ///
 /// # Errors
 /// A record whose header cannot be read.
 pub(super) fn readings(
     guard: &TrainOnly,
     games: &[GameRef],
-) -> anyhow::Result<(Vec<Vec<Match>>, Vec<String>)> {
+) -> anyhow::Result<(Vec<Vec<Option<String>>>, Vec<String>)> {
     let mut named: BTreeMap<PathBuf, BTreeMap<Cards, String>> = BTreeMap::new();
     let mut seated = Vec::with_capacity(games.len());
     let mut refused = Vec::new();
@@ -85,14 +86,20 @@ pub(super) fn readings(
                 game.game_id
             ));
         }
-        seated.push(found);
+        seated.push(
+            found
+                .into_iter()
+                .zip(seats)
+                .map(|(found, seat)| found.id.or(seat.key))
+                .collect(),
+        );
     }
     Ok((seated, refused))
 }
 
 /// Refuses the conversion when any game seated a deck outside `train`; else
-/// each game's seated manifest decks by seat (`None` where none matched), for
-/// its `ready` marker: what a critic holds out whole decks by.
+/// each game's seated decks by seat, as [`readings`] gives them, for its
+/// `ready` marker: what a critic holds out whole decks by.
 ///
 /// # Errors
 /// As [`refusals`], and the refused games, the first twenty named.
@@ -113,10 +120,7 @@ pub(super) fn check(
             .collect::<Vec<_>>()
             .join("\n")
     );
-    Ok(seated
-        .into_iter()
-        .map(|found| found.into_iter().map(|found| found.id).collect())
-        .collect())
+    Ok(seated)
 }
 
 #[cfg(test)]
@@ -165,9 +169,10 @@ mod tests {
         }
     }
 
-    /// Two eval4 games and one language-model game: the one that seated a
+    /// Two eval4 games and two language-model games: the one that seated a
     /// holdout2 deck (named by the run's deck list) and the one whose row
-    /// names a test deck are refused by name; the train game passes.
+    /// names a test deck are refused by name; the train game and the one of
+    /// decks the manifest lacks pass, and each seat's deck is read.
     #[test]
     fn a_game_with_a_deck_outside_train_is_refused_by_name() {
         let dir = std::env::temp_dir().join(format!("train-decks-{}", std::process::id()));
@@ -176,10 +181,16 @@ mod tests {
         let azorius = cards("data/decks/eval/azorius-control.txt");
         let burn = cards("data/decks/eval/red-burn.txt");
         let blue = cards("data/decks/eval/blue-fliers.txt");
+        let stompy = cards("data/decks/eval/green-stompy.txt");
         let seat = |cards: &Cards| json!({"deck": cards.iter().map(|c| json!({"card": c})).collect::<Vec<_>>()});
         let mut shard = Vec::new();
         let mut members = Vec::new();
-        for seats in [[&burn, &burn], [&burn, &azorius], [&blue, &burn]] {
+        for seats in [
+            [&burn, &burn],
+            [&burn, &azorius],
+            [&blue, &burn],
+            [&stompy, &stompy],
+        ] {
             let header =
                 json!({"kind": "header", "preset": {"seats": [seat(seats[0]), seat(seats[1])]}});
             let mut member = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
@@ -219,6 +230,13 @@ mod tests {
                 row_keys(&json!({"decks": [
                 {"key": "house-007"}, {"key": "pool/burn"}]})),
             ),
+            game(
+                &shard_path,
+                4,
+                members[3].0,
+                members[3].1,
+                row_keys(&json!({"decks": [{"key": "house-stompy"}, {}]})),
+            ),
         ];
         let refused = refusals(&guard, &games).unwrap();
         assert_eq!(refused.len(), 2, "{refused:?}");
@@ -226,25 +244,26 @@ mod tests {
         assert!(refused[0].contains("holdout2"));
         assert!(refused[1].contains("(game 3)") && refused[1].contains("pool/fliers"));
         let error = check(&guard, &games).unwrap_err().to_string();
-        assert!(error.contains("2 of 3 games"), "{error}");
-        // Every seat's manifest deck: by the run's key, the row's key or the cards.
-        let named = |ids: [&str; 2]| ids.map(|id| Some(id.to_owned())).to_vec();
+        assert!(error.contains("2 of 4 games"), "{error}");
+        // Every seat's deck: the manifest's by the run's key, the row's key or the
+        // cards; a deck the manifest lacks by the row's key, else none.
+        let named = |ids: [Option<&str>; 2]| ids.map(|id| id.map(str::to_owned)).to_vec();
         let (seated, _) = readings(&guard, &games).unwrap();
-        let seated: Vec<Vec<Option<String>>> = seated
-            .into_iter()
-            .map(|found| found.into_iter().map(|found| found.id).collect())
-            .collect();
         assert_eq!(
             seated,
             [
-                named(["pool/burn", "pool/burn"]),
-                named(["pool/burn", "pool/azorius"]),
-                named(["pool/fliers", "pool/burn"]),
+                named([Some("pool/burn"), Some("pool/burn")]),
+                named([Some("pool/burn"), Some("pool/azorius")]),
+                named([Some("pool/fliers"), Some("pool/burn")]),
+                named([Some("house-stompy"), None]),
             ]
         );
         assert_eq!(
-            check(&guard, &games[..1]).unwrap(),
-            [named(["pool/burn", "pool/burn"])]
+            check(&guard, &[games[0].clone(), games[3].clone()]).unwrap(),
+            [
+                named([Some("pool/burn"), Some("pool/burn")]),
+                named([Some("house-stompy"), None]),
+            ]
         );
         std::fs::remove_dir_all(dir).unwrap();
     }
