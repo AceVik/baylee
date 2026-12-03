@@ -4039,6 +4039,7 @@ GiftAskExtraTurn = Gift an extra turn: promise an opponent an extra turn?
 
 # Combat damage as though unblocked question (CR 510.1c).
 AssignDamageAsThoughUnblocked = Assign combat damage as though unblocked? If the defender left combat, this assigns no damage.
+AssignNoCombatDamage = Assign no combat damage? Choose No to assign it to blockers.
 
 # Endure N question (CR 701.63a).
 # Arguments: count

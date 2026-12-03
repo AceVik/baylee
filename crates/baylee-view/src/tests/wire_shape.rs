@@ -492,7 +492,9 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // firebending, CR 702.189a) is distinguished from turn-scoped mana.
     // 115: `PublicObject::does_not_untap` (CR 502.3), left out of and read as
     // `false` on the frozen version-113 layout; protocol 70 unchanged.
-    const RECORDED: (u32, u64) = (115, 17_794_122_087_108_195_078);
+    // This layout adds `CombatView::attackers_without_defender` (CR 506.4c).
+    // The defender-status prefix distinguishes it from earlier layouts.
+    const RECORDED: (u32, u64) = (116, 9_201_588_776_827_013_338);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

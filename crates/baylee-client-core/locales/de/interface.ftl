@@ -1377,6 +1377,7 @@ GiftAskTreasure = Schenke einen Schatz: einem Gegner einen Schatz-Spielstein ver
 GiftAskOctopus = Schenke eine Krake: einem Gegner einen blauen 8/8-Krake-Spielstein versprechen?
 GiftAskExtraTurn = Schenke einen zusätzlichen Zug: einem Gegner einen zusätzlichen Zug versprechen?
 AssignDamageAsThoughUnblocked = Kampfschaden wie ungeblockt zuweisen? Ist das Angriffsziel aus dem Kampf, wird kein Schaden zugewiesen.
+AssignNoCombatDamage = Keinen Kampfschaden zuweisen? Bei Nein geht der Schaden an die Blocker.
 EndureAsk =
     { $count ->
         [one] Standhalten 1: eine +1/+1-Marke darauf legen, statt einen weißen 1/1-Geist-Spielstein zu erzeugen?

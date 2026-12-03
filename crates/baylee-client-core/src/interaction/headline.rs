@@ -211,6 +211,9 @@ impl Prompt {
                 library,
             } => arrange_line(lang, *reason, *onto, *library, statics),
             Self::YesNo { question, whose } => yes_no_line(lang, *question, *whose, statics, &name),
+            Self::AssignNoCombatDamage { attacker } => {
+                assign_unblocked_line(lang, *attacker, Phrase::AssignNoCombatDamage, &name)
+            }
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }
     }
@@ -916,9 +919,10 @@ const fn gift_ask_phrase(kind: baylee_cards::dsl::GiftKind) -> Phrase {
 fn assign_unblocked_line(
     lang: Lang,
     attacker: ObjectId,
+    phrase: Phrase,
     name: &dyn Fn(ObjectId) -> Option<String>,
 ) -> String {
-    let text = Phrase::AssignDamageAsThoughUnblocked.text(lang);
+    let text = phrase.text(lang);
     match name(attacker) {
         Some(card) => format!("{card} — {text}"),
         None => text.to_string(),
@@ -1000,7 +1004,7 @@ fn yes_no_line(
         }
         YesNoPrompt::OpeningHandReveal => Phrase::OpeningHandRevealAsk.text(lang).to_string(),
         YesNoPrompt::AssignDamageAsThoughUnblocked { attacker } => {
-            assign_unblocked_line(lang, attacker, name)
+            assign_unblocked_line(lang, attacker, Phrase::AssignDamageAsThoughUnblocked, name)
         }
         YesNoPrompt::Endure(n) => {
             Phrase::EndureAsk.fill_count(lang, usize::try_from(n).unwrap_or(usize::MAX), &[])

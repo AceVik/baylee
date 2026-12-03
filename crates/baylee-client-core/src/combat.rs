@@ -174,6 +174,9 @@ impl Combat {
         let mut lines = Vec::new();
 
         for attacker in &view.combat.attackers {
+            if view.combat.defender_left_combat(attacker.creature) {
+                continue;
+            }
             lines.push(Line {
                 from: attacker.creature,
                 to: LineEnd::of(attacker.defending),

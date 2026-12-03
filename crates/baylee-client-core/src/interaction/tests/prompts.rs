@@ -4,6 +4,35 @@
 use super::*;
 
 #[test]
+fn combat_assignment_prompt_names_both_results_after_the_defender_leaves() {
+    let attacker = ObjectId::new(1, 0);
+    let defender = ObjectId::new(2, 0);
+    let mut view = crate::test_support::ViewBuilder::new(2).build();
+    view.combat.attackers.push(baylee_view::AttackerView {
+        creature: attacker,
+        defending: baylee_core::ids::Defender::Planeswalker(defender),
+        blocked: true,
+    });
+    view.combat.attackers_without_defender.push(attacker);
+    let choice = interaction(Pending::YesNo {
+        player: me(),
+        prompt: YesNoPrompt::AssignDamageAsThoughUnblocked { attacker },
+        source: None,
+    });
+    let prompt = choice.prompt_in(&view);
+    assert_eq!(prompt, Prompt::AssignNoCombatDamage { attacker });
+    assert_eq!(
+        prompt.headline(Lang::En, Turn::Mine, None, false),
+        "Assign no combat damage? Choose No to assign it to blockers."
+    );
+    assert_eq!(choice.answer_yes_no(true), Some(PlayerAction::YesNo(true)));
+    assert_eq!(
+        choice.answer_yes_no(false),
+        Some(PlayerAction::YesNo(false))
+    );
+}
+
+#[test]
 fn an_entry_counter_replacement_names_its_kind_in_both_languages() {
     let headline = |kind, lang| {
         interaction(Pending::YesNo {

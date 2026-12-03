@@ -31,9 +31,10 @@ mod defenders;
 mod exchange;
 pub mod goad;
 use crate::object::Status;
+pub use defenders::active_damage_recipient;
 pub(crate) use defenders::{
-    active_damage_recipient, defending_player_for_incarnation, historical_defending_player,
-    recheck_defenders, remember_attack,
+    defending_player_for_incarnation, historical_defending_player, recheck_defenders,
+    remember_attack,
 };
 pub(crate) use exchange::exchange_blockers;
 pub use goad::GoadEntry;

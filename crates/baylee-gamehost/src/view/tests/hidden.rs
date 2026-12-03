@@ -13,6 +13,7 @@ fn ids_in(view: &baylee_view::PlayerView) -> Vec<ObjectId> {
     }
     ids.extend(view.library_tops.iter().map(|o| o.id));
     ids.extend(view.combat.attackers.iter().map(|a| a.creature));
+    ids.extend(view.combat.attackers_without_defender.iter().copied());
     ids.extend(view.combat.blockers.iter().map(|b| b.blocker));
     ids.extend(view.combat.bands.iter().flatten());
     ids

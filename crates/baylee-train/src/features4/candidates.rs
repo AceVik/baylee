@@ -334,14 +334,24 @@ pub fn encode_candidates4(
             }
         }
 
-        Pending::YesNo { source, .. } => {
+        Pending::YesNo { prompt, source, .. } => {
             let cid = source.map_or(UNKNOWN_CARD, |a| a.card.get());
+            let attacker = match prompt {
+                baylee_engine::choice::YesNoPrompt::AssignDamageAsThoughUnblocked { attacker } => {
+                    state.find_entity(*attacker)
+                }
+                _ => None,
+            };
             for yn in [true, false] {
                 let mut c = Candidate4::default();
                 c.feat[11] = 1.0;
                 c.feat[16] = f32::from(u8::from(yn));
                 c.entity_idx = -1;
                 c.card_id = cid;
+                if let Some(entity) = attacker {
+                    c.entity_idx = entity as i16;
+                    c.card_id = state.entity_card_ids[entity];
+                }
                 c.action = Some(PlayerAction::YesNo(yn));
                 out.candidates.push(c);
             }

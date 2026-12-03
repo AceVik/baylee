@@ -10,7 +10,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use baylee_core::wire;
-use baylee_view::{PlayerView, ViewFrame, ViewPatch, ViewReader};
+use baylee_view::{PlayerView, ViewFrame, ViewPatch, ViewReader, ViewSender};
 
 /// Tracks the bytes held and the most held since the last reset.
 struct Counting;
@@ -64,8 +64,8 @@ const BOUND: usize = 2 << 20;
 
 /// A patch frame whose first list claims `claim` elements and then stops.
 fn claiming(claim: u64) -> Vec<u8> {
-    // Variant 1 is a patch; then seat, base, seq, and the `zones` length.
-    let mut frame = vec![1, 0, 1, 2];
+    // The defender-status prefix, patch tag, seat, base, seq, and `zones` length.
+    let mut frame = vec![3, 1, 0, 1, 2];
     frame.extend(varint(claim));
     frame
 }
@@ -130,10 +130,8 @@ fn every_cut_and_every_flipped_byte_of_a_frame_is_survived() {
     next.seq += 1;
     next.turn += 1;
     next.battlefield.pop();
-    let frames = [
-        ViewFrame::snapshot_of(&view),
-        wire::encode(&ViewFrame::Patch(Box::new(baylee_view::diff(&view, &next)))),
-    ];
+    let mut sender = ViewSender::default();
+    let frames = [sender.next(&view), sender.next(&next)];
     for frame in &frames {
         for cut in 0..frame.len() {
             let mut reader = ViewReader::default();
@@ -172,13 +170,13 @@ fn a_million_made_up_frames_are_survived() {
         bytes.clear();
         let length = (next() % 192) as usize;
         // Mostly the shape of a patch, so a good part of these get past the head.
-        bytes.extend([1, 0]);
+        bytes.extend([3, 1, 0]);
         bytes.extend((0..length).map(|_| next() as u8));
-        if let Ok(patch) = wire::decode::<ViewPatch>(&bytes[1..]) {
+        if let Ok(patch) = wire::decode::<ViewPatch>(&bytes[2..]) {
             let _ = baylee_view::apply(&view, &patch);
         }
         let _ = reader.read(&bytes);
-        if reader.view() != Some(&view) || bytes.first() == Some(&0) {
+        if reader.view() != Some(&view) {
             let _ = reader.read(&whole);
         }
     }
@@ -224,14 +222,15 @@ fn three_shares() -> Vec<(baylee_view::TargetRef, u32)> {
 #[test]
 fn a_division_on_the_stack_survives_the_wire_and_every_damage() {
     let view = with_a_division(three_shares());
-    let whole = ViewFrame::snapshot_of(&view);
+    let mut sender = ViewSender::default();
+    let whole = sender.next(&view);
     let mut reader = ViewReader::default();
     reader.read(&whole).expect("a whole view reads");
     assert_eq!(reader.view().map(|v| &v.divided), Some(&view.divided));
     let mut next = view.clone();
     next.seq += 1;
     next.divided[0].shares[2].1 = 4;
-    let patch = wire::encode(&ViewFrame::Patch(Box::new(baylee_view::diff(&view, &next))));
+    let patch = sender.next(&next);
     reader.read(&patch).expect("the patch reads");
     assert_eq!(reader.view(), Some(&next));
     for frame in [&whole, &patch] {

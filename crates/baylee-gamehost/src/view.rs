@@ -638,6 +638,15 @@ fn combat_view(state: &GameState) -> CombatView {
             })
             .collect(),
         bands: state.combat.bands(),
+        attackers_without_defender: state
+            .combat
+            .attackers()
+            .iter()
+            .map(|attacker| attacker.creature)
+            .filter(|&attacker| {
+                baylee_engine::combat::active_damage_recipient(state, attacker).is_none()
+            })
+            .collect(),
     }
 }
 

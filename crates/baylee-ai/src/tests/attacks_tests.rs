@@ -1,5 +1,42 @@
 use super::*;
 
+#[test]
+fn damage_assignment_reads_defender_status_even_if_the_handle_is_visible() {
+    let (active, defending) = (PlayerId::new(0), PlayerId::new(1));
+    let (attacker, defender, blocker) = (obj(1), obj(2), obj(3));
+    let mut game = view(
+        0,
+        &[20, 4],
+        vec![
+            permanent(attacker, active, 5),
+            walker(defender, defending, 4),
+            permanent(blocker, defending, 2),
+        ],
+    );
+    let pending = Pending::YesNo {
+        player: active,
+        prompt: baylee_engine::choice::YesNoPrompt::AssignDamageAsThoughUnblocked { attacker },
+        source: None,
+    };
+    for against in [
+        Defender::Planeswalker(defender),
+        Defender::Player(defending),
+    ] {
+        game.combat = CombatView {
+            attackers: vec![baylee_view::AttackerView {
+                creature: attacker,
+                defending: against,
+                blocked: true,
+            }],
+            blockers: vec![baylee_view::BlockerView { blocker, attacker }],
+            ..CombatView::default()
+        };
+        assert_eq!(agent().act(&game, &pending), PlayerAction::YesNo(true));
+        game.combat.attackers_without_defender.push(attacker);
+        assert_eq!(agent().act(&game, &pending), PlayerAction::YesNo(false));
+    }
+}
+
 /// The two threat policies read the same table differently: one goes for
 /// the player who is winning the race, the other for the biggest board.
 #[test]
@@ -363,7 +400,7 @@ fn a_seat_facing_lethal_chump_blocks() {
             blocked: false,
         }],
         blockers: vec![],
-        bands: vec![],
+        ..CombatView::default()
     };
     let pending = Pending::ChooseBlockers {
         demands: Vec::new(),
@@ -401,7 +438,7 @@ fn the_same_block_is_declined_when_it_is_not_lethal() {
             blocked: false,
         }],
         blockers: vec![],
-        bands: vec![],
+        ..CombatView::default()
     };
     let pending = Pending::ChooseBlockers {
         demands: Vec::new(),

@@ -1127,7 +1127,7 @@ impl HeuristicAgent {
                     PlayerAction::YesNo(self.endures_counters(view, context.source))
                 }
                 YesNoPrompt::AssignDamageAsThoughUnblocked { attacker } => {
-                    let hit_defender = view
+                    let hit_defender = !view.combat.defender_left_combat(attacker) && view
                         .combat
                         .attackers
                         .iter()
@@ -1154,9 +1154,7 @@ impl HeuristicAgent {
                                             })
                                     })
                             }
-                            Defender::Planeswalker(id) | Defender::Battle(id) => {
-                                view.battlefield.iter().any(|object| object.id == id)
-                            }
+                            Defender::Planeswalker(_) | Defender::Battle(_) => true,
                         });
                     PlayerAction::YesNo(hit_defender)
                 }

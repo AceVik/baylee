@@ -36,7 +36,7 @@ impl SeatViews {
 pub fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<HostMessage> {
     Some(match envelope.msg? {
         v1::envelope::Msg::GameStatic(msg) => {
-            if msg.view_version == baylee_view::VIEW_VERSION {
+            if baylee_view::reads_view_version(msg.view_version) {
                 match views.statics.read(&msg.statics, &msg.more) {
                     Ok(Some(statics)) => HostMessage::Static(Box::new(statics.clone())),
                     // A whole payload is on its way with a whole view.

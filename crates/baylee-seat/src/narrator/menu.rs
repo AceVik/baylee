@@ -1620,14 +1620,25 @@ fn yes_no_words(
             "reveal it from your opening hand".into(),
             "keep it unrevealed".into(),
         ),
-        YesNoPrompt::AssignDamageAsThoughUnblocked { attacker } => (
-            format!(
-                "Have {} assign its combat damage as though it weren't blocked?",
-                table.named(*attacker)
-            ),
-            "assign combat damage to its defender if still in combat, otherwise assign none".into(),
-            "assign combat damage to its blockers".into(),
-        ),
+        YesNoPrompt::AssignDamageAsThoughUnblocked { attacker } => {
+            let name = table.named(*attacker);
+            let (question, yes) = if table.view.combat.defender_left_combat(*attacker) {
+                (
+                    format!("Have {name} assign no combat damage? Its defender has left combat."),
+                    "assign no combat damage",
+                )
+            } else {
+                (
+                    format!("Have {name} assign its combat damage as though it weren't blocked?"),
+                    "assign combat damage to its defender",
+                )
+            };
+            (
+                question,
+                yes.into(),
+                "assign combat damage to its blockers".into(),
+            )
+        }
         YesNoPrompt::Endure(n) => (
             format!(
                 "Endure {n} — put {n} +1/+1 {} on it instead of creating a {n}/{n} white Spirit creature token?",

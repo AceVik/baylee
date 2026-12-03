@@ -1351,6 +1351,9 @@ fn build_edges7(state: &mut EncodedState4, view: &PlayerView, viewer: PlayerId, 
 
     // 2. Combat edges: attackers, blockers, bands
     for atk in &view.combat.attackers {
+        if view.combat.defender_left_combat(atk.creature) {
+            continue;
+        }
         if let Some(atk_tok) = obj_token(atk.creature) {
             let dst_tok = match atk.defending {
                 Defender::Player(pid) => Some(seat_token(pid)),

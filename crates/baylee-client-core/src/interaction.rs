@@ -330,6 +330,11 @@ pub enum Prompt {
         /// not asked.
         whose: Option<PlayerId>,
     },
+    /// An attacker may assign no damage instead of assigning it to its blockers.
+    AssignNoCombatDamage {
+        /// The attacker whose defender has left combat.
+        attacker: ObjectId,
+    },
     /// The game is over.
     GameOver,
 }
@@ -884,6 +889,14 @@ impl Interaction {
         match &mut prompt {
             Prompt::Arrange { library, .. } | Prompt::ChooseCards { library, .. } => {
                 *library = self.library_in(view);
+            }
+            Prompt::YesNo {
+                question: YesNoPrompt::AssignDamageAsThoughUnblocked { attacker },
+                ..
+            } if view.combat.defender_left_combat(*attacker) => {
+                return Prompt::AssignNoCombatDamage {
+                    attacker: *attacker,
+                };
             }
             Prompt::YesNo { whose, .. } => *whose = self.permanent_in(view),
             _ => {}

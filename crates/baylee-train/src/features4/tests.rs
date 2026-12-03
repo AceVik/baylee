@@ -40,6 +40,59 @@ mod tests {
     use baylee_gamehost::Session;
 
     #[test]
+    fn combat_assignment_candidates_keep_both_answers_and_the_attacker_context() {
+        use baylee_core::generated::index::GRIZZLY_BEARS;
+        use baylee_core::ids::Defender;
+        use baylee_engine::choice::YesNoPrompt;
+
+        let deck = HouseDeck::named("victory").unwrap();
+        let mut preset = table_for(42, &[&deck, &deck], &[AIProfile::STEADY; 2], &[]);
+        let mut bear = preset.seats[0].deck[0].clone();
+        bear.card = GRIZZLY_BEARS;
+        preset.seats[0].starting_battlefield.push(bear);
+        let session = Session::new(&preset).unwrap();
+        let active = PlayerId::new(0);
+        let mut view = session.observe_view(active);
+        let attacker = view.battlefield_of(active).next().unwrap().id;
+        view.combat.attackers.push(baylee_view::AttackerView {
+            creature: attacker,
+            defending: Defender::Player(PlayerId::new(1)),
+            blocked: true,
+        });
+        let pending = Pending::YesNo {
+            player: active,
+            prompt: YesNoPrompt::AssignDamageAsThoughUnblocked { attacker },
+            source: None,
+        };
+        let live_state = encode_state4(&view, Some(&pending), None, &[]);
+        assert!(
+            live_state
+                .edges
+                .iter()
+                .any(|edge| edge[2] == EdgeRel4::Attacking as i16)
+        );
+
+        view.combat.attackers_without_defender.push(attacker);
+        let state = encode_state4(&view, Some(&pending), None, &[]);
+        assert!(
+            !state
+                .edges
+                .iter()
+                .any(|edge| edge[2] == EdgeRel4::Attacking as i16)
+        );
+        let entity = state.find_entity(attacker).unwrap() as i16;
+        let candidates = encode_candidates4(&state, &view, &pending).candidates;
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(candidates[0].action, Some(PlayerAction::YesNo(true)));
+        assert_eq!(candidates[1].action, Some(PlayerAction::YesNo(false)));
+        assert!(
+            candidates
+                .iter()
+                .all(|candidate| candidate.entity_idx == entity)
+        );
+    }
+
+    #[test]
     fn naming_candidates_cover_the_public_registry_with_structural_features() {
         let d = HouseDeck::named("victory").unwrap();
         let preset = table_for(42, &[&d, &d], &[AIProfile::STEADY; 2], &[]);

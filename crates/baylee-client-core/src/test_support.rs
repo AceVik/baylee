@@ -291,7 +291,7 @@ impl ViewBuilder {
         self.view.combat = CombatView {
             attackers,
             blockers,
-            bands: Vec::new(),
+            ..CombatView::default()
         };
         self
     }

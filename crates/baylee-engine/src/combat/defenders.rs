@@ -153,10 +153,8 @@ fn target_is_active(state: &GameState, context: &DefenderContext) -> bool {
 }
 
 /// A removed defender never redirects unblocked damage to its former protector.
-pub(crate) fn active_damage_recipient(
-    state: &GameState,
-    attacker: ObjectId,
-) -> Option<DamageTarget> {
+#[must_use]
+pub fn active_damage_recipient(state: &GameState, attacker: ObjectId) -> Option<DamageTarget> {
     if let Some(context) = state.combat.defender_context(attacker) {
         if !target_is_active(state, context) {
             return None;

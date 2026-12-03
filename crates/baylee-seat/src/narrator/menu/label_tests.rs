@@ -3,6 +3,23 @@
 use super::*;
 use baylee_core::ids::PrintRef;
 
+#[test]
+fn combat_damage_labels_distinguish_zero_damage_from_blocker_damage() {
+    let attacker = ObjectId::new(1, 0);
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    view.combat.attackers_without_defender.push(attacker);
+    let context = crate::narrator::tests::context();
+    let table = Table::new(&view, &context);
+    let (question, yes, no) = yes_no_words(
+        &table,
+        &YesNoPrompt::AssignDamageAsThoughUnblocked { attacker },
+        None,
+    );
+    assert!(question.contains("Its defender has left combat."));
+    assert_eq!(yes, "assign no combat damage");
+    assert_eq!(no, "assign combat damage to its blockers");
+}
+
 fn face_down(name: &str) -> String {
     let index = baylee_cards::decks::by_name(name).unwrap_or_else(|| panic!("{name}"));
     let card = baylee_view::CardIdentity {

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{PatchError, ViewPatch, apply, diff};
 use crate::player_view::PlayerView;
-use crate::seats::with_legacy_mana;
+use crate::seats::{omits_defender_status, with_legacy_mana, with_previous_defender_layout};
 use baylee_core::ids::PlayerId;
 use baylee_core::wire::{self, Unreadable};
 
@@ -35,7 +35,57 @@ enum Written<'a> {
 
 impl Written<'_> {
     fn encode(&self) -> Vec<u8> {
-        wire::encode(self)
+        if omits_defender_status() {
+            wire::encode(self)
+        } else {
+            wire::encode(&(DEFENDER_STATUS_FRAME, self))
+        }
+    }
+}
+
+// Previous frames begin with the postcard Snapshot (0) or Patch (1) tag.
+// Layout 116 with the public X fact uses prefix 2.
+const DEFENDER_STATUS_FRAME: u8 = 3;
+
+#[derive(Clone, Copy, Debug)]
+enum FrameLayout {
+    Current,
+    View115,
+    Frozen113,
+}
+
+impl FrameLayout {
+    fn within<T>(self, read: impl FnOnce() -> T) -> T {
+        match self {
+            Self::Current => read(),
+            Self::View115 => with_previous_defender_layout(read),
+            Self::Frozen113 => with_legacy_mana(read),
+        }
+    }
+
+    fn decode(self, bytes: &[u8]) -> Result<ViewFrame, Unreadable> {
+        let bytes = match self {
+            Self::Current => bytes
+                .strip_prefix(&[DEFENDER_STATUS_FRAME])
+                .unwrap_or_default(),
+            _ => bytes,
+        };
+        self.within(|| wire::decode(bytes))
+    }
+
+    fn detect(bytes: &[u8]) -> Result<(Self, ViewFrame), Unreadable> {
+        if bytes.starts_with(&[DEFENDER_STATUS_FRAME]) {
+            return Self::Current
+                .decode(bytes)
+                .map(|frame| (Self::Current, frame));
+        }
+        Self::View115
+            .decode(bytes)
+            .map(|frame| (Self::View115, frame))
+            .or_else(|why| match Self::Frozen113.decode(bytes) {
+                Ok(frame @ ViewFrame::Snapshot(_)) => Ok((Self::Frozen113, frame)),
+                _ => Err(why),
+            })
     }
 }
 
@@ -45,7 +95,7 @@ impl ViewFrame {
     /// # Errors
     /// When they are not a view frame.
     pub fn decode(bytes: &[u8]) -> Result<Self, Unreadable> {
-        wire::decode(bytes)
+        FrameLayout::detect(bytes).map(|(_, frame)| frame)
     }
 
     /// Whose view this is.
@@ -67,7 +117,7 @@ impl ViewFrame {
     /// The whole view these bytes hold; `None` for anything else.
     #[must_use]
     pub fn whole(bytes: &[u8]) -> Option<PlayerView> {
-        match Self::decode(bytes).or_else(|_| with_legacy_mana(|| Self::decode(bytes))) {
+        match Self::decode(bytes) {
             Ok(Self::Snapshot(view)) => Some(*view),
             _ => None,
         }
@@ -160,7 +210,7 @@ pub struct ViewReader {
     /// A snapshot has been asked for and has not come.
     waiting: bool,
     // Established by the first snapshot. A patch must use its base's layout.
-    legacy_mana: Option<bool>,
+    layout: Option<FrameLayout>,
 }
 
 impl ViewReader {
@@ -177,27 +227,26 @@ impl ViewReader {
         if bytes.is_empty() {
             return Ok(self.view.as_ref());
         }
-        let decoded = if self.legacy_mana == Some(true) {
-            with_legacy_mana(|| ViewFrame::decode(bytes))
-        } else {
-            ViewFrame::decode(bytes).or_else(|why| {
-                if self.legacy_mana.is_none()
-                    && let Ok(frame @ ViewFrame::Snapshot(_)) =
-                        with_legacy_mana(|| ViewFrame::decode(bytes))
-                {
-                    self.legacy_mana = Some(true);
-                    return Ok(frame);
-                }
-                Err(why)
-            })
+        let decoded = match self.layout {
+            Some(layout) => layout
+                .decode(bytes)
+                .map(|frame| (layout, frame))
+                .or_else(|why| {
+                    match FrameLayout::detect(bytes) {
+                        // A snapshot starts its own base, including when a worker's layout changes.
+                        Ok(detected @ (_, ViewFrame::Snapshot(_))) => Ok(detected),
+                        _ => Err(why),
+                    }
+                }),
+            None => FrameLayout::detect(bytes),
         };
-        let frame = match decoded {
-            Ok(frame) => frame,
+        let (layout, frame) = match decoded {
+            Ok(decoded) => decoded,
             Err(why) => return self.lost(ViewLost::Unreadable(why)),
         };
         match frame {
             ViewFrame::Snapshot(view) => {
-                self.legacy_mana.get_or_insert(false);
+                self.layout = Some(layout);
                 self.waiting = false;
                 self.view = Some(*view);
             }
@@ -206,11 +255,7 @@ impl ViewReader {
                 let Some(held) = &self.view else {
                     return self.lost(ViewLost::NoBase);
                 };
-                let applied = if self.legacy_mana == Some(true) {
-                    with_legacy_mana(|| apply(held, &patch))
-                } else {
-                    apply(held, &patch)
-                };
+                let applied = layout.within(|| apply(held, &patch));
                 match applied {
                     Ok(view) => self.view = Some(view),
                     Err(why) => return self.lost(ViewLost::Patch(why)),

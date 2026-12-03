@@ -6,6 +6,54 @@ use baylee_core::ids::{ObjectId, PlayerId};
 use proptest::prelude::*;
 
 #[test]
+fn defender_status_stream_accepts_a_new_layout_only_on_a_full_snapshot() {
+    use crate::combat::AttackerView;
+    use baylee_core::ids::Defender;
+
+    let attacker = ObjectId::new(1, 0);
+    let defender = ObjectId::new(2, 0);
+    let mut table = view(2);
+    table.combat.attackers.push(AttackerView {
+        creature: attacker,
+        defending: Defender::Planeswalker(defender),
+        blocked: true,
+    });
+    let mut old = ViewSender::default();
+    let mut reader = ViewReader::default();
+    let old_snapshot = with_previous_defender_layout(|| old.next(&table));
+    assert_eq!(reader.read(&old_snapshot).unwrap(), Some(&table));
+    table.seq += 1;
+    table.turn += 1;
+    let old_patch = with_previous_defender_layout(|| old.next(&table));
+    assert_eq!(reader.read(&old_patch).unwrap(), Some(&table));
+
+    let mut current = ViewSender::default();
+    current.snapshot(&table);
+    let mut changed = table.clone();
+    changed.seq += 1;
+    changed.combat.attackers_without_defender.push(attacker);
+    assert!(reader.read(&current.next(&changed)).is_err());
+    assert_eq!(reader.view(), Some(&table));
+    assert_eq!(
+        reader.read(&current.snapshot(&changed)).unwrap(),
+        Some(&changed)
+    );
+    assert!(reader.view().unwrap().combat.defender_left_combat(attacker));
+    assert_eq!(
+        reader.view().unwrap().combat.attackers,
+        table.combat.attackers
+    );
+
+    changed.seq += 1;
+    changed.combat = crate::CombatView::default();
+    assert_eq!(
+        reader.read(&current.next(&changed)).unwrap(),
+        Some(&changed)
+    );
+    assert!(!reader.is_waiting());
+}
+
+#[test]
 fn the_frozen_113_mana_layout_reads_a_snapshot_and_subsequent_patches() {
     let mut table = view(2);
     let mut sender = ViewSender::default();

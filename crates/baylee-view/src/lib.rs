@@ -351,7 +351,14 @@ pub use turn::{DayNight, Phase, Step};
 /// (such as firebending, CR 702.189a) is distinguished from turn-scoped mana.
 /// Version 115 adds [`PublicObject::does_not_untap`] (CR 502.3), which the
 /// frozen version-113 layout leaves out and reads as `false`.
-pub const VIEW_VERSION: u32 = 115;
+/// Adds [`CombatView::attackers_without_defender`] (CR 506.4c).
+pub const VIEW_VERSION: u32 = 116;
+
+/// Whether this build reads views with the preceding or the current layout.
+#[must_use]
+pub const fn reads_view_version(version: u32) -> bool {
+    matches!(version, 115 | VIEW_VERSION)
+}
 
 // ------------------------------------------------------------------- targets
 

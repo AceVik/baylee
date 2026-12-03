@@ -5,14 +5,31 @@ use serde::{Deserialize, Serialize};
 thread_local! {
     // A frozen native worker can still send the first version-113 layout.
     static LEGACY_MANA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BEFORE_DEFENDER_STATUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
-    LEGACY_MANA.get()
-        && matches!(
-            key,
-            "until_end_of_turn" | "until_end_of_combat" | "does_not_untap"
-        )
+    (key == "attackers_without_defender" && omits_defender_status())
+        || LEGACY_MANA.get()
+            && matches!(
+                key,
+                "until_end_of_turn" | "until_end_of_combat" | "does_not_untap"
+            )
+}
+
+pub(crate) fn with_previous_defender_layout<T>(read: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            BEFORE_DEFENDER_STATUS.set(self.0);
+        }
+    }
+    let _restore = Restore(BEFORE_DEFENDER_STATUS.replace(true));
+    read()
+}
+
+pub(crate) fn omits_defender_status() -> bool {
+    BEFORE_DEFENDER_STATUS.get() || LEGACY_MANA.get()
 }
 
 pub(crate) fn with_legacy_mana<T>(read: impl FnOnce() -> T) -> T {

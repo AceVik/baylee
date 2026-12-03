@@ -84,6 +84,15 @@ pub struct CombatView {
     /// blocking one member blocks the band (CR 702.22h).
     #[serde(default)]
     pub bands: Vec<Vec<ObjectId>>,
+    /// Attackers whose originally attacked player or permanent has left combat.
+    /// The historical declaration stays in `attackers`. A permanent that
+    /// returns with the same handle does not become an active defender again.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_defender_status",
+        deserialize_with = "read_defender_status"
+    )]
+    pub attackers_without_defender: Vec<ObjectId>,
 }
 
 impl CombatView {
@@ -91,6 +100,12 @@ impl CombatView {
     #[must_use]
     pub fn is_active(&self) -> bool {
         !self.attackers.is_empty()
+    }
+
+    /// Whether this attacker has no defender left to assign unblocked damage to.
+    #[must_use]
+    pub fn defender_left_combat(&self, attacker: ObjectId) -> bool {
+        self.attackers_without_defender.contains(&attacker)
     }
 
     /// Everything blocking a given attacker.
@@ -114,5 +129,20 @@ impl CombatView {
             .attackers
             .iter()
             .any(|a| a.creature == attacker && a.blocked)
+    }
+}
+
+#[allow(clippy::ptr_arg)] // `wire::left_out` reads the vector's default.
+fn omit_defender_status(attackers: &Vec<ObjectId>) -> bool {
+    crate::seats::omits_defender_status() || baylee_core::wire::left_out(attackers)
+}
+
+fn read_defender_status<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Vec<ObjectId>, D::Error> {
+    if crate::seats::omits_defender_status() {
+        Ok(Vec::new())
+    } else {
+        Vec::deserialize(reader)
     }
 }
