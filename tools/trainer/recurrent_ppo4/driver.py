@@ -146,8 +146,16 @@ def main() -> None:
                     'the speed of a pass (one kernel launch serves more histories), not what it measures')
     ap.add_argument('--critic-prefit-steps',type=int,default=0,
                     help='Before the advantages: this many AdamW steps on the value head alone (seat_value_head; '
-                    'trunk and policy frozen and checked bitwise) on the admitted histories, with PPO\'s value '
-                    'loss; games 7 mod 8 held out. 0 keeps the source head (recurrent_ppo4.critic)')
+                    'trunk and policy frozen and checked bitwise) with PPO\'s value loss, on --critic-prefit-data '
+                    'or, with --critic-prefit-same-data, on the admitted histories; games 7 mod 8 held out. '
+                    '0 keeps the source head (recurrent_ppo4.critic)')
+    ap.add_argument('--critic-prefit-data',default='',
+                    help='An older collection (same encoder and rules) whose net-played histories the head is '
+                    'fitted on; this collection is then the hold-out it never saw')
+    ap.add_argument('--critic-prefit-same-data',action='store_true',
+                    help='Fit the head on this collection\'s own games instead: the baseline has then seen the '
+                    'outcomes of the advantages it supplies and pulls them toward zero (Fable plan 3); '
+                    'keep the reported fit-to-hold-out gap within 2 %%')
     ap.add_argument('--critic-prefit-lr',type=float,default=1e-4)
     ap.add_argument('--critic-prefit-batch',type=int,default=4096,help='Frames per pre-fit step')
     ap.add_argument('--critic-prefit-stride',type=int,default=8,
@@ -188,6 +196,9 @@ def main() -> None:
     if (args.critic_prefit_steps<0 or not 0<args.critic_prefit_lr<float('inf')
             or args.critic_prefit_batch<1 or args.critic_prefit_stride<1):
         ap.error('Invalid critic pre-fit settings')
+    if bool(args.critic_prefit_steps)!=(bool(args.critic_prefit_data)+args.critic_prefit_same_data==1):
+        ap.error('--critic-prefit-steps needs exactly one of --critic-prefit-data DIR (an older collection) '
+                 'and --critic-prefit-same-data, and they need it')
     if args.thinking_steps!=2 or args.max_shards or args.gamma!=1 or args.gae_lambda!=1:
         ap.error('Full-model pilot requires fixed K2, all shards and complete terminal-return targets gamma=lambda=1')
     resume_saved = None
@@ -239,9 +250,23 @@ def main() -> None:
         admission=select_learner_histories(dataset,args.admission,source_hash)
         prefit=None
         if args.critic_prefit_steps:
-            from .critic import critic_prefit
+            from .critic import critic_prefit, net_histories
+            fit_data=None
+            if args.critic_prefit_data:
+                fit_data=D4.TrajectoryDataset4(Path(args.critic_prefit_data).expanduser(),split='train',
+                                              encoder_version=dataset.encoder_version,unroll_len=args.unroll,
+                                              max_shards=0)
+                resources.callback(fit_data.store.close)
+                if fit_data.structure.digest!=dataset.structure.digest:
+                    raise ValueError('Critic pre-fit data and rollout rule catalogs differ')
+                if fit_data.fingerprint==dataset.fingerprint:
+                    raise ValueError('Critic pre-fit data is this collection; fitting on it needs --critic-prefit-same-data')
+                fit_data.collate_workers=workers
+                net_histories(fit_data)
             prefit=critic_prefit(critic or net,dataset,device,audit_lanes,args.critic_prefit_steps,
-                                 args.critic_prefit_lr,args.critic_prefit_batch,args.critic_prefit_stride,args.seed)
+                                 args.critic_prefit_lr,args.critic_prefit_batch,args.critic_prefit_stride,args.seed,
+                                 fit_data=fit_data)
+            fit_data=None
         audit=prepare_policy_targets(net,dataset,device,batch_size=audit_lanes,board_chunk=0,
                                      denominator=args.behavior_denominator,critic=critic,thinking_steps=2)
         resources.callback(dataset._policy_targets_directory.cleanup)
@@ -302,7 +327,8 @@ def main() -> None:
             # Only a run that fits the baseline names it, like the critic it reads.
             contract['critic_prefit']=dict(kind=prefit['kind'],steps=args.critic_prefit_steps,lr=args.critic_prefit_lr,
                                            batch=args.critic_prefit_batch,frame_stride=args.critic_prefit_stride,
-                                           hold_out=prefit['hold_out'])
+                                           hold_out=prefit['hold_out'],
+                                           data=prefit['fit_data_fingerprint'] or prefit['data'])
         if critic_hash is not None:
             contract['critic_checkpoint_sha256']=critic_hash
         if args.value_trunk_grad=='off':

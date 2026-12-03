@@ -85,7 +85,7 @@ class ParallelCollation(unittest.TestCase):
             args = ['train_rl4', '--init', str(self.source), '--rollout-data', str(self.data),
                     '--admission', str(self.admission), '--out', str(output), '--batch-size', '2', '--unroll', '3',
                     '--device', 'cpu', '--episode-batch', '3', '--audit-every', '2', '--max-steps', '3',
-                    '--target-kl', '1', '--critic-prefit-steps', '3',
+                    '--target-kl', '1', '--critic-prefit-steps', '3', '--critic-prefit-same-data',
                     '--loader-workers', str(workers)]
             with patch('sys.argv', args), redirect_stdout(io.StringIO()), \
                     patch('recurrent_ppo4.checkpoint.native_verify_admission'), \
