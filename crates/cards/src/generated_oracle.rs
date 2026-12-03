@@ -38643,7 +38643,8 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nExalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\nOther creatures you control have exalted. (If a creature has multiple instances of exalted, each triggers separately.)",
     ],
-    &[],
+    // Switcheroo
+    &["Exchange control of two target creatures."],
     // Talrand's Invocation
     &["Create two 2/2 blue Drake creature tokens with flying."],
     // Talrand, Sky Summoner
