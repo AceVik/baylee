@@ -15,7 +15,26 @@ fn ramosian_rally_uses_a_creatures_tap_as_its_alternative_cost_with_your_plains(
             .contains(&ineligible)
     );
 
-    let mut engine = lk::game(SEED, &[plains(), bear], &[plains(), bear], &[rally], &[]);
+    let mut no_untapped_creature = lk::game(
+        SEED,
+        &[plains(), llanowar_elves()],
+        &[plains(), bear],
+        &[rally],
+        &[],
+    );
+    tap_all_mana(&mut no_untapped_creature, p0);
+    let ineligible = in_hand(&no_untapped_creature, p0, rally).unwrap();
+    assert!(
+        !priority_offer(&no_untapped_creature)
+            .castable
+            .contains(&ineligible)
+    );
+
+    let mut engine = lk::game(SEED, &[plains()], &[plains(), bear], &[bear, rally], &[]);
+    lk::float(&mut engine, p0, &[(ManaColor::Green, 2)]);
+    cast_with_floating(&mut engine, p0, bear);
+    lk::settle(&mut engine);
+    assert_eq!(lk::pool_total(&engine, p0), 0);
     let spell = in_hand(&engine, p0, rally).unwrap();
     let land = lk::obj(&engine, p0, plains());
     let ours = lk::obj(&engine, p0, bear);

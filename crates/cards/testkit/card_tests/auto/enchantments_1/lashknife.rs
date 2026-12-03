@@ -14,11 +14,15 @@ fn lashknife_can_tap_its_own_target_to_pay_when_you_control_a_plains() {
 
     let mut engine = lk::game(
         SEED,
+        &[plains()],
         &[plains(), bear],
-        &[plains(), bear],
-        &[lashknife],
+        &[bear, lashknife],
         &[],
     );
+    lk::float(&mut engine, p0, &[(ManaColor::Green, 2)]);
+    cast_with_floating(&mut engine, p0, bear);
+    lk::settle(&mut engine);
+    assert_eq!(lk::pool_total(&engine, p0), 0);
     let spell = in_hand(&engine, p0, lashknife).unwrap();
     let land = lk::obj(&engine, p0, plains());
     let target = lk::obj(&engine, p0, bear);
