@@ -188,6 +188,7 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
         Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
             Stuff::BOARD
         }
+        Trigger::CardPutIntoGraveyard(_) => Stuff::GRAVEYARD,
         Trigger::Draws(PlayerRel::You) => Stuff::HAND,
         Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
         Trigger::CountersPlaced { .. } => Stuff::COUNTERS,
@@ -625,6 +626,10 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::DetainFilter { .. }
         | Effect::CounterTargetSpell
         | Effect::CounterTargetAbility => facts.deeds.add(Deeds::REMOVES),
+        Effect::ExileEventFromGraveyard => {
+            facts.deeds.add(Deeds::REMOVES);
+            facts.reads.add(Stuff::GRAVEYARD);
+        }
         Effect::SacrificeSelf
         | Effect::ExileSource
         | Effect::ExileWarped

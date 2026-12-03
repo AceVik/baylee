@@ -35,6 +35,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if break_it {
             self.trigger_queue.clear();
             self.trigger_scan_seq = self.state.journal.last_seq();
+            self.state.journal.consume_graveyard_triggers();
             return false;
         }
         let result = GameResult {

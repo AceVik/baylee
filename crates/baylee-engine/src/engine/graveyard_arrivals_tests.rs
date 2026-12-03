@@ -36,6 +36,10 @@ static SEAL_ABILITIES: &[AbilityDef] = &[
             },
         ]
     ),
+    activated!(
+        cost!("", Sacrifice(&Filter::CREATURE), SacrificeSelf),
+        &[Effect::gain_life(1)]
+    ),
 ];
 static CLERK_ABILITIES: &[AbilityDef] = &[triggered!(
     Trigger::CardPutIntoGraveyard(&BLACK_OPPONENT_CARD),
@@ -195,6 +199,48 @@ fn graveyard_arrivals_survive_the_observer_turning_face_down_during_resolution()
     assert!(observer.status.contains(Status::FACE_DOWN));
     assert_eq!(observer.version, initial_version);
     assert!(engine.state.zones.contains(top, ZoneLocation::Exile(ME)));
+}
+
+#[test]
+fn graveyard_arrivals_cannot_see_other_cards_from_the_cost_that_sacrifices_the_observer() {
+    let mut engine = game(&[SEAL, CREATURE, CREATURE], &[]);
+    let source = synthetic::permanents(&engine, SEAL)[0];
+    let victim = synthetic::permanents(&engine, CREATURE)[0];
+    engine
+        .apply(
+            ME,
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index: 2,
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        engine.pending(),
+        Pending::ChooseCards { player: ME, .. }
+    ));
+    engine
+        .apply(
+            ME,
+            PlayerAction::ChooseObjects {
+                objects: vec![victim],
+            },
+        )
+        .unwrap();
+    resolve_stack(&mut engine);
+    assert!(
+        engine
+            .state
+            .zones
+            .contains(source, ZoneLocation::Graveyard(ME))
+    );
+    assert!(
+        engine
+            .state
+            .zones
+            .contains(victim, ZoneLocation::Graveyard(ME))
+    );
+    assert!(engine.state.zones.list(ZoneLocation::Exile(ME)).is_empty());
 }
 
 #[test]

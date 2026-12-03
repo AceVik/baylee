@@ -335,8 +335,29 @@ pub(crate) const fn intervening_clause(ability: &'static AbilityDef) -> Option<C
 /// triggered abilities on the battlefield.
 #[must_use]
 pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Vec<PendingTrigger> {
+    collect_inner(state, lookup, from_seq, true)
+}
+
+/// Intermediate payment scans still capture the existing event triggers.
+/// Graveyard observations must wait for the simultaneous payment to close.
+pub(crate) fn collect_during_payment(
+    state: &GameState,
+    lookup: &impl CardLookup,
+    from_seq: u64,
+) -> Vec<PendingTrigger> {
+    collect_inner(state, lookup, from_seq, false)
+}
+
+fn collect_inner(
+    state: &GameState,
+    lookup: &impl CardLookup,
+    from_seq: u64,
+    include_graveyard_arrivals: bool,
+) -> Vec<PendingTrigger> {
     let events = &state.journal.entries()[from_seq as usize..];
-    if events.is_empty() {
+    if events.is_empty()
+        && (!include_graveyard_arrivals || state.journal.graveyard_triggers().len() == 0)
+    {
         return Vec::new();
     }
     let mut triggers = Vec::new();
@@ -352,7 +373,9 @@ pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Ve
     );
     collect_emblems(state, lookup, events, &mut triggers);
     graveyard_triggers(state, lookup, events, &mut triggers);
-    graveyard_entries::collect(state, lookup, events, &mut triggers);
+    if include_graveyard_arrivals {
+        graveyard_entries::collect(state, lookup, events, &mut triggers);
+    }
     monarch_triggers(state, events, &mut triggers);
     initiative_triggers(state, events, &mut triggers);
     watches::ring_triggers(state, events, &mut triggers);
@@ -381,7 +404,9 @@ pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Ve
             })
         });
     }
-    triggers.extend(state.journal.graveyard_triggers_since(from_seq).cloned());
+    if include_graveyard_arrivals {
+        triggers.extend(state.journal.graveyard_triggers().cloned());
+    }
     // Death observers froze their words at the death, before this collection.
     crate::damage_history::collect(state, lookup, from_seq, &mut triggers);
     // APNAP, then a stable timestamp order within each player's triggers.

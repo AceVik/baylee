@@ -1811,11 +1811,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                 }));
             }
         }
-        for trigger in self.trigger_queue.iter().chain(
-            self.state
-                .journal
-                .graveyard_triggers_since(self.trigger_scan_seq),
-        ) {
+        for trigger in self
+            .trigger_queue
+            .iter()
+            .chain(self.state.journal.graveyard_triggers())
+        {
             extra = extra
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(

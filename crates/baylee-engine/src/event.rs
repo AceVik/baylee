@@ -1106,13 +1106,10 @@ impl Journal {
             .extend(triggers.into_iter().map(|trigger| (end, trigger)));
     }
 
-    pub(crate) fn graveyard_triggers_since(
+    pub(crate) fn graveyard_triggers(
         &self,
-        since: u64,
-    ) -> impl Iterator<Item = &crate::trigger::PendingTrigger> + '_ {
-        self.graveyard_triggers
-            .iter()
-            .filter_map(move |(seq, trigger)| (*seq > since).then_some(trigger))
+    ) -> impl ExactSizeIterator<Item = &crate::trigger::PendingTrigger> + '_ {
+        self.graveyard_triggers.iter().map(|(_, trigger)| trigger)
     }
 
     pub(crate) fn consume_graveyard_triggers(&mut self) {

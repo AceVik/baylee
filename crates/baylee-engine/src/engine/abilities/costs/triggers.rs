@@ -13,11 +13,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             return;
         }
-        self.trigger_queue.extend(crate::trigger::collect(
-            &self.state,
-            &self.lookup,
-            self.trigger_scan_seq,
-        ));
+        self.trigger_queue
+            .extend(crate::trigger::collect_during_payment(
+                &self.state,
+                &self.lookup,
+                self.trigger_scan_seq,
+            ));
         crate::trigger::record_targeted_this_turn(&mut self.state, self.trigger_scan_seq);
         self.trigger_scan_seq = self.state.journal.last_seq();
         crate::resolve::linked_reanimation::prune(&mut self.state);
