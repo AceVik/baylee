@@ -1,5 +1,97 @@
 use super::*;
 
+#[test]
+fn wave2_mana_cost_activation_zone_is_part_of_the_restriction() {
+    let restricted = read(
+        "Name:Orchard Lathe\nManaCost:2\nTypes:Artifact\n\
+         A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature,Activated.Artifact+inZoneBattlefield",
+    );
+    assert!(restricted.abilities[0].contains("ManaUse::SpellsOrAbilities"));
+    assert!(restricted.abilities[0].contains(".for_abilities_matching(&SPEND_ABILITY"));
+    assert!(
+        restricted
+            .statics
+            .contains("Filter::And(&[Filter::ARTIFACT, Filter::InZone(ZoneRef::Battlefield)])")
+    );
+
+    for restriction in [
+        "Spell.",
+        "Activated.",
+        "Spell,Spell.hasXCost",
+        "Activated,Activated.Equip",
+        "Spell.Instant,Static.Foretelling",
+        "CostContainsX",
+    ] {
+        assert!(
+            refused(&format!(
+                "Name:Orchard Lathe\nManaCost:2\nTypes:Artifact\n\
+             A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ {restriction}"
+            )),
+            "{restriction}"
+        );
+    }
+}
+
+#[test]
+fn wave2_mana_cost_self_equip_discount_keeps_other_activations_full_price() {
+    let shape = "S:Mode$ ReduceCost | ValidCard$ Card.Self | ValidSpell$ Activated.Equip | \
+                 ValidTarget$ Creature.Black | Amount$ 2";
+    let equipment = read(&format!(
+        "Name:Lantern Harness\nManaCost:2\nTypes:Artifact Equipment\n\
+         K:Equip:4\n\
+         A:AB$ Draw | Cost$ 3 T | NumCards$ 1\n{shape}"
+    ));
+    assert!(
+        equipment.abilities[0].contains("target = Some(EQUIP_TARGET)")
+            && equipment.abilities[0].contains("timing = ActivationTiming::SorcerySpeed")
+            && equipment.abilities[0].contains(
+                "CostReduction::IfTargetsMatch { filter: &TARGET_COST1, min_count: 1, amount: 2 }"
+            ),
+        "{:?}",
+        equipment.abilities
+    );
+    assert!(equipment.statics.contains("Filter::CREATURE"));
+    assert!(equipment.statics.contains("Filter::HasColor"));
+    assert!(!equipment.abilities[1].contains("cost_reduction"));
+
+    assert!(refused(&format!(
+        "Name:Lantern Harness\nManaCost:2\nTypes:Artifact Equipment\n\
+         A:AB$ Draw | Cost$ 3 T | NumCards$ 1\n{shape}"
+    )));
+}
+
+#[test]
+fn wave2_mana_cost_controller_only_target_tax_does_not_match_objects() {
+    let prefix = "Name:Quiet Threshold\nManaCost:1 W\nTypes:Enchantment\n\
+                  S:Mode$ RaiseCost | Activator$ Opponent | Type$ Spell | Amount$ 2";
+    let tax = read(&format!("{prefix} | ValidTarget$ You"));
+    assert!(tax.abilities[0].contains("Modifier::RaiseCostIfTargetsYouOrPermanent"));
+    assert!(tax.abilities[0].contains("who: PlayerRel::EachOpponent"));
+    assert!(tax.abilities[0].contains("permanent_filter: &Filter::Not(&Filter::Any)"));
+
+    assert!(refused(&format!("{prefix} | ValidTarget$ You,Opponent")));
+    assert!(refused(&format!(
+        "{prefix} | ValidTarget$ You,Card.YouCtrl+inZoneStack"
+    )));
+    assert!(refused(
+        "Name:Hush Rune\nManaCost:W\nTypes:Enchantment Aura\nK:Enchant:Player\n\
+         S:Mode$ ReduceCost | ValidTarget$ Player.EnchantedBy | Activator$ You | Type$ Spell | Amount$ 2"
+    ));
+}
+
+#[test]
+fn wave2_mana_cost_variable_additional_waterbend_uses_the_announced_x() {
+    let prefix = "Name:Water Ledger\nManaCost:1 U\nTypes:Sorcery\n\
+                  S:Mode$ RaiseCost | ValidCard$ Card.Self | Type$ Spell | Cost$ Waterbend<X> | EffectZone$ All\n\
+                  A:SP$ Draw | NumCards$ X";
+    let spell = read(&format!("{prefix}\nSVar:X:Count$xPaid"));
+    assert_eq!(spell.mandatory_additional_costs, ["CostPart::WaterbendX"]);
+    assert!(spell.abilities[0].contains("Amount::X"));
+    assert!(refused(&format!(
+        "{prefix}\nSVar:X:Count$Valid Land.YouCtrl"
+    )));
+}
+
 fn custom_cats() -> SubtypeCatalogs {
     let mut c = cats();
     c.creature.extend([

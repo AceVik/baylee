@@ -624,6 +624,7 @@ impl Tx<'_> {
         target: Option<&str>,
         targets_here: bool,
         targets_a_player: bool,
+        single_target: bool,
         prior_target_used: bool,
     ) -> Option<Vec<String>> {
         let valid = p.peek("ValidCards")?.to_string();
@@ -654,6 +655,25 @@ impl Tx<'_> {
             && target.is_some_and(|t| t.starts_with("TargetSpec::Object("))
             && no_regen_raw.is_none()
         {
+            if self.trigger_mode.is_some()
+                && !self.in_delayed
+                && single_target
+                && !targets_here
+                && prior_target_used
+                && !p.has("Optional")
+                && let Some(base) = valid
+                    .strip_prefix("Targeted.")
+                    .and_then(|tail| tail.strip_suffix("+Attached"))
+                && !base.contains([',', '+', '.'])
+            {
+                // A trigger's event object can differ from its chosen target.
+                let expr = self.filter_expr(base)?;
+                let filter = self.body.filter_static("DESTROY_ATTACHED", &expr);
+                p.take("ValidCards");
+                return Some(vec![format!(
+                    "Effect::DestroyAllAttachedToTarget {{ filter: &{filter}, destroy_target: false }}"
+                )]);
+            }
             if let Some(rest) = valid.strip_prefix("Targeted.Self,")
                 && let Some(att_base) = rest.strip_suffix("+Attached")
                 && !targets_here
