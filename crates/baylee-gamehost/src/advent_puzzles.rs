@@ -406,6 +406,7 @@ fn build_preset(bp: &DoorBlueprint) -> Result<GamePreset, PuzzleError> {
         ranked_duel: false,
         opening: Vec::new(),
         supplies: Vec::new(),
+        idle_guard_seats: Vec::new(),
         rule_pack: None,
         scenario: Some(ScenarioSetup {
             ordered_libraries: true,

@@ -396,6 +396,25 @@ fn assigned_seat(
     .ok_or_else(|| err(StatusCode::FORBIDDEN, "ranked assignment does not match"))
 }
 
+/// Which seats of match `id` AI accounts hold, one bit per seat (Central's
+/// `HostRequest::AiSeats`): a person facing one plays without a decision
+/// clock (owner, 02.12.2026). A Central built before the question refuses
+/// it, and that, like any failure here, reads as no AI seat: every seat
+/// plays on the clock, as before.
+async fn ai_seats(bridge: &crate::central::Bridge, id: Uuid) -> u8 {
+    let ask = HostRequest::AiSeats {
+        match_id: *id.as_bytes(),
+    };
+    match bridge.ranked(ask).await {
+        Ok(HostResponse::AiSeats { seats }) => seats,
+        Ok(_) => 0,
+        Err(status) => {
+            tracing::info!(%status, "Central named no AI seats; both seats play on the clock");
+            0
+        }
+    }
+}
+
 async fn launch(
     state: &Shared,
     bridge: &crate::central::Bridge,
@@ -426,6 +445,7 @@ async fn launch(
         assignment.format,
         [&players[0].deck, &players[1].deck],
         auth::new_game_seed(),
+        ai_seats(bridge, id).await,
     )
     .await?;
     let game = baylee_db::ranked::reserve(&state.db, id)

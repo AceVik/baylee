@@ -601,3 +601,22 @@ fn an_agents_view_carries_no_clock() {
     );
     assert_eq!(view.decision_remaining_ms, None);
 }
+
+/// A seat on the idle guard (a person facing an AI at a ranked duel; owner,
+/// 02.12.2026) is given no allowance and shown no limit. The seat beside it
+/// keeps both.
+#[test]
+fn a_seat_on_the_idle_guard_is_shown_no_clock() {
+    let (zero, one) = (PlayerId::new(0), PlayerId::new(1));
+    let mut preset = two_humans();
+    preset.house_rules.ranked_duel = true;
+    preset.house_rules.idle_guard_seats = vec![0];
+    let mut session = Session::new(&preset).expect("session builds");
+    let _ = session.pump();
+    assert!(session.idle_guarded(zero) && !session.idle_guarded(one));
+    assert!(session.asked_at(zero).is_some(), "seat 0 is asked its hand");
+    assert_eq!(session.decision_remaining_ms(zero), None);
+    assert_eq!(session.decision_remaining_ms(one), Some(30_000));
+    assert_eq!(session.game_static(zero).decision_secs, None);
+    assert_eq!(session.game_static(one).decision_secs, Some(30));
+}

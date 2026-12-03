@@ -214,5 +214,7 @@ async fn reconstruct(
         }
     };
     let (first, second) = tokio::try_join!(check(0), check(1))?;
-    deck::preset(state, work.format, [&first, &second], work.seed).await
+    // A replicated duel is two people; its engines hold it to the plain
+    // ranked rules (`deck::safe_setup`).
+    deck::preset(state, work.format, [&first, &second], work.seed, 0).await
 }

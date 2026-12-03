@@ -135,7 +135,7 @@ pub enum AiHandSharePolicy {
 }
 
 mod house;
-pub use house::{DEFAULT_DECISION_SECS, HouseRules};
+pub use house::{DEFAULT_DECISION_SECS, HouseRules, IDLE_GUARD_SECS, RANKED_DECISION_SECS};
 mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
 mod opening;
@@ -1076,6 +1076,9 @@ pub enum PresetError {
     /// Tactical scenario overrides are out of bounds or inconsistent.
     #[error("invalid scenario setup")]
     Scenario,
+    /// Idle-guard seats outside a ranked duel, out of order or out of bounds.
+    #[error("invalid idle-guard seats")]
+    IdleGuard,
     /// Fewer than two seats.
     #[error("preset needs at least 2 seats")]
     TooFewSeats,

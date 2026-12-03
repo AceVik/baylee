@@ -145,7 +145,24 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-The Advent completion pin of 02.12.2026 moves Central to its `main` at
+The ranked clock pin of 03.12.2026 moves Central to its `main` at
+`8cbd58a1b073a761c180a55a56d015b7f37c605d`: pull requests 122 to 126 and 129
+on top of the Advent completion pin below (Ko-fi tips, the privacy notice of
+02.12.2026, the website strip, the assistant served by Central, five minutes a
+ranked question and the host's `HostRequest::AiSeats`, which
+`baylee-gateway/src/ranked/mod.rs` asks at launch). Migration 000059 (the
+assistant's settings) and its grant come with it, the integration fixture's
+copy of `ops/grants.sql` following. The `central-crypto` Git tree is now
+`777bf43ba1223ed4b783a65557a6cd96e010b037`: pull request 125 adds
+`sealed.rs` (XChaCha20-Poly1305 under an HKDF-SHA512 key derived from the
+service's OPAQUE setup, for the assistant's provider key) with no manifest
+change, so the OPAQUE suite, its versions and the reverse graph down to
+`crypto-bigint` are unchanged, and Central's `cargo xtask crypto-scope` passes
+at this tree. Only the `central-*` entries of Baylee's lock file moved; Central
+protocol 3 and the game protocol are unchanged; the native shipping gate
+checks the all-feature reverse dependency graph at this pin.
+
+The Advent completion pin of 02.12.2026 moved Central to its `main` at
 `13e192c78dce92376018affcfc5582494a0e9fe3`: pull request 121 alone on top of
 the dependency run below, Central's `POST /v1/advent/complete`, where the
 official gateway attests an Advent door its replay verified

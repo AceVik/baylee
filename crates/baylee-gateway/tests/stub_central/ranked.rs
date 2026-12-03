@@ -9,6 +9,9 @@ pub struct Reservation {
     claimed: [bool; 2],
     finished: Option<Outcome>,
     attempts: usize,
+    /// What `HostRequest::AiSeats` is answered, or `None` to refuse it as a
+    /// Central built before the question does.
+    ai_seats: Option<u8>,
 }
 
 impl Stub {
@@ -60,6 +63,17 @@ impl Stub {
             .load(std::sync::atomic::Ordering::Acquire)
     }
     pub fn reserve_ranked(&self, keys: [u8; 2], decks: [[u8; 32]; 2]) -> Uuid {
+        self.reserve_ranked_naming(keys, decks, None)
+    }
+
+    /// [`Self::reserve_ranked`], with `ai_seats` the answer to the host's
+    /// question which seats are AIs (`None` refuses it).
+    pub fn reserve_ranked_naming(
+        &self,
+        keys: [u8; 2],
+        decks: [[u8; 32]; 2],
+        ai_seats: Option<u8>,
+    ) -> Uuid {
         let id = Uuid::now_v7();
         let aliases = keys.map(|key| (key, Uuid::now_v7()));
         *self.shared.ranked.lock().unwrap() = Some(Reservation {
@@ -74,6 +88,7 @@ impl Stub {
             claimed: [false; 2],
             finished: None,
             attempts: 0,
+            ai_seats,
         });
         id
     }
@@ -157,6 +172,9 @@ pub(super) fn reply(shared: &Shared, request: HostRequest) -> Option<HostRespons
             assert!(r.finished.is_none_or(|old| old == outcome));
             r.finished = Some(outcome);
             Some(HostResponse::Done)
+        }
+        HostRequest::AiSeats { match_id } if match_id == r.assignment.match_id => {
+            r.ai_seats.map(|seats| HostResponse::AiSeats { seats })
         }
         _ => None,
     }

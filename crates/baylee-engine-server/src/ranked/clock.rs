@@ -30,7 +30,8 @@ mod tests {
         let rules = baylee_core::preset::HouseRules::ranked();
         assert_eq!(
             (rules.decision_timeout_secs, rules.reconnect_window_secs),
-            (180, 60)
+            // Central's `DECISION_MS` and `AWAY_MS`, in seconds.
+            (300, 60)
         );
         let event = v1::Envelope {
             msg: Some(v1::envelope::Msg::RankedAuthorityEvent(

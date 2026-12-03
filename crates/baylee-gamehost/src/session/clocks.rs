@@ -28,6 +28,15 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         self.house_rules.reconnect_window_secs
     }
 
+    /// Whether `seat` plays on the idle guard instead of the decision clock
+    /// (`HouseRules::idle_guard_seats`): a person facing an AI at a ranked
+    /// duel. Its question has no clock anyone is shown; the caller still
+    /// ends the game after `IDLE_GUARD_SECS` without an answer.
+    #[must_use]
+    pub fn idle_guarded(&self, seat: PlayerId) -> bool {
+        self.house_rules.idle_guarded(seat.get())
+    }
+
     /// Tell this session how much of `seat`'s decision clock is left, as read
     /// by whoever owns the clock.
     ///
@@ -63,7 +72,8 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// The allowance is refused for a chair the clock does not run for. An AI
     /// chair is on no clock, and a chair the house is holding is waiting on a
     /// player rather than deciding, so neither inherits an allowance merely
-    /// because the seat asked before them had one.
+    /// because the seat asked before them had one. Nor does a seat on the
+    /// idle guard, which is shown no clock at all.
     #[must_use]
     pub fn decision_remaining_ms(&self, seat: PlayerId) -> Option<u32> {
         if self.needs_pump() {
@@ -75,9 +85,10 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         {
             return *reading;
         }
-        if !self
-            .seat_kind(seat)
-            .is_some_and(SeatKind::answers_over_socket)
+        if self.idle_guarded(seat)
+            || !self
+                .seat_kind(seat)
+                .is_some_and(SeatKind::answers_over_socket)
         {
             return None;
         }

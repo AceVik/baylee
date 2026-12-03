@@ -172,6 +172,10 @@ GRANT SELECT, INSERT, UPDATE (label, enabled, max_games, daily_games, changed_at
 REVOKE DELETE ON central_identity.ai_players FROM central_runtime;
 GRANT SELECT, UPDATE (fill_in, fill_in_after, drain_minutes, global_seats, host_reserve, carousel_games,
   carousel_daily, changed_at, changed_by) ON central_identity.ai_settings TO central_runtime;
+GRANT SELECT, UPDATE (enabled, api, base_url, model, provider, low_offered, low_effort, low_tokens,
+  low_secs, medium_offered, medium_effort, medium_tokens, medium_secs, high_offered, high_effort,
+  high_tokens, high_secs, daily_per_account, running, daily_all, key_sealed, key_host, key_set_at,
+  revision, changed_at, changed_by) ON central_identity.assistant_settings TO central_runtime;
 GRANT SELECT, INSERT, DELETE, UPDATE (session_digest, commitment, renewed_at, expires_at)
   ON central_identity.ai_offers TO central_runtime;
 GRANT SELECT, INSERT ON central_identity.ranked_ticket_ai, central_identity.ai_matches TO central_runtime;

@@ -6612,7 +6612,17 @@ the preset, binds one PostgreSQL game UUID at Central, and orders at most one
 engine. No user owns the table or can configure its rules, delegate a chair,
 or start a rematch with the ranked assignment. After both clients finish
 loading, a deliberate departure or expired decision clock concedes through
-the rules engine. A dropped connection has a reconnect window. When both
+the rules engine. The ranked preset gives every question five minutes
+(`HouseRules::ranked`, `RANKED_DECISION_SECS`; owner, 02.12.2026, it was
+three) and a single host's engine counts them itself, as at any table. A
+person whose opponent is an AI account is shown no clock instead (owner,
+02.12.2026): the host asks Central which seats AI accounts hold
+(`HostRequest::AiSeats`, bit 0 for seat 0; a Central that does not know the
+question refuses it, and every seat stays on the clock), puts the person's
+seat on the idle guard (`HouseRules::ranked_with_ai_seats`,
+`idle_guard_seats`), and only a question left unanswered for thirty minutes
+(`IDLE_GUARD_SECS`) concedes for them. The AI keeps its five minutes. A
+dropped connection has a reconnect window. When both
 connections are lost the host waits for recovery, then closes the abandoned
 game without awarding either seat a win.
 
@@ -6644,8 +6654,8 @@ gap or invalid commit terminates the execution. The gateway can rebuild it
 from the certified prefix. Socket loss and local time passage produce no
 autonomous gameplay.
 
-The protected preset allows 180 seconds per question and 60 seconds to
-reconnect. Central starts the decision clocks after both engines certify
+The protected preset allows 300 seconds per question and 60 seconds to
+reconnect, and Central counts the same numbers. Central starts the decision clocks after both engines certify
 the opening and both admitted clients report their game sockets. Each native
 account and the primary report presence every five seconds. A shorter
 reconnect clock requires both sources to agree that the seat is away. The
