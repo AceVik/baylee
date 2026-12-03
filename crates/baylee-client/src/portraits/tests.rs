@@ -1,13 +1,18 @@
 use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(unix)]
+use std::time::Instant;
 
 use baylee_client_core::portrait::{File, Worn};
 use bevy::time::TimeUpdateStrategy;
 
-use super::helper::{FRAME_BYTES, Frames, Refused};
+#[cfg(unix)]
+use super::helper::Refused;
+use super::helper::{FRAME_BYTES, Frames};
 use super::*;
 use crate::shellkit::avatar::{AvatarFace, wear_portraits};
 
