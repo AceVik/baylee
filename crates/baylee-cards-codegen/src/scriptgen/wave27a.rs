@@ -190,6 +190,7 @@ fn has_unmodelled_turn_atom(valid: &str, cast_snapshot: bool) -> bool {
         || valid.split(',').any(|alt| {
             let (base, atoms) = split_valid_alt(alt);
             base.is_empty()
+                || (!cast_snapshot && matches!(base, "hasXCost" | "!hasXCost"))
                 || atoms.iter().any(|a| {
                     (!cast_snapshot && matches!(*a, "hasXCost" | "!hasXCost"))
                         || matches!(

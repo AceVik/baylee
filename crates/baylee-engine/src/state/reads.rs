@@ -1890,7 +1890,16 @@ fn effects_match(
 }
 
 pub(crate) fn card_reads_first_spell_each_turn(def: &CardDef) -> bool {
-    (0..def.faces.len().max(1)).any(|face| {
+    card_reads_filter_or_modifier(
+        def,
+        &|filter| {
+            matches!(
+                filter,
+                baylee_cards_dsl::Filter::FirstMatchingSpellThisTurn(_)
+            )
+        },
+        &|_| false,
+    ) || (0..def.faces.len().max(1)).any(|face| {
         def.abilities_for_face(face)
             .iter()
             .any(ability_reads_first_spell_each_turn)

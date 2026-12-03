@@ -494,7 +494,7 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // `false` on the frozen version-113 layout; protocol 70 unchanged.
     // 116: optional public presence of X in the effective mana cost.
     // Player-view frames use a prefix and still read views 115 and frozen 113.
-    const RECORDED: (u32, u64) = (116, 17_794_122_087_108_195_078);
+    const RECORDED: (u32, u64) = (116, 10_254_272_922_949_754_653);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

@@ -149,6 +149,7 @@ pub(super) fn has_unmodelled_turn_atom(valid: &str, allow_token_created: bool) -
         || valid.split(',').any(|alt| {
             let (base, atoms) = split_valid_alt(alt);
             base.is_empty()
+                || matches!(base, "hasXCost" | "!hasXCost")
                 || atoms.iter().any(|a| {
                     (!allow_token_created && *a == "tokenCreated")
                         || matches!(

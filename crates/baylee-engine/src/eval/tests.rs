@@ -155,6 +155,20 @@ fn x_mana_cost_filter_uses_projected_symbol_even_at_zero() {
 fn first_x_spell_matches_the_casters_earlier_projected_casts() {
     use baylee_core::mana::ManaCost;
 
+    use baylee_cards_dsl::{CardDef, Effect, Trigger, face, triggered};
+    const FIRST_X: Filter = Filter::And(&[
+        Filter::HasXInManaCost,
+        Filter::FirstMatchingSpellThisTurn(&Filter::HasXInManaCost),
+    ]);
+    static OBSERVER: CardDef = CardDef {
+        faces: &[face!(name = "Cast observer", types = TypeSet::ENCHANTMENT)],
+        abilities: &[triggered!(Trigger::SpellCast(&FIRST_X), &[Effect::draw(1)])],
+        ..CardDef::DEFAULT
+    };
+    assert!(crate::state::reads::card_reads_first_spell_each_turn(
+        &OBSERVER
+    ));
+
     let mut state = empty_state();
     let mut spell = |controller, mana| {
         let name = state.names.intern("Cast fixture");

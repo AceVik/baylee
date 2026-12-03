@@ -442,6 +442,7 @@ fn every_field_the_key_is_made_of_keeps_two_objects_apart() {
         ("ability_mana_spending", |o| {
             o.ability_mana_spending = baylee_core::mana::ManaSpending::ANY_COLOR;
         }),
+        ("has_x_in_mana_cost", |o| o.has_x_in_mana_cost = Some(true)),
         ("board_mana", |o| {
             o.board_mana = Some(BoardMana {
                 index: 0,

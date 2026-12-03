@@ -162,10 +162,10 @@ fn the_frozen_113_layout_has_no_untap_hold_on_its_objects() {
 
     let mut held = obj(7, 1);
     held.does_not_untap = true;
-    let modern = baylee_core::wire::encode(&held);
+    let view_115 = with_view_115(|| baylee_core::wire::encode(&held));
     let legacy = with_legacy_mana(|| baylee_core::wire::encode(&held));
     assert_eq!(
-        modern.len(),
+        view_115.len(),
         legacy.len() + 1,
         "the flag is one byte, and only there"
     );

@@ -6,7 +6,7 @@ fn x_mana_cost_filters_read_the_symbol_and_preserve_negation() {
         "Name:Ember Quencher\nManaCost:U\nTypes:Instant\n\
          A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card.hasXCost",
     );
-    assert!(counterspell.statics.contains("Filter::HasXInManaCost"));
+    assert!(rendered(&counterspell).contains("Filter::HasXInManaCost"));
     assert!(counterspell.abilities[0].contains("TargetSpec::Spell("));
 
     let mana_source = read(
