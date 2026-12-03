@@ -104,6 +104,7 @@ impl Tx<'_> {
             chain.effects.push(effect);
             return Some(());
         }
+        let had_first_target = chain.target.is_some();
         let had_second_target = chain.second_target.is_some();
         let had_third_target = chain.third_target.is_some();
         if api == "Effect"
@@ -2972,7 +2973,14 @@ impl Tx<'_> {
                         }
                         "Clone" => self.become_copy_effect(&mut p, target.as_deref(), true, true),
                         "ExchangeControl" => {
-                            if p.take("Defined").as_deref() == Some("ParentTarget") {
+                            let same_line_pair = !had_first_target
+                                && chain.second_target_constraint
+                                    == Some("TargetConstraint::DistinctFromPriorTargetGroups")
+                                && chain.target == chain.second_target
+                                && p.peek("Defined").is_none();
+                            if same_line_pair
+                                || p.take("Defined").as_deref() == Some("ParentTarget")
+                            {
                                 Some(vec!["Effect::ExchangeControl".to_string()])
                             } else {
                                 None
@@ -4696,7 +4704,30 @@ impl Tx<'_> {
                     && p.peek("TargetsForEachPlayer") == Some("True")
                     && self.try_one_per_player_target(p, valid, &mut spec, chain)?
                 {
-                } else if api == "Fight" && Self::wave28d_fight_two_targets(p, &spec, chain) {
+                } else if api == "ExchangeControl"
+                    && chain.effects.is_empty()
+                    && chain.third_target.is_none()
+                    && p.peek("TargetMin") == Some("2")
+                    && p.peek("TargetMax") == Some("2")
+                    && !p.has("SubAbility")
+                    && matches!(p.peek("TargetUnique"), None | Some("True"))
+                {
+                    if self
+                        .body
+                        .abilities
+                        .iter()
+                        .any(|ability| ability.starts_with("AbilityDef::splice"))
+                    {
+                        return self.deny("a spliced exchange with two targets".to_string());
+                    }
+                    if p.peek("TargetUnique") == Some("True") {
+                        p.take("TargetUnique");
+                    }
+                    if Self::two_distinct_object_targets(p, &spec, chain) {
+                        return Some(());
+                    }
+                    return None;
+                } else if api == "Fight" && Self::two_distinct_object_targets(p, &spec, chain) {
                     return Some(());
                 } else {
                     let allow_x = (self.has_x
@@ -6045,12 +6076,14 @@ impl Tx<'_> {
                         vec![you_draw, other_draw]
                     });
                 }
+                let defined = p.take("Defined");
+                let who = if defined.as_deref() == Some("CardOwner") && !targets_here {
+                    "PlayerRel::OwnerOfSource"
+                } else {
+                    self.wave11_player_of_line(defined.as_deref(), target, targets_a_player)?
+                };
                 let draw = match (
-                    self.wave11_player_of_line(
-                        p.take("Defined").as_deref(),
-                        target,
-                        targets_a_player,
-                    )?,
+                    who,
                     n.strip_prefix("Amount::Fixed(")
                         .and_then(|r| r.strip_suffix(')')),
                 ) {
@@ -6821,6 +6854,7 @@ impl Tx<'_> {
                     target,
                     targets_here,
                     targets_a_player,
+                    single_target,
                     prior_target_used,
                 ) {
                     return Some(effs);
@@ -6877,9 +6911,20 @@ impl Tx<'_> {
                     };
                     vec![format!("Effect::{verb}(&{filter})")]
                 } else if no_regen.is_none() {
+                    let source_counter_amount = self.cost_sacrifices_self
+                        && self
+                            .svars
+                            .get("X")
+                            .is_some_and(|def| def.trim().starts_with("Count$CardCounters."));
                     let stripped: Option<Vec<&str>> = valid
                         .split(',')
-                        .map(|alt| alt.trim().strip_suffix(".cmcEQX"))
+                        .map(|alt| {
+                            let alt = alt.trim();
+                            alt.strip_suffix(".cmcEQX").or_else(|| {
+                                let base = alt.strip_suffix("+cmcEQX")?;
+                                (source_counter_amount && base.contains('.')).then_some(base)
+                            })
+                        })
                         .collect();
                     let filter = self.filter_expr(&stripped?.join(","))?;
                     let value = self.amount_num("X")?;

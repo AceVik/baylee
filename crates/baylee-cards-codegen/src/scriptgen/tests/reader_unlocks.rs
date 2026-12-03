@@ -5633,7 +5633,7 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
         rad.abilities[0]
     );
 
-    // ExchangeControlOfEventAndTarget vs refused 2-in-1-slot ExchangeControl.
+    // ExchangeControlOfEventAndTarget and source exchange.
     let exch = read(
         "Name:SwapAura\nManaCost:3 R\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Artifact | TriggerZones$ Battlefield | Execute$ E\n\
@@ -5655,11 +5655,6 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
         "{}",
         source_exchange.abilities[0]
     );
-    assert!(refused(
-        "Name:BadTwoTargetSwap\nManaCost:3 U\nTypes:Sorcery\n\
-         A:SP$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature"
-    ));
-
     // Optional MoveCounterToEvent + LoseGame + SkipNextCombatPhase + dynamic Scry + optional Draw + RemoveAllCountersSelf.
     let opt_move = read(
         "Name:GraftMove\nManaCost:2 G\nTypes:Creature\nPT:0/0\n\
@@ -5701,6 +5696,54 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
         "{}",
         dyn_scry.abilities[0]
     );
+}
+
+#[test]
+fn exchange_control_two_distinct_targets() {
+    let creature = "Name:Pair Exchange\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature";
+    let result = read(creature);
+    let ability = &result.abilities[0];
+    assert!(ability.contains("Effect::ExchangeControl"), "{ability}");
+    assert!(
+        ability.contains("targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))"),
+        "{ability}"
+    );
+    assert!(
+        ability.contains("second_targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)).with_constraint(TargetConstraint::DistinctFromPriorTargetGroups))"),
+        "{ability}"
+    );
+
+    let land = read(&creature.replace("Creature", "Land"));
+    assert!(land.abilities[0].contains("TargetSpec::Object(&Filter::LAND)"));
+    assert!(land.abilities[0].contains("TargetConstraint::DistinctFromPriorTargetGroups"));
+    let unique = read(&format!("{creature} | TargetUnique$ True"));
+    assert!(unique.abilities[0].contains("TargetConstraint::DistinctFromPriorTargetGroups"));
+    let controlled = read(&creature.replace("Creature", "Creature.YouCtrl"));
+    assert!(controlled.abilities[0].contains("Filter::YOUR_CREATURE"));
+
+    for modifier in [
+        " | Defined$ Self",
+        " | TargetUnique$ False",
+        " | TargetsWithSameCardType$ True",
+        " | TargetsWithDifferentControllers$ True",
+        " | TargetingPlayer$ Opponent",
+        " | TargetsWithDefinedController$ Opponent",
+        " | Optional$ True",
+        " | SubAbility$ Follow",
+        " | RememberExchanged$ True",
+    ] {
+        assert!(refused(&format!("{creature}{modifier}")), "{modifier}");
+    }
+    assert!(refused(&creature.replace("TargetMin$ 2", "TargetMin$ 1")));
+    assert!(refused(&creature.replace("TargetMax$ 2", "TargetMax$ 3")));
+    assert!(refused(
+        &creature.replace("ValidTgts$ Creature", "ValidTgts$ Player")
+    ));
+    assert!(refused(&creature.replace(
+        "Types:Sorcery",
+        "Types:Instant Arcane\nK:Splice:Arcane:3 U"
+    )));
 }
 
 #[test]
