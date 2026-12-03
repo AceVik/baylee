@@ -1934,7 +1934,8 @@ fn wave23b_create_token_sized_and_tapped_blink() {
             && forge.abilities[0].contains("toughness: Amount::Fixed(1)")
             && forge.abilities[0].contains("haste_until_eot: true")
             && forge.abilities[0].contains(
-                "Effect::AtNextEndStepForCreatedTokens { effects: &[Effect::SacrificeEvent] }"
+                "Effect::AtNextEndStepForCreatedTokens { effects: &[Effect::IfEventObjectMatches { \
+                 filter: &Filter::ControlledByYou, then: &[Effect::SacrificeEvent] }] }"
             ),
         "{:?}",
         forge.abilities
