@@ -20,7 +20,14 @@ CATEGORICAL_CONTRACT = 'injective_categorical_menu_v1'
 #: of which is its own legal answer: the product of the sampler's Bernoulli terms over the
 #: draw's free entries is the answer's probability (`baylee_train_ops::admission`).
 COMBAT_CONTRACT = 'injective_categorical_menu_exact_combat_v2'
-ACTION_PROBABILITY_CONTRACTS = (CATEGORICAL_CONTRACT, COMBAT_CONTRACT)
+#: The combat contract, and single choices whose one alias is a land's intrinsic mana beside its
+#: own indexed activation: the recorded probability is the drawn menu index's, which the
+#: converter binds to the recorded answer; two indices may share one effect. The trainer
+#: replays it exactly as any categorical menu's, over the menu's entries.
+MANA_CONTRACT = 'injective_categorical_menu_exact_combat_mana_v3'
+#: The contracts that certify attackers' subsets and blockers' assignments.
+COMBAT_CONTRACTS = (COMBAT_CONTRACT, MANA_CONTRACT)
+ACTION_PROBABILITY_CONTRACTS = (CATEGORICAL_CONTRACT, COMBAT_CONTRACT, MANA_CONTRACT)
 #: What research data, archived callers and every default here read.
 ACTION_PROBABILITY_CONTRACT = CATEGORICAL_CONTRACT
 #: `PendingKind4` of the combat questions whose draws the combat contract certifies.
@@ -44,7 +51,7 @@ def actor_mask(batch, contract=CATEGORICAL_CONTRACT):
         return (batch['step_valid'] & batch['is_decision'] & (batch['source_kind'] == 0)
                 & batch['has_logprob'] & (batch['temperature'] > 0.35)
                 & (batch['head'] == 0) & (batch['cand_mask'].sum(-1) > 1))
-    if contract != COMBAT_CONTRACT:
+    if contract not in COMBAT_CONTRACTS:
         raise ValueError(f'Unknown action probability contract {contract!r}')
     head = batch['head']
     single = (head == 0) & (batch['cand_mask'].sum(-1) > 1)
@@ -76,7 +83,7 @@ def _combat_choice(head, pending_kind, width, multi_mask, free_mask, pairs=None,
 def _raw_choice(step, contract=CATEGORICAL_CONTRACT):
     p = step.get('provenance', {})
     head = step['head']
-    combat = contract == COMBAT_CONTRACT and head in COMBAT_PENDING_KINDS
+    combat = contract in COMBAT_CONTRACTS and head in COMBAT_PENDING_KINDS
     if not (step.get('is_decision') and p.get('source') in ('Net', 0)
             and p.get('has_logprob') and (head == 0 or combat)):
         return False
@@ -107,7 +114,7 @@ def _bst4_choice(blob: bytes, contract=CATEGORICAL_CONTRACT) -> bool:
     ) = header
     is_decision = bool(flags & 1)
     has_logprob = bool(flags & 4)
-    combat = contract == COMBAT_CONTRACT and head in COMBAT_PENDING_KINDS
+    combat = contract in COMBAT_CONTRACTS and head in COMBAT_PENDING_KINDS
     if not (is_decision and src_kind == 0 and has_logprob and (head == 0 or combat)):
         return False
     if not np.isfinite(temperature) or temperature <= 0.35 or not np.isfinite(logprob) or logprob > 1e-6:
@@ -126,8 +133,15 @@ def _bst4_choice(blob: bytes, contract=CATEGORICAL_CONTRACT) -> bool:
     return n_cand > 1
 
 
-def _learner_histories(dataset, contract=CATEGORICAL_CONTRACT):
+def _learner_histories(dataset, contract=CATEGORICAL_CONTRACT, kinds=None):
+    """The trajectories with a certified stochastic choice; with `kinds` (a dict), each
+    certified choice also counts there under its `PendingKind4` code."""
     # Provenance is the final JSON member in converter records, or packed in BST4_HDR.
+    def counted(chosen, pending_kind):
+        if chosen and kinds is not None:
+            code = -1 if pending_kind is None else int(pending_kind)
+            kinds[code] = kinds.get(code, 0) + 1
+        return chosen
     stream = mapping = None
     try:
         if hasattr(dataset.store, 'data_path'):
@@ -144,14 +158,15 @@ def _learner_histories(dataset, contract=CATEGORICAL_CONTRACT):
                     if mapping is None:
                         step = dataset.store.read(int(row))
                         if '_bst4' in step:
-                            if _bst4_choice(step['_bst4'], contract):
+                            if counted(_bst4_choice(step['_bst4'], contract),
+                                       BST4_HDR.unpack_from(step['_bst4'], 0)[8]):
                                 found = True
                             continue
                     else:
                         start = int(rec['offset'])
                         blob = zlib.decompress(mapping[start:start+int(rec['length'])])
                         if blob[:4] == BST4_MAGIC:
-                            if _bst4_choice(blob, contract):
+                            if counted(_bst4_choice(blob, contract), BST4_HDR.unpack_from(blob, 0)[8]):
                                 found = True
                             continue
                         pos = blob.rfind(b'"provenance"')
@@ -168,7 +183,7 @@ def _learner_histories(dataset, contract=CATEGORICAL_CONTRACT):
                     # Validate every stochastic row, including rows after the
                     # first eligible choice; Dataset4's legacy mask repair must
                     # never invent free PPO decisions.
-                    if _raw_choice(step, contract):
+                    if counted(_raw_choice(step, contract), step.get('pending_kind')):
                         found = True
             if found:
                 selected.append(trajectory)
@@ -177,6 +192,16 @@ def _learner_histories(dataset, contract=CATEGORICAL_CONTRACT):
         if mapping is not None:
             mapping.close()
             stream.close()
+
+
+def decisions_by_kind(kinds):
+    """The certified choices per question kind (`PendingKind4` codes counted by
+    `_learner_histories`), by name, most first, each with its share of all of them."""
+    from training4.distill import kind_name
+    total = sum(kinds.values())
+    ordered = sorted(kinds.items(), key=lambda item: (-item[1], item[0]))
+    return {kind_name(code): {'decisions': count, 'share': count / total if total else 0.0}
+            for code, count in ordered}
 
 
 #: Which recorded probability is the PPO denominator: the net's probability
@@ -236,9 +261,13 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     if any(p.dtype != torch.float32 for p in net.parameters()):
         raise ValueError('Frozen target preparation requires FP32 parameters')
     original = dataset.trajectories
-    selected = _learner_histories(dataset, contract)
+    kinds = {}
+    selected = _learner_histories(dataset, contract, kinds)
     if not selected:
         raise ValueError('No genuine stochastic learner trajectories')
+    by_kind = decisions_by_kind(kinds)
+    print('[policy-targets] gradient decisions by kind: ' + ' '.join(
+        f"{name}={entry['decisions']} ({entry['share']:.1%})" for name, entry in by_kind.items()), flush=True)
     dataset.trajectories = selected
     temporary = tempfile.TemporaryDirectory(prefix='baylee-policy-targets-')
     cache = {}
@@ -351,7 +380,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                     advantage_mean_before_normalization=mean,advantage_std_before_normalization=std,
                     critic_value_min=minimum_value,critic_value_max=maximum_value,
                     cache_storage='sparse disk-backed arrays indexed by original segment ID',
-                    behavior_denominator=denominator,
+                    behavior_denominator=denominator, decisions_by_kind=by_kind,
                     **({'explored_decisions': explored} if mixture else {}))
     except BaseException:
         dataset.trajectories=original

@@ -5,7 +5,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from policy_training4.admission import select_learner_histories, check_audit
-from policy_training4.targets import ACTION_PROBABILITY_CONTRACT, COMBAT_CONTRACT
+from policy_training4.targets import ACTION_PROBABILITY_CONTRACT, COMBAT_CONTRACT, MANA_CONTRACT
 
 
 class AdmissionSelectionTest(unittest.TestCase):
@@ -50,11 +50,14 @@ class AdmissionSelectionTest(unittest.TestCase):
 
     def test_a_receipt_admits_only_a_dataset_of_its_own_contract(self):
         with tempfile.TemporaryDirectory() as root:
-            dataset, _, path = self.fixture(root, COMBAT_CONTRACT)
-            select_learner_histories(dataset, path, 'source')
-            self.assertEqual(dataset.trajectories, [[0]])
+            for contract in (COMBAT_CONTRACT, MANA_CONTRACT):
+                dataset, _, path = self.fixture(root, contract)
+                select_learner_histories(dataset, path, 'source')
+                self.assertEqual(dataset.trajectories, [[0]])
             for receipt_contract, dataset_contract in ((ACTION_PROBABILITY_CONTRACT, COMBAT_CONTRACT),
                                                        (COMBAT_CONTRACT, ACTION_PROBABILITY_CONTRACT),
+                                                       (COMBAT_CONTRACT, MANA_CONTRACT),
+                                                       (MANA_CONTRACT, COMBAT_CONTRACT),
                                                        ('injective_categorical_menu_v3', None)):
                 dataset, _, path = self.fixture(root, receipt_contract)
                 dataset.meta['action_probability_contract'] = dataset_contract or receipt_contract
