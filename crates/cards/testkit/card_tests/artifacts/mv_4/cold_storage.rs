@@ -68,7 +68,7 @@ fn exile_with_storage(engine: &mut Engine<RegistryLookup>, target: ObjectId) -> 
     menu
 }
 
-/// Cold Storage (e23bf6bd-bc97-425d-902a-c6b606e82b65) — {4} Artifact (Partial):
+/// Cold Storage (e23bf6bd-bc97-425d-902a-c6b606e82b65) — {4} Artifact:
 /// "{3}: Exile target creature you control. Sacrifice this artifact: Return each creature card exiled with this artifact to the battlefield under your control."
 #[test]
 fn cold_storage_exiles_only_a_creature_you_control() {
@@ -94,11 +94,14 @@ fn cold_storage_exiles_only_a_creature_you_control() {
 }
 
 #[test]
-fn cold_storage_does_not_offer_a_return_to_the_wrong_controller() {
+fn cold_storage_can_be_sacrificed_to_return_a_stored_creature() {
     let mut engine = a_cold_storage_over_creatures();
     let bears = on_battlefield(&engine, P0, grizzly_bears()).unwrap();
     exile_with_storage(&mut engine, bears);
     let source = on_battlefield(&engine, P0, cold_storage()).unwrap();
-    assert!(!ability_offered(&engine, source, 1));
-    assert!(in_exile(&engine, P0, grizzly_bears()));
+    assert!(ability_offered(&engine, source, 1));
+    activate(&mut engine, P0, cold_storage(), 1);
+    assert_eq!(in_graveyard(&engine, P0, cold_storage()), Some(source));
+    pass_until(&mut engine, stack_is_empty);
+    assert_eq!(on_battlefield(&engine, P0, grizzly_bears()), Some(bears));
 }
