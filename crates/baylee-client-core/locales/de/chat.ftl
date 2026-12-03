@@ -30,6 +30,7 @@ VerifyToRead = { $player } hat von Geräten geschrieben, die du noch nicht verif
 OwnDeviceAdded = Deinem Account wurde ein neues Gerät hinzugefügt: { $device } · { $date }. Warst du das nicht? Entferne es unter Einstellungen → Chat & Privatsphäre → Deine Geräte; der Admin des Gateways kann dein Passwort zurücksetzen.
 RosterMismatch = Der Server hat jemanden genannt, der nicht an diesem Tisch sitzt; deine Nachricht ging nicht an diese Person
 NoChatHere = { $player } hat auf diesem Server keinen Chat und sieht deine Tischnachrichten nicht
+NoChatYet = { $player } hat den Chat noch nicht eingerichtet · deine Nachricht wartet, bis es so weit ist
 SendFailed = Nicht gesendet
 SendNotAllowed = Du kannst in diesem Gespräch nicht schreiben
 SendTooLarge = Diese Nachricht ist zu lang

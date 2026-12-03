@@ -4322,8 +4322,9 @@ A member whose directory lists **no device** has no chat at this gateway. At a
 table or a team the client leaves that member out: the message goes to the others,
 and the conversation says once per member that this one won't see it. Completeness
 asks nothing for a member without devices, so the gateway accepts it. A direct
-message to an account without devices still waits: it would reach no one but the
-sender.
+message to such an account would reach no one but the sender, and a group waits for
+all its members: both wait, the conversation says once that this one has no chat
+yet, and the account's first device is verified like any device that comes.
 
 Clients pin the first valid peer directory (TOFU). Any later device that comes, or
 known device whose identity or agreement keys change, pauses sends and retries until

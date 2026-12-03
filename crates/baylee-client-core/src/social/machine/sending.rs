@@ -235,6 +235,13 @@ impl Social {
                         continue;
                     }
                 }
+                // A direct message or group to someone with no chat at all:
+                // nothing to verify yet. It waits for their keys, so their
+                // first device sends it on to the verification below.
+                if self.say_no_chat_yet(&conv, &unconfirmed, now_ms) {
+                    self.outbox[i].wait = Wait::Keys;
+                    continue;
+                }
                 // Someone else's devices: the player's to verify. Verifying
                 // sends it on; by then the removals have been answered.
                 self.say_verification_holds(&conv, &unconfirmed, now_ms);
@@ -275,8 +282,23 @@ impl Social {
     /// member's devices keeps the message from that member only, as leaving
     /// them out of the member list would; it reaches no one else.
     fn leave_out_chatless(&mut self, conv: &ConvId, tags: &mut Vec<String>, now_ms: u64) {
-        let chatless: Vec<String> = tags
-            .iter()
+        let chatless = self.chatless(tags);
+        self.say_chatless(conv, &chatless, ChatPhrase::NoChatHere, now_ms);
+        tags.retain(|tag| !chatless.contains(tag));
+    }
+
+    /// Whether any of `tags` has no chat device at all; the conversation
+    /// says so once per person and run. Only a table or team leaves such a
+    /// member out: a direct message or group would reach no one else.
+    fn say_no_chat_yet(&mut self, conv: &ConvId, tags: &[String], now_ms: u64) -> bool {
+        let chatless = self.chatless(tags);
+        self.say_chatless(conv, &chatless, ChatPhrase::NoChatYet, now_ms);
+        !chatless.is_empty()
+    }
+
+    /// The others among `tags` whose keys list no device.
+    fn chatless(&self, tags: &[String]) -> Vec<String> {
+        tags.iter()
             .filter(|tag| {
                 **tag != self.me.tag
                     && self
@@ -286,8 +308,17 @@ impl Social {
                         .is_some_and(|keys| keys.devices.is_empty())
             })
             .cloned()
-            .collect();
-        for tag in &chatless {
+            .collect()
+    }
+
+    fn say_chatless(
+        &mut self,
+        conv: &ConvId,
+        chatless: &[String],
+        phrase: ChatPhrase,
+        now_ms: u64,
+    ) {
+        for tag in chatless {
             if self
                 .this_run
                 .told_chatless
@@ -295,10 +326,9 @@ impl Social {
             {
                 let person = self.person_of(tag);
                 let name = self.shown_name(&person);
-                self.notice(conv, ChatPhrase::NoChatHere, vec![name], now_ms);
+                self.notice(conv, phrase, vec![name], now_ms);
             }
         }
-        tags.retain(|tag| !chatless.contains(tag));
     }
 
     /// A send held until the player verifies someone's devices says so in

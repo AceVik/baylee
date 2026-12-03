@@ -98,6 +98,10 @@ RosterMismatch = The server listed someone who isn't at this table; your message
 # Arguments: player
 NoChatHere = { $player } has no chat on this server and won't see your table messages
 
+# A direct message or group to someone with no chat at all: it waits for their first device.
+# Arguments: player
+NoChatYet = { $player } hasn't set up chat yet · your message waits until they do
+
 # A send that failed for good.
 SendFailed = Not sent
 

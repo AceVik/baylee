@@ -428,12 +428,33 @@ fn a_table_member_without_chat_leaves_the_table_chat_to_the_others() {
 }
 
 #[test]
-fn a_direct_message_to_someone_without_chat_still_goes_nowhere() {
+fn a_direct_message_to_someone_without_chat_waits_for_their_first_device() {
     let (mut gw, mut alice, _bob) = pair();
     gw.devices.retain(|device| device.tag != BOB);
     alice.say(&mut gw, "/w Bob anyone there");
+    alice.say(&mut gw, "/w Bob hello?");
     assert_eq!(gw.sends_from(&alice.device()), 0);
-    assert!(!phrases(&alice, DM_AB).contains(&ChatPhrase::NoChatHere));
+    assert_eq!(last_state(&alice, DM_AB), LineState::Pending);
+    let said = phrases(&alice, DM_AB);
+    assert_eq!(
+        said.iter().filter(|p| **p == ChatPhrase::NoChatYet).count(),
+        1,
+        "the conversation says so once, got {said:?}"
+    );
+    assert!(!said.contains(&ChatPhrase::NoChatHere));
+    assert!(
+        !said.contains(&ChatPhrase::VerifyToSend),
+        "nothing to verify yet, got {said:?}"
+    );
+    // Bob sets chat up: his first device is verified like any that comes.
+    let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 3);
+    alice.feed(&mut gw, Down::KeysChanged { tag: BOB.into() });
+    assert_eq!(gw.sends_from(&alice.device()), 0);
+    assert!(phrases(&alice, DM_AB).contains(&ChatPhrase::VerifyToSend));
+    alice.act(&mut gw, Intent::OpenConv(DM_AB.parse().unwrap()));
+    verify(&mut alice, &mut gw, BOB);
+    bob.deliver(&mut gw);
+    assert_eq!(bob.texts(DM_AB), ["anyone there", "hello?"]);
 }
 
 /// A contact who played before Baylee Central moves to the account-derived
@@ -516,10 +537,13 @@ fn a_table_with_every_fault_at_once_chats_after_one_verification() {
     alice.say(&mut gw, "/t first");
     assert_eq!(last_state(&alice, "tbl:g1"), LineState::Final);
     assert!(!gw.device_ids(ALICE).contains(&legacy_alice.device()));
-    // Bob moves to the account identity: a device came, one went.
+    // Bob moves to the account identity: a device came, one went. An old
+    // installation of Alice's registers again meanwhile, so her own keys
+    // and Bob's turn out unconfirmed in the same send.
     let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
     let before = bob_before.device();
     gw.devices.retain(|d| d.id != before);
+    let stale_alice = Client::new(&mut gw, ALICE, "Alice#af03", 6);
     alice.say(&mut gw, "/t second");
     bob.deliver(&mut gw);
     assert!(!bob.texts("tbl:g1").contains(&"second".to_string()));
@@ -540,6 +564,7 @@ fn a_table_with_every_fault_at_once_chats_after_one_verification() {
     bob.deliver(&mut gw);
     assert!(bob.texts("tbl:g1").contains(&"second".to_string()));
     assert_eq!(last_state(&alice, "tbl:g1"), LineState::Final);
+    assert!(!gw.device_ids(ALICE).contains(&stale_alice.device()));
     let chatless = phrases(&alice, "tbl:g1")
         .into_iter()
         .filter(|phrase| *phrase == ChatPhrase::NoChatHere)
