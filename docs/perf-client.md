@@ -1026,6 +1026,38 @@ Why it stays as it is: the flag in `.cargo/config.toml` holds for every
 profile, `dist` included, so an `off` there would empty a Mac release's
 dSYM. Twenty seconds per link on one platform do not pay for that risk.
 
+### The seat bridge's dSYM (3 December 2026)
+
+A Mac release row with a reused engine (`cargo build-client-front --profile
+dist --target aarch64-apple-darwin`, `BAYLEE_RELEASE_BUILD=1`), built cold
+with `--timings` at `ff2cb048e` on the M1 Max. The machine was shared (load
+13–17 at the start, 6–9 at the end) and the build ran under `nice -n 10`, so
+the minutes are long; the shape is the finding. 40 min 07 s in all, 97 CPU
+minutes.
+
+| Chain | Starts | Steps | Ends |
+| --- | ---: | --- | ---: |
+| Client crate | 5:30 | front end 3:03, code generation 15:28 on one thread (`codegen-units = 1`) | 24:01 |
+| Client binary | 24:01 | thin LTO and link about 9 min, `dsymutil` 6:11 (843 MB of DWARF) | 39:22 |
+| Seat binary | 6:35 | link, then `dsymutil` | 40:07 |
+
+The 54 card set crates took 5:46 CPU minutes together, the slowest 14 s, and
+were done after 4 min; `baylee-engine` 2:50. Neither is on the critical path.
+
+The seat binary again on its own, everything else built (load 5–8): 24 min
+19 s, 26 CPU minutes. Its binary was written 76 s in; `dsymutil` filled the
+remaining 23 min on one core, for 107 MB of DWARF. Only the client's dSYM is
+packed (`baylee-tools` `package.rs`, `release/mac_handoff.rs`), so this one
+was thrown away. With `[profile.dist.package.baylee-seat] debug = false` the
+seat crate and binary rebuild in 1 min 45 s and rustc runs no `dsymutil`.
+That is in `Cargo.toml` now. It costs the line numbers of the seat crate's
+own frames on Linux and Windows. A shipped Mac seat had none, and the seat
+installs no crash hook.
+
+On its own this shortens a Mac row by less than a minute, because the client
+chain ends 45 s before the seat's did. The next block is the client crate's
+15 min of code generation on one thread and its LTO behind it, on every row.
+
 ## A client built from a profile (6 November 2026)
 
 M1 Max, commit 86638cb18, `--release` with `dev-control` in both binaries, plain and

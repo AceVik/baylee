@@ -344,6 +344,16 @@ inherits = "release"
 debug = "line-tables-only"
 strip = "none"
 
+# The seat bridge installs no crash hook and ships no symbols (only the
+# client's dSYM is packed), yet on the Mac its line tables made rustc run
+# `dsymutil` over the whole pooled binary: 76 s of link, then 23 min on one
+# core, the longest chain of a Mac row (`docs/perf-client.md` §"The seat
+# bridge's dSYM"). Without them it builds in 1 min 45 s. A seat panic keeps
+# its location and its frames' names; on Linux and Windows its own crate's
+# frames lose their line numbers (a shipped Mac seat had none already).
+[profile.dist.package.baylee-seat]
+debug = false
+
 # A main push's client packages: the `dist` recipe without whole-program
 # optimisation. They check that the three binaries build, pack and install
 # on every target, and are never shipped: a tag builds its own in `dist`,
