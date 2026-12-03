@@ -54,6 +54,26 @@ enum Wave14aCost {
 /// `(mode_expr, first_target_spec, has_second_target, could_add_mana)`.
 pub(super) type CharmMode = (String, Option<String>, bool, bool);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModalMultiplicity {
+    Single,
+    Multiple,
+    Repeated,
+}
+
+fn modal_target_may_include_permanent(spec: &str) -> bool {
+    !matches!(
+        spec,
+        "TargetSpec::AnyPlayer"
+            | "TargetSpec::AnyOpponent"
+            | "TargetSpec::PlayerWhoAttackedThisTurn"
+    ) && !spec.starts_with("TargetSpec::Player(")
+        && !spec.starts_with("TargetSpec::Spell(")
+        && !spec.starts_with("TargetSpec::SpellOrAbility(")
+        && !spec.starts_with("TargetSpec::AbilityOnStack(")
+        && !spec.starts_with("TargetSpec::CardIn")
+}
+
 /// Components of a parsed `AB$` activated ability line or granted `AddAbility$` `SVar`.
 pub(super) struct ParsedActivated {
     pub cost: String,
@@ -1648,7 +1668,7 @@ impl Tx<'_> {
 
     /// Reads the `Choices$` list of a `Charm` ability into [`CharmMode`] tuples.
     pub(super) fn read_charm_modes(&mut self, choices: &str) -> Option<Vec<CharmMode>> {
-        self.read_charm_modes_with(choices, false, false)
+        self.read_charm_modes_with(choices, false, false, ModalMultiplicity::Single)
     }
 
     #[allow(clippy::too_many_lines)]
@@ -1657,8 +1677,10 @@ impl Tx<'_> {
         choices: &str,
         allow_mode_cost: bool,
         allow_divided_counters: bool,
+        multiplicity: ModalMultiplicity,
     ) -> Option<Vec<CharmMode>> {
         let mut modes = Vec::new();
+        let mut prior_permanent_target = false;
         for name in choices.split(',').map(str::trim) {
             let Some(line) = self.svars.get(name).cloned() else {
                 return self.deny(format!("charm choice `{name}` with no `SVar`"));
@@ -1727,6 +1749,7 @@ impl Tx<'_> {
                 && dp.has("DividedAsYouChoose")
             {
                 let (effects, target_spec, mut req_expr) = self.read_divided_counters(dp)?;
+                prior_permanent_target |= modal_target_may_include_permanent(&target_spec);
                 if mode_same_controller {
                     let multi = !req_expr.starts_with("TargetReq::one(")
                         && !req_expr.starts_with("TargetReq::up_to_one(");
@@ -1751,6 +1774,8 @@ impl Tx<'_> {
             {
                 let (effects, target_spec, mut req_expr, second_req) =
                     self.wave28a_read_divided_damage(dp, false)?;
+                prior_permanent_target |=
+                    modal_target_may_include_permanent(&target_spec) || second_req.is_some();
                 if mode_same_controller {
                     let multi = !req_expr.starts_with("TargetReq::one(")
                         && !req_expr.starts_with("TargetReq::up_to_one(");
@@ -1783,6 +1808,28 @@ impl Tx<'_> {
             if chain.effects.is_empty() {
                 return self.deny("a charm mode that reads as no effect at all".to_string());
             }
+            let exchange_pair = chain
+                .effects
+                .iter()
+                .any(|effect| effect == "Effect::ExchangeControl")
+                && chain.second_target_constraint
+                    == Some("TargetConstraint::DistinctFromPriorTargetGroups");
+            if multiplicity != ModalMultiplicity::Single
+                && exchange_pair
+                && (prior_permanent_target || multiplicity == ModalMultiplicity::Repeated)
+            {
+                return self.deny(
+                    "concurrent charm modes with overlapping exchange target groups".to_string(),
+                );
+            }
+            prior_permanent_target |= chain
+                .target
+                .as_deref()
+                .is_some_and(modal_target_may_include_permanent)
+                || chain
+                    .second_target
+                    .as_deref()
+                    .is_some_and(modal_target_may_include_permanent);
             let targets = Self::target_req_expr(&chain)
                 .map_or_default(|req| format!(", targets = Some({req})"));
             if chain.third_target.is_some() {
@@ -1895,8 +1942,18 @@ impl Tx<'_> {
             .as_deref()
             .is_some_and(|c| cost_parts(c).iter().any(|t| Self::is_sac_other_token(t)));
         let allow_divided_counters = min == 1 && max == 1 && !can_repeat_modes;
-        let parsed =
-            self.read_charm_modes_with(&choices, has_spree && max > 1, allow_divided_counters);
+        let parsed = self.read_charm_modes_with(
+            &choices,
+            has_spree && max > 1,
+            allow_divided_counters,
+            if can_repeat_modes && max > 1 {
+                ModalMultiplicity::Repeated
+            } else if max > 1 || optional_cost_entwine {
+                ModalMultiplicity::Multiple
+            } else {
+                ModalMultiplicity::Single
+            },
+        );
         self.cost_sacrifices_other = false;
         let parsed = parsed?;
         if parsed.len() < 2 {

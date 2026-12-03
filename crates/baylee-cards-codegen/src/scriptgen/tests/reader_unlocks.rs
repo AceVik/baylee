@@ -5747,6 +5747,45 @@ fn exchange_control_two_distinct_targets() {
 }
 
 #[test]
+fn exchange_control_modal_target_groups_stay_scoped_to_one_mode() {
+    let pairs = "Name:Modal Pair Exchange\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ Charm | CharmNum$ 2 | Choices$ M1,M2\n\
+         SVar:M1:DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature\n\
+         SVar:M2:DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Artifact";
+    assert!(refused(pairs));
+
+    let single = read(&pairs.replace("CharmNum$ 2", "CharmNum$ 1"));
+    assert_eq!(
+        single.abilities[0]
+            .matches("Effect::ExchangeControl")
+            .count(),
+        2
+    );
+    assert!(single.abilities[0].contains("ModeCount::ONE"));
+
+    let prior_creature = pairs.replace(
+        "DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature",
+        "DB$ Destroy | ValidTgts$ Creature",
+    );
+    assert!(refused(&prior_creature));
+
+    let prior_player = pairs.replace(
+        "DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature",
+        "DB$ DealDamage | ValidTgts$ Player | NumDmg$ 1",
+    );
+    assert!(read(&prior_player).abilities[0].contains("Effect::ExchangeControl"));
+
+    let later_creature = pairs.replace(
+        "DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Artifact",
+        "DB$ Destroy | ValidTgts$ Creature",
+    );
+    assert!(read(&later_creature).abilities[0].contains("Effect::ExchangeControl"));
+
+    let repeat = later_creature.replace("CharmNum$ 2", "CharmNum$ 2 | CanRepeatModes$ True");
+    assert!(refused(&repeat));
+}
+
+#[test]
 #[allow(clippy::too_many_lines)]
 fn wave18c_cost_and_spell_keywords() {
     // Strive: per-extra-target mana cost on spells only.
