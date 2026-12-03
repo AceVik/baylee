@@ -128,6 +128,9 @@ def main() -> None:
                     help='A separately trained value network (full checkpoint, same encoder and rules as the data) '
                     'whose value is the advantages\' baseline instead of the policy\'s own head; the policy '
                     'checkpoint still acts, is replayed and gated. With --critic-prefit-steps its head is pre-fit')
+    ap.add_argument('--value-trunk-grad',choices=('on','off'),default='on',
+                    help='off: the value loss trains seat_value_head alone; the trunk, thinking block, recurrent '
+                    'cell and h_norm learn from the policy loss only (the head reads its input detached)')
     ap.add_argument('--seed',type=int,default=31431)
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
@@ -169,6 +172,8 @@ def main() -> None:
     source_hash=native_source_digest(source_path)
     source=torch.load(source_path,map_location='cpu',weights_only=False)
     net=load_policy(source,device)
+    # Forward values are unchanged; only the value loss's gradient stops at the head's input.
+    net.detach_value_input=args.value_trunk_grad=='off'
     critic=critic_hash=None
     if args.critic_checkpoint:
         critic_path=Path(args.critic_checkpoint).expanduser()
@@ -263,6 +268,9 @@ def main() -> None:
                                            hold_out=prefit['hold_out'])
         if critic_hash is not None:
             contract['critic_checkpoint_sha256']=critic_hash
+        if args.value_trunk_grad=='off':
+            # Only a run that cuts the value gradient names it.
+            contract['value_trunk_grad']='off'
         if args.uncertified_target_kl is not None:
             # Only a run that refuses on it names it: one that measures is the experiment it was.
             contract['uncertified_drift']=dict(contract=DRIFT_CONTRACT,limit=args.uncertified_target_kl)
