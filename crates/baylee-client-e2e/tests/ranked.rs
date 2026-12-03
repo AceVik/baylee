@@ -299,13 +299,9 @@ fn ai_players_on_the_ladder(client: &mut Client, ladder: Rect) -> Result<()> {
 /// off the search starts at once, the fill-in countdown comes into its own
 /// room, and one click to people only takes it away and turns the switch
 /// back on, with Leave standing still throughout.
-fn the_switch_counts_down_and_goes_to_people(
-    client: &mut Client,
-    ladder: Rect,
-) -> Result<()> {
+fn the_switch_counts_down_and_goes_to_people(client: &mut Client, ladder: Rect) -> Result<()> {
     client.wait_until("the switch, on people only", |s| {
-        s.shows("Nur gegen menschliche Spieler")
-            && s.control("Ranked(Opponents(Any))").is_some()
+        s.shows("Nur gegen menschliche Spieler") && s.control("Ranked(Opponents(Any))").is_some()
     })?;
     client.click(press("Ranked(Opponents(Any))"))?;
     client.wait_until("the switch off: AIs may fill the search", |s| {
