@@ -57,7 +57,6 @@ fn charm_peddler_prevents_only_the_first_hit_from_its_chosen_source() {
     });
     let Pending::ChooseDamageSource {
         player,
-        choices,
         options,
         choice,
         ..
@@ -72,7 +71,6 @@ fn charm_peddler_prevents_only_the_first_hit_from_its_chosen_source() {
     };
     assert!(options.contains(&selected));
     assert!(options.iter().any(|option| option.object == other));
-    let _ = choices;
     engine
         .apply(
             p0,

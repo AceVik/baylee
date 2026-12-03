@@ -1,10 +1,11 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_core::generated::index;
 
 #[test]
 fn massacre_casts_free_only_with_your_swamp_and_an_opponents_plains() {
     let massacre = card_index("ce1866e9-28de-4bcc-9999-11958e6c13a6");
-    let bear = grizzly_bears();
+    let bear = index::GRIZZLY_BEARS;
     let (p0, p1) = (lk::P0, lk::P1);
     for (own_land, opposing_land, free_cast) in [
         (swamp(), plains(), true),
