@@ -173,7 +173,10 @@ path = "src/main.rs"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 baylee-account = { workspace = true, features = ["client"] }
-baylee-gamehost.workspace = true
+# The Advent doors (`advent_duel.rs`): their catalogue and the preset the
+# sibling engine plays. Data only; the game host stays out of the renderer,
+# which links it for its tests alone.
+baylee-advent.workspace = true
 # The report form's screenshot (`src/report/shot.rs`, #309) and the
 # `dev-control` harness's, and the size a card picture says it has
 # (`src/artreader.rs`), which is why it reads JPEG too.

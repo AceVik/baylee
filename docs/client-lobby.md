@@ -146,7 +146,8 @@ click in that moment opens the calendar as soon as the answer is in. An
 ended season or Central's "no calendar" forgets it.
 
 A door opens its puzzle on the festive 3D table (`advent_duel.rs`): a real
-engine match from `baylee_gamehost::advent_puzzles`, played on the local
+engine match from the door's preset in `baylee-advent` (the catalogue as
+data; the renderer never links the game host for it), played on the local
 host so a restart takes under a second. The player can reveal two hints and
 restart. The client records every action the seat sends, seat automation
 included (a priority hold or an ability yield makes the engine pass for the

@@ -15,6 +15,7 @@ information is unrepresentable in a view, and the gateway runs no rules.
 
 - Graph: core → engine → gamehost → engine-server; gamehost builds view and links `baylee-ai`; engine's choice taxonomy feeds client-core and `baylee-ai` (plays from the view; uses client-core's payment matching); core, view, protocol → client-core → client (Bevy); client-core links protocol only for shared rules such as `names::username`, and `baylee-cards` for the one deck check (`formats::validate`) and a card's name in a refusal. protocol → gateway (axum), agent (`tokio::process`, no rules). Each arrow drops a capability; test at the lowest layer possible.
 - `baylee-view` depends only on `baylee-core` ids, serde.
+- `baylee-advent` (core, cards → gamehost, client): the 24 Advent puzzle doors as data, their catalogue and deterministic presets; no rules. The desktop renderer links it to start a door on its sibling engine and does not link `baylee-gamehost`, which launches and verifies a door on a real `Session` (`advent_puzzles`) and re-exports the catalogue for the gateway.
 - `baylee-client-core` is the client brain, knows no renderer, holds most client tests. Only `baylee-client` needs a GPU.
 - `baylee-tower-relics` holds the closed runic event/reward identities and tier
   tuning shared by authority, native content generation and presentation. It has

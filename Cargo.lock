@@ -1870,6 +1870,7 @@ version = "0.3.1-beta.o1"
 dependencies = [
  "accesskit",
  "baylee-account",
+ "baylee-advent",
  "baylee-ai",
  "baylee-avif",
  "baylee-build",

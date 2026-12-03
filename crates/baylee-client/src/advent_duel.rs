@@ -1,4 +1,4 @@
-//! Local engine Advent puzzle duels: launch real `baylee_gamehost::advent_puzzles`
+//! Local engine Advent puzzle duels: launch real `baylee_advent`
 //! preset matches on the decorated 3D Advent table, record player actions, handle
 //! instant `<1s` restarts and clean returns, and submit winning action traces to
 //! `POST /v1/advent/complete`.
@@ -10,10 +10,10 @@ use crate::{
     settings::ClientSettings,
 };
 use baylee_account::advent::{DoorState, Id, Reward};
+use baylee_advent::{AdventPuzzleMeta, LocalizedText, PuzzleDifficulty};
 use baylee_client_core::{Lang, Phrase};
 use baylee_core::ids::PlayerId;
 use baylee_engine::choice::PlayerAction;
-use baylee_gamehost::advent_puzzles::{self, AdventPuzzleMeta, PuzzleDifficulty};
 use bevy::prelude::*;
 use std::{
     sync::{Mutex, mpsc},
@@ -37,12 +37,12 @@ pub(crate) const fn difficulty_phrase(difficulty: PuzzleDifficulty) -> Phrase {
 /// Returns catalog metadata for Advent door `1..=24`.
 #[must_use]
 pub(crate) fn puzzle_meta(door: u8) -> Option<&'static AdventPuzzleMeta> {
-    advent_puzzles::meta(door)
+    baylee_advent::meta(door)
 }
 
-/// Picks the German or English text from a catalog [`advent_puzzles::LocalizedText`].
+/// Picks the German or English text from a catalog [`LocalizedText`].
 #[must_use]
-pub(crate) const fn pick_text(text: advent_puzzles::LocalizedText, lang: Lang) -> &'static str {
+pub(crate) const fn pick_text(text: LocalizedText, lang: Lang) -> &'static str {
     text.pick(matches!(lang, Lang::De))
 }
 
@@ -237,8 +237,8 @@ impl AdventDuel {
     ///
     /// Automation settings (`SetPriorityHold`, the account's ability yields)
     /// are recorded too: the engine passes for the seat while they stand, and
-    /// the gateway's replay (`advent_puzzles::verify_solution`) only reaches
-    /// the same win when it applies them at the same place.
+    /// the gateway's replay (`baylee_gamehost::advent_puzzles::verify_solution`)
+    /// only reaches the same win when it applies them at the same place.
     pub(crate) fn record_submitted(&mut self, action: &PlayerAction) {
         let Some(active) = self.active.as_mut() else {
             return;
@@ -300,8 +300,8 @@ fn spawn_puzzle_host(
     door: u8,
     lang: Lang,
 ) -> Result<(&'static AdventPuzzleMeta, InstalledHost), String> {
-    let meta = advent_puzzles::meta(door).ok_or_else(|| format!("unknown advent door {door}"))?;
-    let preset = advent_puzzles::preset(door).map_err(|err| err.to_string())?;
+    let meta = baylee_advent::meta(door).ok_or_else(|| format!("unknown advent door {door}"))?;
+    let preset = baylee_advent::preset(door).map_err(|err| err.to_string())?;
     let you = Phrase::AdventYou.text(lang);
     let opponent = pick_text(meta.opponent, lang);
     let host = crate::host::install(&preset, PlayerId::new(0), &[you, opponent])
@@ -799,7 +799,7 @@ mod tests {
             assert!(!meta.goal.de.is_empty());
             assert!(!meta.goal.en.is_empty());
             assert!(meta.max_turns >= 1);
-            let preset = advent_puzzles::preset(door).expect("preset builds cleanly");
+            let preset = baylee_advent::preset(door).expect("preset builds cleanly");
             assert!(preset.validate().is_ok(), "door {door} preset validates");
         }
     }
