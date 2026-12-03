@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -18,6 +19,7 @@ from critic5.fit import collect, critic_values, frame_k
 from policy_training4.targets import prepare_policy_targets, probability_contract
 from recurrent_ppo4.checkpoint import load_policy
 from test_critic_prefit4 import GAMES, small_net, write_collection
+from value_calibration4.checkpoint import file_digest
 
 CPU = torch.device('cpu')
 
@@ -125,9 +127,9 @@ class Training(unittest.TestCase):
         root = Path(cls.directory.name)
         for name in 'abc':
             (root / name).mkdir()
-        cls.newest, cls.source, _ = write_collection(root / 'a', small_net(814))
+        cls.newest, cls.source, cls.admission = write_collection(root / 'a', small_net(814))
         # Converted before ready markers named seated decks.
-        cls.bare, _, _ = write_collection(root / 'c', small_net(814), seed=11)
+        cls.bare, cls.bare_source, cls.bare_admission = write_collection(root / 'c', small_net(814), seed=11)
         cls.decks = {game: [f'deck-{game % 3}', 'house'] for game in range(GAMES)}
         write_decks(cls.newest, cls.decks)
 
@@ -244,6 +246,38 @@ class Training(unittest.TestCase):
         marked = np.zeros(mask.shape, dtype=bool)
         marked[frames['segment'], frames['step']] = frames['certified']
         np.testing.assert_array_equal(marked, mask)
+
+    def test_ppo_reads_this_critic_on_a_collection_it_trained_on_only_when_told(self):
+        from recurrent_ppo4.driver import main as ppo
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+        def run(output, data, source, admission, *extra):
+            args = ['train_rl4', '--init', str(source), '--rollout-data', str(data), '--admission', str(admission),
+                    '--batch-size', '2', '--unroll', '3', '--device', 'cpu', '--episode-batch', '3', '--lr', '1e-4',
+                    '--target-kl', '1', '--max-steps', '1', '--loader-workers', '0',
+                    '--critic-checkpoint', str(self.out), '--out', str(output), *extra]
+            with patch('sys.argv', args), redirect_stdout(io.StringIO()), \
+                    patch('recurrent_ppo4.checkpoint.native_verify_admission'), \
+                    patch('recurrent_ppo4.checkpoint.native_source_digest', side_effect=file_digest):
+                ppo()
+            return torch.load(output / 'net.pt', weights_only=False)['full_ppo_contract']
+
+        newest = (self.newest, self.source, self.admission)
+        with self.assertRaisesRegex(ValueError, 'trained on this collection.*--critic-same-collection'):
+            run(root / 'refused', *newest)
+        self.assertFalse((root / 'refused').exists())
+        contract = run(root / 'allowed', *newest, '--critic-same-collection')
+        self.assertIs(contract['critic_same_collection'], True)
+        self.assertEqual(contract['critic_checkpoint_sha256'], file_digest(self.out))
+        # A collection it never trained on needs no flag, and takes none.
+        bare = (self.bare, self.bare_source, self.bare_admission)
+        with self.assertRaisesRegex(ValueError, 'was not trained on this collection'):
+            run(root / 'flagged', *bare, '--critic-same-collection')
+        self.assertNotIn('critic_same_collection', run(root / 'other', *bare))
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit), patch(
+                'sys.argv', ['train_rl4', '--init', str(self.source), '--rollout-data', str(self.newest),
+                             '--admission', str(self.admission), '--out', str(root / 'x'), '--critic-same-collection']):
+            ppo()
 
     def test_hold_outs_the_newest_collection_cannot_measure_or_unmarked_games_are_refused(self):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):

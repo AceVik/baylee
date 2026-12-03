@@ -178,6 +178,10 @@ def main() -> None:
                     help='A separately trained value network (full checkpoint, same encoder and rules as the data) '
                     'whose value is the advantages\' baseline instead of the policy\'s own head; the policy '
                     'checkpoint still acts, is replayed and gated. With --critic-prefit-steps its head is pre-fit')
+    ap.add_argument('--critic-same-collection',action='store_true',
+                    help='Let --critic-checkpoint be a critic whose train_critic5 report lists this collection among '
+                    'its training data: its values have then seen these outcomes and pull the advantages toward '
+                    'zero. Recorded in the contract')
     ap.add_argument('--value-trunk-grad',choices=('on','off'),default='on',
                     help='off: the value loss trains seat_value_head alone; the trunk, thinking block, recurrent '
                     'cell and h_norm learn from the policy loss only (the head reads its input detached)')
@@ -215,6 +219,8 @@ def main() -> None:
     if bool(args.critic_prefit_steps)!=(bool(args.critic_prefit_data)+args.critic_prefit_same_data==1):
         ap.error('--critic-prefit-steps needs exactly one of --critic-prefit-data DIR (an older collection) '
                  'and --critic-prefit-same-data, and they need it')
+    if args.critic_same_collection and not args.critic_checkpoint:
+        ap.error('--critic-same-collection belongs to --critic-checkpoint')
     if args.thinking_steps!=2 or args.max_shards or args.gamma!=1 or args.gae_lambda!=1:
         ap.error('Full-model pilot requires fixed K2, all shards and complete terminal-return targets gamma=lambda=1')
     resume_saved = None
@@ -249,7 +255,11 @@ def main() -> None:
         critic_hash=native_source_digest(critic_path)
         critic_saved=torch.load(critic_path,map_location='cpu',weights_only=False)
         critic=load_policy(critic_saved,device)
-        critic_encoder=critic_saved['encoder_version'];del critic_saved
+        critic_encoder=critic_saved['encoder_version']
+        # The collections a train_critic5 critic was fitted on (`critic5.sets` with trained histories).
+        critic_trained_on={entry['fingerprint'] for entry in critic_saved.get('critic5',{}).get('sets',())
+                           if entry['splits']['train']['histories']}
+        del critic_saved
     native_verify_admission(Path(args.rollout_data).expanduser(),source_path,Path(args.admission).expanduser())
     with ExitStack() as resources:
         dataset=D4.TrajectoryDataset4(Path(args.rollout_data).expanduser(),split='train',
@@ -263,6 +273,11 @@ def main() -> None:
         if critic is not None and (critic.rules.digest!=dataset.structure.digest
                                    or critic_encoder!=dataset.encoder_version):
             raise ValueError('Critic and rollout encoder or rule catalog differ')
+        if critic is not None and (dataset.fingerprint in critic_trained_on)!=args.critic_same_collection:
+            raise ValueError('The critic checkpoint was trained on this collection: its values have seen these '
+                             'outcomes; read it here only with --critic-same-collection'
+                             if not args.critic_same_collection else
+                             '--critic-same-collection, but the critic checkpoint was not trained on this collection')
         admission=select_learner_histories(dataset,args.admission,source_hash)
         prefit=None
         if args.critic_prefit_steps:
@@ -348,6 +363,9 @@ def main() -> None:
                                            data=prefit['fit_data_fingerprint'] or prefit['data'])
         if critic_hash is not None:
             contract['critic_checkpoint_sha256']=critic_hash
+        if args.critic_same_collection:
+            # Only a run that reads a critic fitted on its own collection names it.
+            contract['critic_same_collection']=True
         if args.value_trunk_grad=='off':
             # Only a run that cuts the value gradient names it.
             contract['value_trunk_grad']='off'
