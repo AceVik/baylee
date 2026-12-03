@@ -12,7 +12,7 @@ fn lowland_basilisk() -> CardIndex {
     card_index("effe239e-ade0-4ee2-99d7-f93b2f5ef585")
 }
 
-/// Lowland Basilisk (`effe239e-ade0-4ee2-99d7-f93b2f5ef585`) — {2}{G} 1/3 Creature — Basilisk (Partial):
+/// Lowland Basilisk (`effe239e-ade0-4ee2-99d7-f93b2f5ef585`) — {2}{G} 1/3 Creature — Basilisk:
 /// "Whenever this creature deals damage to a creature, destroy that creature at end of combat."
 #[test]
 fn lowland_basilisk_destroys_creature_dealt_combat_damage_at_end_of_combat() {

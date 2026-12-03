@@ -10,8 +10,8 @@ fn elven_rite() -> CardIndex {
     card_index("755dbf29-7484-444f-b5df-29ec4b4bbc82")
 }
 
-/// Elven Rite (`755dbf29-7484-444f-b5df-29ec4b4bbc82`) — {1}{G} Sorcery (Partial):
-/// "Put two +1/+1 counters on target creature."
+/// Elven Rite (`755dbf29-7484-444f-b5df-29ec4b4bbc82`) — {1}{G} Sorcery:
+/// Choosing one creature puts both counters on that creature.
 #[test]
 fn elven_rite_puts_two_plus_one_counters_on_target_creature() {
     let mut engine = Duel::new(SEED, forest())
