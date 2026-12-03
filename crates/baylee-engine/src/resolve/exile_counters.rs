@@ -51,8 +51,7 @@ fn eligible(
 fn exile_event(
     state: &mut GameState,
     res: &Resolution,
-    kind: baylee_cards_dsl::CounterKind,
-    n: u16,
+    counters: Option<(baylee_cards_dsl::CounterKind, u16)>,
 ) {
     let Some(card) = subjects::event_in_graveyard(state, res) else {
         return;
@@ -71,9 +70,10 @@ fn exile_event(
     );
     // A replacement may have redirected the move. Counters belong on the
     // exiled incarnation only, never on a card that went somewhere else.
-    if state
-        .object(card.object)
-        .is_some_and(|object| object.zone == crate::zone::Zone::Exile)
+    if let Some((kind, n)) = counters
+        && state
+            .object(card.object)
+            .is_some_and(|object| object.zone == crate::zone::Zone::Exile)
     {
         crate::replacement::put_counters_by(state, res.controller, card.object, kind, n);
     }
@@ -81,8 +81,12 @@ fn exile_event(
 
 pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     match op {
+        Effect::ExileEventFromGraveyard => {
+            exile_event(state, res, None);
+            None
+        }
         Effect::ExileEventFromGraveyardWithCounters { kind, n } => {
-            exile_event(state, res, kind, n);
+            exile_event(state, res, Some((kind, n)));
             None
         }
         Effect::ExileTargetsWithCounters { target, kind, n } => {

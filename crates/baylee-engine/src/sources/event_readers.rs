@@ -170,6 +170,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::IfEventObjectMatches { .. }
         | Effect::IfEventPowerAtLeast { .. }
         | Effect::MoveCounterToEvent { .. }
+        | Effect::ExileEventFromGraveyard
         | Effect::ExileEventFromGraveyardWithCounters { .. } => true,
         Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
             reads_target(*source)

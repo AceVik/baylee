@@ -10757,6 +10757,19 @@ impl Tx<'_> {
                 Some(vec!["Effect::exile(TargetSpec::EventObject)".to_string()])
             }
             ("Graveyard", "Exile")
+                if self.trigger_card_put_into_graveyard
+                    && !self.in_delayed
+                    && matches!(
+                        defined,
+                        "TriggeredNewCardLKICopy"
+                            | "TriggeredNewCard"
+                            | "TriggeredCardLKICopy"
+                            | "TriggeredCard"
+                    ) =>
+            {
+                Some(vec!["Effect::ExileEventFromGraveyard".to_string()])
+            }
+            ("Graveyard", "Exile")
                 if !self.in_delayed
                     && matches!(
                         self.trigger_mode.as_deref(),
@@ -10795,8 +10808,24 @@ impl Tx<'_> {
             ("Graveyard", "Hand") => Some(vec![
                 "Effect::GraveyardToHand { target: TargetSpec::EventObject }".to_string(),
             ]),
-            ("Graveyard", "Library") if p.peek("Shuffle") == Some("True") => self
-                .wave28a_self_dies_shuffle_into_library(p, defined, Some("Graveyard"), "Library"),
+            ("Graveyard", "Library") if p.peek("Shuffle") == Some("True") => {
+                let effects = self.wave28a_self_dies_shuffle_into_library(
+                    p,
+                    defined,
+                    Some("Graveyard"),
+                    "Library",
+                )?;
+                if self.trigger_card_put_into_graveyard {
+                    // The event records a single incarnation. Its owner still
+                    // shuffles if it has already left the graveyard (CR 701.24c).
+                    Some(vec![
+                        "Effect::GraveyardToTop { target: TargetSpec::EventObject }".to_string(),
+                        "Effect::ShuffleLibrary { who: PlayerRel::OwnerOfSource }".to_string(),
+                    ])
+                } else {
+                    Some(effects)
+                }
+            }
             ("Graveyard", "Library") if !p.has("Shuffle") => {
                 if let Some(fx) = Self::wave28_zones_event_graveyard_library_alt(p) {
                     return Some(fx);

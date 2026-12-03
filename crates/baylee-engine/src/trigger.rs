@@ -18,6 +18,7 @@ mod entry_keywords;
 mod event_groups;
 mod events;
 mod flanking;
+mod graveyard_entries;
 mod matching;
 mod provoke;
 mod radiation;
@@ -348,6 +349,7 @@ pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Ve
     );
     collect_emblems(state, lookup, events, &mut triggers);
     graveyard_triggers(state, lookup, events, &mut triggers);
+    graveyard_entries::collect(state, lookup, events, &mut triggers);
     monarch_triggers(state, events, &mut triggers);
     initiative_triggers(state, events, &mut triggers);
     watches::ring_triggers(state, events, &mut triggers);

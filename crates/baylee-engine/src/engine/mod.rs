@@ -1785,6 +1785,15 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                 extra = extra.wrapping_mul(31).wrapping_add(entry.seq);
                 extra = extra.wrapping_mul(31).wrapping_add(departure.fingerprint());
             }
+            if let Some(end) = entry.zone_change_end {
+                extra = extra
+                    .wrapping_mul(31)
+                    .wrapping_add(crate::state::structural_fingerprint(&(
+                        entry.seq,
+                        &entry.event,
+                        end,
+                    )));
+            }
             if let Some(observation) = entry.tap_observation {
                 extra = extra
                     .wrapping_mul(31)
@@ -2678,6 +2687,8 @@ mod flashback_tests;
 mod fog_disenchant_flow_tests;
 #[cfg(test)]
 mod for_each_count_tests;
+#[cfg(test)]
+mod graveyard_arrivals_tests;
 #[cfg(test)]
 mod graveyard_order_tests;
 #[cfg(test)]

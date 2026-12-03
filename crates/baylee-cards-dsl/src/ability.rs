@@ -1628,6 +1628,11 @@ pub enum Trigger {
         /// of a matching spell or ability (Valiant / `FirstTime$ True`).
         first_time_each_turn: bool,
     },
+    /// A card matching the filter arrives in a graveyard from another zone.
+    /// Reads the card and the trigger source after the event (CR 603.6c,
+    /// 603.10), once per card (CR 603.2c). Binds the new incarnation as
+    /// `EventObject` and that graveyard's owner as `EventPlayer`.
+    CardPutIntoGraveyard(&'static Filter),
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

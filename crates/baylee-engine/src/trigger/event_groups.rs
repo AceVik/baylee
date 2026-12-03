@@ -572,6 +572,7 @@ mod tests {
                 },
                 tap_observation: None,
                 departure: None,
+                zone_change_end: None,
                 damage_source_version: None,
                 excess_damage: 0,
             })

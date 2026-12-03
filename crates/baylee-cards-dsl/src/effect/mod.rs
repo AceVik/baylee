@@ -6810,6 +6810,8 @@ pub enum Effect {
         /// When `true`, record only the last pass's moved objects in `this_way`.
         per_pass_this_way: bool,
     },
+    /// Exile the exact card that entered a graveyard for this trigger.
+    ExileEventFromGraveyard,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

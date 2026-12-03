@@ -1706,6 +1706,21 @@ impl Tx<'_> {
         let (Some(origin), Some(dest), Some(valid)) = (origin, dest, valid) else {
             return self.deny("a `ChangesZone` trigger missing one of its three keys".to_string());
         };
+        if origin == "Any" && dest == "Graveyard" {
+            if self.in_granted_trigger
+                || (valid != "Card.Self"
+                    && valid.split(['.', '+', ',']).any(|a| a.trim() == "Self"))
+            {
+                return self.deny(format!("trigger on a move from `{origin}` to `{dest}`"));
+            }
+            let filter = if valid == "Card.Self" {
+                "Filter::This".to_string()
+            } else {
+                let expr = self.filter_expr_in_zone(&valid, true)?;
+                self.body.filter_static("TRIGGER", &expr)
+            };
+            return Some(format!("Trigger::CardPutIntoGraveyard(&{filter})"));
+        }
         if origin == "Battlefield" && dest == "Graveyard" && valid == "Creature.DamagedBy" {
             return Some("Trigger::DiesAfterDamageByThis(&Filter::CREATURE)".to_string());
         }
@@ -2820,7 +2835,18 @@ impl Tx<'_> {
                 Some(other) => return self.deny(format!("`NoResolvingCheck$ {other}`")),
             }
         };
-        let zone = Self::take_trigger_zone(&mode, &mut p);
+        let self_enters_graveyard = mode == "ChangesZone"
+            && p.peek("Origin") == Some("Any")
+            && p.peek("Destination") == Some("Graveyard")
+            && p.peek("ValidCard") == Some("Card.Self");
+        let zone = if self_enters_graveyard {
+            match p.take("TriggerZones").as_deref() {
+                None | Some("Graveyard") => ", zone = TriggerZone::Graveyard",
+                Some(other) => return self.deny(format!("graveyard arrival trigger in `{other}`")),
+            }
+        } else {
+            Self::take_trigger_zone(&mode, &mut p)
+        };
         self.trigger_self_etb_kicked = false;
         self.trigger_self_etb_kicked_with = None;
         self.trigger_self_spell_cond = None;
@@ -3205,6 +3231,8 @@ impl Tx<'_> {
             self.trigger_self_etb_kicked = trigger_self_etb_kicked;
             self.trigger_changes_zone_to_graveyard =
                 trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
+            self.trigger_card_put_into_graveyard =
+                trigger.starts_with("Trigger::CardPutIntoGraveyard(");
             self.trigger_changes_zone_to_graveyard_or_exile =
                 trigger.starts_with("Trigger::DiesOrExiled(");
             let parsed = self.read_charm_modes(&choices);
@@ -3212,6 +3240,7 @@ impl Tx<'_> {
             self.is_etb_self_trigger = false;
             self.trigger_self_etb_kicked = false;
             self.trigger_changes_zone_to_graveyard = false;
+            self.trigger_card_put_into_graveyard = false;
             self.trigger_changes_zone_to_graveyard_or_exile = false;
             self.damage_trigger_source_is_attached = false;
             let parsed = parsed?;
@@ -3233,6 +3262,8 @@ impl Tx<'_> {
         self.trigger_self_etb_kicked = trigger_self_etb_kicked;
         self.trigger_changes_zone_to_graveyard =
             trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
+        self.trigger_card_put_into_graveyard =
+            trigger.starts_with("Trigger::CardPutIntoGraveyard(");
         self.trigger_changes_zone_to_graveyard_or_exile =
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
@@ -3399,6 +3430,7 @@ impl Tx<'_> {
                 self.is_etb_self_trigger = false;
                 self.trigger_self_etb_kicked = false;
                 self.trigger_changes_zone_to_graveyard = false;
+                self.trigger_card_put_into_graveyard = false;
                 self.trigger_changes_zone_to_graveyard_or_exile = false;
                 self.trigger_blocks_creature = false;
                 self.damage_trigger_binds_source = false;
@@ -3425,6 +3457,7 @@ impl Tx<'_> {
         self.is_etb_self_trigger = false;
         self.trigger_self_etb_kicked = false;
         self.trigger_changes_zone_to_graveyard = false;
+        self.trigger_card_put_into_graveyard = false;
         self.trigger_changes_zone_to_graveyard_or_exile = false;
         self.trigger_blocks_creature = false;
         self.damage_trigger_binds_source = false;

@@ -3208,9 +3208,10 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
                 && !o.status.contains(crate::object::Status::PHASED_OUT)
                 && o.counters.get(*kind) >= *n
         }),
-        [Effect::ExileEventFromGraveyardWithCounters { .. }, ..] => {
-            subjects::event_in_graveyard(state, res).is_some()
-        }
+        [
+            Effect::ExileEventFromGraveyard | Effect::ExileEventFromGraveyardWithCounters { .. },
+            ..,
+        ] => subjects::event_in_graveyard(state, res).is_some(),
         [Effect::RemoveCountersFromChosenExile { owner, kind, n }, ..] => {
             !exile_counters::candidates(state, res, *owner, *kind, *n).is_empty()
         }

@@ -82,6 +82,7 @@ mod tests {
             },
             tap_observation: None,
             departure: None,
+            zone_change_end: None,
             damage_source_version: None,
             excess_damage: 0,
         }
@@ -98,6 +99,7 @@ mod tests {
                 place: None,
             },
             tap_observation: None,
+            zone_change_end: None,
             damage_source_version: None,
             excess_damage: 0,
             departure: Some(Box::new(Departure {
@@ -143,6 +145,7 @@ mod tests {
             },
             tap_observation: None,
             departure: None,
+            zone_change_end: None,
             damage_source_version: None,
             excess_damage: 0,
         };

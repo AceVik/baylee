@@ -1480,6 +1480,7 @@ impl Effect {
             | Effect::MayRemoveCountersSelfCreateTokens { .. }
             | Effect::MayExileTokensCreatedWithThisForCounters { .. }
             | Effect::ExileSourceWithCounters { .. }
+            | Effect::ExileEventFromGraveyard
             | Effect::ExileEventFromGraveyardWithCounters { .. }
             | Effect::ExileTargetsWithCounters { .. }
             | Effect::RemoveCountersFromChosenExile { .. }

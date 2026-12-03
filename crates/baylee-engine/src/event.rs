@@ -937,6 +937,10 @@ pub struct JournalEntry {
     /// Last battlefield information, present only on a departure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub departure: Option<Box<Departure>>,
+    /// End of the simultaneous instruction containing this zone change.
+    /// A single move with no recorded group is complete at its own row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone_change_end: Option<u64>,
     /// Identity and controller of the permanent when it tapped or untapped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tap_observation: Option<TapObservation>,
@@ -971,6 +975,8 @@ pub struct TapObservation {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Journal {
     entries: Arc<Vec<JournalEntry>>,
+    #[serde(skip)]
+    closed_zone_changes_through: u64,
 }
 
 impl Journal {
@@ -1013,6 +1019,7 @@ impl Journal {
             seq,
             event,
             departure: None,
+            zone_change_end: None,
             tap_observation,
             damage_source_version: None,
             excess_damage: 0,
@@ -1031,6 +1038,7 @@ impl Journal {
             seq,
             event,
             departure: None,
+            zone_change_end: None,
             tap_observation: None,
             damage_source_version,
             excess_damage: 0,
@@ -1070,6 +1078,38 @@ impl Journal {
         seq
     }
 
+    /// Mark the after-state of grouped graveyard arrivals. A nested
+    /// instruction closes its own event and cannot be folded into its caller.
+    pub(crate) fn close_zone_changes(&mut self, since: u64) {
+        let start = since.max(self.closed_zone_changes_through) as usize;
+        let end = self.last_seq();
+        self.closed_zone_changes_through = end;
+        if self.entries.get(start..).is_some_and(|entries| {
+            entries.iter().any(|entry| {
+                entry.seq != end
+                    && matches!(
+                        entry.event,
+                        GameEvent::ZoneChanged {
+                            to: Zone::Graveyard,
+                            ..
+                        }
+                    )
+            })
+        }) {
+            for entry in &mut Arc::make_mut(&mut self.entries)[start..] {
+                if matches!(
+                    entry.event,
+                    GameEvent::ZoneChanged {
+                        to: Zone::Graveyard,
+                        ..
+                    }
+                ) {
+                    entry.zone_change_end = Some(end);
+                }
+            }
+        }
+    }
+
     /// All entries in order.
     #[must_use]
     pub fn entries(&self) -> &[JournalEntry] {
@@ -1101,6 +1141,7 @@ impl Journal {
         if len < self.entries.len() {
             Arc::make_mut(&mut self.entries).truncate(len);
         }
+        self.closed_zone_changes_through = self.closed_zone_changes_through.min(len as u64);
     }
 
     /// Edits every entry in place, keeping its sequence number: the other

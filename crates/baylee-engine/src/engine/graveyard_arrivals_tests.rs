@@ -1,0 +1,263 @@
+use super::synthetic::{self, SyntheticLookup};
+use super::*;
+use baylee_cards_dsl::prelude::*;
+use baylee_core::color::{Color, ColorSet};
+
+const ME: PlayerId = PlayerId::new(0);
+const THEM: PlayerId = PlayerId::new(1);
+const SEAL: u32 = 4_000_141;
+const CLERK: u32 = 4_000_142;
+const CREATURE: u32 = 4_000_143;
+const SEED: u32 = 4_000_144;
+const SWEEPER: u32 = 4_000_145;
+const REPLACER: u32 = 4_000_146;
+
+const BLACK: ColorSet = ColorSet::of(Color::Black);
+static BLACK_OPPONENT_CARD: Filter = Filter::And(&[
+    Filter::HasColor(BLACK),
+    Filter::OwnedBy(PlayerRel::EachOpponent),
+]);
+static SEAL_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::CardPutIntoGraveyard(&Filter::Another),
+    &[Effect::ExileEventFromGraveyard]
+)];
+static CLERK_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::CardPutIntoGraveyard(&BLACK_OPPONENT_CARD),
+    &[Effect::gain_life(1)]
+)];
+static SEED_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::CardPutIntoGraveyard(&Filter::This),
+    &[
+        Effect::GraveyardToTop {
+            target: TargetSpec::EventObject
+        },
+        Effect::ShuffleLibrary {
+            who: PlayerRel::OwnerOfSource
+        },
+    ],
+    zone = TriggerZone::Graveyard
+)];
+static SWEEPS: &[AbilityDef] = &[
+    activated!(cost!(""), &[Effect::destroy_all(&Filter::CREATURE)]),
+    activated!(
+        cost!(""),
+        &[
+            Effect::Mill {
+                target: PlayerRel::You,
+                amount: Amount::Fixed(1)
+            },
+            Effect::destroy_all(&Filter::CREATURE),
+        ]
+    ),
+];
+static REPLACEMENT: &[AbilityDef] = &[AbilityDef::Replacement(
+    baylee_cards_dsl::ReplacementRule::ExileInsteadOfGraveyard {
+        filter: &Filter::Any,
+        origin: None,
+        owner: None,
+        controller_lki: None,
+        damaged_by: baylee_cards_dsl::DamagedByScope::Any,
+        link_to_source: false,
+        counter: None,
+    },
+)];
+
+fn game(mine: &[u32], theirs: &[u32]) -> Engine<SyntheticLookup> {
+    let black = Box::leak(Box::new(CardDef {
+        faces: Box::leak(Box::new([FaceDef {
+            color_indicator: BLACK,
+            ..synthetic::creature_face("Buried Scholar", 2, 2, &[])
+        }])),
+        ..*synthetic::creature(CREATURE, "Buried Scholar", 2, 2, &[])
+    }));
+    let seal = Box::leak(Box::new(CardDef {
+        abilities: SEAL_ABILITIES,
+        ..*synthetic::creature(SEAL, "Ossuary Seal", 2, 2, &[])
+    }));
+    let seed = Box::leak(Box::new(CardDef {
+        abilities: SEED_ABILITIES,
+        ..*synthetic::creature(SEED, "Roaming Seed", 2, 2, &[])
+    }));
+    let lookup = SyntheticLookup::new(vec![
+        black,
+        seal,
+        seed,
+        synthetic::land(CLERK, "Ossuary Clerk", CLERK_ABILITIES),
+        synthetic::land(SWEEPER, "Floodgate", SWEEPS),
+        synthetic::land(REPLACER, "Final Rest", REPLACEMENT),
+    ]);
+    let mut engine = Engine::new(&synthetic::preset_both(141, mine, theirs), lookup).unwrap();
+    synthetic::keep_mulligans(&mut engine);
+    drive(&mut engine, |engine| {
+        engine.state.turn.phase == Phase::FirstMain
+            && matches!(engine.pending(), Pending::Priority { player: ME, .. })
+    });
+    engine
+}
+
+fn drive(engine: &mut Engine<SyntheticLookup>, done: impl Fn(&Engine<SyntheticLookup>) -> bool) {
+    for _ in 0..100 {
+        if done(engine) {
+            return;
+        }
+        let pending = engine.pending().clone();
+        assert!(synthetic::walk_past(engine, &pending), "{pending:?}");
+    }
+    panic!("expected state was not reached: {:?}", engine.pending());
+}
+
+fn resolve_stack(engine: &mut Engine<SyntheticLookup>) {
+    drive(engine, |engine| {
+        engine.state.zones.list(ZoneLocation::Stack).is_empty()
+    });
+}
+
+fn move_card(engine: &mut Engine<SyntheticLookup>, object: ObjectId, to: ZoneLocation) {
+    engine
+        .state
+        .move_object(object, to, ZonePosition::Top, Cause::Effect)
+        .unwrap();
+}
+
+#[test]
+fn graveyard_arrivals_distinguish_simultaneous_destruction_and_a_separate_mill() {
+    for (ability, expected_exiles) in [(0, 0), (1, 1)] {
+        let mut engine = game(&[SEAL, SWEEPER], &[CREATURE, CREATURE]);
+        let source = synthetic::permanents(&engine, SWEEPER)[0];
+        let top = *engine
+            .state
+            .zones
+            .list(ZoneLocation::Library(ME))
+            .last()
+            .unwrap();
+        engine
+            .apply(
+                ME,
+                PlayerAction::ActivateAbility {
+                    source,
+                    ability_index: ability,
+                },
+            )
+            .unwrap();
+        resolve_stack(&mut engine);
+        assert_eq!(
+            engine.state.zones.list(ZoneLocation::Graveyard(THEM)).len(),
+            2
+        );
+        assert_eq!(
+            engine.state.zones.list(ZoneLocation::Exile(ME)).len(),
+            expected_exiles
+        );
+        if expected_exiles == 1 {
+            assert!(engine.state.zones.contains(top, ZoneLocation::Exile(ME)));
+        }
+    }
+}
+
+#[test]
+fn graveyard_arrivals_count_each_card_and_read_face_and_owner_in_the_graveyard() {
+    let mut engine = game(&[CLERK, SWEEPER, CREATURE], &[CREATURE, CREATURE]);
+    let source = synthetic::permanents(&engine, SWEEPER)[0];
+    let opponents = engine
+        .state
+        .battlefield_seen()
+        .filter(|&id| engine.state.object(id).unwrap().owner == THEM)
+        .collect::<Vec<_>>();
+    for &id in &opponents {
+        // A borrowed permanent goes to its actual owner's graveyard.
+        engine.state.object_mut(id).unwrap().controller = ME;
+        assert!(
+            engine
+                .state
+                .turn_permanent_face_down(id, FaceDownSpec::DEFAULT)
+        );
+    }
+    engine
+        .apply(
+            ME,
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+    resolve_stack(&mut engine);
+    assert_eq!(engine.state.players[0].life, 22);
+    assert!(opponents.iter().all(|&id| {
+        engine
+            .state
+            .zones
+            .contains(id, ZoneLocation::Graveyard(THEM))
+    }));
+}
+
+#[test]
+fn graveyard_arrivals_ignore_tokens_even_when_their_destination_is_graveyard() {
+    let mut engine = game(&[SEAL], &[]);
+    let token_name = engine.state.names.intern("Paperless Scholar");
+    let token = engine.state.create_bare(
+        THEM,
+        ObjectKind::Permanent,
+        token_name,
+        ZoneLocation::Battlefield,
+    );
+    let since = engine.state.journal.last_seq();
+    move_card(&mut engine, token, ZoneLocation::Graveyard(THEM));
+    assert!(
+        engine
+            .state
+            .zones
+            .contains(token, ZoneLocation::Graveyard(THEM))
+    );
+    assert!(crate::trigger::collect(&engine.state, &engine.lookup, since).is_empty());
+}
+
+#[test]
+fn graveyard_arrivals_ignore_replaced_events() {
+    let mut engine = game(&[SEAL, SWEEPER, REPLACER], &[CREATURE]);
+    let card = synthetic::permanents(&engine, CREATURE)[0];
+    let since = engine.state.journal.last_seq();
+    move_card(&mut engine, card, ZoneLocation::Graveyard(THEM));
+    assert!(engine.state.zones.contains(card, ZoneLocation::Exile(THEM)));
+    assert!(crate::trigger::collect(&engine.state, &engine.lookup, since).is_empty());
+}
+
+#[test]
+fn graveyard_arrivals_self_trigger_uses_its_owner_and_leaves_a_later_incarnation_alone() {
+    let mut engine = game(&[], &[SEED]);
+    let seed = synthetic::permanents(&engine, SEED)[0];
+    engine.state.object_mut(seed).unwrap().controller = ME;
+    let since = engine.state.journal.last_seq();
+    move_card(&mut engine, seed, ZoneLocation::Graveyard(THEM));
+    let first = engine.state.object(seed).unwrap().version;
+    let found = crate::trigger::collect(&engine.state, &engine.lookup, since);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].controller, THEM);
+    assert_eq!(found[0].event_player, Some(THEM));
+    assert_eq!(
+        found[0].event_object_identity.map(|(version, _)| version),
+        Some(first)
+    );
+    engine.collect_triggers();
+    assert_eq!(engine.state.zones.list(ZoneLocation::Stack).len(), 1);
+
+    move_card(&mut engine, seed, ZoneLocation::Exile(THEM));
+    move_card(&mut engine, seed, ZoneLocation::Graveyard(THEM));
+    // Let only the earlier trigger resolve.
+    engine.trigger_scan_seq = engine.state.journal.last_seq();
+    let since = engine.state.journal.last_seq();
+    resolve_stack(&mut engine);
+    assert!(
+        engine
+            .state
+            .zones
+            .contains(seed, ZoneLocation::Graveyard(THEM))
+    );
+    assert!(
+        engine.state.journal.entries()[since as usize..]
+            .iter()
+            .any(|entry| {
+                matches!(entry.event, GameEvent::Shuffled { player, .. } if player == THEM)
+            })
+    );
+}

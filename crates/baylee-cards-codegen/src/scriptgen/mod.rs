@@ -661,6 +661,8 @@ struct Tx<'a> {
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
+    /// The event object is the card as it arrived in the graveyard.
+    trigger_card_put_into_graveyard: bool,
     trigger_changes_zone_to_graveyard_or_exile: bool,
     /// Whether the cost being read belongs to `S: Mode$ AlternativeCost`,
     /// where `cast_wizard` pays `ExileFromHand`, `TapN` and multi-return
@@ -931,6 +933,7 @@ impl<'a> Tx<'a> {
             dual_kicker_remap: None,
             trigger_is_self: false,
             trigger_changes_zone_to_graveyard: false,
+            trigger_card_put_into_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,
             has_evoke: false,

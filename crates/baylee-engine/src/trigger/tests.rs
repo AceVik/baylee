@@ -469,6 +469,7 @@ fn damage_to_an_opponent_and_damage_dealt_to_this_count_their_events() {
         event,
         tap_observation: None,
         departure: None,
+        zone_change_end: None,
         damage_source_version: None,
         excess_damage: 0,
     };
@@ -530,6 +531,7 @@ fn being_dealt_damage_is_one_event_per_combat_step_and_counts_all_of_it() {
         event,
         tap_observation: None,
         departure: None,
+        zone_change_end: None,
         damage_source_version: None,
         excess_damage: 0,
     };
@@ -1061,6 +1063,7 @@ fn step_begin_each_other_player_fires_on_other_players_steps_and_not_yours() {
                 event: other_draw,
                 tap_observation: None,
                 departure: None,
+                zone_change_end: None,
                 damage_source_version: None,
                 excess_damage: 0,
             },

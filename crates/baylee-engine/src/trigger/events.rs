@@ -381,12 +381,21 @@ pub(super) fn tap_observer_controller(
     {
         return observation.controller;
     }
-    let end = moves.iter().find(|movement| movement.seq > entry.seq);
+    observer_controller_at(source, entry.seq, changes, moves)
+}
+
+pub(super) fn observer_controller_at(
+    source: &crate::object::GameObject,
+    seq: u64,
+    changes: &[ControlChange],
+    moves: &[ObjectMove],
+) -> PlayerId {
+    let end = moves.iter().find(|movement| movement.seq > seq);
     changes
         .iter()
         .find(|change| {
             change.object == source.id
-                && change.seq > entry.seq
+                && change.seq > seq
                 && end.is_none_or(|movement| change.seq < movement.seq)
         })
         .map_or(source.controller, |change| change.old)
@@ -689,20 +698,7 @@ pub(super) fn source_at_event_with_moves<'a>(
     if moves.is_empty() && (!look_back || current.zone == crate::zone::Zone::Battlefield) {
         return current;
     }
-    let subsequent_moves = moves.iter().filter(|m| m.seq > event_seq).count();
-    let at_event = if subsequent_moves == 0 {
-        current
-    } else {
-        let version = current
-            .version
-            .wrapping_sub(u32::try_from(subsequent_moves).expect("zone changes fit version"));
-        state
-            .source_object(baylee_core::ids::DamageSourceRef {
-                object: current.id,
-                version,
-            })
-            .unwrap_or(current)
-    };
+    let at_event = exact_object_at_event(state, current, moves, event_seq).unwrap_or(current);
     if !look_back || at_event.zone == crate::zone::Zone::Battlefield {
         return at_event;
     }
@@ -722,4 +718,25 @@ pub(super) fn source_at_event_with_moves<'a>(
             })
         })
         .unwrap_or(at_event)
+}
+
+/// Read the new incarnation at a forward-looking event. Without that exact
+/// object, a later incarnation cannot stand in for the one that triggered.
+pub(super) fn exact_object_at_event<'a>(
+    state: &'a GameState,
+    current: &'a crate::object::GameObject,
+    moves: &[ObjectMove],
+    seq: u64,
+) -> Option<&'a crate::object::GameObject> {
+    let later = moves.iter().filter(|movement| movement.seq > seq).count();
+    if later == 0 {
+        return Some(current);
+    }
+    let version = current
+        .version
+        .wrapping_sub(u32::try_from(later).expect("zone changes fit version"));
+    state.source_object(baylee_core::ids::DamageSourceRef {
+        object: current.id,
+        version,
+    })
 }
