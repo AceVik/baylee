@@ -61,20 +61,27 @@ def compute_reverse_gae(
     return adv_out, ret_out
 
 
-# A collated batch held at most 438 MB per 32 x 32 frames (428 kB a frame) on an E10 collection of
-# 256 histories; padding every frame to the batch's longest menu (`cand_dsl`) is most of it.
-COLLATED_FRAME_BYTES = 512 * 1024
+# Collated bytes a frame on an E10 collection of 256 histories: 163 kB on average in 32-lane
+# batches and 243 kB in 128-lane ones, at most 446 kB. A batch pads every frame to its longest
+# menu (`cand_dsl` is most of it), so wider batches pad more; the rows a worker decodes come to
+# 17 to 36 % of its batch on average, at most 82 %.
+TYPICAL_FRAME_BYTES = 256 * 1024
+WORST_FRAME_BYTES = 512 * 1024
 
 
 def loader_workers(requested, cores, lanes, unroll, shm, available):
-    """Forked collation workers: `requested`, or with -1 the cores less two, as many as half of
-    `shm` (bytes of /dev/shm) and half of `available` memory hold, else none. A worker's finished
-    batch and up to two in the parent wait in /dev/shm; a worker building one holds two more."""
+    """Forked collation workers: `requested`, or with -1 the cores less two, as many as these hold,
+    else none. Each worker's finished batch and up to two in the parent wait in /dev/shm (`shm`
+    bytes): they fit in 0.8 of it even if every one is as large as the largest seen, since a full
+    tmpfs ends a worker by SIGBUS. At typical batches, each worker's own pages, the rows and
+    padded batch it builds, and the batches in /dev/shm (memory too) fit in 0.6 of `available`."""
     if requested >= 0:
         return requested
-    batch = lanes * unroll * COLLATED_FRAME_BYTES
     from training4.memory_budget import WORKER_BASE
-    return max(0, min(cores - 2, int(.5 * shm // batch) - 2, int(.5 * available // (WORKER_BASE + 3 * batch))))
+    typical, worst = lanes * unroll * TYPICAL_FRAME_BYTES, lanes * unroll * WORST_FRAME_BYTES
+    by_shm = int(.8 * shm // worst) - 2
+    by_memory = int((.6 * available - 2 * typical) // (WORKER_BASE + 3 * typical))
+    return max(0, min(cores - 2, by_shm, by_memory))
 
 
 def host_budget():
