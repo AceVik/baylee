@@ -94,7 +94,7 @@
 //! payment under way of one player never answers the other's questions.
 
 use baylee_client_core::automation::{
-    self, AutoAnswer, PhaseOrders, RAIL_ROWS, RailPreset, RailRow, RailSide, Situation,
+    self, AutoAnswer, PhaseOrders, RAIL_ROWS, RailPreset, RailRow, RailSide, RailStop, Situation,
 };
 use baylee_client_core::decision;
 use baylee_client_core::manaplan::Plan;
@@ -245,7 +245,7 @@ impl WakeFilter {
         for side in RailSide::BOTH {
             for row in RAIL_ROWS {
                 if row.grants_priority() && !stops.contains(&(side, row)) {
-                    orders.toggle(side, row);
+                    orders.set(side, row, RailStop::Skip);
                 }
             }
         }
@@ -351,7 +351,7 @@ impl WakeFilter {
                         RailSide::Theirs => named(&stops.theirs),
                     };
                     if !keep {
-                        orders.toggle(side, row);
+                        orders.set(side, row, RailStop::Skip);
                     }
                 }
             }
