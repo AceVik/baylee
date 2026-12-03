@@ -121,6 +121,12 @@ the database. This variable is not read by shipped services.
   them to absolute paths for a launch; use the actual Python minor version).
   PyTorch 2.15 no longer installs cuRAND itself; the trainer explicitly depends
   on `cuda-toolkit[curand]` because the ONNX provider requires `libcurand.so.10`.
+  `seat4 ranked` (Baylee AI in Ranked) takes any provider `baylee-driver`
+  knows (`webgpu`, `migraphx`, `openvino`, … or `auto`) when the binary is
+  built with it, strictly and with one net for every match; Baylee AI runs
+  with `BAYLEE_EP=webgpu` on acenb, built with `onnx-webgpu`, with
+  `LD_LIBRARY_PATH` naming the directory of the build's `libwebgpu_dawn.so`
+  (`docs/trained-ai.md` §"Baylee AI in Ranked").
 - `train_ops pipeline --manifest <path>` specifies every stage as a literal
   argument array, including its evaluation binary and `eval4 --threads` limit.
   Each ONNX session uses one CPU

@@ -390,6 +390,19 @@ impl BatchedNet4 {
         Ok(())
     }
 
+    /// Opens the lanes that steps of `thinking` thinking steps run on (`0`
+    /// for observations) now rather than at their first step, so a provider
+    /// that compiles its graph does so before a game waits on it.
+    ///
+    /// # Errors
+    /// A depth graph that does not open.
+    pub fn open_lanes(&self, thinking: impl IntoIterator<Item = u8>) -> anyhow::Result<()> {
+        for k in thinking {
+            self.queue_for(super::depth_graph(k))?;
+        }
+        Ok(())
+    }
+
     fn queue_for(&self, depth: u8) -> anyhow::Result<SharedQueue> {
         let mut lanes = self.lanes();
         if let Some(lane) = lanes.get(&depth) {

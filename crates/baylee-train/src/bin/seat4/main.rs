@@ -585,6 +585,12 @@ fn policy_mode_name(args: &Args) -> &'static str {
 }
 
 fn load_brain(policy: &Policy, model: &std::path::Path) -> anyhow::Result<NetPlayer4> {
+    check_live_encoder(model)?;
+    configure_brain(policy, NetPlayer4::load_with(model, policy.catalog)?)
+}
+
+/// Refuses a model the live wire cannot feed.
+fn check_live_encoder(model: &std::path::Path) -> anyhow::Result<()> {
     // `live4::brain` says the rest; Encoder 10 reads the views Encoder 7 reads.
     anyhow::ensure!(
         !matches!(
@@ -593,7 +599,12 @@ fn load_brain(policy: &Policy, model: &std::path::Path) -> anyhow::Result<NetPla
         ),
         "Encoders 8 and 9 require versioned context on the wire; use offline eval4"
     );
-    let mut brain = NetPlayer4::load_with(model, policy.catalog)?
+    Ok(())
+}
+
+/// Sets `policy` on a loaded `brain`, owned or shared.
+fn configure_brain(policy: &Policy, brain: NetPlayer4) -> anyhow::Result<NetPlayer4> {
+    let mut brain = brain
         .with_policy_mode(if policy.raw {
             PolicyMode4::Raw
         } else {

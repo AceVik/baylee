@@ -481,6 +481,7 @@ fn pilot(label: &str) -> NetPilot {
         catalog: CatalogPolicy4::Drift,
         unread: compat::Unread::default(),
         broken: Mutex::new(None),
+        engine: Engine::Cpu,
     }
 }
 

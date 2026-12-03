@@ -3633,7 +3633,7 @@ too narrow.
 `seat4 ranked` is the ranked runner (`baylee_seat::ranked::cli`, `docs/llm-seat.md` §"The ranked runner"; the same flags as
 `baylee-seat ranked` but `--level`) with the trained net as its pilot (`seat4/ranked.rs`): the runner signs in with its runner token, offers the
 account's decks, takes each match's admission and keeps its sessions; the pilot only plays a match's seat. Built as `seat4` is
-(`cargo build --release -p baylee-train --features live-seat --bin seat4`, CPU only, `BAYLEE_EP=cuda` refused):
+(`cargo build --release -p baylee-train --features live-seat --bin seat4`; with `onnx-webgpu` too for a GPU, see **Where it runs** below):
 
 ```text
 seat4 ranked --model <export dir> --central live --account <id | Name#tag> --token-file $CREDENTIALS_DIRECTORY/runner-token \
@@ -3648,7 +3648,8 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
   temperature, no search student. The export's card catalog is bound the closest way this build allows, exact, else the strict superset,
   else drift (§"Card catalog compatibility"), and the start line says which: `r1-4eb` on the catalog of 27 November binds only by drift,
   1,095 cards withdrawn and 14,141 appended since its export. The net is loaded once at start (about 12 s and 1.1 GB on bigace), so a
-  model that does not load never offers, and again for each match, one brain a match: `max_games` 1 or 2.
+  model that does not load never offers, and again for each match, one brain a match: `max_games` 1 or 2. With `BAYLEE_EP`
+  naming a GPU, one net serves every match instead (below).
 - **Its memory.** The net's recurrent state is the game it saw from its opening, and a snapshot does not give back what it missed. So a
   socket that drops or fails, a frame or an observation it cannot take, a refused answer, and a first socket that opens mid-game (a
   runner that restarted and resumes a match: the seat's first question must be whether it keeps its opening hand,
@@ -3657,6 +3658,15 @@ seat4 ranked --model <export dir> --central live --account <id | Name#tag> --tok
   hands that match over too and makes no further offer.
 - **Pace.** A real decision is not answered sooner than `--min-think-ms` after the frame that completed its question, so a person can
   follow; a pass, a step of paying mana and a forced answer go at once (`LiveSeat4::paced`).
+- **Where it runs.** On the CPU by default (`BAYLEE_EP` unset, empty or `cpu`), sessions of its own for every match. With `BAYLEE_EP`
+  naming an accelerator the build carries, `baylee-driver` opens one net for the whole process on it (`BatchedNet4::load_with_hardware`,
+  the FP32 graph, at most four rows a call, both depth graphs opened before the first offer) and every match's player is built on it
+  (`NetPlayer4::shared`). The provider is strict: one the build lacks or that does not start stops the runner instead of playing on the
+  CPU unseen. The start line and every match record name it (`engine`). On acenb (Radeon 780M, 03.12.2026, the commander export of that
+  day, 2,000 decision rows of recorded games through `hw_capture4`/`hw_bench`): WebGPU (`--features live-seat,onnx-webgpu`, Vulkan through
+  Dawn; the binary needs the `libwebgpu_dawn.so` the build copies beside it on its library path) chose as the FP32 CPU net did at 590 of
+  590 decisions, 24 ms a step alone and 96 steps a second at four rows a call with the CPU nearly idle; the CPU took 35 ms a step on one
+  core, 15 ms on four, and 97 steps a second as four one-thread sessions. MIGraphX did not start there (ROCm 7's `libhiprtc` is missing).
 - **What it says.** Nothing to the table: the wire has no kind for a trained net (`v1::SeatMind`), and none is borrowed. People see
   Baylee AI through Central's badge. Each match's transcript (the runner's, under `--state`) is written in the bridge's own notes
   (`baylee_seat::transcript`): each question (`asked`) and its answer (`answered`, by `mind` for the policy or `house` for the

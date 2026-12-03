@@ -16,6 +16,13 @@
 //! trained net (`v1::SeatMind`), and none is borrowed. People see Baylee AI
 //! through Central's badge, kind `net`.
 //!
+//! **Where the net runs.** By default on the CPU, a set of sessions of its own
+//! for every match, loaded as the match begins. With `BAYLEE_EP` naming an
+//! accelerator this build carries, the driver (`baylee_driver`) opens one net
+//! for the whole process on it, strictly (a provider that does not start
+//! stops the runner rather than playing on the CPU unseen), and every
+//! match's player is built on that net ([`Engine::Driver`]).
+//!
 //! Nothing here is training data. The ranked path keeps no journal, no
 //! decision audit and no report file; each match's transcript (the runner's,
 //! under `--state`) gets one line of the net's counts, and standard output
@@ -26,12 +33,14 @@ pub mod flight;
 mod tests;
 
 use std::path::{Path, PathBuf};
+use std::str::FromStr as _;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context as _, ensure};
 use baylee_account::ranked::ai::{AiKind, ranked_profile};
 use baylee_core::ids::PlayerId;
+use baylee_driver::{AcceleratorKind, GraphPrecision, HardwareConfig};
 use baylee_protocol::v1::SeatMind;
 use baylee_seat::bridge::Played;
 use baylee_seat::link::Table as _;
@@ -41,7 +50,7 @@ use baylee_seat::seat::{AnsweredCounts, Outcome};
 use baylee_seat::{DeckList, Stats};
 use baylee_train::cardstructure::{compat, digest};
 use baylee_train::live4::{Brain4, LiveSeat4};
-use baylee_train::netplay4::{CatalogPolicy4, NetPlayer4};
+use baylee_train::netplay4::{BatchLimits4, BatchedNet4, CatalogPolicy4, NetPlayer4};
 use clap::Parser as _;
 use flight::Flown;
 
@@ -79,6 +88,75 @@ pub struct NetPilot {
     unread: compat::Unread,
     /// Why it cannot take a game, once a load failed.
     broken: Mutex<Option<String>>,
+    /// Where its steps run.
+    engine: Engine,
+}
+
+/// Where the net's steps run.
+enum Engine {
+    /// A set of CPU sessions of its own for every match
+    /// ([`NetPlayer4::load_with`]), loaded as the match begins.
+    Cpu,
+    /// One net for the whole process on the accelerator `BAYLEE_EP` names,
+    /// opened by the driver; every match's player is built on it
+    /// ([`NetPlayer4::shared`]) and their steps queue for its calls.
+    Driver {
+        net: Arc<BatchedNet4>,
+        accelerator: AcceleratorKind,
+    },
+}
+
+/// Rows one call of the shared net takes at most: the matches the runner
+/// plays at once on acenb (Central's `max_games` for the account).
+const ROWS_PER_CALL: usize = 4;
+
+impl Engine {
+    /// The engine `BAYLEE_EP` asks for: the CPU when it is unset, empty or
+    /// `cpu`; otherwise the driver's provider, strictly, so a provider this
+    /// build lacks or that does not start is an error here. `auto` takes the
+    /// first provider this build carries, the CPU only when it carries none.
+    fn from_env(model: &Path, catalog: CatalogPolicy4) -> anyhow::Result<Self> {
+        let raw = match std::env::var("BAYLEE_EP") {
+            Ok(raw) => raw,
+            Err(std::env::VarError::NotPresent) => return Ok(Self::Cpu),
+            Err(err) => return Err(err).context("BAYLEE_EP"),
+        };
+        if raw.trim().is_empty() {
+            return Ok(Self::Cpu);
+        }
+        let accelerator = AcceleratorKind::from_str(&raw)?.resolve_auto();
+        if accelerator == AcceleratorKind::Cpu {
+            return Ok(Self::Cpu);
+        }
+        super::check_live_encoder(model)?;
+        let hardware = HardwareConfig {
+            accelerator,
+            // The FP32 graph, as on the CPU: on acenb's 780M through WebGPU
+            // it chose as the CPU did at every one of 590 decisions of real
+            // games (`hw_bench --mode parity`, 03.12.2026); an `fp16`
+            // export beside it is not measured.
+            precision: GraphPrecision::Fp32,
+            graceful_cpu_fallback: false,
+            ..HardwareConfig::default()
+        };
+        let net = BatchedNet4::load_with_hardware(
+            model,
+            BatchLimits4::for_rows(ROWS_PER_CALL),
+            catalog,
+            &hardware,
+            1,
+        )?;
+        net.open_lanes([0, baylee_train_ops::measured::THINKING_STEPS])?;
+        Ok(Self::Driver { net, accelerator })
+    }
+
+    /// The provider's name, for the start log and the records.
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Driver { accelerator, .. } => accelerator.as_str(),
+        }
+    }
 }
 
 impl NetPilot {
@@ -102,7 +180,13 @@ impl NetPilot {
         };
         let unread = compat::Unread::of(&compared);
         drop(compared);
-        drop(load(&selected.model, catalog).context("load the net")?);
+        let engine = Engine::from_env(&selected.model, catalog)
+            .context("open the net where BAYLEE_EP says")?;
+        let first = match &engine {
+            Engine::Cpu => load(&selected.model, catalog),
+            Engine::Driver { net, .. } => shared(net, catalog),
+        };
+        drop(first.context("load the net")?);
         Ok(Self {
             model: selected.model,
             label: selected.label,
@@ -111,6 +195,7 @@ impl NetPilot {
             catalog,
             unread,
             broken: Mutex::new(None),
+            engine,
         })
     }
 
@@ -130,11 +215,18 @@ impl NetPilot {
             ),
         };
         format!(
-            "seat4 {}: the net {} (net.pt {}) at depth {} with the measured rule groups, greedy; {reads}",
+            "seat4 {}: the net {} (net.pt {}) at depth {} with the measured rule groups, greedy; {reads}; {}",
             baylee_build::short(),
             self.label,
             &self.sha256[..12.min(self.sha256.len())],
             baylee_train_ops::measured::THINKING_STEPS,
+            match &self.engine {
+                Engine::Cpu => "on the CPU, sessions of its own for every match".to_owned(),
+                Engine::Driver { .. } => format!(
+                    "on {} through the driver, one net for every match",
+                    self.engine.name()
+                ),
+            },
         )
     }
 
@@ -173,6 +265,7 @@ impl NetPilot {
             "thinking_steps": baylee_train_ops::measured::THINKING_STEPS,
             "rule_groups": baylee_train_ops::measured::RULE_GROUPS,
             "catalog": self.catalog,
+            "engine": self.engine.name(),
             "flown": flown,
             "turns": core.turn(),
             "rule_refs_left_out": rule_refs_left_out,
@@ -182,15 +275,22 @@ impl NetPilot {
     }
 }
 
-/// The measured net in `model`, its catalog bound by `catalog`.
+/// What Baylee AI plays at, its catalog bound by `catalog`.
+fn measured(catalog: CatalogPolicy4) -> super::Policy {
+    super::Policy {
+        catalog,
+        ..super::Policy::measured()
+    }
+}
+
+/// The measured net in `model` on CPU sessions of its own.
 fn load(model: &Path, catalog: CatalogPolicy4) -> anyhow::Result<NetPlayer4> {
-    super::load_brain(
-        &super::Policy {
-            catalog,
-            ..super::Policy::measured()
-        },
-        model,
-    )
+    super::load_brain(&measured(catalog), model)
+}
+
+/// A measured player on the process's shared `net`.
+fn shared(net: &Arc<BatchedNet4>, catalog: CatalogPolicy4) -> anyhow::Result<NetPlayer4> {
+    super::configure_brain(&measured(catalog), NetPlayer4::shared(net))
 }
 
 impl Pilot for NetPilot {
@@ -219,8 +319,14 @@ impl Pilot for NetPilot {
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
             let match_id = uuid::Uuid::from_bytes(seat.link.assignment().match_id);
-            let (model, catalog) = (self.model.clone(), self.catalog);
-            let loaded = tokio::task::spawn_blocking(move || load(&model, catalog)).await;
+            let catalog = self.catalog;
+            let loaded = match &self.engine {
+                Engine::Cpu => {
+                    let model = self.model.clone();
+                    tokio::task::spawn_blocking(move || load(&model, catalog)).await
+                }
+                Engine::Driver { net, .. } => Ok(shared(net, catalog)),
+            };
             let Ok(Ok(brain)) = loaded else {
                 let why = "the net's model could not be loaded";
                 self.break_with(why);
@@ -332,11 +438,7 @@ struct Args {
 /// ([`baylee_seat::ranked::cli::run`]).
 pub fn main() -> anyhow::Result<()> {
     let args = Args::parse_from(std::env::args_os().skip(1));
-    // The net plays on the CPU; the GPU belongs to training.
-    ensure!(
-        std::env::var("BAYLEE_EP").as_deref() != Ok("cuda"),
-        "seat4 uses CPU inference; unset BAYLEE_EP or set it to cpu"
-    );
+    // The net plays where `BAYLEE_EP` says (`Engine::from_env`).
     let pilot = NetPilot::new(&args.model, &args.net_label)?;
     eprintln!("{}", pilot.told());
     let runtime = tokio::runtime::Builder::new_multi_thread()

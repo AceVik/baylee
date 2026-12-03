@@ -52,6 +52,10 @@ onnx-cuda = ["onnx", "ort/cuda", "baylee-driver/cuda"]
 onnx-openvino = ["onnx", "baylee-driver/openvino"]
 onnx-coreml = ["onnx", "baylee-driver/coreml"]
 onnx-directml = ["onnx", "baylee-driver/directml"]
+# Any GPU through Dawn (Vulkan on Linux): Baylee AI on acenb's Radeon 780M
+# (`seat4 ranked` with `BAYLEE_EP=webgpu`). The binary needs the
+# `libwebgpu_dawn.so` the build copies beside it on its library path.
+onnx-webgpu = ["onnx", "baylee-driver/webgpu"]
 # A language model in an arena chair (`arena --llm`), through the seat
 # bridge's mind (`baylee_seat::llm::ApiMind`). In no gate: it is measured on
 # the trainer's machine against a model server on loopback.
