@@ -22,6 +22,7 @@ mod animate_and_attach;
 mod assignment_restrictions;
 mod attacking_tokens;
 mod aura_graveyard_cohort;
+mod aura_library_search;
 mod battle_sba;
 mod blocks;
 mod branches;

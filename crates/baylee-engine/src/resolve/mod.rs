@@ -383,6 +383,28 @@ pub struct Resolution {
 }
 
 impl Resolution {
+    /// Keep a private search's chosen Aura in view for its searcher while
+    /// that same player chooses the host. The unchosen library stays hidden.
+    pub(crate) fn inspected_aura_for(
+        &self,
+        state: &GameState,
+        asked: Option<PlayerId>,
+    ) -> Option<&ObjectId> {
+        let Some(AwaitingOp::Entry {
+            after: Some(after_entry::AfterEntry::ShuffleAfterForeignFind { searcher, find, .. }),
+            ..
+        }) = &self.awaiting
+        else {
+            return None;
+        };
+        (asked == Some(*searcher)
+            && state.entries.choosing_aura_host() == Some(find.object)
+            && state.object(find.object).is_some_and(|object| {
+                object.zone == crate::zone::Zone::Library && object.version == find.version
+            }))
+        .then_some(&find.object)
+    }
+
     /// Choices already made by earlier players during a sequential APNAP
     /// selection whose outcome happens simultaneously (CR 101.4b, CR 101.4d).
     pub(crate) fn held_choices(&self, state: &GameState) -> Vec<HeldChoice> {

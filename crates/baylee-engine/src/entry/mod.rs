@@ -504,6 +504,12 @@ impl Entries {
         };
         Some((self.pending.front()?.object, mods))
     }
+    pub(crate) fn choosing_aura_host(&self) -> Option<ObjectId> {
+        if matches!(self.question, Some(Question::AuraHost)) {
+            return self.pending.front().map(|entry| entry.object);
+        }
+        None
+    }
     pub(crate) fn has_after(&self) -> bool {
         !self.after.is_empty()
     }

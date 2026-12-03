@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary
 use super::*;
+use crate::zone::Zone;
 
 /// One library search, as the three search effects describe it.
 #[derive(Clone, Copy)]
@@ -640,6 +641,104 @@ pub(super) fn finish_shuffle(state: &mut GameState, res: &Resolution, library: P
     ) {
         state.shuffle_library(library);
     }
+}
+
+/// One card taken from a foreign library, before the move attempts entry.
+#[derive(Clone, Copy, Debug, Hash)]
+pub struct BattlefieldFind {
+    pub(super) object: ObjectId,
+    pub(super) version: u32,
+    pub(super) controller: PlayerId,
+    pub(super) base_controller: PlayerId,
+    pub(super) kind: ObjectKind,
+    pub(super) tapped: bool,
+}
+
+/// Whether this search puts a single foreign card into play, then shuffles.
+/// Searches that put the find on top use the opposite order.
+pub(super) fn is_foreign_battlefield_find(
+    res: &Resolution,
+    library: PlayerId,
+    searcher: PlayerId,
+    finds: &[baylee_cards_dsl::Find],
+) -> bool {
+    library != searcher
+        && matches!(finds, [find] if *find == baylee_cards_dsl::Find::BATTLEFIELD)
+        && matches!(
+            res.effects.get(res.pc),
+            Some(Effect::SearchLibraryOf {
+                library: PlayerRel::Chosen | PlayerRel::ControllerOfTarget,
+                owner_searches: false,
+                ..
+            })
+        )
+}
+
+/// True when entry work must finish before this search resumes.
+pub(super) fn put_foreign_battlefield_find(
+    state: &mut GameState,
+    res: &mut Resolution,
+    library: PlayerId,
+    searcher: PlayerId,
+    found: Option<ObjectId>,
+) -> bool {
+    let Some(object) = found.and_then(|id| state.object_mut(id)) else {
+        finish_shuffle(state, res, library);
+        return false;
+    };
+    let find = BattlefieldFind {
+        object: object.id,
+        version: object.version,
+        controller: object.controller,
+        base_controller: object.base_controller,
+        kind: object.kind,
+        tapped: object.status.contains(crate::object::Status::TAPPED),
+    };
+    object.kind = ObjectKind::Permanent;
+    object.set_controller(searcher);
+    state.entries.set_putter(searcher);
+    let _ = state.move_object(
+        find.object,
+        ZoneLocation::Battlefield,
+        ZonePosition::Top,
+        Cause::Effect,
+    );
+    if state.entries.contains(find.object) {
+        res.awaiting = Some(AwaitingOp::Entry {
+            next: None,
+            after: Some(super::after_entry::AfterEntry::ShuffleAfterForeignFind {
+                library,
+                searcher,
+                find,
+            }),
+        });
+        return true;
+    }
+    finish_battlefield_find(state, res, library, find);
+    false
+}
+
+pub(super) fn finish_battlefield_find(
+    state: &mut GameState,
+    res: &mut Resolution,
+    library: PlayerId,
+    find: BattlefieldFind,
+) {
+    if let Some(object) = state.object_mut(find.object) {
+        if object.zone == Zone::Library && object.version == find.version {
+            object.controller = find.controller;
+            object.base_controller = find.base_controller;
+            object.kind = find.kind;
+            state.restore_tapped(find.object, find.tapped);
+        } else if object.zone == Zone::Battlefield && object.version == find.version.wrapping_add(1)
+        {
+            res.subject.found.push(baylee_core::ids::DamageSourceRef {
+                object: find.object,
+                version: object.version,
+            });
+        }
+    }
+    finish_shuffle(state, res, library);
 }
 
 /// Consent precedes inspection; declining never shuffles the library.
