@@ -188,8 +188,14 @@ pub(crate) fn unblocked_damage_owed(
                 .unblocked_damage_choice(info.creature)
                 .is_some()
             || combat_damage_amount(state, info.creature) <= 0
-            || active_damage_recipient(state, info.creature).is_none()
             || !may_assign_as_though_unblocked(state, info.creature)
+        {
+            continue;
+        }
+        // An attacker whose defender left combat still chooses between no
+        // assignment and assignment to its blockers (CR 506.4c, 510.1c).
+        if active_damage_recipient(state, info.creature).is_none()
+            && live_blockers(state, info.creature).is_empty()
         {
             continue;
         }

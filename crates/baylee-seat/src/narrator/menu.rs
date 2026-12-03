@@ -1625,7 +1625,7 @@ fn yes_no_words(
                 "Have {} assign its combat damage as though it weren't blocked?",
                 table.named(*attacker)
             ),
-            "assign combat damage to what it is attacking as though unblocked".into(),
+            "assign combat damage to its defender if still in combat, otherwise assign none".into(),
             "assign combat damage to its blockers".into(),
         ),
         YesNoPrompt::Endure(n) => (

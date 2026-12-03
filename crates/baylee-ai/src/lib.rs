@@ -1133,7 +1133,7 @@ impl HeuristicAgent {
                         .iter()
                         .find(|a| a.creature == attacker)
                         .is_none_or(|att| match att.defending {
-                            baylee_core::ids::Defender::Player(def_id) => {
+                            Defender::Player(def_id) => {
                                 let power = view
                                     .object(attacker)
                                     .and_then(|o| o.power)
@@ -1154,7 +1154,9 @@ impl HeuristicAgent {
                                             })
                                     })
                             }
-                            _ => true,
+                            Defender::Planeswalker(id) | Defender::Battle(id) => {
+                                view.battlefield.iter().any(|object| object.id == id)
+                            }
                         });
                     PlayerAction::YesNo(hit_defender)
                 }
