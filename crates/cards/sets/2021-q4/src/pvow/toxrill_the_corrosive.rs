@@ -29,7 +29,7 @@ card!(
     scryfall_id = "84e64f38-b1f3-47cd-8cfb-a4861369aca3",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Blue]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Toxrill, the Corrosive",
         mana_cost = mana!("{5}{B}{B}"),
@@ -53,9 +53,9 @@ card!(
         ),
         static_ability!(
             Filter::And(&[Filter::CREATURE, Filter::Not(&Filter::ControlledByYou)]),
-            Modifier::ModifyPTByAmount {
-                power: Amount::Negated(&Amount::CountersOnSource(counters::SLIME)),
-                toughness: Amount::Negated(&Amount::CountersOnSource(counters::SLIME))
+            Modifier::ReducePTByCount {
+                count: PtCount::CountersOnAffected(counters::SLIME),
+                minimum_toughness: None
             }
         ),
         triggered!(

@@ -2789,9 +2789,6 @@ hashes, layers and does nothing. This paragraph said THREE until
     (`ExileTargetsWithSource`; a Hearse that left and came back counts none).
   - `CountersOnThis(kind)`: counters of the named kind on the effect's source
     (Rusting Golem's fade counters or Banshee's Blade's charge counters).
-  - `CountersOnAffected(kind)`: counters of the named kind on the affected
-    object. Use with `ModifyPTByCount` or `ReducePTByCount` in layer 7c for
-    an adjustment to each object's size based on its own counters.
 
   Power is the count, and toughness is the count plus `toughness_plus`
   (Pyrogoyf: `+1`). A characteristic-defining ability works in every zone
@@ -4841,6 +4838,10 @@ once and strictly exceed each other color. A tie, missing choice or departed
 chosen opponent makes it false. The filter scopes the whole population
 (for example, nontoken permanents), not just permanents of the chosen color.
 Combine its negation with `Trigger::State` for a state-triggered consequence.
+
+`PtCount::CountersOnAffected(kind)` reads each affected object's own counters.
+`ModifyPTByCount` and `ReducePTByCount` use this count for layer 7c adjustments
+such as Clamavus's bonus and Toxrill's reduction.
 
 `Modifier::ModifyPTByAmount { power, toughness }` evaluates independent signed
 `Amount`s relative to the continuous effect's source and controller in layer

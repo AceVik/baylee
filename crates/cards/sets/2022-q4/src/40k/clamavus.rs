@@ -11,7 +11,7 @@ card!(
     oracle_id = "d772b16b-31db-48aa-8bb6-da32f45eebe4",
     scryfall_id = "127e9c03-f8de-497e-b94d-d6c484cab7fd",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clamavus",
         mana_cost = mana!("{4}{G}"),
@@ -26,6 +26,6 @@ card!(
     ),],
     abilities = &[static_ability!(
         Filter::YOUR_CREATURE,
-        Modifier::ModifyPTByCount(PtCount::CountersOnThis(CounterKind::P1P1))
+        Modifier::ModifyPTByCount(PtCount::CountersOnAffected(CounterKind::P1P1))
     ),],
 );

@@ -36,6 +36,7 @@ fn toxrill_marks_and_shrinks_opposing_creatures_and_draws_for_a_slug() {
         &[(ManaColor::Black, 7), (ManaColor::Red, 1)],
     );
     lk::cast_at(&mut engine, lk::P0, toxrill, &[], &[]);
+    let source = lk::obj(&engine, lk::P0, toxrill);
     lk::cast_at(&mut engine, lk::P0, index::LIGHTNING_BOLT, &[unmarked], &[]);
     assert!(in_graveyard(&engine, lk::P1, index::GRAY_OGRE).is_some());
     assert!(tokens_of(&engine, lk::P0).is_empty());
@@ -80,7 +81,8 @@ fn toxrill_marks_and_shrinks_opposing_creatures_and_draws_for_a_slug() {
     };
     assert_eq!(player, lk::P0);
     assert_eq!(prompt, ChoicePrompt::CostSacrifice);
-    assert_eq!(options, [slug]);
+    assert_eq!(options.len(), 2);
+    assert!(options.contains(&slug) && options.contains(&source));
     engine
         .apply(
             lk::P0,
