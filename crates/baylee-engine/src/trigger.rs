@@ -29,6 +29,9 @@ mod speed;
 mod watches;
 
 pub(crate) use becomes_target::record_targeted_this_turn;
+pub(crate) use graveyard_entries::{
+    capture as capture_graveyard_arrivals, watches_graveyard_arrivals,
+};
 pub(crate) use return_keywords::return_keyword_counts;
 
 use crate::eval;
@@ -378,6 +381,7 @@ pub fn collect(state: &GameState, lookup: &impl CardLookup, from_seq: u64) -> Ve
             })
         });
     }
+    triggers.extend(state.journal.graveyard_triggers_since(from_seq).cloned());
     // Death observers froze their words at the death, before this collection.
     crate::damage_history::collect(state, lookup, from_seq, &mut triggers);
     // APNAP, then a stable timestamp order within each player's triggers.

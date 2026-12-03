@@ -3329,6 +3329,16 @@ legend-rule deaths and finished Sagas from that same check share one event
 handled in the next pass. This is necessary for the owner's order choice
 under CR 404.3, not just for a deterministic insertion order.
 
+`Trigger::CardPutIntoGraveyard` reads the arriving card and the observers
+after the event (CR 603.6c, 603.10). An instruction or SBA pass captures
+those triggers after its simultaneous moves and before the next instruction
+can change a surviving observer. A battlefield observer that moved away
+in the same event cannot see the arrivals. A graveyard-only self trigger
+uses the owner and can see its own arrival. Each card creates a distinct
+occurrence (CR 603.2c), with its exact graveyard incarnation held for
+resolution. Tokens, spell copies, and moves replaced with a different
+destination produce no arrival. Trigger stacking still follows APNAP.
+
 ## Mana spending permissions
 
 `ManaSpending` in core is a directed permission matrix over actual mana types

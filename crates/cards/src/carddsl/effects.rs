@@ -229,6 +229,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
             ch.destroy_all += 1.0;
         }
         Effect::Exile { .. }
+        | Effect::ExileEventFromGraveyard
         | Effect::ExileLinked { .. }
         | Effect::ExileTargetsWithSource
         | Effect::ExileTargetsCreateTokens { .. }

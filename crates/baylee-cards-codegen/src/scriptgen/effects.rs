@@ -10759,6 +10759,7 @@ impl Tx<'_> {
             ("Graveyard", "Exile")
                 if self.trigger_card_put_into_graveyard
                     && !self.in_delayed
+                    && !p.has("WithCountersType")
                     && matches!(
                         defined,
                         "TriggeredNewCardLKICopy"

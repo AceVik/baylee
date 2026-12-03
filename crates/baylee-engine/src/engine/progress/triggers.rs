@@ -894,6 +894,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         crate::trigger::bird_entry::consume(&mut self.state, scan_from);
         crate::trigger::record_targeted_this_turn(&mut self.state, scan_from);
         self.trigger_scan_seq = self.state.journal.last_seq();
+        self.state.journal.consume_graveyard_triggers();
         crate::resolve::linked_reanimation::prune(&mut self.state);
         // The scan has passed every journal entry a departed object could
         // be named in, so nothing can ask about one again and the list is
@@ -1227,6 +1228,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // has happened once and then stops.
             self.trigger_queue.clear();
             self.trigger_scan_seq = self.state.journal.last_seq();
+            self.state.journal.consume_graveyard_triggers();
             crate::resolve::linked_reanimation::prune(&mut self.state);
             self.state.ceased.clear();
             self.state.damage_deaths.clear();

@@ -103,7 +103,7 @@ pub(crate) fn card_reads_order(card: &CardDef) -> bool {
 /// Close one simultaneous instruction or SBA pass. Nested instructions have
 /// already closed their own events, so the cursor prevents merging them.
 pub(crate) fn capture(state: &mut GameState, since: u64) {
-    state.journal.close_zone_changes(since);
+    crate::trigger::capture_graveyard_arrivals(state, since);
     if !state.graveyard_order.enabled {
         return;
     }

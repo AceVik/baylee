@@ -464,9 +464,12 @@ impl GameState {
             front_mana_value: None,
             x_on_stack: 0,
         });
-        Arc::make_mut(&mut self.bases)
-            .tokens
-            .insert(key, Arc::clone(&base));
+        let bases = Arc::make_mut(&mut self.bases);
+        bases.watches_graveyard_arrivals |= token
+            .abilities
+            .iter()
+            .any(crate::trigger::watches_graveyard_arrivals);
+        bases.tokens.insert(key, Arc::clone(&base));
         base
     }
 
@@ -482,15 +485,15 @@ impl GameState {
         }
         let mut pending = vec![def];
         while let Some(def) = pending.pop() {
-            if Arc::make_mut(&mut self.bases)
-                .rules
-                .insert(def.index, def)
-                .is_some()
-            {
+            let bases = Arc::make_mut(&mut self.bases);
+            if bases.rules.insert(def.index, def).is_some() {
                 continue;
             }
             for face in 0..def.faces.len() {
                 for ability in def.abilities_for_face(face) {
+                    if crate::trigger::watches_graveyard_arrivals(ability) {
+                        Arc::make_mut(&mut self.bases).watches_graveyard_arrivals = true;
+                    }
                     if let baylee_cards_dsl::AbilityDef::Prepared { card, .. } = ability
                         && !self.bases.rules.contains_key(card)
                     {

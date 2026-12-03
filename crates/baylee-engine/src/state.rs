@@ -399,6 +399,8 @@ type TokenBaseKey = (usize, Option<(i16, i16)>);
 pub struct BaseCache {
     /// Immutable definitions already admitted through the registry seam.
     rules: FxHashMap<CardIndex, &'static CardDef>,
+    /// An admitted definition can observe cards arriving in a graveyard.
+    pub(crate) watches_graveyard_arrivals: bool,
     /// Printed card faces, keyed by card. Only the front face is interned:
     /// [`GameState::switch_face`] rebuilds from the definition and is rare.
     cards: FxHashMap<CardIndex, Arc<Characteristics>>,

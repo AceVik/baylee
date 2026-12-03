@@ -1,15 +1,15 @@
 //! Forward-looking graveyard arrival triggers (CR 603.6c, 603.10).
 
 use super::{
-    PendingTrigger, ability_context, eval, events, graveyard_observers, matching, triggered_parts,
-    was_phased_out_at,
+    PendingTrigger, ability_context, eval, events, freeze_trigger, graveyard_observers, matching,
+    triggered_parts, was_phased_out_at,
 };
 use crate::event::{GameEvent, JournalEntry};
 use crate::object::{GameObject, Status};
 use crate::state::{CardLookup, GameState};
 use crate::text_changes::TextChangeMap;
 use crate::zone::{Zone, ZoneLocation};
-use baylee_cards_dsl::{Trigger, TriggerZone};
+use baylee_cards_dsl::{AbilityDef, Trigger, TriggerZone};
 use baylee_core::ids::DamageSourceRef;
 use smallvec::SmallVec;
 
@@ -19,21 +19,70 @@ pub(super) fn collect(
     journal: &[JournalEntry],
     triggers: &mut Vec<PendingTrigger>,
 ) {
+    collect_at(state, lookup, journal, None, triggers);
+}
+
+pub(crate) fn watches_graveyard_arrivals(ability: &'static AbilityDef) -> bool {
+    triggered_parts(ability)
+        .is_some_and(|firing| matches!(firing.trigger, Trigger::CardPutIntoGraveyard(_)))
+}
+
+fn arriving_card(event: &GameEvent) -> Option<baylee_core::ids::ObjectId> {
+    match *event {
+        GameEvent::ZoneChanged {
+            object,
+            from,
+            to: Zone::Graveyard,
+            ..
+        } if from != Zone::Graveyard => Some(object),
+        _ => None,
+    }
+}
+
+/// Read the post-event battlefield before the next instruction can change a
+/// permanent in the same incarnation, e.g. by turning it face down.
+pub(crate) fn capture(state: &mut GameState, since: u64) {
+    if !state.bases.watches_graveyard_arrivals {
+        return;
+    }
+    let start = state.journal.unclosed_zone_changes_since(since);
+    if !state.journal.entries()[start..]
+        .iter()
+        .any(|entry| arriving_card(&entry.event).is_some())
+    {
+        return;
+    }
+    let lookup = state.bases.clone();
+    state.sync_board_rules(lookup.as_ref());
+    state.refresh_characteristics();
+    let mut triggers = Vec::new();
+    collect_at(
+        state,
+        lookup.as_ref(),
+        &state.journal.entries()[start..],
+        Some(state.journal.last_seq()),
+        &mut triggers,
+    );
+    for trigger in &mut triggers {
+        freeze_trigger(state, trigger);
+    }
+    state.journal.close_graveyard_arrivals(start, triggers);
+}
+
+fn collect_at(
+    state: &GameState,
+    lookup: &impl CardLookup,
+    journal: &[JournalEntry],
+    same_event_end: Option<u64>,
+    triggers: &mut Vec<PendingTrigger>,
+) {
     let arrivals: SmallVec<[_; 4]> = journal
         .iter()
         .filter_map(|entry| {
-            let GameEvent::ZoneChanged {
-                object,
-                from,
-                to: Zone::Graveyard,
-                ..
-            } = entry.event
-            else {
-                return None;
-            };
-            if from == Zone::Graveyard {
+            if entry.zone_change_end.is_some() {
                 return None;
             }
+            let object = arriving_card(&entry.event)?;
             let current = state.object_or_departed(object)?;
             let moves = events::object_moves(journal, true, object);
             let card = events::exact_object_at_event(state, current, &moves, entry.seq)?;
@@ -58,27 +107,30 @@ pub(super) fn collect(
             let Trigger::CardPutIntoGraveyard(filter) = firing.trigger else {
                 continue;
             };
-            if !functions_in(firing.zone, source.zone) {
+            if !functions_in(firing.zone, source.zone)
+                || crate::layers::ability_is_lost(state, source, index as u32)
+            {
                 continue;
             }
             let context = ability_context(state, source, &list, index);
             for &(entry, card) in &arrivals {
                 // All cards in one simultaneous instruction see the same
                 // observers. A later instruction may move an observer away.
-                let end = entry.zone_change_end.unwrap_or(entry.seq);
+                let end = same_event_end.unwrap_or(entry.seq);
                 let Some(at_event) = events::exact_object_at_event(state, current, &moves, end)
                 else {
                     continue;
                 };
-                if at_event.version != source.version
-                    || (source.zone == Zone::Battlefield
-                        && was_phased_out_at(
-                            journal,
-                            source.id,
-                            source.status.contains(Status::PHASED_OUT),
-                            end,
-                            false,
-                        ))
+                if at_event.version != source.version {
+                    continue;
+                }
+                let phased = source.status.contains(Status::PHASED_OUT);
+                if source.zone == Zone::Battlefield
+                    && if same_event_end.is_some() {
+                        phased
+                    } else {
+                        was_phased_out_at(journal, source.id, phased, end, false)
+                    }
                 {
                     continue;
                 }

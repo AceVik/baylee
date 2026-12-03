@@ -17,10 +17,26 @@ static BLACK_OPPONENT_CARD: Filter = Filter::And(&[
     Filter::HasColor(BLACK),
     Filter::OwnedBy(PlayerRel::EachOpponent),
 ]);
-static SEAL_ABILITIES: &[AbilityDef] = &[triggered!(
-    Trigger::CardPutIntoGraveyard(&Filter::Another),
-    &[Effect::ExileEventFromGraveyard]
-)];
+static SEAL_ABILITIES: &[AbilityDef] = &[
+    triggered!(
+        Trigger::CardPutIntoGraveyard(&Filter::Another),
+        &[Effect::ExileEventFromGraveyard]
+    ),
+    activated!(
+        cost!(""),
+        &[
+            Effect::Mill {
+                target: PlayerRel::You,
+                amount: Amount::Fixed(1)
+            },
+            Effect::SetState {
+                subject: StateSubject::Source,
+                transition: StateTransition::TurnFaceDown(FaceDownSpec::DEFAULT),
+                if_cant: &[],
+            },
+        ]
+    ),
+];
 static CLERK_ABILITIES: &[AbilityDef] = &[triggered!(
     Trigger::CardPutIntoGraveyard(&BLACK_OPPONENT_CARD),
     &[Effect::gain_life(1)]
@@ -152,6 +168,33 @@ fn graveyard_arrivals_distinguish_simultaneous_destruction_and_a_separate_mill()
             assert!(engine.state.zones.contains(top, ZoneLocation::Exile(ME)));
         }
     }
+}
+
+#[test]
+fn graveyard_arrivals_survive_the_observer_turning_face_down_during_resolution() {
+    let mut engine = game(&[SEAL], &[]);
+    let source = synthetic::permanents(&engine, SEAL)[0];
+    let initial_version = engine.state.object(source).unwrap().version;
+    let top = *engine
+        .state
+        .zones
+        .list(ZoneLocation::Library(ME))
+        .last()
+        .unwrap();
+    engine
+        .apply(
+            ME,
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index: 1,
+            },
+        )
+        .unwrap();
+    resolve_stack(&mut engine);
+    let observer = engine.state.object(source).unwrap();
+    assert!(observer.status.contains(Status::FACE_DOWN));
+    assert_eq!(observer.version, initial_version);
+    assert!(engine.state.zones.contains(top, ZoneLocation::Exile(ME)));
 }
 
 #[test]
