@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from recurrent_ppo_probe4.driver import main
+from policy_training4.targets import ACTION_PROBABILITY_CONTRACT
 from recurrent_ppo_probe4.preflight import inspect_histories
 from test_training_execution4 import batch_fixture
 
@@ -48,6 +49,7 @@ class PreflightDataset:
             dtype=[('game', 'u4'), ('seat', 'u4'), ('cursor', 'u8')]))
         self.structure = SimpleNamespace(digest='catalog')
         self.fingerprint = 'data'
+        self.meta = {'action_probability_contract': ACTION_PROBABILITY_CONTRACT}
 
     def __getitem__(self, index):
         return self.rows[index]

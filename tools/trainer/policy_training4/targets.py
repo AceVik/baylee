@@ -10,55 +10,123 @@ import torch
 from torch.utils.data import DataLoader
 import dataset4 as D
 import model4 as M
-from trajectory_store4 import BST4_HDR, BST4_MAGIC
+from trajectory_store4 import BST4_HDR, BST4_MAGIC, bst4_payload_end
 from train_rl4 import action_logprob_and_kl
 from training4.execution import encode_boards
 
-ACTION_PROBABILITY_CONTRACT = 'injective_categorical_menu_v1'
+#: Single choices whose whole menu maps one to one onto actions, and nothing else.
+CATEGORICAL_CONTRACT = 'injective_categorical_menu_v1'
+#: The categorical contract, and attackers' subsets and blockers' assignments every draw
+#: of which is its own legal answer: the product of the sampler's Bernoulli terms over the
+#: draw's free entries is the answer's probability (`baylee_train_ops::admission`).
+COMBAT_CONTRACT = 'injective_categorical_menu_exact_combat_v2'
+ACTION_PROBABILITY_CONTRACTS = (CATEGORICAL_CONTRACT, COMBAT_CONTRACT)
+#: What research data, archived callers and every default here read.
+ACTION_PROBABILITY_CONTRACT = CATEGORICAL_CONTRACT
+#: `PendingKind4` of the combat questions whose draws the combat contract certifies.
+COMBAT_PENDING_KINDS = {1: 5, 2: 6}   # head: DeclareAttackers, DeclareBlockers
 
-def actor_mask(batch):
-    """Recorded stochastic choices from converter-certified categorical menus."""
+
+def probability_contract(meta):
+    """The action probability contract a PPO dataset was converted under; refuses any other."""
+    contract = meta.get('action_probability_contract')
+    if contract not in ACTION_PROBABILITY_CONTRACTS:
+        raise ValueError('PPO requires reconversion to certify categorical action probabilities')
+    return contract
+
+
+def actor_mask(batch, contract=CATEGORICAL_CONTRACT):
+    """Recorded stochastic choices from converter-certified menus under `contract`: categorical
+    menus of two or more entries, and under the combat contract attackers' subsets and blockers'
+    assignments with a free entry (heads 1 and 2; the converter and Rust admission certify the
+    question, `_combat_choice` the frame)."""
+    if contract == CATEGORICAL_CONTRACT:
+        return (batch['step_valid'] & batch['is_decision'] & (batch['source_kind'] == 0)
+                & batch['has_logprob'] & (batch['temperature'] > 0.35)
+                & (batch['head'] == 0) & (batch['cand_mask'].sum(-1) > 1))
+    if contract != COMBAT_CONTRACT:
+        raise ValueError(f'Unknown action probability contract {contract!r}')
+    head = batch['head']
+    single = (head == 0) & (batch['cand_mask'].sum(-1) > 1)
+    subset = (head == 1) & ((batch['cand_free_mask'] > 0) & batch['cand_mask'].bool()).any(-1)
+    pair = (head == 2) & ((batch['pair_free_mask'] > 0) & batch['pair_mask'].bool()).any(-1)
     return (batch['step_valid'] & batch['is_decision'] & (batch['source_kind'] == 0)
-            & batch['has_logprob'] & (batch['temperature'] > 0.35)
-            & (batch['head'] == 0) & (batch['cand_mask'].sum(-1) > 1))
+            & batch['has_logprob'] & (batch['temperature'] > 0.35) & (single | subset | pair))
 
 
-def _raw_choice(step):
+def _combat_choice(head, pending_kind, width, multi_mask, free_mask, pairs=None, entities=0):
+    """A sampled attackers' subset or blockers' assignment under the combat contract, as the
+    trainer will replay it: the question the head answers, the draw's masks as wide as its
+    menu, and (pairs) every pair on represented entities, so no free entry is dropped from
+    the replayed probability. Anything else is refused: Rust admission refuses it first."""
+    if pending_kind != COMBAT_PENDING_KINDS[head]:
+        raise ValueError('Combat draw probability on a question the combat contract does not certify')
+    masks = (np.asarray(multi_mask), np.asarray(free_mask))
+    if any(len(mask) != width or not np.isin(mask, (0, 1)).all() for mask in masks):
+        raise ValueError('Combat draw masks are not as wide as their menu')
+    if not width or not masks[1].any():
+        raise ValueError('Combat draw probability without a free entry')
+    if pairs is not None:
+        pairs = np.asarray(pairs).reshape(-1, 2)
+        if len(pairs) != width or ((pairs < 0) | (pairs >= entities)).any():
+            raise ValueError('Combat draw pair outside the represented entities')
+    return True
+
+
+def _raw_choice(step, contract=CATEGORICAL_CONTRACT):
     p = step.get('provenance', {})
+    head = step['head']
+    combat = contract == COMBAT_CONTRACT and head in COMBAT_PENDING_KINDS
     if not (step.get('is_decision') and p.get('source') in ('Net', 0)
-            and p.get('has_logprob') and step['head'] == 0):
+            and p.get('has_logprob') and (head == 0 or combat)):
         return False
     temperature = float(p.get('temperature', float('nan')))
     logprob = float(p.get('behavior_logprob', float('nan')))
     if not np.isfinite(temperature) or temperature <= 0.35 or not np.isfinite(logprob) or logprob > 1e-6:
         raise ValueError('Malformed stochastic neural provenance: temperature/logprob')
+    if combat:
+        target, pairs = step['target'], step.get('pairs', [])
+        return _combat_choice(head, step.get('pending_kind'),
+                              len(step['cand_feat']) if head == 1 else len(pairs),
+                              target.get('multi_mask', []), target.get('free_mask', []),
+                              pairs if head == 2 else None, len(step['state']['entity_feat']))
     size = len(step['cand_feat'])
     if not 0 <= step['target']['single_idx'] < size:
         raise ValueError('Categorical target outside menu')
     return size > 1
 
 
-def _bst4_choice(blob: bytes) -> bool:
+def _bst4_choice(blob: bytes, contract=CATEGORICAL_CONTRACT) -> bool:
     header = BST4_HDR.unpack_from(blob, 0)
     (
-        _magic, _ver, _game_id, _seat, _step_cursor, _turn, flags, head, _pending_kind,
+        _magic, _ver, _game_id, _seat, _step_cursor, _turn, flags, head, pending_kind,
         src_kind, _pad0, _k, single_idx, _loss_weight, _scalar_norm, _outcome,
         _aux0, _aux1, _aux2, _aux3, logprob, temperature,
-        _n_ent, _ent_width, _ent_rule_cols, _seat_width, _global_width, _n_edg,
-        n_cand, _cand_width, _cand_rule_cols, _n_pair, _n_mm, _n_fm,
+        n_ent, _ent_width, _ent_rule_cols, _seat_width, _global_width, _n_edg,
+        n_cand, _cand_width, _cand_rule_cols, n_pair, n_mm, n_fm,
     ) = header
     is_decision = bool(flags & 1)
     has_logprob = bool(flags & 4)
-    if not (is_decision and src_kind == 0 and has_logprob and head == 0):
+    combat = contract == COMBAT_CONTRACT and head in COMBAT_PENDING_KINDS
+    if not (is_decision and src_kind == 0 and has_logprob and (head == 0 or combat)):
         return False
     if not np.isfinite(temperature) or temperature <= 0.35 or not np.isfinite(logprob) or logprob > 1e-6:
         raise ValueError('Malformed stochastic neural provenance: temperature/logprob')
+    if combat:
+        # The payload ends in the pairs, the draw's mask and its free entries.
+        end = bst4_payload_end(header)
+        masks = end - n_mm - n_fm
+        pairs = np.frombuffer(blob, dtype='<i2', count=n_pair * 2, offset=masks - n_pair * 4)
+        return _combat_choice(head, pending_kind, n_cand if head == 1 else n_pair,
+                              np.frombuffer(blob, dtype='<u1', count=n_mm, offset=masks),
+                              np.frombuffer(blob, dtype='<u1', count=n_fm, offset=masks + n_mm),
+                              pairs if head == 2 else None, n_ent)
     if not 0 <= single_idx < n_cand:
         raise ValueError('Categorical target outside menu')
     return n_cand > 1
 
 
-def _learner_histories(dataset):
+def _learner_histories(dataset, contract=CATEGORICAL_CONTRACT):
     # Provenance is the final JSON member in converter records, or packed in BST4_HDR.
     stream = mapping = None
     try:
@@ -76,14 +144,14 @@ def _learner_histories(dataset):
                     if mapping is None:
                         step = dataset.store.read(int(row))
                         if '_bst4' in step:
-                            if _bst4_choice(step['_bst4']):
+                            if _bst4_choice(step['_bst4'], contract):
                                 found = True
                             continue
                     else:
                         start = int(rec['offset'])
                         blob = zlib.decompress(mapping[start:start+int(rec['length'])])
                         if blob[:4] == BST4_MAGIC:
-                            if _bst4_choice(blob):
+                            if _bst4_choice(blob, contract):
                                 found = True
                             continue
                         pos = blob.rfind(b'"provenance"')
@@ -100,7 +168,7 @@ def _learner_histories(dataset):
                     # Validate every stochastic row, including rows after the
                     # first eligible choice; Dataset4's legacy mask repair must
                     # never invent free PPO decisions.
-                    if _raw_choice(step):
+                    if _raw_choice(step, contract):
                         found = True
             if found:
                 selected.append(trajectory)
@@ -164,12 +232,11 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         raise ValueError('PPO requires certified raw-policy provenance version 2; archived data remains BC-only')
     if dataset.meta.get('sampling_version') != M.SAMPLING_VERSION:
         raise ValueError('Incompatible recorded sampling contract')
-    if dataset.meta.get('action_probability_contract') != ACTION_PROBABILITY_CONTRACT:
-        raise ValueError('PPO requires reconversion to certify categorical action probabilities')
+    contract = probability_contract(dataset.meta)
     if any(p.dtype != torch.float32 for p in net.parameters()):
         raise ValueError('Frozen target preparation requires FP32 parameters')
     original = dataset.trajectories
-    selected = _learner_histories(dataset)
+    selected = _learner_histories(dataset, contract)
     if not selected:
         raise ValueError('No genuine stochastic learner trajectories')
     dataset.trajectories = selected
@@ -206,7 +273,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                 if idx >= 0:
                     cache['behavior_h'][idx] = entry[lane]
             boards = encode_boards(net,host,board_chunk,device)
-            mask = actor_mask(host)
+            mask = actor_mask(host, contract)
             invalid_k = ((host['thinking_steps'] < 1) | (host['thinking_steps'] > 8)) & mask
             if bool(invalid_k.any()):
                 raise ValueError('Genuine neural decision has invalid recorded thinking depth')

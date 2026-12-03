@@ -1,8 +1,13 @@
 """How far the net's decisions outside the action-probability contract have moved.
 
-`injective_categorical_menu_v1` certifies single categorical menus. Attackers and blockers
-(subset and pair heads), numbers (scalar head), payments and aliased menus carry no behavior
-probability: PPO's ratio, its regulariser and its behavior gate never read them. They share
+`injective_categorical_menu_v1` certifies single categorical menus;
+`injective_categorical_menu_exact_combat_v2` certifies them and, besides, attackers' subsets
+and blockers' assignments every draw of which is its own legal answer. Every other decision —
+under the first contract all attackers and blockers (subset and pair heads), under the second
+the other subsets and pairs (discards, several targets, blocks whose attacker counts can move
+a draw) — numbers (scalar head), payments and aliased menus carry no behavior probability:
+PPO's ratio, its regulariser and its behavior gate never read them. The cached `actor_mask`
+says which is which, so a row is here exactly when the contract leaves it out. They share
 the trunk, the memory and the candidate scorer with the certified rows and move with every
 update. `SourceReadouts` keeps the frozen source's own readouts of those rows, recorded once
 before any update; `Drift` compares the current policy's with them. No loss reads either and
