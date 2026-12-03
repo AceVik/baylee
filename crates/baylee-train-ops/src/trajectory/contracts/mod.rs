@@ -47,43 +47,47 @@ pub fn validate_encoder_rows(root: &Path, meta: &Value) -> Result<()> {
     if !matches!(encoder, Some(7..=10)) {
         return Ok(());
     }
+    let width = |row: Value| {
+        let width = row
+            .get("global_feat_width")
+            .and_then(Value::as_u64)
+            .or_else(|| {
+                row["state"]["global_feat"]
+                    .as_array()
+                    .map(|a| a.len() as u64)
+            });
+        ensure!(
+            if encoder == Some(9) {
+                width == Some(82)
+            } else {
+                width != Some(82)
+            },
+            "Encoder shard tensor width differs from metadata"
+        );
+        Ok(())
+    };
+    let mut shards = Vec::new();
     for split in &crate::trajectory::SPLITS {
-        let Some(shards) = meta[split.shards_key].as_array() else {
+        let Some(names) = meta[split.shards_key].as_array() else {
             continue;
         };
-        for shard in shards {
+        for shard in names {
             let name = shard.as_str().context("invalid E9 shard")?;
             ensure!(
                 Path::new(name).file_name().is_some_and(|n| n == name),
                 "invalid E9 shard path"
             );
-            let width = |row: Value| {
-                let width = row
-                    .get("global_feat_width")
-                    .and_then(Value::as_u64)
-                    .or_else(|| {
-                        row["state"]["global_feat"]
-                            .as_array()
-                            .map(|a| a.len() as u64)
-                    });
-                ensure!(
-                    if encoder == Some(9) {
-                        width == Some(82)
-                    } else {
-                        width != Some(82)
-                    },
-                    "Encoder shard tensor width differs from metadata"
-                );
-                Ok(())
-            };
-            let path = root.join(split.name).join(name);
-            if split.twins {
-                super::read_twins(&path, width)?;
-            } else {
-                super::read_shard(&path, width)?;
-            }
+            shards.push((root.join(split.name).join(name), split.twins));
         }
     }
+    // Each shard is checked alone, so every core takes one.
+    files::ordered_map(&shards, |(path, twins)| {
+        if *twins {
+            super::read_twins(path, width)
+        } else {
+            super::read_shard(path, width)
+        }
+    })?;
     Ok(())
 }
 fn marked(meta: &Value, prefix: &str) -> bool {

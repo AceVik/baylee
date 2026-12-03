@@ -159,11 +159,12 @@ pub fn seal_dataset_files(root: &Path, meta: &Value) -> Result<BTreeMap<String, 
             name.as_str().context("invalid shard name")?
         ));
     }
-    paths
-        .into_iter()
-        .map(|name| Ok((name.clone(), files::sha256(&dataset_file(root, &name)?)?)))
-        .collect()
+    let digests = files::ordered_map(&paths, |name| files::sha256(&dataset_file(root, name)?))?;
+    Ok(paths.into_iter().zip(digests).collect())
 }
+
+/// Shards decoded at once by [`admit`]: their rows are held until observed.
+const DECODED_SHARDS: usize = 64;
 
 fn collection_roles(
     collection: &Collection,
@@ -332,17 +333,25 @@ pub fn admit(root: &Path, checkpoint: &Path, collection_path: &Path) -> Result<V
     let mixtures = mixtures(&collection, &meta)?;
     let fingerprint = dataset_fingerprint(root)?;
     let mut histories = BTreeMap::<(u32, u8), rows::History>::new();
-    for path in shard_paths(root, &meta)? {
-        crate::trajectory::read_shard(&path, |value| {
-            let row: rows::Row = serde_json::from_value(value)?;
+    // Decoding is the cost and needs no history, so it runs on every core;
+    // the rows are then observed in shard and frame order, as one reader would.
+    for shards in shard_paths(root, &meta)?.chunks(DECODED_SHARDS) {
+        let decoded = files::ordered_map(shards, |path| {
+            let mut rows = Vec::new();
+            crate::trajectory::read_shard(path, |value| {
+                rows.push(serde_json::from_value::<rows::Row>(value)?);
+                Ok(())
+            })?;
+            Ok(rows)
+        })?;
+        for row in decoded.iter().flatten() {
             let key = (row.game_id, row.seat);
             let role = roles.get(&key).context("unbound game/seat in dataset")?;
             histories
                 .entry(key)
                 .or_default()
-                .observe(&row, role, &mixtures)?;
-            Ok(())
-        })?;
+                .observe(row, role, &mixtures)?;
+        }
     }
     ensure!(
         histories.keys().eq(roles.keys()),
