@@ -120,9 +120,11 @@ def main(argv=None):
         held = held_out_decks(parts, args.deck_hold_out_every, args.hold_out_deck)
         unknown = assign_splits(parts, held, args.allow_games_without_decks)
         newest = parts[0]
-        if held and DECK_HOLD_OUT not in newest.splits:
-            raise ValueError(f'{newest.spec.path}: no game seated a held-out deck ({", ".join(held)}); '
-                             f'name others with --hold-out-deck')
+        if (args.deck_hold_out_every or args.hold_out_deck) and DECK_HOLD_OUT not in newest.splits:
+            raise ValueError(f'{newest.spec.path}: no game seated a held-out deck '
+                             f'({", ".join(held) or "no ready marker names seated decks"}); convert it again with '
+                             f'convert4 that records seated_decks, name decks it seated with --hold-out-deck, or '
+                             f'pass --deck-hold-out-every 0 to measure no deck hold-out')
         if 2 * newest.splits.count(DECK_HOLD_OUT) > len(newest.splits):
             raise ValueError(f'{newest.spec.path}: the held-out decks ({", ".join(held)}) sat in most of its games; '
                              f'name fewer with --deck-hold-out-every 0 and --hold-out-deck')

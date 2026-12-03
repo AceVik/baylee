@@ -252,6 +252,10 @@ class Training(unittest.TestCase):
                 main([value.replace('deck-1', 'deck-7') for value in self.arguments] + out)
             with self.assertRaisesRegex(ValueError, 'sat in most of its games'):
                 main([value.replace('deck-1', 'house') for value in self.arguments] + out)
+            # A deck hold-out by default, but no marker names a seated deck: never a silent run without one.
+            with self.assertRaisesRegex(ValueError, 'no ready marker names seated decks'):
+                main(['--init', str(self.source), '--data', f'{self.bare}=1:4:0', '--unroll', '3',
+                      '--loader-workers', '0', '--device', 'cpu'] + out)
             bare = ['--data', f'{self.bare}=1:0:1:all']
             with self.assertRaisesRegex(ValueError, 'allow-games-without-decks'):
                 main(self.arguments + bare + out)
