@@ -10,7 +10,9 @@
 //! actions, and how many have no alias under that contract
 //! ([`single_menu_alias_under4`]), that is, would keep their probability
 //! were their reason alone lifted. Beside the cells: how many of the same
-//! decisions each contract certifies, and the games they came from.
+//! decisions each contract certifies, the games they came from, and how many
+//! priority decisions offer an intrinsic mana ability, in all and certified
+//! under each contract (where tapping a land or passing is decided).
 
 use std::collections::BTreeMap;
 
@@ -68,8 +70,34 @@ pub struct ProbabilityCoverage4 {
     /// The certified decisions under the collector's contract, by question
     /// kind.
     certified_kinds: BTreeMap<PendingKind4, u64>,
+    /// Priority decisions, and those whose menu offers an intrinsic mana
+    /// ability (`ActivateManaAbility`): where tapping or passing is decided.
+    priority: PriorityMana4,
+    /// The same, certified under each contract, by contract name.
+    certified_priority: BTreeMap<&'static str, PriorityMana4>,
     /// Games whose learner's decisions were counted.
     games: u64,
+}
+
+/// Priority decisions, and how many of them offer an intrinsic mana ability.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct PriorityMana4 {
+    /// The learner's own stochastic priority decisions of two or more entries.
+    pub decisions: u64,
+    /// Those whose menu offers at least one `ActivateManaAbility`.
+    pub with_mana_ability: u64,
+}
+
+impl PriorityMana4 {
+    fn count(&mut self, mana: bool) {
+        self.decisions += 1;
+        self.with_mana_ability += u64::from(mana);
+    }
+
+    fn add(&mut self, other: &Self) {
+        self.decisions += other.decisions;
+        self.with_mana_ability += other.with_mana_ability;
+    }
 }
 
 impl ProbabilityCoverage4 {
@@ -80,11 +108,26 @@ impl ProbabilityCoverage4 {
             return;
         }
         let collected = ProbabilityContract::COLLECTED;
+        let priority = matches!(pending, Pending::Priority { .. });
+        let mana = priority
+            && cands.candidates.iter().any(|candidate| {
+                matches!(
+                    candidate.action,
+                    Some(PlayerAction::ActivateManaAbility { .. })
+                )
+            });
+        if priority {
+            self.priority.count(mana);
+        }
         for contract in CONTRACTS {
-            let count = self.certified.entry(contract.name()).or_default();
-            *count += u64::from(certifies_behavior_probability4(
-                contract, cands, view, pending,
-            ));
+            let certified = certifies_behavior_probability4(contract, cands, view, pending);
+            *self.certified.entry(contract.name()).or_default() += u64::from(certified);
+            if priority && certified {
+                self.certified_priority
+                    .entry(contract.name())
+                    .or_default()
+                    .count(mana);
+            }
         }
         let reason = match single_choice_exclusion_under4(collected, cands, view, pending) {
             None => {
@@ -152,6 +195,13 @@ impl ProbabilityCoverage4 {
         for (kind, count) in &other.certified_kinds {
             *self.certified_kinds.entry(*kind).or_default() += count;
         }
+        self.priority.add(&other.priority);
+        for (contract, counts) in &other.certified_priority {
+            self.certified_priority
+                .entry(contract)
+                .or_default()
+                .add(counts);
+        }
         self.games += other.games;
     }
 
@@ -187,6 +237,11 @@ impl ProbabilityCoverage4 {
             "certified_by_kind": self.certified_kinds.iter().map(|(kind, &count)| serde_json::json!({
                 "kind": format!("{kind:?}"), "decisions": count, "share": share(count),
             })).collect::<Vec<_>>(),
+            "priority": self.priority,
+            "certified_priority_by_contract": self.certified_priority.iter().map(|(contract, counts)| (
+                (*contract).to_owned(),
+                serde_json::json!(counts),
+            )).collect::<serde_json::Map<_, _>>(),
             "by_reason": by_reason,
             "mana_shortcut_collisions": collisions,
             "cells": cells

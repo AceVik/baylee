@@ -128,15 +128,17 @@ fn the_combat_mana_contract_keeps_a_priority_menu_aliased_by_intrinsic_mana_alon
     assert!(matches!(pending, Pending::Priority { .. }));
     assert_eq!(cands.head, HeadKind4::SingleChoice);
     let pairs = alias_pairs(&cands);
-    assert!(pairs.len() >= 2, "Forest and Mountain both aliased: {pairs:?}");
+    assert!(
+        pairs.len() >= 2,
+        "Forest and Mountain both aliased: {pairs:?}"
+    );
     let grouped = pairs
         .iter()
         .any(|&(mana, _)| cands.candidates[mana].group_object_ids.len() == 2);
     assert!(grouped, "the two Forests are one entry");
     for &(mana, indexed) in &pairs {
         assert_eq!(
-            cands.candidates[mana].group_object_ids,
-            cands.candidates[indexed].group_object_ids,
+            cands.candidates[mana].group_object_ids, cands.candidates[indexed].group_object_ids,
             "one land, or one group of lands, two ways"
         );
     }
@@ -170,6 +172,24 @@ fn the_combat_mana_contract_keeps_a_priority_menu_aliased_by_intrinsic_mana_alon
         let again = encode_executed_action4(&cands, &pending, &decoded).unwrap();
         assert_eq!(usize::from(again.single_idx), index);
     }
+}
+
+/// The coverage tally (`convert4 --probability-coverage`) counts the menu as
+/// a priority decision offering an intrinsic mana ability, certified under
+/// the combat-mana contract alone.
+#[test]
+fn the_coverage_counts_a_priority_menu_with_a_mana_ability() {
+    let session = first_main(&["Grizzly Bears"], &["Forest", "Forest", "Mountain"]);
+    let (pending, view, cands) = menu(&session);
+    let mut tally = super::probability_coverage::ProbabilityCoverage4::default();
+    tally.record(&cands, &view, &pending);
+    let report = tally.report();
+    let one = serde_json::json!({"decisions": 1, "with_mana_ability": 1});
+    assert_eq!(report["priority"], one);
+    let certified = &report["certified_priority_by_contract"];
+    assert_eq!(certified[ProbabilityContract::CombatMana.name()], one);
+    assert!(certified[ProbabilityContract::Combat.name()].is_null());
+    assert!(certified[ProbabilityContract::Categorical.name()].is_null());
 }
 
 /// Either index of an aliased land, drawn and sent, is what the engine
@@ -219,7 +239,9 @@ fn a_menu_while_a_cost_is_owed_stays_out_under_every_contract() {
         "{1}{G}"
     )));
     for contract in CONTRACTS {
-        assert!(!certifies_behavior_probability4(contract, &cands, &view, &pending));
+        assert!(!certifies_behavior_probability4(
+            contract, &cands, &view, &pending
+        ));
         assert_eq!(
             single_choice_exclusion_under4(contract, &cands, &view, &pending),
             Some(SingleExclusion4::Payment)
@@ -251,6 +273,8 @@ fn an_alias_across_different_copies_stays_out() {
         Some(MenuAlias4::ManaShortcut)
     );
     for contract in CONTRACTS {
-        assert!(!certifies_behavior_probability4(contract, &cands, &view, &pending));
+        assert!(!certifies_behavior_probability4(
+            contract, &cands, &view, &pending
+        ));
     }
 }
