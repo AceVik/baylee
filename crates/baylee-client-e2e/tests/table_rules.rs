@@ -23,8 +23,10 @@ fn picker(language: &str, title: &str, off: &str, draw: &str, interrupted: &str)
                 &[Viewport::DESKTOP_FLOOR, Viewport::LAPTOP],
                 |client, viewport| {
                     // A shorter viewport has more scrollable content than the
-                    // original window. Bring the full explanation into view.
-                    client.scroll(press("Play(Adjust)"), 2.0)?;
+                    // original window. The loop rule is the dialog's last
+                    // section: scroll to its end to bring the full
+                    // explanation into view.
+                    client.scroll(press("Play(Adjust)"), 12.0)?;
                     let screen = client.settled()?;
                     screen.expect_layout_ok()?;
                     for words in [title, off] {
