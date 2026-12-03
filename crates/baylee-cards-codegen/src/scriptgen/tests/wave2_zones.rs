@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn battlefield_source_shuffles_its_owners_library() {
+fn battlefield_source_move_and_owner_shuffle_are_separate() {
     let body = read(
         "Name:Storm Courier\nTypes:Creature Wizard\nPT:2/1\n\
          T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | Execute$ Recycle\n\
@@ -16,11 +16,10 @@ fn battlefield_source_shuffles_its_owners_library() {
     assert!(!ability.contains("targets ="), "{ability}");
     assert!(
         ability.contains(
-            "Effect::CaptureAffected { first: &[Effect::IfCondition { \
+            "Effect::IfCondition { \
              condition: Condition::SourceInZone(ZoneRef::Battlefield), \
-             then: &[Effect::PutSourceOnTopOfLibrary], otherwise: &[] }], \
-             then: &[Effect::IfCondition { condition: Condition::CapturedMatches(&Filter::This), \
-             then: &[Effect::ShuffleLibrary { who: PlayerRel::OwnerOfSource }], otherwise: &[] }] }"
+             then: &[Effect::PutSourceOnTopOfLibrary], otherwise: &[] }, \
+             Effect::ShuffleLibrary { who: PlayerRel::OwnerOfSource }]"
         ),
         "{ability}"
     );
@@ -37,8 +36,9 @@ fn battlefield_source_owner_draws_after_shuffling() {
     let ability = &body.abilities[0];
     assert!(
         ability.contains(
-            "then: &[Effect::ShuffleLibrary { who: PlayerRel::OwnerOfSource }], otherwise: &[] }] }, \
-             Effect::DrawCardsFor { amount: Amount::Fixed(2), who: PlayerRel::OwnerOfSource }"
+            "then: &[Effect::PutSourceOnTopOfLibrary], otherwise: &[] }, \
+             Effect::ShuffleLibrary { who: PlayerRel::OwnerOfSource }, \
+             Effect::DrawCardsFor { amount: Amount::Fixed(2), who: PlayerRel::OwnerOfSource }]"
         ),
         "{ability}"
     );

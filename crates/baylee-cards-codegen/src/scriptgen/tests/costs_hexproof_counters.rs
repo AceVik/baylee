@@ -33,31 +33,18 @@ fn wave2_mana_cost_activation_zone_is_part_of_the_restriction() {
 }
 
 #[test]
-fn wave2_mana_cost_self_equip_discount_keeps_other_activations_full_price() {
-    let shape = "S:Mode$ ReduceCost | ValidCard$ Card.Self | ValidSpell$ Activated.Equip | \
-                 ValidTarget$ Creature.Black | Amount$ 2";
-    let equipment = read(&format!(
+fn wave2_mana_cost_refuses_self_equip_discount_that_would_be_copied_with_the_activation() {
+    let equipment = parse(
         "Name:Lantern Harness\nManaCost:2\nTypes:Artifact Equipment\n\
          K:Equip:4\n\
-         A:AB$ Draw | Cost$ 3 T | NumCards$ 1\n{shape}"
-    ));
-    assert!(
-        equipment.abilities[0].contains("target = Some(EQUIP_TARGET)")
-            && equipment.abilities[0].contains("timing = ActivationTiming::SorcerySpeed")
-            && equipment.abilities[0].contains(
-                "CostReduction::IfTargetsMatch { filter: &TARGET_COST1, min_count: 1, amount: 2 }"
-            ),
-        "{:?}",
-        equipment.abilities
+         S:Mode$ ReduceCost | ValidCard$ Card.Self | ValidSpell$ Activated.Equip | \
+         ValidTarget$ Creature.Colorless | Amount$ 2",
     );
-    assert!(equipment.statics.contains("Filter::CREATURE"));
-    assert!(equipment.statics.contains("Filter::HasColor"));
-    assert!(!equipment.abilities[1].contains("cost_reduction"));
-
-    assert!(refused(&format!(
-        "Name:Lantern Harness\nManaCost:2\nTypes:Artifact Equipment\n\
-         A:AB$ Draw | Cost$ 3 T | NumCards$ 1\n{shape}"
-    )));
+    assert!(transcode(&equipment, &cats(), None).is_none());
+    assert_eq!(
+        refusal_reason(&equipment, &cats(), None).as_deref(),
+        Some("static ability `S: Mode$ ReduceCost`"),
+    );
 }
 
 #[test]
