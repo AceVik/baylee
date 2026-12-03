@@ -7,7 +7,10 @@ use std::{
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
     process::{Child, Command},
-    sync::{PoisonError, RwLock},
+    sync::{
+        PoisonError, RwLock,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -169,6 +172,61 @@ pub fn append_json(path: &Path, value: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
+/// `work` on each of `items`, on every core this process may run on; the
+/// results come back in item order.
+///
+/// Items are claimed in order, so when one fails every earlier item has run,
+/// and the error returned is the earliest item's on any machine. Items after
+/// a failure may not run at all.
+/// # Errors
+/// The earliest failing item's error.
+/// # Panics
+/// Resumes a worker's panic.
+pub fn ordered_map<T: Sync, R: Send>(
+    items: &[T],
+    work: impl Fn(&T) -> Result<R> + Sync,
+) -> Result<Vec<R>> {
+    let workers = thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(items.len());
+    if workers <= 1 {
+        return items.iter().map(work).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let failed = AtomicUsize::new(usize::MAX);
+    let mut done: Vec<(usize, Result<R>)> = thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        if index >= items.len() || index > failed.load(Ordering::Relaxed) {
+                            return done;
+                        }
+                        let result = work(&items[index]);
+                        if result.is_err() {
+                            failed.fetch_min(index, Ordering::Relaxed);
+                        }
+                        done.push((index, result));
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    done.sort_unstable_by_key(|(index, _)| *index);
+    // Without a failure every item ran; with one, every item before it did.
+    done.into_iter().map(|(_, result)| result).collect()
+}
+
 /// Stream a SHA256 digest while checking that the input did not change.
 /// # Errors
 /// Rejects unreadable, non-regular, changed or replaced files.
@@ -265,6 +323,28 @@ mod tests {
         assert!(lock(&path).is_err());
         drop(owner);
         lock(&path)?;
+        Ok(())
+    }
+
+    #[test]
+    fn ordered_map_keeps_item_order_and_returns_the_earliest_error() -> Result<()> {
+        let items: Vec<u32> = (0..500).collect();
+        assert_eq!(
+            ordered_map(&items, |n| Ok(n * 2))?,
+            (0..500).map(|n| n * 2).collect::<Vec<_>>()
+        );
+        assert!(ordered_map(&[] as &[u32], |n| Ok(*n))?.is_empty());
+        let ran = AtomicUsize::new(0);
+        let error = ordered_map(&items, |n| {
+            ran.fetch_add(1, Ordering::Relaxed);
+            // Later items fail sooner, so a race would surface a later error.
+            thread::sleep(Duration::from_micros(u64::from(500 - n)));
+            anyhow::ensure!(*n % 97 != 41, "item {n}");
+            Ok(*n)
+        })
+        .unwrap_err();
+        assert_eq!(error.to_string(), "item 41");
+        assert!(ran.load(Ordering::Relaxed) >= 42);
         Ok(())
     }
 
