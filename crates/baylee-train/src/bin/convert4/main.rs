@@ -972,7 +972,14 @@ fn main() -> anyhow::Result<()> {
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {
-                    Ok(ex) => ex,
+                    Ok(ex) => {
+                        if let Some(tally) = probability_coverage.as_deref()
+                            && gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat).is_some()
+                        {
+                            tally.lock().expect("probability coverage lock").game();
+                        }
+                        ex
+                    }
                     Err(e) => {
                         eprintln!("[convert4] quarantining game {}: {e}", gref.game_id);
                         rejected.lock().expect("rejection lock").push(json!({

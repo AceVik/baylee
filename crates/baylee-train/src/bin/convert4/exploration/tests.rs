@@ -52,6 +52,7 @@ fn game(seed: u64, rules: &[RuleProposal]) -> (Vec<RolloutStepSidecar4>, GameExp
                     played,
                 ),
             }),
+            single_idx: None,
         });
     }
     let stream = GameExploration {

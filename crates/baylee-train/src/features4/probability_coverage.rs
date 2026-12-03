@@ -7,8 +7,10 @@
 //! ([`ProbabilityContract::COLLECTED`]), by the first reason
 //! ([`SingleExclusion4`]) its menu keeps none, and by its question's kind.
 //! Beside the count: how many of those menus offer two or more distinct
-//! actions, and how many round-trip ([`single_menu_round_trips4`]), that is,
-//! would keep their probability were their reason alone lifted.
+//! actions, and how many have no alias under that contract
+//! ([`single_menu_alias_under4`]), that is, would keep their probability
+//! were their reason alone lifted. Beside the cells: how many of the same
+//! decisions each contract certifies, and the games they came from.
 
 use std::collections::BTreeMap;
 
@@ -19,9 +21,16 @@ use serde::Serialize;
 
 use super::{
     EncodedCandidates4, HeadKind4, MenuAlias4, PendingKind4, SingleExclusion4,
-    certifies_behavior_probability4, single_choice_exclusion4, single_menu_alias4,
-    single_menu_round_trips4,
+    certifies_behavior_probability4, single_choice_exclusion_under4, single_menu_alias_under4,
+    single_menu_alias4,
 };
+
+/// Every contract, oldest first: the certified counts are kept under each.
+const CONTRACTS: [ProbabilityContract; 3] = [
+    ProbabilityContract::Categorical,
+    ProbabilityContract::Combat,
+    ProbabilityContract::CombatMana,
+];
 
 /// The counts of one (reason, question kind) cell.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -30,7 +39,8 @@ pub struct CoverageCounts4 {
     pub decisions: u64,
     /// Those whose menu offers two or more distinct actions.
     pub with_choice: u64,
-    /// Those whose every entry re-encodes to itself alone.
+    /// Those whose every entry re-encodes to itself alone, with no alias
+    /// the collector's contract leaves out.
     pub round_trips: u64,
     /// Those that both offer a choice and round-trip.
     pub round_trips_with_choice: u64,
@@ -50,9 +60,16 @@ impl CoverageCounts4 {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProbabilityCoverage4 {
     cells: BTreeMap<(String, PendingKind4), CoverageCounts4>,
-    /// In menus a mana shortcut aliases: each colliding (relation, source
-    /// name, ability index), once per menu.
+    /// In menus the categorical contract leaves out for the mana shortcut:
+    /// each colliding (relation, source name, ability index), once per menu.
     shortcuts: BTreeMap<String, u64>,
+    /// The same decisions each contract certifies, by contract name.
+    certified: BTreeMap<&'static str, u64>,
+    /// The certified decisions under the collector's contract, by question
+    /// kind.
+    certified_kinds: BTreeMap<PendingKind4, u64>,
+    /// Games whose learner's decisions were counted.
+    games: u64,
 }
 
 impl ProbabilityCoverage4 {
@@ -62,19 +79,26 @@ impl ProbabilityCoverage4 {
         if cands.head != HeadKind4::SingleChoice || cands.candidates.len() < 2 {
             return;
         }
-        let reason = if certifies_behavior_probability4(
-            ProbabilityContract::COLLECTED,
-            cands,
-            view,
-            pending,
-        ) {
-            "certified".to_owned()
-        } else {
-            match single_choice_exclusion4(cands, view, pending) {
-                Some(SingleExclusion4::Payment) => "payment".to_owned(),
-                Some(SingleExclusion4::Casting) => "casting".to_owned(),
-                Some(SingleExclusion4::Prompt) => "prompt".to_owned(),
-                Some(SingleExclusion4::Alias) => match single_menu_alias4(cands, pending) {
+        let collected = ProbabilityContract::COLLECTED;
+        for contract in CONTRACTS {
+            let count = self.certified.entry(contract.name()).or_default();
+            *count += u64::from(certifies_behavior_probability4(
+                contract, cands, view, pending,
+            ));
+        }
+        let reason = match single_choice_exclusion_under4(collected, cands, view, pending) {
+            None => {
+                *self
+                    .certified_kinds
+                    .entry(PendingKind4::of(pending))
+                    .or_default() += 1;
+                "certified".to_owned()
+            }
+            Some(SingleExclusion4::Payment) => "payment".to_owned(),
+            Some(SingleExclusion4::Casting) => "casting".to_owned(),
+            Some(SingleExclusion4::Prompt) => "prompt".to_owned(),
+            Some(SingleExclusion4::Alias) => {
+                match single_menu_alias_under4(collected, cands, pending) {
                     // The first entry that does not map onto its own action, and
                     // the kind of action it is.
                     Some((index, alias)) => format!(
@@ -85,8 +109,7 @@ impl ProbabilityCoverage4 {
                             .map_or_else(|| "none".to_owned(), action_kind)
                     ),
                     None => "alias".to_owned(),
-                },
-                None => "other".to_owned(),
+                }
             }
         };
         if matches!(
@@ -98,7 +121,7 @@ impl ProbabilityCoverage4 {
             }
         }
         let with_choice = distinct_actions(cands) >= 2;
-        let round_trips = single_menu_round_trips4(cands, pending);
+        let round_trips = single_menu_alias_under4(collected, cands, pending).is_none();
         self.cells
             .entry((reason, PendingKind4::of(pending)))
             .or_default()
@@ -110,6 +133,11 @@ impl ProbabilityCoverage4 {
             });
     }
 
+    /// Counts one game whose learner's decisions were recorded.
+    pub fn game(&mut self) {
+        self.games += 1;
+    }
+
     /// Adds another tally to this one.
     pub fn merge(&mut self, other: &Self) {
         for (key, counts) in &other.cells {
@@ -118,10 +146,19 @@ impl ProbabilityCoverage4 {
         for (collision, count) in &other.shortcuts {
             *self.shortcuts.entry(collision.clone()).or_default() += count;
         }
+        for (contract, count) in &other.certified {
+            *self.certified.entry(contract).or_default() += count;
+        }
+        for (kind, count) in &other.certified_kinds {
+            *self.certified_kinds.entry(*kind).or_default() += count;
+        }
+        self.games += other.games;
     }
 
-    /// The tally as JSON: the contract, the totals by reason, and every
-    /// (reason, kind) cell, largest first.
+    /// The tally as JSON: the contract, the certified counts under every
+    /// contract (in all and per game), the certified decisions' share by
+    /// question kind, the totals by reason, and every (reason, kind) cell,
+    /// largest first.
     #[must_use]
     pub fn report(&self) -> serde_json::Value {
         let mut by_reason: BTreeMap<&str, CoverageCounts4> = BTreeMap::new();
@@ -134,8 +171,22 @@ impl ProbabilityCoverage4 {
         collisions.truncate(60);
         let mut cells: Vec<_> = self.cells.iter().collect();
         cells.sort_by(|a, b| b.1.decisions.cmp(&a.1.decisions).then(a.0.cmp(b.0)));
+        #[allow(clippy::cast_precision_loss, reason = "counts far below 2^52")]
+        let per_game = |count: u64| (self.games > 0).then(|| count as f64 / self.games as f64);
+        let certified_total: u64 = self.certified_kinds.values().sum();
+        #[allow(clippy::cast_precision_loss, reason = "counts far below 2^52")]
+        let share =
+            |count: u64| (certified_total > 0).then(|| count as f64 / certified_total as f64);
         serde_json::json!({
             "contract": ProbabilityContract::COLLECTED.name(),
+            "games": self.games,
+            "certified_by_contract": self.certified.iter().map(|(contract, &count)| (
+                (*contract).to_owned(),
+                serde_json::json!({"decisions": count, "per_game": per_game(count)}),
+            )).collect::<serde_json::Map<_, _>>(),
+            "certified_by_kind": self.certified_kinds.iter().map(|(kind, &count)| serde_json::json!({
+                "kind": format!("{kind:?}"), "decisions": count, "share": share(count),
+            })).collect::<Vec<_>>(),
             "by_reason": by_reason,
             "mana_shortcut_collisions": collisions,
             "cells": cells
@@ -172,8 +223,11 @@ fn action_kind(action: &PlayerAction) -> String {
 }
 
 /// Each intrinsic mana entry and indexed activation that collide as the
-/// shortcut check reads them (`single_menu_alias4`): the relation (the same
-/// object, or through a group), the source's name and the ability index.
+/// categorical contract's shortcut check reads them (`single_menu_alias4`):
+/// the relation (`same-lands`: one land or one group of lands, the pair the
+/// combat-mana contract keeps; `same-source`: one land at the head of
+/// different groups; or another copy through a group), the source's name
+/// and the ability index.
 fn mana_shortcut_collisions(cands: &EncodedCandidates4, view: &PlayerView) -> Vec<String> {
     let name = |id| {
         view.battlefield
@@ -195,7 +249,11 @@ fn mana_shortcut_collisions(cands: &EncodedCandidates4, view: &PlayerView) -> Ve
                 continue;
             };
             let relation = if indexed == source {
-                "same"
+                if candidate.group_object_ids == other.group_object_ids {
+                    "same-lands"
+                } else {
+                    "same-source"
+                }
             } else if candidate.group_object_ids.contains(&indexed) {
                 "mana-group"
             } else if other.group_object_ids.contains(&source) {

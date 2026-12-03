@@ -599,6 +599,21 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                                 "input {input_n} of seat {seat_u8}: a draw from a menu that \
                                  certifies, without its probability"
                             ));
+                        } else if cands.head == HeadKind4::SingleChoice
+                            && asks.contract.certifies_mana_aliases()
+                            && cur_sidecar.and_then(|entry| entry.single_idx)
+                                != Some(target.single_idx)
+                        {
+                            // Two indices may share an effect under this
+                            // contract: the probability is the drawn index's,
+                            // so the recorded answer must re-encode to the
+                            // index the collector drew.
+                            return Err(format!(
+                                "input {input_n} of seat {seat_u8}: a certified single choice \
+                                 whose recorded answer is not the drawn index {:?} but {}",
+                                cur_sidecar.and_then(|entry| entry.single_idx),
+                                target.single_idx
+                            ));
                         } else if matches!(cands.head, HeadKind4::SubsetPick | HeadKind4::PairPick)
                             && !cur_sidecar.is_some_and(|entry| {
                                 entry.free_mask == target.free_mask

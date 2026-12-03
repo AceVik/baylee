@@ -1057,6 +1057,7 @@ fn a_step_without_exploration_records_as_before() {
         free_mask: vec![1, 0],
         pick_sequence: vec![0, 1],
         exploration: None,
+        single_idx: None,
     };
     let before = r#"{"provenance":{"source":"Net","temperature":0.7,"thinking_steps":2,"behavior_logprob":-0.5,"has_logprob":true},"free_mask":[1,0],"pick_sequence":[0,1]}"#;
     assert_eq!(serde_json::to_string(&step).unwrap(), before);
