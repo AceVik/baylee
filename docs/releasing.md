@@ -623,7 +623,15 @@ machines below are for releases that should not wait at all.
   could still be there, and the signer is built where no earlier job ran
   (the reason it is a job of its own). Nothing that calls
   `.github/actions/linux-deps` may go there either: it runs `sudo apt-get`,
-  which the runner's user cannot.
+  which the runner's user cannot. The Linux client rows stay on GitHub's
+  `ubuntu-22.04` for two more reasons: built on acenb (Ubuntu 26.04, glibc
+  2.43) the client would need glibc 2.43 instead of 2.35, and they run every
+  dependency's build script on a runner whose home outlives the job. GitHub's
+  Linux runner has 4 cores and 16 GB for this public repository; the profiled
+  Linux client needed 7.9 GB resident and 7.2 GB in swap under acenb's 10 GB
+  cap (02.12.2026), about as much as Windows' 15.45 GB. Moving a Linux row
+  needs a throwaway Ubuntu 22.04 build root for each job, as the Mac's Tart
+  VMs are for its rows.
 - **bigace** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
   a tag's `x86_64-pc-windows-msvc` row while `WINDOWS_RELEASE_RUNNER` is
   `self-hosted`. On GitHub's image that row took 92 minutes in
@@ -1211,7 +1219,7 @@ build: 6 minutes (two cold builds of the engine's crates, then the proof).
 | Gateway | as before | none: it links no engine, so the games teach it nothing. A profile of its own would need a load that stands for live traffic, and a database to run it against, on the machine that is deploying |
 | Agent | as before | none, for the same reason, and it supervises processes rather than computing |
 | Seat bridge, seat agent, catalog, feedback, deploy tools | as before | none: not in the owner's list, and off the games' hot path |
-| Client | `cargo tools pgo client` on a Mac for `aarch64-apple-darwin`, on acenb for `x86_64-unknown-linux-gnu` | §"The client's profile" |
+| Client | `cargo tools pgo client` on a Mac for `aarch64-apple-darwin`, on acenb for `x86_64-unknown-linux-gnu`, on bigace's Windows for `x86_64-pc-windows-msvc` | §"The client's profile" |
 
 The flags reach workspace crates alone, through `RUSTC_WORKSPACE_WRAPPER`: cargo
 starts `baylee-deploy` (or `cargo tools`) in rustc's place, and it adds the one flag.
@@ -1322,7 +1330,7 @@ A release with a profile, from the top:
    `client-packages.yml` (a test in `baylee-tools` holds the two together). A
    missing profile for this commit fails that job, and the release stops.
 4. The rows with a `profile` (today `aarch64-apple-darwin` and, since 0.3.2,
-   `x86_64-unknown-linux-gnu`) run
+   `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`) run
    `cargo tools pgo client ship <profile> --target <row's target>`, which stops the
    row when the counts did not reach the build, and writes `profile-build.json`
    beside the binaries: the profile's name and SHA-256, the row's variant and its
@@ -1408,7 +1416,12 @@ run the instrumented build):
   `client-x86_64-unknown-linux-gnu-<commit>.profdata` to the draft
   `client-profiles` (`gh release upload client-profiles <file> --clobber`): the
   user `baylee-pgo` has no `gh` token, so `--publish` does not run on acenb.
-  Linux on Arm has no machine at all.
+- `aarch64-unknown-linux-gnu` and `aarch64-pc-windows-msvc` are to be trained in
+  Parallels VMs on the owner's M1 Max (owner, 03.12.2026; Ubuntu Server 26.04 ARM64
+  as on acenb, Windows 11 on Arm), not set up yet. Linux guests get no 3D there, so
+  the client draws in software (lavapipe); Windows on Arm gets no DirectX 12, so
+  which adapter the client finds there is the first thing a trial reads. The
+  `aarch64-pc-windows-msvc` standard library ships `profiler_builtins` (1.100.1).
 - `x86_64-pc-windows-msvc` needs a desktop with a GPU and `rustup component add
   llvm-tools`, and `BAYLEE_E2E_MONITOR` to keep the window on the screen meant for it.
   The tool reads the argument files cargo uses for a long command line there. Run on
@@ -1418,10 +1431,12 @@ run the instrumented build):
   same profile from another checkout path, with the `-Ctarget-cpu=x86-64-v3` the row
   builds with: 3 525 and 77. So a profile trained without that target applies, and
   what it gains is in `docs/perf-client.md` §"On Windows". A build of the client took
-  up to 15.45 GB here, close to a free runner's 16 GB; no row has run it yet, and the
-  row has no `profile`. The machine is bigace's Windows, which the owner boots by
-  hand, so each release would wait for that. Whether
-  `profiler_builtins` and `llvm-tools` exist on `aarch64-pc-windows-msvc` is unknown,
-  and there is no Arm Windows machine.
+  up to 15.45 GB here, close to a free runner's 16 GB. Trained again on bigace on
+  03.12.2026 (main `ee8408563`, in the owner's console session, 102 minutes, every
+  scene): 5 603 of 315 705 functions without counts (1.8 %), 198 of 61 539 in
+  `baylee_client`. The row has its `profile` since then (owner, 03.12.2026), and a
+  tag builds it on bigace (`WINDOWS_RELEASE_RUNNER`, §"The Linux and Windows
+  runners"), so bigace has to be in Windows for every release: at the tag's commit,
+  train there and upload the profile as for Linux.
 - Every row until then stays a plain build; a row without a profile is not a
   failed row. Only a row that was asked for a profile stops without one.
