@@ -685,6 +685,9 @@ fn main() -> anyhow::Result<()> {
             "opponent_legacy_v3": args.opponent_legacy_v3,
             "collection_contract": collection.metadata(),
             "planned_deals": args.deals,"deal_offset": args.deal_offset,
+            // The seeds name the deals and draws: runs that differ only in them
+            // would otherwise share one `run.json`, and so one source run identity.
+            "first_seed": args.first_seed, "policy_seed": args.policy_seed,
             "deck_split":args.deck_split,"decks_manifest":args.decks_manifest,
             "deck_weights": args.deck_weights.as_ref().map(|path| json!({"path": path, "weights": deck_weights})),
             "held_out_cards":args.held_out_cards,"holdout_tier":args.holdout_tier,
