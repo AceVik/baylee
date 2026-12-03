@@ -67,16 +67,17 @@ fn wave2_mana_cost_controller_only_target_tax_does_not_match_objects() {
 }
 
 #[test]
-fn wave2_mana_cost_variable_additional_waterbend_uses_the_announced_x() {
-    let prefix = "Name:Water Ledger\nManaCost:1 U\nTypes:Sorcery\n\
-                  S:Mode$ RaiseCost | ValidCard$ Card.Self | Type$ Spell | Cost$ Waterbend<X> | EffectZone$ All\n\
-                  A:SP$ Draw | NumCards$ X";
-    let spell = read(&format!("{prefix}\nSVar:X:Count$xPaid"));
-    assert_eq!(spell.mandatory_additional_costs, ["CostPart::WaterbendX"]);
-    assert!(spell.abilities[0].contains("Amount::X"));
-    assert!(refused(&format!(
-        "{prefix}\nSVar:X:Count$Valid Land.YouCtrl"
-    )));
+fn wave2_mana_cost_refuses_waterbend_as_the_spells_only_x_cost() {
+    let spell = parse(
+        "Name:Water Ledger\nManaCost:1 U\nTypes:Sorcery\n\
+         S:Mode$ RaiseCost | ValidCard$ Card.Self | Type$ Spell | Cost$ Waterbend<X> | EffectZone$ All\n\
+         A:SP$ Draw | NumCards$ X\nSVar:X:Count$xPaid",
+    );
+    assert!(transcode(&spell, &cats(), None).is_none());
+    assert_eq!(
+        refusal_reason(&spell, &cats(), None).as_deref(),
+        Some("static ability `S: Mode$ RaiseCost`"),
+    );
 }
 
 fn custom_cats() -> SubtypeCatalogs {

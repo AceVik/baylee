@@ -4084,8 +4084,7 @@ impl Tx<'_> {
         if !p.exhausted() || !self.body.mandatory_additional_costs.is_empty() {
             return self.deny("static ability `S: Mode$ RaiseCost`".into());
         }
-        let tokens = super::cost_parts(&cost);
-        let has_mana_token = tokens.iter().any(|token| {
+        let has_mana_token = super::cost_parts(&cost).iter().any(|token| {
             token.chars().all(|c| c.is_ascii_digit())
                 || matches!(
                     token.as_str(),
@@ -4099,12 +4098,7 @@ impl Tx<'_> {
         }
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let saved_statics_len = self.body.statics.len();
-        // A variable additional mana payment supplies the cast's announced X.
-        let previous_x = self.has_x;
-        self.has_x |= tokens.iter().any(|token| token == "Waterbend<X>");
-        let parts = self.parse_spell_cost_parts(&cost);
-        self.has_x = previous_x;
-        if let Some(parts) = parts {
+        if let Some(parts) = self.parse_spell_cost_parts(&cost) {
             self.body.mandatory_additional_costs.extend(parts);
             return Some(());
         }
