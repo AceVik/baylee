@@ -57,6 +57,12 @@ fn daughter_of_autumn_redirects_one_damage_dealt_to_an_opponents_white_creature(
 
 #[test]
 fn daughter_of_autumn_leaving_does_not_prevent_damage_to_the_target() {
+    for leave_before_resolution in [false, true] {
+        check_damage_after_daughter_leaves(leave_before_resolution);
+    }
+}
+
+fn check_damage_after_daughter_leaves(leave_before_resolution: bool) {
     let caster = PlayerId::new(0);
     let opponent = PlayerId::new(1);
     let card = card_index("45f3b9f2-3fce-4f91-bcbd-de069e5f9e4c");
@@ -81,7 +87,14 @@ fn daughter_of_autumn_leaving_does_not_prevent_damage_to_the_target() {
         )
         .unwrap();
     aim_at(&mut engine, caster, angel);
-    pass_until(&mut engine, |e| at_rest(e, caster));
+    if leave_before_resolution {
+        pass_until(&mut engine, |e| {
+            !stack_is_empty(e)
+                && matches!(e.pending(), Pending::Priority { player, .. } if *player == caster)
+        });
+    } else {
+        pass_until(&mut engine, |e| at_rest(e, caster));
+    }
 
     cast_with_floating(&mut engine, caster, index::SWORDS_TO_PLOWSHARES);
     aim_at(&mut engine, caster, daughter);

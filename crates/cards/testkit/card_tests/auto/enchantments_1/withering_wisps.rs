@@ -11,22 +11,47 @@ fn withering_wisps_uses_the_current_count_of_your_snow_swamps_each_turn() {
     let creature = index::HILL_GIANT;
     let mut engine = Duel::new(SEED, swamp())
         .hand(0, &[snow_swamp])
-        .battlefield(0, &[card, snow_swamp, swamp(), swamp()])
+        .battlefield(
+            0,
+            &[
+                card,
+                snow_swamp,
+                snow_swamp,
+                swamp(),
+                swamp(),
+                index::STRIP_MINE,
+            ],
+        )
         .battlefield(1, &[snow_swamp, creature])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, caster);
     let wisps = on_battlefield(&engine, caster, card).unwrap();
     let giant = on_battlefield(&engine, opponent, creature).unwrap();
+    let strip_mine = on_battlefield(&engine, caster, index::STRIP_MINE).unwrap();
     let activate = PlayerAction::ActivateAbility {
         source: wisps,
         ability_index: 1,
     };
 
-    tap_all_mana(&mut engine, caster);
+    tap_mana_except(&mut engine, caster, strip_mine);
     engine.apply(caster, activate.clone()).unwrap();
     pass_until(&mut engine, |e| at_rest(e, caster));
     assert_eq!(engine.state().object(giant).unwrap().damage, 1);
+    assert!(ability_offered(&engine, wisps, 1));
+
+    let snow_swamp_on_board = on_battlefield(&engine, caster, snow_swamp).unwrap();
+    engine
+        .apply(
+            caster,
+            PlayerAction::ActivateAbility {
+                source: strip_mine,
+                ability_index: 1,
+            },
+        )
+        .unwrap();
+    aim_at(&mut engine, caster, snow_swamp_on_board);
+    pass_until(&mut engine, |e| at_rest(e, caster));
     assert!(!ability_offered(&engine, wisps, 1));
 
     let land = in_hand(&engine, caster, snow_swamp).unwrap();

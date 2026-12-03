@@ -1,4 +1,5 @@
 use super::*;
+use baylee_core::generated::index;
 use baylee_engine::event::GameEvent;
 use baylee_engine::turn::Step;
 
@@ -8,19 +9,23 @@ fn prophecy_reveals_the_opponents_top_card_before_shuffling_and_only_lands_gain_
     let opponent = PlayerId::new(1);
     let card = card_index("8dcf15fd-f000-4424-b74c-22fc2642b8c3");
 
-    for (filler, expected_life) in [(plains(), 21), (grizzly_bears(), 20)] {
-        let mut engine = Duel::new(SEED, filler)
+    for (filler, expected_life) in [
+        (Some(plains()), 21),
+        (Some(index::GRIZZLY_BEARS), 20),
+        (None, 20),
+    ] {
+        let mut engine = Duel::new(SEED, filler.unwrap_or(plains()))
             .hand(0, &[card])
             .battlefield(0, &[plains()])
             .start();
         keep_mulligans(&mut engine);
         reach_main_phase(&mut engine, caster);
-        let top = *engine
-            .state()
-            .zones
-            .list(ZoneLocation::Library(opponent))
-            .last()
-            .unwrap();
+        let library = ZoneLocation::Library(opponent);
+        if filler.is_none() {
+            let library_size = engine.state().zones.list(library).len();
+            seed_graveyard(&mut engine, opponent, library_size);
+        }
+        let top = engine.state().zones.list(library).last().copied();
         let before = engine.state().journal.last_seq();
         let starting_hand = engine.state().zones.list(ZoneLocation::Hand(caster)).len();
 
@@ -45,7 +50,11 @@ fn prophecy_reveals_the_opponents_top_card_before_shuffling_and_only_lands_gain_
                 _ => None,
             })
             .collect();
-        assert_eq!(events, [(opponent, &[top][..]), (opponent, &[])]);
+        if let Some(top) = top {
+            assert_eq!(events, [(opponent, &[top][..]), (opponent, &[])]);
+        } else {
+            assert_eq!(events, [(opponent, &[][..])]);
+        }
         assert_eq!(engine.state().players[0].life, expected_life);
         assert_eq!(engine.state().players[1].life, 20);
         assert_eq!(
