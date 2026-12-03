@@ -144,9 +144,19 @@ impl RenderContext<'_> {
             .lookup
             .script(&row.name)
             .with_context(|| format!("{} has no reference script", row.name))?;
+        let vanilla_allowed = self.mode == Mode::CompleteStub
+            || (self.mode == Mode::CompletePartial
+                && printing
+                    .card_faces
+                    .as_ref()
+                    .is_none_or(|faces| faces.len() < 2)
+                && printing
+                    .oracle_text
+                    .as_deref()
+                    .is_some_and(|text| text.trim().is_empty()));
         anyhow::ensure!(
             scriptgen::transcode(&script, self.cats, self.tokens).is_some()
-                || (self.mode.allows_untested() && scriptgen::is_vanilla(&script)),
+                || (vanilla_allowed && scriptgen::is_vanilla(&script)),
             "{} is not fully read: {:?}",
             row.name,
             scriptgen::refusal_reason(&script, self.cats, self.tokens)

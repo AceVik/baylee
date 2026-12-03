@@ -106,6 +106,13 @@ fn unread_rules_or_a_wrong_printing_on_one_card_prevent_every_write() {
     let second = partial(&fixture, BOUNCE);
     let script_path = fixture.script(BOUNCE);
     let script = fs::read_to_string(&script_path).unwrap();
+    let metadata_only = script.lines().take(3).collect::<Vec<_>>().join("\n");
+    write(&script_path, metadata_only);
+    let error = run(&fixture, &[BOLT, BOUNCE], false)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("not fully read"), "{error}");
+
     write(&script_path, format!("{script}\nUnsupportedLine:fixture\n"));
     let error = run(&fixture, &[BOLT, BOUNCE], false)
         .unwrap_err()
