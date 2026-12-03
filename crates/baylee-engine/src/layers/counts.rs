@@ -136,6 +136,7 @@ pub(super) fn pt_count(
                 .counters
                 .get(kind),
         ),
+        baylee_cards_dsl::PtCount::CountersOnAffected(kind) => usize::from(obj.counters.get(kind)),
         baylee_cards_dsl::PtCount::EntrySacrifices => obj
             .riders
             .iter()

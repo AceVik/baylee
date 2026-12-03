@@ -2815,8 +2815,8 @@ pub enum PtCount {
     /// with it" (Unlicensed Hearse), the cards in exile that
     /// `Effect::ExileTargetsWithSource` put there for this object.
     ExiledWithThis,
-    /// Counters of the named kind on this object (Rusting Golem: "the number
-    /// of fade counters on it").
+    /// Counters of the named kind on the rule's source (Rusting Golem's fade
+    /// counters or Banshee's Blade's charge counters).
     CountersOnThis(crate::CounterKind),
     /// Distinct card types among cards in the ability controller's opponents'
     /// graveyards. The controller's own graveyard contributes nothing.
@@ -2858,6 +2858,9 @@ pub enum PtCount {
     /// (up to one each of Cleric, Rogue, Warrior, and Wizard, `0..=4`,
     /// CR 700.8a–c). Appended to preserve replay identities.
     PartySize(crate::PlayerRel),
+    /// Counters of the named kind on the affected object (Clamavus, Toxrill).
+    /// Appended to preserve replay identities.
+    CountersOnAffected(crate::CounterKind),
 }
 
 impl Modifier {

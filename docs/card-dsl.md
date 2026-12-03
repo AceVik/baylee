@@ -2787,9 +2787,11 @@ hashes, layers and does nothing. This paragraph said THREE until
     controller's own graveyard and repeated types add nothing.
   - `ExiledWithThis`: the cards in exile exiled with this object as it is now
     (`ExileTargetsWithSource`; a Hearse that left and came back counts none).
-  - `CountersOnThis(kind)`: counters of the named kind on the affected object
-    (Rusting Golem's fade counters), rather than on the source of a granted
-    ability.
+  - `CountersOnThis(kind)`: counters of the named kind on the effect's source
+    (Rusting Golem's fade counters or Banshee's Blade's charge counters).
+  - `CountersOnAffected(kind)`: counters of the named kind on the affected
+    object. Use with `ModifyPTByCount` or `ReducePTByCount` in layer 7c for
+    an adjustment to each object's size based on its own counters.
 
   Power is the count, and toughness is the count plus `toughness_plus`
   (Pyrogoyf: `+1`). A characteristic-defining ability works in every zone

@@ -45,6 +45,7 @@ const RAIDER: u32 = 1193;
 const BEAR: u32 = 1194;
 /// A 1/3 whose power is one plus the card types in opposing graveyards.
 const OPPOSING_GRAVEYARDS: u32 = 1195;
+const COUNTER_ADJUSTER: u32 = 1196;
 
 static FOREST: Filter = Filter::HasSubtype(subtypes::land::FOREST);
 static THEIR_CREATURES: Filter = Filter::And(&[Filter::CREATURE, Filter::ControlledByOpponent]);
@@ -84,6 +85,23 @@ static OPPOSING_GRAVEYARD_POWER: &[AbilityDef] = &[static_ability!(
         toughness: PtCount::Fixed(3),
     }
 )];
+static COUNTER_ADJUSTMENTS: &[AbilityDef] = &[
+    static_ability!(
+        Filter::YOUR_CREATURE,
+        Modifier::ModifyPTByCount(PtCount::CountersOnThis(CounterKind::Charge)),
+    ),
+    static_ability!(
+        Filter::YOUR_CREATURE,
+        Modifier::ModifyPTByCount(PtCount::CountersOnAffected(CounterKind::Charge)),
+    ),
+    static_ability!(
+        THEIR_CREATURES,
+        Modifier::ReducePTByCount {
+            count: PtCount::CountersOnAffected(CounterKind::Charge),
+            minimum_toughness: None,
+        },
+    ),
+];
 
 fn body(
     index: u32,
@@ -121,6 +139,12 @@ fn lookup() -> SyntheticLookup {
             "Opposing graveyards",
             (1, 3),
             OPPOSING_GRAVEYARD_POWER,
+        ),
+        body(
+            COUNTER_ADJUSTER,
+            "Counter adjuster",
+            (1, 1),
+            COUNTER_ADJUSTMENTS,
         ),
     ])
 }
@@ -235,6 +259,44 @@ fn half_a_count_counts_the_effect_controller_s_forests() {
     let engine = start(&with_forests(HALF_FOR_THEM, 3), &with_forests(BEAR, 1));
     let bear = permanent(&engine, THEM, BEAR);
     assert_eq!(pt(&engine, bear), (3, 4));
+}
+
+#[test]
+fn affected_counter_pt_adjustments_read_each_recipient() {
+    let mut engine = start(&[COUNTER_ADJUSTER, BEAR, BEAR], &[BEAR]);
+    let source = permanent(&engine, ME, COUNTER_ADJUSTER);
+    let opposing = permanent(&engine, THEM, BEAR);
+    let mut ours = permanents(&engine, BEAR)
+        .into_iter()
+        .filter(|id| *id != opposing);
+    let marked = ours.next().unwrap();
+    let unmarked = ours.next().unwrap();
+
+    let state = engine.dev_state_mut(ME).unwrap();
+    for (id, count) in [(source, 3), (marked, 2), (opposing, 1)] {
+        state
+            .object_mut(id)
+            .unwrap()
+            .counters
+            .set(CounterKind::Charge, count);
+    }
+    state.invalidate_projections();
+    state.refresh_characteristics();
+    assert_eq!(pt(&engine, marked), (7, 7));
+    assert_eq!(pt(&engine, unmarked), (5, 5));
+    assert_eq!(pt(&engine, opposing), (1, 1));
+
+    let state = engine.dev_state_mut(ME).unwrap();
+    state
+        .object_mut(source)
+        .unwrap()
+        .counters
+        .set(CounterKind::Charge, 0);
+    state.invalidate_projections();
+    state.refresh_characteristics();
+    assert_eq!(pt(&engine, marked), (4, 4));
+    assert_eq!(pt(&engine, unmarked), (2, 2));
+    assert_eq!(pt(&engine, opposing), (1, 1));
 }
 
 // ------------------------------------------------- the defending player's
