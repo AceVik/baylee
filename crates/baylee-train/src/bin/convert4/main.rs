@@ -190,6 +190,9 @@ struct GameRef {
     llm_focal_seat: Option<u8>,
     /// The deck keys the game's row gives its seats, if any.
     deck_keys: Vec<Option<String>>,
+    /// The manifest decks the guard read its seats as, by seat (`None` where
+    /// none matched); empty until the guard has run.
+    seated_decks: Vec<Option<String>>,
 }
 
 fn read_member(path: &Path, offset: u64, len: u64) -> anyhow::Result<Vec<u8>> {
@@ -532,6 +535,7 @@ fn main() -> anyhow::Result<()> {
                 },
                 team_hands: TeamHands::from_run(&run_json),
                 deck_keys: train_decks::row_keys(&v),
+                seated_decks: Vec::new(),
                 game_id,
                 shard_path: if args.shadow_bc || args.llm_bc {
                     run_dir.join("records").join(shard_name).canonicalize()?
@@ -642,7 +646,10 @@ fn main() -> anyhow::Result<()> {
         &args.train_manifest,
         &baylee_train::working::repo_root(),
     )?;
-    train_decks::check(&train_guard, &games)?;
+    let seated = train_decks::check(&train_guard, &games)?;
+    for (game, decks) in games.iter_mut().zip(seated) {
+        game.seated_decks = decks;
+    }
     let is_on_policy = games.iter().any(|game| game.on_policy.is_some());
     anyhow::ensure!(
         !is_on_policy || games.iter().all(|game| game.on_policy.is_some()),
