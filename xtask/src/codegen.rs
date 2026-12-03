@@ -183,16 +183,7 @@ fn cards(
                 ),
                 "{name}: missing or non-deck printed type line"
             );
-            anyhow::ensure!(
-                card.card_faces
-                    .as_ref()
-                    .filter(|faces| faces.len() > 1)
-                    .map_or_else(
-                        || card.oracle_text.is_some(),
-                        |faces| faces.iter().all(|face| face.oracle_text.is_some())
-                    ),
-                "{name}: cached printing is missing the Oracle text of a face"
-            );
+            crate::printings::require_printed_oracle(&card)?;
         }
         let (info, content) = stubgen::render_full_run(
             existing.as_deref(),
