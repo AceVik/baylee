@@ -30,6 +30,10 @@ fn ensnare_taps_all_creatures_on_the_battlefield() {
         P0,
         card_index("df197279-ddb2-4237-8bb1-8df41d3bed9e"),
     );
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(P0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     pass_until(&mut engine, stack_is_empty);
 
     assert!(is_tapped(&engine, bears));
