@@ -212,7 +212,7 @@ def advantage_spread(total, total2, count):
 
 @torch.no_grad()
 def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, tolerance=.001,
-                           denominator=None, critic=None, thinking_steps=None):
+                           denominator=None, critic=None, thinking_steps=None, breakdown=None):
     """Audit all genuine learner choices before exposing normalized advantages.
 
     Original segment IDs remain stable. Sparse disk arrays bound resident cache
@@ -230,6 +230,8 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
 
     ``thinking_steps`` refuses any certified decision recorded at another depth. The rows are
     encoded by ``dataset.collate_workers`` loader workers where set (``D.collated_batches``).
+    ``breakdown`` (``policy_training4.breakdown.AdvantageBreakdown``) sees every decision of the
+    pass and adds its report as ``advantage_breakdown``; it changes nothing else.
     """
     from trajectory_store4 import reject_shadow_policy_gradient
     reject_shadow_policy_gradient(dataset.meta)
@@ -301,7 +303,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                 raise ValueError('Genuine neural decision has invalid recorded thinking depth')
             if thinking_steps is not None and bool((host['thinking_steps'][mask] != thinking_steps).any()):
                 raise ValueError(f'Full PPO actor thinking depth differs from fixed K{thinking_steps}')
-            values, errors, owned = [], [], []
+            values, errors, owned, logprobs = [], [], [], []
             for t in range(u):
                 decision = host['is_decision'][:,t].to(device)
                 recorded = host['thinking_steps'][:,t].to(device)
@@ -320,6 +322,8 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                 lp,_ = action_logprob_and_kl(output[1].float(),output[2].float(),output[3].float(),
                                             output[1].float(),output[2].float(),output[3].float(),host,t)
                 errors.append((lp-host['behavior_logprob'][:,t].to(device)).abs())
+                if breakdown is not None:
+                    logprobs.append(lp)
                 values.append((output if critic is None else judged)[4].float())
             value = torch.stack(values,1).cpu().numpy()
             error = torch.stack(errors,1).cpu().numpy()
@@ -336,6 +340,8 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
             minimum_value=min(minimum_value,float(value[valid].min()))
             maximum_value=max(maximum_value,float(value[valid].max()))
             truth = host['outcome'].numpy()
+            if breakdown is not None:
+                breakdown.observe(ids, host, keep, torch.stack(logprobs,1).float().cpu().numpy(), truth-value)
             if critic is not None:
                 mine = truth - torch.stack(owned,1).cpu().numpy()
                 chosen = mine[keep].astype(np.float64)
@@ -388,6 +394,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                     cache_storage='sparse disk-backed arrays indexed by original segment ID',
                     behavior_denominator=denominator,
                     **({'explored_decisions': explored} if mixture else {}),
+                    **({} if breakdown is None else {'advantage_breakdown': breakdown.report(mean, std)}),
                     **({} if critic is None else dict(
                         baseline='critic_checkpoint', critic_value_loss=.5*own['baseline_errors']/frames,
                         own_value_head=dict(zip(('advantage_mean_before_normalization','advantage_std_before_normalization'),
