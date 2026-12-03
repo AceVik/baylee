@@ -1163,14 +1163,13 @@ fn batch_registry_growth_is_expected_but_other_module_changes_are_not() {
 }
 
 #[test]
-fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() {
+fn modal_activated_and_zone_grant_optional_checks_accept_printed_shapes() {
     use baylee_cards::dsl::{
-        AbilityDef, AltCastPrice, AltCastZones, Amount, AttackTaxTarget, CardDef, Coverage, Effect,
-        Filter, Modifier, PlayerRel, SpellMode, ZonePlayCastRider, ZonePlayGrant,
-        ZonePlayManaSpending, cost, modal_activated, spell, static_ability,
+        AbilityDef, AltCastPrice, AltCastZones, CardDef, Coverage, Effect, Filter, Modifier,
+        PlayerRel, SpellMode, ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending, cost,
+        modal_activated, static_ability,
     };
 
-    // 1. `check_activation_cost_matches_the_printing` reads `AbilityDef::ModalActivated`.
     static MODAL_MODES: [SpellMode; 1] = [SpellMode {
         effects: &[Effect::draw(1)],
         targets: None,
@@ -1185,19 +1184,6 @@ fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() 
         abilities: &MODAL_ABILITIES,
         ..CardDef::DEFAULT
     };
-    let mut tally = crate::PrintingTally::default();
-    let mut problems = 0;
-    super::check_activation_cost_matches_the_printing(
-        "modal_proxy",
-        &MODAL_CARD,
-        "{4}, {T}: Choose one \u{2014}\n\u{2022} Draw a card.",
-        &mut tally,
-        &mut problems,
-    );
-    assert_eq!(problems, 0, "modal_activated cost must match printed {{4}}");
-    assert_eq!(tally.activation_costs, 1);
-
-    // 2. `check_optional_clauses_are_offered` treats `grant_zone_permission: true` as optional.
     static ZONE_GRANT_ABILITIES: [AbilityDef; 1] = [static_ability!(
         Filter::Any,
         Modifier::ZonePlayGrant(ZonePlayGrant {
@@ -1221,7 +1207,22 @@ fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() 
         abilities: &ZONE_GRANT_ABILITIES,
         ..CardDef::DEFAULT
     };
-    let zone_payload = serde_json::json!({"oracle_text": "You may play cards from among cards exiled with this creature."});
+
+    let mut tally = crate::PrintingTally::default();
+    let mut problems = 0;
+    super::check_activation_cost_matches_the_printing(
+        "modal_proxy",
+        &MODAL_CARD,
+        "{4}, {T}: Choose one \u{2014}\n\u{2022} Draw a card.",
+        &mut tally,
+        &mut problems,
+    );
+    assert_eq!(problems, 0, "modal_activated cost must match printed {{4}}");
+    assert_eq!(tally.activation_costs, 1);
+
+    let zone_payload = serde_json::json!({
+        "oracle_text": "You may play cards from among cards exiled with this creature."
+    });
     super::check_text::check_optional_clauses_are_offered(
         "zone_grant_proxy",
         &ZONE_GRANT_CARD,
@@ -1233,9 +1234,15 @@ fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() 
         problems, 0,
         "ZonePlayGrant with permission must satisfy check_optional"
     );
+}
 
-    // 3. `check_scope_matches_the_text` covers IgnoreOpponentsHexproofMatching,
-    //    PlaneswalkersYouControl, and HighestControlledCount { among: EachOpponent }.
+#[test]
+fn scope_checks_cover_hexproof_planeswalkers_and_highest_controlled() {
+    use baylee_cards::dsl::{
+        AbilityDef, Amount, AttackTaxTarget, CardDef, Coverage, Effect, Filter, Modifier,
+        PlayerRel, spell, static_ability,
+    };
+
     static HEXPROOF_ABILITIES: [AbilityDef; 1] = [static_ability!(
         Filter::Any,
         Modifier::IgnoreOpponentsHexproofMatching {
@@ -1248,6 +1255,31 @@ fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() 
         abilities: &HEXPROOF_ABILITIES,
         ..CardDef::DEFAULT
     };
+    static TAX_ABILITIES: [AbilityDef; 1] = [static_ability!(
+        Filter::Any,
+        Modifier::AttackManaTax {
+            target: AttackTaxTarget::PlaneswalkersYouControl,
+            amount: Amount::Fixed(1),
+        }
+    )];
+    static TAX_CARD: CardDef = CardDef {
+        coverage: Coverage::Generated,
+        abilities: &TAX_ABILITIES,
+        ..CardDef::DEFAULT
+    };
+    static DRAGON_ABILITIES: [AbilityDef; 1] = [spell!(&[Effect::GainLife {
+        amount: Amount::HighestControlledCount {
+            among: PlayerRel::EachOpponent,
+            filter: &Filter::ARTIFACT,
+        },
+    }])];
+    static DRAGON_CARD: CardDef = CardDef {
+        coverage: Coverage::Generated,
+        abilities: &DRAGON_ABILITIES,
+        ..CardDef::DEFAULT
+    };
+
+    let mut problems = 0;
     super::check_scope_matches_the_text(
         "hexproof_proxy",
         "Not An Exception",
@@ -1262,18 +1294,6 @@ fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() 
         "IgnoreOpponentsHexproofMatching must cover both scopes"
     );
 
-    static TAX_ABILITIES: [AbilityDef; 1] = [static_ability!(
-        Filter::Any,
-        Modifier::AttackManaTax {
-            target: AttackTaxTarget::PlaneswalkersYouControl,
-            amount: Amount::Fixed(1),
-        }
-    )];
-    static TAX_CARD: CardDef = CardDef {
-        coverage: Coverage::Generated,
-        abilities: &TAX_ABILITIES,
-        ..CardDef::DEFAULT
-    };
     super::check_scope_matches_the_text(
         "tax_proxy",
         "Not An Exception",
@@ -1288,17 +1308,6 @@ fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() 
         "PlaneswalkersYouControl must satisfy you-control scope"
     );
 
-    static DRAGON_ABILITIES: [AbilityDef; 1] = [spell!(&[Effect::GainLife {
-        amount: Amount::HighestControlledCount {
-            among: PlayerRel::EachOpponent,
-            filter: &Filter::ARTIFACT,
-        },
-    }])];
-    static DRAGON_CARD: CardDef = CardDef {
-        coverage: Coverage::Generated,
-        abilities: &DRAGON_ABILITIES,
-        ..CardDef::DEFAULT
-    };
     super::check_scope_matches_the_text(
         "dragon_proxy",
         "Not An Exception",
@@ -1312,8 +1321,12 @@ fn modal_activated_optional_zone_grant_and_scope_checks_accept_printed_shapes() 
         problems, 0,
         "HighestControlledCount(EachOpponent) must satisfy opponent-controls scope"
     );
+}
 
-    // 4. `check_target_counts_match_the_printing` accepts `RemoveCounterCount::UpTo(`.
+#[test]
+fn up_to_remove_counters_target_count_accepts_remove_counter_count_up_to() {
+    let mut tally = crate::PrintingTally::default();
+    let mut problems = 0;
     super::check_target_counts_match_the_printing(
         "gremlin_mine_proxy",
         "Effect::RemoveCounters { subject: RemoveCounterSubject::Target, kind: Some(CounterKind::CHARGE), count: RemoveCounterCount::UpTo(Amount::Fixed(4)) }",
