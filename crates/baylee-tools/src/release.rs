@@ -14,6 +14,7 @@ use std::{env, path::Path};
 mod artifacts;
 mod check;
 mod engine;
+mod glibc;
 mod legacy;
 mod mac_handoff;
 mod pe;
@@ -46,6 +47,7 @@ Commands:
   assets DIR                      List what a release publishes from DIR, a path a line
   timings OWNER/REPO RUN [ATTEMPT] Show workflow, queue, job and step durations
   pe-icon FILE...                 Verify Windows executable icon resources
+  glibc-floor MAX FILE...         Refuse a Linux program that needs a glibc newer than MAX
   check-installers [--install] TARGET VERSION
                                   Open the installers and check what a player gets
 
@@ -114,6 +116,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             check::run(root, true, target, version)?;
         }
         ["check-installers", target, version] => check::run(root, false, target, version)?,
+        ["glibc-floor", max, paths @ ..] if !paths.is_empty() => {
+            let files: Vec<_> = paths.iter().map(|p| root.join(p)).collect();
+            glibc::floor(max, &files)?;
+        }
         ["pe-icon", paths @ ..] if !paths.is_empty() => {
             for path in paths {
                 pe::check_file(&root.join(path))?;
@@ -121,7 +127,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|assets DIR|pe-icon FILE..."
+            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
         ),
     }
     Ok(())

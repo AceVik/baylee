@@ -623,15 +623,22 @@ machines below are for releases that should not wait at all.
   could still be there, and the signer is built where no earlier job ran
   (the reason it is a job of its own). Nothing that calls
   `.github/actions/linux-deps` may go there either: it runs `sudo apt-get`,
-  which the runner's user cannot. The Linux client rows stay on GitHub's
-  `ubuntu-22.04` for two more reasons: built on acenb (Ubuntu 26.04, glibc
-  2.43) the client would need glibc 2.43 instead of 2.35, and they run every
-  dependency's build script on a runner whose home outlives the job. GitHub's
-  Linux runner has 4 cores and 16 GB for this public repository; the profiled
-  Linux client needed 7.9 GB resident and 7.2 GB in swap under acenb's 10 GB
-  cap (02.12.2026), about as much as Windows' 15.45 GB. Moving a Linux row
-  needs a throwaway Ubuntu 22.04 build root for each job, as the Mac's Tart
-  VMs are for its rows.
+  which the runner's user cannot.
+- **acenb's 22.04 container** (label `baylee-acenb-jammy`; owner, 03.12.2026;
+  being set up) builds the `x86_64-unknown-linux-gnu` client row of a tag or a
+  dispatch while `LINUX_CLIENT_RUNNER` is `self-hosted`. Not on acenb itself:
+  built on Ubuntu 26.04 a program needs glibc 2.43 (acenb's `baylee-seat`
+  needs 2.39) and would not start on 22.04's 2.35, so the runner lives in a
+  rootless Podman container of Ubuntu 22.04 with the four libraries of
+  `linux-deps` in its image, which then installs nothing. Every Linux row
+  checks the floor it promises: `cargo tools release glibc-floor 2.35` over
+  the four programs refuses one that needs more. The container keeps the
+  toolchain and the crate downloads; each job gets a fresh build directory,
+  so one job's build scripts never reach the next job's programs, and a row
+  with a profile builds cold anyway (§"The client's profile"). Why move it:
+  GitHub's Linux runner has 4 cores and 16 GB for this public repository, and
+  the profiled Linux client needed 7.9 GB resident and 7.2 GB in swap under
+  acenb's 10 GB cap (02.12.2026), about as much as Windows' 15.45 GB.
 - **bigace** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
   a tag's `x86_64-pc-windows-msvc` row while `WINDOWS_RELEASE_RUNNER` is
   `self-hosted`. On GitHub's image that row took 92 minutes in
