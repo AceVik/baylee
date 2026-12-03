@@ -66,15 +66,10 @@ def group_counts(dataset, histories):
     return decisions, frames
 
 
-def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
-                 clip_eps=.2, beta_kl=.02):
-    """Accumulate one group's PPO gradient over its complete histories and take one step."""
-    decisions, frames = group_counts(dataset, histories)
-    if not frames:
-        raise ValueError('Empty PPO episode group')
-    totals = dict(policy=0., value=0., regularizer=0.)
-    net.eval()
-    optimizer.zero_grad(set_to_none=True)
+def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2):
+    """Per lane batch of a group, its differentiable PPO sums: clipped surrogate, behavior
+    divergence (both None without a certified decision) and squared value error. The caller
+    takes its gradient before the next batch: the rule cache is cleared after each."""
     hidden = previous = None
     try:
         for indices in lane_schedule(histories, lanes):
@@ -107,20 +102,37 @@ def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
                 returns.append(batch['returns'][:, t].to(device)[valid])
             lp, old, adv = torch.cat(current), torch.cat(recorded), torch.cat(advantage)
             value, target = torch.cat(values), torch.cat(returns)
-            squared = (value - target).square().sum()
-            loss = .5 * squared / frames
-            totals['value'] += float(squared.detach())
+            policy = regularizer = None
             if lp.numel():
                 ratio = (lp - old).exp()
                 policy = -torch.minimum(ratio * adv, ratio.clamp(1 - clip_eps, 1 + clip_eps) * adv).sum()
                 regularizer = behavior_divergence(lp, old)
+            yield policy, regularizer, (value - target).square().sum()
+            net.clear_structure()
+    finally:
+        net.clear_structure()
+
+
+def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
+                 clip_eps=.2, beta_kl=.02):
+    """Accumulate one group's PPO gradient over its complete histories and take one step."""
+    decisions, frames = group_counts(dataset, histories)
+    if not frames:
+        raise ValueError('Empty PPO episode group')
+    totals = dict(policy=0., value=0., regularizer=0.)
+    net.eval()
+    optimizer.zero_grad(set_to_none=True)
+    try:
+        for policy, regularizer, squared in group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps):
+            loss = .5 * squared / frames
+            totals['value'] += float(squared.detach())
+            if policy is not None:
                 loss = loss + (policy + beta_kl * regularizer) / decisions
                 totals['policy'] += float(policy.detach())
                 totals['regularizer'] += float(regularizer.detach())
             if not bool(torch.isfinite(loss)):
                 raise FloatingPointError('Nonfinite PPO loss')
             loss.backward()
-            net.clear_structure()
         norm = torch.nn.utils.clip_grad_norm_(net.parameters(), 1, error_if_nonfinite=True)
         optimizer.step()
     finally:

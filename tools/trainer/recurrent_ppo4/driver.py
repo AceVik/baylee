@@ -78,6 +78,10 @@ def main() -> None:
     ap.add_argument('--out',required=True)
     ap.add_argument('--resume',default='')
     ap.add_argument('--audit-only',action='store_true')
+    ap.add_argument('--gradient-probe',action='store_true',
+                    help='Like --audit-only, then the PPO policy gradient of each half of the learner histories '
+                    'at the source weights (--batch-size lanes): their cosine, and the norms of the policy and '
+                    'value gradients over all parameters and the trunk alone (recurrent_ppo4.probe); no update')
     ap.add_argument('--behavior-denominator',choices=BEHAVIOR_DENOMINATORS,default=None,
                     help='PPO denominator: the recorded executed-action probability (default) or, for '
                     'exploration records (eval4 --explore-rules), their behaviour mixture; such data names one')
@@ -206,8 +210,15 @@ def main() -> None:
                 if bool((torch.from_numpy(row['thinking_steps'])[mask]!=2).any()):
                     raise ValueError('Full PPO actor thinking depth differs from fixed K2')
         # Every policy likelihood is replayed before the first optimizer update.
-        if args.audit_only:
-            print(json.dumps(dict(admission=admission,probability_replay=audit),sort_keys=True),flush=True)
+        if args.audit_only or args.gradient_probe:
+            report=dict(admission=admission,probability_replay=audit)
+            if args.gradient_probe:
+                from .episodes import step_matmul
+                from .probe import gradient_probe
+                with step_matmul(args.tf32_steps):
+                    report['gradient_probe']=gradient_probe(net,dataset,episode_prefixes(dataset),device,
+                                                            args.batch_size,args.clip_eps,args.beta_kl)
+            print(json.dumps(report,sort_keys=True),flush=True)
             return
         prefixes=episode_prefixes(dataset)
         # The frozen source at the decisions without a probability (attackers, blockers, numbers,
