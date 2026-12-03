@@ -69,8 +69,12 @@ TERMS = ("ce_r", "kl_distilled_n_eq_r", "kl_kind_out_of_scope", "kl_single", "kl
          # The house teacher's terms (`training4.house`); a bundle run leaves them empty.
          "ce_h_group", "ce_h_within", "ce_h_single", "bce_h_subset", "bce_h_pair", "sq_h_scalar", "sq_value_r1",
          # The pairwise advantage loss (`training4.distill_probe`); every other mode leaves them empty.
-         "bce_adv_pairwise", "kl_adv_unprobed")
+         "bce_adv_pairwise", "kl_adv_unprobed",
+         # The combat terms (`Scope.combat`): attackers and blockers where N != R; empty when off.
+         "bce_r_subset", "bce_r_pair")
 ADV_PAIRWISE, ADV_UNPROBED = TERMS.index("bce_adv_pairwise"), TERMS.index("kl_adv_unprobed")
+COMBAT_SUBSET, COMBAT_PAIR = TERMS.index("bce_r_subset"), TERMS.index("bce_r_pair")
+COMBAT_KINDS = (5, 6)   # `features4::PendingKind4` DeclareAttackers, DeclareBlockers
 KL_TERMS = slice(1, 7)
 KIND_SLOTS = 32   # pending kinds (`features4::PendingKind4`, 0..27) with room to spare
 # Training statistics: per term weighted sum, then weight; then per pending kind the
@@ -133,6 +137,13 @@ class Scope:
     stays spread over equivalent taps and a single pass keeps the top-1, which
     is what the net plays. Where R passes and N acts it stays the group's.
 
+    `combat` > 0 teaches the subset and pair heads at labelled decisions of the
+    scope's kinds where N != R: binary cross-entropy to R's mask on every free
+    entry (`bce_r_subset`, `bce_r_pair`), weight `combat`, in place of their KL
+    to r1, which keeps every other subset and pair. The kinds name which
+    questions: 5 attackers, 6 blockers (`COMBAT_KINDS`). Off (0), those heads
+    stay at r1 everywhere, as before.
+
     `teacher` "house" (house_distillation_v1, R := H) replaces all of this with
     `training4.house.house_loss`: every labelled kind is taught, so kinds,
     subtypes, group weights, the out-of-scope mode and `coarse` do not apply;
@@ -164,13 +175,19 @@ class Scope:
     advantage_weight: float = 1.0
     advantage_min_worlds: int = 2
     advantage_rows: float | None = None
+    combat: float = 0.0
 
     @classmethod
     def from_options(cls, kinds, kl_weight, subtypes, group_weights, datasets, out_of_scope="kl",
                      out_of_scope_weight=1.0, coarse=None, teacher="bundle", value_weight=0.0, advantage=None,
                      advantage_beta=0.05, advantage_clip=3.0, advantage_weight=1.0, advantage_min_worlds=2,
-                     advantage_rows=None):
+                     advantage_rows=None, combat=0.0):
         """Names resolved against vocabularies every dataset shares; unknown names fail."""
+        if not (math.isfinite(combat) and combat >= 0):
+            raise ValueError("The combat weight is finite and nonnegative")
+        if combat and (teacher != "bundle" or advantage or not set(COMBAT_KINDS) & set(kinds)):
+            raise ValueError("Combat distillation teaches the bundle teacher's attackers (5) or blockers (6): "
+                             "one of them among the kinds, no advantage mode")
         if teacher not in CONTRACTS:
             raise ValueError(f"Unknown distillation teacher {teacher!r}")
         if teacher == "house" and (subtypes or group_weights or out_of_scope != "kl" or coarse):
@@ -218,7 +235,7 @@ class Scope:
         return cls(tuple(kinds), codes, subtype_names, weights, kl_weight, out_of_scope, float(out_of_scope_weight),
                    coarse, teacher, float(value_weight), advantage, float(advantage_beta), float(advantage_clip),
                    float(advantage_weight), int(advantage_min_worlds),
-                   None if advantage_rows is None else float(advantage_rows))
+                   None if advantage_rows is None else float(advantage_rows), float(combat))
 
     def groups(self, classes):
         """`classes` (COARSE indices) as this scope's coarse groups: act/pass or the class itself."""
@@ -434,13 +451,25 @@ def distill_loss(prepared, reference, batch, plans, scope, extra=None):
                 width = student.shape[1]
                 mask = get(prefix + "_mask")[:, t, :width]
                 free = get(prefix + "_free_mask")[:, t, :width]
-                eligible = selected[:, None] & mask & (free > 0)
+                taught = (selected & in_kind[:, t] & differs[:, t] if scope.combat
+                          else torch.zeros_like(selected))
+                eligible = (selected & ~taught)[:, None] & mask & (free > 0)
                 kl = torch.where(eligible, _bernoulli_kl(torch.where(eligible, student, 0.),
                                                          torch.where(eligible, ref, 0.)), 0.)
                 ew = torch.where(eligible, free, 0.) * w[:, None]
                 index = 4 if kind == 1 else 5
                 sums[index] = sums[index] + (kl * ew).sum()
                 dens[index] = dens[index] + ew.sum()
+                if scope.combat:
+                    # N != R at a distilled combat question: R's mask on every free entry.
+                    entries = taught[:, None] & mask & (free > 0)
+                    target = (get(prefix + "_target_mask")[:, t, :width] > .5).float()
+                    bce = F.binary_cross_entropy_with_logits(torch.where(entries, student, 0.), target,
+                                                             reduction="none")
+                    tw = torch.where(entries, free, 0.) * w[:, None]
+                    index = COMBAT_SUBSET if kind == 1 else COMBAT_PAIR
+                    sums[index] = sums[index] + (torch.where(entries, bce, 0.) * tw).sum()
+                    dens[index] = dens[index] + tw.sum()
             else:
                 error = torch.where(selected, prepared[t][3].float() - reference[t][3].float(), 0.)
                 sums[6] = sums[6] + (error.square() * w).sum()
@@ -462,6 +491,8 @@ def distill_loss(prepared, reference, batch, plans, scope, extra=None):
         total = means[0] + scope.kl_weight * means[KL_TERMS].sum()
     if scope.coarse:
         total = total + means[8] + means[9]
+    if scope.combat:
+        total = total + scope.combat * (means[COMBAT_SUBSET] + means[COMBAT_PAIR])
     for name, function in (extra or {}).items():
         total = total + function(prepared, batch, plans)
     return total, torch.cat((sums.detach(), dens.detach(), torch.zeros(2 * KIND_SLOTS, device=device)))
