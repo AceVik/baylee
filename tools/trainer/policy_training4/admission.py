@@ -7,7 +7,7 @@ from .targets import probability_contract
 def select_learner_histories(dataset, receipt_path, source_hash):
     admission = json.loads(Path(receipt_path).expanduser().read_text())
     # The receipt names the contract the dataset was converted and admitted under, one of
-    # the two; a receipt of one contract never admits a dataset of the other.
+    # the three; a receipt of one contract never admits a dataset of another.
     expected = dict(mode='raw', actor_role='learner', precision='float32', thinking_steps=2, temperature=.7,
                     action_probability_contract=probability_contract(dataset.meta))
     if (admission.get('version') != 1 or admission.get('admitted') is not True

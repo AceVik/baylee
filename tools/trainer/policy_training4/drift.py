@@ -2,7 +2,10 @@
 
 `injective_categorical_menu_v1` certifies single categorical menus;
 `injective_categorical_menu_exact_combat_v2` certifies them and, besides, attackers' subsets
-and blockers' assignments every draw of which is its own legal answer. Every other decision —
+and blockers' assignments every draw of which is its own legal answer;
+`injective_categorical_menu_exact_combat_mana_v3` certifies those and, besides, the priority
+menus whose one alias is a land's intrinsic mana beside its own indexed activation (the drawn
+index's probability, which the converter binds to the recorded answer). Every other decision —
 under the first contract all attackers and blockers (subset and pair heads), under the second
 the other subsets and pairs (discards, several targets, blocks whose attacker counts can move
 a draw) — numbers (scalar head), payments and aliased menus carry no behavior probability:

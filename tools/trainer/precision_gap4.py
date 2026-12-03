@@ -17,7 +17,7 @@ from torch.utils.data import DataLoader
 
 import dataset4 as D
 import model4 as M
-from policy_training4.targets import (CATEGORICAL_CONTRACT, COMBAT_CONTRACT, _learner_histories,
+from policy_training4.targets import (ACTION_PROBABILITY_CONTRACTS, CATEGORICAL_CONTRACT, _learner_histories,
                                       actor_mask)
 from train_rl4 import action_logprob_and_kl
 from training4.execution import encode_boards
@@ -27,10 +27,10 @@ from value_calibration4.checkpoint import load_source
 @torch.no_grad()
 def gaps(net, dataset, device, lanes, board_chunk, workers):
     """Per audited choice: learner minus recorded log probability, and its head."""
-    # The choices the dataset's contract certifies: the combat contract's attackers and
+    # The choices the dataset's contract certifies: under the combat contracts attackers and
     # blockers too, every other dataset's categorical menus as before.
-    contract = (COMBAT_CONTRACT if dataset.meta.get('action_probability_contract') == COMBAT_CONTRACT
-                else CATEGORICAL_CONTRACT)
+    named = dataset.meta.get('action_probability_contract')
+    contract = named if named in ACTION_PROBABILITY_CONTRACTS else CATEGORICAL_CONTRACT
     dataset.trajectories = _learner_histories(dataset, contract)
     loader = DataLoader(dataset, batch_sampler=D.StatefulBatchSampler4(dataset, lanes, shuffle=False),
                         collate_fn=D.collate_trajectories, num_workers=workers,
