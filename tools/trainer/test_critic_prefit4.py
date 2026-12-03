@@ -6,7 +6,7 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -43,9 +43,10 @@ def save_net(net, path, forest, encoder=7):
                     structure=forest, state_dict=net.state_dict()), path)
 
 
-def write_collection(root, net):
+def write_collection(root, net, seed=5, house_games=()):
     """Nine one-seat learner games of two present seats, decisions at odd cursors with the net's
-    own probabilities, outcomes the side's win, and a source checkpoint with its admission."""
+    own probabilities, outcomes the side's win, and a source checkpoint with its admission.
+    `seed` draws the features; the house answers `house_games` without a probability."""
     data = root / 'data'
     data.mkdir()
     write_dataset(data, [5 + game % 3 for game in range(GAMES)], candidates=3)
@@ -53,10 +54,12 @@ def write_collection(root, net):
     net.attach_structure(forest)
     with gzip.open(data / 'train/steps.jsonl.gz', 'rt') as stream:
         rows = [json.loads(line) for line in stream]
-    generator = torch.Generator().manual_seed(5)
+    generator = torch.Generator().manual_seed(seed)
     for row in rows:
         cursor, won = row['step_cursor'], float(row['game_id'] % 2 == 0)
         decision = cursor % 2 == 1
+        house = row['game_id'] in house_games
+        answered = decision and not house
         seats = torch.zeros(8, M.SEAT_FEAT_WIDTH)
         seats[0, [M.SEAT_FEAT_PRESENT, M.SEAT_FEAT_SELF]] = 1
         seats[1, [M.SEAT_FEAT_PRESENT, M.SEAT_FEAT_OPPONENT]] = 1
@@ -68,8 +71,8 @@ def write_collection(root, net):
         row.update(cand_feat=torch.randn(3, M.CAND_FEAT_WIDTH, generator=generator).tolist(),
                    cand_entity_idx=[0, 1, -1], cand_rel_seat_idx=[-1] * 3, cand_rule_refs=[[], [], []],
                    target={'single_idx': cursor % 3, 'scalar_norm': 0.},
-                   provenance={'source': 'Net', 'has_logprob': decision, 'behavior_logprob': 0.,
-                               'temperature': .7, 'thinking_steps': 2 if decision else 0})
+                   provenance={'source': 'House' if house else 'Net', 'has_logprob': answered,
+                               'behavior_logprob': 0., 'temperature': .7, 'thinking_steps': 2 if answered else 0})
 
     def write_rows():
         with gzip.open(data / 'train/steps.jsonl.gz', 'wt') as stream:
@@ -161,6 +164,35 @@ class CriticBaseline(unittest.TestCase):
         self.assertLess(report['value_loss_after']['fit'], .5 * report['value_loss_before']['fit'])
         self.assertIsNotNone(report['value_loss_after']['hold_out'])
 
+    def test_an_older_collection_is_fitted_and_this_one_is_the_hold_out_it_never_saw(self):
+        older = self.root / 'older'
+        older.mkdir()
+        fit_data = D.TrajectoryDataset4(write_collection(older, small_net(815), seed=6, house_games=(2,))[0],
+                                        unroll_len=3)
+        self.addCleanup(fit_data.store.close)
+        self.assertNotEqual(fit_data.fingerprint, self.dataset().fingerprint)
+        # The house played game 2: its seat's values are not the net's.
+        self.assertEqual(C.net_histories(fit_data), GAMES - 1)
+        dataset, same = self.dataset(), self.prefit(copy.deepcopy(self.net), self.dataset())
+        outputs = policy_outputs(self.net, dataset)
+        report = C.critic_prefit(self.net, dataset, self.device, 2, 40, 1e-2, 16, 1, 31, fit_data=fit_data)
+        for old, new in zip(outputs, policy_outputs(self.net, dataset)):
+            self.assertTrue(all(torch.equal(a, b) for a, b in zip(old, new)))
+        self.assertEqual((report['data'], report['fit_data_fingerprint']), ('older_collection', fit_data.fingerprint))
+        self.assertEqual((report['fit_histories'], report['hold_out_histories']), (7, 1))
+        self.assertEqual(report['collection_frames'], sum(len(dataset.segments[s]) for h in dataset.trajectories for s in h))
+        # This collection's spread before the fit, as with the same-data fit.
+        self.assertEqual(report['advantage_std_before_normalization'], same['advantage_std_before_normalization'])
+        self.assertNotIn('collection', same['value_loss_after'])
+        self.assertEqual(same['fit_gap_against'], 'hold_out')
+        before, after = report['value_loss_before'], report['value_loss_after']
+        self.assertLess(after['fit'], before['fit'])
+        self.assertEqual(report['fit_gap_against'], 'collection')
+        for moment, losses in (('before', before), ('after', after)):
+            self.assertAlmostEqual(report['fit_gap_relative'][moment],
+                                   (losses['collection'] - losses['fit']) / losses['fit'])
+        self.assertEqual(report['fit_gap_within_2_percent'], abs(report['fit_gap_relative']['after']) <= .02)
+
     def test_the_source_spread_is_the_audit_of_the_unfitted_head_and_the_fit_is_repeatable(self):
         audit = prepare_policy_targets(copy.deepcopy(self.net), self.dataset(), self.device, batch_size=2, board_chunk=0)
         twin = copy.deepcopy(self.net)
@@ -231,7 +263,8 @@ class CriticDriver(unittest.TestCase):
         base = ['train_rl4', '--init', str(source), '--rollout-data', str(data), '--admission', str(admission),
                 '--batch-size', '2', '--unroll', '3', '--device', 'cpu', '--episode-batch', '3', '--lr', '1e-4',
                 '--target-kl', '1']
-        prefit = ('--critic-prefit-steps', '6', '--critic-prefit-batch', '8', '--critic-prefit-stride', '2')
+        prefit = ('--critic-prefit-steps', '6', '--critic-prefit-batch', '8', '--critic-prefit-stride', '2',
+                  '--critic-prefit-same-data')
 
         def run(output, steps, resume=False, extra=()):
             args = base + ['--out', str(output), '--max-steps', str(steps), *extra]
@@ -252,7 +285,7 @@ class CriticDriver(unittest.TestCase):
         fitted, report = run(root / 'fitted', 2, extra=prefit)
         contract = fitted['full_ppo_contract']
         self.assertEqual(contract['critic_prefit'], dict(kind=C.KIND, steps=6, lr=1e-4, batch=8, frame_stride=2,
-                                                         hold_out='game % 8 == 7'))
+                                                         hold_out='game % 8 == 7', data='same_collection'))
         # Nothing else in the contract changes: an earlier experiment resumes as it was.
         self.assertEqual({k: v for k, v in contract.items() if k != 'critic_prefit'}, plain['full_ppo_contract'])
         spread = report['audit']['critic_prefit']['advantage_std_before_normalization']
@@ -297,6 +330,21 @@ class CriticDriver(unittest.TestCase):
             save_net(critic, root / f'{name}.pt', forest, encoder)
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'Critic and rollout'):
                 run(root / f'refused-{name}', 1, extra=('--critic-checkpoint', str(root / f'{name}.pt')))
+        # An older collection: bound by its fingerprint. The same-data fit only when asked for.
+        older = root / 'older'
+        older.mkdir()
+        older_data = write_collection(older, small_net(815), seed=6)[0]
+        steps = prefit[:-1]
+        aged, aged_report = run(root / 'aged', 1, extra=(*steps, '--critic-prefit-data', str(older_data)))
+        bound = aged['full_ppo_contract']['critic_prefit']
+        self.assertEqual(bound, {**contract['critic_prefit'],
+                                 'data': D.TrajectoryDataset4(older_data, unroll_len=3).fingerprint})
+        self.assertEqual(aged_report['audit']['critic_prefit']['fit_gap_against'], 'collection')
+        with self.assertRaisesRegex(ValueError, 'is this collection'):
+            run(root / 'itself', 1, extra=(*steps, '--critic-prefit-data', str(data)))
+        for flags in (steps, ('--critic-prefit-same-data',), (*prefit, '--critic-prefit-data', str(older_data))):
+            with self.subTest(flags), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                run(root / 'misused', 1, extra=flags)
 
 
 if __name__ == '__main__':
