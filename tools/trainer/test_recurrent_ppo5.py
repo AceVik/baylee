@@ -331,8 +331,11 @@ class RecurrentPPO5(unittest.TestCase):
             self.assertEqual(resumed['full_ppo_progress']['attempts'],2)
             # Whole-episode steps: the step that closes the run is gated, and the final gate reads
             # that measurement of the same weights instead of repeating it.
-            episode=run(root/'episode',1,extra=('--episode-batch','1','--audit-every','2'))
+            episode=run(root/'episode',1,extra=('--episode-batch','1','--audit-every','2','--audit-batch-size','2'))
             progress=episode['full_ppo_progress']
+            # Audit lanes are named only where set; they change no step.
+            self.assertEqual(episode['full_ppo_contract']['audit_lanes'],2)
+            self.assertNotIn('audit_lanes',resumed['full_ppo_contract'])
             self.assertEqual((progress['attempts'],progress['accepted'],progress['final_gate']),(1,1,'accepted'))
             self.assertEqual(progress['final_gate_measurement'],'last_episode_gate')
             self.assertEqual(progress['final_collection_behavior_kl'],progress['updates'][-1]['collection_behavior_kl'])

@@ -168,7 +168,8 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
     def gate():
         drift = Drift(source)
         try:
-            divergence = collection_divergence(net, dataset, prefixes, device, args.batch_size, drift)
+            divergence = collection_divergence(net, dataset, prefixes, device,
+                                               getattr(args, 'audit_batch_size', 0) or args.batch_size, drift)
         except FloatingPointError:
             divergence = float('inf')
         drifted = drift.refused(args.uncertified_target_kl)
