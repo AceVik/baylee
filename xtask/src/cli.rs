@@ -22,6 +22,10 @@ pub(crate) enum Cmd {
         /// Preserves pinned identities; Generated unless canonical tests are accepted.
         #[arg(long, conflicts_with_all = ["reclaim", "promote_generated", "hold_back", "hold_back_file", "hold_back_reason", "adopt_stub", "tables", "subtypes"])]
         complete_stub: Vec<String>,
+        /// Complete named audited hand-owned Partial cards after a full local read.
+        /// Repeat the selection to verify identical generator-owned output.
+        #[arg(long, conflicts_with_all = ["reclaim", "complete_stub", "promote_generated", "hold_back", "hold_back_file", "hold_back_reason", "adopt_stub", "tables", "subtypes", "registry"])]
+        complete_partial: Vec<String>,
         /// Promote only named fully read Generated cards with accepted canonical tests.
         /// Rewrites just those cards through the readers; never downloads or writes tables.
         #[arg(long, conflicts_with_all = ["reclaim", "complete_stub", "hold_back", "hold_back_file", "hold_back_reason", "adopt_stub", "tables", "subtypes"])]

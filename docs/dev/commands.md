@@ -70,6 +70,7 @@ codegen [--check | --tables | --registry]  # narrow modes need no corpus
 codegen --reclaim "<card>" --scripts <upstream-cardsfolder> [--check]
 codegen --promote-generated "<card>" --scripts <upstream-cardsfolder> [--check]
 codegen --complete-stub "<card>" --scripts <upstream-cardsfolder> [--check]
+codegen --complete-partial "<card>" --scripts <upstream-cardsfolder> [--check]
 codegen --hold-back "<card>" --hold-back-reason "<review finding>" [--check]
 codegen --hold-back-file <names.txt> --hold-back-reason "<review finding>" [--check]
 validate
@@ -114,6 +115,12 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
   cards, tables, registries or indices; run `codegen --tables` separately and
   then the card tests, validation and gates. The full contract is in
   `docs/cards.md`.
+- `codegen --complete-partial` takes explicitly named, audited hand-owned
+  `Partial` cards and plans their fully read generator output against their
+  cached pinned printings. Repeat the flag to select several. The preview
+  exits nonzero while there are changes. After applying, use the same
+  selection with `--check` to verify the output byte for byte. Run
+  `codegen --tables` separately. The full contract is in `docs/cards.md`.
 - `codegen --complete-stub` finishes only explicitly named existing
   machine-owned stubs whose local scripts are now fully read. Repeat the flag
   for multiple names. It shares reclamation's pinned printing/Oracle/index/path

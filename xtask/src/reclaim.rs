@@ -15,6 +15,7 @@ struct CardPlan {
     original: String,
     generated: String,
     implemented: bool,
+    verify_only: bool,
 }
 
 struct Plan {
@@ -26,6 +27,7 @@ struct Plan {
 enum Mode {
     Reclaim,
     CompleteStub,
+    CompletePartial,
     PromoteGenerated,
 }
 
@@ -34,6 +36,7 @@ impl Mode {
         match self {
             Self::Reclaim => "reclaim",
             Self::CompleteStub => "complete-stub",
+            Self::CompletePartial => "complete-partial",
             Self::PromoteGenerated => "promote-generated",
         }
     }
@@ -41,9 +44,13 @@ impl Mode {
     fn completed(self) -> &'static str {
         match self {
             Self::Reclaim => "reclaimed",
-            Self::CompleteStub => "completed",
+            Self::CompleteStub | Self::CompletePartial => "completed",
             Self::PromoteGenerated => "promoted",
         }
+    }
+
+    fn allows_untested(self) -> bool {
+        matches!(self, Self::CompleteStub | Self::CompletePartial)
     }
 }
 
@@ -67,6 +74,17 @@ pub(crate) fn complete_stubs(
     check: bool,
 ) -> anyhow::Result<()> {
     plan_with_mode(root, cache, scripts, names, Mode::CompleteStub)?.apply(check)
+}
+
+/// Complete explicitly audited hand-owned Partial cards or verify identical output.
+pub(crate) fn complete_partials(
+    root: &Path,
+    cache: &Path,
+    scripts: &Path,
+    names: &[String],
+    check: bool,
+) -> anyhow::Result<()> {
+    plan_with_mode(root, cache, scripts, names, Mode::CompletePartial)?.apply(check)
 }
 
 /// Promote only fully read machine-owned cards with accepted canonical tests.

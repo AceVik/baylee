@@ -102,6 +102,15 @@ fn main() -> anyhow::Result<()> {
         .to_path_buf();
     match cli.cmd {
         Cmd::Codegen {
+            complete_partial,
+            check,
+            scripts,
+            cache,
+            ..
+        } if !complete_partial.is_empty() => {
+            reclaim::complete_partials(&root, &cache, &scripts, &complete_partial, check)
+        }
+        Cmd::Codegen {
             promote_generated,
             check,
             scripts,
