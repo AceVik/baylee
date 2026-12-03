@@ -205,6 +205,7 @@ const ENFORCED: &[(&str, baylee_cards_dsl::KeywordSet)] = {
         ("demonstrate", K::DEMONSTRATE), // casting / stack Modifier::AddKeyword (CR 702.148a)
         ("assist", K::ASSIST),       // cast_wizard + AssistWizardState (CR 702.132a)
         ("decayed", K::DECAYED),     // combat::can_block + trigger::combat_keywords (CR 702.147a)
+        ("ingest", K::INGEST), // eval::matches(Filter::HasKeyword) + the card's combat damage trigger (CR 702.115a)
     ]
 };
 

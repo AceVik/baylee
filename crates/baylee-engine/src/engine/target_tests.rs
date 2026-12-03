@@ -631,6 +631,35 @@ const REACHES_FURTHER: &[(&str, &str)] = &[
         "\"Destroy target creature. All creatures get -3/-3 until end of turn\": the \
          global -3/-3 sweep kills bystanding Llanowar Elves alongside the target",
     ),
+    (
+        "Echoing Truth",
+        "\"Return target nonland permanent and all other permanents with the same name as \
+         that permanent to their owners' hands\": targeting one Llanowar Elves returns the \
+         bystanding ones too",
+    ),
+    (
+        "Sever the Bloodline",
+        "\"Exile target creature and all other creatures with the same name as that \
+         creature\": targeting one Llanowar Elves exiles the bystanding ones too",
+    ),
+    (
+        "Detention Sphere",
+        "\"exile target nonland permanent not named Detention Sphere and all other \
+         permanents with the same name as that permanent\": targeting one Llanowar Elves \
+         exiles the bystanding ones too",
+    ),
+    (
+        "Echoing Return",
+        "\"Return target creature card and all other cards with the same name as that card \
+         from your graveyard to your hand\": targeting one Llanowar Elves card returns the \
+         bystanding one from the graveyard too",
+    ),
+    (
+        "Mists of Lórien",
+        "\"Return target nonland permanent and each other nonland permanent with the same \
+         mana value as that permanent to their owners' hands\": Llanowar Elves and Sol Ring \
+         are both mana value 1, so targeting either returns every bystander",
+    ),
 ];
 
 /// How small the sweep may get before it has stopped measuring anything.
