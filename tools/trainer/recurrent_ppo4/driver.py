@@ -112,6 +112,18 @@ def main() -> None:
                     help='Lanes of every full-collection pass: the probability replay, the source readouts and each '
                     'behavior gate; 0 runs them in --batch-size lanes. A history keeps its lane, so the count sets '
                     'the speed of a pass (one kernel launch serves more histories), not what it measures')
+    ap.add_argument('--critic-prefit-steps',type=int,default=0,
+                    help='Before the advantages: this many AdamW steps on the value head alone (seat_value_head; '
+                    'trunk and policy frozen and checked bitwise) on the admitted histories, with PPO\'s value '
+                    'loss; games 7 mod 8 held out. 0 keeps the source head (recurrent_ppo4.critic)')
+    ap.add_argument('--critic-prefit-lr',type=float,default=1e-4)
+    ap.add_argument('--critic-prefit-batch',type=int,default=4096,help='Frames per pre-fit step')
+    ap.add_argument('--critic-prefit-stride',type=int,default=8,
+                    help='The pre-fit records every this-many-th frame of a history (about 25 kB each at d_model 640)')
+    ap.add_argument('--critic-checkpoint',default='',
+                    help='A separately trained value network (full checkpoint, same encoder and rules as the data) '
+                    'whose value is the advantages\' baseline instead of the policy\'s own head; the policy '
+                    'checkpoint still acts, is replayed and gated. With --critic-prefit-steps its head is pre-fit')
     ap.add_argument('--seed',type=int,default=31431)
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
@@ -131,6 +143,9 @@ def main() -> None:
         ap.error('--tf32-steps belongs to --episode-batch on CUDA')
     if args.uncertified_target_kl is not None and not 0<args.uncertified_target_kl<float('inf'):
         ap.error('--uncertified-target-kl must be positive and finite')
+    if (args.critic_prefit_steps<0 or not 0<args.critic_prefit_lr<float('inf')
+            or args.critic_prefit_batch<1 or args.critic_prefit_stride<1):
+        ap.error('Invalid critic pre-fit settings')
     if args.thinking_steps!=2 or args.max_shards or args.gamma!=1 or args.gae_lambda!=1:
         ap.error('Full-model pilot requires fixed K2, all shards and complete terminal-return targets gamma=lambda=1')
     resume_saved = None
@@ -150,6 +165,14 @@ def main() -> None:
     source_hash=native_source_digest(source_path)
     source=torch.load(source_path,map_location='cpu',weights_only=False)
     net=load_policy(source,device)
+    critic=critic_hash=None
+    if args.critic_checkpoint:
+        critic_path=Path(args.critic_checkpoint).expanduser()
+        if critic_path.is_dir():critic_path=critic_path/'net.pt'
+        critic_hash=native_source_digest(critic_path)
+        critic_saved=torch.load(critic_path,map_location='cpu',weights_only=False)
+        critic=load_policy(critic_saved,device)
+        critic_encoder=critic_saved['encoder_version'];del critic_saved
     native_verify_admission(Path(args.rollout_data).expanduser(),source_path,Path(args.admission).expanduser())
     with ExitStack() as resources:
         dataset=D4.TrajectoryDataset4(Path(args.rollout_data).expanduser(),split='train',
@@ -158,11 +181,24 @@ def main() -> None:
         if dataset.structure.digest!=net.rules.digest:
             raise ValueError('Rollout and policy rule catalogs differ')
         from policy_training4.admission import select_learner_histories, check_audit
+        if critic is not None and (critic.rules.digest!=dataset.structure.digest
+                                   or critic_encoder!=dataset.encoder_version):
+            raise ValueError('Critic and rollout encoder or rule catalog differ')
         admission=select_learner_histories(dataset,args.admission,source_hash)
+        prefit=None
+        if args.critic_prefit_steps:
+            from .critic import critic_prefit
+            prefit=critic_prefit(critic or net,dataset,device,audit_lanes,args.critic_prefit_steps,
+                                 args.critic_prefit_lr,args.critic_prefit_batch,args.critic_prefit_stride,args.seed)
         audit=prepare_policy_targets(net,dataset,device,batch_size=audit_lanes,board_chunk=0,
-                                     denominator=args.behavior_denominator)
+                                     denominator=args.behavior_denominator,critic=critic)
         resources.callback(dataset._policy_targets_directory.cleanup)
         check_audit(admission,audit)
+        critic=None  # its values are in the target cache
+        if prefit is not None:
+            prefit['advantage_std_before_normalization']['fitted']=audit['advantage_std_before_normalization']
+            audit['critic_prefit']=prefit
+            print('[critic-prefit] '+json.dumps(prefit,sort_keys=True),flush=True)
         for trajectory in dataset.trajectories:
             for index in trajectory:
                 row=dataset[index]
@@ -209,6 +245,13 @@ def main() -> None:
         if args.audit_batch_size:
             # Only a run that sets them names them, so earlier contracts stay as they were.
             contract['audit_lanes']=audit_lanes
+        if args.critic_prefit_steps:
+            # Only a run that fits the baseline names it, like the critic it reads.
+            contract['critic_prefit']=dict(kind=prefit['kind'],steps=args.critic_prefit_steps,lr=args.critic_prefit_lr,
+                                           batch=args.critic_prefit_batch,frame_stride=args.critic_prefit_stride,
+                                           hold_out=prefit['hold_out'])
+        if critic_hash is not None:
+            contract['critic_checkpoint_sha256']=critic_hash
         if args.uncertified_target_kl is not None:
             # Only a run that refuses on it names it: one that measures is the experiment it was.
             contract['uncertified_drift']=dict(contract=DRIFT_CONTRACT,limit=args.uncertified_target_kl)
