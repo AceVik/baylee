@@ -214,11 +214,32 @@ fn date(paths: &[String], when: SystemTime) -> Vec<String> {
             match fs::symlink_metadata(at) {
                 Err(_) => false,
                 Ok(meta) if meta.file_type().is_symlink() => false,
-                Ok(_) => fs::File::open(at).and_then(|f| f.set_times(times)).is_err(),
+                Ok(_) => for_dating(at).and_then(|f| f.set_times(times)).is_err(),
             }
         })
         .cloned()
         .collect()
+}
+
+/// A handle that may set `at`'s times. A read-only one does on unix, for a
+/// directory too.
+#[cfg(not(windows))]
+fn for_dating(at: &Path) -> std::io::Result<fs::File> {
+    fs::File::open(at)
+}
+
+/// A handle that may set `at`'s times. Windows wants the right to write
+/// attributes, which a read-only `File::open` lacks, and opens a directory
+/// only with backup semantics: without both, every path failed there.
+#[cfg(windows)]
+fn for_dating(at: &Path) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    fs::OpenOptions::new()
+        .access_mode(FILE_WRITE_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(at)
 }
 
 /// `build <name> --profile <profile> -- <cargo test arguments>`: see the
