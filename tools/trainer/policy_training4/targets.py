@@ -7,7 +7,6 @@ import orjson
 from pathlib import Path
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
 import dataset4 as D
 import model4 as M
 from trajectory_store4 import BST4_HDR, BST4_MAGIC, bst4_payload_end
@@ -238,7 +237,7 @@ def advantage_spread(total, total2, count):
 
 @torch.no_grad()
 def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, tolerance=.001,
-                           denominator=None, critic=None):
+                           denominator=None, critic=None, thinking_steps=None):
     """Audit all genuine learner choices before exposing normalized advantages.
 
     Original segment IDs remain stable. Sparse disk arrays bound resident cache
@@ -253,6 +252,9 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     baseline of the advantages instead of ``net``'s own value head. It runs beside ``net`` on
     the same frames with a memory of its own and its policy heads off; ``net`` still certifies
     every probability. The report puts the own head's advantage spread and value loss beside it.
+
+    ``thinking_steps`` refuses any certified decision recorded at another depth. The rows are
+    encoded by ``dataset.collate_workers`` loader workers where set (``D.collated_batches``).
     """
     from trajectory_store4 import reject_shadow_policy_gradient
     reject_shadow_policy_gradient(dataset.meta)
@@ -290,8 +292,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         arrays.append(('executed_policy_lp', np.float32, (n,u)))
     for name, dtype, shape in arrays:
         cache[name] = np.memmap(Path(temporary.name)/name, mode='w+', dtype=dtype, shape=shape)
-    loader = DataLoader(dataset, batch_sampler=D.StatefulBatchSampler4(dataset,batch_size,shuffle=False),
-                        collate_fn=D.collate_trajectories)
+    batches = list(D.StatefulBatchSampler4(dataset,batch_size,shuffle=False))
     h = memory = None
     own = dict(total=0., squares=0., errors=0., baseline_errors=0.)
     checked = frames = explored = 0
@@ -303,7 +304,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         critic.eval()
     try:
         net.clear_structure()
-        for batch_index, host in enumerate(loader):
+        for batch_index, (_, host) in enumerate(D.collated_batches(dataset, batches)):
             net.clear_structure()
             net.prepare_structure((host['entity_rules'], host['cand_rules']))
             ids = host['segment_index'].tolist()
@@ -327,6 +328,8 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
             invalid_k = ((host['thinking_steps'] < 1) | (host['thinking_steps'] > 8)) & mask
             if bool(invalid_k.any()):
                 raise ValueError('Genuine neural decision has invalid recorded thinking depth')
+            if thinking_steps is not None and bool((host['thinking_steps'][mask] != thinking_steps).any()):
+                raise ValueError(f'Full PPO actor thinking depth differs from fixed K{thinking_steps}')
             values, errors, owned = [], [], []
             for t in range(u):
                 decision = host['is_decision'][:,t].to(device)
@@ -382,7 +385,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                     cache['advantages'][idx] = np.where(keep[lane],truth[lane]-value[lane],0)
             frames += int(valid.sum())
             if batch_index % 100 == 0:
-                print(f'[policy-targets] batches={batch_index+1}/{len(loader)} frames={frames} choices={checked}',flush=True)
+                print(f'[policy-targets] batches={batch_index+1}/{len(batches)} frames={frames} choices={checked}',flush=True)
         # Dataset4 already validates complete contiguous terminal trajectories;
         # additionally refuse inconsistent per-frame terminal outcome labels.
         total = total2 = 0.

@@ -72,7 +72,7 @@ def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2):
     takes its gradient before the next batch: the rule cache is cleared after each."""
     hidden = previous = None
     try:
-        for indices in lane_schedule(histories, lanes):
+        for indices, batch in D.collated_batches(dataset, lane_schedule(histories, lanes)):
             if hidden is None:
                 hidden = torch.zeros(len(indices), M.RECURRENT_SLOTS, net.cfg.d_model, device=device)
                 previous = [None] * len(indices)
@@ -86,7 +86,6 @@ def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2):
             # Truncated BPTT: the memory crosses the unroll boundary as a value, not a graph.
             hidden = torch.where(torch.tensor(reset, device=device)[:, None, None],
                                  torch.zeros_like(hidden), hidden.detach())
-            batch = D.collate_trajectories([dataset[index] for index in indices])
             net.clear_structure()
             net.prepare_structure((batch['entity_rules'], batch['cand_rules']))
             outputs, hidden = advance(net, batch, hidden, device)

@@ -48,8 +48,10 @@ def stream_collection_batches(net, dataset, prefixes, device, batch_size, *,
     net.eval()
     hidden = None
     previous = None
-    sampler = D.StatefulBatchSampler4(dataset, batch_size, shuffle=False)
-    for indices in sampler:
+    batches = list(D.StatefulBatchSampler4(dataset, batch_size, shuffle=False))
+    # Encoded ahead by `dataset.collate_workers` loader workers, where set: the same batches.
+    loaded = D.collated_batches(dataset, batches)
+    for indices in batches:
         if hidden is None:
             hidden = torch.zeros(len(indices), M.RECURRENT_SLOTS, net.cfg.d_model,
                                  device=device)
@@ -64,7 +66,7 @@ def stream_collection_batches(net, dataset, prefixes, device, batch_size, *,
         hidden = torch.where(torch.tensor(reset, device=device)[:, None, None],
                              torch.zeros_like(hidden), hidden)
         with scope("collation"):
-            batch = D.collate_trajectories([dataset[index] for index in indices])
+            _, batch = next(loaded)
         with scope("structure"):
             net.clear_structure()
             net.prepare_structure((batch["entity_rules"], batch["cand_rules"]))

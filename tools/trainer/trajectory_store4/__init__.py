@@ -133,6 +133,20 @@ class TrajectoryStore4(torch.utils.data.Dataset):
                 "aux": dict(zip(("turns_remaining_norm", "my_final_life_norm", "opp_min_final_life_norm", "next_life_delta_norm"), h[16:20])),
                 "_bst4": raw}
 
+    def open_for_forked_workers(self):
+        """Open and verify the mapping in this process before forking loader workers.
+
+        A worker that adopts it (`adopt_forked`) skips its own receipt: the native build
+        rehashes every shard under one lock, seconds per worker and pass, in series."""
+        if len(self.index):
+            self.read_raw(0)
+
+    def adopt_forked(self):
+        """In a worker forked after `open_for_forked_workers`: read through the inherited,
+        already verified read-only mapping."""
+        if self._map is not None:
+            self._pid = os.getpid()
+
     def __getstate__(self):
         return {**self.__dict__, "_pid": None, "_file": None, "_map": None}
 
