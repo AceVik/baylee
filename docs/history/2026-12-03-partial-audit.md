@@ -9,8 +9,8 @@ current coverage manifest and does not change any card's coverage.
 
 | Audit status | Cards | Meaning |
 | --- | ---: | --- |
-| `plausible` | 79 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
-| `blocked` | 20 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
+| `plausible` | 78 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
+| `blocked` | 21 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
 | `review` | 26 | The candidate or a dependent seat, interaction, or rule boundary needs further investigation. |
 
 The four audits covered ICE–VIS, WTH–STH, EXO–UDS and MMQ–PCY. The ICE–VIS
@@ -27,6 +27,14 @@ branch was read as preventing noncombat damage. The damage engine applies
 `crates/baylee-engine/src/damage/candidates.rs`. The current tally moves
 Undergrowth to `review` pending tests for the optional payment, red and
 nonred combat damage, and noncombat damage from the same source.
+
+Thorn Elemental moved from `plausible` to `blocked` after its generated
+definition was checked against the combat engine. `unblocked_damage_owed` in
+`crates/baylee-engine/src/combat/damage.rs` skips the optional assignment when
+the attacked planeswalker or battle has left combat, even if a blocker
+remains. Choosing to assign as though unblocked assigns zero in that case.
+Declining the choice assigns damage to the remaining blocker. Rhox shares
+the same engine defect. [Comprehensive Rules, CR 510.1b–c](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 
 The 125 rows reconcile one-to-one with the baseline by name and Oracle ID;
 the EXO–UDS source identified its 27 rows by name, resolved here against the
