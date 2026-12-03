@@ -134,7 +134,9 @@ def critic_prefit(net, dataset, device, lanes, steps, lr, batch, stride, seed):
     expected = probe()
     cache, report = head_inputs(net, dataset, device, lanes, stride)
     everything = torch.arange(len(cache['target']))
-    if float((predict(net, cache, everything, device, batch) - cache['value']).abs().max()) > 1e-5:
+    # The tolerance of `value_head6.driver.check_duel_readout`, which checks the same readout.
+    if bool(((predict(net, cache, everything, device, batch) - cache['value']).abs()
+             > 1e-5 + 1e-4 * cache['value'].abs()).any()):
         raise ValueError('Recorded value head inputs do not reproduce the deployed value')
     fitting, holding = (~cache['held']).nonzero().squeeze(1), cache['held'].nonzero().squeeze(1)
     if not len(fitting):
