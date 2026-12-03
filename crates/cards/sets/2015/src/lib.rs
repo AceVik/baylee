@@ -271,6 +271,8 @@ pub mod cliffside_lookout;
 pub mod clone_legion;
 #[path = "bfz/cloud_manta.rs"]
 pub mod cloud_manta;
+#[path = "frf/cloudform.rs"]
+pub mod cloudform;
 #[path = "bfz/clutch_of_currents.rs"]
 pub mod clutch_of_currents;
 #[path = "bfz/coastal_discovery.rs"]

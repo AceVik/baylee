@@ -283,6 +283,8 @@ fn legal_targets_from(
                 | PlayerRel::SecondTargetPlayerOrController
                 | PlayerRel::ThirdTargetPlayerOrController
                 | PlayerRel::RememberedController
+                | PlayerRel::RememberedOwner
+                | PlayerRel::RememberedPlayer
                 | PlayerRel::ControllerOfEvent
                 | PlayerRel::ControllerOfAttached
                 | PlayerRel::EnchantedPlayer
@@ -712,6 +714,7 @@ fn matches_at(
         | Filter::ControlledByPlayerWhoChoseMode(_)
         | Filter::CreatedBySource
         | Filter::AttachedHostOfRemembered
+        | Filter::BlockedByRemembered
         // Which creatures attacked, and since when a controller has held a
         // permanent, are history of the same kind.
         | Filter::AttackedThisTurn

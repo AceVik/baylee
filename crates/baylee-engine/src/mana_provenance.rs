@@ -384,6 +384,7 @@ fn reads_source(filter: &Filter) -> bool {
         | Filter::OwnedBy(_)
         | Filter::CreatedBySource
         | Filter::AttachedHostOfRemembered
+        | Filter::BlockedByRemembered
         | Filter::Tapped
         | Filter::Untapped
         | Filter::EnteredThisTurn

@@ -56,6 +56,33 @@ pub fn players_for_source(
                 .into_iter()
                 .collect(),
         ),
+        PlayerRel::RememberedController => Some(
+            state
+                .resolution_remembered
+                .as_ref()
+                .filter(|(s, _)| source == Some(*s))
+                .map_or_else(Vec::new, |(_, list)| {
+                    crate::resolve::remembered_controllers(state, Some(list))
+                }),
+        ),
+        PlayerRel::RememberedOwner => Some(
+            state
+                .resolution_remembered
+                .as_ref()
+                .filter(|(s, _)| source == Some(*s))
+                .map_or_else(Vec::new, |(_, list)| {
+                    crate::resolve::remembered_owners(state, Some(list))
+                }),
+        ),
+        PlayerRel::RememberedPlayer => Some(
+            state
+                .resolution_remembered_players
+                .as_ref()
+                .filter(|(s, _)| source == Some(*s))
+                .map_or_else(Vec::new, |(_, seats)| {
+                    crate::resolve::remembered_players_live(state, seats)
+                }),
+        ),
         PlayerRel::GiftRecipient => Some(
             source
                 .and_then(|s| state.object_or_departed(s))
@@ -189,6 +216,8 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
         | PlayerRel::EnchantedPlayer
         | PlayerRel::GiftRecipient
         | PlayerRel::RememberedController
+        | PlayerRel::RememberedOwner
+        | PlayerRel::RememberedPlayer
         | PlayerRel::FirstTargetPlayerOrController
         | PlayerRel::ThirdTargetPlayerOrController
         | PlayerRel::OtherOpponents

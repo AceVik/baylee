@@ -1848,6 +1848,7 @@ pub(super) fn exec_immediate(
                 }
                 [only] => {
                     res.chosen_player = Some(*only);
+                    res.subject.note_captured_players(&[*only]);
                     None
                 }
                 _ => {
@@ -1869,6 +1870,9 @@ pub(super) fn exec_immediate(
                     Some(many[idx])
                 }
             };
+            if let Some(p) = res.chosen_player {
+                res.subject.note_captured_players(&[p]);
+            }
             None
         }
         // The player as this resolves; each target, until end of turn.
@@ -3547,6 +3551,7 @@ pub(super) fn exec_immediate(
                     if !state.manifest_card(player, top) {
                         break;
                     }
+                    res.subject.note_captured_ids(&[top]);
                 }
             }
             None
@@ -3567,14 +3572,19 @@ pub(super) fn exec_immediate(
             match looked.as_slice() {
                 [] => None,
                 [only] => {
-                    if !state.manifest_card(you, *only) && state.zones.contains(*only, library) {
-                        let owner = state.object(*only).map_or(you, |o| o.owner);
-                        let _ = state.move_object(
-                            *only,
-                            ZoneLocation::Graveyard(owner),
-                            ZonePosition::Top,
-                            Cause::Effect,
-                        );
+                    if state.manifest_card(you, *only) {
+                        res.subject.note_captured_ids(&[*only]);
+                    } else {
+                        remembered::note_captured_empty(res);
+                        if state.zones.contains(*only, library) {
+                            let owner = state.object(*only).map_or(you, |o| o.owner);
+                            let _ = state.move_object(
+                                *only,
+                                ZoneLocation::Graveyard(owner),
+                                ZonePosition::Top,
+                                Cause::Effect,
+                            );
+                        }
                     }
                     None
                 }

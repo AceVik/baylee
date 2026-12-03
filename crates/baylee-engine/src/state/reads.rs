@@ -65,6 +65,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesNameWithRemembered
         | Filter::AttachedHostOfRemembered
+        | Filter::BlockedByRemembered
         | Filter::SharesNameWithAnotherPermanent => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
         Filter::Not(f) | Filter::ControllerControls(f) | Filter::TargetsYouControl(f) => {

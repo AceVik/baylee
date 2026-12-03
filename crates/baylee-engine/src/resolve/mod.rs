@@ -91,7 +91,10 @@ mod milling;
 mod reanimation;
 mod reflexive;
 pub(crate) mod remembered;
-pub(crate) use remembered::{RememberedObject, matches_remembered_filter, remembered_amount};
+pub(crate) use remembered::{
+    RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
+    remembered_owners, remembered_players_live,
+};
 mod regeneration;
 mod retarget;
 mod reveal_put;
@@ -2075,6 +2078,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::ControlledByChooser
         | Filter::CreatedBySource
         | Filter::AttachedHostOfRemembered
+        | Filter::BlockedByRemembered
         | Filter::IsRemembered
         | Filter::NotRemembered
         | Filter::SharesCardTypeWithRemembered
@@ -2118,6 +2122,8 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
                 | P::SecondTargetPlayerOrController
                 | P::ThirdTargetPlayerOrController
                 | P::RememberedController
+                | P::RememberedOwner
+                | P::RememberedPlayer
                 | P::Recipient
                 | P::OtherOpponents
         )
@@ -2256,6 +2262,12 @@ pub(super) fn matches_in_resolution_with_chars(
                         && att.version == r.reference.version
                         && att.attached_to == Some(obj.id)
                 })
+            })
+        }),
+        Filter::BlockedByRemembered => res.subject.remembered().is_some_and(|rem| {
+            rem.iter().any(|r| {
+                state.combat.is_blocking(r.reference.object, obj.id)
+                    || crate::eval::blocked_this_turn(state, r.reference.object, obj.id)
             })
         }),
         Filter::CmcAtMostX => res.x.is_none_or(|x| chars.mana_value() <= x),
@@ -2403,6 +2415,12 @@ pub(super) fn players_of(
             .collect(),
         PlayerRel::RememberedController => {
             remembered::remembered_controllers(state, res.subject.remembered())
+        }
+        PlayerRel::RememberedOwner => {
+            remembered::remembered_owners(state, res.subject.remembered())
+        }
+        PlayerRel::RememberedPlayer => {
+            remembered::remembered_players_live(state, res.subject.remembered_players())
         }
         // A card has its owner wherever it is (CR 108.3).
         PlayerRel::OwnerOfEvent => res
@@ -2645,6 +2663,7 @@ pub fn run(state: &mut GameState, res: &mut Resolution) -> Flow {
     let prev_color = state.resolution_chosen_color;
     let prev_number = state.resolution_chosen_number;
     let prev_remembered = state.resolution_remembered.take();
+    let prev_remembered_players = state.resolution_remembered_players.take();
     let prev_exiler = state.active_exiler.replace(res.controller);
     state.resolution_chosen_color = res.subject.chosen_color.map(|c| (res.source, c));
     state.resolution_chosen_number = res.subject.chosen_number.map(|n| (res.source, n));
@@ -2653,10 +2672,16 @@ pub fn run(state: &mut GameState, res: &mut Resolution) -> Flow {
         .remembered_objects
         .as_ref()
         .map(|r| (res.source, std::sync::Arc::clone(r)));
+    state.resolution_remembered_players = if res.subject.remembered_players.is_empty() {
+        None
+    } else {
+        Some((res.source, res.subject.remembered_players.clone()))
+    };
     let flow = run_inner(state, res);
     state.resolution_chosen_color = prev_color;
     state.resolution_chosen_number = prev_number;
     state.resolution_remembered = prev_remembered;
+    state.resolution_remembered_players = prev_remembered_players;
     state.active_exiler = prev_exiler;
     flow
 }
@@ -3220,6 +3245,7 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
 /// ops the branch had already finished before it suspended. Neither could
 /// be seen until an effect that suspends was put inside a branch, which is
 /// what [`Effect::MayDo`] did.
+#[allow(clippy::too_many_lines)]
 fn run_nested_with(
     state: &mut GameState,
     res: &mut Resolution,
@@ -3265,6 +3291,11 @@ fn run_nested_with(
         .remembered_objects
         .as_ref()
         .map(|r| (res.source, std::sync::Arc::clone(r)));
+    state.resolution_remembered_players = if res.subject.remembered_players.is_empty() {
+        None
+    } else {
+        Some((res.source, res.subject.remembered_players.clone()))
+    };
     match flow {
         Flow::Complete => None,
         Flow::Enter => {

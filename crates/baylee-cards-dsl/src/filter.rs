@@ -657,6 +657,10 @@ pub enum Filter {
     /// Permanent on the battlefield with the solved designation (`CR 720.3b`;
     /// Murders at Karlov Manor Cases). Appended to preserve replay identities.
     Solved,
+    /// Currently blocked in combat by an object remembered by the current
+    /// resolution's [`crate::Effect::CaptureAffected`] scope (*Trial*).
+    /// Appended to preserve replay identities.
+    BlockedByRemembered,
 }
 
 /// Zone references for filters (engine zones, DSL view).

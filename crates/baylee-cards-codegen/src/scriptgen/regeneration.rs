@@ -14,17 +14,12 @@ impl Tx<'_> {
         if !matches!(api, "DealDamage" | "DamageAll") || !p.has("RememberDamaged") {
             return Some(false);
         }
-        // Runtime damage facts span the resolution, not one instruction.
-        if !initial {
-            return self.deny("damage-recipient memory after an earlier instruction".into());
-        }
         if p.peek("RememberDamaged") != Some("True") {
             return self.deny("a nontrue damage-recipient memory flag".into());
         }
         if let Some(replace) = p.peek("ReplaceDyingDefined")
             && !p.has("ReplaceDyingCondition")
             && matches!(p.peek("DamageSource"), None | Some("Self"))
-            && self.remembered_damage_cleanup_only(sub.as_deref())
         {
             let marker = match replace {
                 "Remembered" => Some("__DamagedThisWay"),
@@ -32,17 +27,20 @@ impl Tx<'_> {
                 _ => None,
             };
             if let Some(marker) = marker {
-                p.take("RememberDamaged");
-                for (k, v) in &mut p.entries {
-                    if k == "ReplaceDyingDefined" {
-                        *v = marker.to_string();
-                        break;
+                let cleanup_only = self.remembered_damage_cleanup_only(sub.as_deref());
+                if cleanup_only && initial {
+                    p.take("RememberDamaged");
+                    for (k, v) in &mut p.entries {
+                        if k == "ReplaceDyingDefined" {
+                            *v = marker.to_string();
+                            break;
+                        }
                     }
+                    return Some(false);
                 }
-                return Some(false);
             }
         }
-        if api != "DealDamage" {
+        if !initial || api != "DealDamage" {
             return Some(false);
         }
         if p.peek("Defined") == Some("You")
@@ -51,10 +49,18 @@ impl Tx<'_> {
         {
             return Some(false);
         }
-        p.take("RememberDamaged");
-        self.damage_recipient_regeneration(sub.as_deref()?)?;
-        *sub = None;
-        Some(true)
+        // Only consume `RememberDamaged` here if the suffix actually is a regeneration
+        // restriction; otherwise leave it intact for `wave27c_capture_affected_chain`.
+        if let Some(sub_name) = sub.as_deref() {
+            let saved_unclaimed = self.unclaimed.borrow().clone();
+            if self.damage_recipient_regeneration(sub_name).is_some() {
+                p.take("RememberDamaged");
+                *sub = None;
+                return Some(true);
+            }
+            *self.unclaimed.borrow_mut() = saved_unclaimed;
+        }
+        Some(false)
     }
 
     /// Consume `RememberDamaged$ True` on `DealDamage | Defined$ You | UnlessCost$`

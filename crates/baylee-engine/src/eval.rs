@@ -1099,6 +1099,16 @@ pub(crate) fn matches_projected_with_choices(
                     })
                 })
             }),
+        Filter::BlockedByRemembered => state
+            .resolution_remembered
+            .as_ref()
+            .filter(|(src, _)| *src == this)
+            .is_some_and(|(_, rem)| {
+                rem.iter().any(|r| {
+                    state.combat.is_blocking(r.reference.object, obj.id)
+                        || blocked_this_turn(state, r.reference.object, obj.id)
+                })
+            }),
         Filter::OwnedBy(rel) => players_for_source(*rel, state, you, Some(this))
             .is_some_and(|seats| seats.contains(&obj.owner)),
         Filter::SameManaValueAsSource => {

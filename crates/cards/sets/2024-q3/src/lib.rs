@@ -185,6 +185,8 @@ pub mod clifftop_lookout;
 pub mod clockwork_percussionist;
 #[path = "blb/coiling_rebirth.rs"]
 pub mod coiling_rebirth;
+#[path = "dsk/come_back_wrong.rs"]
+pub mod come_back_wrong;
 #[path = "dsk/commune_with_evil.rs"]
 pub mod commune_with_evil;
 #[path = "blb/conduct_electricity.rs"]

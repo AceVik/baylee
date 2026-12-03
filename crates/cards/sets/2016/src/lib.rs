@@ -203,6 +203,8 @@ pub mod brute_strength;
 pub mod built_to_last;
 #[path = "kld/built_to_smash.rs"]
 pub mod built_to_smash;
+#[path = "psoi/burn_from_within.rs"]
+pub mod burn_from_within;
 #[path = "psoi/bygone_bishop.rs"]
 pub mod bygone_bishop;
 #[path = "soi/byway_courier.rs"]

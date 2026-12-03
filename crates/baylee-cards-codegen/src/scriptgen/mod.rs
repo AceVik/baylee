@@ -56,6 +56,7 @@ mod dig;
 mod divided_damage;
 mod effects;
 mod final_portals;
+mod goal_mem_slice_a;
 mod gond_gate;
 mod guardian52;
 mod hand_and_draw;

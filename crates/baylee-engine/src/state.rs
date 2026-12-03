@@ -779,6 +779,9 @@ pub struct GameState {
     /// `Resolution::subject.remembered_objects` carries the persisted state.
     pub(crate) resolution_remembered:
         Option<(ObjectId, std::sync::Arc<[crate::resolve::RememberedObject]>)>,
+    /// Transient `(source, remembered_players)` binding active only while
+    /// `resolve::run` is executing; always `None` at rest.
+    pub(crate) resolution_remembered_players: Option<(ObjectId, smallvec::SmallVec<[PlayerId; 4]>)>,
     /// Transient player currently exiling cards during a resolution, cost payment,
     /// or special action (`Filter::ExiledByYou`); always `None` at rest.
     pub(crate) active_exiler: Option<PlayerId>,
@@ -1048,6 +1051,7 @@ impl GameState {
             resolution_chosen_color: _,
             resolution_chosen_number: _,
             resolution_remembered: _,
+            resolution_remembered_players: _,
             active_exiler: _,
             discovered,
             divided,

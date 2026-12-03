@@ -82,6 +82,7 @@ impl GameState {
             resolution_chosen_color: _,
             resolution_chosen_number,
             resolution_remembered,
+            resolution_remembered_players: _,
             active_exiler: _,
             discovered,
             divided,
@@ -3917,6 +3918,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::AttachedHostOfRemembered => {
             h.u8(255);
             h.u16(511);
+        }
+        F::BlockedByRemembered => {
+            h.u8(255);
+            h.u16(597);
         }
         F::OwnedBy(rel) => {
             h.u8(255);
