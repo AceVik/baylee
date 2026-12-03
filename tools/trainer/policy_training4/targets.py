@@ -230,9 +230,15 @@ def behavior_denominator(meta, requested=None):
     return requested
 
 
+def advantage_spread(total, total2, count):
+    """Mean and population spread of `count` advantages from their sum and sum of squares."""
+    mean = total/count
+    return mean, max((max(0,total2/count-mean*mean))**.5,1e-5)
+
+
 @torch.no_grad()
 def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, tolerance=.001,
-                           denominator=None):
+                           denominator=None, critic=None):
     """Audit all genuine learner choices before exposing normalized advantages.
 
     Original segment IDs remain stable. Sparse disk arrays bound resident cache
@@ -242,6 +248,11 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     The audit always replays π. ``denominator='behavior_mixture'`` makes the
     recorded ln μ the PPO denominator (``behavior_lp``) and keeps π beside it
     as ``executed_policy_lp``; the default keeps π as before.
+
+    ``critic``, a separately trained network of the same encoder and rules, is then the value
+    baseline of the advantages instead of ``net``'s own value head. It runs beside ``net`` on
+    the same frames with a memory of its own and its policy heads off; ``net`` still certifies
+    every probability. The report puts the own head's advantage spread and value loss beside it.
     """
     from trajectory_store4 import reject_shadow_policy_gradient
     reject_shadow_policy_gradient(dataset.meta)
@@ -258,7 +269,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     if dataset.meta.get('sampling_version') != M.SAMPLING_VERSION:
         raise ValueError('Incompatible recorded sampling contract')
     contract = probability_contract(dataset.meta)
-    if any(p.dtype != torch.float32 for p in net.parameters()):
+    if any(p.dtype != torch.float32 for model in (net, critic) if model is not None for p in model.parameters()):
         raise ValueError('Frozen target preparation requires FP32 parameters')
     original = dataset.trajectories
     kinds = {}
@@ -281,12 +292,15 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         cache[name] = np.memmap(Path(temporary.name)/name, mode='w+', dtype=dtype, shape=shape)
     loader = DataLoader(dataset, batch_sampler=D.StatefulBatchSampler4(dataset,batch_size,shuffle=False),
                         collate_fn=D.collate_trajectories)
-    h = None
+    h = memory = None
+    own = dict(total=0., squares=0., errors=0., baseline_errors=0.)
     checked = frames = explored = 0
     denominator_column = 'behavior_mixture_logprob' if mixture else 'behavior_logprob'
     max_error = 0.
     minimum_value, maximum_value = float('inf'),float('-inf')
     net.eval()
+    if critic is not None:
+        critic.eval()
     try:
         net.clear_structure()
         for batch_index, host in enumerate(loader):
@@ -302,25 +316,37 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                 if idx >= 0:
                     cache['behavior_h'][idx] = entry[lane]
             boards = encode_boards(net,host,board_chunk,device)
+            if critic is not None:
+                critic.clear_structure()
+                critic.prepare_structure((host['entity_rules'], host['cand_rules']))
+                if memory is None:
+                    memory = torch.zeros(b,9,critic.cfg.d_model,device=device)
+                memory = torch.where(host['is_new_traj'].to(device)[:,None,None],torch.zeros_like(memory),memory)
+                judged_boards = encode_boards(critic,host,board_chunk,device)
             mask = actor_mask(host, contract)
             invalid_k = ((host['thinking_steps'] < 1) | (host['thinking_steps'] > 8)) & mask
             if bool(invalid_k.any()):
                 raise ValueError('Genuine neural decision has invalid recorded thinking depth')
-            values, errors = [], []
+            values, errors, owned = [], [], []
             for t in range(u):
                 decision = host['is_decision'][:,t].to(device)
                 recorded = host['thinking_steps'][:,t].to(device)
                 source = host['source_kind'][:,t].to(device) == 0
                 k = torch.where(decision,torch.where(source & (recorded > 0),recorded,1),0)
                 heads = tuple(bool((mask[:,t] & (host['head'][:,t] == kind)).any()) for kind in range(4))
-                output = net(*[host[name][:,t].to(device) for name in M.INPUT_NAMES[:-2]],h,k,
-                             policy_heads=heads, encoded_board=None if boards is None else boards[t])
+                inputs = [host[name][:,t].to(device) for name in M.INPUT_NAMES[:-2]]
+                output = net(*inputs,h,k,policy_heads=heads, encoded_board=None if boards is None else boards[t])
                 valid = host['step_valid'][:,t].to(device)
                 h = torch.where(valid[:,None,None],output[0],h)
+                if critic is not None:
+                    owned.append(output[4].float())
+                    judged = critic(*inputs,memory,k,policy_heads=(False,)*4,
+                                    encoded_board=None if judged_boards is None else judged_boards[t])
+                    memory = torch.where(valid[:,None,None],judged[0],memory)
                 lp,_ = action_logprob_and_kl(output[1].float(),output[2].float(),output[3].float(),
                                             output[1].float(),output[2].float(),output[3].float(),host,t)
                 errors.append((lp-host['behavior_logprob'][:,t].to(device)).abs())
-                values.append(output[4].float())
+                values.append((output if critic is None else judged)[4].float())
             value = torch.stack(values,1).cpu().numpy()
             error = torch.stack(errors,1).cpu().numpy()
             keep = mask.numpy()
@@ -336,6 +362,12 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
             minimum_value=min(minimum_value,float(value[valid].min()))
             maximum_value=max(maximum_value,float(value[valid].max()))
             truth = host['outcome'].numpy()
+            if critic is not None:
+                mine = truth - torch.stack(owned,1).cpu().numpy()
+                chosen = mine[keep].astype(np.float64)
+                own['total'] += float(chosen.sum()); own['squares'] += float((chosen*chosen).sum())
+                own['errors'] += float(np.square(mine[valid].astype(np.float64)).sum())
+                own['baseline_errors'] += float(np.square((truth-value)[valid].astype(np.float64)).sum())
             for lane,idx in enumerate(ids):
                 if idx >= 0:
                     cache['actor_mask'][idx] = keep[lane]
@@ -366,7 +398,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                 total+=float(chosen.sum());total2+=float((chosen*chosen).sum());count+=len(chosen)
         if count != checked or not count:
             raise ValueError('No audited genuine policy choices')
-        mean=total/count;std=max((max(0,total2/count-mean*mean))**.5,1e-5)
+        mean,std=advantage_spread(total,total2,count)
         for tr in selected:
             for idx in tr:
                 mask=cache['actor_mask'][idx]
@@ -381,7 +413,12 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                     critic_value_min=minimum_value,critic_value_max=maximum_value,
                     cache_storage='sparse disk-backed arrays indexed by original segment ID',
                     behavior_denominator=denominator, decisions_by_kind=by_kind,
-                    **({'explored_decisions': explored} if mixture else {}))
+                    **({'explored_decisions': explored} if mixture else {}),
+                    **({} if critic is None else dict(
+                        baseline='critic_checkpoint', critic_value_loss=.5*own['baseline_errors']/frames,
+                        own_value_head=dict(zip(('advantage_mean_before_normalization','advantage_std_before_normalization'),
+                                                advantage_spread(own['total'],own['squares'],count)),
+                                            value_loss=.5*own['errors']/frames))))
     except BaseException:
         dataset.trajectories=original
         cache.clear()
@@ -389,3 +426,5 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         raise
     finally:
         net.clear_structure()
+        if critic is not None:
+            critic.clear_structure()
