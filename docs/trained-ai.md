@@ -142,11 +142,14 @@ game establish integration only; no gameplay benefit is established. See the
 [dated verification report](history/llm-collector-recovery-2026-10-28.md).
 
 Executed LLM BC records may also come from `codex:gpt-6.1-terra` at low effort
-and `agy:gemini-4-hydrogen-medium` at medium effort.
-These require a pinned `input_receipt` binding the requested models and exact
-declared minds to the technical admission receipt. The converter checks this
+and from `agy` Gemini 4 at every effort its family offers: Hydrogen and Neon
+low to xhigh, Argon and Carbon low to high (Hydrogen medium was the first); the
+declared effort must be the model id's tier. Terra and every Gemini 4 teacher
+above low effort require a pinned `input_receipt` binding the requested models
+and exact declared minds to the technical admission receipt
+(`llm_freeze::requires_pinned_request`). The converter checks this
 binding independently; changing a provider/model label is insufficient. Legacy
-agy records remain supported. Model answers become BC targets only after
+low-effort agy records remain supported. Model answers become BC targets only after
 technical replay/provenance validation; standing and fallback answers are not
 external-model policy targets, and none of these records are PPO behavior data.
 
