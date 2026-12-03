@@ -61,6 +61,34 @@ def compute_reverse_gae(
     return adv_out, ret_out
 
 
+# A collated batch held at most 438 MB per 32 x 32 frames (428 kB a frame) on an E10 collection of
+# 256 histories; padding every frame to the batch's longest menu (`cand_dsl`) is most of it.
+COLLATED_FRAME_BYTES = 512 * 1024
+
+
+def loader_workers(requested, cores, lanes, unroll, shm, available):
+    """Forked collation workers: `requested`, or with -1 the cores less two, as many as half of
+    `shm` (bytes of /dev/shm) and half of `available` memory hold, else none. A worker's finished
+    batch and up to two in the parent wait in /dev/shm; a worker building one holds two more."""
+    if requested >= 0:
+        return requested
+    batch = lanes * unroll * COLLATED_FRAME_BYTES
+    from training4.memory_budget import WORKER_BASE
+    return max(0, min(cores - 2, int(.5 * shm // batch) - 2, int(.5 * available // (WORKER_BASE + 3 * batch))))
+
+
+def host_budget():
+    """(bytes of /dev/shm this user may hold, bytes of memory available now); 0 where unknown."""
+    from training4.memory_budget import memory_limit, shm_limit
+    try:
+        shm = shm_limit()[0]
+    except ValueError:
+        shm = 0
+    available = next((int(line.split()[1]) * 1024 for line in Path('/proc/meminfo').read_text().splitlines()
+                      if line.startswith('MemAvailable:')), 0)
+    return shm, min(available, memory_limit()[0])
+
+
 def main() -> None:
     import os
     from contextlib import ExitStack
@@ -131,6 +159,11 @@ def main() -> None:
     ap.add_argument('--value-trunk-grad',choices=('on','off'),default='on',
                     help='off: the value loss trains seat_value_head alone; the trunk, thinking block, recurrent '
                     'cell and h_norm learn from the policy loss only (the head reads its input detached)')
+    ap.add_argument('--loader-workers',type=int,default=-1,
+                    help='Forked DataLoader workers that encode and collate the rows of every full-collection pass '
+                    'and step ahead of the model (same batches, bitwise the same run); -1: the cores less two, '
+                    'as many as half of /dev/shm and of the available memory hold (`loader_workers`); '
+                    '0: this process. Each holds at most one batch in /dev/shm')
     ap.add_argument('--seed',type=int,default=31431)
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
@@ -139,6 +172,8 @@ def main() -> None:
         ap.error('Invalid PPO settings')
     if args.episode_batch<0 or args.audit_every<1:
         ap.error('--episode-batch must be non-negative and --audit-every positive')
+    if args.loader_workers<-1:
+        ap.error('--loader-workers must be -1 (automatic) or more')
     if args.audit_batch_size<0:
         ap.error('--audit-batch-size must be non-negative')
     audit_lanes=args.audit_batch_size or args.batch_size
@@ -161,7 +196,13 @@ def main() -> None:
         validate_resume_probability(resume_saved)
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG',':4096:8')
     torch.use_deterministic_algorithms(True)
-    torch.set_num_threads(4)
+    cores=len(os.sched_getaffinity(0))
+    # Every core this process may run on, unless the operator caps it with OMP_NUM_THREADS.
+    torch.set_num_threads(int(os.environ.get('OMP_NUM_THREADS') or cores))
+    shm,available=host_budget()
+    workers=loader_workers(args.loader_workers,cores,max(audit_lanes,args.batch_size),args.unroll,shm,available)
+    print(f'[loader] cores={cores} collation_workers={workers} shm_gib={shm/2**30:.1f} '
+          f'available_gib={available/2**30:.1f}',flush=True)
     torch.manual_seed(args.seed)
     import random
     import numpy as np
@@ -187,6 +228,8 @@ def main() -> None:
         dataset=D4.TrajectoryDataset4(Path(args.rollout_data).expanduser(),split='train',
                                      encoder_version=source['encoder_version'],unroll_len=args.unroll,max_shards=0)
         resources.callback(dataset.store.close)
+        # Every full-collection pass and step reads its rows through these workers; same batches.
+        dataset.collate_workers=workers
         if dataset.structure.digest!=net.rules.digest:
             raise ValueError('Rollout and policy rule catalogs differ')
         from policy_training4.admission import select_learner_histories, check_audit
@@ -200,7 +243,7 @@ def main() -> None:
             prefit=critic_prefit(critic or net,dataset,device,audit_lanes,args.critic_prefit_steps,
                                  args.critic_prefit_lr,args.critic_prefit_batch,args.critic_prefit_stride,args.seed)
         audit=prepare_policy_targets(net,dataset,device,batch_size=audit_lanes,board_chunk=0,
-                                     denominator=args.behavior_denominator,critic=critic)
+                                     denominator=args.behavior_denominator,critic=critic,thinking_steps=2)
         resources.callback(dataset._policy_targets_directory.cleanup)
         check_audit(admission,audit)
         critic=None  # its values are in the target cache
@@ -208,12 +251,6 @@ def main() -> None:
             prefit['advantage_std_before_normalization']['fitted']=audit['advantage_std_before_normalization']
             audit['critic_prefit']=prefit
             print('[critic-prefit] '+json.dumps(prefit,sort_keys=True),flush=True)
-        for trajectory in dataset.trajectories:
-            for index in trajectory:
-                row=dataset[index]
-                mask=torch.from_numpy(row['actor_mask']).bool()
-                if bool((torch.from_numpy(row['thinking_steps'])[mask]!=2).any()):
-                    raise ValueError('Full PPO actor thinking depth differs from fixed K2')
         # Every policy likelihood is replayed before the first optimizer update.
         if args.audit_only or args.gradient_probe:
             report=dict(admission=admission,probability_replay=audit)

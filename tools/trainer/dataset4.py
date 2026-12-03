@@ -789,3 +789,29 @@ def collate_trajectories(batch: list[dict[str, np.ndarray]]) -> dict[str, torch.
     out["pair_free_mask"] = out["pair_free_mask"][:, :, :p_trim]
 
     return out
+
+
+def _adopt_forked_store(_worker_id: int) -> None:
+    from torch.utils.data import get_worker_info
+    get_worker_info().dataset.store.adopt_forked()
+
+
+def collated_batches(dataset, batches):
+    """`(indices, collate_trajectories(...))` for each list of segment indices, in order.
+
+    `dataset.collate_workers` forked DataLoader workers encode and collate them, where the
+    attribute is set; otherwise this process does. The batches are the same either way. Workers
+    read through the store mapping this process verified, and each holds at most one finished
+    batch in shared memory at a time.
+    """
+    batches = [list(indices) for indices in batches]
+    workers = min(getattr(dataset, "collate_workers", 0), len(batches))
+    if workers < 1:
+        for indices in batches:
+            yield indices, collate_trajectories([dataset[index] for index in indices])
+        return
+    from torch.utils.data import DataLoader
+    dataset.store.open_for_forked_workers()
+    loader = DataLoader(dataset, batch_sampler=batches, collate_fn=collate_trajectories, num_workers=workers,
+                        multiprocessing_context="fork", prefetch_factor=1, worker_init_fn=_adopt_forked_store)
+    yield from zip(batches, loader)
