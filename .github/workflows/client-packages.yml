@@ -51,8 +51,11 @@ jobs:
     # while `WINDOWS_RELEASE_RUNNER` is `self-hosted`: on GitHub's image that
     # row took 92 minutes in 0.3.0-beta.o1 (02.12.2026), and a tag
     # waits for a free slot first (docs/releasing.md §"The Linux and Windows
-    # runners").
-    runs-on: ${{ inputs.source-run != '' && 'ubuntu-24.04' || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.target == 'x86_64-pc-windows-msvc' && vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Windows","X64","baylee-bigace"]') || matrix.os }}
+    # runners"). The Linux x64 row of a `v*` tag or a dispatch builds in
+    # acenb's Ubuntu 22.04 container (label `baylee-acenb-jammy`) while
+    # `LINUX_CLIENT_RUNNER` is `self-hosted`: 22.04's glibc is the floor the
+    # package promises, and the row checks it (`release glibc-floor`).
+    runs-on: ${{ inputs.source-run != '' && 'ubuntu-24.04' || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.target == 'x86_64-pc-windows-msvc' && vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Windows","X64","baylee-bigace"]') || matrix.target == 'x86_64-unknown-linux-gnu' && vars.LINUX_CLIENT_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || matrix.os }}
     # A build's p95 ×1.5 (06.–08.10.2026, before the build was narrowed to the
     # shipped desktop programs). A promotion verifies and copies in 2–3 minutes,
     # so 15 is its bound, not a build's. Those bounds are `package-check`'s: a
@@ -75,8 +78,12 @@ jobs:
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             timeout: 40
+          # Trained on bigace's Windows (docs/releasing.md §"The client's
+          # profile"); trial 03.12.2026, 1.8 % of functions without counts. Its
+          # profiled build needs up to 15.5 GB, so a tag builds it on bigace.
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            profile: x86_64-pc-windows-msvc
             timeout: 80
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
@@ -232,6 +239,17 @@ jobs:
           else
             cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
           fi
+      # A Linux package runs where the newest glibc symbol its programs were
+      # linked against does, and that comes from the machine that built them:
+      # the rows promise Ubuntu 22.04's 2.35, whichever runner they run on.
+      - if: inputs.source-run == '' && runner.os == 'Linux'
+        name: Check the glibc the Linux programs need
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: |
+          dir="target/$PACKAGE_TARGET/$PACKAGE_PROFILE"
+          cargo tools release glibc-floor 2.35 "$dir/baylee-client" "$dir/baylee-launch" "$dir/baylee-seat" "$dir/baylee-engine-local"
       - if: inputs.source-run == '' && env.OFFLOAD_PACKAGING != 'true'
         name: Check client and engine targets
         shell: bash

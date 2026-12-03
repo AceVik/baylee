@@ -1830,10 +1830,12 @@ impl Tx<'_> {
     //     `Dig.RememberChanged`, `PeekAndReveal` play-or-bottom, and targeted sweeps
     // -------------------------------------------------------------------------
 
-    /// Two-target single-line `Fight | ValidTgts$ <F> | TargetMin$ 2 | TargetMax$ 2`
-    /// (*Blood Feud*, *Clash of Titans*, *Dissension in the Ranks*): maps onto
-    /// `TargetSlot::First` + `TargetSlot::Second` with `DistinctFromPriorTargetGroups`.
-    pub(super) fn wave28d_fight_two_targets(p: &mut Params, spec: &str, chain: &mut Chain) -> bool {
+    /// Two distinct object targets written on one line become separate mandatory slots.
+    pub(super) fn two_distinct_object_targets(
+        p: &mut Params,
+        spec: &str,
+        chain: &mut Chain,
+    ) -> bool {
         if chain.target.is_some()
             || chain.second_target.is_some()
             || !spec.starts_with("TargetSpec::Object(")

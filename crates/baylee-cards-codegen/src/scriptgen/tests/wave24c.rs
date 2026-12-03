@@ -82,10 +82,6 @@ fn cmc_var_atoms_map_only_exact_dsl_predicates_and_refuse_others() {
         "Name:Bad4\nManaCost:4\nTypes:Creature\nPT:3/3\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ E\n\
          SVar:E:DB$ Destroy | ValidTgts$ Artifact.cmcLEX\nSVar:X:Count$ColorsSpent\n",
-        // Self-sacrifice with `Count$CardCounters.*`: `eval.rs` reads live counters (0).
-        "Name:Bad5\nManaCost:2\nTypes:Artifact\n\
-         A:AB$ DestroyAll | Cost$ T Sac<1/CARDNAME> | ValidCards$ Permanent.nonLand+cmcEQX\n\
-         SVar:X:Count$CardCounters.CHARGE\n",
         // `SpellCast` self-trigger does not populate `x_value` like `Trigger::ETB`.
         "Name:Bad6\nManaCost:X G G\nTypes:Creature\nPT:0/0\n\
          T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ E\n\
@@ -93,6 +89,29 @@ fn cmc_var_atoms_map_only_exact_dsl_predicates_and_refuse_others() {
     ] {
         assert!(refused(bad), "expected refusal:\n{bad}");
     }
+}
+
+#[test]
+fn filter_bindings_nonland_sweep_reads_counters_from_sacrificed_source() {
+    let prefix = "Name:Primed Relic\nManaCost:2\nTypes:Artifact\n\
+                  A:AB$ DestroyAll | Cost$ T Sac<1/CARDNAME> | ValidCards$ Permanent.nonLand+cmcEQX\n";
+    for (counter, emitted) in [("CHARGE", "CounterKind::Charge"), ("OIL", "counters::OIL")] {
+        let body = read(&format!("{prefix}SVar:X:Count$CardCounters.{counter}"));
+        let rendered = rendered(&body);
+        assert!(
+            rendered.contains(&format!(
+                "Effect::DestroyAllWithManaValue {{ filter: &Filter::NONLAND, value: Amount::CountersOnSource({emitted}) }}"
+            )),
+            "{rendered}"
+        );
+    }
+    assert!(refused(&format!(
+        "{prefix}SVar:X:Count$CardCounters.UNREGISTERED"
+    )));
+    assert!(refused(&format!(
+        "{} | NoRegen$ True\nSVar:X:Count$CardCounters.CHARGE",
+        prefix.trim_end()
+    )));
 }
 
 #[test]
