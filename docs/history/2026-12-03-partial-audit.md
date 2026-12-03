@@ -10,8 +10,8 @@ current coverage manifest and does not change any card's coverage.
 | Audit status | Cards | Meaning |
 | --- | ---: | --- |
 | `plausible` | 79 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
-| `blocked` | 21 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
-| `review` | 25 | The candidate or a dependent seat, interaction, or rule boundary needs further investigation. |
+| `blocked` | 20 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
+| `review` | 26 | The candidate or a dependent seat, interaction, or rule boundary needs further investigation. |
 
 The four audits covered ICE–VIS, WTH–STH, EXO–UDS and MMQ–PCY. The ICE–VIS
 audit's `P1`, `P2` and `HOLD` map to `plausible`, `review` and `blocked`;
@@ -20,6 +20,13 @@ Those labels are triage, not proof that the candidate passes a card's full
 rules. In particular, do not promote a hand-owned card solely because a
 generated candidate can be read: play the card in its own test, cover the
 listed gap, and apply the independent card-review process in `docs/cards.md`.
+
+The initial 79/21/25 tally put Undergrowth in `blocked` because the paid
+branch was read as preventing noncombat damage. The damage engine applies
+`Modifier::PreventDamageFromIt` only when `part.view.is_combat` is true in
+`crates/baylee-engine/src/damage/candidates.rs`. The current tally moves
+Undergrowth to `review` pending tests for the optional payment, red and
+nonred combat damage, and noncombat damage from the same source.
 
 The 125 rows reconcile one-to-one with the baseline by name and Oracle ID;
 the EXO–UDS source identified its 27 rows by name, resolved here against the
