@@ -8,7 +8,7 @@
 # Format: <oracle_id>\t<name>\t<reason>   (or <name>\t<reason>)
 
 # Prepare spell engine gaps
-09b7ea91-2620-4c45-af3c-60bbeab89966	Eiganjo Dynastorian // Replenish	engine-gap: Replenish puts graveyard Auras onto the battlefield without choosing a legal host or leaving them in the graveyard when none exists (CR 303.4f-g)
+09b7ea91-2620-4c45-af3c-60bbeab89966	Eiganjo Dynastorian // Replenish	engine-gap: the Aura attachment choice includes permanents entering in the same Replenish event (CR 303.4f-g)
 6cb8b8c4-0674-4f14-9d89-010969fbb80e	Grave Researcher // Reanimate	engine-gap: when entry is prevented, CaptureAffected remembers no target and Reanimate loses no life instead of the graveyard card's mana value
 
 # Reader gaps

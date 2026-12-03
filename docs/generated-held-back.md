@@ -89,7 +89,7 @@ never a reason to edit a card by hand.
 
 ## Engine gaps
 
-- **Eiganjo Dynastorian // Replenish**: the prepared spell's `YourGraveyardToBattlefield` path moves Auras without asking for a legal object or player to enchant; an Aura without a legal host must remain in the graveyard (CR 303.4f–g).
+- **Eiganjo Dynastorian // Replenish** can offer another enchantment returning in the same event as an Aura’s host. For example, when Holy Strength and Courser of Kruphix return to an empty battlefield, Holy Strength must remain in the graveyard (CR 303.4f–g).
 - **Grave Researcher // Reanimate**: when a legal target is prevented from entering the battlefield, `CaptureAffected` records no moved object, so the spell loses no life instead of life equal to that graveyard card's mana value.
 - Clash of the Eikons, Maelstrom Djinn: lore/time counters; the AI guard wants a regression first (#166).
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
