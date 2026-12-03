@@ -105,6 +105,9 @@ def main() -> None:
     ap.add_argument('--audit-every',type=int,default=1,
                     help='With --episode-batch: the whole-collection behavior gate runs after every this many steps and '
                     'at the end of each epoch; a failed gate restores the last audited weights, optimizer and RNG and stops')
+    ap.add_argument('--tf32-steps',action='store_true',
+                    help='With --episode-batch on CUDA: the optimizer steps run their matmuls in TF32; every replay, '
+                    'source readout and gate stays FP32')
     ap.add_argument('--seed',type=int,default=31431)
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
@@ -117,6 +120,8 @@ def main() -> None:
         ap.error('--audit-every needs --episode-batch: segment updates are gated one by one')
     if args.episode_batch and args.anchor_data:
         ap.error('--episode-batch takes no supervised anchor')
+    if args.tf32_steps and (not args.episode_batch or args.device!='cuda'):
+        ap.error('--tf32-steps belongs to --episode-batch on CUDA')
     if args.uncertified_target_kl is not None and not 0<args.uncertified_target_kl<float('inf'):
         ap.error('--uncertified-target-kl must be positive and finite')
     if args.thinking_steps!=2 or args.max_shards or args.gamma!=1 or args.gae_lambda!=1:
@@ -192,6 +197,8 @@ def main() -> None:
             # Only a run in whole-episode steps names them: a segment run keeps its earlier contract.
             contract['update_unit']=dict(kind='whole_episode_groups_v1',games=args.episode_batch,
                                          lanes=args.batch_size,audit_every=args.audit_every)
+            if args.tf32_steps:
+                contract['update_unit']['step_matmul']='tf32'
         if args.uncertified_target_kl is not None:
             # Only a run that refuses on it names it: one that measures is the experiment it was.
             contract['uncertified_drift']=dict(contract=DRIFT_CONTRACT,limit=args.uncertified_target_kl)
@@ -242,13 +249,23 @@ def main() -> None:
             if stopped:break
             progress['epoch']=epoch+1;progress['next_batch']=0
             save()
-        drift=Drift(source_rows)
-        try:
-            final_kl=collection_divergence(net,dataset,prefixes,device,args.batch_size,drift)
-        except FloatingPointError:
-            final_kl=float("inf")
-        progress['final_uncertified_drift']=drift.report()
-        if not np.isfinite(final_kl) or final_kl>args.target_kl or drift.refused(args.uncertified_target_kl):
+        gated=progress.get('last_gate') if args.episode_batch else None
+        if gated is not None and gated['attempts']==progress['attempts']:
+            # The last episode gate measured these very weights over the whole collection, with
+            # the same divergence and drift: it is the final gate, not repeated.
+            final_kl=gated['collection_behavior_kl']
+            progress['final_uncertified_drift']=gated['uncertified_drift']
+            refused=gated['refused']
+            progress['final_gate_measurement']='last_episode_gate'
+        else:
+            drift=Drift(source_rows)
+            try:
+                final_kl=collection_divergence(net,dataset,prefixes,device,args.batch_size,drift)
+            except FloatingPointError:
+                final_kl=float("inf")
+            progress['final_uncertified_drift']=drift.report()
+            refused=drift.refused(args.uncertified_target_kl)
+        if not np.isfinite(final_kl) or final_kl>args.target_kl or refused:
             net.load_state_dict(source['state_dict'],strict=True)
             optimizer.load_state_dict(source_optimizer)
             progress.update(accepted=0,terminal=True,final_gate='rejected_published_unchanged_source')

@@ -116,6 +116,29 @@ class EpisodePPO(unittest.TestCase):
         self.assertEqual(progress['updates'][-1]['reason'], 'collection_behavior_kl_rejected')
         self.assertEqual(saves, [0])
 
+    def test_an_accepted_gate_is_kept_for_the_final_gate_and_a_rollback_restores_the_earlier_one(self):
+        optimizer = torch.optim.AdamW(self.net.parameters(), lr=1e-4)
+        source = source_readouts(self.net, self.data, self.prefixes, self.device, 2)
+        progress = fresh_progress()
+        E.episode_steps(self.net, optimizer, self.data, self.prefixes, self.device,
+                        settings(audit_every=1), progress, source, lambda: None)
+        gate = progress['last_gate']
+        self.assertEqual(gate['attempts'], progress['attempts'])
+        self.assertEqual(gate['collection_behavior_kl'], progress['updates'][-1]['collection_behavior_kl'])
+        self.assertEqual(gate['refused'], [])
+        failed = fresh_progress()
+        E.episode_steps(self.net, torch.optim.AdamW(self.net.parameters(), lr=1e-2), self.data, self.prefixes,
+                        self.device, settings(target_kl=1e-12), failed, source, lambda: None)
+        self.assertNotIn('last_gate', failed)
+
+    def test_tf32_steps_restore_the_matmul_settings(self):
+        before = torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32
+        with E.step_matmul(True):
+            self.assertTrue(torch.backends.cuda.matmul.allow_tf32 and torch.backends.cudnn.allow_tf32)
+        self.assertEqual((torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32), before)
+        with E.step_matmul(False):
+            self.assertEqual((torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32), before)
+
     def test_max_steps_closes_with_a_gate(self):
         optimizer = torch.optim.AdamW(self.net.parameters(), lr=1e-4)
         source = source_readouts(self.net, self.data, self.prefixes, self.device, 2)

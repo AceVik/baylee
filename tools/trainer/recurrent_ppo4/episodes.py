@@ -18,6 +18,7 @@ import heapq
 import json
 import math
 import random
+from contextlib import contextmanager
 from itertools import zip_longest
 
 import torch
@@ -132,6 +133,21 @@ def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
                      + .5 * totals['value'] / frames)
 
 
+@contextmanager
+def step_matmul(tf32):
+    """TF32 matmuls for one optimizer step when asked; the previous settings come back after it,
+    so every replay, readout and gate stays FP32."""
+    if not tf32:
+        yield
+        return
+    saved = torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32
+    torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
+    try:
+        yield
+    finally:
+        torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32 = saved
+
+
 def _snapshot(net, optimizer, progress):
     return dict(state={key: value.detach().cpu().clone() for key, value in net.state_dict().items()},
                 optimizer=copy.deepcopy(optimizer.state_dict()), rng=rng_state(),
@@ -161,6 +177,9 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
             return False, 'collection_behavior_kl_rejected', divergence, report
         if drifted:
             return False, 'uncertified_drift_rejected: ' + ', '.join(drifted), divergence, report
+        # The driver's final gate reads this when no step follows (`last_gate`).
+        progress['last_gate'] = dict(attempts=progress['attempts'], collection_behavior_kl=divergence,
+                                     uncertified_drift=report, refused=list(drifted))
         return True, 'accepted', divergence, report
 
     for epoch in range(progress['epoch'], args.epochs):
@@ -171,8 +190,9 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
                 break
             failure = None
             try:
-                record = episode_step(net, optimizer, dataset, groups[group_index], prefixes, device,
-                                      args.batch_size, args.clip_eps, args.beta_kl)
+                with step_matmul(getattr(args, 'tf32_steps', False)):
+                    record = episode_step(net, optimizer, dataset, groups[group_index], prefixes, device,
+                                          args.batch_size, args.clip_eps, args.beta_kl)
             except FloatingPointError as error:
                 failure, record = str(error), {}
             progress['attempts'] += 1
