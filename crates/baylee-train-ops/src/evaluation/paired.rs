@@ -21,12 +21,26 @@ pub fn read_verified(evaluation: &Path, job: &Path) -> Result<(Value, Value, Str
         "Only completed evaluation jobs can be compared"
     );
     let args = run["command"].as_array().context("missing command")?;
+    // A supervised job may start eval4 through nice, taskset, env or a loader;
+    // its options follow eval4 itself, and its digest is that input's.
+    let wrapped = args
+        .iter()
+        .position(|a| {
+            a.as_str()
+                .is_some_and(|s| Path::new(s).file_name().is_some_and(|f| f == "eval4"))
+        })
+        .filter(|&at| at > 0);
+    let engine = match wrapped {
+        Some(at) => run["inputs"][args[at].as_str().context("invalid command argument")?].clone(),
+        None => run["executable_sha256"].clone(),
+    };
     let mut options = BTreeMap::new();
-    let mut i = 1;
+    let mut i = wrapped.map_or(1, |at| at + 1);
     while i < args.len() {
         let key = args[i].as_str().context("invalid command argument")?;
         i += 1;
         let v = if [
+            "--strict-raw-policy",
             "--legacy-v3",
             "--fair-scouting",
             "--no-baseline",
@@ -75,10 +89,15 @@ pub fn read_verified(evaluation: &Path, job: &Path) -> Result<(Value, Value, Str
         })
     };
     ensure!(
-        run["executable_sha256"].is_string() && run["inputs"][manifest].is_string(),
+        engine.is_string() && run["inputs"][manifest].is_string(),
         "missing frozen input digest"
     );
-    let provenance = json!({"engine_sha256":run["executable_sha256"],"deck_manifest_sha256":run["inputs"][manifest],
+    // A fixed model opponent is part of the protocol: its frozen graph digest, where the job froze it.
+    let opponent = value["opponent"]["model"]
+        .as_str()
+        .map_or(Value::Null, |m| run["inputs"][format!("{m}/model.onnx.json")].clone());
+    let provenance = json!({"engine_sha256":engine,"deck_manifest_sha256":run["inputs"][manifest],
+        "opponent_sha256":opponent,
         "max_decisions":integer("--max-decisions",5000)?,"fair_scouting":options.get("--fair-scouting").unwrap_or(&json!(true)),
         "holdout_tier":options.get("--holdout-tier").unwrap_or(&json!("")),"generated":integer("--generated",32)?});
     Ok((value, provenance, super::hex(&Sha256::digest(bytes))))
@@ -111,6 +130,13 @@ pub fn compare(
         ("both_lose", 0),
         ("both_win", 0),
     ]);
+    if candidate["strict_raw_policy"] == true {
+        counts.extend([
+            ("strict_abort_candidate", 0),
+            ("strict_abort_reference", 0),
+            ("strict_abort_both", 0),
+        ]);
+    }
     let mut pairs = Vec::new();
     for (key, a) in &left {
         let b = &right[key];
@@ -118,6 +144,20 @@ pub fn compare(
             a["base_utility"] == b["base_utility"] && a["base_capped"] == b["base_capped"],
             "Repeated house baseline differs on an identical deal"
         );
+        // A strict raw seat that could not answer has no outcome: such a case is
+        // counted on its own and leaves the outcome partition and the bootstrap.
+        match (strict_abort(a)?, strict_abort(b)?) {
+            (false, false) => {}
+            (abort_a, abort_b) => {
+                let side = match (abort_a, abort_b) {
+                    (true, true) => "strict_abort_both",
+                    (true, false) => "strict_abort_candidate",
+                    _ => "strict_abort_reference",
+                };
+                *counts.entry(side).or_default() += 1;
+                continue;
+            }
+        }
         let mut pair = a.clone();
         pair["base_utility"] = b["net_utility"].clone();
         pair["base_capped"] = b["net_capped"].clone();
@@ -212,10 +252,58 @@ fn check_protocol(
         );
     }
     ensure!(
-        candidate["no_baseline"] != true && reference["no_baseline"] != true,
-        "House duplicates are required to audit matching outcomes"
+        candidate.get("strict_raw_policy") == reference.get("strict_raw_policy")
+            && candidate.get("precision") == reference.get("precision"),
+        "Evaluation protocol differs: strict raw policy or precision"
     );
+    if candidate["strict_raw_policy"] == true {
+        // A strict raw seat plays without house duplicates. Its audit is the
+        // fixed opponent: the same frozen model on both sides of every deal.
+        ensure!(
+            candidate["opponent"] == reference["opponent"]
+                && cp["opponent_sha256"].is_string()
+                && cp["opponent_sha256"] == rp["opponent_sha256"],
+            "Strict raw comparisons need the same frozen opponent model"
+        );
+    } else {
+        ensure!(
+            candidate["no_baseline"] != true && reference["no_baseline"] != true,
+            "House duplicates are required to audit matching outcomes"
+        );
+    }
     Ok(())
+}
+
+/// Whether a strict raw game stopped without an outcome; any other missing
+/// outcome stays an error.
+fn strict_abort(game: &Value) -> Result<bool> {
+    if !game["net_utility"].is_null() {
+        return Ok(false);
+    }
+    ensure!(
+        game.get("strict_abort").is_some_and(|abort| !abort.is_null()),
+        "missing numeric net_utility"
+    );
+    Ok(true)
+}
+
+/// The exact two-sided sign test over the deals that came out differently,
+/// in log space so thousands of deals stay finite.
+#[allow(clippy::cast_precision_loss)]
+pub(super) fn sign_test(better: usize, worse: usize) -> Value {
+    let n = better + worse;
+    if n == 0 {
+        return json!({"discordant":0,"better":better,"worse":worse,"two_sided_p":1.0});
+    }
+    let tail = better.min(worse);
+    let mut log_term = -(n as f64) * std::f64::consts::LN_2;
+    let mut mass = 0.0;
+    for k in 0..=tail {
+        mass += log_term.exp();
+        log_term += ((n - k) as f64).ln() - ((k + 1) as f64).ln();
+    }
+    json!({"discordant":n,"better":better,"worse":worse,"better_share":better as f64 / n as f64,
+        "two_sided_p":(2.0 * mass).min(1.0)})
 }
 
 fn report(
@@ -244,12 +332,13 @@ fn report(
         "thinking_steps":{"candidate":candidate["thinking_steps"],"reference":reference["thinking_steps"]},
         "different_thinking_budgets_allowed":allow_thinking_difference,
         "policy_execution":{"candidate":select(candidate,&["policy_mode","policy_contract","model_identity","search","catalog"],false),"reference":select(reference,&["policy_mode","policy_contract","model_identity","search","catalog"],false)},
-        "provenance":cp,"outcomes":counts,
+        "provenance":cp,"outcomes":counts,"sign_test":sign_test(counts["better"],counts["worse"]),
         "execution_quality":{"candidate":select(candidate,&["model_family","house_fallbacks","fallback_rate","refused","stalls","net_answer_caps"],true),"reference":select(reference,&["model_family","house_fallbacks","fallback_rate","refused","stalls","net_answer_caps"],true)},
         "paired_uncertainty":summarize(&json!({"deal_details":pairs}),resamples)?,
         "scope":"Same start/decks/focal seat/opponents/engine; policy substitution against fixed opponents, not direct head-to-head",
         "luck":"Keep every deal. Both losing does not prove unavoidability; later draws may diverge after different actions.",
         "outcome_counts":"better/equal/worse/unresolved_cap partition all cases; both_lose and both_win are subsets of equal.",
+        "strict_aborts":(candidate["strict_raw_policy"] == true).then_some("A strict raw game without an outcome is counted under strict_abort_* beside the partition, and leaves the bootstrap and the sign test."),
         "selection":"No automatic promotion; repeated selection on this suite needs an untouched final seed/deck holdout."}),
     )
 }

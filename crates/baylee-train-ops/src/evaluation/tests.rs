@@ -12,6 +12,10 @@ fn python_golden_metrics_and_reporting_match() {
     let g = golden();
     let mut actual = comparison(&g["candidate"], &g["reference"]).unwrap();
     let mut expected = g["comparison"].clone();
+    // The archived Python report predates the sign test and strict raw aborts.
+    for added in ["sign_test", "strict_aborts"] {
+        actual.as_object_mut().unwrap().remove(added);
+    }
     // Bootstrap stream is explicitly versioned; compare every deterministic field.
     actual["paired_uncertainty"]
         .as_object_mut()
@@ -26,6 +30,93 @@ fn python_golden_metrics_and_reporting_match() {
         .unwrap()
         .remove("table_bootstrap_95_percent_interval");
     assert_eq!(actual, expected);
+}
+/// A strict raw evaluation of `outcomes` (None: a strict abort) against a fixed model.
+fn strict(model: &str, outcomes: &[Option<f64>]) -> Value {
+    let rows: Vec<_> = outcomes
+        .iter()
+        .enumerate()
+        .map(|(deal, outcome)| {
+            let mut row = json!({"table":deal / 2,"seed":7 + deal / 2,"decks":["a","b"],"focal_seat":deal % 2,
+                "game":format!("{}/seat{}", deal / 2, deal % 2),"net_utility":outcome,"base_utility":null,
+                "net_capped":false,"base_capped":false});
+            if outcome.is_none() {
+                row["strict_abort"] = json!({"decision_seq":3,"diagnostic":{"error":"strict raw answer was not offered"}});
+            }
+            row
+        })
+        .collect();
+    json!({"model":model,"deals":outcomes.len(),"deal_details":rows,"against":"steady","baseline":null,
+        "seats":2,"shape":"constructed","teams":[],"deck_split":"test","held_out_cards":false,"first_seed":7,
+        "deal_offset":0,"policy_seed":123,"temperature":0.0,"thinking_steps":2,"policy_mode":"raw",
+        "policy_contract":"raw_neural_sampler2_v1","no_baseline":true,"strict_raw_policy":true,"precision":"float16",
+        "opponent":{"model":"/refs/opp/fp16","legacy_v3":false,"policy":null}})
+}
+fn strict_provenance(opponent: &str) -> Value {
+    json!({"engine_sha256":"e","deck_manifest_sha256":"d","opponent_sha256":opponent,"max_decisions":3500,
+        "fair_scouting":true,"holdout_tier":"","generated":0})
+}
+#[test]
+fn strict_raw_aborts_leave_the_partition_and_the_sign_test() {
+    let candidate = strict("c", &[Some(1.), Some(1.), None, Some(0.), Some(1.), None, Some(1.), Some(0.)]);
+    let reference = strict("r", &[Some(0.), Some(1.), Some(1.), Some(0.), Some(0.), None, Some(0.), Some(1.)]);
+    let p = strict_provenance("o");
+    let report = compare(&candidate, &reference, &p, &p, 100, false).unwrap();
+    let outcomes = &report["outcomes"];
+    assert_eq!(
+        [&outcomes["better"], &outcomes["worse"], &outcomes["equal"]],
+        [&json!(3), &json!(1), &json!(2)]
+    );
+    assert_eq!(outcomes["strict_abort_candidate"], 1);
+    assert_eq!(outcomes["strict_abort_both"], 1);
+    assert_eq!(outcomes["strict_abort_reference"], 0);
+    assert_eq!(report["paired_uncertainty"]["deals"], 6);
+    assert_eq!(report["sign_test"]["discordant"], 4);
+    // Two-sided exact: 2 * (C(4,0) + C(4,1)) / 2^4.
+    assert_eq!(report["sign_test"]["two_sided_p"], 0.625);
+    // The opponent is the audit of a strict comparison: another one, or none frozen, is refused.
+    assert!(compare(&candidate, &reference, &p, &strict_provenance("x"), 100, false).is_err());
+    let unfrozen = json!({"opponent_sha256":null});
+    let mut q = p.clone();
+    q["opponent_sha256"] = unfrozen["opponent_sha256"].clone();
+    assert!(compare(&candidate, &reference, &q, &q, 100, false).is_err());
+    let mut house = reference.clone();
+    house["strict_raw_policy"] = json!(false);
+    assert!(compare(&candidate, &house, &p, &p, 100, false).is_err());
+    // A missing outcome without a strict abort stays an error.
+    let mut broken = reference.clone();
+    broken["deal_details"][0]["net_utility"] = Value::Null;
+    assert!(compare(&candidate, &broken, &p, &p, 100, false).is_err());
+}
+#[test]
+fn sign_test_is_exact_and_finite_for_thousands_of_deals() {
+    let small = super::paired::sign_test(9, 1);
+    assert!((small["two_sided_p"].as_f64().unwrap() - 22.0 / 1024.0).abs() < 1e-12);
+    let even = super::paired::sign_test(2000, 2000);
+    assert!((even["two_sided_p"].as_f64().unwrap() - 1.0).abs() < 1e-12);
+    let skewed = super::paired::sign_test(1150, 1000)["two_sided_p"].as_f64().unwrap();
+    assert!(skewed > 0.0005 && skewed < 0.002, "{skewed}");
+}
+#[test]
+fn a_supervised_job_is_read_after_its_wrappers() {
+    let dir = tempfile::tempdir().unwrap();
+    let eval = dir.path().join("eval.json");
+    let job = dir.path().join("job.json");
+    let mut value = strict("/refs/cand", &[Some(1.), Some(0.)]);
+    value["decks_manifest"] = json!("/decks.json");
+    std::fs::write(&eval, serde_json::to_vec(&value).unwrap()).unwrap();
+    let out = eval.to_str().unwrap();
+    let run = json!({"status":"complete","executable_sha256":"nice","command":["/usr/bin/nice","-n","10",
+        "/usr/bin/taskset","-c","0-11","/lib/ld-linux-x86-64.so.2","--library-path","/lib","/engine/eval4",
+        "--model","/refs/cand","--strict-raw-policy","--raw-policy","--decks-manifest","/decks.json",
+        "--max-decisions","3500","--generated","0","--out",out],
+        "inputs":{"/engine/eval4":"engine","/decks.json":"decks","/refs/opp/fp16/model.onnx.json":"opponent"}});
+    std::fs::write(&job, serde_json::to_vec(&run).unwrap()).unwrap();
+    let (_, provenance, _) = read_verified(&eval, &job).unwrap();
+    assert_eq!(provenance["engine_sha256"], "engine");
+    assert_eq!(provenance["opponent_sha256"], "opponent");
+    assert_eq!(provenance["max_decisions"], 3500);
+    assert_eq!(provenance["generated"], 0);
 }
 #[test]
 fn worker_order_does_not_change_statistics() {
