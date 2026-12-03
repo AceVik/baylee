@@ -75,8 +75,12 @@ jobs:
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             timeout: 40
+          # Trained on bigace's Windows (docs/releasing.md §"The client's
+          # profile"); trial 03.12.2026, 1.8 % of functions without counts. Its
+          # profiled build needs up to 15.5 GB, so a tag builds it on bigace.
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            profile: x86_64-pc-windows-msvc
             timeout: 80
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
