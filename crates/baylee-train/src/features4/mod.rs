@@ -186,5 +186,7 @@ include!("sampling.rs");
 include!("combat_probability.rs");
 include!("tests.rs");
 
+pub mod probability_coverage;
+
 #[cfg(test)]
 mod combat_probability_tests;

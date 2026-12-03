@@ -327,6 +327,15 @@ impl GameBinding {
     pub const fn contract(&self) -> ProbabilityContract {
         self.run.contract
     }
+    /// The seat the learner played, as the run's game row binds it.
+    #[must_use]
+    pub fn learner_seat(&self) -> Option<u8> {
+        self.seats
+            .iter()
+            .find(|seat| seat["role"] == "learner")
+            .and_then(|seat| seat["seat"].as_u64())
+            .and_then(|seat| u8::try_from(seat).ok())
+    }
     /// The game as converted, with ε when its learner explored.
     #[must_use]
     pub fn with_exploration(mut self, epsilon: Option<f64>) -> Self {

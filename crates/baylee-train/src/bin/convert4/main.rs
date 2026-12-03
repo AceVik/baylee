@@ -81,6 +81,14 @@ struct Args {
     /// Include passive observation frames when another seat acts.
     #[arg(long)]
     include_passive_obs: bool,
+    /// On-policy runs: write here, outside the dataset, how many of the
+    /// learner's own stochastic single choices the current collector's
+    /// contract certifies and, for the rest, the first reason it does not
+    /// (payment, casting, question kind, aliased menu), by question kind
+    /// (`features4::probability_coverage`). A measurement: the dataset is
+    /// unchanged.
+    #[arg(long)]
+    probability_coverage: Option<PathBuf>,
     /// Build a separate BC-only dataset from verified shadow/*.jsonl advice.
     #[arg(long)]
     shadow_bc: bool,
@@ -667,6 +675,9 @@ fn main() -> anyhow::Result<()> {
     let train_rows = Arc::new(Mutex::new(Vec::<(u32, String, u64)>::new()));
     let val_rows = Arc::new(Mutex::new(Vec::<(u32, String, u64)>::new()));
     let cov_total = Arc::new(Mutex::new(CoverageMatrix4::default()));
+    let probability_coverage = Arc::new(Mutex::new(
+        baylee_train::features4::probability_coverage::ProbabilityCoverage4::default(),
+    ));
     let unencoded_total = Arc::new(AtomicUsize::new(0));
     let rejected = Arc::new(Mutex::new(Vec::<Value>::new()));
     let converted = Arc::new(AtomicUsize::new(0));
@@ -873,6 +884,10 @@ fn main() -> anyhow::Result<()> {
         let proposers = proposers.clone();
         let structure_sha256 = structure_sha256.clone();
         let cov_total = cov_total.clone();
+        let probability_coverage = args
+            .probability_coverage
+            .is_some()
+            .then(|| probability_coverage.clone());
         let unencoded_total = unencoded_total.clone();
         let rejected = rejected.clone();
         let converted = converted.clone();
@@ -952,7 +967,8 @@ fn main() -> anyhow::Result<()> {
                     baylee_train::convert4::stream_game4_with_encoder_and_producer(&bytes,gref.game_id,include_passive,None,None,None,true,encoder_version,None,gref.team_hands,emit)
                 } else {
                     let asks = baylee_train::convert4::Asks4 { roots: search_roots.as_ref(), certified: gref.on_policy.is_some(),
-                        contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract) };
+                        contract: gref.on_policy.as_ref().map_or_else(ProbabilityContract::default, on_policy::GameBinding::contract),
+                        probability_coverage: probability_coverage.as_deref().zip(gref.on_policy.as_ref().and_then(on_policy::GameBinding::learner_seat)) };
                     baylee_train::convert4::stream_game4_asking(&bytes,gref.game_id,include_passive,gref.sidecar.as_deref(),None,None,false,encoder_version,gref.producer_encoder.as_ref(),gref.team_hands,asks,emit)
                 };
                 let extracted = match result {
@@ -1040,6 +1056,12 @@ fn main() -> anyhow::Result<()> {
     let (train_steps, train_shards) = finish_rows(&train_rows);
     let (val_steps, val_shards) = finish_rows(&val_rows);
     let cov = cov_total.lock().expect("cov lock").clone();
+    if let Some(path) = &args.probability_coverage {
+        let tally = probability_coverage
+            .lock()
+            .expect("probability coverage lock");
+        fs::write(path, serde_json::to_vec_pretty(&tally.report())?)?;
+    }
     let rejected = rejected.lock().expect("rejection lock");
     fs::write(
         args.out.join("rejected-games.json"),

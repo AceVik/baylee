@@ -620,6 +620,16 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             ));
                         }
                     }
+                    if let Some((tally, learner)) = asks.probability_coverage
+                        && seat_u8 == learner
+                        && prov.source == SourceKind4::Net
+                        && prov.temperature > super::asks::STOCHASTIC_ABOVE
+                    {
+                        tally
+                            .lock()
+                            .map_err(|_| "probability coverage lock poisoned".to_owned())?
+                            .record(&cands, &view, &pending);
+                    }
                     coverage.record(p_kind, prov.source);
                     let s_idx = seat_u8 as usize;
                     let sc = seat_cursors[s_idx];
