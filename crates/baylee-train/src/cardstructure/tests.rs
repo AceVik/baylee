@@ -136,6 +136,26 @@ fn a_plain_face_keeps_its_41_children() {
     assert_eq!(f.nodes[plain as usize].children.len(), 41);
 }
 
+/// A target requirement whose count does not scale with kicking keeps the six
+/// children every frozen catalog wrote; one that does appends the flag.
+#[test]
+fn a_plain_target_requirement_keeps_its_6_children() {
+    use baylee_cards_dsl::{TargetReq, TargetSpec};
+    let mut f = Forest::new();
+    let plain = TargetReq::one(TargetSpec::AnyTarget);
+    let kicked = TargetReq {
+        count_is_times_kicked: true,
+        ..plain
+    };
+    let (plain, kicked) = (plain.tree(&mut f), kicked.tree(&mut f));
+    let children = |id: u32| f.nodes[id as usize].children.clone();
+    assert_eq!(children(plain).len(), 6);
+    assert_eq!(children(kicked)[..6], children(plain)[..]);
+    let flag = *children(kicked).last().unwrap();
+    let tag = f.nodes[flag as usize].tag;
+    assert_eq!(f.tags[tag as usize], "TargetReq.count_is_times_kicked");
+}
+
 #[test]
 fn negation_logic_order_and_large_constants_are_distinct() {
     let mut f = Forest::new();

@@ -101,6 +101,20 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
             .unwrap();
             continue;
         }
+        // The same for a target requirement: `count_is_times_kicked`, written
+        // always, moved every targeted ability and every card holding one
+        // (23,636 of the 96,964 roots of the d67bfbbf export first differ
+        // there) for the few cards that scale their targets with kicking.
+        // Every `TargetReq` field added from now on belongs here;
+        // `a_plain_target_requirement_keeps_its_6_children` fails until it is.
+        if label == "TargetReq" && ["count_is_times_kicked"].contains(&field.as_str()) {
+            writeln!(
+                present_only,
+                "if self.{field} {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
+            )
+            .unwrap();
+            continue;
+        }
         if field == "third_targets" {
             let cond = if is_enum {
                 format!("{access}.is_some()")
