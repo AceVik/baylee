@@ -21,6 +21,17 @@ fn ancestral_knowledge_reorders_top_library_on_etb_and_shuffles_on_leave() {
 
     let before = library_size(&engine, p0);
     cast_from_hand(&mut engine, p0, ancestral_knowledge());
+    pass_until(&mut engine, |e| {
+        matches!(
+            e.pending(),
+            Pending::ChooseCards { .. } | Pending::Arrange { .. }
+        )
+    });
+    if matches!(engine.pending(), Pending::ChooseCards { player, min: 0, .. } if *player == p0) {
+        engine
+            .apply(p0, PlayerAction::ChooseObjects { objects: vec![] })
+            .unwrap();
+    }
     assert!(matches!(drive_to_rest(&mut engine, p0), Rest::Reached));
 
     assert!(on_battlefield(&engine, p0, ancestral_knowledge()).is_some());
