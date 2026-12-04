@@ -547,19 +547,31 @@ fn submit(advent_duel: &mut AdventDuel, lobby: Option<&LobbyState>) {
     active.submission = SubmissionState::Pending;
     advent_duel.touch();
 
-    let url = format!("{}/v1/advent/complete", gateway.trim_end_matches('/'));
-    let mut request = ehttp::Request::post(url, body).with_timeout(Some(COMPLETE_TIMEOUT));
-    request.headers.insert("Content-Type", "application/json");
-    request
-        .headers
-        .insert("Authorization", format!("Bearer {token}"));
-
+    let request = completion_request(&gateway, &token, body);
     let (tx, rx) = mpsc::sync_channel(1);
     advent_duel.pending_http = Some(Mutex::new(rx));
     crate::transport::fetch(request, move |answer| {
         let reply = parse_completion_response(answer);
         let _ = tx.send(reply);
     });
+}
+
+/// The request that sends a winning trace, `body`, to `gateway` under `token`.
+///
+/// Its headers are set whole: `ehttp::Request::post` already says
+/// `text/plain`, and `Headers::insert` adds a second `Content-Type` beside it
+/// rather than replacing it. The gateway reads the first and refused every
+/// door with `415` (04.12.2026), which the card could only call unavailable.
+fn completion_request(gateway: &str, token: &str, body: Vec<u8>) -> ehttp::Request {
+    let url = format!("{}/v1/advent/complete", gateway.trim_end_matches('/'));
+    let bearer = format!("Bearer {token}");
+    let mut request = ehttp::Request::post(url, body).with_timeout(Some(COMPLETE_TIMEOUT));
+    request.headers = ehttp::Headers::new(&[
+        ("Accept", "application/json"),
+        ("Content-Type", "application/json"),
+        ("Authorization", bearer.as_str()),
+    ]);
+    request
 }
 
 /// The state a reply leaves: a door already collected stays collected when
@@ -582,9 +594,22 @@ fn settle(already_claimed: bool, reply: CompletionReply) -> SubmissionState {
 /// host does not credit doors, 409 that Central refused the door, 400 that the
 /// trace is no valid submission, and everything else that nobody answered.
 fn parse_completion_response(answer: ehttp::Result<ehttp::Response>) -> CompletionReply {
-    let Ok(response) = answer else {
-        return CompletionReply::Unavailable;
+    let response = match answer {
+        Ok(response) => response,
+        Err(why) => {
+            bevy::log::warn!(%why, "advent: the gateway could not be asked to credit the door");
+            return CompletionReply::Unavailable;
+        }
     };
+    if response.status != 200 {
+        // The gateway's refusal is one sentence of its own (`ErrorBody`), no
+        // secret; the player's card says less, so the log keeps it.
+        bevy::log::warn!(
+            status = response.status,
+            said = %refusal(&response.bytes),
+            "advent: the gateway did not credit the door"
+        );
+    }
     match response.status {
         200 => {}
         400 => return CompletionReply::Rejected,
@@ -592,8 +617,12 @@ fn parse_completion_response(answer: ehttp::Result<ehttp::Response>) -> Completi
         409 => return CompletionReply::Closed,
         _ => return CompletionReply::Unavailable,
     }
-    let Ok(parsed) = serde_json::from_slice::<CompleteResponse>(&response.bytes) else {
-        return CompletionReply::Unavailable;
+    let parsed = match serde_json::from_slice::<CompleteResponse>(&response.bytes) {
+        Ok(parsed) => parsed,
+        Err(why) => {
+            bevy::log::warn!(%why, "advent: the gateway's credit could not be read");
+            return CompletionReply::Unavailable;
+        }
     };
     if parsed.verified {
         CompletionReply::Verified {
@@ -603,6 +632,19 @@ fn parse_completion_response(answer: ehttp::Result<ehttp::Response>) -> Completi
     } else {
         CompletionReply::Rejected
     }
+}
+
+/// What a refusing gateway said: its `ErrorBody` sentence, else the first
+/// bytes of whatever answered in its place (a proxy's page), cut short.
+fn refusal(bytes: &[u8]) -> String {
+    #[derive(serde::Deserialize)]
+    struct Said {
+        error: String,
+    }
+    serde_json::from_slice::<Said>(bytes).map_or_else(
+        |_| String::from_utf8_lossy(&bytes[..bytes.len().min(160)]).into_owned(),
+        |said| said.error,
+    )
 }
 
 fn poll_completion(mut advent_duel: ResMut<AdventDuel>, mut book: Option<ResMut<advent::Book>>) {
@@ -698,6 +740,50 @@ mod tests {
             bytes: body.to_vec(),
             headers: ehttp::Headers::default(),
         }))
+    }
+
+    /// The official gateway's answer for door 2 on 04.12.2026, a framed
+    /// playmat, reads as a credit.
+    #[test]
+    fn a_live_playmat_credit_reads_as_unlocked() {
+        let live = br#"{"verified":true,"door_state":"claimed","reward":{"id":[1,162,28,142,179,43,115,67,163,56,13,56,241,115,145,191],"kind":"playmat","title":{"de":"Tavernenlaterne","en":"Tavern Lantern"},"asset":{"mat_framing":{"duel":{"focus":[2643,4190],"safe":[1500,1810,3232,5714]},"variants":[{"seats":4,"allies":2,"sides":2,"framing":{"focus":[2661,4190],"safe":[2107,2730,3161,5683]}}]},"tier":"standard","digest":[195,245,173,193,149,116,76,76,227,117,51,4,137,172,116,77,209,71,19,37,133,169,144,142,150,93,18,215,242,150,99,238],"size":1711292,"mime":"image/webp","width":1672,"height":941},"year":2026,"door":2,"earned_at":1796376045}}"#;
+        assert!(matches!(
+            reply(200, live),
+            CompletionReply::Verified {
+                door_state: Some(DoorState::Claimed),
+                reward: Some(_)
+            }
+        ));
+    }
+
+    /// One `Content-Type`, JSON's: with a second one (`text/plain`, which
+    /// `ehttp::Request::post` sets) the gateway answered every door `415`.
+    #[test]
+    fn a_trace_goes_out_as_json_and_only_as_json() {
+        let request = completion_request("https://gateway.example/", "t0k3n", b"{}".to_vec());
+        assert_eq!(request.url, "https://gateway.example/v1/advent/complete");
+        let named = |name: &str| {
+            request
+                .headers
+                .headers
+                .iter()
+                .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+                .map(|(_, value)| value.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(named("content-type"), ["application/json"]);
+        assert_eq!(named("authorization"), ["Bearer t0k3n"]);
+        assert_eq!(request.timeout, Some(COMPLETE_TIMEOUT));
+    }
+
+    #[test]
+    fn a_refusal_is_logged_as_the_gateway_said_it() {
+        assert_eq!(
+            refusal(br#"{"error":"missing session"}"#),
+            "missing session"
+        );
+        assert_eq!(refusal(b"<html>502</html>"), "<html>502</html>");
+        assert_eq!(refusal(&[b'x'; 400]).len(), 160);
     }
 
     #[test]

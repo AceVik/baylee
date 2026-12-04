@@ -41,6 +41,52 @@ const BUSY_WAITS: [Duration; 3] = [
     Duration::from_millis(700),
 ];
 
+/// Why a direct JSON route was not answered as asked, for the gateway's log
+/// (`post_json`). It carries no body, header or credential, so it may be
+/// logged whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Failure {
+    /// Central answered with this status (after the busy retries, for `429`).
+    Status(u16),
+    /// No answer within [`ONE_ATTEMPT`].
+    TimedOut,
+    /// The connection could not be made, or it broke before the answer.
+    Unreachable,
+    /// A `200` that was not the JSON it should be.
+    Malformed,
+}
+
+impl Failure {
+    /// What [`Transport::exchange`] says for the same answer.
+    pub(crate) const fn error(self) -> Error {
+        match self {
+            Self::Status(401) => Error::Rejected,
+            Self::Status(403) => Error::TermsRequired,
+            Self::Status(409) => Error::Conflict,
+            Self::Status(429) => Error::Busy,
+            Self::Status(central_api::UPDATE_REQUIRED_STATUS) => Error::UpdateRequired,
+            Self::Status(_) | Self::TimedOut | Self::Unreachable | Self::Malformed => {
+                Error::Unavailable
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Status(status) => write!(f, "Central answered {status}"),
+            Self::TimedOut => write!(
+                f,
+                "no answer from Central within {}s",
+                ONE_ATTEMPT.as_secs()
+            ),
+            Self::Unreachable => f.write_str("Central could not be reached"),
+            Self::Malformed => f.write_str("Central's answer was not the expected JSON"),
+        }
+    }
+}
+
 /// One trusted Central endpoint, and the connections kept open to it.
 pub(super) struct Transport {
     client: Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
@@ -155,33 +201,34 @@ impl Transport {
     /// (e.g. `/v1/advent/complete`), retrying `429 Busy` like [`Self::exchange`].
     ///
     /// # Errors
-    /// Same status mapping as [`Self::exchange`].
+    /// What went wrong, as [`Failure`]; [`Failure::error`] is the same
+    /// reading as [`Self::exchange`]'s.
     pub(super) async fn post_json<Req, Resp>(
         &self,
         path: &str,
         request: &Req,
         bearer: &Token,
         accept_framing: bool,
-    ) -> Result<Resp, Error>
+    ) -> Result<Resp, Failure>
     where
         Req: serde::Serialize,
         Resp: serde::de::DeserializeOwned,
     {
-        let encoded = serde_json::to_vec(request).map_err(|_| Error::Unavailable)?;
+        let encoded = serde_json::to_vec(request).map_err(|_| Failure::Malformed)?;
         let body = Bytes::from_owner(Zeroizing::new(encoded));
         let bearer = HeaderValue::from_str(bearer.bearer().as_str())
             .map(|mut value| {
                 value.set_sensitive(true);
                 value
             })
-            .map_err(|_| Error::Unavailable)?;
+            .map_err(|_| Failure::Malformed)?;
         let url = format!("{}{}", self.origin, path);
         for wait in BUSY_WAITS {
             match self
                 .attempt_json(&url, body.clone(), &bearer, accept_framing)
                 .await
             {
-                Err(Error::Busy) => tokio::time::sleep(wait).await,
+                Err(Failure::Status(429)) => tokio::time::sleep(wait).await,
                 answer => return answer,
             }
         }
@@ -194,13 +241,13 @@ impl Transport {
         body: Bytes,
         bearer: &HeaderValue,
         accept_framing: bool,
-    ) -> Result<Resp, Error> {
+    ) -> Result<Resp, Failure> {
         tokio::time::timeout(
             ONE_ATTEMPT,
             self.send_json(url, body, bearer, accept_framing),
         )
         .await
-        .unwrap_or(Err(Error::Unavailable))
+        .unwrap_or(Err(Failure::TimedOut))
     }
 
     async fn send_json<Resp: serde::de::DeserializeOwned>(
@@ -209,7 +256,7 @@ impl Transport {
         body: Bytes,
         bearer: &HeaderValue,
         accept_framing: bool,
-    ) -> Result<Resp, Error> {
+    ) -> Result<Resp, Failure> {
         let mut builder = hyper::Request::post(url)
             .header(CONTENT_TYPE, "application/json")
             .header(central_api::PROTOCOL_HEADER, central_api::PROTOCOL_VERSION)
@@ -219,30 +266,24 @@ impl Transport {
         }
         let request = builder
             .body(Full::new(body))
-            .map_err(|_| Error::Unavailable)?;
+            .map_err(|_| Failure::Malformed)?;
         let response = self
             .client
             .request(request)
             .await
-            .map_err(|_| Error::Unavailable)?;
+            .map_err(|_| Failure::Unreachable)?;
         let (parts, body) = response.into_parts();
-        match parts.status.as_u16() {
-            200 => {}
-            401 => return Err(Error::Rejected),
-            403 => return Err(Error::TermsRequired),
-            409 => return Err(Error::Conflict),
-            429 => return Err(Error::Busy),
-            central_api::UPDATE_REQUIRED_STATUS => return Err(Error::UpdateRequired),
-            _ => return Err(Error::Unavailable),
+        if parts.status.as_u16() != 200 {
+            return Err(Failure::Status(parts.status.as_u16()));
         }
         if parts.headers.get(CONTENT_TYPE).map(HeaderValue::as_bytes) != Some(b"application/json") {
-            return Err(Error::Unavailable);
+            return Err(Failure::Malformed);
         }
         let bytes = Limited::new(body, central_api::MAX_WIRE_BYTES)
             .collect()
             .await
-            .map_err(|_| Error::Unavailable)?
+            .map_err(|_| Failure::Unreachable)?
             .to_bytes();
-        serde_json::from_slice(&bytes).map_err(|_| Error::Unavailable)
+        serde_json::from_slice(&bytes).map_err(|_| Failure::Malformed)
     }
 }

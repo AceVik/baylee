@@ -30,6 +30,9 @@ pub(crate) use sync::spawn as spawn_sync;
 /// How many exchanges may be on their way to Central at once.
 const IN_FLIGHT: usize = 16;
 
+/// How long an attested Advent door waits in line for a place on the way.
+const ADVENT_TURN: Duration = Duration::from_secs(2);
+
 /// How many exchanges may be waiting or on their way at once. An exchange
 /// holds a task and no thread, so this bounds a queue and nothing dearer. Only
 /// the gateway's own business comes through here: no session and no sign-in
@@ -155,6 +158,55 @@ struct CentralAdventCompleteRequest {
     door: u8,
 }
 
+/// Why an attested Advent door was not credited: this bridge's own queue, or
+/// what Central answered. It names no account and carries nothing Central
+/// sent, so the route logs it whole (`routes::advent`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AdventRefusal {
+    /// This bridge is not the official gateway's.
+    NotOfficial,
+    /// The bridge's queue was full.
+    QueueFull,
+    /// No place on the way to Central within [`ADVENT_TURN`].
+    NoTurn,
+    /// Central's answer, or that none came.
+    Central(transport::Failure),
+}
+
+impl AdventRefusal {
+    /// The status the gateway answers the player with, as for any exchange.
+    pub(crate) const fn status(self) -> StatusCode {
+        match self {
+            Self::NotOfficial => StatusCode::FORBIDDEN,
+            Self::QueueFull | Self::NoTurn => StatusCode::TOO_MANY_REQUESTS,
+            Self::Central(failure) => match failure.error() {
+                baylee_account::Error::Conflict => StatusCode::CONFLICT,
+                baylee_account::Error::Busy => StatusCode::TOO_MANY_REQUESTS,
+                baylee_account::Error::Rejected => StatusCode::UNAUTHORIZED,
+                baylee_account::Error::TermsRequired => StatusCode::FORBIDDEN,
+                baylee_account::Error::UpdateRequired | baylee_account::Error::Unavailable => {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
+            },
+        }
+    }
+}
+
+impl std::fmt::Display for AdventRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotOfficial => f.write_str("not the official gateway's bridge"),
+            Self::QueueFull => f.write_str("the bridge's queue to Central was full"),
+            Self::NoTurn => write!(
+                f,
+                "no place on the way to Central within {}s",
+                ADVENT_TURN.as_secs()
+            ),
+            Self::Central(failure) => failure.fmt(f),
+        }
+    }
+}
+
 /// Gateway-attested Advent door completion reply from Central `POST /v1/advent/complete`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -194,18 +246,18 @@ impl Bridge {
         year: u16,
         door: u8,
         accept_framing: bool,
-    ) -> Result<CentralAdventCompletion, StatusCode> {
+    ) -> Result<CentralAdventCompletion, AdventRefusal> {
         if !self.official() {
-            return Err(StatusCode::FORBIDDEN);
+            return Err(AdventRefusal::NotOfficial);
         }
         let queued = self
             .pending
             .try_acquire()
-            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-        let turn = tokio::time::timeout(Duration::from_secs(2), self.in_flight.acquire())
+            .map_err(|_| AdventRefusal::QueueFull)?;
+        let turn = tokio::time::timeout(ADVENT_TURN, self.in_flight.acquire())
             .await
-            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            .map_err(|_| AdventRefusal::NoTurn)?
+            .map_err(|_| AdventRefusal::QueueFull)?;
         let payload = CentralAdventCompleteRequest {
             account_id,
             year,
@@ -221,15 +273,7 @@ impl Bridge {
             )
             .await;
         drop((turn, queued));
-        answer.map_err(|error| match error {
-            baylee_account::Error::Conflict => StatusCode::CONFLICT,
-            baylee_account::Error::Busy => StatusCode::TOO_MANY_REQUESTS,
-            baylee_account::Error::Rejected => StatusCode::UNAUTHORIZED,
-            baylee_account::Error::UpdateRequired | baylee_account::Error::Unavailable => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
-            baylee_account::Error::TermsRequired => StatusCode::FORBIDDEN,
-        })
+        answer.map_err(AdventRefusal::Central)
     }
 
     #[cfg(test)]
