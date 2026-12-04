@@ -1,15 +1,12 @@
 use super::*;
 
-#[test]
-fn a_lorehold_miracle_is_identifiable_on_the_public_stack() {
-    use baylee_core::generated::index::{CONCENTRATE, LOREHOLD_THE_HISTORIAN, STIFLE};
-    use baylee_core::ids::AbilityRef;
+fn lorehold_reveals_a_miracle_during(draw_spell: CardIndex) -> (Engine<Registry>, ObjectId) {
+    use baylee_core::generated::index::{LOREHOLD_THE_HISTORIAN, STIFLE};
     use baylee_engine::choice::YesNoPrompt;
     use baylee_engine::event::Cause;
     use baylee_engine::zone::ZonePosition;
 
     let owner = PlayerId::new(0);
-    let opponent = PlayerId::new(1);
     let entry = |card| DeckEntry {
         card,
         print: PrintRef::new(0),
@@ -19,7 +16,7 @@ fn a_lorehold_miracle_is_identifiable_on_the_public_stack() {
     let mut preset = mixed_print_preset();
     preset.house_rules.starting_player = Some(owner.get());
     preset.seats[0].starting_battlefield = vec![entry(LOREHOLD_THE_HISTORIAN)];
-    preset.seats[0].starting_hand = Some(vec![entry(CONCENTRATE), entry(STIFLE)]);
+    preset.seats[0].starting_hand = Some(vec![entry(draw_spell), entry(STIFLE)]);
     let mut engine = Engine::new(&preset, Registry).expect("game starts");
     settle(&mut engine, None);
 
@@ -38,7 +35,7 @@ fn a_lorehold_miracle_is_identifiable_on_the_public_stack() {
             })
             .expect("starting hand card")
     };
-    let concentrate = hand_card(CONCENTRATE);
+    let spell = hand_card(draw_spell);
     let stifle = hand_card(STIFLE);
     state
         .move_object(
@@ -52,7 +49,7 @@ fn a_lorehold_miracle_is_identifiable_on_the_public_stack() {
     state.players[0].mana_pool.add(ManaColor::Colorless, 2);
     engine.refresh_offer();
     engine
-        .apply(owner, PlayerAction::CastSpell { card: concentrate })
+        .apply(owner, PlayerAction::CastSpell { card: spell })
         .unwrap();
     for _ in 0..6 {
         let Pending::Priority { player, .. } = *engine.pending() else {
@@ -65,21 +62,95 @@ fn a_lorehold_miracle_is_identifiable_on_the_public_stack() {
     } if *card == stifle));
 
     engine.apply(owner, PlayerAction::YesNo(true)).unwrap();
-    let view = player_view(
-        engine.state(),
-        opponent,
-        1,
-        None,
-        &SeatContext::default(),
-        &[],
-    );
+    (engine, stifle)
+}
+
+fn assert_public_lorehold_miracle(view: &baylee_view::PlayerView, stifle: ObjectId) {
+    use baylee_core::generated::index::STIFLE;
+    use baylee_core::ids::AbilityRef;
+
     let [trigger] = view.stack.as_slice() else {
         panic!("the granted miracle trigger is public");
     };
     assert!(
         matches!(trigger.stack_item, Some(baylee_view::StackItem::Ability {
-            source, ability: Some(ability), ..
-        }) if source == stifle && ability == AbilityRef::new(STIFLE, AbilityRef::MIRACLE))
+        source, ability: Some(ability), ..
+    }) if source == stifle && ability == AbilityRef::new(STIFLE, AbilityRef::MIRACLE))
+    );
+}
+
+fn opponent_view(engine: &Engine<Registry>) -> baylee_view::PlayerView {
+    player_view(
+        engine.state(),
+        PlayerId::new(1),
+        1,
+        None,
+        &SeatContext::default(),
+        &[],
+    )
+}
+
+#[test]
+fn a_lorehold_miracle_is_identifiable_on_the_public_stack() {
+    let (engine, stifle) =
+        lorehold_reveals_a_miracle_during(baylee_core::generated::index::CONCENTRATE);
+    assert_public_lorehold_miracle(&opponent_view(&engine), stifle);
+}
+
+#[test]
+fn a_lorehold_miracle_is_identifiable_after_brainstorm_puts_its_card_back() {
+    use baylee_engine::choice::ChoicePrompt;
+
+    let owner = PlayerId::new(0);
+    let (mut engine, stifle) =
+        lorehold_reveals_a_miracle_during(baylee_core::generated::index::BRAINSTORM);
+    let Pending::ChooseCards {
+        player,
+        options,
+        min: 2,
+        max: 2,
+        prompt: ChoicePrompt::PutBackOnTop,
+        ..
+    } = engine.pending()
+    else {
+        panic!("Brainstorm asks for two hand cards");
+    };
+    assert_eq!(*player, owner);
+    assert!(options.contains(&stifle));
+    let other_card = options
+        .iter()
+        .copied()
+        .find(|&card| card != stifle)
+        .unwrap();
+    engine
+        .apply(
+            owner,
+            PlayerAction::ChooseObjects {
+                objects: vec![stifle, other_card],
+            },
+        )
+        .unwrap();
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Library(owner))
+            .ends_with(&[stifle, other_card])
+    );
+    assert!(!engine.state().hand_card_revealed(stifle));
+    let view = opponent_view(&engine);
+    assert_public_lorehold_miracle(&view, stifle);
+    assert!(view.library_tops.is_empty());
+    assert!(view.shared_hands.is_empty());
+
+    settle(&mut engine, None);
+    assert!(engine.state().zones.stack_is_empty());
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Library(owner))
+            .contains(&stifle)
     );
 }
 
