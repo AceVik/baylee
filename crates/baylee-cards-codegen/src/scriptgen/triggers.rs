@@ -3272,11 +3272,14 @@ impl Tx<'_> {
         };
         let saved_statics = self.body.statics.len();
         let saved_unclaimed = self.unclaimed.borrow().clone();
+        let saved_optional_trigger =
+            std::mem::replace(&mut self.in_optional_trigger, may || price.is_some());
         let mut chain_ok = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
             self.wave29c_trigger_sac_dig_until(&body, &mut chain)
         } else {
             self.chain(&body, &mut chain)
         };
+        self.in_optional_trigger = saved_optional_trigger;
         if chain_ok.is_none() && is_attackers_at_target {
             let mut at_chain = Chain::default();
             let after_first_statics = self.body.statics.len();

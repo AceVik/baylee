@@ -1372,6 +1372,128 @@ impl Tx<'_> {
     /// Lower `Mill | RememberMilled$ True -> ImmediateTrigger` on spells,
     /// activated abilities, and general chains (*Kraven's Last Hunt*).
     #[allow(clippy::too_many_lines)]
+    pub(super) fn has_reflexive_discard_count_target(&self, sub: Option<&str>) -> bool {
+        sub.and_then(|name| self.svars.get(name.trim()))
+            .and_then(|body| Params::parse(body))
+            .and_then(|(_, trigger)| {
+                trigger
+                    .peek("Execute")
+                    .and_then(|name| self.svars.get(name))
+                    .cloned()
+            })
+            .and_then(|body| Params::parse(&body))
+            .and_then(|(_, effect)| {
+                effect
+                    .peek("TargetMax")
+                    .and_then(|name| self.svars.get(name.trim()))
+                    .cloned()
+            })
+            .is_some_and(|value| value.trim() == "TriggerRemembered$Amount")
+    }
+
+    /// Binds a reflexive target limit to the controller's actual discards in
+    /// this action. Other remembered values and additional trigger clauses
+    /// remain outside this reader's scope.
+    pub(super) fn reflexive_discard_count_chain(
+        &mut self,
+        p: &mut Params,
+        sub: &mut Option<String>,
+        target: Option<&str>,
+        targets_a_player: bool,
+    ) -> Option<Vec<String>> {
+        if target.is_some()
+            || targets_a_player
+            || p.peek("Mode") != Some("TgtChoose")
+            || p.peek("AnyNumber") != Some("True")
+            || p.peek("Optional") != Some("True")
+            || !matches!(p.peek("Defined"), None | Some("You"))
+        {
+            return None;
+        }
+        let body = self.svars.get(sub.as_deref()?.trim())?.clone();
+        let (api, mut trigger) = Params::parse(&body)?;
+        if api != "ImmediateTrigger"
+            || trigger.peek("TriggerDescription").is_some_and(|text| {
+                text.trim_start()
+                    .to_ascii_lowercase()
+                    .starts_with("whenever ")
+            })
+        {
+            return None;
+        }
+        trigger.drop_prose();
+        if trigger.take("ConditionDefined").as_deref() != Some("Remembered")
+            || trigger.take("ConditionPresent").as_deref() != Some("Card")
+            || trigger.take("ConditionCompare").as_deref() != Some("GE1")
+            || trigger.take("RememberObjects").as_deref() != Some("Remembered")
+        {
+            return None;
+        }
+        let trailing = self.wave29c_consume_remember_cleanup(trigger.take("SubAbility"))?;
+        let execute = trigger.peek("Execute")?;
+        let (execute_api, mut execute_params) = Params::parse(self.svars.get(execute)?)?;
+        execute_params.drop_prose();
+        if !matches!(execute_api.as_str(), "Pump" | "ChangeZone")
+            || execute_params.has("SubAbility")
+            || execute_params.peek("TargetMin") != Some("0")
+            || execute_params
+                .peek("TargetMax")
+                .and_then(|name| self.svars.get(name.trim()))
+                .is_none_or(|value| value.trim() != "TriggerRemembered$Amount")
+        {
+            return None;
+        }
+        let safe_effect = match execute_api.as_str() {
+            "Pump" => {
+                ["NumAtt", "NumDef"].iter().all(|key| {
+                    execute_params
+                        .peek(key)
+                        .is_none_or(|value| value.parse::<i16>().is_ok())
+                }) && execute_params.entries.iter().all(|(key, _)| {
+                    matches!(
+                        key.as_str(),
+                        "ValidTgts" | "TargetMin" | "TargetMax" | "NumAtt" | "NumDef" | "IsCurse"
+                    )
+                })
+            }
+            "ChangeZone" => {
+                execute_params.peek("Origin") == Some("Graveyard")
+                    && execute_params.peek("Destination") == Some("Hand")
+                    && execute_params.entries.iter().all(|(key, _)| {
+                        matches!(
+                            key.as_str(),
+                            "ValidTgts" | "TargetMin" | "TargetMax" | "Origin" | "Destination"
+                        )
+                    })
+            }
+            _ => false,
+        };
+        if !safe_effect {
+            return None;
+        }
+        let saved_binding = self
+            .reflexive_binding
+            .replace(super::ReflexiveBinding::ControllerDiscardCount);
+        let parsed = self.parse_delayed_body(&mut trigger, None, false);
+        self.reflexive_binding = saved_binding;
+        let (effects, targets) = parsed?;
+        let targets = targets.filter(|req| req.contains("TargetConstraint::UpToEventAmount"))?;
+        if !trigger.exhausted() {
+            return None;
+        }
+        let mut discard = p.clone();
+        let first = self.wave28d_discard_tgt_choose_extra(&mut discard, None, false)?;
+        if !discard.exhausted() {
+            return None;
+        }
+        *p = discard;
+        *sub = trailing;
+        Some(vec![format!(
+            "Effect::CaptureAffected {{ first: &[{}], then: &[Effect::ReflexiveTrigger {{ when: ReflexiveWhen::ControllerDiscardedInCapture, once: true, condition: None, targets: Some({targets}), remember: TriggerRemember::None, effects: &[{effects}] }}] }}",
+            first.join(", ")
+        )])
+    }
+
     pub(super) fn wave29c_mill_immediate_trigger_chain(
         &mut self,
         p: &mut Params,

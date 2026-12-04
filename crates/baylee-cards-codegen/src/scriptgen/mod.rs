@@ -463,6 +463,12 @@ struct Chain {
     moves_library: bool,
 }
 
+/// A value bound by the action creating the currently parsed reflexive body.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReflexiveBinding {
+    ControllerDiscardCount,
+}
+
 impl Chain {
     fn has_times_kicked_target(&self) -> bool {
         self.target_times_kicked_plus.is_some() || self.target_up_to_times_kicked
@@ -581,6 +587,8 @@ struct Tx<'a> {
     /// Whether the chain being read is a delayed trigger's `Execute$`, where
     /// `Defined$ DelayTriggerRememberedLKI` is the object it remembers.
     in_delayed: bool,
+    reflexive_binding: Option<ReflexiveBinding>,
+    in_optional_trigger: bool,
     in_repeat_each_object: bool,
 
     /// True while reading a `TriggerZones$ Graveyard` trigger's `Execute$` chain.
@@ -889,6 +897,8 @@ impl<'a> Tx<'a> {
             block_line_one_or_more: false,
             block_half: None,
             in_delayed: false,
+            reflexive_binding: None,
+            in_optional_trigger: false,
             in_repeat_each_object: false,
 
             in_graveyard_trigger: false,

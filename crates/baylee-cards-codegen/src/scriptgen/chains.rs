@@ -1826,6 +1826,29 @@ impl Tx<'_> {
                 }
             }
         } else if !second_target_here
+            && api == "Discard"
+            && p.peek("RememberDiscarded") == Some("True")
+            && self.sub_is_api(sub.as_deref(), "ImmediateTrigger")
+            && self.has_reflexive_discard_count_target(sub.as_deref())
+            && unless.is_none()
+            && dying.is_none()
+            && at_end.is_none()
+            && !optional_counter
+        {
+            if !self.is_etb_self_trigger
+                || self.in_optional_trigger
+                || self.capture_scope.is_some()
+                || !chain.effects.is_empty()
+            {
+                return None;
+            }
+            self.reflexive_discard_count_chain(
+                &mut p,
+                &mut sub,
+                target.as_deref(),
+                targets_a_player,
+            )?
+        } else if !second_target_here
             && api == "Sacrifice"
             && p.peek("RememberSacrificed") == Some("True")
             && self.sub_is_api(sub.as_deref(), "ImmediateTrigger")
@@ -4729,6 +4752,18 @@ impl Tx<'_> {
                     return None;
                 } else if api == "Fight" && Self::two_distinct_object_targets(p, &spec, chain) {
                     return Some(());
+                } else if self.reflexive_binding
+                    == Some(super::ReflexiveBinding::ControllerDiscardCount)
+                    && multi_target_ok
+                    && p.peek("TargetMin") == Some("0")
+                    && p.peek("TargetMax")
+                        .and_then(|name| self.svars.get(name.trim()))
+                        .is_some_and(|value| value.trim() == "TriggerRemembered$Amount")
+                {
+                    p.take("TargetMin");
+                    p.take("TargetMax");
+                    chain.target_up_to = Some(u8::MAX);
+                    chain.target_constraint = Some("TargetConstraint::UpToEventAmount");
                 } else {
                     let allow_x = (self.has_x
                         || (self.is_etb_self_trigger && self.has_x_mana_cost && !self.in_delayed))
