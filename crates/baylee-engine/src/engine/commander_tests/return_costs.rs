@@ -15,25 +15,15 @@ fn ashaya() -> CardIndex {
     card_index("162572f2-1757-42e9-bd97-e6bd9a762c0e")
 }
 
-/// Ashaya makes the nontoken creature into a land and Stormtide makes that
-/// land an Island. The return is legal due to the live layer projection.
-fn choose_gush_returns(owner: PlayerId) -> (Engine<RegistryLookup>, ObjectId, ObjectId, ObjectId) {
-    choose_gush_return_pair(owner, island(), false)
+fn stormtide() -> CardIndex {
+    card_index("131a7475-0b9e-46eb-9ade-fef1b9820184")
 }
 
-fn choose_gush_return_pair(
+fn commander_on_casters_battlefield(
+    engine: &mut Engine<RegistryLookup>,
     owner: PlayerId,
-    first_return: CardIndex,
-    exile_replacement: bool,
-) -> (Engine<RegistryLookup>, ObjectId, ObjectId, ObjectId) {
-    let stormtide = card_index("131a7475-0b9e-46eb-9ade-fef1b9820184");
-    let mut engine = Duel::table(440, island(), 3)
-        .commander(usize::from(owner.get()), &[katara()])
-        .battlefield(usize::from(CASTER.get()), &[ashaya(), stormtide, island()])
-        .hand(usize::from(CASTER.get()), &[gush()])
-        .start();
-    keep_mulligans(&mut engine);
-    let commander = commander_of(&engine, owner);
+) -> ObjectId {
+    let commander = commander_of(engine, owner);
     let state = engine.dev_state_mut(CASTER).expect("test capability");
     state.object_mut(commander).unwrap().kind = crate::object::ObjectKind::Permanent;
     state
@@ -45,11 +35,36 @@ fn choose_gush_return_pair(
         )
         .unwrap();
     crate::resolve::gain_control(state, &[(commander, CASTER)]);
+    commander
+}
+
+/// Ashaya makes the nontoken creature into a land and Stormtide makes that
+/// land an Island. The return is legal due to the live layer projection.
+fn choose_gush_returns(owner: PlayerId) -> (Engine<RegistryLookup>, ObjectId, ObjectId, ObjectId) {
+    choose_gush_return_pair(owner, island(), false)
+}
+
+fn choose_gush_return_pair(
+    owner: PlayerId,
+    first_return: CardIndex,
+    exile_replacement: bool,
+) -> (Engine<RegistryLookup>, ObjectId, ObjectId, ObjectId) {
+    let mut engine = Duel::table(440, island(), 3)
+        .commander(usize::from(owner.get()), &[katara()])
+        .battlefield(
+            usize::from(CASTER.get()),
+            &[ashaya(), stormtide(), island()],
+        )
+        .hand(usize::from(CASTER.get()), &[gush()])
+        .start();
+    keep_mulligans(&mut engine);
+    let commander = commander_on_casters_battlefield(&mut engine, owner);
     if exile_replacement {
         use crate::effects::{ContinuousEffect, EffectFilter, EffectOrigin};
         use baylee_cards_dsl::{Duration, Modifier};
         use baylee_core::ids::EffectId;
 
+        let state = engine.dev_state_mut(CASTER).expect("test capability");
         let modifier = Modifier::ExileInsteadOfLeavingBattlefield;
         let timestamp = state.next_timestamp();
         state.effects.register(ContinuousEffect {
@@ -67,7 +82,12 @@ fn choose_gush_return_pair(
     reach_main_phase(&mut engine, CASTER);
 
     let first = on_battlefield(&engine, CASTER, first_return).expect("first chosen permanent");
-    let spell = in_hand(&engine, CASTER, gush());
+    let spell = announce_gush_returns(&mut engine, [first, commander]);
+    (engine, spell, commander, first)
+}
+
+fn announce_gush_returns(engine: &mut Engine<RegistryLookup>, islands: [ObjectId; 2]) -> ObjectId {
+    let spell = in_hand(engine, CASTER, gush());
     engine
         .apply(CASTER, PlayerAction::CastSpell { card: spell })
         .unwrap();
@@ -80,7 +100,7 @@ fn choose_gush_return_pair(
             .apply(CASTER, PlayerAction::ChooseMode(alternative))
             .unwrap();
     }
-    for object in [first, commander] {
+    for object in islands {
         assert!(matches!(
             engine.pending(),
             Pending::ChooseCards { player, prompt: ChoicePrompt::CostReturn, options, .. }
@@ -95,7 +115,7 @@ fn choose_gush_return_pair(
             )
             .unwrap();
     }
-    (engine, spell, commander, first)
+    spell
 }
 
 fn assert_owner_asked(engine: &Engine<RegistryLookup>, owner: PlayerId, commander: ObjectId) {
@@ -243,4 +263,80 @@ fn the_return_batch_looks_back_before_ashaya_leaves_with_the_other_island() {
             .types
             .contains(TypeSet::LAND)
     );
+}
+
+#[test]
+fn multiple_commanders_ask_their_owners_in_turn_order_before_any_return() {
+    let mut engine = Duel::table(441, island(), 3)
+        .commander(0, &[ashaya()])
+        .commander(1, &[katara()])
+        .battlefield(0, &[stormtide()])
+        .hand(0, &[gush()])
+        .start();
+    keep_mulligans(&mut engine);
+    let ashaya = commander_on_casters_battlefield(&mut engine, CASTER);
+    let katara = commander_on_casters_battlefield(&mut engine, OPPONENT);
+    reach_main_phase(&mut engine, CASTER);
+
+    let spell = announce_gush_returns(&mut engine, [katara, ashaya]);
+    assert_owner_asked(&engine, CASTER, ashaya);
+    engine.apply(CASTER, PlayerAction::YesNo(false)).unwrap();
+    assert_owner_asked(&engine, OPPONENT, katara);
+    assert_eq!(zone_of(&engine, ashaya), Zone::Battlefield);
+    assert_eq!(zone_of(&engine, katara), Zone::Battlefield);
+
+    engine.apply(OPPONENT, PlayerAction::YesNo(true)).unwrap();
+
+    assert_eq!(zone_of(&engine, spell), Zone::Stack);
+    assert!(
+        engine
+            .state()
+            .zones
+            .contains(ashaya, ZoneLocation::Hand(CASTER))
+    );
+    assert!(
+        engine
+            .state()
+            .zones
+            .contains(katara, ZoneLocation::Command(OPPONENT))
+    );
+}
+
+#[test]
+fn the_return_question_waits_until_the_casts_mana_window_closes() {
+    let sphere = card_index("09c96077-3804-4f12-a613-5bebc5e0413f");
+    let mut engine = Duel::table(442, island(), 3)
+        .commander(1, &[katara()])
+        .battlefield(0, &[ashaya(), stormtide(), island()])
+        .battlefield(2, &[sphere])
+        .hand(0, &[gush()])
+        .start();
+    keep_mulligans(&mut engine);
+    let commander = commander_on_casters_battlefield(&mut engine, OPPONENT);
+    reach_main_phase(&mut engine, CASTER);
+    let land = on_battlefield(&engine, CASTER, island()).expect("mana for the tax");
+
+    let spell = announce_gush_returns(&mut engine, [commander, land]);
+    assert!(matches!(
+        engine.pending(),
+        Pending::Priority { player: CASTER, .. }
+    ));
+    assert!(engine.pending_for(OPPONENT).is_none());
+    engine
+        .apply(
+            CASTER,
+            PlayerAction::PayWindow {
+                steps: vec![crate::choice::PaymentStep::ActivateManaAbility { source: land }],
+            },
+        )
+        .unwrap();
+    assert_owner_asked(&engine, OPPONENT, commander);
+    assert_eq!(zone_of(&engine, land), Zone::Battlefield);
+
+    engine.apply(OPPONENT, PlayerAction::YesNo(true)).unwrap();
+
+    assert_eq!(zone_of(&engine, spell), Zone::Stack);
+    assert_eq!(zone_of(&engine, land), Zone::Hand);
+    assert_eq!(zone_of(&engine, commander), Zone::Command);
+    assert_eq!(engine.state().players[0].mana_pool.total(), 0);
 }
