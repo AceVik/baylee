@@ -508,8 +508,13 @@ pub struct GameState {
     pub ltb_versions: Vec<(ObjectId, u32)>,
     /// Death-time information for damage-history triggers, until collection.
     pub(crate) damage_deaths: Vec<crate::damage_history::DamageDeath>,
-    /// First-of-turn drawn cards awaiting a miracle offer (CR 702.94).
-    pub pending_miracle: std::collections::VecDeque<(PlayerId, baylee_core::ids::DamageSourceRef)>,
+    /// First draws awaiting a reveal: player, hand incarnation and the
+    /// miracle cost that applied when the card was drawn (CR 702.94).
+    pub pending_miracle: std::collections::VecDeque<(
+        PlayerId,
+        baylee_core::ids::DamageSourceRef,
+        baylee_core::mana::ManaCost,
+    )>,
     /// Costs and public visibility bound to revealed hand incarnations.
     pub(crate) miracle_reveals: Vec<MiracleReveal>,
     /// Draws Island Sanctuary may replace, waiting to be offered the skip

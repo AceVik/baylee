@@ -790,11 +790,11 @@ impl GameState {
         defer: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
         loop {
-            if !defer && let Some(&(player, reference)) = self.pending_miracle.front() {
+            if !defer && let Some(&(player, reference, _)) = self.pending_miracle.front() {
                 if self.source_identity(reference.object) == Some(reference)
-                    && self
-                        .miracle_cost_in_hand(player, reference.object)
-                        .is_some()
+                    && self.object(reference.object).is_some_and(|object| {
+                        object.zone == Zone::Hand && object.zone_owner == Some(player)
+                    })
                 {
                     return Some((player, DrawReplacement::MiracleReveal(reference)));
                 }
@@ -1062,11 +1062,13 @@ impl GameState {
         }
     }
 
-    fn reveal_miracle(&mut self, player: PlayerId, card: DamageSourceRef) {
+    fn reveal_miracle(
+        &mut self,
+        player: PlayerId,
+        card: DamageSourceRef,
+        cost: baylee_core::mana::ManaCost,
+    ) {
         static EFFECTS: &[baylee_cards_dsl::Effect] = &[baylee_cards_dsl::Effect::MiracleTrigger];
-        let Some(cost) = self.miracle_cost_in_hand(player, card.object) else {
-            return;
-        };
         let Some(object) = self
             .object(card.object)
             .filter(|object| object.version == card.version)
@@ -1662,12 +1664,12 @@ impl GameState {
         defer_miracle: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
         if let DrawReplacement::MiracleReveal(card) = replacement {
-            if let Some((player, pending)) = self.pending_miracle.pop_front()
+            if let Some((player, pending, cost)) = self.pending_miracle.pop_front()
                 && pending == card
                 && skip
                 && self.source_identity(pending.object) == Some(card)
             {
-                self.reveal_miracle(player, card);
+                self.reveal_miracle(player, card, cost);
             }
             return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
