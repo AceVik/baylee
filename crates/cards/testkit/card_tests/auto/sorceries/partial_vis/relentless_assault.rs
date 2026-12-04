@@ -1,6 +1,6 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
-use baylee_core::generated::index::LEYLINE_OF_ANTICIPATION;
+use baylee_core::generated::index::{GRIZZLY_BEARS, LEYLINE_OF_ANTICIPATION};
 use baylee_engine::turn::Step;
 
 #[test]
@@ -13,7 +13,7 @@ fn relentless_assault_in_the_first_main_inserts_combat_and_main_before_regular_c
             mountain(),
             mountain(),
             mountain(),
-            grizzly_bears(),
+            GRIZZLY_BEARS,
         ],
         &[],
         &[assault],
@@ -46,14 +46,14 @@ fn relentless_assault_cast_during_combat_untaps_attackers_without_scheduling_a_p
             mountain(),
             mountain(),
             mountain(),
-            grizzly_bears(),
+            GRIZZLY_BEARS,
             LEYLINE_OF_ANTICIPATION,
         ],
         &[],
         &[assault],
         &[],
     );
-    let bears = lk::obj(&engine, lk::P0, grizzly_bears());
+    let bears = lk::obj(&engine, lk::P0, GRIZZLY_BEARS);
     pass_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChooseAttackers { .. })
     });
