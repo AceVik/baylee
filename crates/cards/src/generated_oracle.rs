@@ -76579,7 +76579,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nAs long as this creature is equipped, it gets +1/+1.",
     ],
     &[],
-    &[],
+    // Lux Artillery
+    &[
+        "Whenever you cast an artifact creature spell, it gains sunburst. (It enters with a +1/+1 counter on it for each color of mana spent to cast it.)\nAt the beginning of your end step, if there are thirty or more counters among artifacts and creatures you control, this artifact deals 10 damage to each opponent.",
+    ],
     &[],
     // Malcator's Watcher
     &["Flying, vigilance\nWhen this creature dies, draw a card."],
@@ -90213,7 +90216,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this creature enters, exile up to two target cards from a single graveyard.\n{W}, {T}: Tap target creature.",
     ],
-    &[],
+    // Arbor Adherent
+    &[
+        "{T}: Add one mana of any color.\n{T}: Add X mana of any one color, where X is the greatest toughness among other creatures you control.",
+    ],
     // Armament Dragon
     &[
         "Flying\nWhen this creature enters, distribute three +1/+1 counters among one, two, or three target creatures you control.",
@@ -95228,7 +95234,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When Toph enters, you may discard a card. If you do, return target instant or sorcery card from your graveyard to your hand.\nWhenever you cast a spell, earthbend 1. If that spell is a Lesson, put an additional +1/+1 counter on that land. (Target land you control becomes a 0/0 creature with haste that's still a land. Put a +1/+1 counter on it. When it dies or is exiled, return it to the battlefield tapped.)",
     ],
-    &[],
+    // Toph, the Blind Bandit
+    &[
+        "When Toph enters, earthbend 2. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)\nToph's power is equal to the number of +1/+1 counters on lands you control.",
+    ],
     // Toph, the First Metalbender
     &[
         "Nontoken artifacts you control are lands in addition to their other types. (They don't gain the ability to {T} for mana.)\nAt the beginning of your end step, earthbend 2. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",

@@ -2554,6 +2554,9 @@ impl Tx<'_> {
     }
 
     fn continuous_with_extra_condition(&mut self, spec: &str, cond: &str) -> Option<()> {
+        if cond.contains("Amount::GreatestToughnessAmong(") {
+            return self.deny("a continuous condition reading projected greatest toughness".into());
+        }
         self.continuous_with_stripped_params(
             spec,
             &[

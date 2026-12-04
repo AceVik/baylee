@@ -211,6 +211,8 @@ pub mod kuldotha_cackler;
 pub mod lattice_blade_mantis;
 #[path = "one/leonin_lightbringer.rs"]
 pub mod leonin_lightbringer;
+#[path = "onc/lux_artillery.rs"]
+pub mod lux_artillery;
 #[path = "one/malcator_purity_overseer.rs"]
 pub mod malcator_purity_overseer;
 #[path = "one/malcator_s_watcher.rs"]
