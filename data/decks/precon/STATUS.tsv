@@ -145,7 +145,7 @@ BRB/spirit-gale	BRB	Theme Deck	1999-11-12	Spirit Gale	40	no
 BRB/the-deluge	BRB	Theme Deck	1999-11-12	The Deluge	40	no
 BRC/mishra-s-burnished-banner	BRC	Commander Deck	2022-11-18	Mishra's Burnished Banner	100	no
 BRC/urza-s-iron-alliance	BRC	Commander Deck	2022-11-18	Urza's Iron Alliance	100	no
-BTD/aerodoom	BTD	Theme Deck	2000-10-01	Aerodoom	61	yes
+BTD/aerodoom	BTD	Theme Deck	2000-10-01	Aerodoom	61	no
 BTD/ground-pounder	BTD	Theme Deck	2000-10-01	Ground Pounder	61	no
 C13/eternal-bargain	C13	Commander Deck	2013-11-01	Eternal Bargain	100	no
 C13/evasive-maneuvers	C13	Commander Deck	2013-11-01	Evasive Maneuvers	100	no
@@ -747,7 +747,7 @@ NEM/eruption-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Eruption - Enhanced Deck
 NEM/eruption	NEM	Theme Deck	2000-02-14	Eruption	60	no
 NEM/mercenaries-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Mercenaries - Enhanced Deck	60	no
 NEM/mercenaries	NEM	Theme Deck	2000-02-14	Mercenaries	60	no
-NEM/replicator-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Replicator - Enhanced Deck	60	yes
+NEM/replicator-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Replicator - Enhanced Deck	60	no
 NEM/replicator	NEM	Theme Deck	2000-02-14	Replicator	60	no
 NPH/artful-destruction	NPH	Intro Pack	2011-05-13	Artful Destruction	60	no
 NPH/devouring-skies	NPH	Intro Pack	2011-05-13	Devouring Skies	60	no
@@ -1165,14 +1165,14 @@ WC04/gabriel-nassif-blue-white-anti-affinity-control	WC04	World Championship Dec
 WC04/julien-nuijten-green-white-astral-slide	WC04	World Championship Deck	2004-09-01	Julien Nuijten - Green-White Astral Slide	75	yes
 WC04/manuel-bevand-myr-incubator-combo	WC04	World Championship Deck	2004-09-01	Manuel Bevand - Myr Incubator Combo	75	no
 WC97/jakub-slemr-prismatic-black-aggro	WC97	World Championship Deck	1997-08-13	Jakub Šlemr - Prismatic Black Aggro	76	no
-WC97/janosch-kuhn-red-white-blue-speed-control	WC97	World Championship Deck	1997-08-13	Janosch Kühn - Red-White-Blue Speed Control	75	yes
+WC97/janosch-kuhn-red-white-blue-speed-control	WC97	World Championship Deck	1997-08-13	Janosch Kühn - Red-White-Blue Speed Control	75	no
 WC97/paul-mccabe-red-blue-aggro-control	WC97	World Championship Deck	1997-08-13	Paul McCabe - Red-Blue Aggro Control	75	no
 WC97/svend-geertsen-green-stompy	WC97	World Championship Deck	1997-08-13	Svend Geertsen - Green Stompy	75	no
 WC98/ben-rubin-sligh	WC98	World Championship Deck	1998-08-12	Ben Rubin - Sligh	75	no
-WC98/brian-hacker-white-weenie	WC98	World Championship Deck	1998-08-12	Brian Hacker - White Weenie	75	yes
+WC98/brian-hacker-white-weenie	WC98	World Championship Deck	1998-08-12	Brian Hacker - White Weenie	75	no
 WC98/brian-selden-cali-nightmare	WC98	World Championship Deck	1998-08-12	Brian Selden - Cali Nightmare	75	no
 WC98/randy-buehler-draw-go	WC98	World Championship Deck	1998-08-12	Randy Buehler - Draw, Go	75	no
-WC99/jakub-slemr-mono-black-control	WC99	World Championship Deck	1999-08-04	Jakub Šlemr - Mono-Black Control	75	yes
+WC99/jakub-slemr-mono-black-control	WC99	World Championship Deck	1999-08-04	Jakub Šlemr - Mono-Black Control	75	no
 WC99/kai-budde-red-artifact-wildfire	WC99	World Championship Deck	1999-08-04	Kai Budde - Red-Artifact Wildfire	75	no
 WC99/mark-le-pine-sped-red	WC99	World Championship Deck	1999-08-04	Mark Le Pine - Sped Red	75	yes
 WC99/matt-linde-mono-green-stompy	WC99	World Championship Deck	1999-08-04	Matt Linde - Mono-Green Stompy	75	yes
