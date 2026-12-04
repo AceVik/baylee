@@ -80,6 +80,42 @@ fn keep_mulligans(engine: &mut Engine<RegistryLookup>) {
     }
 }
 
+#[test]
+fn an_ordinary_first_draw_stays_in_the_record_hash_through_draw_priority() {
+    use super::testkit::{Duel, pass_until};
+    use crate::zone::ZoneLocation;
+
+    let mut engine = Duel::new(3, island()).start();
+    super::testkit::keep_mulligans(&mut engine);
+    assert!(engine.state.first_draws.is_empty());
+    pass_until(&mut engine, |engine| {
+        engine.state.turn.step == Step::Draw && matches!(engine.pending(), Pending::Priority { .. })
+    });
+    let player = engine.state.turn.active;
+    let &drawn = engine
+        .state
+        .zones
+        .list(ZoneLocation::Hand(player))
+        .last()
+        .unwrap();
+    assert_eq!(engine.state.first_draws.len(), 1);
+    assert_eq!(engine.state.first_draws.front(), Some(&(player, drawn)));
+    assert!(engine.state.pending_miracle.is_empty());
+
+    let mut without_draw = engine.state.clone();
+    without_draw.first_draws.clear();
+    assert_ne!(engine.state.snapshot_hash(), without_draw.snapshot_hash());
+
+    engine.apply(player, PlayerAction::PassPriority).unwrap();
+    assert_eq!(engine.state.turn.step, Step::Draw);
+    assert_eq!(engine.state.first_draws.front(), Some(&(player, drawn)));
+    let other = engine.decision_actor().unwrap();
+    assert_ne!(other, player);
+    engine.apply(other, PlayerAction::PassPriority).unwrap();
+    assert_ne!(engine.state.turn.step, Step::Draw);
+    assert!(engine.state.first_draws.is_empty());
+}
+
 fn brainstorm_setup_action(
     engine: &Engine<RegistryLookup>,
     legal: &crate::choice::LegalActions,

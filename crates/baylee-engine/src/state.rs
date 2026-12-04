@@ -508,6 +508,9 @@ pub struct GameState {
     pub ltb_versions: Vec<(ObjectId, u32)>,
     /// Death-time information for damage-history triggers, until collection.
     pub(crate) damage_deaths: Vec<crate::damage_history::DamageDeath>,
+    /// Each seat's first actual draw of a turn, until everyone passes with
+    /// the stack empty. Exact records hash these in the former Miracle slot.
+    pub(crate) first_draws: std::collections::VecDeque<(PlayerId, ObjectId)>,
     /// First draws awaiting a reveal: player, hand incarnation and the
     /// miracle cost that applied when drawn, and whether the player already
     /// chose to reveal it (CR 702.94, 121.8).
@@ -1039,6 +1042,7 @@ impl GameState {
             counter_links,
             ltb_versions,
             damage_deaths,
+            first_draws,
             pending_miracle,
             miracle_reveals,
             draws_to_offer,
@@ -1163,6 +1167,7 @@ impl GameState {
             ("state.counter_links", format!("{counter_links:?}")),
             ("state.ltb_versions", format!("{ltb_versions:?}")),
             ("state.damage_deaths", format!("{damage_deaths:?}")),
+            ("state.first_draws", format!("{first_draws:?}")),
             ("state.pending_miracle", format!("{pending_miracle:?}")),
             ("state.miracle_reveals", format!("{miracle_reveals:?}")),
             ("state.draws_to_offer", format!("{draws_to_offer:?}")),

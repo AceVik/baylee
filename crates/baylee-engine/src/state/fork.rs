@@ -71,6 +71,8 @@ impl GameState {
             counter_links: _,
             ltb_versions: _,
             damage_deaths: _,
+            // Drawn-card references to retired objects are removed by the deal.
+            first_draws: _,
             pending_miracle,
             miracle_reveals,
             draws_to_offer,

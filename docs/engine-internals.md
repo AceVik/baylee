@@ -2742,6 +2742,9 @@ every stored record's replay and is a decision, not an optimisation.
 So a rule that is new writes nothing into a game that never meets it. A field
 the hash reads writes nothing while it is unset, or stays out if it follows from
 what the hash already covers (`Player::upkeep_began`, read off the turn clock).
+The first card each seat draws in a turn occupies the former Miracle queue's
+hash slot until everyone passes with an empty stack. A pending private Miracle
+choice contributes separately, only when such a choice exists.
 `derive(Hash)` writes a variant's number, so a new variant goes at the end of its
 enum and one that leaves must not move the rest: an `Effect` takes its slot, and
 `DelayedAction` says the number of the first variant after its gap

@@ -1033,6 +1033,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.passes = 0;
             self.priority_holder = None;
             if self.state.zones.stack_is_empty() {
+                self.state.first_draws.clear();
                 // A division of combat damage banding hands to a player is
                 // asked before the damage step deals it (CR 702.22j–k);
                 // its last answer ends this step (`answer_share`).

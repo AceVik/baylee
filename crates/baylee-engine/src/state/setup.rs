@@ -96,6 +96,7 @@ impl GameState {
             counter_links: Vec::new(),
             ltb_versions: Vec::new(),
             damage_deaths: Vec::new(),
+            first_draws: std::collections::VecDeque::new(),
             pending_miracle: std::collections::VecDeque::new(),
             miracle_reveals: Vec::new(),
             draws_to_offer: std::collections::VecDeque::new(),

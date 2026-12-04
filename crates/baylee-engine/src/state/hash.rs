@@ -46,6 +46,7 @@ impl GameState {
             counter_links,
             ltb_versions,
             damage_deaths,
+            first_draws,
             pending_miracle,
             miracle_reveals,
             draws_to_offer,
@@ -228,7 +229,11 @@ impl GameState {
         for death in damage_deaths {
             destruction::hash_death(&mut h, death);
         }
-        pending_miracle.hash(&mut h);
+        first_draws.hash(&mut h);
+        if !pending_miracle.is_empty() {
+            h.u16(607);
+            pending_miracle.hash(&mut h);
+        }
         if !miracle_reveals.is_empty() {
             h.u16(600);
             miracle_reveals.hash(&mut h);
