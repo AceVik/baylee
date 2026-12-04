@@ -2667,12 +2667,13 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::BecomePrepared | Effect::BecomeTargetPrepared => {
-            let target = if matches!(op, Effect::BecomeTargetPrepared) {
-                res.targets.first().copied()?
+            let subject = if matches!(op, Effect::BecomeTargetPrepared) {
+                subjects::target(state, res, *res.targets.first()?)
             } else {
-                res.source
-            };
-            state.prepare(target);
+                subjects::source(state, res)
+            }
+            .filter(|reference| subjects::on_battlefield(state, *reference))?;
+            state.prepare(subject.object);
             None
         }
         Effect::ProtectionFromChosenColor { duration } => {
