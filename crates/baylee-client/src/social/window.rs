@@ -1498,6 +1498,7 @@ fn skeleton(commands: &mut Commands, fonts: &UiFonts, frame: Frame, lang: Lang) 
         .spawn((
             Part::List,
             LogList,
+            logpanel::Borrowed,
             LogFollow::default(),
             crate::hud::Scrolls,
             ScrollPosition::default(),

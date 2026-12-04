@@ -1195,6 +1195,7 @@ mod library_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
 pub(crate) mod offline;
+pub(crate) mod outside;
 mod poolfacts;
 mod press;
 pub(crate) mod preview;

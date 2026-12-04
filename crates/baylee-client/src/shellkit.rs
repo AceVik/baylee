@@ -85,7 +85,13 @@ impl Plugin for ShellKitPlugin {
             .init_resource::<avatar::Portraits>()
             .init_resource::<surfaces::ModalAnimMemory>()
             .add_systems(PreUpdate, size::follow_the_input)
-            .add_systems(Update, (face_follows_the_text_size, hold_the_keyboard))
+            .add_systems(
+                Update,
+                (
+                    face_follows_the_text_size,
+                    hold_the_keyboard.after(crate::outside::TellTheTable),
+                ),
+            )
             // After every builder of the frame and before the interface is
             // laid out: a disc drawn this frame wears its picture on it, and
             // newly opened modal dialogs begin their entrance cleanly before
@@ -118,35 +124,6 @@ pub(crate) fn install(app: &mut App) {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(bevy::ecs::system::SystemParam)]
-struct AccountOverlays<'w> {
-    profile: Option<Res<'w, crate::lobby::ranked_profile::Page>>,
-    appearance: Option<Res<'w, crate::lobby::deck_appearance::Page>>,
-    advent: Option<Res<'w, crate::lobby::advent::Book>>,
-    invites: Option<Res<'w, crate::lobby::invites::Invites>>,
-}
-#[cfg(not(target_arch = "wasm32"))]
-impl AccountOverlays<'_> {
-    fn holds_keys(&self) -> bool {
-        self.profile
-            .as_deref()
-            .is_some_and(crate::lobby::ranked_profile::Page::holds_keys)
-            || self
-                .appearance
-                .as_deref()
-                .is_some_and(crate::lobby::deck_appearance::Page::holds_keys)
-            || self
-                .advent
-                .as_deref()
-                .is_some_and(crate::lobby::advent::Book::holds_keys)
-            || self
-                .invites
-                .as_deref()
-                .is_some_and(crate::lobby::invites::Invites::holds_keys)
-    }
-}
-
 /// Keeps [`KitHolds`] true while a foreground control owns the keyboard.
 fn hold_the_keyboard(
     overlay: Res<overlay::Overlay>,
@@ -155,8 +132,7 @@ fn hold_the_keyboard(
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] gallery: Option<
         Res<gallery::Gallery>,
     >,
-    chat: Option<Res<crate::social::ChatUi>>,
-    #[cfg(not(target_arch = "wasm32"))] account: AccountOverlays,
+    outside: Option<Res<crate::outside::OuterKeys>>,
     mut holds: ResMut<KitHolds>,
 ) {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
@@ -168,11 +144,10 @@ fn hold_the_keyboard(
         .and_then(bevy::input_focus::InputFocus::get)
         .is_some_and(|f| fields.contains(f));
     // The chat's composer (and its other boxes) hold every key while they
-    // have the caret (the beta.8 social design §12.1).
-    let chat = chat.is_some_and(|c| c.holds_keyboard());
-    let now = overlay::holds(&overlay) || gallery || typing || chat;
-    #[cfg(not(target_arch = "wasm32"))]
-    let now = now || account.holds_keys();
+    // have the caret (the beta.8 social design §12.1), and so does an
+    // account page while it is up (`crate::outside`).
+    let outside = outside.is_some_and(|o| o.hold_the_shell());
+    let now = overlay::holds(&overlay) || gallery || typing || outside;
     if holds.0 != now {
         holds.0 = now;
     }

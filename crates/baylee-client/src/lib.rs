@@ -104,6 +104,7 @@ pub mod marksmat;
 pub mod matmat;
 pub mod music;
 pub mod net;
+pub mod outside;
 pub mod platemat;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.
 mod participant_names;

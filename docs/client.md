@@ -10168,7 +10168,8 @@ a graphics knob turned there shows on the table; it is measured as the
 report form is (`ShellMetrics::under`), never scaled twice. The table's
 controls that stand above that root — the arrangement pill and menu
 (`G_SWITCHER`), the peeks, a phone's hand tab — stand down while it
-does (`table_settings::covers_the_table`), or a press through them would
+does (`table_settings::covers_the_table`, told to the table as
+`outside::OuterKeys::settings_over_table`), or a press through them would
 answer the question under the screen; the report corner, the chat window
 and the update card stand over it as they stand over the lobby's.
 Only what leaves the table where it is is offered (`Section::at_table`:
@@ -11010,7 +11011,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   they follow the account; the Group tab shows one group at a time
   (its dropdown), All shows every group with its name as the prefix.
 - **Keys.** The composer holds every key but the F-keys while it has the
-  caret (`ChatUi::holds_keyboard`, asked by `KeyClaims`, `KitHolds`, the
+  caret (`ChatUi::holds_keyboard`, told to the table as
+  `outside::OuterKeys::chat` and asked by `KeyClaims`, `KitHolds`, the
   shell's walker and stack). A press outside the chat's surfaces
   (`ChatSurface`) gives the keys back.
 - **Presses act on release** (`social::released`): a panel that closes on a

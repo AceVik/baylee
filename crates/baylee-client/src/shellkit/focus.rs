@@ -166,7 +166,8 @@ pub(super) fn install(app: &mut App) {
             Update,
             (pointer_focus, edit_fields, walk, activate)
                 .chain()
-                .in_set(FocusSystems),
+                .in_set(FocusSystems)
+                .after(crate::outside::TellTheTable),
         )
         // After every system that moves focus this frame (the walker, the
         // overlay that takes it, a screen's initial focus), so the ring and
@@ -207,12 +208,15 @@ fn give_a_ring(added: On<Add<Stop>>, mut commands: Commands) {
 }
 
 /// Whether the shell's screens have the keyboard: no table stands, or the
-/// settings stand over it (`lobby::table_settings`), whose screen walks and
-/// answers as it does in the lobby. Otherwise only a modal kit sheet over
-/// the table does.
-fn table_open(phase: Option<&State<crate::DuelPhase>>, lobby: Option<&crate::LobbyState>) -> bool {
+/// settings stand over it (`lobby::table_settings`, told through
+/// `crate::outside`), whose screen walks and answers as it does in the lobby.
+/// Otherwise only a modal kit sheet over the table does.
+fn table_open(
+    phase: Option<&State<crate::DuelPhase>>,
+    outside: Option<&crate::outside::OuterKeys>,
+) -> bool {
     phase.is_none_or(|p| *p.get() == crate::DuelPhase::Closed)
-        || crate::lobby::table_settings::covers_the_table(lobby)
+        || outside.is_some_and(|o| o.settings_over_table)
 }
 
 /// Bare logical stops in headless tests have no visibility component.
@@ -338,7 +342,7 @@ fn walk(
     mut remembered: ResMut<Remembered>,
     mut last: Local<Option<Entity>>,
     yields: Res<WalkerYields>,
-    lobby: Option<Res<crate::LobbyState>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
 ) {
     if yields.0 {
         keys.clear();
@@ -376,7 +380,7 @@ fn walk(
     // as a chooser with a field — the table design's amendment to KEYBOARD
     // §6); the table's own Tab is next phase, and nothing else keeps focus.
     // The settings over a table are the shell's screen (`table_open`).
-    let at_table = !table_open(phase.as_deref(), lobby.as_deref());
+    let at_table = !table_open(phase.as_deref(), outside.as_deref());
     let order = active(&drawn).filter(|t| t.modal || !at_table);
     // A focused stop that went away (its screen redrew, its sheet closed)
     // leaves nothing focused rather than a dangling entity.
@@ -546,17 +550,16 @@ fn activate(
     off: Query<(), With<super::controls::Disabled>>,
     parents: Query<&ChildOf>,
     codes: Option<Res<ButtonInput<KeyCode>>>,
-    chat: Option<Res<crate::social::ChatUi>>,
     mut out: MessageWriter<Activated>,
-    lobby: Option<Res<crate::LobbyState>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
 ) {
     // The chat's composer holds the keys when it has the caret.
-    if chat.is_some_and(|c| c.holds_keyboard()) {
+    if outside.as_deref().is_some_and(|o| o.chat) {
         keys.clear();
     }
     // At a table a stop answers only inside a modal kit sheet, or on the
     // settings standing over it.
-    let at_table = !table_open(phase.as_deref(), lobby.as_deref());
+    let at_table = !table_open(phase.as_deref(), outside.as_deref());
     let answers = |stop: &Stop| !at_table || table(stop.table).is_some_and(|t| t.modal);
     // A chord is the shell's, never the focused stop's: `Cmd/Ctrl+Enter` is
     // the room's Start, and taken as Enter it pressed whatever had focus.

@@ -252,8 +252,7 @@ pub fn sync_tray_strip(
     settings: Option<Res<crate::settings::ClientSettings>>,
     mut revision: ResMut<StripRevision>,
     strip: Query<(Entity, Option<&Children>), With<TrayStrip>>,
-    social: Option<Res<crate::social::SocialHost>>,
-    chat_ui: Option<Res<crate::social::ChatUi>>,
+    chat_news: Option<Res<crate::outside::ChatNews>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
 ) {
     let Ok((strip, kids)) = strip.single() else {
@@ -263,14 +262,10 @@ pub fn sync_tray_strip(
         return;
     };
     let lang = settings.as_ref().map_or(Lang::En, |s| Lang::of(&s.lang));
-    let chat = social.as_ref().and_then(|s| s.machine()).map(|machine| {
-        let all = baylee_client_core::social::TabFilter::standard(
-            baylee_client_core::social::ChatTab::All,
-        );
-        let (count, urgent) = machine.unread_where(&all);
-        let lit = chat_ui.as_ref().is_some_and(|ui| ui.open && !ui.minimised);
-        (lit, count, urgent)
-    });
+    let chat = chat_news
+        .as_deref()
+        .filter(|news| news.door)
+        .map(|news| (news.lit, news.unread, news.urgent));
     let next = StripRevision {
         open: duel.browser.is_open(),
         free: duel.browser.may_be_put_away(),

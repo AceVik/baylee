@@ -380,7 +380,15 @@ fn the_settings_over_the_table_keep_the_preview_resize_chord() {
             .insert_resource(crate::Duel::default())
             .insert_resource(crate::settings::ClientSettings::default())
             .insert_resource(lobby)
-            .add_systems(Update, crate::input::preview_resize);
+            // Through what the lobby tells the table (`lobby::outside`).
+            .add_systems(
+                Update,
+                (
+                    super::super::outside::tell_the_table.in_set(crate::outside::TellTheTable),
+                    crate::input::preview_resize.after(crate::outside::TellTheTable),
+                ),
+            );
+        crate::outside::install(&mut app);
         let scale = |app: &App| {
             app.world()
                 .resource::<crate::settings::ClientSettings>()

@@ -31,6 +31,8 @@ impl Plugin for LobbyPlugin {
         crate::report::install(app);
         // Friends and chat, over the lobby and every table (beta.8).
         crate::social::install(app);
+        // What the lobby, the chat and the report form tell the table.
+        outside::install(app);
         crate::loading::install(app);
         crate::shellkit::install(app);
         // The wheel scrolls every list the same way; the lobby remembers
