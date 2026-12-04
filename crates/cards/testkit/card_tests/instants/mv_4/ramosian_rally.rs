@@ -8,7 +8,7 @@ fn ramosian_rally() -> CardIndex {
     card_index("2731c237-eda1-4b74-a294-502d574f4435")
 }
 
-/// `Ramosian Rally` (`Coverage::Partial` — mana-cost mode `{3}{W}`):
+/// `Ramosian Rally` (mana-cost mode `{3}{W}`):
 /// "Creatures you control get +1/+1 until end of turn."
 ///
 /// Verifies that `Ramosian Rally` gives all creatures its controller controls
@@ -40,6 +40,10 @@ fn ramosian_rally_gives_creatures_you_control_plus_one_plus_one_until_end_of_tur
     let their_bears = on_battlefield(&engine, p1, grizzly_bears()).unwrap();
 
     cast_from_hand(&mut engine, p0, ramosian_rally());
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(pt(&engine, my_bears), (3, 3));

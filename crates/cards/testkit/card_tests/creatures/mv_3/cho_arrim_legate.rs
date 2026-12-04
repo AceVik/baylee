@@ -11,7 +11,7 @@ fn subject_card() -> CardIndex {
 }
 
 /// Cho-Arrim Legate — {2}{W} 1/2 Creature — Human Soldier:
-/// "Protection from black" (Partial: conditional free cast unimplemented).
+/// "Protection from black".
 #[test]
 fn cho_arrim_legate_enters_with_protection_from_black() {
     let mut engine = Duel::new(SEED, plains())

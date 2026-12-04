@@ -2,10 +2,6 @@
 //!
 //! `{R}`: Exile the top card of your library. If that card is a land card, this creature gets
 //! -4/-0 until end of turn. Otherwise, this creature gets +2/+0 until end of turn.
-//!
-//! The ability is off the card: nothing exiles the top card and branches on its type, and a flat
-//! `{R}: +2/+0` would be better than printed (never -4/-0, nothing exiled). This test pins that the
-//! creature has no ability yet.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
@@ -15,10 +11,10 @@ fn chaos_harlequin() -> CardIndex {
 }
 
 #[test]
-fn chaos_harlequin_has_no_ability_it_could_play_wrongly() {
+fn chaos_harlequin_cannot_exile_a_card_without_paying_red_mana() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, mountain())
-        .battlefield(0, &[mountain(); 6])
+        .battlefield(0, &[mountain(); 4])
         .hand(0, &[chaos_harlequin()])
         .start();
     keep_mulligans(&mut engine);
@@ -41,7 +37,7 @@ fn chaos_harlequin_has_no_ability_it_could_play_wrongly() {
                 },
             )
             .is_err(),
-        "the exile-and-branch ability is not on the card"
+        "casting the Harlequin spent all four mana"
     );
     assert_eq!(pt(&engine, harlequin), (2, 4));
     assert_eq!(library_size(&engine, p0), library);

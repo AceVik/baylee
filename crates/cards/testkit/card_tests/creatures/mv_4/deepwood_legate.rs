@@ -11,7 +11,7 @@ fn subject_card() -> CardIndex {
 }
 
 /// Deepwood Legate — {3}{B} 1/1 Creature — Shade:
-/// "{B}: This creature gets +1/+1 until end of turn." (Partial: conditional free cast unimplemented).
+/// "{B}: This creature gets +1/+1 until end of turn.".
 #[test]
 fn deepwood_legate_pumps_for_black_mana_until_end_of_turn() {
     let mut engine = Duel::new(SEED, swamp())

@@ -8,8 +8,7 @@ fn barishi() -> CardIndex {
     card_index("ffa93a79-7a10-4331-91de-eabbc4fee17e")
 }
 
-/// `Barishi` ({2}{G}{G}, 4/3 Creature — Elemental, `Coverage::Partial`) exiles
-/// itself when it dies.
+/// Barishi exiles itself when it dies.
 #[test]
 fn barishi_exiles_itself_when_it_dies() {
     let p0 = PlayerId::new(0);
