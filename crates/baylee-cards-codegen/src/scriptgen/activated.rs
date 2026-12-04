@@ -3380,6 +3380,11 @@ impl Tx<'_> {
             Bound::AtMost(n) => {
                 let above = u32::from(n).checked_add(1)?;
                 let inner = format!("Condition::AmountAtLeast({amt}, {above})");
+                if amt.contains("Amount::GreatestToughnessAmong(") {
+                    // Continuous-effect readers reject this projected amount, even
+                    // when the comparison negates it.
+                    return Some(format!("Condition::Not(&{inner})"));
+                }
                 let name = self.body.condition_static("CHECK", &inner);
                 Some(format!("Condition::Not(&{name})"))
             }

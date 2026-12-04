@@ -61,6 +61,10 @@ fn cyclic_or_cross_zone_greatest_toughness_forms_remain_refused() {
             "1/1",
             "S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddToughness$ 1 | CheckSVar$ Q | SVarCompare$ LE2",
         ),
+        (
+            "1/1",
+            "S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddToughness$ 1 | CheckSVar$ Q | SVarCompare$ GE2",
+        ),
     ] {
         let text = format!(
             "Name:Unresolved Measure\nManaCost:2 G\nTypes:Creature\nPT:{pt}\n\
