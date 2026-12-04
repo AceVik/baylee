@@ -35,8 +35,8 @@ use super::*;
 use baylee_cards_dsl::prelude::{spell, static_ability, triggered};
 use baylee_cards_dsl::{
     Amount, AmountCmp, Condition, Cost, CostPart, CounterKind, Effect, Filter, KeywordSet,
-    Modifier, PlayerRel, StepKind, TargetReq, TargetSpec, TokenDef, Trigger, TriggerZone, ZoneRef,
-    ZoneSel,
+    LifeTotalOperand, Modifier, PlayerRel, StepKind, TargetReq, TargetSpec, TokenDef, Trigger,
+    TriggerZone, ZoneRef, ZoneSel,
 };
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::{Defender, SubtypeId};
@@ -1295,6 +1295,50 @@ fn wave15a_akuta_highest_opponent_hand_size_and_all_cmp_ops() {
         Zone::Battlefield,
         "Akuta returns at upkeep when your hand exceeds highest active opponent's hand"
     );
+}
+
+#[test]
+fn life_total_compare_reads_signed_totals_of_live_opponents() {
+    const SOURCE: u32 = C_BASE + 42;
+    let cards = vec![card(
+        SOURCE,
+        creature_face("Life observer", "{1}{W}", 1, 1),
+        KeywordSet::EMPTY,
+        &[],
+    )];
+    let mut engine = bench(
+        1515,
+        cards,
+        [
+            Seat::with(&[]).holding(&[SOURCE]),
+            Seat::with(&[]),
+            Seat::with(&[]),
+        ],
+    );
+    let source = the(&engine, ZoneLocation::Hand(me()), SOURCE);
+    let condition = Condition::LifeTotalCompare {
+        left: LifeTotalOperand::You,
+        op: AmountCmp::GreaterThan,
+        right: LifeTotalOperand::LowestOpponent,
+    };
+    let holds = |engine: &Bench| eval::condition_holds(engine.state(), me(), source, condition);
+
+    engine.state.players[0].life = -1;
+    engine.state.players[1].life = 10;
+    engine.state.players[2].life = -3;
+    assert!(holds(&engine));
+
+    engine.state.players[2].life = -1;
+    assert!(!holds(&engine));
+
+    engine.state.players[2].life = -3;
+    engine.state.players[2].loss = Some(crate::event::LossReason::Conceded);
+    assert!(!holds(&engine));
+
+    engine.state.players[1].life = -5;
+    engine.state.players[0].team = Some(0);
+    engine.state.players[1].team = Some(0);
+    assert!(!holds(&engine));
 }
 
 // =========================================================================

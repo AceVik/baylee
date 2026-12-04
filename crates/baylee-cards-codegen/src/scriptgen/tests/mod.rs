@@ -25,6 +25,7 @@ mod hand_and_draw;
 mod imprison;
 mod kicker;
 mod names;
+mod numeric_conditions;
 mod prevention_rules;
 mod promo_defects_w1w2;
 mod reader_unlocks;

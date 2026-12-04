@@ -67,6 +67,7 @@ mod kicker;
 mod mana;
 mod meld;
 mod names;
+mod numeric_conditions;
 mod prevention;
 mod protection52;
 mod regeneration;

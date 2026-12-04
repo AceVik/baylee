@@ -4,8 +4,24 @@ use super::{amount_with_context, live_context, matches, matches_with_context, mo
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::{Zone, ZoneLocation};
-use baylee_cards_dsl::{Condition, Filter};
+use baylee_cards_dsl::{Condition, Filter, LifeTotalOperand};
 use baylee_core::ids::{ObjectId, PlayerId};
+
+fn life_total_operand(state: &GameState, you: PlayerId, operand: LifeTotalOperand) -> Option<i32> {
+    match operand {
+        LifeTotalOperand::You => state
+            .players
+            .get(usize::from(you.get()))
+            .filter(|player| !state.has_left(player.id))
+            .map(|player| player.life),
+        LifeTotalOperand::LowestOpponent => state
+            .players
+            .iter()
+            .filter(|player| !state.has_left(player.id) && state.is_opponent(player.id, you))
+            .map(|player| player.life)
+            .min(),
+    }
+}
 
 pub(crate) fn discarded_for_cost(
     state: &GameState,
@@ -299,6 +315,9 @@ pub fn condition_holds_with_context(
         }
         Condition::YourTurn => state.turn.active == you,
         Condition::LifeAtMost(n) => state.players[you.get() as usize].life <= n,
+        Condition::LifeTotalCompare { left, op, right } => life_total_operand(state, you, left)
+            .zip(life_total_operand(state, you, right))
+            .is_some_and(|(left, right)| op.holds_ordering(left.cmp(&right))),
         Condition::LifeBelowStarting => {
             let player = &state.players[usize::from(you.get())];
             player.life < player.starting_life
