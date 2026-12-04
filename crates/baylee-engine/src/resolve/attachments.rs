@@ -590,8 +590,8 @@ pub(super) fn attach_chosen_then(
     Some(super::Pending::ChooseCards {
         player: you,
         options,
-        min,
-        max: max_clamped,
+        min: u32::from(min),
+        max: u32::from(max_clamped),
         prompt: crate::choice::ChoicePrompt::Generic,
         total: None,
     })
