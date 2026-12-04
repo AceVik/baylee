@@ -212,18 +212,18 @@ pub(crate) fn batch(
     } else {
         explicit_selection(root, cards)?
     };
+    let decks_text = fs::read_to_string(root.join("data/acceptance-decks.txt"))?;
+    let proposed: Vec<&str> = selection.iter().map(String::as_str).collect();
+    let additions = filter_batch_additions(&pool, &decks_text, &proposed)?;
     if dry_run {
-        for name in &selection {
+        for name in &additions {
             println!("  {name}");
         }
         println!("\nbatch: --dry-run, nothing written");
         return Ok(());
     }
 
-    let decks =
-        acceptance::parse_decks(&fs::read_to_string(root.join("data/acceptance-decks.txt"))?)?;
-    let proposed: Vec<&str> = selection.iter().map(String::as_str).collect();
-    let additions = pool_additions(&pool, &proposed);
+    let decks = acceptance::parse_decks(&decks_text)?;
     anyhow::ensure!(
         !check || additions.is_empty(),
         "some selected cards have not been admitted: {}",
