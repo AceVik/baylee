@@ -1369,9 +1369,6 @@ impl Tx<'_> {
         ])
     }
 
-    /// Lower `Mill | RememberMilled$ True -> ImmediateTrigger` on spells,
-    /// activated abilities, and general chains (*Kraven's Last Hunt*).
-    #[allow(clippy::too_many_lines)]
     pub(super) fn has_reflexive_discard_count_target(&self, sub: Option<&str>) -> bool {
         sub.and_then(|name| self.svars.get(name.trim()))
             .and_then(|body| Params::parse(body))
@@ -1500,6 +1497,9 @@ impl Tx<'_> {
         }
     }
 
+    /// Lower `Mill | RememberMilled$ True -> ImmediateTrigger` on spells,
+    /// activated abilities, and general chains (*Kraven's Last Hunt*).
+    #[allow(clippy::too_many_lines)]
     pub(super) fn wave29c_mill_immediate_trigger_chain(
         &mut self,
         p: &mut Params,
