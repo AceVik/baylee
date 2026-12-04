@@ -359,7 +359,7 @@ pub fn sheet_box_listed(
         body,
         SheetFooter::regular(footer),
         (marker, ()),
-        false,
+        Stand::Fitted,
     )
 }
 
@@ -383,7 +383,7 @@ pub fn sheet_box_with_footer(
         body,
         footer,
         (marker, footer_marker),
-        false,
+        Stand::Fitted,
     )
 }
 
@@ -406,7 +406,7 @@ pub fn sheet_box_headed<C: Bundle>(
         body,
         SheetFooter::regular(footer),
         (marker, ()),
-        false,
+        Stand::Fitted,
     )
 }
 
@@ -429,7 +429,36 @@ pub fn sheet_box_headed_listed<C: Bundle>(
         body,
         SheetFooter::regular(footer),
         (marker, ()),
-        false,
+        Stand::Fitted,
+    )
+}
+
+/// A sheet that stands as tall as its window lets it, up to `most` (in the
+/// kit's units), and whose body is at least as tall as its viewport: a child
+/// of the body that grows takes what the others leave, so one list inside it
+/// has all the room there is and the body itself scrolls only where even the
+/// least of everything does not fit. The sheet keeps that height whatever
+/// its body holds, so nothing in it moves when a row comes or goes.
+#[allow(clippy::too_many_arguments)] // a sheet's three bands, its marker and its height
+pub(crate) fn sheet_box_filled<C: Bundle>(
+    commands: &mut Commands,
+    kit: Kit,
+    width: SheetWidth,
+    header: SheetHeader<'_, C>,
+    body: &[Entity],
+    footer: &[Entity],
+    marker: impl Bundle,
+    most: f32,
+) -> Entity {
+    sheet_box_parts(
+        commands,
+        kit,
+        width,
+        header,
+        body,
+        SheetFooter::regular(footer),
+        (marker, ()),
+        Stand::Filled(most),
     )
 }
 
@@ -451,7 +480,7 @@ pub(crate) fn sheet_box_fixed<C: Bundle>(
         body,
         SheetFooter::regular(footer),
         ((), ()),
-        true,
+        Stand::Fixed,
     )
 }
 
@@ -781,6 +810,19 @@ pub(crate) fn stretch_footer_items(commands: &mut Commands, kit: Kit, entities: 
     });
 }
 
+/// How tall a sheet stands.
+#[derive(Clone, Copy, PartialEq)]
+enum Stand {
+    /// As tall as what it holds, up to the room its window leaves.
+    Fitted,
+    /// As tall as the room its window leaves, whatever it holds, its
+    /// scrollbar's gutter kept.
+    Fixed,
+    /// As tall as that room up to this many of the kit's units, the body's
+    /// content at least as tall as its viewport ([`sheet_box_filled`]).
+    Filled(f32),
+}
+
 /// The sheet's three bands: head, body (with its on-demand scrollbar) and foot.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 // the three sheet bands and both footer paths
@@ -792,7 +834,7 @@ fn sheet_box_parts<C: Bundle>(
     body: &[Entity],
     footer: SheetFooter,
     (marker, footer_marker): (impl Bundle, impl Bundle),
-    fixed_viewport: bool,
+    stand: Stand,
 ) -> Entity {
     let phone = kit.m.frame == super::Frame::Phone;
     let wide = match width {
@@ -812,12 +854,18 @@ fn sheet_box_parts<C: Bundle>(
                     kit.m.px(wide)
                 },
                 max_width: Val::Percent(100.0),
-                height: if fixed_viewport {
-                    percent(100)
-                } else {
+                height: if stand == Stand::Fitted {
                     Val::Auto
+                } else {
+                    percent(100)
                 },
-                max_height: Val::Percent(100.0),
+                max_height: match stand {
+                    // The room is the scrim's, and a height of all of it
+                    // is never more than it: the most only stops a large
+                    // window's sheet from growing with the window.
+                    Stand::Filled(most) if !phone => kit.m.px(most),
+                    _ => Val::Percent(100.0),
+                },
                 flex_direction: FlexDirection::Column,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(if phone { 0.0 } else { RADIUS_PANEL })),
@@ -859,6 +907,24 @@ fn sheet_box_parts<C: Bundle>(
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 flex_shrink: 0.0,
+                // Filled: never shorter than the viewport, so what grows in
+                // it reaches the footer.
+                min_height: if matches!(stand, Stand::Filled(_)) {
+                    Val::Percent(100.0)
+                } else {
+                    Val::Auto
+                },
+                // Filled: the body scrolls by this column's own height and
+                // by nothing that reaches under it. A line that may shrink
+                // (`min_width: 0`) is measured at its narrowest for the
+                // overflow it reports (bevy_ui 0.20 `resolve_axis`), and
+                // that never-drawn height under a last line would scroll a
+                // body whose content ends exactly at its viewport.
+                overflow: if matches!(stand, Stand::Filled(_)) {
+                    Overflow::clip_y()
+                } else {
+                    Overflow::DEFAULT
+                },
                 padding: UiRect::all(px_fixed(kit.m.pad)),
                 row_gap: px_fixed(kit.m.gap),
                 ..default()
@@ -868,16 +934,18 @@ fn sheet_box_parts<C: Bundle>(
         .id();
     commands.entity(content).add_children(body);
     commands.entity(scroller).add_child(content);
-    let band = if fixed_viewport {
-        let band = crate::lobby::scrollbars::band_stable(commands, scroller, phone);
+    let band = match stand {
+        Stand::Fitted | Stand::Filled(_) => {
+            crate::lobby::scrollbars::band_when_needed(commands, scroller, phone)
+        }
+        Stand::Fixed => crate::lobby::scrollbars::band_stable(commands, scroller, phone),
+    };
+    if stand != Stand::Fitted {
         commands.entity(band).entry::<Node>().and_modify(|mut n| {
             n.flex_grow = 1.0;
             n.flex_basis = px_fixed(0.0);
         });
-        band
-    } else {
-        crate::lobby::scrollbars::band_when_needed(commands, scroller, phone)
-    };
+    }
     commands.entity(surface).add_children(&[head, band]);
     if footer.retained || footer.entities.is_empty() {
         return surface;
@@ -2531,5 +2599,134 @@ mod tests {
             app.world().get::<BackgroundColor>(scrim3).unwrap().0,
             tokens::SCRIM
         );
+    }
+
+    /// A filled sheet over its scrim in a window this tall: the surface,
+    /// the body's scroller, the child that grows and the line under it.
+    fn filled_sheet(app: &mut App, kit: Kit, window: f32) -> [Entity; 4] {
+        use crate::shellkit::controls::{Live, Weight, button};
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: px_fixed(1440.0),
+                height: px_fixed(window),
+                ..default()
+            })
+            .id();
+        let grows = commands
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                min_height: px_fixed(200.0),
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .id();
+        // A last line that may shrink, as the assistant's offer does: the
+        // overflow it reports is measured one word per line.
+        let said = label(
+            &mut commands,
+            kit,
+            "A last line of several words that fits in one line of a sheet.",
+            kit.m.small,
+            tokens::MUTED,
+        );
+        commands.entity(said).insert((
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: px_fixed(0.0),
+                ..default()
+            },
+            TextLayout::new(Justify::Left, bevy::text::LineBreak::WordBoundary),
+        ));
+        let line = commands
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                ..default()
+            })
+            .id();
+        commands.entity(line).add_child(said);
+        let close = button(
+            &mut commands,
+            kit,
+            "Close",
+            Weight::Ghost,
+            Live::Yes,
+            None,
+            (),
+        );
+        let surface = sheet_box_filled(
+            &mut commands,
+            kit,
+            SheetWidth::Large,
+            SheetHeader::new("Filled"),
+            &[grows, line],
+            &[close],
+            (),
+            940.0,
+        );
+        let scrim = sheet(&mut commands, surface);
+        commands.entity(root).add_child(scrim);
+        app.world_mut().flush();
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world();
+        let scroller = world
+            .get::<Children>(surface)
+            .into_iter()
+            .flatten()
+            .flat_map(|band| world.get::<Children>(*band).into_iter().flatten())
+            .copied()
+            .find(|e| world.get::<SheetScroller>(*e).is_some())
+            .expect("the body's scroller");
+        [surface, scroller, grows, line]
+    }
+
+    #[test]
+    fn a_filled_sheet_gives_a_growing_child_the_rest_and_scrolls_by_nothing_undrawn() {
+        let (mut app, fonts) = crate::face::tests::layout_app();
+        let kit = test_kit(&fonts);
+        let tall = |app: &App, e: Entity| app.world().get::<ComputedNode>(e).unwrap().size().y;
+        let insets = modal_insets(kit);
+        let room = 900.0 - px_of(insets.top) - px_of(insets.bottom);
+
+        // A window with less room than the sheet's most: all of the room.
+        let [surface, scroller, grows, line] = filled_sheet(&mut app, kit, 900.0);
+        assert!(
+            (tall(&app, surface) - room).abs() < 1.0,
+            "the sheet stands {} in a room of {room}",
+            tall(&app, surface)
+        );
+        let seen = tall(&app, scroller);
+        let held = app
+            .world()
+            .get::<ComputedNode>(scroller)
+            .unwrap()
+            .content_size
+            .y;
+        assert!(
+            held <= seen + 0.5,
+            "a body of {seen} must not scroll by content of {held}"
+        );
+        let filled = tall(&app, grows) + tall(&app, line) + kit.m.gap + 2.0 * kit.m.pad;
+        assert!(
+            tall(&app, grows) > 200.0 && (filled - seen).abs() < 1.5,
+            "the growing child ({}) and the line ({}) fill the body ({seen})",
+            tall(&app, grows),
+            tall(&app, line)
+        );
+
+        // A window with more room than that: the most, and no more.
+        let [surface, scroller, ..] = filled_sheet(&mut app, kit, 1200.0);
+        assert!(
+            (tall(&app, surface) - px_of(kit.m.px(940.0))).abs() < 1.0,
+            "the sheet stands {} in a taller window",
+            tall(&app, surface)
+        );
+        let node = app.world().get::<ComputedNode>(scroller).unwrap();
+        assert!(node.content_size.y <= node.size().y + 0.5);
     }
 }

@@ -335,6 +335,8 @@ impl DeckBuilder {
         // held by name and become real entries now.
         self.resolve_pending();
         self.refilter();
+        // An import read before the pool arrived learns its cards now.
+        self.review_resolve();
     }
 
     /// Fill missing type translations from the same vocabulary used by the catalog.
@@ -387,6 +389,8 @@ impl DeckBuilder {
         }
         if changed {
             self.pool_revision = self.pool_revision.wrapping_add(1);
+            // A name in another language may be one an open import wrote.
+            self.review_resolve();
         }
         changed
     }
@@ -1726,6 +1730,8 @@ impl DeckBuilder {
             BuildField::Name | BuildField::PickerSet | BuildField::Assist => BuildField::Search,
             BuildField::ListName => BuildField::ListSearch,
             BuildField::ListSearch => BuildField::ListName,
+            BuildField::ImportName => BuildField::ImportSearch,
+            BuildField::ImportSearch => BuildField::ImportName,
         });
     }
 
@@ -1736,9 +1742,11 @@ impl DeckBuilder {
             BuildField::Search => self.search.field.text(),
             BuildField::Name => self.name.text(),
             BuildField::PickerSet => self.buffer(BuildField::PickerSet).text(),
-            BuildField::ListName | BuildField::ListSearch | BuildField::Assist => {
-                self.buffer(self.focus).text()
-            }
+            BuildField::ListName
+            | BuildField::ListSearch
+            | BuildField::Assist
+            | BuildField::ImportName
+            | BuildField::ImportSearch => self.buffer(self.focus).text(),
         }
     }
 
@@ -1750,7 +1758,9 @@ impl DeckBuilder {
             field @ (BuildField::PickerSet
             | BuildField::ListName
             | BuildField::ListSearch
-            | BuildField::Assist) => {
+            | BuildField::Assist
+            | BuildField::ImportName
+            | BuildField::ImportSearch) => {
                 self.edit_buffer(field, |b| {
                     b.clear();
                     b.insert(value);
@@ -1778,6 +1788,9 @@ impl DeckBuilder {
                 .list_editor
                 .as_ref()
                 .map_or(&self.search.field, |list| &list.search.field),
+            BuildField::ImportName | BuildField::ImportSearch => {
+                self.review_buffer(field).unwrap_or(&self.search.field)
+            }
         }
     }
 
@@ -1787,6 +1800,11 @@ impl DeckBuilder {
         field: BuildField,
         edit: impl FnOnce(&mut crate::textbuf::TextBuffer),
     ) {
+        if matches!(field, BuildField::ImportName | BuildField::ImportSearch) {
+            // The review keeps its own boxes, and its own rules for them.
+            self.edit_review_buffer(field, edit);
+            return;
+        }
         let buffer = match field {
             BuildField::Search => &mut self.search.field,
             BuildField::Name => &mut self.name,
@@ -1797,6 +1815,7 @@ impl DeckBuilder {
                 };
                 &mut p.set_query
             }
+            BuildField::ImportName | BuildField::ImportSearch => return,
             BuildField::ListName | BuildField::ListSearch => {
                 let Some(list) = &mut self.list_editor else {
                     return;
@@ -1828,6 +1847,7 @@ impl DeckBuilder {
                 }
             }
             BuildField::ListSearch => self.refilter_list(),
+            BuildField::ImportName | BuildField::ImportSearch => {}
             BuildField::Assist => {
                 // Central refuses a longer prompt whole: the box holds no more.
                 let text = self.assist.text();
@@ -1851,7 +1871,9 @@ impl DeckBuilder {
             field @ (BuildField::PickerSet
             | BuildField::ListName
             | BuildField::ListSearch
-            | BuildField::Assist) => {
+            | BuildField::Assist
+            | BuildField::ImportName
+            | BuildField::ImportSearch) => {
                 self.edit_buffer(field, |b| b.insert(&ch.to_string()));
             }
         }
@@ -1865,7 +1887,9 @@ impl DeckBuilder {
             field @ (BuildField::PickerSet
             | BuildField::ListName
             | BuildField::ListSearch
-            | BuildField::Assist) => {
+            | BuildField::Assist
+            | BuildField::ImportName
+            | BuildField::ImportSearch) => {
                 self.edit_buffer(field, |b| {
                     b.delete_back();
                 });

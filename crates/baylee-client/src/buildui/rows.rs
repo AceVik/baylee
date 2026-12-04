@@ -9,9 +9,11 @@ use crate::lobby::print_mark;
 use baylee_client_core::deckbuilder::PoolCard;
 
 mod deck;
+mod import;
 pub(crate) mod pool;
 pub(super) mod quantity;
 pub(crate) use deck::deck_row;
+pub(crate) use import::{import_found, import_head, import_row};
 pub(crate) use pool::{pool_compact_row, pool_grid_row, pool_row_at};
 
 /// A pool row's place in the shown results, for the cursor's highlight.

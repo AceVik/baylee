@@ -388,6 +388,184 @@ ExportSaveFailed = Could not save the file: { $error }
 # The import dialog's keys.
 ImportKeys = Ctrl/Cmd+V pastes · Enter imports · Esc closes
 
+# The import dialog's keys while its search has the caret.
+ImportSearchKeys = Enter takes the first card · Esc back to the list
+
+# The rows of an import were added to the deck in the builder. `$count` rows,
+# `$copies` cards, `$deck` that deck's name.
+# Arguments: count, copies, deck
+ImportAdded = Added to “{ $deck }”. Rows: { $count } · Cards: { $copies }
+
+# Names the player chose to leave out of an imported deck. `$count` how many.
+# Arguments: count
+ImportLeftOut = Left out, not in this gateway's card pool: { $count }
+
+# Heading of the import dialog once the deck is in the builder.
+ImportDone = Deck imported
+
+# Starts the import dialog over, for another deck.
+ImportAnother = Import another
+
+# Shows or hides the text as it was pasted.
+ImportRawText = Pasted text
+
+# Tooltip of that button.
+ImportRawTextTip = Show the text exactly as it was pasted
+
+# Label of the deck-name box in the import dialog.
+ImportDeckNameLabel = DECK NAME
+
+# The import's row filter: every row. `$count` how many.
+# Arguments: count
+ImportShowAll = All { $count }
+
+# The import's row filter: names the pool does not know. `$count` how many.
+# Arguments: count
+ImportShowUnknown = Unknown { $count }
+
+# The import's row filter: cards the engine does not play yet. `$count` how many.
+# Arguments: count
+ImportShowStubs = Placeholders { $count }
+
+# Tooltip of the placeholder filter.
+ImportShowStubsTip = Cards Baylee cannot play as printed yet
+
+# Placeholder of the import's card search.
+ImportSearchHint = Add a card: name, type, text…
+
+# Placeholder of the import's card search while a name is replaced.
+ImportReplaceHint = Search for the card that was meant…
+
+# Above the search results while a name is replaced. `$name` the name as written.
+# Arguments: name
+ImportReplacing = Replacing “{ $name }”: pick the card that was meant.
+
+# Above the search results while a card is added.
+ImportAdding = Pick a card to add it to the list.
+
+# Leaves the import's search and shows the list again.
+ImportBackToList = Back to the list
+
+# The import's lists, as headings. `$count` cards in the list.
+# Arguments: count
+ImportZoneCommander = COMMANDER · { $count }
+
+# Arguments: count
+ImportZoneMain = MAIN DECK · { $count }
+
+# Arguments: count
+ImportZoneSide = SIDEBOARD · { $count }
+
+# Arguments: count
+ImportZoneMaybe = MAYBEBOARD · { $count } · not imported
+
+# Under an import row whose name the pool does not know.
+ImportUnknownCard = Not in the card pool
+
+# Offers the near spelling of an unknown name. `$name` the card.
+# Arguments: name
+ImportDidYouMean = Did you mean { $name }?
+
+# Tooltip: answers an unknown name with the offered card.
+ImportTakeGuess = Use this card
+
+# Opens the search to replace an unknown name.
+ImportReplace = Replace with another card
+
+# Tooltips of an import row's buttons.
+ImportRowRemove = Remove from the import
+
+ImportRowToSide = Move to the sideboard
+
+ImportRowToMain = Move to the main deck
+
+ImportRowLead = Make commander
+
+ImportRowUnlead = No longer commander
+
+# Tooltips of a search result's buttons in the import dialog.
+ImportAddMain = Add to the main deck
+
+ImportAddSide = Add to the sideboard
+
+# Copies of a found card the import list already holds. `$count` how many.
+# Arguments: count
+ImportInList = { $count } in the list
+
+# The import's search found nothing.
+ImportNoResults = No card matches.
+
+# No pool card is spelled like the unknown name.
+ImportNoNear = No similar name found. Type to search.
+
+# The import's filter shows no row.
+ImportNoneUnknown = Every name is in the card pool.
+
+ImportNoneStubs = Every card here is playable.
+
+# Every row of the import was removed.
+ImportListEmpty = The list is empty. Add a card with the search, or paste a deck.
+
+# The import button. `$count` cards it takes.
+# Arguments: count
+ImportTakeCount =
+    { $count ->
+        [one] Import { $count } card
+       *[other] Import { $count } cards
+    }
+
+# Undoes every change to the import list.
+ImportReset = Reset
+
+# Tooltip of that button.
+ImportResetTip = Undo every change to this list
+
+# The import's two ways to take a deck.
+ImportAsNew = As a new deck
+
+ImportIntoDeck = Add to this deck
+
+# Tooltip of the second.
+ImportIntoDeckTip = The cards are added to the deck in the builder. Its name, format and commander stay.
+
+# What the import dialog reads, in its empty state.
+ImportFormats = Text list · Baylee · JSON · YAML · Moxfield
+
+# A deck file can be dropped onto the import dialog.
+ImportDropHint = Or drop a deck file onto the window.
+
+# A file dropped onto the import dialog that is no text (a picture, an archive).
+ImportNotText = That file is not text. Baylee reads a deck from a text list or a JSON or YAML export.
+
+# The question before an import that loses something.
+ImportAskTitle = Import this deck?
+
+# Arguments: count
+ImportAskUnknown =
+    { $count ->
+        [one] { $count } name is not in the card pool and is left out of the deck.
+       *[other] { $count } names are not in the card pool and are left out of the deck.
+    }
+
+ImportAskUnsaved = The deck in the builder has unsaved changes. They are lost when the new deck replaces it.
+
+# Why the import's Reset is off.
+ImportResetNothing = Nothing has been changed yet.
+
+# Why the import button is off: no row of the list would be taken.
+ImportNothingToTake = No card of this list can be imported.
+
+# Stands in the deck-name box's place while the rows are added to the deck in
+# the builder. `$deck` that deck's name.
+# Arguments: deck
+ImportAddingTo = Adding to “{ $deck }”
+
+# Tooltip of the import's Paste button while a list is open: it is replaced.
+ImportPasteOver = Read the clipboard again; it replaces this list.
+
+# Tooltip of the import's Clear button.
+ImportClearTip = Empty the dialog and start over.
+
 # The export dialog's keys.
 ExportKeys = ← → format · Ctrl/Cmd+C copies · Ctrl/Cmd+S saves · Esc closes
 

@@ -979,6 +979,10 @@ pub enum BuildField {
     PickerSet,
     /// The assistant's prompt, in its popover over the pool.
     Assist,
+    /// The deck's name in the import's review, before the deck is taken.
+    ImportName,
+    /// The search over the pool in the import's review.
+    ImportSearch,
 }
 
 impl BuildField {
@@ -1171,6 +1175,8 @@ pub fn rarity_label(rarity: Rarity, lang: Lang) -> &'static str {
 mod edits_tests;
 #[cfg(test)]
 mod legality_tests;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

@@ -350,6 +350,7 @@ pub(in crate::lobby) fn press(state: &mut LobbyState, action: BuildPress) -> boo
         BuildPress::OpenImport
         | BuildPress::ImportPaste
         | BuildPress::ImportTake
+        | BuildPress::ImportGo
         | BuildPress::Rename
         | BuildPress::FinishRename
         | BuildPress::DeleteBuildDeck

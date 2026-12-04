@@ -7,13 +7,22 @@
 //! rows) and taken only when the player confirms — and taking it goes
 //! through the same held-rows path a stored deck is loaded through
 //! ([`DeckBuilder::load`]), so an imported deck resolves against the pool
-//! exactly as a saved one does, the pool may still be on its way, and a card
-//! the pool does not have lands in [`DeckBuilder::missing`] where the save
-//! refuses over it rather than disappearing.
+//! exactly as a saved one does and the pool may still be on its way.
+//!
+//! Between the two steps stands the [`review`]: the read deck as a list the
+//! player may still change, where a name the pool does not know is answered,
+//! removed or knowingly left out. What is left out is named in the report;
+//! only a deck taken before the pool arrived can still put a card into
+//! [`DeckBuilder::missing`], where the save refuses over it rather than the
+//! card disappearing.
 //!
 //! Export is computed from the deck as it stands, every time it is asked:
 //! it is a few hundred rows of string formatting, and a cached copy is one
 //! that can disagree with the list beside it.
+
+mod review;
+
+pub use review::{Asking, MOST_COPIES, Review, ReviewRow, Section, Shown, Totals};
 
 use super::{DeckBuilder, Zone};
 use crate::i18n::{Lang, Phrase};
@@ -33,6 +42,8 @@ pub struct VersionRows {
     /// Commander names.
     pub commanders: Vec<String>,
 }
+/// The list of a deck a row of the import's review is in.
+pub use baylee_deckio::Zone as ImportZone;
 use baylee_deckio::document::CardError;
 use baylee_deckio::source::{Answer, Instruction, SourceId};
 use baylee_deckio::{Document, Import, LossKind, Read, ReadError};
@@ -64,6 +75,9 @@ pub struct Importing {
     pasted: String,
     /// What it turned out to be.
     stage: Stage,
+    /// The read deck under the player's hands, while it waits to be taken
+    /// (boxed: it is many times the rest of a dialog, the export's included).
+    review: Option<Box<Review>>,
 }
 
 impl Importing {
@@ -130,6 +144,8 @@ pub enum Stage {
     UnknownLink(String),
     /// Text that is no deck, and why.
     Refused(ReadError),
+    /// A dropped file that is no text at all (a picture, an archive).
+    NotText,
     /// Taken into the builder.
     Done(Report),
 }
@@ -161,6 +177,12 @@ pub struct Report {
     /// The file named no commander, and its main deck is a Commander deck's
     /// hundred cards: the player probably wants to set one.
     pub no_commander: bool,
+    /// Names the pool did not know when the deck was taken, which the
+    /// player chose to leave out of it.
+    pub left_out: Vec<String>,
+    /// The rows were added to the deck in the builder, not taken as a new
+    /// one.
+    pub merged: bool,
 }
 
 /// The export dialog.
@@ -273,8 +295,16 @@ impl DeckBuilder {
 
     /// Closes whichever dialog is open.
     pub fn close_transfer(&mut self) {
+        self.import_blur();
         self.transfer = None;
         self.export_version = None;
+    }
+
+    /// Whether the builder holds a deck an import would replace, or could
+    /// add its rows to.
+    #[must_use]
+    pub fn import_has_deck(&self) -> bool {
+        self.dirty() || !self.main.is_empty() || !self.side.is_empty()
     }
 
     /// Takes a paste into the import dialog and reads it.
@@ -292,6 +322,33 @@ impl DeckBuilder {
         }
         importing.pasted = text[..end].to_string();
         importing.stage = understand(&importing.pasted);
+        importing.review = match &importing.stage {
+            Stage::Ready { read, .. } => Some(Box::new(Review::of(&read.document))),
+            _ => None,
+        };
+        self.import_blur();
+        self.review_resolve();
+    }
+
+    /// Takes a file dropped on the import dialog ([`read_deck_file`]): its
+    /// text is read as a paste is. A file that is no text is said to be
+    /// none, and never costs a list that was already read.
+    pub fn import_file(&mut self, text: Option<&str>) {
+        if let Some(text) = text {
+            self.import_paste(text);
+            return;
+        }
+        let Some(Transfer::Import(importing)) = &mut self.transfer else {
+            return;
+        };
+        if matches!(importing.stage, Stage::Ready { .. } | Stage::Done(_)) {
+            return;
+        }
+        *importing = Importing {
+            stage: Stage::NotText,
+            ..Importing::default()
+        };
+        self.import_blur();
     }
 
     /// Empties the import dialog.
@@ -299,6 +356,7 @@ impl DeckBuilder {
         if let Some(Transfer::Import(importing)) = &mut self.transfer {
             *importing = Importing::default();
         }
+        self.import_blur();
     }
 
     /// The assistant read the open import's paste as `read`: it waits for
@@ -311,39 +369,86 @@ impl DeckBuilder {
         if importing.pasted != pasted || matches!(importing.stage, Stage::Done(_)) {
             return false;
         }
+        importing.review = Some(Box::new(Review::of(&read.document)));
         importing.stage = Stage::Ready {
             by: Reader::Assistant,
             read,
         };
+        self.import_blur();
+        self.review_resolve();
         true
     }
 
-    /// Takes the read deck into the builder, as a new unsaved deck.
+    /// The import button: takes the reviewed deck into the builder, after
+    /// asking where taking it loses something.
     ///
-    /// Returns whether anything was taken. The deck being edited is
-    /// replaced, never overwritten on the gateway: the import is a *new*
-    /// deck (`editing` is cleared), so saving it creates one rather than
-    /// replacing the deck that happened to be open.
+    /// Two things are asked about first, once: names the pool does not know,
+    /// which are left out of the deck, and unsaved changes to the deck in
+    /// the builder, which the new deck replaces. The question then stands in
+    /// [`Review::asking`], and a second call (or [`Self::import_take`])
+    /// answers it with yes. Returns whether a deck was taken.
     pub fn import_confirm(&mut self, lang: Lang) -> bool {
+        if self
+            .import_review()
+            .is_some_and(|review| review.asking().is_none())
+            && let Some(asking) = self.review_question()
+        {
+            self.review_ask(asking);
+            return false;
+        }
+        self.import_take(lang)
+    }
+
+    /// Takes the reviewed deck into the builder without asking.
+    ///
+    /// It becomes a new unsaved deck, or its rows are added to the deck in
+    /// hand ([`Review::merge`]). A new deck never overwrites one on the
+    /// gateway: `editing` is cleared, so saving it creates a deck rather
+    /// than replacing the one that happened to be open. Returns whether
+    /// anything was taken; a review with no card to take is not.
+    pub fn import_take(&mut self, lang: Lang) -> bool {
         let Some(Transfer::Import(importing)) = &self.transfer else {
             return false;
         };
         let Stage::Ready { by, read } = &importing.stage else {
             return false;
         };
-        let (by, read) = (*by, read.clone());
+        let (by, skipped) = (*by, read.skipped.clone());
+        let Some(reviewed) = self.review_taken() else {
+            return false;
+        };
+        if reviewed
+            .document
+            .cards
+            .iter()
+            .all(|card| card.zone == baylee_deckio::Zone::Maybe)
+        {
+            return false;
+        }
         let transfer = self.transfer.take();
-        let report = self.take_document(by, read, lang);
+        let report = self.take_document(by, skipped, reviewed, lang);
         self.transfer = transfer;
         if let Some(Transfer::Import(importing)) = &mut self.transfer {
             importing.stage = Stage::Done(report);
+            importing.review = None;
         }
         true
     }
 
     /// Loads a document into the builder through the held-rows path.
-    fn take_document(&mut self, by: Reader, read: Read, lang: Lang) -> Report {
-        let Read { document, skipped } = read;
+    fn take_document(
+        &mut self,
+        by: Reader,
+        skipped: Vec<baylee_deckio::Skipped>,
+        reviewed: review::Reviewed,
+        lang: Lang,
+    ) -> Report {
+        let review::Reviewed {
+            document,
+            left_out,
+            merge,
+            leaderless,
+        } = reviewed;
         let stored = document.stored();
         let report = Report {
             by,
@@ -356,7 +461,7 @@ impl DeckBuilder {
                 .sum(),
             skipped,
             maybe: stored.maybe.len(),
-            named: stored.name.as_deref().is_some_and(|n| !n.trim().is_empty()),
+            named: merge || stored.name.as_deref().is_some_and(|n| !n.trim().is_empty()),
             unprinted: stored
                 .cards
                 .iter()
@@ -369,21 +474,26 @@ impl DeckBuilder {
                 .chain(&stored.sideboard)
                 .filter(|row| row.print.lang.is_none())
                 .count(),
-            no_commander: stored.commanders.is_empty()
-                && stored
-                    .cards
-                    .iter()
-                    .map(|row| u64::from(row.count))
-                    .sum::<u64>()
-                    == 100,
+            no_commander: !merge && leaderless,
+            left_out,
+            merged: merge,
         };
-        let name = stored
-            .name
-            .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| Phrase::ImportedDeckName.text(lang).to_string());
-        self.start_new();
-        self.name = crate::textbuf::TextBuffer::new(name.trim());
-        self.pending_commander = stored.commanders;
+        if merge {
+            // The deck in hand keeps its name, its format and its leader; a
+            // commander the file names leads only a deck that has none, and
+            // is otherwise one more card of the main deck.
+            if self.commanders.is_empty() && self.pending_commander.is_empty() {
+                self.pending_commander = stored.commanders;
+            }
+        } else {
+            let name = stored
+                .name
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or_else(|| Phrase::ImportedDeckName.text(lang).to_string());
+            self.start_new();
+            self.name = crate::textbuf::TextBuffer::new(name.trim());
+            self.pending_commander = stored.commanders;
+        }
         self.hold_rows(stored.cards, Zone::Main);
         self.hold_rows(stored.sideboard, Zone::Side);
         self.resolve_pending();
@@ -563,9 +673,6 @@ impl DeckBuilder {
                     ),
                 });
                 skipped_lines(&mut lines, &read.skipped, lang);
-                if self.dirty() || !self.main.is_empty() || !self.side.is_empty() {
-                    lines.push(Line::new(Tone::Warn, Phrase::ImportReplaces.text(lang)));
-                }
             }
             Stage::Instruction(source, Instruction::MoxfieldExport) => {
                 lines.push(Line::new(
@@ -582,6 +689,9 @@ impl DeckBuilder {
                 Phrase::ImportUnknownLink.fill(lang, &[host]),
             )),
             Stage::Refused(error) => lines.push(Line::new(Tone::Warn, refusal(error, lang))),
+            Stage::NotText => {
+                lines.push(Line::new(Tone::Warn, Phrase::ImportNotText.text(lang)));
+            }
             Stage::Done(report) => self.report_lines(report, lang, &mut lines),
         }
         lines
@@ -592,12 +702,25 @@ impl DeckBuilder {
         lines.push(Line::new(
             Tone::Good,
             match report.by {
+                _ if report.merged => {
+                    Phrase::ImportAdded.fill(lang, &[&rows, &copies, self.name()])
+                }
                 Reader::Format(format) => {
                     Phrase::ImportTook.fill(lang, &[&rows, &copies, format_label(format, lang)])
                 }
                 Reader::Assistant => Phrase::AssistDeckTook.fill(lang, &[&rows, &copies]),
             },
         ));
+        if !report.left_out.is_empty() {
+            lines.push(Line::new(
+                Tone::Warn,
+                Phrase::ImportLeftOut.fill(lang, &[&report.left_out.len().to_string()]),
+            ));
+            for name in report.left_out.iter().take(LISTED) {
+                lines.push(Line::new(Tone::Warn, format!("  {name}")));
+            }
+            more(lines, report.left_out.len(), lang);
+        }
         if !self.loaded() {
             lines.push(Line::new(
                 Tone::Info,
@@ -825,6 +948,35 @@ pub fn data_url(media_type: &str, text: &str) -> String {
         }
     }
     out
+}
+
+/// Reads a file dropped on the window as the text an import is pasted: at
+/// most one byte past the document limit, so a file that is too large is
+/// refused as too large and a film is never read into memory.
+///
+/// `None` for a file that is no text (it holds a zero byte: a picture, an
+/// archive, a spreadsheet). Whatever else it is, it is read: a list need not
+/// end in `.txt`, and a name in an older encoding only fails to be known.
+///
+/// # Errors
+/// The file system's, when the file cannot be opened or read.
+pub fn read_deck_file(path: &std::path::Path) -> std::io::Result<Option<String>> {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(KEPT as u64)
+        .read_to_end(&mut bytes)?;
+    Ok(file_text(&bytes))
+}
+
+/// A file's bytes as text, unless they are no text.
+fn file_text(bytes: &[u8]) -> Option<String> {
+    if bytes.contains(&0) {
+        return None;
+    }
+    let text = String::from_utf8_lossy(bytes);
+    // A byte-order mark is an editor's, not the list's.
+    Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string())
 }
 
 /// Writes an export into `dir` under `name`, never over a file that is
