@@ -758,6 +758,10 @@ pub enum Amount {
         /// Whether to leave out the ability's original source incarnation.
         exclude_source: bool,
     },
+    /// Greatest toughness among matching objects, using projected characteristics.
+    /// Empty and negative results yield zero (CR 107.1b). Scans the battlefield
+    /// unless the filter selects other zones. Appended to preserve replay identities.
+    GreatestToughnessAmong(&'static Filter),
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.
@@ -881,10 +885,6 @@ pub enum ThisWay {
     /// Total counters actually removed by counter-removal effects earlier in
     /// this resolution. Appended to preserve replay identities.
     CountersRemovedAny,
-    /// Greatest toughness among matching objects, using projected characteristics.
-    /// Empty and negative results yield zero (CR 107.1b). Scans the battlefield
-    /// unless the filter selects other zones. Appended to preserve replay identities.
-    GreatestToughnessAmong(&'static Filter),
 }
 
 impl Amount {
