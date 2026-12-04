@@ -133,7 +133,7 @@ fn advance(state: &mut GameState, res: &mut Resolution, mut tax: Box<Tax>) -> Op
         return Some(Pending::ChooseCards {
             player,
             options,
-            min,
+            min: u32::from(min),
             max: 1,
             prompt,
             total: None,

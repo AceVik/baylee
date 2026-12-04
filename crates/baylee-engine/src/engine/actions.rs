@@ -3068,7 +3068,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 if is_forage_first {
                                     *prompt = crate::choice::ChoicePrompt::CostExile;
                                 }
-                                *max = u8::try_from(remaining.unwrap_or(0)).unwrap_or(u8::MAX);
+                                *max = remaining.unwrap_or(0);
                                 *min = *max;
                             }
                             self.pending_plan = Some(PlanKind::PayActivationCost {

@@ -616,8 +616,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.pending = Pending::ChooseCards {
             player,
             options,
-            min,
-            max,
+            min: u32::from(min),
+            max: u32::from(max),
             prompt,
             total: None,
         };

@@ -102,8 +102,12 @@ fn offer(res: &mut Resolution, selection: Selection) -> Pending {
     let pending = Pending::ChooseCards {
         player: selection.chooser,
         options: selection.options.clone(),
-        min: if selection.optional { 0 } else { max },
-        max,
+        min: if selection.optional {
+            0
+        } else {
+            u32::from(max)
+        },
+        max: u32::from(max),
         prompt: ChoicePrompt::SearchLibrary,
         total: None,
     };

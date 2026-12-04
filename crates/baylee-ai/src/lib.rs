@@ -638,7 +638,7 @@ impl HeuristicAgent {
                                     .and_then(|o| self.counters(view, o, kind, 1))
                                     .is_some_and(|worth| worth > 0)
                             })
-                            .take(usize::from(max))
+                            .take(max as usize)
                             .collect(),
                     };
                 }
@@ -651,7 +651,7 @@ impl HeuristicAgent {
                                 view.object(*id)
                                     .is_some_and(|o| self.proliferate_object(view, o) > 0)
                             })
-                            .take(usize::from(max))
+                            .take(max as usize)
                             .collect(),
                     };
                 }

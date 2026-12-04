@@ -35,7 +35,7 @@ pub(super) fn start(
     Some(Pending::ChooseCards {
         player: you,
         options,
-        min: u8::from(!optional),
+        min: u32::from(!optional),
         max: 1,
         prompt: ChoicePrompt::FromGraveyard,
         total: None,

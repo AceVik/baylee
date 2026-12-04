@@ -266,8 +266,8 @@ fn next_in_chain(
         return Some(Pending::ChooseCards {
             player,
             options,
-            min: n,
-            max: n,
+            min: u32::from(n),
+            max: u32::from(n),
             prompt: ChoicePrompt::Generic,
             total: None,
         });
@@ -339,7 +339,7 @@ fn offer_reveal(state: &mut GameState, res: &mut Resolution, choice: DiscardReve
             player,
             options,
             min: 0,
-            max,
+            max: u32::from(max),
             prompt: ChoicePrompt::RevealDiscard,
             total: None,
         });

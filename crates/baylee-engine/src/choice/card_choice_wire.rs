@@ -1,0 +1,194 @@
+//! The counted-card question keeps its existing field order and JSON keys.
+//! Postcard stored its bounds as two single bytes. Valid old pairs still read
+//! and write the same bytes. An impossible pair, minimum 1 and maximum 0,
+//! announces two following `u32` bounds on a wider question.
+
+use super::{CardTotal, ChoicePrompt};
+use baylee_core::ids::{ObjectId, PlayerId};
+use serde::de::{Error, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::fmt;
+
+const EXTENDED: (u8, u8) = (1, 0);
+
+#[derive(Serialize)]
+struct NamedRef<'a> {
+    player: PlayerId,
+    options: &'a [ObjectId],
+    min: u32,
+    max: u32,
+    prompt: &'a ChoicePrompt,
+    total: &'a Option<CardTotal>,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    player: PlayerId,
+    options: Vec<ObjectId>,
+    min: u32,
+    max: u32,
+    prompt: ChoicePrompt,
+    #[serde(default)]
+    total: Option<CardTotal>,
+}
+
+type Fields = (
+    PlayerId,
+    Vec<ObjectId>,
+    u32,
+    u32,
+    ChoicePrompt,
+    Option<CardTotal>,
+);
+
+pub(super) fn serialize<S: Serializer>(
+    player: &PlayerId,
+    options: &[ObjectId],
+    min: &u32,
+    max: &u32,
+    prompt: &ChoicePrompt,
+    total: &Option<CardTotal>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if serializer.is_human_readable() {
+        return NamedRef {
+            player: *player,
+            options,
+            min: *min,
+            max: *max,
+            prompt,
+            total,
+        }
+        .serialize(serializer);
+    }
+    (player, options, Bounds(*min, *max), prompt, total).serialize(serializer)
+}
+
+pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Fields, D::Error> {
+    if deserializer.is_human_readable() {
+        let Named {
+            player,
+            options,
+            min,
+            max,
+            prompt,
+            total,
+        } = Named::deserialize(deserializer)?;
+        return Ok((player, options, min, max, prompt, total));
+    }
+    let (player, options, Bounds(min, max), prompt, total) =
+        Deserialize::deserialize(deserializer)?;
+    Ok((player, options, min, max, prompt, total))
+}
+
+struct Bounds(u32, u32);
+
+impl Serialize for Bounds {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let (Ok(min), Ok(max)) = (u8::try_from(self.0), u8::try_from(self.1))
+            && (min, max) != EXTENDED
+        {
+            return (min, max).serialize(serializer);
+        }
+        (EXTENDED.0, EXTENDED.1, self.0, self.1).serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Bounds {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct BoundVisitor;
+
+        impl<'de> Visitor<'de> for BoundVisitor {
+            type Value = Bounds;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("the bounds of a card choice")
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut values: A) -> Result<Bounds, A::Error> {
+                let min: u8 = values
+                    .next_element()?
+                    .ok_or_else(|| Error::invalid_length(0, &self))?;
+                let max: u8 = values
+                    .next_element()?
+                    .ok_or_else(|| Error::invalid_length(1, &self))?;
+                if (min, max) != EXTENDED {
+                    return Ok(Bounds(u32::from(min), u32::from(max)));
+                }
+                let min = values
+                    .next_element()?
+                    .ok_or_else(|| Error::invalid_length(2, &self))?;
+                let max = values
+                    .next_element()?
+                    .ok_or_else(|| Error::invalid_length(3, &self))?;
+                Ok(Bounds(min, max))
+            }
+        }
+
+        deserializer.deserialize_tuple(4, BoundVisitor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::choice::Pending;
+    use baylee_core::wire;
+
+    #[test]
+    fn legacy_choose_cards_bytes_keep_full_byte_bounds() {
+        struct FrozenChoice(Vec<ObjectId>);
+        impl Serialize for FrozenChoice {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_newtype_variant(
+                    "Pending",
+                    11,
+                    "ChooseCards",
+                    &(
+                        PlayerId::new(1),
+                        &self.0,
+                        128u8,
+                        255u8,
+                        ChoicePrompt::Discard,
+                        None::<CardTotal>,
+                    ),
+                )
+            }
+        }
+        let options: Vec<_> = (0..255).map(|id| ObjectId::new(id, 0)).collect();
+        let bytes = wire::encode(&FrozenChoice(options.clone()));
+        let pending: Pending = wire::decode(&bytes).unwrap();
+        assert!(matches!(pending, Pending::ChooseCards {
+            player, options: ref decoded, min: 128, max: 255, prompt: ChoicePrompt::Discard, total: None,
+        } if player == PlayerId::new(1) && decoded == &options));
+        assert_eq!(wire::encode(&pending), bytes);
+    }
+
+    #[test]
+    fn wide_choose_cards_roundtrips_with_its_prompt_and_total() {
+        let options = (0..512).map(|id| ObjectId::new(id, 0)).collect::<Vec<_>>();
+        let pending = Pending::ChooseCards {
+            player: PlayerId::new(1),
+            options,
+            min: 256,
+            max: 512,
+            prompt: ChoicePrompt::CostCrew { power: 256 },
+            total: Some(CardTotal {
+                of: crate::choice::Measure::Power,
+                weights: vec![1; 512],
+                at_least: Some(256),
+                at_most: None,
+            }),
+        };
+        let bytes = wire::encode(&pending);
+        let decoded: Pending = wire::decode(&bytes).unwrap();
+        assert_eq!(wire::encode(&decoded), bytes);
+        assert!(matches!(decoded,
+            Pending::ChooseCards { min: 256, max: 512, total: Some(total), .. }
+                if total.weights.len() == 512));
+        let json = serde_json::to_value(&pending).unwrap();
+        assert_eq!(json["ChooseCards"]["min"], 256);
+        assert_eq!(json["ChooseCards"]["max"], 512);
+        assert!(wire::decode::<Pending>(&bytes[..bytes.len() - 1]).is_err());
+    }
+}

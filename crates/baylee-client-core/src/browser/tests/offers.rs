@@ -448,13 +448,13 @@ fn tutor_library() -> PlayerView {
 
 /// The engine's eligible ids and bounds; the browser must not infer either
 /// from names, type text or how many inspected cards are in the view.
-fn tutor_question(options: &[u32], min: u8) -> Interaction {
+fn tutor_question(options: &[u32], min: u32) -> Interaction {
     Interaction::new(
         Pending::ChooseCards {
             player: me(),
             options: options.iter().copied().map(obj).collect(),
             min,
-            max: u8::from(!options.is_empty()),
+            max: u32::from(!options.is_empty()),
             prompt: ChoicePrompt::SearchLibrary,
             total: None,
         },

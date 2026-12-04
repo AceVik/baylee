@@ -304,12 +304,7 @@ impl Builder<'_, '_> {
                 if let Some(total) = total {
                     self.card_total(total);
                 }
-                self.objects_weighted(
-                    options,
-                    usize::from(*min),
-                    usize::from(*max),
-                    total.as_ref(),
-                );
+                self.objects_weighted(options, *min as usize, *max as usize, total.as_ref());
                 if let baylee_engine::choice::ChoicePrompt::CostTapExactlyOrNone { count } = prompt
                     && let Ask::Objects {
                         exactly_or_none, ..

@@ -119,8 +119,8 @@ fn ask(state: &mut GameState, res: &mut Resolution, mut returns: Returns) -> Opt
         return Some(Pending::ChooseCards {
             player: you,
             options,
-            min: k,
-            max: k,
+            min: u32::from(k),
+            max: u32::from(k),
             prompt: ChoicePrompt::FromGraveyard,
             total: None,
         });

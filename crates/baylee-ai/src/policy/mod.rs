@@ -822,8 +822,8 @@ impl HeuristicAgent {
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        min: u8,
-        max: u8,
+        min: u32,
+        max: u32,
         effects: &[Effect],
     ) -> Option<Vec<ObjectId>> {
         if !self.profile.plays(crate::AIProfile::HAND_DISCARDS)
@@ -838,14 +838,14 @@ impl HeuristicAgent {
         options
             .iter()
             .all(|id| held.iter().any(|card| card.id == *id))
-            .then(|| discard_least(view, options, usize::from(min)))
+            .then(|| discard_least(view, options, min as usize))
     }
 
     fn best_offered_cards(
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        max: u8,
+        max: u32,
     ) -> Vec<ObjectId> {
         let mut ranked = options.to_vec();
         if self.profile.card_skill() >= 2 {
@@ -854,7 +854,7 @@ impl HeuristicAgent {
         } else {
             ranked.sort_unstable();
         }
-        ranked.truncate(usize::from(max));
+        ranked.truncate(max as usize);
         ranked
     }
 
@@ -862,8 +862,8 @@ impl HeuristicAgent {
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        min: u8,
-        max: u8,
+        min: u32,
+        max: u32,
         prompt: baylee_engine::choice::ChoicePrompt,
     ) -> Option<Vec<ObjectId>> {
         // Revealing keeps the card in hand and pays the land's entry price or adds Amplify counters.
@@ -874,7 +874,7 @@ impl HeuristicAgent {
         ) {
             let mut ranked = options.to_vec();
             ranked.sort_unstable();
-            ranked.truncate(usize::from(max));
+            ranked.truncate(max as usize);
             return Some(ranked);
         }
         let forced_discard = (prompt == baylee_engine::choice::ChoicePrompt::LookAtHand && max > 0)
@@ -886,8 +886,8 @@ impl HeuristicAgent {
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        min: u8,
-        max: u8,
+        min: u32,
+        max: u32,
     ) -> Vec<ObjectId> {
         let mut ranked = options.to_vec();
         if let Some(emerge) = view
@@ -917,7 +917,7 @@ impl HeuristicAgent {
         } else {
             ranked.sort_by_key(|id| (view.object(*id).map_or(0, |o| self.given_up(view, o)), *id));
         }
-        ranked.truncate(usize::from(min.max(1).min(max)));
+        ranked.truncate(min.max(1).min(max) as usize);
         ranked
     }
 
@@ -926,8 +926,8 @@ impl HeuristicAgent {
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        min: u8,
-        max: u8,
+        min: u32,
+        max: u32,
         prompt: baylee_engine::choice::ChoicePrompt,
         context: &DecisionContext<'_>,
     ) -> Option<Vec<ObjectId>> {
@@ -1047,7 +1047,7 @@ impl HeuristicAgent {
                     *id,
                 )
             });
-            ranked.truncate(usize::from(max));
+            ranked.truncate(max as usize);
             return Some(ranked);
         }
         if prompt == ChoicePrompt::Generic
@@ -1067,7 +1067,7 @@ impl HeuristicAgent {
                     *id,
                 )
             });
-            ranked.truncate(usize::from(max));
+            ranked.truncate(max as usize);
             return Some(ranked);
         }
         if self.profile.card_skill() < 2 {
@@ -1100,11 +1100,11 @@ impl HeuristicAgent {
                 } else {
                     ranked.sort_by_key(|id| (std::cmp::Reverse(value(id)), *id));
                 }
-                usize::from(max)
+                max as usize
             }
             ChoicePrompt::FromGraveyard => {
                 self.sort_graveyard_choices(view, &mut ranked, &value);
-                usize::from(max)
+                max as usize
             }
             // A price, paid with the least valuable card on the menu — and
             // paid at all, which `min` would not do: "… unless you sacrifice
@@ -1117,14 +1117,14 @@ impl HeuristicAgent {
             | ChoicePrompt::CostExile
             | ChoicePrompt::CostRemoveCounter => {
                 Self::sort_cost_price(view, prompt, &mut ranked, &value);
-                usize::from(min.max(1).min(max))
+                min.max(1).min(max) as usize
             }
             // A rummage: one card, the least valuable, goes for a fresh one.
             // Declining is always legal, and an agent that answered `min`
             // here would never have used the ability at all.
             ChoicePrompt::Discard => {
                 ranked.sort_by_key(|id| (value(id), *id));
-                usize::from(max.min(1))
+                max.min(1) as usize
             }
             // Separating an opponent's revealed cards (Fact or Fiction):
             // the most valuable card alone. Whichever pile they take, they
@@ -1146,13 +1146,13 @@ impl HeuristicAgent {
                 } else {
                     ranked.sort_by_key(|id| (std::cmp::Reverse(value(id)), *id));
                 }
-                usize::from(max.min(1))
+                max.min(1) as usize
             }
             // Not a price: `Effect::PutFromHandOnTop` asks with
             // `min == max`, so `min` is the whole answer.
             ChoicePrompt::PutBackOnTop | ChoicePrompt::PutOnBottom => {
                 ranked.sort_by_key(|id| (value(id), *id));
-                usize::from(min)
+                min as usize
             }
             ChoicePrompt::Devour { factor } => {
                 ranked.sort_by_key(|id| {
@@ -1162,7 +1162,7 @@ impl HeuristicAgent {
                         *id,
                     )
                 });
-                let cap = usize::from(max).min(ranked.len());
+                let cap = (max as usize).min(ranked.len());
                 let zero_toughness = view
                     .casting
                     .and_then(|c| identity(view, c))
@@ -1203,15 +1203,15 @@ impl HeuristicAgent {
                             )
                         });
                         ranked = fallback;
-                        1.min(usize::from(max))
+                        1.min(max as usize)
                     } else {
-                        ranked.len().min(usize::from(max))
+                        ranked.len().min(max as usize)
                     }
                 }
             }
             ChoicePrompt::ChooseRingBearer => {
                 ranked.sort_by_key(|id| (std::cmp::Reverse(ring_bearer_score(view, *id)), *id));
-                usize::from(min.max(1).min(max))
+                min.max(1).min(max) as usize
             }
             ChoicePrompt::Splice => Self::splice_picks(view, context, &mut ranked, min, max),
             ChoicePrompt::CipherEncode => Self::cipher_encode_picks(view, &mut ranked, max),
@@ -1240,7 +1240,7 @@ impl HeuristicAgent {
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        min: u8,
+        min: u32,
         player: baylee_core::ids::PlayerId,
     ) -> Vec<ObjectId> {
         let mut ranked = options.to_vec();
@@ -1279,7 +1279,7 @@ impl HeuristicAgent {
                 return vec![best];
             }
         }
-        ranked.truncate(usize::from(min));
+        ranked.truncate(min as usize);
         ranked
     }
 
@@ -1354,7 +1354,7 @@ impl HeuristicAgent {
         best.map(|(option, _)| vec![option])
     }
 
-    fn keep_permanents(&self, view: &PlayerView, options: &[ObjectId], max: u8) -> Vec<ObjectId> {
+    fn keep_permanents(&self, view: &PlayerView, options: &[ObjectId], max: u32) -> Vec<ObjectId> {
         let card_value = Self::card_value(view);
         let mut ranked = options.to_vec();
         ranked.sort_by_key(|id| {
@@ -1365,7 +1365,7 @@ impl HeuristicAgent {
                 .map_or_else(|| card_value(id), |o| self.given_up(view, o));
             (std::cmp::Reverse(value), *id)
         });
-        ranked.truncate(usize::from(max));
+        ranked.truncate(max as usize);
         ranked
     }
 
@@ -4586,11 +4586,11 @@ impl HeuristicAgent {
         view: &PlayerView,
         context: &baylee_engine::engine::DecisionContext<'_>,
         ranked: &mut Vec<ObjectId>,
-        min: u8,
-        max: u8,
+        min: u32,
+        max: u32,
     ) -> usize {
         let Some(seat) = view.seat(resource_player(view)) else {
-            return usize::from(min);
+            return min as usize;
         };
         let base = context
             .cost
@@ -4615,10 +4615,10 @@ impl HeuristicAgent {
                             .is_some()
                 })
         });
-        usize::from(min).max(ranked.len().min(usize::from(max.min(1))))
+        (min as usize).max(ranked.len().min(max.min(1) as usize))
     }
 
-    fn cipher_encode_picks(view: &PlayerView, ranked: &mut [ObjectId], max: u8) -> usize {
+    fn cipher_encode_picks(view: &PlayerView, ranked: &mut [ObjectId], max: u32) -> usize {
         ranked.sort_by_key(|id| {
             let score = view.object(*id).map_or(0_i64, |o| {
                 let evasive = i64::from(
@@ -4635,10 +4635,10 @@ impl HeuristicAgent {
             });
             (std::cmp::Reverse(score), *id)
         });
-        usize::from(max.min(1))
+        max.min(1) as usize
     }
 
-    fn champion_picks(view: &PlayerView, ranked: &mut [ObjectId], max: u8) -> usize {
+    fn champion_picks(view: &PlayerView, ranked: &mut [ObjectId], max: u32) -> usize {
         ranked.sort_by_key(|id| {
             (
                 view.object(*id)
@@ -4646,7 +4646,7 @@ impl HeuristicAgent {
                 *id,
             )
         });
-        usize::from(max.min(1))
+        max.min(1) as usize
     }
 }
 
@@ -5886,11 +5886,11 @@ fn can_pay_mana_ability_cost(
 /// the pool asks.
 pub(crate) fn reach_total(
     options: &[ObjectId],
-    min: u8,
-    max: u8,
+    min: u32,
+    max: u32,
     total: &baylee_engine::choice::CardTotal,
 ) -> Option<Vec<ObjectId>> {
-    let (min, max) = (usize::from(min), usize::from(max));
+    let (min, max) = (min as usize, max as usize);
     let mut ranked: Vec<(i32, ObjectId)> = options
         .iter()
         .zip(&total.weights)
@@ -6133,8 +6133,8 @@ impl HeuristicAgent {
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        min: u8,
-        max: u8,
+        min: u32,
+        max: u32,
         explicit_aura: Option<ObjectId>,
         context: &DecisionContext<'_>,
     ) -> Vec<ObjectId> {
@@ -6211,7 +6211,7 @@ impl HeuristicAgent {
                 *id,
             )
         });
-        fallback.truncate(usize::from(min));
+        fallback.truncate(min as usize);
         fallback
     }
 
@@ -6222,8 +6222,8 @@ impl HeuristicAgent {
         &self,
         view: &PlayerView,
         options: &[ObjectId],
-        min: u8,
-        max: u8,
+        min: u32,
+        max: u32,
         context: &DecisionContext<'_>,
     ) -> Vec<ObjectId> {
         use baylee_cards_dsl::{Effect, TargetSpec};
@@ -6277,7 +6277,7 @@ impl HeuristicAgent {
             )
         });
         if !desired.is_empty() {
-            desired.truncate(usize::from(max));
+            desired.truncate(max as usize);
             return desired;
         }
         if min == 0 {
@@ -6291,7 +6291,7 @@ impl HeuristicAgent {
                 *id,
             )
         });
-        fallback.truncate(usize::from(min));
+        fallback.truncate(min as usize);
         fallback
     }
 

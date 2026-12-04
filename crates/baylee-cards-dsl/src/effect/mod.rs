@@ -6814,6 +6814,11 @@ pub enum Effect {
         /// When `true`, record only the last pass's moved objects in `this_way`.
         per_pass_this_way: bool,
     },
+    /// Each player may discard any number of cards from their hand in one choice.
+    DiscardAnyNumberForPlayers {
+        /// Players asked in APNAP order before the chosen discards occur.
+        who: PlayerRel,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

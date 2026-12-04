@@ -308,9 +308,9 @@ pub(super) fn choose_card_ex(
     if max_n == 0 {
         return choose_card_ex_finish(state, res, suspended, &[]);
     }
-    let avail = u8::try_from(candidates.len()).unwrap_or(u8::MAX);
-    let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
-    let min_clamped = min.min(max_clamped);
+    let avail = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
+    let max_clamped = max_n.min(avail);
+    let min_clamped = u32::from(min).min(max_clamped);
     let options: Vec<ObjectId> = candidates.iter().map(|&(id, _, _)| id).collect();
     let prompt = choose_prompt_for(zone, movement);
     res.awaiting = Some(AwaitingOp::ChooseCardExOp(Box::new(suspended)));
@@ -907,7 +907,7 @@ pub(super) fn ask_two_piles_separator(
         player: separator,
         options,
         min: 0,
-        max,
+        max: u32::from(max),
         prompt: ChoicePrompt::FirstPile,
         total: None,
     })

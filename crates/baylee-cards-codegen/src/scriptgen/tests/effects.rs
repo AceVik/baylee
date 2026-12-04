@@ -7139,10 +7139,17 @@ fn reveal_remembered_counted_mana_counter_and_graveyard_return() {
     );
     assert!(
         metalworker.abilities[0].contains("Effect::RevealFromHand")
+            && metalworker.abilities[0].contains("min: 0, max: Amount::HandSize(PlayerRel::You)")
             && metalworker.abilities[0].contains("Effect::mana_dynamic(ManaColor::Colorless, Amount::Times { base: &Amount::ThisWay(ThisWay::Revealed(&Filter::Any)), factor: 2 })"),
         "{:?}",
         metalworker.abilities
     );
+
+    let capped = read_c(
+        "Name:Exact Ceiling\nManaCost:U\nTypes:Instant\n\
+         A:SP$ Reveal | NumCards$ 255 | Optional$ True",
+    );
+    assert!(capped.abilities[0].contains("min: 0, max: Amount::Fixed(255)"));
 
     // Sacellum Godspeaker: Add {G} per revealed power>=5 creature
     let godspeaker = read_c(

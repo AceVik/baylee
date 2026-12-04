@@ -47,9 +47,6 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
-        AwaitingOp::DiscardAny(selection) => {
-            return super::discard_any::resume(state, res, *selection, chosen);
-        }
         AwaitingOp::TapGroup(selection) => {
             return super::tap_group::resume(state, res, &selection, chosen);
         }
@@ -1670,7 +1667,7 @@ pub(super) fn resume_inner(
                         player,
                         options,
                         min: 0,
-                        max,
+                        max: u32::from(max),
                         prompt: ChoicePrompt::Generic,
                         total: None,
                     },
@@ -1811,11 +1808,11 @@ pub(super) fn resume_inner(
             asked,
             remaining,
             mut discards,
-            max,
+            limit,
         } => {
-            discards.extend(chosen.iter().take(usize::from(max)).map(|&c| (c, asked)));
+            discards.extend(chosen.iter().map(|&c| (c, asked)));
             if let Some(pending) =
-                super::immediate::discard_up_to_advance(state, res, remaining, discards, max)
+                super::immediate::discard_up_to_advance(state, res, remaining, discards, limit)
             {
                 return next_choice(state, res, since, pending);
             }
@@ -1925,7 +1922,7 @@ pub(super) fn resume_inner(
                                 player: asked,
                                 options: plains,
                                 min: 0,
-                                max,
+                                max: u32::from(max),
                                 prompt: ChoicePrompt::KeepLands,
                                 total: None,
                             },

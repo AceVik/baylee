@@ -82,8 +82,8 @@ fn offer(
     Pending::ChooseCards {
         player: res.controller,
         options,
-        min: count,
-        max: count,
+        min: u32::from(count),
+        max: u32::from(count),
         prompt: ChoicePrompt::LookAtHand,
         total: None,
     }

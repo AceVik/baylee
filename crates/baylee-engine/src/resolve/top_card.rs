@@ -27,7 +27,7 @@ pub(super) fn start(
         player: res.controller,
         options: if matches { vec![card] } else { vec![] },
         min: 0,
-        max: u8::from(matches),
+        max: u32::from(matches),
         prompt: ChoicePrompt::PutIntoHand,
         total: None,
     })

@@ -483,8 +483,8 @@ pub(super) fn choose_card_start(
     Some(Pending::ChooseCards {
         player: ask_player,
         options,
-        min: min_clamped,
-        max: max_clamped,
+        min: u32::from(min_clamped),
+        max: u32::from(max_clamped),
         prompt,
         total: None,
     })
@@ -860,8 +860,8 @@ pub(super) fn peek_and_reveal_start(
     Some(Pending::ChooseCards {
         player: you,
         options,
-        min,
-        max,
+        min: u32::from(min),
+        max: u32::from(max),
         prompt: peek_choice_prompt(picked),
         total: None,
     })
@@ -1192,7 +1192,7 @@ pub(super) fn reveal_from_hand_start(
     if_revealed: &'static [Effect],
 ) -> Option<Pending> {
     let you = res.controller;
-    let max_n = u8::try_from(amount2(&max, state, you, res)).unwrap_or(u8::MAX);
+    let max_n = amount2(&max, state, you, res);
     if max_n == 0 {
         return None;
     }
@@ -1221,7 +1221,7 @@ pub(super) fn reveal_from_hand_resume(
     remaining_players: Vec<PlayerId>,
     filter: &'static Filter,
     min: u8,
-    max: u8,
+    max: u32,
     mut any_revealed: bool,
     mut first_revealed: Option<ObjectId>,
     if_revealed: &'static [Effect],
@@ -1257,7 +1257,7 @@ fn advance_hand_reveal(
     mut remaining_players: Vec<PlayerId>,
     filter: &'static Filter,
     min: u8,
-    max: u8,
+    max: u32,
     any_revealed: bool,
     first_revealed: Option<ObjectId>,
     if_revealed: &'static [Effect],
@@ -1282,12 +1282,12 @@ fn advance_hand_reveal(
         if options.is_empty() {
             continue;
         }
-        let avail = u8::try_from(options.len()).unwrap_or(u8::MAX);
+        let avail = u32::try_from(options.len()).unwrap_or(u32::MAX);
         let max_c = max.min(avail);
         // From a hidden hand, only an unrestricted `Filter::Any` reveal can force
         // `min > 0` (CR 701.20a, CR 608.2d).
         let min_c = if matches!(filter, Filter::Any) {
-            min.min(max_c)
+            u32::from(min).min(max_c)
         } else {
             0
         };

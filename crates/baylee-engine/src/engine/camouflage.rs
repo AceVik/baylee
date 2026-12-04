@@ -94,7 +94,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             player: defending,
             options,
             min: 0,
-            max,
+            max: u32::from(max),
             prompt: ChoicePrompt::CamouflagePile { pile, of },
             total: None,
         };

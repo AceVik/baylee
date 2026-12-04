@@ -273,7 +273,7 @@ pub(super) fn move_attachment_start(
     Some(Pending::ChooseCards {
         player: you,
         options,
-        min: u8::from(!optional),
+        min: u32::from(!optional),
         max: 1,
         prompt,
         total: None,

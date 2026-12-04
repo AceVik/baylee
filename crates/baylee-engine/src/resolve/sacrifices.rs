@@ -75,8 +75,8 @@ pub(super) fn answer_payment(state: &mut GameState, res: &mut Resolution, answer
     let pending = Pending::ChooseCards {
         player,
         options: options.clone(),
-        min: count,
-        max: count,
+        min: u32::from(count),
+        max: u32::from(count),
         prompt: ChoicePrompt::CostSacrifice,
         total: None,
     };

@@ -131,7 +131,6 @@ mod dig;
 mod directed_search;
 #[cfg(test)]
 mod directed_search_tests;
-mod discard_any;
 pub mod dungeon;
 mod event_actions;
 mod hand_transfer;
@@ -2972,8 +2971,8 @@ fn put_back_question(
     Some(Pending::ChooseCards {
         player: you,
         options: cards,
-        min: u8::try_from(must_go_back).unwrap_or(n),
-        max: n,
+        min: u32::try_from(must_go_back).unwrap_or(u32::MAX),
+        max: u32::from(n),
         prompt: ChoicePrompt::PutBackOnTop,
         total: None,
     })
@@ -3503,8 +3502,8 @@ fn sacrifice_amount_or_lose(
         return Some(Pending::ChooseCards {
             player: you,
             options,
-            min: n,
-            max: n,
+            min: u32::from(n),
+            max: u32::from(n),
             prompt: ChoicePrompt::Generic,
             total: None,
         });

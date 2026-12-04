@@ -27,8 +27,8 @@ pub(super) fn pick_top(
     Some(Pending::ChooseCards {
         player: res.controller,
         options: looked,
-        min: pick,
-        max: pick,
+        min: u32::from(pick),
+        max: u32::from(pick),
         prompt: ChoicePrompt::PutIntoHand,
         total: None,
     })
@@ -157,8 +157,8 @@ pub(super) fn hand_on_top_next(
         return Some(Pending::ChooseCards {
             player,
             options: cards,
-            min: take as u8,
-            max: take as u8,
+            min: take,
+            max: take,
             prompt: ChoicePrompt::PutBackOnTop,
             total: None,
         });

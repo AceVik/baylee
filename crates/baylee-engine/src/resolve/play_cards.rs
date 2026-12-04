@@ -118,7 +118,7 @@ pub(crate) fn continue_play(
     Some(Pending::ChooseCards {
         player,
         options,
-        min,
+        min: u32::from(min),
         max: 1,
         prompt: ChoicePrompt::PlayFromExile,
         total: None,

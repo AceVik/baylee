@@ -620,7 +620,7 @@ fn window_with(lands: Vec<ObjectId>, castable: Vec<ObjectId>) -> crate::Duel {
 /// A duel sitting on a `ChooseCards { min: 0 }` with the dialog open on
 /// it — a Solemn Simulacrum's search for a basic land, which is the
 /// shape AE6 was seen in twice.
-fn duel_searching(min: u8) -> crate::Duel {
+fn duel_searching(min: u32) -> crate::Duel {
     use baylee_engine::choice::ChoicePrompt;
     let mut duel = crate::Duel {
         interaction: Some(Interaction::new(

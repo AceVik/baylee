@@ -1507,6 +1507,7 @@ impl Effect {
             | Effect::FlipCoinsDamageTailsRepeatUntilBothHeads { .. }
             | Effect::FlipCoinLifeExchangeRepeat { .. }
             | Effect::DiscardUpToForPlayers { .. }
+            | Effect::DiscardAnyNumberForPlayers { .. }
             | Effect::ChangeTargetToPlayerIfTargetsYou
             | Effect::TargetDamagedCreaturesCantRegenerateThisTurn
             | Effect::ExileCreaturesDamagedByTargetIfTheyDieThisTurn

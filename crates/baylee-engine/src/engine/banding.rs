@@ -95,7 +95,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 player,
                 options,
                 min: 0,
-                max,
+                max: u32::from(max),
                 prompt: ChoicePrompt::Band {
                     with: leader.creature,
                 },

@@ -213,7 +213,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             player: active,
             options: optional,
             min: 0,
-            max,
+            max: u32::from(max),
             prompt: crate::choice::ChoicePrompt::LeaveTapped,
             total: None,
         };
@@ -345,7 +345,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             player: active,
             options: open,
             min: 1,
-            max: u8::try_from(most).unwrap_or(u8::MAX),
+            max: u32::try_from(most).unwrap_or(u32::MAX),
             prompt: crate::choice::ChoicePrompt::Untap,
             total: None,
         };

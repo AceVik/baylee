@@ -1913,8 +1913,8 @@ impl GameState {
             |options: Vec<ObjectId>, min: u8, max: u8, prompt: ChoicePrompt| Pending::ChooseCards {
                 player,
                 options,
-                min,
-                max,
+                min: u32::from(min),
+                max: u32::from(max),
                 prompt,
                 total: None,
             };

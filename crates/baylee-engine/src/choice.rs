@@ -20,6 +20,7 @@ use baylee_core::ids::{AbilityRef, ObjectId, PlayerId};
 mod answers;
 mod arrange;
 mod automation;
+mod card_choice_wire;
 mod damage;
 mod granted;
 mod mana;
@@ -181,18 +182,29 @@ impl CardTotal {
     /// can reach is the sum of the `k` heaviest, and the least the sum of
     /// the `k` lightest. For a total with both bounds that is necessary and
     /// not sufficient; nothing in the pool asks one.
-    fn reachable(&self, min: u8, max: u8) -> bool {
+    fn reachable(&self, min: u32, max: u32) -> bool {
+        fn sums(weights: impl Iterator<Item = i64>) -> impl Iterator<Item = i64> {
+            std::iter::once(0).chain(weights.scan(0, |sum, weight| {
+                *sum += weight;
+                Some(*sum)
+            }))
+        }
         let mut sorted: Vec<i64> = self.weights.iter().map(|w| i64::from(*w)).collect();
         sorted.sort_unstable();
-        let counts = usize::from(min)..=usize::from(max).min(sorted.len());
-        let heaviest = |k: usize| sorted.iter().rev().take(k).sum::<i64>();
-        let lightest = |k: usize| sorted.iter().take(k).sum::<i64>();
-        let least_ok = self
-            .at_least
-            .is_none_or(|least| counts.clone().any(|k| heaviest(k) >= i64::from(least)));
-        let most_ok = self
-            .at_most
-            .is_none_or(|most| counts.clone().any(|k| lightest(k) <= i64::from(most)));
+        let min = usize::try_from(min).unwrap_or(usize::MAX);
+        let max = usize::try_from(max).unwrap_or(usize::MAX).min(sorted.len());
+        let least_ok = self.at_least.is_none_or(|least| {
+            sums(sorted.iter().rev().copied())
+                .take(max + 1)
+                .skip(min)
+                .any(|sum| sum >= i64::from(least))
+        });
+        let most_ok = self.at_most.is_none_or(|most| {
+            sums(sorted.iter().copied())
+                .take(max + 1)
+                .skip(min)
+                .any(|sum| sum <= i64::from(most))
+        });
         least_ok && most_ok
     }
 }
@@ -365,21 +377,24 @@ pub enum Pending {
         options: Vec<ObjectId>,
     },
     /// Choose cards from a server-side filtered set (searches, browses).
+    #[serde(
+        serialize_with = "card_choice_wire::serialize",
+        deserialize_with = "card_choice_wire::deserialize"
+    )]
     ChooseCards {
         /// Choosing player.
         player: PlayerId,
         /// The legal options (already filtered — e.g. only Islands/Swamps).
         options: Vec<ObjectId>,
         /// Minimum to choose.
-        min: u8,
+        min: u32,
         /// Maximum to choose.
-        max: u8,
+        max: u32,
         /// Why (UI hint).
         prompt: ChoicePrompt,
         /// A bound on what the chosen cards add up to, where the question
         /// has one: crew's total power (CR 702.122a). `None` for every
         /// question that counts only cards.
-        #[serde(default)]
         total: Option<CardTotal>,
     },
     /// Choose targets for a spell/ability being cast/activated.

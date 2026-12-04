@@ -493,7 +493,7 @@ fn cast_face_down_prompt(
 
 /// Private hand inspection either ends at confirmation or names the discard.
 #[must_use]
-pub const fn hand_choice_prompt(max: u8) -> &'static str {
+pub const fn hand_choice_prompt(max: u32) -> &'static str {
     if max == 0 {
         "Inspect the hand, then confirm with no cards selected"
     } else {

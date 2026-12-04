@@ -130,8 +130,8 @@ fn bounce_pending(view: &PlayerView) -> bool {
 pub(crate) fn returned(
     view: &PlayerView,
     options: &[ObjectId],
-    min: u8,
-    max: u8,
+    min: u32,
+    max: u32,
     prompt: ChoicePrompt,
 ) -> Option<Vec<ObjectId>> {
     let asked = prompt == ChoicePrompt::Generic

@@ -142,7 +142,7 @@ fn next_pending(
         return Some(Pending::ChooseCards {
             player,
             options,
-            min,
+            min: u32::from(min),
             max: 1,
             prompt: ChoicePrompt::SearchLibrary,
             total: None,

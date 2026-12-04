@@ -105,7 +105,7 @@ fn discarding_operates_on_the_hand_which_the_engine_leaves_implicit() {
 /// [`confirm`]: Interaction::confirm
 #[test]
 fn a_question_that_takes_nothing_is_answered_with_nothing() {
-    let search = |min: u8| {
+    let search = |min: u32| {
         Interaction::new(
             Pending::ChooseCards {
                 player: me(),

@@ -383,7 +383,7 @@ fn the_footer_offers_only_what_the_question_allows() {
     use baylee_core::ids::{ObjectId, PlayerId};
     use baylee_engine::choice::{ChoicePrompt, Pending};
 
-    fn asked(min: u8, picks: &[u32]) -> baylee_client_core::Interaction {
+    fn asked(min: u32, picks: &[u32]) -> baylee_client_core::Interaction {
         let mut it = baylee_client_core::Interaction::new(
             Pending::ChooseCards {
                 player: PlayerId::new(0),
@@ -1104,7 +1104,7 @@ fn footer_buttons_share_width_symmetrically_and_hover_hint_explains_unready_conf
     use baylee_core::ids::{ObjectId, PlayerId};
     use baylee_engine::choice::{ChoicePrompt, Pending};
 
-    let build = |min: u8| {
+    let build = |min: u32| {
         let it = baylee_client_core::Interaction::new(
             Pending::ChooseCards {
                 player: PlayerId::new(0),

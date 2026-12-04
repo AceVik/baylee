@@ -106,7 +106,7 @@ fn advance(state: &mut GameState, res: &mut Resolution, selection: Selection) ->
             player: res.controller,
             options,
             min: 0,
-            max,
+            max: u32::from(max),
             prompt,
             total: None,
         });

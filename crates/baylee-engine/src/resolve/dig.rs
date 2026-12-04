@@ -69,7 +69,7 @@ pub(super) fn start(
         player: you,
         options,
         min: 0,
-        max,
+        max: u32::from(max),
         prompt: match found.dest {
             SearchDest::Hand => ChoicePrompt::PutIntoHand,
             SearchDest::Battlefield => ChoicePrompt::PutOntoBattlefield,

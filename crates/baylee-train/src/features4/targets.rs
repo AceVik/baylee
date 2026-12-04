@@ -513,25 +513,41 @@ pub fn decode_action4(
                 }
                 Some(PlayerAction::ChooseObjects { objects })
             }
-            Pending::ChooseCards { min, max, .. } => {
+            Pending::ChooseCards {
+                options, min, max, ..
+            } => {
                 let mut objects: Vec<ObjectId> = Vec::new();
                 for (idx, cand) in cands.candidates.iter().enumerate() {
                     if choice.multi_mask.get(idx).copied().unwrap_or(0) != 0
                         && let Some(oid) = cand.object_id
-                        && objects.len() < usize::from(*max)
+                        && objects.len() < *max as usize
                     {
                         objects.push(oid);
                     }
                 }
-                if objects.len() < usize::from(*min) {
+                if objects.len() < *min as usize {
                     for cand in &cands.candidates {
-                        if objects.len() >= usize::from(*min) {
+                        if objects.len() >= *min as usize {
                             break;
                         }
                         if let Some(oid) = cand.object_id
                             && !objects.contains(&oid)
                         {
                             objects.push(oid);
+                        }
+                    }
+                }
+                // The model's fixed-size candidate head may omit eligible cards.
+                // Complete a mandatory selection from the full engine offer.
+                if objects.len() < *min as usize {
+                    let mut selected: std::collections::BTreeSet<_> =
+                        objects.iter().copied().collect();
+                    for &id in options {
+                        if selected.insert(id) {
+                            objects.push(id);
+                            if objects.len() == *min as usize {
+                                break;
+                            }
                         }
                     }
                 }

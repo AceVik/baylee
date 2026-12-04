@@ -211,9 +211,9 @@ pub enum Prompt {
     /// Choose cards from an offered set.
     ChooseCards {
         /// Minimum.
-        min: u8,
+        min: u32,
         /// Maximum.
-        max: u8,
+        max: u32,
         /// Why.
         reason: ChoicePrompt,
         /// Another player's library a search or a put-back goes through

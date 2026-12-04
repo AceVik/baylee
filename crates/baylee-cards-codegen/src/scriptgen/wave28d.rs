@@ -250,7 +250,7 @@ impl Tx<'_> {
 
     /// Wave 28d `Discard | Mode$ TgtChoose` extensions:
     /// - `AnyNumber$ True` (e.g. *Rites of Spring*, *Sacred Rites*, *Rites of Refusal*,
-    ///   *Nantuko Cultivator*): unfiltered -> `Effect::DiscardUpToForPlayers { who, max: u8::MAX }`;
+    ///   *Nantuko Cultivator*): unfiltered -> `Effect::DiscardAnyNumberForPlayers { who }`;
     ///   filtered single-seat (`DiscardValid$ Land`) -> `ChooseCardEx(Hand, filter, 0..=u8::MAX)`
     ///   + `DiscardDefined`.
     /// - `Optional$ True` (single-seat `who`, no `AnyNumber$`): wraps `DiscardForPlayers` /
@@ -317,7 +317,7 @@ impl Tx<'_> {
                 *p = probe;
                 return Some(vec![format!(
                     "Effect::ChooseCardEx {{ chooser: {who}, zone: ChooseZone::Hand({who}), \
-                     filter: &{filter_name}, min: 0, max: Amount::Fixed(u8::MAX as u32), \
+                     filter: &{filter_name}, min: 0, max: Amount::HandSize({who}), \
                      reveal_chosen: false, movement: ChooseMove::None, \
                      not_chosen_movement: ChooseMove::None, \
                      then: &[Effect::DiscardDefined {{ cards: DefinedObjects::Found }}], \
@@ -326,7 +326,7 @@ impl Tx<'_> {
             }
             *p = probe;
             return Some(vec![format!(
-                "Effect::DiscardUpToForPlayers {{ who: {who}, max: u8::MAX }}"
+                "Effect::DiscardAnyNumberForPlayers {{ who: {who} }}"
             )]);
         }
 

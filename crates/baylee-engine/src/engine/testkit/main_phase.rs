@@ -75,7 +75,7 @@ pub fn walk_to_own_main(engine: &mut Engine<RegistryLookup>, seat: PlayerId) -> 
                 .apply(
                     player,
                     PlayerAction::ChooseObjects {
-                        objects: options.into_iter().take(usize::from(min)).collect(),
+                        objects: options.into_iter().take(min as usize).collect(),
                     },
                 )
                 .is_err(),

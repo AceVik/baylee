@@ -713,8 +713,8 @@ fn resume_may_exile_graveyard(
     let pending = Pending::ChooseCards {
         player: res.controller,
         options: options.clone(),
-        min: count,
-        max: count,
+        min: u32::from(count),
+        max: u32::from(count),
         prompt: ChoicePrompt::CostExile,
         total: None,
     };
@@ -977,8 +977,8 @@ pub(super) fn resume_yes_no_inner(
                     return Flow::Wait(Pending::ChooseCards {
                         player: asked,
                         options,
-                        min: count,
-                        max: count,
+                        min: u32::from(count),
+                        max: u32::from(count),
                         prompt: ChoicePrompt::Generic,
                         total: None,
                     });
@@ -1201,8 +1201,8 @@ pub(super) fn resume_yes_no_inner(
                 return Flow::Wait(Pending::ChooseCards {
                     player,
                     options,
-                    min: required,
-                    max: required,
+                    min: u32::from(required),
+                    max: u32::from(required),
                     prompt: crate::engine::cost_wizard::prompt(cost),
                     total: None,
                 });
@@ -1250,7 +1250,7 @@ pub(super) fn resume_yes_no_inner(
                     player,
                     options: sources,
                     min: 0,
-                    max,
+                    max: u32::from(max),
                     prompt: crate::choice::ChoicePrompt::Waterbend,
                     total: None,
                 });

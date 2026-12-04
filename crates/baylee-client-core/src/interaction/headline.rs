@@ -222,8 +222,8 @@ impl Prompt {
 fn choose_cards_line(
     lang: Lang,
     reason: ChoicePrompt,
-    min: u8,
-    max: u8,
+    min: u32,
+    max: u32,
     library: Option<PlayerId>,
     statics: Option<&GameStatic>,
     name: &dyn Fn(ObjectId) -> Option<String>,
@@ -265,8 +265,8 @@ fn choose_cards_line(
 fn foreign_library_line(
     lang: Lang,
     reason: ChoicePrompt,
-    min: u8,
-    max: u8,
+    min: u32,
+    max: u32,
     library: Option<PlayerId>,
     statics: Option<&GameStatic>,
 ) -> Option<String> {
@@ -280,8 +280,8 @@ fn foreign_library_line(
         _ => return None,
     };
     let owner = seat_name(lang, statics, library?);
-    let noun = noun.fill_count(lang, usize::from(max), &[&owner]);
-    Some(choose_line_of(lang, &noun, u32::from(min), u32::from(max)))
+    let noun = noun.fill_count(lang, max as usize, &[&owner]);
+    Some(choose_line_of(lang, &noun, min, max))
 }
 
 /// The headline of an arrangement: why the cards are being placed, and for
@@ -451,8 +451,8 @@ fn choice_noun(reason: ChoicePrompt) -> Phrase {
 fn cards_line(
     lang: Lang,
     reason: ChoicePrompt,
-    min: u8,
-    max: u8,
+    min: u32,
+    max: u32,
     statics: Option<&GameStatic>,
     name: &dyn Fn(ObjectId) -> Option<String>,
 ) -> String {
@@ -501,31 +501,31 @@ fn cards_line(
     if let ChoicePrompt::Band { with } = reason
         && let Some(leader) = name(with)
     {
-        let noun = Phrase::NounAttackersToBandWith.fill_count(lang, usize::from(max), &[&leader]);
-        return choose_line_of(lang, &noun, u32::from(min), u32::from(max));
+        let noun = Phrase::NounAttackersToBandWith.fill_count(lang, max as usize, &[&leader]);
+        return choose_line_of(lang, &noun, min, max);
     }
     if let ChoicePrompt::CamouflagePile { pile, of } = reason {
         let noun = Phrase::NounCreaturesForPileOf.fill_count(
             lang,
-            usize::from(max),
+            max as usize,
             &[&pile.to_string(), &of.to_string()],
         );
-        return choose_line_of(lang, &noun, u32::from(min), u32::from(max));
+        return choose_line_of(lang, &noun, min, max);
     }
     // An Aura's new host names the Aura (09.10.: Kudzu asked for "up to 1
     // card").
     if let ChoicePrompt::NewHost { aura } = reason {
         let aura = name(aura).unwrap_or_else(|| Phrase::NounTheAura.text(lang).to_owned());
-        let noun = Phrase::NounNewHostsFor.fill_count(lang, usize::from(max), &[&aura]);
-        return choose_line_of(lang, &noun, u32::from(min), u32::from(max));
+        let noun = Phrase::NounNewHostsFor.fill_count(lang, max as usize, &[&aura]);
+        return choose_line_of(lang, &noun, min, max);
     }
     if let ChoicePrompt::BlockWith { blocker } = reason
         && let Some(blocker) = name(blocker)
     {
-        let noun = Phrase::NounAttackersForBlocker.fill_count(lang, usize::from(max), &[&blocker]);
-        return choose_line_of(lang, &noun, u32::from(min), u32::from(max));
+        let noun = Phrase::NounAttackersForBlocker.fill_count(lang, max as usize, &[&blocker]);
+        return choose_line_of(lang, &noun, min, max);
     }
-    let selection = choose_line(lang, choice_noun(reason), u32::from(min), u32::from(max));
+    let selection = choose_line(lang, choice_noun(reason), min, max);
     if let ChoicePrompt::SacrificeFor { player } = reason {
         Phrase::SacrificeForPlayer.fill(lang, &[&seat_name(lang, statics, player), &selection])
     } else {

@@ -377,7 +377,7 @@ pub fn pass_until(
                 max,
                 ..
             } => {
-                let objects = options.into_iter().take(usize::from(max)).collect();
+                let objects = options.into_iter().take(max as usize).collect();
                 engine
                     .apply(
                         actor.unwrap_or(player),
@@ -1374,9 +1374,9 @@ pub fn answer_one(engine: &Engine<RegistryLookup>) -> Result<(PlayerId, PlayerAc
                 baylee_engine::choice::ChoicePrompt::CostCrew { .. }
                     | baylee_engine::choice::ChoicePrompt::CostSaddle { .. }
             ) {
-                usize::from(max)
+                max as usize
             } else {
-                usize::from(min).max(1).min(usize::from(max))
+                min.max(1).min(max) as usize
             };
             (
                 player,

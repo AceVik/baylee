@@ -927,7 +927,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             Some(Pending::ChooseCards {
                 player: you,
                 options,
-                min: u8::from(must_find),
+                min: u32::from(must_find),
                 max: 1,
                 prompt: ChoicePrompt::Generic,
                 total: None,
@@ -1531,7 +1531,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 player,
                 options,
                 min: 0,
-                max,
+                max: u32::from(max),
                 prompt: ChoicePrompt::Generic,
                 total: None,
             })
@@ -1625,7 +1625,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 player: you,
                 options,
                 min: 0,
-                max: count,
+                max: u32::from(count),
                 prompt: ChoicePrompt::Generic,
                 total: None,
             })

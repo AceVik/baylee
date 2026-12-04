@@ -1459,7 +1459,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.pending = Pending::ChooseCards {
                 player,
                 options,
-                min: if let CostPart::CraftMaterials { min, .. } = part {
+                min: u32::from(if let CostPart::CraftMaterials { min, .. } = part {
                     *min
                 } else if matches!(
                     part,
@@ -1481,8 +1481,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             | CostPart::Waterbend(_)
                             | CostPart::WaterbendX
                     ))
-                },
-                max,
+                }),
+                max: u32::from(max),
                 prompt,
                 total,
             };
