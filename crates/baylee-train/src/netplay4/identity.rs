@@ -157,12 +157,14 @@ fn paths(path: &Path) -> (PathBuf, PathBuf) {
     (path.to_path_buf(), metadata)
 }
 
+/// The SHA-256 of the file at `path`; a failure names the path.
 fn file_digest(path: &Path) -> anyhow::Result<String> {
-    let mut file = std::fs::File::open(path)?;
+    let reading = || format!("reading {}", path.display());
+    let mut file = std::fs::File::open(path).with_context(reading)?;
     let mut hasher = Sha256::new();
     let mut buffer = [0_u8; 16384];
     loop {
-        let read = file.read(&mut buffer)?;
+        let read = file.read(&mut buffer).with_context(reading)?;
         if read == 0 {
             break;
         }
@@ -184,21 +186,27 @@ pub(super) fn verify_depth_graph(
     depth: u8,
     identity: &ModelIdentity,
 ) -> anyhow::Result<()> {
-    let expected = identity
-        .depth_graph_sha256
-        .get(&depth)
-        .context("depth graph was absent from initial model identity")?;
+    let expected = identity.depth_graph_sha256.get(&depth).with_context(|| {
+        format!(
+            "depth graph was absent from initial model identity: depth {depth} expects {}, \
+             which was missing when the model was read",
+            path.display()
+        )
+    })?;
     anyhow::ensure!(
         &file_digest(path)? == expected,
-        "depth graph changed since initial model identity"
+        "depth graph changed since initial model identity: depth {depth}, {}",
+        path.display()
     );
     Ok(())
 }
 
 pub(super) fn read_model(path: &Path) -> anyhow::Result<(PathBuf, Value, ModelIdentity)> {
     let (graph, metadata) = paths(path);
-    let bytes = std::fs::read(metadata)?;
-    let meta: Value = serde_json::from_slice(&bytes)?;
+    let bytes = std::fs::read(&metadata)
+        .with_context(|| format!("reading the model metadata {}", metadata.display()))?;
+    let meta: Value = serde_json::from_slice(&bytes)
+        .with_context(|| format!("parsing the model metadata {}", metadata.display()))?;
     let (encoder_version, model_version, model_family) = contract(&meta)?;
     let critic_semantics = super::critic::read_semantics(&meta)?;
     let source_checkpoint_sha256 = meta["source_checkpoint_sha256"].as_str().map(str::to_owned);
@@ -418,6 +426,97 @@ mod tests {
         )
         .unwrap();
         assert!(inspect_model_identity(&directory.0).is_err());
+    }
+
+    /// A model directory of `files` beside metadata `read_model` accepts.
+    fn model_dir(files: &[&str]) -> tempfile::TempDir {
+        let directory = tempfile::tempdir().unwrap();
+        let meta = json!({"encoder_version":7,"model_version":5,"architecture":V5_ARCHITECTURE,
+            "trajectory_version":2,"sampling_version":2,"d_model":640,"n_heads":10,"n_layers":12});
+        for name in files {
+            let bytes = if *name == "model.onnx.json" {
+                serde_json::to_vec(&meta).unwrap()
+            } else {
+                name.as_bytes().to_vec()
+            };
+            std::fs::write(directory.path().join(name), bytes).unwrap();
+        }
+        directory
+    }
+
+    /// A missing graph or metadata is named by its path, not only by the
+    /// operating system's "No such file or directory".
+    #[test]
+    fn a_missing_model_file_is_named_by_its_path() {
+        let directory = model_dir(&["model.onnx.json", "model.k2.onnx"]);
+        let why = format!(
+            "{:#}",
+            inspect_model_identity(directory.path()).unwrap_err()
+        );
+        let graph = directory.path().join("model.onnx").display().to_string();
+        assert!(why.contains(&format!("reading {graph}: ")), "{why}");
+
+        let directory = model_dir(&["model.onnx", "model.k2.onnx"]);
+        let why = format!(
+            "{:#}",
+            inspect_model_identity(directory.path()).unwrap_err()
+        );
+        let metadata = directory.path().join("model.onnx.json");
+        assert!(
+            why.contains(&format!(
+                "reading the model metadata {}: ",
+                metadata.display()
+            )),
+            "{why}"
+        );
+
+        std::fs::write(&metadata, b"{").unwrap();
+        let why = format!(
+            "{:#}",
+            inspect_model_identity(directory.path()).unwrap_err()
+        );
+        assert!(
+            why.contains(&format!(
+                "parsing the model metadata {}: ",
+                metadata.display()
+            )),
+            "{why}"
+        );
+    }
+
+    /// A depth graph that was missing when the model was read names its
+    /// depth and the file it was expected in.
+    #[test]
+    fn a_depth_graph_absent_from_the_identity_names_its_depth_and_file() {
+        let directory = model_dir(&["model.onnx.json", "model.onnx", "model.k2.onnx"]);
+        let identity = inspect_model_identity(directory.path()).unwrap();
+        let deep = directory.path().join("model.k2.onnx");
+        verify_depth_graph(&deep, 2, &identity).unwrap();
+
+        let observation = directory.path().join("model.k0.onnx");
+        let why = verify_depth_graph(&observation, 0, &identity)
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains("absent from initial model identity"), "{why}");
+        assert!(
+            why.contains(&format!("depth 0 expects {}", observation.display())),
+            "{why}"
+        );
+
+        std::fs::write(&deep, b"changed graph").unwrap();
+        let why = verify_depth_graph(&deep, 2, &identity)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            why.contains(&format!("depth 2, {}", deep.display())),
+            "{why}"
+        );
+        std::fs::remove_file(&deep).unwrap();
+        let why = format!("{:#}", verify_depth_graph(&deep, 2, &identity).unwrap_err());
+        assert!(
+            why.contains(&format!("reading {}: ", deep.display())),
+            "{why}"
+        );
     }
 
     #[test]

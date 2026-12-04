@@ -291,3 +291,22 @@ fn an_ablated_rule_table_loads_only_when_asked_for() {
     let plain = read_as(fresh().unwrap(), read, None).unwrap();
     assert_eq!(plain.binding.rule_table_ablation, None);
 }
+
+/// A missing or unreadable `card_structure.json` is named by its path.
+#[test]
+fn a_missing_card_structure_is_named_by_its_path() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("card_structure.json");
+    let reading = format!("reading the card structure {}: ", path.display());
+    let why = format!(
+        "{:#}",
+        load(&path, "", CatalogRead4::default(), None).unwrap_err()
+    );
+    assert!(why.contains(&reading), "{why}");
+    std::fs::write(&path, b"{").unwrap();
+    let why = format!(
+        "{:#}",
+        load(&path, "", CatalogRead4::default(), None).unwrap_err()
+    );
+    assert!(why.contains(&reading), "{why}");
+}
