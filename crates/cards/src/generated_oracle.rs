@@ -27844,7 +27844,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Forced Fruition
     &["Whenever an opponent casts a spell, that player draws seven cards."],
-    &[],
+    // Gaddock Teeg
+    &[
+        "Noncreature spells with mana value 4 or greater can't be cast.\nNoncreature spells with {X} in their mana costs can't be cast.",
+    ],
     // Galepowder Mage
     &[
         "Flying\nWhenever this creature attacks, exile another target creature. Return that card to the battlefield under its owner's control at the beginning of the next end step.",

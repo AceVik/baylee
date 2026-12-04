@@ -27862,3 +27862,4 @@ Infirmary Healer // Stream of Life
 Spellbook Seeker // Careful Study
 Gandalf, Wandering Wizard
 Yuriko, Blade of the Mighty
+Gaddock Teeg

@@ -313,6 +313,8 @@ pub mod foresee;
 pub mod frenzy_sliver;
 #[path = "plc/frozen_aether.rs"]
 pub mod frozen_aether;
+#[path = "lrw/gaddock_teeg.rs"]
+pub mod gaddock_teeg;
 #[path = "plc/gaea_s_anthem.rs"]
 pub mod gaea_s_anthem;
 #[path = "lrw/galepowder_mage.rs"]
