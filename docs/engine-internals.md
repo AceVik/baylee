@@ -539,6 +539,12 @@ return, while the source version retains the permanent that left the
 battlefield. A condition about what that permanent did earlier reads the
 latter; it must not replace the former (CR 400.7).
 
+An instruction that reads the event object's owner retains its exact
+incarnation in source memory while the ability is on the stack. A token can
+trigger on reaching a graveyard and cease to exist before that ability resolves
+(CR 111.7). A physical card can still supply its owner after another zone change
+because that owner stays the same (CR 108.3).
+
 `Trigger::DealtDamage` retains the damaged permanent as `EventObject` with
 its event-time incarnation, and the received damage as `EventAmount`. As with
 the player-damage trigger, simultaneous combat damage from several sources
