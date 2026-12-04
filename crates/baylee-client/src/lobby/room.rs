@@ -10,7 +10,7 @@ use crate::shellkit::{Frame as ShellFrame, Role, px_fixed, tokens};
 use baylee_client_core::lobby::room::Adjustment;
 use baylee_client_core::social::ChatPhrase;
 mod cards;
-mod llm;
+mod chair;
 mod rules;
 
 /// Mirror the gateway: a host chooses for automated and open chairs,
@@ -469,8 +469,8 @@ pub(super) fn draw(
     }
     if let Some(chair) = state.chair_sheet.filter(|_| state.hosted_sheet) {
         hosted_sheet(commands, root, state, kit, index, chair);
-    } else if let Some(chair) = state.chair_sheet {
-        chair_sheet(commands, root, state, fonts, m, kit, index, chair);
+    } else if state.chair_sheet.is_some() {
+        chair::sheet(commands, root, state, m, kit, scroll, index);
     }
     if state.lists_sheet {
         rules::chooser(commands, root, state, kit, index);
@@ -1231,108 +1231,6 @@ fn seat_card(
     anchor
 }
 
-/// The chair sheet (desktop builds): a language model for an open chair —
-/// profile, model, effort, deck — and Seat. With no profile set up, the
-/// way to Settings' language models (S-6).
-#[allow(clippy::too_many_arguments)] // the room's inputs
-fn chair_sheet(
-    commands: &mut Commands,
-    root: Entity,
-    state: &LobbyState,
-    fonts: &UiFonts,
-    m: Metrics,
-    kit: Kit,
-    index: usize,
-    chair: u32,
-) {
-    let lang = state.lobby.lang();
-    let column = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px_fixed(kit.m.gap),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let mut footer = Vec::new();
-    if state.llm.planned(chair).is_some() {
-        llm::editor(commands, column, state, fonts, m, index, chair);
-        footer.push(controls::button(
-            commands,
-            kit,
-            Phrase::RoomLlmRemove.text(lang),
-            Weight::Danger,
-            Live::Yes,
-            None,
-            Press::Room(RoomPress::RoomLlm(
-                index,
-                chair,
-                crate::tableseats::LlmPress::Remove,
-            )),
-        ));
-        footer.push(controls::button(
-            commands,
-            kit,
-            Phrase::RoomSeat.text(lang),
-            Weight::Primary,
-            Live::Yes,
-            None,
-            Press::Room(RoomPress::CloseChair),
-        ));
-    } else {
-        let said = state
-            .llm
-            .said(chair)
-            .unwrap_or_else(|| Phrase::RoomNoModel.text(lang).to_string());
-        let line = super::parts::line(commands, kit, &said, kit.m.text, tokens::INK);
-        commands.entity(column).add_child(line);
-        footer.push(controls::button(
-            commands,
-            kit,
-            Phrase::SheetCancel.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            Press::Room(RoomPress::CloseChair),
-        ));
-        footer.push(controls::button(
-            commands,
-            kit,
-            Phrase::RoomSetUpModel.text(lang),
-            Weight::Primary,
-            Live::Yes,
-            None,
-            Press::Room(RoomPress::SetUpModel),
-        ));
-    }
-    let ids: [&'static str; 2] = if state.llm.planned(chair).is_some() {
-        ["remove", "seat"]
-    } else {
-        ["cancel", "seat"]
-    };
-    for (control, id) in footer.iter().zip(ids) {
-        super::orders::stop(commands, *control, &super::orders::CHAIR, id);
-    }
-    let surface = crate::shellkit::surfaces::sheet_box(
-        commands,
-        kit,
-        crate::shellkit::surfaces::SheetWidth::Medium,
-        &Phrase::RoomChairTitle.fill(lang, &[&(chair + 1).to_string()]),
-        &[column],
-        &footer,
-    );
-    let scrim = crate::shellkit::surfaces::sheet(commands, surface);
-    commands
-        .entity(scrim)
-        .insert(Press::Room(RoomPress::CloseChair));
-    commands
-        .entity(surface)
-        .insert(Press::Shared(SharedPress::PickerNothing));
-    commands.entity(root).add_child(scrim);
-}
-
 /// The hosted-model sheet: the gateway's profiles for an open chair,
 /// available ones first, the rest greyed with when they are back; a press
 /// orders one. Every platform: the bridge runs beside the gateway.
@@ -1535,8 +1433,9 @@ fn field(
 /// chair starts with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RoomPress {
-    /// A language-model control of a chair: the room's index, the chair.
-    RoomLlm(usize, u32, crate::tableseats::LlmPress),
+    /// A control of the chair sheet (a language model's adapter, model,
+    /// effort and deck, its key box, Seat): the room's index.
+    Chair(usize, crate::tableseats::ChairPress),
     /// Edit the local room draft.
     RoomAdjust(baylee_client_core::lobby::room::Adjustment),
     /// Apply the host draft; true explicitly removes the password.
@@ -1589,9 +1488,6 @@ pub(crate) enum RoomPress {
     OpenChair(usize, u32),
     /// Close the chair sheet.
     CloseChair,
-    /// The chair sheet without a profile: Settings, open at Language
-    /// models, where a profile and its key are set up.
-    SetUpModel,
     /// The chair sheet listing the gateway's hosted models for a chair.
     HostedOpen(usize, u32),
     /// Order the hosted model at this row of the sheet's offer.
@@ -1719,32 +1615,7 @@ impl RoomPress {
                     dispatch(state, mailbox, request);
                 }
             }
-            RoomPress::RoomLlm(index, seat, press) => {
-                let found = state.lobby.games().get(index).filter(|g| g.yours).map(|g| {
-                    let phase = if g.state == "waiting" {
-                        crate::tableseats::Phase::Waiting
-                    } else {
-                        crate::tableseats::Phase::Playing
-                    };
-                    let house = g
-                        .seats
-                        .iter()
-                        .any(|s| s.seat == seat && s.kind == SeatKind::Ai);
-                    (g.id.clone(), phase, house)
-                });
-                if let Some((game, phase, house)) = found {
-                    let open_it = state.llm.press(seat, press, phase, "steady");
-                    // The house's chair is the gateway's: open it, and the
-                    // bridge takes it once the room lists it open.
-                    if open_it && house {
-                        let request =
-                            state
-                                .lobby
-                                .set_seat(&game, seat, Some(SeatKind::Human), None);
-                        dispatch(state, mailbox, request);
-                    }
-                }
-            }
+            RoomPress::Chair(index, press) => chair::press(state, mailbox, index, press),
             RoomPress::SeatKind(index, seat, kind) => {
                 let game = state.lobby.games().get(index).map(|g| g.id.clone());
                 if let Some(game) = game {
@@ -1829,30 +1700,15 @@ impl RoomPress {
             RoomPress::OpenChair(_, seat) => {
                 state.chair_sheet = Some(seat);
                 state.hosted_sheet = false;
+                scrolled.set(List::ChairSheet, 0.0);
                 // Which hosted models this account may seat, afresh: the
                 // entry shows once the list holds one.
                 let request = state.lobby.list_hosted();
                 dispatch(state, mailbox, request);
-                // An open chair: the file's default profile, planned now so
-                // the sheet shows its models (as the chip used to).
-                if state.llm.planned(seat).is_none() {
-                    let _ = state.llm.press(
-                        seat,
-                        crate::tableseats::LlmPress::Plan,
-                        crate::tableseats::Phase::Waiting,
-                        "steady",
-                    );
-                }
-            }
-            RoomPress::SetUpModel => {
-                state.chair_sheet = None;
-                state.hosted_sheet = false;
-                state.set_settings_section(
-                    baylee_client_core::settings_map::Section::LanguageModels,
-                );
-                if !state.settings.is_open() {
-                    state.settings = super::SettingsPane::Open;
-                }
+                // The sheet opens on a draft: what the chair plays, else
+                // the file's first choice. Nothing is planned and no bridge
+                // starts until Seat.
+                state.llm.open_draft(seat);
             }
             RoomPress::OpenLists => {
                 state.lists_sheet = true;
@@ -1882,11 +1738,9 @@ impl RoomPress {
                 );
             }
             RoomPress::CloseList => state.lobby.close_room_list(),
-            RoomPress::CloseChair => {
-                state.chair_sheet = None;
-                state.hosted_sheet = false;
-            }
+            RoomPress::CloseChair => state.close_chair(),
             RoomPress::HostedOpen(_, seat) => {
+                state.close_chair();
                 state.chair_sheet = Some(seat);
                 state.hosted_sheet = true;
                 let request = state.lobby.list_hosted();

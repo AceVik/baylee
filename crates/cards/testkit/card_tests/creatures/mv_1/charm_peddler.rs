@@ -12,7 +12,7 @@ fn charm_peddler() -> CardIndex {
     card_index("c425fe26-0027-4319-80a9-a053925651cb")
 }
 
-/// Charm Peddler ({W} 1/1 Creature — Human Spellshaper, Partial):
+/// Charm Peddler ({W} 1/1 Creature — Human Spellshaper):
 /// Casts for {W} as a 1/1 Human Spellshaper and deals 1 combat damage.
 #[test]
 fn charm_peddler_casts_for_one_white_and_attacks_as_a_one_one() {

@@ -30,12 +30,11 @@ use super::*;
 /// **So the list stays, and deleting it is no longer part of closing #166.**
 /// The ticket said to delete it once the game was written, on the premise
 /// that this card made the decision reachable; it does not, and a tripwire
-/// that has not yet caught what it watches for is not one to take down. What
-/// it is now waiting for is narrower and worth saying: a lore or time
-/// counter effect that **targets**, which is the only shape that reaches the
-/// rule. The played game the ticket asked for exists —
-/// `a_mana_land_that_also_counts_pays_for_the_spell` in
-/// `ai_decisions/mana.rs` — and now proves that the planner taps this land
+/// that had not yet caught a targeted lore or time counter still had a job.
+/// Keldon Warcaller now exercises that decision with one required target.
+/// The Clocktower game
+/// (`a_mana_land_that_also_counts_pays_for_the_spell` in
+/// `ai_decisions/mana.rs`) proves that the planner taps this land
 /// and casts the spell despite the mana ability's counter rider (#170).
 ///
 /// The zero is a **pinned list** now, the same shape as
@@ -74,7 +73,9 @@ use super::*;
 /// Covered in `ai_decisions/time_counters.rs`:
 /// `infinite_hourglass_counts_upkeep_pumps_all_creatures_and_allows_upkeep_removal`
 /// and `self_only_time_and_lore_counter_arrivals_never_target_clock_score`.
-/// None prints a targeted lore/time placement or calls `clock_score` (#166).
+/// `Chong and Lily, Nomads` offers an optional set of own Saga targets on
+/// attack; `chong_and_lily_choose_multiple_nonfinal_sagas` plays that mode
+/// through the AI and checks the neutral final chapter and illegal targets.
 ///
 /// The two assertions above the list are what make it mean something.
 /// `signed` proves the walk reaches real `AddCounter` effects at all — the
@@ -86,6 +87,7 @@ fn only_the_named_cards_put_a_lore_or_time_counter_on_anything() {
     // failure message and not a number to bump.
     const REACHABLE_CLOCKS: &[&str] = &[
         "As Foretold",
+        "Chong and Lily, Nomads",
         "Cursed Recording",
         "Hourglass of the Lost",
         "Infinite Hourglass",

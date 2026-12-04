@@ -1,9 +1,10 @@
 //! What this particular graphics driver cannot be trusted with.
 //!
-//! Two entries, and the hope is that it stays two. The rule for anything that
-//! lands here: it is a **measured** defect in a named driver, not a guess and
-//! not a precaution, and the measurement is written down in `docs/mobile.md`
-//! beside it.
+//! Three entries, and the hope is that it stays three. The rule for anything
+//! that lands here: it is a **measured** defect in a named driver, not a guess
+//! and not a precaution, and the measurement is written down beside it
+//! (`docs/mobile.md` for the phones' two; the third, a software rasteriser
+//! asked for every feature it lists, in [`render_settings`]).
 //!
 //! The condition should be the *adapter* wherever it can be, and not the
 //! operating system: a GPU family is what has a bug, so `cfg(target_os =
@@ -15,10 +16,13 @@
 //! `get_pixel10_driver_version`, which compares the name against one literal
 //! string. A Pixel 11 is not that string, falls through, and crashes on its
 //! first frame. [`disabled_features`] is the one thing here that *cannot*
-//! ask, and it says why.
+//! ask, and it says why; [`render_settings`] is built at the same moment and
+//! asks anyway, by looking the adapter up once before bevy does.
 
-use bevy::render::settings::WgpuFeatures;
+use bevy::prelude::*;
+use bevy::render::settings::{WgpuFeatures, WgpuSettings, WgpuSettingsPriority};
 use bevy::render::view::Msaa;
+use std::time::Duration;
 
 /// The multisampling a camera should ask for on this adapter.
 ///
@@ -97,5 +101,208 @@ pub fn disabled_features() -> Option<WgpuFeatures> {
         Some(WgpuFeatures::INDIRECT_FIRST_INSTANCE)
     } else {
         None
+    }
+}
+
+/// The renderer's settings: [`disabled_features`], and on a software
+/// rasteriser WebGPU's features and limits instead of everything the
+/// adapter reports.
+///
+/// bevy's default (`WgpuSettingsPriority::Functionality`) asks the device for
+/// every feature the adapter lists. On a GPU's driver that is what the
+/// driver has been tested with. On lavapipe it is not: on Ubuntu 26.04 ARM in
+/// a Parallels VM (no 3D for a Linux guest there) the adapter listed a
+/// feature that `wgpu-hal` then could not turn on, and the client stopped
+/// before its first frame; with `WGPU_SETTINGS_PRIO=webgpu` the same build
+/// drew the lobby, the deck builder and the lists (04.12.2026, the ARM
+/// profile runner). A player on Linux without a GPU driver gets lavapipe the
+/// same way, from Mesa's own package, and so the same stop.
+///
+/// The client asks for nothing beyond WebGPU anyway: the browser build runs
+/// on exactly that set, and everything bevy would gain from the rest
+/// (indirect first instance, multi-draw) is speed a CPU does not have to
+/// give. So a CPU adapter gets WebGPU's set, and a GPU keeps bevy's default.
+///
+/// The settings are built before a device exists, so the adapter is asked
+/// first, with the options bevy will ask with ([`AdapterProbe::ask`]): a
+/// second instance, dropped before bevy makes its own, and what it took is
+/// logged. A `WGPU_SETTINGS_PRIO` in the environment is a choice somebody
+/// made, and stands without asking. A browser has no software adapter of
+/// ours to ask about, and is not asked.
+#[must_use]
+pub fn render_settings() -> (WgpuSettings, Option<AdapterProbe>) {
+    let mut settings = WgpuSettings {
+        disabled_features: disabled_features(),
+        ..default()
+    };
+    if bevy::render::settings::settings_priority_from_env().is_some() {
+        return (settings, None);
+    }
+    let probe = AdapterProbe::ask(&settings);
+    if probe.as_ref().is_some_and(|probe| probe.software) {
+        settings.priority = WgpuSettingsPriority::WebGPU;
+    }
+    (settings, probe)
+}
+
+/// What [`render_settings`] found when it asked for the adapter.
+#[derive(Resource, Clone, Debug, PartialEq, Eq)]
+pub struct AdapterProbe {
+    /// The adapter's name, as `RenderAdapterInfo` will give it.
+    pub name: String,
+    /// Its backend (`Vulkan`, `Dx12`, `Metal`).
+    pub backend: String,
+    /// It rasterises on the CPU (lavapipe, WARP, `SwiftShader`): asked for
+    /// WebGPU's features and limits.
+    pub software: bool,
+    /// How long asking took, instance included.
+    pub took: Duration,
+}
+
+impl AdapterProbe {
+    /// Asks for the adapter bevy's `initialize_renderer` will be given: the
+    /// same backends, power preference and fallback, the same
+    /// `WGPU_ADAPTER_NAME`, and no surface, because at `RenderPlugin::build`
+    /// the window does not exist yet and bevy has none either. The
+    /// instance's debugging flags are left out: they make an instance slower
+    /// and change no adapter. `None` when no backend is set or no adapter
+    /// answers, and bevy then says so itself.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub fn ask(settings: &WgpuSettings) -> Option<Self> {
+        let backends = settings.backends?;
+        let started = std::time::Instant::now();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends,
+            flags: settings
+                .instance_flags
+                .difference(wgpu::InstanceFlags::advanced_debugging()),
+            memory_budget_thresholds: settings.instance_memory_budget_thresholds,
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let adapter = bevy::tasks::block_on(pick_adapter(&instance, settings, backends))?;
+        let info = adapter.get_info();
+        Some(Self {
+            software: is_software(info.device_type),
+            name: info.name,
+            backend: format!("{:?}", info.backend),
+            took: started.elapsed(),
+        })
+    }
+
+    /// A browser build: never asked.
+    #[cfg(target_arch = "wasm32")]
+    #[must_use]
+    pub fn ask(_settings: &WgpuSettings) -> Option<Self> {
+        None
+    }
+
+    /// The log line, once there is a logger.
+    #[must_use]
+    pub fn line(&self) -> String {
+        let asked = if self.software {
+            "a software rasteriser, asked for WebGPU's features and limits"
+        } else {
+            "asked for every feature it has"
+        };
+        format!(
+            "adapter {} ({}), looked up in {} ms: {asked}",
+            self.name,
+            self.backend,
+            self.took.as_millis()
+        )
+    }
+}
+
+/// Says what [`render_settings`] found, at `Startup`: it ran before
+/// `LogPlugin` was built.
+pub fn say_what_was_probed(probe: Option<Res<AdapterProbe>>) {
+    if let Some(probe) = probe {
+        info!("{}", probe.line());
+    }
+}
+
+/// Whether an adapter of this type gets WebGPU's set: only one that
+/// rasterises on the CPU.
+#[must_use]
+pub fn is_software(device: wgpu::DeviceType) -> bool {
+    device == wgpu::DeviceType::Cpu
+}
+
+/// bevy's own choice of adapter (`initialize_renderer`): by name when
+/// `WGPU_ADAPTER_NAME` (or the settings) names one and an adapter's name
+/// holds it, else the instance's pick.
+#[cfg(not(target_arch = "wasm32"))]
+async fn pick_adapter(
+    instance: &wgpu::Instance,
+    settings: &WgpuSettings,
+    backends: wgpu::Backends,
+) -> Option<wgpu::Adapter> {
+    let named = std::env::var("WGPU_ADAPTER_NAME")
+        .ok()
+        .map(|name| name.to_lowercase())
+        .or_else(|| settings.adapter_name.clone());
+    if let Some(named) = named {
+        for adapter in instance.enumerate_adapters(backends).await {
+            if adapter
+                .get_info()
+                .name
+                .to_lowercase()
+                .contains(&named.to_lowercase())
+            {
+                return Some(adapter);
+            }
+        }
+    }
+    let force_fallback_adapter = std::env::var("WGPU_FORCE_FALLBACK_ADAPTER")
+        .map_or(settings.force_fallback_adapter, |v| {
+            !(v.is_empty() || v == "0" || v == "false")
+        });
+    instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: settings.power_preference,
+            force_fallback_adapter,
+            compatible_surface: None,
+            apply_limit_buckets: false,
+        })
+        .await
+        .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_cpu_adapter_is_asked_for_webgpu_s_set() {
+        assert!(is_software(wgpu::DeviceType::Cpu));
+        for gpu in [
+            wgpu::DeviceType::DiscreteGpu,
+            wgpu::DeviceType::IntegratedGpu,
+            wgpu::DeviceType::VirtualGpu,
+            wgpu::DeviceType::Other,
+        ] {
+            assert!(!is_software(gpu), "{gpu:?}");
+        }
+    }
+
+    #[test]
+    fn the_log_line_says_what_was_asked_for() {
+        let probe = AdapterProbe {
+            name: "llvmpipe (LLVM 20.1.2, 128 bits)".into(),
+            backend: "Vulkan".into(),
+            software: true,
+            took: Duration::from_millis(37),
+        };
+        assert_eq!(
+            probe.line(),
+            "adapter llvmpipe (LLVM 20.1.2, 128 bits) (Vulkan), looked up in 37 ms: \
+             a software rasteriser, asked for WebGPU's features and limits"
+        );
+        let gpu = AdapterProbe {
+            software: false,
+            ..probe
+        };
+        assert!(gpu.line().ends_with("asked for every feature it has"));
     }
 }

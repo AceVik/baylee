@@ -219,10 +219,11 @@ fn the_panel_survives_the_rebuild_the_arming_press_causes() {
     let (panel, shown, rows) = menu_panel(&mut app).expect("a panel");
     assert!(shown, "the menu is open");
     assert_eq!(
-        rows, 11,
+        rows, 12,
         "three ways out and what leaving costs, the report row, the \
-         settings' row, music controls, the priority sound's switch, a rule, \
-         the version and Scryfall's attribution"
+         settings' row, music controls, the priority sound's switch, the \
+         updater's row (hidden with nothing to say), a rule, the version \
+         and Scryfall's attribution"
     );
     // The shelf's own children, less the two casts: those are spawned
     // with the shelf and exempt from its rebuild, so counting them would
@@ -581,7 +582,12 @@ fn the_menu_s_settings_row_asks_the_lobby_and_is_dead_without_one() {
     assert!(!menu_actions(&mut app).contains(&MenuAction::Settings));
 
     let mut app = bar_of(duel_with(false));
-    app.insert_resource(crate::LobbyState::new());
+    // A lobby behind the table, as the lobby tells it (`lobby::outside`).
+    app.insert_resource(crate::outside::Behind {
+        lobby: true,
+        tower_run: false,
+        ..Default::default()
+    });
     open_the_menu(&mut app);
     let lines = said(&mut app);
     assert!(
@@ -682,20 +688,14 @@ fn a_spectator_is_offered_no_way_to_sort_a_hand() {
 
 #[test]
 fn tower_game_menu_says_leaving_pauses_the_duel_in_both_languages() {
-    let run_id = uuid::Uuid::now_v7();
-    let game_id = uuid::Uuid::now_v7();
     let mut app = bar_of(duel_with(false));
-    let mut lobby = crate::LobbyState::from_settings(crate::settings::ClientSettings::default());
-    lobby.echoes.seat_for_test(run_id, game_id);
-    lobby
-        .lobby
-        .enter_challenge(baylee_client_core::lobby::SeatHandover {
-            game_id: game_id.to_string(),
-            seat: 0,
-            seat_token: "st".into(),
-            local: false,
-        });
-    app.insert_resource(lobby);
+    // A duel of the Tower run the lobby is on, as the lobby tells it
+    // (`lobby::outside`; what makes it one is tested there).
+    app.insert_resource(crate::outside::Behind {
+        lobby: true,
+        tower_run: true,
+        ..Default::default()
+    });
 
     open_the_menu(&mut app);
     let en_lines = said(&mut app);

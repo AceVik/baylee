@@ -6,7 +6,7 @@ use bevy::prelude::*;
 #[cfg(not(target_arch = "wasm32"))]
 mod admission;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use admission::MatchLooks;
+pub(crate) use admission::{Art, MatchLooks};
 mod framing;
 mod preview;
 #[cfg(test)]
@@ -225,8 +225,14 @@ pub(crate) fn install(app: &mut App) {
     );
     #[cfg(not(target_arch = "wasm32"))]
     app.init_resource::<MatchLooks>()
+        .init_resource::<Art>()
         .add_systems(OnEnter(crate::DuelPhase::Closed), admission::leave)
-        .add_systems(Update, admission::refresh.before(crate::DuelSet::Present));
+        .add_systems(
+            Update,
+            admission::refresh
+                .after(crate::outside::TellTheTable)
+                .before(crate::DuelSet::Present),
+        );
     preview::install(app);
     app.add_systems(
         Update,

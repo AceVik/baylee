@@ -70,6 +70,7 @@ codegen [--check | --tables | --registry]  # narrow modes need no corpus
 codegen --reclaim "<card>" --scripts <upstream-cardsfolder> [--check]
 codegen --promote-generated "<card>" --scripts <upstream-cardsfolder> [--check]
 codegen --complete-stub "<card>" --scripts <upstream-cardsfolder> [--check]
+codegen --complete-partial "<card>" --scripts <upstream-cardsfolder> [--check]
 codegen --hold-back "<card>" --hold-back-reason "<review finding>" [--check]
 codegen --hold-back-file <names.txt> --hold-back-reason "<review finding>" [--check]
 validate
@@ -78,6 +79,8 @@ adopt --name "<card>"             # hand-own a generated card
 refresh-oracle
 scryfall-cache                    # fill the payload cache (bulk)
 explain --name "<card>"
+batch --count 25 [--dry-run]
+batch --card "<card>" [--card "<card>"] [--dry-run | --check]
 card-batch --cards "A,B"
 transcode-report [--stubs]
 cross-read
@@ -94,6 +97,15 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
 - Scryfall: `fetch_named` answers cached payloads from disk, else fetches one card. Fill a cold cache in bulk (`scryfall::fill_from_bulk`, `oracle_cards`), matched on ledger `oracle_id`, never name. Bulk never fails; gaps fetch singly.
 - `data/scryfall-cache` (`--cache` default) is gitignored; copy it into a fresh worktree or codegen fails at the lines stage.
 - Never run full `codegen` without the corpus: it rewrites every machine-owned card as a stub. `--tables` regenerates the four compiled-pool tables after a hand-edited card or a `baylee_cards_codegen::lines` change. A newly added hand-owned card first needs `--registry`: it reconciles placement, the card module list and registry, and preserves every existing implementation. Rebuild and run `--tables` afterwards so the compiled-pool tables include the new card.
+- `batch --count N` measures the current reader's reach and selects eligible
+  paper admissions in ledger order. `batch --card "<card>"` takes an explicit
+  selection. The admission pass renders those sources, adds their pool and
+  registry entries, and files new tokens they reference. After rebuilding the
+  pool, the command regenerates and checks the compiled tables, verifies the
+  same selection against its pinned printings, and runs `validate`. An
+  explicit selection is reusable with `--check`. Keep the working tree's
+  `data/scryfall-cache` populated for the compiled tables and validation.
+  Reviewed existing stubs use the separate `codegen --complete-stub` command.
 - `codegen --reclaim` returns only explicitly named `Implemented` cards to
   generator ownership after their readers catch up. Repeat the flag to select
   several. It uses cached pinned printings and existing subtype assignments,
@@ -114,6 +126,12 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
   cards, tables, registries or indices; run `codegen --tables` separately and
   then the card tests, validation and gates. The full contract is in
   `docs/cards.md`.
+- `codegen --complete-partial` takes explicitly named, audited hand-owned
+  `Partial` cards and plans their fully read generator output against their
+  cached pinned printings. Repeat the flag to select several. The preview
+  exits nonzero while there are changes. After applying, use the same
+  selection with `--check` to verify the output byte for byte. Run
+  `codegen --tables` separately. The full contract is in `docs/cards.md`.
 - `codegen --complete-stub` finishes only explicitly named existing
   machine-owned stubs whose local scripts are now fully read. Repeat the flag
   for multiple names. It shares reclamation's pinned printing/Oracle/index/path

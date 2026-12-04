@@ -50,6 +50,7 @@ impl Placement {
             format: self.format,
             decks: self.decks,
             replica: Some(self.role()),
+            ai_seats: 0,
         }
     }
     fn matches(self, binding: Binding) -> bool {

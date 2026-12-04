@@ -41,7 +41,7 @@ pub(super) fn plan_with_mode(
     );
     let names: BTreeSet<_> = names.iter().collect();
     let ledger = ledger::IndexLedger::from_rows(&baylee_cards_index::ROWS)?;
-    let completing = if mode == Mode::CompleteStub {
+    let completing = if mode.allows_untested() {
         names
             .iter()
             .map(|name| Ok(ledger.entry_named(name)?.oracle_id.clone()))
@@ -49,7 +49,10 @@ pub(super) fn plan_with_mode(
     } else {
         BTreeSet::new()
     };
-    let holds = crate::coverage_holds::load_completing_stubs(root, &completing)?;
+    let holds = crate::coverage_holds::load_completing(root, &completing)?;
+    let rule_holds = (mode == Mode::CompletePartial)
+        .then(|| crate::batch::held_back_set(root))
+        .transpose()?;
     let cards_dir = root.join(crate::layout::SETS_DIR);
     let files = crate::card_files(&cards_dir)?;
     let cats = crate::hold_back::compiled_catalogs();
@@ -80,6 +83,13 @@ pub(super) fn plan_with_mode(
     for name in names {
         let row = ledger.entry_named(name)?;
         if selected.insert(row.index) {
+            anyhow::ensure!(
+                !rule_holds
+                    .as_ref()
+                    .is_some_and(|held| held.contains(&row.oracle_id, &row.name)),
+                "{} is held back for rules review in data/held-back.tsv",
+                row.name
+            );
             let path = files
                 .get(&crate::front_face_slug(&row.name))
                 .with_context(|| format!("no card file for {name}"))?;
@@ -92,6 +102,11 @@ pub(super) fn plan_with_mode(
         &sources,
     )?) {
         syn::parse_file(&formatted).context("generated source must be valid Rust syntax")?;
+        anyhow::ensure!(
+            !card.verify_only || formatted == card.original,
+            "{} is already generator-owned and differs from the current output; review it separately",
+            card.path.display()
+        );
         card.generated = formatted;
     }
     Ok(Plan { cards, mode })
@@ -101,6 +116,9 @@ impl RenderContext<'_> {
     fn card(&self, row: &ledger::LedgerEntry, path: &Path) -> anyhow::Result<CardPlan> {
         let original = fs::read_to_string(path)?;
         let printing = identity::pinned_printing(self.cache, row, &original, self.mode)?;
+        if self.mode == Mode::CompletePartial {
+            crate::printings::require_printed_oracle(&printing)?;
+        }
         let slug = crate::front_face_slug(&row.name);
         let canonical = crate::layout::path_for(&row.name, &row.set, &slug)?;
         anyhow::ensure!(
@@ -118,7 +136,7 @@ impl RenderContext<'_> {
         let tested = self.tested_slugs.contains(&slug);
         let implemented = self.holds.accepts_tests(&row.oracle_id, tested);
         anyhow::ensure!(
-            self.mode == Mode::CompleteStub || implemented,
+            self.mode.allows_untested() || implemented,
             "{} needs accepted canonical card tests",
             row.name
         );
@@ -126,9 +144,19 @@ impl RenderContext<'_> {
             .lookup
             .script(&row.name)
             .with_context(|| format!("{} has no reference script", row.name))?;
+        let vanilla_allowed = self.mode == Mode::CompleteStub
+            || (self.mode == Mode::CompletePartial
+                && printing
+                    .card_faces
+                    .as_ref()
+                    .is_none_or(|faces| faces.len() < 2)
+                && printing
+                    .oracle_text
+                    .as_deref()
+                    .is_some_and(|text| text.trim().is_empty()));
         anyhow::ensure!(
             scriptgen::transcode(&script, self.cats, self.tokens).is_some()
-                || (self.mode == Mode::CompleteStub && scriptgen::is_vanilla(&script)),
+                || (vanilla_allowed && scriptgen::is_vanilla(&script)),
             "{} is not fully read: {:?}",
             row.name,
             scriptgen::refusal_reason(&script, self.cats, self.tokens)
@@ -147,6 +175,13 @@ impl RenderContext<'_> {
             "{} generated identity or path changed",
             row.name
         );
+        if self.mode == Mode::CompletePartial {
+            anyhow::ensure!(
+                !generated.contains("// FIXME(codegen): unknown type-line word"),
+                "{} has a printed type line the compiled subtype catalog cannot read",
+                row.name
+            );
+        }
         let coverage = if implemented {
             "Coverage::Implemented"
         } else {
@@ -162,6 +197,7 @@ impl RenderContext<'_> {
         Ok(CardPlan {
             path: path.to_path_buf(),
             resolved_path,
+            verify_only: self.mode == Mode::CompletePartial && stubgen::is_machine_owned(&original),
             original,
             generated,
             implemented,

@@ -1010,7 +1010,7 @@ pub(in crate::hud) fn syntax_for_surface(
     let has_oracle = surface.keys.contains(&Key::Oracle);
     let has_facts = surface.pool_facts().is_some();
     let has_lists = surface.lists().is_some();
-    crate::buildui::pool::SYNTAX
+    baylee_client_core::cardquery::SYNTAX
         .iter()
         .copied()
         .filter(|(example, _)| match *example {

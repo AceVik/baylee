@@ -28,23 +28,27 @@ fn switch<M: Component>(
     marker: M,
     flip: fn(&mut crate::settings::ClientSettings),
 ) -> Entity {
-    let metrics = menu_metrics();
-    let button = crate::lobby::button(
+    // The menu's secondary button at its own size: the face the lobby's
+    // buttons wear, with no press of the lobby's on it.
+    let button = crate::hud::answer_sized(
         commands,
         fonts,
-        metrics,
         "",
-        crate::lobby::Press::Shared(crate::lobby::SharedPress::PickerNothing),
-        palette::PANEL,
-        true,
+        crate::hud::ButtonWeight::Secondary,
+        None,
+        BUTTON_H,
+        LABEL_PT,
     );
     commands
         .entity(button)
-        .remove::<crate::lobby::Press>()
+        .entry::<Node>()
+        .and_modify(|mut node| node.justify_content = JustifyContent::Center);
+    commands
+        .entity(button)
         .insert(UiButton)
         .with_child((
             Text::new(""),
-            crate::hud::tf(fonts, metrics.text),
+            crate::hud::tf(fonts, LABEL_PT),
             TextColor(palette::INK),
             marker,
             Pickable::IGNORE,

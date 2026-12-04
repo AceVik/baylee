@@ -21,10 +21,13 @@ pub(crate) enum AuraMode {
     Found,
     /// Leaderboard podium (top 3) or self-row metallic shimmer.
     Podium,
-    /// League-adaptive Queue CTA ("Gegner suchen"): Ready/Idle breathing sheen &
-    /// subtle rim, plus Hover bright surge + orbiting specular edge glint via `boost`.
+    /// League-adaptive Queue CTA ("Gegner suchen"): an enamel plaque in its
+    /// frame, lit by the league's hearth. The pointer (`boost`) fills the
+    /// frame's channel with light and sends two glints round it, a press
+    /// pushes its head in, a click sends one ring out.
     QueueCta,
-    /// Subdued calm satin frame for Disabled or Recover states.
+    /// The same plaque asleep, for Disabled or Recover states: its shade and
+    /// a trace of its light, nothing that moves.
     Disabled,
 }
 
@@ -421,6 +424,14 @@ pub(super) struct RankedAuraParams {
     pub(super) intensity: f32,
     pub(super) motion: f32,
     pub(super) boost: f32,
+    /// How far a press has pushed the face in, 0 to 1.
+    pub(super) press: f32,
+    /// A click's flare ([`ClickPulse::energy`]), 1 at the click.
+    pub(super) pulse: f32,
+    /// Physical pixels per logical pixel where the face is drawn.
+    pub(super) scale: f32,
+    /// Padding to the 16-byte boundary a uniform needs.
+    pub(super) pad: f32,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -435,14 +446,79 @@ impl UiMaterial for RankedAuraMaterial {
     }
 }
 
-fn build_params(aura: RankedAura, boost: f32, still: bool) -> RankedAuraParams {
+/// What the pointer is doing to a face, as its light reads it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Touch {
+    /// The hover's warmth, 0 to 1.
+    pub(super) boost: f32,
+    /// The press's depth, 0 to 1.
+    pub(super) press: f32,
+    /// The click's flare, 1 at the click and falling.
+    pub(super) pulse: f32,
+}
+
+impl Touch {
+    /// From the face's [`Feel`] (its warmth is negative under a press) and
+    /// its [`ClickPulse`], where it has them.
+    fn of(feel: Option<&Feel>, pulse: Option<&ClickPulse>) -> Self {
+        let warmth = feel.map_or(0.0, |f| f.warmth);
+        Self {
+            boost: warmth.clamp(0.0, 1.0),
+            press: (-warmth).clamp(0.0, 1.0),
+            pulse: pulse.map_or(0.0, |p| p.energy.clamp(0.0, 1.0)),
+        }
+    }
+}
+
+fn build_params(aura: RankedAura, touch: Touch, scale: f32, still: bool) -> RankedAuraParams {
     RankedAuraParams {
         accent: aura.accent.to_linear().to_vec4(),
         secondary: aura.secondary.to_linear().to_vec4(),
         mode: aura.mode.as_f32(),
         intensity: aura.intensity,
         motion: if still { 0.0 } else { 1.0 },
-        boost: boost.clamp(0.0, 1.0),
+        boost: touch.boost.clamp(0.0, 1.0),
+        press: touch.press.clamp(0.0, 1.0),
+        pulse: touch.pulse.clamp(0.0, 1.0),
+        scale: if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        },
+        pad: 0.0,
+    }
+}
+
+/// Physical pixels per logical pixel where the UI is drawn: the window's
+/// scale times the UI's own. A face laid out already says it itself
+/// ([`ComputedNode::inverse_scale_factor`]); this is for the frame it is
+/// dressed in, before its first layout.
+fn screen_scale(window: Option<&Window>, ui: Option<&UiScale>) -> f32 {
+    window.map_or(1.0, Window::scale_factor) * ui.map_or(1.0, |s| s.0)
+}
+
+/// The radius of a node's padding box, which is where its light lies: each
+/// corner's own radius less the border beside it, where both are pixels.
+/// With the node's outer radius the light's corners stood off the border's
+/// inner edge, and a line drawn along that edge left it at every corner.
+fn padding_box_radius(node: &Node) -> BorderRadius {
+    let within = |corner: CornerRadius, beside: Val, above: Val| match (corner, beside, above) {
+        (
+            CornerRadius {
+                x: Val::Px(r),
+                y: Val::Auto,
+            },
+            Val::Px(a),
+            Val::Px(b),
+        ) => CornerRadius::from(Val::Px((r - a.max(b)).max(0.0))),
+        _ => corner,
+    };
+    let (radius, border) = (node.border_radius, node.border);
+    BorderRadius {
+        top_left: within(radius.top_left, border.left, border.top),
+        top_right: within(radius.top_right, border.right, border.top),
+        bottom_right: within(radius.bottom_right, border.right, border.bottom),
+        bottom_left: within(radius.bottom_left, border.left, border.bottom),
     }
 }
 
@@ -454,6 +530,7 @@ type DressFaces<'w, 's> = Query<
         Entity,
         &'static RankedAura,
         Option<&'static Feel>,
+        Option<&'static ClickPulse>,
         Option<&'static Node>,
     ),
     Undressed,
@@ -463,20 +540,25 @@ fn dress(
     mut commands: Commands,
     prefs: Option<Res<crate::prefs::Prefs>>,
     faces: DressFaces<'_, '_>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Option<Res<UiScale>>,
     materials: Option<ResMut<Assets<RankedAuraMaterial>>>,
 ) {
     let Some(mut materials) = materials else {
         return;
     };
+    if faces.is_empty() {
+        return;
+    }
     let still = prefs.as_deref().is_some_and(|p| p.all().reduce_motion);
-    for (entity, aura, feel, node) in &faces {
+    let scale = screen_scale(windows.iter().next(), ui_scale.as_deref());
+    for (entity, aura, feel, pulse, node) in &faces {
         let radius = node.map_or_else(
             || BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-            |n| n.border_radius,
+            padding_box_radius,
         );
-        let boost = feel.map_or(0.0, |f| f.warmth.clamp(0.0, 1.0));
         let handle = materials.add(RankedAuraMaterial {
-            params: build_params(*aura, boost, still),
+            params: build_params(*aura, Touch::of(feel, pulse), scale, still),
         });
         let mat_handle = handle.clone();
         commands
@@ -515,12 +597,18 @@ type AuraFaceQuery<'w, 's> = Query<
         Ref<'static, RankedAura>,
         &'static RankedAuraSurface,
         Option<Ref<'static, Feel>>,
+        Option<Ref<'static, ClickPulse>>,
+        Option<Ref<'static, ComputedNode>>,
     ),
 >;
 
+/// Writes a face's light where its aura, the pointer's touch on it, its
+/// scale or the motion preference changed; never at rest.
 fn drive(
     prefs: Option<Res<crate::prefs::Prefs>>,
     faces: AuraFaceQuery<'_, '_>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Option<Res<UiScale>>,
     materials: Option<ResMut<Assets<RankedAuraMaterial>>>,
 ) {
     let Some(mut materials) = materials else {
@@ -528,13 +616,27 @@ fn drive(
     };
     let switched = prefs.as_ref().is_some_and(Res::is_changed);
     let still = prefs.as_deref().is_some_and(|p| p.all().reduce_motion);
-    for (aura, surface, feel) in &faces {
-        let feel_changed = feel.as_ref().is_some_and(Ref::is_changed);
-        if !switched && !aura.is_changed() && !feel_changed {
+    for (aura, surface, feel, pulse, computed) in &faces {
+        let touched = feel.as_ref().is_some_and(Ref::is_changed)
+            || pulse.as_ref().is_some_and(Ref::is_changed);
+        let laid_out = computed.as_ref().is_some_and(Ref::is_changed);
+        if !switched && !aura.is_changed() && !touched && !laid_out {
             continue;
         }
-        let boost = feel.as_deref().map_or(0.0, |f| f.warmth.clamp(0.0, 1.0));
-        let next = build_params(*aura, boost, still);
+        // A face not laid out yet has no size and no scale of its own.
+        let scale = computed
+            .as_deref()
+            .filter(|c| c.size().x > 0.0 && c.inverse_scale_factor() > 0.0)
+            .map_or_else(
+                || screen_scale(windows.iter().next(), ui_scale.as_deref()),
+                |c| c.inverse_scale_factor().recip(),
+            );
+        let next = build_params(
+            *aura,
+            Touch::of(feel.as_deref(), pulse.as_deref()),
+            scale,
+            still,
+        );
         if let Some(mat) = materials.get(&surface.0)
             && mat.params != next
             && let Some(mut mat) = materials.get_mut(&surface.0)
@@ -548,12 +650,20 @@ pub(super) fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>() {
         return;
     }
+    // Before the UI's own sets and before the asset events are sent, so a
+    // face dressed this frame, or touched this frame, is drawn with this
+    // frame's light and not a frame later (`crates/baylee-client/CLAUDE.md`
+    // §"Frames and graphics settings").
     app.add_plugins(UiMaterialPlugin::<RankedAuraMaterial>::default())
         .add_systems(
             PostUpdate,
             (dress, drive)
                 .chain()
                 .before(bevy::ui::UiSystems::Prepare)
+                .before(bevy::ui::UiSystems::Content)
+                .before(bevy::ui::UiSystems::Layout)
+                .before(bevy::ui::UiSystems::Stack)
+                .before(bevy::asset::AssetEventSystems)
                 .run_if(in_state(crate::DuelPhase::Closed)),
         );
 }
@@ -562,27 +672,168 @@ pub(super) fn install(app: &mut App) {
 mod tests {
     use super::*;
 
+    const SHADER: &str = include_str!("../../shaders/ranked_aura.wesl");
+
+    /// The body of `fn name(…) … { … }` in the shader, signature included.
+    fn shader_fn(name: &str) -> &'static str {
+        let head = format!("\nfn {name}(");
+        let start = SHADER
+            .find(&head)
+            .unwrap_or_else(|| panic!("no `fn {name}` in the shader"));
+        let end = SHADER[start + 1..]
+            .find("\n}\n")
+            .unwrap_or_else(|| panic!("`fn {name}` does not end"));
+        &SHADER[start + 1..start + 1 + end + 2]
+    }
+
+    fn rest(aura: RankedAura) -> RankedAuraParams {
+        build_params(aura, Touch::default(), 1.0, false)
+    }
+
+    fn hovered(aura: RankedAura, boost: f32) -> RankedAuraParams {
+        let touch = Touch {
+            boost,
+            ..Touch::default()
+        };
+        build_params(aura, touch, 1.0, false)
+    }
+
     #[test]
     fn ranked_aura_shader_validates_under_naga() {
-        let prelude = r"
-struct Globals {
+        // What the imports bring in, in the shapes bevy and `noise.wesl`
+        // declare them.
+        let prelude = format!(
+            "
+struct Globals {{
     time: f32,
     delta_time: f32,
     frame_count: u32,
-}
-struct UiVertexOutput {
+}}
+struct UiVertexOutput {{
     @location(0) uv: vec2<f32>,
-    @location(1) size: vec2<f32>,
+    @location(1) border_widths: vec4<f32>,
     @location(2) border_radius_x: vec4<f32>,
-}
-";
-        let raw = include_str!("../../shaders/ranked_aura.wesl");
-        let stripped: String = raw
-            .lines()
-            .filter(|line| !line.trim_start().starts_with("import "))
-            .collect::<Vec<_>>()
-            .join("\n");
-        crate::cardmat::tests::check_wgsl(&stripped, prelude);
+    @location(3) border_radius_y: vec4<f32>,
+    @location(4) @interpolate(flat) size: vec2<f32>,
+    @builtin(position) position: vec4<f32>,
+}}
+{}",
+            include_str!("../../shaders/noise.wesl")
+        );
+        crate::cardmat::tests::check_wgsl(SHADER, &prelude);
+    }
+
+    /// The flicker under the pointer (owner, 04.12.2026): the sheen's pace
+    /// followed the hover, so its place was the clock times a factor that
+    /// was easing, and it stood somewhere else on every frame of the ease.
+    /// Now the clock is read only where the pointer is not known, and the
+    /// plaque is drawn only from what was read there.
+    #[test]
+    fn the_pointer_never_reaches_the_plaque_s_clock() {
+        for clocked in ["plaque_clock", "plaque_motes"] {
+            let body = shader_fn(clocked);
+            assert!(
+                body.contains("t: f32") && !body.contains("params."),
+                "`{clocked}` reads the clock and must not read the pointer"
+            );
+        }
+        let plaque = shader_fn("plaque");
+        assert!(
+            plaque.contains("params.boost") && plaque.contains("clock: PlaqueClock"),
+            "`plaque` is where the pointer's light is drawn, from the clock's phases"
+        );
+        assert!(
+            !plaque.contains("globals")
+                && !plaque.contains(" t: f32")
+                && !plaque.contains("(t: f32"),
+            "`plaque` has no clock of its own to scale by the pointer"
+        );
+    }
+
+    /// `globals.time` wraps to zero after an hour. A phase is the clock
+    /// over a period, so a period the hour is a whole multiple of stands
+    /// in the same place before the wrap and after it.
+    #[test]
+    fn the_plaque_s_clock_wraps_unseen() {
+        const HOUR: f32 = 3600.0;
+        let whole = |turns: f32| (turns - turns.round()).abs() < 1e-3;
+        for period in [
+            "BREATH_PERIOD",
+            "SHEEN_PERIOD",
+            "SURGE_PERIOD",
+            "LAP_PERIOD",
+            "WINK_PERIOD",
+        ] {
+            let seconds = crate::cardmat::tests::wgsl_const(SHADER, period);
+            assert!(
+                seconds > 0.0 && whole(HOUR / seconds),
+                "{period} = {seconds} s does not divide the hour"
+            );
+        }
+        // A mote's pace is a number of climbs an hour, and every column's
+        // is whole: the base and the step between columns both are.
+        for climbs in ["MOTE_CLIMBS", "MOTE_CLIMB_STEP"] {
+            let an_hour = crate::cardmat::tests::wgsl_const(SHADER, climbs);
+            assert!(an_hour > 0.0 && whole(an_hour), "{climbs} = {an_hour}");
+        }
+        assert!(
+            shader_fn("plaque_motes").contains("t * climbs / 3600.0"),
+            "a mote's age is its climbs an hour over the clock's hour"
+        );
+    }
+
+    /// The light is drawn where the button's own ornaments are: the
+    /// channel's light between the frame and the hairline, the jewels'
+    /// glow on the corner studs.
+    #[test]
+    fn the_plaque_s_light_lies_on_the_button_s_ornaments() {
+        use super::super::queue;
+        let channel = crate::cardmat::tests::wgsl_const(SHADER, "CHANNEL");
+        assert!((channel - queue::CTA_HAIRLINE_INSET).abs() < 1e-4);
+        let stud = crate::cardmat::tests::wgsl_const(SHADER, "STUD");
+        assert!((stud - queue::cta_stud_centre()).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_light_s_corners_follow_the_border_s_inner_edge() {
+        let framed = Node {
+            border: UiRect::all(Val::Px(2.0)),
+            border_radius: BorderRadius::all(Val::Px(10.0)),
+            ..default()
+        };
+        assert_eq!(padding_box_radius(&framed), BorderRadius::all(Val::Px(8.0)));
+        // No border, a pill and a relative radius are left as they are.
+        for node in [
+            Node {
+                border_radius: BorderRadius::all(Val::Px(6.0)),
+                ..default()
+            },
+            Node {
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            Node {
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Percent(50.0)),
+                ..default()
+            },
+        ] {
+            let inner = padding_box_radius(&node);
+            if node.border_radius == BorderRadius::MAX {
+                assert!(matches!(inner.top_left.x, Val::Px(r) if r > 1.0e6));
+            } else {
+                assert_eq!(inner, node.border_radius);
+            }
+        }
+        // A border wider than the radius leaves a square corner, not a
+        // negative one.
+        let thick = Node {
+            border: UiRect::all(Val::Px(4.0)),
+            border_radius: BorderRadius::all(Val::Px(3.0)),
+            ..default()
+        };
+        assert_eq!(padding_box_radius(&thick), BorderRadius::all(Val::Px(0.0)));
     }
 
     #[test]
@@ -612,43 +863,77 @@ struct UiVertexOutput {
             }
         }
 
-        let search = build_params(RankedAura::search(League::Diamond), 0.0, false);
+        let search = rest(RankedAura::search(League::Diamond));
         assert!((search.mode - 0.0).abs() < f32::EPSILON);
 
-        let found = build_params(RankedAura::found(League::Master), 0.0, false);
+        let found = rest(RankedAura::found(League::Master));
         assert!((found.mode - 1.0).abs() < f32::EPSILON);
 
-        let podium = build_params(RankedAura::self_row(), 0.5, false);
+        let podium = hovered(RankedAura::self_row(), 0.5);
         assert!((podium.mode - 2.0).abs() < f32::EPSILON);
 
-        let ready = build_params(RankedAura::queue_cta(League::Gold, true, false), 0.0, false);
+        let ready = rest(RankedAura::queue_cta(League::Gold, true, false));
         assert!((ready.mode - 3.0).abs() < f32::EPSILON);
         assert!((ready.boost - 0.0).abs() < f32::EPSILON);
 
-        let hovered = build_params(RankedAura::queue_cta(League::Gold, true, false), 1.0, false);
-        assert!((hovered.mode - 3.0).abs() < f32::EPSILON);
-        assert!((hovered.boost - 1.0).abs() < f32::EPSILON);
+        let lit = hovered(RankedAura::queue_cta(League::Gold, true, false), 1.0);
+        assert!((lit.mode - 3.0).abs() < f32::EPSILON);
+        assert!((lit.boost - 1.0).abs() < f32::EPSILON);
 
-        let recover = build_params(RankedAura::queue_cta(League::Gold, true, true), 0.0, false);
+        let recover = rest(RankedAura::queue_cta(League::Gold, true, true));
         assert!((recover.mode - 4.0).abs() < f32::EPSILON);
 
-        let disabled = build_params(
-            RankedAura::queue_cta(League::Gold, false, false),
-            0.0,
-            false,
-        );
+        let disabled = rest(RankedAura::queue_cta(League::Gold, false, false));
         assert!((disabled.mode - 4.0).abs() < f32::EPSILON);
+    }
+
+    /// One warmth carries the hover and the press ([`Feel::warmth`]): the
+    /// light reads them apart, and a click's flare beside them.
+    #[test]
+    fn the_light_reads_hover_press_and_click_apart() {
+        let cta = RankedAura::queue_cta(League::Gold, true, false);
+        let mut feel = Feel::new(tokens::CONTROL);
+        let mut pulse = cta_pulse();
+
+        feel.warmth = 0.6;
+        let over = Touch::of(Some(&feel), Some(&pulse));
+        assert_eq!((over.boost, over.press, over.pulse), (0.6, 0.0, 0.0));
+
+        feel.warmth = -0.8;
+        pulse.energy = 1.0;
+        let down = Touch::of(Some(&feel), Some(&pulse));
+        assert_eq!((down.boost, down.press, down.pulse), (0.0, 0.8, 1.0));
+
+        let params = build_params(cta, down, 2.0, false);
+        assert_eq!((params.press, params.pulse, params.scale), (0.8, 1.0, 2.0));
+        // A face with neither answers nothing, and a scale that is no scale
+        // is one.
+        assert_eq!(Touch::of(None, None), Touch::default());
+        assert_eq!(build_params(cta, down, 0.0, false).scale, 1.0);
+        assert_eq!(build_params(cta, down, f32::NAN, false).scale, 1.0);
+    }
+
+    fn cta_pulse() -> ClickPulse {
+        LeagueTheme::for_league(League::Gold).click_pulse()
     }
 
     #[test]
     fn ranked_aura_respects_reduce_motion_and_does_zero_writes_at_rest() {
         let cta = RankedAura::queue_cta(League::Platinum, true, false);
-        let moving = build_params(cta, 0.75, false);
+        let moving = hovered(cta, 0.75);
         assert!((moving.mode - 3.0).abs() < f32::EPSILON);
         assert!((moving.motion - 1.0).abs() < f32::EPSILON);
         assert!((moving.boost - 0.75).abs() < f32::EPSILON);
 
-        let still = build_params(cta, 0.75, true);
+        let still = build_params(
+            cta,
+            Touch {
+                boost: 0.75,
+                ..Touch::default()
+            },
+            1.0,
+            true,
+        );
         assert!((still.motion - 0.0).abs() < f32::EPSILON);
 
         let mut app = App::new();
@@ -659,15 +944,14 @@ struct UiVertexOutput {
         let handle = app
             .world_mut()
             .resource_mut::<Assets<RankedAuraMaterial>>()
-            .add(RankedAuraMaterial {
-                params: build_params(cta, 0.0, false),
-            });
+            .add(RankedAuraMaterial { params: rest(cta) });
         let face = app
             .world_mut()
             .spawn((
                 cta,
                 RankedAuraSurface(handle.clone()),
                 Feel::new(tokens::CONTROL),
+                cta_pulse(),
             ))
             .id();
         app.update();
@@ -691,5 +975,28 @@ struct UiVertexOutput {
         app.world_mut().get_mut::<Feel>(face).unwrap().warmth = 0.8;
         app.update();
         assert!(drain_modified(&mut app) > 0, "hover warmth updates aura");
+        let params = |app: &App| {
+            app.world()
+                .resource::<Assets<RankedAuraMaterial>>()
+                .get(&handle)
+                .unwrap()
+                .params
+        };
+        assert!((params(&app).boost - 0.8).abs() < f32::EPSILON);
+
+        // A click's flare reaches the light too, and so does the press.
+        app.world_mut().get_mut::<ClickPulse>(face).unwrap().energy = 0.5;
+        app.world_mut().get_mut::<Feel>(face).unwrap().warmth = -1.0;
+        app.update();
+        assert!(drain_modified(&mut app) > 0, "a click updates the aura");
+        let pressed = params(&app);
+        assert!((pressed.pulse - 0.5).abs() < f32::EPSILON);
+        assert!((pressed.press - 1.0).abs() < f32::EPSILON && pressed.boost == 0.0);
+
+        // Touched again with nothing changed in it: read, compared, not
+        // written.
+        app.world_mut().get_mut::<Feel>(face).unwrap().set_changed();
+        app.update();
+        assert_eq!(drain_modified(&mut app), 0, "an equal light is not written");
     }
 }

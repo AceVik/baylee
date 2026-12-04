@@ -6,6 +6,14 @@ the two lanes in use now are remote and cheap, which changes the constraint
 from "one at a time" to "what is each one actually good at". Maintained by
 the orchestrator; entries dated, newest first.
 
+## 2026-12-04 — Aggregate amount drain
+
+- Read the whole generated body before admitting a newly readable card.
+  Attack-cost exert and counter placement by a specific player still
+  need their own rules paths. In this batch, a printed any-number hand
+  choice exceeded the resolver's limit even though the count of targets
+  already supports an unbounded range.
+
 ## 2026-11-26 — Wave 18 public-view combat/owner filters (`OwnedBy`, `AttackingYouOrYourPlaneswalker`)
 
 - **Combat defender & owner filters are public-view readable**: `PublicObject.owner`
@@ -8904,3 +8912,32 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
 - `Modifier::CantAttackUnlessYouTap` needs cross-creature constraint exposure
   in `Pending::ChooseAttackers` before the house AI can safely declare attacks
   alongside the last untapped creature (*Hollow Warrior* held back until then).
+
+## 2026-12-03 — Measuring linked prepare spells
+
+- Read a linked prepare spell from the same reference checkout when measuring
+  coverage and when generating the card. Resolving the links raised the full
+  corpus count from 27,524 to 27,543 of 34,482 scripts. Seventeen of those
+  cards were eligible new paper admissions on the December 3 pool.
+- For Cheerful Osteomancer, a creature card in the opponent's graveyard and a
+  noncreature card in yours leave Raise Dead without a legal target. Cancelling
+  the target choice preserves both the exiled copy and the mana for another
+  attempt. A completed cast consumes both.
+
+## 2026-12-04 — Scoped Wave 2 paper drain
+
+- The pinned Forge corpus gave 27 new reads at the merged Wave 2 reader
+  revision. The first 26-card replay, after holding Mimeofacture,
+  reproduced the generated files but did not settle rules accuracy.
+  Review also held Night Dealings and Studious First-Year for search order
+  and ten self-preparing cards for the source's change of incarnation.
+  The audited 14-card run brought the pool to 27,954, including 453 stubs.
+  The compiled pool diff contained exactly those additions and reach fell
+  to zero.
+- Rebuild the compiled names table before regenerating precon offers so the
+  deck checker can resolve the newly admitted cards. Blitz Hellion unlocked
+  Rumbler and Ratchet Bomb unlocked Deathfed. The training-deck list stayed
+  at 112.
+- Audit readable stubs separately. The three newly readable same-name
+  searches still shuffle too early. Their stub comments keep broad codegen
+  from promoting them before the search order is fixed.

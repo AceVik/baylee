@@ -6,7 +6,7 @@ fn king_crab() -> CardIndex {
 }
 
 #[test]
-fn king_crab_keeps_its_body_without_the_unsupported_library_ability() {
+fn king_crab_attacks_for_four() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, island())
@@ -15,12 +15,6 @@ fn king_crab_keeps_its_body_without_the_unsupported_library_ability() {
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
     let crab = on_battlefield(&engine, p0, king_crab()).unwrap();
-    if let Pending::Priority { legal, .. } = engine.pending() {
-        assert!(
-            !legal.abilities.iter().any(|(source, _)| *source == crab),
-            "unsupported ability is unavailable"
-        );
-    }
     let _ = attack_and_collect_blocks(&mut engine, crab, p1);
     engine
         .apply(p1, PlayerAction::DeclareBlockers { blockers: vec![] })

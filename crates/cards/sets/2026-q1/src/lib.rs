@@ -277,6 +277,8 @@ pub mod featherbrained_filcher;
 pub mod feed_the_flames;
 #[path = "ecl/feisty_spikeling.rs"]
 pub mod feisty_spikeling;
+#[path = "ecc/ferrafor_young_yew.rs"]
+pub mod ferrafor_young_yew;
 #[path = "ecl/firdoch_core.rs"]
 pub mod firdoch_core;
 #[path = "ecl/flame_chain_mauler.rs"]

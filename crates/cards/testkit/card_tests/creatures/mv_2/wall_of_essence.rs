@@ -1,4 +1,4 @@
-//! Defender is played; the unsupported received-combat-damage trigger is omitted.
+//! Wall of Essence, played.
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
@@ -16,7 +16,7 @@ fn defender_cannot_attack_and_bolt_has_no_invented_noncombat_benefit() {
     assert!(!lk::attackers_offered(&mut e).contains(&wall));
 }
 #[test]
-fn supported_wall_blocks_and_survives_a_three_power_attacker() {
+fn wall_blocks_a_three_power_attacker_and_gains_three_life() {
     let subject = card_index("1374ac18-01bd-452f-af72-a5f96285ed69");
     let mut e = lk::game(SEED, &[index::HILL_GIANT], &[subject], &[], &[]);
     let giant = lk::obj(&e, lk::P0, index::HILL_GIANT);
@@ -28,5 +28,5 @@ fn supported_wall_blocks_and_survives_a_three_power_attacker() {
     lk::through_combat(&mut e);
     assert_eq!(lk::damage_on(&e, wall), 3);
     assert_eq!(lk::life(&e, lk::P0), 20);
-    assert_eq!(lk::life(&e, lk::P1), 20);
+    assert_eq!(lk::life(&e, lk::P1), 23);
 }

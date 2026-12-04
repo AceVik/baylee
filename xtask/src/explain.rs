@@ -37,8 +37,10 @@ pub(crate) fn explain(
     if index_path.exists() {
         let index: BTreeMap<String, String> =
             serde_json::from_str(&fs::read_to_string(&index_path)?)?;
-        if let Some(rel) = index.get(name) {
-            let script = scripts_root(root, scripts_dir).join(rel);
+        let dir = scripts_root(root, scripts_dir);
+        let lookup = scriptgen::ScriptLookup::new(dir.clone(), index);
+        if let Some(rel) = crate::batch::script_for(lookup.index(), name) {
+            let script = dir.join(rel);
             println!("== card-script reference ({}) ==", script.display());
             let text = fs::read_to_string(&script).unwrap_or_default();
             println!("{text}");
@@ -47,9 +49,9 @@ pub(crate) fn explain(
             // answerable only by a corpus-wide `transcode-report` run,
             // whose ranking is about the corpus and not about this card.
             let cats = scryfall::fetch_subtype_catalogs(&agent, &cache)?;
-            let parsed = scriptgen::parse(&text);
+            let parsed = lookup.parse(&text);
             println!("== transcoder ==");
-            let tokens = tokengen::TokenLookup::beside(&scripts_root(root, scripts_dir))?;
+            let tokens = tokengen::TokenLookup::beside(&dir)?;
             if scriptgen::transcode(&parsed, &cats, tokens.as_ref()).is_some() {
                 println!("read in full");
             } else {

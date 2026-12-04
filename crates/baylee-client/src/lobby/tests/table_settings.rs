@@ -380,7 +380,15 @@ fn the_settings_over_the_table_keep_the_preview_resize_chord() {
             .insert_resource(crate::Duel::default())
             .insert_resource(crate::settings::ClientSettings::default())
             .insert_resource(lobby)
-            .add_systems(Update, crate::input::preview_resize);
+            // Through what the lobby tells the table (`lobby::outside`).
+            .add_systems(
+                Update,
+                (
+                    super::super::outside::tell_the_table.in_set(crate::outside::TellTheTable),
+                    crate::input::preview_resize.after(crate::outside::TellTheTable),
+                ),
+            );
+        crate::outside::install(&mut app);
         let scale = |app: &App| {
             app.world()
                 .resource::<crate::settings::ClientSettings>()
@@ -406,5 +414,48 @@ fn the_settings_over_the_table_keep_the_preview_resize_chord() {
                 "the chord resizes the preview once they are away"
             );
         }
+    }
+}
+
+/// The settings over a table (`lobby::table_settings`), put away or
+/// standing: asking whether the menu asked for them, or whether `Esc` puts
+/// them away, writes neither the duel nor the lobby, whose change is a
+/// rebuilt settings screen.
+#[test]
+fn the_settings_over_a_table_write_nothing_at_rest() {
+    for standing in [false, true] {
+        let mut lobby = LobbyState::new();
+        if standing {
+            super::super::table_settings::stand_over_table(&mut lobby);
+        }
+        let mut app = App::new();
+        app.insert_resource(crate::Duel::default())
+            .insert_resource(lobby)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(
+                Update,
+                (
+                    super::super::table_settings::open_asked,
+                    super::super::table_settings::close_on_escape,
+                ),
+            );
+        app.update();
+        let tick = app.world().read_change_tick();
+        app.update();
+        let now = app.world().read_change_tick();
+        assert!(
+            !app.world()
+                .resource_ref::<crate::Duel>()
+                .last_changed()
+                .is_newer_than(tick, now),
+            "standing {standing}: the duel was written at rest"
+        );
+        assert!(
+            !app.world()
+                .resource_ref::<LobbyState>()
+                .last_changed()
+                .is_newer_than(tick, now),
+            "standing {standing}: the lobby was written at rest"
+        );
     }
 }

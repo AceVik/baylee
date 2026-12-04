@@ -154,7 +154,8 @@ pub(super) fn builder_keys(
             }
             continue;
         }
-        if key.key_code == KeyCode::F2 {
+        // Renaming the deck is the builder's; a dialog over it keeps its keys.
+        if key.key_code == KeyCode::F2 && state.lobby.builder().transfer().is_none() {
             state.lobby.builder_mut().focus_on(BuildField::Name);
             state
                 .lobby
@@ -449,7 +450,13 @@ fn type_key(
             }
             // Enter in the assistant's prompt sends it (`assistant::search`).
             BuildField::Assist => super::assistant::search::send(state),
-            BuildField::PickerSet | BuildField::ListName | BuildField::ListSearch => {}
+            // The import dialog answers Enter in its own boxes
+            // (`transfer_keys`), before a key gets here.
+            BuildField::PickerSet
+            | BuildField::ListName
+            | BuildField::ListSearch
+            | BuildField::ImportName
+            | BuildField::ImportSearch => {}
         }
         return;
     }
@@ -533,17 +540,27 @@ fn type_key(
                 }
             }
         });
-    if before != state.lobby.builder().focused_text() && field == BuildField::Search {
-        scrolled.set(List::Pool, 0.0);
+    if before != state.lobby.builder().focused_text() {
+        // New words, new results: read from their top.
+        match field {
+            BuildField::Search => scrolled.set(List::Pool, 0.0),
+            BuildField::ImportSearch => scrolled.set(List::ImportFound, 0.0),
+            _ => {}
+        }
     }
 }
 
 /// The import and export dialogs' keys.
 ///
-/// Nothing is typed into either dialog (the box shows what was pasted), so
-/// only chords and navigation keys are read, and from `codes`, which the
+/// Only chords and navigation keys are read, and from `codes`, which the
 /// browser's typing field does not take away: the dialogs answer the same
 /// keys on every platform. Returns whether it used the frame's keys.
+///
+/// The one place something is typed is the import's review (the deck's name
+/// and its card search). While the caret is in one of those, Esc and Enter
+/// are answered here and every other key is left for the builder's typing
+/// (`type_key`), so the box edits as every other box of the builder does.
+#[allow(clippy::too_many_lines)] // one ladder of keys, innermost thing first
 pub(super) fn transfer_keys(
     codes: &ButtonInput<KeyCode>,
     state: &mut ResMut<LobbyState>,
@@ -551,6 +568,54 @@ pub(super) fn transfer_keys(
 ) -> bool {
     use crate::buildui::transfer::Ask;
     use baylee_client_core::deckbuilder::transfer::{Stage, Transfer};
+    let enter = codes.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
+    let escape = codes.just_pressed(KeyCode::Escape);
+    if let Some(review) = state.lobby.builder().import_review() {
+        // The question stands over everything: back to the list, or import.
+        if review.asking().is_some() {
+            if escape {
+                state.lobby.builder_mut().import_ask_dismiss();
+            } else if enter {
+                let lang = state.lobby.lang();
+                if state.lobby.builder_mut().import_take(lang) {
+                    scrolled.set(List::Deck, 0.0);
+                    scrolled.set(List::Transfer, 0.0);
+                }
+            }
+            return true;
+        }
+        let searching = review.searching();
+        let first = review.results().first().copied();
+        if state.build.nav == Nav::Field && state.lobby.builder().import_typing() {
+            let search = state.lobby.builder().focus() == BuildField::ImportSearch;
+            if escape || enter {
+                match (search, enter) {
+                    // Enter takes the first card found (Shift: the sideboard).
+                    (true, true) => {
+                        if let Some(slot) = first {
+                            let side = shifted(codes);
+                            state.lobby.builder_mut().import_pick(slot, side);
+                        }
+                    }
+                    (true, false) => {
+                        scrolled.set(List::ImportFound, 0.0);
+                        state.lobby.builder_mut().import_search_close();
+                    }
+                    // The name is done either way.
+                    (false, _) => state.lobby.builder_mut().import_blur(),
+                }
+                return true;
+            }
+            return false;
+        }
+        // The search stands in the list's place, the caret elsewhere: Esc
+        // puts it away before it closes anything.
+        if escape && searching {
+            scrolled.set(List::ImportFound, 0.0);
+            state.lobby.builder_mut().import_search_close();
+            return true;
+        }
+    }
     let command = codes.any_pressed([
         KeyCode::SuperLeft,
         KeyCode::SuperRight,
@@ -567,16 +632,18 @@ pub(super) fn transfer_keys(
         Transfer::Import(it) => (true, it.ready(), matches!(it.stage(), Stage::Done(_))),
         Transfer::Export(_) => (false, false, false),
     };
-    if codes.just_pressed(KeyCode::Escape) {
+    if escape {
         state.lobby.builder_mut().close_transfer();
     } else if importing {
         if chord(KeyCode::KeyV) {
             state.transfer_asks.push(Ask::Paste);
-        } else if codes.just_pressed(KeyCode::Enter) && ready {
+        } else if enter && ready {
             let lang = state.lobby.lang();
-            state.lobby.builder_mut().import_confirm(lang);
-            scrolled.set(List::Deck, 0.0);
-        } else if codes.just_pressed(KeyCode::Enter) && done {
+            if state.lobby.builder_mut().import_confirm(lang) {
+                scrolled.set(List::Deck, 0.0);
+                scrolled.set(List::Transfer, 0.0);
+            }
+        } else if enter && done {
             // A finished import's one button is Close, and Enter presses it.
             state.lobby.builder_mut().close_transfer();
         }

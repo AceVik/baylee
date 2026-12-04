@@ -301,10 +301,15 @@ fn countable(amount: Amount) -> bool {
         | Amount::LifeTotal(_)
         | Amount::SourcePower
         | Amount::GreatestPowerAmong(_)
+        | Amount::GreatestToughnessAmong(_)
         | Amount::GreatestManaValueAmong(_)
         | Amount::DistinctPowersAmong(_)
         | Amount::DistinctCounterKindsOnSource
         | Amount::HighestOpponentHandSize => true,
+        Amount::TotalCountersAmong { controller, .. } => matches!(
+            controller,
+            None | Some(PlayerRel::You | PlayerRel::EachOpponent)
+        ),
         Amount::CountOf { zone, .. } => matches!(zone, ZoneSel::Battlefield),
         Amount::DistinctManaValuesInZone { zone, .. } => matches!(
             zone,
@@ -992,10 +997,54 @@ impl HeuristicAgent {
                     .len(),
             ),
             Amount::GreatestPowerAmong(filter) => {
-                self.greatest_on_battlefield(view, origin, filter, true)?
+                self.greatest_on_battlefield(view, origin, filter, |object| {
+                    i64::from(object.power.unwrap_or(0).max(0))
+                })?
+            }
+            Amount::GreatestToughnessAmong(filter) => {
+                self.greatest_on_battlefield(view, origin, filter, |object| {
+                    i64::from(object.toughness.unwrap_or(0).max(0))
+                })?
             }
             Amount::GreatestManaValueAmong(filter) => {
-                self.greatest_on_battlefield(view, origin, filter, false)?
+                self.greatest_on_battlefield(view, origin, filter, |object| {
+                    i64::from(object.mana_value)
+                })?
+            }
+            Amount::TotalCountersAmong {
+                filter,
+                controller,
+                kind,
+                exclude_source,
+            } => {
+                let seats = match controller {
+                    Some(who) => Some(self.players(view, who, aim)?),
+                    None => None,
+                };
+                let kind = kind.map(counter_view);
+                view.battlefield.iter().try_fold(0i64, |total, object| {
+                    if object.status.contains(ObjectStatus::PHASED_OUT)
+                        || (exclude_source && object.id == origin.id)
+                        || seats
+                            .as_ref()
+                            .is_some_and(|seats| !seats.contains(&object.controller))
+                        || !self.filter_matches(
+                            filter,
+                            view,
+                            object,
+                            ZoneRef::Battlefield,
+                            Some(origin.id),
+                        )?
+                    {
+                        return Some(total);
+                    }
+                    let counters = object
+                        .counters
+                        .iter()
+                        .filter(|entry| kind.is_none_or(|kind| entry.kind == kind))
+                        .map(|entry| i64::from(entry.count));
+                    Some(total + counters.sum::<i64>())
+                })?
             }
             Amount::DistinctCounterKindsOnSource => i64::try_from(
                 origin
@@ -1066,21 +1115,19 @@ impl HeuristicAgent {
         view: &PlayerView,
         origin: Origin<'_>,
         filter: &Filter,
-        read_power: bool,
+        metric: impl Fn(&PublicObject) -> i64,
     ) -> Option<i64> {
-        view.battlefield.iter().try_fold(0_i64, |best, o| {
-            let matched =
-                self.filter_matches(filter, view, o, ZoneRef::Battlefield, Some(origin.id))?;
-            if !matched {
-                return Some(best);
-            }
-            let value = if read_power {
-                i64::from(o.power.unwrap_or(0).max(0))
-            } else {
-                i64::from(o.mana_value)
-            };
-            Some(best.max(value))
-        })
+        view.battlefield
+            .iter()
+            .filter(|o| !o.status.is_phased_out())
+            .try_fold(0_i64, |best, o| {
+                let matched =
+                    self.filter_matches(filter, view, o, ZoneRef::Battlefield, Some(origin.id))?;
+                if !matched {
+                    return Some(best);
+                }
+                Some(best.max(metric(o)))
+            })
     }
 
     /// How many objects in `zone` match `filter`; `None` when one of them

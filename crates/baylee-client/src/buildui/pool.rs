@@ -9,27 +9,7 @@ use crate::lobby::{FieldLook, FieldTail, List};
 use crate::shellkit::surfaces;
 use baylee_client_core::deckbuilder::BuildField;
 
-/// What the syntax popover offers (`docs/client.md` §"What the search box
-/// understands"): an example a press inserts, and what it means.
-pub(crate) const SYNTAX: [(&str, Phrase); 17] = [
-    ("t:creature", Phrase::BuildSyntaxType),
-    ("o:draw", Phrase::BuildSyntaxText),
-    ("c:rg", Phrase::BuildSyntaxColour),
-    ("id<=wu", Phrase::BuildSyntaxIdentity),
-    ("mv<=3", Phrase::BuildSyntaxMana),
-    ("pow>=4", Phrase::BuildSyntaxPower),
-    ("m:{G}{G}", Phrase::BuildSyntaxCost),
-    ("is:commander", Phrase::BuildSyntaxCommander),
-    ("is:partial", Phrase::BuildSyntaxPartial),
-    ("-t:land", Phrase::BuildSyntaxNot),
-    ("!\"Llanowar Elves\"", Phrase::BuildSyntaxExact),
-    ("t:elf or t:goblin", Phrase::BuildSyntaxOr),
-    ("r:rare", Phrase::BuildSyntaxRarity),
-    ("s:m21", Phrase::BuildSyntaxSet),
-    ("f:modern", Phrase::BuildSyntaxFormat),
-    ("banned:commander", Phrase::BuildSyntaxBanned),
-    ("list:\"My Commander\"", Phrase::BuildSyntaxList),
-];
+pub(crate) use baylee_client_core::cardquery::SYNTAX;
 
 /// Whether the search box has the caret (and so the keyboard's letters).
 pub(crate) fn search_has_caret(env: &Env) -> bool {
@@ -1487,7 +1467,7 @@ mod tests {
             "buildui/lists.rs",
             "filterui.rs",
             "settingsui/mod.rs",
-            "shellkit/controls.rs",
+            "../../baylee-client-kit/src/controls.rs",
             "shellkit/overlay.rs",
         ] {
             let content = std::fs::read_to_string(src.join(rel)).expect(rel);

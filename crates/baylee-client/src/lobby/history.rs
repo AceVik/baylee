@@ -283,15 +283,16 @@ pub(super) fn sheet(commands: &mut Commands, root: Entity, state: &LobbyState, k
     // rows (`DeckBuilder::open_version_export`), from either door.
     let deck = lobby.builder();
     if deck.export_version().is_some()
-        && let Some(open) = deck.transfer()
+        && let Some(baylee_client_core::deckbuilder::transfer::Transfer::Export(open)) =
+            deck.transfer()
     {
-        let dialog = crate::buildui::transfer::transfer_dialog(
+        let dialog = crate::buildui::transfer::export_dialog(
             commands,
             kit.fonts,
             crate::buildui::lobby_metrics_of(kit.m),
             lang,
-            // An export: nothing for the assistant to read.
-            (deck, open, None),
+            deck,
+            open,
             &Scrolled::default(),
         );
         // Above the sheet it stands over (a sheet's own layer, plus one).

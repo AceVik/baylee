@@ -1241,9 +1241,10 @@ one line. `llmseat::panel::SeatPanel` decides and is tested in client-core,
   `BAYLEE_SEAT_BIN` names the bridge (default: `baylee-seat` beside the
   client; every package ships it there). A room's open chair offers
   *Language model* on every desktop build (`tableseats::offer`): live with
-  the bridge, drawn off with its reason without it, and with no profile yet
-  its sheet explains profiles and keys and leads to Settings › Language
-  models.
+  the bridge, drawn off with its reason without it. Its sheet adds an
+  adapter and keeps its key itself
+  ([below](#a-language-model-at-your-table)); this panel is for what the
+  sheet leaves alone (caps, prices, a fallback, the default).
 - **Faults.** Every refusal of the file stands beside the box it is about,
   in the player's language: `SeatSettings::faults` is the list that
   `parse` and `check` say the first of, so the panel and the bridge refuse
@@ -1286,14 +1287,54 @@ holds the processes).
 
 - **Where.** In the room, on every chair that is not taken, the host sees
   *→ language model* (a desktop at a gateway only: offline the house
-  plays alone, and a browser or phone runs no bridge). Pressed, the chair
-  is opened (the house leaves it) and an editor stands on its card: the
-  settings file's profiles, the chosen profile's models (labelled, [as
-  above](#models-and-efforts)), the efforts the model takes, the deck
-  it brings (one of the acceptance decks), *Keep as the profile's* and
-  *Remove the model*. *Keep as the profile's*
-  writes the chosen model and effort into the profile, through the same
-  `store::save` as the settings panel; until then they are the chair's.
+  plays alone, and a browser or phone runs no bridge). Pressed, the
+  chair's sheet opens (`lobby/room/chair.rs`), a form in the shape of the
+  Create-table sheet (`lobby::form`), every choice one dropdown
+  (`controls::select`, its rows a menu over the sheet; owner, 04.12.2026:
+  a model list was two dozen chips):
+  - **Adapter**: the settings file's profiles, each named with what it
+    plays through (*Claude Code*, *OpenAI-compatible*, …), and **Add**
+    beside it. Add offers the ready-made adapters the file lacks
+    (`llmseat::chair::addable`): first each agent CLI found on this
+    machine, by name and version, then each API adapter. The one chosen is
+    written to the file as a profile of its own (`llmseat::chair::add`,
+    through `store::save`) and played in the sheet at once; nobody is sent
+    to Settings first. A CLI that is not installed is not offered: a
+    profile for it could not play.
+  - **Access**: what the adapter needs to answer, two lines whatever it
+    is. An agent CLI: its program as this machine has it, or that it is
+    missing. A server on this machine (LM Studio): whether it answers and
+    how many models it lists. An API: the key box of its address, the
+    same sealed box as the settings panel's ([above](#the-settings-panel):
+    dots, no eye, *Keep* hands it to `baylee-seat key set` on stdin), or
+    the line that its variable is set in the environment.
+  - **Model** and **Effort**: the chosen adapter's models (labelled, [as
+    above](#models-and-efforts); a CLI's and a local server's as they list
+    them themselves) and the efforts that model takes, off with the reason
+    where it takes none. *Keep as the profile's* writes the two into the
+    profile; until then they are the chair's.
+  - **Deck**: the account's decks where the room lets the host choose,
+    then the acceptance decks every install brings.
+  - **On this computer**: each agent CLI as the look found it (a check and
+    its version, or a cross), and *Check again*.
+
+  The sheet works on a draft (`llmseat::chair::ChairDraft`,
+  `TableSeats::open_draft`): opening it and choosing in it plans nothing
+  and starts no bridge. *Seat* makes the draft the chair's plan (the house
+  leaves the chair, the bridge starts as below); on a seated chair it is
+  *Apply*, live only once something differs, and *Remove the model* is
+  beside it. *Cancel*, the cross, the scrim and Esc forget the draft.
+- **What this machine has.** As the sheet first opens, the client looks
+  once for the five agent CLIs (`CliTool::ALL`; `llmseat::detect` decides,
+  `seatbin::look_for_cli` asks, each on a thread of its own, never in a
+  frame): on `PATH` as the bridge reads it, then in the directories the
+  tools' installers use, because a client started from a dock inherits no
+  shell's `PATH`. A program found is asked for `--version` and for its
+  models. One found only off `PATH` is written into its new profile as
+  `command`, its whole path, so the bridge finds it too. Nothing is
+  installed, signed in or changed by the look; whether a CLI is signed in
+  is what the bridge's check says when the chair is seated ("Ready once
+  the model answers", below).
 - **When.** Once the gateway lists the chair open, the client starts
   `baylee-seat join <room> --chair <n> --config <file> --profile <name>
   --acceptance <deck> --tethered` (with `--mind`, `--effort` or

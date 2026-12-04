@@ -2,6 +2,7 @@
 //! oracle, set line, targets, optional clauses, scope.
 
 use crate::{Path, Pinned, PrintingTally, lines, pinned_printing, set_header_line, stubgen};
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 mod oracle;
 pub(crate) use oracle::{check_oracle_matches_the_printing, header_disagrees};
@@ -886,6 +887,54 @@ pub(crate) const SCOPE_EXCEPTIONS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Find the controller field of the counter amount itself. An unrelated
+/// field elsewhere in the rendering does not scope this count.
+fn total_counters_among_yours(tokens: TokenStream) -> bool {
+    let mut counter_amount = false;
+    for token in tokens {
+        if let TokenTree::Group(group) = &token {
+            if counter_amount
+                && group.delimiter() == Delimiter::Brace
+                && counter_amount_controller_is_you(group.stream())
+            {
+                return true;
+            }
+            if total_counters_among_yours(group.stream()) {
+                return true;
+            }
+        }
+        counter_amount = matches!(token, TokenTree::Ident(name) if name == "TotalCountersAmong");
+    }
+    false
+}
+
+fn counter_amount_controller_is_you(fields: TokenStream) -> bool {
+    let fields: Vec<_> = fields.into_iter().collect();
+    fields
+        .split(|token| matches!(token, TokenTree::Punct(mark) if mark.as_char() == ','))
+        .any(|field| {
+            let [
+                TokenTree::Ident(name),
+                TokenTree::Punct(colon),
+                TokenTree::Ident(some),
+                TokenTree::Group(relation),
+            ] = field
+            else {
+                return false;
+            };
+            if name != "controller"
+                || colon.as_char() != ':'
+                || some != "Some"
+                || relation.delimiter() != Delimiter::Parenthesis
+            {
+                return false;
+            }
+            let mut relation = relation.stream().into_iter();
+            matches!(relation.next(), Some(TokenTree::Ident(player)) if player == "You")
+                && relation.next().is_none()
+        })
+}
+
 /// What the card says about *whose* permanents it reaches, against what it
 /// does.
 ///
@@ -945,6 +994,10 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("TargetsPermanentYouControl")
         || built.contains("TappedUnlessRevealOrControl(")
         || built.contains("ControlCount(")
+        // The amount can restrict the contributing controller separately
+        // from the filter that selects their permanents.
+        || (built.contains("TotalCountersAmong {")
+            && built.parse().is_ok_and(total_counters_among_yours))
         || built.contains("ControlMoreThanEachOtherPlayer(")
         // This condition sums the controller's creatures' signed power.
         || built.contains("ControlledCreaturePowerAtLeast(")
@@ -1049,8 +1102,78 @@ pub(crate) fn strip_reminders(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{keyword_mentioned, up_to_target_phrase};
+    use super::{
+        check_scope_matches_the_text, keyword_mentioned, total_counters_among_yours,
+        up_to_target_phrase,
+    };
     use baylee_cards::dsl::KeywordSet;
+
+    #[test]
+    fn total_counter_scope_reads_the_typed_entry_and_static_amounts() {
+        use baylee_cards::dsl::{
+            AbilityDef, Amount, CardDef, Condition, CounterKind, Coverage, EnterModifier, FaceDef,
+            Filter, Modifier, PlayerRel, static_ability,
+        };
+
+        const OWN_COUNTERS: Amount = Amount::TotalCountersAmong {
+            filter: &Filter::CREATURE,
+            controller: Some(PlayerRel::You),
+            kind: Some(CounterKind::P1P1),
+            exclude_source: true,
+        };
+        static ENTRY_FACE: [FaceDef; 1] = [FaceDef {
+            enter_modifiers: &[EnterModifier::WithCounters {
+                kind: CounterKind::P1P1,
+                amount: OWN_COUNTERS,
+            }],
+            ..FaceDef::DEFAULT
+        }];
+        static ENTRY_CARD: CardDef = CardDef {
+            faces: &ENTRY_FACE,
+            coverage: Coverage::Generated,
+            ..CardDef::DEFAULT
+        };
+        static STATIC_ABILITIES: [AbilityDef; 1] = [static_ability!(
+            Filter::This,
+            Modifier::AttacksDespiteDefender,
+            condition = Some(Condition::AmountAtLeast(OWN_COUNTERS, 2))
+        )];
+        static STATIC_CARD: CardDef = CardDef {
+            abilities: &STATIC_ABILITIES,
+            coverage: Coverage::Generated,
+            ..CardDef::DEFAULT
+        };
+
+        let payload =
+            serde_json::json!({"oracle_text": "Count the counters on creatures you control."});
+        for def in [&ENTRY_CARD, &STATIC_CARD] {
+            let mut problems = 0;
+            check_scope_matches_the_text(
+                "counter_proxy",
+                "Counter Proxy",
+                def,
+                &payload,
+                &mut problems,
+            );
+            assert_eq!(problems, 0);
+        }
+    }
+
+    #[test]
+    fn total_counter_scope_requires_the_amounts_own_controller_field() {
+        for built in [
+            "TotalCountersAmong { filter: Creature, controller: None }",
+            "TotalCountersAmong { filter: Creature, controller: Some(EachOpponent) }",
+            "[TotalCountersAmong { controller: None }, Other { controller: Some(You) }]",
+            "TotalCountersAmong { filter: Other { controller: Some(You) }, controller: None }",
+            r#"Text("TotalCountersAmong { controller: Some(You) }")"#,
+        ] {
+            assert!(
+                !total_counters_among_yours(built.parse().unwrap()),
+                "{built}"
+            );
+        }
+    }
 
     #[test]
     fn cant_block_allows_cant_attack_or_block_phrase() {

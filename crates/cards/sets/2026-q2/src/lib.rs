@@ -169,6 +169,8 @@ pub mod black_widow_double_agent;
 pub mod black_widow_intel_expert;
 #[path = "msc/black_widow_natasha_romanoff.rs"]
 pub mod black_widow_natasha_romanoff;
+#[path = "sos/blazing_firesinger.rs"]
+pub mod blazing_firesinger;
 #[path = "psos/blech_loafing_pest.rs"]
 pub mod blech_loafing_pest;
 #[path = "msc/blue_marvel_adam_brashear.rs"]
@@ -245,6 +247,8 @@ pub mod charging_strifeknight;
 pub mod chase_inspiration;
 #[path = "msc/chase_stein_runaway.rs"]
 pub mod chase_stein_runaway;
+#[path = "sos/cheerful_osteomancer.rs"]
+pub mod cheerful_osteomancer;
 #[path = "sos/chelonian_tackle.rs"]
 pub mod chelonian_tackle;
 #[path = "msc/citizen_v_helmut_zemo.rs"]
@@ -629,6 +633,8 @@ pub mod impractical_joke;
 pub mod infernal_rebirth;
 #[path = "msc/infinity_formula.rs"]
 pub mod infinity_formula;
+#[path = "sos/infirmary_healer.rs"]
+pub mod infirmary_healer;
 #[path = "psos/informed_inkwright.rs"]
 pub mod informed_inkwright;
 #[path = "sos/inkling_mascot.rs"]
@@ -1147,6 +1153,8 @@ pub mod spectacle_summit;
 pub mod spectacular_skywhale;
 #[path = "msh/speed_young_avenger.rs"]
 pub mod speed_young_avenger;
+#[path = "sos/spellbook_seeker.rs"]
+pub mod spellbook_seeker;
 #[path = "msc/spider_man_hometown_hero.rs"]
 pub mod spider_man_hometown_hero;
 #[path = "msc/spider_man_new_champion.rs"]

@@ -169,6 +169,17 @@ struct CentralWsPush {
     table: Option<presence::Table>,
 }
 
+/// The worker keeps the account's preferences at Central for [`crate::prefs::Prefs`].
+impl crate::prefs::CentralPrefs for Handle {
+    fn save_preferences(
+        &self,
+        preferences: serde_json::Value,
+        done: Box<dyn FnOnce(Result<(), Error>) + Send>,
+    ) -> bool {
+        self.save(Some(preferences), None, done)
+    }
+}
+
 impl Handle {
     fn from_sender(send: mpsc::SyncSender<Job>) -> Self {
         Self {

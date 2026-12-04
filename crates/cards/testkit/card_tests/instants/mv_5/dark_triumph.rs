@@ -28,6 +28,10 @@ fn dark_triumph_gives_creatures_you_control_plus_two_plus_zero_until_end_of_turn
         p0,
         card_index("885630a8-c43b-4804-acd6-14a7c7321d73"),
     );
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(pt(&engine, bears), (4, 2));

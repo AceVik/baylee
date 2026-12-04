@@ -4,18 +4,15 @@
 use super::*;
 use baylee_client_core::cardsearch::Gesture;
 
-/// What else may hold the keys besides the table: the report form, the
-/// arrangement menu, the sentence of the stack entry the cursor is on, and
-/// the settings standing over the table.
+/// What else may hold the keys besides the table: the interface around it
+/// (`crate::outside`: the report form, the chat, the profile page, the
+/// settings standing over the table), the arrangement menu, and the sentence
+/// of the stack entry the cursor is on.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct KeyClaims<'w> {
-    #[cfg(not(target_arch = "wasm32"))]
-    profile: Option<Res<'w, crate::lobby::ranked_profile::Page>>,
-    desk: Option<Res<'w, crate::report::ReportDesk>>,
+    outside: Option<Res<'w, crate::outside::OuterKeys>>,
     arrangements: Option<ResMut<'w, crate::arrangement::ArrangementFrame>>,
     stack_text: Option<ResMut<'w, crate::hud::StackTextScroll>>,
-    chat: Option<Res<'w, crate::social::ChatUi>>,
-    lobby: Option<Res<'w, crate::LobbyState>>,
     focus: Option<Res<'w, crate::shellkit::focus::FocusReport>>,
 }
 
@@ -26,13 +23,9 @@ impl KeyClaims<'_> {
     /// (`lobby::table_settings`), and the `Esc` that closes them is taken
     /// off the keys before the table could hear it.
     fn held(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        if self.profile.as_ref().is_some_and(|page| page.holds_keys()) {
-            return true;
-        }
-        self.desk.as_ref().is_some_and(|desk| desk.holds_keyboard())
-            || self.chat.as_ref().is_some_and(|c| c.holds_keyboard())
-            || self.lobby.as_ref().is_some_and(|l| l.settings_over_table())
+        self.outside
+            .as_deref()
+            .is_some_and(|outside| outside.hold_the_table())
     }
 }
 

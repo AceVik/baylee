@@ -276,3 +276,183 @@ fn silent_refresh_does_not_block_loaded_navigation_or_superseding_actions() {
     state.receive(&open, Vec::new(), false);
     assert!(!state.busy && !state.blocking());
 }
+
+fn standing(rank: u32) -> api::Standing {
+    api::Standing {
+        rank,
+        name: format!("Player {rank}"),
+        tag: Some(rank),
+        own: false,
+        failures: 0,
+        turn: 5,
+        milliseconds: None,
+    }
+}
+
+fn answer(n: u8, standings: Vec<api::Standing>) -> Vec<Response> {
+    vec![
+        Response::Detail {
+            now: 1_794_182_402,
+            challenge: challenge(n),
+            standings,
+        },
+        Response::Personal {
+            progress: personal(n),
+        },
+    ]
+}
+
+/// A task's page stands at once on what the calendar already holds. Until
+/// the answer it showed its masthead alone and was then drawn a second time
+/// with everything else (owner, 04.12.2026: the page jumps).
+#[test]
+fn a_task_from_the_calendar_is_drawn_before_its_answer() {
+    let mut state = State::default();
+    let calendar = state.act(Action::Refresh, id(1)).unwrap();
+    state.receive(
+        &calendar,
+        vec![Response::Catalogue {
+            now: 1_794_182_401,
+            challenges: vec![challenge(1), challenge(2)],
+            before: None,
+        }],
+        false,
+    );
+    let visit = state.act(Action::Select(id(2)), id(3)).unwrap();
+    assert_eq!(state.detail.as_ref().map(|task| task.id), Some(id(2)));
+    assert!(state.awaiting_personal(), "its own progress is on its way");
+    state.receive(&visit, answer(2, Vec::new()), false);
+    assert!(!state.awaiting_personal());
+
+    // A task the calendar never listed (a link from the website) has nothing
+    // to stand on until Central has answered.
+    assert!(state.act(Action::Back, id(4)).is_none());
+    state.act(Action::Select(id(9)), id(5)).unwrap();
+    assert!(state.detail.is_none());
+}
+
+/// Another board or page keeps the rows that stand, marked as the old ones,
+/// until its own arrive: emptied at the press, the table went out and came
+/// back at every switch. An answer that never comes leaves no other board's
+/// scores under the new one's name.
+#[test]
+fn another_board_or_page_keeps_the_rows_as_stale_until_its_own_arrive() {
+    let mut state = selected(1);
+    state.standings = vec![standing(1)];
+    let same = state.act(Action::Board(Board::FirstWin), id(2)).unwrap();
+    assert!(!state.stale, "the board that stands is not another one");
+    state.receive(&same, answer(1, vec![standing(1)]), false);
+
+    let turns = state.act(Action::Board(Board::BestTurns), id(3)).unwrap();
+    assert!(state.stale);
+    assert_eq!(state.standings, vec![standing(1)]);
+    state.receive(&turns, answer(1, vec![standing(1), standing(2)]), false);
+    assert!(!state.stale);
+    assert_eq!(state.standings.len(), 2);
+
+    let next = state.act(Action::Page(true), id(4)).unwrap();
+    assert!(state.stale);
+    assert_eq!(state.standings.len(), 2);
+    state.receive(&next, Vec::new(), true);
+    assert!(!state.stale);
+    assert!(state.standings.is_empty());
+    assert!(state.failed);
+
+    // An empty board has nothing to keep, and its skeleton says it loads.
+    let empty = state.act(Action::Board(Board::Sprint), id(5)).unwrap();
+    assert!(!state.stale);
+    state.receive(&empty, answer(1, Vec::new()), false);
+    assert!(state.act(Action::Back, id(6)).is_none());
+    assert!(!state.stale);
+}
+
+/// The listing switch answers its press at once, and returns to where it
+/// stood when Central never confirmed the change.
+#[test]
+fn the_listing_switch_answers_at_once_and_returns_when_unheard() {
+    let mut state = selected(1);
+    let on = state.act(Action::Visibility, id(2)).unwrap();
+    assert!(matches!(
+        on.requests.first(),
+        Some(Request::Visibility { listed: true, .. })
+    ));
+    assert!(state.listed, "the switch does not wait for the answer");
+    state.receive(&on, Vec::new(), true);
+    assert!(!state.listed && state.failed);
+
+    let on = state.act(Action::Visibility, id(3)).unwrap();
+    state.receive(
+        &on,
+        vec![
+            Response::Updated,
+            Response::Personal {
+                progress: TaskProgress {
+                    listed: true,
+                    ..personal(1)
+                },
+            },
+        ],
+        false,
+    );
+    assert!(state.listed);
+    let off = state.act(Action::Visibility, id(4)).unwrap();
+    assert!(matches!(
+        off.requests.first(),
+        Some(Request::Visibility { listed: false, .. })
+    ));
+    assert!(!state.listed);
+    // A late answer to an older job changes nothing.
+    state.receive(&on, Vec::new(), true);
+    assert!(!state.listed && state.busy);
+}
+
+/// A re-read that brings what already stands shows nothing new: the edge
+/// compares [`State::sight`] and leaves the page as it is drawn.
+#[test]
+fn a_reread_that_brings_nothing_new_leaves_the_sight_as_it_was() {
+    let mut state = State::default();
+    let calendar = state.act(Action::Refresh, id(1)).unwrap();
+    state.receive(
+        &calendar,
+        vec![Response::Catalogue {
+            now: 1_794_182_401,
+            challenges: vec![challenge(1)],
+            before: None,
+        }],
+        false,
+    );
+    let visit = state.act(Action::Select(id(1)), id(2)).unwrap();
+    state.receive(&visit, answer(1, vec![standing(1)]), false);
+    let before = state.sight();
+
+    let reread = state.act(Action::Refresh, id(3)).unwrap();
+    assert!(state.rereading() && !state.blocking());
+    assert_eq!(state.sight(), before, "asking shows nothing");
+    let mut same = answer(1, vec![standing(1)]);
+    same.push(Response::Catalogue {
+        now: 1_794_182_460,
+        challenges: vec![challenge(1)],
+        before: None,
+    });
+    state.receive(&reread, same, false);
+    assert!(!state.rereading());
+    assert_eq!(state.sight(), before, "the same scores a minute later");
+
+    let reread = state.act(Action::Refresh, id(4)).unwrap();
+    state.receive(&reread, answer(1, vec![standing(1), standing(2)]), false);
+    assert_ne!(state.sight(), before, "a new row is something to draw");
+}
+
+/// How long a wait has grown is the edge's to say; every job and every
+/// answer begins again.
+#[test]
+fn a_long_wait_is_forgotten_by_the_next_job_and_by_its_answer() {
+    let mut state = selected(1);
+    let first = state.act(Action::Board(Board::Sprint), id(2)).unwrap();
+    state.slow = true;
+    state.receive(&first, Vec::new(), false);
+    assert!(!state.slow);
+    state.slow = true;
+    state.act(Action::Board(Board::BestTurns), id(3)).unwrap();
+    assert!(!state.slow);
+}

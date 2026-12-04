@@ -110,7 +110,12 @@ Per device, in `ClientSettings`; the settings screen has them as rows of the
 existing widgets (`quality::controls`), and the screen's redesign binds to
 `Knob`, `turn` and `reading`. A device that never chose gets a preset from
 its GPU's name, quiet side first (M1 of any size → Medium; a later Max/Ultra
-or a discrete card → High; a software rasteriser → Low).
+or a discrete card → High; a software rasteriser → Low). A software
+rasteriser is also asked only for WebGPU's features and limits, the browser
+build's set, where bevy would ask for everything the adapter lists
+(`gpu::render_settings`: lavapipe lists one that wgpu cannot turn on, and the
+client stopped before its first frame). The adapter is looked up once before
+bevy does, and the log says how long that took.
 
 | Knob | Values | Measured cost |
 |---|---|---|
@@ -1113,6 +1118,15 @@ cuts the crate into its three units differently from the build that ships, so
 the same function carries another name in each. With one unit both builds put
 everything in `cgu.0`. Bringing more units back needs a profile whose names
 both builds share, proved by a run of `train` and `ship` on a profiled target.
+
+The way taken instead is crates of their own below the renderer, each at one
+unit (`docs/architecture.md`, `baylee-client-kit`). The first, the interface
+kit, has no `dev-control` feature and is not pinned. Trained and shipped on
+the M1 Max (`cargo tools pgo client`, 4 December 2026, the kit's branch on
+`9938d6171`), `ship` now holds each renderer crate on its own: 10 657 of
+277 758 functions without counts in all (3.8 %), `baylee_client` 621 of
+60 972 (1.0 %), `baylee_client_kit` 1 of 738 (0.1 %). A crate whose features
+are the same in both builds keeps its names without a pin.
 
 
 ## A client built from a profile (6 November 2026)

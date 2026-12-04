@@ -323,7 +323,6 @@ fn a_task_page_names_its_groups_and_ranks_in_one_table() {
         let said = labels(&mut app);
         for caption in [
             Phrase::ChallengeSectionProgress,
-            Phrase::ChallengePrivacy,
             Phrase::ChallengeStatRank,
             Phrase::ChallengeStatPlayer,
             Phrase::ChallengeStatTurns,
@@ -337,9 +336,27 @@ fn a_task_page_names_its_groups_and_ranks_in_one_table() {
                 "{caption} names one group or column: {said:?}"
             );
         }
-        for shown in [Phrase::ChallengeConsent, Phrase::ChallengeNoScores] {
-            assert!(said.contains(&shown.text(lang).to_string()), "{said:?}");
+        // What the task asks stands as tiles, each named once; the listing
+        // is one line with its switch, and the consent beside it.
+        for shown in [
+            Phrase::ChallengeFactGoal,
+            Phrase::ChallengeFactTime,
+            Phrase::ChallengePrivate,
+            Phrase::ChallengeConsent,
+            Phrase::ChallengeNotCompleted,
+            Phrase::ChallengeNoScores,
+        ] {
+            let shown = shown.text(lang).to_string();
+            assert_eq!(
+                said.iter().filter(|line| **line == shown).count(),
+                1,
+                "{shown}: {said:?}"
+            );
         }
+        assert!(
+            said.contains(&Phrase::ChallengeFactTurn.fill(lang, &["1"])),
+            "{said:?}"
+        );
         for folded in [Phrase::ChallengeRules, Phrase::ChallengeBadgeRules] {
             assert!(!said.contains(&folded.text(lang).to_string()), "{said:?}");
         }
@@ -449,7 +466,7 @@ fn website_challenge_links_wait_for_refresh_and_confirmation_before_being_consum
 
 #[test]
 fn keyboard_walks_challenge_actions_and_confirms_or_cancels_without_a_pointer() {
-    use crate::shellkit::focus::{Stop, table};
+    use crate::shellkit::focus::{Stop, TabTables};
     let (mut app, _jobs) = screen(Lang::En);
     front_keys::clears_a_despawned_focus(&mut app);
     let controls: Vec<_> = app
@@ -462,7 +479,8 @@ fn keyboard_walks_challenge_actions_and_confirms_or_cancels_without_a_pointer() 
         .collect();
     for (press, stop) in controls {
         let stop = stop.unwrap_or_else(|| panic!("unreachable control {press:?}"));
-        assert!(table(stop.table).unwrap().stops.contains(&stop.id));
+        let tables = app.world().resource::<TabTables>();
+        assert!(tables.table(stop.table).unwrap().stops.contains(&stop.id));
     }
     for _ in 0..20 {
         if front_keys::focused_id(&app) == Some("hint") {
@@ -801,17 +819,264 @@ fn folded_daily_and_weekly_briefings_fit_without_scrollbar_at_default_desktop() 
                 computed.content_size.y,
                 computed.size.y
             );
-            let bar_display = world
-                .query_filtered::<(&Scrollbar, &Node), With<crate::lobby::scrollbars::OnlyWhenNeeded>>()
+            // The bar's room is held either way, on both sides, so the page
+            // stands centred and still whether it runs over or not; a page
+            // that fits shows no bar in it.
+            let (bar_display, bar_shown) = world
+                .query_filtered::<(&Scrollbar, &Node, &Visibility), With<crate::lobby::scrollbars::OnlyWhenNeeded>>()
                 .iter(world)
-                .find(|(bar, _)| bar.target == scroller)
-                .map(|(_, node)| node.display)
+                .find(|(bar, ..)| bar.target == scroller)
+                .map(|(_, node, shown)| (node.display, *shown))
                 .expect("challenge detail scrollbar");
             assert_eq!(
-                bar_display,
-                Display::None,
+                (bar_display, bar_shown),
+                (Display::Flex, Visibility::Hidden),
                 "{kind:?} {lang:?}: folded briefing must hide its scrollbar when it fits"
             );
         }
     }
+}
+
+fn ranked(rank: u32) -> api::Standing {
+    api::Standing {
+        rank,
+        name: format!("Player {rank}"),
+        tag: Some(rank),
+        own: false,
+        failures: 0,
+        turn: 5,
+        milliseconds: None,
+    }
+}
+
+fn rebuilds(app: &App) -> u64 {
+    app.world().resource::<UiRebuilds>().total
+}
+
+/// A wait keeps the page's controls as they look and only refuses their
+/// press; once it has grown long they are drawn off and say why. Greyed for
+/// the blink an answer takes, every button of the page went out and came
+/// back at every press (owner, 04.12.2026).
+#[test]
+fn a_short_wait_refuses_presses_without_greying_and_a_long_one_says_why() {
+    let (mut app, _jobs) = screen(Lang::En);
+    // Sixty frames a second, whatever the machine running the test.
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_micros(16_667),
+    ));
+    let tips = |app: &mut App| {
+        let mut query = app
+            .world_mut()
+            .query::<&crate::shellkit::controls::Tooltip>();
+        query.iter(app.world()).count()
+    };
+    let drawn = |app: &mut App| {
+        let mut query = app.world_mut().query::<&Press>();
+        query.iter(app.world()).copied().collect::<Vec<_>>()
+    };
+    app.update();
+    let waits = [
+        Press::Challenges(Action::Back),
+        Press::Challenges(Action::Play),
+        Press::Challenges(Action::Visibility),
+        Press::Challenges(Action::Board(api::Board::FirstWin)),
+    ];
+    let live = presses(&mut app);
+    for press in waits {
+        assert!(live.contains(&press), "{press:?} at rest: {live:?}");
+    }
+    let at_rest = tips(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        crate::lobby::challenges::ask(&mut state, Action::Board(api::Board::BestTurns));
+        assert!(state.challenges.model.blocking());
+    }
+    settle(&mut app);
+    app.update();
+    let (live, all) = (presses(&mut app), drawn(&mut app));
+    for press in waits {
+        assert!(!live.contains(&press), "{press:?} answers while waiting");
+        assert!(all.contains(&press), "{press:?} is still drawn");
+    }
+    assert!(!app.world().resource::<LobbyState>().challenges.model.slow);
+    assert_eq!(tips(&mut app), at_rest, "no control is drawn off yet");
+
+    // The answer is still out six tenths of a second on.
+    for _ in 0..45 {
+        app.update();
+    }
+    assert!(app.world().resource::<LobbyState>().challenges.model.slow);
+    assert!(
+        tips(&mut app) > at_rest,
+        "a long wait is said on the controls it holds"
+    );
+    let live = presses(&mut app);
+    for press in waits {
+        assert!(!live.contains(&press), "{press:?} answers while waiting");
+    }
+}
+
+/// The minute's re-read of a task's page that stands is taken in unseen:
+/// the page is drawn again only when what it shows has changed. Before, the
+/// whole tree was torn down and built again twice a minute to show the same
+/// scores.
+#[test]
+fn a_reread_of_a_standing_task_page_rebuilds_only_for_news() {
+    let (mut app, _jobs) = screen(Lang::En);
+    let reread = |app: &mut App, standings: Vec<api::Standing>| {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let state = state.bypass_change_detection();
+        state.challenges.model.busy = false;
+        let work = state
+            .challenges
+            .model
+            .act(Action::Refresh, *uuid::Uuid::now_v7().as_bytes())
+            .expect("a re-read");
+        assert!(state.challenges.model.rereading());
+        let model = &state.challenges.model;
+        let answers = vec![
+            api::Response::Detail {
+                now: model.now + 60,
+                challenge: model.detail.clone().unwrap(),
+                standings,
+            },
+            api::Response::Personal {
+                progress: model.personal.clone().unwrap(),
+            },
+        ];
+        crate::lobby::challenges::answer_for_test(state, work, answers);
+    };
+    for _ in 0..3 {
+        app.update();
+    }
+    let before = rebuilds(&app);
+    reread(&mut app, Vec::new());
+    for _ in 0..3 {
+        app.update();
+    }
+    assert!(
+        !app.world()
+            .resource::<LobbyState>()
+            .challenges
+            .model
+            .rereading(),
+        "the answer was taken in"
+    );
+    assert_eq!(rebuilds(&app), before, "the same page is not drawn again");
+
+    reread(&mut app, vec![ranked(1)]);
+    for _ in 0..3 {
+        app.update();
+    }
+    assert_eq!(rebuilds(&app), before + 1, "a new row is drawn, once");
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|line| line.contains("Player 1")),
+        "{:?}",
+        labels(&mut app)
+    );
+}
+
+/// A task's page stands whole while its answer is on its way: the progress
+/// cells hold their places with a dash and the rankings with a skeleton, so
+/// the answer fills the page in and moves nothing. Before, the page showed
+/// its masthead alone and was then drawn a second time.
+#[test]
+fn a_task_page_holds_its_places_until_the_answer() {
+    for lang in [Lang::En, Lang::De] {
+        let (mut app, _jobs) = screen(lang);
+        let places = [
+            Phrase::ChallengeSectionProgress.text(lang).to_uppercase(),
+            Phrase::ChallengeStatStarts.text(lang).to_string(),
+            Phrase::ChallengeStatBest.text(lang).to_string(),
+            Phrase::ChallengeFactGoal.text(lang).to_string(),
+            Phrase::ChallengePrivate.text(lang).to_string(),
+            Phrase::ChallengeStatRank.text(lang).to_uppercase(),
+        ];
+        let answered = labels(&mut app);
+        {
+            let mut state = app.world_mut().resource_mut::<LobbyState>();
+            let model = &mut state.challenges.model;
+            model.personal = None;
+            model.busy = true;
+            assert!(model.awaiting_personal());
+        }
+        settle(&mut app);
+        let waiting = labels(&mut app);
+        for place in &places {
+            assert!(answered.contains(place), "{place}: {answered:?}");
+            assert!(
+                waiting.contains(place),
+                "{place} while waiting: {waiting:?}"
+            );
+        }
+        assert!(
+            waiting.contains(&"Weggabelung".to_string())
+                || waiting.contains(&"Crossroads".to_string()),
+            "the task is named at once: {waiting:?}"
+        );
+        for unknown in [Phrase::ChallengeNoScores, Phrase::ChallengeNotCompleted] {
+            assert!(
+                !waiting.contains(&unknown.text(lang).to_string()),
+                "nothing is claimed before the answer: {waiting:?}"
+            );
+        }
+        let all: Vec<Press> = {
+            let mut query = app.world_mut().query::<&Press>();
+            query.iter(app.world()).copied().collect()
+        };
+        for press in [Action::Play, Action::Hint, Action::Visibility] {
+            assert!(
+                all.contains(&Press::Challenges(press)),
+                "{press:?} holds its place: {all:?}"
+            );
+        }
+    }
+}
+
+/// The rankings scroll in a room of their own, so a board with thirty rows
+/// and one with none leave the page as tall; another board keeps the rows
+/// that stand until its own arrive, and the pager says which places show.
+#[test]
+fn the_rankings_keep_their_room_and_their_rows_under_another_board() {
+    let (mut app, _jobs) = screen(Lang::En);
+    let listed = |app: &mut App| {
+        let mut query = app.world_mut().query::<&Scrollable>();
+        query
+            .iter(app.world())
+            .filter(|list| list.0 == List::Standings)
+            .count()
+    };
+    assert_eq!(listed(&mut app), 1, "an empty board has the room too");
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .challenges
+        .model
+        .standings = (1..=3).map(ranked).collect();
+    settle(&mut app);
+    assert_eq!(listed(&mut app), 1);
+    let said = labels(&mut app);
+    assert!(
+        said.contains(&Phrase::ChallengePlaces.fill(Lang::En, &["1", "3"])),
+        "{said:?}"
+    );
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        crate::lobby::challenges::ask(&mut state, Action::Board(api::Board::BestTurns));
+        assert!(state.challenges.model.stale);
+    }
+    settle(&mut app);
+    let said = labels(&mut app);
+    for rank in 1..=3 {
+        assert!(
+            said.iter()
+                .any(|line| line.contains(&format!("Player {rank}"))),
+            "the old rows stand until the new ones arrive: {said:?}"
+        );
+    }
+    assert!(
+        !said.contains(&Phrase::ChallengeNoScores.text(Lang::En).to_string()),
+        "{said:?}"
+    );
 }
