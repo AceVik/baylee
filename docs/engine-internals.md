@@ -3333,11 +3333,15 @@ under CR 404.3, not just for a deterministic insertion order.
 after the event (CR 603.6c, 603.10). An instruction or SBA pass captures
 those triggers after its simultaneous moves and before the next instruction
 can change a surviving observer. A battlefield observer that moved away
-in the same event cannot see the arrivals. A graveyard-only self trigger
-uses the owner and can see its own arrival. Each card creates a distinct
-occurrence (CR 603.2c), with its exact graveyard incarnation held for
-resolution. Tokens, spell copies, and moves replaced with a different
-destination produce no arrival. Trigger stacking still follows APNAP.
+in the same event cannot see the arrivals. Each passing card creates a
+distinct occurrence (CR 603.2c). `Trigger::SelfPutIntoGraveyard` instead
+reads the exact new incarnation of its source and uses its owner. A token
+made as a copy has its copied rules text in the graveyard until it ceases
+to exist (CR 111.3, 111.7), so its own trigger is recorded. A card that was
+a copy on the battlefield has its own printed text again in the graveyard
+(CR 400.7). Neither a token nor a spell copy satisfies a card observer.
+Moves replaced with another destination produce no such occurrence.
+Trigger stacking still follows APNAP.
 
 ## Mana spending permissions
 

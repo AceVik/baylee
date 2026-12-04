@@ -84,7 +84,7 @@ fn graveyard_arrivals_self_trigger_works_in_graveyard_and_shuffles_the_owner() {
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ Sow\n\
          SVar:Sow:DB$ ChangeZone | Defined$ TriggeredCardLKICopy | Origin$ Graveyard | Destination$ Library | Shuffle$ True",
     );
-    assert!(body.abilities[0].contains("Trigger::CardPutIntoGraveyard(&Filter::This)"));
+    assert!(body.abilities[0].starts_with("triggered!(Trigger::SelfPutIntoGraveyard,"));
     assert!(body.abilities[0].contains("zone = TriggerZone::Graveyard"));
     assert!(
         body.abilities[0].contains("Effect::GraveyardToTop { target: TargetSpec::EventObject }")

@@ -1633,6 +1633,10 @@ pub enum Trigger {
     /// 603.10), once per card (CR 603.2c). Binds the new incarnation as
     /// `EventObject` and that graveyard's owner as `EventPlayer`.
     CardPutIntoGraveyard(&'static Filter),
+    /// This object arrives in a graveyard from another zone. The ability
+    /// must exist on the new incarnation (CR 603.6c, 603.10). A token
+    /// created as a copy still has its copied rules text there (CR 111.3).
+    SelfPutIntoGraveyard,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
