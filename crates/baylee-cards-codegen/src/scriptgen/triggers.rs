@@ -4173,7 +4173,7 @@ impl Tx<'_> {
             self.delayed_event_watch(p, raw_rem.as_deref(), target, chain)?;
         let trigger_expr = self.trigger_expr_in_zone(p, mode, true)?;
         if is_graveyard_arrival(&trigger_expr) {
-            return self.deny("a delayed trigger on a graveyard arrival");
+            return self.deny("a delayed trigger on a graveyard arrival".to_string());
         }
         let cond = self.delayed_optional_condition(p)?;
         let (effects, targets) = self.parse_delayed_body(p, Some(mode.to_string()), optional)?;
@@ -7036,7 +7036,7 @@ impl Tx<'_> {
 
             let trigger_expr = self.trigger_expr_in_zone(&mut tp, &mode, true)?;
             if is_graveyard_arrival(&trigger_expr) {
-                return self.deny("a delayed trigger on a graveyard arrival");
+                return self.deny("a delayed trigger on a graveyard arrival".to_string());
             }
             let cond = self.delayed_optional_condition(&mut tp)?;
             let execute = tp.take("Execute")?;
