@@ -721,7 +721,7 @@ fn miracle_trigger_cannot_cast_a_new_hand_incarnation() {
     let (mut engine, card, _) = revealed_miracle_trigger(false);
     let player = PlayerId::new(0);
     let version = engine.state().object(card).unwrap().version;
-    let state = engine.dev_state_mut(player).unwrap();
+    let state = &mut engine.state;
     state
         .move_object(
             card,
@@ -836,8 +836,7 @@ fn granted_miracle_stifle_can_target_its_own_resolving_trigger() {
     keep_mulligans(&mut engine);
     let card = engine.state().zones.list(ZoneLocation::Hand(player))[0];
     engine
-        .dev_state_mut(player)
-        .unwrap()
+        .state
         .move_object(
             card,
             ZoneLocation::Library(player),
