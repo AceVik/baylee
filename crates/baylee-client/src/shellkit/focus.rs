@@ -220,8 +220,19 @@ pub(super) fn install(app: &mut App) {
         )
         // After every system that moves focus this frame (the walker, the
         // overlay that takes it, a screen's initial focus), so the ring and
-        // the report say where it ended up, not where it was.
-        .add_systems(PostUpdate, (draw_ring, report).chain().in_set(FocusVisuals));
+        // the report say where it ended up, not where it was. And after the
+        // frame's visibility is passed down: the report counts the stops
+        // that are shown, and a tree rebuilt this frame is shown only once
+        // its screen's visibility has reached it. Unpinned, the report of a
+        // rebuild frame named the page under a sheet as the active table
+        // whenever it ran first, and the page took the sheet's focus.
+        .add_systems(
+            PostUpdate,
+            (draw_ring, report)
+                .chain()
+                .in_set(FocusVisuals)
+                .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+        );
 }
 
 /// The kit's focus systems, which the shell's key resolver runs after: a

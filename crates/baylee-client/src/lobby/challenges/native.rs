@@ -176,6 +176,24 @@ fn standing(state: &LobbyState) -> bool {
         && !model.failed
 }
 
+/// Takes the answer to a standing page's re-read in without the lobby
+/// noticing, and says the page has changed only if what it shows has.
+fn take_in_unseen(state: &mut ResMut<LobbyState>, reply: Finished) {
+    let before = state.challenges.model.sight();
+    let unseen = state.bypass_change_detection();
+    unseen
+        .challenges
+        .model
+        .receive(&reply.work, reply.responses, false);
+    let settled = unseen.challenges.pending_result && !pending_result(unseen);
+    if settled {
+        unseen.challenges.pending_result = false;
+    }
+    if settled || unseen.challenges.model.sight() != before {
+        state.set_changed();
+    }
+}
+
 pub(in crate::lobby) fn tick(
     time: Res<Time>,
     mut state: ResMut<LobbyState>,
@@ -206,21 +224,8 @@ pub(in crate::lobby) fn tick(
     }) && state.challenges.model.rereading()
         && standing(&state);
     if let Some(reply) = reply.take_if(|_| quiet) {
-        let before = state.challenges.model.sight();
-        let unseen = state.bypass_change_detection();
-        unseen
-            .challenges
-            .model
-            .receive(&reply.work, reply.responses, false);
-        let settled = unseen.challenges.pending_result && !pending_result(unseen);
-        if settled {
-            unseen.challenges.pending_result = false;
-        }
-        let changed = settled || unseen.challenges.model.sight() != before;
+        take_in_unseen(&mut state, reply);
         clock.0 = time.elapsed_secs_f64();
-        if changed {
-            state.set_changed();
-        }
     }
     if let Some(reply) = reply {
         if let Some(error) = reply.refusal {

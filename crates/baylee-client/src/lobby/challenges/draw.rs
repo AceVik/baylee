@@ -423,8 +423,7 @@ impl Held {
             let held = if parts {
                 world
                     .get::<Children>(control)
-                    .map(|children| children.to_vec())
-                    .unwrap_or_default()
+                    .map_or_default(|children| children.to_vec())
             } else {
                 vec![control]
             };

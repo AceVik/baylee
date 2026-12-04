@@ -250,37 +250,14 @@ impl State {
         match action {
             Action::Restore(game) => return Some(self.restore(game)),
             Action::Tower(action) => return self.tower_work(action, request_id),
-            Action::Back => {
-                self.tower.opened = false;
-                self.select(None);
-                self.failed = false;
-                return None;
-            }
-            Action::Cancel => {
-                self.confirmation = None;
-                return None;
-            }
-            Action::Deck | Action::Rules => {
-                let shown = if action == Action::Deck {
-                    &mut self.show_deck
-                } else {
-                    &mut self.show_rules
-                };
-                *shown = !*shown;
-                return None;
-            }
-            Action::Badge(kind) => {
-                self.selected_badge = (self.selected_badge != Some(kind)).then_some(kind);
-                return None;
-            }
-            Action::Hint => {
-                self.selected?;
-                let level = self.personal.as_ref()?.hint_level.saturating_add(1).min(2);
-                self.confirmation = Some(Confirmation::Hint(level));
-                return None;
-            }
-            Action::Abandon => {
-                self.confirmation = Some(Confirmation::Abandon(self.attempt()?.id));
+            Action::Back
+            | Action::Cancel
+            | Action::Deck
+            | Action::Rules
+            | Action::Badge(_)
+            | Action::Hint
+            | Action::Abandon => {
+                self.aside(action);
                 return None;
             }
             Action::Confirm => match self.confirmation.take()? {
@@ -345,6 +322,38 @@ impl State {
         work.listing = listing;
         self.background = background;
         Some(work)
+    }
+
+    /// What a press changes here without asking Central anything: the way
+    /// back, a fold, a badge looked at, a question put or withdrawn.
+    fn aside(&mut self, action: Action) {
+        match action {
+            Action::Back => {
+                self.tower.opened = false;
+                self.select(None);
+                self.failed = false;
+            }
+            Action::Cancel => self.confirmation = None,
+            Action::Deck => self.show_deck = !self.show_deck,
+            Action::Rules => self.show_rules = !self.show_rules,
+            Action::Badge(kind) => {
+                self.selected_badge = (self.selected_badge != Some(kind)).then_some(kind);
+            }
+            Action::Hint => {
+                if self.selected.is_some()
+                    && let Some(personal) = &self.personal
+                {
+                    let level = personal.hint_level.saturating_add(1).min(2);
+                    self.confirmation = Some(Confirmation::Hint(level));
+                }
+            }
+            Action::Abandon => {
+                if let Some(attempt) = self.attempt().map(|attempt| attempt.id) {
+                    self.confirmation = Some(Confirmation::Abandon(attempt));
+                }
+            }
+            _ => {}
+        }
     }
 
     fn tower_work(&mut self, action: crate::tower::Action, request_id: [u8; 16]) -> Option<Work> {
@@ -545,6 +554,10 @@ impl State {
 
 /// What a page draws of Central's answers ([`State::sight`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "a snapshot of independent facts a page draws, compared and never read"
+)]
 pub struct Sight {
     catalogue: Vec<Challenge>,
     live: Vec<bool>,
