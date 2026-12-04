@@ -1096,13 +1096,24 @@ start), so its game CPU is noise and only its frames say something. Frames
 held at the 120 Hz limit in every case. Sixteen units were not compared: the
 session ended in that run.
 
-Three units, the most the owner allows (30.10.2026), are in `Cargo.toml` for
-`dist`: 0 to 1 % of the main schedule on the lobby and a duel, 10 % on a full
-board, for about 11 min less code generation and link on every client row
-(6 on the Mac, where `dsymutil` grows). Eight saved another minute and cost
-13 to 16 % everywhere; sixteen saves one more and was not compared.
-A client profile is trained on the build it ships, so it is trained with the
-same three units.
+Three units, the most the owner allows (30.10.2026), were in `Cargo.toml` for
+`dist` from `2c81e03a6`: 0 to 1 % of the main schedule on the lobby and a duel,
+10 % on a full board, for about 11 min less code generation and link on every
+client row (6 on the Mac, where `dsymutil` grows). Eight saved another minute
+and cost 13 to 16 % everywhere; sixteen saves one more and was not compared.
+
+They were taken out again for 0.3.2 (4 December 2026), because a client
+profile no longer reached the build it was trained for. Trained and shipped at
+the release commit, the profile left 19 058 of 358 792 functions without counts
+on Linux (5.3 %) and 58 274 of 347 511 on Windows (16.8 %), where one unit had
+left 1.7 % and 1.8 %; the limit is 5 % (`docs/releasing.md` §"The client's
+profile"). A function the crate keeps to itself is named after the unit it is
+in (`baylee_client.<hash>-cgu.2;…`), and the harness build (`dev-control`)
+cuts the crate into its three units differently from the build that ships, so
+the same function carries another name in each. With one unit both builds put
+everything in `cgu.0`. Bringing more units back needs a profile whose names
+both builds share, proved by a run of `train` and `ship` on a profiled target.
+
 
 ## A client built from a profile (6 November 2026)
 

@@ -354,16 +354,6 @@ strip = "none"
 [profile.dist.package.baylee-seat]
 debug = false
 
-# The client crate is the longest code generation of every client row: on
-# one thread it took 11:39 of a 24:55 rebuild on the M1 Max, 2:37 at three
-# units. The owner allows 2 or 3, never more (30.10.2026), measured against
-# the frame budget: three cost the main schedule 0 to 1 % on the lobby and a
-# duel and 10 % on a full board; eight cost 13 to 16 % for one minute more.
-# A different number builds different code, so a client profile is trained
-# on the same one (`docs/perf-client.md` §"The client crate's codegen units").
-[profile.dist.package.baylee-client]
-codegen-units = 3
-
 # A main push's client packages: the `dist` recipe without whole-program
 # optimisation. They check that the three binaries build, pack and install
 # on every target, and are never shipped: a tag builds its own in `dist`,
