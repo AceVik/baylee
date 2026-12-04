@@ -1,9 +1,36 @@
 //! Planar Void, played.
 
+#[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_core::generated::index;
+
+const P0: PlayerId = PlayerId::new(0);
+const P1: PlayerId = PlayerId::new(1);
 
 fn planar_void() -> CardIndex {
     card_index("994e27e1-0bff-47c9-a1e6-b9e3ae4ffb1e")
+}
+
+fn table(
+    seed: u64,
+    hand: &[CardIndex],
+    mine: &[CardIndex],
+    theirs: &[CardIndex],
+) -> Engine<RegistryLookup> {
+    let mut engine = Duel::new(seed, forest())
+        .hand(0, hand)
+        .battlefield(0, mine)
+        .battlefield(1, theirs)
+        .start();
+    keep_mulligans(&mut engine);
+    reach_main_phase(&mut engine, P0);
+    for player in &mut engine.state.players {
+        for color in ManaColor::ALL {
+            player.mana_pool.add(color, 30);
+        }
+    }
+    engine.refresh_offer();
+    engine
 }
 
 #[test]
