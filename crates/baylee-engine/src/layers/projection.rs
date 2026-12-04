@@ -280,9 +280,11 @@ pub(super) fn recompute_observing<'a>(
         // it, nothing is registered, so the card applies its own here.
         if layer == Layer::PtCda
             && let Some(modifier) = state.off_battlefield_pt_cda(obj).or_else(|| {
-                (!c.rules_text_lost && c.abilities_lost.is_none())
-                    .then(|| prospective_entry_pt_cda(state, obj))
-                    .flatten()
+                if c.rules_text_lost || c.abilities_lost.is_some() {
+                    None
+                } else {
+                    prospective_entry_pt_cda(state, obj)
+                }
             })
         {
             let context = eval::live_context(state, obj.id);
