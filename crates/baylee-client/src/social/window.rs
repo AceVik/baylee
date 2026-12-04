@@ -273,7 +273,7 @@ pub(crate) fn install(app: &mut App) {
         PostUpdate,
         (resize::cursor, place::cursor)
             .chain()
-            .after(crate::shellkit::pointer::follow_the_pointer),
+            .after(crate::cursor::follow_the_pointer),
     );
     app.init_resource::<Windows>()
         .init_resource::<LobbyChatSizing>()

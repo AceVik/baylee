@@ -1105,9 +1105,7 @@ fn portrait(
 ) {
     let Some(identity) = statics
         .and_then(|s| s.seats.iter().find(|i| i.player == player))
-        .filter(|i| {
-            !i.is_ai && !i.guest && crate::lobby::ranked_profile::valid_handle(&i.display_name)
-        })
+        .filter(|i| !i.is_ai && !i.guest && crate::shellkit::avatar::valid_handle(&i.display_name))
     else {
         return;
     };

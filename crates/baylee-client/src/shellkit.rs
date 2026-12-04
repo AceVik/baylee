@@ -109,7 +109,6 @@ impl Plugin for ShellKitPlugin {
         focus::install(app);
         keys::install(app);
         overlay::install(app);
-        pointer::install(app);
         sheen::install(app);
         crate::chatglass::install(app);
         #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]

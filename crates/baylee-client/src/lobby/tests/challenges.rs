@@ -466,7 +466,7 @@ fn website_challenge_links_wait_for_refresh_and_confirmation_before_being_consum
 
 #[test]
 fn keyboard_walks_challenge_actions_and_confirms_or_cancels_without_a_pointer() {
-    use crate::shellkit::focus::{Stop, table};
+    use crate::shellkit::focus::{Stop, TabTables};
     let (mut app, _jobs) = screen(Lang::En);
     front_keys::clears_a_despawned_focus(&mut app);
     let controls: Vec<_> = app
@@ -479,7 +479,8 @@ fn keyboard_walks_challenge_actions_and_confirms_or_cancels_without_a_pointer() 
         .collect();
     for (press, stop) in controls {
         let stop = stop.unwrap_or_else(|| panic!("unreachable control {press:?}"));
-        assert!(table(stop.table).unwrap().stops.contains(&stop.id));
+        let tables = app.world().resource::<TabTables>();
+        assert!(tables.table(stop.table).unwrap().stops.contains(&stop.id));
     }
     for _ in 0..20 {
         if front_keys::focused_id(&app) == Some("hint") {

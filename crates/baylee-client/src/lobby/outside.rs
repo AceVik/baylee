@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 
-use crate::outside::{ChatNews, OuterKeys, TellTheTable};
+use crate::outside::{Behind, ChatNews, OuterKeys, TellTheTable};
 
 /// The pages of the account that hold the keys while they are up.
 #[cfg(not(target_arch = "wasm32"))]
@@ -40,7 +40,9 @@ impl AccountPages<'_> {
     }
 }
 
-/// Writes [`OuterKeys`] and [`ChatNews`] from the interface's own state.
+/// Writes [`OuterKeys`], [`ChatNews`] and [`Behind`] from the interface's own
+/// state.
+#[allow(clippy::too_many_arguments)] // a Bevy system: what it reads, and the three it writes
 pub(crate) fn tell_the_table(
     chat: Option<Res<crate::social::ChatUi>>,
     social: Option<Res<crate::social::SocialHost>>,
@@ -49,6 +51,7 @@ pub(crate) fn tell_the_table(
     #[cfg(not(target_arch = "wasm32"))] pages: AccountPages,
     mut keys: ResMut<OuterKeys>,
     mut news: ResMut<ChatNews>,
+    mut behind: ResMut<Behind>,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     let (profile, account) = (pages.profile(), pages.others());
@@ -79,6 +82,10 @@ pub(crate) fn tell_the_table(
         unread,
         urgent,
     });
+    behind.set_if_neq(Behind {
+        lobby: lobby.is_some(),
+        tower_run: lobby.as_deref().is_some_and(super::echoes::current),
+    });
 }
 
 /// Installs the mirror in [`TellTheTable`].
@@ -93,7 +100,7 @@ mod tests {
     use crate::social::ChatUi;
 
     /// What the mirror tells the table after one frame of `setup`'s state.
-    fn told(setup: impl FnOnce(&mut App)) -> (OuterKeys, ChatNews) {
+    fn told(setup: impl FnOnce(&mut App)) -> (OuterKeys, ChatNews, Behind) {
         let mut app = App::new();
         crate::outside::install(&mut app);
         app.add_systems(Update, tell_the_table.in_set(TellTheTable));
@@ -102,6 +109,7 @@ mod tests {
         (
             *app.world().resource::<OuterKeys>(),
             *app.world().resource::<ChatNews>(),
+            *app.world().resource::<Behind>(),
         )
     }
 
@@ -138,7 +146,7 @@ mod tests {
     #[test]
     fn the_settings_over_the_table_are_told_until_put_away() {
         for over in [true, false] {
-            let (keys, _) = told(|app| {
+            let (keys, _, _) = told(|app| {
                 let mut lobby = super::super::LobbyState::new();
                 super::super::table_settings::stand_over_table(&mut lobby);
                 if !over {
@@ -151,11 +159,54 @@ mod tests {
         }
     }
 
+    /// A lobby behind the table is told, and a duel of the Tower run the
+    /// lobby is seated in is told as one: leaving it pauses the run.
+    #[test]
+    fn the_lobby_and_its_tower_duel_are_told() {
+        let behind = |lobby: Option<super::super::LobbyState>| {
+            told(|app| {
+                if let Some(lobby) = lobby {
+                    app.insert_resource(lobby);
+                }
+            })
+            .2
+        };
+        assert_eq!(behind(None), Behind::default());
+        let plain = super::super::LobbyState::new();
+        assert_eq!(
+            behind(Some(plain)),
+            Behind {
+                lobby: true,
+                tower_run: false
+            }
+        );
+        let run_id = uuid::Uuid::now_v7();
+        let game_id = uuid::Uuid::now_v7();
+        let mut lobby =
+            super::super::LobbyState::from_settings(crate::settings::ClientSettings::default());
+        lobby.echoes.seat_for_test(run_id, game_id);
+        lobby
+            .lobby
+            .enter_challenge(baylee_client_core::lobby::SeatHandover {
+                game_id: game_id.to_string(),
+                seat: 0,
+                seat_token: "st".into(),
+                local: false,
+            });
+        assert_eq!(
+            behind(Some(lobby)),
+            Behind {
+                lobby: true,
+                tower_run: true
+            }
+        );
+    }
+
     /// Without a social session the tray is told of no chat door, whatever
     /// the window's own state says.
     #[test]
     fn no_social_session_tells_no_chat_door() {
-        let (_, news) = told(|app| {
+        let (_, news, _) = told(|app| {
             app.insert_resource(ChatUi {
                 open: true,
                 ..Default::default()

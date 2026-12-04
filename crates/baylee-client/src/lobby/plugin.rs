@@ -35,6 +35,10 @@ impl Plugin for LobbyPlugin {
         outside::install(app);
         crate::loading::install(app);
         crate::shellkit::install(app);
+        // The Tab orders of every screen this plugin draws.
+        orders::register(app);
+        // The pointer's shape over the lobby and every table.
+        crate::cursor::install(app);
         // The wheel scrolls every list the same way; the lobby remembers
         // where its own were left (`remember_wheel`).
         baylee_client_kit::scroll::install(app);

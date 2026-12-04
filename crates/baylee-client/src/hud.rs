@@ -1756,7 +1756,10 @@ pub use ledge::log::{
     CardLens, LogFoldToggle, LogFolds, LogHover, LogLink, LogPanel, LogRevision, follow_the_log,
     grow_the_log, hover_log_links, keep_the_folds, sync_log,
 };
-pub use ledge::menu::{MenuPanel, MenuRevision, grow_the_menu, show_priority_switch, sync_menu};
+pub use ledge::menu::{
+    MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_sizes,
+    show_priority_switch, sync_menu,
+};
 pub(crate) use ledge::players::PlayersStrip;
 pub(crate) use ledge::players::STRIPS_H;
 pub use ledge::players::{
