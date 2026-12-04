@@ -119,7 +119,12 @@ fn fitted(
             Pending::MulliganBottom { count, .. } | Pending::DiscardChoice { count, .. },
             PlayerAction::ChooseObjects { objects },
         ) => Some(PlayerAction::ChooseObjects {
-            objects: kept(objects, &hand, &hand, (*count, *count)),
+            objects: kept(
+                objects,
+                &hand,
+                &hand,
+                (u32::from(*count), u32::from(*count)),
+            ),
         }),
         (Pending::ChooseNumber { min, max, .. }, PlayerAction::ChooseNumber(n)) => {
             Some(PlayerAction::ChooseNumber((*n).clamp(*min, *max)))
@@ -254,9 +259,9 @@ fn kept(
     chosen: &[ObjectId],
     offered: &[ObjectId],
     fill: &[ObjectId],
-    (min, max): (u8, u8),
+    (min, max): (u32, u32),
 ) -> Vec<ObjectId> {
-    let (min, max) = (usize::from(min), usize::from(max));
+    let (min, max) = (min as usize, max as usize);
     let offered: BTreeSet<ObjectId> = offered.iter().copied().collect();
     let mut seen = BTreeSet::new();
     let mut out: Vec<ObjectId> = Vec::new();

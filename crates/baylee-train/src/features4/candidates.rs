@@ -650,8 +650,8 @@ pub fn encode_candidates4(
             } else {
                 HeadKind4::SubsetPick
             };
-            out.min_choices = u32::from(*min);
-            out.max_choices = u32::from(*max);
+            out.min_choices = *min;
+            out.max_choices = *max;
             let cap = MAX_CANDIDATES.saturating_sub(out.candidates.len());
             for oid in prioritize_object_options(view, objs, cap) {
                 let mut c = Candidate4::default();

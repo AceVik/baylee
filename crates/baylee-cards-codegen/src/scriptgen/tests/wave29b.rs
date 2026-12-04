@@ -359,7 +359,8 @@ fn wave29b_pass2_stubs_and_unlocks() {
          SVar:X:Remembered$Amount",
     );
     assert!(
-        flux.abilities[0].contains("Effect::DiscardUpToForPlayers { who: PlayerRel::EachPlayer")
+        flux.abilities[0]
+            .contains("Effect::DiscardAnyNumberForPlayers { who: PlayerRel::EachPlayer")
             && flux.abilities[0].contains("ThisWay::Discarded, who: PlayerRel::Recipient"),
         "{}",
         flux.abilities[0]

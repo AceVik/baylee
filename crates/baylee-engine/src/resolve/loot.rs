@@ -123,8 +123,8 @@ fn choose_or_finish(
         return Some(Pending::ChooseCards {
             player,
             options,
-            min: n,
-            max: n,
+            min: u32::from(n),
+            max: u32::from(n),
             prompt: ChoicePrompt::Generic,
             total: None,
         });

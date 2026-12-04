@@ -1105,7 +1105,7 @@ pub(super) fn choose_card_constrained(
         return Some(Pending::ChooseCards {
             player: ask_player,
             options,
-            min: step_min,
+            min: u32::from(step_min),
             max: 1,
             prompt,
             total: None,
@@ -1131,8 +1131,8 @@ pub(super) fn choose_card_constrained(
     Some(Pending::ChooseCards {
         player: ask_player,
         options,
-        min: min_clamped,
-        max: max_clamped,
+        min: u32::from(min_clamped),
+        max: u32::from(max_clamped),
         prompt,
         total: None,
     })
@@ -1232,7 +1232,7 @@ pub(super) fn resume_choose_card_constrained(
     Some(Pending::ChooseCards {
         player: ask_player,
         options: remaining_options,
-        min: step_min,
+        min: u32::from(step_min),
         max: 1,
         prompt,
         total: None,
@@ -1344,7 +1344,7 @@ pub(super) fn choose_distinct_powers_on_battlefield(
         return Some(Pending::ChooseCards {
             player: ask_player,
             options,
-            min: step_min,
+            min: u32::from(step_min),
             max: 1,
             prompt: ChoicePrompt::Generic,
             total: None,
@@ -1367,8 +1367,8 @@ pub(super) fn choose_distinct_powers_on_battlefield(
     Some(Pending::ChooseCards {
         player: ask_player,
         options,
-        min: min_clamped,
-        max: max_clamped,
+        min: u32::from(min_clamped),
+        max: u32::from(max_clamped),
         prompt: ChoicePrompt::Generic,
         total: None,
     })
@@ -1442,7 +1442,7 @@ pub(super) fn resume_choose_distinct_powers(
     Some(Pending::ChooseCards {
         player: ask_player,
         options: remaining_options,
-        min: step_min,
+        min: u32::from(step_min),
         max: 1,
         prompt: ChoicePrompt::Generic,
         total: None,
@@ -1563,8 +1563,8 @@ pub(super) fn attach_chosen(
     Some(Pending::ChooseCards {
         player: you,
         options,
-        min,
-        max: max_clamped,
+        min: u32::from(min),
+        max: u32::from(max_clamped),
         prompt: ChoicePrompt::Generic,
         total: None,
     })

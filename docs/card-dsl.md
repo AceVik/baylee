@@ -1468,10 +1468,9 @@ The counters go through `replacement::put_counters` like every other
 replacement effect, so a counter doubler has its say (CR 614.16): a Vivid
 land under a Doubling Season enters with four charge counters.
 
-`DiscardAnyThenDraw` gathers optional discards before moving any of them and draws
-that many cards. Follow it with `Draw { amount: 1, .. }` for Brass's additional
-card. Hands larger than the wire selection limit use multiple choice pages;
-previous answers remain part of the deterministic resolution state.
+`DiscardAnyThenDraw` offers the whole hand in one choice, then discards the
+chosen cards and draws that many. Follow it with `Draw { amount: 1, .. }` for
+Brass's additional card.
 
 `DiscoverAmount { mana_value: Amount::EventManaValue }` uses the triggering
 spell's captured mana value, including announced X. That value belongs to the

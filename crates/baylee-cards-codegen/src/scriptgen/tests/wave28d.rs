@@ -189,8 +189,7 @@ fn wave28d_discard_tgt_choose_and_refusals() {
          Oracle:Discard any number of cards. Creatures you control get +0/+1 until end of turn for each card discarded this way.",
     );
     assert!(
-        sacred.abilities[0]
-            .contains("Effect::DiscardUpToForPlayers { who: PlayerRel::You, max: u8::MAX }")
+        sacred.abilities[0].contains("Effect::DiscardAnyNumberForPlayers { who: PlayerRel::You }")
             && sacred.abilities[0].contains("Amount::ThisWay(ThisWay::Discarded)"),
         "{}",
         sacred.abilities[0]

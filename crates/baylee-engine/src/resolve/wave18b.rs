@@ -427,7 +427,7 @@ pub(super) fn exec_search_library_attached_to_event(
     Some(Pending::ChooseCards {
         player: you,
         options,
-        min,
+        min: u32::from(min),
         max: 1,
         prompt: ChoicePrompt::SearchLibrary,
         total: None,

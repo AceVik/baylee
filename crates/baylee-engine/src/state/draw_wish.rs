@@ -43,7 +43,7 @@ impl GameState {
         let options = self.draw_wish_options(player);
         Pending::ChooseCards {
             player,
-            min: u8::from(!options.is_empty()),
+            min: u32::from(!options.is_empty()),
             max: 1,
             options,
             prompt: ChoicePrompt::Wish,

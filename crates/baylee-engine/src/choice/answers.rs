@@ -137,7 +137,7 @@ impl Pending {
                 total,
                 ..
             } => {
-                let n = u8::try_from(options.len()).unwrap_or(u8::MAX);
+                let n = u32::try_from(options.len()).unwrap_or(u32::MAX);
                 *max = (*max).min(n);
                 *min = (*min).min(*max);
                 total

@@ -207,8 +207,8 @@ impl HeuristicAgent {
         &self,
         theirs: &PlayerView,
         options: &[ObjectId],
-        min: u8,
-        max: u8,
+        min: u32,
+        max: u32,
         prompt: ChoicePrompt,
         totalled: bool,
         context: &DecisionContext<'_>,
@@ -217,15 +217,15 @@ impl HeuristicAgent {
         if totalled {
             return None;
         }
-        let best = |n: u8| {
+        let best = |n: u32| {
             let mut chosen = ranked(options, |id| self.their_worth(theirs, *id));
-            chosen.truncate(usize::from(n));
+            chosen.truncate(n as usize);
             chosen
         };
-        let worst = |n: u8| {
+        let worst = |n: u32| {
             let mut chosen = ranked(options, |id| self.their_worth(theirs, *id));
             chosen.reverse();
-            chosen.truncate(usize::from(n));
+            chosen.truncate(n as usize);
             chosen
         };
         Some(match prompt {
@@ -307,7 +307,7 @@ impl HeuristicAgent {
             | ChoicePrompt::Untap => worst(min),
             // Separating for this seat's Fact or Fiction: one pile is
             // everything, and this seat takes it.
-            ChoicePrompt::FirstPile => options[..usize::from(max).min(options.len())].to_vec(),
+            ChoicePrompt::FirstPile => options[..(max as usize).min(options.len())].to_vec(),
             _ => return None,
         })
     }

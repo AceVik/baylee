@@ -2898,6 +2898,7 @@ fn is_discard_choose_cards(
                     | Effect::DiscardEachOrDraw { .. }
                     | Effect::DiscardUpToThenDraw { .. }
                     | Effect::DiscardUpToForPlayers { .. }
+                    | Effect::DiscardAnyNumberForPlayers { .. }
                     | Effect::DiscardAnyThenDraw
                     | Effect::DiscardCount { .. }
                     | Effect::DiscardMatching { .. }

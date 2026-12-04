@@ -1357,7 +1357,7 @@ pub(super) fn exec_immediate(
         Effect::DiscoverAmount { mana_value } => {
             discover(state, res, amount2(&mana_value, state, you, res))
         }
-        Effect::DiscardAnyThenDraw => super::discard_any::offer(state, res),
+        Effect::DiscardAnyThenDraw => discard_then_draw(state, res, None),
         Effect::ReturnFromGraveyardOf { whose, filter } => {
             let owner = players_of(whose, state, you, res).first().copied()?;
             let options: Vec<ObjectId> = state
@@ -1920,7 +1920,7 @@ pub(super) fn exec_immediate(
                 player: you,
                 options,
                 min: 0,
-                max,
+                max: u32::from(max),
                 prompt: ChoicePrompt::Keep,
                 total: None,
             })
@@ -1975,7 +1975,7 @@ pub(super) fn exec_immediate(
                 player: you,
                 options: hand,
                 min: 0,
-                max,
+                max: u32::from(max),
                 prompt: ChoicePrompt::PutOnBottom,
                 total: None,
             })
@@ -2937,20 +2937,7 @@ pub(super) fn exec_immediate(
             search::begin_optional_mixed_search(state, res, filter, find)
         }
         Effect::DiscardUpToThenDraw { count } => {
-            let hand: Vec<ObjectId> = state.zones.list(ZoneLocation::Hand(you)).clone();
-            let most = u8::try_from(hand.len()).unwrap_or(u8::MAX).min(count);
-            if most == 0 {
-                return None;
-            }
-            res.awaiting = Some(AwaitingOp::DiscardThenDraw);
-            Some(Pending::ChooseCards {
-                player: you,
-                options: hand,
-                min: 0,
-                max: most,
-                prompt: ChoicePrompt::Discard,
-                total: None,
-            })
+            discard_then_draw(state, res, Some(u32::from(count)))
         }
         Effect::LookAtTopMayPut {
             filter,
@@ -3099,8 +3086,8 @@ pub(super) fn exec_immediate(
             Some(Pending::ChooseCards {
                 player: you,
                 options: top,
-                min: pick,
-                max: pick,
+                min: u32::from(pick),
+                max: u32::from(pick),
                 prompt: ChoicePrompt::PutIntoHand,
                 total: None,
             })
@@ -3150,8 +3137,8 @@ pub(super) fn exec_immediate(
                 return Some(Pending::ChooseCards {
                     player: you,
                     options: drawn,
-                    min: count,
-                    max: count,
+                    min: u32::from(count),
+                    max: u32::from(count),
                     prompt: ChoicePrompt::Generic,
                     total: None,
                 });
@@ -4324,7 +4311,11 @@ pub(super) fn exec_immediate(
         }
         Effect::DiscardUpToForPlayers { who, max } => {
             let remaining = players_of(who, state, you, res);
-            discard_up_to_advance(state, res, remaining, Vec::new(), max)
+            discard_up_to_advance(state, res, remaining, Vec::new(), Some(u32::from(max)))
+        }
+        Effect::DiscardAnyNumberForPlayers { who } => {
+            let remaining = super::wave12a::apnap_seats_of(state, players_of(who, state, you, res));
+            discard_up_to_advance(state, res, remaining, Vec::new(), None)
         }
         Effect::SwapBlockers => {
             let &b1 = res.targets.first()?;
@@ -5243,12 +5234,35 @@ pub(super) fn cleansing_advance(
     None
 }
 
+fn discard_then_draw(
+    state: &GameState,
+    res: &mut Resolution,
+    limit: Option<u32>,
+) -> Option<Pending> {
+    let player = res.controller;
+    let hand = state.zones.list(ZoneLocation::Hand(player));
+    let available = u32::try_from(hand.len()).unwrap_or(u32::MAX);
+    let max = limit.map_or(available, |count| available.min(count));
+    if max == 0 {
+        return None;
+    }
+    res.awaiting = Some(AwaitingOp::DiscardThenDraw);
+    Some(Pending::ChooseCards {
+        player,
+        options: hand.clone(),
+        min: 0,
+        max,
+        prompt: ChoicePrompt::Discard,
+        total: None,
+    })
+}
+
 pub(super) fn discard_up_to_advance(
     state: &mut GameState,
     res: &mut Resolution,
     mut remaining: Vec<PlayerId>,
     discards: Vec<(ObjectId, PlayerId)>,
-    max_cards: u8,
+    limit: Option<u32>,
 ) -> Option<Pending> {
     while !remaining.is_empty() {
         let asked = remaining.remove(0);
@@ -5256,15 +5270,16 @@ pub(super) fn discard_up_to_advance(
             continue;
         }
         let options = state.zones.list(ZoneLocation::Hand(asked)).clone();
-        if options.is_empty() || max_cards == 0 {
+        let available = u32::try_from(options.len()).unwrap_or(u32::MAX);
+        let max = limit.map_or(available, |count| available.min(count));
+        if max == 0 {
             continue;
         }
-        let max = u8::try_from(options.len().min(usize::from(max_cards))).unwrap_or(max_cards);
         res.awaiting = Some(AwaitingOp::DiscardUpToForPlayers {
             asked,
             remaining,
             discards,
-            max: max_cards,
+            limit,
         });
         return Some(Pending::ChooseCards {
             player: asked,

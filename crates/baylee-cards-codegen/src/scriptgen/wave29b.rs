@@ -1707,7 +1707,7 @@ impl Tx<'_> {
             {
                 return Some((
                     vec![
-                        "Effect::DiscardUpToForPlayers { who: PlayerRel::EventPlayer, max: u8::MAX }"
+                        "Effect::DiscardAnyNumberForPlayers { who: PlayerRel::EventPlayer }"
                             .to_string(),
                         "Effect::DrawCardsFor { amount: Amount::ThisWayBy { what: ThisWay::Discarded, who: PlayerRel::EventPlayer }, who: PlayerRel::EventPlayer }"
                             .to_string(),
@@ -1789,7 +1789,7 @@ impl Tx<'_> {
         has_prior_effects: bool,
     ) -> Result<Option<Vec<String>>, ()> {
         let flux_pair = [
-            "Effect::DiscardUpToForPlayers { who: PlayerRel::EventPlayer, max: u8::MAX }"
+            "Effect::DiscardAnyNumberForPlayers { who: PlayerRel::EventPlayer }"
                 .to_string(),
             "Effect::DrawCardsFor { amount: Amount::ThisWayBy { what: ThisWay::Discarded, who: PlayerRel::EventPlayer }, who: PlayerRel::EventPlayer }"
                 .to_string(),
@@ -1801,7 +1801,7 @@ impl Tx<'_> {
                 return Err(());
             }
             return Ok(Some(vec![
-                "Effect::DiscardUpToForPlayers { who: PlayerRel::EachPlayer, max: u8::MAX }"
+                "Effect::DiscardAnyNumberForPlayers { who: PlayerRel::EachPlayer }"
                     .to_string(),
                 "Effect::DrawCardsFor { amount: Amount::ThisWayBy { what: ThisWay::Discarded, who: PlayerRel::Recipient }, who: PlayerRel::EachPlayer }"
                     .to_string(),

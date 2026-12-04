@@ -90,7 +90,7 @@ fn advance(
             player: res.controller,
             options,
             min: 0,
-            max,
+            max: u32::from(max),
             prompt: ChoicePrompt::Proliferate,
             total: None,
         });

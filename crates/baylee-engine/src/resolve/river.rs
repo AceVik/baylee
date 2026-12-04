@@ -84,7 +84,7 @@ fn divide_next(
             player: asked,
             options,
             min: 0,
-            max: n,
+            max: u32::from(n),
             prompt: ChoicePrompt::LeftPile,
             total: None,
         });

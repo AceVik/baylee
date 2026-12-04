@@ -311,8 +311,8 @@ pub(super) fn any_player_pay_cost_yesno(
                     return Flow::Wait(Pending::ChooseCards {
                         player: asked,
                         options,
-                        min: count,
-                        max: count,
+                        min: u32::from(count),
+                        max: u32::from(count),
                         prompt,
                         total: None,
                     });

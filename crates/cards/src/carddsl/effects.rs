@@ -156,6 +156,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::DiscardMatching { .. }
         | Effect::DiscardRandomMatching { .. }
         | Effect::DiscardUpToForPlayers { .. }
+        | Effect::DiscardAnyNumberForPlayers { .. }
         | Effect::DiscardDefined { .. }
         | Effect::DungeonExileTwo => {
             ch.discard += 1.5;

@@ -490,10 +490,10 @@ pub fn options(
             ) {
                 return Err(Unscored::Unsupported);
             }
-            if picked.count >= usize::from(*min) {
+            if picked.count >= *min as usize {
                 out.push(Choice::Fixed(fixed::DONE));
             }
-            if picked.count < usize::from(*max) {
+            if picked.count < *max as usize {
                 out.extend(
                     options
                         .iter()
@@ -582,7 +582,7 @@ fn complete(pending: &Pending, picked: &Picked) -> bool {
             picked.count >= usize::from(*count)
         }
         Pending::LegendChoice { .. } => picked.count >= 1,
-        Pending::ChooseCards { max, .. } => picked.count >= usize::from(*max),
+        Pending::ChooseCards { max, .. } => picked.count >= *max as usize,
         Pending::ChooseTargets { max, .. } => {
             picked.count >= usize::try_from(*max).unwrap_or(usize::MAX)
         }

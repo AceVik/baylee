@@ -546,7 +546,7 @@ pub(crate) fn river_label(view: &PlayerView, piles: &[Vec<ObjectId>], attacker: 
 /// names the weaker side for each creature, so the best the defender can do
 /// is two sides as even as possible: strongest first, each to the side
 /// with less in it so far.
-pub(crate) fn left_pile(view: &PlayerView, options: &[ObjectId], max: u8) -> Vec<ObjectId> {
+pub(crate) fn left_pile(view: &PlayerView, options: &[ObjectId], max: u32) -> Vec<ObjectId> {
     let mut ranked: Vec<(i64, ObjectId)> = options
         .iter()
         .map(|&id| (view.object(id).map_or(0, blocker_strength), id))
@@ -555,7 +555,7 @@ pub(crate) fn left_pile(view: &PlayerView, options: &[ObjectId], max: u8) -> Vec
     let (mut left, mut right) = (0i64, 0i64);
     let mut chosen = Vec::new();
     for (strength, id) in ranked {
-        if left <= right && chosen.len() < usize::from(max) {
+        if left <= right && chosen.len() < max as usize {
             left += strength;
             chosen.push(id);
         } else {
@@ -574,7 +574,7 @@ pub(crate) fn camouflage_pile(
     options: &[ObjectId],
     pile: u8,
     of: u8,
-    max: u8,
+    max: u32,
 ) -> Vec<ObjectId> {
     let left = usize::from(of.saturating_sub(pile).saturating_add(1).max(1));
     let mut ranked: Vec<(i64, ObjectId)> = options
@@ -585,7 +585,7 @@ pub(crate) fn camouflage_pile(
     ranked
         .into_iter()
         .step_by(left)
-        .take(usize::from(max))
+        .take(max as usize)
         .map(|(_, id)| id)
         .collect()
 }

@@ -722,8 +722,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.pending = crate::choice::Pending::ChooseCards {
             player: defending,
             options: legal,
-            min: count,
-            max: count,
+            min: u32::from(count),
+            max: u32::from(count),
             prompt: crate::choice::ChoicePrompt::CostTap,
             total: None,
         };

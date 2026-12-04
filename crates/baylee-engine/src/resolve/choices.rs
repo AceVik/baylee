@@ -779,7 +779,7 @@ pub(super) fn exec_choice(
         }
         Effect::PutFromHandOnTop { count } => {
             let hand = state.zones.list(ZoneLocation::Hand(you)).clone();
-            let n = (count as usize).min(hand.len());
+            let n = u32::from(count).min(u32::try_from(hand.len()).unwrap_or(u32::MAX));
             if n == 0 {
                 return None;
             }
@@ -787,8 +787,8 @@ pub(super) fn exec_choice(
             Some(Pending::ChooseCards {
                 player: you,
                 options: hand,
-                min: n as u8,
-                max: n as u8,
+                min: n,
+                max: n,
                 prompt: ChoicePrompt::PutBackOnTop,
                 total: None,
             })
@@ -833,7 +833,7 @@ pub(super) fn exec_choice(
             Some(Pending::ChooseCards {
                 player: you,
                 options,
-                min: u8::from(!optional),
+                min: u32::from(!optional),
                 max: 1,
                 prompt: ChoicePrompt::Generic,
                 total: None,
@@ -1016,7 +1016,7 @@ pub(super) fn exec_choice(
                 player,
                 options,
                 min: 0,
-                max,
+                max: u32::from(max),
                 prompt: ChoicePrompt::Untap,
                 total: None,
             })
@@ -1308,7 +1308,7 @@ pub(super) fn exec_choice(
                     player,
                     options,
                     min: 0,
-                    max,
+                    max: u32::from(max),
                     prompt: cost_wizard::prompt(cost),
                     total: None,
                 });
@@ -1583,7 +1583,7 @@ pub(super) fn exec_choice(
                 player: you,
                 options,
                 min: 0,
-                max,
+                max: u32::from(max),
                 prompt: ChoicePrompt::Generic,
                 total: None,
             })
@@ -1723,7 +1723,7 @@ pub(super) fn advance_raiding_party(
                 player: asked,
                 options,
                 min: 0,
-                max,
+                max: u32::from(max),
                 prompt: ChoicePrompt::CostTap,
                 total: None,
             });

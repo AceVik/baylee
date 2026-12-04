@@ -145,8 +145,8 @@ pub(super) fn sacrifice_n_or_else(
         return Some(Pending::ChooseCards {
             player: res.controller,
             options,
-            min: count,
-            max: count,
+            min: u32::from(count),
+            max: u32::from(count),
             total: None,
             prompt: crate::choice::ChoicePrompt::Generic,
         });

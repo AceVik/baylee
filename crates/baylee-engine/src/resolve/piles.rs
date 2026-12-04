@@ -73,7 +73,7 @@ pub(super) fn ask_separator(
         player: opponent,
         options: cards,
         min: 0,
-        max: n,
+        max: u32::from(n),
         prompt: ChoicePrompt::FirstPile,
         total: None,
     }
@@ -154,8 +154,8 @@ pub(super) fn ask_splitter(
     Pending::ChooseCards {
         player: opponent,
         options: found,
-        min: count,
-        max: count,
+        min: u32::from(count),
+        max: u32::from(count),
         prompt: ChoicePrompt::PutIntoGraveyard,
         total: None,
     }

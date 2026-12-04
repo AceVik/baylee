@@ -204,8 +204,8 @@ fn advance(
             let pending = Pending::ChooseCards {
                 player: *player,
                 options,
-                min: count,
-                max: count,
+                min: u32::from(count),
+                max: u32::from(count),
                 prompt: selection.prompt,
                 total: None,
             };

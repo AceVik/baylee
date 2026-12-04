@@ -114,8 +114,6 @@ pub enum AwaitingOp {
         /// The exact recipients and operation waiting for the choice.
         kind: crate::resolve::life::batch57::ChosenShield,
     },
-    /// Hand selection accumulated before any cards are discarded.
-    DiscardAny(Box<super::discard_any::Selection>),
     /// Exact simultaneous non-symbol tap payment.
     TapGroup(Box<super::tap_group::Selection>),
     /// Choose which regeneration replacement applies before continuing the program.
@@ -1451,8 +1449,8 @@ pub enum AwaitingOp {
         remaining: Vec<PlayerId>,
         /// Accumulated `(card, player)` discards.
         discards: Vec<(ObjectId, PlayerId)>,
-        /// Maximum cards each player may discard.
-        max: u8,
+        /// Maximum cards each player may discard, if the instruction has a cap.
+        limit: Option<u32>,
     },
     /// APNAP sacrifice-or-damage loop (`Effect::AnyPlayerMaySacrificeOrTakeDamageThen`).
     AnyPlayerSacrificeOrDamage {
@@ -1586,7 +1584,7 @@ pub enum AwaitingOp {
         /// Printed minimum cards to reveal.
         min: u8,
         /// Maximum cards to reveal.
-        max: u8,
+        max: u32,
         /// Whether any player has revealed at least one card so far.
         any_revealed: bool,
         /// First card revealed across players, bound to `EventObject` at completion.
@@ -2144,7 +2142,6 @@ impl AwaitingOp {
             } => crate::state::structural_fingerprint(&(
                 30u8, inspected, player, options, remaining, selected,
             )),
-            Self::DiscardAny(selection) => crate::state::structural_fingerprint(&(12u8, selection)),
             Self::TapGroup(selection) => crate::state::structural_fingerprint(&(13u8, selection)),
             Self::EmpowerJace { amount } => crate::state::structural_fingerprint(&(11u8, amount)),
             Self::Hideaway { looked } => crate::state::structural_fingerprint(&(7u8, looked)),

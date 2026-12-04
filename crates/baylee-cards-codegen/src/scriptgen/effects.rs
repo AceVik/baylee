@@ -17781,7 +17781,10 @@ impl Tx<'_> {
             }
         };
         let (min, max_expr) = if any_number {
-            (0u8, "Amount::Fixed(255)".to_string())
+            if who != "PlayerRel::You" {
+                return self.deny("any-number `Reveal` requires the controller's hand".to_string());
+            }
+            (0u8, "Amount::HandSize(PlayerRel::You)".to_string())
         } else {
             let max = match raw_num.as_deref() {
                 None => "Amount::Fixed(1)".to_string(),

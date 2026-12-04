@@ -56,7 +56,7 @@ fn crew(weights: Vec<i32>, at_least: i32) -> Pending {
         .collect::<Vec<_>>();
     Pending::ChooseCards {
         player: me(),
-        max: u8::try_from(options.len()).unwrap(),
+        max: u32::try_from(options.len()).unwrap(),
         options,
         min: 1,
         prompt: ChoicePrompt::CostCrew { power: 2 },
@@ -278,4 +278,48 @@ fn a_block_is_held_to_as_many_requirements_as_obeying() {
     ] {
         assert_eq!(question.answer_fault(&declare(&pairs)), fault, "{pairs:?}");
     }
+}
+
+#[test]
+fn a_wide_card_answer_is_counted_once_and_checked_against_the_offer() {
+    let mut question = Pending::ChooseCards {
+        player: me(),
+        options: (1..=512).map(card).collect(),
+        min: 256,
+        max: 1_024,
+        prompt: ChoicePrompt::Discard,
+        total: None,
+    };
+    assert!(question.fit_to_options());
+    let Pending::ChooseCards { min, max, .. } = question else {
+        unreachable!()
+    };
+    assert_eq!((min, max), (256, 512));
+    let choose_range = |last| PlayerAction::ChooseObjects {
+        objects: (1..=last).map(card).collect(),
+    };
+    assert_eq!(
+        question.answer_fault(&choose_range(255)),
+        Some(AnswerFault::TooFew)
+    );
+    assert_eq!(question.answer_fault(&choose_range(256)), None);
+    assert_eq!(question.answer_fault(&choose_range(512)), None);
+    assert_eq!(
+        question.answer_fault(&choose_range(513)),
+        Some(AnswerFault::TooMany)
+    );
+
+    let mut answer = (1..=256).map(card).collect::<Vec<_>>();
+    answer[255] = card(1);
+    assert_eq!(
+        question.answer_fault(&PlayerAction::ChooseObjects {
+            objects: answer.clone()
+        }),
+        Some(AnswerFault::Repeated)
+    );
+    answer[255] = card(513);
+    assert_eq!(
+        question.answer_fault(&PlayerAction::ChooseObjects { objects: answer }),
+        Some(AnswerFault::NotOffered)
+    );
 }

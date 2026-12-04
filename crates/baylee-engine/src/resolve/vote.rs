@@ -278,7 +278,7 @@ fn advance_objects(state: &mut GameState, res: &mut Resolution, mut vote: Vote) 
                 return Some(Pending::ChooseCards {
                     player: voter,
                     options,
-                    min,
+                    min: u32::from(min),
                     max: 1,
                     prompt: ChoicePrompt::Vote,
                     total: None,

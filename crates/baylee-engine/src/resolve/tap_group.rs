@@ -44,7 +44,7 @@ pub(super) fn offer(
         player,
         options,
         min: 0,
-        max: u8::try_from(*count).unwrap_or(u8::MAX),
+        max: *count,
         prompt: ChoicePrompt::CostTapExactlyOrNone { count: *count },
         total: None,
     })

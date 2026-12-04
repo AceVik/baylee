@@ -329,8 +329,8 @@ fn begin_search_in_zones(
     Some(Pending::ChooseCards {
         player,
         options,
-        min: least,
-        max: want,
+        min: u32::from(least),
+        max: u32::from(want),
         prompt,
         total: None,
     })

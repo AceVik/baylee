@@ -1401,7 +1401,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.pending = Pending::ChooseCards {
                     player: wizard.player,
                     options,
-                    min,
+                    min: u32::from(min),
                     max: 1,
                     prompt: ChoicePrompt::BeholdOrPay { mana: behold.cost },
                     total: None,
@@ -1452,7 +1452,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     player: wizard.player,
                     options: graveyard,
                     min: 0,
-                    max,
+                    max: u32::from(max),
                     prompt: ChoicePrompt::Delve,
                     total: None,
                 };
@@ -1887,7 +1887,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         player: wizard.player,
                         options,
                         min: 1,
-                        max,
+                        max: u32::from(max),
                         prompt: ChoicePrompt::CollectEvidence { mana_value: mv },
                         total: Some(crate::choice::CardTotal {
                             of: crate::choice::Measure::ManaValue,
