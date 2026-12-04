@@ -134,6 +134,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
         | Amount::LeftZoneThisTurn { filter: f, .. }
@@ -211,6 +212,7 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         PtCount::DistinctColorsAmong(f)
         | PtCount::DistinctNamesAmong(f)
         | PtCount::GreatestManaValueAmong(f)
+        | PtCount::TotalCountersAmong { filter: f, .. }
         | PtCount::YouControl(f)
         | PtCount::OnBattlefield(f)
         | PtCount::ChosenPlayerControls(f) => filter_reads_board_state(f),
@@ -467,6 +469,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
         | Amount::LeftZoneThisTurn { filter: f, .. }
@@ -763,6 +766,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
         | Amount::LeftZoneThisTurn { filter: f, .. }
@@ -1555,6 +1559,7 @@ fn amt_matches(
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
         | Amount::LeftZoneThisTurn { filter: f, .. }
@@ -2121,6 +2126,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
         | Amount::LeftZoneThisTurn { filter: f, .. }
@@ -2606,6 +2612,7 @@ fn amt_reads_fm(
         | Amount::GreatestToughnessAmong(f)
         | Amount::GreatestManaValueAmong(f)
         | Amount::TotalPowerAmong(f)
+        | Amount::TotalCountersAmong { filter: f, .. }
         | Amount::EnteredThisTurn { filter: f, .. }
         | Amount::TokensCreatedThisTurn { filter: f, .. }
         | Amount::LeftZoneThisTurn { filter: f, .. }

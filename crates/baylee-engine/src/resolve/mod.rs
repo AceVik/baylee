@@ -1456,6 +1456,24 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 matches_in_resolution(filter, state, object, you, res, None)
             })
         }
+        Amount::TotalCountersAmong {
+            filter,
+            controller,
+            kind,
+            exclude_source,
+        } => {
+            let seats = controller.map(|who| players_of(who, state, you, res));
+            let version = source_version(state, res);
+            eval::total_counters_among(state, *kind, |obj| {
+                !(*exclude_source
+                    && obj.id == res.source
+                    && version.is_none_or(|version| version == obj.version))
+                    && seats
+                        .as_ref()
+                        .is_none_or(|seats| seats.contains(&obj.controller))
+                    && matches_in_resolution(filter, state, obj, you, res, None)
+            })
+        }
         Amount::EnteredThisTurn {
             filter,
             from,
@@ -2147,6 +2165,12 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         }
         | A::HighestControlledCount { among: who, filter } => {
             rel_needs_res(*who) || filter_reads_resolution_player_at(filter, depth + 1)
+        }
+        A::TotalCountersAmong {
+            controller, filter, ..
+        } => {
+            controller.is_some_and(rel_needs_res)
+                || filter_reads_resolution_player_at(filter, depth + 1)
         }
         A::DistinctManaValuesInZone { zone, filter }
         | A::DistinctNames { zone, filter }

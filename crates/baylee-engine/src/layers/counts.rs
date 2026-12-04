@@ -170,6 +170,17 @@ pub(super) fn pt_count(
         baylee_cards_dsl::PtCount::PartySize(who) => {
             max_party_size(state, obj, c, you, who, context)
         }
+        baylee_cards_dsl::PtCount::TotalCountersAmong { filter, kind } => {
+            return i16::try_from(eval::total_counters_among(state, kind, |other| {
+                let chars = if other.id == obj.id {
+                    c
+                } else {
+                    other.characteristics()
+                };
+                eval::matches_projected_with_context(filter, state, other, chars, you, context)
+            }))
+            .unwrap_or(i16::MAX);
+        }
     };
     i16::try_from(n).unwrap_or(i16::MAX)
 }

@@ -4,7 +4,7 @@ use super::{damage_this_turn, live_context, matches_with_context};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::ZoneLocation;
-use baylee_cards_dsl::{Amount, Filter, ZoneSel};
+use baylee_cards_dsl::{Amount, CounterKind, Filter, ZoneSel};
 use baylee_core::ids::{ObjectId, PlayerId};
 
 /// "The tapped creature's power" (station, CR 702.184a): the permanent the
@@ -776,6 +776,23 @@ pub(crate) fn amount_with_event_amount(
         Amount::GreatestManaValueAmong(filter) => greatest_among(state, filter, GreatestMetric::ManaValue, |object| {
             matches_with_context(filter, state, object, you, context)
         }),
+        Amount::TotalCountersAmong {
+            filter,
+            controller,
+            kind,
+            exclude_source,
+        } => {
+            let seats = controller.map(|who| {
+                super::players_for_source(who, state, you, Some(this)).unwrap_or_default()
+            });
+            total_counters_among(state, *kind, |obj| {
+                !(*exclude_source
+                    && obj.id == this
+                    && source_version.is_none_or(|version| version == obj.version))
+                    && seats.as_ref().is_none_or(|seats| seats.contains(&obj.controller))
+                    && matches_with_context(filter, state, obj, you, context)
+            })
+        }
         Amount::Devotion { who, colors } => {
             super::players_for_source(*who, state, you, Some(context.source))
                 .map_or(0, |seats| devotion_for_players(state, &seats, *colors))
@@ -941,6 +958,19 @@ pub(crate) fn amount_with_event_amount(
             .map_or(0, |p| u32::try_from(p.max(0)).unwrap_or(0)),
         Amount::TreasureManaSpent => treasure_mana_spent_on(state, this, source_version),
     }
+}
+
+pub(crate) fn total_counters_among(
+    state: &GameState,
+    kind: Option<CounterKind>,
+    mut matches: impl FnMut(&crate::object::GameObject) -> bool,
+) -> u32 {
+    state
+        .battlefield_seen()
+        .filter_map(|id| state.object(id))
+        .filter(|obj| matches(obj))
+        .map(|obj| obj.counters.count(kind))
+        .fold(0, u32::saturating_add)
 }
 
 #[derive(Clone, Copy)]

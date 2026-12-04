@@ -316,6 +316,15 @@ const fn counted(amount: Amount) -> Stuff {
     match amount {
         Amount::CountersOnSource(..) | Amount::DistinctCounterKindsOnSource => Stuff::OWN_COUNTERS,
         Amount::CountersOnYou(..) => Stuff::COUNTERS,
+        Amount::TotalCountersAmong { exclude_source, .. } => Stuff(
+            Stuff::BOARD.0
+                | Stuff::COUNTERS.0
+                | if exclude_source {
+                    0
+                } else {
+                    Stuff::OWN_COUNTERS.0
+                },
+        ),
         Amount::CountOf { .. }
         | Amount::ControlledCount { .. }
         | Amount::DistinctColorsAmong(..)

@@ -1996,6 +1996,9 @@ impl Tx<'_> {
         if let Some(valid) = count.strip_prefix("Count$ValidGraveyard ") {
             return self.pt_count_graveyard(count, valid);
         }
+        if let Some(total) = self.counter_total_pt(count) {
+            return Some(total);
+        }
         let Some(valid) = count.strip_prefix("Count$Valid ") else {
             return self.deny(format!("count `{count}`"));
         };
@@ -2610,6 +2613,12 @@ impl Tx<'_> {
                     out.push(Self::static_expr(
                         filter,
                         "Modifier::ModifyPTByCount(PtCount::GreatestManaValueAmong(&Filter::AttachedToBySource))",
+                    ));
+                    emitted_pt = true;
+                } else if let Some(total) = self.counter_total_pt(trimmed) {
+                    out.push(Self::static_expr(
+                        filter,
+                        &format!("Modifier::ModifyPTByCount({total})"),
                     ));
                     emitted_pt = true;
                 } else if let Some(counter) = trimmed.strip_prefix("Count$CardCounters.") {

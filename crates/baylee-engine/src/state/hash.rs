@@ -4021,6 +4021,7 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
         | A::GreatestToughnessAmong(f)
         | A::GreatestManaValueAmong(f)
         | A::TotalPowerAmong(f)
+        | A::TotalCountersAmong { filter: f, .. }
         | A::EnteredThisTurn { filter: f, .. }
         | A::TokensCreatedThisTurn { filter: f, .. }
         | A::LeftZoneThisTurn { filter: f, .. }
