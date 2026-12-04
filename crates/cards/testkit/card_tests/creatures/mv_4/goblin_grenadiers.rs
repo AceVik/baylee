@@ -15,9 +15,8 @@ fn grizzly_bears() -> CardIndex {
     card_index("14c8f55d-d177-4c25-a931-ebeb9e6062a0")
 }
 
-/// Goblin Grenadiers keeps its 2/2 body while the entire optional sacrifice
-/// trigger is omitted. With no land on either side it must not offer a
-/// creature-only destruction that its printed two-target ability cannot do.
+/// With no land on either side the unblocked trigger cannot choose both
+/// required targets. The Grenadiers stay on the battlefield and deal damage.
 #[test]
 fn goblin_grenadiers_attacks_without_a_creature_only_destruction_trigger() {
     let mut e = lk::game(SEED, &[], &[grizzly_bears()], &[goblin_grenadiers()], &[]);

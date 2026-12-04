@@ -7,9 +7,7 @@ fn stalking_tiger() -> CardIndex {
     card_index("e6af1429-276f-41a8-88d0-062661dc0cd4")
 }
 
-/// Stalking Tiger (`{3}{G}`, `Coverage::Partial`): the body is what is played,
-/// cast for `{3}{G}` and attacking for 3 once it is out of summoning sickness.
-/// "Can't be blocked by more than one creature" is not played.
+/// Stalking Tiger casts for `{3}{G}` and attacks for 3 on the next turn.
 #[test]
 fn stalking_tiger_is_cast_and_attacks_for_3() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));

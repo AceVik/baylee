@@ -11,7 +11,7 @@ fn spirit_en_kor() -> CardIndex {
     card_index("f066174a-a959-4365-920f-c04506d94a5a")
 }
 
-/// Spirit en-Kor (`f066174a-a959-4365-920f-c04506d94a5a`) — {3}{W} 2/2 Creature — Kor Spirit (Partial):
+/// Spirit en-Kor (`f066174a-a959-4365-920f-c04506d94a5a`) — {3}{W} 2/2 Creature — Kor Spirit:
 /// Plays as a 2/2 Kor Spirit with flying.
 #[test]
 fn spirit_en_kor_enters_with_flying() {

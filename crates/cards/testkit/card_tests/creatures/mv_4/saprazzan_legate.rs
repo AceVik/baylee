@@ -8,7 +8,7 @@ fn saprazzan_legate() -> CardIndex {
     card_index("d20b62fc-e248-4c84-87ac-7319b92531d4")
 }
 
-/// `Saprazzan Legate` (`Coverage::Partial`):
+/// `Saprazzan Legate`:
 /// "Flying"
 ///
 /// Verifies that `Saprazzan Legate` can be cast for `{3}{U}` and enters the
