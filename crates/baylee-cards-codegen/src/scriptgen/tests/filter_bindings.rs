@@ -1,6 +1,50 @@
 use super::*;
 
 #[test]
+fn filter_bindings_plain_battlefield_search_keeps_order_across_prepare() {
+    let spell = "Name:Find the Coast\nManaCost:1 G\nTypes:Sorcery\n\
+         A:SP$ ChangeZone | Origin$ Library | Destination$ Battlefield | Tapped$ True | ChangeType$ Land.Basic\n\
+         Oracle:Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.";
+    let plain = read(spell);
+    let prepared = read(&format!(
+        "Name:Coast Surveyor\nManaCost:G\nTypes:Creature Human\nPT:1/1\n\
+         K:ETBReplacement:Other:Ready\nSVar:Ready:DB$ AlterAttribute | Attributes$ Prepared\n\
+         AlternateMode:Prepare\nALTERNATE\n{spell}"
+    ));
+    assert!(prepared.back_is_prepare);
+    let back = prepared.back.unwrap();
+    assert_eq!(plain.abilities, back.abilities);
+    let effect = &plain.abilities[0];
+    assert!(
+        effect.contains("Effect::Sequence(&[Effect::SearchLibraryBeforeShuffle {")
+            && effect.contains("finds: &[Find::BATTLEFIELD_TAPPED], optional: false }, Effect::ShuffleLibrary { who: PlayerRel::You }])"),
+        "{effect}"
+    );
+}
+
+#[test]
+fn filter_bindings_battlefield_alternative_keeps_an_earlier_shuffle() {
+    let body = read(
+        "Name:Coast Illusionist\nManaCost:2 U\nTypes:Creature Human Wizard\nPT:2/2\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Route | OptionalDecider$ You\n\
+         SVar:Route:DB$ Branch | BranchConditionSVar$ X | BranchConditionSVarCompare$ GE1 | TrueSubAbility$ Shore | FalseSubAbility$ Chart\n\
+         SVar:Chart:DB$ ChangeZone | Origin$ Library | Destination$ Library | LibraryPosition$ 0 | ChangeType$ Land.Basic | ShuffleNonMandatory$ True\n\
+         SVar:Shore:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Land.Basic | Tapped$ True | ShuffleNonMandatory$ True\n\
+         SVar:X:Count$Valid Illusion.YouCtrl\n\
+         Oracle:When this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put it on top. If you control an Illusion, put it onto the battlefield tapped instead.",
+    );
+    let effect = &body.abilities[0];
+    assert!(
+        effect.contains("then: &[Effect::SearchLibrary {")
+            && effect.contains("finds: &[Find::BATTLEFIELD_TAPPED]")
+            && effect.contains("otherwise: &[Effect::SearchLibrary {")
+            && effect.contains("finds: &[Find::TOP_OF_LIBRARY]")
+            && !effect.contains("Effect::ShuffleLibrary"),
+        "{effect}"
+    );
+}
+
+#[test]
 fn filter_bindings_library_search_uses_the_targets_current_name() {
     let body = read(
         "Name:Echo Grove\nManaCost:2 G\nTypes:Sorcery\n\
@@ -14,8 +58,8 @@ fn filter_bindings_library_search_uses_the_targets_current_name() {
                 .statics
                 .contains("Filter::HasType(TypeSet::ARTIFACT.union(TypeSet::BATTLE)")
             && ability.contains("TargetSpec::Object(&Filter::NONTOKEN_CREATURE)")
-            && ability.contains("Effect::RememberTargetsThen { then: &[Effect::SearchLibrary {")
-            && ability.contains("finds: &[Find::BATTLEFIELD], optional: false"),
+            && ability.contains("Effect::RememberTargetsThen { then: &[Effect::SearchLibraryBeforeShuffle {")
+            && ability.contains("finds: &[Find::BATTLEFIELD], optional: false }, Effect::ShuffleLibrary { who: PlayerRel::You }]"),
         "{}\n{ability}",
         body.statics
     );
@@ -34,8 +78,8 @@ fn filter_bindings_same_name_search_preserves_cost_count_and_destination() {
     );
     let search = &bought.abilities[0];
     assert!(
-        search.contains("filter: &Filter::SharesNameWithRemembered")
-            && search.contains("finds: &[Find::BATTLEFIELD]"),
+        search.contains("Effect::SearchLibraryBeforeShuffle { filter: &Filter::SharesNameWithRemembered")
+            && search.contains("finds: &[Find::BATTLEFIELD], optional: false }, Effect::ShuffleLibrary { who: PlayerRel::You }]"),
         "{search}"
     );
 
@@ -47,9 +91,9 @@ fn filter_bindings_same_name_search_preserves_cost_count_and_destination() {
     );
     let search = &gathered.abilities[0];
     assert!(
-        search.contains("Effect::RememberTargetsThen { then: &[Effect::SearchLibrary {")
+        search.contains("Effect::RememberTargetsThen { then: &[Effect::SearchLibraryBeforeShuffle {")
             && search.contains("filter: &Filter::SharesNameWithRemembered")
-            && search.contains("finds: &[Find::HAND, Find::HAND, Find::HAND], optional: true"),
+            && search.contains("finds: &[Find::HAND, Find::HAND, Find::HAND], optional: true }, Effect::ShuffleLibrary { who: PlayerRel::You }]"),
         "{search}"
     );
 }
