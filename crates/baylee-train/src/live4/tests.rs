@@ -215,6 +215,15 @@ fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
         *min = 0;
     }
     assert!(validate_strict_raw(&targeting, &answer, None, &[]).is_err());
+    // A take-back answers none of a cast's questions; the seat may play it
+    // while its view names the cast (#542), and only as the policy's own.
+    let spell = baylee_core::ids::ObjectId::new(3, 0);
+    answer.action = PlayerAction::CancelCast;
+    answer.provenance.source = SourceKind4::Net;
+    assert!(validate_strict_raw(&choice, &answer, Some(spell), &[]).is_ok());
+    assert!(validate_strict_raw(&choice, &answer, None, &[]).is_err());
+    answer.provenance.source = SourceKind4::Forced;
+    assert!(validate_strict_raw(&choice, &answer, Some(spell), &[]).is_err());
 }
 
 #[test]
