@@ -446,7 +446,6 @@ pub struct Commander {
     pub answered: u64,
 }
 
-/// The whole game world: cloneable for AI, hashable for determinism.
 /// A revealed miracle's exact hand incarnation and the cost its trigger
 /// captured. Copies may still resolve after the original trigger leaves.
 #[derive(Clone, Debug, Hash)]
@@ -458,6 +457,7 @@ pub(crate) struct MiracleReveal {
     pub casting: bool,
 }
 
+/// The whole game world: cloneable for AI, hashable for determinism.
 #[derive(Clone, Debug)]
 pub struct GameState {
     /// Format-specific rules, including access to cards outside the game.

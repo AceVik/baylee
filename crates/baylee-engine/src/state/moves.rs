@@ -1843,15 +1843,7 @@ impl GameState {
         });
     }
 
-    /// `player` draws `n` cards: the one door every draw goes through.
-    ///
-    /// A draw a replacement could modify (`GameState::draw_may_be_replaced`:
-    /// Island Sanctuary, dredge, Chains of Mephistopheles, a Ring of Ma'rûf's
-    /// or an Aladdin's Lamp's effect) is not made here: it waits in
-    /// [`GameState::draws_to_offer`] to be asked about, one card at a time,
-    /// and so does every draw behind one already waiting, so that the order
-    /// the instructions gave holds (CR 121.2c). Nothing is returned for a
-    /// draw that waits.
+    /// Whether the next actual draw can require a private miracle decision.
     pub(super) fn next_draw_may_reveal_miracle(&self, player: PlayerId) -> bool {
         if !self.players.iter().any(|p| p.turns_started > 0)
             || self.per_turn.draws.get(usize::from(player.get())).copied() != Some(0)
@@ -1890,6 +1882,10 @@ impl GameState {
         crate::casting::effective_miracle_cost(self, object, face)
     }
 
+    /// Draws `n` cards for `player`. Draws that may need an answer wait in
+    /// [`GameState::draws_to_offer`], including behind an earlier waiting draw.
+    /// The queue preserves instruction order and offers one draw at a time
+    /// (CR 121.2c). Returns the cards drawn immediately.
     pub fn draw_cards(&mut self, player: PlayerId, n: usize) -> Vec<ObjectId> {
         if n > 0
             && (!self.draws_to_offer.is_empty()
