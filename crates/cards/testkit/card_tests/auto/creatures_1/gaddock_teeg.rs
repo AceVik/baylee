@@ -110,44 +110,50 @@ fn gaddock_teeg_stops_x_and_high_mana_values_for_both_players_while_present() {
 #[test]
 fn gaddock_teeg_checks_the_cast_half_of_a_split_card() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[island(), mountain()])
-        .battlefield(1, &[gaddock_teeg(), forest()])
-        .hand(0, &[index::FIRE])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
+    let mana = [mountain(), forest(), forest(), forest()];
+    let teeg = [gaddock_teeg()];
+    for (opponent_board, teeg_present) in [(&[][..], false), (&teeg[..], true)] {
+        let mut engine = Duel::new(SEED, forest())
+            .battlefield(0, &mana)
+            .battlefield(1, opponent_board)
+            .hand(0, &[index::ASSAULT])
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, p0);
 
-    cast_from_hand(&mut engine, p0, index::FIRE);
-    let Pending::ChooseCastMode { options, .. } = engine.pending() else {
-        panic!("both halves of Fire // Ice must be offered");
-    };
-    assert_eq!(options.len(), 2);
-    assert!(options.iter().all(|option| option.cost.cmc() == 2));
-    let ice = options
-        .iter()
-        .position(|o| o.kind == CastModeKind::Face(1))
-        .unwrap();
-    engine.apply(p0, PlayerAction::ChooseMode(ice)).unwrap();
-    let forest = on_battlefield(&engine, p1, forest()).unwrap();
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![forest],
-                players: vec![],
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, stack_is_empty);
-    assert!(
+        cast_from_hand(&mut engine, p0, index::ASSAULT);
+        if !teeg_present {
+            let Pending::ChooseCastMode { options, .. } = engine.pending() else {
+                panic!("enough mana to cast either Assault or Battery");
+            };
+            assert_eq!(options.len(), 2);
+            assert!(
+                options.iter().any(|option| {
+                    option.kind == CastModeKind::Face(1) && option.cost.cmc() == 4
+                })
+            );
+            let assault = options
+                .iter()
+                .position(|option| option.kind == CastModeKind::Face(0) && option.cost.cmc() == 1)
+                .unwrap();
+            engine.apply(p0, PlayerAction::ChooseMode(assault)).unwrap();
+        }
+        assert!(
+            matches!(engine.pending(), Pending::ChooseTargets { player_options, .. } if player_options.contains(&p1)),
+            "only Assault can be cast while Teeg is present"
+        );
         engine
-            .state()
-            .object(forest)
-            .unwrap()
-            .status
-            .contains(Status::TAPPED)
-    );
+            .apply(
+                p0,
+                PlayerAction::ChooseTargets {
+                    objects: vec![],
+                    players: vec![p1],
+                },
+            )
+            .unwrap();
+        pass_until(&mut engine, stack_is_empty);
+        assert_eq!(engine.state().players[1].life, 18);
+    }
 }
 
 #[test]
