@@ -16,7 +16,7 @@ fn phased_out(engine: &Engine<RegistryLookup>, id: ObjectId) -> bool {
         .contains(Status::PHASED_OUT)
 }
 
-/// Warping Wurm (`{2}{G}{U}`, `Coverage::Partial`): 1/1 Wurm with phasing that
+/// Warping Wurm (`{2}{G}{U}`): 1/1 Wurm with phasing that
 /// phases out at the beginning of your upkeep unless you pay `{2}{G}{U}`.
 /// Declining the price phases it out.
 #[test]
