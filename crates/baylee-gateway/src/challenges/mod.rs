@@ -28,8 +28,30 @@ pub(crate) async fn play(
     headers: HeaderMap,
     Path(attempt): Path<String>,
 ) -> Result<Json<crate::routes::SeatGrant>, (StatusCode, Json<ErrorBody>)> {
-    let account = authed(&state, &headers).await?;
     let attempt = attempt_id(&attempt)?;
+    let started = start(state, headers, attempt).await;
+    // Every refusal leaves the attempt reserved at Central, and the player
+    // only sees "try again later": the reason is in this log or nowhere
+    // (04.12.2026: no Daily or Weekly started for five days, unlogged). The
+    // attempt is an opaque identity, not an account.
+    match &started {
+        Ok(grant) => tracing::info!(%attempt, game_id = grant.game_id, "challenge started"),
+        Err((status, body)) => tracing::warn!(
+            %attempt,
+            status = status.as_u16(),
+            reason = %body.error,
+            "challenge start refused"
+        ),
+    }
+    started
+}
+
+async fn start(
+    state: Shared,
+    headers: HeaderMap,
+    attempt: Uuid,
+) -> Result<Json<crate::routes::SeatGrant>, (StatusCode, Json<ErrorBody>)> {
+    let account = authed(&state, &headers).await?;
     if !state.game_limiter.allow(&account) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many games"));
     }
@@ -89,6 +111,12 @@ pub(crate) async fn play(
     let claimed = match claimed {
         Ok(claimed) => claimed,
         Err(status) => {
+            tracing::warn!(
+                %attempt,
+                status = status.as_u16(),
+                executor,
+                "Central refused the challenge claim"
+            );
             if status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS {
                 let _ = baylee_db::challenges::discard_unstarted(&state.db, attempt).await;
             }
@@ -136,13 +164,31 @@ async fn executor(
     let executor = bridge
         .challenge_executor(*attempt.as_bytes())
         .await
-        .map_err(|status| err(status, "challenge executor unavailable"))?;
+        .map_err(|status| {
+            tracing::warn!(
+                %attempt,
+                status = status.as_u16(),
+                "Central did not name the challenge's executor"
+            );
+            err(status, "challenge executor unavailable")
+        })?;
     let already = state.lobby.lock().games.contains_key(game);
-    if already || state.agents.lock().pick_executor(Some(&executor)).is_some() {
-        Ok((executor, already))
-    } else {
-        Err(err(StatusCode::CONFLICT, "challenge executor unavailable"))
+    if already {
+        return Ok((executor, already));
     }
+    let agents = state.agents.lock();
+    if agents.pick_executor(Some(&executor)).is_some() {
+        return Ok((executor, already));
+    }
+    // Which builds are there, so an operator sees at once whether the
+    // retained engine is missing or merely busy.
+    tracing::warn!(
+        %attempt,
+        executor,
+        installed = ?agents.standard_loops_builds(),
+        "no agent with room runs the challenge's executor"
+    );
+    Err(err(StatusCode::CONFLICT, "challenge executor unavailable"))
 }
 
 fn attempt_id(value: &str) -> Result<Uuid, (StatusCode, Json<ErrorBody>)> {
@@ -178,8 +224,15 @@ async fn launch(
     let challenge = attempt.challenge;
     let attempt = Uuid::from_bytes(attempt.id);
     let game_id = proposed.to_string();
-    let package = baylee_challenges::Package::from_publication_for(publication, executor)
-        .map_err(|_| err(StatusCode::CONFLICT, "challenge executor unavailable"))?;
+    let package =
+        baylee_challenges::Package::from_publication_for(publication, executor).map_err(|_| {
+            tracing::warn!(
+                %attempt,
+                executor,
+                "this gateway cannot read the challenge's package"
+            );
+            err(StatusCode::CONFLICT, "challenge executor unavailable")
+        })?;
     {
         let lobby = state.lobby.lock();
         crate::routes::participation::account(&lobby, account, None)?;
