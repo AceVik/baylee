@@ -1350,14 +1350,14 @@ pub fn toggle(commands: &mut Commands, kit: Kit, on: bool, action: impl Bundle) 
 #[allow(clippy::type_complexity)] // one toggle, its hit area's stop and interaction
 pub(crate) fn animate_toggles(
     time: Res<Time>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
     mut kept: ResMut<ToggleShown>,
     mut toggles: Query<(&mut ToggleMotion, &mut BackgroundColor, Option<&ChildOf>)>,
     wrappers: Query<(Option<&super::focus::Stop>, Option<&PickingInteraction>)>,
     mut nodes: Query<&mut Node>,
     mut held: Local<Option<(super::focus::Stop, f32, f32)>>,
 ) {
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let still = baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
     let step = if still {
         1.0
     } else {

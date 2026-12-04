@@ -13,7 +13,8 @@
 //! What goes where is decided in [`baylee_client_core::manapip`], which needs
 //! no GPU and carries the tests.
 
-use crate::hud::{UiFonts, palette};
+use crate::fonts::UiFonts;
+use crate::palette;
 use baylee_client_core::manapip::{self, Coverage, Disc, Ink, Pip};
 use bevy::prelude::*;
 use bevy::ui::widget::Text;
@@ -62,7 +63,7 @@ const GLYPH_SHARE: f32 = 0.72;
 /// height (0.644 em) while the box is split round ascent 0.800 and descent
 /// 0.200, so a centred box leaves the letter 0.022 em high. Small, and it is
 /// the half pixel that makes a bold `G` look like it is floating.
-pub(crate) const FALLBACK_DROP: f32 = 0.022;
+pub const FALLBACK_DROP: f32 = 0.022;
 
 /// A glyph of the `mana` font that stands in as letters while it cannot be
 /// drawn ([`manapip::ink`], the one door that decides).
@@ -114,7 +115,7 @@ impl ManaInk {
                 let font = TextFont {
                     font: bevy::text::FontSource::Handle(fonts.bold.clone()),
                     font_size: bevy::text::FontSize::Px(size),
-                    font_features: crate::hud::lining(),
+                    font_features: crate::fonts::lining(),
                     ..default()
                 };
                 let lift = if self.disc.is_some() {
@@ -357,7 +358,7 @@ pub fn spawn_mark_on(
         return commands
             .spawn((
                 Text::new(letter.to_string()),
-                crate::hud::tf_bold(fonts, side * 0.4),
+                crate::fonts::tf_bold(fonts, side * 0.4),
                 TextColor(ink),
                 Pickable::IGNORE,
             ))
@@ -429,7 +430,7 @@ fn spawn_number(commands: &mut Commands, fonts: &UiFonts, disc: Entity, value: u
     let text = commands
         .spawn((
             Text::new(value.to_string()),
-            crate::hud::tf(fonts, size * 0.62),
+            crate::fonts::tf(fonts, size * 0.62),
             TextColor(ink_color()),
             Pickable::IGNORE,
         ))
@@ -494,7 +495,7 @@ fn knockout(body: Color) -> Color {
 /// Named because a caller that lays a badge beside prose has to take the
 /// width out of the prose's budget, and a `1.55` written twice is a number
 /// that drifts.
-pub(crate) const BADGE_SPAN: f32 = 1.55;
+pub const BADGE_SPAN: f32 = 1.55;
 
 /// How big a mark set *in* a sentence is, as a share of the letters round it.
 ///
@@ -604,7 +605,7 @@ fn spawn_loyalty(
     let text = commands
         .spawn((
             Text::new(caption),
-            crate::hud::tf_bold(fonts, size * share),
+            crate::fonts::tf_bold(fonts, size * share),
             TextColor(numeral),
             Pickable::IGNORE,
         ))
@@ -656,7 +657,7 @@ pub fn spawn_loyalty_badge(
 }
 
 /// A mana-font handle at a size.
-pub(crate) fn mana_tf(fonts: &UiFonts, size: f32) -> TextFont {
+pub fn mana_tf(fonts: &UiFonts, size: f32) -> TextFont {
     TextFont {
         font: bevy::text::FontSource::Handle(fonts.mana.clone()),
         font_size: bevy::text::FontSize::Px(size),
@@ -721,7 +722,7 @@ pub fn spawn_rich(
         size,
         size * MARK_SHARE,
         color,
-        crate::hud::tf,
+        crate::fonts::tf,
     )
 }
 
@@ -745,7 +746,7 @@ pub fn spawn_rich_marks(
     marks: f32,
     color: Color,
 ) -> Entity {
-    rich(commands, fonts, text, size, marks, color, crate::hud::tf)
+    rich(commands, fonts, text, size, marks, color, crate::fonts::tf)
 }
 
 /// The same line, set as a **control's own label**.
@@ -754,7 +755,7 @@ pub fn spawn_rich_marks(
 /// the two callers mean different things and a flag in that position is a
 /// thing to get backwards: a menu button says *"Play {0}"* in its own voice
 /// and the ability sheet *quotes* `{T}: Add {G}` off a card. Only the first
-/// is a word a player can press, and [`crate::hud::tf_bold`] is where that
+/// is a word a player can press, and [`crate::fonts::tf_bold`] is where that
 /// line is drawn.
 ///
 /// The discs do not change with it. A mana symbol is a printed mark and has
@@ -773,7 +774,7 @@ pub fn spawn_rich_label(
         size,
         size * MARK_SHARE,
         color,
-        crate::hud::tf_bold,
+        crate::fonts::tf_bold,
     )
 }
 
@@ -782,7 +783,7 @@ pub fn spawn_rich_label(
 /// For a caller that fitted the line itself: a card's text face measures its
 /// rules text in the face's own font at the size it chose
 /// ([`rich_depth`]), and has to be drawn in that font at that size — not at
-/// [`crate::hud::tf`]'s nominal size, which is [`crate::hud::UI_SCALE`]
+/// [`crate::fonts::tf`]'s nominal size, which is [`crate::fonts::UI_SCALE`]
 /// larger and a weight up when small (#259).
 pub fn spawn_rich_in(
     commands: &mut Commands,
@@ -815,7 +816,7 @@ pub fn spawn_rich_in(
 /// to over cards whose text is hardest to model.
 ///
 /// [`textface::LINE_BOX`]: baylee_client_core::textface::LINE_BOX
-pub(crate) fn rich_depth(text: &str, size: f32, room: f32, width: impl Fn(&str) -> f32) -> f32 {
+pub fn rich_depth(text: &str, size: f32, room: f32, width: impl Fn(&str) -> f32) -> f32 {
     use baylee_client_core::manapip::{self, Segment};
     use baylee_client_core::textface::LINE_BOX;
 
@@ -921,10 +922,10 @@ fn wrapped(words: &str, room: f32, width: impl Fn(&str) -> f32) -> f32 {
 /// sentence's size and not the mark's, even on a line where the two have been
 /// set apart.
 ///
-/// `const` because [`crate::hud::sheet`] builds a column's width out of it,
+/// `const` because the HUD's `sheet` builds a column's width out of it,
 /// and a second copy of `0.12` over there is a number that drifts from this
 /// one.
-pub(crate) const fn air(size: f32) -> f32 {
+pub const fn air(size: f32) -> f32 {
     if size * 0.12 > 1.0 { size * 0.12 } else { 1.0 }
 }
 
@@ -937,10 +938,10 @@ pub(crate) const fn air(size: f32) -> f32 {
 ///
 /// It exists because a *column* of costs is a shared width, and that width has
 /// to be known before anything is laid out. Predicting it here is the point:
-/// [`BADGE_SPAN`] is `pub(crate)` precisely so a caller mirroring a width
+/// [`BADGE_SPAN`] is `pub` precisely so a caller mirroring a width
 /// reads it instead of retyping `1.55`, and the gap comes off [`air`] for the
 /// same reason.
-pub(crate) fn marks_span(text: &str, size: f32, marks: f32) -> Option<f32> {
+pub fn marks_span(text: &str, size: f32, marks: f32) -> Option<f32> {
     use baylee_client_core::manapip::Segment;
     let mut span = 0.0;
     let mut count: u32 = 0;
@@ -1098,7 +1099,7 @@ pub fn spawn_cost_or_text(
             commands
                 .spawn((
                     Text::new(text.to_string()),
-                    crate::hud::tf(fonts, size),
+                    crate::fonts::tf(fonts, size),
                     TextColor(palette::MUTED),
                     Pickable::IGNORE,
                 ))
@@ -1155,7 +1156,7 @@ mod tests {
 
     fn shipped(name: &str) -> Vec<u8> {
         std::fs::read(format!(
-            "{}/assets/fonts/{name}",
+            "{}/../baylee-client/assets/fonts/{name}",
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap_or_else(|_| panic!("the bundled {name}"))

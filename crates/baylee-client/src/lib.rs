@@ -96,7 +96,7 @@ pub mod links;
 pub mod loading;
 pub mod lobby;
 pub mod manasources;
-pub mod manaui;
+pub use baylee_client_kit::manaui;
 pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;

@@ -1197,7 +1197,7 @@ const MODAL_PHONE_RISE_PX: f32 = 18.0;
 #[allow(clippy::type_complexity)]
 pub(crate) fn animate_modals(
     time: Res<Time>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
     mut memory: ResMut<ModalAnimMemory>,
     mut scrims: Query<
         (
@@ -1223,7 +1223,7 @@ pub(crate) fn animate_modals(
     }
     active.sort_by_key(|&(z, e, _)| (z, e));
 
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let still = baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
     let raw_dt = time.delta_secs();
     let dt = if raw_dt.is_finite() {
         raw_dt.clamp(0.0, 0.1)
@@ -2487,6 +2487,7 @@ mod tests {
         let mut prefs = crate::prefs::Prefs::default();
         prefs.edit().reduce_motion = true;
         app.insert_resource(prefs);
+        app.insert_resource(baylee_client_kit::motion::ReduceMotion(true));
         let (scrim3, surface3) = spawn_modal(app.world_mut(), 0x5678);
         app.world_mut()
             .resource_mut::<Time>()

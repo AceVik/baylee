@@ -101,12 +101,12 @@ pub(crate) fn dress(
     mut commands: Commands,
     faces: Query<(Entity, &Feel, Option<&Node>), Undressed>,
     materials: Option<ResMut<Assets<SheenMaterial>>>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
 ) {
     let Some(mut materials) = materials else {
         return;
     };
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let still = baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
     let pill = BorderRadius::all(px_fixed(tokens::RADIUS_PILL));
     for (face, feel, node) in &faces {
         let border_radius = if node.is_some_and(|n| n.border_radius == pill) {
@@ -155,13 +155,13 @@ pub(crate) fn drive(
         Option<&crate::ambience::ClickPulse>,
     )>,
     materials: Option<ResMut<Assets<SheenMaterial>>>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    reduce: Option<Res<baylee_client_kit::motion::ReduceMotion>>,
 ) {
     let Some(mut materials) = materials else {
         return;
     };
-    let switched = prefs.as_ref().is_some_and(Res::is_changed);
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let switched = reduce.as_ref().is_some_and(Res::is_changed);
+    let still = baylee_client_kit::motion::ReduceMotion::on(reduce.as_deref());
     for (feel, surface, pulse) in &faces {
         if !feel.is_changed() && !switched {
             continue;
