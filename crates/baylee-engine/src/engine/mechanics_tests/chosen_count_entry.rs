@@ -139,16 +139,27 @@ fn entry_replacement_sees_the_chosen_players_prospective_power() {
 fn simultaneous_player_choices_finish_before_either_permanent_enters() {
     let mut engine = bench(
         7958,
-        vec![card(
-            7955,
-            FaceDef {
-                enter_modifiers: &[EnterModifier::ChooseOpponent],
-                ..creature_face("Chosen count", "{0}", 0, 1)
-            },
-            KeywordSet::EMPTY,
-            COUNT,
-        )],
-        [Seat::default().holding(&[7955, 7955]), Seat::default()],
+        vec![
+            card(
+                7955,
+                FaceDef {
+                    enter_modifiers: &[EnterModifier::ChooseOpponent],
+                    ..creature_face("Chosen count", "{0}", 0, 1)
+                },
+                KeywordSet::EMPTY,
+                COUNT,
+            ),
+            card(
+                7956,
+                creature_face("Counted creature", "{0}", 1, 2),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+        ],
+        [
+            Seat::default().holding(&[7955, 7955]),
+            Seat::with(&[7956, 7956]),
+        ],
     );
     to_main(&mut engine, me());
     let cards = engine.state().zones.list(ZoneLocation::Hand(me())).clone();
@@ -199,6 +210,11 @@ fn simultaneous_player_choices_finish_before_either_permanent_enters() {
                 .chosen_opponent()
                 .is_none()
         }));
+        assert!(
+            cards
+                .iter()
+                .all(|id| engine.state().object(*id).unwrap().characteristics().power == Some(0))
+        );
         engine
             .apply(me(), PlayerAction::ChoosePlayer(them()))
             .unwrap();

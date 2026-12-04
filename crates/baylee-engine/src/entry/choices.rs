@@ -163,7 +163,11 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
                     EnterModifier::SacrificeOthers(filter) => {
                         let victims = options(state, &entry, filter, false);
                         sacrifice(state, &victims);
+                        // The live board must not be cached with this
+                        // prospective permanent's private evaluation scope.
+                        let evaluating = state.entries.evaluating_player.take();
                         state.refresh_characteristics();
+                        state.entries.evaluating_player = evaluating;
                         state.entries.pending.push_front(entry);
                         continue 'entries;
                     }
