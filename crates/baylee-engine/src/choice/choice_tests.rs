@@ -192,6 +192,10 @@ fn a_timed_out_seat_does_nothing_wherever_the_question_allows_it() {
             no.clone(),
         ),
         (yes_no(YesNoPrompt::Miracle { card: object() }), no.clone()),
+        (
+            yes_no(YesNoPrompt::RevealForMiracle { card: object() }),
+            no.clone(),
+        ),
         (yes_no(YesNoPrompt::Madness { card: object() }), None),
         (
             yes_no(YesNoPrompt::CastWithoutPaying { card: object() }),
@@ -587,6 +591,7 @@ fn kind_of(pending: &Pending) -> usize {
                 YesNoPrompt::Tribute { .. } => 19,
                 YesNoPrompt::AdditionalVote => 20,
                 YesNoPrompt::SearchLibrary => 21,
+                YesNoPrompt::RevealForMiracle { .. } => 52,
             }
         }
         Pending::ChoosePile { .. } => 23,
@@ -828,6 +833,7 @@ fn expected_automatable(prompt: YesNoPrompt) -> bool {
         | YesNoPrompt::PayLife { .. }
         | YesNoPrompt::PayPact { .. }
         | YesNoPrompt::Miracle { .. }
+        | YesNoPrompt::RevealForMiracle { .. }
         | YesNoPrompt::Madness { .. }
         | YesNoPrompt::CastWithoutPaying { .. }
         | YesNoPrompt::CastPaying { .. }
@@ -930,6 +936,7 @@ fn only_the_questions_whose_answer_cannot_go_stale_are_automatable() {
             permanent: None,
         },
         YesNoPrompt::Miracle { card: object() },
+        YesNoPrompt::RevealForMiracle { card: object() },
         YesNoPrompt::Madness { card: object() },
         YesNoPrompt::CastWithoutPaying { card: object() },
         YesNoPrompt::CastPaying { card: object() },
