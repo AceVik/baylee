@@ -75,6 +75,44 @@ fn choosing_an_opponent_at_entry_refreshes_the_characteristic_count_immediately(
 }
 
 #[test]
+fn ability_loss_prevents_the_printed_entry_player_choice() {
+    static SILENCE: &[AbilityDef] = &[baylee_cards_dsl::static_ability!(
+        Filter::CREATURE,
+        Modifier::LoseAllAbilities
+    )];
+    let mut engine = bench(
+        7961,
+        vec![
+            card(
+                7955,
+                FaceDef {
+                    enter_modifiers: &[EnterModifier::ChooseOpponent],
+                    ..creature_face("Chosen count", "{0}", 0, 1)
+                },
+                KeywordSet::EMPTY,
+                COUNT,
+            ),
+            card(
+                7961,
+                face("Ability suppressor", "{0}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                SILENCE,
+            ),
+        ],
+        [Seat::with(&[7961]).holding(&[7955]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let subject = the(&engine, ZoneLocation::Hand(me()), 7955);
+    engine
+        .apply(me(), PlayerAction::CastSpell { card: subject })
+        .unwrap();
+    settle(&mut engine, me());
+    let object = engine.state().object(subject).unwrap();
+    assert_eq!(object.zone, Zone::Battlefield);
+    assert_eq!(object.chosen_opponent(), None);
+}
+
+#[test]
 fn entry_replacement_sees_the_chosen_players_prospective_power() {
     static LARGE_CREATURE: Filter = Filter::And(&[Filter::CREATURE, Filter::PowerAtLeast(2)]);
     static TAP_LARGE: &[AbilityDef] = &[AbilityDef::Replacement(ReplacementRule::EnterTapped(

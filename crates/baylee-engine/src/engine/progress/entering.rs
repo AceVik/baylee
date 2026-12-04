@@ -266,6 +266,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // Keep every question in order: Temple of the Dragon Queen
             // can reveal a card and must still choose its mana color.
             for modifier in face.enter_modifiers {
+                if matches!(
+                    modifier,
+                    EnterModifier::ChooseOpponent | EnterModifier::ChooseAnyPlayer
+                ) && self.state.object(id).is_some_and(|object| {
+                    let c = object.characteristics();
+                    c.rules_text_lost || c.abilities_lost.is_some()
+                }) {
+                    continue;
+                }
                 if orientation_applied
                     && (crate::entry::is_orientation_modifier(modifier)
                         || matches!(
