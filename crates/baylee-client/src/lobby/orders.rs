@@ -138,6 +138,7 @@ pub(crate) const CREATE: TabOrder = TabOrder {
         "mulligans",
         "loops",
         "password",
+        "spectators",
         "clock",
         "cancel",
         "open",
@@ -171,7 +172,22 @@ pub(crate) const PICKER: TabOrder = TabOrder {
 /// The chair sheet (§1.3 "Chair sheet (LLM seat)").
 pub(crate) const CHAIR: TabOrder = TabOrder {
     name: "chair",
-    stops: &["controls", "remove", "cancel", "seat"],
+    stops: &[
+        "controls",
+        "adapter",
+        "add",
+        "key",
+        "key-keep",
+        "key-forget",
+        "model",
+        "effort",
+        "keep",
+        "deck",
+        "recheck",
+        "remove",
+        "cancel",
+        "seat",
+    ],
     modal: true,
 };
 

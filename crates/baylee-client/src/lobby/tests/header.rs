@@ -8,6 +8,7 @@ use super::super::header::HeaderPress;
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::shellkit::header::SeatStrip;
+use crate::tableseats::ChairPress;
 use baylee_client_core::lobby::hosted::HostedProfile;
 use baylee_client_core::lobby::strips::{LobbyStats, Me};
 use baylee_client_core::lobby::{GameSeat, GameSummary};
@@ -273,26 +274,214 @@ fn an_empty_hosted_list_offers_no_gateway_model() {
     );
 }
 
-/// A chair's sheet with no profile in the settings file explains profiles
-/// and keys, and its Set up leads to Settings › Language models.
+/// What a test says this machine's settings file holds.
+fn machine_file(app: &mut App, json: Option<&str>) {
+    let settings = json.map(|json| serde_json::from_str(json).expect("a settings file"));
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .llm
+        .file_in_test(settings);
+}
+
+/// A file with one profile, a model of the catalog's that takes efforts.
+const ONE_ADAPTER: &str = r#"{"profiles": {"sonnet": {"provider": "anthropic",
+                                                     "model": "claude-sonnet-5-5"}}}"#;
+
+fn chair_press(press: ChairPress) -> Press {
+    Press::Room(RoomPress::Chair(0, press))
+}
+
+fn opens_menu(menu: ShellMenu) -> Press {
+    Press::Shared(SharedPress::OpenMenu(menu))
+}
+
+/// A chair's sheet with no adapter in the settings file says what to do
+/// first and adds one right there: nobody is sent to Settings for it, and
+/// what cannot be chosen yet is drawn off, in its place.
 #[test]
-fn a_chair_without_a_profile_leads_to_the_language_model_settings() {
+fn a_chair_without_an_adapter_adds_one_in_its_own_sheet() {
     let mut app = hosting_with(crate::tableseats::Offer::Ready);
-    // Opened as `OpenChair` opens it, without reading this machine's file.
-    app.world_mut().resource_mut::<LobbyState>().chair_sheet = Some(3);
-    app.update();
-    let guide = Phrase::RoomNoModel.text(Lang::En);
+    machine_file(&mut app, None);
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    let guide = Phrase::ChairEmpty.text(Lang::En);
     assert!(labels(&mut app).iter().any(|l| l == guide), "the guide");
-    tap_control(&mut app, "Set up a model", |p| {
-        *p == Press::Room(RoomPress::SetUpModel)
-    });
-    let state = app.world().resource::<LobbyState>();
-    assert!(state.settings_open());
-    assert_eq!(
-        state.settings_section(),
-        baylee_client_core::settings_map::Section::LanguageModels
+    assert!(
+        presses(&mut app).contains(&opens_menu(ShellMenu::ChairAdd)),
+        "Add is live"
     );
-    assert_eq!(state.chair_sheet, None);
+    for off in [
+        opens_menu(ShellMenu::ChairAdapter),
+        opens_menu(ShellMenu::ChairModel),
+        opens_menu(ShellMenu::ChairEffort),
+        chair_press(ChairPress::Seat),
+    ] {
+        assert_eq!(
+            off_presses(&mut app, |p| *p == off),
+            1,
+            "{off:?}: drawn, off"
+        );
+    }
+    // The menu lists what can be added; with no agent CLI found on this
+    // machine, those are the adapters that need none.
+    press(&mut app, opens_menu(ShellMenu::ChairAdd));
+    let adds = presses(&mut app)
+        .into_iter()
+        .filter(|p| matches!(p, Press::Room(RoomPress::Chair(0, ChairPress::Add(_)))))
+        .count();
+    assert!(adds > 0, "the Add menu has rows");
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.llm.planned(3), None, "nothing is planned");
+    assert_eq!(state.chair_sheet, Some(3));
+}
+
+/// The client looks for the agent CLIs itself: one it found is offered
+/// first, by name and version, and one this machine lacks is not offered
+/// at all (a profile for it could not play).
+#[test]
+fn a_cli_this_machine_has_is_offered_to_add() {
+    use baylee_client_core::llmseat::CliTool;
+    use baylee_client_core::llmseat::detect::Found;
+    use baylee_client_core::llmseat::seating::Preset;
+    let mut app = hosting_with(crate::tableseats::Offer::Ready);
+    machine_file(&mut app, None);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.llm.seen_in_test(crate::tableseats::CliSeen {
+            tool: CliTool::Claude,
+            found: Some(Found {
+                program: "/opt/tools/claude".into(),
+                on_path: true,
+            }),
+            version: Some("2.1.0".into()),
+            models: Vec::new(),
+        });
+        state.llm.seen_in_test(crate::tableseats::CliSeen {
+            tool: CliTool::Codex,
+            found: None,
+            version: None,
+            models: Vec::new(),
+        });
+    }
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    press(&mut app, opens_menu(ShellMenu::ChairAdd));
+    let drawn = presses(&mut app);
+    assert!(
+        drawn.contains(&chair_press(ChairPress::Add(Preset::ClaudeCode))),
+        "the CLI found"
+    );
+    assert!(
+        !drawn.contains(&chair_press(ChairPress::Add(Preset::Codex))),
+        "the CLI this machine lacks"
+    );
+    assert!(
+        drawn.contains(&chair_press(ChairPress::Add(Preset::Anthropic))),
+        "an API adapter needs no program"
+    );
+    let found = Phrase::ChairAddFound.fill(Lang::En, &[Preset::ClaudeCode.label(), "2.1.0"]);
+    assert!(
+        labels(&mut app).contains(&found),
+        "named with its version: {found}"
+    );
+}
+
+/// The sheet chooses on a draft: opening it and choosing in its dropdowns
+/// plans nothing (no bridge starts), Cancel forgets the choice, and only
+/// Seat makes it the chair's plan.
+#[test]
+fn a_chairs_sheet_plans_nothing_until_seat() {
+    let mut app = hosting_with(crate::tableseats::Offer::Ready);
+    machine_file(&mut app, Some(ONE_ADAPTER));
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    {
+        let state = app.world().resource::<LobbyState>();
+        let draft = state.llm.draft().expect("the sheet's draft");
+        assert_eq!(
+            draft.model.as_ref().map(|m| m.profile.as_str()),
+            Some("sonnet"),
+            "the file's first adapter"
+        );
+        assert_eq!(state.llm.planned(3), None, "opening plans nothing");
+    }
+    assert!(
+        presses(&mut app).contains(&chair_press(ChairPress::Seat)),
+        "a new chair can be seated as the sheet opens"
+    );
+
+    // An effort from its dropdown: one press opens the menu, the next takes
+    // the row and closes it.
+    press(&mut app, opens_menu(ShellMenu::ChairEffort));
+    assert_eq!(
+        app.world().resource::<LobbyState>().menu,
+        Some(ShellMenu::ChairEffort)
+    );
+    press(&mut app, chair_press(ChairPress::Effort(Some(0))));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.menu, None, "the choice closes its menu");
+        let effort = state
+            .llm
+            .draft()
+            .and_then(|draft| draft.model.as_ref())
+            .and_then(|model| model.effort.clone());
+        assert!(effort.is_some(), "the draft took the effort");
+        assert_eq!(state.llm.planned(3), None, "choosing plans nothing");
+    }
+
+    // Cancel forgets it.
+    press(&mut app, Press::Room(RoomPress::CloseChair));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.chair_sheet, None);
+        assert!(state.llm.draft().is_none());
+        assert_eq!(state.llm.planned(3), None);
+    }
+
+    // Seat plans it and puts the sheet away.
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    press(&mut app, chair_press(ChairPress::Seat));
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.chair_sheet, None, "the sheet is put away");
+    assert_eq!(
+        state.llm.planned(3).map(|model| model.profile.as_str()),
+        Some("sonnet"),
+        "the chair is planned"
+    );
+}
+
+/// Every choice in the sheet is one dropdown, whatever the catalog holds:
+/// the models and efforts are a menu's rows, never a row of buttons.
+#[test]
+fn a_chairs_models_and_efforts_are_dropdowns() {
+    let mut app = hosting_with(crate::tableseats::Offer::Ready);
+    machine_file(&mut app, Some(ONE_ADAPTER));
+    press(&mut app, Press::Room(RoomPress::OpenChair(0, 3)));
+    let is_row = |p: &Press| {
+        matches!(
+            p,
+            Press::Room(RoomPress::Chair(
+                0,
+                ChairPress::Model(_) | ChairPress::Effort(_) | ChairPress::Adapter(_)
+            ))
+        )
+    };
+    assert_eq!(
+        presses(&mut app).iter().filter(|p| is_row(p)).count(),
+        0,
+        "closed, the sheet draws no row of choices"
+    );
+    press(&mut app, opens_menu(ShellMenu::ChairModel));
+    let models = app
+        .world()
+        .resource::<LobbyState>()
+        .llm
+        .draft_models()
+        .len();
+    assert!(models > 1, "the catalog offers several models");
+    assert_eq!(
+        presses(&mut app).iter().filter(|p| is_row(p)).count(),
+        models,
+        "open, the menu lists each model once"
+    );
 }
 
 /// DESIGN-v5 §5 "Leaving": the host's Leave hands the table on, so it is

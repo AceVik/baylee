@@ -61,6 +61,10 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
         // Only while the caret is in the search or the name: on a list row
         // the bare keys are the keymap's (`/`, `?`, `r`).
         state.build.nav == crate::buildui::Nav::Field
+    } else if state.chair_sheet.is_some() && state.seat.typing() {
+        // The chair sheet's key box (`room::chair`) types as the seat
+        // panel's boxes do.
+        true
     } else {
         state.lobby.typing_here()
             && (!matches!(state.lobby.screen(), Screen::Table)
@@ -175,7 +179,7 @@ pub(super) fn write_stack(
     // So does the account deletion's confirmation over the terms sheet
     // (its Decline): its password box is a lobby field with no stop, and
     // the walker would take Tab back to the sheet under it.
-    let seat = (state.settings_open() && state.seat.typing())
+    let seat = ((state.settings_open() || state.chair_sheet.is_some()) && state.seat.typing())
         || (state.terms.up() && state.lobby.deleting_account().is_some());
     if yields.0 != seat {
         yields.0 = seat;

@@ -173,33 +173,37 @@ fn mark_glyph(commands: &mut Commands, kit: Kit) -> Entity {
         .id()
 }
 
-/// The mark after a field's caption, when the last answer filled it: put
-/// on `row`, the caption's own row.
+/// The assistant's mark as a field's caption wears it: hovered, it says
+/// who set the field.
+pub(super) fn mark(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
+    let mark = mark_glyph(commands, kit);
+    commands.entity(mark).insert(Pickable::default());
+    controls::attach_tooltip(commands, mark, kit, Phrase::AssistMarked.text(lang));
+    mark
+}
+
+/// The mark after a field's words, when the last answer filled it: put on
+/// `row`, the words' own row.
 pub(super) fn mark_after(commands: &mut Commands, kit: Kit, lang: Lang, row: Entity, marked: bool) {
     if !marked {
         return;
     }
-    let mark = mark_glyph(commands, kit);
-    // Hovered, it says who set the field.
-    commands.entity(mark).insert(Pickable::default());
-    controls::attach_tooltip(commands, mark, kit, Phrase::AssistMarked.text(lang));
+    let mark = mark(commands, kit, lang);
     commands.entity(row).add_child(mark);
 }
 
-/// A field's caption, followed by the mark when the last answer filled it.
+/// A form row's caption (`lobby::form::row_with`), followed by the mark
+/// when the last answer filled the row's field.
 pub(super) fn caption(
     commands: &mut Commands,
     kit: Kit,
     lang: Lang,
     text: &str,
     marked: bool,
-) -> Entity {
-    let caption = parts::caption(commands, kit, text);
-    if !marked {
-        return caption;
+) -> Vec<Entity> {
+    let mut caption = vec![crate::lobby::form::caption(commands, kit, text)];
+    if marked {
+        caption.push(mark(commands, kit, lang));
     }
-    let row = parts::row(commands, kit, false);
-    commands.entity(row).add_child(caption);
-    mark_after(commands, kit, lang, row, true);
-    row
+    caption
 }

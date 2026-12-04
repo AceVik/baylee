@@ -22,9 +22,11 @@
 //! here reads a clock: the ledger is handed the moment
 //! ([`ledger::Moment`]).
 
+pub mod chair;
 pub mod clis;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod desk;
+pub mod detect;
 pub mod door;
 pub mod keys;
 pub mod ledger;
