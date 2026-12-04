@@ -1413,15 +1413,20 @@ CR 903.9a's question is the later state-based action, not this replacement.
 The direct public/private resolver tests and Malevolent Rumble's two-commander
 card test pin those boundaries.
 
-Where it does **not** reach yet, all of them paths where the move happens
-inside a choice that has already been answered or outside a resolution
-altogether: the turn-based and effect draws (`GameState::draw_cards`), a
-search or wish that finds a commander in a library, the hand-to-library
-put-backs (`AwaitingOp::PutBackOnTop`, `BottomFromHand`),
-`CostPart::ReturnSelfToHand`, and `AwaitingOp::ReturnChosen` (the bounce
-land's "return a land you control to its owner's hand"). Each fails safe — no
-entry in `commander_redirect` means the printed move stands and no question is
-asked.
+The common library search retains each selected card's incarnation and
+destination in `SearchPlacement`. It records the reveal and any preceding
+shuffle once, then collects Commander answers before moving any find.
+Explicit subsequent shuffles remain separate instructions. Hand-to-library
+top effects select the cards and, for multiple cards, ask for their order
+from top to bottom. They collect the replacement answers before moving that
+ordered selection. Cards redirected to the command zone leave the order of
+the remaining cards intact.
+
+The remaining gaps include turn-based and effect draws (`GameState::draw_cards`),
+searches with separate placement continuations such as split searches and wishes,
+reveal-until effects, some hand-to-library bottom effects, `CostPart::ReturnSelfToHand`,
+and `AwaitingOp::ReturnChosen` (the bounce land's "return a land you control to
+its owner's hand"). These paths proceed with their printed destinations.
 
 The last of those is the one with a reason rather than an oversight, and it
 is the reason the list is worth reading before adding a call. Asking from a

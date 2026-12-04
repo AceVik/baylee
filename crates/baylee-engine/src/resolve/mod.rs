@@ -165,6 +165,7 @@ pub(crate) mod play_cards;
 mod resume;
 mod search;
 mod search_group;
+mod search_placement;
 mod settle;
 mod shared_land;
 mod upgrade;

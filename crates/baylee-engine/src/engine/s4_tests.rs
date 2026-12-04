@@ -473,7 +473,21 @@ fn brainstorm_draws_three_puts_two_back_ordered() {
             },
         )
         .unwrap();
-    // Put back in chosen order: last chosen is the top of the library.
+    let Pending::Arrange { cards, .. } = engine.pending() else {
+        panic!(
+            "expected to order the selected cards, got {:?}",
+            engine.pending()
+        );
+    };
+    assert_eq!(cards.as_slice(), &[first, second]);
+    engine
+        .apply(
+            p0,
+            PlayerAction::Arrange {
+                piles: vec![vec![second, first]],
+            },
+        )
+        .unwrap();
     let lib = engine.state().zones.list(ZoneLocation::Library(p0));
     assert_eq!(lib.last(), Some(&second));
     assert_eq!(lib[lib.len() - 2], first);

@@ -1197,8 +1197,7 @@ pub enum Effect {
         /// The standard 1/1 white Human Soldier token.
         token: &'static TokenDef,
     },
-    /// Put cards from your hand on top of your library, in the order they
-    /// were chosen (Brainstorm-style).
+    /// Choose cards from your hand and arrange them on top of your library (Brainstorm).
     PutFromHandOnTop {
         /// How many.
         count: u8,

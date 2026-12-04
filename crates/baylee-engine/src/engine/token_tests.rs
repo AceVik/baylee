@@ -498,6 +498,11 @@ fn cast_a_brainstorm(engine: &mut Engine<RegistryLookup>, seat: PlayerId) {
                     .apply(player, PlayerAction::ChooseObjects { objects: back })
                     .unwrap();
             }
+            Pending::Arrange { player, cards, .. } => {
+                engine
+                    .apply(player, PlayerAction::Arrange { piles: vec![cards] })
+                    .unwrap();
+            }
             other => panic!("nothing else should be asked here, got {other:?}"),
         }
     }

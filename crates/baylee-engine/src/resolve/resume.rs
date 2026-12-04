@@ -478,103 +478,13 @@ pub(super) fn resume_inner(
             receiver,
             split: None,
         } => {
-            if reveal && !chosen.is_empty() {
-                // Shown from the library, before they go anywhere.
-                state.journal.record(GameEvent::Revealed {
-                    player: receiver,
-                    cards: chosen.to_vec(),
-                });
-            }
-            // The shuffle comes **before** the cards are placed, and that is
-            // the whole of what Mystical Tutor prints: "search your library
-            // for an instant or sorcery card, reveal it, then shuffle and put
-            // that card on top." Shuffling afterwards put the found card on
-            // top and then shuffled it straight back in, so the tutor
-            // returned a random card to the top of the library — which is
-            // every tutor-to-top in the pool.
-            //
-            // For a find that leaves the library (Cultivate's battlefield and
-            // hand) the order is unobservable: the card is gone either way,
-            // and the rest is a shuffled library in both readings.
-            let shuffle_after = matches!(
-                res.effects.get(res.pc),
-                Some(
-                    Effect::SearchLibraryAndGraveyard { .. }
-                        | Effect::SearchLibraryOrGraveyard { .. }
-                )
-            );
-            if !shuffle_after {
-                search::finish_shuffle(state, res, library);
-            }
-            // Positional: the first card found takes the first destination.
-            // Cultivate names the battlefield first and the hand second, and
-            // finding only one card then puts that one onto the battlefield —
-            // the same order the printed text reads in. A search whose count
-            // the resolution read (`SearchLibraryUpTo`) lists one find, and
-            // every card it produces goes there (`find_for`).
-            // Where each card goes is read before any of them moves: a fork
-            // asks the card as it is in the library.
-            let placed: Vec<(ObjectId, baylee_cards_dsl::effect::Find)> = chosen
-                .iter()
-                .enumerate()
-                .filter_map(|(at, &card)| {
-                    find_for(state, res, receiver, finds, at, card).map(|find| (card, find))
-                })
-                .collect();
-            state.entries.set_putter(receiver);
-            for (card, find) in placed {
-                let (dest, tapped) = (find.dest, find.tapped);
-                match dest {
-                    SearchDest::Graveyard | SearchDest::Exile => {
-                        search::put_found_with_link(state, res, receiver, card, find);
-                    }
-                    SearchDest::Hand => {
-                        let _ = state.move_object(
-                            card,
-                            ZoneLocation::Hand(receiver),
-                            ZonePosition::Top,
-                            Cause::Effect,
-                        );
-                    }
-                    SearchDest::TopOfLibrary => {
-                        let _ = state.move_object(
-                            card,
-                            ZoneLocation::Library(library),
-                            ZonePosition::Top,
-                            Cause::Effect,
-                        );
-                    }
-                    SearchDest::Battlefield => {
-                        // Under the receiver's control, written where it
-                        // arrives: the searcher's own card for every search
-                        // but Bribery's, where "under your control" is the
-                        // point of the card.
-                        if let Some(obj) = state.object_mut(card) {
-                            obj.kind = ObjectKind::Permanent;
-                            obj.set_controller(receiver);
-                        }
-                        if tapped {
-                            state.set_tapped(card, true);
-                        }
-                        let _ = state.move_object(
-                            card,
-                            ZoneLocation::Battlefield,
-                            ZonePosition::Top,
-                            Cause::Effect,
-                        );
-                        if let Some((kind, n)) = find.counter {
-                            crate::entry::put_counters(state, res.controller, card, kind, n);
-                        }
-                        if let Some(reference) = crate::entry::battlefield_reference(state, card) {
-                            res.subject.found.push(reference);
-                        }
-                    }
-                }
-            }
-            if shuffle_after {
-                search::finish_shuffle(state, res, library);
+            if let Some(pending) =
+                search_placement::chosen(state, res, chosen, finds, reveal, library, receiver)
+            {
+                return next_choice(state, res, since, pending);
             }
         }
+        AwaitingOp::SearchPlacement(placement) => search_placement::place(state, res, *placement),
         AwaitingOp::SplitToGraveyard {
             found,
             library,
@@ -1019,17 +929,6 @@ pub(super) fn resume_inner(
                 }
             }
         }
-        AwaitingOp::PutBackOnTop => {
-            // Chosen cards go on top in chosen order (last chosen = top).
-            for &card in chosen {
-                let _ = state.move_object(
-                    card,
-                    ZoneLocation::Library(res.controller),
-                    ZonePosition::Top,
-                    Cause::Effect,
-                );
-            }
-        }
         AwaitingOp::KeepThenBottom { looked } => {
             for &card in chosen {
                 let _ = state.move_object(
@@ -1127,7 +1026,7 @@ pub(super) fn resume_inner(
             }
         }
         AwaitingOp::PayOrPutBack { cards, life } => {
-            // Last named is the top card, as `PutBackOnTop` reads it.
+            // The last named card goes on top.
             for &card in chosen {
                 let _ = state.move_object(
                     card,

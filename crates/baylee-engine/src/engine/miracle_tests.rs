@@ -198,7 +198,7 @@ fn first_draw_of_turn_offers_miracle_and_casts_at_miracle_cost() {
             Pending::ChooseCards {
                 player, options, ..
             } => {
-                // Brainstorm put-back: keep the first two.
+                // Select the first two cards to put back with Brainstorm.
                 engine
                     .apply(
                         player,
@@ -206,6 +206,11 @@ fn first_draw_of_turn_offers_miracle_and_casts_at_miracle_cost() {
                             objects: options[..2.min(options.len())].to_vec(),
                         },
                     )
+                    .unwrap();
+            }
+            Pending::Arrange { player, cards, .. } => {
+                engine
+                    .apply(player, PlayerAction::Arrange { piles: vec![cards] })
                     .unwrap();
             }
             Pending::ChooseCastMode { player, .. } => {

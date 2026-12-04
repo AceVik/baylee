@@ -466,6 +466,27 @@ pub(super) fn ask_commander_replace(
     Some(pending)
 }
 
+/// Suspend a prepared move without repeating the selection that produced it.
+pub(super) fn ask_selected_commander_replace(
+    state: &GameState,
+    res: &mut Resolution,
+    moves: &[(ObjectId, ZoneLocation)],
+    operation: impl FnOnce() -> AwaitingOp,
+    chosen: &[ObjectId],
+) -> Option<Pending> {
+    let pending = ask_commander_replace(state, res, moves)?;
+    let Some(AwaitingOp::CommanderReplace { asked, remaining }) = res.awaiting.take() else {
+        unreachable!("commander replacement");
+    };
+    res.awaiting = Some(AwaitingOp::SelectedCommander {
+        operation: Box::new(operation()),
+        chosen: chosen.to_vec(),
+        asked,
+        remaining,
+    });
+    Some(pending)
+}
+
 /// Takes the next owner off the list and builds their question.
 pub(super) fn next_commander_ask(
     state: &GameState,

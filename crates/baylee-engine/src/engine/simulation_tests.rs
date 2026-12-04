@@ -1250,6 +1250,11 @@ fn their_instant(
                     .apply(THEM, PlayerAction::ChooseObjects { objects })
                     .expect("their choice stands");
             }
+            Pending::Arrange { player, cards, .. } if player == THEM => {
+                engine
+                    .apply(THEM, PlayerAction::Arrange { piles: vec![cards] })
+                    .unwrap();
+            }
             Pending::Priority { player, .. } if !stack_is_empty(&engine) => {
                 let actor = engine.decision_actor().unwrap_or(player);
                 engine.apply(actor, PlayerAction::PassPriority).unwrap();

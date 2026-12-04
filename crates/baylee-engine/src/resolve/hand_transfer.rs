@@ -53,20 +53,17 @@ pub(super) fn place(
         .copied()
         .map(|card| (card, ZoneLocation::Library(player)))
         .collect();
-    if let Some(pending) = ask_commander_replace(state, res, &moves) {
-        let Some(AwaitingOp::CommanderReplace { asked, remaining }) = res.awaiting.take() else {
-            unreachable!("commander replacement");
-        };
-        res.awaiting = Some(AwaitingOp::SelectedCommander {
-            operation: Box::new(AwaitingOp::HandToTopPlace {
-                player,
-                remaining: remaining_players,
-                count,
-            }),
-            chosen: top.to_vec(),
-            asked,
-            remaining,
-        });
+    if let Some(pending) = ask_selected_commander_replace(
+        state,
+        res,
+        &moves,
+        || AwaitingOp::HandToTopPlace {
+            player,
+            remaining: remaining_players.clone(),
+            count,
+        },
+        top,
+    ) {
         return Some(pending);
     }
     for &card in top.iter().rev() {

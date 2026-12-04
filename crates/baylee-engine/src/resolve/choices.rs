@@ -778,20 +778,7 @@ pub(super) fn exec_choice(
             Some(look_question(you, looked, ArrangePlace::Graveyard))
         }
         Effect::PutFromHandOnTop { count } => {
-            let hand = state.zones.list(ZoneLocation::Hand(you)).clone();
-            let n = (count as usize).min(hand.len());
-            if n == 0 {
-                return None;
-            }
-            res.awaiting = Some(AwaitingOp::PutBackOnTop);
-            Some(Pending::ChooseCards {
-                player: you,
-                options: hand,
-                min: n as u8,
-                max: n as u8,
-                prompt: ChoicePrompt::PutBackOnTop,
-                total: None,
-            })
+            private_library::hand_on_top_next(state, res, vec![you], count)
         }
         Effect::PutFromHandOntoBattlefield { .. }
         | Effect::MayPutFromHandOntoBattlefieldAttachIfEquipment { .. } => {

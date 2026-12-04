@@ -41,6 +41,102 @@ fn no_reveal(state: &GameState) {
 }
 
 #[test]
+fn mixed_search_waits_for_all_commander_answers_and_respects_both_shuffle_orders() {
+    use baylee_cards_dsl::{Filter, Find};
+
+    let player = PlayerId::new(0);
+    let finds = &[Find::BATTLEFIELD, Find::HAND, Find::HAND];
+    for shuffle_first in [false, true] {
+        let (mut state, source, cards) = table(3);
+        let battlefield = cards[0];
+        let to_command = cards[1];
+        let to_hand = cards[2];
+        for object in [to_command, to_hand] {
+            state.commanders[0].push(crate::state::Commander {
+                object,
+                casts: 0,
+                answered: 0,
+            });
+        }
+        let effects = if shuffle_first {
+            &[Effect::SearchLibrary {
+                filter: &Filter::Named("library card"),
+                finds,
+                optional: false,
+            }][..]
+        } else {
+            &[
+                Effect::SearchLibraryBeforeShuffle {
+                    filter: &Filter::Named("library card"),
+                    finds,
+                    optional: false,
+                },
+                Effect::ShuffleLibrary {
+                    who: PlayerRel::You,
+                },
+            ][..]
+        };
+        let mut res = resolution(source, effects, player);
+        let since = state.journal.entries().len();
+        assert!(matches!(
+            run(&mut state, &mut res),
+            Flow::Wait(Pending::ChooseCards { .. })
+        ));
+        let mut next = resume(&mut state, &mut res, &cards);
+        for (commander, home) in [(to_command, true), (to_hand, false)] {
+            assert!(matches!(next, Flow::Wait(Pending::YesNo {
+                player: owner, prompt: YesNoPrompt::CommanderReplace { card, to_library: false }, ..
+            }) if owner == player && card == commander));
+            assert!(
+                cards
+                    .iter()
+                    .all(|&card| state.zones.contains(card, ZoneLocation::Library(player)))
+            );
+            let shuffles = state.journal.entries()[since..]
+                .iter()
+                .filter(|entry| matches!(entry.event, GameEvent::Shuffled { .. }))
+                .count();
+            assert_eq!(shuffles, usize::from(shuffle_first));
+            next = resume_yes_no(&mut state, &mut res, home);
+        }
+        assert!(matches!(next, Flow::Complete));
+        assert!(state.zones.contains(battlefield, ZoneLocation::Battlefield));
+        assert!(
+            state
+                .zones
+                .contains(to_command, ZoneLocation::Command(player))
+        );
+        assert!(state.zones.contains(to_hand, ZoneLocation::Hand(player)));
+        assert!(state.commander_redirect.is_empty());
+
+        let events = &state.journal.entries()[since..];
+        let reveal = events
+            .iter()
+            .filter(|entry| matches!(entry.event, GameEvent::Revealed { .. }))
+            .count();
+        let movement = events
+            .iter()
+            .position(|entry| {
+                matches!(
+                    entry.event,
+                    GameEvent::ZoneChanged {
+                        from: crate::zone::Zone::Library,
+                        ..
+                    }
+                )
+            })
+            .unwrap();
+        let shuffles: Vec<_> = events
+            .iter()
+            .enumerate()
+            .filter_map(|(i, entry)| matches!(entry.event, GameEvent::Shuffled { .. }).then_some(i))
+            .collect();
+        assert_eq!((reveal, shuffles.len()), (1, 1));
+        assert_eq!(shuffles[0] < movement, shuffle_first);
+    }
+}
+
+#[test]
 fn library_or_graveyard_search_requires_consent_before_inspection_or_shuffle() {
     let you = PlayerId::new(0);
     for (graveyard_match, accept, take_graveyard) in [

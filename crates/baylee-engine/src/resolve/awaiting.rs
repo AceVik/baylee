@@ -668,11 +668,6 @@ pub enum AwaitingOp {
     /// All players finish searching before any finds are moved.
     SearchGroup(Box<super::search_group::Selection>),
     /// A library search: chosen cards go to `finds`, positionally.
-    ///
-    /// The library is always shuffled afterwards. Of the 1014 printed cards
-    /// that search your library, three do not say "then shuffle", and all
-    /// three empty the library instead — so a flag here could only ever be a
-    /// way to leak the library order by accident.
     SearchLibrary {
         /// Exact library segment visible while this search is pending.
         inspected: Vec<ObjectId>,
@@ -691,16 +686,16 @@ pub enum AwaitingOp {
         /// searches their own library, and shuffling the caster's instead
         /// left the searched library in the order its owner had just seen.
         library: PlayerId,
-        /// Who the finds are for: the hand a find goes to and the player
-        /// who controls one put onto the battlefield. The searcher, except
-        /// that Bribery's caster searches an opponent's library and takes
-        /// the creature.
+        /// Who receives a find on the battlefield. For Bribery this is the
+        /// spell's controller, even though the library belongs to an opponent.
         receiver: PlayerId,
         /// `Some(n)` when the finds are not placed by `finds` at all: an
         /// opponent chooses `n` of them for the graveyard and the rest go to
         /// the hand (`Effect::SearchOpponentSplits`).
         split: Option<u8>,
     },
+    /// Found cards whose destinations are ready after Commander replacement choices.
+    SearchPlacement(Box<super::search_placement::Placement>),
     /// After `PutFromHandOntoBattlefield`: the chosen card goes onto the
     /// battlefield under the resolving controller's control.
     PutOntoBattlefield {
@@ -1151,8 +1146,6 @@ pub enum AwaitingOp {
         /// "Without paying its mana cost".
         free: bool,
     },
-    /// Chosen hand cards go on top of the library in chosen order.
-    PutBackOnTop,
     /// "Put any number of cards from your hand on the bottom of your
     /// library" (`Effect::PutAnyFromHandOnBottom`).
     HandToBottom,
@@ -2207,6 +2200,9 @@ impl AwaitingOp {
             } => crate::state::structural_fingerprint(&(
                 3u8, inspected, finds, reveal, library, receiver, split,
             )),
+            Self::SearchPlacement(placement) => {
+                crate::state::structural_fingerprint(&(14_u8, placement))
+            }
             Self::SearchTakeover {
                 inspected,
                 agent,

@@ -212,6 +212,13 @@ fn a_bystanders_concession_leaves_a_resolution_where_it_was() {
     assert_eq!(stack_size(&engine), 1, "Brainstorm, once");
 
     choose_the_first(&mut engine, seat(1));
+    let Pending::Arrange { player, cards, .. } = engine.pending().clone() else {
+        panic!("the remaining player orders the returned cards");
+    };
+    assert_eq!(player, seat(1));
+    engine
+        .apply(player, PlayerAction::Arrange { piles: vec![cards] })
+        .unwrap();
     assert!(stack_is_empty(&engine));
     assert_eq!(
         hand_and_library(&engine, seat(1)),

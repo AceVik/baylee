@@ -286,15 +286,27 @@ fn the_controller_makes_the_subjects_resolution_choice() {
         },
     )
     .expect("P0 chooses what P1 puts back");
+    let Pending::Arrange { player, .. } = e.pending() else {
+        panic!("expected to order the cards on P1's library");
+    };
+    assert_eq!((*player, e.decision_actor()), (P1, Some(P0)));
+    e.apply(
+        P0,
+        PlayerAction::Arrange {
+            piles: vec![vec![ogre, bolt]],
+        },
+    )
+    .unwrap();
     pass_until(&mut e, stack_is_empty);
     let library = e.state().zones.list(ZoneLocation::Library(P1));
     let top: Vec<ObjectId> = library.iter().rev().take(2).copied().collect();
     let cards = |id: &ObjectId| e.state().object(*id).and_then(|o| o.card).map(|c| c.index);
-    let mut on_top: Vec<_> = top.iter().filter_map(cards).collect();
-    on_top.sort_unstable();
-    let mut put_back = vec![lightning_bolt(), gray_ogre()];
-    put_back.sort_unstable();
-    assert_eq!(on_top, put_back, "the two cards P0 chose");
+    let on_top: Vec<_> = top.iter().filter_map(cards).collect();
+    assert_eq!(
+        on_top,
+        [gray_ogre(), lightning_bolt()],
+        "the order P0 chose"
+    );
     assert!(in_hand(&e, P1, lightning_bolt()).is_none());
 }
 

@@ -45,6 +45,11 @@ fn dream_cache_draws_three_cards_and_returns_two_from_hand_to_library() {
                     )
                     .unwrap();
             }
+            Pending::Arrange { player, cards, .. } => {
+                engine
+                    .apply(player, PlayerAction::Arrange { piles: vec![cards] })
+                    .unwrap();
+            }
             other => panic!("unexpected pending: {other:?}"),
         }
     }
@@ -90,6 +95,11 @@ fn dream_cache_puts_the_two_chosen_cards_on_top_of_the_library() {
                             objects: chosen.clone(),
                         },
                     )
+                    .unwrap();
+            }
+            Pending::Arrange { player, cards, .. } => {
+                engine
+                    .apply(player, PlayerAction::Arrange { piles: vec![cards] })
                     .unwrap();
             }
             other => panic!("unexpected pending: {other:?}"),
