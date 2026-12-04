@@ -2096,6 +2096,11 @@ fn hash_rider_situation(
                 h.u8(26);
                 h.u32(*amount);
             }
+            crate::object::Rider::GraveyardEmblemAfter(after) => {
+                h.u8(255);
+                h.u16(613);
+                h.u64(*after);
+            }
             crate::object::Rider::ActivationManaNote {
                 acquisition,
                 mana_types,
@@ -3344,6 +3349,11 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u16(551);
                 h.u8(5);
                 h.u32(*mask);
+            }
+            Rider::GraveyardEmblemAfter(after) => {
+                h.u8(255);
+                h.u16(613);
+                h.u64(*after);
             }
             Rider::CraftMaterial(mat) => {
                 h.u8(192);
