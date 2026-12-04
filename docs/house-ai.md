@@ -1861,6 +1861,13 @@ integration reference_profile`. A frozen runtime (`--builds`) stays the way
 to compare numbers across builds; the fixture is what keeps the reference
 from drifting by accident between them.
 
+The as-drawn Miracle correction (CR 702.94a) changed two frozen reference
+games and nine generation-6 games. In the first duel, Metamorphosis Fanatic
+is revealed in the draw step and its ability goes on the stack. In the
+four-seat game, Esper Sentinel's controller draws Temporal Mastery after
+the caster of Path to Exile declines to pay. The reveal choice happens
+during that draw.
+
 One change reaches the reference on purpose: **the stall guard**
 (`baylee_ai`'s `stall`, owner 10.11.2026). A cast or activation the engine
 cannot finish (an X that leaves no legal target, a cost that cannot be
