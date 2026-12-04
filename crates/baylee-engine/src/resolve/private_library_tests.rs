@@ -42,15 +42,16 @@ fn no_reveal(state: &GameState) {
 
 #[test]
 fn mixed_search_waits_for_all_commander_answers_and_respects_both_shuffle_orders() {
-    use baylee_cards_dsl::{Filter, Find};
+    use baylee_cards_dsl::{Filter, Find, TypeSet};
 
+    const FINDS: &[Find] = &[Find::BATTLEFIELD, Find::HAND, Find::HAND];
     let player = PlayerId::new(0);
-    let finds = &[Find::BATTLEFIELD, Find::HAND, Find::HAND];
     for shuffle_first in [false, true] {
         let (mut state, source, cards) = table(3);
         let battlefield = cards[0];
         let to_command = cards[1];
         let to_hand = cards[2];
+        Arc::make_mut(&mut state.object_mut(battlefield).unwrap().base).types = TypeSet::LAND;
         for object in [to_command, to_hand] {
             state.commanders[0].push(crate::state::Commander {
                 object,
@@ -61,14 +62,14 @@ fn mixed_search_waits_for_all_commander_answers_and_respects_both_shuffle_orders
         let effects = if shuffle_first {
             &[Effect::SearchLibrary {
                 filter: &Filter::Named("library card"),
-                finds,
+                finds: FINDS,
                 optional: false,
             }][..]
         } else {
             &[
                 Effect::SearchLibraryBeforeShuffle {
                     filter: &Filter::Named("library card"),
-                    finds,
+                    finds: FINDS,
                     optional: false,
                 },
                 Effect::ShuffleLibrary {

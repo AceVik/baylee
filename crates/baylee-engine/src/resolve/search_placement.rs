@@ -26,7 +26,7 @@ pub(super) fn chosen(
     state: &mut GameState,
     res: &mut Resolution,
     chosen: &[ObjectId],
-    finds: &[Find],
+    finds: &'static [Find],
     reveal: bool,
     library: PlayerId,
     receiver: PlayerId,
