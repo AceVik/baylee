@@ -215,7 +215,7 @@ fn move_card(engine: &mut Engine<SyntheticLookup>, object: ObjectId, to: ZoneLoc
 
 #[test]
 fn graveyard_arrivals_emblem_watches_only_future_owned_cards_and_skips_a_moved_commander() {
-    for is_commander in [false, true] {
+    for send_commander_home in [None, Some(false), Some(true)] {
         let mut engine = game(&[EMBLEM_MAKER], &[]);
         let source = synthetic::permanents(&engine, EMBLEM_MAKER)[0];
         let library = engine.state.zones.list(ZoneLocation::Library(ME));
@@ -229,7 +229,7 @@ fn graveyard_arrivals_emblem_watches_only_future_owned_cards_and_skips_a_moved_c
             .list(ZoneLocation::Library(THEM))
             .last()
             .unwrap();
-        if is_commander {
+        if send_commander_home.is_some() {
             engine.state.commanders[0].push(crate::state::Commander {
                 object: after,
                 casts: 0,
@@ -247,7 +247,7 @@ fn graveyard_arrivals_emblem_watches_only_future_owned_cards_and_skips_a_moved_c
                 },
             )
             .unwrap();
-        if is_commander {
+        if let Some(send_home) = send_commander_home {
             drive(&mut engine, |engine| {
                 matches!(engine.pending(), Pending::YesNo {
                     player: ME,
@@ -255,7 +255,7 @@ fn graveyard_arrivals_emblem_watches_only_future_owned_cards_and_skips_a_moved_c
                     ..
                 } if *card == after)
             });
-            engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
+            engine.apply(ME, PlayerAction::YesNo(send_home)).unwrap();
         }
         drive(&mut engine, |engine| {
             engine.state.zones.list(ZoneLocation::Stack).is_empty()
@@ -282,7 +282,7 @@ fn graveyard_arrivals_emblem_watches_only_future_owned_cards_and_skips_a_moved_c
             1,
             "one trigger for the owner's card that arrived after creation"
         );
-        if is_commander {
+        if send_commander_home == Some(true) {
             assert!(engine.state.zones.list(ZoneLocation::Stack).is_empty());
             assert!(
                 engine
@@ -300,6 +300,14 @@ fn graveyard_arrivals_emblem_watches_only_future_owned_cards_and_skips_a_moved_c
                 }
             ));
             engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
+            if send_commander_home.is_some() {
+                assert!(matches!(engine.pending(), Pending::YesNo {
+                    player: ME,
+                    prompt: YesNoPrompt::CommanderReplace { card, to_library: false },
+                    ..
+                } if *card == after));
+                engine.apply(ME, PlayerAction::YesNo(false)).unwrap();
+            }
             resolve_stack(&mut engine);
             assert!(engine.state.zones.contains(after, ZoneLocation::Hand(ME)));
         }
