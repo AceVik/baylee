@@ -3,8 +3,9 @@ use crate::choice::{ChoicePrompt, PaymentStep, YesNoPrompt};
 use crate::event::{Cause, GameEvent};
 use crate::zone::{Zone, ZoneLocation, ZonePosition};
 use baylee_core::generated::index::{
-    CONCENTRATE, GOLGARI_THUG, ISAMARU_HOUND_OF_KONDA, LICH, MIND_STONE, PRISTINE_TALISMAN,
-    SINDBAD, SPIRIT_OF_THE_LABYRINTH, TEMPORAL_MASTERY, TIME_EBB, UNION_OF_THE_THIRD_PATH,
+    BANISHING_STROKE, CONCENTRATE, GOLGARI_THUG, ISAMARU_HOUND_OF_KONDA, LICH, MIND_STONE,
+    PRISTINE_TALISMAN, RHOX_FAITHMENDER, SINDBAD, SPIRIT_OF_THE_LABYRINTH, TEMPORAL_MASTERY,
+    TIME_EBB, UNION_OF_THE_THIRD_PATH,
 };
 
 const ME: PlayerId = PlayerId::new(0);
@@ -53,6 +54,22 @@ fn ask(engine: &Engine<RegistryLookup>, card: ObjectId) -> bool {
     matches!(engine.pending(), Pending::YesNo {
         player: ME,
         prompt: YesNoPrompt::CommanderReplace { card: found, to_library: false },
+        ..
+    } if *found == card)
+}
+
+fn asks_to_reveal_miracle(engine: &Engine<RegistryLookup>, card: ObjectId) -> bool {
+    matches!(engine.pending(), Pending::YesNo {
+        player: ME,
+        prompt: YesNoPrompt::RevealForMiracle { card: found },
+        ..
+    } if *found == card)
+}
+
+fn asks_to_cast_miracle(engine: &Engine<RegistryLookup>, card: ObjectId) -> bool {
+    matches!(engine.pending(), Pending::YesNo {
+        player: ME,
+        prompt: YesNoPrompt::Miracle { card: found },
         ..
     } if *found == card)
 }
@@ -219,9 +236,82 @@ fn commander_draw_replacement_leaves_the_first_draw_for_miracle_and_the_cap() {
     assert_eq!(zone_of(&engine, card), Zone::Command);
     assert_eq!(zone_of(&engine, miracle), Zone::Hand);
     assert_eq!(engine.state.per_turn.draws[0], 1);
-    assert!(matches!(engine.pending(), Pending::YesNo {
-        player: ME, prompt: YesNoPrompt::Miracle { card: drawn }, ..
-    } if *drawn == miracle));
+    assert!(asks_to_reveal_miracle(&engine, miracle));
+    engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
+    pass_until(&mut engine, |e| asks_to_cast_miracle(e, miracle));
+    engine.apply(ME, PlayerAction::YesNo(false)).unwrap();
+    assert!(!engine.state.hand_card_revealed(miracle));
+}
+
+#[test]
+fn commander_draw_declined_uses_first_draw_before_the_miracle_card() {
+    let mut engine = table(Duel::new(70294, forest()).hand(0, &[CONCENTRATE, TEMPORAL_MASTERY]));
+    let commander = commander_of(&engine, ME);
+    let miracle = in_hand(&engine, ME, TEMPORAL_MASTERY);
+    top(&mut engine, miracle);
+    top(&mut engine, commander);
+    float(
+        &mut engine,
+        &[(ManaColor::Blue, 2), (ManaColor::Colorless, 2)],
+    );
+    cast_with_floating(&mut engine, ME, CONCENTRATE);
+    pass_until(&mut engine, |e| ask(e, commander));
+    assert_eq!(zone_of(&engine, miracle), Zone::Library);
+    engine.apply(ME, PlayerAction::YesNo(false)).unwrap();
+    pass_until(&mut engine, |e| at_rest(e, ME));
+    assert_eq!(engine.state.per_turn.draws[0], 3);
+    assert_eq!(zone_of(&engine, commander), Zone::Hand);
+    assert_eq!(zone_of(&engine, miracle), Zone::Hand);
+    assert!(!engine.state.hand_card_revealed(miracle));
+}
+
+#[test]
+fn commander_draw_waits_for_the_first_cards_miracle_reveal_decision() {
+    for (miracle_spell, reveal, expect_cast_offer) in [
+        (TEMPORAL_MASTERY, false, false),
+        (TEMPORAL_MASTERY, true, true),
+        (BANISHING_STROKE, true, false),
+    ] {
+        let mut engine = table(Duel::new(70294, forest()).hand(0, &[CONCENTRATE, miracle_spell]));
+        let commander = commander_of(&engine, ME);
+        let miracle = in_hand(&engine, ME, miracle_spell);
+        let concentrate = in_hand(&engine, ME, CONCENTRATE);
+        top(&mut engine, commander);
+        top(&mut engine, miracle);
+        float(
+            &mut engine,
+            &[(ManaColor::Blue, 2), (ManaColor::Colorless, 2)],
+        );
+        cast_with_floating(&mut engine, ME, CONCENTRATE);
+        pass_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::YesNo { .. })
+        });
+        assert!(asks_to_reveal_miracle(&engine, miracle));
+        assert_eq!(zone_of(&engine, miracle), Zone::Hand);
+        assert_eq!(zone_of(&engine, commander), Zone::Library);
+        assert_eq!(zone_of(&engine, concentrate), Zone::Stack);
+        assert!(!engine.state.hand_card_revealed(miracle));
+        assert!(engine.pending_for(THEM).is_none());
+        assert_eq!(engine.state.per_turn.draws[0], 1);
+
+        engine.apply(ME, PlayerAction::YesNo(reveal)).unwrap();
+        assert!(ask(&engine, commander));
+        assert_eq!(engine.state.hand_card_revealed(miracle), reveal);
+        assert_eq!(zone_of(&engine, concentrate), Zone::Stack);
+        engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
+        assert_eq!(zone_of(&engine, commander), Zone::Command);
+        assert_eq!(engine.state.per_turn.draws[0], 2);
+
+        if expect_cast_offer {
+            pass_until(&mut engine, |e| asks_to_cast_miracle(e, miracle));
+            assert_eq!(zone_of(&engine, concentrate), Zone::Graveyard);
+            assert!(engine.state.hand_card_revealed(miracle));
+            engine.apply(ME, PlayerAction::YesNo(false)).unwrap();
+        }
+        pass_until(&mut engine, |e| at_rest(e, ME));
+        assert_eq!(zone_of(&engine, miracle), Zone::Hand);
+        assert!(!engine.state.hand_card_revealed(miracle));
+    }
 }
 
 #[test]
@@ -375,4 +465,63 @@ fn commander_draw_replacement_can_finish_inside_a_cast_mana_window() {
     engine.apply(ME, PlayerAction::PassPriority).unwrap();
     assert_eq!(zone_of(&engine, spell), Zone::Stack);
     assert_eq!(engine.state.players[0].mana_pool.total(), 0);
+}
+
+#[test]
+fn miracle_reveal_waits_for_the_cast_that_its_draw_interrupts() {
+    let mut engine = table(
+        Duel::new(1218, forest())
+            .battlefield(0, &[LICH, PRISTINE_TALISMAN, RHOX_FAITHMENDER])
+            .hand(0, &[MIND_STONE, TEMPORAL_MASTERY]),
+    );
+    let commander = commander_of(&engine, ME);
+    let spell = in_hand(&engine, ME, MIND_STONE);
+    let miracle = in_hand(&engine, ME, TEMPORAL_MASTERY);
+    let talisman = on_battlefield(&engine, ME, PRISTINE_TALISMAN).unwrap();
+    let faithmender = on_battlefield(&engine, ME, RHOX_FAITHMENDER).unwrap();
+    top(&mut engine, commander);
+    top(&mut engine, miracle);
+    float(&mut engine, &[(ManaColor::Colorless, 1)]);
+    engine
+        .apply(ME, PlayerAction::CastSpell { card: spell })
+        .unwrap();
+    engine
+        .apply(
+            ME,
+            PlayerAction::ActivateAbility {
+                source: talisman,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        engine.pending(),
+        Pending::ChooseCards {
+            player: ME,
+            prompt: ChoicePrompt::LifeGainReplacement,
+            ..
+        }
+    ));
+    engine
+        .apply(
+            ME,
+            PlayerAction::ChooseObjects {
+                objects: vec![faithmender],
+            },
+        )
+        .unwrap();
+    assert!(ask(&engine, commander));
+    assert!(engine.payment_window().is_some());
+    assert!(!asks_to_reveal_miracle(&engine, miracle));
+    assert!(!engine.state.hand_card_revealed(miracle));
+    engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
+    assert_eq!(zone_of(&engine, commander), Zone::Command);
+    assert!(engine.payment_window().is_some());
+    assert!(!asks_to_reveal_miracle(&engine, miracle));
+
+    engine.apply(ME, PlayerAction::PassPriority).unwrap();
+    assert_eq!(zone_of(&engine, spell), Zone::Stack);
+    assert!(asks_to_reveal_miracle(&engine, miracle));
+    engine.apply(ME, PlayerAction::YesNo(false)).unwrap();
+    assert!(!engine.state.hand_card_revealed(miracle));
 }

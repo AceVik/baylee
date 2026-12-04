@@ -132,6 +132,151 @@ fn a_commander_replacement_offer_shows_only_its_commander_to_the_owner() {
     );
 }
 
+fn concentrate_with_miracle_and_commander(
+    commander_first: bool,
+) -> (Engine<Registry>, [ObjectId; 3]) {
+    use baylee_core::generated::index::{CONCENTRATE, ISAMARU_HOUND_OF_KONDA, TEMPORAL_MASTERY};
+    use baylee_engine::event::Cause;
+    use baylee_engine::zone::ZonePosition;
+
+    let owner = PlayerId::new(0);
+    let entry = |card| DeckEntry {
+        card,
+        print: PrintRef::new(0),
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+    };
+    let mut preset = mixed_print_preset();
+    preset.seats[0].commanders = vec![entry(ISAMARU_HOUND_OF_KONDA)];
+    preset.seats[0].starting_hand = Some(vec![
+        entry(CONCENTRATE),
+        entry(TEMPORAL_MASTERY),
+        entry(island()),
+    ]);
+    let mut engine = Engine::new(&preset, Registry).expect("game starts");
+    settle(&mut engine, None);
+
+    let state = engine.dev_state_mut(owner).unwrap();
+    let hand_card = |card| {
+        state
+            .zones
+            .list(ZoneLocation::Hand(owner))
+            .iter()
+            .copied()
+            .find(|&id| {
+                state
+                    .object(id)
+                    .and_then(|object| object.card)
+                    .is_some_and(|print| print.index == card)
+            })
+            .unwrap()
+    };
+    let concentrate = hand_card(CONCENTRATE);
+    let miracle = hand_card(TEMPORAL_MASTERY);
+    let unrelated = hand_card(island());
+    let commander = state.zones.list(ZoneLocation::Command(owner))[0];
+    let order = if commander_first {
+        [miracle, commander]
+    } else {
+        [commander, miracle]
+    };
+    for id in order {
+        state
+            .move_object(
+                id,
+                ZoneLocation::Library(owner),
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
+    }
+    state.players[0].mana_pool.add(ManaColor::Blue, 2);
+    state.players[0].mana_pool.add(ManaColor::Colorless, 2);
+    engine.refresh_offer();
+    engine
+        .apply(owner, PlayerAction::CastSpell { card: concentrate })
+        .unwrap();
+    for _ in 0..6 {
+        let Pending::Priority { player, .. } = *engine.pending() else {
+            break;
+        };
+        engine.apply(player, PlayerAction::PassPriority).unwrap();
+    }
+    (engine, [commander, miracle, unrelated])
+}
+
+#[test]
+fn a_miracle_reveal_shares_only_the_revealed_card_in_either_commander_draw_order() {
+    use baylee_engine::choice::YesNoPrompt;
+
+    let (owner, opponent) = (PlayerId::new(0), PlayerId::new(1));
+    for (commander_first, reveal) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut engine, [commander, miracle, unrelated]) =
+            concentrate_with_miracle_and_commander(commander_first);
+        let check_private_commander = |e: &Engine<Registry>| {
+            assert!(matches!(e.pending(), Pending::YesNo {
+                player,
+                prompt: YesNoPrompt::CommanderReplace { card, to_library: false },
+                ..
+            } if *player == owner && *card == commander));
+            let own = seen_by(e, owner);
+            assert_eq!(
+                own.looking_at
+                    .iter()
+                    .map(|object| object.id)
+                    .collect::<Vec<_>>(),
+                [commander]
+            );
+            assert!(!ids_in(&seen_by(e, opponent)).contains(&commander));
+        };
+        if commander_first {
+            check_private_commander(&engine);
+            assert!(seen_by(&engine, opponent).shared_hands.is_empty());
+            engine.apply(owner, PlayerAction::YesNo(true)).unwrap();
+        }
+        assert!(matches!(engine.pending(), Pending::YesNo {
+            player,
+            prompt: YesNoPrompt::RevealForMiracle { card },
+            ..
+        } if *player == owner && *card == miracle));
+        assert!(engine.pending_for(opponent).is_none());
+        let hidden = seen_by(&engine, opponent);
+        assert!(hidden.shared_hands.is_empty());
+        assert!(hidden.looking_at.is_empty());
+        assert_eq!(ids_in(&hidden).contains(&commander), commander_first);
+
+        engine.apply(owner, PlayerAction::YesNo(reveal)).unwrap();
+        if !commander_first {
+            check_private_commander(&engine);
+        }
+        let other = seen_by(&engine, opponent);
+        assert!(other.looking_at.is_empty());
+        assert_eq!(ids_in(&other).contains(&commander), commander_first);
+        let shown: Vec<_> = other
+            .shared_hands
+            .iter()
+            .flat_map(|hand| {
+                assert!(hand.public);
+                assert_eq!(hand.player, owner);
+                hand.cards.iter().map(|card| card.id)
+            })
+            .collect();
+        assert_eq!(shown, if reveal { vec![miracle] } else { vec![] });
+        assert!(!shown.contains(&unrelated));
+        let spectator = spectator_view(
+            engine.state(),
+            1,
+            None,
+            SeatSet::new(),
+            engine.library_reveal_blocked(),
+            &[],
+            engine.ballots(),
+        );
+        assert_eq!(spectator.revealed_hands, other.shared_hands);
+        assert!(spectator.library_tops.is_empty());
+    }
+}
+
 /// A two-seat table dealt seven cards each, with the mulligans open.
 fn a_table_deciding_its_mulligans() -> Engine<Registry> {
     let mut preset = mixed_print_preset();
