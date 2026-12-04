@@ -73,11 +73,7 @@ fn wood_sage_mills_all_remaining_cards_when_a_short_library_contains_no_match() 
     let mut engine = lk::game(SEED, &[sage], &[], &[], &[]);
     let cards = library_size(&engine, p0);
     seed_graveyard(&mut engine, p0, cards - 2);
-    let remaining = engine
-        .state()
-        .zones
-        .list(ZoneLocation::Library(p0))
-        .to_vec();
+    let remaining = engine.state().zones.list(ZoneLocation::Library(p0)).clone();
     let hand = engine.state().zones.list(ZoneLocation::Hand(p0)).len();
 
     activate_and_name_bears(&mut engine, sage);

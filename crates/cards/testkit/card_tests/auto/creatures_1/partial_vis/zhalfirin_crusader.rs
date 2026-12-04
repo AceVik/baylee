@@ -65,7 +65,7 @@ fn zhalfirin_crusader_redirects_one_point_to_a_planeswalker_if_the_target_is_leg
                     ..
                 } if object == crusader && amount == expected)
         ));
-        let redirected = if remove_target { 0 } else { 1 };
+        let redirected = u16::from(!remove_target);
         assert_eq!(
             counters_on(&engine, jace, CounterKind::Loyalty),
             loyalty - redirected
