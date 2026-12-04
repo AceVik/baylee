@@ -325,15 +325,7 @@ fn declining_miracle_keeps_the_card_in_hand() {
                 ..
             } if player == p0 => {
                 engine.apply(player, PlayerAction::YesNo(false)).unwrap();
-                // The declined card stays in hand.
-                assert!(
-                    engine
-                        .state()
-                        .zones
-                        .list(crate::zone::ZoneLocation::Hand(p0))
-                        .contains(&card),
-                    "declined miracle card stays in hand"
-                );
+                assert_miracle_stays_in_hand(&engine, p0, card);
                 return;
             }
             Pending::YesNo {
@@ -351,6 +343,17 @@ fn declining_miracle_keeps_the_card_in_hand() {
             other => panic!("unexpected pending: {other:?}"),
         }
     }
+}
+
+fn assert_miracle_stays_in_hand(engine: &Engine<RegistryLookup>, player: PlayerId, card: ObjectId) {
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(crate::zone::ZoneLocation::Hand(player))
+            .contains(&card),
+        "declined miracle card stays in hand"
+    );
 }
 
 /// A miracle cost with an `{X}` in it announces X, as the mana cost would.
