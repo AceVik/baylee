@@ -216,7 +216,7 @@ fn a_copy_asks_only_for_the_chosen_copiable_entry_text() {
         target: TargetSpec::Object(&Filter::CREATURE),
         mods: &[],
     }];
-    for copies in [false, true] {
+    for (copies, from_spell) in [(false, true), (true, true), (false, false), (true, false)] {
         let mut engine = bench(
             7959,
             vec![
@@ -250,9 +250,22 @@ fn a_copy_asks_only_for_the_chosen_copiable_entry_text() {
         to_main(&mut engine, me());
         let target = the(&engine, ZoneLocation::Battlefield, 7955);
         let copier = the(&engine, ZoneLocation::Hand(me()), 7959);
-        engine
-            .apply(me(), PlayerAction::CastSpell { card: copier })
-            .unwrap();
+        if from_spell {
+            engine
+                .apply(me(), PlayerAction::CastSpell { card: copier })
+                .unwrap();
+        } else {
+            engine
+                .state
+                .move_object(
+                    copier,
+                    ZoneLocation::Battlefield,
+                    ZonePosition::Top,
+                    Cause::Effect,
+                )
+                .unwrap();
+            engine.apply(me(), PlayerAction::PassPriority).unwrap();
+        }
         walk_until(&mut engine, |e| {
             matches!(e.pending(), Pending::ChooseTargets { .. })
         });
@@ -270,7 +283,10 @@ fn a_copy_asks_only_for_the_chosen_copiable_entry_text() {
             assert!(
                 matches!(engine.pending(), Pending::ChoosePlayer { player, .. } if *player == me())
             );
-            assert_eq!(engine.state().object(copier).unwrap().zone, Zone::Stack);
+            assert_eq!(
+                engine.state().object(copier).unwrap().zone,
+                if from_spell { Zone::Stack } else { Zone::Hand }
+            );
             engine
                 .apply(me(), PlayerAction::ChoosePlayer(them()))
                 .unwrap();
