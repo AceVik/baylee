@@ -8,7 +8,7 @@ fn kyren_legate() -> CardIndex {
     card_index("41b46aa5-6091-4bc4-8d17-d2c6b5fe1c5e")
 }
 
-/// `Kyren Legate` (`Coverage::Partial`):
+/// `Kyren Legate`:
 /// "Haste. (If an opponent controls a Plains and you control a Mountain, you may cast this spell without paying its mana cost.)"
 ///
 /// Verifies that `Kyren Legate` enters with `KeywordSet::HASTE` and can attack immediately.

@@ -10,7 +10,7 @@ fn subject_card() -> CardIndex {
 }
 
 /// Delraich — {6}{B} 6/6 Creature — Horror:
-/// "Trample." (Partial: sacrifice-three-black-creatures alternative cost unimplemented).
+/// "Trample.".
 #[test]
 fn delraich_casts_for_mana_and_tramples_over_a_blocker() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
