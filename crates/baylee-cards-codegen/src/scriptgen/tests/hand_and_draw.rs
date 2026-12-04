@@ -1,6 +1,46 @@
 use super::*;
 
 #[test]
+fn shared_draw_with_target_opponent_is_one_instruction() {
+    let spell = read(
+        "Name:Shared Study\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ Draw | ValidTgts$ Opponent | Defined$ TargetedAndYou | NumCards$ 3",
+    );
+    assert_eq!(
+        spell.abilities,
+        [
+            "spell!(&[Effect::DrawCardsFor { amount: Amount::Fixed(3), who: PlayerRel::YouAndTargetOpponent }], targets = Some(TargetReq::one(TargetSpec::AnyOpponent)))"
+        ]
+    );
+
+    let triggered = read(
+        "Name:Visiting Scholar\nManaCost:2 U\nTypes:Creature Wizard\nPT:2/2\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ SharedDraw\n\
+         SVar:SharedDraw:DB$ Draw | ValidTgts$ Opponent | Defined$ TargetedAndYou",
+    );
+    let ability = &triggered.abilities[0];
+    assert!(ability.contains(
+        "[Effect::DrawCardsFor { amount: Amount::Fixed(1), who: PlayerRel::YouAndTargetOpponent }]"
+    ));
+    assert!(ability.contains("TargetReq::one(TargetSpec::AnyOpponent)"));
+}
+
+#[test]
+fn separate_draw_instructions_keep_their_order() {
+    let spell = read(
+        "Name:Study Exchange\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ Draw | Defined$ You | NumCards$ 3 | SubAbility$ OpponentDraw\n\
+         SVar:OpponentDraw:DB$ Draw | ValidTgts$ Opponent | Defined$ Targeted | NumCards$ 3",
+    );
+    assert_eq!(
+        spell.abilities,
+        [
+            "spell!(&[Effect::draw(3), Effect::DrawCardsFor { amount: Amount::Fixed(3), who: PlayerRel::Chosen }], targets = Some(TargetReq::one(TargetSpec::AnyOpponent)))"
+        ]
+    );
+}
+
+#[test]
 fn hand_and_draw_draw_unlocks_and_refusals() {
     // 1. `OptionalDecider$ True` for single-seat non-You (`Harbor Guardian`).
     let harbor = read(
