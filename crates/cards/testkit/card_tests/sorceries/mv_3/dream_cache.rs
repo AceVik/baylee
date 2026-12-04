@@ -33,6 +33,9 @@ fn dream_cache_draws_three_cards_and_returns_two_from_hand_to_library() {
             Pending::Priority { player, .. } => {
                 engine.apply(player, PlayerAction::PassPriority).unwrap();
             }
+            Pending::ChooseCastMode { player, .. } => {
+                engine.apply(player, PlayerAction::ChooseMode(0)).unwrap();
+            }
             Pending::ChooseCards {
                 player, options, ..
             } => {
@@ -78,6 +81,9 @@ fn dream_cache_puts_the_two_chosen_cards_on_top_of_the_library() {
         match engine.pending().clone() {
             Pending::Priority { player, .. } => {
                 engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            Pending::ChooseCastMode { player, .. } => {
+                engine.apply(player, PlayerAction::ChooseMode(0)).unwrap();
             }
             Pending::ChooseCards {
                 player, options, ..
