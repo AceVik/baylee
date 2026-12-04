@@ -8915,3 +8915,21 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
   noncreature card in yours leave Raise Dead without a legal target. Cancelling
   the target choice preserves both the exiled copy and the mana for another
   attempt. A completed cast consumes both.
+
+## 2026-12-04 — Scoped Wave 2 paper drain
+
+- The pinned Forge corpus gave 27 new reads at the merged Wave 2 reader
+  revision. The first 26-card replay, after holding Mimeofacture,
+  reproduced the generated files but did not settle rules accuracy.
+  Review also held Night Dealings and Studious First-Year for search order
+  and ten self-preparing cards for the source's change of incarnation.
+  The audited 14-card run brought the pool to 27,954, including 453 stubs.
+  The compiled pool diff contained exactly those additions and reach fell
+  to zero.
+- Rebuild the compiled names table before regenerating precon offers so the
+  deck checker can resolve the newly admitted cards. Blitz Hellion unlocked
+  Rumbler and Ratchet Bomb unlocked Deathfed. The training-deck list stayed
+  at 112.
+- Audit readable stubs separately. The three newly readable same-name
+  searches still shuffle too early. Their stub comments keep broad codegen
+  from promoting them before the search order is fixed.

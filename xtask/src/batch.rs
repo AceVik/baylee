@@ -212,18 +212,18 @@ pub(crate) fn batch(
     } else {
         explicit_selection(root, cards)?
     };
+    let decks_text = fs::read_to_string(root.join("data/acceptance-decks.txt"))?;
+    let proposed: Vec<&str> = selection.iter().map(String::as_str).collect();
+    let additions = filter_batch_additions(&pool, &decks_text, &proposed)?;
     if dry_run {
-        for name in &selection {
+        for name in &additions {
             println!("  {name}");
         }
         println!("\nbatch: --dry-run, nothing written");
         return Ok(());
     }
 
-    let decks =
-        acceptance::parse_decks(&fs::read_to_string(root.join("data/acceptance-decks.txt"))?)?;
-    let proposed: Vec<&str> = selection.iter().map(String::as_str).collect();
-    let additions = pool_additions(&pool, &proposed);
+    let decks = acceptance::parse_decks(&decks_text)?;
     anyhow::ensure!(
         !check || additions.is_empty(),
         "some selected cards have not been admitted: {}",
@@ -231,10 +231,6 @@ pub(crate) fn batch(
     );
     let body = append_additions(&pool, &additions);
     let names = acceptance::all_names(&decks, &body);
-    anyhow::ensure!(
-        selection.iter().all(|name| names.contains(name)),
-        "the selected cards must use their canonical pool names"
-    );
 
     println!("batch: {} selected card(s)", selection.len());
     for name in &selection {
@@ -257,6 +253,12 @@ pub(crate) fn batch(
             root,
             "codegen --tables (after rebuilding the pool)",
             &["codegen", "--tables"],
+        )?;
+        // Deck status resolves names through the compiled table just written.
+        batch_step(
+            root,
+            "decks-status (after rebuilding the name table)",
+            &["decks-status"],
         )?;
         let drift = cards_changed_unasked(root, &selection)?;
         anyhow::ensure!(

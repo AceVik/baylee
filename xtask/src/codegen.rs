@@ -47,12 +47,6 @@ fn cards(
     pool: &Pool,
     changed: &mut Vec<PathBuf>,
 ) -> anyhow::Result<()> {
-    let Pool {
-        names,
-        cats,
-        scripts,
-        tokens,
-    } = *pool;
     // Indices come from the ledger, never from a card's position in this list:
     // the list is alphabetical, so one new card would otherwise renumber every
     // card after it (see baylee-cards-codegen/src/ledger.rs).
@@ -68,34 +62,9 @@ fn cards(
     // reconciliation, not a write: find every card file first, move the
     // misplaced ones, and only then decide what to write.
     let cards_dir = root.join(layout::SETS_DIR);
-    let mut found = card_files(&cards_dir)?;
-    // A card read in full is `Implemented` once accepted tests play it, else
-    // `Generated` (`stubgen::read_coverage`). Explicit coverage holds keep
-    // useful tests from accepting a documented rules gap. A test is a file
-    // named after the card anywhere under `card_tests/`, or any engine test
-    // naming its oracle id: the older cards are played in shared modules
-    // (`card_tests/creatures.rs`, `*_tests.rs`), and a path-only check
-    // demoted 257 of them.
-    let tested_slugs = crate::layout::tested_slugs(&root.join(crate::layout::CARD_TESTS_DIR))?;
-    // The engine's own tests and the card tests, which lie in the testkit
-    // since they left the engine's sources.
-    let mut named_in_tests = oracle_ids_in(&root.join("crates/baylee-engine/src/engine"))?;
-    named_in_tests.extend(oracle_ids_in(&root.join("crates/cards/testkit"))?);
-    let coverage_holds = crate::coverage_holds::load(root)?;
-
-    // Refuse an orphan *before* the first rename, not after the last one. The
-    // slug a card claims is known without fetching anything, and a bail in
-    // the middle of a re-filing would leave every card moved and `mod.rs`
-    // still pointing at the old paths — a tree that does not build, for a
-    // stray file someone could have deleted in a second.
-    let claimed: BTreeSet<String> = names.iter().map(|n| front_face_slug(n)).collect();
-    refuse_orphans(
-        found
-            .iter()
-            .filter(|(slug, _)| !claimed.contains(*slug))
-            .map(|(_, path)| path),
-        &cards_dir,
-    )?;
+    let mut found = claimed_card_files(&cards_dir, pool.names)?;
+    let scoped = matches!(pass, CardPass::Batch(_));
+    let renderer = CardRenderer::new(root, pool, &ledger, agent, cache, check, scoped)?;
 
     // Fill a cold cache in one download before asking for anything card by
     // card. `fetch_named` below reads a cached file with no request at all, so
@@ -104,27 +73,26 @@ fn cards(
     // limiter's 60-second backoffs come from. It writes what it can and
     // returns; whatever the feed did not carry is fetched one at a time below,
     // which is what makes the pair self-healing.
-    let batch = match pass {
-        CardPass::Batch(selection) => Some(selection),
-        _ => {
-            refresh_payload_cache(names, agent, cache);
-            None
-        }
-    };
-    let registered: BTreeMap<_, _> = if batch.is_some() {
-        baylee_cards::all()
-            .filter_map(|def| ledger.entry_of(def.oracle_id))
-            .map(|row| (front_face_slug(&row.name), row))
-            .collect()
+    let batch = if let CardPass::Batch(selection) = pass {
+        Some(selection)
     } else {
-        BTreeMap::new()
+        refresh_payload_cache(pool.names, agent, cache);
+        None
     };
+    let selected = batch
+        .map(|selection| batch_pool_rows(pool.names, selection, &ledger))
+        .transpose()?;
+    let registered = batch.map_or_else(BTreeMap::new, |_| registered_card_rows(&ledger));
 
-    let mut stubs = Vec::with_capacity(names.len());
-    let mut machine_owned = Vec::with_capacity(names.len());
-    for name in names {
+    let mut stubs = Vec::with_capacity(pool.names.len());
+    let mut machine_owned = Vec::with_capacity(pool.names.len());
+    for name in pool.names {
         let slug = front_face_slug(name);
-        if batch.is_some_and(|selection| !selection.contains(name)) {
+        let selected_row = selected
+            .as_ref()
+            .and_then(|rows| rows.get(name.as_str()))
+            .copied();
+        if selected.is_some() && selected_row.is_none() {
             let row = registered
                 .get(&slug)
                 .with_context(|| format!("{name} is outside this batch and is not registered"))?;
@@ -142,78 +110,8 @@ fn cards(
             });
             continue;
         }
-        let existing = match found.get(&slug) {
-            Some(path) if batch.is_some() => Some(fs::read_to_string(path)?),
-            Some(path) => fs::read_to_string(path).ok(),
-            None => None,
-        };
-        let card = if batch.is_some() {
-            batch_printing(name, existing.as_deref(), cache, agent, check)?
-        } else {
-            scryfall::fetch_named(name, agent, cache)?
-        };
-        let oracle_id = card.oracle_id.clone().unwrap_or_default();
-        // Codegen reads the ledger and never writes it. Assignment is its own
-        // deliberate step (`cargo xtask ledger`) over the whole card corpus,
-        // because an index assigned as a side effect of a build is an index
-        // whose order depends on what happened to be fetched that day.
-        //
-        // The whole row rather than the number: a card file names its index
-        // (`index = index::TAIGA`), and the constant is frozen in the ledger
-        // precisely so nothing re-derives it from a name Scryfall may rename.
-        let Some(row) = ledger.entry_of(&oracle_id) else {
-            anyhow::bail!(
-                "{name} ({oracle_id}) has no row in the CardIndex ledger.\n\
-                 Indices are assigned over the whole card corpus and not on \
-                 sight: run `baylee-catalog corpus` and then `cargo xtask ledger`."
-            );
-        };
-        // A held-back stub is written again as the same stub, its review
-        // finding kept, however much of it the readers now take
-        // (`stubgen::held_back_reason`). Read where the card sits today,
-        // before any move.
-        if batch.is_some() {
-            anyhow::ensure!(
-                row.name == *name && card.name == *name,
-                "{name}: cached printing does not identify this ledger card"
-            );
-            anyhow::ensure!(
-                card.type_line.as_deref().is_some_and(
-                    |line| !line.is_empty() && !crate::batch::is_non_deck_card_type(line)
-                ),
-                "{name}: missing or non-deck printed type line"
-            );
-            crate::printings::require_printed_oracle(&card)?;
-        }
-        let (info, content) = stubgen::render_full_run(
-            existing.as_deref(),
-            &card,
-            row,
-            &ledger,
-            cats,
-            scripts,
-            tokens,
-            &|slug| {
-                coverage_holds.accepts_tests(
-                    &oracle_id,
-                    tested_slugs.contains(slug) || named_in_tests.contains(&oracle_id),
-                )
-            },
-        )?;
-        if batch.is_some() {
-            anyhow::ensure!(
-                !content.contains("// FIXME(codegen): unknown type-line word"),
-                "{name}: the compiled subtype catalog cannot read the complete type line"
-            );
-            anyhow::ensure!(
-                content.contains(stubgen::OWNED_MARKER) && !content.contains(stubgen::STUB_MARKER),
-                "{name} is not fully read: {}",
-                scripts.and_then(|lookup| lookup.script(name)).map_or_else(
-                    || "missing or unresolved reference script".to_owned(),
-                    |script| { crate::batch::refusal_cause(&script, cats, tokens) }
-                )
-            );
-        }
+        let (info, content, existing) =
+            renderer.render(name, found.get(&slug).map(PathBuf::as_path), selected_row)?;
         let stub_path = cards_dir.join(&info.path);
         // A card that already exists somewhere else is *moved*, never
         // rewritten at the new path and left behind at the old one — an
@@ -254,28 +152,7 @@ fn cards(
         let mut stale_index = Vec::new();
         write_index_tree(root, true, &ledger, &mut stale_index)?;
         anyhow::ensure!(stale_index.is_empty(), "the compiled card index is stale");
-        for ((path, original), content) in paths.iter().zip(&formatted) {
-            syn::parse_file(content)
-                .with_context(|| format!("{}: generated card is not valid Rust", path.display()))?;
-            if let Some(original) = original {
-                anyhow::ensure!(
-                    fs::read_to_string(path)? == *original,
-                    "{} changed after batch planning",
-                    path.display()
-                );
-                anyhow::ensure!(
-                    check || original == content,
-                    "{} would be rewritten by this batch; use a card-specific codegen command",
-                    path.display()
-                );
-            } else {
-                anyhow::ensure!(
-                    !path.exists(),
-                    "{} appeared after batch planning",
-                    path.display()
-                );
-            }
-        }
+        verify_batch_sources(check, &paths, &formatted)?;
         token_ledger(
             root,
             check,
@@ -308,6 +185,214 @@ fn cards(
     )?;
     if batch.is_none() {
         write_index_tree(root, check, &ledger, changed)?;
+    }
+    Ok(())
+}
+
+fn registered_card_rows(ledger: &ledger::IndexLedger) -> BTreeMap<String, &ledger::LedgerEntry> {
+    baylee_cards::all()
+        .filter_map(|def| ledger.entry_of(def.oracle_id))
+        .map(|row| (front_face_slug(&row.name), row))
+        .collect()
+}
+
+fn batch_pool_rows<'a>(
+    names: &[String],
+    selection: &[String],
+    ledger: &'a ledger::IndexLedger,
+) -> anyhow::Result<BTreeMap<&'a str, &'a ledger::LedgerEntry>> {
+    let names: BTreeSet<_> = names.iter().map(String::as_str).collect();
+    let mut matched = BTreeMap::new();
+    for selected in selection {
+        let row = ledger.entry_named(selected)?;
+        let pool_name = if names.contains(row.name.as_str()) {
+            row.name.as_str()
+        } else {
+            let (front, _) = row.name.split_once(" // ").with_context(|| {
+                format!("{}: selected ledger card is absent from the pool", row.name)
+            })?;
+            anyhow::ensure!(
+                names.contains(front),
+                "{}: selected ledger card is absent from the pool",
+                row.name
+            );
+            anyhow::ensure!(
+                ledger.entry_named(front)?.oracle_id == row.oracle_id,
+                "{}: pool name {front} belongs to a different ledger card",
+                row.name
+            );
+            front
+        };
+        matched.insert(pool_name, row);
+    }
+    Ok(matched)
+}
+
+fn claimed_card_files(
+    cards_dir: &Path,
+    names: &[String],
+) -> anyhow::Result<BTreeMap<String, PathBuf>> {
+    let found = card_files(cards_dir)?;
+    // Refuse an orphan before any relocation can leave a stale registry.
+    let claimed: BTreeSet<_> = names.iter().map(|name| front_face_slug(name)).collect();
+    refuse_orphans(
+        found
+            .iter()
+            .filter(|(slug, _)| !claimed.contains(*slug))
+            .map(|(_, path)| path),
+        cards_dir,
+    )?;
+    Ok(found)
+}
+
+struct CardRenderer<'a> {
+    pool: &'a Pool<'a>,
+    ledger: &'a ledger::IndexLedger,
+    agent: &'a ureq::Agent,
+    cache: &'a Path,
+    check: bool,
+    scoped: bool,
+    tested_slugs: BTreeSet<String>,
+    named_in_tests: BTreeSet<String>,
+    coverage_holds: crate::coverage_holds::CoverageHolds,
+}
+
+impl<'a> CardRenderer<'a> {
+    fn new(
+        root: &Path,
+        pool: &'a Pool<'a>,
+        ledger: &'a ledger::IndexLedger,
+        agent: &'a ureq::Agent,
+        cache: &'a Path,
+        check: bool,
+        scoped: bool,
+    ) -> anyhow::Result<Self> {
+        // Shared tests may name the Oracle ID without a card-specific filename.
+        let tested_slugs = crate::layout::tested_slugs(&root.join(crate::layout::CARD_TESTS_DIR))?;
+        let mut named_in_tests = oracle_ids_in(&root.join("crates/baylee-engine/src/engine"))?;
+        named_in_tests.extend(oracle_ids_in(&root.join("crates/cards/testkit"))?);
+        Ok(Self {
+            pool,
+            ledger,
+            agent,
+            cache,
+            check,
+            scoped,
+            tested_slugs,
+            named_in_tests,
+            coverage_holds: crate::coverage_holds::load(root)?,
+        })
+    }
+
+    fn render(
+        &self,
+        name: &str,
+        current_path: Option<&Path>,
+        selected: Option<&ledger::LedgerEntry>,
+    ) -> anyhow::Result<(stubgen::StubInfo, String, Option<String>)> {
+        let name = selected.map_or(name, |row| row.name.as_str());
+        let existing = match current_path {
+            Some(path) if self.scoped => Some(fs::read_to_string(path)?),
+            Some(path) => fs::read_to_string(path).ok(),
+            None => None,
+        };
+        let card = if self.scoped {
+            batch_printing(
+                name,
+                existing.as_deref(),
+                self.cache,
+                self.agent,
+                self.check,
+            )?
+        } else {
+            scryfall::fetch_named(name, self.agent, self.cache)?
+        };
+        let oracle_id = card.oracle_id.as_deref().unwrap_or_default();
+        let Some(row) = self.ledger.entry_of(oracle_id) else {
+            anyhow::bail!(
+                "{name} ({oracle_id}) has no row in the CardIndex ledger.\n\
+                 Indices are assigned over the whole card corpus and not on \
+                 sight: run `baylee-catalog corpus` and then `cargo xtask ledger`."
+            );
+        };
+        if let Some(selected) = selected {
+            anyhow::ensure!(
+                row.oracle_id == selected.oracle_id && card.name == selected.name,
+                "{name}: cached printing does not identify this ledger card"
+            );
+            anyhow::ensure!(
+                card.type_line.as_deref().is_some_and(
+                    |line| !line.is_empty() && !crate::batch::is_non_deck_card_type(line)
+                ),
+                "{name}: missing or non-deck printed type line"
+            );
+            crate::printings::require_printed_oracle(&card)?;
+        }
+        let Pool {
+            cats,
+            scripts,
+            tokens,
+            ..
+        } = *self.pool;
+        let (info, content) = stubgen::render_full_run(
+            existing.as_deref(),
+            &card,
+            row,
+            self.ledger,
+            cats,
+            scripts,
+            tokens,
+            &|slug| {
+                self.coverage_holds.accepts_tests(
+                    oracle_id,
+                    self.tested_slugs.contains(slug) || self.named_in_tests.contains(oracle_id),
+                )
+            },
+        )?;
+        if self.scoped {
+            anyhow::ensure!(
+                !content.contains("// FIXME(codegen): unknown type-line word"),
+                "{name}: the compiled subtype catalog cannot read the complete type line"
+            );
+            anyhow::ensure!(
+                content.contains(stubgen::OWNED_MARKER) && !content.contains(stubgen::STUB_MARKER),
+                "{name} is not fully read: {}",
+                scripts.and_then(|lookup| lookup.script(name)).map_or_else(
+                    || "missing or unresolved reference script".to_owned(),
+                    |script| crate::batch::refusal_cause(&script, cats, tokens)
+                )
+            );
+        }
+        Ok((info, content, existing))
+    }
+}
+
+fn verify_batch_sources(
+    check: bool,
+    paths: &[(PathBuf, Option<String>)],
+    formatted: &[String],
+) -> anyhow::Result<()> {
+    for ((path, original), content) in paths.iter().zip(formatted) {
+        syn::parse_file(content)
+            .with_context(|| format!("{}: generated card is not valid Rust", path.display()))?;
+        if let Some(original) = original {
+            anyhow::ensure!(
+                fs::read_to_string(path)? == *original,
+                "{} changed after batch planning",
+                path.display()
+            );
+            anyhow::ensure!(
+                check || original == content,
+                "{} would be rewritten by this batch; use a card-specific codegen command",
+                path.display()
+            );
+        } else {
+            anyhow::ensure!(
+                !path.exists(),
+                "{} appeared after batch planning",
+                path.display()
+            );
+        }
     }
     Ok(())
 }
@@ -584,8 +669,12 @@ fn batch_printing(
 ) -> anyhow::Result<scryfall::ScryfallCard> {
     if let Some(source) = existing {
         anyhow::ensure!(
-            source.contains(stubgen::OWNED_MARKER) && !source.contains(stubgen::STUB_MARKER),
-            "{name}: batch only writes new cards; use the existing complete-stub command for eligible stubs"
+            !source.contains(stubgen::STUB_MARKER),
+            "{name}: existing stub; use codegen --complete-stub for an audited stub"
+        );
+        anyhow::ensure!(
+            source.contains(stubgen::OWNED_MARKER),
+            "{name}: existing card is hand-owned; batch verification requires a generated card"
         );
         let id = crate::printings::header_scryfall_id(source)
             .with_context(|| format!("{name}: no pinned printing in the card header"))?;
@@ -636,6 +725,49 @@ fn check_paper_admissions(
         );
     }
     Ok(())
+}
+
+fn write_full_card_sources(
+    root: &Path,
+    check: bool,
+    scripts_dir: &Path,
+    cache: &Path,
+    agent: &ureq::Agent,
+    names: &[String],
+    changed: &mut Vec<PathBuf>,
+) -> anyhow::Result<()> {
+    // Keep every compiled subtype assignment. New names take the next free
+    // number, so existing SubtypeSets keep the same meaning on the wire.
+    let cats = scryfall::fetch_subtype_catalogs(agent, cache)?;
+    write_or_check(
+        check,
+        &root.join("crates/baylee-core/src/generated/subtypes.rs"),
+        &catalog::render_subtypes_rs(&cats, &catalog::PriorSubtypes::from_compiled_table()),
+        changed,
+    )?;
+
+    let scripts_dir = scripts_root(root, scripts_dir);
+    let lookup = if scripts_dir.exists() {
+        let index = write_script_index(root, &scripts_dir, check, changed)?;
+        Some(scriptgen::ScriptLookup::new(scripts_dir.clone(), index))
+    } else {
+        println!(
+            "note: card-script reference not found at {}, skipping index",
+            scripts_dir.display()
+        );
+        None
+    };
+
+    // Read token scripts and write their ledger before cards may name them.
+    let tokens = tokengen::TokenLookup::beside(&scripts_dir)?;
+    let pool = Pool {
+        names,
+        cats: &cats,
+        scripts: lookup.as_ref(),
+        tokens: tokens.as_ref(),
+    };
+    token_ledger(root, check, &pool, changed)?;
+    cards(root, check, CardPass::Full, agent, cache, &pool, changed)
 }
 
 pub(crate) fn codegen(
@@ -691,58 +823,13 @@ pub(crate) fn codegen(
             &mut changed,
         )?;
     } else {
-        // 1. Subtype catalogs → generated subtypes.rs.
-        //
-        // The table is its own ledger (#43): what this binary compiled against
-        // *is* the committed assignment, so a name keeps its id and a new one
-        // takes the next free number. Nothing here renumbers anything, which
-        // is what a `SubtypeSet` on the wire requires.
-        let cats = scryfall::fetch_subtype_catalogs(&agent, &cache)?;
-        write_or_check(
-            check,
-            &root.join("crates/baylee-core/src/generated/subtypes.rs"),
-            &catalog::render_subtypes_rs(&cats, &catalog::PriorSubtypes::from_compiled_table()),
-            &mut changed,
-        )?;
-
-        // 2. card-script reference index. Built before the stubs, because a stub is
-        //    transcoded from the rules reference when one is checked out locally
-        //    (read as an automated lookup, never copied).
-        let scripts_dir = scripts_root(root, scripts_dir);
-        let lookup = if scripts_dir.exists() {
-            let index = write_script_index(root, &scripts_dir, check, &mut changed)?;
-            Some(scriptgen::ScriptLookup::new(scripts_dir.clone(), index))
-        } else {
-            println!(
-                "note: card-script reference not found at {}, skipping index",
-                scripts_dir.display()
-            );
-            None
-        };
-
-        // The reference's token scripts, found beside its card scripts. Read
-        // before the ledger because both stages below want them: the ledger to
-        // learn which tokens exist, the card stage to write the constant a
-        // `DB$ Token` names.
-        let tokens = tokengen::TokenLookup::beside(&scripts_dir)?;
-        let pool = Pool {
-            names: &names,
-            cats: &cats,
-            scripts: lookup.as_ref(),
-            tokens: tokens.as_ref(),
-        };
-
-        // 3. Which id every token there is was assigned → generated_tokens.rs.
-        token_ledger(root, check, &pool, &mut changed)?;
-
-        // 4. The card pool → per-card stubs + registry.
-        cards(
+        write_full_card_sources(
             root,
             check,
-            CardPass::Full,
-            &agent,
+            scripts_dir,
             &cache,
-            &pool,
+            &agent,
+            &names,
             &mut changed,
         )?;
     }

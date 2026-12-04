@@ -779,6 +779,8 @@ pub mod lightform;
 pub mod lightning_berserker;
 #[path = "ori/lightning_javelin.rs"]
 pub mod lightning_javelin;
+#[path = "frf/lightning_shrieker.rs"]
+pub mod lightning_shrieker;
 #[path = "dtk/lightwalker.rs"]
 pub mod lightwalker;
 #[path = "bfz/lithomancer_s_focus.rs"]
