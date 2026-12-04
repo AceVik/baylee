@@ -134,6 +134,69 @@ ExportSavedTo = Gespeichert als { $path }
 ExportDownloaded = { $file } wird heruntergeladen
 ExportSaveFailed = Die Datei ließ sich nicht speichern: { $error }
 ImportKeys = Strg/Cmd+V fügt ein · Enter importiert · Esc schließt
+ImportSearchKeys = Enter nimmt die erste Karte · Esc zurück zur Liste
+ImportAdded = Zu „{ $deck }“ hinzugefügt. Zeilen: { $count } · Karten: { $copies }
+ImportLeftOut = Ausgelassen, da nicht im Kartenpool dieses Gateways: { $count }
+ImportDone = Deck importiert
+ImportAnother = Weiteres importieren
+ImportRawText = Eingefügter Text
+ImportRawTextTip = Den Text so zeigen, wie er eingefügt wurde
+ImportDeckNameLabel = DECKNAME
+ImportShowAll = Alle { $count }
+ImportShowUnknown = Unbekannt { $count }
+ImportShowStubs = Platzhalter { $count }
+ImportShowStubsTip = Karten, die Baylee noch nicht wie gedruckt spielen kann
+ImportSearchHint = Karte hinzufügen: Name, Typ, Text…
+ImportReplaceHint = Gemeinte Karte suchen…
+ImportReplacing = „{ $name }“ ersetzen: Wähle die gemeinte Karte.
+ImportAdding = Wähle eine Karte, um sie zur Liste hinzuzufügen.
+ImportBackToList = Zurück zur Liste
+ImportZoneCommander = COMMANDER · { $count }
+ImportZoneMain = HAUPTDECK · { $count }
+ImportZoneSide = SIDEBOARD · { $count }
+ImportZoneMaybe = MAYBEBOARD · { $count } · wird nicht importiert
+ImportUnknownCard = Nicht im Kartenpool
+ImportDidYouMean = Meintest du { $name }?
+ImportTakeGuess = Diese Karte nehmen
+ImportReplace = Durch eine andere Karte ersetzen
+ImportRowRemove = Aus dem Import entfernen
+ImportRowToSide = Ins Sideboard verschieben
+ImportRowToMain = Ins Hauptdeck verschieben
+ImportRowLead = Zum Commander machen
+ImportRowUnlead = Nicht mehr Commander
+ImportAddMain = Zum Hauptdeck hinzufügen
+ImportAddSide = Zum Sideboard hinzufügen
+ImportInList = { $count } in der Liste
+ImportNoResults = Keine Karte passt.
+ImportNoNear = Kein ähnlicher Name gefunden. Tippe, um zu suchen.
+ImportNoneUnknown = Alle Namen sind im Kartenpool.
+ImportNoneStubs = Alle Karten hier sind spielbar.
+ImportListEmpty = Die Liste ist leer. Füge über die Suche eine Karte hinzu oder füge ein Deck ein.
+ImportTakeCount =
+    { $count ->
+        [one] { $count } Karte importieren
+       *[other] { $count } Karten importieren
+    }
+ImportReset = Zurücksetzen
+ImportResetTip = Alle Änderungen an dieser Liste verwerfen
+ImportAsNew = Als neues Deck
+ImportIntoDeck = Zu diesem Deck hinzufügen
+ImportIntoDeckTip = Die Karten kommen zum Deck im Editor dazu. Name, Format und Commander bleiben.
+ImportFormats = Textliste · Baylee · JSON · YAML · Moxfield
+ImportDropHint = Oder ziehe eine Deck-Datei auf das Fenster.
+ImportNotText = Diese Datei ist kein Text. Baylee liest ein Deck aus einer Textliste oder einem JSON- oder YAML-Export.
+ImportAskTitle = Dieses Deck importieren?
+ImportAskUnknown =
+    { $count ->
+        [one] { $count } Name ist nicht im Kartenpool und wird ausgelassen.
+       *[other] { $count } Namen sind nicht im Kartenpool und werden ausgelassen.
+    }
+ImportAskUnsaved = Das Deck im Editor hat ungespeicherte Änderungen. Sie gehen verloren, wenn das neue Deck es ersetzt.
+ImportResetNothing = Noch nichts geändert.
+ImportNothingToTake = Keine Karte dieser Liste kann importiert werden.
+ImportAddingTo = Wird zu „{ $deck }“ hinzugefügt
+ImportPasteOver = Die Zwischenablage erneut lesen; sie ersetzt diese Liste.
+ImportClearTip = Den Dialog leeren und neu beginnen.
 ExportKeys = ← → Format · Strg/Cmd+C kopiert · Strg/Cmd+S speichert · Esc schließt
 DeleteDeckQuestion = „{ $name }“ löschen?
 ClearDeckQuestion = „{ $name }“ leeren?

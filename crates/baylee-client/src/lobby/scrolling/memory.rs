@@ -25,6 +25,10 @@ pub(crate) enum List {
     Settings,
     /// The import or export dialog.
     Transfer,
+    /// The import dialog's review: the read deck's rows.
+    ImportRows,
+    /// The import dialog's search: the pool cards it found.
+    ImportFound,
     /// The terms sheet's text (WP1).
     Terms,
     /// The About sheet's text (WP1).
@@ -72,6 +76,8 @@ pub(crate) struct Scrolled {
     picker_panel: f32,
     settings: f32,
     transfer: f32,
+    import_rows: f32,
+    import_found: f32,
     terms: f32,
     about: f32,
     donate: f32,
@@ -121,6 +127,8 @@ impl Scrolled {
             List::PickerPanel => self.picker_panel,
             List::Settings => self.settings,
             List::Transfer => self.transfer,
+            List::ImportRows => self.import_rows,
+            List::ImportFound => self.import_found,
             List::Terms => self.terms,
             List::About => self.about,
             List::Donate => self.donate,
@@ -152,6 +160,8 @@ impl Scrolled {
             List::PickerPanel => self.picker_panel = at,
             List::Settings => self.settings = at,
             List::Transfer => self.transfer = at,
+            List::ImportRows => self.import_rows = at,
+            List::ImportFound => self.import_found = at,
             List::Terms => self.terms = at,
             List::About => self.about = at,
             List::Donate => self.donate = at,

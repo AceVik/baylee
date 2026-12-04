@@ -5613,6 +5613,57 @@ so adding a card would otherwise throw the list back to the top, and keeping
 the offsets inside it would rebuild sixty rows on every notch of the wheel. A
 new search does start at the top, because it is a different list.
 
+### Importing a deck: read, review, take
+
+The import dialog (owner, 4.12.2026; `buildui/transfer/import.rs`, every
+decision in `client-core::deckbuilder::transfer` and `transfer::review`,
+the rules in `docs/deck-format.md` §"Import into the builder") is one large
+sheet with three faces. Before the report it stands as tall as the window
+lets it (`surfaces::sheet_box_filled`, at most 940 units) and its list's
+frame takes what everything else leaves, so there is one list to scroll and
+no count, filter or search moves anything under the pointer. A filled
+sheet's body scrolls by its content column's own height only (the column
+clips its vertical overflow): a line that may shrink reports a height
+nobody draws, and a body that ends exactly at its viewport would scroll by
+it (`.claude/skills/bevy/SKILL.md`; the layout test is
+`a_filled_sheet_gives_a_growing_child_the_rest_and_scrolls_by_nothing_undrawn`).
+
+- **Nothing read yet.** The frame is an empty state: what a paste may be,
+  the Paste button (`Ctrl/Cmd+V`), the formats read, and on a desktop that a
+  file may be dropped on the window (`FileDragAndDrop::DroppedFile`, read in
+  `buildui::transfer::act`). A text that is no deck stands in the frame as
+  it came, with what is wrong with it under it.
+- **The review.** The read rows stand under the headings of their lists
+  (commander, main deck, sideboard, maybeboard, each with its copies) as the
+  builder's own rows (`buildui/rows/import.rs`): print, rarity, name with
+  the printing the file chose, coverage, cost, `− n +`, the other list, the
+  crown where the card may lead, `×`. A row carries its card as a
+  `HoverCard`, so hovering opens the builder's preview; the review draws no
+  card a second way. A name the pool does not know is a gold row with "Did
+  you mean …?" where a spelling is near, and a magnifier that opens the
+  search to answer it. Above the list: the deck's name, Paste (over the
+  list), Clear, and Reset, which is off while nothing was changed; then
+  three filter chips with their counts (all, unknown, placeholders), the
+  search box (the builder's query language over the pool: a found card is
+  added with `+` or to the sideboard, a pill says how many the list already
+  holds) and the mark that shows the text as it was pasted. With a deck in
+  the builder a two-way switch chooses a new deck or adding the rows to
+  that deck.
+- **The report.** What was taken, a line each with its mark (done, warning,
+  note); "Import another" and Close.
+
+"Import n cards" takes what stands in the list and asks first, in a small
+sheet over the dialog, when names would be left out or unsaved changes
+replaced (`Esc` back to the list, `Enter` imports). A press beside the
+sheet closes the dialog only while nothing in the list was changed; `Esc`
+and the cross always do. Keys (`editing::transfer_keys`): with the caret in
+one of the two boxes the builder's typing path has the keyboard (in the
+search `Enter` takes the first card found, `⇧Enter` to the sideboard, `Esc`
+goes back to the list; in the name both leave the box); elsewhere `Enter`
+imports, `Ctrl/Cmd+V` pastes, and `Esc` puts the search away before it
+closes the dialog. Both boxes raise a phone's keyboard like every other
+field (`softkeys`).
+
 ## The assistant
 
 The player's own words become a search filter or a table's settings
@@ -5679,14 +5730,15 @@ room for them.
 
 **The import dialog.** A paste no format read whole (prose, a list with
 lines the formats skipped, a broken export) offers "Read with the
-assistant" under the report (`Importing::for_the_assistant`); a clean
+assistant" under the list (`Importing::for_the_assistant`); a clean
 export, a link, an empty box or a paste over a limit never does, so they
 cost no request. The paste goes to Central as it is, up to 60,000
 characters; a deck is never fetched from a site, only pasted text is read
 (`docs/legal.md`, 2 December 2026: Moxfield and Archidekt forbid automated
 access, MTGGoldfish is a grey area). The answer's rows land in the dialog
 as a read of its own, "Read by the assistant … It can misread: check the
-list before you take it.", which the player takes or leaves like any other
+list before you take it.", which the player reviews, takes or leaves like
+any other
 (`DeckBuilder::import_assisted`); a row the stored deck could not hold is
 listed as skipped by its place in the answer (`assistant::deck_read`), and
 the report after taking it says the assistant read it. A text with no deck
