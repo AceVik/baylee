@@ -8,6 +8,7 @@ never a reason to edit a card by hand.
 
 ## Reader gaps
 
+- **Kate Stewart** uses the actual time-counter placer. The generated trigger also creates a Soldier when an opponent adds time counters to a permanent Kate's controller controls (CR 603.2).
 - Bloodhall Ooze, Graceful Antelope: optional "may" semantics the reader drops.
 - Disembowel, Molder, Repeal: the target preview for X (its ceiling stays 6; the owner declined an exception list).
 - Cogwork Spy, Deal Broker, Illusionary Informant, Myr Kinsmith: `validate`: the printing says "you may" and the code never asks.
@@ -89,6 +90,11 @@ never a reason to edit a card by hand.
 
 ## Engine gaps
 
+- **Ascendant Acolyte** can have its old upkeep trigger double counters on the permanent that returned after a blink. The doubling effect checks the source object ID without its incarnation (CR 400.7).
+- **Hydra Trainer** allows exert as an attack cost before the linked targeted trigger is put on the stack. The generated body waits until an attack trigger resolves to ask about exerting (CR 508.1g, 607.2h, 701.43d).
+- **Last March of the Ents** permits any number of creature cards from hand. The generated choice rejects selections larger than 255 in games that can legally hold more eligible cards (CR 107.1c).
+- **Abzan Monument** reveals a basic land and puts it into hand before the shuffle. The generated search puts the shuffle first (CR 608.2c).
+- **Abzan Beastmaster**, **Deepwood Denizen**, and **Last March of the Ents** use draw instructions that need the owner decision when the drawn card is a commander (CR 903.9b).
 - **Eiganjo Dynastorian // Replenish** can offer another enchantment returning in the same event as an Aura’s host. For example, when Holy Strength and Courser of Kruphix return to an empty battlefield, Holy Strength must remain in the graveyard (CR 303.4f–g).
 - **Grave Researcher // Reanimate**: when a legal target is prevented from entering the battlefield, `CaptureAffected` records no moved object, so the spell loses no life instead of life equal to that graveyard card's mana value.
 - **Mimeofacture** shuffles the searched library after the found card enters. The search resolver shuffles first. This can change a publicly visible top card before Aura host selection and miss shuffle triggers from the entering permanent.

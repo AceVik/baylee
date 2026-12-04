@@ -147,3 +147,12 @@ cbd483b5-5554-43ed-a729-535d01b0d5d3	Jace Reawakened	engine-gap: Effect::Plot { 
 42bccda5-1754-4619-b94f-7a72f934a718	Titania, Voice of Gaea	reader-gap: meld card defines inline TokenDef { which fails tokens::tests::no_card_file_defines_its_own_token
 577725ae-290f-4081-8352-3317521a096f	Vanille, Cheerful l'Cie	reader-gap: meld card defines inline TokenDef { which fails tokens::tests::no_card_file_defines_its_own_token
 2a573cc3-0a2f-4f06-bbac-c762adb9bae4	Talara's Bane	engine-gap: DiscardDefined { cards: Spec(EventObject) } unread by engine in this_object_tests
+
+# Aggregate amount drain
+aab463bb-e790-403b-a88d-06ef81c7302b	Abzan Beastmaster	engine-gap: the conditional upkeep draw needs the owner replacement when the drawn card is a commander (CR 903.9b).
+4a6887e3-7a65-4f24-be71-183b00a0ad56	Deepwood Denizen	engine-gap: the activated draw needs the owner replacement when the drawn card is a commander (CR 903.9b).
+8b9918c3-1135-4c63-991f-f0a38340a33b	Ascendant Acolyte	engine-gap: DoubleCountersFilter(This) uses the source object ID without its version. The old upkeep trigger can double counters on a new incarnation after a blink (CR 400.7).
+3999cd64-ff5c-4e2c-8aa6-d14f9f8a2b4c	Last March of the Ents	engine-gap: ChooseCardEx caps a printed any-number hand choice at 255, but the game supports 256 or more eligible creature cards (CR 107.1c). Also affected by Commander draw until that correction lands.
+c1b9475e-a272-4820-b5f0-25f7a94ff834	Kate Stewart	reader-gap: CountersPlaced.by accepts any player's time counters on the controller's permanent. An opponent adding a time counter must not create this Soldier (CR 603.2).
+c428cbe2-17fd-4bd2-9810-de2561519f14	Hydra Trainer	engine-gap: the reader puts optional exert on a resolving attack trigger. Exert is chosen as an attack cost before the linked targeted trigger is stacked (CR 508.1g, 607.2h, 701.43d).
+93563b7b-5685-4832-b164-0701dbf3cf18	Abzan Monument	engine-gap: SearchLibrary shuffles after revealing the basic land and before putting it into hand. The printed order puts the land into hand before the shuffle (CR 608.2c).

@@ -69,6 +69,8 @@ pub mod battle_of_hoover_dam;
 pub mod behind_the_mask;
 #[path = "mkm/benthic_criminologists.rs"]
 pub mod benthic_criminologists;
+#[path = "pip/bighorner_rancher.rs"]
+pub mod bighorner_rancher;
 #[path = "clu/billiard_room.rs"]
 pub mod billiard_room;
 #[path = "mkm/bite_down_on_crime.rs"]
@@ -293,6 +295,8 @@ pub mod gearbane_orangutan;
 pub mod get_a_leg_up;
 #[path = "mkm/gleaming_geardrake.rs"]
 pub mod gleaming_geardrake;
+#[path = "mkm/glint_weaver.rs"]
+pub mod glint_weaver;
 #[path = "mkm/goblin_maskmaker.rs"]
 pub mod goblin_maskmaker;
 #[path = "mkm/gravestone_strider.rs"]

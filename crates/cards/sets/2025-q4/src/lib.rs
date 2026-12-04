@@ -105,6 +105,8 @@ pub mod cat_gator;
 pub mod cat_owl;
 #[path = "tle/chakra_meditation.rs"]
 pub mod chakra_meditation;
+#[path = "tle/chong_and_lily_nomads.rs"]
+pub mod chong_and_lily_nomads;
 #[path = "tla/combustion_technique.rs"]
 pub mod combustion_technique;
 #[path = "tla/compassionate_healer.rs"]
