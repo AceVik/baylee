@@ -493,7 +493,7 @@ fn unrounded_height(node: &ComputedNode) -> f32 {
 /// How tall a panel's card stands when nothing holds it: its content column
 /// and the card's own border, as layout resolved them.
 ///
-/// The border is the one layout drew, not the one the card asks for: bevy_ui
+/// The border is the one layout drew, not the one the card asks for: `bevy_ui`
 /// snaps a border to whole physical pixels, so below a UI scale of one the
 /// card's 1-px border is wider than one logical pixel (at 720 × 900 the UI
 /// scale is 0.5625 and each border is 1.78 px). Measured as the content and
