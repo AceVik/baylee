@@ -4944,10 +4944,11 @@ players do not have (`docs/perf-client.md` has both measurements).
 `vista.rs` retains two full-screen `UiMaterial` surfaces for front/interior.
 `shaders/vista.wesl` fits the world with cover coordinates and supplies slow
 cloud haze, warm sun rays and a dark mask following the
-form. The lobby shows the tavern. The pointer
-never moves the login's backdrop (owner, 18.11.2026): `vista::paint` writes a
-zero lean (`view.xy`) for `Vista::Front`; the tavern (`Interior`) and the wait
-still lean with the low-passed `Gaze` by about a thousandth of the picture. The existing
+form. The lobby shows the tavern. The pointer moves no backdrop (the login's
+since 18.11.2026, the tavern's and the wait's since 04.12.2026): there is no
+pointer lean any more, `vista::paint` writes zero into `view.xy` for every
+surface, and the picture is fitted without the lean's overscan (zoom 1.0 at
+rest). Both loops run at 1.0× wall-clock tempo. The existing
 forms, legal footer, QR and authentication logic remain unchanged. Hub panels
 leave a 180-pixel strip of sky clear for Baylee and her caption, so their hit
 areas cannot cover the cloud at narrow widths or XL text size.
