@@ -292,3 +292,48 @@ pub(super) fn press(state: &mut LobbyState, mailbox: &Mailbox, index: usize, pre
         other => state.llm.draft_press(other),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::path_end;
+
+    /// A path a line holds is said whole; a longer one keeps its end, from
+    /// a separator on, so the program's name is never what is cut.
+    #[test]
+    fn a_long_path_keeps_its_end_from_a_separator_on() {
+        let short = "/usr/local/bin/claude";
+        assert_eq!(path_end(short), short);
+
+        let long = "/Users/somebody/Library/Application Support/tools/node/versions/22/bin/claude";
+        let said = path_end(long);
+        assert!(said.starts_with("\u{2026}/"), "{said}");
+        assert!(said.ends_with("/bin/claude"), "{said}");
+        assert!(said.chars().count() <= 52, "{said}");
+        assert!(
+            long.ends_with(&said["\u{2026}".len()..]),
+            "only cut: {said}"
+        );
+    }
+
+    /// Letters of more than one byte are counted as letters, on Windows'
+    /// separators too: no cut falls inside one.
+    #[test]
+    fn a_path_of_wide_letters_is_cut_between_letters() {
+        let long =
+            r"C:\Users\Jörg Müßig\AppData\Roaming\npm\größere\Werkzeuge\für\Modelle\claude.cmd";
+        let said = path_end(long);
+        assert!(said.starts_with("\u{2026}\\"), "{said}");
+        assert!(said.ends_with(r"\claude.cmd"), "{said}");
+        assert!(said.chars().count() <= 52, "{said}");
+    }
+
+    /// One name longer than the line, with no separator in reach, is cut
+    /// from its front rather than dropped.
+    #[test]
+    fn a_name_longer_than_the_line_is_cut_from_its_front() {
+        let long = "a".repeat(80);
+        let said = path_end(&long);
+        assert_eq!(said.chars().count(), 52);
+        assert!(said.starts_with('\u{2026}'));
+    }
+}
