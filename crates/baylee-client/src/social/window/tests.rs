@@ -795,3 +795,31 @@ fn chat_surface_and_pill_stay_hidden_while_arrival_cover_stands() {
         "Chat must stay hidden while the arrival cover stands"
     );
 }
+
+/// Red while the doors took the chat door out of the duel on every frame:
+/// the mutable borrow marked the duel changed on each one, also on the
+/// front door, where nobody had pressed anything (`/changed`: `Duel`, 60 of
+/// 60 frames). A door that is there is still taken.
+#[test]
+fn no_chat_door_no_write_of_the_duel() {
+    let mut app = App::new();
+    app.init_resource::<SocialHost>()
+        .init_resource::<ChatUi>()
+        .init_resource::<Duel>()
+        .add_systems(Update, doors);
+    app.update();
+    let tick = app.world().read_change_tick();
+    app.update();
+    let world = app.world();
+    assert!(
+        !world
+            .resource_ref::<Duel>()
+            .last_changed()
+            .is_newer_than(tick, world.read_change_tick()),
+        "the duel was written with no door to open"
+    );
+
+    app.world_mut().resource_mut::<Duel>().chat_door = Some(ChatDoor::Log);
+    app.update();
+    assert_eq!(app.world().resource::<Duel>().chat_door, None);
+}

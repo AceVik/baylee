@@ -165,6 +165,8 @@ pub mod fell_stinger;
 pub mod flame_blessed_bolt;
 #[path = "vow/fleeting_spirit.rs"]
 pub mod fleeting_spirit;
+#[path = "vow/flourishing_hunter.rs"]
+pub mod flourishing_hunter;
 #[path = "vow/foreboding_statue.rs"]
 pub mod foreboding_statue;
 #[path = "ymid/forsaken_crossroads.rs"]

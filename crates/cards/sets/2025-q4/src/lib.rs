@@ -105,6 +105,8 @@ pub mod cat_gator;
 pub mod cat_owl;
 #[path = "tle/chakra_meditation.rs"]
 pub mod chakra_meditation;
+#[path = "tle/chong_and_lily_nomads.rs"]
+pub mod chong_and_lily_nomads;
 #[path = "tla/combustion_technique.rs"]
 pub mod combustion_technique;
 #[path = "tla/compassionate_healer.rs"]
@@ -587,6 +589,8 @@ pub mod tiger_seal;
 pub mod tolls_of_war;
 #[path = "ptla/toph_hardheaded_teacher.rs"]
 pub mod toph_hardheaded_teacher;
+#[path = "tla/toph_the_blind_bandit.rs"]
+pub mod toph_the_blind_bandit;
 #[path = "ptla/toph_the_first_metalbender.rs"]
 pub mod toph_the_first_metalbender;
 #[path = "tle/toucan_puffin.rs"]

@@ -34,7 +34,7 @@
 //! # Protocol
 //!
 //! ```text
-//! GET  /health                     → {"ok":true,"frame":1234,"width":…}
+//! GET  /health                     → {"ok":true,"frame":1234,"width":…,"adapter":{"device_type":"Cpu",…}}
 //! GET  /monitors                   → native monitor indices and physical rectangles
 //! GET  /state                      → the dump below
 //! POST /key      {"name":"Space","shift":false,"hold":false,"release":false}
@@ -313,6 +313,18 @@ fn seed_the_scenario(
     }
 }
 
+/// The text step `/shell` names: `xs s m l xl`.
+fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
+    Some(match name {
+        "xs" => crate::shellkit::TextSize::Xs,
+        "s" => crate::shellkit::TextSize::S,
+        "m" => crate::shellkit::TextSize::M,
+        "l" => crate::shellkit::TextSize::L,
+        "xl" => crate::shellkit::TextSize::Xl,
+        _ => return None,
+    })
+}
+
 /// `/shell {"text_size":"xl","lang":"de","input":"touch","gallery":"true","update_ready":"9.9.9"}`:
 /// the shell's knobs, for its checks (every field optional).
 ///
@@ -339,19 +351,12 @@ fn shell_knobs(
         let body = job.body.as_str();
         // Empty or unavailable knobs still yield a valid JSON response.
         let mut said = vec![r#""ok":true"#.to_string()];
-        if let Some(step) = field(body, "text_size") {
-            let step = match step {
-                "xs" => Some(crate::shellkit::TextSize::Xs),
-                "s" => Some(crate::shellkit::TextSize::S),
-                "m" => Some(crate::shellkit::TextSize::M),
-                "l" => Some(crate::shellkit::TextSize::L),
-                "xl" => Some(crate::shellkit::TextSize::Xl),
-                _ => None,
-            };
-            if let (Some(step), Some(settings)) = (step, settings.as_mut()) {
-                settings.text_size = step;
-                said.push(format!("\"text_size\":{}", step.step()));
-            }
+        if let (Some(step), Some(settings)) = (
+            field(body, "text_size").and_then(text_step),
+            settings.as_mut(),
+        ) {
+            settings.text_size = step;
+            said.push(format!("\"text_size\":{}", step.step()));
         }
         if let Some(code) = field(body, "lang").filter(|c| matches!(*c, "en" | "de")) {
             if let Some(settings) = settings.as_mut() {
@@ -398,6 +403,13 @@ fn shell_knobs(
         {
             let populated = crate::lobby::ranked::visual_fixture::populate(lobby);
             said.push(format!("\"ranked_lobby\":{populated}"));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if field(body, "hosted_room") == Some("true")
+            && let Some(lobby) = lobby.as_mut()
+        {
+            let hosted = crate::lobby::ranked::visual_fixture::host_room(lobby);
+            said.push(format!("\"hosted_room\":{hosted}"));
         }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
             use crate::lobby::front::progress::AuthDemo;
@@ -469,17 +481,7 @@ fn resize(body: &str, win: &mut Window) -> String {
     }
 }
 
-/// `BAYLEE_DEV_PASSIVE=1`: a window to be watched, not touched. It opens
-/// without the focus and lets the real pointer through (hit testing off),
-/// so the owner can watch an agent's checks while using the machine without
-/// a stray hover or click landing in them. Dev-control's injected input is
-/// unaffected: it never came from the OS. It stays behind the owner's
-/// windows and comes above them only while it captures
-/// (`window::lift_while_capturing`), and it closes itself when nothing has
-/// been asked of it for a while (`idle_exit`).
-pub(crate) fn passive() -> bool {
-    std::env::var("BAYLEE_DEV_PASSIVE").is_ok_and(|v| v == "1")
-}
+pub(crate) use crate::harness::passive;
 
 /// How long a passive client waits for its next request before it closes
 /// itself: `BAYLEE_DEV_IDLE_EXIT` in seconds, ten minutes when unset, never
@@ -1072,7 +1074,16 @@ fn waiting(control: &mut DevControl) -> Vec<Job> {
 /// wrong by a factor of two. The clock is there for the same kind of reason —
 /// a harness that had slowed or stopped the picture and then reconnected
 /// would otherwise have no way to ask what it had left running.
-fn health(frame: u64, window: Option<&Window>, clock: &Time<Virtual>) -> String {
+///
+/// The adapter comes with it for a harness whose limits depend on the
+/// renderer (`cargo tools pgo`'s scenes on a software rasteriser): its name,
+/// backend and device type, `null` before the renderer exists.
+fn health(
+    frame: u64,
+    window: Option<&Window>,
+    clock: &Time<Virtual>,
+    adapter: Option<&bevy::render::renderer::RenderAdapterInfo>,
+) -> String {
     let (w, h, scale) = window.map_or((0.0, 0.0, 0.0), |window| {
         (
             window.width(),
@@ -1088,9 +1099,17 @@ fn health(frame: u64, window: Option<&Window>, clock: &Time<Virtual>) -> String 
         Some(bevy::window::WindowPosition::At(at)) => format!("[{},{}]", at.x, at.y),
         _ => "null".to_owned(),
     };
+    let adapter = adapter.map_or(serde_json::Value::Null, |info| {
+        serde_json::json!({
+            "name": info.name,
+            "backend": format!("{:?}", info.backend),
+            "device_type": format!("{:?}", info.device_type),
+            "software": crate::gpu::is_software(info.device_type),
+        })
+    });
     format!(
         "{{\"ok\":true,\"frame\":{frame},\"width\":{w},\"height\":{h},\"scale\":{scale},\"position\":{position},\
-         \"speed\":{},\"paused\":{},\"on_top\":{on_top}}}",
+         \"speed\":{},\"paused\":{},\"on_top\":{on_top},\"adapter\":{adapter}}}",
         clock.relative_speed(),
         clock.is_paused(),
     )
@@ -1194,9 +1213,11 @@ fn clock_answer(clock: &Time<Virtual>) -> String {
     )
 }
 
-/// What `/perf`, `/hide` and `/msaa` read and switch (`perf`).
+/// What `/perf`, `/hide` and `/msaa` read and switch (`perf`), and the
+/// adapter `/health` names.
 #[derive(bevy::ecs::system::SystemParam)]
 struct Measured<'w, 's> {
+    adapter: Option<Res<'w, bevy::render::renderer::RenderAdapterInfo>>,
     probe: ResMut<'w, perf::Probe>,
     changed: ResMut<'w, changed::Tally>,
     hidden: ResMut<'w, perf::Hidden>,
@@ -1253,7 +1274,7 @@ fn queue_replay_ask(body: &str, commands: &mut Commands) -> String {
 }
 
 /// Drains the request queue once per frame and answers it.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one arm per route
 fn pump(
     mut commands: Commands,
     mut control: ResMut<DevControl>,
@@ -1297,7 +1318,12 @@ fn pump(
         let answer = match job.path.as_str() {
             "/monitors" => window::monitors_json(monitors.as_deref()),
             "/pointer/native" => window::native_pointer(&mut control, &buttons, &mut windows),
-            "/health" => health(control.frame, windows.single().ok().map(|(_, w)| w), &clock),
+            "/health" => health(
+                control.frame,
+                windows.single().ok().map(|(_, w)| w),
+                &clock,
+                measured.adapter.as_deref(),
+            ),
             "/music" => music::preview(&job.body, &mut commands),
             "/state" => {
                 let size = windows

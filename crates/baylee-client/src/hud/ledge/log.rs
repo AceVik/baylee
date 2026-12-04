@@ -158,6 +158,11 @@ pub struct LogPanel;
 #[derive(Component)]
 pub struct LogList;
 
+/// A [`LogList`] another window draws (the chat window's Log tab): the
+/// table's panel leaves its size and its scroll alone.
+#[derive(Component)]
+pub struct Borrowed;
+
 /// The pill that says lines arrived under a list scrolled up.
 #[derive(Component)]
 pub struct LogNewBelow;
@@ -416,14 +421,12 @@ pub fn sync_log(
     >,
     mut lists: Query<
         (Entity, &mut LogFollow, &mut ScrollPosition),
-        (With<LogList>, Without<crate::social::window::Part>),
+        (With<LogList>, Without<Borrowed>),
     >,
     nodes: Query<&ComputedNode>,
     mut spacers: Query<&mut Node, With<virtual_list::LogSpacer>>,
-    chat: Option<Res<crate::social::SocialHost>>,
     folds: Option<Res<LogFolds>>,
 ) {
-    let _ = &chat;
     let Ok((panel, standing, mut fold, mut node)) = panel.single_mut() else {
         return;
     };
@@ -636,8 +639,8 @@ fn draw_all(
     let pill = new_lines_pill(commands, fonts, lang);
     commands.entity(body).add_children(&[list, track, pill]);
     let rim = commands
-        .spawn(crate::social::glass::layer(
-            crate::social::glass::Glass::Panel,
+        .spawn(crate::chatglass::layer(
+            crate::chatglass::Glass::Panel,
             px(STRIP_R),
         ))
         .id();

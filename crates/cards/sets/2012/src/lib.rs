@@ -83,6 +83,8 @@ pub mod avenging_arrow;
 pub mod axebane_guardian;
 #[path = "rtr/axebane_stag.rs"]
 pub mod axebane_stag;
+#[path = "rtr/azor_s_elocutors.rs"]
+pub mod azor_s_elocutors;
 #[path = "rtr/azorius_arrester.rs"]
 pub mod azorius_arrester;
 #[path = "rtr/azorius_charm.rs"]
@@ -213,6 +215,8 @@ pub mod chromatic_lantern;
 pub mod chronic_flooding;
 #[path = "m13/chronomaton.rs"]
 pub mod chronomaton;
+#[path = "rtr/civic_saber.rs"]
+pub mod civic_saber;
 #[path = "m13/cleaver_riot.rs"]
 pub mod cleaver_riot;
 #[path = "dka/clinging_mists.rs"]
@@ -1131,6 +1135,8 @@ pub mod supreme_verdict;
 pub mod survey_the_wreckage;
 #[path = "rtr/swift_justice.rs"]
 pub mod swift_justice;
+#[path = "m13/switcheroo.rs"]
+pub mod switcheroo;
 #[path = "dka/talons_of_falkenrath.rs"]
 pub mod talons_of_falkenrath;
 #[path = "m13/talrand_s_invocation.rs"]

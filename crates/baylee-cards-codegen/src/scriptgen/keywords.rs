@@ -2154,7 +2154,7 @@ impl Tx<'_> {
     }
 
     fn etb_wave6_expr(&mut self, def: &str, depth: u8) -> Option<String> {
-        if depth >= 4 {
+        if depth >= 4 || def.contains("$GreatestCardToughness") {
             return None;
         }
         let def = def.trim();

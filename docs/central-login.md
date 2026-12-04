@@ -1006,7 +1006,12 @@ Its optional `-GatewayTests @('e2e_account', 'e2e_admin', 'e2e_social_messages')
 adds only named, allowlisted gateway regression targets after the schema suite.
 Each target runs serially and must report executed tests; this mode reserves a
 bounded 1 GiB PostgreSQL filesystem for repeated schema/WAL work and checkpoints
-between targets. No production database URL is inherited by either mode.
+between targets. In every fixture container the WAL is held to a quarter of its
+filesystem (`max_wal_size`, `min_wal_size` 32 MB), since PostgreSQL's 1 GB
+default outgrew the tmpfs and stopped the server mid-scenario; a run that
+fails anyway prints the server's own resource errors (`No space left on
+device`, out of memory, a crash) beside the test's symptom. No production
+database URL is inherited by either mode.
 It kills only its owned process tree/container and verifies cleanup,
 including with `--exercise-failure`. Client UI tests must follow the dev-control
 skill, use the extra left monitor, and close the exact owned client afterward.

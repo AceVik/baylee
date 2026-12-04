@@ -147,6 +147,8 @@ pub mod galion_elvenking_s_butler;
 pub mod gandalf_party_guest;
 #[path = "hoc/gandalf_shadow_s_foe.rs"]
 pub mod gandalf_shadow_s_foe;
+#[path = "hob/gandalf_wandering_wizard.rs"]
+pub mod gandalf_wandering_wizard;
 #[path = "hob/gathering_of_darkness.rs"]
 pub mod gathering_of_darkness;
 #[path = "hob/getaway_barrel.rs"]

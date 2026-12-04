@@ -44,6 +44,7 @@ fn table_told(messages: Vec<HostMessage>) -> App {
         .init_resource::<Duel>()
         .init_state::<DuelPhase>()
         .add_message::<DuelReport>()
+        .add_message::<crate::Sent>()
         .insert_resource(InstalledHost(Box::new(ScriptedHost(messages))))
         .add_systems(Update, poll_host);
     // `poll_host` returns at once in `Closed`, which is where a `DuelPhase`

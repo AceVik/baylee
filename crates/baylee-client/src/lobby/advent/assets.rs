@@ -68,6 +68,10 @@ impl Library {
     ) {
         self.ready.push_back(Ready { scope, meta, image });
     }
+    /// Every picture fetched, with what it is the picture of.
+    pub(super) fn ready(&self) -> impl Iterator<Item = (&AssetScope, &AssetMeta, &Handle<Image>)> {
+        self.ready.iter().map(|r| (&r.scope, &r.meta, &r.image))
+    }
     pub(super) fn image(&self, scope: &AssetScope, meta: &AssetMeta) -> Option<&Handle<Image>> {
         self.ready
             .iter()

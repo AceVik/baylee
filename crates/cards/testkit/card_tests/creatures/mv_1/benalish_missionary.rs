@@ -29,8 +29,8 @@ fn board() -> Engine<RegistryLookup> {
     engine
 }
 
-/// `Benalish Missionary` ({W}, 1/1 Creature — Human Cleric,
-/// `Coverage::Partial`): "{1}{W}, {T}: Prevent all combat damage that would be
+/// Benalish Missionary ({W}, 1/1 Creature — Human Cleric).
+/// "{1}{W}, {T}: Prevent all combat damage that would be
 /// dealt by target blocked creature this turn." The blocked Giant deals none to
 /// the Bears that blocks it (while the Bears still hurts the Giant) and the
 /// unblocked Elves is not on the target menu and hits for its 1.

@@ -75,7 +75,7 @@ fn cast_contagion(
     offered
 }
 
-/// `Contagion` ({3}{B}{B}, Instant, `Coverage::Partial`): "You may pay 1 life and exile a black
+/// `Contagion` ({3}{B}{B}, Instant): "You may pay 1 life and exile a black
 /// card from your hand rather than pay this spell's mana cost." Only a black card is offered, only
 /// that one is exiled, and one life is paid. Both counters go on the one target (a legal way to
 /// distribute them); nothing else is touched.

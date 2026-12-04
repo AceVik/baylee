@@ -676,7 +676,8 @@ impl Tx<'_> {
             return Some(expr);
         }
         if let Some(rest) = trimmed.strip_prefix("Count$Valid ") {
-            return self.wave28c_battlefield_power_amount(rest);
+            return super::atoms::greatest_toughness_among(rest)
+                .or_else(|| self.wave28c_battlefield_power_amount(rest));
         }
         None
     }

@@ -15,9 +15,13 @@
 //! Desktop and a gateway only: a browser and a phone have no bridge beside
 //! them, and an offline table (`LocalHost`) is the house's alone.
 
+use baylee_client_core::llmseat::chair::tool_of;
+pub(crate) use baylee_client_core::llmseat::chair::{ChairDraft, DraftDeck};
+use baylee_client_core::llmseat::detect::Found;
 use baylee_client_core::llmseat::door::Doors;
 use baylee_client_core::llmseat::models::{Resolved, listing_url, parse_listing};
 pub(crate) use baylee_client_core::llmseat::seating::Phase;
+pub(crate) use baylee_client_core::llmseat::seating::Preset;
 use baylee_client_core::llmseat::seating::{
     ChairModel, Change, DECKS, LIVE_CHANGES, Refusal, Seating, endpoint, models_for, resolved,
 };
@@ -26,7 +30,7 @@ use baylee_client_core::llmseat::seating::{
 use baylee_client_core::llmseat::door::{Admission, admission_for, ticket_request};
 #[cfg(not(target_arch = "wasm32"))]
 use baylee_client_core::llmseat::seating::{Launch, Running, Step, bridge_args};
-use baylee_client_core::llmseat::{Profile, SeatSettings};
+use baylee_client_core::llmseat::{CliTool, Profile, SeatSettings};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -60,9 +64,6 @@ type Tickets = Arc<Mutex<Vec<(u32, u64, Option<(u16, String)>)>>>;
 /// What the host can press for a language-model chair.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum LlmPress {
-    /// Seat a language model here, playing the file's default profile (or
-    /// its first).
-    Plan,
     /// Play the profile at this place of [`TableSeats::profiles`].
     Profile(usize),
     /// Play the model at this place of [`TableSeats::models`].
@@ -70,16 +71,97 @@ pub(crate) enum LlmPress {
     /// Think at the effort at this place of the model's efforts; `None` is
     /// the model's own.
     Effort(Option<usize>),
-    /// Bring the acceptance deck at this place of [`DECKS`].
-    Deck(usize),
-    /// Keep the chair's model and effort as its profile's.
-    Save,
     /// No language model here any more (before the game).
     Remove,
     /// The house plays this chair from its next decision (during a debug
     /// build's game).
     House,
 }
+
+/// What the host can press in the sheet of a chair
+/// (`lobby::room::chair`). Everything but [`ChairPress::Seat`] and
+/// [`ChairPress::Remove`] changes the sheet's draft alone: no bridge is
+/// started or stopped until the host seats the model.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ChairPress {
+    /// Play the profile at this place of [`TableSeats::profiles`].
+    Adapter(usize),
+    /// Add this ready-made adapter to the settings file, and play it.
+    Add(Preset),
+    /// Play the model at this place of [`TableSeats::draft_models`].
+    Model(usize),
+    /// Think at the effort at this place of the model's efforts; `None` is
+    /// the model's own.
+    Effort(Option<usize>),
+    /// Bring the account's deck at this place of the lobby's decks.
+    AccountDeck(usize),
+    /// Bring the acceptance deck at this place of [`DECKS`].
+    AcceptanceDeck(usize),
+    /// Keep the chosen model and effort as the profile's, in the file.
+    Keep,
+    /// Look for this machine's agent CLIs again.
+    Recheck,
+    /// Seat the model as chosen (or apply the changes to a seated one).
+    Seat,
+    /// No language model here any more.
+    Remove,
+    /// Put the caret in the adapter's key box.
+    KeyFocus,
+    /// Hand the typed key to this machine's credential store.
+    KeyKeep,
+    /// Forget the key kept for the adapter.
+    KeyForget,
+}
+
+/// What [`TableSeats::seat_draft`] leaves the room to do.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Seated {
+    /// The chair.
+    pub(crate) chair: u32,
+    /// Whether the chair gained its model now: the room opens a chair the
+    /// house holds.
+    pub(crate) open_it: bool,
+    /// The account's deck chosen for it, by its place in the lobby's decks.
+    pub(crate) account_deck: Option<usize>,
+}
+
+/// What a look for one agent CLI on this machine came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CliSeen {
+    /// The tool looked for.
+    pub(crate) tool: CliTool,
+    /// Where its program is; `None` where this machine has none.
+    pub(crate) found: Option<Found>,
+    /// The version it says it is, where it said one.
+    pub(crate) version: Option<String>,
+    /// The models it lists, encoded as `seatbin::discover_cli_models`
+    /// returns them.
+    pub(crate) models: Vec<String>,
+}
+
+/// Where the look for this machine's agent CLIs stands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum CliLook {
+    /// Not looked yet (and never, in a test or a browser).
+    NotAsked,
+    /// Out: some tools have not answered.
+    Asking,
+    /// Every tool answered.
+    Done,
+}
+
+/// What a server on this machine said of its models, for the sheet's line
+/// under an adapter that plays through one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Listing {
+    /// Asked, and not answered yet.
+    Asking,
+    /// Answered, with this many models: none where nothing answered there.
+    Listed(usize),
+}
+
+/// The looks that came back, waiting to be taken.
+type Looks = Arc<Mutex<Vec<CliSeen>>>;
 
 /// What listings came back, by address, waiting to be taken.
 type Listings = Arc<Mutex<Vec<(String, Vec<String>)>>>;
@@ -123,6 +205,19 @@ pub(crate) struct TableSeats {
     /// Chair tickets answered, waiting to be taken.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     tickets: Tickets,
+    /// What the open chair sheet is choosing, before Seat.
+    draft: Option<ChairDraft>,
+    /// What the sheet says of its last press: why an adapter was not added,
+    /// that a choice was kept as the profile's.
+    draft_said: Option<String>,
+    /// The agent CLIs looked for on this machine, as each look came back.
+    clis: Vec<CliSeen>,
+    /// Whether the CLIs were looked for at all.
+    looked: bool,
+    /// How many looks are still out.
+    looking: usize,
+    /// The looks that came back, waiting to be taken.
+    looks: Looks,
     /// Counts every change the in-game panel draws, so it rebuilds only on
     /// one.
     pub(crate) revision: u64,
@@ -142,8 +237,8 @@ pub(crate) enum Offer {
     /// lacks the bridge (beta.6's packages shipped none).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Missing,
-    /// The control, live. With no profile in the settings file yet, its
-    /// sheet says so and leads to Settings › Language models.
+    /// The control, live. With no adapter in the settings file yet, its
+    /// sheet says so and offers the ones to add.
     Ready,
 }
 
@@ -280,6 +375,11 @@ impl TableSeats {
         {
             use baylee_client_core::llmseat::store::{configured_path, load};
             use baylee_client_core::userdirs::{Os, real_env};
+            // No test reads this machine's file: it holds what the test
+            // said it does (`file_in_test`), whoever runs it.
+            if cfg!(test) {
+                return;
+            }
             self.file = configured_path(Os::current(), &real_env).map(|path| File {
                 settings: load(&path),
                 path: path.display().to_string(),
@@ -317,9 +417,18 @@ impl TableSeats {
     /// The models the chair is offered, its profile's endpoint's: known by
     /// this build, listed by a server on this machine, and the one it plays.
     pub(crate) fn models(&self, chair: u32) -> Vec<Resolved> {
-        let Some(model) = self.planned(chair) else {
-            return Vec::new();
-        };
+        self.planned(chair)
+            .map_or_else(Vec::new, |model| self.models_of(model))
+    }
+
+    /// The model the chair plays, resolved.
+    pub(crate) fn current(&self, chair: u32) -> Option<Resolved> {
+        self.current_of(self.planned(chair)?)
+    }
+
+    /// The models `model`'s profile offers, and `model`'s own wherever it
+    /// is not among them.
+    fn models_of(&self, model: &ChairModel) -> Vec<Resolved> {
         let Some(profile) = self.profile(&model.profile) else {
             return Vec::new();
         };
@@ -332,13 +441,407 @@ impl TableSeats {
         out
     }
 
-    /// The model the chair plays, resolved.
-    pub(crate) fn current(&self, chair: u32) -> Option<Resolved> {
-        let model = self.planned(chair)?;
+    /// `model`, resolved over its profile.
+    fn current_of(&self, model: &ChairModel) -> Option<Resolved> {
         let profile = self.profile(&model.profile)?;
         let base = env_base(profile);
         let listed = self.listed_for(profile, base.as_deref());
         Some(resolved(profile, base.as_deref(), &model.model, listed))
+    }
+
+    /// The settings file, where it reads and there is one.
+    fn settings(&self) -> Option<&SeatSettings> {
+        match self.file.as_ref().map(|f| &f.settings) {
+            Some(Ok(Some(settings))) => Some(settings),
+            _ => None,
+        }
+    }
+
+    // ------------------------------------------------------ the chair's sheet
+
+    /// What the open chair sheet is choosing.
+    pub(crate) fn draft(&self) -> Option<&ChairDraft> {
+        self.draft.as_ref()
+    }
+
+    /// Opens the sheet on `chair`: what the chair plays, else the file's
+    /// first choice, read afresh; and looks, once, for the agent CLIs this
+    /// machine has. Nothing is planned and no bridge starts until
+    /// [`Self::seat_draft`].
+    pub(crate) fn open_draft(&mut self, chair: u32) {
+        self.read_file();
+        self.draft = Some(ChairDraft::open(
+            chair,
+            self.seating.chair(chair),
+            self.settings(),
+        ));
+        self.draft_said = None;
+        self.look_for_clis(false);
+        self.revision += 1;
+    }
+
+    /// Puts the sheet away, its choices with it.
+    pub(crate) fn close_draft(&mut self) {
+        if self.draft.take().is_some() {
+            self.draft_said = None;
+            self.revision += 1;
+        }
+    }
+
+    /// The profile the draft plays.
+    pub(crate) fn draft_profile(&self) -> Option<(&str, &Profile)> {
+        let name = &self.draft.as_ref()?.model.as_ref()?.profile;
+        self.profiles().into_iter().find(|(n, _)| n == name)
+    }
+
+    /// The models the draft's profile offers.
+    pub(crate) fn draft_models(&self) -> Vec<Resolved> {
+        self.draft
+            .as_ref()
+            .and_then(|draft| draft.model.as_ref())
+            .map_or_else(Vec::new, |model| self.models_of(model))
+    }
+
+    /// The model the draft plays, resolved.
+    pub(crate) fn draft_current(&self) -> Option<Resolved> {
+        self.current_of(self.draft.as_ref()?.model.as_ref()?)
+    }
+
+    /// What the sheet says of its last press.
+    pub(crate) fn draft_said(&self) -> Option<&str> {
+        self.draft_said.as_deref()
+    }
+
+    /// Whether the draft's model and effort are its profile's own: nothing
+    /// for *Keep as the profile's* to write.
+    pub(crate) fn draft_is_the_profiles(&self) -> bool {
+        let model = self.draft.as_ref().and_then(|draft| draft.model.as_ref());
+        match (model, self.draft_profile()) {
+            (Some(model), Some((_, profile))) => {
+                model.model == profile.model && model.effort == profile.effort
+            }
+            _ => true,
+        }
+    }
+
+    /// Whether Seat would change the chair: [`ChairDraft::changes`].
+    pub(crate) fn draft_changes(&self) -> bool {
+        self.draft
+            .as_ref()
+            .is_some_and(|draft| draft.changes(self.seating.chair(draft.chair)))
+    }
+
+    /// The ready-made adapters the sheet offers to add: the agent CLIs
+    /// found on this machine that the file does not play yet, then the APIs
+    /// it has no profile for ([`baylee_client_core::llmseat::chair::addable`]).
+    pub(crate) fn addable(&self) -> Vec<Preset> {
+        baylee_client_core::llmseat::chair::addable(self.settings(), &|tool| {
+            self.cli(tool).is_some_and(|seen| seen.found.is_some())
+        })
+    }
+
+    /// The agent CLI the draft's adapter plays through.
+    pub(crate) fn draft_tool(&self) -> Option<CliTool> {
+        self.draft_profile()
+            .and_then(|(_, profile)| tool_of(profile))
+    }
+
+    /// Where the draft's adapter asks a server on this machine for its
+    /// models, and what that said; `None` for a CLI and for an address
+    /// elsewhere, whose listing would need the key.
+    pub(crate) fn draft_server(&self) -> Option<(String, Listing)> {
+        let (_, profile) = self.draft_profile()?;
+        if profile.provider == baylee_client_core::llmseat::Provider::Cli {
+            return None;
+        }
+        let base = env_base(profile);
+        let url = listing_url(endpoint(profile, base.as_deref()))?;
+        let listing = self
+            .listed
+            .get(&url)
+            .map_or(Listing::Asking, |ids| Listing::Listed(ids.len()));
+        Some((url, listing))
+    }
+
+    /// The entry the draft's adapter keeps its key under, for one that
+    /// plays through an API and needs a key there; `None` for a CLI and for
+    /// a server on this machine.
+    pub(crate) fn draft_key_entry(&self) -> Option<baylee_client_core::llmseat::keys::KeyEntry> {
+        use baylee_client_core::llmseat::keys;
+        let (_, profile) = self.draft_profile()?;
+        let base = env_base(profile);
+        let address = keys::address(
+            profile.provider,
+            profile.base_url.as_deref(),
+            base.as_deref(),
+        )?;
+        keys::needs_a_key(profile.provider, &address)
+            .then(|| keys::entry(profile, base.as_deref()))
+            .flatten()
+    }
+
+    /// Does what a press in the chair's sheet asks of its draft. Seat,
+    /// Remove and the key box are the room's to carry out
+    /// ([`Self::seat_draft`], `RoomPress::Chair`).
+    pub(crate) fn draft_press(&mut self, press: ChairPress) {
+        self.draft_said = None;
+        self.revision += 1;
+        match press {
+            ChairPress::Adapter(at) => {
+                let picked = self
+                    .profiles()
+                    .get(at)
+                    .map(|(name, profile)| ((*name).to_string(), (*profile).clone()));
+                if let (Some((name, profile)), Some(draft)) = (picked, self.draft.as_mut()) {
+                    draft.pick(&name, &profile);
+                }
+            }
+            ChairPress::Add(preset) => self.add_adapter(preset),
+            ChairPress::Model(at) => {
+                let choice = self.draft_models().into_iter().nth(at);
+                let model = self.draft.as_mut().and_then(|draft| draft.model.as_mut());
+                if let (Some(choice), Some(model)) = (choice, model) {
+                    model.choose_model(&choice);
+                }
+            }
+            ChairPress::Effort(at) => {
+                let current = self.draft_current();
+                let model = self.draft.as_mut().and_then(|draft| draft.model.as_mut());
+                if let (Some(current), Some(model)) = (current, model) {
+                    let effort = at.and_then(|at| current.efforts.get(at).copied());
+                    model.choose_effort(&current, effort);
+                }
+            }
+            ChairPress::AccountDeck(at) => {
+                if let Some(draft) = self.draft.as_mut() {
+                    draft.deck = DraftDeck::Account(at);
+                }
+            }
+            ChairPress::AcceptanceDeck(at) => {
+                if let Some(draft) = self.draft.as_mut()
+                    && at < DECKS.len()
+                {
+                    draft.deck = DraftDeck::Acceptance(at);
+                }
+            }
+            ChairPress::Keep => self.keep_draft(),
+            ChairPress::Recheck => {
+                // A server on this machine is asked again too: one started
+                // since the sheet opened lists its models now.
+                if let Some((url, _)) = self.draft_server() {
+                    self.asked.remove(&url);
+                }
+                self.look_for_clis(true);
+            }
+            ChairPress::Seat
+            | ChairPress::Remove
+            | ChairPress::KeyFocus
+            | ChairPress::KeyKeep
+            | ChairPress::KeyForget => {}
+        }
+    }
+
+    /// Makes the draft the chair's plan and puts the sheet away: a new
+    /// chair is planned (its bridge starts once the room lists it open), a
+    /// seated one is planned again only where its model or its acceptance
+    /// deck changed, so Seat on an untouched sheet starts nothing anew.
+    /// `None` while the draft has no profile to play.
+    pub(crate) fn seat_draft(&mut self, phase: Phase, level: &str) -> Option<Seated> {
+        let model = self.draft.as_ref()?.model.clone()?;
+        let draft = self.draft.take()?;
+        self.draft_said = None;
+        self.revision += 1;
+        let planned = self.seating.chair(draft.chair);
+        let open_it = planned.is_none();
+        let deck = match draft.deck {
+            DraftDeck::Acceptance(at) => DECKS.get(at).copied(),
+            DraftDeck::Kept | DraftDeck::Account(_) => None,
+        };
+        let again = planned.is_none_or(|planned| planned.model != model) || deck.is_some();
+        if again {
+            self.said.remove(&draft.chair);
+            if open_it || phase == Phase::Waiting {
+                if phase == Phase::Waiting {
+                    self.seating.plan(draft.chair, model, deck);
+                }
+            } else {
+                self.change(draft.chair, Some(model), phase, level);
+            }
+        }
+        Some(Seated {
+            chair: draft.chair,
+            open_it: open_it && phase == Phase::Waiting,
+            account_deck: match draft.deck {
+                DraftDeck::Account(at) => Some(at),
+                DraftDeck::Kept | DraftDeck::Acceptance(_) => None,
+            },
+        })
+    }
+
+    /// Adds `preset`'s profile to the settings file and plays it in the
+    /// draft: a CLI found off `PATH` with its whole path as the profile's
+    /// program. A file that cannot be used is left as it is, and the sheet
+    /// says why.
+    // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
+    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
+    fn add_adapter(&mut self, preset: Preset) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use baylee_client_core::llmseat::chair::add;
+            self.read_file();
+            let found = preset
+                .tool()
+                .and_then(|tool| self.cli(tool))
+                .and_then(|seen| seen.found.clone());
+            let Some(file) = self.file.as_ref() else {
+                self.draft_said = Some("this system names no configuration directory".into());
+                return;
+            };
+            let mut settings = match &file.settings {
+                Ok(Some(settings)) => settings.clone(),
+                Ok(None) => SeatSettings::default(),
+                Err(why) => {
+                    self.draft_said = Some(why.clone());
+                    return;
+                }
+            };
+            let name = add(preset, &mut settings, found.as_ref());
+            let path = std::path::PathBuf::from(&file.path);
+            match baylee_client_core::llmseat::store::save(&path, &settings) {
+                Ok(()) => {
+                    self.read_file();
+                    let profile = self.profile(&name).cloned();
+                    if let (Some(profile), Some(draft)) = (profile, self.draft.as_mut()) {
+                        draft.pick(&name, &profile);
+                    }
+                }
+                Err(why) => self.draft_said = Some(why),
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = preset;
+    }
+
+    /// Keeps the draft's model and effort as its profile's, in the file.
+    // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
+    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
+    fn keep_draft(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(model) = self.draft.as_ref().and_then(|draft| draft.model.clone()) else {
+                return;
+            };
+            self.read_file();
+            let Some(File {
+                path,
+                settings: Ok(Some(settings)),
+            }) = self.file.as_mut()
+            else {
+                self.draft_said = Some("the settings file could not be read".into());
+                return;
+            };
+            let Some(profile) = settings.profiles.get_mut(&model.profile) else {
+                self.draft_said = Some(format!("the file has no profile «{}»", model.profile));
+                return;
+            };
+            model.save_into(profile);
+            let path = std::path::PathBuf::from(&*path);
+            if let Err(why) = baylee_client_core::llmseat::store::save(&path, settings) {
+                self.draft_said = Some(why);
+            }
+            self.read_file();
+        }
+    }
+
+    // ------------------------------------------------- this machine's CLIs
+
+    /// What the look for `tool` came to, once it is back.
+    pub(crate) fn cli(&self, tool: CliTool) -> Option<&CliSeen> {
+        self.clis.iter().find(|seen| seen.tool == tool)
+    }
+
+    /// Where the look for this machine's agent CLIs stands.
+    pub(crate) fn cli_look(&self) -> CliLook {
+        if self.looking > 0 {
+            CliLook::Asking
+        } else if self.looked {
+            CliLook::Done
+        } else {
+            CliLook::NotAsked
+        }
+    }
+
+    /// Looks for every agent CLI this build speaks, each on a thread of its
+    /// own (a look runs the tool for its version and its models): once, or
+    /// `again` on the sheet's own button. What was found stands until its
+    /// new look is back, so the sheet does not empty while it waits.
+    // Programs are a desktop's; method form keeps callers uniform on wasm.
+    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
+    pub(crate) fn look_for_clis(&mut self, again: bool) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if self.looking > 0 || (self.looked && !again) || !crate::settings::store_is_open() {
+                return;
+            }
+            self.looked = true;
+            for tool in CliTool::ALL {
+                self.looking += 1;
+                // The look answers for the tool's listing too.
+                self.asked.insert(format!("cli:{}", tool.name()));
+                let looks = Arc::clone(&self.looks);
+                std::thread::spawn(move || {
+                    let seen = crate::seatbin::look_for_cli(tool);
+                    looks
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(seen);
+                });
+            }
+            self.revision += 1;
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = again;
+    }
+
+    /// Takes the looks that came back.
+    fn land_looks(&mut self) {
+        let landed =
+            std::mem::take(&mut *self.looks.lock().unwrap_or_else(PoisonError::into_inner));
+        for seen in landed {
+            self.looking = self.looking.saturating_sub(1);
+            self.note_cli(seen);
+        }
+    }
+
+    /// Notes what a look came to: the tool as found, and its models as its
+    /// listing. A tool not found leaves its listing to a profile that names
+    /// a program of its own ([`Self::ask_listings`]).
+    fn note_cli(&mut self, seen: CliSeen) {
+        let key = format!("cli:{}", seen.tool.name());
+        if seen.found.is_some() {
+            self.listed.insert(key, seen.models.clone());
+        } else {
+            self.asked.remove(&key);
+        }
+        self.clis.retain(|known| known.tool != seen.tool);
+        self.clis.push(seen);
+        self.revision += 1;
+    }
+
+    /// What a test says this machine has: no test looks for a program.
+    #[cfg(test)]
+    pub(crate) fn seen_in_test(&mut self, seen: CliSeen) {
+        self.looked = true;
+        self.note_cli(seen);
+    }
+
+    /// The settings file a test says this machine has: no test reads one.
+    #[cfg(test)]
+    pub(crate) fn file_in_test(&mut self, settings: Option<SeatSettings>) {
+        self.file = Some(File {
+            path: String::new(),
+            settings: Ok(settings),
+        });
     }
 
     fn listed_for(&self, profile: &Profile, base: Option<&str>) -> &[String] {
@@ -366,34 +869,14 @@ impl TableSeats {
         None
     }
 
-    /// Does what a press on chair `chair` asks; `true` when the chair must be
-    /// opened first (a language model needs it open: the caller makes it
-    /// so).
-    pub(crate) fn press(&mut self, chair: u32, press: LlmPress, phase: Phase, level: &str) -> bool {
+    /// Does what a press on chair `chair` asks: the in-game panel's changes
+    /// of a seated chair's mind (a debug build), and the sheet's Remove.
+    /// What a chair plays before the game is chosen in its sheet, as a draft
+    /// ([`Self::seat_draft`]).
+    pub(crate) fn press(&mut self, chair: u32, press: LlmPress, phase: Phase, level: &str) {
         self.said.remove(&chair);
         self.revision += 1;
-        let mut open_it = false;
         match press {
-            LlmPress::Plan => {
-                self.read_file();
-                let first = match self.file.as_ref().map(|f| &f.settings) {
-                    Some(Ok(Some(settings))) => settings
-                        .default
-                        .clone()
-                        .filter(|d| settings.profiles.contains_key(d))
-                        .or_else(|| settings.profiles.keys().next().cloned()),
-                    _ => None,
-                };
-                if let Some(name) = first
-                    && let Some(profile) = self.profile(&name).cloned()
-                {
-                    self.seating
-                        .plan(chair, ChairModel::of(&name, &profile), None);
-                    open_it = true;
-                } else if let Some(line) = no_profile_line(self.file_refused()) {
-                    self.said.insert(chair, line);
-                }
-            }
             LlmPress::Profile(at) => {
                 let picked = self
                     .profiles()
@@ -422,14 +905,6 @@ impl TableSeats {
                     }
                 }
             }
-            LlmPress::Deck(at) => {
-                if phase == Phase::Waiting
-                    && let (Some(deck), Some(model)) = (DECKS.get(at), self.planned(chair).cloned())
-                {
-                    self.seating.plan(chair, model, Some(deck));
-                }
-            }
-            LlmPress::Save => self.save(chair),
             LlmPress::Remove => {
                 if phase == Phase::Waiting {
                     self.seating.unplan(chair);
@@ -437,7 +912,6 @@ impl TableSeats {
             }
             LlmPress::House => self.change(chair, None, phase, level),
         }
-        open_it
     }
 
     /// Changes what the chair plays: a new plan before the game, an order
@@ -480,59 +954,20 @@ impl TableSeats {
         }
     }
 
-    /// Keeps the chair's model and effort as its profile's, in the file.
-    // Bridge settings files are desktop-only; method form keeps callers uniform on wasm.
-    #[cfg_attr(target_arch = "wasm32", allow(clippy::unused_self))]
-    fn save(&mut self, chair: u32) {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let Some(model) = self.planned(chair).cloned() else {
-                return;
-            };
-            self.read_file();
-            let Some(File {
-                path,
-                settings: Ok(Some(settings)),
-            }) = self.file.as_mut()
-            else {
-                self.said
-                    .insert(chair, "the settings file could not be read".into());
-                return;
-            };
-            let Some(profile) = settings.profiles.get_mut(&model.profile) else {
-                self.said.insert(
-                    chair,
-                    format!("the file has no profile «{}»", model.profile),
-                );
-                return;
-            };
-            model.save_into(profile);
-            let path = std::path::PathBuf::from(&*path);
-            let saved = baylee_client_core::llmseat::store::save(&path, settings);
-            self.said.insert(
-                chair,
-                match saved {
-                    Ok(()) => format!("kept as the profile «{}»", model.profile),
-                    Err(why) => why,
-                },
-            );
-            self.read_file();
-        }
-        #[cfg(target_arch = "wasm32")]
-        let _ = chair;
-    }
-
     /// Compares the room with the plan: enters or leaves it, starts the
     /// bridges a chair waits for and stops those whose plan moved on, and
     /// asks a server on this machine what it lists. `None` is no room of
     /// this client's: every bridge stops.
     pub(crate) fn reconcile(&mut self, room: Option<Room<'_>>) {
         self.land_listings();
+        self.land_looks();
         let Some(room) = room else {
             if self.seating.room().is_some() {
                 self.seating.leave();
                 self.house_now.clear();
                 self.said.clear();
+                self.draft = None;
+                self.draft_said = None;
                 self.revision += 1;
             }
             self.doors = Doors::default();
@@ -557,6 +992,7 @@ impl TableSeats {
     /// ([`Self::revision`]); a quiet bridge rebuilds nothing.
     pub(crate) fn listen(&mut self) {
         self.land_listings();
+        self.land_looks();
         if self.seating.room().is_some() {
             self.ask_listings();
         }
@@ -753,11 +1189,22 @@ impl TableSeats {
     /// Asks each planned chair's server or CLI tool on this machine what it
     /// lists, once per address or CLI tool.
     fn ask_listings(&mut self) {
-        let urls: Vec<String> = self
+        // Every planned chair's profile, and the one the open sheet shows.
+        let playing: Vec<&str> = self
             .seating
             .chairs()
-            .filter_map(|(_, planned)| {
-                let profile = self.profile(&planned.model.profile)?;
+            .map(|(_, planned)| planned.model.profile.as_str())
+            .chain(
+                self.draft
+                    .as_ref()
+                    .and_then(|draft| draft.model.as_ref())
+                    .map(|model| model.profile.as_str()),
+            )
+            .collect();
+        let urls: Vec<String> = playing
+            .iter()
+            .filter_map(|name| {
+                let profile = self.profile(name)?;
                 let base = env_base(profile);
                 listing_url(endpoint(profile, base.as_deref()))
             })
@@ -782,16 +1229,15 @@ impl TableSeats {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if crate::settings::store_is_open() {
-            let cli_tools: Vec<(String, baylee_client_core::llmseat::CliTool, Option<String>)> =
-                self.seating
-                    .chairs()
-                    .filter_map(|(_, planned)| {
-                        let profile = self.profile(&planned.model.profile)?;
-                        let tool = endpoint(profile, None).tool?;
-                        let key = format!("cli:{}", tool.name());
-                        (!self.asked.contains(&key)).then(|| (key, tool, profile.command.clone()))
-                    })
-                    .collect();
+            let cli_tools: Vec<(String, CliTool, Option<String>)> = playing
+                .iter()
+                .filter_map(|name| {
+                    let profile = self.profile(name)?;
+                    let tool = endpoint(profile, None).tool?;
+                    let key = format!("cli:{}", tool.name());
+                    (!self.asked.contains(&key)).then(|| (key, tool, profile.command.clone()))
+                })
+                .collect();
             for (key, tool, cmd) in cli_tools {
                 self.asked.insert(key.clone());
                 let answers = Arc::clone(&self.answers);
@@ -814,14 +1260,6 @@ impl TableSeats {
             self.revision += 1;
         }
     }
-}
-
-/// The line under a chair whose file gives no profile because it cannot be
-/// read. A file without a profile has none: the chair's sheet then shows
-/// its own guide (`Phrase::RoomNoModel`) and leads to Settings › Language
-/// models.
-fn no_profile_line(refused: Option<&str>) -> Option<String> {
-    refused.map(|why| format!("the settings file cannot be used: {why}"))
 }
 
 /// Compares the room this client hosts with its language-model chairs,

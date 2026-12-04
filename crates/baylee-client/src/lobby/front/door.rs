@@ -1495,22 +1495,6 @@ fn community_pill(
     controls::hit(commands, kit, face, action)
 }
 
-/// The window corner a tile stands in (kept for frame-rate counter query).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Corner {
-    Left,
-    #[allow(dead_code)]
-    Right,
-}
-
-/// A corner tile marker (kept for frame-rate counter query).
-#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct CornerTile {
-    pub(crate) corner: Corner,
-    #[allow(dead_code)]
-    pub(crate) press: FrontPress,
-}
-
 /// The address as a dialog or badge shows it: without its `https://`.
 pub(crate) fn shown_address(address: &str) -> &str {
     address.strip_prefix("https://").unwrap_or(address)

@@ -536,8 +536,8 @@ fn native_button_keyboard_ignores_repeat_and_disabled_but_keeps_focus() {
 fn native_button_activation_cannot_bypass_the_chats_keyboard_ownership() {
     use crate::ui_button::testing::Activations as WidgetActivations;
     let (mut app, focused) = native_button_app();
-    app.insert_resource(crate::social::ChatUi {
-        typing: true,
+    app.insert_resource(crate::outside::OuterKeys {
+        chat: true,
         ..default()
     });
     key(&mut app, KeyCode::Enter, Key::Enter, &[]);
@@ -556,83 +556,73 @@ fn count_activations(mut read: MessageReader<focus::Activated>, mut n: ResMut<Ac
     n.0 += read.read().filter(|a| a.by_key).count();
 }
 
-/// The kit's hold on the keyboard with the chat's state inserted as the
-/// lobby and the table run it, and the gallery and the overlay shut so that
-/// nothing else is what holds it.
-fn kit_holds_with(chat: Option<crate::social::ChatUi>) -> bool {
+/// The kit's hold on the keyboard with what the interface around the table
+/// says (`crate::outside`) inserted, and the gallery and the overlay shut so
+/// that nothing else is what holds it.
+fn kit_holds_with(outside: Option<crate::outside::OuterKeys>) -> bool {
     let mut app = app();
     app.init_resource::<super::KitHolds>()
         .add_systems(Update, super::hold_the_keyboard);
     app.world_mut().resource_mut::<Gallery>().open = false;
     app.world_mut().resource_mut::<Overlay>().open = false;
     app.world_mut().resource_mut::<InputFocus>().clear();
-    if let Some(chat) = chat {
-        app.insert_resource(chat);
+    if let Some(outside) = outside {
+        app.insert_resource(outside);
     }
     app.update();
     app.update();
     app.world().resource::<super::KitHolds>().0
 }
 
-/// The control: with nothing up, the kit holds nothing, so the true below
-/// is the chat's.
+/// The control: with nothing up, the kit holds nothing, so the trues below
+/// are the outside's.
 #[test]
 fn the_kit_holds_no_keys_with_nothing_up() {
     assert!(!kit_holds_with(None));
-    assert!(!kit_holds_with(Some(crate::social::ChatUi::default())));
+    assert!(!kit_holds_with(Some(crate::outside::OuterKeys::default())));
 }
 
-/// An open chat window with no caret in it is no claim on the keys.
+/// The chat's boxes with the caret, or an account page, hold the kit's keys:
+/// the lobby's handlers that ask `KitHolds` stand aside. The report form and
+/// the settings over a table hold the table's keys, not the kit's.
 #[test]
-fn an_open_chat_without_a_caret_does_not_hold_the_kits_keys() {
-    let chat = crate::social::ChatUi {
-        open: true,
-        drawer: true,
-        ..Default::default()
-    };
-    assert!(!kit_holds_with(Some(chat)));
+fn the_kit_holds_the_keys_while_the_chat_or_an_account_page_has_them() {
+    use crate::outside::OuterKeys;
+    let none = OuterKeys::default();
+    assert!(kit_holds_with(Some(OuterKeys { chat: true, ..none })));
+    assert!(kit_holds_with(Some(OuterKeys {
+        profile: true,
+        ..none
+    })));
+    assert!(kit_holds_with(Some(OuterKeys {
+        account: true,
+        ..none
+    })));
+    assert!(!kit_holds_with(Some(OuterKeys {
+        report: true,
+        ..none
+    })));
 }
 
-/// The composer (or the drawer's or an entry's box) has the caret: the
-/// lobby's handlers that ask `KitHolds` stand aside.
+/// The hold ends with the claim: it follows the outside, it does not latch.
 #[test]
-fn the_kit_holds_the_keys_while_the_chat_types() {
-    let chat = crate::social::ChatUi {
-        typing: true,
-        ..Default::default()
-    };
-    assert!(kit_holds_with(Some(chat)));
-}
-
-/// And on the frame the box let go.
-#[test]
-fn the_kit_holds_the_keys_the_frame_the_chat_lets_go() {
-    let chat = crate::social::ChatUi {
-        swallow: true,
-        ..Default::default()
-    };
-    assert!(kit_holds_with(Some(chat)));
-}
-
-/// The hold ends with the typing: it follows the chat, it does not latch.
-#[test]
-fn the_kits_hold_ends_when_the_chat_stops_typing() {
+fn the_kits_hold_ends_when_the_chat_lets_go() {
     let mut app = app();
     app.init_resource::<super::KitHolds>()
         .add_systems(Update, super::hold_the_keyboard);
     app.world_mut().resource_mut::<Gallery>().open = false;
     app.world_mut().resource_mut::<Overlay>().open = false;
     app.world_mut().resource_mut::<InputFocus>().clear();
-    app.insert_resource(crate::social::ChatUi {
-        typing: true,
+    app.insert_resource(crate::outside::OuterKeys {
+        chat: true,
         ..Default::default()
     });
     app.update();
     app.update();
     assert!(app.world().resource::<super::KitHolds>().0);
     app.world_mut()
-        .resource_mut::<crate::social::ChatUi>()
-        .typing = false;
+        .resource_mut::<crate::outside::OuterKeys>()
+        .chat = false;
     app.update();
     assert!(!app.world().resource::<super::KitHolds>().0);
 }

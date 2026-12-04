@@ -58,6 +58,7 @@ impl Table {
             .init_resource::<Duel>()
             .init_state::<DuelPhase>()
             .add_message::<DuelReport>()
+            .add_message::<crate::Sent>()
             .insert_resource(InstalledHost(Box::new(Stage {
                 inbox: inbox.clone(),
                 told: told.clone(),
@@ -202,7 +203,7 @@ fn a_standing_order_is_sent_once_a_game() {
 #[test]
 fn a_rendered_client_never_acknowledges_just_the_first_view() {
     let mut table = Table::new();
-    table.app.init_resource::<arrival::Journey>();
+    table.app.init_resource::<crate::journey::Journey>();
     table.hear(vec![statics(), view()]);
     assert!(table.told().is_empty());
     assert_eq!(

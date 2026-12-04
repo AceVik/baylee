@@ -217,12 +217,20 @@ fn input_key(root: &Path, target: &str) -> Result<String> {
     Ok(super::artifacts::hex(&hash.finalize()))
 }
 
+/// The renderer's crates. No engine links them
+/// (`renderer_crates_are_outside_the_engine`), so their sources and assets
+/// never decide whether an engine is reused; their manifests still do.
+const RENDERER_CRATES: [&str; 2] = ["baylee-client", "baylee-client-kit"];
+
 fn engine_input(path: &[u8]) -> bool {
     // Keep manifests, shared crates and out-of-crate engine assets. Exclude
     // the renderer and the generated publication outputs that change every
     // release even when the engine's inputs stay the same.
-    !(path.starts_with(b"crates/baylee-client/src/")
-        || path.starts_with(b"crates/baylee-client/assets/")
+    let renderer = RENDERER_CRATES.iter().any(|name| {
+        path.strip_prefix(format!("crates/{name}/").as_bytes())
+            .is_some_and(|rest| rest.starts_with(b"src/") || rest.starts_with(b"assets/"))
+    });
+    !(renderer
         || path.starts_with(b"web/site/data/sets/set-") && path.ends_with(b".json")
         || matches!(
             path,

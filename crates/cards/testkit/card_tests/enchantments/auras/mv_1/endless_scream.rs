@@ -11,10 +11,10 @@ fn endless_scream() -> CardIndex {
     card_index("cde3e29c-31fd-4dce-a008-283bbe90bfc6")
 }
 
-/// Endless Scream (`cde3e29c-31fd-4dce-a008-283bbe90bfc6`) — {X}{B} Enchantment — Aura (Partial):
+/// Endless Scream (`cde3e29c-31fd-4dce-a008-283bbe90bfc6`) — {X}{B} Enchantment — Aura:
 /// "Enchant creature. This Aura enters with X scream counters on it. Enchanted creature gets +1/+0 for each scream counter on this Aura."
 #[test]
-fn endless_scream_enters_with_x_counters_and_retains_only_the_supported_pump() {
+fn endless_scream_enters_with_x_counters_and_gives_x_extra_power() {
     for x in 0..=2 {
         let mut engine = Duel::new(SEED, forest())
             .battlefield(0, &[swamp(), swamp(), swamp(), index::GRIZZLY_BEARS])
@@ -45,6 +45,6 @@ fn endless_scream_enters_with_x_counters_and_retains_only_the_supported_pump() {
                 .get(counters::SCREAM),
             u16::try_from(x).unwrap()
         );
-        assert_eq!(pt(&engine, bears), if x == 0 { (2, 2) } else { (3, 2) });
+        assert_eq!(pt(&engine, bears), (2 + i16::try_from(x).unwrap(), 2));
     }
 }

@@ -5,7 +5,7 @@ deck	set	type	released	name	cards	playable
 10E/blue-deck-a	10E	Sample Deck	2008-05-02	Blue Deck A	30	no
 10E/blue-deck-b	10E	Sample Deck	2008-05-02	Blue Deck B	30	yes
 10E/cho-manno-s-resolve	10E	Theme Deck	2007-07-13	Cho-Manno's Resolve	40	yes
-10E/evincar-s-tyranny	10E	Theme Deck	2007-07-13	Evincar's Tyranny	40	no
+10E/evincar-s-tyranny	10E	Theme Deck	2007-07-13	Evincar's Tyranny	40	yes
 10E/green-deck-a	10E	Sample Deck	2008-05-02	Green Deck A	30	no
 10E/green-deck-b	10E	Sample Deck	2008-05-02	Green Deck B	30	no
 10E/kamahl-s-temper	10E	Theme Deck	2007-07-13	Kamahl's Temper	40	yes
@@ -139,7 +139,7 @@ BOK/dark-devotion	BOK	Theme Deck	2005-02-04	Dark Devotion	60	no
 BOK/ninjutsu	BOK	Theme Deck	2005-02-04	Ninjutsu	60	no
 BOK/rats-nest	BOK	Theme Deck	2005-02-04	Rats' Nest	60	no
 BOK/spiritcraft	BOK	Theme Deck	2005-02-04	Spiritcraft	60	no
-BRB/chargoyf	BRB	Theme Deck	1999-11-12	Chargoyf	40	no
+BRB/chargoyf	BRB	Theme Deck	1999-11-12	Chargoyf	40	yes
 BRB/cinder-heart	BRB	Theme Deck	1999-11-12	Cinder Heart	40	no
 BRB/spirit-gale	BRB	Theme Deck	1999-11-12	Spirit Gale	40	no
 BRB/the-deluge	BRB	Theme Deck	1999-11-12	The Deluge	40	no
@@ -235,7 +235,7 @@ DDC/demonic	DDC	Duel Deck	2009-04-10	Demonic	60	no
 DDC/divine	DDC	Duel Deck	2009-04-10	Divine	60	no
 DDD/garruk	DDD	Duel Deck	2009-10-30	Garruk	60	no
 DDD/liliana	DDD	Duel Deck	2009-10-30	Liliana	60	no
-DDE/phyrexia	DDE	Duel Deck	2010-03-19	Phyrexia	60	no
+DDE/phyrexia	DDE	Duel Deck	2010-03-19	Phyrexia	60	yes
 DDE/the-coalition	DDE	Duel Deck	2010-03-19	The Coalition	60	no
 DDF/elspeth	DDF	Duel Deck	2010-09-03	Elspeth	60	no
 DDF/tezzeret	DDF	Duel Deck	2010-09-03	Tezzeret	60	no
@@ -285,7 +285,7 @@ DKA/monstrous-surprise	DKA	Intro Pack	2012-02-03	Monstrous Surprise	60	no
 DKA/relentless-dead	DKA	Intro Pack	2012-02-03	Relentless Dead	60	no
 DKA/spiraling-doom	DKA	Event Deck	2012-02-24	Spiraling Doom	75	no
 DKA/swift-justice	DKA	Intro Pack	2012-02-03	Swift Justice	60	no
-DKM/finkel	DKM	Theme Deck	2001-12-01	Finkel	62	no
+DKM/finkel	DKM	Theme Deck	2001-12-01	Finkel	62	yes
 DKM/garfield	DKM	Theme Deck	2001-12-01	Garfield	62	no
 DMC/legends-legacy	DMC	Commander Deck	2022-09-09	Legends' Legacy	100	no
 DMC/painbow	DMC	Commander Deck	2022-09-09	Painbow	100	no
@@ -681,7 +681,7 @@ MBS/mirromancy	MBS	Intro Pack	2011-02-04	Mirromancy	60	no
 MBS/path-of-blight	MBS	Intro Pack	2011-02-04	Path of Blight	60	no
 MD1/march-of-the-multitudes	MD1	Modern Event Deck	2014-05-30	March of the Multitudes	75	no
 ME2/band-together	ME2	MTGO Theme Deck	2008-09-22	Band Together	60	no
-ME2/deathbreed	ME2	MTGO Theme Deck	2008-09-22	Deathbreed	60	no
+ME2/deathbreed	ME2	MTGO Theme Deck	2008-09-22	Deathbreed	60	yes
 ME2/haze-of-spores	ME2	MTGO Theme Deck	2008-09-22	Haze of Spores	60	yes
 ME2/orc-attack	ME2	MTGO Theme Deck	2008-09-22	Orc Attack	60	no
 MIC/coven-counters	MIC	Commander Deck	2021-09-24	Coven Counters	100	no
@@ -699,8 +699,8 @@ MMQ/deepwood-menace-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Deepwood Menace -
 MMQ/deepwood-menace	MMQ	Theme Deck	1999-10-04	Deepwood Menace	60	no
 MMQ/disrupter-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Disrupter - Enhanced Deck	60	no
 MMQ/disrupter	MMQ	Theme Deck	1999-10-04	Disrupter	60	no
-MMQ/rebel-s-call-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Rebel's Call - Enhanced Deck	60	no
-MMQ/rebel-s-call	MMQ	Theme Deck	1999-10-04	Rebel's Call	60	no
+MMQ/rebel-s-call-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Rebel's Call - Enhanced Deck	60	yes
+MMQ/rebel-s-call	MMQ	Theme Deck	1999-10-04	Rebel's Call	60	yes
 MMQ/tidal-mastery-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Tidal Mastery - Enhanced Deck	60	no
 MMQ/tidal-mastery	MMQ	Theme Deck	1999-10-04	Tidal Mastery	60	no
 MOC/call-for-backup	MOC	Commander Deck	2023-04-21	Call for Backup	100	no

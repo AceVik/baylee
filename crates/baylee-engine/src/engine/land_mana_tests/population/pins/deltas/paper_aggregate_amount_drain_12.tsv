@@ -1,0 +1,7 @@
+# The 12-card aggregate amount drain adds Bighorner Rancher (PIP #73).
+# Its greatest-power mana output remains outside the fixed-quantity sweep.
+note	Bighorner Rancher adds one creature face and one unparsed dynamic mana route.
+playable_eligible	+1
+creatures	+1
+unparsed	+1
+unreadable	+1

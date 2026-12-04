@@ -31,8 +31,22 @@ impl Plugin for LobbyPlugin {
         crate::report::install(app);
         // Friends and chat, over the lobby and every table (beta.8).
         crate::social::install(app);
+        // What the lobby, the chat and the report form tell the table.
+        outside::install(app);
         crate::loading::install(app);
+        // The cover between the lobby and a table.
+        crate::arrival::install(app);
+        // The kit's gallery (dev-control) reads the painting, not the lobby.
+        #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+        app.add_systems(Update, hide_for_the_gallery);
         crate::shellkit::install(app);
+        // The Tab orders of every screen this plugin draws.
+        orders::register(app);
+        // The pointer's shape over the lobby and every table.
+        crate::cursor::install(app);
+        // The wheel scrolls every list the same way; the lobby remembers
+        // where its own were left (`remember_wheel`).
+        baylee_client_kit::scroll::install(app);
         front::donate::install(app);
         header::install(app);
         #[cfg(not(target_arch = "wasm32"))]
@@ -133,7 +147,7 @@ impl Plugin for LobbyPlugin {
                     )
                         .chain(),
                     (
-                        scrolls,
+                        remember_wheel.after(baylee_client_kit::scroll::scroll_lists),
                         scroll_the_preview.run_if(in_state(DuelPhase::Closed)),
                     ),
                     (
@@ -150,7 +164,12 @@ impl Plugin for LobbyPlugin {
                         front::move_front,
                         front::progress::tick_auth_progress,
                         front::show_scene.before(crate::vista::paint),
-                        ui,
+                        // A switch the rebuild stands up starts its slide
+                        // on the frame it appears, and not from its end.
+                        ui.before(crate::shellkit::controls::animate_toggles),
+                        // The control a rebuild stands up under the pointer
+                        // is warm on the frame it appears.
+                        crate::ambience::warm_the_new,
                         shell::animate_screen_transition,
                         retrace_runs,
                         front::keys::lobby_to_kit,
@@ -169,7 +188,7 @@ impl Plugin for LobbyPlugin {
                         .run_if(in_state(DuelPhase::Closed)),
                     // The settings over a table, where the lobby's tree
                     // stands no more: drawn where `ui` draws the lobby's.
-                    table_settings::draw,
+                    table_settings::draw.before(crate::shellkit::controls::animate_toggles),
                     // After the rebuild, so a music switch it just stood up
                     // says the right thing on its first frame.
                     blink.run_if(table_settings::lobby_or_over_table),
@@ -227,11 +246,16 @@ impl Plugin for LobbyPlugin {
                     .after(bevy::ui::UiSystems::Layout)
                     .run_if(in_state(DuelPhase::Closed)),
             )
-            // After layout, which is what says whether a page runs over.
+            // After layout, which is what says whether a page runs over, and
+            // before the frame's visibility is passed down: a bar that stops
+            // being needed is gone from the picture that shows why.
             .add_systems(
                 PostUpdate,
                 (
-                    scrollbars::show_when_needed.after(bevy::ui::UiSystems::Layout),
+                    scrollbars::remember_bars
+                        .after(baylee_client_kit::scrollbars::show_when_needed)
+                        .after(bevy::ui::UiSystems::Layout)
+                        .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
                     field::keep_caret_in_view
                         .after(bevy::ui::UiSystems::Layout)
                         .before(bevy::ui::UiSystems::PostLayout),
@@ -443,6 +467,30 @@ impl Plugin for LobbyPlugin {
 /// control, its keyboard place and the kit's focus as one, its draft, its
 /// save state — after the kit's focus and the lobby's keys, before the tree
 /// is drawn.
+/// The lobby's own tree stands aside while the kit's gallery is up: the
+/// gallery's panels are translucent, and the contrast check is to read the
+/// painting under them, as a shell screen's would, not a lobby button behind
+/// them.
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+fn hide_for_the_gallery(
+    gallery: Res<crate::shellkit::gallery::Gallery>,
+    mut roots: Query<(&mut Visibility, Ref<LobbyRoot>)>,
+) {
+    for (mut shown, root) in &mut roots {
+        if !gallery.is_changed() && !root.is_added() {
+            continue;
+        }
+        let want = if gallery.open {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        if *shown != want {
+            *shown = want;
+        }
+    }
+}
+
 fn install_builder(app: &mut App) {
     app.init_resource::<crate::buildui::virtual_rows::ListProbe>()
         .add_systems(

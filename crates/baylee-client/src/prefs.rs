@@ -44,11 +44,25 @@ type Slot = Arc<Mutex<Option<Preferences>>>;
 #[cfg(not(target_arch = "wasm32"))]
 type CentralSave = Arc<Mutex<Option<Result<(), baylee_account::Error>>>>;
 
+/// Where an account signed in at Baylee Central keeps its preferences: the
+/// lobby's Central worker (`lobby::central::Handle`), which stands above the
+/// table and lends itself to [`Prefs`] through this.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) trait CentralPrefs: Send + Sync {
+    /// Sends `preferences` to Central; `done` hears the answer. False when
+    /// the worker takes no work.
+    fn save_preferences(
+        &self,
+        preferences: serde_json::Value,
+        done: Box<dyn FnOnce(Result<(), baylee_account::Error>) + Send>,
+    ) -> bool;
+}
+
 /// The account's preferences, as this client holds them.
 #[derive(Resource, Default)]
 pub struct Prefs {
     #[cfg(not(target_arch = "wasm32"))]
-    central: Option<crate::lobby::central::Handle>,
+    central: Option<Box<dyn CentralPrefs>>,
     #[cfg(not(target_arch = "wasm32"))]
     central_saving: Option<CentralSave>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -76,10 +90,10 @@ impl Prefs {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn attach_central(
         &mut self,
-        handle: crate::lobby::central::Handle,
+        handle: impl CentralPrefs + 'static,
         preferences: Preferences,
     ) {
-        self.central = Some(handle);
+        self.central = Some(Box::new(handle));
         self.central_saving = None;
         self.central_save_failed = false;
         self.loading = None;
@@ -250,11 +264,14 @@ impl Prefs {
             };
             let result = Arc::new(Mutex::new(None));
             let reply = result.clone();
-            if central.save(Some(preferences), None, move |value| {
-                if let Ok(mut slot) = reply.lock() {
-                    *slot = Some(value);
-                }
-            }) {
+            if central.save_preferences(
+                preferences,
+                Box::new(move |value| {
+                    if let Ok(mut slot) = reply.lock() {
+                        *slot = Some(value);
+                    }
+                }),
+            ) {
                 self.central_saving = Some(result);
             } else {
                 self.dirty = true;

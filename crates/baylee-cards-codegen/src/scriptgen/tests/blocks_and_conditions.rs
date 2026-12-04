@@ -3,6 +3,159 @@
 
 use super::*;
 
+#[test]
+fn computed_pt_attached_colors_preserve_filter_and_bonus_halves() {
+    let script = "Name:Chromatic Lens\nManaCost:3\nTypes:Artifact Equipment\nK:Equip:2\n\
+                  S:Mode$ Continuous | Affected$ Creature.EquippedBy | AddPower$ AffectedX\n\
+                  SVar:AffectedX:Count$CardNumColors";
+    let body = read(script);
+    assert!(body.abilities.iter().any(|a| a ==
+        "static_ability!(Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]), \
+         Modifier::ModifyPTByAmount { power: Amount::DistinctColorsAmong(&Filter::AttachedToBySource), \
+         toughness: Amount::Fixed(0) })"
+    ), "{:?}", body.abilities);
+    let both = read(&script.replace(
+        "AddPower$ AffectedX",
+        "AddPower$ AffectedX | AddToughness$ AffectedX",
+    ));
+    assert!(
+        both.abilities.iter().any(|a| a
+            == "static_ability!(Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]), \
+         Modifier::ModifyPTByCount(PtCount::DistinctColorsAmong(&Filter::AttachedToBySource)))"),
+        "{:?}",
+        both.abilities
+    );
+    assert!(refused(
+        &script.replace("Creature.EquippedBy", "Creature.Other+YouCtrl")
+    ));
+    assert!(refused(&script.replace("AffectedX", "SourceColors")));
+    assert!(refused(&script.replace("CardNumColors", "CardManaCost")));
+}
+
+#[test]
+fn computed_pt_does_not_substitute_source_counters_for_affected_counters() {
+    let script = "Name:Charge Drill\nTypes:Artifact\n\
+                  S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddPower$ AffectedX | AddToughness$ AffectedX\n\
+                  SVar:AffectedX:Count$CardCounters.CHARGE";
+    assert!(refused(script));
+    assert!(refused(&script.replace(
+        "AddPower$ AffectedX | AddToughness$ AffectedX",
+        "AddPower$ -AffectedX"
+    )));
+    let on_source = read(&script.replace("AffectedX", "Charge"));
+    assert!(on_source.abilities.iter().any(|a| {
+        a.contains("Modifier::ModifyPTByCount(PtCount::CountersOnThis(CounterKind::Charge))")
+    }));
+}
+
+#[test]
+fn computed_pt_equipped_mana_value_uses_the_attached_object() {
+    let script = "Name:Scale Lens\nManaCost:3\nTypes:Artifact Equipment\nK:Equip:2\n\
+                  S:Mode$ Continuous | Affected$ Card.EquippedBy | AddPower$ Lens | AddToughness$ Lens\n\
+                  SVar:Lens:Equipped$CardManaCost";
+    let body = read(script);
+    assert!(
+        body.abilities.iter().any(|a| {
+            a == "static_ability!(Filter::AttachedToBySource, Modifier::ModifyPTByCount(\
+              PtCount::GreatestManaValueAmong(&Filter::AttachedToBySource)))"
+        }),
+        "{:?}",
+        body.abilities
+    );
+    assert!(refused(
+        &script.replace("Card.EquippedBy", "Creature.YouCtrl")
+    ));
+    assert!(refused(
+        &script.replace("Equipped$CardManaCost", "Count$CardManaCost")
+    ));
+}
+
+#[test]
+fn computed_pt_chosen_player_keeps_layer_seven_a_and_selected_zone() {
+    for (count, expected) in [
+        (
+            "Count$Valid Land.tapped+ChosenCtrl/Plus.2",
+            "PtCount::Plus { base: &PtCount::OnBattlefield(&COUNTED1), offset: 2 }",
+        ),
+        (
+            "Count$ValidHand Card.ChosenCtrl",
+            "PtCount::CardsInHand(PlayerRel::ChosenBySource)",
+        ),
+        (
+            "Count$ValidGraveyard Creature.Green+ChosenCtrl",
+            "PtCount::InGraveyards { who: PlayerRel::ChosenBySource, filter: &COUNTED1 }",
+        ),
+    ] {
+        let script = format!(
+            "Name:Chosen Archive\nTypes:Creature Wizard\nPT:*/*\n\
+             K:ETBReplacement:Other:Choose\n\
+             SVar:Choose:DB$ ChoosePlayer | Defined$ You | Choices$ Player.Opponent\n\
+             S:Mode$ Continuous | EffectZone$ Battlefield | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
+             SVar:X:{count}"
+        );
+        let body = read(&script);
+        assert_eq!(body.enter_modifiers, ["EnterModifier::ChooseOpponent"]);
+        assert_eq!(
+            body.abilities,
+            [format!(
+                "static_ability!(Filter::This, Modifier::CharacteristicPT {{ count: {expected}, toughness_plus: 0 }})"
+            )]
+        );
+        if count.contains("Land.tapped") {
+            assert!(body.statics.contains("Filter::Tapped"), "{}", body.statics);
+            assert!(
+                body.statics
+                    .contains("Filter::ControlledBy(PlayerRel::ChosenBySource)"),
+                "{}",
+                body.statics
+            );
+        }
+        if count.contains("Creature.Green") {
+            assert!(
+                body.statics.contains("Filter::CREATURE"),
+                "{}",
+                body.statics
+            );
+            assert!(body.statics.contains("Color::Green"), "{}", body.statics);
+        }
+        assert!(refused(
+            &script.replace("K:ETBReplacement:Other:Choose\n", "")
+        ));
+        assert!(refused(
+            &script.replace("EffectZone$ Battlefield", "EffectZone$ Command")
+        ));
+        assert!(refused(&script.replace(
+            "CharacteristicDefining$ True",
+            "CharacteristicDefining$ True | IsPresent$ Land.YouCtrl"
+        )));
+    }
+}
+
+#[test]
+fn computed_pt_chosen_number_can_supply_a_cda_and_its_complement() {
+    let script = "Name:Counterweight\nManaCost:4\nTypes:Artifact Creature\nPT:*/*\n\
+                  K:ETBReplacement:Other:Choose\n\
+                  SVar:Choose:DB$ ChooseNumber | Defined$ You | Min$ 0 | Max$ 5\n\
+                  S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ Chosen | SetToughness$ Rest\n\
+                  SVar:Chosen:Count$ChosenNumber\nSVar:Rest:Number$5/Minus.Chosen";
+    let body = read(script);
+    assert_eq!(
+        body.enter_modifiers,
+        ["EnterModifier::ChooseNumber { min: 0, max: 5 }"]
+    );
+    assert_eq!(
+        body.abilities,
+        [
+            "static_ability!(Filter::This, Modifier::CharacteristicPTSeparate { power: PtCount::ChosenNumber, \
+         toughness: PtCount::Complement { from: 5, count: &PtCount::ChosenNumber } })"
+        ]
+    );
+    assert!(refused(
+        &script.replace("K:ETBReplacement:Other:Choose\n", "")
+    ));
+    assert!(refused(&script.replace("Minus.Chosen", "Minus.Rest")));
+}
+
 /// "Whenever an opponent casts a spell, you may draw a card unless that
 /// player pays {1}" (Rhystic Study): on a cast trigger `TriggeredActivator`
 /// is the caster (`EventPlayer`), as the payer and as `Defined$`, and

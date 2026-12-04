@@ -218,6 +218,9 @@ impl SharedPress {
                 state.menu = if state.menu == Some(menu) {
                     None
                 } else {
+                    // A select's menu is read from its top, wherever the
+                    // last one was left.
+                    scrolled.set(super::List::Menu, 0.0);
                     Some(menu)
                 };
             }

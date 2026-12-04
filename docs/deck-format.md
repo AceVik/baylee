@@ -236,19 +236,57 @@ longer list first; every reader's document is then refused over it.
 
 ## Import into the builder
 
-Importing replaces the deck in the builder with a new, unsaved deck (the
-dialog says so first; a saved deck stays as it is). Each
-row is held as written — printing, language, finish and note — and resolved
-against the pool through the builder's one path (`hold_rows` →
-`resolve_pending`), the same one a loaded deck takes, so the pool may arrive
-after the import. A name matches a pool card's English name, any of its
-`alt_names` (localised names and Scryfall's whole double-faced name), then its
-English name ignoring case. **Unknown cards are listed and kept out of the
-deck**, never dropped silently; the deck is then not saveable until they are
-dealt with, as with any deck that names a card the pool lacks. The report
-lists rows and copies read, lines skipped, cards unknown, rows that named no
-printing (the default printing) or no language (the account's), a maybeboard
-the builder does not keep, and a commander that is not a legal leader.
+A text reaches the import dialog from the clipboard (the Paste button or
+`Ctrl/Cmd+V`) or, on a desktop, as a file dropped on the window while the
+dialog is open (`transfer::read_deck_file`: whatever the file is called, at
+most one byte past the document limit is read, so a file too large is refused
+by the same check as a paste too large; a file that holds a zero byte is no
+text and is said to be none, `Stage::NotText`). Nothing is fetched.
+
+**A read deck is reviewed before it is taken** (owner, 4.12.2026;
+`client-core::deckbuilder::transfer::review`, drawn by
+`buildui/transfer/import.rs`). The rows stand in the dialog under the
+headings of their lists, as the builder's own rows with the builder's own
+card preview, and the player may still change them:
+
+- a row's count (`− n +`), its list (main deck, sideboard; a maybeboard row
+  can be moved into the deck), the commander (the crown, on a card that may
+  lead), and `×`, which removes the row;
+- **a name the pool does not know** is marked, never dropped silently. Where
+  a pool card's name is one or two letters away (case, accents and a curly
+  apostrophe ignored) the row offers it, "Did you mean …?", and one press
+  takes it; the row's magnifier opens the search to answer the name with any
+  other card. The count, the list and the note stay; the printing does not,
+  because it was another card's;
+- the search box is the builder's own query language over the pool; outside
+  a replacement a found card is added to the list (the main deck, or the
+  sideboard), onto the row that already holds it there;
+- three filters (all rows, unknown names, placeholders), the text as it was
+  pasted, the deck's name, and Reset, which puts the list back as it was
+  read.
+
+With a deck in the builder the player chooses between **a new deck** (the
+default: the import replaces the deck in the builder with a new, unsaved
+deck, and a saved deck stays as it is) and **adding the rows to the deck in
+the builder** (`Review::merge`: its name, format and commander stay, and a
+commander the file names leads only a deck that has none).
+
+Taking the import asks first when it would lose something
+(`Review::asking`): names the pool still does not know are **left out** of
+the deck, and unsaved changes in the builder are replaced by a new deck.
+The report then lists the names left out, so nothing is dropped unseen and
+the deck that arrives is saveable. Before the pool has arrived no name is
+known to be unknown: the rows wait, and the names resolve when it does.
+
+Each row is held as written — printing, language, finish and note — and
+resolved against the pool through the builder's one path (`hold_rows` →
+`resolve_pending`), the same one a loaded deck takes. A name matches a pool
+card's English name, any of its `alt_names` (localised names and Scryfall's
+whole double-faced name), then its English name ignoring case. The report
+lists rows and copies read, lines skipped, names left out, rows that named
+no printing (the default printing) or no language (the account's), a
+maybeboard the builder does not keep, and a commander that is not a legal
+leader.
 
 Which printing a game then shows is `baylee_cards::decks::DeckCard::chosen`:
 the row's Scryfall id, language and finish, each falling back to the

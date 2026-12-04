@@ -148,12 +148,14 @@ references; see art/baylee/README.md for provenance.
 
 The moving scenery behind the front door and the lobby
 (crates/baylee-client/src/vista/loops/, the stills in
-crates/baylee-client/assets/scenes/ and the masters in art/baylee/loops/) was
-generated with AI image and video models from two paintings supplied by
-Baylee's owner, then closed into loops, interpolated and encoded by this
-project. It shows no Wizards of the Coast artwork. Such output may not be
-protectable by copyright; no exclusive right in it is claimed. See docs/legal.md
-§"New 4K vista loops" and art/baylee/README.md.
+crates/baylee-client/assets/scenes/ and the earlier masters in
+art/baylee/loops/) was generated with AI image and video models from two
+paintings supplied by Baylee's owner (the current loops of 4 December 2026 on
+Higgsfield, from keyframes that keep the earlier stills' composition), then
+closed into loops, interpolated and encoded by this project. It shows no
+Wizards of the Coast artwork. Such output may not be protectable by copyright;
+no exclusive right in it is claimed. See docs/legal.md §"New 4K vista loops"
+and §"Vista loops from Higgsfield", and art/baylee/README.md.
 
 Recorded soundtrack (18 November 2026): the nine Ogg-Opus files in
 art/baylee/score/out/, the client's default music theme, are AI-generated

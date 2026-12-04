@@ -778,14 +778,8 @@ impl Tx<'_> {
     }
 
     /// `T:Mode$ DamageDone` — "whenever this creature deals [combat] damage
-    /// to [a player | an opponent]" — and `DamageDoneOnce`, "whenever this
-    /// creature is dealt damage".
-    ///
-    /// `DamageDone` needs a source and a player target: `Player` in combat
-    /// is `DealsCombatDamageToPlayer`, `Opponent` is
-    /// `DealsCombatDamageToOpponent` in combat and `DealsDamageToOpponent`
-    /// out of it (Hypnotic Specter). Damage to a player out of combat, to a
-    /// creature, or to anything else is refused by name.
+    /// to a player" — and `DamageDoneOnce`, "whenever this creature is
+    /// dealt damage".
     ///
     /// `DamageDoneOnce` is the reference's "once however many sources",
     /// which is what the rules make of simultaneous damage (CR 510.2,
@@ -810,20 +804,33 @@ impl Tx<'_> {
         if once {
             return self.damage_done_once_trigger(source, target, combat);
         }
-        let Some(source) = source else {
+        let target = match target.as_deref() {
+            Some("Player.You") => Some("You"),
+            other => other,
+        };
+        let filter = if let Some(source) = source {
+            if source == "Card.Self"
+                && p.peek("TriggerController") == Some("TriggeredSourceController")
+            {
+                p.take("TriggerController");
+            }
+            self.damage_trigger_source_is_attached =
+                Self::wave28b_is_attached_damage_source(&source);
+            filter_of(self, &source)?
+        } else if matches!(
+            target,
+            Some("Player" | "You" | "Opponent" | "Player.Opponent" | "Player.Other")
+        ) {
+            self.damage_trigger_source_is_attached = false;
+            "&Filter::Any".to_string()
+        } else {
             return self
-                .wave29_modal_mana_damage_no_source(p, target.as_deref(), combat)
+                .wave29_modal_mana_damage_no_source(p, target, combat)
                 .or_else(|| {
                     self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string())
                 });
         };
-        if source == "Card.Self" && p.peek("TriggerController") == Some("TriggeredSourceController")
-        {
-            p.take("TriggerController");
-        }
-        self.damage_trigger_source_is_attached = Self::wave28b_is_attached_damage_source(&source);
-        let filter = filter_of(self, &source)?;
-        match (target.as_deref(), combat) {
+        match (target, combat) {
             (Some("Player"), true) => Some(format!("Trigger::DealsCombatDamageToPlayer({filter})")),
             (Some("Player,Planeswalker" | "Planeswalker,Player"), true) => Some(format!(
                 "Trigger::DealsCombatDamageToPlayerOrPlaneswalker({filter})"
@@ -843,6 +850,9 @@ impl Tx<'_> {
             )),
             (Some("Player"), false) => Some(format!(
                 "Trigger::DealsDamageToPlayer {{ source: {filter}, player: PlayerRel::EachPlayer }}"
+            )),
+            (Some("Player.Other"), false) => Some(format!(
+                "Trigger::DealsDamageToPlayer {{ source: {filter}, player: PlayerRel::EachOtherPlayer }}"
             )),
             (Some(tgt), false)
                 if !tgt

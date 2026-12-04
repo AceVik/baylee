@@ -30,10 +30,12 @@ pub(crate) fn install(app: &mut App) {
             Update,
             (
                 doors_by_key
+                    .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
                 feed_candidates,
                 typing
+                    .before(crate::outside::TellTheTable)
                     .before(crate::input::keyboard)
                     .run_if(profile_allows_keys),
                 let_go_on_a_press_elsewhere,
