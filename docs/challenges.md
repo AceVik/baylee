@@ -102,8 +102,14 @@ an occupied period would break fairness.
 Run a dedicated agent for each retained engine binary, setting `BAYLEE_ENGINE_BIN`
 to its fixed operator-installed path and `BAYLEE_ENGINE_BUILD` to its exact build
 identity. The gateway obtains the required identity from Central before claiming
-an attempt and selects only an authenticated matching agent. Missing capacity
-leaves the attempt reserved with no start counted. The attached engine is checked
+an attempt and selects only an authenticated matching agent. The match is the
+build, the variant the preset needs and this gateway's protocol; the retained
+build's rules, AI generation and features are its own, not the current
+release's (asking for the current AI generation refused every task certified
+on 0.2.3 once 0.3.1 raised it, 04.12.2026). Missing capacity
+leaves the attempt reserved with no start counted. Every refused start is
+logged as `challenge start refused` with its status and reason; a missing
+executor also names the builds the connected agents offer. The attached engine is checked
 again before receiving the private preset. No player selects a binary or path.
 A new ordinary game uses the current build, never a retained one; a running
 game resumed after an update goes on on the build that began it, which an agent
