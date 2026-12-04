@@ -39,6 +39,7 @@ use baylee_engine::choice::{
     ArrangePile, CastModeKind, DamageEffectKind, LegalActions, Pending, PlayerAction,
     default_arrangement,
 };
+use baylee_train_ops::admission::ProbabilityContract;
 use baylee_view::{
     CounterKind, DayNight, HandObject, ObjectStatus, Phase, PlayerView, PublicObject, StackItem,
     Step, TargetRef,
@@ -186,5 +187,10 @@ include!("sampling.rs");
 include!("combat_probability.rs");
 include!("tests.rs");
 
+pub mod probability_coverage;
+
 #[cfg(test)]
 mod combat_probability_tests;
+
+#[cfg(test)]
+mod mana_alias_tests;

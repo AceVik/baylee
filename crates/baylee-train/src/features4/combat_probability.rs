@@ -1,18 +1,19 @@
 /// Whether the behaviour probability of an answer at this question is
 /// certified under `contract`: a single choice by
-/// [`supports_behavior_probability4`] under either contract, an attackers'
+/// [`supports_single_probability4`] under `contract`, an attackers'
 /// subset or a blockers' assignment by [`supports_combat_probability4`] under
-/// [`ProbabilityContract::Combat`] only, a number never. The test depends only
+/// [`ProbabilityContract::Combat`] and [`ProbabilityContract::CombatMana`]
+/// only, a number never. The test depends only
 /// on the state and the offered menu, never on the answer drawn.
 #[must_use]
 pub fn certifies_behavior_probability4(
-    contract: baylee_train_ops::admission::ProbabilityContract,
+    contract: ProbabilityContract,
     cands: &EncodedCandidates4,
     view: &PlayerView,
     pending: &Pending,
 ) -> bool {
     match cands.head {
-        HeadKind4::SingleChoice => supports_behavior_probability4(cands, view, pending),
+        HeadKind4::SingleChoice => supports_single_probability4(contract, cands, view, pending),
         HeadKind4::SubsetPick | HeadKind4::PairPick => {
             contract.certifies_combat() && supports_combat_probability4(cands, view, pending)
         }

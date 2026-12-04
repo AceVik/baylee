@@ -899,6 +899,27 @@ grouped decoding, adaptive thinking, the search student) or for numbers only. Th
 same contract: the conversion manifest, its cache and the tensor session name
 it, and a conversion archived without it must be reconverted.
 
+`eval4` now collects under `injective_categorical_menu_exact_combat_mana_v3`
+(`ProbabilityContract::CombatMana`): everything v2 certifies, and besides it
+the single choices whose one alias is a land's CR 305.6 intrinsic mana
+(`ActivateManaAbility`) beside an indexed activation of the same land, or of
+the same group of lands (`features4::supports_single_probability4`). On the
+first PPO collection that alias alone kept 27,721 of 35,220 of the learner's
+single choices out (about 108 priority menus a game), every one a basic land's
+intrinsic mana beside its own printed tap ability. Two indices of such a menu
+have one effect; the contract certifies the probability of the drawn index,
+not of the effect. Each index decodes to its own action, the engine records
+exactly that action, and it re-encodes to that index alone; besides, the
+collector writes the drawn index into the sidecar (`single_idx`) and the
+converter refuses a certified single choice whose recorded answer re-encodes
+to another index. The trainer replays the index's softmax probability as for
+any categorical menu. An alias across different copies of a land, payments,
+casts and the other question kinds stay out as before.
+`convert4 --probability-coverage <file>` counts the learner's single choices
+under every contract and by the first reason each is left out, and the
+trainer's audit (`decisions_by_kind`, `[policy-targets] gradient decisions by
+kind`) gives the certified decisions' share per question kind.
+
 Those decisions still move: they share the trunk, the memory and the candidate
 scorer with the certified menus. Both PPO workers therefore measure them
 (`policy_training4/drift.py`, `uncertified_drift=source_kl_per_head_v1`). Before

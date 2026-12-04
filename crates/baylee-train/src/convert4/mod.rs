@@ -53,6 +53,13 @@ pub struct RolloutStepSidecar4 {
     /// every other step and run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exploration: Option<baylee_train_ops::exploration::StepExploration>,
+    /// The menu index a single choice's draw executed, written where the
+    /// draw keeps its probability and the collector's contract certifies
+    /// mana aliases (`ProbabilityContract::CombatMana`): the converter
+    /// requires the recorded answer to re-encode to it. Absent, and absent
+    /// from the record's bytes, everywhere else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub single_idx: Option<u16>,
 }
 
 /// One v4 trajectory step (`Step4`) for supervised imitation, auxiliary heads,

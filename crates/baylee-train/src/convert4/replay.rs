@@ -599,6 +599,21 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                                 "input {input_n} of seat {seat_u8}: a draw from a menu that \
                                  certifies, without its probability"
                             ));
+                        } else if cands.head == HeadKind4::SingleChoice
+                            && asks.contract.certifies_mana_aliases()
+                            && cur_sidecar.and_then(|entry| entry.single_idx)
+                                != Some(target.single_idx)
+                        {
+                            // Two indices may share an effect under this
+                            // contract: the probability is the drawn index's,
+                            // so the recorded answer must re-encode to the
+                            // index the collector drew.
+                            return Err(format!(
+                                "input {input_n} of seat {seat_u8}: a certified single choice \
+                                 whose recorded answer is not the drawn index {:?} but {}",
+                                cur_sidecar.and_then(|entry| entry.single_idx),
+                                target.single_idx
+                            ));
                         } else if matches!(cands.head, HeadKind4::SubsetPick | HeadKind4::PairPick)
                             && !cur_sidecar.is_some_and(|entry| {
                                 entry.free_mask == target.free_mask
@@ -619,6 +634,16 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                                  whose recorded free entries are not the sampler's"
                             ));
                         }
+                    }
+                    if let Some((tally, learner)) = asks.probability_coverage
+                        && seat_u8 == learner
+                        && prov.source == SourceKind4::Net
+                        && prov.temperature > super::asks::STOCHASTIC_ABOVE
+                    {
+                        tally
+                            .lock()
+                            .map_err(|_| "probability coverage lock poisoned".to_owned())?
+                            .record(&cands, &view, &pending);
                     }
                     coverage.record(p_kind, prov.source);
                     let s_idx = seat_u8 as usize;

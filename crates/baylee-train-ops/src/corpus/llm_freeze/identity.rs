@@ -2,8 +2,53 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// The AGY teacher that must prove its medium-effort identity with a pinned request.
+/// The first AGY teacher above low effort; any such teacher proves its identity
+/// with a pinned request ([`requires_pinned_request`]).
 pub const HYDROGEN_MEDIUM: &str = "gemini-4-hydrogen-medium";
+
+/// The Gemini 4 families `agy` plays as teachers, each with the efforts its
+/// model ids go up to (`agy models`, 1.5.18): Hydrogen and Neon to `xhigh`,
+/// Argon and Carbon to `high`.
+const GEMINI4_TEACHERS: [(&str, &[&str]); 4] = [
+    ("gemini-4-hydrogen", &["low", "medium", "high", "xhigh"]),
+    ("gemini-4-neon", &["low", "medium", "high", "xhigh"]),
+    ("gemini-4-argon", &["low", "medium", "high"]),
+    ("gemini-4-carbon", &["low", "medium", "high"]),
+];
+
+/// The Gemini 4 family `model` belongs to, with the effort its id names
+/// (`gemini-4-neon-xhigh`), or none for the bare family id, whose effort the
+/// mind names; `None` for any other model or a tier the family lacks.
+fn gemini4(model: &str) -> Option<(&'static [&'static str], Option<&str>)> {
+    GEMINI4_TEACHERS.iter().find_map(|&(stem, efforts)| {
+        let rest = model.strip_prefix(stem)?;
+        if rest.is_empty() {
+            return Some((efforts, None));
+        }
+        let tier = rest.strip_prefix('-')?;
+        efforts.contains(&tier).then_some((efforts, Some(tier)))
+    })
+}
+
+/// Whether an `agy` mind at `effort` plays Gemini 4 `model` as one of its
+/// family's efforts: the id's own tier, or for the bare family id any of
+/// the family's efforts (agy plays `<family>-<effort>`).
+fn gemini4_teacher(model: &str, effort: Option<&str>) -> bool {
+    gemini4(model).is_some_and(|(efforts, tier)| {
+        effort.is_some_and(|effort| {
+            efforts.contains(&effort) && tier.is_none_or(|tier| tier == effort)
+        })
+    })
+}
+
+/// Whether games of `model` must bind the identity they asked for with a
+/// pinned request (`input_receipt`): an AGY Gemini 4 teacher above low
+/// effort, or its bare family id. Only the original low-effort AGY data
+/// stands without one.
+#[must_use]
+pub fn requires_pinned_request(model: &str) -> bool {
+    gemini4(model).is_some_and(|(_, tier)| tier != Some("low"))
+}
 
 /// Bind an independent provider audit to the ordered, admitted Codex seats.
 /// The original single-model evidence remains valid for Astra self-play.
@@ -75,13 +120,14 @@ pub fn verify_provider_audit_identity(
 
 /// Whether `mind`, as a game's request asked for it or its record declares
 /// it, is a teacher whose games may become LLM-BC data for `model`: the
-/// original low-effort CLI profiles, Codex Astra and AGY Hydrogen at medium,
-/// `JetBrains` Junie,
-/// or an Anthropic or OpenAI-compatible API mind. None declares a house level.
+/// original low-effort CLI profiles, Codex Astra, every AGY Gemini 4 model at
+/// each effort its family offers (Hydrogen and Neon low to xhigh, Argon and
+/// Carbon low to high, the effort the id's tier), `JetBrains` Junie, or an
+/// Anthropic or OpenAI-compatible API mind. None declares a house level.
 #[must_use]
 pub fn teacher(mind: &Value, model: &str) -> bool {
     let cli = || match mind["provider"].as_str() {
-        Some("agy") if model == HYDROGEN_MEDIUM => mind["effort"] == "medium",
+        Some("agy") if gemini4(model).is_some() => gemini4_teacher(model, mind["effort"].as_str()),
         Some("codex") if model == "gpt-6.2-astra" => {
             matches!(mind["effort"].as_str(), Some("low" | "medium"))
         }
@@ -126,9 +172,9 @@ pub(super) fn verify(
         .iter()
         .any(|r| r["kind"] == "declared_mind" && r["mind"]["provider"] != "agy");
     let requires_receipt = models.iter().any(|m| {
-        ["gpt-6.1-terra", "gpt-6.2-astra", HYDROGEN_MEDIUM]
-            .iter()
-            .any(|model| m == *model)
+        m.as_str().is_some_and(|m| {
+            ["gpt-6.1-terra", "gpt-6.2-astra"].contains(&m) || requires_pinned_request(m)
+        })
     }) || non_agy;
     ensure!(
         !requires_receipt || bound.is_some(),

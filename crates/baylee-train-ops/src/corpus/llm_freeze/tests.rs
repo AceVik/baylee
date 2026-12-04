@@ -277,6 +277,91 @@ fn hydrogen_medium_requires_its_exact_provider_effort_and_pinned_request() -> Re
     let artifacts = BTreeMap::from([("input_receipt".to_owned(), serde_json::to_vec(&pin)?)]);
     identity::verify(&request, &rows, &artifacts)
 }
+
+/// Every AGY Gemini 4 family teaches at each effort it offers: Hydrogen and
+/// Neon low to xhigh, Argon and Carbon low to high. The mind's effort is the
+/// id's tier (or, for the bare family id, one of the family's), no house
+/// level, and above low the game binds what it asked for with a pinned
+/// request. Other AGY models still teach at low alone.
+#[test]
+fn every_agy_gemini4_model_teaches_at_each_effort_its_family_offers() -> Result<()> {
+    let mind = |model: &str, effort: &str| json!({"kind":"llm_cli","provider":"agy","model":model,"effort":effort});
+    let all = ["low", "medium", "high", "xhigh"];
+    for (family, efforts) in [
+        ("gemini-4-hydrogen", &all[..]),
+        ("gemini-4-neon", &all[..]),
+        ("gemini-4-argon", &all[..3]),
+        ("gemini-4-carbon", &all[..3]),
+    ] {
+        for effort in ["low", "medium", "high", "xhigh", "max"] {
+            let offered = efforts.contains(&effort);
+            let model = format!("{family}-{effort}");
+            assert_eq!(
+                identity::teacher(&mind(&model, effort), &model),
+                offered,
+                "{model}"
+            );
+            assert_eq!(
+                identity::teacher(&mind(family, effort), family),
+                offered,
+                "{family} {effort}"
+            );
+            assert_eq!(
+                identity::requires_pinned_request(&model),
+                offered && effort != "low",
+                "{model}"
+            );
+            if !offered {
+                continue;
+            }
+            for other in efforts.iter().filter(|other| **other != effort) {
+                assert!(
+                    !identity::teacher(&mind(&model, other), &model),
+                    "{model} {other}"
+                );
+            }
+            let mut codex = mind(&model, effort);
+            codex["provider"] = json!("codex");
+            assert!(!identity::teacher(&codex, &model));
+            let mut housed = mind(&model, effort);
+            housed["level"] = json!("sharp");
+            assert!(!identity::teacher(&housed, &model));
+            assert!(!identity::teacher(
+                &mind(&model, effort),
+                "gemini-3.8-flash-low"
+            ));
+        }
+        let mut unnamed = mind(family, "low");
+        unnamed.as_object_mut().unwrap().remove("effort");
+        assert!(!identity::teacher(&unnamed, family));
+        assert!(identity::requires_pinned_request(family));
+    }
+    let flash = "gemini-3.8-flash-high";
+    assert!(!identity::teacher(&mind(flash, "high"), flash));
+    assert!(!identity::requires_pinned_request(flash));
+    assert!(identity::teacher(
+        &mind("gemini-3.8-flash-low", "low"),
+        "gemini-3.8-flash-low"
+    ));
+
+    for (model, effort) in [
+        ("gemini-4-neon-xhigh", "xhigh"),
+        ("gemini-4-carbon-high", "high"),
+    ] {
+        let declared = mind(model, effort);
+        let request = json!({"models":[model,model]});
+        let row = |seat| json!({"kind":"declared_mind","seat":seat,"mind":declared});
+        let rows = [row(0), row(1)];
+        assert!(identity::verify(&request, &rows, &BTreeMap::new()).is_err());
+        let pin = json!({"requested_models":[model,model],"requested_minds":[declared,declared]});
+        let artifacts = BTreeMap::from([("input_receipt".to_owned(), serde_json::to_vec(&pin)?)]);
+        identity::verify(&request, &rows, &artifacts)?;
+    }
+    let model = "gemini-4-argon-low";
+    let declared = mind(model, "low");
+    let rows = [0, 1].map(|seat| json!({"kind":"declared_mind","seat":seat,"mind":declared}));
+    identity::verify(&json!({"models":[model,model]}), &rows, &BTreeMap::new())
+}
 #[test]
 fn earliest_admitted_selection_and_existing_output_are_explicit() -> Result<()> {
     let directory = tempfile::tempdir()?;

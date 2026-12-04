@@ -142,11 +142,14 @@ game establish integration only; no gameplay benefit is established. See the
 [dated verification report](history/llm-collector-recovery-2026-10-28.md).
 
 Executed LLM BC records may also come from `codex:gpt-6.1-terra` at low effort
-and `agy:gemini-4-hydrogen-medium` at medium effort.
-These require a pinned `input_receipt` binding the requested models and exact
-declared minds to the technical admission receipt. The converter checks this
+and from `agy` Gemini 4 at every effort its family offers: Hydrogen and Neon
+low to xhigh, Argon and Carbon low to high (Hydrogen medium was the first); the
+declared effort must be the model id's tier. Terra and every Gemini 4 teacher
+above low effort require a pinned `input_receipt` binding the requested models
+and exact declared minds to the technical admission receipt
+(`llm_freeze::requires_pinned_request`). The converter checks this
 binding independently; changing a provider/model label is insufficient. Legacy
-agy records remain supported. Model answers become BC targets only after
+low-effort agy records remain supported. Model answers become BC targets only after
 technical replay/provenance validation; standing and fallback answers are not
 external-model policy targets, and none of these records are PPO behavior data.
 
@@ -727,9 +730,11 @@ the step claims no probability. Only a menu the collector's contract
 certifies (`features4::certifies_behavior_probability4`, `docs/training-runbook.md`)
 has a π and a μ, and both are exact: under `injective_categorical_menu_v1` a
 single choice whose whole menu has a one-to-one action mapping, under
-`injective_categorical_menu_exact_combat_v2` (what `eval4` collects under) also
-an attackers' subset or a blockers' assignment every draw of which is its own
-answer, whose π for the layer's answer is the product of the sampler's terms
+`injective_categorical_menu_exact_combat_v2` also an attackers' subset or a
+blockers' assignment every draw of which is its own answer (and under
+`injective_categorical_menu_exact_combat_mana_v3`, what `eval4` collects under,
+a menu whose one alias is a land's intrinsic mana beside its own indexed
+activation, with the drawn index's π), whose π for the layer's answer is the product of the sampler's terms
 over that answer's canonical free entries. Any other subset or pair and any other single
 choice (a duplicate or aliased action, a payment, a question kind the predicate
 does not name) may reach the executed answer from several draws, and the sum
@@ -880,7 +885,11 @@ above 0.35 and for the menus the collection's contract certifies (the runbook's
 "Record, replay and admit PPO data"): categorical menus under
 `injective_categorical_menu_v1`, and under `injective_categorical_menu_exact_combat_v2`
 also attackers' subsets and blockers' assignments whose every draw is its own
-answer. Temperature zero is greedy and has no PPO behavior probability. Numbers,
+answer; under `injective_categorical_menu_exact_combat_mana_v3` (what `eval4`
+collects under now) besides those the priority menus whose one alias is a
+land's intrinsic mana beside its own indexed activation, with the probability
+of the drawn index, which the sidecar names and the converter checks against
+the recorded answer. Temperature zero is greedy and has no PPO behavior probability. Numbers,
 payments, aliased menus, other subsets and pairs, and every block whose attackers'
 counts can move a draw record none. A blocker draw that the attackers' stated
 counts changed (menace: a lone blocker joined or withdrawn,

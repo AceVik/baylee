@@ -2,7 +2,8 @@
 mod evidence;
 mod identity;
 pub use identity::{
-    HYDROGEN_MEDIUM, chain_followed, requested_fallbacks, teacher, verify_provider_audit_identity,
+    HYDROGEN_MEDIUM, chain_followed, requested_fallbacks, requires_pinned_request, teacher,
+    verify_provider_audit_identity,
 };
 #[cfg(test)]
 mod tests;
