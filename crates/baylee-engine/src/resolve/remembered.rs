@@ -121,6 +121,16 @@ pub(in crate::resolve) enum CapturePhase {
     /// `then` is running with `SubjectContext::remembered_objects` bound;
     /// reaching the sentinel restores `saved_remembered`.
     RunningThen,
+    /// The first step's actual controller discard events, frozen before the
+    /// continuation executes. Appended to preserve earlier replay hashes.
+    RunningThenDiscardCount(u32),
+}
+
+pub(super) fn captured_controller_discard_count(res: &Resolution) -> Option<u32> {
+    match &res.subject.capture_frames.last()?.phase {
+        CapturePhase::RunningThenDiscardCount(count) => Some(*count),
+        _ => None,
+    }
 }
 
 /// Suspension- and nesting-safe scope frame for [`Effect::CaptureAffected`].
@@ -406,11 +416,36 @@ pub(super) fn exec_capture_affected(
             res.subject.remembered_objects = Some(captured);
             res.subject.remembered_players = captured_players;
             sync_state_remembered(state, res);
+            let count_discarded = then.iter().any(|effect| {
+                matches!(
+                    effect,
+                    Effect::ReflexiveTrigger {
+                        when: baylee_cards_dsl::ReflexiveWhen::ControllerDiscardedInCapture,
+                        ..
+                    }
+                )
+            });
+            let phase = if count_discarded {
+                let count = state
+                    .journal
+                    .entries()
+                    .iter()
+                    .filter(|entry| {
+                        entry.seq > since_seq
+                            && matches!(entry.event,
+                        GameEvent::Discarded { player, by: Some(by), .. }
+                            if player == res.controller && by == res.controller)
+                    })
+                    .count();
+                CapturePhase::RunningThenDiscardCount(u32::try_from(count).unwrap_or(u32::MAX))
+            } else {
+                CapturePhase::RunningThen
+            };
             res.subject.capture_frames.push(CaptureFrame {
                 tail_from_end,
                 saved_remembered,
                 saved_remembered_players,
-                phase: CapturePhase::RunningThen,
+                phase,
             });
             let mut body = flatten(then);
             body.push(op);

@@ -173,6 +173,31 @@ pub(super) fn arm_general(
                 }
             }
         }
+        ReflexiveWhen::ControllerDiscardedInCapture => {
+            if remember != TriggerRemember::None {
+                return;
+            }
+            let Some(total) = super::remembered::captured_controller_discard_count(res) else {
+                return;
+            };
+            if once {
+                if total > 0 {
+                    matched.push(Some(RememberedContext {
+                        player: Some(res.controller),
+                        amount: Some(total),
+                        ..RememberedContext::default()
+                    }));
+                }
+            } else {
+                for _ in 0..total {
+                    matched.push(Some(RememberedContext {
+                        player: Some(res.controller),
+                        amount: Some(1),
+                        ..RememberedContext::default()
+                    }));
+                }
+            }
+        }
         ReflexiveWhen::Tapped(filter) => {
             let rule_ctx = res.rule_context();
             for entry in super::this_way::entries(state, res) {

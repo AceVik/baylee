@@ -230,6 +230,10 @@ pub enum ReflexiveWhen {
     /// Fires when the resolution tapped at least one permanent matching the
     /// filter (`ThisWayEntry::Tapped`).
     Tapped(&'static Filter),
+    /// The controller discarded cards during the immediately enclosing
+    /// `CaptureAffected::first`. The captured event supplies only their count
+    /// and the discarding player, not a remembered card (CR 603.12).
+    ControllerDiscardedInCapture,
 }
 
 /// Which step of a turn a delayed triggered ability (`Effect::RegisterDelayedTrigger`)

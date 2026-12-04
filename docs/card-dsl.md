@@ -5678,7 +5678,11 @@ queues one or more separate stack triggers as the creating spell or ability
 resolves:
 - `when`: `ReflexiveWhen::Always` (immediate reflexive trigger inside an
   executed branch), `ReflexiveWhen::Event(ReflexiveEvent)`,
-  `ReflexiveWhen::ThisWay(ThisWay)`, or `ReflexiveWhen::Tapped(&Filter)`.
+  `ReflexiveWhen::ThisWay(ThisWay)`, `ReflexiveWhen::Tapped(&Filter)`, or
+  `ReflexiveWhen::ControllerDiscardedInCapture`. The last form belongs directly
+  in a `CaptureAffected` continuation with `remember: TriggerRemember::None`:
+  it captures the count of actual controller discards in that capture's first
+  step, independently of earlier actions in the same resolution.
 - `once`: `true` for "when one or more …" (at most one trigger), `false` for
   "whenever a … this way" (one trigger per matched occurrence, `CR 603.12a`).
 - `condition`: optional `&'static Condition` intervening-`if` checked both when
