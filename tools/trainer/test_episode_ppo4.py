@@ -195,11 +195,14 @@ class EpisodePPO(unittest.TestCase):
         named = dict(self.net.named_parameters())
         trunk = [name for name in named if not name.startswith(E.HEADS)]
         head = next(name for name in named if name.startswith('seat_value_head.'))
+        direction = {name: torch.randn_like(named[name]) for name in trunk}
+        # As on a resume: the run started one `direction` back. A head's displacement is not the trunk's.
         initial = copy.deepcopy(self.net.state_dict())
-        initial[head] += 5.  # a head's displacement is not the trunk's
+        for name in trunk:
+            initial[name] -= direction[name]
+        initial[head] += 5.
         tracker = E.TrunkUpdate(self.net, initial)
         self.assertEqual((tracker.initial.dtype, tracker.initial.device), (torch.float32, named[head].device))
-        direction = {name: torch.randn_like(named[name]) for name in trunk}
 
         def step(scale, head_shift=0.):
             tracker.begin()
@@ -209,10 +212,15 @@ class EpisodePPO(unittest.TestCase):
                 named[head].add_(head_shift)
             return tracker.cosine()
 
-        self.assertIsNone(step(1., head_shift=3.))
-        self.assertAlmostEqual(step(2., head_shift=-7.), 1., places=5)
-        self.assertAlmostEqual(step(-.5), -1., places=5)
-        self.assertIsNone(step(0., head_shift=1.))
+        self.assertAlmostEqual(step(1., head_shift=3.), 1., places=5)
+        self.assertAlmostEqual(step(-1.), -1., places=5)
+        self.assertAlmostEqual(step(-1., head_shift=-7.), -1., places=5)
+        # Back at the initial trunk, whatever the head did: no displacement, no cosine.
+        with torch.no_grad():
+            for name in trunk:
+                named[name].copy_(initial[name])
+        self.assertIsNone(step(2., head_shift=1.))
+        self.assertIsNone(step(0.))
         self.assertIsNone(tracker.before)
 
     def test_tf32_steps_restore_the_matmul_settings(self):
