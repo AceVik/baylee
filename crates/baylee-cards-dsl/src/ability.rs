@@ -232,6 +232,17 @@ pub enum LifeTotalOperand {
     LowestOpponent,
 }
 
+/// A recipient of a historical counter placement (CR 122.6).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CounterPlacementSubject {
+    /// The exact incarnation of the ability's source.
+    Source,
+    /// A battlefield creature at the time of placement.
+    Creature,
+    /// A permanent the ability controller controlled at the time of placement.
+    YourPermanent,
+}
+
 /// A sentence a card states about the game, for an ability that only does
 /// something while it is true.
 ///
@@ -901,6 +912,22 @@ pub enum Condition {
         op: AmountCmp,
         /// Life total on the right of the comparison.
         right: LifeTotalOperand,
+    },
+    /// There was an actual life loss on the previous turn that took place.
+    /// With no previous turn the condition is false. Appended for replay stability.
+    LifeLostLastTurn {
+        /// Check for an opponent's loss instead of the controller's loss.
+        by_opponent: bool,
+    },
+    /// At least one counter was put on a matching permanent this turn.
+    /// Appended for replay stability.
+    CountersPlacedThisTurn {
+        /// A specific counter kind, or any kind when absent.
+        kind: Option<crate::CounterKind>,
+        /// Whether the ability controller must have put the counter there.
+        by_you: bool,
+        /// Which historical recipient counts.
+        on: CounterPlacementSubject,
     },
 }
 

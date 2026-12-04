@@ -4,8 +4,32 @@ use super::{amount_with_context, live_context, matches, matches_with_context, mo
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::{Zone, ZoneLocation};
-use baylee_cards_dsl::{Condition, Filter, LifeTotalOperand};
-use baylee_core::ids::{ObjectId, PlayerId};
+use baylee_cards_dsl::{Condition, CounterKind, CounterPlacementSubject, Filter, LifeTotalOperand};
+use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
+
+fn counters_were_placed_this_turn(
+    state: &GameState,
+    you: PlayerId,
+    source: Option<DamageSourceRef>,
+    kind: Option<CounterKind>,
+    by_you: bool,
+    on: CounterPlacementSubject,
+) -> bool {
+    state
+        .per_turn
+        .counter_placement_facts
+        .items
+        .iter()
+        .any(|fact| {
+            kind.is_none_or(|kind| fact.kind == kind)
+                && (!by_you || fact.by == you)
+                && match on {
+                    CounterPlacementSubject::Source => source == Some(fact.target),
+                    CounterPlacementSubject::Creature => fact.was_creature,
+                    CounterPlacementSubject::YourPermanent => fact.controller == you,
+                }
+        })
+}
 
 fn life_total_operand(state: &GameState, you: PlayerId, operand: LifeTotalOperand) -> Option<i32> {
     match operand {
@@ -315,6 +339,18 @@ pub fn condition_holds_with_context(
         }
         Condition::YourTurn => state.turn.active == you,
         Condition::LifeAtMost(n) => state.players[you.get() as usize].life <= n,
+        Condition::LifeLostLastTurn { by_opponent } => state
+            .per_turn
+            .life_lost_last_turn
+            .items
+            .iter()
+            .any(|&player| {
+                if by_opponent {
+                    !state.has_left(player) && state.is_opponent(player, you)
+                } else {
+                    player == you
+                }
+            }),
         Condition::LifeTotalCompare { left, op, right } => life_total_operand(state, you, left)
             .zip(life_total_operand(state, you, right))
             .is_some_and(|(left, right)| op.holds_ordering(left.cmp(&right))),
@@ -532,6 +568,14 @@ pub fn condition_holds_with_context(
         Condition::CountersPlacedOnSourceThisTurn { kind, by_you } => {
             counters_placed_on_source_this_turn(state, you, source, None, kind, by_you)
         }
+        Condition::CountersPlacedThisTurn { kind, by_you, on } => counters_were_placed_this_turn(
+            state,
+            you,
+            state.source_identity(source),
+            kind,
+            by_you,
+            on,
+        ),
         // Your own graveyard, and only yours — threshold counts the cards
         // the *controller* of the ability has, so the seat is `you` and not
         // a scan. The line above is the same question asked of an opponent
@@ -1389,6 +1433,19 @@ pub(crate) fn condition_with_event_amount(
                 by_you,
             )
         }
+        Condition::CountersPlacedThisTurn { kind, by_you, on } => counters_were_placed_this_turn(
+            state,
+            you,
+            source_version
+                .map(|version| DamageSourceRef {
+                    object: context.source,
+                    version,
+                })
+                .or_else(|| state.source_identity(context.source)),
+            kind,
+            by_you,
+            on,
+        ),
         Condition::AmountCompare { left, op, right } => op.holds(
             super::amounts::amount_with_event_amount(
                 left,

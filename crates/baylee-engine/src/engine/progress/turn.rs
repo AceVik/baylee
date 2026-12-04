@@ -24,6 +24,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         });
         if !first_turn {
+            let history = &mut self.state.per_turn.life_lost_last_turn.items;
+            history.clear();
+            history.extend(
+                self.state
+                    .players
+                    .iter()
+                    .zip(&self.state.per_turn.life_lost)
+                    .filter_map(|(player, lost)| lost.then_some(player.id)),
+            );
             self.remember_completed_turn_attackers();
             // Turn order goes on from the last normal turn that ended or
             // was skipped (CR 614.10).

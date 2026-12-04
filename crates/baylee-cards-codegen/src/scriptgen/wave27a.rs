@@ -680,11 +680,11 @@ impl Tx<'_> {
     ) -> Option<String> {
         let raw = raw.trim();
         let cmp = cmp.trim();
-        if let Some(condition) = self.numeric_svar_condition(raw, cmp) {
-            return Some(condition);
-        }
         if let Some(cond) = counters_placed_on_source_condition(raw, cmp) {
             return Some(cond);
+        }
+        if let Some(condition) = self.numeric_svar_condition(raw, cmp) {
+            return Some(condition);
         }
         if let Some(cond) = self.wave27a_limit_max_sum_condition(raw, cmp) {
             return Some(cond);

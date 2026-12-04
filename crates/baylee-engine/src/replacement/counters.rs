@@ -3,6 +3,30 @@
 use super::{counter_effects, counter_limits, eval};
 use crate::{event::GameEvent, state::GameState};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
+use baylee_core::types::TypeSet;
+
+/// Controller and type of a counter recipient when the placement begins.
+#[derive(Clone, Copy)]
+pub(crate) struct CounterRecipient {
+    controller: PlayerId,
+    was_creature: bool,
+}
+
+pub(crate) fn counter_recipient(state: &GameState, id: ObjectId) -> Option<CounterRecipient> {
+    let object = state
+        .object(id)
+        .filter(|object| object.zone == crate::zone::Zone::Battlefield)?;
+    let (controller, types) = if state.characteristics_generation == state.effects.generation {
+        (object.controller, object.characteristics().types)
+    } else {
+        let projected = crate::layers::recompute(state, object);
+        (projected.controller, projected.characteristics.types)
+    };
+    Some(CounterRecipient {
+        controller,
+        was_creature: types.contains(TypeSet::CREATURE),
+    })
+}
 
 /// How many times over counters put on `target` are actually put on it
 /// (CR 614.16).
@@ -151,7 +175,7 @@ fn place_counters_by(
 ) {
     for &(kind, n) in &counters {
         if n == 0 {
-            commit_counters_by(state, by, id, kind, 0);
+            commit_counters_by(state, by, id, kind, 0, None);
         }
     }
     let Some(plan) = super::counter_order::plan(state, by, id, counters, by_effect, maximum) else {
@@ -167,6 +191,7 @@ pub(crate) fn commit_counters_by(
     id: ObjectId,
     kind: baylee_cards_dsl::CounterKind,
     n: u16,
+    recipient: Option<CounterRecipient>,
 ) {
     let n = counter_limits::room(state, id, kind).map_or(n, |room| n.min(room));
     let Some(obj) = state.object_mut(id) else {
@@ -188,6 +213,19 @@ pub(crate) fn commit_counters_by(
         };
         if !state.per_turn.counter_placers.items.contains(&placer) {
             state.per_turn.counter_placers.items.push(placer);
+        }
+        if let Some(recipient) = recipient {
+            let fact = crate::state::per_turn::CounterPlacementFact {
+                target: reference,
+                kind,
+                by,
+                controller: recipient.controller,
+                was_creature: recipient.was_creature,
+            };
+            let facts = &mut state.per_turn.counter_placement_facts.items;
+            if !facts.contains(&fact) {
+                facts.push(fact);
+            }
         }
     }
     state.journal.record(GameEvent::CounterChanged {

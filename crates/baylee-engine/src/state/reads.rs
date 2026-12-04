@@ -1244,6 +1244,27 @@ pub(crate) fn card_reads_counter_placers(def: &CardDef) -> bool {
     )
 }
 
+pub(crate) fn card_reads_life_lost_last_turn(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::LifeLostLastTurn { .. }),
+        &|_| false,
+    )
+}
+
+pub(crate) fn card_reads_counter_placement_facts(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| {
+            matches!(
+                cond,
+                baylee_cards_dsl::Condition::CountersPlacedThisTurn { .. }
+            )
+        },
+        &|_| false,
+    )
+}
+
 /// Whether `def` reads the exact mana colors, color count, or triggering spell
 /// mana spent (`ManaColorSpentToCast`, `ColorsOfManaSpentToCast`, or
 /// `EventManaSpentToCast`).

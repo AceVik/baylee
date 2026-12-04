@@ -632,8 +632,14 @@ fn collect_entry_counters_from_sources(
     any
 }
 
+pub(crate) use super::counters::counter_recipient;
+
 /// Commit an entirely ordered event; the caller must finish `question` first.
-pub(crate) fn commit_plan(state: &mut GameState, plan: CounterPlacementPlan) {
+pub(crate) fn commit_plan(
+    state: &mut GameState,
+    plan: CounterPlacementPlan,
+    recipient: Option<super::counters::CounterRecipient>,
+) {
     if state
         .object(plan.recipient.object)
         .is_none_or(|object| object.version != plan.recipient.version)
@@ -713,7 +719,14 @@ pub(crate) fn commit_plan(state: &mut GameState, plan: CounterPlacementPlan) {
                 ),
             )
         });
-        super::counters::commit_counters_by(state, plan.by, plan.recipient.object, kind, amount);
+        super::counters::commit_counters_by(
+            state,
+            plan.by,
+            plan.recipient.object,
+            kind,
+            amount,
+            recipient,
+        );
     }
 }
 
@@ -789,8 +802,14 @@ pub(crate) fn pending(state: &mut GameState) -> Option<Pending> {
             }
             batch.next += 1;
         }
-        for plan in batch.plans {
-            commit_plan(state, plan);
+        // Capture every recipient before any placement in this simultaneous group.
+        let recipients: smallvec::SmallVec<[_; 4]> = batch
+            .plans
+            .iter()
+            .map(|plan| counter_recipient(state, plan.recipient.object))
+            .collect();
+        for (plan, recipient) in batch.plans.into_iter().zip(recipients) {
+            commit_plan(state, plan, recipient);
         }
         for (player, kind, amount) in batch.players {
             state.change_player_counters(player, kind, amount);

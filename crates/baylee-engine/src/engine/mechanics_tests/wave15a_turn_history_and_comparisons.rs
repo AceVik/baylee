@@ -34,9 +34,9 @@
 use super::*;
 use baylee_cards_dsl::prelude::{spell, static_ability, triggered};
 use baylee_cards_dsl::{
-    Amount, AmountCmp, Condition, Cost, CostPart, CounterKind, Effect, Filter, KeywordSet,
-    LifeTotalOperand, Modifier, PlayerRel, StepKind, TargetReq, TargetSpec, TokenDef, Trigger,
-    TriggerZone, ZoneRef, ZoneSel,
+    Amount, AmountCmp, Condition, Cost, CostPart, CounterKind, CounterPlacementSubject, Effect,
+    Filter, KeywordSet, LifeTotalOperand, Modifier, PlayerRel, StepKind, TargetReq, TargetSpec,
+    TokenDef, Trigger, TriggerZone, ZoneRef, ZoneSel,
 };
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::{Defender, SubtypeId};
@@ -1339,6 +1339,198 @@ fn life_total_compare_reads_signed_totals_of_live_opponents() {
     engine.state.players[0].team = Some(0);
     engine.state.players[1].team = Some(0);
     assert!(!holds(&engine));
+}
+
+#[test]
+fn life_lost_last_turn_follows_actual_turns_and_ignores_later_gains() {
+    const SOURCE: u32 = C_BASE + 43;
+    const YOUR_LOSS: Condition = Condition::LifeLostLastTurn { by_opponent: false };
+    const OPPONENT_LOSS: Condition = Condition::LifeLostLastTurn { by_opponent: true };
+    static OBSERVER: &[AbilityDef] = &[triggered!(
+        Trigger::StepBegin {
+            step: StepKind::Upkeep,
+            whose: PlayerRel::EachPlayer,
+        },
+        &[Effect::GainLife {
+            amount: Amount::Fixed(1)
+        }],
+        condition = Some(YOUR_LOSS)
+    )];
+    let cards = vec![card(
+        SOURCE,
+        creature_face("Turn observer", "{1}{W}", 1, 1),
+        KeywordSet::EMPTY,
+        OBSERVER,
+    )];
+    let mut engine = bench(
+        1516,
+        cards,
+        [Seat::with(&[]).holding(&[SOURCE]), Seat::with(&[])],
+    );
+    let source = the(&engine, ZoneLocation::Hand(me()), SOURCE);
+    let holds =
+        |engine: &Bench, condition| eval::condition_holds(engine.state(), me(), source, condition);
+    assert!(engine.state.per_turn.life_lost_last_turn.tracked);
+    assert!(!holds(&engine, YOUR_LOSS));
+    assert!(!holds(&engine, OPPONENT_LOSS));
+
+    engine.state.change_life(me(), -2, Cause::Effect);
+    engine.state.change_life(me(), 4, Cause::Effect);
+    engine.state.extra_turns.push_back(them());
+    engine.state.players[1].turns_to_skip = 1;
+    let turn = engine.state.turn.number;
+    assert!(!engine.begin_next_turn(me()));
+    assert_eq!(engine.state.turn.number, turn);
+    assert!(!holds(&engine, YOUR_LOSS));
+
+    assert!(!engine.begin_next_turn(me()));
+    assert_eq!(engine.state.turn.number, turn + 1);
+    assert!(holds(&engine, YOUR_LOSS));
+    assert!(!holds(&engine, OPPONENT_LOSS));
+
+    engine.state.change_life(them(), -1, Cause::Effect);
+    assert!(!holds(&engine, OPPONENT_LOSS));
+    engine.state.extra_turns.push_back(them());
+    assert!(!engine.begin_next_turn(them()));
+    assert_eq!(engine.state.turn.active, them());
+    assert!(!holds(&engine, YOUR_LOSS));
+    assert!(holds(&engine, OPPONENT_LOSS));
+}
+
+#[test]
+fn counter_placement_conditions_use_the_actual_event_and_source_incarnation() {
+    const SOURCE: u32 = C_BASE + 44;
+    const RECIPIENT: u32 = C_BASE + 45;
+    const ENTRANT: u32 = C_BASE + 46;
+    static ENTRY: &[baylee_cards_dsl::EnterModifier] =
+        &[baylee_cards_dsl::EnterModifier::WithCounters {
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        }];
+    let cards = vec![
+        card(
+            SOURCE,
+            creature_face("Observer", "{1}{W}", 1, 1),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+        card(
+            RECIPIENT,
+            creature_face("Recipient", "{1}{G}", 2, 2),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+        card(
+            ENTRANT,
+            FaceDef {
+                enter_modifiers: ENTRY,
+                ..creature_face("Entrant", "{1}{G}", 1, 1)
+            },
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut engine = bench(
+        1517,
+        cards,
+        [
+            Seat::with(&[]).holding(&[SOURCE, ENTRANT]),
+            Seat::with(&[]).holding(&[RECIPIENT]),
+        ],
+    );
+    let source = the(&engine, ZoneLocation::Hand(me()), SOURCE);
+    let recipient = the(&engine, ZoneLocation::Hand(them()), RECIPIENT);
+    for id in [source, recipient] {
+        engine
+            .state
+            .move_object(
+                id,
+                ZoneLocation::Battlefield,
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
+    }
+    engine.state.refresh_characteristics();
+    let holds =
+        |engine: &Bench, condition| eval::condition_holds(engine.state(), me(), source, condition);
+    let your_creature_placement = Condition::CountersPlacedThisTurn {
+        kind: None,
+        by_you: true,
+        on: CounterPlacementSubject::Creature,
+    };
+    let on_your_permanent = Condition::CountersPlacedThisTurn {
+        kind: Some(CounterKind::P1P1),
+        by_you: false,
+        on: CounterPlacementSubject::YourPermanent,
+    };
+    let on_source = Condition::CountersPlacedThisTurn {
+        kind: None,
+        by_you: false,
+        on: CounterPlacementSubject::Source,
+    };
+
+    assert!(!holds(&engine, your_creature_placement));
+    crate::replacement::put_counters_by(&mut engine.state, me(), recipient, CounterKind::Charge, 1);
+    assert!(holds(&engine, your_creature_placement));
+    assert!(!holds(&engine, on_your_permanent));
+    assert!(!holds(&engine, on_source));
+
+    let object = engine.state.object_mut(recipient).unwrap();
+    object.set_controller(me());
+    std::sync::Arc::make_mut(&mut object.base).types = baylee_core::types::TypeSet::ARTIFACT;
+    engine.state.invalidate_projections();
+    engine.state.refresh_characteristics();
+    assert!(holds(&engine, your_creature_placement));
+    assert!(!holds(&engine, on_your_permanent));
+
+    let version = engine.state.object(source).unwrap().version;
+    crate::replacement::put_counters_by(&mut engine.state, them(), source, CounterKind::P1P1, 1);
+    assert!(holds(&engine, on_your_permanent));
+    assert!(holds(&engine, on_source));
+
+    for zone in [ZoneLocation::Exile(me()), ZoneLocation::Battlefield] {
+        engine
+            .state
+            .move_object(source, zone, ZonePosition::Top, Cause::Effect)
+            .unwrap();
+    }
+    assert!(holds(&engine, on_your_permanent));
+    assert!(!holds(&engine, on_source));
+    assert!(eval::intervening_if_for_incarnation(
+        engine.state(),
+        Some(on_source),
+        me(),
+        source,
+        Some(version),
+        None,
+        None,
+    ));
+    engine.state.per_turn.reset();
+    assert!(!holds(&engine, your_creature_placement));
+    assert!(!holds(&engine, on_your_permanent));
+
+    let entrant = the(&engine, ZoneLocation::Hand(me()), ENTRANT);
+    engine
+        .state
+        .move_object(
+            entrant,
+            ZoneLocation::Battlefield,
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    assert_eq!(
+        engine
+            .state
+            .object(entrant)
+            .unwrap()
+            .counters
+            .get(CounterKind::P1P1),
+        1
+    );
+    assert!(holds(&engine, your_creature_placement));
+    assert!(holds(&engine, on_your_permanent));
 }
 
 // =========================================================================
