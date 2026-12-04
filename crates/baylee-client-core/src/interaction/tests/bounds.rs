@@ -281,3 +281,27 @@ fn a_choice_of_one_moves_the_pick_to_the_newer_click() {
     assert_eq!(i.selected().collect::<Vec<_>>(), vec![obj(2)]);
     assert!(i.can_confirm());
 }
+
+#[test]
+fn a_wide_choice_can_be_confirmed_and_sent_in_full() {
+    let candidates: Vec<_> = (1..=513).map(obj).collect();
+    let mut chooser = interaction(Pending::ChooseCards {
+        player: me(),
+        options: candidates.clone(),
+        min: 256,
+        max: 512,
+        prompt: ChoicePrompt::Generic,
+        total: None,
+    });
+    for (i, &id) in candidates[..512].iter().enumerate() {
+        assert_eq!(chooser.toggle(id), SelectionOutcome::Added);
+        assert_eq!(chooser.can_confirm(), i + 1 >= 256);
+    }
+    assert_eq!(chooser.toggle(candidates[512]), SelectionOutcome::Full);
+    assert_eq!(
+        chooser.confirm(),
+        Some(PlayerAction::ChooseObjects {
+            objects: candidates[..512].to_vec()
+        })
+    );
+}

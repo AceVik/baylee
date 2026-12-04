@@ -105,7 +105,7 @@ fn hand_and_draw_discard_reveal_subset_you_choose() {
          Oracle:Target player reveals three cards from their hand and you choose one of them. That player discards that card.",
     );
     assert!(
-        blackmail.abilities[0].contains("Effect::CaptureAffected { first: &[Effect::RevealFromHand { who: PlayerRel::Chosen, filter: &Filter::Any, min: u8::MAX, max: Amount::Fixed(3), if_revealed: &[] }]")
+        blackmail.abilities[0].contains("Effect::CaptureAffected { first: &[Effect::RevealExactlyFromHand { who: PlayerRel::Chosen, count: Amount::Fixed(3) }]")
             && blackmail.abilities[0].contains("zone: ChooseZone::Remembered")
             && blackmail.abilities[0].contains("min: 1, max: Amount::Fixed(1)")
             && blackmail.abilities[0].contains("Effect::DiscardDefined { cards: DefinedObjects::Found }"),

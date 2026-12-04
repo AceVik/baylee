@@ -508,6 +508,7 @@ fn reads_event(effect: &Effect) -> bool {
             max: count,
             ..
         }
+        | Effect::RevealExactlyFromHand { who: player, count }
         | Effect::RevealTop { player, count, .. } => reads_player(*player) || reads_amount(*count),
         Effect::RevealUntilThen {
             library,

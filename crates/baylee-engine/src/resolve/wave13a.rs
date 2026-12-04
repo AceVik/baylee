@@ -310,7 +310,11 @@ pub(super) fn choose_card_ex(
     }
     let avail = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
     let max_clamped = max_n.min(avail);
-    let min_clamped = u32::from(min).min(max_clamped);
+    let min_clamped = if min == u8::MAX {
+        max_clamped
+    } else {
+        u32::from(min).min(max_clamped)
+    };
     let options: Vec<ObjectId> = candidates.iter().map(|&(id, _, _)| id).collect();
     let prompt = choose_prompt_for(zone, movement);
     res.awaiting = Some(AwaitingOp::ChooseCardExOp(Box::new(suspended)));

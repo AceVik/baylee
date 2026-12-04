@@ -1187,16 +1187,14 @@ pub(super) fn reveal_from_hand_start(
     res: &mut Resolution,
     who: PlayerRel,
     filter: &'static Filter,
-    min: u8,
-    max: Amount,
+    min: u32,
+    max: u32,
     if_revealed: &'static [Effect],
 ) -> Option<Pending> {
-    let you = res.controller;
-    let max_n = amount2(&max, state, you, res);
-    if max_n == 0 {
+    if max == 0 {
         return None;
     }
-    let mut players = players_of(who, state, you, res);
+    let mut players = players_of(who, state, res.controller, res);
     players.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
     players.reverse();
     advance_hand_reveal(
@@ -1205,7 +1203,7 @@ pub(super) fn reveal_from_hand_start(
         players,
         filter,
         min,
-        max_n,
+        max,
         false,
         None,
         if_revealed,
@@ -1220,7 +1218,7 @@ pub(super) fn reveal_from_hand_resume(
     player: PlayerId,
     remaining_players: Vec<PlayerId>,
     filter: &'static Filter,
-    min: u8,
+    min: u32,
     max: u32,
     mut any_revealed: bool,
     mut first_revealed: Option<ObjectId>,
@@ -1256,7 +1254,7 @@ fn advance_hand_reveal(
     res: &mut Resolution,
     mut remaining_players: Vec<PlayerId>,
     filter: &'static Filter,
-    min: u8,
+    min: u32,
     max: u32,
     any_revealed: bool,
     first_revealed: Option<ObjectId>,
@@ -1287,7 +1285,7 @@ fn advance_hand_reveal(
         // From a hidden hand, only an unrestricted `Filter::Any` reveal can force
         // `min > 0` (CR 701.20a, CR 608.2d).
         let min_c = if matches!(filter, Filter::Any) {
-            u32::from(min).min(max_c)
+            min.min(max_c)
         } else {
             0
         };

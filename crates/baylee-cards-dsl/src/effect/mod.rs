@@ -4992,7 +4992,9 @@ pub enum Effect {
         who: PlayerRel,
         /// Eligible cards in hand.
         filter: &'static Filter,
-        /// Minimum cards to reveal (`0` for "you may reveal" / "any number").
+        /// Minimum cards to reveal (`0` for optional). Legacy codegen writes
+        /// `u8::MAX` for an exact count given by `max`; new exact choices
+        /// use [`Self::RevealExactlyFromHand`].
         min: u8,
         /// Maximum cards to reveal.
         max: Amount,
@@ -5591,7 +5593,8 @@ pub enum Effect {
         /// [`Filter::ControlledByChooser`] bound to the choosing seat).
         filter: &'static Filter,
         /// Minimum selection count (`0` for optional / "up to", clamped to
-        /// available legal options per `CR 608.2d` / `CR 609.3`).
+        /// available legal options per `CR 608.2d` / `CR 609.3`). Legacy exact
+        /// choices with a computed maximum use `u8::MAX` for this minimum.
         min: u8,
         /// Maximum selection count.
         max: Amount,
@@ -6814,6 +6817,14 @@ pub enum Effect {
     DiscardAnyNumberForPlayers {
         /// Players asked in APNAP order before the chosen discards occur.
         who: PlayerRel,
+    },
+    /// A player reveals the requested number of cards from their own hand,
+    /// or all their cards if fewer are available (CR 609.3, CR 701.20).
+    RevealExactlyFromHand {
+        /// Players asked in APNAP order.
+        who: PlayerRel,
+        /// Evaluated exact count, which can be larger than one byte.
+        count: Amount,
     },
 }
 

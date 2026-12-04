@@ -3317,6 +3317,7 @@ fn effects_read_fm(
                 filters.iter().any(|f| filter_reads_fm(f, filter_pred, 0))
                     || filter_reads_fm(rest, filter_pred, 0)
             }
+            Effect::RevealExactlyFromHand { count, .. } => amt_reads_fm(count, filter_pred, 0),
             Effect::RevealTopPutOntoBattlefield { count, picks } => {
                 amt_reads_fm(count, filter_pred, 0)
                     || picks.iter().any(|f| filter_reads_fm(f, filter_pred, 0))

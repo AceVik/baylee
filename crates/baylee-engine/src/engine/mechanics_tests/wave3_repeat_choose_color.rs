@@ -1343,3 +1343,95 @@ fn reveal_from_hand_and_reveal_top_reveal_in_place_and_branch() {
         Some(&nonland)
     );
 }
+
+#[test]
+fn a_wide_reveal_keeps_typed_exact_legacy_exact_and_fixed_255_distinct() {
+    static EXACT: &[AbilityDef] = &[spell!(&[Effect::RevealExactlyFromHand {
+        who: PlayerRel::You,
+        count: Amount::Fixed(256),
+    }])];
+    static LEGACY_EXACT: &[AbilityDef] = &[spell!(&[Effect::RevealFromHand {
+        who: PlayerRel::You,
+        filter: &Filter::Any,
+        min: u8::MAX,
+        max: Amount::Fixed(256),
+        if_revealed: &[],
+    }])];
+    static FIXED_LIMIT: &[AbilityDef] = &[spell!(&[Effect::RevealFromHand {
+        who: PlayerRel::You,
+        filter: &Filter::Any,
+        min: 0,
+        max: Amount::Fixed(255),
+        if_revealed: &[],
+    }])];
+
+    for (abilities, min, max) in [
+        (EXACT, 256, 256),
+        (LEGACY_EXACT, 256, 256),
+        (FIXED_LIMIT, 0, 255),
+    ] {
+        let cards = vec![
+            card(
+                REVEAL_HAND_SPELL,
+                face("Reveal Hand Probe", "{0}", TypeSet::INSTANT),
+                KeywordSet::EMPTY,
+                abilities,
+            ),
+            card(
+                FOUR_MV_BEAST,
+                creature_face("Four MV Beast", "{2}{G}{G}", 4, 4),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+        ];
+        let mut hand = vec![FOUR_MV_BEAST; 257];
+        hand.push(REVEAL_HAND_SPELL);
+        let mut engine = bench(
+            9_309,
+            cards,
+            [Seat::default().holding(&hand), Seat::default()],
+        );
+        to_main(&mut engine, me());
+        cast_from_hand(&mut engine, me(), REVEAL_HAND_SPELL);
+        for _ in 0..10 {
+            let Pending::Priority { player, .. } = engine.pending().clone() else {
+                break;
+            };
+            engine.apply(player, PlayerAction::PassPriority).unwrap();
+        }
+        let Pending::ChooseCards {
+            options,
+            min: offered_min,
+            max: offered_max,
+            ..
+        } = engine.pending().clone()
+        else {
+            panic!("expected one whole hand question");
+        };
+        assert_eq!((offered_min, offered_max), (min, max));
+        let wrong_count = if min > 0 { max - 1 } else { max + 1 };
+        let choose = |count: u32| PlayerAction::ChooseObjects {
+            objects: options.iter().copied().take(count as usize).collect(),
+        };
+        let before = engine.state().snapshot_hash();
+        assert!(engine.apply(me(), choose(wrong_count)).is_err());
+        assert_eq!(engine.state().snapshot_hash(), before);
+        engine.apply(me(), choose(max)).unwrap();
+        assert_eq!(
+            objects(&engine, ZoneLocation::Hand(me()), FOUR_MV_BEAST).len(),
+            257
+        );
+        let revealed = engine
+            .journal()
+            .iter()
+            .filter_map(|entry| {
+                if let GameEvent::Revealed { cards, .. } = &entry.event {
+                    Some(cards.len())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(revealed, vec![max as usize]);
+    }
+}

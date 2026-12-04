@@ -1582,7 +1582,7 @@ pub enum AwaitingOp {
         /// Filter selectable hand cards must match.
         filter: &'static baylee_cards_dsl::Filter,
         /// Printed minimum cards to reveal.
-        min: u8,
+        min: u32,
         /// Maximum cards to reveal.
         max: u32,
         /// Whether any player has revealed at least one card so far.

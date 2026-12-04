@@ -1501,3 +1501,21 @@ fn peek_rest_dest_hand_plot_picks_highest_mana_value_card() {
         "Make Your Own Luck choice should plot the highest-mana-value nonland card"
     );
 }
+
+#[test]
+fn a_mandatory_wide_card_choice_needs_no_house_fallback() {
+    let v = view(0, &[20, 20], vec![]);
+    let house = HeuristicAgent::new(AIProfile::EXPERT);
+    let pending = Pending::ChooseCards {
+        player: v.seat,
+        options: (1..=512).map(obj).collect(),
+        min: 256,
+        max: 512,
+        prompt: ChoicePrompt::Discard,
+        total: None,
+    };
+    let action = house.act(&v, &pending);
+    assert!(matches!(&action, PlayerAction::ChooseObjects { objects } if objects.len() == 256));
+    assert_eq!(pending.answer_fault(&action), None);
+    assert_eq!(house.fallbacks(), 0);
+}

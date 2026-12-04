@@ -17806,10 +17806,14 @@ impl Tx<'_> {
             return self.deny("mandatory filtered `Reveal` from a hidden hand".to_string());
         }
         if !remember {
-            let reveal_eff = format!(
-                "Effect::RevealFromHand {{ who: {who}, filter: {filter_ref}, \
-                 min: {min}, max: {max_expr}, if_revealed: &[] }}"
-            );
+            let reveal_eff = if min == 0 {
+                format!(
+                    "Effect::RevealFromHand {{ who: {who}, filter: {filter_ref}, \
+                     min: 0, max: {max_expr}, if_revealed: &[] }}"
+                )
+            } else {
+                format!("Effect::RevealExactlyFromHand {{ who: {who}, count: {max_expr} }}")
+            };
             chain.effects.push(match outer_cond {
                 Some(c) => format!(
                     "Effect::IfCondition {{ condition: {c}, then: &[{reveal_eff}], otherwise: &[] }}"

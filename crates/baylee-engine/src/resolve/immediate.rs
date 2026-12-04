@@ -2278,7 +2278,23 @@ pub(super) fn exec_immediate(
             max,
             if_revealed,
         } => {
+            let max = amount2(&max, state, you, res);
+            // Old generated exact-count reveals wrote the sentinel in the
+            // minimum. A fixed maximum of 255 still means exactly that limit.
+            let min = if min == u8::MAX { max } else { u32::from(min) };
             super::wave3_ops::reveal_from_hand_start(state, res, who, filter, min, max, if_revealed)
+        }
+        Effect::RevealExactlyFromHand { who, count } => {
+            let count = amount2(&count, state, you, res);
+            super::wave3_ops::reveal_from_hand_start(
+                state,
+                res,
+                who,
+                &Filter::Any,
+                count,
+                count,
+                &[],
+            )
         }
         Effect::RevealTop {
             player,

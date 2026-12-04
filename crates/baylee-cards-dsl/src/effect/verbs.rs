@@ -1499,6 +1499,7 @@ impl Effect {
             | Effect::VentureIntoUndercity
             | Effect::DungeonThroneOfTheDeadThree
             | Effect::RevealHand { .. }
+            | Effect::RevealExactlyFromHand { .. }
             | Effect::RevealRandomFromHand { .. }
             | Effect::DiscardRevealedThisWay
             | Effect::DiscardMatching { .. }

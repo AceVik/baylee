@@ -101,7 +101,7 @@ impl Tx<'_> {
     /// Lower `Discard | Mode$ RevealYouChoose | RevealNumber$ <R>` (e.g.
     /// *Blackmail*, *Noggin Whack*, *Acquisitions Expert*, *Hollow Specter*,
     /// *Mire's Toll*, *Disciple of Phenax*):
-    /// `CaptureAffected([RevealFromHand(Filter::Any, min: u8::MAX, max: R)],
+    /// `CaptureAffected([RevealExactlyFromHand(count: R)],
     ///   [ChooseCardEx(Remembered, filter, min, max, None -> DiscardDefined)])`.
     pub(super) fn discard_reveal_subset_you_choose(
         &mut self,
@@ -172,7 +172,7 @@ impl Tx<'_> {
         *p = probe;
         Some(vec![format!(
             "Effect::CaptureAffected {{ \
-             first: &[Effect::RevealFromHand {{ who: {who}, filter: &Filter::Any, min: u8::MAX, max: {reveal_amt}, if_revealed: &[] }}], \
+             first: &[Effect::RevealExactlyFromHand {{ who: {who}, count: {reveal_amt} }}], \
              then: &[Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: ChooseZone::Remembered, \
              filter: {filter_ref}, min: {min}, max: {max_expr}, reveal_chosen: false, \
              movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, \
