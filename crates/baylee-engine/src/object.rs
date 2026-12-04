@@ -1419,6 +1419,8 @@ pub enum Rider {
     /// Permanent has the solved designation until it leaves the battlefield
     /// (`CR 720.3b`; noncopiable).
     Solved,
+    /// The last journal event before this graveyard-observing emblem existed.
+    GraveyardEmblemAfter(u64),
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1606,7 +1608,8 @@ impl Rider {
             | Self::SecondChosenPlayer(_)
             | Self::SecretChosenPlayer { .. }
             | Self::SecretChosenNumber { .. }
-            | Self::UsedChosenNumbers(_) => false,
+            | Self::UsedChosenNumbers(_)
+            | Self::GraveyardEmblemAfter(_) => false,
         }
     }
 }

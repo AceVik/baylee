@@ -3187,8 +3187,7 @@ pub fn resolving_ability(
 /// that, and so is "you may put that card onto the battlefield" once the
 /// card has left the graveyard (CR 400.7). Neither is asked, and the clause
 /// does not happen; for "do this only once each turn" that also keeps the
-/// turn's one go. Only these two bodies are read, each with the predicate
-/// its own effect checks, and any other "may" is asked as before.
+/// turn's one go. Recognized optional clauses use their own effects' legality checks.
 fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) -> bool {
     match effects {
         // The head of the list, not the whole of it: "you may sacrifice
@@ -3212,6 +3211,12 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
             Effect::ExileEventFromGraveyard | Effect::ExileEventFromGraveyardWithCounters { .. },
             ..,
         ] => subjects::event_in_graveyard(state, res).is_some(),
+        [
+            Effect::GraveyardToHand {
+                target: TargetSpec::EventObject,
+            },
+            ..,
+        ] => !zones::graveyard_to_hand_moves(state, res, TargetSpec::EventObject).is_empty(),
         [Effect::RemoveCountersFromChosenExile { owner, kind, n }, ..] => {
             !exile_counters::candidates(state, res, *owner, *kind, *n).is_empty()
         }

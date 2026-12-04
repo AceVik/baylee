@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary
 use super::*;
+use crate::object::Rider;
 use crate::state::CardLookup;
 
 /// Operations that complete immediately. This is only the dispatcher:
@@ -3337,6 +3338,13 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::CreateEmblem { abilities } => {
+            let watches_graveyard = abilities
+                .iter()
+                .any(crate::trigger::watches_graveyard_arrivals);
+            if watches_graveyard && !state.bases.watches_graveyard_arrivals {
+                std::sync::Arc::make_mut(&mut state.bases).watches_graveyard_arrivals = true;
+            }
+            let after = state.journal.last_seq();
             let name = match state.object(res.source) {
                 Some(o) => o.base.name,
                 None => state.names.intern("emblem"),
@@ -3350,6 +3358,9 @@ pub(super) fn exec_immediate(
                     abilities: abilities.into(),
                     printed: None,
                 });
+                if watches_graveyard {
+                    obj.riders.push(Rider::GraveyardEmblemAfter(after));
+                }
             }
             None
         }

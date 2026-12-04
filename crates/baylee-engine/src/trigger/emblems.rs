@@ -2,6 +2,19 @@
 #[allow(clippy::wildcard_imports)] // The parent's trigger vocabulary.
 use super::*;
 
+pub(super) fn command_emblems(
+    state: &GameState,
+) -> impl Iterator<Item = &crate::object::GameObject> {
+    (0..state.players.len())
+        .flat_map(move |seat| {
+            state
+                .zones
+                .list(ZoneLocation::Command(PlayerId::new(seat as u8)))
+        })
+        .filter_map(move |&id| state.object(id))
+        .filter(|object| object.kind == crate::object::ObjectKind::Emblem)
+}
+
 pub(super) fn collect_emblems(
     state: &GameState,
     lookup: &impl CardLookup,
@@ -15,17 +28,8 @@ pub(super) fn collect_emblems(
         .position(|entry| matches!(entry.event, GameEvent::TurnStarted { number: 1, .. }));
     // Emblems (command zone, CR 114.2): their triggered abilities fire
     // from the command zone.
-    for seat in 0..state.players.len() {
-        let p = PlayerId::new(seat as u8);
-        for &emblem in state.zones.list(ZoneLocation::Command(p)) {
-            let Some(obj) = state
-                .object(emblem)
-                .filter(|o| o.kind == crate::object::ObjectKind::Emblem)
-            else {
-                continue;
-            };
-            collect_emblem_triggers(state, lookup, events, first_turn, emblem, obj, triggers);
-        }
+    for obj in command_emblems(state) {
+        collect_emblem_triggers(state, lookup, events, first_turn, obj.id, obj, triggers);
     }
 }
 

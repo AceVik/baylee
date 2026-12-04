@@ -203,6 +203,22 @@ pub(super) fn moving_objects(
     }
 }
 
+pub(super) fn graveyard_to_hand_moves(
+    state: &GameState,
+    res: &Resolution,
+    target: TargetSpec,
+) -> Vec<(ObjectId, ZoneLocation)> {
+    moving_objects(state, res, target)
+        .into_iter()
+        .filter_map(|id| {
+            state
+                .object(id)
+                .filter(|object| object.zone == crate::zone::Zone::Graveyard && object.is_card())
+                .map(|object| (id, ZoneLocation::Hand(object.owner)))
+        })
+        .collect()
+}
+
 /// Executes one zone-movement effect.
 #[allow(clippy::too_many_lines)] // the zone vocabulary is one flat table
 pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
@@ -515,15 +531,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::GraveyardToHand { target } => {
-            let moves: Vec<_> = moving_objects(state, res, target)
-                .into_iter()
-                .filter_map(|id| {
-                    state
-                        .object(id)
-                        .filter(|o| o.zone == crate::zone::Zone::Graveyard && o.is_card())
-                        .map(|o| (id, ZoneLocation::Hand(o.owner)))
-                })
-                .collect();
+            let moves = graveyard_to_hand_moves(state, res, target);
             // Ask every commander's owner before moving any selected card.
             // CR 903.9b is a separate choice from leaving a graveyard (903.9a).
             if let Some(pending) = ask_commander_replace(state, res, &moves) {

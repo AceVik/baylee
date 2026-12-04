@@ -5,7 +5,7 @@ use super::{
     triggered_parts, was_phased_out_at,
 };
 use crate::event::{GameEvent, JournalEntry};
-use crate::object::{GameObject, Status};
+use crate::object::{GameObject, Rider, Status};
 use crate::state::{CardLookup, GameState};
 use crate::text_changes::TextChangeMap;
 use crate::zone::{Zone, ZoneLocation};
@@ -106,6 +106,10 @@ fn collect_at(
         let Some(current) = state.object_or_departed(source.id) else {
             continue;
         };
+        let emblem_after = source.riders.iter().find_map(|rider| match rider {
+            Rider::GraveyardEmblemAfter(after) => Some(*after),
+            _ => None,
+        });
         let moves = events::object_moves(journal, true, source.id);
         let list = source.ability_list(lookup);
         for (index, ability) in list.abilities.iter().enumerate() {
@@ -120,6 +124,9 @@ fn collect_at(
             }
             let context = ability_context(state, source, &list, index);
             for &(entry, card) in &arrivals {
+                if emblem_after.is_some_and(|after| entry.seq <= after) {
+                    continue;
+                }
                 // All cards in one simultaneous instruction see the same
                 // observers. A later instruction may move an observer away.
                 let end = same_event_end.unwrap_or(entry.seq);
@@ -230,6 +237,7 @@ fn observers<'a>(
     arrivals: &[(&JournalEntry, &'a GameObject)],
 ) -> SmallVec<[&'a GameObject; 4]> {
     let mut observers = graveyard_observers(state, lookup, journal, true);
+    observers.extend(super::emblems::command_emblems(state));
     // Tokens can lose their arena slot before the next trigger scan. Their
     // exact graveyard incarnation is still available for the self trigger.
     observers.extend(

@@ -1,5 +1,6 @@
 use super::synthetic::{self, SyntheticLookup};
 use super::*;
+use crate::choice::YesNoPrompt;
 use baylee_cards_dsl::prelude::*;
 use baylee_core::color::{Color, ColorSet};
 
@@ -12,6 +13,7 @@ const SEED: u32 = 4_000_144;
 const SWEEPER: u32 = 4_000_145;
 const REPLACER: u32 = 4_000_146;
 const COPIER: u32 = 4_000_147;
+const EMBLEM_MAKER: u32 = 4_000_148;
 
 const BLACK: ColorSet = ColorSet::of(Color::Black);
 static BLACK_OPPONENT_CARD: Filter = Filter::And(&[
@@ -120,6 +122,33 @@ static COPY_ABILITIES: &[AbilityDef] = &[
         target = Some(COPY_TARGET)
     ),
 ];
+static RETURNING_EMBLEM: &[AbilityDef] = &[triggered!(
+    Trigger::CardPutIntoGraveyard(&Filter::OwnedByYou),
+    &[Effect::MayDo {
+        effects: &[Effect::GraveyardToHand {
+            target: TargetSpec::EventObject,
+        }],
+    }],
+    zone = TriggerZone::Command
+)];
+const MILL_YOU: Effect = Effect::Mill {
+    target: PlayerRel::You,
+    amount: Amount::Fixed(1),
+};
+static EMBLEM_MAKER_ABILITIES: &[AbilityDef] = &[activated!(
+    cost!(""),
+    &[
+        MILL_YOU,
+        Effect::CreateEmblem {
+            abilities: RETURNING_EMBLEM,
+        },
+        Effect::Mill {
+            target: PlayerRel::EachOpponent,
+            amount: Amount::Fixed(1),
+        },
+        MILL_YOU,
+    ]
+)];
 
 fn game(mine: &[u32], theirs: &[u32]) -> Engine<SyntheticLookup> {
     let black = Box::leak(Box::new(CardDef {
@@ -149,6 +178,7 @@ fn game(mine: &[u32], theirs: &[u32]) -> Engine<SyntheticLookup> {
         synthetic::land(SWEEPER, "Floodgate", SWEEPS),
         synthetic::land(REPLACER, "Final Rest", REPLACEMENT),
         synthetic::land(COPIER, "Mirror Post", COPY_ABILITIES),
+        synthetic::land(EMBLEM_MAKER, "Archive Gate", EMBLEM_MAKER_ABILITIES),
     ]);
     let mut engine = Engine::new(&synthetic::preset_both(141, mine, theirs), lookup).unwrap();
     synthetic::keep_mulligans(&mut engine);
@@ -181,6 +211,111 @@ fn move_card(engine: &mut Engine<SyntheticLookup>, object: ObjectId, to: ZoneLoc
         .state
         .move_object(object, to, ZonePosition::Top, Cause::Effect)
         .unwrap();
+}
+
+#[test]
+fn graveyard_arrivals_emblem_watches_only_future_owned_cards_and_skips_a_moved_commander() {
+    for is_commander in [false, true] {
+        let mut engine = game(&[EMBLEM_MAKER], &[]);
+        let source = synthetic::permanents(&engine, EMBLEM_MAKER)[0];
+        let library = engine.state.zones.list(ZoneLocation::Library(ME));
+        let [.., after, before] = library.as_slice() else {
+            panic!("two cards to mill");
+        };
+        let (after, before) = (*after, *before);
+        let opponent_card = *engine
+            .state
+            .zones
+            .list(ZoneLocation::Library(THEM))
+            .last()
+            .unwrap();
+        if is_commander {
+            engine.state.commanders[0].push(crate::state::Commander {
+                object: after,
+                casts: 0,
+                answered: 0,
+            });
+        }
+        assert!(!engine.state.bases.watches_graveyard_arrivals);
+
+        engine
+            .apply(
+                ME,
+                PlayerAction::ActivateAbility {
+                    source,
+                    ability_index: 0,
+                },
+            )
+            .unwrap();
+        if is_commander {
+            drive(&mut engine, |engine| {
+                matches!(engine.pending(), Pending::YesNo {
+                    player: ME,
+                    prompt: YesNoPrompt::CommanderZone { card },
+                    ..
+                } if *card == after)
+            });
+            engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
+        }
+        drive(&mut engine, |engine| {
+            engine.state.zones.list(ZoneLocation::Stack).is_empty()
+                || matches!(
+                    engine.pending(),
+                    Pending::YesNo {
+                        prompt: YesNoPrompt::MayDo,
+                        ..
+                    }
+                )
+        });
+        let emblem = engine
+            .state
+            .zones
+            .list(ZoneLocation::Command(ME))
+            .iter()
+            .copied()
+            .find(|&id| engine.state.object(id).unwrap().kind == ObjectKind::Emblem)
+            .expect("the emblem is in its owner's command zone");
+        assert_eq!(
+            engine.state.journal.entries().iter().filter(|entry| {
+                matches!(entry.event, GameEvent::AbilityTriggered { source, .. } if source == emblem)
+            }).count(),
+            1,
+            "one trigger for the owner's card that arrived after creation"
+        );
+        if is_commander {
+            assert!(engine.state.zones.list(ZoneLocation::Stack).is_empty());
+            assert!(
+                engine
+                    .state
+                    .zones
+                    .contains(after, ZoneLocation::Command(ME))
+            );
+        } else {
+            assert!(matches!(
+                engine.pending(),
+                Pending::YesNo {
+                    player: ME,
+                    prompt: YesNoPrompt::MayDo,
+                    ..
+                }
+            ));
+            engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
+            resolve_stack(&mut engine);
+            assert!(engine.state.zones.contains(after, ZoneLocation::Hand(ME)));
+        }
+        assert!(
+            engine
+                .state
+                .zones
+                .contains(before, ZoneLocation::Graveyard(ME))
+        );
+        assert!(
+            engine
+                .state
+                .zones
+                .contains(opponent_card, ZoneLocation::Graveyard(THEM))
+        );
+    }
 }
 
 #[test]

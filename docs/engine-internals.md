@@ -3341,7 +3341,10 @@ to exist (CR 111.3, 111.7), so its own trigger is recorded. A card that was
 a copy on the battlefield has its own printed text again in the graveyard
 (CR 400.7). Neither a token nor a spell copy satisfies a card observer.
 Moves replaced with another destination produce no such occurrence.
-Trigger stacking still follows APNAP.
+An emblem observes from the command zone after its creation (CR 114.2).
+A return from the graveyard names the arrival's exact incarnation. If the
+card moves before the optional effect resolves, the player receives no
+choice to return it (CR 400.7, 608.2d). Trigger stacking still follows APNAP.
 
 ## Mana spending permissions
 
