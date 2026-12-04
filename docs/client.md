@@ -10988,7 +10988,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   sounds, this account's devices and Forget this device.
 - **Light** (owner, 29.10.2026: a more attractive chat input and window,
   with light shader animations): one small UI material
-  (`social::glass`, `shaders/chat_glass.wesl`, uniforms only) laid as light
+  (`chatglass`, which the chat cues and the table's glass panels wear too;
+  `shaders/chat_glass.wesl`, uniforms only) laid as light
   over the window and the composer's box, never over the middle of what is
   read. The window wears a rim of light just inside its rounded edge (on
   the edge itself the 1 px border covered it), brightest along the top, and

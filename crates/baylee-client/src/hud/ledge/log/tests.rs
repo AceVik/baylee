@@ -1087,9 +1087,9 @@ fn smoked_log_glass_keeps_ink_and_quiet_ink_readable_over_bright_fire() {
     assert!(app.world().get::<bevy::ui::BoxShadow>(panel).is_some());
     let has_rim = app
         .world_mut()
-        .query::<&crate::social::glass::Glass>()
+        .query::<&crate::chatglass::Glass>()
         .iter(app.world())
-        .any(|g| *g == crate::social::glass::Glass::Panel);
+        .any(|g| *g == crate::chatglass::Glass::Panel);
     assert!(has_rim, "LogPanel carries the static frosted cut-glass rim");
     let texts: Vec<String> = app
         .world_mut()

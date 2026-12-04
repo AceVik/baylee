@@ -459,7 +459,7 @@ fn chat_button(
                     ..default()
                 },
                 BackgroundColor(if urgent {
-                    crate::social::rows::WHISPER_INK
+                    crate::chatglass::WHISPER_INK
                 } else {
                     palette::CANDLE
                 }),

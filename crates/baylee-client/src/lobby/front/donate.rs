@@ -797,10 +797,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
     );
     let holder = commands
         .spawn((
-            super::door::CornerTile {
-                corner: super::door::Corner::Left,
-                press: FrontPress::Donate,
-            },
+            crate::quality::CornerTile,
             Node {
                 position_type: PositionType::Absolute,
                 top: px_fixed(14.0),
@@ -2044,11 +2041,7 @@ struct UiVertexOutput {
 
         let world = app.world_mut();
         // CornerTile sits on holder so quality::show_frame_rate clears it.
-        assert!(
-            world
-                .get::<super::super::door::CornerTile>(holder)
-                .is_some()
-        );
+        assert!(world.get::<crate::quality::CornerTile>(holder).is_some());
 
         // Exactly one clickable Donate hit target holds BOTH the title text and
         // the integrated progress bar (no detached plate beneath it).

@@ -21,6 +21,7 @@
 pub mod children;
 pub mod controls;
 pub mod elevation;
+pub mod elide;
 pub mod feel;
 pub mod focus;
 pub mod fonts;

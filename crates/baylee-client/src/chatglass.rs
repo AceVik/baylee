@@ -7,7 +7,7 @@
 //!
 //! - **the window**: a rim of light just inside the panel's edge, brightest
 //!   along the top, and a band that climbs the sides for 0.9 s when a chat
-//!   line arrives (`list::Arrive` on a `ChatRow`);
+//!   line arrives (the chat says so with a [`LineArrived`]);
 //! - **the field**: the composer's box, whose rim lights and carries a
 //!   travelling glint while it has the caret.
 //!
@@ -15,8 +15,8 @@
 //! material on it, so the window and the composer, rebuilt as they are, know
 //! nothing of materials and a test app without a renderer draws them bare.
 //! Two materials serve every surface ([`Lights`]), written only when the
-//! caret comes or goes, `reduce_motion` changes, or a line arrives
-//! ([`light`]); the band and the glint move on `globals.time`, so a resting
+//! caret comes or goes ([`Caret`], which the chat keeps), `reduce_motion`
+//! changes, or a line arrives ([`light`]); the band and the glint move on `globals.time`, so a resting
 //! window writes nothing (`/changed`), and with no band running and no
 //! caret the shader draws the same pixels every frame.
 
@@ -24,9 +24,37 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
-use super::Field;
-use super::rows::ChatRow;
-use super::window::list::Arrive;
+/// The composer has the caret: the field's rim lights. The chat writes it
+/// (`social::cue_glass`), before [`GlassSystems`].
+#[derive(Resource, Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) struct Caret(pub(crate) bool);
+
+/// A chat line arrived: the window's band climbs. A game-log line in the
+/// table's window sends none; at a busy table that would be a band every
+/// few frames.
+#[derive(Message, Clone, Copy, Default, Debug)]
+pub(crate) struct LineArrived;
+
+/// Rose: whispers, and the pill of a whisper or a mention (the chat's, and
+/// the table tray's badge when something waits there).
+pub(crate) const WHISPER_INK: Color = Color::srgb(0.890, 0.631, 0.812);
+
+/// Top-lit frosted sheen for the head of the chat's own sheets and of the
+/// tower's panel. The chat window and the drawer have a sheet's head: no
+/// ground of its own, one rule under it.
+pub(crate) fn head_glass() -> BackgroundGradient {
+    BackgroundGradient::from(LinearGradient::new(
+        std::f32::consts::PI,
+        vec![
+            ColorStop::auto(Color::srgba(0.11, 0.20, 0.27, 0.56)),
+            ColorStop::auto(Color::srgba(0.05, 0.10, 0.15, 0.24)),
+        ],
+    ))
+}
+
+/// The light's systems, which whoever cues them runs before.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct GlassSystems;
 
 /// Which look a [`Glass`] node wears.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,7 +169,9 @@ pub(crate) fn layer(glass: Glass, radius: Val) -> impl Bundle {
 /// renderer, the shape of `shellkit::sheen`).
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<Lights>()
-        .add_systems(Update, (dress, light).chain());
+        .init_resource::<Caret>()
+        .add_message::<LineArrived>()
+        .add_systems(Update, (dress, light).chain().in_set(GlassSystems));
     if !app.world().contains_resource::<AssetServer>() {
         return;
     }
@@ -156,7 +186,7 @@ fn dress(
     nodes: Query<(Entity, &Glass), Without<MaterialNode<GlassMaterial>>>,
     materials: Option<ResMut<Assets<GlassMaterial>>>,
     mut lights: ResMut<Lights>,
-    ui: Option<Res<super::ChatUi>>,
+    caret: Option<Res<Caret>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
 ) {
     let Some(mut materials) = materials else {
@@ -166,7 +196,7 @@ fn dress(
         return;
     }
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let focus = ui.is_some_and(|u| u.typing && u.field == Field::Composer);
+    let focus = caret.is_some_and(|c| c.0);
     for (node, glass) in &nodes {
         let slot = match glass {
             Glass::Window => &mut lights.window,
@@ -190,18 +220,20 @@ fn dress(
 /// nothing: at a busy table that would be a band every few frames.
 fn light(
     time: Res<Time>,
-    ui: Option<Res<super::ChatUi>>,
+    caret: Option<Res<Caret>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     lights: Res<Lights>,
-    arrivals: Query<(), (Added<Arrive>, With<ChatRow>)>,
+    mut arrivals: MessageReader<LineArrived>,
     materials: Option<ResMut<Assets<GlassMaterial>>>,
 ) {
+    // Read whether or not there is a material to write, so an arrival never
+    // waits to start a band later.
+    let arrived = (arrivals.read().count() > 0).then(|| time.elapsed_secs_wrapped());
     let Some(mut materials) = materials else {
         return;
     };
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let focus = ui.is_some_and(|u| u.typing && u.field == Field::Composer);
-    let arrived = (!arrivals.is_empty()).then(|| time.elapsed_secs_wrapped());
+    let focus = caret.is_some_and(|c| c.0);
     for (glass, handle) in [
         (Glass::Window, &lights.window),
         (Glass::Field, &lights.field),
@@ -252,7 +284,8 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
             .init_asset::<GlassMaterial>()
-            .init_resource::<super::super::ChatUi>()
+            .init_resource::<Caret>()
+            .add_message::<LineArrived>()
             .init_resource::<Lights>()
             .add_systems(Update, (dress, light).chain());
         app.world_mut().spawn(layer(Glass::Window, Val::Px(6.0)));
@@ -272,24 +305,12 @@ mod tests {
         app.update();
         assert_eq!(modified(&mut app), 0, "a resting chat wrote its light");
 
-        // A game log line arriving lights nothing; a chat line does.
-        app.world_mut().spawn(Arrive::default());
-        app.update();
-        assert_eq!(modified(&mut app), 0, "a log line started the band");
-        app.world_mut().spawn((
-            Arrive::default(),
-            ChatRow {
-                key: baylee_client_core::social::LineKey {
-                    conv: baylee_protocol::social::Conv::Group { id: "g".into() },
-                    id: "1".into(),
-                },
-            },
-        ));
+        // A chat line arriving starts the window's band (which lines are
+        // chat lines is the chat's to say: `social::cue_glass`).
+        app.world_mut().write_message(LineArrived);
         app.update();
         assert_eq!(modified(&mut app), 1, "an arrival starts the window's band");
-        app.world_mut()
-            .resource_mut::<super::super::ChatUi>()
-            .typing = true;
+        app.world_mut().resource_mut::<Caret>().0 = true;
         app.update();
         assert_eq!(
             modified(&mut app),
@@ -313,7 +334,7 @@ struct UiVertexOutput {
     @builtin(position) position: vec4<f32>,
 };
 ";
-        crate::cardmat::tests::check_wgsl(include_str!("../shaders/chat_glass.wesl"), prelude);
+        crate::cardmat::tests::check_wgsl(include_str!("shaders/chat_glass.wesl"), prelude);
         assert_eq!(GlassParams::min_size().get(), 32);
     }
 }

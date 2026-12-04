@@ -37,7 +37,9 @@ mod central;
 pub(crate) mod drawer;
 mod driver;
 mod effects;
-pub(crate) mod glass;
+/// The chat's light, which the table's glass panels wear too; the chat cues it
+/// ([`cue_glass`]).
+pub(crate) use crate::chatglass as glass;
 pub(crate) mod keys;
 pub(crate) mod menu;
 pub(crate) mod rows;
@@ -730,6 +732,23 @@ impl Arrivals {
     }
 }
 
+/// Tells the chat's light what the chat is doing: whether the composer has the
+/// caret, and whether a chat line arrived. A game-log line arriving in the
+/// table's window is not a chat line ([`rows::ChatRow`]) and cues nothing.
+fn cue_glass(
+    ui: Option<Res<ChatUi>>,
+    mut caret: ResMut<glass::Caret>,
+    arrivals: Query<(), (Added<window::list::Arrive>, With<rows::ChatRow>)>,
+    mut arrived: MessageWriter<glass::LineArrived>,
+) {
+    caret.set_if_neq(glass::Caret(
+        ui.is_some_and(|u| u.typing && u.field == Field::Composer),
+    ));
+    if !arrivals.is_empty() {
+        arrived.write(glass::LineArrived);
+    }
+}
+
 /// Installs the chat: the machine's driver, the window, the drawer, the
 /// toasts and the sheets.
 pub(crate) fn install(app: &mut App) {
@@ -751,7 +770,9 @@ pub(crate) fn install(app: &mut App) {
                 .chain(),
         );
     window::install(app);
-    glass::install(app);
+    app.init_resource::<glass::Caret>()
+        .add_message::<glass::LineArrived>()
+        .add_systems(Update, cue_glass.before(glass::GlassSystems));
     keys::install(app);
     menu::install(app);
     drawer::install(app);

@@ -979,7 +979,12 @@ fn registry_pool() -> &'static std::collections::BTreeMap<u32, PoolCard> {
         std::sync::LazyLock::new(|| {
             baylee_cards::pool::rows()
                 .iter()
-                .map(|row| (row.index, crate::lobby::offline::pool_row(row)))
+                .map(|row| {
+                    (
+                        row.index,
+                        baylee_client_core::deckbuilder::PoolCard::from_registry(row),
+                    )
+                })
                 .collect()
         });
     &POOL

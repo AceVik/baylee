@@ -176,8 +176,8 @@ fn build_inside(commands: &mut Commands, panel: Entity, fonts: &UiFonts, lang: L
         .add_children(&[list, track])
         .id();
     let rim = commands
-        .spawn(crate::social::glass::layer(
-            crate::social::glass::Glass::Panel,
+        .spawn(crate::chatglass::layer(
+            crate::chatglass::Glass::Panel,
             px(STRIP_R),
         ))
         .id();

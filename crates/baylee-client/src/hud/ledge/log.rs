@@ -636,8 +636,8 @@ fn draw_all(
     let pill = new_lines_pill(commands, fonts, lang);
     commands.entity(body).add_children(&[list, track, pill]);
     let rim = commands
-        .spawn(crate::social::glass::layer(
-            crate::social::glass::Glass::Panel,
+        .spawn(crate::chatglass::layer(
+            crate::chatglass::Glass::Panel,
             px(STRIP_R),
         ))
         .id();

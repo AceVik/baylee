@@ -187,6 +187,46 @@ pub struct PoolCard {
 }
 
 impl PoolCard {
+    /// One registry row in the shape the builder reads.
+    ///
+    /// Two `PoolCard`s exist — the registry's, which is what `GET /pool`
+    /// serializes, and the builder's, which is what it deserializes — and offline
+    /// there is no JSON in between to make them the same type. This is that
+    /// crossing, written once and checked by the compiler, which is the reason
+    /// not to reach for a serialize-then-parse round trip.
+    #[must_use]
+    pub fn from_registry(card: &baylee_cards::pool::PoolCard) -> Self {
+        Self {
+            index: card.index,
+            name: card.name.clone(),
+            english_name: card.english_name.clone(),
+            mana_cost: card.mana_cost.clone(),
+            cmc: card.cmc,
+            colors: card.colors.clone(),
+            identity: card.identity.clone(),
+            type_line: card.type_line.clone(),
+            kinds: card.kinds.iter().map(|k| (*k).to_string()).collect(),
+            stats: card.stats.clone(),
+            oracle_text: String::new(),
+            coverage: match card.coverage {
+                "implemented" => Coverage::Implemented,
+                "generated" => Coverage::Generated,
+                "partial" => Coverage::Partial,
+                _ => Coverage::Unimplemented,
+            },
+            note: card.note.map(str::to_string),
+            commander: card.commander,
+            partners: card.partners.clone(),
+            basic_land: card.basic_land,
+            has_back_image: card.has_back_image,
+            double_faced: card.double_faced,
+            scryfall_id: card.scryfall_id.to_string(),
+            oracle_id: card.oracle_id.to_string(),
+            alt_names: card.alt_names.clone(),
+            foreign_names: card.foreign_names.clone(),
+        }
+    }
+
     /// Whether this card belongs to a type, by its English name.
     #[must_use]
     pub fn is(&self, kind: &str) -> bool {

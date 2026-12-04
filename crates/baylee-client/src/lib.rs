@@ -60,12 +60,14 @@ pub mod cardmat;
 pub mod cardtext;
 pub mod castmodes;
 mod challenge_art;
+pub(crate) mod chatglass;
 pub(crate) mod chatter;
 pub mod choices;
 mod combatfx;
 pub mod combatlines;
 /// The console a Windows release build opens only on `--console`.
 pub mod console;
+pub(crate) mod deck_frame;
 pub mod depart;
 /// The dev-control harness. Native dev builds only; see the module docs for
 /// why it is a compile-time feature rather than a runtime switch.

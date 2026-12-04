@@ -1294,7 +1294,7 @@ pub(crate) use settings_press::SettingsPress;
 pub(crate) use shell::{Frame, Metrics};
 pub(crate) use widgets::{button, chip, heading, note, panel, print_mark, row, scroller, spacer};
 
-pub(crate) mod deck_frame;
+pub(crate) use crate::deck_frame;
 pub(crate) mod scrollbars;
 
 pub(crate) mod button_style;
