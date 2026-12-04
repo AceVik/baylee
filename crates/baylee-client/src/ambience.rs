@@ -111,7 +111,7 @@ impl Plugin for AmbiencePlugin {
         app.init_resource::<ClickPulseMemory>()
             .init_resource::<Held>()
             .init_resource::<ReduceMotion>()
-            .add_systems(First, mirror_motion)
+            .add_systems(First, (mirror_motion, mirror_pause))
             .add_systems(Update, (feel, click_pulse).chain())
             .add_systems(PostUpdate, breathe.after(bevy::ui::UiSystems::Layout));
         // The surface is not: embedding a shader needs an asset server, and a
@@ -142,6 +142,20 @@ pub(crate) fn mirror_motion(
     let want = ReduceMotion(prefs.is_some_and(|p| p.all().reduce_motion));
     if let Some(mut reduce) = reduce {
         reduce.set_if_neq(want);
+    }
+}
+
+/// Holds the kit's wheel ([`baylee_client_kit::scroll::ScrollPaused`]) while
+/// the screen moves under the pointer: an arrival at a table, or the lobby's
+/// entrance. Written only when that changes.
+pub(crate) fn mirror_pause(
+    journey: Option<Res<crate::arrival::Journey>>,
+    entrance: Option<Res<crate::lobby::entrance::Entrance>>,
+    paused: Option<ResMut<baylee_client_kit::scroll::ScrollPaused>>,
+) {
+    let want = journey.is_some_and(|j| j.active()) || entrance.is_some_and(|e| e.active());
+    if let Some(mut paused) = paused {
+        paused.set_if_neq(baylee_client_kit::scroll::ScrollPaused(want));
     }
 }
 

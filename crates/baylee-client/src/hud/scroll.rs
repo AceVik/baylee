@@ -44,7 +44,10 @@ use bevy::ui::ScrollPosition;
 // lobby's number, because the two are the same gesture on the same
 // mouse and a player who scrolls a deck list and then a graveyard should
 // not meet two speeds.
-use crate::lobby::WHEEL_LINE;
+use baylee_client_kit::scroll::WHEEL_LINE;
+// Where a list ends up after a gesture: one clamp for the lobby's lists and
+// the table's, in the kit.
+pub(crate) use baylee_client_kit::scroll::scrolled;
 
 /// What one line of wheel travel moves the hand, in logical pixels.
 ///
@@ -336,23 +339,6 @@ fn wheel_the_row(
     if let (Some(board), Some(layout)) = (board.as_ref(), layout.as_ref()) {
         rows.wheel(board, layout, row, -pixels);
     }
-}
-
-/// Where a list ends up after a gesture.
-///
-/// Bevy clamps what it *draws* but leaves [`ScrollPosition`] alone, so an
-/// offset past the end would have to be unwound before the list moved again —
-/// a swipe that ran off the bottom would then need the same distance back
-/// before anything happened. The two sizes are physical pixels and the offset
-/// is logical, which is what `scale` (a `ComputedNode`'s inverse scale factor)
-/// converts between.
-///
-/// It was the lobby's, in `lobby::systems`, back when the lobby was the only
-/// screen with a list in it. It is here because the table has one now, and
-/// two clamps would be two answers to "did that swipe reach the end".
-pub(crate) fn scrolled(from: f32, by: f32, view: f32, content: f32, scale: f32) -> f32 {
-    let room = (content - view).max(0.0) * scale;
-    (from + by).clamp(0.0, room)
 }
 
 // There was a referee here — `wheel_is_the_interfaces`, answering whose wheel

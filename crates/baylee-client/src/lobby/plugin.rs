@@ -33,6 +33,9 @@ impl Plugin for LobbyPlugin {
         crate::social::install(app);
         crate::loading::install(app);
         crate::shellkit::install(app);
+        // The wheel scrolls every list the same way; the lobby remembers
+        // where its own were left (`remember_wheel`).
+        baylee_client_kit::scroll::install(app);
         front::donate::install(app);
         header::install(app);
         #[cfg(not(target_arch = "wasm32"))]
@@ -133,7 +136,7 @@ impl Plugin for LobbyPlugin {
                     )
                         .chain(),
                     (
-                        scrolls,
+                        remember_wheel.after(baylee_client_kit::scroll::scroll_lists),
                         scroll_the_preview.run_if(in_state(DuelPhase::Closed)),
                     ),
                     (
@@ -238,8 +241,8 @@ impl Plugin for LobbyPlugin {
             .add_systems(
                 PostUpdate,
                 (
-                    (scrollbars::show_when_needed, scrollbars::remember_bars)
-                        .chain()
+                    scrollbars::remember_bars
+                        .after(baylee_client_kit::scrollbars::show_when_needed)
                         .after(bevy::ui::UiSystems::Layout)
                         .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
                     field::keep_caret_in_view

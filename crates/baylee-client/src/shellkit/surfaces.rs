@@ -641,6 +641,7 @@ fn title_beside(commands: &mut Commands, kit: Kit, title: Entity, beside: Entity
 /// Marker placed on the scrolling body of every [`sheet_box`] surface so mouse
 /// wheel and pointer drag scroll the dialog body automatically.
 #[derive(Component, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[require(baylee_client_kit::scroll::WheelScrolls)]
 pub struct SheetScroller;
 
 /// A lobby page's column: the whole width up to `max_width`, centred under

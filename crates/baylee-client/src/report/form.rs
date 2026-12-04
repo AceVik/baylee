@@ -87,8 +87,10 @@ pub(crate) const REPORT_CONFIRM: TabOrder = TabOrder {
 #[derive(Component)]
 pub(crate) struct DeskRoot;
 
-/// The sheet's scrolling body.
+/// The sheet's scrolling body. It scrolls itself, and the kit's wheel leaves
+/// it alone.
 #[derive(Component)]
+#[require(baylee_client_kit::scroll::ScrollsItself)]
 pub(crate) struct DeskScroll;
 
 /// The report's own sticky footer, never another sheet's.
