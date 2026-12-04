@@ -92,6 +92,15 @@ fn offered_on_their_upkeep(seed: u64) -> (Engine<RegistryLookup>, ObjectId, [Obj
                 assert_eq!(engine.state().turn.active, seat(1), "on seat 1's turn");
                 return (engine, card, [paid, first, second]);
             }
+            Pending::YesNo {
+                player,
+                prompt: YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                engine
+                    .apply(player, PlayerAction::YesNo(player == seat(0)))
+                    .unwrap();
+            }
             Pending::YesNo { player, .. } => {
                 engine.apply(player, PlayerAction::YesNo(false)).unwrap();
             }
