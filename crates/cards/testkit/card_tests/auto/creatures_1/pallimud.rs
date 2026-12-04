@@ -74,4 +74,26 @@ fn pallimud_tracks_one_chosen_players_tapped_lands_through_control_change() {
     pass_until(&mut engine, |e| at_rest(e, chosen));
     let card = in_hand(&engine, owner, pallimud).unwrap();
     assert_eq!(pt(&engine, card), (0, 3));
+    let departed = engine
+        .state()
+        .last_known_characteristics(permanent)
+        .unwrap();
+    assert_eq!((departed.power, departed.toughness), (Some(6), Some(3)));
+
+    reach_their_main_phase(&mut engine, owner);
+    cast_from_hand(&mut engine, owner, pallimud);
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == other),
+    );
+    assert_eq!(tap_all_mana(&mut engine, other), 2);
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChoosePlayer { .. })
+    });
+    engine
+        .apply(owner, PlayerAction::ChoosePlayer(other))
+        .unwrap();
+    pass_until(&mut engine, |e| at_rest(e, owner));
+    let returned = on_battlefield(&engine, owner, pallimud).unwrap();
+    assert_eq!(pt(&engine, returned), (2, 3));
 }
