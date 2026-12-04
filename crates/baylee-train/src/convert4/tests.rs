@@ -226,7 +226,7 @@ fn shown_hand_frames(record: &[u8], team_hands: TeamHands) -> Result<usize, Stri
         .map(|_| 0);
     }
     let observations = shared_hand_views(record, team_hands);
-    let mut positions = vec![0; observations.len()];
+    let mut positions = vec![0_usize; observations.len()];
     let mut shown = 0;
     stream_game4_with_encoder_and_producer(
         record,
