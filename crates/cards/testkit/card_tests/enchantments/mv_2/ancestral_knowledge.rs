@@ -7,8 +7,7 @@ fn ancestral_knowledge() -> CardIndex {
     card_index("2786f210-ec64-46ea-9a7f-b03759fb1dae")
 }
 
-/// `Ancestral Knowledge` ({1}{U}, Enchantment, `Coverage::Partial`) reorders
-/// the top ten cards of your library when it enters the battlefield.
+/// Keeping all ten looked-at cards lets the controller reorder those ten.
 #[test]
 fn ancestral_knowledge_reorders_top_library_on_etb_and_shuffles_on_leave() {
     let p0 = PlayerId::new(0);
