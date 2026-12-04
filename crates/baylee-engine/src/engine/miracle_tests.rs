@@ -1037,6 +1037,15 @@ fn a_short_miracle_payment_drops_what_its_taps_triggered() {
         };
         let (mut engine, card) = draw_miracle(board);
         let player = PlayerId::new(0);
+        let miracle_trigger = *engine.state.zones.list(ZoneLocation::Stack).last().unwrap();
+        assert!(
+            engine
+                .state
+                .object(miracle_trigger)
+                .unwrap()
+                .riders
+                .contains(&crate::object::Rider::MiracleTrigger)
+        );
         engine.apply(player, PlayerAction::YesNo(true)).unwrap();
         let Pending::Priority { legal, .. } = engine.pending().clone() else {
             panic!("mana window")
@@ -1047,15 +1056,18 @@ fn a_short_miracle_payment_drops_what_its_taps_triggered() {
                 .apply(player, PlayerAction::ActivateManaAbility { source })
                 .unwrap();
         }
-        assert!(
-            engine.state.zones.stack_is_empty(),
-            "the trigger waits while the window is open"
+        assert_eq!(
+            engine.state.zones.list(ZoneLocation::Stack).as_slice(),
+            &[miracle_trigger],
+            "Manabarbs triggers wait while the miracle cast is being paid for"
         );
         engine.apply(player, PlayerAction::PassPriority).unwrap();
-        let barbs_on_stack = engine
-            .state
-            .zones
-            .list(ZoneLocation::Stack)
+        let stack = engine.state.zones.list(ZoneLocation::Stack);
+        assert!(
+            !stack.contains(&miracle_trigger),
+            "the miracle trigger has finished"
+        );
+        let barbs_on_stack = stack
             .iter()
             .filter(|id| engine.state.object(**id).is_some_and(|o| o.card.is_none()))
             .count();
