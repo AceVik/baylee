@@ -20,6 +20,7 @@
 //! twins) are refused by name: the Python collation reads them.
 use anyhow::{Context, Result, ensure};
 use flate2::read::ZlibDecoder;
+use rustix::mm::{MapFlags, ProtFlags};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -28,6 +29,7 @@ use std::{
     io::{BufRead, Read, Write},
     os::unix::fs::FileExt,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 /// BST4 header length (`trajectory_store4.BST4_HDR`).
@@ -253,11 +255,15 @@ impl Frame {
             "Semantic references would be truncated"
         );
         let sizes = [
-            entities.checked_mul(entity_width).and_then(|n| n.checked_mul(4)),
+            entities
+                .checked_mul(entity_width)
+                .and_then(|n| n.checked_mul(4)),
             Some(entities * 4),
             Some(entities),
             Some(entities * 2),
-            entities.checked_mul(entity_rule_cols).and_then(|n| n.checked_mul(8)),
+            entities
+                .checked_mul(entity_rule_cols)
+                .and_then(|n| n.checked_mul(8)),
             seat_width.checked_mul(32),
             global_width.checked_mul(4),
             edges.checked_mul(12),
@@ -266,7 +272,9 @@ impl Frame {
             Some(cands),
             Some(cands * 4),
             Some(cands),
-            cands.checked_mul(cand_rule_cols).and_then(|n| n.checked_mul(8)),
+            cands
+                .checked_mul(cand_rule_cols)
+                .and_then(|n| n.checked_mul(8)),
             pairs.checked_mul(4),
             Some(multi),
             Some(free),
@@ -796,7 +804,10 @@ fn fill(
     for i in 0..frame.entities {
         let card = word(raw, at.cards + 4 * i);
         let row = if card == config.unknown_card {
-            tables.token(u16::from_le_bytes([raw[at.tokens + 2 * i], raw[at.tokens + 2 * i + 1]]))
+            tables.token(u16::from_le_bytes([
+                raw[at.tokens + 2 * i],
+                raw[at.tokens + 2 * i + 1],
+            ]))
         } else {
             Some(tables.card(card, raw[at.faces + i] == 1)?)
         };
@@ -806,7 +817,10 @@ fn fill(
         entity_rows.push(row);
         for column in 0..frame.entity_rule_cols {
             for part in 0..2 {
-                let value = word(raw, at.entity_rules + 8 * (i * frame.entity_rule_cols + column) + 4 * part);
+                let value = word(
+                    raw,
+                    at.entity_rules + 8 * (i * frame.entity_rule_cols + column) + 4 * part,
+                );
                 lane.i64(
                     Field::EntityRules,
                     ((t * d.entities + i) * d.entity_rule_cols + column) * 2 + part,
@@ -882,13 +896,24 @@ fn fill(
         lane.i64(
             Field::CandEntityIdx,
             slot,
-            if entity < frame.entity_slots as i64 { entity } else { -1 },
+            if entity < frame.entity_slots as i64 {
+                entity
+            } else {
+                -1
+            },
         );
-        lane.i64(Field::CandSeatIdx, slot, i64::from(raw[at.cand_seat + i] as i8));
+        lane.i64(
+            Field::CandSeatIdx,
+            slot,
+            i64::from(raw[at.cand_seat + i] as i8),
+        );
         lane.flag(Field::CandMask, slot, true);
         for column in 0..frame.cand_rule_cols {
             for part in 0..2 {
-                let value = word(raw, at.cand_rules + 8 * (i * frame.cand_rule_cols + column) + 4 * part);
+                let value = word(
+                    raw,
+                    at.cand_rules + 8 * (i * frame.cand_rule_cols + column) + 4 * part,
+                );
                 lane.i64(
                     Field::CandRules,
                     ((slot * d.cand_rule_cols) + column) * 2 + part,
@@ -908,7 +933,11 @@ fn fill(
         for i in 0..k {
             let slot = t * d.cands + i;
             lane.f32(Field::CandTargetMask, slot, f32::from(raw[at.multi + i]));
-            let free = if frame.free >= k { f32::from(raw[at.free + i]) } else { 1.0 };
+            let free = if frame.free >= k {
+                f32::from(raw[at.free + i])
+            } else {
+                1.0
+            };
             lane.f32(Field::CandFreeMask, slot, free);
         }
     }
@@ -925,13 +954,21 @@ fn fill(
         }
         let slot = t * d.pairs + kept;
         lane.i64(Field::PairIndex, slot * 2, i64::from(half(raw, at_pair)));
-        lane.i64(Field::PairIndex, slot * 2 + 1, i64::from(half(raw, at_pair + 2)));
+        lane.i64(
+            Field::PairIndex,
+            slot * 2 + 1,
+            i64::from(half(raw, at_pair + 2)),
+        );
         lane.flag(Field::PairMask, slot, true);
         if frame.head == 2 {
             if i < frame.multi {
                 lane.f32(Field::PairTargetMask, slot, f32::from(raw[at.multi + i]));
             }
-            let free = if i < frame.free { f32::from(raw[at.free + i]) } else { 1.0 };
+            let free = if i < frame.free {
+                f32::from(raw[at.free + i])
+            } else {
+                1.0
+            };
             lane.f32(Field::PairFreeMask, slot, free);
         }
         kept += 1;
@@ -940,7 +977,17 @@ fn fill(
         lane.flag(Field::PairMask, t * d.pairs, true);
     }
     // The frame's scalars.
-    let [loss_weight, scalar, outcome, aux0, aux1, aux2, aux3, logprob, temperature] = frame.floats;
+    let [
+        loss_weight,
+        scalar,
+        outcome,
+        aux0,
+        aux1,
+        aux2,
+        aux3,
+        logprob,
+        temperature,
+    ] = frame.floats;
     lane.flag(Field::IsDecision, t, frame.flags & 1 != 0);
     lane.f32_bits(Field::LossWeight, t, loss_weight);
     lane.flag(Field::IsTerminal, t, frame.flags & 2 != 0);
@@ -988,6 +1035,86 @@ fn read_frame(frames: &File, [offset, length]: [u64; 2]) -> Result<Vec<u8>> {
     Ok(raw)
 }
 
+/// A batch file mapped shared and writable, so the fill threads copy their
+/// lanes into it at once: tmpfs `pwrite` holds the file's lock, and lanes
+/// written that way queue behind one another (a 128-lane E10 batch took about
+/// as long on one thread as on fourteen).
+struct Mapping {
+    start: *mut u8,
+    len: usize,
+}
+
+impl Mapping {
+    fn new(file: &File, len: usize) -> Result<Self> {
+        ensure!(len > 0, "an empty batch file");
+        // SAFETY: a fresh shared mapping of the first `len` bytes of a file of
+        // that length, which this process created (`create_new`) in its own
+        // directory: no other mapping aliases it, and nothing truncates the
+        // file while it is mapped (pages past the end would raise SIGBUS).
+        let start = unsafe {
+            rustix::mm::mmap(
+                std::ptr::null_mut(),
+                len,
+                ProtFlags::READ | ProtFlags::WRITE,
+                MapFlags::SHARED,
+                file,
+                0,
+            )
+        }
+        .context("map a batch file")?;
+        Ok(Self {
+            start: start.cast(),
+            len,
+        })
+    }
+
+    fn bytes(&mut self) -> &mut [u8] {
+        // SAFETY: `start` maps `len` readable and writable bytes (zero until
+        // written) until `drop`; the borrow of `self` keeps the mapping alive
+        // and the slice its only view.
+        unsafe { std::slice::from_raw_parts_mut(self.start, self.len) }
+    }
+}
+
+impl Drop for Mapping {
+    fn drop(&mut self) {
+        // SAFETY: the mapping `new` made; no slice of it outlives the borrow
+        // `bytes` gave. Unmapping a shared file mapping keeps what was written.
+        let _ = unsafe { rustix::mm::munmap(self.start.cast(), self.len) };
+    }
+}
+
+/// Every array's region of a mapped batch, cut per array into the slabs of
+/// `chunk` lanes one after another: per chunk of lanes, one slab per array.
+fn lane_slabs<'a>(
+    mut rest: &'a mut [u8],
+    layout: &Layout,
+    lanes: usize,
+    chunk: usize,
+) -> Result<Vec<Vec<&'a mut [u8]>>> {
+    let mut slabs: Vec<Vec<&mut [u8]>> = (0..lanes.div_ceil(chunk))
+        .map(|_| Vec::with_capacity(layout.arrays.len()))
+        .collect();
+    let mut at = 0;
+    for (_, _, offset, bytes) in &layout.arrays {
+        let offset = usize::try_from(*offset)?;
+        let (_, tail) = std::mem::take(&mut rest).split_at_mut(offset - at);
+        let (array, tail) = tail.split_at_mut(bytes * lanes);
+        rest = tail;
+        at = offset + bytes * lanes;
+        if *bytes == 0 {
+            for part in &mut slabs {
+                part.push(Default::default());
+            }
+        } else {
+            for (part, slab) in slabs.iter_mut().zip(array.chunks_mut(chunk * bytes)) {
+                part.push(slab);
+            }
+        }
+    }
+    Ok(slabs)
+}
+
 /// Every frame of `lanes` lanes, decoded on `threads` threads: per lane its
 /// frames, `None` for an exhausted lane.
 fn decode(
@@ -1015,9 +1142,13 @@ fn decode(
                                     lane.frames
                                         .iter()
                                         .map(|&at| {
-                                            Frame::parse(read_frame(frames, at)?, config).with_context(
-                                                || format!("segment {}, frame at {}", lane.index, at[0]),
-                                            )
+                                            Frame::parse(read_frame(frames, at)?, config)
+                                                .with_context(|| {
+                                                    format!(
+                                                        "segment {}, frame at {}",
+                                                        lane.index, at[0]
+                                                    )
+                                                })
                                         })
                                         .collect::<Result<Vec<_>>>()
                                 })
@@ -1029,7 +1160,11 @@ fn decode(
             .collect();
         let mut decoded = Vec::with_capacity(lanes.len());
         for worker in workers {
-            decoded.extend(worker.join().map_err(|_| anyhow::anyhow!("decoder thread panicked"))??);
+            decoded.extend(
+                worker
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("decoder thread panicked"))??,
+            );
         }
         Ok(decoded)
     })
@@ -1071,14 +1206,19 @@ impl Collator {
     }
 
     /// Collate one batch into `path` (created, never overwritten); return its
-    /// array descriptors.
+    /// array descriptors and the seconds it took (`seconds`: `decode`, the
+    /// threads' frames; `fill`, the threads' arrays; `copy`, the threads' time
+    /// copying into the file, summed over them).
     ///
     /// # Errors
-    /// A frame the Python path refuses or cannot be read, or a failed write.
+    /// A frame the Python path refuses or cannot be read, too little space for
+    /// the batch, or a failed write.
     pub fn collate(&self, request: &Request, path: &Path) -> Result<Value> {
         let config = &self.config;
         ensure!(!request.lanes.is_empty(), "an empty batch");
+        let started = Instant::now();
         let decoded = decode(&self.frames, &request.lanes, config, self.threads)?;
+        let decoding = started.elapsed();
         let mut dims = Dims::EMPTY;
         for frame in decoded.iter().flatten().flatten() {
             dims.widen(frame);
@@ -1091,42 +1231,68 @@ impl Collator {
             );
         }
         let layout = Layout::new(&dims, config, request.lanes.len());
+        // Read and write: a shared writable mapping needs both.
         let file = OpenOptions::new()
+            .read(true)
             .write(true)
             .create_new(true)
             .open(path)
             .with_context(|| format!("create {}", path.display()))?;
+        // A mapped page tmpfs cannot back kills the service (SIGBUS): refuse
+        // a batch the file system has no room for instead.
+        let space = rustix::fs::fstatvfs(&file).context("query the batch file system")?;
+        let free = space.f_bavail.saturating_mul(space.f_frsize);
+        ensure!(
+            free >= layout.bytes,
+            "a batch of {} lanes needs {} bytes, the file system of {} has {free} free",
+            request.lanes.len(),
+            layout.bytes,
+            path.display()
+        );
         file.set_len(layout.bytes)?;
+        let mut mapping = Mapping::new(&file, usize::try_from(layout.bytes)?)?;
         let chunk = request.lanes.len().div_ceil(self.threads).max(1);
-        let (layout_ref, dims_ref, file_ref) = (&layout, &dims, &file);
-        std::thread::scope(|scope| -> Result<()> {
+        let slabs = lane_slabs(mapping.bytes(), &layout, request.lanes.len(), chunk)?;
+        let (layout_ref, dims_ref) = (&layout, &dims);
+        let filling = Instant::now();
+        let copying = std::thread::scope(|scope| -> Result<Duration> {
             let workers: Vec<_> = decoded
                 .chunks(chunk)
                 .zip(request.lanes.chunks(chunk))
-                .enumerate()
-                .map(|(part, (frames, lanes))| {
-                    scope.spawn(move || -> Result<()> {
+                .zip(slabs)
+                .map(|((frames, lanes), mut slabs)| {
+                    scope.spawn(move || -> Result<Duration> {
                         let mut buffers = LaneBuffers::new(layout_ref);
+                        let mut copying = Duration::ZERO;
                         for (i, (frames, lane)) in frames.iter().zip(lanes).enumerate() {
-                            let b = part * chunk + i;
                             buffers.clear();
-                            self.fill_lane(&mut buffers, frames.as_deref(), lane.as_ref(), dims_ref)?;
-                            for (slot, (_, _, offset, bytes)) in layout_ref.arrays.iter().enumerate() {
-                                file_ref.write_all_at(
-                                    &buffers.buffers[slot],
-                                    offset + (b * bytes) as u64,
-                                )?;
+                            self.fill_lane(
+                                &mut buffers,
+                                frames.as_deref(),
+                                lane.as_ref(),
+                                dims_ref,
+                            )?;
+                            let copy = Instant::now();
+                            for (slab, buffer) in slabs.iter_mut().zip(&buffers.buffers) {
+                                slab[i * buffer.len()..(i + 1) * buffer.len()]
+                                    .copy_from_slice(buffer);
                             }
+                            copying += copy.elapsed();
                         }
-                        Ok(())
+                        Ok(copying)
                     })
                 })
                 .collect();
+            let mut copying = Duration::ZERO;
             for worker in workers {
-                worker.join().map_err(|_| anyhow::anyhow!("collation thread panicked"))??;
+                copying += worker
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("collation thread panicked"))??;
             }
-            Ok(())
+            Ok(copying)
         })?;
+        let filling = filling.elapsed();
+        drop(mapping);
         let lanes = request.lanes.len();
         let arrays: Vec<Value> = layout
             .arrays
@@ -1137,7 +1303,17 @@ impl Collator {
                 json!({"name": field.name(), "dtype": field.dtype().name(), "shape": shape, "offset": offset})
             })
             .collect();
-        Ok(json!({"batch": request.batch, "path": path, "bytes": layout.bytes, "arrays": arrays}))
+        Ok(json!({
+            "batch": request.batch,
+            "path": path,
+            "bytes": layout.bytes,
+            "arrays": arrays,
+            "seconds": {
+                "decode": decoding.as_secs_f64(),
+                "fill": filling.as_secs_f64(),
+                "copy": copying.as_secs_f64(),
+            },
+        }))
     }
 
     fn fill_lane(
@@ -1183,7 +1359,10 @@ pub fn serve(
     mut output: impl Write,
 ) -> Result<()> {
     let mut line = String::new();
-    ensure!(input.read_line(&mut line)? > 0, "no collation configuration");
+    ensure!(
+        input.read_line(&mut line)? > 0,
+        "no collation configuration"
+    );
     let config: Config = serde_json::from_str(&line).context("collation configuration")?;
     ensure!(config.unroll > 0, "an unroll of no frames");
     let collator = Collator::new(root, frames, config, threads)?;

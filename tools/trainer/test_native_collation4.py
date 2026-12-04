@@ -296,6 +296,34 @@ class NativeCollation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "encodes its own frames"):
             list(D.collated_batches(own, [[0]]))
 
+    def test_a_service_killed_in_a_pass_stops_the_pass_by_name(self):
+        import signal
+        import subprocess
+        import trajectory_store4.collation as C
+        dataset = self.dataset(write_rich(self.root / "rich"), 2, True)
+        services, start = [], C.CollationService.__init__
+
+        def record(service, *args, **kwargs):
+            start(service, *args, **kwargs)
+            services.append(service)
+        batches = list(D.StatefulBatchSampler4(dataset, 2, shuffle=False))
+        self.assertGreater(len(batches), 3)
+        with patch.object(C.CollationService, "__init__", record):
+            passes = D.collated_batches(dataset, batches)
+            next(passes)
+            services[0].process.send_signal(signal.SIGKILL)
+            with self.assertRaisesRegex(ValueError, "collate: killed by SIGKILL"):
+                list(passes)
+        self.assertFalse(os.path.exists(services[0].directory))
+        # A full /dev/shm kills a service writing through a mapping with SIGBUS (Rust's runtime
+        # survives a SIGBUS sent by another process, so a process that does not stands in).
+        services[0].process = subprocess.Popen(["sleep", "60"], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        services[0].process.send_signal(signal.SIGBUS)
+        error = services[0]._failure()
+        services[0].process.stderr.close()
+        self.assertEqual(str(error), f"{services[0].executable} collate: killed by SIGBUS: the file system of "
+                                     f"{services[0].directory} ran out of space for a batch")
+
     def test_an_abandoned_pass_stops_its_service_and_removes_its_batches(self):
         import trajectory_store4.collation as C
         data = write_rich(self.root / "rich")

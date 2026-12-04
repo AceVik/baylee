@@ -110,7 +110,7 @@ enum Task {
     /// Collate training batches as `dataset4.collate_trajectories` does: a
     /// configuration line, then a request line per batch on stdin; each batch
     /// is written to a file in `--out-dir` and named by a descriptor line.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     Collate {
         /// The dataset directory (its card DSL tables and card list).
         #[arg(long)]
@@ -222,7 +222,7 @@ fn main() -> Result<()> {
             "{}",
             json!({"records":cache::build_part(&shard,&data,&index)?})
         ),
-        #[cfg(unix)]
+        #[cfg(target_os = "linux")]
         Task::Collate {
             data_dir,
             frames,

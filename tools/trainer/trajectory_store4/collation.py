@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 from pathlib import Path
@@ -93,7 +94,16 @@ class CollationService:
         self._stop_input()
         self.process.wait()
         detail = self.process.stderr.read().decode(errors="replace").strip()
-        return ValueError(f"{self.executable} collate: {detail or f'exit {self.process.returncode}'}")
+        code = self.process.returncode
+        if not detail and code < 0:
+            try:
+                detail = f"killed by {signal.Signals(-code).name}"
+            except ValueError:
+                detail = f"killed by signal {-code}"
+            if -code == signal.SIGBUS:
+                # The service writes a batch through a mapping of its file.
+                detail += f": the file system of {self.directory} ran out of space for a batch"
+        return ValueError(f"{self.executable} collate: {detail or f'exit {code}'}")
 
     def request(self, number: int, lanes) -> None:
         """Ask for one batch: per lane `{index, new, frames}`, or None for an exhausted lane."""

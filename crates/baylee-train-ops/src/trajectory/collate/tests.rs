@@ -47,7 +47,9 @@ fn config(segment0: Vec<[u64; 2]>, mixture: bool) -> Config {
 /// A decision frame: two entities (card 10 front, card 20 back face), the
 /// given menu and pairs.
 fn step(head: u32, cands: usize, rule_columns: usize) -> Value {
-    let refs: Vec<Value> = (0..rule_columns).map(|_| json!({"key": "a", "role": 1})).collect();
+    let refs: Vec<Value> = (0..rule_columns)
+        .map(|_| json!({"key": "a", "role": 1}))
+        .collect();
     json!({"game_id": 1, "seat": 0, "step_cursor": 0, "head": head, "is_decision": true, "is_terminal": false,
         "outcome": 1.0,
         "provenance": {"source": "Net", "has_logprob": true, "thinking_steps": 2, "temperature": 0.7,
@@ -98,7 +100,9 @@ impl Store {
         let path = self.root.join("frames.bin");
         std::fs::write(&path, &self.frames)?;
         let collator = Collator::new(&self.root, File::open(&path)?, config, 2)?;
-        let out = self.root.join(format!("batch-{}.bin", uuid::Uuid::now_v7()));
+        let out = self
+            .root
+            .join(format!("batch-{}.bin", uuid::Uuid::now_v7()));
         let descriptor = collator.collate(&Request { batch: 0, lanes }, &out)?;
         Ok(Batch {
             bytes: std::fs::read(&out)?,
@@ -138,12 +142,24 @@ impl Batch {
     fn ints(&self, name: &str) -> (Vec<usize>, Vec<i64>) {
         let (shape, bytes, dtype) = self.array(name);
         assert_eq!(dtype, "int64", "{name}");
-        (shape, bytes.chunks(8).map(|c| i64::from_le_bytes(c.try_into().unwrap())).collect())
+        (
+            shape,
+            bytes
+                .chunks(8)
+                .map(|c| i64::from_le_bytes(c.try_into().unwrap()))
+                .collect(),
+        )
     }
     fn floats(&self, name: &str) -> (Vec<usize>, Vec<f32>) {
         let (shape, bytes, dtype) = self.array(name);
         assert_eq!(dtype, "float32", "{name}");
-        (shape, bytes.chunks(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
+        (
+            shape,
+            bytes
+                .chunks(4)
+                .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+                .collect(),
+        )
     }
     fn flags(&self, name: &str) -> (Vec<usize>, Vec<u8>) {
         let (shape, bytes, dtype) = self.array(name);
@@ -159,7 +175,10 @@ fn a_short_segment_and_an_exhausted_lane_pad_like_the_python_path() -> Result<()
     let first = store.add(&step(0, 2, 3), |_| {})?;
     let a = store.add(&step(0, 2, 1), |_| {})?;
     let b = store.add(&step(0, 1, 1), |_| {})?;
-    let batch = store.collate(config(vec![first], false), vec![lane(4, true, vec![a, b]), None])?;
+    let batch = store.collate(
+        config(vec![first], false),
+        vec![lane(4, true, vec![a, b]), None],
+    )?;
     assert_eq!(batch.flags("step_valid").1, [1, 1, 0, 0, 0, 0]);
     assert_eq!(batch.flags("is_new_traj").1, [1, 1]);
     assert_eq!(batch.ints("segment_index").1, [4, -1]);
@@ -167,10 +186,16 @@ fn a_short_segment_and_an_exhausted_lane_pad_like_the_python_path() -> Result<()
     assert_eq!(batch.ints("entity_rules").0, [2, 3, 2, 3, 2]);
     assert_eq!(batch.ints("cand_rules").0, [2, 3, 2, 1, 2]);
     // The tail frame and the exhausted lane hold only their first candidate and pair slot.
-    assert_eq!(batch.flags("cand_mask").1, [1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
+    assert_eq!(
+        batch.flags("cand_mask").1,
+        [1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]
+    );
     assert_eq!(batch.flags("pair_mask").1, [1, 1, 1, 1, 1, 1]);
     // Zeros pad the menus: an entity reference past a frame's menu is 0, not -1.
-    assert_eq!(batch.ints("cand_entity_idx").1, [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(
+        batch.ints("cand_entity_idx").1,
+        [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
     // Edges to tokens outside the slots and entities are dropped.
     assert_eq!(batch.ints("edge_index").1[..4], [9, 10, 10, 9]);
     assert_eq!(batch.ints("edge_type").1[..2], [1, 3]);
@@ -187,7 +212,10 @@ fn an_empty_menu_holds_minus_one_in_its_one_slot() -> Result<()> {
     let mut passive = step(0, 0, 1);
     passive["is_decision"] = json!(false);
     let empty = store.add(&passive, |_| {})?;
-    let batch = store.collate(config(vec![full], false), vec![lane(0, true, vec![full, empty])])?;
+    let batch = store.collate(
+        config(vec![full], false),
+        vec![lane(0, true, vec![full, empty])],
+    )?;
     assert_eq!(batch.ints("cand_entity_idx").1, [1, 1, -1, 0, 0, 0]);
     assert_eq!(batch.ints("cand_seat_idx").1, [-1, -1, -1, 0, 0, 0]);
     assert_eq!(batch.flags("cand_mask").1, [1, 1, 1, 0, 1, 0]);
@@ -262,13 +290,28 @@ fn an_explored_decision_carries_its_mixture_where_the_dataset_declares_it() -> R
         raw[40..44].copy_from_slice(&mixture.to_le_bytes());
     })?;
     let plain = store.add(&step(0, 2, 1), |_| {})?;
-    let batch = store.collate(config(vec![plain], true), vec![lane(0, true, vec![explored, plain])])?;
-    assert_eq!(batch.floats("behavior_mixture_logprob").1, [-0.25, -0.5, 0.0]);
+    let batch = store.collate(
+        config(vec![plain], true),
+        vec![lane(0, true, vec![explored, plain])],
+    )?;
+    assert_eq!(
+        batch.floats("behavior_mixture_logprob").1,
+        [-0.25, -0.5, 0.0]
+    );
     assert_eq!(batch.flags("has_behavior_mixture").1, [1, 0, 0]);
     let undeclared = store.collate(config(vec![plain], false), vec![lane(0, true, vec![plain])])?;
-    assert!(undeclared.descriptor["arrays"].as_array().unwrap().iter().all(|a| a["name"] != "has_behavior_mixture"));
+    assert!(
+        undeclared.descriptor["arrays"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["name"] != "has_behavior_mixture")
+    );
     let error = store
-        .collate(config(vec![plain], false), vec![lane(0, true, vec![explored])])
+        .collate(
+            config(vec![plain], false),
+            vec![lane(0, true, vec![explored])],
+        )
         .err()
         .unwrap();
     assert!(format!("{error:#}").contains("declares none"), "{error:#}");
@@ -282,12 +325,22 @@ fn frames_the_python_path_refuses_are_refused() -> Result<()> {
     let mut outside = step(0, 2, 1);
     outside["target"]["single_idx"] = json!(2);
     let cases = [
-        (store.add(&outside, |_| {})?, "outside the represented candidate set"),
         (
-            store.add(&step(0, 2, 1), |raw| raw[40..44].copy_from_slice(&1u32.to_le_bytes()))?,
+            store.add(&outside, |_| {})?,
+            "outside the represented candidate set",
+        ),
+        (
+            store.add(&step(0, 2, 1), |raw| {
+                raw[40..44].copy_from_slice(&1u32.to_le_bytes())
+            })?,
             "without the mixture flag",
         ),
-        (store.add(&step(0, 2, 1), |raw| raw.extend(b"BSA1\x01\0\0\0\0\0\0\0\0\0\0\0"))?, "search-advantage twins"),
+        (
+            store.add(&step(0, 2, 1), |raw| {
+                raw.extend(b"BSA1\x01\0\0\0\0\0\0\0\0\0\0\0")
+            })?,
+            "search-advantage twins",
+        ),
         (store.add_raw(br#"{"state": {}}"#)?, "BST4 frames only"),
         (
             {
@@ -305,5 +358,35 @@ fn frames_the_python_path_refuses_are_refused() -> Result<()> {
             .unwrap_or_else(|| panic!("accepted a frame that should fail with {message}"));
         assert!(format!("{error:#}").contains(message), "{error:#}");
     }
+    Ok(())
+}
+
+#[test]
+fn every_chunk_of_lanes_gets_its_slab_of_every_array() -> Result<()> {
+    // Five lanes in chunks of two; the middle array is empty (no rule columns).
+    let layout = Layout {
+        arrays: vec![
+            (Field::EntityFeat, vec![3], 0, 3),
+            (Field::EntityRules, vec![0], 64, 0),
+            (Field::EntityMask, vec![2], 64, 2),
+        ],
+        bytes: 74,
+    };
+    let mut bytes = vec![0u8; 74];
+    let slabs = lane_slabs(&mut bytes, &layout, 5, 2)?;
+    let lengths: Vec<Vec<usize>> = slabs
+        .iter()
+        .map(|part| part.iter().map(|s| s.len()).collect())
+        .collect();
+    assert_eq!(lengths, [[6, 0, 4], [6, 0, 4], [3, 0, 2]]);
+    for (part, slabs) in slabs.into_iter().enumerate() {
+        for slab in slabs {
+            slab.fill(part as u8 + 1);
+        }
+    }
+    let mut expected = vec![0u8; 74];
+    expected[..15].copy_from_slice(&[1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3]);
+    expected[64..].copy_from_slice(&[1, 1, 1, 1, 2, 2, 2, 2, 3, 3]);
+    assert_eq!(bytes, expected);
     Ok(())
 }
