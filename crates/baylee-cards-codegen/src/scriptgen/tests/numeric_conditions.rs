@@ -25,9 +25,15 @@ fn live_life_comparison_is_an_intervening_condition_or_a_conditional_instruction
     for script in [spell, &variant] {
         let body = read(script);
         let ability = &body.abilities[0];
-        let gain = ability.find("Effect::GainLife").unwrap();
-        let condition = ability.find("Effect::IfCondition").unwrap();
-        let draw = ability.find("Effect::DrawCards").unwrap();
+        let gain = ability
+            .find("Effect::gain_life(3)")
+            .expect("gain three life");
+        let condition = ability
+            .find("Effect::IfCondition")
+            .expect("compare live totals");
+        let draw = ability
+            .find("Effect::draw(2)")
+            .expect("draw two cards when it holds");
         assert!(gain < condition && condition < draw);
         assert!(ability.contains(LIFE_COMPARE));
     }
