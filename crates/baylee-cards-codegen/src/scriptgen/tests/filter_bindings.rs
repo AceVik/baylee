@@ -49,7 +49,8 @@ fn filter_bindings_library_search_uses_the_targets_current_name() {
     let body = read(
         "Name:Echo Grove\nManaCost:2 G\nTypes:Sorcery\n\
          A:SP$ Pump | ValidTgts$ Creature.!token | SubAbility$ Find\n\
-         SVar:Find:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Targeted.Permanent+sameName | ChangeNum$ 1",
+         SVar:Find:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Targeted.Permanent+sameName | ChangeNum$ 1\n\
+         Oracle:Search your library for a permanent card that shares target nontoken creature's name, put it onto the battlefield, then shuffle.",
     );
     let ability = &body.abilities[0];
     assert!(
@@ -70,7 +71,8 @@ fn filter_bindings_same_name_search_preserves_cost_count_and_destination() {
     let bought = read(
         "Name:Bought Echo\nManaCost:U\nTypes:Instant\n\
          A:SP$ Pump | Cost$ U Sac<1/Creature/creature> | ValidTgts$ Creature.!token | SubAbility$ Find\n\
-         SVar:Find:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Targeted.sameName | ChangeNum$ 1 | Hidden$ True",
+         SVar:Find:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Targeted.sameName | ChangeNum$ 1 | Hidden$ True\n\
+         Oracle:Search your library for a card that shares target nontoken creature's name, put it onto the battlefield, then shuffle.",
     );
     assert_eq!(
         bought.mandatory_additional_costs,
@@ -87,7 +89,7 @@ fn filter_bindings_same_name_search_preserves_cost_count_and_destination() {
         "Name:Gather Echoes\nManaCost:3 G\nTypes:Sorcery\n\
          A:SP$ Pump | ValidTgts$ Creature | SubAbility$ Find\n\
          SVar:Find:DB$ ChangeZone | Origin$ Library | Destination$ Hand | ChangeType$ Targeted.sameName | ChangeNum$ 3\n\
-         Oracle:Search your library for up to three cards that share the targeted creature's name. Reveal those cards and put them into your hand, then shuffle.",
+         Oracle:Search your library for up to three cards that share the targeted creature's name, reveal those cards, put them into your hand, then shuffle.",
     );
     let search = &gathered.abilities[0];
     assert!(
@@ -95,6 +97,23 @@ fn filter_bindings_same_name_search_preserves_cost_count_and_destination() {
             && search.contains("filter: &Filter::SharesNameWithRemembered")
             && search.contains("finds: &[Find::HAND, Find::HAND, Find::HAND], optional: true }, Effect::ShuffleLibrary { who: PlayerRel::You }]"),
         "{search}"
+    );
+}
+
+#[test]
+fn filter_bindings_same_name_battlefield_search_can_shuffle_first() {
+    let body = read(
+        "Name:Echo Trail\nManaCost:2 G\nTypes:Sorcery\n\
+         A:SP$ Pump | ValidTgts$ Creature | SubAbility$ Find\n\
+         SVar:Find:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Targeted.sameName\n\
+         Oracle:Search your library for a card that shares target creature's name, reveal it, then shuffle and put it onto the battlefield.",
+    );
+    let effect = &body.abilities[0];
+    assert!(
+        effect.contains("Effect::RememberTargetsThen { then: &[Effect::SearchLibrary {")
+            && effect.contains("finds: &[Find::BATTLEFIELD], optional: false")
+            && !effect.contains("Effect::ShuffleLibrary"),
+        "{effect}"
     );
 }
 

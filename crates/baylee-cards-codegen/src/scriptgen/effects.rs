@@ -9915,14 +9915,12 @@ impl Tx<'_> {
                 self.resolve_search_optional(count, &filter, optional, mandatory, up_to)?;
             let name = self.body.filter_static("SEARCH", &filter);
             let finds = vec![find.as_str(); count].join(", ");
-            let entry_before_shuffle = is_own_library
+            let placement_before_shuffle = is_own_library
                 && direct_zone_change
-                && destination == "Battlefield"
-                && count == 1
-                && !any_number
-                && Self::library_entry_before_shuffle(&lower_oracle);
+                && (capture_target || (destination == "Battlefield" && count == 1 && !any_number))
+                && Self::library_placement_before_shuffle(&lower_oracle, destination);
             let search = if is_own_library {
-                let operation = if capture_target || entry_before_shuffle {
+                let operation = if placement_before_shuffle {
                     "SearchLibraryBeforeShuffle"
                 } else {
                     "SearchLibrary"
@@ -9944,12 +9942,12 @@ impl Tx<'_> {
             };
             let shuffle = "Effect::ShuffleLibrary { who: PlayerRel::You }";
             // Capture the target's current name before inspecting the library.
-            let effect = match (capture_target, is_own_library, entry_before_shuffle) {
-                (true, true, _) => {
+            let effect = match (capture_target, placement_before_shuffle) {
+                (true, true) => {
                     format!("Effect::RememberTargetsThen {{ then: &[{search}, {shuffle}] }}")
                 }
-                (true, false, _) => format!("Effect::RememberTargetsThen {{ then: &[{search}] }}"),
-                (false, _, true) => format!("Effect::Sequence(&[{search}, {shuffle}])"),
+                (true, false) => format!("Effect::RememberTargetsThen {{ then: &[{search}] }}"),
+                (false, true) => format!("Effect::Sequence(&[{search}, {shuffle}])"),
                 _ => search,
             };
             return Some(vec![effect]);
@@ -9986,9 +9984,9 @@ impl Tx<'_> {
         None
     }
 
-    /// A battlefield destination alone does not determine the shuffle order.
+    /// The destination alone does not determine the shuffle order.
     /// Match a single own-library search with an explicit placement before it.
-    fn library_entry_before_shuffle(oracle: &str) -> bool {
+    fn library_placement_before_shuffle(oracle: &str, destination: &str) -> bool {
         let mut searches = oracle.split("search your library for ").skip(1);
         let Some(search) = searches.next().and_then(|text| text.split('.').next()) else {
             return false;
@@ -10002,9 +10000,13 @@ impl Tx<'_> {
         !before.contains("shuffle")
             && placement
                 .split_once(", then shuffle")
-                .is_some_and(|(put, _)| {
-                    put.ends_with(" onto the battlefield")
-                        || put.ends_with(" onto the battlefield tapped")
+                .is_some_and(|(put, _)| match destination {
+                    "Battlefield" => {
+                        put.ends_with(" onto the battlefield")
+                            || put.ends_with(" onto the battlefield tapped")
+                    }
+                    "Hand" => put.ends_with(" into your hand"),
+                    _ => false,
                 })
     }
 
