@@ -54,7 +54,9 @@ pub(super) fn resume_inner(
             return super::tap_group::resume(state, res, &selection, chosen);
         }
         AwaitingOp::SkipDraw { source } => {
-            if let Some((player, next)) = state.draw_choice_answered(source, chosen) {
+            if let Some((player, next)) =
+                state.draw_choice_answered(source, chosen, res.mana_ability)
+            {
                 res.awaiting = Some(AwaitingOp::SkipDraw { source: next });
                 return Flow::Wait(state.draw_offer_question(player, next));
             }

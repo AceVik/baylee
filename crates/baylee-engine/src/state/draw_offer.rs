@@ -780,10 +780,21 @@ impl GameState {
     /// question: `(player, question)`. `None` once the queue is empty.
     #[doc(hidden)]
     pub fn next_draw_offer(&mut self) -> Option<(PlayerId, DrawReplacement)> {
+        self.next_draw_offer_with_deferred_miracle(false)
+    }
+
+    /// Settle ordinary draws while an announcement postpones a miracle
+    /// reveal (CR 121.8). The reveal itself stays queued.
+    pub(crate) fn next_draw_offer_with_deferred_miracle(
+        &mut self,
+        defer: bool,
+    ) -> Option<(PlayerId, DrawReplacement)> {
         loop {
-            if let Some(&(player, card)) = self.pending_miracle.front() {
-                if self.miracle_cost_in_hand(player, card).is_some()
-                    && let Some(reference) = self.source_identity(card)
+            if !defer && let Some(&(player, reference)) = self.pending_miracle.front() {
+                if self.source_identity(reference.object) == Some(reference)
+                    && self
+                        .miracle_cost_in_hand(player, reference.object)
+                        .is_some()
                 {
                     return Some((player, DrawReplacement::MiracleReveal(reference)));
                 }
@@ -1648,20 +1659,21 @@ impl GameState {
         &mut self,
         replacement: DrawReplacement,
         skip: bool,
+        defer_miracle: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
         if let DrawReplacement::MiracleReveal(card) = replacement {
             if let Some((player, pending)) = self.pending_miracle.pop_front()
-                && pending == card.object
+                && pending == card
                 && skip
-                && self.source_identity(pending) == Some(card)
+                && self.source_identity(pending.object) == Some(card)
             {
                 self.reveal_miracle(player, card);
             }
-            return self.next_draw_offer();
+            return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
         if let DrawReplacement::Commander(commander) = replacement {
             self.answer_commander_draw(commander, skip);
-            return self.next_draw_offer();
+            return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
         if let DrawReplacement::Deny { payer, life } = replacement {
             if skip && self.can_pay_life(payer, i32::from(life)) {
@@ -1675,16 +1687,16 @@ impl GameState {
             {
                 remaining.remove(index);
             }
-            return self.next_draw_offer();
+            return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
         let DrawReplacement::Skip(source) = replacement else {
-            return self.next_draw_offer();
+            return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         };
         let &(front_player, _) = self.draws_to_offer.front()?;
         let player = self.draw_front.active_drawer.unwrap_or(front_player);
         if self.has_left(player) {
             self.draw_front = FrontDraw::default();
-            return self.next_draw_offer();
+            return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
         if skip {
             let skip_rule = self.replacement_rules.iter().find_map(|r| {
@@ -1756,7 +1768,7 @@ impl GameState {
         } else {
             self.draw_front.declined.push(source);
         }
-        self.next_draw_offer()
+        self.next_draw_offer_with_deferred_miracle(defer_miracle)
     }
 
     /// The cards named in answer to a question about the front draw, then
@@ -1766,12 +1778,13 @@ impl GameState {
         &mut self,
         replacement: DrawReplacement,
         chosen: &[ObjectId],
+        defer_miracle: bool,
     ) -> Option<(PlayerId, DrawReplacement)> {
         let &(front_player, _) = self.draws_to_offer.front()?;
         let player = self.draw_front.active_drawer.unwrap_or(front_player);
         if self.has_left(player) {
             self.draw_front = FrontDraw::default();
-            return self.next_draw_offer();
+            return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
         match replacement {
             DrawReplacement::Skip(_)
@@ -1905,7 +1918,7 @@ impl GameState {
                 }
             }
         }
-        self.next_draw_offer()
+        self.next_draw_offer_with_deferred_miracle(defer_miracle)
     }
 
     /// One card of the front entry is done with, and so is what the

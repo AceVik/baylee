@@ -882,7 +882,7 @@ pub(super) fn resume_yes_no_inner(
         let Some(AwaitingOp::SkipDraw { source }) = res.awaiting.take() else {
             unreachable!("just matched")
         };
-        if let Some((player, next)) = state.draw_offer_answered(source, answer) {
+        if let Some((player, next)) = state.draw_offer_answered(source, answer, res.mana_ability) {
             res.awaiting = Some(AwaitingOp::SkipDraw { source: next });
             return Flow::Wait(state.draw_offer_question(player, next));
         }

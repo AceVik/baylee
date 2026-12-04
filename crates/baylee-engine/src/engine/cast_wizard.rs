@@ -1061,6 +1061,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// Starts a miracle cast (CR 702.94): timing-free, at the miracle
     /// cost; targets and other choices still run through the wizard.
+    #[cfg(test)]
     pub(crate) fn start_miracle_cast(
         &mut self,
         player: PlayerId,
