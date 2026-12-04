@@ -354,8 +354,13 @@ einrichten, dass auf anderen Branches keine CI ausgeführt wird. Nur in PRs
 werden sie ausgeführt. Aber sie muss nicht grün sein um gemergt zu werden").
 No workflow has a push trigger for a branch other than main, whose push run
 is what a release promotes, and a workflow written on a branch adds none
-either. A pull request's run is superseded by its next push. Nothing on main
-requires a check: its one ruleset (`main: no force-push, no deletion`) blocks
+either. A newer push supersedes the run in progress, on a pull request and on
+main alike (owner, 04.12.2026): `ci` and `central-native-integration` cancel on
+every ref but a tag, `codeql` always, and the release workflow never does.
+The one run that must not be lost is the version-bump commit's
+(`chore(release): …`, §"Cutting one" step 2): a push of that commit is a
+concurrency group of its own, keyed by its SHA, so a later merge cannot cancel
+its verdict. Nothing on main requires a check: its one ruleset (`main: no force-push, no deletion`) blocks
 force pushes and deletion only.
 
 Code scanning is `.github/workflows/codeql.yml`, an advanced setup since
@@ -571,7 +576,7 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
 
 When the Mac is away, `gh variable delete MACOS_RUNNER` (and
 `MACOS_RELEASE_RUNNER` before a tag). A job already queued for `baylee-vm`
-keeps waiting (up to 24 hours, and a push run is never cancelled), so cancel
+keeps waiting (up to 24 hours), so cancel
 the run and re-run it: a re-run reads the variable anew. Back with
 `gh variable set MACOS_RUNNER --body self-hosted`.
 

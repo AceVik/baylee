@@ -47,17 +47,28 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
-# One run per event and ref at a time. On main a running run is never
-# cancelled: on 24.09.2026 eleven heads in a row were cancelled by the next
-# integration and main went two hours without a verdict, and the version-bump
-# commit a release is tagged on needs its run to finish. GitHub keeps one
-# pending run per group, so a burst of pushes still costs one run in progress
-# plus the newest queued. Everything else (a PR, a dispatch, the nightly) is
-# superseded by its next run. The event is in the key so a nightly never takes
-# the pending slot of a main push.
+# One run per event and ref at a time, and a newer run takes the place of the
+# one in progress (owner, 04.12.2026: a new commit cancels the run of the
+# commit before it, on a pull request and on main alike). A merge burst on main
+# therefore costs the run of its last head and no more. Two exceptions:
+#
+# - A tag is never superseded (`refs/tags/`; no run starts there today, the
+#   test is the rule written down).
+# - The version-bump commit a release is tagged on (`chore(release): …`) needs
+#   its own push run to finish green (`release.yml` promotes only that run), so
+#   a push of it is a group of its own, keyed by the SHA: a merge that follows
+#   neither cancels it nor waits for it. Until the tag is pushed nothing else
+#   should land on main anyway, but a slip no longer costs the verdict.
+#
+# The event is in the key so a nightly never cancels a main push, nor the
+# other way round. History: on 24.09.2026 eleven heads in a row were cancelled
+# by the next integration and main went two hours without a verdict, which is
+# why main once finished every run; with CI only in pull requests and on main,
+# and a release resting on one pinned commit, the verdict of every head is not
+# worth the runners (`docs/releasing.md` §"CI").
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release)') && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   # What changed, so a job runs only when its inputs did (`cargo dev ci-changes`,
