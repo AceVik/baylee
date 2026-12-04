@@ -345,6 +345,7 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "W17/amonkhet-welcome-deck-red", text: include_str!("../../../../data/decks/precon/W17/amonkhet-welcome-deck-red.txt") },
     Precon { key: "W17/amonkhet-welcome-deck-white", text: include_str!("../../../../data/decks/precon/W17/amonkhet-welcome-deck-white.txt") },
     Precon { key: "WC01/tom-van-de-logt-machine-head", text: include_str!("../../../../data/decks/precon/WC01/tom-van-de-logt-machine-head.txt") },
+    Precon { key: "WC02/raphael-levy-le-wonder-goose", text: include_str!("../../../../data/decks/precon/WC02/raphael-levy-le-wonder-goose.txt") },
     Precon { key: "WC04/aeo-paquette-affinity", text: include_str!("../../../../data/decks/precon/WC04/aeo-paquette-affinity.txt") },
     Precon { key: "WC04/gabriel-nassif-blue-white-anti-affinity-control", text: include_str!("../../../../data/decks/precon/WC04/gabriel-nassif-blue-white-anti-affinity-control.txt") },
     Precon { key: "WC04/julien-nuijten-green-white-astral-slide", text: include_str!("../../../../data/decks/precon/WC04/julien-nuijten-green-white-astral-slide.txt") },

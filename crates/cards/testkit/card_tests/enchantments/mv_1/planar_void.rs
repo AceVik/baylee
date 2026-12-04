@@ -15,7 +15,7 @@ fn planar_void_exiles_cards_from_both_graveyards_after_they_arrive() {
         &[],
     );
     cast_with_floating(&mut engine, P0, index::THOUGHT_SCOUR);
-    drive(&mut engine, &[], &[P1], &[], true);
+    engine.apply(P0, PlayerAction::ChoosePlayer(P1)).unwrap();
     pass_until(&mut engine, |engine| {
         in_graveyard(engine, P0, index::THOUGHT_SCOUR).is_some()
     });
