@@ -134,8 +134,11 @@ fn gaddock_teeg_checks_the_cast_half_of_a_split_card() {
             );
             let assault = options
                 .iter()
-                .position(|option| option.kind == CastModeKind::Face(0) && option.cost.cmc() == 1)
-                .unwrap();
+                .position(|option| {
+                    matches!(option.kind, CastModeKind::Normal | CastModeKind::Face(0))
+                        && option.cost.cmc() == 1
+                })
+                .expect("Assault costs one red mana");
             engine.apply(p0, PlayerAction::ChooseMode(assault)).unwrap();
         }
         assert!(
