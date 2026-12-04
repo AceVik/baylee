@@ -190,6 +190,13 @@ def main() -> None:
                     'and step ahead of the model (same batches, bitwise the same run); -1: the cores less two, '
                     'as many as half of /dev/shm and of the available memory hold (`loader_workers`); '
                     '0: this process. Each holds at most one batch in /dev/shm')
+    ap.add_argument('--collation',choices=('python','native'),default='python',
+                    help='native: the Rust service (trajectory_cache4 collate) decodes, pads and writes every batch '
+                    'of the full-collection passes and episode steps on --collation-threads threads, one batch '
+                    'ahead of the model, bit for bit the batches of the Python path; python: the forked '
+                    '--loader-workers (kept selectable for one release)')
+    ap.add_argument('--collation-threads',type=int,default=-1,
+                    help='With --collation native: threads of the service; -1: the cores less two, at least one')
     ap.add_argument('--seed',type=int,default=31431)
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
@@ -200,6 +207,8 @@ def main() -> None:
         ap.error('--episode-batch must be non-negative and --audit-every positive')
     if args.loader_workers<-1:
         ap.error('--loader-workers must be -1 (automatic) or more')
+    if args.collation_threads<-1 or args.collation_threads==0:
+        ap.error('--collation-threads must be -1 (automatic) or positive')
     if args.advantage_breakdown and not (args.audit_only or args.gradient_probe):
         ap.error('--advantage-breakdown reports an audit: use it with --audit-only or --gradient-probe')
     if args.audit_batch_size<0:
@@ -233,9 +242,15 @@ def main() -> None:
     # Every core this process may run on, unless the operator caps it with OMP_NUM_THREADS.
     torch.set_num_threads(int(os.environ.get('OMP_NUM_THREADS') or cores))
     shm,available=host_budget()
-    workers=loader_workers(args.loader_workers,cores,max(audit_lanes,args.batch_size),args.unroll,shm,available)
-    print(f'[loader] cores={cores} collation_workers={workers} shm_gib={shm/2**30:.1f} '
-          f'available_gib={available/2**30:.1f}',flush=True)
+    native=0
+    if args.collation=='native':
+        # One process writes every batch: no forked workers, nothing but the batches ahead in /dev/shm.
+        native=args.collation_threads if args.collation_threads>0 else max(1,cores-2)
+        workers=0
+    else:
+        workers=loader_workers(args.loader_workers,cores,max(audit_lanes,args.batch_size),args.unroll,shm,available)
+    print(f'[loader] cores={cores} collation={args.collation} collation_threads={native} collation_workers={workers} '
+          f'shm_gib={shm/2**30:.1f} available_gib={available/2**30:.1f}',flush=True)
     torch.manual_seed(args.seed)
     import random
     import numpy as np
@@ -265,8 +280,10 @@ def main() -> None:
         dataset=D4.TrajectoryDataset4(Path(args.rollout_data).expanduser(),split='train',
                                      encoder_version=source['encoder_version'],unroll_len=args.unroll,max_shards=0)
         resources.callback(dataset.store.close)
-        # Every full-collection pass and step reads its rows through these workers; same batches.
+        # Every full-collection pass and step reads its rows through these workers or the native
+        # service; same batches.
         dataset.collate_workers=workers
+        dataset.native_collation=native
         if dataset.structure.digest!=net.rules.digest:
             raise ValueError('Rollout and policy rule catalogs differ')
         from policy_training4.admission import select_learner_histories, check_audit
@@ -293,6 +310,7 @@ def main() -> None:
                 if fit_data.fingerprint==dataset.fingerprint:
                     raise ValueError('Critic pre-fit data is this collection; fitting on it needs --critic-prefit-same-data')
                 fit_data.collate_workers=workers
+                fit_data.native_collation=native
                 net_histories(fit_data)
             prefit=critic_prefit(critic or net,dataset,device,audit_lanes,args.critic_prefit_steps,
                                  args.critic_prefit_lr,args.critic_prefit_batch,args.critic_prefit_stride,args.seed,
