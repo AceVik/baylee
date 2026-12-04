@@ -59,6 +59,7 @@ pub struct ChatNews {
 
 /// What stands behind the table.
 #[derive(Resource, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[allow(clippy::struct_excessive_bools)] // independent facts about what stands behind
 pub struct Behind {
     /// A lobby stands behind the table, to draw the settings over it: a
     /// client seated straight into its game has none.
@@ -69,6 +70,9 @@ pub struct Behind {
     /// The lobby's entrance is moving the screen under the pointer
     /// (`lobby::entrance`): the wheel holds still meanwhile.
     pub entrance: bool,
+    /// The table is a local Advent puzzle (`advent_duel`), whose own overlay
+    /// says how it ended instead of the finish screen.
+    pub advent_puzzle: bool,
 }
 
 /// Where the interface around the table writes [`OuterKeys`], [`ChatNews`]

@@ -58,6 +58,7 @@ impl Table {
             .init_resource::<Duel>()
             .init_state::<DuelPhase>()
             .add_message::<DuelReport>()
+            .add_message::<crate::Sent>()
             .insert_resource(InstalledHost(Box::new(Stage {
                 inbox: inbox.clone(),
                 told: told.clone(),

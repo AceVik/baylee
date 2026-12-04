@@ -307,10 +307,10 @@ pub(crate) fn spawn_finish(
     texts: Option<Res<crate::cardtext::CardTexts>>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
-    #[cfg(not(target_arch = "wasm32"))] advent: Option<Res<crate::advent_duel::AdventDuel>>,
+    behind: Option<Res<crate::outside::Behind>>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if advent.is_some_and(|a| a.is_active()) {
+    // A local Advent puzzle says how it ended in its own overlay.
+    if behind.is_some_and(|b| b.advent_puzzle) {
         return;
     }
     let (Some(result), Some(fonts)) = (duel.ending(), fonts) else {
