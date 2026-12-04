@@ -25,7 +25,14 @@ fn commander_draw_casting_of_bones_offers_only_cards_actually_drawn() {
             &[(ManaColor::Black, 2), (ManaColor::Colorless, 3)],
         );
         cast_with_floating(&mut engine, owner, aura);
-        aim_at(&mut engine, owner, bear);
+        engine
+            .apply(
+                owner,
+                PlayerAction::ChooseObjects {
+                    objects: vec![bear],
+                },
+            )
+            .unwrap();
         pass_until(&mut engine, |e| at_rest(e, owner));
 
         let location = ZoneLocation::Library(owner);
