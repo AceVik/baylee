@@ -810,7 +810,9 @@ fn main() -> anyhow::Result<()> {
             } else {
                 args.model.with_extension("onnx.json")
             };
-            let metadata = fs::read(metadata_path)?;
+            let metadata = fs::read(&metadata_path).with_context(|| {
+                format!("reading the model metadata {}", metadata_path.display())
+            })?;
             anyhow::ensure!(
                 Some(shadow::sha(&metadata))
                     == model_identity.as_ref().map(|i| i.metadata_sha256.clone()),

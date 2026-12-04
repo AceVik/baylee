@@ -636,7 +636,12 @@ fn load_player(
     } else {
         path.to_path_buf()
     };
-    let meta: Value = serde_json::from_slice(&fs::read(model.with_extension("onnx.json"))?)?;
+    let metadata = model.with_extension("onnx.json");
+    let meta: Value = serde_json::from_slice(
+        &fs::read(&metadata)
+            .with_context(|| format!("reading the model metadata {}", metadata.display()))?,
+    )
+    .with_context(|| format!("parsing the model metadata {}", metadata.display()))?;
     anyhow::ensure!(
         meta["encoder_version"] == 3,
         "--legacy-v3 requires encoder 3"

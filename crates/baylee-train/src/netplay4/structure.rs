@@ -1,6 +1,7 @@
 //! The card catalog an exported model was trained on, bound to the one this
 //! build compiles (`docs/trained-ai.md` §"Card catalog compatibility").
 use crate::cardstructure::{Forest, compat, digest, refs::RuleRef};
+use anyhow::Context as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -169,7 +170,9 @@ pub(super) fn load(
     read: CatalogRead4,
     table_ablation: Option<serde_json::Value>,
 ) -> anyhow::Result<RuleRoots> {
-    let forest: Forest = serde_json::from_slice(&std::fs::read(path)?)?;
+    let reading = || format!("reading the card structure {}", path.display());
+    let bytes = std::fs::read(path).with_context(reading)?;
+    let forest: Forest = serde_json::from_slice(&bytes).with_context(reading)?;
     anyhow::ensure!(
         forest.version == 1 && digest(&forest)? == expected,
         "card structure manifest mismatch"
