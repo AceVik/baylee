@@ -270,10 +270,10 @@ pub fn sync_replay_bar(
     bars: Query<Entity, BarParts>,
     hud_root: Query<Entity, With<HudRoot>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
-    social: Option<Res<crate::social::SocialHost>>,
+    chat_news: Option<Res<crate::outside::ChatNews>>,
 ) {
     let lang = Lang::of(&settings.lang);
-    let chat_door = social.as_ref().is_some_and(|s| s.machine().is_some());
+    let chat_door = chat_news.as_ref().is_some_and(|news| news.door);
     let window_w =
         crate::hud::scale::window_space(&windows, ui_scale.as_deref()).map_or(1200, |w| w.x as i32);
     // The duel keeps its last replay status after the table closed, until
@@ -1372,20 +1372,17 @@ pub fn replay_keys(
     prefs: Res<crate::prefs::Prefs>,
     duel: Res<Duel>,
     phase: Res<State<crate::DuelPhase>>,
-    desk: Option<Res<crate::report::ReportDesk>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
     ui: Res<BarUi>,
     mut asks: ResMut<ReplayAsks>,
-    lobby: Option<Res<crate::LobbyState>>,
 ) {
     use baylee_client_core::prefs::Action;
     let Some(status) = duel.replay.as_ref() else {
         return;
     };
-    // The settings over the replay have every key (`lobby::table_settings`).
-    if desk.is_some_and(|desk| desk.holds_keyboard())
-        || duel.browser.is_typing()
-        || lobby.is_some_and(|l| l.settings_over_table())
-    {
+    // The report form and the settings over the replay have every key
+    // (`lobby::table_settings`).
+    if outside.is_some_and(|o| o.report || o.settings_over_table) || duel.browser.is_typing() {
         return;
     }
     let fired = crate::keys::Fired::of(&keys, prefs.keymap());

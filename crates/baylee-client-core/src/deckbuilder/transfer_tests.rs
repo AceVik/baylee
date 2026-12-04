@@ -66,7 +66,7 @@ fn texts(lines: &[super::transfer::Line]) -> String {
 fn import(b: &mut DeckBuilder, text: &str) {
     b.open_import();
     b.import_paste(text);
-    assert!(b.import_confirm(Lang::En), "{:?}", b.transfer());
+    assert!(b.import_take(Lang::En), "{:?}", b.transfer());
 }
 
 #[test]
@@ -79,6 +79,17 @@ fn the_moxfield_sample_imports_and_reports_what_the_pool_lacks() {
         before.starts_with("Read as Moxfield. Rows: 129 · Cards: 129"),
         "{before}"
     );
+    // The pool lacks most of the sample, so the import asks before it
+    // leaves them out; the second press is the yes.
+    assert!(!b.import_confirm(Lang::En), "asked first");
+    assert_eq!(
+        b.import_review().and_then(super::transfer::Review::asking),
+        Some(super::transfer::Asking {
+            unknown: 125,
+            unsaved: false
+        })
+    );
+    assert!(b.entries(Zone::Main).is_empty(), "nothing taken yet");
     assert!(b.import_confirm(Lang::En));
 
     // `Archangel Avacyn / Avacyn, the Purifier` reached the pool's row for
@@ -96,15 +107,18 @@ fn the_moxfield_sample_imports_and_reports_what_the_pool_lacks() {
     assert_eq!(garden.print.finish, Some(baylee_core::preset::Finish::Foil));
     assert_eq!(garden.print.collector_number.as_deref(), Some("250s"));
 
-    // Every other card is missing, named, and blocks the save.
-    assert_eq!(b.missing().len(), 125);
-    assert!(
-        !b.saveable(),
-        "a deck missing cards must not save over them"
-    );
+    // Every other card was left out, knowingly and by name: the deck holds
+    // nothing the pool lacks, so nothing stands between it and a save.
+    assert!(b.missing().is_empty(), "{:?}", b.missing());
     let report = texts(&b.import_lines(Lang::En));
-    assert!(report.contains("Imported from Moxfield. Rows: 129 · Cards: 129"));
-    assert!(report.contains("Not in this gateway's card pool: 125."));
+    assert!(
+        report.contains("Imported from Moxfield. Rows: 4 · Cards: 4"),
+        "{report}"
+    );
+    assert!(
+        report.contains("Left out, not in this gateway's card pool: 125"),
+        "{report}"
+    );
     assert!(report.contains("  Aether Channeler"));
     assert!(report.contains("  and 117 more"));
     assert!(report.contains("The file names no deck, so it is called “Imported deck”."));
@@ -328,6 +342,59 @@ fn a_saved_export_never_replaces_a_file_that_is_there() {
     assert_eq!(second, dir.join("Deck (2).txt"));
     assert_eq!(std::fs::read_to_string(&first).unwrap(), "one");
     assert_eq!(std::fs::read_to_string(&second).unwrap(), "two");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A file dropped on the import dialog is read as a paste is, whatever it is
+/// called; a file that is no text is said to be none, and neither that nor a
+/// file too large costs a list that was already read.
+#[test]
+fn a_dropped_file_is_read_as_a_paste_and_a_picture_is_said_to_be_none() {
+    let dir = std::env::temp_dir().join(format!("baylee-drop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let list = dir.join("elves.dec");
+    std::fs::write(&list, "\u{feff}4 Forest\n1 Lightning Bolt\n").expect("written");
+    let picture = dir.join("deck.png");
+    std::fs::write(&picture, [0x89, b'P', b'N', b'G', 0, 0, 0, 13]).expect("written");
+    let film = dir.join("film.txt");
+    std::fs::write(&film, "1 Forest\n".repeat(40_000)).expect("written");
+
+    let read = super::transfer::read_deck_file(&list).expect("read");
+    assert_eq!(
+        read.as_deref(),
+        Some("4 Forest\n1 Lightning Bolt\n"),
+        "the text, without an editor's byte-order mark"
+    );
+    assert_eq!(
+        super::transfer::read_deck_file(&picture).expect("read"),
+        None
+    );
+    let long = super::transfer::read_deck_file(&film)
+        .expect("read")
+        .expect("text");
+    assert_eq!(
+        long.len(),
+        baylee_deckio::MAX_DOCUMENT_BYTES + 1,
+        "never more than one byte past the limit is read"
+    );
+
+    let mut b = builder();
+    b.open_import();
+    b.import_file(None);
+    assert!(
+        texts(&b.import_lines(Lang::En)).contains("not text"),
+        "{}",
+        texts(&b.import_lines(Lang::En))
+    );
+    b.import_file(read.as_deref());
+    assert_eq!(b.import_review().map(|r| r.rows().len()), Some(2));
+    // A wrong file dropped on a list that was read leaves the list alone.
+    b.import_file(None);
+    assert_eq!(b.import_review().map(|r| r.rows().len()), Some(2));
+    // A file too large is refused as a paste too large is.
+    b.import_file(Some(&long));
+    assert!(texts(&b.import_lines(Lang::En)).contains("too large"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

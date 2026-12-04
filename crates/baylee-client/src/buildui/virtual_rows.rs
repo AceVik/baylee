@@ -13,6 +13,7 @@ use super::{Env, Kit, LobbyState, PoolView};
 use crate::hud::UiFonts;
 use crate::lobby::List;
 use crate::shellkit::{Frame, ShellMetrics};
+use baylee_client_core::deckbuilder::transfer::ImportZone;
 use baylee_client_core::deckbuilder::{Grouping, Section, SectionKey, Zone};
 use bevy::prelude::*;
 use bevy::ui::CalculatedClip;
@@ -34,6 +35,12 @@ enum Item {
     /// A deck row: its index in `entries(zone)`, and its place among the
     /// drawn rows.
     Deck(usize, usize),
+    /// A list's heading in the import's review: which list, and its copies.
+    ImportHead(ImportZone, u64),
+    /// A row of the import's review: its index in `Review::rows`.
+    ImportRow(usize),
+    /// A pool card the import's search found: its slot.
+    ImportFound(usize),
 }
 
 /// A virtual list: what is in it, where each item stands, and which are
@@ -259,6 +266,67 @@ pub(super) fn deck(commands: &mut Commands, env: &Env, zone: Zone, sections: &[S
     spawn_list(commands, env, list, env.scrolled.get(List::Deck))
 }
 
+/// The import's review: every list of the read deck under its heading, in
+/// `sections` (`Review::sections`).
+pub(super) fn import_rows(
+    commands: &mut Commands,
+    env: &Env,
+    sections: &[baylee_client_core::deckbuilder::transfer::Section],
+) -> Entity {
+    let (row, head) = (env.deck_pitch(), env.head_pitch());
+    let mut items = Vec::new();
+    let mut tops = Vec::new();
+    let mut heights = Vec::new();
+    let mut y = 0.0;
+    for section in sections {
+        items.push(Item::ImportHead(section.zone, section.copies));
+        tops.push(y);
+        heights.push(head);
+        y += head;
+        for &at in &section.rows {
+            items.push(Item::ImportRow(at));
+            tops.push(y);
+            heights.push(row);
+            y += row;
+        }
+    }
+    let list = VirtualList {
+        items,
+        tops,
+        heights,
+        m: env.kit.m,
+        german: env.kit.german,
+        zone: Zone::Main,
+        mounted: BTreeMap::new(),
+        last_from: -1.0,
+        last_to: -1.0,
+    };
+    spawn_list(commands, env, list, env.scrolled.get(List::ImportRows))
+}
+
+/// What the import's search found: one row per pool card of `slots`.
+pub(super) fn import_found(commands: &mut Commands, env: &Env, slots: &[usize]) -> Entity {
+    let pitch = env.pool_pitch();
+    let mut tops = Vec::new();
+    let mut y = 0.0;
+    for _ in slots {
+        tops.push(y);
+        y += pitch;
+    }
+    let list = VirtualList {
+        items: slots.iter().map(|&slot| Item::ImportFound(slot)).collect(),
+        heights: vec![pitch; slots.len()],
+        tops,
+        m: env.kit.m,
+        german: env.kit.german,
+        zone: Zone::Main,
+        mounted: BTreeMap::new(),
+        last_from: -1.0,
+        last_to: -1.0,
+    };
+    spawn_list(commands, env, list, env.scrolled.get(List::ImportFound))
+}
+
 fn mount(
     commands: &mut Commands,
     kit: Kit,
@@ -302,6 +370,17 @@ fn mount(
         Item::Deck(at, order) => rows::deck_row(
             commands, kit, state, prefs, list.zone, at, order, top, height,
         ),
+        Item::ImportHead(zone, copies) => Some(rows::import_head(
+            commands,
+            kit,
+            state.lobby.lang(),
+            zone,
+            copies,
+            top,
+            height,
+        )),
+        Item::ImportRow(at) => rows::import_row(commands, kit, state, at, top, height),
+        Item::ImportFound(slot) => rows::import_found(commands, kit, state, slot, top, height),
     };
     if let Some(row) = row {
         commands.entity(parent).add_child(row);

@@ -141,14 +141,14 @@ pub fn run() {
     // What this build refuses to let a driver do. Empty everywhere but on a
     // phone, where one feature bit keeps bevy off a compute shader PowerVR's
     // compiler aborts on; `crate::gpu::disabled_features` has the whole
-    // chain. Set unconditionally because `None` *is* the default — so on a
-    // desktop this line builds exactly the `RenderPlugin` bevy would have.
+    // chain. And what a software rasteriser is asked for: WebGPU's features
+    // and limits, where bevy would ask for every one it lists and lavapipe
+    // lists one wgpu cannot turn on (`crate::gpu::render_settings`). On a
+    // desktop with a GPU this builds exactly the `RenderPlugin` bevy would
+    // have, after one look at the adapter.
+    let (render, probe) = crate::gpu::render_settings();
     let plugins = plugins.set(bevy::render::RenderPlugin {
-        render_creation: bevy::render::settings::WgpuSettings {
-            disabled_features: crate::gpu::disabled_features(),
-            ..default()
-        }
-        .into(),
+        render_creation: render.into(),
         ..default()
     });
 
@@ -171,6 +171,17 @@ pub fn run() {
     app.add_plugins(plugins).add_plugins(DuelPlugin {
         config: DuelConfig::default(),
     });
+    // What the renderer's settings were decided from, said once the logger
+    // exists (`/health` names the adapter bevy then got).
+    if let Some(probe) = probe {
+        app.insert_resource(probe);
+    }
+    app.add_systems(Startup, crate::gpu::say_what_was_probed);
+    // The music and the arrival's cover, at a table seated straight into
+    // its game as behind the lobby: they follow the lobby's screens too, so
+    // they stand above the duel and are not its to install.
+    crate::music::install(&mut app);
+    crate::arrival::install(&mut app);
     // How often a frame is drawn, and the device's other graphics and sound
     // knobs (`crate::quality`). After the plugins: it writes `WinitSettings`,
     // which `WinitPlugin` installs.

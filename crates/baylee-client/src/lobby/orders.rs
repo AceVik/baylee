@@ -138,6 +138,7 @@ pub(crate) const CREATE: TabOrder = TabOrder {
         "mulligans",
         "loops",
         "password",
+        "spectators",
         "clock",
         "cancel",
         "open",
@@ -171,7 +172,22 @@ pub(crate) const PICKER: TabOrder = TabOrder {
 /// The chair sheet (§1.3 "Chair sheet (LLM seat)").
 pub(crate) const CHAIR: TabOrder = TabOrder {
     name: "chair",
-    stops: &["controls", "remove", "cancel", "seat"],
+    stops: &[
+        "controls",
+        "adapter",
+        "add",
+        "key",
+        "key-keep",
+        "key-forget",
+        "model",
+        "effort",
+        "keep",
+        "deck",
+        "recheck",
+        "remove",
+        "cancel",
+        "seat",
+    ],
     modal: true,
 };
 
@@ -182,8 +198,7 @@ pub(crate) const MENU: TabOrder = TabOrder {
     modal: true,
 };
 
-/// Every table this module holds (`focus::TABLES` lists them by name).
-#[cfg(test)]
+/// Every table this module holds ([`register`] adds them to the walker's).
 pub(crate) const ALL: [&TabOrder; 11] = [
     &PLAY,
     &DECKS,
@@ -197,6 +212,49 @@ pub(crate) const ALL: [&TabOrder; 11] = [
     &CHAIR,
     &MENU,
 ];
+
+/// Adds every table the lobby, its settings, the builder and the report form
+/// draw to the ones the shell's walker knows (`shellkit::focus::TabTables`).
+pub(crate) fn register(app: &mut App) {
+    crate::shellkit::focus::register(app, &ALL);
+    crate::shellkit::focus::register(
+        app,
+        &[
+            #[cfg(not(target_arch = "wasm32"))]
+            &super::deck_appearance::ORDER,
+            #[cfg(not(target_arch = "wasm32"))]
+            &super::advent::ORDER,
+            #[cfg(not(target_arch = "wasm32"))]
+            &super::ranked_profile::ORDER,
+            #[cfg(not(target_arch = "wasm32"))]
+            &super::invites::ORDER,
+            #[cfg(not(target_arch = "wasm32"))]
+            &super::invites::CONFIRM,
+            &super::front::keys::GATEWAY,
+            &super::front::keys::SIGN_IN,
+            &super::front::keys::CREATE,
+            &super::front::keys::GUEST,
+            &super::front::keys::NEW_PASSWORD,
+            &super::front::keys::TERMS,
+            &super::front::keys::ABOUT,
+            &super::memorial::ALBUM_ORDER,
+            &crate::settingsui::keys::SETTINGS,
+            &crate::settingsui::keys::PROFILE_SHEET,
+            #[cfg(not(target_arch = "wasm32"))]
+            &super::ranked::ORDER,
+            &super::echoes::keys::ORDER,
+            &super::echoes::keys::CONFIRM,
+            &super::echoes::keys::INSPECT,
+            &super::echoes::keys::REWARD,
+            &crate::buildui::BUILDER_ORDER,
+            &crate::buildui::BUILDER_SHEET_ORDER,
+            // The report sheet, over the lobby or the table (window B).
+            &crate::report::REPORT,
+            &crate::report::REPORT_CONFIRM,
+            &crate::buildui::cardwindow::CARD_ORDER,
+        ],
+    );
+}
 
 /// Puts a stop of `order` on a control (its hit wrapper, which carries its
 /// press).
@@ -275,13 +333,17 @@ pub(crate) fn items_of(
 mod tests {
     use super::*;
 
-    /// Every order is in the kit's list, so its stops are walked at all.
+    /// Every order is one the walker knows once the lobby registered them,
+    /// so its stops are walked at all.
     #[test]
     fn every_order_is_one_the_walker_knows() {
+        let mut app = App::new();
+        register(&mut app);
+        let known = app.world().resource::<crate::shellkit::focus::TabTables>();
         for order in ALL {
             assert!(
-                crate::shellkit::focus::table(order.name).is_some(),
-                "{} is not in focus::TABLES",
+                known.table(order.name).is_some(),
+                "{} is not registered",
                 order.name
             );
         }

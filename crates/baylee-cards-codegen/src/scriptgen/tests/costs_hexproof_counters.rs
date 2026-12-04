@@ -1,5 +1,85 @@
 use super::*;
 
+#[test]
+fn wave2_mana_cost_activation_zone_is_part_of_the_restriction() {
+    let restricted = read(
+        "Name:Orchard Lathe\nManaCost:2\nTypes:Artifact\n\
+         A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature,Activated.Artifact+inZoneBattlefield",
+    );
+    assert!(restricted.abilities[0].contains("ManaUse::SpellsOrAbilities"));
+    assert!(restricted.abilities[0].contains(".for_abilities_matching(&SPEND_ABILITY"));
+    assert!(
+        restricted
+            .statics
+            .contains("Filter::And(&[Filter::ARTIFACT, Filter::InZone(ZoneRef::Battlefield)])")
+    );
+
+    for restriction in [
+        "Spell.",
+        "Activated.",
+        "Spell,Spell.hasXCost",
+        "Activated,Activated.Equip",
+        "Spell.Instant,Static.Foretelling",
+        "CostContainsX",
+    ] {
+        assert!(
+            refused(&format!(
+                "Name:Orchard Lathe\nManaCost:2\nTypes:Artifact\n\
+             A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ {restriction}"
+            )),
+            "{restriction}"
+        );
+    }
+}
+
+#[test]
+fn wave2_mana_cost_refuses_self_equip_discount_that_would_be_copied_with_the_activation() {
+    let equipment = parse(
+        "Name:Lantern Harness\nManaCost:2\nTypes:Artifact Equipment\n\
+         K:Equip:4\n\
+         S:Mode$ ReduceCost | ValidCard$ Card.Self | ValidSpell$ Activated.Equip | \
+         ValidTarget$ Creature.Colorless | Amount$ 2",
+    );
+    assert!(transcode(&equipment, &cats(), None).is_none());
+    assert_eq!(
+        refusal_reason(&equipment, &cats(), None).as_deref(),
+        Some("static ability `S: Mode$ ReduceCost`"),
+    );
+}
+
+#[test]
+fn wave2_mana_cost_controller_only_target_tax_does_not_match_objects() {
+    let prefix = "Name:Quiet Threshold\nManaCost:1 W\nTypes:Enchantment\n\
+                  S:Mode$ RaiseCost | Activator$ Opponent | Type$ Spell | Amount$ 2";
+    let tax = read(&format!("{prefix} | ValidTarget$ You"));
+    assert!(tax.abilities[0].contains("Modifier::RaiseCostIfTargetsYouOrPermanent"));
+    assert!(tax.abilities[0].contains("who: PlayerRel::EachOpponent"));
+    assert!(tax.abilities[0].contains("permanent_filter: &Filter::Not(&Filter::Any)"));
+
+    assert!(refused(&format!("{prefix} | ValidTarget$ You,Opponent")));
+    assert!(refused(&format!(
+        "{prefix} | ValidTarget$ You,Card.YouCtrl+inZoneStack"
+    )));
+    assert!(refused(
+        "Name:Hush Rune\nManaCost:W\nTypes:Enchantment Aura\nK:Enchant:Player\n\
+         S:Mode$ ReduceCost | ValidTarget$ Player.EnchantedBy | Activator$ You | Type$ Spell | Amount$ 2"
+    ));
+}
+
+#[test]
+fn wave2_mana_cost_refuses_waterbend_as_the_spells_only_x_cost() {
+    let spell = parse(
+        "Name:Water Ledger\nManaCost:1 U\nTypes:Sorcery\n\
+         S:Mode$ RaiseCost | ValidCard$ Card.Self | Type$ Spell | Cost$ Waterbend<X> | EffectZone$ All\n\
+         A:SP$ Draw | NumCards$ X\nSVar:X:Count$xPaid",
+    );
+    assert!(transcode(&spell, &cats(), None).is_none());
+    assert_eq!(
+        refusal_reason(&spell, &cats(), None).as_deref(),
+        Some("static ability `S: Mode$ RaiseCost`"),
+    );
+}
+
 fn custom_cats() -> SubtypeCatalogs {
     let mut c = cats();
     c.creature.extend([

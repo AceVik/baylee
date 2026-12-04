@@ -159,8 +159,8 @@ pub(super) fn spawn_sheet(
     }
 
     let rim = commands
-        .spawn(crate::social::glass::layer(
-            crate::social::glass::Glass::Panel,
+        .spawn(crate::chatglass::layer(
+            crate::chatglass::Glass::Panel,
             px(sheet_radius),
         ))
         .id();

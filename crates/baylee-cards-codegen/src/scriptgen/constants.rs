@@ -399,6 +399,11 @@ pub(super) fn keyword_enter_modifier(
     // `true`: an `etbCounter` rides on the permanent's own spell, and a spell
     // announces its `X` — the same number `Amount::X` reads back.
     let amount = amount(raw, svars, true)?;
+    // The synchronous entry path can see the arriving creature as a permanent.
+    // A battlefield maximum for an entry replacement needs the pre-entry board.
+    if amount.contains("Amount::GreatestToughnessAmong(") {
+        return None;
+    }
     Some(format!(
         "EnterModifier::WithCounters {{ kind: {kind}, amount: {amount} }}"
     ))

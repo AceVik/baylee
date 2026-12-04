@@ -22,7 +22,7 @@ use baylee_client_e2e::prelude::*;
 use serde_json::{Value, json};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
-use super::train::{LONGEST_GAME, SEED, board, play};
+use super::train::{Pace, SEED, board, play};
 
 /// How long one reading of a screen lasts.
 const READING: Duration = Duration::from_secs(10);
@@ -151,7 +151,7 @@ fn whole_game(binary: &Path, dir: &Path) -> Result<Game> {
     client.sit_down_with_the_house()?;
     let cpu = cpu_seconds(&client)?;
     let started = Instant::now();
-    play(&client, LONGEST_GAME, |_| Ok(()))?;
+    play(&client, Pace::asked(&client)?, |_| Ok(()))?;
     let game = Game {
         cpu_seconds: cpu_seconds(&client)? - cpu,
         wall_seconds: started.elapsed().as_secs_f64(),

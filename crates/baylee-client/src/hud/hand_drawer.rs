@@ -177,11 +177,11 @@ pub fn sync_hand_tab(
     (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
     mut revision: ResMut<HandTabRevision>,
     standing: Query<Entity, With<HandTab>>,
-    lobby: Option<Res<crate::LobbyState>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
 ) {
     // Down while the settings cover the table (`lobby::table_settings`).
     let up = phase.is_some_and(|p| !matches!(p.get(), DuelPhase::Closed))
-        && !crate::lobby::table_settings::covers_the_table(lobby.as_deref());
+        && !outside.is_some_and(|o| o.settings_over_table);
     let next = if up && on_a_phone(&windows, ui.as_deref()) {
         let cards = duel.view.as_ref().map_or(0, |v| v.hand.len());
         HandTabRevision {

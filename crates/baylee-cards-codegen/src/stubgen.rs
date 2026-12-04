@@ -1149,6 +1149,9 @@ fn transcode_faces(
         if faces.len() != 2 {
             return None;
         }
+        if body.back_is_prepare && script.alternate.as_ref()?.script_name != faces[1].name {
+            return None;
+        }
         if body.back.as_deref().is_some_and(|b| b.aftermath)
             && script.alternate_mode.as_deref() != Some("Split")
         {
@@ -2564,7 +2567,7 @@ mod tests {
         index.insert("Arcane Spark".to_string(), "arcane_spark.txt".to_string());
         index.insert("Dawn Scholar".to_string(), "dawn_scholar.txt".to_string());
         let scripts = crate::scriptgen::ScriptLookup::new(dir.path().to_path_buf(), index);
-        let prep_card = ScryfallCard {
+        let mut prep_card = ScryfallCard {
             name: "Dawn Scholar // Arcane Spark".to_string(),
             layout: Some("prepare".to_string()),
             card_faces: Some(vec![
@@ -2626,6 +2629,19 @@ mod tests {
             !rendered.contains("castable_from_hand = false"),
             "{rendered}"
         );
+
+        prep_card.card_faces.as_mut().unwrap()[1].name = "Another Lesson".into();
+        let (_, mismatched) = render_stub(
+            &prep_card,
+            &row(29, "DAWN_SCHOLAR"),
+            &IndexLedger::default(),
+            &SubtypeCatalogs::default(),
+            Some(&scripts),
+            None,
+            &|_| false,
+        )
+        .unwrap();
+        assert!(mismatched.contains(STUB_MARKER), "{mismatched}");
     }
 
     #[test]

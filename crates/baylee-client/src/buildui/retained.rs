@@ -334,6 +334,13 @@ struct TransferKey {
     loaded: bool,
     busy: bool,
     assist: Option<super::transfer::AssistKey>,
+    /// The review's box with the caret, while the keyboard is in it.
+    typing: Option<BuildField>,
+    /// The pool the review's rows are read against: its cards as shown.
+    pool: u64,
+    /// Whether there is a deck in the builder to add the rows to, and what
+    /// it is called.
+    target: Option<String>,
 }
 
 #[allow(clippy::struct_field_names)] // one key per section, named for it
@@ -536,22 +543,27 @@ impl Retained {
             h.transfer,
             &mut k.transfer,
             transfer_key(env),
-            |c, at| {
-                if let Some(open) = deck.transfer().filter(|_| deck.export_version().is_none()) {
-                    let dialog = super::transfer::transfer_dialog(
+            |c, at| match deck.transfer().filter(|_| deck.export_version().is_none()) {
+                Some(Transfer::Import(importing)) => super::transfer::import_dialog(
+                    c,
+                    at,
+                    env,
+                    importing,
+                    super::transfer::assist_shown(env.state).then_some(&env.state.assist),
+                ),
+                Some(Transfer::Export(exporting)) => {
+                    let dialog = super::transfer::export_dialog(
                         c,
                         env.kit.fonts,
                         env.lobby_metrics(),
                         env.lang(),
-                        (
-                            deck,
-                            open,
-                            super::transfer::assist_shown(env.state).then_some(&env.state.assist),
-                        ),
+                        deck,
+                        exporting,
                         env.scrolled,
                     );
                     c.entity(at).add_child(dialog);
                 }
+                None => {}
             },
         );
         drawn
@@ -893,5 +905,9 @@ fn transfer_key(env: &Env) -> Option<TransferKey> {
         loaded: deck.loaded(),
         busy: env.state.lobby.busy(),
         assist: super::transfer::assist_key(env.state),
+        typing: (env.ui().nav == Nav::Field && deck.import_typing()).then(|| deck.focus()),
+        pool: deck.pool_revision(),
+        target: (deck.import_review().is_some() && deck.import_has_deck())
+            .then(|| deck.name().to_owned()),
     })
 }

@@ -9,11 +9,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 use bevy::ui::UiGlobalTransform;
-use bevy::window::PrimaryWindow;
-
-/// How fast the pointer's lean follows the pointer: a low pass at about
-/// 4 Hz, so a flick of the mouse is a lean and not a jolt.
-const GAZE_RATE: f32 = 25.0;
 
 /// How fast the scene's frame follows its panel when the panel changes size
 /// (the account form's two tabs are not the same height).
@@ -188,7 +183,7 @@ pub struct VistaParams {
     pub panel: Vec4,
     /// Baylee's screen-wide home: foot xy and height, independent of the panel.
     pub home: Vec4,
-    /// Pointer xy, aspect, energy.
+    /// Spare xy (zero), aspect, energy.
     pub view: Vec4,
     /// Hour, haze, glow, quality.
     pub hour: Vec4,
@@ -330,10 +325,6 @@ impl Default for FrontScene {
     }
 }
 
-/// Where the pointer leans the scene, -1 to 1 each way, low-passed.
-#[derive(Resource, Default, Clone, Copy)]
-pub struct Gaze(pub Vec2);
-
 /// What one surface has settled on so far: the things that follow their
 /// targets rather than jump to them.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
@@ -372,9 +363,8 @@ impl VistaArt {
 impl Plugin for VistaPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<FrontScene>()
-            .init_resource::<Gaze>()
             .init_resource::<VistaClock>()
-            .add_systems(Update, (gaze, paint).chain());
+            .add_systems(Update, paint);
         // As for the ambient field: a headless test has no asset server and
         // no render world, and there is nothing to draw on there.
         if !app.world().contains_resource::<AssetServer>() {
@@ -440,43 +430,6 @@ pub fn surface(
             Pickable::IGNORE,
         ))
         .id()
-}
-
-/// Follows the pointer. A window with no pointer in it (a phone between
-/// touches) lets the scene drift back to the middle.
-fn gaze(
-    real_time: Option<Res<Time<Real>>>,
-    time: Res<Time>,
-    windows: Query<&Window, With<PrimaryWindow>>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    mut gaze: ResMut<Gaze>,
-) {
-    let dt = real_time
-        .as_deref()
-        .map_or_else(|| time.delta_secs(), Time::delta_secs);
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let target = windows
-        .single()
-        .ok()
-        .and_then(|window| {
-            let at = window.cursor_position()?;
-            let size = window.size();
-            (size.x > 0.0 && size.y > 0.0).then(|| (at / size) * 2.0 - Vec2::ONE)
-        })
-        .unwrap_or(Vec2::ZERO);
-    let raw = if still {
-        Vec2::ZERO
-    } else {
-        gaze.0 + (target - gaze.0) * (1.0 - (-GAZE_RATE * dt).exp())
-    };
-    let next = if (target - raw).length_squared() < 1e-10 {
-        target
-    } else {
-        raw
-    };
-    if gaze.0 != next {
-        gaze.0 = next;
-    }
 }
 
 /// Where a framed node stands, in the field's units of a surface `size`
@@ -551,7 +504,6 @@ pub(crate) fn paint(
     real_time: Option<Res<Time<Real>>>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    gaze: Res<Gaze>,
     front: Res<FrontScene>,
     frames: Query<(&Framed, &ComputedNode, &UiGlobalTransform)>,
     mut surfaces: Query<(
@@ -668,13 +620,6 @@ pub(crate) fn paint(
             continue;
         }
         let energy = if frozen { 0.0 } else { 1.0 };
-        // The front door's backdrop stands still under the pointer (owner,
-        // 18.11.2026); only the tavern's and the wait's lean with it.
-        let lean = if *kind == Vista::Front {
-            Vec2::ZERO
-        } else {
-            gaze.0
-        };
         let next_params = VistaParams {
             // The loop's own (`loops::light`): kept as it is found.
             moving: materials
@@ -682,7 +627,7 @@ pub(crate) fn paint(
                 .map_or(Vec4::ZERO, |material| material.params.moving),
             panel,
             home: home_anchor(aspect),
-            view: Vec4::new(lean.x, lean.y, aspect, energy),
+            view: Vec4::new(0.0, 0.0, aspect, energy),
             hour: Vec4::new(next_hour, stage.haze, stage.glow, detail),
             gate_a: Vec4::new(
                 stage.before.opening,

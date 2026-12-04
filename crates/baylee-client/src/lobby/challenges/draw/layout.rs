@@ -145,6 +145,116 @@ pub(super) fn title(commands: &mut Commands, root: Entity, kit: Kit, text: &str,
     commands.entity(root).add_child(title);
 }
 
+/// One line that keeps to the room its row leaves: a long name is cut at
+/// the cell's edge instead of running over the columns beside it. The cell
+/// clips and the words are its child, because a text node's own overflow
+/// clips its children and never its glyphs.
+pub(super) fn clipped(commands: &mut Commands, font: TextFont, text: &str, ink: Color) -> Entity {
+    commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(text),
+            font,
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+/// One of a task's facts as a tile of a row of equal ones: its glyph and
+/// value over its name, on the ground a statistic stands on. Returns the
+/// value's text, for a fact that is rewritten where it stands.
+pub(super) fn fact(
+    commands: &mut Commands,
+    root: Entity,
+    kit: Kit,
+    icon: char,
+    value: &str,
+    name: &str,
+) -> Entity {
+    let cell = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px_fixed(0.0),
+                min_width: px_fixed(0.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: kit.m.px(2.0),
+                padding: UiRect::axes(kit.m.space(1), kit.m.space(1)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.45)),
+            BorderColor::all(tokens::BORDER),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let size = surfaces::whole_pixels(kit.m.text);
+    let line = commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(8.0),
+                max_width: percent(100),
+                // A narrow tile breaks a long value in two, and the count of
+                // what is left of a task grows shorter by the hour: the room
+                // of both lines is held, so the row never changes its height.
+                min_height: if wide(kit) {
+                    Val::Auto
+                } else {
+                    px_fixed(size * 2.5)
+                },
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let mark = commands
+        .spawn((
+            Text::new(icon.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.small),
+            TextColor(tokens::ACCENT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let words = commands
+        .spawn((
+            Text::new(value),
+            crate::hud::tf_bold(kit.fonts, size),
+            TextColor(tokens::INK),
+            TextLayout::default().with_justify(Justify::Center),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(line).add_children(&[mark, words]);
+    let name = commands
+        .spawn((
+            Text::new(name),
+            tf(kit.fonts, kit.m.small),
+            TextColor(tokens::MUTED),
+            TextLayout::default().with_justify(Justify::Center),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(cell).add_children(&[line, name]);
+    commands.entity(root).add_child(cell);
+    words
+}
+
 /// A landscape across the top of a card, cropped to its band.
 pub(super) fn banner(commands: &mut Commands, root: Entity, kit: Kit, art: Scene, height: f32) {
     let image = commands

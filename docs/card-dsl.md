@@ -4364,6 +4364,19 @@ Underdome is hand-authored using the existing DSL. The corpus reader remains
 fail-closed where its source grammar has not been verified; no speculative
 parser rule is introduced to claim automatic support.
 
+### Greatest toughness
+
+`Amount::GreatestToughnessAmong(&Filter::YOUR_CREATURE)` reads the highest
+projected toughness among your creatures. An empty set gives zero. Resolution
+reads the board when the amount is used, including counters placed by an earlier
+effect of the same ability. `Filter::ANOTHER_CREATURE_YOU_CONTROL` excludes the
+source incarnation that made the ability (CR 400.7, 608.2h).
+
+Use the amount for nonnegative results such as life gain, mana production and
+generic cost reductions. The reader accepts the battlefield creature counts
+for those contexts and leaves characteristic-defining or continuous P/T
+formulas that could depend on their own result to a separate rule.
+
 ### What a resolution did: "this way" and "that many" (`Amount::ThisWay`)
 
 A sentence that counts what its own spell or ability has already done —
@@ -6077,6 +6090,14 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - `Modifier::MayLookAtTopOfLibrary { who }` (alongside unit `Modifier::LookAtLibraryTop`, `Layer::Text`): grants players matching `who` private continuous visibility of their own library's top card (`casting::library_top_visible_to` and simulation `fork_for`) without revealing that card to opponents or spectators (`library_top_revealed` remains `false`).
   - `Modifier::GrantFlash { who, filter }` (`Layer::Text`, `CR 601.3b`, `CR 101.2`): grants players matching `who` permission to cast spells matching `filter` as though they had flash (*Raff Capashen, Ship's Mage*, *Shimmer Myr*, *Liberator, Urza's Battlethopter*, *Yeva, Nature's Herald*, *High Fae Trickster*, *Gandalf, Friend of the Shire*), evaluated against the prospective spell face/form (Adventure, MDFC, Prototype, Disguise) and overridden by restrictions such as `Modifier::OpponentsCastAsSorcery`.
   - `Filter::CmcAtMostAmount(&Amount)`, `Filter::CmcEqualsAmount(&Amount)`, `Filter::PowerAtMostAmount(&Amount)`, and `Filter::PowerAtLeastAmount(&Amount)` (with a cycle-safe re-entrancy depth cap, `CR 208.3` power presence check, and LKI support on `Amount::SourcePower` and `Amount::ManaSpentToCast` across `Stack -> Battlefield` ETB triggers), plus `Amount::GreatestPowerAmong(&Filter)` and `Amount::GreatestManaValueAmong(&Filter)` (`CR 107.1b`, `0` when none match or greatest power is negative; *Alesha, Who Laughs at Fate*, *Abaddon the Despoiler*, *Anticausal Vestige*, *Arcane Proxy*, *Astelli Reclaimer*, *Beseech the Queen*, *Bortuk Bonerattle*, *Broodcaller Scourge*, *Buster Sword*, *Expel the Interlopers*, *Bouncer's Beatdown*).
+  - `Amount::TotalCountersAmong { filter, controller, kind, exclude_source }`
+    adds the counters on each matching unphased permanent once. `kind: None`
+    counts every kind of counter on those permanents. `controller` can name a
+    targeted player during resolution. An excluded source must be the same
+    incarnation. `PtCount::TotalCountersAmong { filter, kind }` supports static
+    power and toughness with filters that read earlier layers, including a
+    characteristic-defining ability in any zone (CR 122.1, 400.7, 604.3, 613.4a,
+    702.26b).
 
 - **Target-Dependent and Generalized Dynamic Cost Adjustments (`CR 118.7a–d`, `CR 601.2f`, `CR 602.2b`, `CR 700.5`, `CR 700.8a–c`):**
   - `Modifier::ReduceCostIfTargets { who, spell_filter, target_filter, reduction, abilities }` (`Layer::Text`, `CR 601.2f`, `CR 602.2b`, `ReduceCost.ValidTarget`): reduces the total cost of a spell (`abilities: false`) or activated ability (`abilities: true`) matching `who` and `spell_filter` by `reduction` (`ManaCost`, supporting both generic and colored reductions per `CR 118.7a–d`, e.g. `{1}{U}` for *Brush Off*) once per modifier whenever at least one chosen object target matches `target_filter`. Works on both self-statics (`ZoneRef::Stack`, `Filter::This`) and board statics (*Ajani's Response*, *Animist's Might*, *Banish from Edoras*, *Bitter Downfall*, *Bladegraft Aspirant*, *Bouncer's Beatdown*, *Brush Off*, *Bury in Books*, *This Town Ain't Big Enough*). Pre-target `can_cast` / `can_activate` affordability checks apply the reduction optimistically only when at least one legal target matching `target_filter` exists on the board/stack, and finalized targeting in `CastWizard` and `start_activation` applies exact colored+generic target reductions (opening a payment window or reversing per `CR 734.1` if a non-matching target makes the final cost unaffordable).

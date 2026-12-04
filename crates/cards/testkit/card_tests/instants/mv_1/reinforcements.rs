@@ -7,7 +7,7 @@ fn reinforcements() -> CardIndex {
     card_index("ff27ff96-afd2-45df-b799-3046179e27c6")
 }
 
-/// Reinforcements ({W} Instant, Partial):
+/// Reinforcements ({W} Instant):
 /// "Put up to three target creature cards from your graveyard on top of your library."
 #[test]
 fn reinforcements_puts_target_creature_card_from_your_graveyard_on_top_of_library() {

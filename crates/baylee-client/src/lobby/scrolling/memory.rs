@@ -25,6 +25,10 @@ pub(crate) enum List {
     Settings,
     /// The import or export dialog.
     Transfer,
+    /// The import dialog's review: the read deck's rows.
+    ImportRows,
+    /// The import dialog's search: the pool cards it found.
+    ImportFound,
     /// The terms sheet's text (WP1).
     Terms,
     /// The About sheet's text (WP1).
@@ -46,6 +50,15 @@ pub(crate) enum List {
     DeckPicker,
     /// The Create table / Edit rules sheet, independent of the deck check.
     TableRules,
+    /// A Daily or Weekly task's ranking, beside the page it stands on.
+    Standings,
+    /// The chair sheet of a room (a language model's adapter, model, effort
+    /// and deck).
+    ChairSheet,
+    /// The open select's menu (`menus::draw_select`): where its rows were
+    /// left while the page behind it is rebuilt, and from the top again for
+    /// the next menu opened.
+    Menu,
 }
 
 /// Where each list was left, across rebuilds of the node tree.
@@ -70,6 +83,8 @@ pub(crate) struct Scrolled {
     picker_panel: f32,
     settings: f32,
     transfer: f32,
+    import_rows: f32,
+    import_found: f32,
     terms: f32,
     about: f32,
     donate: f32,
@@ -81,9 +96,30 @@ pub(crate) struct Scrolled {
     ranked_desk: f32,
     deck_picker: f32,
     table_rules: f32,
+    standings: f32,
+    chair_sheet: f32,
+    menu: f32,
+    /// The lists whose bar stood when they were last laid out, a bit each
+    /// ([`Self::bar`]).
+    bars: u64,
 }
 
 impl Scrolled {
+    /// Whether `list`'s scrollbar stood when its screen was last laid out:
+    /// what the bar of the list a rebuild puts in its place starts as
+    /// (`scrollbars::BarWasUp`).
+    pub(crate) fn bar(&self, list: List) -> bool {
+        self.bars & (1 << list as u64) != 0
+    }
+
+    pub(crate) fn set_bar(&mut self, list: List, up: bool) {
+        if up {
+            self.bars |= 1 << list as u64;
+        } else {
+            self.bars &= !(1 << list as u64);
+        }
+    }
+
     pub(crate) fn get(&self, list: List) -> f32 {
         match list {
             List::Pool => self.pool,
@@ -100,6 +136,8 @@ impl Scrolled {
             List::PickerPanel => self.picker_panel,
             List::Settings => self.settings,
             List::Transfer => self.transfer,
+            List::ImportRows => self.import_rows,
+            List::ImportFound => self.import_found,
             List::Terms => self.terms,
             List::About => self.about,
             List::Donate => self.donate,
@@ -111,6 +149,9 @@ impl Scrolled {
             List::RankedDesk => self.ranked_desk,
             List::DeckPicker => self.deck_picker,
             List::TableRules => self.table_rules,
+            List::Standings => self.standings,
+            List::ChairSheet => self.chair_sheet,
+            List::Menu => self.menu,
         }
     }
 
@@ -130,6 +171,8 @@ impl Scrolled {
             List::PickerPanel => self.picker_panel = at,
             List::Settings => self.settings = at,
             List::Transfer => self.transfer = at,
+            List::ImportRows => self.import_rows = at,
+            List::ImportFound => self.import_found = at,
             List::Terms => self.terms = at,
             List::About => self.about = at,
             List::Donate => self.donate = at,
@@ -141,6 +184,9 @@ impl Scrolled {
             List::RankedDesk => self.ranked_desk = at,
             List::DeckPicker => self.deck_picker = at,
             List::TableRules => self.table_rules = at,
+            List::Standings => self.standings = at,
+            List::ChairSheet => self.chair_sheet = at,
+            List::Menu => self.menu = at,
         }
     }
 }

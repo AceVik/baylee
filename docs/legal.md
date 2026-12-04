@@ -1877,3 +1877,45 @@ these sites offers its users, and Central's model reads it, prints included
 (set code and collector number). Nothing is fetched from a deck site. A URL
 import for one site may follow only when its terms allow it or the owner
 frees a grey area here, with the rule quoted.
+
+### Vista loops from Higgsfield · 4 December 2026
+
+At the owner's request both vista loops were made anew a third time
+(`art/baylee/README.md` §"Login and lobby loops from 4 December 2026"). The
+generations ran on Higgsfield, through the Higgsfield account signed in on
+the owner's machine; nothing comes from a stock catalogue.
+
+- **Keyframes.** Image-model edits there (shown as "GPT Image 2.6" and
+  "Seedream 5.5") that keep the composition of the earlier stills, which
+  came from the owner's two paintings (§"New 4K vista loops"): the same gate
+  with its two angels, the same tavern and its people.
+- **Clips.** Each keyframe was animated natively at 3840 × 2160 by an
+  image-to-video model there (shown as "Kling 4.0"), from prompts written for
+  this project. The untouched downloads are not committed; their SHA-256 and
+  job ids are in `art/baylee/README.md`.
+- **Loops.** Our own processing closes them, interpolates them to 60 fps
+  with Topaz Video AI (the owner's licensed copy) and encodes them with
+  SVT-AV1, as before.
+- **The tavern's playing cards.** The cards in the dwarf's hand now carry a
+  layout like a modern Magic card frame: a coloured border per card, a name
+  bar with a cost mark top right, an art box, a type line with a round mark
+  and a text box. They are painted by the model, carry no legible text, and
+  show no real card, no Wizards logo and no recognisable mana symbol. This
+  departs from the 18 November record ("no Wizards card frame"). Decided
+  (owner, 4 December 2026, asked with the old and new cards side by side):
+  they stay as they are, because they are not real cards.
+
+What was read, and what was not: [Higgsfield's Terms of Use](https://higgsfield.ai/terms)
+(last updated 23 October 2026, read 4 December 2026). §4.4: the company
+"does not claim ownership of any of your Inputs or Outputs" and "does not
+restrict your commercial use of Outputs"; under the same section it may use
+inputs and outputs to train its own models. §5.2(iv) forbids using outputs
+to train any machine-learning model; these clips feed none of ours. §13.2
+gives no warranty of originality or legality and leaves rights clearance of
+inputs to the user; the inputs here are the owner's own paintings and the
+earlier stills made from them. The terms of the model providers behind
+Higgsfield were **not** read. The clips are therefore recorded, like the
+18 November ones, as AI-generated material of uncertain copyright status
+that the owner may use here, not as works we hold exclusive rights in. They
+add no Scryfall request, card image, symbol or font, and no Wizards video or
+music. This records the change; it is not a broader legal approval.

@@ -1,6 +1,6 @@
 //! A non-modal reward in its own layout root. The caller emits once for a local settled match.
 use super::{RankArt, catalog, linear};
-use crate::{DuelPhase, hud, lobby::LobbyState, shellkit::tokens};
+use crate::{DuelPhase, hud, shellkit::tokens};
 use baylee_client_core::i18n::Phrase;
 use bevy::{
     asset::embedded_asset, prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef,
@@ -108,7 +108,7 @@ fn receive(
     mut commands: Commands,
     mut incoming: MessageReader<Promotion>,
     mut pending: ResMut<Pending>,
-    state: Res<LobbyState>,
+    settings: Option<Res<crate::settings::ClientSettings>>,
     fonts: Option<Res<hud::UiFonts>>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
@@ -134,7 +134,10 @@ fn receive(
         return;
     };
 
-    let lang = state.lobby.lang();
+    // The interface's language, which the lobby's follows.
+    let lang = settings.map_or(baylee_client_core::i18n::Lang::En, |s| {
+        baylee_client_core::i18n::Lang::of(&s.lang)
+    });
     let title = match step {
         Step::Division => Phrase::RankPromotionDivision,
         Step::League => Phrase::RankPromotionLeague,

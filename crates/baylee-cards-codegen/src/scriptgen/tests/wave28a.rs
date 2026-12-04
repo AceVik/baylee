@@ -1090,7 +1090,6 @@ fn wave28a_p3_targeted_base_emblem_and_search_chains() {
     // - Targeted.Self (Eaten by Spiders)
     // - Targeted.sameName+Other (Echoing Decay)
     // - Targeted.PairedWith (Joint Assault)
-    // - Targeted.Equipment+Attached on a trigger (sweep_filter checks subjects::event first)
     // - Targeted.Equipment+Attached with Optional$ True (Awaken the Sleeper)
     // - Targeted.Other inside cast-time ValidTgts$
     // - Optional$ True on conditional when_matching library search (Ruin in Their Wake / Treasure Chest)
@@ -1105,10 +1104,6 @@ fn wave28a_p3_targeted_base_emblem_and_search_chains() {
         "Name:BadTargetedPaired\nManaCost:G\nTypes:Instant\n\
          A:SP$ Pump | ValidTgts$ Creature | NumAtt$ +2 | NumDef$ +2 | SubAbility$ DBPumpAll\n\
          SVar:DBPumpAll:DB$ PumpAll | ValidCards$ Targeted.PairedWith | NumAtt$ +2 | NumDef$ +2",
-        "Name:BadTargetedOnTrigger\nManaCost:2 R\nTypes:Enchantment\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDmg\n\
-         SVar:TrigDmg:DB$ DealDamage | ValidTgts$ Creature.OppCtrl | NumDmg$ 2 | SubAbility$ Chomp\n\
-         SVar:Chomp:DB$ DestroyAll | ValidCards$ Targeted.Equipment+Attached",
         "Name:BadTargetedOptionalDestroyAll\nManaCost:3 R\nTypes:Sorcery\n\
          A:SP$ GainControl | ValidTgts$ Creature | LoseControl$ EOT | Untap$ True | AddKWs$ Haste | SubAbility$ Chomp\n\
          SVar:Chomp:DB$ DestroyAll | ValidCards$ Targeted.Equipment+Attached | Optional$ True",
@@ -1127,6 +1122,27 @@ fn wave28a_p3_targeted_base_emblem_and_search_chains() {
     ] {
         assert!(refused_w28a(bad), "must refuse:\n{bad}");
     }
+}
+
+#[test]
+fn filter_bindings_trigger_destroys_equipment_attached_to_the_target() {
+    let script = "Name:Kiln Arrival\nManaCost:2 R\nTypes:Enchantment\n\
+                  T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Scorch\n\
+                  SVar:Scorch:DB$ DealDamage | ValidTgts$ Creature.OppCtrl | NumDmg$ 2 | SubAbility$ Strip\n\
+                  SVar:Strip:DB$ DestroyAll | ValidCards$ Targeted.Equipment+Attached";
+    let body = read_w28a(script);
+    let ability = &body.abilities[0];
+    assert!(
+        body.statics
+            .contains("Filter::HasSubtype(subtypes::artifact::EQUIPMENT)")
+    );
+    assert!(
+        ability.contains("TargetSpec::Object(&Filter::OPPONENT_CREATURE)")
+            && ability.contains("Effect::DestroyAllAttachedToTarget { filter: &DESTROY_ATTACHED")
+            && ability.contains("destroy_target: false"),
+        "{ability}"
+    );
+    assert!(refused_w28a(&format!("{script} | Optional$ True")));
 }
 
 #[test]

@@ -59,7 +59,14 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
     card the table draws; `at(x, y)`: a point.
 
   A target that matches nothing or more than one thing is refused, naming
-  what is there instead: a click is never a guess.
+  what is there instead: a click is never a guess. Nor is a click on a
+  middle that is out of view: `click`, `right_click` and `hover` (and so
+  `scroll`) first turn the wheel over the scrolling box that holds a
+  control below or above its fold, as a player scrolls to it, and refuse
+  one whose middle a box cuts off or scrolls sideways (`Screen::reach`).
+  Clicked blind, a control under a sheet's fold presses the footer drawn
+  there (04.12.2026: the Create-table sheet's Adjust, a pixel above Open
+  table).
 - **Reading**: `client.screen()` is one reading; `settled()` waits until two
   readings draw the same lobby tree (`shell_nodes`) and the same controls
   and the front door is still. At the table that means the buttons hold

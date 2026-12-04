@@ -158,6 +158,60 @@ fn retained_executors_are_exact_and_never_take_ordinary_games() {
     assert_eq!(agents.pick_executor(Some("retained-build")), None);
 }
 
+/// A challenge is certified on its publisher's build, and that build keeps
+/// its own AI generation, rules and features after this release moves on:
+/// asking a retained engine for this release's AI generation refused every
+/// Daily and Weekly (04.12.2026). The build, the variant and the protocol
+/// still have to match.
+#[test]
+fn a_retained_executor_keeps_its_own_ai_generation() {
+    use baylee_protocol::execution::{Identity, Variant};
+    let mut agents = Agents::default();
+    let mut retained = agent(0, 0);
+    retained.engines = vec![Identity::native(
+        Variant::StandardLoops,
+        "0.2.3-beta.o1 (8f1e2d3c4b)",
+        "8f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+        32,
+    )];
+    agents.connected.insert("old".into(), retained);
+    assert_ne!(
+        agents.connected["old"].engines[0].ai,
+        execution::native(Variant::StandardLoops).ai,
+        "the retained engine plays an older generation than this release"
+    );
+    assert_eq!(
+        agents
+            .pick_executor(Some("0.2.3-beta.o1 (8f1e2d3c4b)"))
+            .as_deref(),
+        Some("old")
+    );
+    assert_eq!(agents.pick(), None, "never an ordinary game");
+    assert_eq!(
+        agents.pick_executor(Some("0.2.4-beta.o1 (8f1e2d3c4b)")),
+        None
+    );
+    assert_eq!(
+        agents.standard_loops_builds(),
+        vec!["0.2.3-beta.o1 (8f1e2d3c4b) [standard-house-32]".to_string()]
+    );
+    let old = agents.connected.get_mut("old").unwrap();
+    old.engines[0].variant = Variant::Standard;
+    assert_eq!(
+        agents.pick_executor(Some("0.2.3-beta.o1 (8f1e2d3c4b)")),
+        None,
+        "a challenge needs the loop detector"
+    );
+    let old = agents.connected.get_mut("old").unwrap();
+    old.engines[0].variant = Variant::StandardLoops;
+    old.engines[0].protocol -= 1;
+    assert_eq!(
+        agents.pick_executor(Some("0.2.3-beta.o1 (8f1e2d3c4b)")),
+        None,
+        "a new challenge game speaks this gateway's protocol"
+    );
+}
+
 #[test]
 fn variants_share_capacity_and_every_contract_field_is_pinned() {
     use baylee_protocol::execution::Variant;

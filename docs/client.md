@@ -4103,8 +4103,9 @@ A third host plays a replay: `ReplayHost` (`src/replay/host.rs`), see
 §"Replays".
 
 New ordinary and practice tables disable automatic loop detection. The Create
-table sheet's Adjust section offers Off, break once (house rule), or draw on a
-mandatory endless loop, with localized explanations and keyboard stops. The
+table sheet's Adjust box (under *Starting rules*) offers Off, break once
+(house rule), or draw on a mandatory endless loop under the caption *Loops*,
+with localized explanations and keyboard stops. The
 setting follows the same room configuration and readiness rules online and
 offline. The local engine selects the static policy once; restart and local
 replay select the policy in the record. A desktop restart is reconstructed in
@@ -4944,10 +4945,11 @@ players do not have (`docs/perf-client.md` has both measurements).
 `vista.rs` retains two full-screen `UiMaterial` surfaces for front/interior.
 `shaders/vista.wesl` fits the world with cover coordinates and supplies slow
 cloud haze, warm sun rays and a dark mask following the
-form. The lobby shows the tavern. The pointer
-never moves the login's backdrop (owner, 18.11.2026): `vista::paint` writes a
-zero lean (`view.xy`) for `Vista::Front`; the tavern (`Interior`) and the wait
-still lean with the low-passed `Gaze` by about a thousandth of the picture. The existing
+form. The lobby shows the tavern. The pointer moves no backdrop (the login's
+since 18.11.2026, the tavern's and the wait's since 04.12.2026): there is no
+pointer lean any more, `vista::paint` writes zero into `view.xy` for every
+surface, and the picture is fitted without the lean's overscan (zoom 1.0 at
+rest). Both loops run at 1.0× wall-clock tempo. The existing
 forms, legal footer, QR and authentication logic remain unchanged. Hub panels
 leave a 180-pixel strip of sky clear for Baylee and her caption, so their hit
 areas cannot cover the cloud at narrow widths or XL text size.
@@ -5112,7 +5114,8 @@ hovered, a soft band sweeping across it (`shellkit::sheen`,
 `kit_sheen.wesl`, uniforms only): at rest the shader reads no clock and the
 material is written only while the pointer's warmth changes. The pointer
 is a hand over everything a click acts on, a text bar over a field, the
-arrow over a control that is off (`shellkit::pointer`; at the table, the
+arrow over a control that is off (`cursor`, over the words of
+`shellkit::pointer`; at the table, the
 table's buttons, a playable hand card and a card with an offer on the
 felt). `reduce_motion` changes every state at once and holds the sheen's
 band still. A key cap stands `controls::cap_gap` (10 × the step, never
@@ -5159,10 +5162,26 @@ has the wire.
 
 A host's room offers a language model in every chair not taken (`→ language
 model`), on a desktop at a gateway only: offline the house plays alone, and a
-browser or phone starts no process. The chair is opened and its card carries
-the editor (`lobby/room/llm.rs`): profile, model (label and exact id), the
-efforts that model takes, the deck it brings, and keeping the choice as the
-profile's. The client then starts a tethered seat bridge for the chair once
+browser or phone starts no process. The press opens the chair's sheet
+(`lobby/room/chair.rs`; owner, 04.12.2026), a form like the Create-table
+sheet's (`lobby::form`): the adapter with *Add* beside it, its access (the
+CLI found on this machine, the local server answering, or the key box of an
+API's address), the model, the effort, the deck, and what this computer has.
+Each choice is one dropdown (`controls::select`; its rows are a menu drawn
+over the sheet by `menus::draw_select`, as wide as the select, scrolling
+past ten rows, the chosen row lit and in view), where the chair's card used
+to carry a chip per profile, model and effort. The client looks for the
+agent CLIs itself (`client-core::llmseat::detect`, `seatbin::look_for_cli`,
+off the frame) and offers the ones it found to add; an adapter is added and
+its key kept in the sheet, without a visit to Settings. The sheet chooses on
+a draft (`client-core::llmseat::chair::ChairDraft`): nothing is planned and
+no process starts until *Seat*, and Cancel, the cross, the scrim or `Esc`
+forget it (`Esc` first leaves the key box, then closes an open menu, then
+the sheet). Nothing in the sheet moves the rows under it: what cannot be
+chosen yet is drawn off in its place with its reason, and a line under a
+control keeps its height whether it has words or not.
+
+The client then starts a tethered seat bridge for the chair once
 the gateway lists it open, and holds it by its stdin (`tableseats.rs`;
 `client-core::llmseat::seating` decides which bridges to start and stop, and
 is where the tests are). Closing the room, removing the model or quitting the
@@ -5613,6 +5632,57 @@ so adding a card would otherwise throw the list back to the top, and keeping
 the offsets inside it would rebuild sixty rows on every notch of the wheel. A
 new search does start at the top, because it is a different list.
 
+### Importing a deck: read, review, take
+
+The import dialog (owner, 4.12.2026; `buildui/transfer/import.rs`, every
+decision in `client-core::deckbuilder::transfer` and `transfer::review`,
+the rules in `docs/deck-format.md` §"Import into the builder") is one large
+sheet with three faces. Before the report it stands as tall as the window
+lets it (`surfaces::sheet_box_filled`, at most 940 units) and its list's
+frame takes what everything else leaves, so there is one list to scroll and
+no count, filter or search moves anything under the pointer. A filled
+sheet's body scrolls by its content column's own height only (the column
+clips its vertical overflow): a line that may shrink reports a height
+nobody draws, and a body that ends exactly at its viewport would scroll by
+it (`.claude/skills/bevy/SKILL.md`; the layout test is
+`a_filled_sheet_gives_a_growing_child_the_rest_and_scrolls_by_nothing_undrawn`).
+
+- **Nothing read yet.** The frame is an empty state: what a paste may be,
+  the Paste button (`Ctrl/Cmd+V`), the formats read, and on a desktop that a
+  file may be dropped on the window (`FileDragAndDrop::DroppedFile`, read in
+  `buildui::transfer::act`). A text that is no deck stands in the frame as
+  it came, with what is wrong with it under it.
+- **The review.** The read rows stand under the headings of their lists
+  (commander, main deck, sideboard, maybeboard, each with its copies) as the
+  builder's own rows (`buildui/rows/import.rs`): print, rarity, name with
+  the printing the file chose, coverage, cost, `− n +`, the other list, the
+  crown where the card may lead, `×`. A row carries its card as a
+  `HoverCard`, so hovering opens the builder's preview; the review draws no
+  card a second way. A name the pool does not know is a gold row with "Did
+  you mean …?" where a spelling is near, and a magnifier that opens the
+  search to answer it. Above the list: the deck's name, Paste (over the
+  list), Clear, and Reset, which is off while nothing was changed; then
+  three filter chips with their counts (all, unknown, placeholders), the
+  search box (the builder's query language over the pool: a found card is
+  added with `+` or to the sideboard, a pill says how many the list already
+  holds) and the mark that shows the text as it was pasted. With a deck in
+  the builder a two-way switch chooses a new deck or adding the rows to
+  that deck.
+- **The report.** What was taken, a line each with its mark (done, warning,
+  note); "Import another" and Close.
+
+"Import n cards" takes what stands in the list and asks first, in a small
+sheet over the dialog, when names would be left out or unsaved changes
+replaced (`Esc` back to the list, `Enter` imports). A press beside the
+sheet closes the dialog only while nothing in the list was changed; `Esc`
+and the cross always do. Keys (`editing::transfer_keys`): with the caret in
+one of the two boxes the builder's typing path has the keyboard (in the
+search `Enter` takes the first card found, `⇧Enter` to the sideboard, `Esc`
+goes back to the list; in the name both leave the box); elsewhere `Enter`
+imports, `Ctrl/Cmd+V` pastes, and `Esc` puts the search away before it
+closes the dialog. Both boxes raise a phone's keyboard like every other
+field (`softkeys`).
+
 ## The assistant
 
 The player's own words become a search filter or a table's settings
@@ -5679,14 +5749,15 @@ room for them.
 
 **The import dialog.** A paste no format read whole (prose, a list with
 lines the formats skipped, a broken export) offers "Read with the
-assistant" under the report (`Importing::for_the_assistant`); a clean
+assistant" under the list (`Importing::for_the_assistant`); a clean
 export, a link, an empty box or a paste over a limit never does, so they
 cost no request. The paste goes to Central as it is, up to 60,000
 characters; a deck is never fetched from a site, only pasted text is read
 (`docs/legal.md`, 2 December 2026: Moxfield and Archidekt forbid automated
 access, MTGGoldfish is a grey area). The answer's rows land in the dialog
 as a read of its own, "Read by the assistant … It can misread: check the
-list before you take it.", which the player takes or leaves like any other
+list before you take it.", which the player reviews, takes or leaves like
+any other
 (`DeckBuilder::import_assisted`); a row the stored deck could not hold is
 listed as skipped by its place in the answer (`assistant::deck_read`), and
 the report after taking it says the assistant read it. A text with no deck
@@ -10116,7 +10187,8 @@ a graphics knob turned there shows on the table; it is measured as the
 report form is (`ShellMetrics::under`), never scaled twice. The table's
 controls that stand above that root — the arrangement pill and menu
 (`G_SWITCHER`), the peeks, a phone's hand tab — stand down while it
-does (`table_settings::covers_the_table`), or a press through them would
+does (`table_settings::covers_the_table`, told to the table as
+`outside::OuterKeys::settings_over_table`), or a press through them would
 answer the question under the screen; the report corner, the chat window
 and the update card stand over it as they stand over the lobby's.
 Only what leaves the table where it is is offered (`Section::at_table`:
@@ -10958,7 +11030,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   they follow the account; the Group tab shows one group at a time
   (its dropdown), All shows every group with its name as the prefix.
 - **Keys.** The composer holds every key but the F-keys while it has the
-  caret (`ChatUi::holds_keyboard`, asked by `KeyClaims`, `KitHolds`, the
+  caret (`ChatUi::holds_keyboard`, told to the table as
+  `outside::OuterKeys::chat` and asked by `KeyClaims`, `KitHolds`, the
   shell's walker and stack). A press outside the chat's surfaces
   (`ChatSurface`) gives the keys back.
 - **Presses act on release** (`social::released`): a panel that closes on a
@@ -10988,7 +11061,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   sounds, this account's devices and Forget this device.
 - **Light** (owner, 29.10.2026: a more attractive chat input and window,
   with light shader animations): one small UI material
-  (`social::glass`, `shaders/chat_glass.wesl`, uniforms only) laid as light
+  (`chatglass`, which the chat cues and the table's glass panels wear too;
+  `shaders/chat_glass.wesl`, uniforms only) laid as light
   over the window and the composer's box, never over the middle of what is
   read. The window wears a rim of light just inside its rounded edge (on
   the edge itself the 1 px border covered it), brightest along the top, and
@@ -13143,6 +13217,40 @@ table, and *Mixed*/*Gemischt* where the list, the room's title and its rules
 rail name a table's format (`play::table_format`, `shelf::format_label`).
 Edit rules over a mixed room reads it back as Mixed, and Apply keeps or clears
 it with the template chosen.
+
+**The Create-table sheet is a form (owner, 04.12.2026).** It was four titled
+sections, each with a sentence of its own, and at 1440 × 900 its lower half
+scrolled out of sight. It is now one form (`play/create.rs` on `lobby::form`,
+which the chair's sheet shares, so the two read alike): the captions in one
+column down the sheet, what each sets beside it, in the order *Name*,
+*Players* (and what the seats come to), *Template* (four tiles, each its mark
+over its name, the chosen one lit and ticked; what a template brings is its
+hover hint and the second line of the next row), *Starting rules* (the
+template's rules in a line, *Adjust* beside it), and at a gateway *Access*
+(the password, and *Allow spectators* as a toggle) and *Clock*. Offline the
+last two are not drawn. *Adjust* opens a quiet box in place (`form::inset`):
+life and free mulligans as steppers side by side, the loop rule as a
+segmented control, and the chosen rule's sentence in a line that keeps two
+lines' height. The assistant's prompt, where Central offers it, stands above
+the form, and the wand marks a field it filled after that field's caption
+(`create_assist::caption`). At 1440 × 900 and the default text step
+everything is in view without scrolling, *Adjust* open included (the sheet
+then stands from 96 to 852 of the window's 900; the e2e `loop_rule_picker`
+reads the loop rule at the desktop floor and at a laptop's size). On a phone and a compact window the captions
+stand over their controls (`form::stacked`) and the tiles two to a row.
+Choosing in the form never moves a row under the choice: a row is at least a
+control high, a line under a control holds its height empty, and the chosen
+tile's wider border is taken from its padding.
+
+**A sheet's scrollbar never changes the sheet's width.** A sheet body that
+may scroll (`surfaces::sheet_box_headed`, `sheet_box_with`) used to stand its
+bar beside the content and take it out of the layout while nothing ran over
+(`scrollbars::band_when_needed`). A sheet is rebuilt at every press in it,
+and each rebuild began with the bar out, so for one frame the content was a
+bar wider: the sheet "flickered in width" at every click (owner,
+04.12.2026). The bar now lies over the content's own right padding
+(`scrollbars::band_overlaid`: absolute, `StableGutter`), shown and hidden by
+`Visibility` alone, so no frame lays the content out at another width.
 
 The sheet's clock (create only) is a stepper over the gateway's fourteen
 clocks (`GET /auth/config`, `docs/protocol.md` §"Which clock a table plays

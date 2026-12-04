@@ -39,7 +39,7 @@ fn avatar_of_woe_has_fear_and_taps_to_destroy_bypassing_regeneration() {
     let knight = on_battlefield(&engine, p1, index::BLACK_KNIGHT).unwrap();
 
     // Tap Avatar of Woe to destroy Drudge Skeletons even if p1 regenerates it in response.
-    activate(&mut engine, p0, avatar_of_woe(), 1);
+    activate(&mut engine, p0, avatar_of_woe(), 0);
     engine
         .apply(
             p0,

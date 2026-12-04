@@ -91,7 +91,7 @@ pub(crate) fn pill(
     if hinted {
         commands.entity(pill).insert((
             Pickable::default(),
-            crate::lobby::HoverHint(aiplayers::hint(badge, lang)),
+            baylee_client_kit::hint::HoverHint(aiplayers::hint(badge, lang)),
         ));
     } else {
         commands.entity(pill).insert(Pickable::IGNORE);
@@ -170,7 +170,7 @@ pub(crate) fn named(
             tf_bold(kit.fonts, size),
             TextColor(tokens::INK),
             TextLayout::no_wrap(),
-            crate::buildui::ElideText::new(name),
+            baylee_client_kit::elide::ElideText::new(name),
             Node {
                 min_width: px_fixed(0.0),
                 ..default()

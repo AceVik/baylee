@@ -18,8 +18,7 @@ use crate::hud::{UiFonts, palette, tf, tf_bold, tf_italic};
 pub(crate) const GLOBAL_INK: Color = Color::srgb(0.52, 0.82, 0.96);
 /// Sage: team chat (§7).
 pub(crate) const TEAM_INK: Color = Color::srgb(0.612, 0.796, 0.561);
-/// Rose: whispers, and the pill of a whisper or a mention.
-pub(crate) const WHISPER_INK: Color = Color::srgb(0.890, 0.631, 0.812);
+pub(crate) use crate::chatglass::{WHISPER_INK, head_glass};
 /// Periwinkle: groups.
 pub(crate) const GROUP_INK: Color = Color::srgb(0.663, 0.722, 0.949);
 
@@ -78,19 +77,6 @@ pub(crate) const GLASS_RULE: Color = crate::shellkit::tokens::BORDER;
 /// Smoked-glass fill for interactive pills (`chat_pill`, `FriendsDoor`) whose
 /// hover lift animates [`BackgroundColor`] directly without a second quad.
 pub(crate) const PILL_GLASS: Color = Color::srgba(0.036, 0.078, 0.112, 0.89);
-
-/// Top-lit frosted sheen for the head of the chat's own sheets and of the
-/// tower's panel. The chat window and the drawer have a sheet's head: no
-/// ground of its own, one rule under it.
-pub(crate) fn head_glass() -> BackgroundGradient {
-    BackgroundGradient::from(LinearGradient::new(
-        std::f32::consts::PI,
-        vec![
-            ColorStop::auto(Color::srgba(0.11, 0.20, 0.27, 0.56)),
-            ColorStop::auto(Color::srgba(0.05, 0.10, 0.15, 0.24)),
-        ],
-    ))
-}
 
 /// The ink a conversation's lines are drawn in (the channel's colour).
 pub(crate) fn channel_ink(conv: &ConvId, inks: &Inks) -> Color {
@@ -603,4 +589,52 @@ pub(crate) fn pieces(body: &social::Body) -> Vec<(String, Piece)> {
         out.push((chars[at..].iter().collect(), Piece::Words));
     }
     out
+}
+
+#[cfg(test)]
+mod glass_tests {
+    use bevy::prelude::*;
+
+    // The glass is the kit's; the inks the chat writes on it are the
+    // chat's, so the test that holds the two together stands here.
+    /// The reading glass lets the room through, so what comes through must
+    /// not take the lines: over the tavern fire's orange, blended in linear
+    /// light as the UI is, the quietest inks the lobby writes on it keep
+    /// WCAG's 4.5 : 1 at every stop. The flat 0.66 the chat once had gave
+    /// 2.5 : 1, which the last assertion holds on to.
+    #[test]
+    fn the_reading_glass_keeps_quiet_ink_over_the_fire() {
+        let fire = Color::srgb(0.90, 0.50, 0.15).to_linear();
+        let luminance = |c: LinearRgba| 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue;
+        let contrast = |ink: Color, glass: Color| {
+            let over = glass.to_linear();
+            let share = over.alpha;
+            let under = LinearRgba::rgb(
+                over.red * share + fire.red * (1.0 - share),
+                over.green * share + fire.green * (1.0 - share),
+                over.blue * share + fire.blue * (1.0 - share),
+            );
+            (luminance(ink.to_linear()) + 0.05) / (luminance(under) + 0.05)
+        };
+        let quiet = [crate::shellkit::tokens::MUTED, super::LOBBY_INKS.soft];
+        for density in [
+            crate::shellkit::glass::Density::Reading,
+            crate::shellkit::glass::Density::Solid,
+        ] {
+            for glass in crate::shellkit::glass::tints(density) {
+                for ink in quiet {
+                    let ratio = contrast(ink, glass);
+                    assert!(ratio >= 4.5, "{density:?} {glass:?} {ink:?}: {ratio}");
+                }
+            }
+        }
+        // Glass, not a slab: the room still comes through the reading glass.
+        assert!(
+            crate::shellkit::glass::tints(crate::shellkit::glass::Density::Reading)
+                .iter()
+                .all(|glass| glass.alpha() < crate::shellkit::tokens::PANEL.alpha())
+        );
+        let flat = Color::srgba(0.035, 0.075, 0.105, 0.66);
+        assert!(contrast(super::LOBBY_INKS.soft, flat) < 3.0);
+    }
 }

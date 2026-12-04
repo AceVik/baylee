@@ -101,6 +101,11 @@ pub(crate) struct Binding {
     format: Format,
     decks: [[u8; 32]; 2],
     pub(crate) replica: Option<replica_table::Role>,
+    /// The seats Baylee Central assigned to AI accounts, one bit per seat
+    /// (`HostRequest::AiSeats`, bit 0 for seat 0); zero where it was not
+    /// asked (a replicated duel) or did not answer. Only the activity the
+    /// gateway reports to Central reads it (`central::activity_snapshot`).
+    pub(crate) ai_seats: u8,
 }
 
 #[cfg(test)]
@@ -112,6 +117,7 @@ impl Binding {
             format: Format::Standard,
             decks: [[0; 32]; 2],
             replica: None,
+            ai_seats: 0,
         }
     }
 }
@@ -440,12 +446,13 @@ async fn launch(
     if let Some(generation) = generations[0] {
         return replicate::freeze(state, bridge, assignment, players, generation).await;
     }
+    let ai = ai_seats(bridge, id).await;
     let preset = deck::preset(
         state,
         assignment.format,
         [&players[0].deck, &players[1].deck],
         auth::new_game_seed(),
-        ai_seats(bridge, id).await,
+        ai,
     )
     .await?;
     let game = baylee_db::ranked::reserve(&state.db, id)
@@ -501,6 +508,7 @@ async fn launch(
         format: assignment.format,
         decks: assignment.decks,
         replica: None,
+        ai_seats: ai,
     });
     game.house_rules = rules;
     game.allow_spectators = false;

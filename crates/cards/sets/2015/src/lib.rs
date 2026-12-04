@@ -565,6 +565,8 @@ pub mod gideon_s_reproach;
 pub mod glade_watcher;
 #[path = "dtk/glaring_aegis.rs"]
 pub mod glaring_aegis;
+#[path = "dtk/gleam_of_authority.rs"]
+pub mod gleam_of_authority;
 #[path = "dtk/glint.rs"]
 pub mod glint;
 #[path = "ori/gnarlroot_trapper.rs"]
@@ -779,6 +781,8 @@ pub mod lightform;
 pub mod lightning_berserker;
 #[path = "ori/lightning_javelin.rs"]
 pub mod lightning_javelin;
+#[path = "frf/lightning_shrieker.rs"]
+pub mod lightning_shrieker;
 #[path = "dtk/lightwalker.rs"]
 pub mod lightwalker;
 #[path = "bfz/lithomancer_s_focus.rs"]

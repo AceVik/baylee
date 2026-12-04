@@ -84,7 +84,7 @@ fn the_plan_holds_what_a_row_a_preview_and_the_table_ask_for() {
     let mut checked = 0;
     let mut backs = 0;
     for row in rows.iter().filter(|row| row.coverage == "implemented") {
-        let card = super::super::offline::pool_row(row);
+        let card = baylee_client_core::deckbuilder::PoolCard::from_registry(row);
         let hover = hover_of_card(&card);
         let large = hover.url.expect("every implemented card has a printing");
         assert!(planned.contains(&tail(&large)), "{large}");

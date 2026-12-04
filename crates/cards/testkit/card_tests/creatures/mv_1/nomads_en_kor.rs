@@ -10,7 +10,7 @@ fn nomads_en_kor() -> CardIndex {
     card_index("b8d395a3-0bfe-45c3-bb3a-820d4f235b88")
 }
 
-/// Nomads en-Kor (`b8d395a3-0bfe-45c3-bb3a-820d4f235b88`) — {W} 1/1 Creature — Kor Nomad Soldier (Partial):
+/// Nomads en-Kor (`b8d395a3-0bfe-45c3-bb3a-820d4f235b88`) — {W} 1/1 Creature — Kor Nomad Soldier:
 /// Plays as a 1/1 Kor Nomad Soldier.
 #[test]
 fn nomads_en_kor_enters_and_deals_combat_damage() {

@@ -442,15 +442,16 @@ impl Tx<'_> {
         // of Swamps you control" (Nightmare): a characteristic-defining
         // ability (CR 604.3), about the card itself and so with no
         // `Affected$`.
-        if (p.peek("Affected").is_none()
-            || (p.peek("Affected") == Some("Card.Self")
-                && (p.has("SetPower") || p.has("SetToughness"))
-                && p.entries.iter().all(|(k, _)| {
-                    matches!(
-                        k.as_str(),
-                        "Affected" | "CharacteristicDefining" | "SetPower" | "SetToughness"
-                    )
-                })))
+        if effect_zone.is_none()
+            && (p.peek("Affected").is_none()
+                || (p.peek("Affected") == Some("Card.Self")
+                    && (p.has("SetPower") || p.has("SetToughness"))
+                    && p.entries.iter().all(|(k, _)| {
+                        matches!(
+                            k.as_str(),
+                            "Affected" | "CharacteristicDefining" | "SetPower" | "SetToughness"
+                        )
+                    })))
             && p.take("CharacteristicDefining").as_deref() == Some("True")
         {
             p.take("Affected");
@@ -841,6 +842,11 @@ impl Tx<'_> {
             .or_else(|| self.promised_gift_svar_condition(var, cmp))
             .or_else(|| self.reduce_cost_svar_condition(var, cmp))
         {
+            if cond.contains("Amount::GreatestToughnessAmong(") {
+                return self.deny(
+                    "a continuous condition reading projected greatest toughness".to_string(),
+                );
+            }
             return Some(cond);
         }
         let raw = if var.trim().starts_with("Count$") || var.trim().starts_with("PlayerCount") {
@@ -1768,6 +1774,9 @@ impl Tx<'_> {
             let (a_str, b_str) = rest.split_once('.')?;
             let (lhs_var, cmp) = check_part.trim().split_once(' ')?;
             let cond = self.svar_condition_clause(lhs_var.trim(), cmp.trim())?;
+            if cond.contains("Amount::GreatestToughnessAmong(") {
+                return None;
+            }
             (
                 cond,
                 a_str.trim().parse::<i16>().ok()?,
@@ -1913,6 +1922,17 @@ impl Tx<'_> {
             return self.deny(format!("cyclic count `{raw}`"));
         }
         let raw = raw.trim();
+        if let Some((lhs, rhs)) = raw.rsplit_once("/Minus.")
+            && let Some(from) = lhs
+                .strip_prefix("Number$")
+                .and_then(|value| value.trim().parse::<u16>().ok())
+            && let Some(count) = self.svars.get(rhs.trim()).cloned()
+        {
+            let count = self.pt_count_expr(&count, depth + 1)?;
+            return Some(format!(
+                "PtCount::Complement {{ from: {from}, count: &{count} }}"
+            ));
+        }
         if let Some((lhs, rhs)) = raw.rsplit_once("/Plus.")
             && let Ok(offset) = rhs.trim().parse::<u16>()
         {
@@ -1951,6 +1971,9 @@ impl Tx<'_> {
             return Some(format!("PtCount::CountersOnThis({kind})"));
         }
         match count {
+            "Count$ChosenNumber" if self.has_chosen_source_number() => {
+                return Some("PtCount::ChosenNumber".to_string());
+            }
             "Count$Domain" => return Some("PtCount::Domain(PlayerRel::You)".to_string()),
             "Count$Party" => return Some("PtCount::PartySize(PlayerRel::You)".to_string()),
             "Count$YourLifeTotal" => return Some("PtCount::LifeTotal(PlayerRel::You)".to_string()),
@@ -1965,10 +1988,16 @@ impl Tx<'_> {
             "Count$ValidHand Card.OppOwn" | "Count$ValidHand Card.OppCtrl" => {
                 return Some("PtCount::CardsInHand(PlayerRel::EachOpponent)".to_string());
             }
+            "Count$ValidHand Card.ChosenCtrl" if self.has_chosen_source_player() => {
+                return Some("PtCount::CardsInHand(PlayerRel::ChosenBySource)".to_string());
+            }
             _ => {}
         }
         if let Some(valid) = count.strip_prefix("Count$ValidGraveyard ") {
             return self.pt_count_graveyard(count, valid);
+        }
+        if let Some(total) = self.counter_total_pt(count) {
+            return Some(total);
         }
         let Some(valid) = count.strip_prefix("Count$Valid ") else {
             return self.deny(format!("count `{count}`"));
@@ -2008,6 +2037,11 @@ impl Tx<'_> {
         let opps = valid
             .split(',')
             .all(|alt| alt.split(['.', '+']).any(|atom| atom.trim() == "OppCtrl"));
+        let chosen = self.has_chosen_source_player()
+            && valid.split(',').all(|alt| {
+                alt.split(['.', '+'])
+                    .any(|atom| atom.trim() == "ChosenCtrl")
+            });
         let other_ctrl_or_own =
             valid
                 .split(',')
@@ -2016,10 +2050,11 @@ impl Tx<'_> {
                     let atom = atom.trim();
                     (atom.contains("Ctrl") || atom.contains("Own"))
                         && !matches!(atom, "YouCtrl" | "OppCtrl")
+                        && !(chosen && atom == "ChosenCtrl")
                 });
         if other_ctrl_or_own
             || (yours && opps)
-            || (!yours && !opps && (valid.contains("Ctrl") || valid.contains("Own")))
+            || (!yours && !opps && !chosen && (valid.contains("Ctrl") || valid.contains("Own")))
         {
             return self.deny(format!("count `{count}`"));
         }
@@ -2042,6 +2077,9 @@ impl Tx<'_> {
         let Some((who, cleaned)) = strip_graveyard_owner(valid) else {
             return self.deny(format!("count `{count}`"));
         };
+        if who == Some("PlayerRel::ChosenBySource") && !self.has_chosen_source_player() {
+            return self.deny(format!("count `{count}`"));
+        }
         let filter = self.filter_expr_in_zone(&cleaned, true)?;
         let name = self.body.filter_static("COUNTED", &filter);
         Some(match who {
@@ -2524,8 +2562,31 @@ impl Tx<'_> {
         let add_p = p.take("AddPower");
         let add_t = p.take("AddToughness");
         if add_p.is_some() || add_t.is_some() {
+            if filter != "Filter::This"
+                && [add_p.as_deref(), add_t.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|raw| {
+                        raw.trim().trim_start_matches(['+', '-']) == "AffectedX"
+                            && self
+                                .svars
+                                .get("AffectedX")
+                                .is_some_and(|body| body.trim().starts_with("Count$CardCounters."))
+                    })
+            {
+                return self.deny(
+                    "a static P/T adjustment counting the affected object's counters".into(),
+                );
+            }
             let mut emitted_pt = false;
-            if let (Some(var_p), Some(var_t)) = (add_p.as_deref(), add_t.as_deref())
+            if let Some(modifier) =
+                self.attached_color_pt(add_p.as_deref(), add_t.as_deref(), filter)
+            {
+                out.push(Self::static_expr(filter, &modifier));
+                emitted_pt = true;
+            }
+            if !emitted_pt
+                && let (Some(var_p), Some(var_t)) = (add_p.as_deref(), add_t.as_deref())
                 && var_p == var_t
                 && let Some(neg_var) = var_p.trim().strip_prefix('-')
                 && neg_var.parse::<i16>().is_err()
@@ -2545,7 +2606,22 @@ impl Tx<'_> {
                 && let Some(count) = self.svars.get(var_p.trim()).cloned()
             {
                 let trimmed = count.trim();
-                if let Some(counter) = trimmed.strip_prefix("Count$CardCounters.") {
+                if trimmed == "Equipped$CardManaCost"
+                    && filter == "Filter::AttachedToBySource"
+                    && self.body.abilities.iter().any(|a| a.starts_with("equip!("))
+                {
+                    out.push(Self::static_expr(
+                        filter,
+                        "Modifier::ModifyPTByCount(PtCount::GreatestManaValueAmong(&Filter::AttachedToBySource))",
+                    ));
+                    emitted_pt = true;
+                } else if let Some(total) = self.counter_total_pt(trimmed) {
+                    out.push(Self::static_expr(
+                        filter,
+                        &format!("Modifier::ModifyPTByCount({total})"),
+                    ));
+                    emitted_pt = true;
+                } else if let Some(counter) = trimmed.strip_prefix("Count$CardCounters.") {
                     let Some(kind) = super::counter_kind(counter) else {
                         self.note(format!("counter `{counter}`"));
                         return None;
@@ -2751,6 +2827,38 @@ impl Tx<'_> {
         Some(())
     }
 
+    fn attached_color_pt(
+        &self,
+        add_power: Option<&str>,
+        add_toughness: Option<&str>,
+        filter: &str,
+    ) -> Option<String> {
+        if !matches!(
+            filter,
+            "Filter::AttachedToBySource"
+                | "Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource])"
+        ) || self.svars.get("AffectedX").map(|def| def.trim()) != Some("Count$CardNumColors")
+        {
+            return None;
+        }
+        // The filter singles out the only attachment host. Its colors are
+        // properties of that object, without color words in this ability.
+        match (add_power.map(str::trim), add_toughness.map(str::trim)) {
+            (Some("AffectedX"), Some("AffectedX")) => Some(
+                "Modifier::ModifyPTByCount(PtCount::DistinctColorsAmong(&Filter::AttachedToBySource))".into(),
+            ),
+            (Some("AffectedX"), None | Some("0" | "+0")) => Some(
+                "Modifier::ModifyPTByAmount { power: Amount::DistinctColorsAmong(&Filter::AttachedToBySource), \
+                 toughness: Amount::Fixed(0) }".into(),
+            ),
+            (None | Some("0" | "+0"), Some("AffectedX")) => Some(
+                "Modifier::ModifyPTByAmount { power: Amount::Fixed(0), \
+                 toughness: Amount::DistinctColorsAmong(&Filter::AttachedToBySource) }".into(),
+            ),
+            _ => None,
+        }
+    }
+
     pub(super) fn computed_set_pt_modifier(
         &mut self,
         filter: &str,
@@ -2822,6 +2930,9 @@ impl Tx<'_> {
             .or_else(|| Self::wave29_top_static_pt_amount(&body))
             .or_else(|| self.wave29_effects_static_pt_amount(&body))
             .or_else(|| self.wave30_static_pt_amount(&body))?;
+        if inner.contains("Amount::GreatestToughnessAmong(") {
+            return None;
+        }
         Some(if neg {
             format!("Amount::Negated(&{inner})")
         } else {
@@ -6940,14 +7051,14 @@ impl Tx<'_> {
     /// Wave 14a/b `Amount` readers usable in static cost adjustments
     /// (`Modifier::AdjustSpellCostByAmount`) and `CheckSVar` conditions:
     /// `Devotion`, `DevotionDual`, `PartySize`, `TotalPowerAmong`,
-    /// `GreatestPowerAmong`, `GreatestManaValueAmong` (with optional arithmetic
+    /// `GreatestPowerAmong`, `GreatestToughnessAmong`, `GreatestManaValueAmong` (with optional arithmetic
     /// suffixes `/Times.N`, `/Twice`, `/Plus.N`, `/Minus.N`, `/HalfDown`, `/HalfUp`).
     pub(super) fn wave14_static_amount(&mut self, def: &str) -> Option<String> {
         self.wave14_amount_depth(def, 0, true, false)
     }
 
     /// Wave 14a/b `Amount` readers safe inside Layer 7c P/T modifiers
-    /// (excludes `TotalPowerAmong`/`GreatestPowerAmong` to avoid P/T circularity,
+    /// (excludes power and toughness scans to avoid P/T circularity,
     /// includes `CardsDrawnThisTurn`).
     pub(super) fn wave14_non_power_amount(&mut self, def: &str) -> Option<String> {
         self.wave14_amount_depth(def, 0, false, true)
@@ -7083,6 +7194,9 @@ impl Tx<'_> {
     }
 
     fn wave14_valid_stat_amount(&mut self, rest: &str, allow_power_scan: bool) -> Option<String> {
+        if allow_power_scan && let Some(expr) = super::atoms::greatest_toughness_among(rest) {
+            return Some(expr);
+        }
         let (valid, variant) = if let Some(valid) = rest.strip_suffix("$CardPower")
             && allow_power_scan
         {
@@ -8018,6 +8132,7 @@ fn strip_graveyard_owner(valid: &str) -> Option<(Option<&'static str>, String)> 
             let rel = match atom {
                 "YouOwn" | "YouCtrl" => Some("PlayerRel::You"),
                 "OppOwn" | "OppCtrl" => Some("PlayerRel::EachOpponent"),
+                "ChosenCtrl" => Some("PlayerRel::ChosenBySource"),
                 _ if atom.contains("Own") || atom.contains("Ctrl") => return None,
                 _ => None,
             };

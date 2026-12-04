@@ -199,7 +199,10 @@ impl SeatDesk {
     /// a lock when nothing is out; no job runs in a test, which may not
     /// touch the player's store ([`crate::settings::store_is_open`]).
     #[allow(clippy::too_many_lines)]
-    pub(crate) fn pump(&mut self) -> bool {
+    pub(crate) fn pump(
+        &mut self,
+        also: Option<&baylee_client_core::llmseat::keys::KeyEntry>,
+    ) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let mut changed = false;
@@ -209,6 +212,10 @@ impl SeatDesk {
             }
             if let Some((_, entry)) = self.shown_entry() {
                 self.keys.look(&entry);
+            }
+            // The chair's sheet in a room draws the key box of its adapter.
+            if let Some(entry) = also {
+                self.keys.look(entry);
             }
             while let Some(job) = self.keys.next_job() {
                 if crate::settings::store_is_open() {
@@ -302,7 +309,34 @@ impl SeatDesk {
             changed
         }
         #[cfg(target_arch = "wasm32")]
-        false
+        {
+            let _ = also;
+            false
+        }
+    }
+
+    /// The key boxes, to read: the chair's sheet in a room draws the one of
+    /// its adapter (`lobby::room::chair`).
+    pub(crate) fn key_desk(&self) -> &KeyDesk {
+        &self.keys
+    }
+
+    /// Puts the caret in the key box of `entry`, outside the panel.
+    pub(crate) fn focus_key(&mut self, entry: &baylee_client_core::llmseat::keys::KeyEntry) {
+        if let Some(panel) = self.panel_mut() {
+            panel.blur();
+        }
+        self.keys.focus(entry);
+    }
+
+    /// Hands the key typed into the box with the caret to the store.
+    pub(crate) fn submit_key(&mut self) {
+        self.keys.submit();
+    }
+
+    /// Forgets the key kept for `entry`.
+    pub(crate) fn forget_key(&mut self, entry: &baylee_client_core::llmseat::keys::KeyEntry) {
+        self.keys.delete(entry);
     }
 
     /// The key boxes, for a test to tell what the store answered.
@@ -402,7 +436,8 @@ fn now() -> baylee_client_core::llmseat::ledger::Moment {
 }
 
 /// Opens the desk when the settings screen is up, and looks at the files
-/// again once a second while it stays up.
+/// again once a second while it stays up. The key jobs run for the chair's
+/// sheet in a room as well, whose adapter has a key box of its own.
 ///
 /// Through `bypass_change_detection`, so a quiet look marks nothing
 /// changed and the screen is not rebuilt for it.
@@ -410,17 +445,31 @@ pub(crate) fn poll(
     mut state: ResMut<crate::lobby::LobbyState>,
     time: Res<Time<Real>>,
     mut last: Local<Option<f32>>,
+    mut up: Local<bool>,
 ) {
-    if !DESKTOP || !state.settings_open() {
-        if last.take().is_some() {
+    let settings = DESKTOP && state.settings_open();
+    let chair = if DESKTOP && !settings && state.chair_sheet.is_some() && !state.hosted_sheet {
+        state.llm.draft_key_entry()
+    } else {
+        None
+    };
+    if !settings && chair.is_none() {
+        *last = None;
+        if std::mem::take(&mut *up) {
             // Opened again later, every key is asked about anew: one may
             // have been kept from a terminal meanwhile.
             state.bypass_change_detection().seat.keys.forget();
         }
         return;
     }
-    if state.bypass_change_detection().seat.pump() {
+    *up = true;
+    if state.bypass_change_detection().seat.pump(chair.as_ref()) {
         state.set_changed();
+    }
+    if !settings {
+        // The file is the settings screen's to watch.
+        *last = None;
+        return;
     }
     let at = time.elapsed_secs();
     if state.seat.is_open() && last.is_some_and(|last| at - last < POLL_SECS) {
@@ -640,7 +689,7 @@ fn type_keys(
 // ------------------------------------------------------------------ drawing
 
 /// Localized label for a ready-made language-model adapter preset.
-const fn preset_label(preset: Preset, lang: Lang) -> &'static str {
+pub(crate) const fn preset_label(preset: Preset, lang: Lang) -> &'static str {
     match (lang, preset) {
         (Lang::De, Preset::DeepSeekAnthropic) => "DeepSeek (Anthropic-Protokoll)",
         (Lang::De, Preset::LmStudio) => "LM Studio (dieser Rechner)",
@@ -651,7 +700,7 @@ const fn preset_label(preset: Preset, lang: Lang) -> &'static str {
 /// Whether the variable named `name` is set, and not blank, in this
 /// program's environment — as the bridge's own reading of it
 /// (`baylee-seat`'s `Secret::new`) takes it. Its value is never kept.
-fn is_set(name: &str) -> bool {
+pub(crate) fn is_set(name: &str) -> bool {
     std::env::var_os(name).is_some_and(|value| !value.to_string_lossy().trim().is_empty())
 }
 

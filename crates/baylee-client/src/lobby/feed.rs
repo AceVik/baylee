@@ -361,6 +361,22 @@ mod tests {
     use super::{Feed, LobbyEvent, LobbyState, Mailbox, feed};
     use bevy::prelude::{App, Time, Update};
 
+    /// No socket address this client builds carries a secret (#294): the
+    /// lobby's feed is handed a ticket, and neither a token nor the
+    /// session is in its URL (the seat's socket is held to the same in `net`).
+    #[test]
+    fn feed_url_carries_no_token() {
+        let url = super::feed_url(
+            "https://play.example",
+            "tkt",
+            &baylee_client_core::lobby::GameQuery::default(),
+        );
+        assert!(url.contains("ticket=tkt"), "{url}");
+        assert!(!url.contains("token="), "{url}");
+        assert!(!url.contains("deadbeef"), "the seat token is in {url}");
+        assert!(!url.contains("5e55105e55105e55"), "the session is in {url}");
+    }
+
     #[test]
     fn no_gateway_starts_neither_a_subscription_nor_loading() {
         let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());

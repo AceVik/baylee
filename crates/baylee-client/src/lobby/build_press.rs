@@ -24,8 +24,42 @@ pub(crate) enum BuildPress {
     ImportPaste,
     /// Empty the import box.
     ImportClear,
-    /// Take the read deck into the builder.
+    /// Take the read deck into the builder, asking first where something
+    /// would be lost.
     ImportTake,
+    /// Take it, the question answered.
+    ImportGo,
+    /// Put the question away and go back to the list.
+    ImportAskDismiss,
+    /// Start the import dialog over, for another deck.
+    ImportAnother,
+    /// One copy fewer of a row of the import's review.
+    ImportRowLess(usize),
+    /// One copy more of it.
+    ImportRowMore(usize),
+    /// Take a row out of the review.
+    ImportRowRemove(usize),
+    /// Move a row to another list of the review.
+    ImportRowTo(usize, baylee_client_core::deckbuilder::transfer::ImportZone),
+    /// Make a row's card the commander, or take the mark off again.
+    ImportRowLead(usize),
+    /// Answer an unknown name with the near spelling offered for it.
+    ImportRowGuess(usize),
+    /// Open the review's search to replace a row's name.
+    ImportRowReplace(usize),
+    /// Take a card of the review's search: into the main deck, or the
+    /// sideboard.
+    ImportPick(usize, bool),
+    /// Put the review's search away.
+    ImportSearchClose,
+    /// Show every row of the review, or only the ones to look at.
+    ImportShow(baylee_client_core::deckbuilder::transfer::Shown),
+    /// Add the rows to the deck in the builder, or take them as a new deck.
+    ImportMerge(bool),
+    /// Show the pasted text, or the list again.
+    ImportRaw,
+    /// Undo every change to the review.
+    ImportReset,
     /// Show the export in this format.
     ExportFormat(baylee_client_core::deckbuilder::transfer::FormatId),
     /// Put the export on the clipboard.
@@ -274,6 +308,8 @@ impl BuildPress {
             BuildPress::TransferNothing => {}
             BuildPress::OpenImport => {
                 scrolled.set(List::Transfer, 0.0);
+                scrolled.set(List::ImportRows, 0.0);
+                scrolled.set(List::ImportFound, 0.0);
                 state.lobby.builder_mut().open_import();
             }
             BuildPress::OpenExport => {
@@ -284,11 +320,57 @@ impl BuildPress {
             BuildPress::ImportPaste => state
                 .transfer_asks
                 .push(crate::buildui::transfer::Ask::Paste),
-            BuildPress::ImportClear => state.lobby.builder_mut().import_clear(),
-            BuildPress::ImportTake => {
+            BuildPress::ImportClear | BuildPress::ImportAnother => {
+                scrolled.set(List::Transfer, 0.0);
+                scrolled.set(List::ImportRows, 0.0);
+                state.lobby.builder_mut().import_clear();
+            }
+            BuildPress::ImportTake | BuildPress::ImportGo => {
                 let lang = state.lobby.lang();
-                state.lobby.builder_mut().import_confirm(lang);
-                scrolled.set(List::Deck, 0.0);
+                let taken = if self == BuildPress::ImportGo {
+                    state.lobby.builder_mut().import_take(lang)
+                } else {
+                    state.lobby.builder_mut().import_confirm(lang)
+                };
+                if taken {
+                    scrolled.set(List::Deck, 0.0);
+                    scrolled.set(List::Transfer, 0.0);
+                }
+            }
+            BuildPress::ImportAskDismiss => state.lobby.builder_mut().import_ask_dismiss(),
+            BuildPress::ImportRowLess(at) => {
+                state.lobby.builder_mut().import_row_step(at, false);
+            }
+            BuildPress::ImportRowMore(at) => {
+                state.lobby.builder_mut().import_row_step(at, true);
+            }
+            BuildPress::ImportRowRemove(at) => state.lobby.builder_mut().import_row_remove(at),
+            BuildPress::ImportRowTo(at, zone) => {
+                state.lobby.builder_mut().import_row_move(at, zone);
+            }
+            BuildPress::ImportRowLead(at) => state.lobby.builder_mut().import_row_lead(at),
+            BuildPress::ImportRowGuess(at) => state.lobby.builder_mut().import_row_guess(at),
+            BuildPress::ImportRowReplace(at) => {
+                scrolled.set(List::ImportFound, 0.0);
+                state.lobby.builder_mut().import_row_replace(at);
+                // The search has the caret now, and the keys go to it.
+                crate::buildui::move_nav(state, crate::buildui::Nav::Field);
+            }
+            BuildPress::ImportPick(slot, side) => state.lobby.builder_mut().import_pick(slot, side),
+            BuildPress::ImportSearchClose => {
+                scrolled.set(List::ImportFound, 0.0);
+                state.lobby.builder_mut().import_search_close();
+            }
+            BuildPress::ImportShow(shown) => {
+                scrolled.set(List::ImportRows, 0.0);
+                state.lobby.builder_mut().import_show(shown);
+            }
+            BuildPress::ImportMerge(merge) => state.lobby.builder_mut().import_merge(merge),
+            BuildPress::ImportRaw => state.lobby.builder_mut().import_raw(),
+            BuildPress::ImportReset => {
+                scrolled.set(List::ImportRows, 0.0);
+                scrolled.set(List::ImportFound, 0.0);
+                state.lobby.builder_mut().import_reset();
             }
             BuildPress::ExportFormat(format) => state.lobby.builder_mut().export_choose(format),
             BuildPress::ExportCopy => state

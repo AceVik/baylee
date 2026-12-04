@@ -345,6 +345,8 @@ pub mod dismiss_into_dream;
 pub mod dissolve;
 #[path = "c13/diviner_spirit.rs"]
 pub mod diviner_spirit;
+#[path = "c13/djinn_of_infinite_deceits.rs"]
+pub mod djinn_of_infinite_deceits;
 #[path = "gtc/domri_rade.rs"]
 pub mod domri_rade;
 #[path = "dgm/down.rs"]
