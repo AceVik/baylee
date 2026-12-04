@@ -85,9 +85,12 @@ struct Bounds(u32, u32);
 
 impl Serialize for Bounds {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if let (Ok(min), Ok(max)) = (u8::try_from(self.0), u8::try_from(self.1))
-            && (min, max) != EXTENDED
-        {
+        if self.0 > self.1 {
+            return Err(serde::ser::Error::custom(
+                "a card choice minimum exceeds its maximum",
+            ));
+        }
+        if let (Ok(min), Ok(max)) = (u8::try_from(self.0), u8::try_from(self.1)) {
             return (min, max).serialize(serializer);
         }
         (EXTENDED.0, EXTENDED.1, self.0, self.1).serialize(serializer)
@@ -113,6 +116,9 @@ impl<'de> Deserialize<'de> for Bounds {
                     .next_element()?
                     .ok_or_else(|| Error::invalid_length(1, &self))?;
                 if (min, max) != EXTENDED {
+                    if min > max {
+                        return Err(Error::custom("a card choice minimum exceeds its maximum"));
+                    }
                     return Ok(Bounds(u32::from(min), u32::from(max)));
                 }
                 let min = values
@@ -121,6 +127,9 @@ impl<'de> Deserialize<'de> for Bounds {
                 let max = values
                     .next_element()?
                     .ok_or_else(|| Error::invalid_length(3, &self))?;
+                if max <= u32::from(u8::MAX) || min > max {
+                    return Err(Error::custom("invalid extended card choice bounds"));
+                }
                 Ok(Bounds(min, max))
             }
         }
@@ -134,6 +143,31 @@ mod tests {
     use super::*;
     use crate::choice::Pending;
     use baylee_core::wire;
+
+    #[test]
+    fn every_legal_byte_pair_keeps_its_old_bounds_encoding() {
+        for max in 0..=u8::MAX {
+            for min in 0..=max {
+                let frozen = wire::encode(&(min, max));
+                let modern = Bounds(u32::from(min), u32::from(max));
+                assert_eq!(wire::encode(&modern), frozen);
+                let parsed: Bounds = wire::decode(&frozen).unwrap();
+                assert_eq!((parsed.0, parsed.1), (modern.0, modern.1));
+            }
+        }
+    }
+
+    #[test]
+    fn inverted_narrow_bounds_and_noncanonical_extensions_are_refused() {
+        assert!(wire::decode::<Bounds>(&[2, 1]).is_err());
+        assert!(wire::decode::<Bounds>(&wire::encode(&(1u8, 0u8, 0u32, 255u32))).is_err());
+        assert!(wire::decode::<Bounds>(&wire::encode(&(1u8, 0u8, 512u32, 256u32))).is_err());
+        assert!(wire::encode(&Bounds(1, 0)).is_empty());
+        let extended = wire::encode(&Bounds(256, 512));
+        for length in 0..extended.len() {
+            assert!(wire::decode::<Bounds>(&extended[..length]).is_err());
+        }
+    }
 
     #[test]
     fn legacy_choose_cards_bytes_keep_full_byte_bounds() {
@@ -186,9 +220,19 @@ mod tests {
         assert!(matches!(decoded,
             Pending::ChooseCards { min: 256, max: 512, total: Some(total), .. }
                 if total.weights.len() == 512));
-        let json = serde_json::to_value(&pending).unwrap();
+        let mut json = serde_json::to_value(&pending).unwrap();
         assert_eq!(json["ChooseCards"]["min"], 256);
         assert_eq!(json["ChooseCards"]["max"], 512);
+        json["ChooseCards"].as_object_mut().unwrap().remove("total");
+        assert!(matches!(
+            serde_json::from_value::<Pending>(json).unwrap(),
+            Pending::ChooseCards {
+                min: 256,
+                max: 512,
+                total: None,
+                ..
+            }
+        ));
         assert!(wire::decode::<Pending>(&bytes[..bytes.len() - 1]).is_err());
     }
 }

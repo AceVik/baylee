@@ -8,6 +8,7 @@ use super::*;
 use crate::zone::Zone;
 use baylee_cards_dsl::{ChooseMove, ChooseZone, Filter, ZoneSel};
 use baylee_core::ids::DamageSourceRef;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Stage of a two-branch resolution continuation (`ChooseCardEx` `then` ->
 /// `for_unchosen`, or `SeparateIntoTwoPiles` `chosen_pile` -> `unchosen_pile`).
@@ -339,20 +340,28 @@ pub(super) fn choose_card_ex_finish(
         s.object(id)
             .is_some_and(|o| o.version == ver && o.zone == zone)
     };
-    let mut valid_chosen = Vec::new();
-    for &id in chosen {
-        if !valid_chosen.contains(&id)
-            && let Some(&(_, ver, z)) = spec.candidates.iter().find(|&&(cid, _, _)| cid == id)
-            && still_valid(id, ver, z, state)
-        {
-            valid_chosen.push(id);
-        }
+    // Preserve the answer order for chosen moves and the offer order for
+    // unchosen moves, while checking a large selection against its incarnations.
+    let mut offered = BTreeMap::new();
+    for &(id, version, zone) in &spec.candidates {
+        offered.entry(id).or_insert((version, zone));
     }
-    let valid_unchosen: Vec<ObjectId> = spec
+    let mut seen = BTreeSet::new();
+    let valid_chosen: Vec<_> = chosen
+        .iter()
+        .copied()
+        .filter(|&id| {
+            offered
+                .get(&id)
+                .is_some_and(|&(version, zone)| still_valid(id, version, zone, state))
+                && seen.insert(id)
+        })
+        .collect();
+    let valid_unchosen: Vec<_> = spec
         .candidates
         .iter()
-        .filter_map(|&(id, ver, z)| {
-            (!valid_chosen.contains(&id) && still_valid(id, ver, z, state)).then_some(id)
+        .filter_map(|&(id, version, zone)| {
+            (!seen.contains(&id) && still_valid(id, version, zone, state)).then_some(id)
         })
         .collect();
 
