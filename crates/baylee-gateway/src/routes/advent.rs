@@ -11,7 +11,7 @@
 
 use crate::central::Bridge;
 use crate::{ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, err};
-use axum::extract::rejection::JsonRejection;
+use axum::body::Bytes;
 use axum::http::header;
 use axum::response::IntoResponse;
 use baylee_engine::choice::PlayerAction;
@@ -191,13 +191,12 @@ async fn verify_and_complete(
 pub(crate) async fn complete(
     State(state): State<Shared>,
     headers: HeaderMap,
-    body: Result<Json<CompleteRequest>, JsonRejection>,
+    body: Bytes,
 ) -> Result<impl IntoResponse, Failure> {
     // A body this build cannot read (a client newer than its gateway, say)
-    // answers as before, and the log says which kind of body it was.
-    let Json(body) = body.map_err(|rejection| {
-        let status = rejection.status();
-        refused(0, 0, status, &unreadable(&rejection));
+    // answers as `Json` would, and the log says which kind of body it was.
+    let body = read(&body).map_err(|(status, why)| {
+        refused(0, 0, status, &why);
         err(status, "invalid advent submission")
     })?;
     let (year, door) = (body.year, body.door);
@@ -242,18 +241,26 @@ pub(crate) async fn complete(
     Ok((PRIVATE, Json(reply)))
 }
 
-/// What kind of body the route could not read, in words of our own: the
-/// rejection's text can quote what the sender wrote, which no log line repeats.
-const fn unreadable(rejection: &JsonRejection) -> &'static str {
-    match rejection {
-        JsonRejection::JsonDataError(_) => {
-            "the body is JSON of another shape than this build reads"
-        }
-        JsonRejection::JsonSyntaxError(_) => "the body is not JSON",
-        JsonRejection::MissingJsonContentType(_) => "the body is not declared as JSON",
-        JsonRejection::BytesRejection(_) => "the body could not be read in full",
-        _ => "the body was refused",
-    }
+/// The submission in `body`, read as JSON whatever its `Content-Type` says.
+///
+/// The 0.3 clients send two: `text/plain` (which `ehttp::Request::post`
+/// sets) and `application/json` after it, and axum's `Json` reads the first
+/// and answered every door `415` before this route ran (04.12.2026). Nothing
+/// rides on the header here: the route answers only a bearer in
+/// `Authorization`, which no page of another origin can send without asking
+/// first. A body that is not the submission is refused as `Json` refuses it
+/// (`400` for broken JSON, `422` for another shape), with the reason in our
+/// own words, since serde's text can quote what the sender wrote.
+fn read(body: &[u8]) -> Result<CompleteRequest, (StatusCode, &'static str)> {
+    serde_json::from_slice(body).map_err(|error| match error.classify() {
+        serde_json::error::Category::Data => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "the body is JSON of another shape than this build reads",
+        ),
+        serde_json::error::Category::Syntax
+        | serde_json::error::Category::Eof
+        | serde_json::error::Category::Io => (StatusCode::BAD_REQUEST, "the body is not JSON"),
+    })
 }
 
 #[cfg(test)]
@@ -484,6 +491,30 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.0, StatusCode::FORBIDDEN);
+    }
+
+    /// The body is read whatever its `Content-Type` says (the 0.3 clients
+    /// send two), and refused as `Json` would refuse it.
+    #[test]
+    fn a_submission_is_read_from_the_body_alone() {
+        let submission =
+            read(br#"{"year":2026,"door":1,"actions":["PassPriority"]}"#).expect("a submission");
+        assert_eq!(
+            (submission.year, submission.door, submission.actions.len()),
+            (2026, 1, 1)
+        );
+        assert_eq!(read(b"{").unwrap_err().0, StatusCode::BAD_REQUEST);
+        assert_eq!(read(b"").unwrap_err().0, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            read(br#"{"year":2026}"#).unwrap_err().0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            read(br#"{"year":2026,"door":1,"actions":[],"extra":1}"#)
+                .unwrap_err()
+                .0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
     }
 
     #[tokio::test]
