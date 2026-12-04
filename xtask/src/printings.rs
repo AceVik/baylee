@@ -6,6 +6,24 @@ use crate::{BTreeMap, Path, acceptance, card_files, front_face_slug, fs, scryfal
 #[cfg(test)]
 mod tests;
 
+/// A blank Oracle field is valid. An absent field gives no rules to verify.
+pub(crate) fn require_printed_oracle(printing: &scryfall::ScryfallCard) -> anyhow::Result<()> {
+    let present = printing
+        .card_faces
+        .as_ref()
+        .filter(|faces| faces.len() > 1)
+        .map_or_else(
+            || printing.oracle_text.is_some(),
+            |faces| faces.iter().all(|face| face.oracle_text.is_some()),
+        );
+    anyhow::ensure!(
+        present,
+        "{}: cached printing is missing the Oracle text of a face",
+        printing.name
+    );
+    Ok(())
+}
+
 /// The cached Scryfall payload for a pool card, read once for every check
 /// that holds the card against its printing.
 ///

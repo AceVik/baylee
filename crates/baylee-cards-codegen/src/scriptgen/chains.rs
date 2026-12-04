@@ -6849,14 +6849,7 @@ impl Tx<'_> {
                 if let Some(effs) = Self::wave29_top_destroy_all_effect(p) {
                     return Some(effs);
                 }
-                if let Some(effs) = self.wave18c_destroy_all_effect(
-                    p,
-                    target,
-                    targets_here,
-                    targets_a_player,
-                    single_target,
-                    prior_target_used,
-                ) {
+                if let Some(effs) = self.wave18c_destroy_all_effect(p, target, flags) {
                     return Some(effs);
                 }
                 let valid = p.take("ValidCards")?;

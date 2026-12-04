@@ -7035,16 +7035,15 @@ impl Tx<'_> {
             p.take("Defined");
             p.take("Shuffle");
             p.take("LibraryPosition");
-            // A departure before resolution leaves no object to shuffle
-            // (CR 400.7). A replacement that moves it to another zone still
-            // causes a shuffle (CR 701.24c).
+            // Only the original permanent can move (CR 400.7). Its owner
+            // still shuffles if it has left or a replacement moves it
+            // elsewhere (CR 701.24c).
             return Some(vec![
-                "Effect::CaptureAffected { first: &[Effect::IfCondition { \
+                "Effect::IfCondition { \
                  condition: Condition::SourceInZone(ZoneRef::Battlefield), \
-                 then: &[Effect::PutSourceOnTopOfLibrary], otherwise: &[] }], \
-                 then: &[Effect::IfCondition { condition: Condition::CapturedMatches(&Filter::This), \
-                 then: &[Effect::ShuffleLibrary { who: PlayerRel::OwnerOfSource }], otherwise: &[] }] }"
+                 then: &[Effect::PutSourceOnTopOfLibrary], otherwise: &[] }"
                     .to_string(),
+                "Effect::ShuffleLibrary { who: PlayerRel::OwnerOfSource }".to_string(),
             ]);
         }
         let itself = match p.take("Defined").as_deref() {

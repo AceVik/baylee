@@ -26,12 +26,6 @@ impl Tx<'_> {
         if p.peek("ValidSpell") == Some("Static.Plotting") {
             return Some(self.reduce_cost_plot_action(p.clone()).ok_or(()));
         }
-        if p.peek("ValidSpell") == Some("Activated.Equip")
-            && p.peek("ValidCard") == Some("Card.Self")
-            && p.has("ValidTarget")
-        {
-            return Some(self.reduce_own_equip_if_targets(p.clone()).ok_or(()));
-        }
         if matches!(
             p.peek("ValidSpell"),
             Some("Activated.Boast" | "Activated.Ninjutsu")
@@ -87,68 +81,6 @@ impl Tx<'_> {
             );
         }
         None
-    }
-
-    fn reduce_own_equip_if_targets(&mut self, mut p: Params) -> Option<()> {
-        p.drop_prose();
-        p.take("ValidSpell");
-        p.take("ValidCard");
-        if !matches!(p.take("Type").as_deref(), None | Some("Ability"))
-            || !matches!(p.take("Activator").as_deref(), None | Some("You"))
-            || !matches!(p.take("EffectZone").as_deref(), None | Some("Battlefield"))
-            || !matches!(
-                p.take("AffectedZone").as_deref(),
-                None | Some("Battlefield")
-            )
-            || !matches!(p.take("Secondary").as_deref(), None | Some("True"))
-            || !matches!(p.take("MinMana").as_deref(), None | Some("0"))
-        {
-            return self.deny("static ability `S: Mode$ ReduceCost`".into());
-        }
-        let target = p.take("ValidTarget")?;
-        let Some(amount) = p
-            .take("Amount")
-            .and_then(|amount| amount.parse::<u32>().ok())
-            .filter(|&amount| amount > 0)
-        else {
-            return self.deny("static ability `S: Mode$ ReduceCost`".into());
-        };
-        if let Some(key) = p.first_key() {
-            return self.deny(format!("unclaimed parameter `ReduceCost.{key}`"));
-        }
-
-        // Localize the reduction to the source's printed equip ability.
-        // Other printed attach abilities require their own keyword context.
-        let mut equip = self
-            .body
-            .abilities
-            .iter()
-            .enumerate()
-            .filter_map(|(i, ability)| {
-                let cost = ability.strip_prefix("equip!(")?.strip_suffix(')')?;
-                Some((i, cost))
-            });
-        let Some((index, cost)) = equip.next() else {
-            return self.deny("target-dependent reduction without a plain equip ability".into());
-        };
-        if equip.next().is_some()
-            || self
-                .body
-                .abilities
-                .iter()
-                .any(|a| a.contains("Effect::AttachSelf"))
-        {
-            return self
-                .deny("target-dependent reduction with multiple equip or attach abilities".into());
-        }
-        let cost = cost.to_owned();
-        let filter = self.parse_target_cost_filter(&target, false)?;
-        self.body.abilities[index] = format!(
-            "activated!({cost}, &[Effect::AttachSelf {{ target: EQUIP_TARGET }}], \
-             timing = ActivationTiming::SorcerySpeed, target = Some(EQUIP_TARGET), \
-             cost_reduction = Some(CostReduction::IfTargetsMatch {{ filter: {filter}, min_count: 1, amount: {amount} }}))"
-        );
-        Some(())
     }
 
     /// Parses `Modifier::MorphTurnFaceUpCostsMore` (*Exiled Doomsayer*),
