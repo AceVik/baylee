@@ -129,15 +129,12 @@ pub(super) fn answer(
     if !crate::lobby::ranked::visual_fixture::fixture_session(state) {
         return false;
     }
-    let responses = book()
-        .lock()
-        .map(|mut book| {
-            work.requests
-                .iter()
-                .filter_map(|request| book.reply(request))
-                .collect()
-        })
-        .unwrap_or_default();
+    let responses = book().lock().map_or_default(|mut book| {
+        work.requests
+            .iter()
+            .filter_map(|request| book.reply(request))
+            .collect()
+    });
     let finished = Finished::answered(work.clone(), responses);
     let inbox = Arc::clone(inbox);
     let delay = latency();
