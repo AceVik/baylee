@@ -1,8 +1,11 @@
 """Whole-episode PPO steps: the same gradient as the segment updates, one step per group, gated."""
 import copy
+import io
+import json
 import types
 import unittest
 import unittest.mock
+from contextlib import redirect_stdout
 
 import numpy as np
 import torch
@@ -153,6 +156,64 @@ class EpisodePPO(unittest.TestCase):
         self.assertEqual(lanes, [1, 2])
         self.assertGreater(measured[0], 0)
         torch.testing.assert_close(measured[0], measured[1], rtol=1e-4, atol=1e-12)
+
+    def test_each_step_logs_the_trunk_update_cosine_against_the_displacement_before_it(self):
+        named = dict(self.net.named_parameters())
+        trunk = [name for name in named if not name.startswith(E.HEADS)]
+        self.assertTrue(trunk and len(trunk) < len(named))
+        snapshots, real = [], E.episode_step
+
+        def flat():
+            return torch.cat([named[name].detach().reshape(-1).double() for name in trunk])
+
+        def spy(*args, **kwargs):
+            before = flat()
+            record = real(*args, **kwargs)
+            snapshots.append((before, flat()))
+            return record
+
+        source = source_readouts(self.net, self.data, self.prefixes, self.device, 2)
+        progress, printed = fresh_progress(), io.StringIO()
+        with unittest.mock.patch.object(E, 'episode_step', spy), redirect_stdout(printed):
+            E.episode_steps(self.net, torch.optim.AdamW(self.net.parameters(), lr=1e-4), self.data,
+                            self.prefixes, self.device, settings(epochs=2, audit_every=4), progress, source,
+                            lambda: None)
+        lines = [json.loads(line.split(' ', 1)[1]) for line in printed.getvalue().splitlines()
+                 if line.startswith('[episode-ppo-step] ')]
+        self.assertEqual((len(lines), progress['accepted']), (4, 4))
+        cosines = [line['update_cosine_trunk'] for line in lines]
+        self.assertEqual(cosines, [update['update_cosine_trunk'] for update in progress['updates']])
+        # The first step starts at the initial weights: no displacement, no cosine.
+        self.assertIsNone(cosines[0])
+        start = snapshots[0][0]
+        for (before, after), cosine in zip(snapshots[1:], cosines[1:]):
+            update, displacement = after - before, before - start
+            expected = float(update @ displacement / (update.norm() * displacement.norm()))
+            self.assertAlmostEqual(cosine, expected, delta=1e-5)
+
+    def test_the_trunk_cosine_reads_the_trunk_alone_from_the_initial_weights(self):
+        named = dict(self.net.named_parameters())
+        trunk = [name for name in named if not name.startswith(E.HEADS)]
+        head = next(name for name in named if name.startswith('seat_value_head.'))
+        initial = copy.deepcopy(self.net.state_dict())
+        initial[head] += 5.  # a head's displacement is not the trunk's
+        tracker = E.TrunkUpdate(self.net, initial)
+        self.assertEqual((tracker.initial.dtype, tracker.initial.device), (torch.float32, named[head].device))
+        direction = {name: torch.randn_like(named[name]) for name in trunk}
+
+        def step(scale, head_shift=0.):
+            tracker.begin()
+            with torch.no_grad():
+                for name in trunk:
+                    named[name].add_(scale * direction[name])
+                named[head].add_(head_shift)
+            return tracker.cosine()
+
+        self.assertIsNone(step(1., head_shift=3.))
+        self.assertAlmostEqual(step(2., head_shift=-7.), 1., places=5)
+        self.assertAlmostEqual(step(-.5), -1., places=5)
+        self.assertIsNone(step(0., head_shift=1.))
+        self.assertIsNone(tracker.before)
 
     def test_tf32_steps_restore_the_matmul_settings(self):
         before = torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32
