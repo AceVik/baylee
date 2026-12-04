@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index::GRIZZLY_BEARS;
 
 fn bone_harvest() -> CardIndex {
@@ -32,7 +33,7 @@ fn bone_harvest_puts_creature_card_on_top_of_library_and_draws_next_upkeep() {
     engine.refresh_offer();
 
     cast_from_hand(&mut engine, p0, bone_harvest());
-    aim_at(&mut engine, p0, bear);
+    lk::aim(&mut engine, &[bear], &[]);
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(engine.state().object(bear).unwrap().zone, Zone::Library);
@@ -72,13 +73,16 @@ fn bone_harvest_offers_only_creature_cards_from_your_own_graveyard() {
     let mine = in_graveyard(&engine, p0, GRIZZLY_BEARS).unwrap();
     let theirs = in_graveyard(&engine, p1, GRIZZLY_BEARS).unwrap();
     cast_from_hand(&mut engine, p0, bone_harvest());
-    let options = aim_at(&mut engine, p0, mine);
+    let Pending::ChooseTargets { options, .. } = engine.pending() else {
+        panic!("expected creature cards from the caster's graveyard");
+    };
     assert!(options.contains(&mine), "your creature card");
     assert!(
         !options.contains(&land),
         "a land card is not a creature card"
     );
     assert!(!options.contains(&theirs), "not the opponent's graveyard");
+    lk::aim(&mut engine, &[mine], &[]);
     pass_until(&mut engine, stack_is_empty);
     assert_eq!(engine.state().object(mine).unwrap().zone, Zone::Library);
     assert_eq!(engine.state().object(theirs).unwrap().zone, Zone::Graveyard);

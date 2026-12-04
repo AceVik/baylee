@@ -9,7 +9,7 @@ fn rouse() -> CardIndex {
     card_index("475099d9-4743-420a-ada8-3932f5ef9e82")
 }
 
-/// `Rouse` (`Coverage::Partial`):
+/// `Rouse`:
 /// "Target creature gets +2/+0 until end of turn."
 ///
 /// Verifies that casting `Rouse` for `{1}{B}` gives target creature +2/+0
@@ -29,6 +29,10 @@ fn rouse_gives_target_creature_plus_two_plus_zero_until_end_of_turn() {
 
     tap_all_mana(&mut engine, p0);
     cast_with_floating(&mut engine, p0, rouse());
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     engine
         .apply(
             p0,

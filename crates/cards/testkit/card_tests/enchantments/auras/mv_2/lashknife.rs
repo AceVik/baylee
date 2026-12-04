@@ -20,6 +20,10 @@ fn lashknife_grants_first_strike_to_enchanted_creature() {
         p0,
         card_index("98d790c0-985f-44a4-b247-0951beea7637"),
     );
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     aim_at(&mut engine, p0, bears);
     pass_until(&mut engine, stack_is_empty);
     assert!(keywords(&engine, bears).contains(KeywordSet::FIRST_STRIKE));

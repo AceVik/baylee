@@ -7,8 +7,7 @@ fn abeyance() -> CardIndex {
     card_index("6300de53-6e71-4f0e-87e1-b0acd25c59a8")
 }
 
-/// `Abeyance` ({1}{W}, Instant, `Coverage::Partial`) targets a player and
-/// draws a card.
+/// Abeyance targets a player and lets its caster draw a card.
 #[test]
 fn abeyance_targets_player_and_draws_a_card() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
