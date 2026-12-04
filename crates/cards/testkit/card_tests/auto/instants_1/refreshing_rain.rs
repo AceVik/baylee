@@ -20,7 +20,12 @@ fn refreshing_rain_casts_free_only_with_your_forest_and_an_opponents_swamp() {
                 let mode = choose_cast_kind(&engine, CastModeKind::Alternative(0));
                 engine.apply(p0, PlayerAction::ChooseMode(mode)).unwrap();
             }
-            lk::aim(&mut engine, &[], &[p1]);
+            let Pending::ChoosePlayer { player, options } = engine.pending() else {
+                panic!("expected a target player, got {:?}", engine.pending());
+            };
+            assert_eq!(*player, p0);
+            assert!(options.contains(&p1));
+            engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
             assert!(engine.state().object(spell).unwrap().alt_cast);
             lk::settle(&mut engine);
             assert_eq!(lk::life(&engine, p1), 26);

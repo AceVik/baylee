@@ -109,16 +109,22 @@ fn cold_storage_return_does_not_find_a_previous_incarnations_exile() {
         &[],
     );
     let source = lk::obj(&engine, p0, storage);
+    let original_version = engine.state().object(source).unwrap().version;
     let bear = lk::obj(&engine, p0, GRIZZLY_BEARS);
+    lk::float(&mut engine, p0, &[(ManaColor::Colorless, 3)]);
+    store(&mut engine, source, bear);
+
     lk::float(
         &mut engine,
         p0,
-        &[(ManaColor::Colorless, 4), (ManaColor::Blue, 1)],
+        &[(ManaColor::Colorless, 1), (ManaColor::Blue, 1)],
     );
-    store(&mut engine, source, bear);
-
     lk::cast_at(&mut engine, p0, PLANAR_INCISION, &[source], &[]);
     assert_eq!(on_battlefield(&engine, p0, storage), Some(source));
+    assert_ne!(
+        engine.state().object(source).unwrap().version,
+        original_version
+    );
     lk::use_ability(&mut engine, p0, storage, 1, &[], &[]);
 
     assert!(

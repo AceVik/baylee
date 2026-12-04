@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
 
 const P0: PlayerId = PlayerId::new(0);
@@ -31,7 +32,16 @@ fn elven_rite_puts_two_plus_one_counters_on_target_creature() {
 
     let bears = on_battlefield(&engine, P0, index::GRIZZLY_BEARS).unwrap();
     cast_from_hand(&mut engine, P0, elven_rite());
-    aim_at(&mut engine, P0, bears);
+    assert!(matches!(
+        engine.pending(),
+        Pending::ChooseTargets {
+            player: P0,
+            min: 1,
+            max: 2,
+            ..
+        }
+    ));
+    lk::aim(&mut engine, &[bears], &[]);
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(pt(&engine, bears), (4, 4));

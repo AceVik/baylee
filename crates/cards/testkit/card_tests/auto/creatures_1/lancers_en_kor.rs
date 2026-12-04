@@ -83,16 +83,14 @@ fn lancers_en_kor_do_not_redirect_to_a_new_incarnation_of_the_target() {
     lk::float(
         &mut engine,
         p0,
-        &[
-            (ManaColor::Blue, 1),
-            (ManaColor::Colorless, 1),
-            (ManaColor::Red, 1),
-        ],
+        &[(ManaColor::Blue, 1), (ManaColor::Colorless, 1)],
     );
     lk::cast_at(&mut engine, p0, PLANAR_INCISION, &[bear], &[]);
+    assert_eq!(pt(&engine, bear), (3, 3));
+
+    lk::float(&mut engine, p0, &[(ManaColor::Red, 1)]);
     lk::cast_at(&mut engine, p0, LIGHTNING_BOLT, &[source], &[]);
     assert_eq!(in_graveyard(&engine, p0, lancers), Some(source));
     assert_eq!(on_battlefield(&engine, p0, GRIZZLY_BEARS), Some(bear));
-    assert_eq!(pt(&engine, bear), (3, 3));
     assert_eq!(lk::damage_on(&engine, bear), 0);
 }

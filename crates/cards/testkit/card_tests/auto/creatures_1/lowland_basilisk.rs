@@ -17,24 +17,26 @@ fn lowland_basilisks_noncombat_damage_waits_for_the_next_end_of_combat() {
         let source = lk::obj(&engine, p0, basilisk);
         let giant = lk::obj(&engine, p1, HILL_GIANT);
         lk::through_combat(&mut engine);
+        if prevent {
+            lk::float(&mut engine, p0, &[(ManaColor::Colorless, 2)]);
+            lk::use_ability(&mut engine, p0, RAKALITE, 0, &[giant], &[]);
+        }
         lk::float(
             &mut engine,
             p0,
-            &[
-                (ManaColor::Red, 1),
-                (ManaColor::Blue, 1),
-                (ManaColor::Colorless, 5),
-            ],
+            &[(ManaColor::Red, 1), (ManaColor::Colorless, 2)],
         );
-        if prevent {
-            lk::use_ability(&mut engine, p0, RAKALITE, 0, &[giant], &[]);
-        }
         cast_with_floating(&mut engine, p0, SOUL_S_FIRE);
         aim_at(&mut engine, p0, source);
         aim_at(&mut engine, p0, giant);
         lk::settle(&mut engine);
         assert_eq!(lk::damage_on(&engine, giant), u16::from(!prevent));
         if blink {
+            lk::float(
+                &mut engine,
+                p0,
+                &[(ManaColor::Blue, 1), (ManaColor::Colorless, 1)],
+            );
             lk::cast_at(&mut engine, p0, PLANAR_INCISION, &[giant], &[]);
             assert_eq!(pt(&engine, giant), (4, 4));
         }

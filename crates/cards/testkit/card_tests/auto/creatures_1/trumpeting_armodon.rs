@@ -57,13 +57,10 @@ fn trumpeting_armodon_does_not_require_a_block_that_is_illegal() {
     lk::float(
         &mut engine,
         p0,
-        &[
-            (ManaColor::Green, 1),
-            (ManaColor::Blue, 1),
-            (ManaColor::Colorless, 1),
-        ],
+        &[(ManaColor::Green, 1), (ManaColor::Colorless, 1)],
     );
     lk::use_ability(&mut engine, p0, armodon, 0, &[wall], &[]);
+    lk::float(&mut engine, p0, &[(ManaColor::Blue, 1)]);
     lk::cast_at(&mut engine, p0, JUMP, &[elephant], &[]);
 
     let offer = lk::attack(&mut engine, &[elephant, other_attacker]);
