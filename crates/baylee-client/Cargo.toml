@@ -36,6 +36,8 @@ baylee-build.workspace = true
 # by where its sentence's cost colon is (`split_cost`).
 baylee-cardtext.workspace = true
 baylee-client-core.workspace = true
+# The interface kit below the renderer: palette, glyphs, shell sizes, the button.
+baylee-client-kit.workspace = true
 baylee-core.workspace = true
 baylee-engine.workspace = true
 # Reads list metadata without hosting or reconstructing the game.

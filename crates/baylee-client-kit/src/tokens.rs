@@ -12,7 +12,7 @@
 //! without a mist plate**, and muted ink is never used on one: small text
 //! there is `INK`.
 
-use crate::hud::palette;
+use crate::palette;
 use bevy::prelude::*;
 
 /// The panel ground: `SANCTUARY_PANEL`'s colour at α .97 (see above).

@@ -1813,32 +1813,18 @@ pub fn field(
 
 /// The controls' own systems.
 pub(crate) fn install(app: &mut App) {
-    use bevy::ecs::schedule::common_conditions::{not, resource_exists};
-
     if !app.is_plugin_added::<bevy::ui_widgets::ScrollbarPlugin>() {
         app.add_plugins(bevy::ui_widgets::ScrollbarPlugin);
     }
+    // The wheel, and the bars that stand while a list runs over.
+    baylee_client_kit::scroll::install(app);
     app.init_resource::<ToggleShown>()
         .add_systems(Update, (show_tooltips, draw_sliders, animate_toggles))
-        .add_systems(
-            Update,
-            crate::lobby::scrolls
-                .run_if(not(resource_exists::<crate::lobby::Scrolled>))
-                .run_if(resource_exists::<Messages<bevy::picking::events::PointerScroll>>)
-                .run_if(resource_exists::<Messages<bevy::picking::events::PointerDrag>>),
-        )
         .add_systems(
             PostUpdate,
             super::tooltip::place_detail_tooltips
                 .after(bevy::ui::UiSystems::Layout)
                 .before(bevy::ui::UiSystems::PostLayout),
-        )
-        .add_systems(
-            PostUpdate,
-            crate::lobby::scrollbars::show_when_needed
-                .after(bevy::ui::UiSystems::Layout)
-                .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
-                .run_if(not(resource_exists::<crate::lobby::Scrolled>)),
         );
 }
 
@@ -1939,6 +1925,9 @@ mod tests {
             let mut prefs = crate::prefs::Prefs::default();
             prefs.edit().reduce_motion = true;
             app.insert_resource(prefs);
+            // What `ambience::mirror_motion` keeps equal to the setting, and
+            // what the kit's `feel` reads.
+            app.insert_resource(baylee_client_kit::motion::ReduceMotion(true));
         }
         app
     }

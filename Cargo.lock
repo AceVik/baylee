@@ -1880,6 +1880,7 @@ dependencies = [
  "baylee-cardtext",
  "baylee-client",
  "baylee-client-core",
+ "baylee-client-kit",
  "baylee-core",
  "baylee-engine",
  "baylee-engine-local",
@@ -1990,6 +1991,17 @@ version = "0.3.2-beta.o1"
 dependencies = [
  "anyhow",
  "image",
+ "serde_json",
+]
+
+[[package]]
+name = "baylee-client-kit"
+version = "0.3.2-beta.o1"
+dependencies = [
+ "baylee-client-core",
+ "bevy",
+ "qrcodegen",
+ "serde",
  "serde_json",
 ]
 

@@ -38,6 +38,8 @@ use baylee_core::ids::PlayerId;
 use baylee_core::preset::Finish;
 use baylee_engine::win::GameResult;
 use bevy::input::keyboard::{Key, KeyboardInput};
+// The lobby's tests write wheels in lines and pixels.
+#[cfg(test)]
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::prelude::*;
 
@@ -1286,7 +1288,7 @@ pub(crate) use press::{Press, SharedPress};
 pub(crate) use preview::{HoverCard, hover_of_card, hover_of_entry, hover_of_index};
 pub(crate) use room::RoomPress;
 pub(crate) use scrolling::Scrollable;
-pub(crate) use scrolling::scrolls;
+pub(crate) use scrolling::remember_wheel;
 pub(crate) use scrolling::{List, Scrolled};
 pub(crate) use settings_press::SettingsPress;
 pub(crate) use shell::{Frame, Metrics};
