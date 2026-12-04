@@ -620,3 +620,29 @@ fn a_written_tape_keeps_its_payloads_as_written() {
     let tape = Tape::from_moments(header(), [moment], stop()).expect("a tape");
     assert_eq!(Tape::read(&tape.write()).expect("read back"), tape);
 }
+
+#[test]
+fn a_frozen_view_115_tape_still_renders_and_round_trips() {
+    let input = include_bytes!("view115.jsonl");
+    let tape = Tape::read_lines(input).expect("view 115 JSON tape");
+    assert_eq!(tape.header.view, 115);
+    assert_eq!(tape.frames.len(), 2);
+    assert_eq!(tape.statics_at(1).unwrap().unwrap().view_version, 115);
+    assert_eq!(tape.view(0).unwrap().seats[0].life, 20);
+    assert_eq!(tape.view(1).unwrap().seats[0].life, 18);
+    assert_eq!(Tape::read(&tape.write()).unwrap(), tape);
+
+    let body = std::str::from_utf8(input)
+        .unwrap()
+        .split_once('\n')
+        .unwrap()
+        .1;
+    let older = format!("{}\n{body}", header_line(1, 114, "seat", 0));
+    assert_eq!(
+        Tape::read_lines(older.as_bytes()).expect_err("unverified view revision"),
+        TapeRefusal::OtherView {
+            tape: 114,
+            ours: VIEW
+        },
+    );
+}

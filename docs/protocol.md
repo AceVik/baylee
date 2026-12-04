@@ -241,6 +241,34 @@ the seat was not already shown, so nothing was added to the question or the
 view: the frame, `VIEW_VERSION`, `PROTOCOL_VERSION` and `snapshot_hash` are as
 they were.
 
+## Wide card choices and the live protocol transition
+
+The card-choice envelope carries `Pending::ChooseCards` separately from the
+view snapshot and patch. Each bound is a `u32` in the engine and seats. Valid
+bounds through 255 still use the old two bytes. A wider pair begins with the
+impossible old pair `1, 0`, then carries the two `u32` bounds. The reader
+rejects inverted bounds and refuses the wider encoding for any pair that fits
+its old two-byte layout. `ChoicePrompt::RevealHandCards` is an added prompt
+even for small reveals.
+
+Release the new question format under the next available `PROTOCOL_VERSION`
+assigned on the actual integration base. A peer speaking the old game protocol
+gets the existing incompatible `HelloAck` before table state or choices. Older
+clients get the existing `update_required` refusal. The live view revision is
+announced separately in `GameStaticMsg`; it does not replace the game-protocol
+check. Current readers still decode historical narrow choice bytes and ordinary
+view snapshots and subsequent patches. Keep the existing per-table protocol
+for games that use an older engine build.
+
+Stored JSON Lines tapes contain named view payloads and no outstanding card
+questions. The tape reader explicitly accepts view 115 as well as the current
+view and uses ordinary JSON defaults for omitted fields. Add each further old
+view revision only after checking that its JSON payloads still decode. The
+writer for live projections continues to require the current view revision.
+Re-executing an engine record across builds has separate hash and `seen` checks.
+Pending state can differ after the choice-width change. Keep the old engine
+build available where exact-hash replay of its records is required.
+
 ## Permanents kept from untapping (view 115)
 
 `PublicObject.does_not_untap` says that an effect keeps a battlefield

@@ -238,6 +238,17 @@ Central's relay names that one itself (`GAME_PROTOCOL` in central-http's
 `ranked_socket/upstream.rs`, 70, the same as `baylee_protocol::PROTOCOL_VERSION`),
 and a step of either needs the other repository in the same move.
 
+The wide card-choice release requires a coordinated game-protocol cutover.
+Once the Collector determines the next `baylee_protocol::PROTOCOL_VERSION`,
+set the Central ranked relay's `GAME_PROTOCOL` and its guard to the same value,
+review that Central revision, and update Baylee's Central dependency pin and
+lockfile together. Confirm the old relay is refused and the updated relay can
+seat a ranked player before deployment. This change uses the existing
+`central_api` protocol header. The gateway also checks the game protocol in
+Tower worker hellos, so verify the separately pinned worker's deployment and
+execution identity before enabling it on the new gateway. Running ordinary
+games keep the protocol of the engine that began them.
+
 The SDK that opens ranked seats with game protocol 70 pinned Central to
 `10f565b3ac80c5a5ddd06ab8afa2e0a7f05a45e4`. From the Advent and division
 cosmetics pin `fa3c1475cce4db0002af42ed93eefc00d8f9a332` it differs in the

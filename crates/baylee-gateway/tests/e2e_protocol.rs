@@ -152,7 +152,12 @@ async fn a_seat_socket_of_another_protocol_is_told_both_numbers_and_nothing_else
         "ws://127.0.0.1:{port}/games/{game_id}/ws?ticket={}",
         common::seat_ticket(port, &game_id, &seat_token)
     );
-    for (url, theirs) in [(other, OTHER), (silent, 0)] {
+    let previous = PROTOCOL_VERSION - 1;
+    let older = format!(
+        "ws://127.0.0.1:{port}/games/{game_id}/ws?ticket={}&protocol={previous}",
+        common::seat_ticket(port, &game_id, &seat_token)
+    );
+    for (url, theirs) in [(other, OTHER), (older, previous), (silent, 0)] {
         let mut ws = common::dial(&url)
             .await
             .expect("the upgrade is not the check");
@@ -160,6 +165,10 @@ async fn a_seat_socket_of_another_protocol_is_told_both_numbers_and_nothing_else
             Some(v1::envelope::Msg::HelloAck(ack)) => {
                 assert!(!ack.compatible, "{ack:?}");
                 assert_eq!(ack.protocol_version, PROTOCOL_VERSION, "the table's own");
+                assert_eq!(
+                    ack.refusal.as_ref().map(|refusal| refusal.code.as_str()),
+                    (theirs < PROTOCOL_VERSION).then_some("update_required"),
+                );
                 assert_eq!(
                     Some(ack.message),
                     table_refusal("This client", theirs, PROTOCOL_VERSION),

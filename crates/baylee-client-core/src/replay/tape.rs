@@ -150,17 +150,25 @@ pub struct Tape {
     over: Option<Raw>,
 }
 
+// JSON tapes from the pre-wide-choice client carry named views and no choice
+// prompts. The live binary projection still requires the current version.
+const LEGACY_JSON_VIEW: u32 = 115;
+
+fn readable_tape_view(view: u32) -> bool {
+    view == baylee_view::VIEW_VERSION || view == LEGACY_JSON_VIEW
+}
+
 /// Builds a [`Tape`] line by line, the one way both doors share.
 struct Builder {
     tape: Tape,
 }
 
 impl Builder {
-    fn new(header: Header) -> Result<Self, TapeRefusal> {
+    fn new(header: Header, supported_view: impl FnOnce(u32) -> bool) -> Result<Self, TapeRefusal> {
         if header.tape != wire::TAPE_VERSION {
             return Err(TapeRefusal::OtherTape(header.tape));
         }
-        if header.view != baylee_view::VIEW_VERSION {
+        if !supported_view(header.view) {
             return Err(TapeRefusal::OtherView {
                 tape: header.view,
                 ours: baylee_view::VIEW_VERSION,
@@ -275,16 +283,14 @@ impl Tape {
         let Some(header) = wire::parse_header(first) else {
             return Err(match wire::header_version(first) {
                 Some((tape, _)) if tape != wire::TAPE_VERSION => TapeRefusal::OtherTape(tape),
-                Some((_, Some(view))) if view != baylee_view::VIEW_VERSION => {
-                    TapeRefusal::OtherView {
-                        tape: view,
-                        ours: baylee_view::VIEW_VERSION,
-                    }
-                }
+                Some((_, Some(view))) if !readable_tape_view(view) => TapeRefusal::OtherView {
+                    tape: view,
+                    ours: baylee_view::VIEW_VERSION,
+                },
                 _ => TapeRefusal::NotATape,
             });
         };
-        let mut builder = Builder::new(header)?;
+        let mut builder = Builder::new(header, readable_tape_view)?;
         for (k, line) in lines.enumerate() {
             let line =
                 wire::parse_line(line).map_err(|()| TapeRefusal::Unreadable { line: k + 2 })?;
@@ -304,7 +310,7 @@ impl Tape {
         moments: impl IntoIterator<Item = TapeMoment>,
         stop: StopLine,
     ) -> Result<Self, TapeRefusal> {
-        let mut builder = Builder::new(header)?;
+        let mut builder = Builder::new(header, |view| view == baylee_view::VIEW_VERSION)?;
         for moment in moments {
             for line in lines_of(&moment)? {
                 builder.push(line)?;
