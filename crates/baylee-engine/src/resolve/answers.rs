@@ -585,35 +585,9 @@ pub(super) fn resume_cast_question(
         res.pc += 1;
         return Some(run(state, res));
     }
-    if let Some(AwaitingOp::Miracle { card, version }) = res.awaiting {
+    if matches!(res.awaiting, Some(AwaitingOp::Miracle { .. })) {
+        debug_assert!(!answer, "accepted miracle casts are handled by the engine");
         res.awaiting = None;
-        if answer
-            && state.object(card).is_some_and(|object| {
-                object.zone == crate::zone::Zone::Hand && object.version == version
-            })
-            && let Some(cost) = state
-                .miracle_reveals
-                .iter()
-                .find(|reveal| reveal.card.object == card && reveal.card.version == version)
-                .map(|reveal| reveal.cost)
-        {
-            if let Some(reveal) = state
-                .miracle_reveals
-                .iter_mut()
-                .find(|reveal| reveal.card.object == card && reveal.card.version == version)
-            {
-                reveal.casting = true;
-            }
-            state.delayed.push(crate::state::DelayedTrigger {
-                controller: res.controller,
-                when: crate::state::DelayedWhen::AsResolutionEnds,
-                action: crate::state::DelayedAction::CastWithMiracle {
-                    card,
-                    version,
-                    cost: Box::new(cost),
-                },
-            });
-        }
         res.pc += 1;
         return Some(run(state, res));
     }

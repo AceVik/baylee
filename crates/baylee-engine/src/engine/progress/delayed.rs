@@ -310,25 +310,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 self.awaiting_answer
             }
-            crate::state::DelayedAction::CastWithMiracle {
-                card,
-                version,
-                cost,
-            } => {
-                if self.state.object(card).is_some_and(|object| {
-                    object.zone == crate::zone::Zone::Hand && object.version == version
-                }) {
-                    if self
-                        .start_miracle_cast_with_cost(controller, card, *cost)
-                        .is_err()
-                    {
-                        self.state.end_miracle_cast(card, version);
-                    }
-                } else {
-                    self.state.end_miracle_cast(card, version);
-                }
-                self.awaiting_answer
-            }
             crate::state::DelayedAction::Transform {
                 card,
                 version,

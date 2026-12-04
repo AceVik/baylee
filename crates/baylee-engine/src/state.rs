@@ -509,11 +509,13 @@ pub struct GameState {
     /// Death-time information for damage-history triggers, until collection.
     pub(crate) damage_deaths: Vec<crate::damage_history::DamageDeath>,
     /// First draws awaiting a reveal: player, hand incarnation and the
-    /// miracle cost that applied when the card was drawn (CR 702.94).
+    /// miracle cost that applied when drawn, and whether the player already
+    /// chose to reveal it (CR 702.94, 121.8).
     pub pending_miracle: std::collections::VecDeque<(
         PlayerId,
         baylee_core::ids::DamageSourceRef,
         baylee_core::mana::ManaCost,
+        bool,
     )>,
     /// Costs and public visibility bound to revealed hand incarnations.
     pub(crate) miracle_reveals: Vec<MiracleReveal>,
