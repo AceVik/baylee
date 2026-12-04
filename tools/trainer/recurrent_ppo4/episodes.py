@@ -29,11 +29,15 @@ from checkpoint4 import rng_state, restore_rng
 from policy_math4 import action_logprob_and_kl
 from policy_training4.drift import Drift
 from training4.partial import HEAD_PREFIXES, OTHER_HEADS, VALUE_HEADS
-from .forward import advance
+from .forward import advance, to_device
 from .optimization import behavior_divergence, collection_divergence
 
 #: The policy, other and value heads; the trunk is every parameter outside them (`probe.py`).
 HEADS = HEAD_PREFIXES + OTHER_HEADS + VALUE_HEADS
+#: The batch fields of a frame's PPO sums, those `action_logprob_and_kl` reads included.
+PPO_FIELDS = ('actor_mask', 'behavior_lp', 'advantages', 'step_valid', 'returns', 'head', 'single_idx',
+              'temperature', 'cand_mask', 'pair_mask', 'cand_target_mask', 'pair_target_mask',
+              'cand_free_mask', 'pair_free_mask')
 
 
 def episode_groups(dataset, games, seed, epoch):
@@ -93,16 +97,19 @@ def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2):
             net.clear_structure()
             net.prepare_structure((batch['entity_rules'], batch['cand_rules']))
             outputs, hidden = advance(net, batch, hidden, device)
+            # One copy per field and batch, not per frame. On the device the `.to(device)` of
+            # `action_logprob_and_kl` is free; its frames enter only masks and elementwise ops.
+            fields = {name: to_device(batch[name], device) for name in PPO_FIELDS}
             current, recorded, advantage, values, returns = [], [], [], [], []
             for t, out in enumerate(outputs):
-                mask = batch['actor_mask'][:, t].to(device).bool()
-                lp, _ = action_logprob_and_kl(*out[1:4], *[x.detach() for x in out[1:4]], batch, t)
+                mask = fields['actor_mask'][:, t].bool()
+                lp, _ = action_logprob_and_kl(*out[1:4], *[x.detach() for x in out[1:4]], fields, t)
                 current.append(lp[mask])
-                recorded.append(batch['behavior_lp'][:, t].to(device)[mask])
-                advantage.append(batch['advantages'][:, t].to(device)[mask])
-                valid = batch['step_valid'][:, t].to(device).bool()
+                recorded.append(fields['behavior_lp'][:, t][mask])
+                advantage.append(fields['advantages'][:, t][mask])
+                valid = fields['step_valid'][:, t].bool()
                 values.append(out[4][valid])
-                returns.append(batch['returns'][:, t].to(device)[valid])
+                returns.append(fields['returns'][:, t][valid])
             lp, old, adv = torch.cat(current), torch.cat(recorded), torch.cat(advantage)
             value, target = torch.cat(values), torch.cat(returns)
             policy = regularizer = None
