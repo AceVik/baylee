@@ -468,60 +468,79 @@ fn commander_draw_replacement_can_finish_inside_a_cast_mana_window() {
 }
 
 #[test]
-fn miracle_reveal_waits_for_the_cast_that_its_draw_interrupts() {
-    let mut engine = table(
-        Duel::new(1218, forest())
-            .battlefield(0, &[LICH, PRISTINE_TALISMAN, RHOX_FAITHMENDER])
-            .hand(0, &[MIND_STONE, TEMPORAL_MASTERY]),
-    );
-    let commander = commander_of(&engine, ME);
-    let spell = in_hand(&engine, ME, MIND_STONE);
-    let miracle = in_hand(&engine, ME, TEMPORAL_MASTERY);
-    let talisman = on_battlefield(&engine, ME, PRISTINE_TALISMAN).unwrap();
-    let faithmender = on_battlefield(&engine, ME, RHOX_FAITHMENDER).unwrap();
-    top(&mut engine, commander);
-    top(&mut engine, miracle);
-    float(&mut engine, &[(ManaColor::Colorless, 1)]);
-    engine
-        .apply(ME, PlayerAction::CastSpell { card: spell })
-        .unwrap();
-    engine
-        .apply(
-            ME,
-            PlayerAction::ActivateAbility {
-                source: talisman,
-                ability_index: 0,
-            },
-        )
-        .unwrap();
-    assert!(matches!(
-        engine.pending(),
-        Pending::ChooseCards {
-            player: ME,
-            prompt: ChoicePrompt::LifeGainReplacement,
-            ..
-        }
-    ));
-    engine
-        .apply(
-            ME,
-            PlayerAction::ChooseObjects {
-                objects: vec![faithmender],
-            },
-        )
-        .unwrap();
-    assert!(ask(&engine, commander));
-    assert!(engine.payment_window().is_some());
-    assert!(!asks_to_reveal_miracle(&engine, miracle));
-    assert!(!engine.state.hand_card_revealed(miracle));
-    engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
-    assert_eq!(zone_of(&engine, commander), Zone::Command);
-    assert!(engine.payment_window().is_some());
-    assert!(!asks_to_reveal_miracle(&engine, miracle));
+fn miracle_decision_precedes_commander_while_public_reveal_waits_for_payment() {
+    for reveal in [false, true] {
+        let mut engine = table(
+            Duel::new(1218, forest())
+                .battlefield(0, &[LICH, PRISTINE_TALISMAN, RHOX_FAITHMENDER])
+                .hand(0, &[MIND_STONE, TEMPORAL_MASTERY]),
+        );
+        let commander = commander_of(&engine, ME);
+        let spell = in_hand(&engine, ME, MIND_STONE);
+        let miracle = in_hand(&engine, ME, TEMPORAL_MASTERY);
+        let talisman = on_battlefield(&engine, ME, PRISTINE_TALISMAN).unwrap();
+        let faithmender = on_battlefield(&engine, ME, RHOX_FAITHMENDER).unwrap();
+        top(&mut engine, commander);
+        top(&mut engine, miracle);
+        let journal_before = engine.state.journal.len();
+        let revealed_in_journal = |e: &Engine<RegistryLookup>| {
+            e.state.journal.entries()[journal_before..]
+                .iter()
+                .any(|entry| {
+                    matches!(&entry.event, GameEvent::Revealed { player, cards }
+                if *player == ME && cards.contains(&miracle))
+                })
+        };
+        float(&mut engine, &[(ManaColor::Colorless, 1)]);
+        engine
+            .apply(ME, PlayerAction::CastSpell { card: spell })
+            .unwrap();
+        engine
+            .apply(
+                ME,
+                PlayerAction::ActivateAbility {
+                    source: talisman,
+                    ability_index: 0,
+                },
+            )
+            .unwrap();
+        assert!(matches!(
+            engine.pending(),
+            Pending::ChooseCards {
+                player: ME,
+                prompt: ChoicePrompt::LifeGainReplacement,
+                ..
+            }
+        ));
+        engine
+            .apply(
+                ME,
+                PlayerAction::ChooseObjects {
+                    objects: vec![faithmender],
+                },
+            )
+            .unwrap();
+        assert!(engine.payment_window().is_some());
+        assert!(asks_to_reveal_miracle(&engine, miracle));
+        assert!(engine.pending_for(THEM).is_none());
+        assert!(!engine.state.hand_card_revealed(miracle));
+        assert!(!revealed_in_journal(&engine));
+        engine.apply(ME, PlayerAction::YesNo(reveal)).unwrap();
+        assert!(ask(&engine, commander));
+        assert!(engine.payment_window().is_some());
+        assert!(!engine.state.hand_card_revealed(miracle));
+        assert!(!revealed_in_journal(&engine));
+        engine.apply(ME, PlayerAction::YesNo(true)).unwrap();
+        assert_eq!(zone_of(&engine, commander), Zone::Command);
+        assert!(engine.payment_window().is_some());
+        assert!(!asks_to_reveal_miracle(&engine, miracle));
 
-    engine.apply(ME, PlayerAction::PassPriority).unwrap();
-    assert_eq!(zone_of(&engine, spell), Zone::Stack);
-    assert!(asks_to_reveal_miracle(&engine, miracle));
-    engine.apply(ME, PlayerAction::YesNo(false)).unwrap();
-    assert!(!engine.state.hand_card_revealed(miracle));
+        engine.apply(ME, PlayerAction::PassPriority).unwrap();
+        assert_eq!(zone_of(&engine, spell), Zone::Stack);
+        assert_eq!(engine.state.hand_card_revealed(miracle), reveal);
+        assert_eq!(revealed_in_journal(&engine), reveal);
+        let stack = engine.state.zones.list(ZoneLocation::Stack);
+        assert_eq!(stack.len(), 1 + usize::from(reveal));
+        assert_eq!(stack.first(), Some(&spell));
+    }
 }
