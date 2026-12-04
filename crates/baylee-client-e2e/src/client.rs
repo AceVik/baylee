@@ -11,7 +11,7 @@
 use crate::{
     devctl::Devctl,
     monitor::Monitor,
-    screen::{Rect, Screen, Target},
+    screen::{Reach, Rect, Screen, Target},
     viewport::{TextStep, Viewport},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -197,6 +197,11 @@ const WAIT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(100);
 const READ: Duration = Duration::from_secs(15);
 const SHOT: Duration = Duration::from_secs(120);
+/// What one line of the harness's wheel moves a list, in logical pixels
+/// (`baylee_client_kit::scroll::WHEEL_LINE`).
+const WHEEL_LINE: f32 = 32.0;
+/// How often the wheel is turned to bring one target into view.
+const REACH_TURNS: usize = 6;
 
 /// A running client, owned by one test.
 pub struct Client {
@@ -429,12 +434,39 @@ impl Client {
         }
     }
 
-    /// Clicks a target where it is drawn now.
+    /// Where a target is drawn once a pointer can reach its middle, and the
+    /// screen that says so. One that a scrolling box holds below or above
+    /// the fold is scrolled to first, the wheel turned over that box as a
+    /// player turns it; one that no wheel brings back is refused
+    /// ([`Screen::reach`]).
+    fn reach(&self, target: &Target) -> Result<(Screen, Rect)> {
+        let mut screen = self.screen()?;
+        let mut was = None;
+        for _ in 0..REACH_TURNS {
+            let (rect, reach) = screen
+                .reach(target)
+                .inspect_err(|_| self.keep("miss", &screen))?;
+            let Reach::Scroll { over, by } = reach else {
+                return Ok((screen, rect));
+            };
+            if was == Some(rect) {
+                self.keep("unscrolled", &screen);
+                bail!("the wheel over {over} does not move {target} at {rect} into view");
+            }
+            was = Some(rect);
+            let (x, y) = over.centre();
+            self.devctl.post("pointer", &json!({"x": x, "y": y}))?;
+            self.devctl
+                .post("scroll", &json!({"y": -(by / WHEEL_LINE)}))?;
+            screen = self.settled()?;
+        }
+        self.keep("unscrolled", &screen);
+        bail!("{target} is still out of view after {REACH_TURNS} turns of the wheel")
+    }
+
+    /// Clicks a target where it is drawn, once its middle is in view.
     pub fn click(&self, target: impl Into<Target>) -> Result<()> {
-        let screen = self.screen()?;
-        let rect = screen
-            .locate(&target.into())
-            .inspect_err(|_| self.keep("miss", &screen))?;
+        let (screen, rect) = self.reach(&target.into())?;
         let (x, y) = rect.centre();
         screen.refuse_a_real_gateway(x, y)?;
         self.devctl.post(
@@ -444,11 +476,11 @@ impl Client {
         Ok(())
     }
 
-    /// Clicks with the right button.
+    /// Clicks with the right button, once the target's middle is in view.
     pub fn right_click(&self, target: impl Into<Target>) -> Result<()> {
-        let rect = self.locate(&target.into())?;
+        let (screen, rect) = self.reach(&target.into())?;
         let (x, y) = rect.centre();
-        self.screen()?.refuse_a_real_gateway(x, y)?;
+        screen.refuse_a_real_gateway(x, y)?;
         self.devctl.post(
             "pointer",
             &json!({"x": x, "y": y, "button": "right", "press": true}),
@@ -456,9 +488,10 @@ impl Client {
         Ok(())
     }
 
-    /// Moves the pointer over a target and leaves it there.
+    /// Moves the pointer over a target, once its middle is in view, and
+    /// leaves it there.
     pub fn hover(&self, target: impl Into<Target>) -> Result<()> {
-        let rect = self.locate(&target.into())?;
+        let (_, rect) = self.reach(&target.into())?;
         let (x, y) = rect.centre();
         self.devctl.post("pointer", &json!({"x": x, "y": y}))?;
         Ok(())
