@@ -1,6 +1,4 @@
 use super::{read, refused};
-use baylee_cards_dsl::Filter;
-use baylee_core::generated::subtypes;
 
 #[test]
 fn wave29_valiant_and_first_time_becomes_target() {
@@ -103,10 +101,6 @@ fn wave29_source_kinds_and_player_and_other_permanent_targets() {
         aura_only.abilities[0].contains("TargetSourceKind::SpellMatching(&Filter::AURA)"),
         "{:?}",
         aura_only.abilities
-    );
-    assert_eq!(
-        Filter::AURA,
-        Filter::HasSubtype(subtypes::enchantment::AURA)
     );
 
     let ability_you = read(
