@@ -58,10 +58,9 @@ uuid.workspace = true
 [dev-dependencies]
 # Its tests look cards up, so they hold the pool (`baylee-cards-pool`).
 baylee-cards-pool.workspace = true
-# `Session::fork_for` is tested here (`session/tests/simulation.rs`) as the
-# engine tests its own fork: a dev edge, which neither a `--bin` build nor
-# `cargo dev gate shipped-features`'s graph follows.
-baylee-engine = { workspace = true, features = ["fork"] }
+# The replay fixtures exercise forks and the view fixtures project real cast
+# forms. Neither a `--bin` build nor the shipped-feature graph follows this edge.
+baylee-engine = { workspace = true, features = ["fork", "test-support"] }
 # A report's card references (`bugreport::refs`) are held to the hidden-
 # information rule here, beside every other guarantee a view makes
 # (`view/tests/report_refs.rs`). Already linked through `baylee-ai`.
