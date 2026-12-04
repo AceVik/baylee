@@ -8923,9 +8923,13 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
   reproduced the generated files but did not settle rules accuracy.
   Review also held Night Dealings and Studious First-Year for search order
   and ten self-preparing cards for the source's change of incarnation.
+  The audited 14-card run brought the pool to 27,954, including 453 stubs.
+  The compiled pool diff contained exactly those additions and reach fell
+  to zero.
 - Rebuild the compiled names table before regenerating precon offers so the
   deck checker can resolve the newly admitted cards. Blitz Hellion unlocked
-  Rumbler and Ratchet Bomb unlocked Deathfed in the first replay.
+  Rumbler and Ratchet Bomb unlocked Deathfed. The training-deck list stayed
+  at 112.
 - Audit readable stubs separately. The three newly readable same-name
-  searches still shuffle too early. The search order can be observed through
-  an entry choice or the public game log.
+  searches still shuffle too early. Their stub comments keep broad codegen
+  from promoting them before the search order is fixed.
