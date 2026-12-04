@@ -9,7 +9,7 @@ fn undergrowth() -> CardIndex {
 
 /// Undergrowth ({G} Instant):
 /// - "As an additional cost to cast this spell, you may pay {2}{R}."
-/// - "Prevent all combat damage that would be dealt this turn."
+/// - "Prevent all combat damage that would be dealt this turn" on the unpaid cast.
 #[test]
 fn undergrowth_prevents_all_combat_damage_this_turn() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
@@ -42,12 +42,10 @@ fn undergrowth_prevents_all_combat_damage_this_turn() {
     engine
         .apply(p0, PlayerAction::CastSpell { card: under })
         .unwrap();
-    // The optional {2}{R} additional cost is not offered (it is not played).
-    assert!(
-        !matches!(engine.pending(), Pending::YesNo { .. }),
-        "no question about an additional cost: {:?}",
-        engine.pending()
-    );
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let mode = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(mode)).unwrap();
+    }
     pass_until(&mut engine, |e| {
         e.state().turn.phase == Phase::SecondMain && stack_is_empty(e)
     });

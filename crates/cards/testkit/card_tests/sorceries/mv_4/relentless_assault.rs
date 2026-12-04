@@ -8,10 +8,8 @@ fn relentless_assault() -> CardIndex {
     card_index("dc1c0e8c-d0c1-445c-968f-7dec91e5d5fc")
 }
 
-/// `Relentless Assault` ({2}{R}{R}, Sorcery, `Coverage::Partial`) untaps all
-/// creatures that attacked this turn.
 #[test]
-fn relentless_assault_untaps_creatures_that_attacked_this_turn() {
+fn relentless_assault_untaps_attackers_and_adds_combat_after_the_postcombat_main() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, mountain())
         .battlefield(
@@ -62,4 +60,20 @@ fn relentless_assault_untaps_creatures_that_attacked_this_turn() {
         is_tapped(&engine, giant),
         "a creature that did not attack stays tapped"
     );
+    let turn = engine.state().turn.number;
+    pass_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseAttackers { .. })
+    });
+    assert_eq!(engine.state().turn.number, turn);
+    engine
+        .apply(
+            p0,
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(bear, Defender::Player(p1))],
+            },
+        )
+        .unwrap();
+    pass_until(&mut engine, |e| e.state().turn.phase == Phase::SecondMain);
+    assert_eq!(engine.state().turn.number, turn);
+    assert_eq!(engine.state().players[1].life, 16);
 }

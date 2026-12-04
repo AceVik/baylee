@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use baylee_core::generated::index;
+use baylee_engine::turn::Step;
 
 // oracle_id = "5d9431de-7cf0-43d4-9b86-e0ef4a7756f9"
 fn mangara_s_blessing() -> CardIndex {
@@ -10,8 +11,7 @@ fn mangara_s_blessing() -> CardIndex {
 }
 
 #[test]
-fn mangara_s_blessing_cast_gains_5_life_and_discarded_by_opponent_gains_2_life_and_returns_at_end_step()
- {
+fn mangara_s_blessing_gains_life_and_returns_the_discarded_copy_at_the_next_end_step() {
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
     let mut engine = Duel::new(SEED, plains())
@@ -55,6 +55,13 @@ fn mangara_s_blessing_cast_gains_5_life_and_discarded_by_opponent_gains_2_life_a
         27,
         "Discarded Mangara's Blessing trigger gained 2 life"
     );
+    assert_eq!(engine.state().object(mb2).unwrap().zone, Zone::Graveyard);
+    pass_until(&mut engine, |e| e.state().turn.step == Step::End);
+    pass_until(&mut engine, stack_is_empty);
+    assert_eq!(engine.state().turn.active, p1);
+    assert_eq!(engine.state().turn.step, Step::End);
+    assert_eq!(in_hand(&engine, p0, mangara_s_blessing()), Some(mb2));
+    assert_eq!(engine.state().object(mb1).unwrap().zone, Zone::Graveyard);
 }
 
 /// "A spell or ability an opponent controls causes you to discard THIS card":

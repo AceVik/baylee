@@ -68,13 +68,8 @@ fn ebony_charm_drains_one_life_or_grants_fear() {
     );
 }
 
-/// Mode 2 as the card plays it (the card is a Partial): "up to three target
-/// cards from a single graveyard" is one card here, because a spell cannot
-/// be held to a single graveyard. Both graveyards are on the menu, a second
-/// target is refused, and the one card named is exiled while the rest of
-/// both graveyards stay.
 #[test]
-fn ebony_charm_exiles_at_most_one_card_from_a_graveyard() {
+fn ebony_charm_exiles_three_cards_from_the_chosen_graveyard() {
     let mut engine = Duel::new(SEED, swamp())
         .battlefield(0, &[swamp()])
         .hand(0, &[ebony_charm()])
@@ -105,46 +100,53 @@ fn ebony_charm_exiles_at_most_one_card_from_a_graveyard() {
         .position(|o| matches!(o.kind, CastModeKind::Mode(1)))
         .unwrap();
     engine.apply(P0, PlayerAction::ChooseMode(slot1)).unwrap();
+    let Pending::ChoosePlayer { options, .. } = engine.pending() else {
+        panic!("expected the graveyard choice, got {:?}", engine.pending());
+    };
+    assert_eq!(options, &[P0, P1]);
+    engine.apply(P0, PlayerAction::ChoosePlayer(P1)).unwrap();
     let Pending::ChooseTargets {
         options, min, max, ..
     } = engine.pending().clone()
     else {
         panic!("expected the targets, got {:?}", engine.pending())
     };
-    assert_eq!((min, max), (0, 1), "at most one target card");
-    assert_eq!(options.len(), 5, "every graveyard card is a legal target");
-    assert!(options.contains(&mine[0]) && theirs.iter().all(|c| options.contains(c)));
+    assert_eq!((min, max), (0, 3));
+    assert_eq!(options.len(), theirs.len());
+    assert!(theirs.iter().all(|c| options.contains(c)));
 
     assert!(
         engine
             .apply(
                 P0,
                 PlayerAction::ChooseObjects {
-                    objects: theirs[..2].to_vec(),
+                    objects: vec![mine[0], theirs[0]],
                 },
             )
             .is_err(),
-        "a second target is refused"
+        "both targets must be in the chosen graveyard"
     );
     engine
         .apply(
             P0,
             PlayerAction::ChooseObjects {
-                objects: vec![theirs[0]],
+                objects: theirs[..3].to_vec(),
             },
         )
         .unwrap();
     pass_until(&mut engine, stack_is_empty);
 
-    assert_eq!(
-        engine.state().object(theirs[0]).map(|o| o.zone),
-        Some(baylee_engine::zone::Zone::Exile)
-    );
-    for &card in theirs[1..].iter().chain(&mine) {
+    for &card in &theirs[..3] {
+        assert_eq!(
+            engine.state().object(card).map(|o| o.zone),
+            Some(baylee_engine::zone::Zone::Exile)
+        );
+    }
+    for &card in theirs[3..].iter().chain(&mine) {
         assert_eq!(
             engine.state().object(card).map(|o| o.zone),
             Some(baylee_engine::zone::Zone::Graveyard),
-            "only the named card is exiled"
+            "only the chosen cards are exiled"
         );
     }
 }

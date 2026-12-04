@@ -3,9 +3,6 @@
 //! Whenever this creature attacks and isn't blocked, you may exile up to two target creature cards
 //! from defending player's graveyard. If you do, you gain 1 life for each card exiled this way and
 //! this creature assigns no combat damage this turn.
-//!
-//! The card is `Partial`: the life gain is a fixed 1 (`ThisWay` cannot count cards exiled from a
-//! graveyard) and the trigger needs at least one creature card to target.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
@@ -133,9 +130,7 @@ fn rysorian_badger_exiles_up_to_two_creature_cards_from_the_defenders_graveyard_
         Zone::Graveyard,
         "the attacker's own graveyard is untouched"
     );
-    // Printed: 1 life for each card exiled, so 22 for two. The card gains a fixed 1 (it is
-    // Partial); this assertion moves to 22 when `ThisWay` can count cards exiled from a graveyard.
-    assert!(engine.state().players[0].life >= 21);
+    assert_eq!(engine.state().players[0].life, 22);
     assert_eq!(
         engine.state().players[1].life,
         20,
@@ -208,14 +203,28 @@ fn rysorian_badger_does_nothing_when_blocked() {
 }
 
 #[test]
-fn rysorian_badger_with_no_creature_card_to_exile_still_deals_its_damage() {
-    let p1 = PlayerId::new(1);
-    // The defender's graveyard holds only a noncreature card: nothing can be exiled, so "if you do"
-    // never applies and the Badger is not stopped from dealing damage.
+fn rysorian_badger_may_give_up_its_damage_with_no_creature_card_to_exile() {
+    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = table(&[], &[lightning_bolt()]);
     let gy_bolt = in_graveyard(&engine, p1, lightning_bolt()).unwrap();
 
     attack(&mut engine, None);
+    if matches!(engine.pending(), Pending::ChooseTargets { min: 0, .. }) {
+        engine
+            .apply(
+                p0,
+                PlayerAction::ChooseTargets {
+                    objects: vec![],
+                    players: vec![],
+                },
+            )
+            .unwrap();
+    }
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == p0),
+    );
+    engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     pass_until(&mut engine, |e| {
         e.state().turn.phase == Phase::SecondMain && stack_is_empty(e)
     });
@@ -229,5 +238,5 @@ fn rysorian_badger_with_no_creature_card_to_exile_still_deals_its_damage() {
         20,
         "no card exiled, no life"
     );
-    assert_eq!(engine.state().players[1].life, 18);
+    assert_eq!(engine.state().players[1].life, 20);
 }

@@ -2,64 +2,54 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as lk;
 
 fn soldevi_heretic() -> CardIndex {
     card_index("eed353a6-757d-47f6-a118-b951ccf95600")
 }
 
-/// Soldevi Heretic ({2}{U} 2/2 Creature — Human Cleric, Partial):
-/// "{W}, {T}: Prevent the next 2 damage that would be dealt to target creature
-/// this turn. Target opponent may draw a card."
-/// A second opponent target can be announced, but no effect-player reference
-/// names that second target for the optional draw. The shield remains absent
-/// until that independently bound opponent can be offered their decision.
 #[test]
-fn soldevi_heretic_offers_no_shield_without_its_drawback() {
-    let p0 = PlayerId::new(0);
-    let mut engine = Duel::new(SEED, plains())
-        .battlefield(
-            0,
-            &[soldevi_heretic(), grizzly_bears(), plains(), mountain()],
-        )
-        .hand(0, &[lightning_bolt()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-    let heretic = on_battlefield(&engine, p0, soldevi_heretic()).unwrap();
-    let bears = on_battlefield(&engine, p0, grizzly_bears()).unwrap();
-
-    tap_all_mana_but(&mut engine, p0, Some(soldevi_heretic()));
-    let Pending::Priority { legal, .. } = engine.pending().clone() else {
-        panic!("priority, got {:?}", engine.pending())
-    };
-    assert!(
-        !legal.abilities.iter().any(|(source, _)| *source == heretic),
-        "the {{W}}, {{T}} ability is not offered"
+fn soldevi_heretic_prevents_two_damage_when_the_opponent_declines_the_draw() {
+    let mut engine = lk::game(
+        SEED,
+        &[soldevi_heretic(), grizzly_bears(), plains(), mountain()],
+        &[],
+        &[lightning_bolt()],
+        &[],
     );
+    let heretic = lk::obj(&engine, lk::P0, soldevi_heretic());
+    let bears = lk::obj(&engine, lk::P0, grizzly_bears());
+    let opponent_library = library_size(&engine, lk::P1);
+
+    tap_all_mana(&mut engine, lk::P0);
+    activate(&mut engine, lk::P0, soldevi_heretic(), 0);
+    aim_at(&mut engine, lk::P0, bears);
     assert!(
         engine
             .apply(
-                p0,
-                PlayerAction::ActivateAbility {
-                    source: heretic,
-                    ability_index: 0,
+                lk::P0,
+                PlayerAction::ChooseTargets {
+                    objects: vec![],
+                    players: vec![lk::P0],
                 },
             )
-            .is_err()
+            .is_err(),
+        "the controller cannot choose themselves as the opponent"
     );
+    lk::aim(&mut engine, &[], &[lk::P1]);
+    assert!(is_tapped(&engine, heretic));
+    pass_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == lk::P1),
+    );
+    lk::yes_no(&mut engine, false);
+    lk::settle(&mut engine);
+    assert_eq!(library_size(&engine, lk::P1), opponent_library);
 
-    // Nothing is prevented: Lightning Bolt kills the Bears.
-    cast_with_floating(&mut engine, p0, lightning_bolt());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![bears],
-                players: vec![],
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, stack_is_empty);
-    assert!(in_graveyard(&engine, p0, grizzly_bears()).is_some());
-    assert!(!is_tapped(&engine, heretic));
+    lk::cast_at(&mut engine, lk::P0, lightning_bolt(), &[bears], &[]);
+    assert_eq!(lk::damage_on(&engine, bears), 1);
+    assert_eq!(
+        on_battlefield(&engine, lk::P0, grizzly_bears()),
+        Some(bears)
+    );
 }

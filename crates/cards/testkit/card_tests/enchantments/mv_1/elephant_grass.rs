@@ -42,7 +42,7 @@ fn elephant_grass_stops_black_creatures_from_attacking_you() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, forest())
         .battlefield(0, &[forest()])
-        .battlefield(1, &[scathe_zombies(), grizzly_bears()])
+        .battlefield(1, &[forest(), forest(), scathe_zombies(), grizzly_bears()])
         .hand(0, &[elephant_grass()])
         .start();
     keep_mulligans(&mut engine);
@@ -61,7 +61,10 @@ fn elephant_grass_stops_black_creatures_from_attacking_you() {
         !attackers.contains(&opp_zombies),
         "black: cannot attack you"
     );
-    assert!(attackers.contains(&opp_bear), "nonblack: may attack");
+    assert!(
+        attackers.contains(&opp_bear),
+        "nonblack: has mana to attack"
+    );
 }
 
 /// Cumulative upkeep {1}: the first upkeep adds an age counter and asks {1},
