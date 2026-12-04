@@ -938,8 +938,10 @@ fn sheet_box_parts<C: Bundle>(
     commands.entity(content).add_children(body);
     commands.entity(scroller).add_child(content);
     let band = match stand {
+        // Over the content's own right padding: the body is as wide with
+        // its bar as without it, so nothing in a sheet moves sideways.
         Stand::Fitted | Stand::Filled(_) => {
-            crate::scrollbars::band_when_needed(commands, scroller, phone)
+            crate::scrollbars::band_overlaid(commands, scroller, phone, kit.m.pad)
         }
         Stand::Fixed => crate::scrollbars::band_stable(commands, scroller, phone),
     };

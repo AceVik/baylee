@@ -207,6 +207,77 @@ pub fn band_slim_stable(commands: &mut Commands, scroller: Entity, wide: bool) -
     host
 }
 
+/// Wraps `scroller` in a band whose [`OnlyWhenNeeded`] bar lies over the
+/// band's right edge, centred in the `pad` its content keeps there, and
+/// returns that band (a sheet's body).
+///
+/// The bar takes no room in the layout, so the content is as wide with it
+/// as without it: a list that starts or stops running over, and a screen
+/// rebuilt around it, never move a control sideways. A banded bar that
+/// leaves the layout while hidden did: every rebuild of the Create table
+/// sheet started its bar hidden, stood the form a gutter wider for that one
+/// frame and jumped back on the next (owner, 04.12.2026). It is shown and
+/// hidden by its visibility alone ([`StableGutter`]), which
+/// [`show_when_needed`] settles after layout in the frame that draws it.
+pub fn band_overlaid(commands: &mut Commands, scroller: Entity, wide: bool, pad: f32) -> Entity {
+    // Never wider than the padding it lies in, less a hair on each side.
+    let w = bar_width(wide).min((pad - 4.0).max(4.0));
+    let inset = ((pad - w) * 0.5).max(0.0);
+    let track = track(commands, scroller, wide);
+    commands.entity(track).insert((
+        OnlyWhenNeeded,
+        StableGutter,
+        Visibility::Hidden,
+        ZIndex(2),
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(inset),
+            top: px(BAND_GAP),
+            bottom: px(BAND_GAP),
+            width: px(w),
+            border_radius: BorderRadius::all(px(w * 0.5)),
+            ..default()
+        },
+    ));
+    let host = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Row,
+                flex_shrink: 1.0,
+                min_height: px(0),
+                overflow: Overflow::clip_y(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(host).add_children(&[scroller, track]);
+    commands.queue(move |world: &mut World| {
+        let mut transferred_max_height = Val::Auto;
+        if let Some(mut node) = world.get_mut::<Node>(scroller) {
+            if node.max_height != Val::Auto && node.max_height != percent(100) {
+                transferred_max_height = node.max_height;
+            }
+            node.flex_grow = 1.0;
+            node.flex_basis = px(0);
+            node.min_width = px(0);
+            node.max_height = percent(100);
+        }
+        if transferred_max_height != Val::Auto
+            && let Some(mut host_node) = world.get_mut::<Node>(host)
+        {
+            host_node.max_height = transferred_max_height;
+        }
+        if world.get::<BarWasUp>(scroller).is_some_and(|was| was.0)
+            && let Some(mut shown) = world.get_mut::<Visibility>(track)
+        {
+            *shown = Visibility::Inherited;
+        }
+    });
+    host
+}
+
 /// Wraps `scroller` and an [`OnlyWhenNeeded`] scrollbar in a horizontal band
 /// and returns that band entity (used by sheets and dialogs).
 pub fn band_when_needed(commands: &mut Commands, scroller: Entity, wide: bool) -> Entity {
