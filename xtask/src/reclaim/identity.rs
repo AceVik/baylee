@@ -119,6 +119,21 @@ fn require_ownership(
                     || path_is(fields.get("coverage"), &["Coverage", "Unimplemented"])),
             "{name} must be an unfinished machine-owned stub"
         ),
+        Mode::CompletePartial => {
+            let coverage = fields.get("coverage");
+            let partial = matches!(coverage, Some(syn::Expr::Call(call))
+                if path_is(Some(&call.func), &["Coverage", "Partial"])
+                    && call.args.len() == 1
+                    && string(call.args.first()).is_ok_and(|reason| !reason.trim().is_empty()));
+            let complete = source.contains(stubgen::OWNED_MARKER)
+                && !source.contains(stubgen::STUB_MARKER)
+                && (path_is(coverage, &["Coverage", "Generated"])
+                    || path_is(coverage, &["Coverage", "Implemented"]));
+            anyhow::ensure!(
+                (partial && !stubgen::is_machine_owned(source)) || complete,
+                "{name} must be hand-owned Partial or an exact generated result for verification"
+            );
+        }
         Mode::PromoteGenerated => anyhow::ensure!(
             source.contains(stubgen::OWNED_MARKER)
                 && !source.contains(stubgen::STUB_MARKER)
