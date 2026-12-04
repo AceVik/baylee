@@ -1443,32 +1443,7 @@ impl Tx<'_> {
         {
             return None;
         }
-        let safe_effect = match execute_api.as_str() {
-            "Pump" => {
-                ["NumAtt", "NumDef"].iter().all(|key| {
-                    execute_params
-                        .peek(key)
-                        .is_none_or(|value| value.parse::<i16>().is_ok())
-                }) && execute_params.entries.iter().all(|(key, _)| {
-                    matches!(
-                        key.as_str(),
-                        "ValidTgts" | "TargetMin" | "TargetMax" | "NumAtt" | "NumDef" | "IsCurse"
-                    )
-                })
-            }
-            "ChangeZone" => {
-                execute_params.peek("Origin") == Some("Graveyard")
-                    && execute_params.peek("Destination") == Some("Hand")
-                    && execute_params.entries.iter().all(|(key, _)| {
-                        matches!(
-                            key.as_str(),
-                            "ValidTgts" | "TargetMin" | "TargetMax" | "Origin" | "Destination"
-                        )
-                    })
-            }
-            _ => false,
-        };
-        if !safe_effect {
+        if !Self::reflexive_discard_count_effect_is_supported(&execute_api, &execute_params) {
             return None;
         }
         let saved_binding = self
@@ -1492,6 +1467,39 @@ impl Tx<'_> {
             "Effect::CaptureAffected {{ first: &[{}], then: &[Effect::ReflexiveTrigger {{ when: ReflexiveWhen::ControllerDiscardedInCapture, once: true, condition: None, targets: Some({targets}), remember: TriggerRemember::None, effects: &[{effects}] }}] }}",
             first.join(", ")
         )])
+    }
+
+    fn reflexive_discard_count_effect_is_supported(api: &str, execute_params: &Params) -> bool {
+        match api {
+            "Pump" => {
+                ["NumAtt", "NumDef"].iter().any(|key| {
+                    execute_params
+                        .peek(key)
+                        .and_then(|value| value.parse::<i16>().ok())
+                        .is_some_and(|value| value != 0)
+                }) && ["NumAtt", "NumDef"].iter().all(|key| {
+                    execute_params
+                        .peek(key)
+                        .is_none_or(|value| value.parse::<i16>().is_ok())
+                }) && execute_params.entries.iter().all(|(key, _)| {
+                    matches!(
+                        key.as_str(),
+                        "ValidTgts" | "TargetMin" | "TargetMax" | "NumAtt" | "NumDef" | "IsCurse"
+                    )
+                })
+            }
+            "ChangeZone" => {
+                execute_params.peek("Origin") == Some("Graveyard")
+                    && execute_params.peek("Destination") == Some("Hand")
+                    && execute_params.entries.iter().all(|(key, _)| {
+                        matches!(
+                            key.as_str(),
+                            "ValidTgts" | "TargetMin" | "TargetMax" | "Origin" | "Destination"
+                        )
+                    })
+            }
+            _ => false,
+        }
     }
 
     pub(super) fn wave29c_mill_immediate_trigger_chain(
