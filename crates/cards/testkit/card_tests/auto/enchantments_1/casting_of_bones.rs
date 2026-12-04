@@ -1,6 +1,6 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
-use baylee_core::generated::index::{ISAMARU_HOUND_OF_KONDA, TERROR};
+use baylee_core::generated::index::ISAMARU_HOUND_OF_KONDA;
 use baylee_engine::event::{Cause, GameEvent};
 use baylee_engine::zone::ZonePosition;
 
@@ -8,11 +8,12 @@ use baylee_engine::zone::ZonePosition;
 fn commander_draw_casting_of_bones_offers_only_cards_actually_drawn() {
     let owner = lk::P0;
     let aura = card_index("5a747256-4215-4334-98ab-0c2e4ed92e47");
+    let bolt = lightning_bolt();
     for redirect in [true, false] {
         let mut engine = Duel::new(SEED, forest())
             .commander(0, &[ISAMARU_HOUND_OF_KONDA])
             .battlefield(0, &[grizzly_bears()])
-            .hand(0, &[aura, TERROR, forest()])
+            .hand(0, &[aura, bolt, forest()])
             .start();
         keep_mulligans(&mut engine);
         reach_main_phase(&mut engine, owner);
@@ -22,7 +23,7 @@ fn commander_draw_casting_of_bones_offers_only_cards_actually_drawn() {
         lk::float(
             &mut engine,
             owner,
-            &[(ManaColor::Black, 2), (ManaColor::Colorless, 3)],
+            &[(ManaColor::Black, 1), (ManaColor::Colorless, 2)],
         );
         cast_with_floating(&mut engine, owner, aura);
         engine
@@ -48,7 +49,8 @@ fn commander_draw_casting_of_bones_offers_only_cards_actually_drawn() {
         }
         let drawn_before = engine.state().per_turn.draws[0];
         let journal_before = engine.state().journal.len();
-        cast_with_floating(&mut engine, owner, TERROR);
+        lk::float(&mut engine, owner, &[(ManaColor::Red, 1)]);
+        cast_with_floating(&mut engine, owner, bolt);
         aim_at(&mut engine, owner, bear);
         pass_until(&mut engine, |e| {
             matches!(e.pending(), Pending::YesNo {
