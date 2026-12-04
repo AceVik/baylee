@@ -26,6 +26,14 @@ fn thunderous_wrath_miracles_for_one_red_and_deals_five_damage() {
         match engine.pending().clone() {
             Pending::YesNo {
                 player,
+                prompt: YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                assert_eq!(player, p0);
+                engine.apply(player, PlayerAction::YesNo(true)).unwrap();
+            }
+            Pending::YesNo {
+                player,
                 prompt: YesNoPrompt::Miracle { .. },
                 ..
             } => {
