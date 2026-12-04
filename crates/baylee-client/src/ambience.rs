@@ -147,13 +147,14 @@ pub(crate) fn mirror_motion(
 
 /// Holds the kit's wheel ([`baylee_client_kit::scroll::ScrollPaused`]) while
 /// the screen moves under the pointer: an arrival at a table, or the lobby's
-/// entrance. Written only when that changes.
+/// entrance (told through [`crate::outside::Behind`]). Written only when
+/// that changes.
 pub(crate) fn mirror_pause(
-    journey: Option<Res<crate::arrival::Journey>>,
-    entrance: Option<Res<crate::lobby::entrance::Entrance>>,
+    journey: Option<Res<crate::journey::Journey>>,
+    behind: Option<Res<crate::outside::Behind>>,
     paused: Option<ResMut<baylee_client_kit::scroll::ScrollPaused>>,
 ) {
-    let want = journey.is_some_and(|j| j.active()) || entrance.is_some_and(|e| e.active());
+    let want = journey.is_some_and(|j| j.active()) || behind.is_some_and(|b| b.entrance);
     if let Some(mut paused) = paused {
         paused.set_if_neq(baylee_client_kit::scroll::ScrollPaused(want));
     }

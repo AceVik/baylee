@@ -84,11 +84,15 @@ pub mod floormat;
 pub mod frontal;
 pub mod gpu;
 pub mod hand_order;
+/// What the harness's environment says below it.
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+pub(crate) mod harness;
 pub mod host;
 pub mod hud;
 pub mod input;
 mod insignia;
 mod itemart;
+pub(crate) mod journey;
 /// The keyboard stays with the active window, or Windows beeps at every key.
 #[cfg(windows)]
 mod keyboard_focus;
@@ -1117,7 +1121,7 @@ fn close_without_result(duel: &mut Duel, reason: host::Closure) -> bool {
     true
 }
 
-fn interrupt_local(duel: &mut Duel, journey: Option<&mut arrival::Journey>) -> bool {
+fn interrupt_local(duel: &mut Duel, journey: Option<&mut crate::journey::Journey>) -> bool {
     if let Some(journey) = journey.filter(|journey| journey.active()) {
         journey.fail_local(baylee_client_core::i18n::Phrase::LocalGameInterrupted);
     }
@@ -1184,7 +1188,7 @@ fn poll_host(
     phase: Res<State<DuelPhase>>,
     mut next: ResMut<NextState<DuelPhase>>,
     mut reports: MessageWriter<DuelReport>,
-    mut journey: Option<ResMut<arrival::Journey>>,
+    mut journey: Option<ResMut<crate::journey::Journey>>,
     time: Option<Res<Time<Real>>>,
     mut placing: Option<ResMut<table::Placing>>,
     #[cfg(not(target_arch = "wasm32"))] mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,

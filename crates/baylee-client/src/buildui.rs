@@ -627,6 +627,33 @@ fn overlay_holder(commands: &mut Commands, parent: Entity) -> Entity {
     )
 }
 
+/// What hovering `card` in the builder shows: its `print` (in a limited deck,
+/// the one it holds), in the edition's language where the Tower drew it so
+/// (`crate::towerprints`), or the card itself.
+pub(crate) fn print_hover(
+    deck: &baylee_client_core::deckbuilder::DeckBuilder,
+    card: &baylee_client_core::deckbuilder::PoolCard,
+    print: Option<&baylee_core::deckrow::PrintChoice>,
+    lang: Lang,
+) -> crate::lobby::HoverCard {
+    let print = print.or_else(|| {
+        deck.limited()?
+            .stock
+            .get(&card.index)
+            .map(|holding| &holding.print)
+    });
+    print.map_or_else(
+        || crate::lobby::hover_of_card(card),
+        |print| {
+            if deck.limited().is_some() {
+                crate::lobby::hover_of_entry(card, &crate::towerprints::choice(print, lang))
+            } else {
+                crate::lobby::hover_of_entry(card, print)
+            }
+        },
+    )
+}
+
 // ------------------------------------------------------------ the makers
 
 /// One line of a list or panel: holds `words` on a single line, clips them
