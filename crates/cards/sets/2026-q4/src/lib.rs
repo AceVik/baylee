@@ -411,6 +411,8 @@ pub mod geordi_la_forge_innovator;
 pub mod georgiou_terran_emperor;
 #[path = "fra/germinate_recruits.rs"]
 pub mod germinate_recruits;
+#[path = "fra/ghalta_the_immovable.rs"]
+pub mod ghalta_the_immovable;
 #[path = "fra/ghalta_the_unstoppable.rs"]
 pub mod ghalta_the_unstoppable;
 #[path = "trk/ghost_of_illyria.rs"]

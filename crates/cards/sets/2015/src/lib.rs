@@ -565,6 +565,8 @@ pub mod gideon_s_reproach;
 pub mod glade_watcher;
 #[path = "dtk/glaring_aegis.rs"]
 pub mod glaring_aegis;
+#[path = "dtk/gleam_of_authority.rs"]
+pub mod gleam_of_authority;
 #[path = "dtk/glint.rs"]
 pub mod glint;
 #[path = "ori/gnarlroot_trapper.rs"]

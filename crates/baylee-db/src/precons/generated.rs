@@ -327,6 +327,7 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "S99/preconstructed-deck-2", text: include_str!("../../../../data/decks/precon/S99/preconstructed-deck-2.txt") },
     Precon { key: "SHM/army-of-entropy", text: include_str!("../../../../data/decks/precon/SHM/army-of-entropy.txt") },
     Precon { key: "SHM/aura-mastery", text: include_str!("../../../../data/decks/precon/SHM/aura-mastery.txt") },
+    Precon { key: "SNC/earth-shakers", text: include_str!("../../../../data/decks/precon/SNC/earth-shakers.txt") },
     Precon { key: "SNC/grave-matters", text: include_str!("../../../../data/decks/precon/SNC/grave-matters.txt") },
     Precon { key: "SOM/phyrexian-poison", text: include_str!("../../../../data/decks/precon/SOM/phyrexian-poison.txt") },
     Precon { key: "SOS/black-deck", text: include_str!("../../../../data/decks/precon/SOS/black-deck.txt") },
