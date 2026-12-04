@@ -192,8 +192,13 @@ fn main() -> anyhow::Result<()> {
             collection.purpose == collector::Purpose::Evaluation
                 && args.temperature == 0.0
                 && catalog_read(&args) == CatalogRead4::default()
-                && model_identity.as_ref().is_some_and(|model| model.encoder_version == 10)
-                && collection.opponent_identity.as_ref().is_some_and(|model| model.encoder_version == 10)
+                && model_identity
+                    .as_ref()
+                    .is_some_and(|model| model.encoder_version == 10)
+                && collection
+                    .opponent_identity
+                    .as_ref()
+                    .is_some_and(|model| model.encoder_version == 10)
                 && collection.opponent_mode.unwrap_or(policy_mode) == PolicyMode4::Raw
                 && args.choice_guard == "off"
                 && args.tactics_rules.is_empty()
@@ -1486,8 +1491,8 @@ fn main() -> anyhow::Result<()> {
         st.latencies_ms.iter().sum::<f64>() / (n_lat as f64)
     };
     let deals_f = (st.deals_completed.max(1)) as f64;
-    let scored_net_rows = st.deals_completed - st.net_strict_aborts
-        - if strict_raw { st.net_answer_caps } else { 0 };
+    let scored_net_rows =
+        st.deals_completed - st.net_strict_aborts - if strict_raw { st.net_answer_caps } else { 0 };
     let net_u_mean = st.net_utility_sum / scored_net_rows.max(1) as f64;
     let base_u_mean = if args.no_baseline {
         None

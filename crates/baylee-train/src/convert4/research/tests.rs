@@ -309,7 +309,10 @@ fn a_combat_mana_draw_is_bound_to_the_index_the_collector_drew() {
         assert!(!old.provenance.has_logprob || new.provenance.has_logprob);
     }
     // The other contracts read the index nowhere: the same frames as before.
-    for contract in [ProbabilityContract::Categorical, ProbabilityContract::Combat] {
+    for contract in [
+        ProbabilityContract::Categorical,
+        ProbabilityContract::Combat,
+    ] {
         let frames = under(&fixture, &drawn, contract).unwrap();
         let before = under(&fixture, &fixture.sidecar, contract).unwrap();
         assert_eq!(

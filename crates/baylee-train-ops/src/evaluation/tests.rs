@@ -58,8 +58,32 @@ fn strict_provenance(opponent: &str) -> Value {
 }
 #[test]
 fn strict_raw_aborts_leave_the_partition_and_the_sign_test() {
-    let candidate = strict("c", &[Some(1.), Some(1.), None, Some(0.), Some(1.), None, Some(1.), Some(0.)]);
-    let reference = strict("r", &[Some(0.), Some(1.), Some(1.), Some(0.), Some(0.), None, Some(0.), Some(1.)]);
+    let candidate = strict(
+        "c",
+        &[
+            Some(1.),
+            Some(1.),
+            None,
+            Some(0.),
+            Some(1.),
+            None,
+            Some(1.),
+            Some(0.),
+        ],
+    );
+    let reference = strict(
+        "r",
+        &[
+            Some(0.),
+            Some(1.),
+            Some(1.),
+            Some(0.),
+            Some(0.),
+            None,
+            Some(0.),
+            Some(1.),
+        ],
+    );
     let p = strict_provenance("o");
     let report = compare(&candidate, &reference, &p, &p, 100, false).unwrap();
     let outcomes = &report["outcomes"];
@@ -75,7 +99,17 @@ fn strict_raw_aborts_leave_the_partition_and_the_sign_test() {
     // Two-sided exact: 2 * (C(4,0) + C(4,1)) / 2^4.
     assert_eq!(report["sign_test"]["two_sided_p"], 0.625);
     // The opponent is the audit of a strict comparison: another one, or none frozen, is refused.
-    assert!(compare(&candidate, &reference, &p, &strict_provenance("x"), 100, false).is_err());
+    assert!(
+        compare(
+            &candidate,
+            &reference,
+            &p,
+            &strict_provenance("x"),
+            100,
+            false
+        )
+        .is_err()
+    );
     let unfrozen = json!({"opponent_sha256":null});
     let mut q = p.clone();
     q["opponent_sha256"] = unfrozen["opponent_sha256"].clone();
@@ -94,7 +128,9 @@ fn sign_test_is_exact_and_finite_for_thousands_of_deals() {
     assert!((small["two_sided_p"].as_f64().unwrap() - 22.0 / 1024.0).abs() < 1e-12);
     let even = super::paired::sign_test(2000, 2000);
     assert!((even["two_sided_p"].as_f64().unwrap() - 1.0).abs() < 1e-12);
-    let skewed = super::paired::sign_test(1150, 1000)["two_sided_p"].as_f64().unwrap();
+    let skewed = super::paired::sign_test(1150, 1000)["two_sided_p"]
+        .as_f64()
+        .unwrap();
     assert!(skewed > 0.0005 && skewed < 0.002, "{skewed}");
 }
 #[test]

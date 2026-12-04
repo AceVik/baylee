@@ -184,13 +184,14 @@ impl Brain4 for NetPlayer4 {
         member: Option<&mut super::MemberHead4>,
     ) -> anyhow::Result<LiveAnswer4> {
         self.validate_live_contract()?;
-        let answer = self.act_strict_raw_with(view, pending, teams, |net, state, candidates, target| {
-            if let Some(head) = member {
-                head.choose(view, pending, candidates, target)
-            } else {
-                net.select_strict_member(state, candidates, view, pending, target)
-            }
-        })?;
+        let answer =
+            self.act_strict_raw_with(view, pending, teams, |net, state, candidates, target| {
+                if let Some(head) = member {
+                    head.choose(view, pending, candidates, target)
+                } else {
+                    net.select_strict_member(state, candidates, view, pending, target)
+                }
+            })?;
         Ok(LiveAnswer4 {
             action: answer.action,
             provenance: answer.provenance,
@@ -202,10 +203,10 @@ impl Brain4 for NetPlayer4 {
 #[cfg(test)]
 mod strict_tests {
     use super::*;
-    use crate::netplay4::strict::validate_raw_representation;
     use crate::features4::{
         Candidate4, EncodedCandidates4, HeadKind4, PendingKind4, TeacherTarget4,
     };
+    use crate::netplay4::strict::validate_raw_representation;
     use baylee_core::ids::ObjectId;
 
     #[test]

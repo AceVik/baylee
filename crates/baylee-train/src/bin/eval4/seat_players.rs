@@ -391,10 +391,12 @@ impl EvaluationPlayer for SeatPlayers {
     ) -> anyhow::Result<Answer4> {
         let seat = usize::from(view.seat.get());
         self.last_was_learner = self.is_learner_seat(seat);
-        let answer = self.player_mut(seat)
+        let answer = self
+            .player_mut(seat)
             .context("answering uncontrolled seat")?
             .answer_strict_raw(view, pending, teams)?;
-        self.coverage.record(PendingKind4::of(pending), answer.provenance.source);
+        self.coverage
+            .record(PendingKind4::of(pending), answer.provenance.source);
         Ok(answer)
     }
     fn coverage(&self) -> &CoverageMatrix4 {
@@ -482,8 +484,11 @@ mod tests {
             pending: &Pending,
             teams: &[Option<u8>],
         ) -> anyhow::Result<Answer4> {
-            self.calls.borrow_mut().push((self.id, format!("strict:{}", view.seat.get())));
-            self.answer(view, pending, teams)?.context("empty fake answer")
+            self.calls
+                .borrow_mut()
+                .push((self.id, format!("strict:{}", view.seat.get())));
+            self.answer(view, pending, teams)?
+                .context("empty fake answer")
         }
         fn coverage(&self) -> &CoverageMatrix4 {
             &self.coverage

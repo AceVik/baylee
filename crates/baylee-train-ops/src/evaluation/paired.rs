@@ -155,7 +155,9 @@ pub fn read_verified(evaluation: &Path, job: &Path) -> Result<(Value, Value, Str
     // A fixed model opponent is part of the protocol: its frozen graph digest, where the job froze it.
     let opponent = value["opponent"]["model"]
         .as_str()
-        .map_or(Value::Null, |m| run["inputs"][format!("{m}/model.onnx.json")].clone());
+        .map_or(Value::Null, |m| {
+            run["inputs"][format!("{m}/model.onnx.json")].clone()
+        });
     let provenance = json!({"engine_sha256":engine,"deck_manifest_sha256":run["inputs"][manifest],
         "opponent_sha256":opponent,
         "max_decisions":integer("--max-decisions",5000)?,"fair_scouting":options.get("--fair-scouting").unwrap_or(&json!(true)),
@@ -341,7 +343,8 @@ fn strict_abort(game: &Value) -> Result<bool> {
         return Ok(false);
     }
     ensure!(
-        game.get("strict_abort").is_some_and(|abort| !abort.is_null()),
+        game.get("strict_abort")
+            .is_some_and(|abort| !abort.is_null()),
         "missing numeric net_utility"
     );
     Ok(true)

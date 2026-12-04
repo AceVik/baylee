@@ -410,9 +410,11 @@ impl Pilot for NetPilot {
                     })
                     .await
                 }
-                Engine::Driver { net, .. } => Ok(shared(net, catalog, strict_raw).and_then(|brain| {
-                    seat_core(brain, strict_raw, member_head.as_deref(), deck, me)
-                })),
+                Engine::Driver { net, .. } => {
+                    Ok(shared(net, catalog, strict_raw).and_then(|brain| {
+                        seat_core(brain, strict_raw, member_head.as_deref(), deck, me)
+                    }))
+                }
             };
             let Ok(Ok(mut core)) = loaded else {
                 let why = "the net's model could not be loaded";
