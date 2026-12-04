@@ -742,7 +742,7 @@ impl GameState {
         if last_turn.tracked
             && (!last_turn.items.is_empty() || self.per_turn.life_lost.contains(&true))
         {
-            h.u16(613);
+            h.u16(615);
             last_turn.items.hash(h);
             self.per_turn.life_lost.hash(h);
         }
@@ -952,7 +952,7 @@ impl GameState {
                 })
                 .collect();
             placements.sort_unstable();
-            h.u16(614);
+            h.u16(616);
             placements.hash(h);
         }
         if self.per_turn.cast_spells_this_turn.tracked
