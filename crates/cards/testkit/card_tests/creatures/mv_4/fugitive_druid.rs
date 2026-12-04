@@ -10,19 +10,19 @@ fn fugitive_druid() -> CardIndex {
     card_index("e05f3236-dc82-4353-87ab-d26ae7caa0e7")
 }
 
-/// Fugitive Druid (`e05f3236-dc82-4353-87ab-d26ae7caa0e7`) — {3}{G} Creature — Human Druid (Partial):
+/// Fugitive Druid (`e05f3236-dc82-4353-87ab-d26ae7caa0e7`) — {3}{G} Creature — Human Druid:
 /// "Whenever this creature becomes the target of an Aura spell, you draw a card."
 #[test]
-fn fugitive_druid_does_not_offer_an_unrestricted_target_draw() {
+fn fugitive_druid_does_not_draw_when_an_instant_targets_it() {
     let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[fugitive_druid(), plains()])
-        .hand(0, &[index::HOLY_STRENGTH])
+        .battlefield(0, &[fugitive_druid(), forest()])
+        .hand(0, &[index::GIANT_GROWTH])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, P0);
 
     let druid = on_battlefield(&engine, P0, fugitive_druid()).unwrap();
-    cast_from_hand(&mut engine, P0, index::HOLY_STRENGTH);
+    cast_from_hand(&mut engine, P0, index::GIANT_GROWTH);
     aim_at(&mut engine, P0, druid);
     let hand_after_cast = engine.state().zones.list(ZoneLocation::Hand(P0)).len();
     pass_until(&mut engine, stack_is_empty);

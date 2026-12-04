@@ -27,7 +27,7 @@ fn subversion_drains_on_upkeep() {
     assert_eq!(engine.state().players[1].life, 19);
     assert_eq!(
         engine.state().players[0].life,
-        20,
-        "unsupported gain is omitted"
+        21,
+        "the controller gains the life the opponent lost"
     );
 }

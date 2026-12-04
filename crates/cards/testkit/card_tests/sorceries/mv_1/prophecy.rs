@@ -3,11 +3,6 @@
 //! Reveal the top card of target opponent's library. If it's a land, you gain
 //! 1 life. Then that player shuffles.
 //! Draw a card at the beginning of the next turn's upkeep.
-//!
-//! (`Coverage::Partial`: revealing the top card of target opponent's library
-//! to gain 1 life if it is a land is not in `Effect`; target opponent shuffles
-//! their library and you draw a card at the beginning of the next turn's
-//! upkeep.)
 
 #[allow(clippy::wildcard_imports)]
 use super::*;

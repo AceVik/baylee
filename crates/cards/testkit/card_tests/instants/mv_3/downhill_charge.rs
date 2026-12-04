@@ -24,6 +24,10 @@ fn downhill_charge_gives_target_creature_plus_x_plus_zero_for_your_mountains() {
         P0,
         card_index("8018419c-ea19-499b-a33a-7c20b35bce7b"),
     );
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(P0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     engine
         .apply(
             P0,

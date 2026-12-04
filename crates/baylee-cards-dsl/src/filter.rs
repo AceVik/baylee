@@ -7,6 +7,7 @@
 
 use crate::KeywordSet;
 use baylee_core::color::ColorSet;
+use baylee_core::generated::subtypes;
 use baylee_core::ids::SubtypeId;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
@@ -895,6 +896,8 @@ impl Filter {
     pub const ARTIFACT: Self = Self::HasType(TypeSet::ARTIFACT);
     /// An enchantment.
     pub const ENCHANTMENT: Self = Self::HasType(TypeSet::ENCHANTMENT);
+    /// An object with the Aura enchantment subtype.
+    pub const AURA: Self = Self::HasSubtype(subtypes::enchantment::AURA);
     /// A land.
     pub const LAND: Self = Self::HasType(TypeSet::LAND);
     /// A planeswalker.

@@ -5,8 +5,6 @@
 //! `{B}`: Withering Wisps deals 1 damage to each creature and each player.
 //! Activate no more times each turn than the number of snow Swamps you
 //! control.
-//! (`Coverage::Partial`: the cap is one activation per turn while a snow Swamp
-//! is controlled, which is the printed cap for exactly one snow Swamp.)
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
