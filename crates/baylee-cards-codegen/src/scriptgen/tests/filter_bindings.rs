@@ -30,8 +30,8 @@ fn filter_bindings_battlefield_alternative_keeps_an_earlier_shuffle() {
          SVar:Route:DB$ Branch | BranchConditionSVar$ X | BranchConditionSVarCompare$ GE1 | TrueSubAbility$ Shore | FalseSubAbility$ Chart\n\
          SVar:Chart:DB$ ChangeZone | Origin$ Library | Destination$ Library | LibraryPosition$ 0 | ChangeType$ Land.Basic | ShuffleNonMandatory$ True\n\
          SVar:Shore:DB$ ChangeZone | Origin$ Library | Destination$ Battlefield | ChangeType$ Land.Basic | Tapped$ True | ShuffleNonMandatory$ True\n\
-         SVar:X:Count$Valid Illusion.YouCtrl\n\
-         Oracle:When this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put it on top. If you control an Illusion, put it onto the battlefield tapped instead.",
+         SVar:X:Count$Valid Wizard.YouCtrl\n\
+         Oracle:When this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put it on top. If you control a Wizard, put it onto the battlefield tapped instead.",
     );
     let effect = &body.abilities[0];
     assert!(
