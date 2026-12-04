@@ -1790,6 +1790,7 @@ fn sound(commands: &mut Commands, voices: &mut Voices, beat: Beat, level: Loudne
 #[derive(Component)]
 pub struct EffectPlayback;
 
+/// Mutes the playing effect cues while the master volume is zero, and unmutes them after.
 pub fn silence_effects(
     settings: Option<Res<crate::settings::ClientSettings>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,

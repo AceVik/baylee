@@ -1180,5 +1180,6 @@ fn dress_the_card_backs(
 /// Shader-check helpers shared with the screens crate.
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
+/// The card material's unit tests.
 #[cfg(test)]
 pub mod tests;

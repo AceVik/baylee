@@ -16,20 +16,27 @@ use bevy::{
 };
 use std::collections::BTreeMap;
 
+/// The item art a portrait node shows.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct Portrait(pub Goods);
 
 /// Cached shelf emphasis; animation stays in the shared GPU clock.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Emphasis {
+    /// No emphasis.
     #[default]
     None,
+    /// An item the player already owns.
     Owned,
+    /// An uncommon item.
     Uncommon,
+    /// A rare item.
     Rare,
+    /// A mythic item.
     Mythic,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     // Consumed by desktop runshop frozen-shelf rendering.
+    /// A frozen shelf offer.
     Frozen,
 }
 
@@ -293,6 +300,7 @@ fn dress(
     }
 }
 
+/// Builds the item material cache and adds the systems that dress portrait nodes. It does nothing without an asset server and a render app, or twice.
 pub fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>()
         || app.get_sub_app(bevy::render::RenderApp).is_none()

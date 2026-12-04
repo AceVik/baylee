@@ -542,6 +542,7 @@ const TRAY_CHROME_H: f32 =
 #[cfg(test)]
 const TRAY_ROWS: f32 = 8.5;
 
+/// The tray's scrolling list of rows.
 #[derive(Component)]
 pub struct TrayScroll;
 

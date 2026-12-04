@@ -213,6 +213,7 @@ impl ReplayHost {
         )
     }
 
+    /// A host that replays `source` from `perspective` with an explicit `projector`, where [`Self::new`] uses the contained one.
     pub fn with_projector(
         source: ReplaySource,
         perspective: Perspective,

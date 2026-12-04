@@ -17,12 +17,14 @@ use bevy::prelude::*;
 /// Age counter (`baylee_cards_dsl::counters::AGE`) projected onto `baylee_view`.
 const AGE_COUNTER: baylee_view::CounterKind = baylee_view::CounterKind::Custom(10);
 
+/// The persistent label on a permanent: what it named on entering, its locked doors, its Class level or its lost abilities, with the text it last measured.
 #[derive(Component)]
 pub struct ChosenTypeLabel {
     object: ObjectId,
     measured: [(String, Option<char>, Vec2); 2],
 }
 
+/// The charge icon inside a [`ChosenTypeLabel`].
 #[derive(Component)]
 pub struct ChargeIcon;
 

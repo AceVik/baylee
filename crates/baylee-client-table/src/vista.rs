@@ -339,20 +339,29 @@ pub struct Settled {
 /// every surface's uniforms in step with the screen.
 pub struct VistaPlugin;
 
+/// An asset the arrival waits for failed to load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadFailed;
+
 /// Keep the front door's art resident, including while a restored session
 /// skips its form. The arrival curtain waits for these handles before it lifts.
 #[derive(Resource)]
 pub struct VistaArt([Handle<Image>; 4]);
 
 impl VistaArt {
-    pub fn ready(&self, assets: &AssetServer) -> Result<bool, ()> {
+    /// Whether every picture of the front door is loaded, with its dependencies.
+    ///
+    /// # Errors
+    ///
+    /// Errs with [`LoadFailed`] when any of the pictures failed to load.
+    pub fn ready(&self, assets: &AssetServer) -> Result<bool, LoadFailed> {
         let mut ready = true;
         for image in &self.0 {
             if matches!(
                 assets.get_load_state(image.id()),
                 Some(bevy::asset::LoadState::Failed(_))
             ) {
-                return Err(());
+                return Err(LoadFailed);
             }
             ready &= assets.is_loaded_with_dependencies(image.id());
         }

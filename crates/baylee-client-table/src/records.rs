@@ -284,16 +284,20 @@ pub struct LiveRecord;
 // Matches the native `LiveRecord` method signatures.
 #[allow(clippy::unused_self)]
 impl LiveRecord {
+    /// Makes the stand-in for the record named `_name`, which keeps nothing.
     pub fn new(_name: &str) -> Self {
         Self
     }
 
+    /// Makes the stand-in for the continuation of the record named `_name`, which keeps nothing.
     pub fn continuing(_name: &str, _written: usize) -> Self {
         Self
     }
 
+    /// Drops `_record`, as a browser keeps none.
     pub fn write(&mut self, _record: &[u8]) {}
 
+    /// Drops `_record`, as a browser keeps none.
     pub fn finish(&mut self, _record: &[u8]) {}
 }
 

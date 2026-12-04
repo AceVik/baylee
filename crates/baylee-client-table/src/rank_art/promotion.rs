@@ -6,9 +6,12 @@ use bevy::{
     asset::embedded_asset, prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef,
 };
 
+/// Announces that a player's rank art changed, so the promotion panel is shown.
 #[derive(Message, Clone)]
 pub struct Promotion {
+    /// The rank before the result.
     pub before: RankArt,
+    /// The rank after the result.
     pub after: RankArt,
     /// Localized format and earned rank from the result receipt.
     pub label: String,

@@ -16,7 +16,9 @@ pub use preview::CosmeticPreview;
 /// The baked image and the authored, UV-locked surface finish (0, 1, or 2).
 #[derive(Clone, PartialEq)]
 pub struct Paint {
+    /// The baked picture.
     pub image: Handle<Image>,
+    /// The finish tier of the surface, 0, 1 or 2.
     pub tier: u8,
 }
 
@@ -38,6 +40,7 @@ struct MatPaint {
 pub struct Worn([Seat; 8]);
 
 impl Worn {
+    /// The card material of `seat`'s sleeve, if it wears one.
     pub fn sleeve(&self, seat: PlayerId) -> Option<&Handle<crate::cardmat::CardMaterial>> {
         self.0
             .get(usize::from(seat.get()))?
@@ -48,6 +51,7 @@ impl Worn {
     fn mat(&self, seat: PlayerId) -> Option<&MatPaint> {
         self.0.get(usize::from(seat.get()))?.mat.as_ref()
     }
+    /// The paint of `seat`'s sleeve, if it wears one.
     pub fn sleeve_paint(&self, seat: PlayerId) -> Option<&Paint> {
         self.0
             .get(usize::from(seat.get()))?
@@ -212,6 +216,7 @@ fn apply_surfaces(
     }
 }
 
+/// Adds the worn cosmetics and the systems that apply them to the table, and on native targets the admission of the match's looks.
 pub fn install(app: &mut App) {
     bevy::asset::embedded_asset!(app, "shaders/event_preview.wesl");
     app.init_resource::<Worn>().add_systems(

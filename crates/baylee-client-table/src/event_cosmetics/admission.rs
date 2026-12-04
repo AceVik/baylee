@@ -19,6 +19,7 @@ pub struct MatchLooks {
 }
 
 impl MatchLooks {
+    /// The looks of a match as seen by a participant of `table`, from each seat's slot number, kind and asset.
     pub fn participant(table: Id, slots: impl IntoIterator<Item = (u8, Kind, AssetMeta)>) -> Self {
         let mut result = Self {
             table: Some(table),
@@ -34,6 +35,7 @@ impl MatchLooks {
         }
         result
     }
+    /// The table these looks belong to, if any.
     pub const fn table(&self) -> Option<Id> {
         self.table
     }

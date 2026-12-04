@@ -59,6 +59,7 @@ pub fn choice(print: &PrintChoice, lang: Lang) -> Cow<'_, PrintChoice> {
     Cow::Owned(shown)
 }
 
+/// The print `print` as drawn in `lang`: the German printing where the Tower has one, otherwise `print` itself.
 pub fn entry(print: &PrintEntry, lang: Lang) -> Cow<'_, PrintEntry> {
     let Some(id) = german(&print.scryfall_id, lang) else {
         return Cow::Borrowed(print);
@@ -84,6 +85,7 @@ impl Policy {
         Self { game, language }
     }
 
+    /// The request for the picture `key` names in `statics`, when the policy is for this game and the print has a German replacement. Otherwise `None`.
     pub fn request(self, statics: &GameStatic, key: ImageKey) -> Option<ImageRequest> {
         if Uuid::parse_str(&statics.game_id).ok()? != self.game {
             return None;

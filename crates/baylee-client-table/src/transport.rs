@@ -151,6 +151,10 @@ mod native {
     /// The same request, answered on the calling thread: for the one
     /// request that must go out before the process ends (a deletion whose
     /// Undo the player let run out by quitting, S-10).
+    ///
+    /// # Errors
+    ///
+    /// Errs, with the reason as text, when the request fails or the response is larger than the limit.
     pub fn fetch_blocking(request: &ehttp::Request) -> ehttp::Result<ehttp::Response> {
         fetch_blocking_limited(request, MAX_RESPONSE_BYTES)
     }
@@ -212,6 +216,10 @@ mod native {
     /// `ewebsock::connect`, natively, under this module's certificate
     /// policy. Events arrive on the returned receiver as `ewebsock` delivers
     /// them: `Opened`, messages, then `Closed` or `Error`.
+    ///
+    /// # Errors
+    ///
+    /// Errs with the reason, as text, when the socket cannot be set up.
     pub fn ws_connect(
         url: impl Into<String>,
         options: ewebsock::Options,
@@ -221,6 +229,10 @@ mod native {
 
     /// Opens a WebSocket with an `Authorization: Bearer ...` header so the
     /// session token never travels in a URL.
+    ///
+    /// # Errors
+    ///
+    /// Errs with the reason, as text, when the socket cannot be set up.
     pub fn ws_connect_with_bearer(
         url: impl Into<String>,
         bearer: zeroize::Zeroizing<String>,

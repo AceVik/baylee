@@ -111,6 +111,7 @@ pub fn provably_targetless_from(
     ordinary_targetless_from(view, card, source)
 }
 
+/// Whether the view holds enough legal targets for `req`'s minimum, or cannot say.
 pub fn requirement_possible(view: &PlayerView, req: baylee_cards_dsl::TargetReq) -> bool {
     requirement_possible_from(view, req, None)
 }
@@ -123,6 +124,7 @@ fn requirement_possible_from(
     legal_targets_from(view, &req.spec, source).is_none_or(|count| count >= usize::from(req.min))
 }
 
+/// Whether `card`, as the face that is up, is a spell whose required targets the view cannot fill.
 pub fn ordinary_targetless(view: &PlayerView, card: CardIdentity) -> bool {
     ordinary_targetless_from(view, card, None)
 }

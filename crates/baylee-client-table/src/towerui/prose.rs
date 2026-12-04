@@ -15,12 +15,19 @@ use bevy::text::TextSpan;
 /// Semantic tone for a span of item rules text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
+    /// Ordinary text.
     Body,
+    /// A plain number.
     Number,
+    /// Life gained.
     Life,
+    /// Damage dealt.
     Damage,
+    /// Gold.
     Gold,
+    /// Charges.
     Charge,
+    /// A limit.
     Limit,
 }
 
@@ -38,10 +45,14 @@ impl Tone {
     }
 }
 
+/// A run of text in one tone, drawn bold or not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StyledSpan<'a> {
+    /// The text.
     pub text: &'a str,
+    /// Its tone.
     pub tone: Tone,
+    /// Whether it is bold.
     pub bold: bool,
 }
 
@@ -317,8 +328,11 @@ fn push_range<'a>(
 /// the rest of the line keeps (a quiet line, a level below the item's own).
 #[derive(Clone, Copy)]
 pub struct Marking<'a> {
+    /// The byte ranges of the line that are marked.
     pub marks: &'a [std::ops::Range<usize>],
+    /// The colour the marked ranges are drawn in.
     pub accent: Color,
+    /// The share of ink the unmarked rest of the line keeps.
     pub ink: f32,
 }
 

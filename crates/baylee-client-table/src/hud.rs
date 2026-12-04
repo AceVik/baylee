@@ -1518,6 +1518,7 @@ pub type ReplayParts = Or<(
 /// are despawned, and the shelf is passed over.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct OverlayTree<'w, 's> {
+    /// The stack panel's scroll position, size and body, which the sweep keeps in step.
     pub stack_scroll: Query<
         'w,
         's,
@@ -1583,6 +1584,7 @@ pub struct OverlayTree<'w, 's> {
     /// the player holds it open, and its lines are appended rather than
     /// rebuilt, which a sweep on every pointer move would undo.
     pub log: Query<'w, 's, Entity, With<ledge::log::LogPanel>>,
+    /// The AI log's panel, kept on the same terms as [`Self::log`].
     pub ai_log: Query<'w, 's, Entity, With<ledge::ai_log::AiLogPanel>>,
     /// The replay transport bar and its sheets/picker when mounted on `HudRoot`,
     /// governed by [`ledge::replay_bar::ReplayBarRevision`] instead of hover rebuilds.
@@ -1609,6 +1611,7 @@ pub struct OverlayTree<'w, 's> {
     /// selection, grouping, width, or perspective actually change — never on
     /// pointer hover moves or unrelated phase ticks.
     pub hand: Query<'w, 's, Entity, With<HandScroll>>,
+    /// What the retained hand zone was last built from.
     pub hand_key: Local<'s, Option<hand::HandZoneKey>>,
     /// The drawer's **panel**, as a box rather than as an entity — and the one
     /// field here that is not about surviving the sweep.
@@ -1669,6 +1672,7 @@ impl OverlayTree<'_, '_> {
 /// that out rather than be told.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct TrayTree<'w, 's> {
+    /// The tray's scrolling list, whose position the dialog keeps.
     pub scroll: Query<'w, 's, &'static ScrollPosition, With<tray::TrayScroll>>,
     /// The overlay's root, which both nodes are children of.
     pub root: Query<'w, 's, Entity, With<HudRoot>>,

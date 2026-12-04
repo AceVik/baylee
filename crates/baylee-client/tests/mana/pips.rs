@@ -46,12 +46,14 @@ fn a_creature_whose_only_ability_is_mana_gets_the_same_five_pips() {
     assert_eq!(counted[0].amount, 1, "X is the one Ally: {counted:?}");
     assert_eq!(counted[0].colors.len(), 5, "of any one colour: {counted:?}");
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
     baylee_client::rebuild_board(&mut duel);
 
     let options = abilities::options(
@@ -158,12 +160,14 @@ fn a_permanent_that_also_makes_mana_gets_the_pips_as_a_header() {
         .expect("the land starts on the table")
         .id;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
     baylee_client::rebuild_board(&mut duel);
 
     let options = abilities::options(
@@ -244,12 +248,14 @@ fn a_second_mana_tap_the_pips_cannot_stand_for_keeps_its_sentence() {
         .expect("the creature starts on the table")
         .id;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
     baylee_client::rebuild_board(&mut duel);
 
     // The premise: the engine is offering both, the Druid's own ability at
@@ -474,12 +480,14 @@ fn the_horizontal_keys_walk_the_pips_and_jump_to_them() {
         .expect("the creature starts on the table")
         .id;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
     baylee_client::rebuild_board(&mut duel);
 
     activate_card(&mut duel, druid);

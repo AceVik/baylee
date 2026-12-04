@@ -105,6 +105,7 @@ pub fn shelf_frost(commands: &mut Commands, parent: Entity) -> Entity {
         .id()
 }
 
+/// Spawns an empty item slot of `size`, marked with `icon`, under `parent`.
 pub fn empty(commands: &mut Commands, parent: Entity, kit: Kit, size: f32, icon: char) -> Entity {
     let slot = commands
         .spawn((
@@ -163,6 +164,7 @@ pub fn badge(commands: &mut Commands, slot: Entity, kit: Kit, text: &str, rim: C
     commands.entity(badge).add_child(label);
 }
 
+/// Spawns a gold band showing `amount` under `parent`.
 pub fn coin(commands: &mut Commands, parent: Entity, kit: Kit, amount: u32) -> Entity {
     let band = commands
         .spawn((

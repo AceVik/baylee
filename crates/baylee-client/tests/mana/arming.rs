@@ -41,12 +41,14 @@ fn picking_from_the_chooser_arms_rather_than_sends() {
         .expect("the planeswalker is on the table")
         .id;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
 
     let options = baylee_client::abilities::options(
         baylee_client_core::Lang::En,
@@ -147,12 +149,14 @@ fn a_digit_arms_the_row_it_is_drawn_on_and_the_same_digit_sends_it() {
         .expect("the planeswalker is on the table")
         .id;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
 
     let options = baylee_client::abilities::options(
         baylee_client_core::Lang::En,
@@ -251,12 +255,14 @@ fn an_armed_run_becomes_a_plain_cast_when_the_lands_are_tapped_by_hand() {
         .expect("the creature is in the opening hand")
         .id;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
     duel.reachable = std::iter::once(spell).collect();
 
     activate_card(&mut duel, spell);

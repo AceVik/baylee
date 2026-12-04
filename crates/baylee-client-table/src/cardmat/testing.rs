@@ -10,6 +10,10 @@
 /// pipeline substitutes. What the imports bring in is stubbed by the
 /// caller with the same shapes bevy declares, so a use that would not
 /// type-check against the real ones does not type-check here either.
+///
+/// # Panics
+///
+/// Panics if `source` does not parse as WGSL or does not validate.
 pub fn check_wgsl(source: &str, prelude: &str) {
     // An import statement runs to its `;`, which may be lines later.
     let mut in_import = false;
@@ -43,6 +47,10 @@ pub fn check_wgsl(source: &str, prelude: &str) {
 /// the other is a number in a `.wesl` file that nothing but the GPU ever
 /// parses. A mismatch is silent, and looks like a rail drawn in the wrong
 /// place on a machine nobody is testing on.
+///
+/// # Panics
+///
+/// Panics if the shader declares no `const` of that name or its value cannot be read as a number.
 pub fn wgsl_const(source: &str, name: &str) -> f32 {
     let head = format!("const {name}:");
     let line = source

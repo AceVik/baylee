@@ -51,6 +51,7 @@ struct Drawn {
     text: Option<shellkit::TextSize>,
 }
 
+/// Installs the Tower item art and UI, the shell kit, and the systems that draw, key and clear the item panel.
 pub fn install(app: &mut App) {
     crate::itemart::install(app);
     crate::towerui::install(app);
@@ -213,6 +214,7 @@ pub fn use_item(duel: &mut Duel, object: ObjectId) {
     }
 }
 
+/// Applies a menu action to the Tower's items: toggles the item panel or uses an item.
 pub fn click(duel: &mut Duel, action: MenuAction) {
     match action {
         MenuAction::ToggleTowerItems => {
@@ -227,6 +229,7 @@ pub fn click(duel: &mut Duel, action: MenuAction) {
     }
 }
 
+/// Whether the item panel has anything to show: the game is not over and a run item is visible.
 pub fn available(duel: &Duel) -> bool {
     duel.ending().is_none()
         && duel.view.as_ref().is_some_and(|view| {
@@ -237,6 +240,7 @@ pub fn available(duel: &Duel) -> bool {
         })
 }
 
+/// Whether this seat may use `object` now: it is not only watching, the game is not over and the object is its own run item.
 pub fn can_use(duel: &Duel, object: ObjectId) -> bool {
     !duel.watching
         && duel.ending().is_none()

@@ -25,6 +25,7 @@ pub struct Roster {
     pub ai: Badges,
 }
 
+/// The roster of the game's participants and the names drawn from it, with a revision that counts its changes.
 #[derive(Default)]
 pub struct Names {
     source: Option<Roster>,
@@ -100,10 +101,12 @@ impl Duel {
         roster.ai.get(usize::from(player.get()))?.as_ref()
     }
 
+    /// How often the roster has changed.
     pub fn roster_revision(&self) -> u64 {
         self.participant_names.revision
     }
 
+    /// The handles of the ranked game's participants, where the roster is for this game and nobody is watching or replaying.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn central_ranked_handles(&self) -> impl Iterator<Item = &str> {
         self.participant_names
@@ -121,6 +124,7 @@ impl Duel {
             .flat_map(|roster| roster.handles.iter().filter_map(Option::as_deref))
     }
 
+    /// Takes the game's roster, or none, and rebuilds the displayed names if it changed.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn participant_labels(&mut self, source: Option<Roster>) {
         let names = &mut self.participant_names;

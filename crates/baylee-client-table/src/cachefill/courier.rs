@@ -58,6 +58,10 @@ impl Courier {
     }
 
     /// Moves the clock on: a test need not sit out the settling.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `span` is longer than `u64::MAX` milliseconds.
     #[cfg(test)]
     pub fn skip(&self, span: Duration) {
         let millis = u64::try_from(span.as_millis()).expect("a short span");

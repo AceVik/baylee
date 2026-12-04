@@ -165,10 +165,12 @@ pub struct CardTextures {
 }
 
 impl CardTextures {
+    /// The policy that localizes the Tower's prints, if one is set.
     pub const fn tower_prints(&self) -> Option<crate::towerprints::Policy> {
         self.tower_prints
     }
 
+    /// Sets the Tower print policy and clears the prints already loaded, so they are fetched again under it.
     pub fn localize_tower(&mut self, policy: Option<crate::towerprints::Policy>) {
         self.tower_prints = policy;
         self.reset_prints();

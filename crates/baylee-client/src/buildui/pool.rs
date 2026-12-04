@@ -1464,7 +1464,10 @@ mod tests {
         // The screens' own `src` and the table's, where `filterui` and the
         // shell kit's overlay live now.
         let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let roots = [manifest.join("src"), manifest.join("../baylee-client-table/src")];
+        let roots = [
+            manifest.join("src"),
+            manifest.join("../baylee-client-table/src"),
+        ];
         for rel in [
             "buildui/pool.rs",
             "buildui/lists.rs",

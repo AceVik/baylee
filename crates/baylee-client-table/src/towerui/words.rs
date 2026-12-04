@@ -64,6 +64,7 @@ pub fn clean_title(raw: &str) -> &str {
     raw
 }
 
+/// The rules text of `goods` in `lang`.
 pub fn description(goods: Goods, lang: Lang) -> String {
     match goods {
         Goods::Relic(definition) => run_effect(definition, lang),
@@ -74,6 +75,7 @@ pub fn description(goods: Goods, lang: Lang) -> String {
     }
 }
 
+/// The name of the card `id` in `lang`, or the unknown-card text for an index that names none.
 pub fn card(id: baylee_core::ids::CardIndex, lang: Lang) -> String {
     baylee_cards::by_index(id).map_or_else(
         || Phrase::EchoesUnknownCard.text(lang).to_string(),
@@ -175,6 +177,7 @@ pub fn lookup_by_name(text: &str) -> Option<Goods> {
         .copied()
 }
 
+/// The name of `goods` in `lang`.
 pub fn name(goods: Goods, lang: Lang) -> String {
     match goods {
         Goods::Card(id) => card(id, lang),
@@ -245,6 +248,7 @@ pub fn run_effect(definition: Definition, lang: Lang) -> String {
     lines.join("\n")
 }
 
+/// The text of ability `index` of the run token `token` in `lang`, if the token is an item that has one.
 pub fn token_ability(token: u16, index: u32, lang: Lang) -> Option<String> {
     match crate::itemart::identity::run_token(token)? {
         Goods::Relic(item) => super::rules::ability(item, usize::try_from(index).ok()?, lang),

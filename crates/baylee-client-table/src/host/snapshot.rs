@@ -8,6 +8,11 @@ struct SnapshotHost {
     messages: Vec<HostMessage>,
 }
 
+/// The host that shows the profiling snapshot named by `BAYLEE_DEV_SNAPSHOT`, or `None` when the variable is not set.
+///
+/// # Errors
+///
+/// Errs when the snapshot file cannot be read or parsed, or its view version is not this build's.
 pub fn from_env() -> Result<Option<Box<dyn DuelHost>>, String> {
     let Some(path) = std::env::var_os("BAYLEE_DEV_SNAPSHOT") else {
         return Ok(None);

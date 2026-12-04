@@ -7,6 +7,7 @@ use bevy::ui::px;
 #[derive(Component)]
 pub struct Spinner;
 
+/// Marks a card node whose picture is still loading, with the overlay and spinner shown over it and whether the load failed.
 #[derive(Component)]
 pub struct AwaitingImage {
     image: bevy::asset::AssetId<Image>,
@@ -49,6 +50,7 @@ pub fn spinner(commands: &mut Commands, size: f32) -> Entity {
     root
 }
 
+/// Turns every [`Spinner`] by the time elapsed, or holds it still under reduced motion.
 pub fn spin(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
@@ -109,6 +111,7 @@ fn mark_failed_overlay(
     });
 }
 
+/// Puts a spinner over each card node whose picture is not loaded yet, a cross over one whose load failed, and removes the overlay once the picture is there.
 #[allow(clippy::type_complexity)]
 pub fn images(
     mut commands: Commands,

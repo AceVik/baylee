@@ -28,6 +28,7 @@ enum Surface {
     DeckFrame,
 }
 
+/// The rank medal, helmet or frame a node shows: a league tier, a division, a podium place and the surface it is drawn on.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RankArt {
     tier: u8,
@@ -37,6 +38,7 @@ pub struct RankArt {
 }
 
 impl RankArt {
+    /// The art for `league` (by English name or slug) with its division and, in the top league, a podium place for a non-deck badge, or `None` for an unknown league. A deck badge is drawn on cards, any other on a helmet.
     pub fn badge(
         league: &str,
         division: Option<u8>,
@@ -64,12 +66,14 @@ impl RankArt {
         })
     }
 
+    /// The frame art for `league`, `division` and `place`, or `None` for an unknown league.
     pub fn frame(league: &str, division: Option<u8>, place: Option<u32>) -> Option<Self> {
         let mut art = Self::badge(league, division, false, place)?;
         art.surface = Surface::Frame;
         Some(art)
     }
 
+    /// The frame art for a deck of `league`, `division` and `place`, or `None` for an unknown league.
     pub fn deck_frame(league: &str, division: Option<u8>, place: Option<u32>) -> Option<Self> {
         let mut art = Self::frame(league, division, place)?;
         art.surface = Surface::DeckFrame;
@@ -341,6 +345,7 @@ fn dress(
     }
 }
 
+/// Registers the promotion message and the rank art material and its systems. It does nothing without an asset server and a render app.
 pub fn install(app: &mut App) {
     app.add_message::<Promotion>();
     if !app.world().contains_resource::<AssetServer>()

@@ -37,17 +37,27 @@ pub fn install(app: &mut App) {
 #[cfg(test)]
 mod tests;
 
+/// What an item tile shows and how.
 pub struct Item<'a> {
+    /// The item.
     pub goods: Goods,
+    /// Its name.
     pub name: &'a str,
+    /// Its rules text.
     pub description: &'a str,
+    /// A line under the name, if any.
     pub caption: Option<&'a str>,
+    /// The hint to act, if any.
     pub hint: Option<&'a str>,
+    /// The tile's side, in logical pixels.
     pub size: f32,
+    /// How the tile stands out on its shelf.
     pub emphasis: Emphasis,
+    /// Whether the tile is the selected one.
     pub selected: bool,
 }
 
+/// The colour of the item's rarity.
 pub fn color(goods: Goods) -> Color {
     let rarity = match goods {
         Goods::Relic(item) => item.rarity,

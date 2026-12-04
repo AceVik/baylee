@@ -741,6 +741,7 @@ impl UiFace {
     /// Give an original illustration the larger table-style band only when
     /// every rule still fits at the same readable size. Long rules keep the
     /// ordinary preview layout and its smaller portrait.
+    #[must_use]
     pub fn illustrated(mut self, face: &CardFace, lang: Lang, widths: &Widths<'_>) -> Self {
         let Some(body) = self.body else {
             return self;
@@ -2142,5 +2143,6 @@ fn world_stats(stats: Option<Stats>, plate: u32) -> Option<Stats> {
 /// The headless layout app shared with the screens crate's tests.
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
+/// The card face's unit tests.
 #[cfg(test)]
 pub mod tests;

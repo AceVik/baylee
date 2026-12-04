@@ -11,14 +11,20 @@ use bevy::{
 /// Stable motif and earned tier; progress and labels remain ordinary accessible UI.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub struct Insignia {
+    /// Which medal is drawn.
     pub kind: Motif,
+    /// The earned tier, or `None` for an unearned medal.
     pub tier: Option<Tier>,
 }
 
+/// The family a medal belongs to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Motif {
+    /// A challenge badge.
     Challenge(BadgeKind),
+    /// A Tower badge.
     Tower(baylee_client_core::tower::api::BadgeKind),
+    /// An Echoes award.
     Echoes(baylee_client_core::echoes::awards_api::BadgeKind),
 }
 
@@ -148,6 +154,7 @@ fn dress(
     }
 }
 
+/// Registers the medal materials and the systems that apply them. It does nothing without an asset server and a render app.
 pub fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>()
         || app.get_sub_app(bevy::render::RenderApp).is_none()

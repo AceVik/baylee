@@ -5,6 +5,11 @@ use std::io::{self, Read};
 /// Encoded file limit, independent of gzip's decoded budget. Allows raw JSONL too.
 pub const MAX_FILE_BYTES: usize = baylee_client_core::bugreport::MAX_INFLATED_BYTES;
 
+/// Reads the file at `path` whole, refusing one larger than [`MAX_FILE_BYTES`].
+///
+/// # Errors
+///
+/// Errs when the file cannot be opened or read, or it is larger than [`MAX_FILE_BYTES`].
 pub fn read(path: &std::path::Path) -> io::Result<Vec<u8>> {
     read_open(&mut std::fs::File::open(path)?)
 }

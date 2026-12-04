@@ -22,8 +22,8 @@
 //! to an app it already owns, installs a host, and pushes [`DuelCommand::Open`]
 //! when two players sit down — the duel takes over the screen and hands it back
 //! on [`DuelCommand::Close`]. Nothing here creates a window or a schedule of its
-//! own, and the standalone binary in `main.rs` is only the thinnest possible
-//! wrapper around the same plugin.
+//! own: `baylee-client`, the crate above this one, owns the app and its
+//! `main.rs`, and adds this plugin to it.
 
 #![warn(missing_docs)]
 // The client converts small counts (seats, cards in a lane, list indices) to
@@ -486,9 +486,11 @@ pub const FOLLOW_DWELL: f32 = 1.0;
 // comparisons.
 #[allow(clippy::struct_excessive_bools)]
 pub struct Duel {
+    /// The names the table shows for its participants.
     pub participant_names: participant_names::Names,
     /// Finite identical may decisions explicitly approved together.
     pub yes_batch: yes_batch::YesBatch,
+    /// The one-shot automatic combat instruction the player gave, if any.
     pub combat_auto: Option<baylee_client_core::combat_auto::CombatAuto>,
     /// "Keep all remaining" on a copy's new-target questions (report 10).
     pub keep_targets: Option<baylee_client_core::keep_targets::KeepTargets>,
@@ -1713,9 +1715,9 @@ pub fn proposals(
 }
 
 /// Writes [`proposals`] into `out`, reusing its allocation.
-pub fn proposals_into(
+pub fn proposals_into<S: std::hash::BuildHasher>(
     duel: &Duel,
-    out: &mut std::collections::HashMap<ObjectId, baylee_client_core::board::Proposal>,
+    out: &mut std::collections::HashMap<ObjectId, baylee_client_core::board::Proposal, S>,
 ) {
     use baylee_client_core::board::Proposal;
     out.clear();
@@ -1990,6 +1992,10 @@ mod teardown_tests;
 /// what the card *says* finds nothing at all. A test that needs only an
 /// identity keeps the numbered helper; this is for the ones that ask the
 /// registry a question.
+///
+/// # Panics
+///
+/// Panics if no pool card has that name.
 #[cfg(any(test, feature = "test-support"))]
 pub fn registry_printed(slot: u32, controller: u8, name: &str) -> baylee_view::PublicObject {
     let index = baylee_cards::decks::by_name(name).expect("a card of that name in the pool");

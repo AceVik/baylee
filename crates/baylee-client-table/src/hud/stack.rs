@@ -102,6 +102,7 @@ impl StackFold {
         }
     }
 }
+/// The stack's list of rows, remembering the top object and row count it was last built for.
 #[derive(Component)]
 pub struct StackBody {
     top: Option<ObjectId>,
@@ -121,10 +122,13 @@ impl StackBody {
             .max(self.floor)
     }
 }
+/// The clipped, scrolling viewport inside the stack panel.
 #[derive(Component)]
 pub struct StackViewport;
+/// The stack panel that holds the viewport.
 #[derive(Component)]
 pub struct StackPanel;
+/// The chevron on the stack panel's fold button.
 #[derive(Component)]
 pub struct StackToggle;
 /// Expand/collapse button on a grouped stack entry.
@@ -133,12 +137,15 @@ pub struct StackGroupToggle;
 /// Label on a [`StackGroupToggle`].
 #[derive(Component, Clone, Copy, Debug)]
 pub struct StackGroupToggleText {
+    /// The group whose toggle this labels.
     pub group_id: ObjectId,
 }
 /// Collapsible container holding the remaining entries (`1..`) of a stack group.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct StackGroupBody {
+    /// The group this container belongs to.
     pub group_id: ObjectId,
+    /// How many entries the container holds.
     pub rows: usize,
 }
 /// A clickable button in the stack panel, named for `/state.buttons`.

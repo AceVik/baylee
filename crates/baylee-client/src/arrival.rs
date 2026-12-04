@@ -296,7 +296,10 @@ fn acknowledge(
     }
 }
 
-pub(super) fn fonts_ready(fonts: &UiFonts, assets: &AssetServer) -> Result<bool, ()> {
+pub(super) fn fonts_ready(
+    fonts: &UiFonts,
+    assets: &AssetServer,
+) -> Result<bool, crate::vista::LoadFailed> {
     let mut ready = true;
     for font in [
         &fonts.text,
@@ -313,7 +316,7 @@ pub(super) fn fonts_ready(fonts: &UiFonts, assets: &AssetServer) -> Result<bool,
             assets.get_load_state(font.id()),
             Some(bevy::asset::LoadState::Failed(_))
         ) {
-            return Err(());
+            return Err(crate::vista::LoadFailed);
         }
         ready &= assets.is_loaded_with_dependencies(font.id());
     }

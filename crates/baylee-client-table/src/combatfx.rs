@@ -15,6 +15,7 @@ pub struct Recoil {
     earlier: Option<f32>,
 }
 impl Recoil {
+    /// How far the card is pushed from its place at `now`, as a pulse along the recoil direction with a small lift.
     pub fn offset(&self, now: f32) -> Vec3 {
         let pulse_at = |start: f32, duration: f32| {
             let t = ((now - start) / duration).clamp(0.0, 1.0);
@@ -25,6 +26,7 @@ impl Recoil {
         self.direction * pulse * 0.30 + Vec3::Y * pulse * 0.075
     }
 }
+/// A short flash at a point of contact in combat, aged and retired by [`age`].
 #[derive(Component)]
 pub struct Impact {
     started: f32,

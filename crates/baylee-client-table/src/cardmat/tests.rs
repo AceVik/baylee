@@ -319,6 +319,10 @@ fn no_fragment_takes_a_derivative_after_an_early_return() {
 /// other. It accepts only the fully-spelled form
 /// `vec3<f32>(a, b, c)`; a shorthand `vec3(…)` or a splat panics here
 /// instead of reading two of the three channels as zero.
+///
+/// # Panics
+///
+/// Panics if the shader declares no `const` of that name or it is not spelled `vec3<f32>(a, b, c)` with readable numbers.
 pub fn wgsl_vec3(source: &str, name: &str) -> [f32; 3] {
     let head = format!("const {name}:");
     let line = source

@@ -50,6 +50,10 @@ fn lands(n: usize) -> Vec<PublicObject> {
 /// The types come off the printed face because `reachable` asks the timing
 /// question of the *projected* types, and `printed` leaves every object a
 /// 2/2 creature.
+///
+/// # Panics
+///
+/// Panics if `name` is not in the registry.
 pub fn buried(seat: u8, name: &str, flashback: Option<&str>) -> PublicObject {
     let mut card = crate::registry_printed(BURIED.slot(), seat, name);
     let def = card

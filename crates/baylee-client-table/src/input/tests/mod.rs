@@ -299,6 +299,10 @@ pub fn pointer_app(duel: crate::Duel) -> bevy::app::App {
 }
 
 /// One click on one entity, as the picking backend would report it.
+///
+/// # Panics
+///
+/// Panics if no window can be made the click's render target.
 pub fn click(app: &mut bevy::app::App, entity: bevy::prelude::Entity) {
     use bevy::camera::NormalizedRenderTarget;
 

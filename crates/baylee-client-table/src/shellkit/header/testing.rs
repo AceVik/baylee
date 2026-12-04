@@ -4,8 +4,13 @@
 use crate::hud::UiFonts;
 use bevy::prelude::*;
 
+/// A signed-in handle the header tests wear.
 pub const HANDLE: &str = "QaMica#0001";
 
+///
+/// # Panics
+///
+/// Panics if a shipped font file cannot be read.
 pub fn layout_app() -> (App, UiFonts) {
     let mut app = App::new();
     app.add_plugins((
@@ -40,6 +45,10 @@ pub fn layout_app() -> (App, UiFonts) {
     (app, fonts)
 }
 
+///
+/// # Panics
+///
+/// Panics if `entity` has not been laid out or has no UI transform.
 pub fn bounds(world: &World, entity: Entity) -> Rect {
     let computed = world.get::<ComputedNode>(entity).expect("laid out");
     let (_, _, centre) = world

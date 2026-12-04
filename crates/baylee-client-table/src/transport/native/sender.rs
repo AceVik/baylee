@@ -10,6 +10,7 @@ const MAX_MESSAGES: usize = 256;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const OVERFLOW: &str = "WebSocket send queue exceeded its budget";
 
+/// The sending half of a WebSocket, which queues messages within a count and byte budget and aborts the socket when it is exceeded.
 pub struct WsSender {
     tx: Option<mpsc::SyncSender<Queued>>,
     bytes: Arc<AtomicUsize>,

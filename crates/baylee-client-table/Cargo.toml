@@ -48,7 +48,6 @@ bevy = { workspace = true, features = ["bevy_clipboard"] }
 wgpu.workspace = true
 getrandom.workspace = true
 zeroize.workspace = true
-baylee-seal.workspace = true
 # Only for `cardmat::testing::check_wgsl`, which the screens crate's tests share.
 naga = { workspace = true, optional = true }
 # The keyword rail's marks, baked from the Mana font at startup; see
@@ -66,9 +65,6 @@ ehttp.workspace = true
 ewebsock.workspace = true
 # The clock behind `sky.rs`, which has to work in a browser.
 web-time.workspace = true
-# The front door's source link and its QR code (#299): `lobby::source`.
-webbrowser.workspace = true
-qrcodegen.workspace = true
 
 [target.'cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))'.dependencies]
 baylee-engine-local.workspace = true
@@ -77,18 +73,10 @@ baylee-engine-local.workspace = true
 baylee-gamehost.workspace = true
 baylee-client-table = { path = ".", features = ["embedded-host"] }
 baylee-engine-local.workspace = true
-baylee-tower-content.workspace = true
-# Assert wire compatibility against the exact browser SDK crypto build.
-central-crypto.workspace = true
 # The same crate as above, with its view builders switched on. A test target
 # only; `cargo build` of the client never sees the feature.
 baylee-client-core = { workspace = true, features = ["test-support"] }
 naga.workspace = true
-# The networked host is tested against a real websocket server built from a
-# real `Session` — the transport is the part that cannot be unit-tested.
-tokio = { workspace = true }
-tokio-tungstenite.workspace = true
-futures-util.workspace = true
 # A command that fails is reported through `log` and nowhere else, so a test
 # that must see "Entity despawned" installs a logger (`teardown_tests`, #321).
 log.workspace = true
@@ -131,10 +119,6 @@ dev-control = []
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 baylee-account = { workspace = true, features = ["client"] }
-# The Advent doors (`advent_duel.rs`): their catalogue and the preset the
-# sibling engine plays. Data only; the game host stays out of the renderer,
-# which links it for its tests alone.
-baylee-advent.workspace = true
 # The report form's screenshot (`src/report/shot.rs`, #309) and the
 # `dev-control` harness's, and the size a card picture says it has
 # (`src/artreader.rs`), which is why it reads JPEG too.
@@ -153,15 +137,9 @@ webpki-roots = "1"
 blocking.workspace = true
 sha2.workspace = true
 
-# The updater (#326): a desktop build checks GitHub for a newer release and
-# replaces itself on exit. Not in a browser, whose page is the update, nor on
-# a phone, whose store is (`docs/client.md` §"Updating").
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
 baylee-engine-local = { workspace = true, optional = true }
 baylee-local-host.workspace = true
-baylee-update.workspace = true
-baylee-worker.workspace = true
-tokio.workspace = true
 # The front door's two loops (`src/vista/loops.rs`): AVIF sequences the
 # client ships and decodes itself. Desktop only; elsewhere the stills stand.
 baylee-avif.workspace = true

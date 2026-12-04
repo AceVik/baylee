@@ -38,61 +38,82 @@ pub fn aim<A: Aim>(id: PointerId, location: Location, what: A, entity: Entity) -
 /// The pointer came onto an entity (bubbling).
 #[derive(Clone, Debug)]
 pub struct Over {
+    /// Where the pointer hit.
     pub hit: HitData,
 }
 
 /// The pointer left an entity (bubbling).
 #[derive(Clone, Debug)]
 pub struct Out {
+    /// Where the pointer hit.
     pub hit: HitData,
 }
 
 /// A button went down.
 #[derive(Clone, Debug)]
 pub struct Press {
+    /// The button pressed.
     pub button: PointerButton,
+    /// Where the pointer hit.
     pub hit: HitData,
+    /// How many clicks in a row this is.
     pub count: u8,
 }
 
 /// A button came up.
 #[derive(Clone, Debug)]
 pub struct Release {
+    /// The button pressed.
     pub button: PointerButton,
+    /// Where the pointer hit.
     pub hit: HitData,
 }
 
 /// A press and a release on the same entity.
 #[derive(Clone, Debug)]
 pub struct Click {
+    /// The button clicked.
     pub button: PointerButton,
+    /// Where the pointer hit.
     pub hit: HitData,
+    /// How long the button was held.
     pub duration: Duration,
+    /// How many clicks in a row this is.
     pub count: u8,
 }
 
 /// A wheel or trackpad scroll.
 #[derive(Clone, Debug)]
 pub struct Scroll {
+    /// The unit the wheel scrolls in.
     pub unit: MouseScrollUnit,
+    /// Horizontal scroll.
     pub x: f32,
+    /// Vertical scroll.
     pub y: f32,
+    /// Where the pointer hit.
     pub hit: HitData,
+    /// The phase of the scroll.
     pub phase: TouchPhase,
 }
 
 /// A drag moved.
 #[derive(Clone, Debug)]
 pub struct Drag {
+    /// The button held down.
     pub button: PointerButton,
+    /// How far the pointer is from where the drag began.
     pub distance: Vec2,
+    /// How far it moved since the last drag event.
     pub delta: Vec2,
 }
 
 /// A drag ended.
 #[derive(Clone, Debug)]
 pub struct DragEnd {
+    /// The button held down.
     pub button: PointerButton,
+    /// How far the pointer ended from where the drag began.
     pub distance: Vec2,
 }
 

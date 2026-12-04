@@ -1036,6 +1036,10 @@ pub mod fixture {
     use baylee_view::{PublicObject, RulesFace};
 
     /// A pool card by its English name.
+    ///
+    /// # Panics
+    ///
+    /// Panics if no pool card has that name.
     pub fn card(name: &str) -> CardIndex {
         baylee_cards::decks::by_name(name).unwrap_or_else(|| panic!("{name} is in the pool"))
     }
@@ -1043,6 +1047,10 @@ pub mod fixture {
     /// The German entry the gateway serves for a pool card with one face.
     /// `printed` is the face's German rules text, or `None` where only the
     /// name is translated.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `english` names no pool card, or the card has no compiled Oracle face.
     pub fn german(english: &str, name: &str, printed: Option<&str>) -> CardTextEntry {
         let def = baylee_cards::by_index(card(english)).expect("compiled");
         let oracle = baylee_cards::oracle::face(def.index, 0).unwrap_or_default();

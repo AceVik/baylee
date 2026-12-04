@@ -6,9 +6,12 @@ use bevy::{
 };
 pub mod glint;
 
+/// Which piece of scenery a node draws.
 #[derive(Component, Clone, Copy)]
 pub enum Decor {
+    /// The frame around a scene.
     Frame,
+    /// A shelf.
     Shelf,
 }
 

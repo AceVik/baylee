@@ -197,6 +197,7 @@ fn draw(
     }
 }
 
+/// Adds the world-text materials and the systems that shape and draw card text in the world. It does nothing without a render app.
 pub fn install(app: &mut App) {
     if app.get_sub_app(bevy::render::RenderApp).is_none() {
         return;

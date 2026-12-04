@@ -13,10 +13,12 @@ struct Motion {
     pulse: bool,
 }
 
+/// Adds the system that moves the flying items, coins and fusions.
 pub fn install(app: &mut App) {
     app.add_systems(Update, animate);
 }
 
+/// Spawns an item ghost that flies from `from` to `to`, longer and larger when it is a `fusion`.
 pub fn item(commands: &mut Commands, goods: Goods, from: Vec2, to: Vec2, fusion: bool) -> Entity {
     let side = if fusion { 60.0 } else { 52.0 };
     let entity = super::drag_ghost(commands, goods, from, side);
@@ -32,6 +34,7 @@ pub fn item(commands: &mut Commands, goods: Goods, from: Vec2, to: Vec2, fusion:
     entity
 }
 
+/// Spawns a flying coin from `from` to `to`, staggered by `ordinal`.
 pub fn coin(
     commands: &mut Commands,
     fonts: &crate::hud::UiFonts,
@@ -74,6 +77,7 @@ pub fn coin(
         .id()
 }
 
+/// Spawns the item ghost of a fusion, pulsing at `position`.
 pub fn fusion(commands: &mut Commands, goods: Goods, position: Vec2) -> Entity {
     let side = 76.0;
     let entity = super::drag_ghost(commands, goods, position, side);

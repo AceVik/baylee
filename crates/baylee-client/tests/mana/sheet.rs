@@ -622,10 +622,11 @@ fn the_press_landed(duel: &baylee_client::Duel, before_tap: Option<u32>) -> bool
 /// `Interaction` is deliberately not `Clone`: it is a seat's answer in
 /// progress, and a copy of one is two seats answering.
 fn duel_at(view: &PlayerView, pending: &Pending) -> baylee_client::Duel {
-    let mut duel = baylee_client::Duel::default();
-    duel.view = Some(view.clone());
-    duel.interaction = Some(Interaction::new(pending.clone(), PlayerId::new(0)));
-    duel
+    baylee_client::Duel {
+        view: Some(view.clone()),
+        interaction: Some(Interaction::new(pending.clone(), PlayerId::new(0))),
+        ..Default::default()
+    }
 }
 
 /// Every row the sheet draws answers the digit drawn on it.

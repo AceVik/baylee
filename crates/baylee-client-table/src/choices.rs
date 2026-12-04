@@ -1605,6 +1605,7 @@ fn base_target_question(
     target_explanation(view, lang, texts)
 }
 
+/// Explains in lines of text what the spell or ability being targeted is and what it needs, empty when no targeting is under way.
 pub fn target_explanation(
     view: &baylee_view::PlayerView,
     lang: Lang,

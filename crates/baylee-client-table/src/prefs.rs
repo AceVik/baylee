@@ -65,6 +65,7 @@ pub struct Prefs {
     central: Option<Box<dyn CentralPrefs>>,
     #[cfg(not(target_arch = "wasm32"))]
     central_saving: Option<CentralSave>,
+    /// Whether the last save to Central failed.
     #[cfg(not(target_arch = "wasm32"))]
     pub central_save_failed: bool,
     /// The preferences themselves.
@@ -80,6 +81,7 @@ pub struct Prefs {
 }
 
 impl Prefs {
+    /// Lets go of the Central handle and its save, and detaches the account.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn detach_central(&mut self) {
         self.central = None;
@@ -87,6 +89,7 @@ impl Prefs {
         self.central_save_failed = false;
         self.detach();
     }
+    /// Takes `handle` as the Central store the preferences are saved to, drops any account link and its save, and delivers `preferences` as the truth.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn attach_central(
         &mut self,

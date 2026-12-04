@@ -10,6 +10,7 @@ fn square([x0, y0, x1, y1]: [f32; 4]) -> Rect {
     )
 }
 
+/// Draws the original portrait of the item `key` names on the UI card `card`, inside `band` at card `width`, if it names one.
 pub fn ui(
     commands: &mut Commands,
     card: Entity,
@@ -36,6 +37,11 @@ pub fn ui(
     ));
 }
 
+/// Spawns the portrait of the item `key` names on the table card `card`, inside `band` and with `veil` bits of its frost, and returns it. Returns `None` when `key` names no item.
+///
+/// # Panics
+///
+/// Panics only if three bits stopped fitting a `u8`, which cannot happen.
 pub fn world(
     commands: &mut Commands,
     card: Entity,

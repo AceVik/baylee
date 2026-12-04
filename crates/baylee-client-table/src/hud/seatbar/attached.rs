@@ -96,6 +96,7 @@ pub enum Panel {
 }
 
 impl Panel {
+    /// The panel's size before scaling, in logical pixels.
     pub fn size(self) -> Vec2 {
         match self {
             Self::Identity => Vec2::new(HEADER_W, HEADER_H),
@@ -1819,6 +1820,7 @@ fn spawn_seat_pool(
     row
 }
 
+/// Tags a phase tile with its seat and rail row, so hovering it can name the step.
 #[derive(Component)]
 pub struct PhaseHint {
     player: PlayerId,
@@ -1828,15 +1830,20 @@ pub struct PhaseHint {
 /// Step caption drawn beside a seat's phase tiles and updated in place as steps advance.
 #[derive(Component)]
 pub struct PhaseCaption {
+    /// The seat the caption belongs to.
     pub player: PlayerId,
+    /// The rail row the caption names.
     pub current: RailRow,
+    /// The language the caption is written in.
     pub lang: Lang,
 }
 
 /// Seat name text eased toward `palette::CANDLE` while that seat is active.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct SeatNameInk {
+    /// The seat the name belongs to.
     pub player: PlayerId,
+    /// The ink the name rests in while its seat is not active.
     pub rest: Color,
 }
 

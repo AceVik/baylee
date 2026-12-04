@@ -51,10 +51,15 @@ impl UiMaterial for DeckFrameUiMaterial {
 /// shader hover intensity tracks pointer hover/press smoothly.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct DeckFrameOverlay {
+    /// The tile wrapper whose hover and press state drives the frame.
     pub target: Entity,
+    /// The deck's earned frame tier, `0..=11`.
     pub tier: u8,
+    /// Whether the deck is a favourite.
     pub favourite: bool,
+    /// Smoothed hover intensity, from 0 to 1.
     pub hover: f32,
+    /// How deep the frame may reach into the tile, in logical pixels.
     pub room: f32,
 }
 

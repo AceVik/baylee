@@ -68,6 +68,7 @@ pub(super) const STYLES: [Style; 12] = [
     ),
 ];
 
+/// Embeds the rank paintings in `embedded`, so that they are in the binary.
 pub fn embed(embedded: &EmbeddedAssetRegistry) {
     macro_rules! painting {
         ($track:literal, $stem:literal) => {

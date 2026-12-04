@@ -533,6 +533,10 @@ pub mod store {
     }
 
     /// Persist before a network operation that depends on recovering this record.
+    ///
+    /// # Errors
+    ///
+    /// Errs when the directory cannot be made or the file cannot be written, synced or renamed into place.
     pub fn write_at_checked(path: &std::path::Path, text: impl AsRef<[u8]>) -> std::io::Result<()> {
         use std::io::Write as _;
         if let Some(dir) = path.parent() {

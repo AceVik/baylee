@@ -164,6 +164,7 @@ fn settle_holds(
     }
 }
 
+/// Adds the button plugin, once.
 pub fn install(app: &mut App) {
     if !app.is_plugin_added::<UiButtonPlugin>() {
         app.add_plugins(UiButtonPlugin);

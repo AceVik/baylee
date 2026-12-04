@@ -175,12 +175,14 @@ fn a_fetchland_under_a_chromatic_lantern_still_searches() {
         "the fetchland's own ability is not at index 0"
     );
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
 
     // The list is where the bug was visible: `Interaction::activate` turned
     // index 0 into a mana ability, so the search was not in it at all.

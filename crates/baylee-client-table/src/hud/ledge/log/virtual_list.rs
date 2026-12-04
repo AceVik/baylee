@@ -20,17 +20,25 @@ use std::collections::{BTreeMap, BTreeSet};
 /// One display row: a phase caption or the log line immediately after it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Entry {
+    /// A phase caption.
     Phase(Phase),
+    /// A log line.
     Line {
+        /// The line's position in the log.
         order: usize,
+        /// The line itself.
         line: LogLine,
     },
     /// A turn's heading in a list that folds ([`fold`]): open, its lines
     /// follow it; folded, they are left out and it says how many there are.
     Turn {
+        /// The heading's position in the log.
         order: usize,
+        /// The heading's own line.
         line: LogLine,
+        /// Whether the turn is open and shows its lines.
         open: bool,
+        /// How many lines the turn holds.
         lines: usize,
     },
 }

@@ -17,6 +17,7 @@ use std::{
 #[cfg(test)]
 mod tests;
 
+/// The seat status journal, shared between the host and the bindings it hands out.
 #[derive(Clone, Default)]
 pub struct Table(Arc<Mutex<Journal>>);
 
@@ -46,6 +47,7 @@ impl Table {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Takes a fresh status of the seat, and says whether it changed anything a reader would notice. A status of an older fence of the same match is ignored.
     pub fn observe(&self, status: SeatStatus) -> bool {
         let mut j = self.lock();
         if j.status.as_ref().is_some_and(|old| {
@@ -75,6 +77,7 @@ impl Table {
         changed
     }
 
+    /// Notes that the status cannot be had, which drops the installed binding.
     pub fn unavailable(&self) {
         let mut j = self.lock();
         j.reachable = false;
@@ -82,6 +85,7 @@ impl Table {
         j.connected = false;
     }
 
+    /// The status the assignment expects, if the seat is reachable, ready, and in a playable phase of the assigned match.
     pub fn expected(&self, assignment: &Assignment) -> Option<SeatStatus> {
         let j = self.lock();
         let status = j.status.as_ref()?;
@@ -97,6 +101,7 @@ impl Table {
         .then(|| status.clone())
     }
 
+    /// Whether a ready, reachable seat in a playable phase has no binding yet and so needs a socket ticket.
     pub fn needs_ticket(&self) -> bool {
         let j = self.lock();
         j.reachable
@@ -110,6 +115,7 @@ impl Table {
             })
     }
 
+    /// Binds to the seat's current status, if it is still current, and replaces any earlier binding.
     pub fn attach(&self, status: &SeatStatus) -> Option<Binding> {
         let mut j = self.lock();
         if !j.reachable
@@ -133,10 +139,12 @@ impl Table {
         })
     }
 
+    /// Whether a presence report is due at `now`.
     pub fn presence_due(&self, now: Instant) -> bool {
         self.lock().presence(now).is_some()
     }
 
+    /// Takes the presence report that is due at `now`, if any, and notes it as sent.
     pub fn take_presence(&self, now: Instant) -> Option<(Fence, bool)> {
         let mut j = self.lock();
         let (fence, connected) = j.presence(now)?;
@@ -144,6 +152,7 @@ impl Table {
         Some((fence, connected))
     }
 
+    /// Whether the seat's consent is still being waited for.
     pub fn waiting_consent(&self) -> bool {
         self.lock()
             .status
@@ -151,6 +160,7 @@ impl Table {
             .is_some_and(|s| s.consent == ConsentState::Waiting)
     }
 
+    /// Whether a command is waiting to be submitted at `now`.
     pub fn has_submission(&self, now: Instant) -> bool {
         let j = self.lock();
         j.reachable
@@ -160,6 +170,7 @@ impl Table {
             && j.pending.as_ref().is_some_and(|p| now >= p.retry)
     }
 
+    /// The pending command as a request to submit at `now`, if one is due.
     pub fn submission(&self, now: Instant) -> Option<SeatRequest> {
         let j = self.lock();
         let status = j.status.as_ref()?;
@@ -177,6 +188,7 @@ impl Table {
             })
     }
 
+    /// Takes the host's answer to the command `id`: an acknowledged command is done, a busy or unavailable answer is retried in two seconds, and any other answer asks for a fresh snapshot.
     pub fn answered(&self, id: Id, result: Result<u64, Error>, now: Instant) {
         let mut j = self.lock();
         let Some(proposal) = j.pending.as_mut().filter(|p| p.id == id) else {
@@ -228,6 +240,7 @@ impl Drop for Binding {
     }
 }
 
+/// A socket's claim on the table's seat: while it is held, the seat counts as attached, and dropping it marks the seat lost.
 pub struct Binding {
     pub(super) mirrored: bool,
     table: Table,

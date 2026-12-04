@@ -105,6 +105,10 @@ fn location() -> Location {
 
 /// One frame of backend hits and raw pointer input. Releases use the previous
 /// hover map in Bevy, including touch disappearing in its release frame.
+///
+/// # Panics
+///
+/// Panics if `id` is not a registered pointer or has no location yet.
 pub fn frame(app: &mut App, id: PointerId, target: Option<Entity>, actions: &[PointerAction]) {
     let previous = app.world().resource::<HoverMap>().0.clone();
     app.insert_resource(PreviousHoverMap(previous));

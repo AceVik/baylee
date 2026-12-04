@@ -232,5 +232,6 @@ pub fn house_duel() -> Option<LocalHost> {
     LocalHost::new(&preset, PlayerId::new(0), &["You", "House AI"])
 }
 
+/// The host's unit tests.
 #[cfg(test)]
 pub mod tests;

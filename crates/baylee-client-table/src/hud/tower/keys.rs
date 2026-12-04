@@ -3,6 +3,7 @@ use super::{Duel, MenuButton, click};
 use crate::shellkit::focus::{Activated, TabOrder};
 use bevy::prelude::*;
 
+/// The tab order of the Tower table's modal item panel.
 pub const ORDER: TabOrder = TabOrder {
     name: "tower-table",
     stops: &["own", "enemy", "potions", "close"],

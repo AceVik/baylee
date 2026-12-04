@@ -7,6 +7,10 @@ use bevy::prelude::*;
 /// An app that lays the interface out as the client does, with the
 /// shipped fonts in it: bevy's own layout, headless, and the scrollbars
 /// shown or hidden by what it measured.
+///
+/// # Panics
+///
+/// Panics if a shipped font file cannot be read.
 pub fn layout_app() -> (App, UiFonts) {
     let mut app = App::new();
     app.add_plugins((

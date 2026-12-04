@@ -1,13 +1,20 @@
 //! Original generated landscapes, loaded once and shared across activity surfaces.
 use bevy::prelude::*;
 
+/// Which landscape a node shows as its background.
 #[derive(Component, Clone, Copy)]
 pub enum Scene {
+    /// The daily challenge's landscape.
     Day,
+    /// The weekly challenge's landscape.
     Night,
+    /// The Tower's landscape.
     Tower,
+    /// The picture shown after a won Tower run.
     Victory,
+    /// The picture shown after a lost Tower run.
     Defeat,
+    /// The ranked arena's landscape.
     Ranked,
 }
 
@@ -54,6 +61,7 @@ fn dress(
     }
 }
 
+/// Loads the landscapes and adds the systems that dress and cover the nodes carrying a [`Scene`]. It does nothing without an asset server and a render app.
 pub fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>()
         || app.get_sub_app(bevy::render::RenderApp).is_none()

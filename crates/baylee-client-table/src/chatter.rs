@@ -122,6 +122,10 @@ impl Debounce {
 
     /// Decides one input read in a frame whose clock (`Time<Real>`) says
     /// `now` and which lasted `frame`.
+    ///
+    /// # Panics
+    ///
+    /// Panics only if a swallowed press vanished between finding it and taking it, which one call cannot cause.
     pub fn admit(&mut self, input: &PointerInput, now: Duration, frame: Duration) -> Admit {
         if input.pointer_id != PointerId::Mouse {
             return Admit::Keep;

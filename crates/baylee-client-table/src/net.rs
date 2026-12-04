@@ -413,6 +413,11 @@ impl NetworkHost {
         }
     }
 
+    /// Opens the ranked relay's socket for `ticket`, with the `binding` that tells the table when the seat is attached.
+    ///
+    /// # Errors
+    ///
+    /// Errs when the ticket's gateway gives no socket address, its seat token is not 64 lowercase hex digits, or the socket cannot be opened.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn ranked(mut ticket: SeatTicket, binding: replica::Binding) -> Result<Self, String> {
         let endpoint = replica::socket_url(&ticket.gateway)?;

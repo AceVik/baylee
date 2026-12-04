@@ -133,12 +133,14 @@ fn clicking_a_permanent_with_one_ability_activates_it() {
         .id;
     let life = table.view().seat(PlayerId::new(0)).expect("own seat").life;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
 
     activate_card(&mut duel, mire);
     assert_eq!(
@@ -208,12 +210,14 @@ fn the_ability_chooser_answers_to_the_keyboard() {
         .expect("the painland is on the table")
         .id;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
 
     activate_card(&mut duel, coast);
     assert_eq!(
@@ -276,12 +280,14 @@ fn cancelling_the_ability_chooser_activates_nothing() {
         .expect("the painland is on the table")
         .id;
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(Interaction::new(
-        table.pending.clone().expect("priority"),
-        PlayerId::new(0),
-    ));
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(Interaction::new(
+            table.pending.clone().expect("priority"),
+            PlayerId::new(0),
+        )),
+        ..Default::default()
+    };
     activate_card(&mut duel, coast);
     assert!(ability_menu_keys(
         Fired::of_actions(&[Action::Cancel]),
@@ -329,9 +335,11 @@ fn a_tap_only_ability_fires_on_one_tap() {
     assert!(!options[0].mana, "drawing cards is not a mana ability");
     assert!(options[0].tap_only, "{{T}} alone was not read as tap-only");
 
-    let mut duel = Duel::default();
-    duel.view = Some(table.view().clone());
-    duel.interaction = Some(interaction);
+    let mut duel = Duel {
+        view: Some(table.view().clone()),
+        interaction: Some(interaction),
+        ..Default::default()
+    };
     activate_card(&mut duel, loremaster);
     assert!(
         duel.armed.is_none(),

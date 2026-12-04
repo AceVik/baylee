@@ -6,6 +6,7 @@ use baylee_client_core::images::{Face, ImageKey, ImageSource};
 
 use super::{Definition, Family, Goods, Potion, Rarity};
 
+/// The item art of the front face of a token image, if that token is a compiled item.
 pub fn of(key: Option<ImageKey>) -> Option<Goods> {
     let key = key?;
     if key.face != Face::Front {
@@ -36,11 +37,13 @@ pub fn run_source(object: &baylee_view::PublicObject) -> Option<Goods> {
     run_token(object.token?)
 }
 
+/// The item art of a compiled run token, if it is one.
 pub fn run_token(token: u16) -> Option<Goods> {
     let identity = IDENTITIES.get(usize::from(token)).copied().flatten()?;
     identity.run.then_some(identity.goods)
 }
 
+/// The item art of the token image `key` names, if it is a compiled run token's front face.
 pub fn run_art(key: Option<ImageKey>) -> Option<Goods> {
     let key = key?;
     if key.face != Face::Front {
@@ -52,10 +55,12 @@ pub fn run_art(key: Option<ImageKey>) -> Option<Goods> {
     }
 }
 
+/// Whether `object` is a run item, such as a potion or relic, rather than a card.
 pub fn auxiliary(object: &baylee_view::PublicObject) -> bool {
     run_source(object).is_some()
 }
 
+/// Whether `object` is a run item or carries an ability that came from one.
 pub fn run_ability(object: &baylee_view::PublicObject) -> bool {
     run_source(object).is_some()
         || object.ability_sources.iter().any(|source| {

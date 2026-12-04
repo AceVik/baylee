@@ -54,6 +54,7 @@ pub enum TowerSound {
 }
 
 impl TowerSound {
+    /// Every Tower sound, for the tests that walk them all.
     #[cfg(test)]
     pub const ALL: [Self; 17] = [
         Self::Open,
@@ -220,6 +221,7 @@ pub fn tower_voice(kind: TowerSound) -> AudioSource {
 #[derive(Resource, Default)]
 struct CachedTowerVoices(Vec<(TowerSound, Handle<AudioSource>)>);
 
+/// Loads the Tower's voices, once.
 pub fn install(app: &mut App) {
     if app.world().contains_resource::<CachedTowerVoices>() {
         return;

@@ -12,6 +12,10 @@ use std::sync::atomic::{AtomicBool, AtomicU8};
 pub use baylee_engine_local::replay::project;
 
 /// The desktop host's projector, isolated behind a killable process boundary.
+///
+/// # Errors
+///
+/// Errs with the projector's reason, as text, when the record cannot be projected.
 pub fn contained(
     record: &[u8],
     names: Vec<String>,

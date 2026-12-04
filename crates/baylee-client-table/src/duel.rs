@@ -246,6 +246,7 @@ impl Duel {
         self.outbox.push(action);
     }
 
+    /// Whether the link note says the ranked game is held waiting for a host, a review, a command, the seats or the verifier.
     pub fn ranked_hold(&self) -> bool {
         self.link_note.is_some_and(|note| {
             matches!(
@@ -273,6 +274,7 @@ impl Duel {
             })
     }
 
+    /// Takes the ranked game's clocks as Central reports them for the seat `me`: the decision clock, both seats' clocks and whether they run.
     pub fn sync_ranked_clocks(&mut self, me: PlayerId, clocks: &host::RankedClocks) {
         self.ranked_clock_running = Some(clocks.running);
         let ms = |seconds: u16| u32::from(seconds) * 1000;
@@ -1040,6 +1042,7 @@ impl Duel {
                 .mentions(baylee_client_core::cardquery::Key::asks_the_gateway)
     }
 
+    /// Takes a new question from the engine: resets the target paging and filters, installs it as the interaction and follows the decision with the camera, the browser and the cues.
     pub fn receive_choice(&mut self, pending: Pending) {
         self.clear_hover_for_source_choice(&pending);
         self.target_page = 0;

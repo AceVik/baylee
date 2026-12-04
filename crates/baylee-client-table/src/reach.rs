@@ -25,7 +25,11 @@ pub(super) fn activatable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
     lit
 }
 
-pub fn activatable_into(duel: &Duel, lit: &mut std::collections::HashSet<ObjectId>) {
+/// Writes the objects with an ability the player may activate now into `lit`, replacing what was there.
+pub fn activatable_into<S: std::hash::BuildHasher>(
+    duel: &Duel,
+    lit: &mut std::collections::HashSet<ObjectId, S>,
+) {
     lit.clear();
     if let Some(legal) = duel
         .interaction
