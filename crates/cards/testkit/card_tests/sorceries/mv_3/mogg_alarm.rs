@@ -17,6 +17,10 @@ fn mogg_alarm_creates_two_goblin_tokens() {
         p0,
         card_index("1c2117d5-4600-489c-be5b-dc0ed69b30ca"),
     );
+    if matches!(engine.pending(), Pending::ChooseCastMode { .. }) {
+        let normal = choose_cast_kind(&engine, CastModeKind::Normal);
+        engine.apply(p0, PlayerAction::ChooseMode(normal)).unwrap();
+    }
     pass_until(&mut engine, stack_is_empty);
     let goblins = engine
         .state()

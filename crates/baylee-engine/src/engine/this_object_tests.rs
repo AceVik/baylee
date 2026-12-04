@@ -36,7 +36,7 @@ use super::synthetic::{SyntheticLookup, creature, keep_mulligans, land, preset, 
 use super::*;
 use baylee_cards_dsl::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationZone, CardDef, Cost, Duration, Effect,
-    Filter, Modifier, TargetSpec, Trigger,
+    Filter, Modifier, TargetReq, TargetSpec, Trigger,
 };
 
 const BOUNCER: u32 = 1_401;
@@ -342,6 +342,41 @@ fn redirect_combat_to_self_read(text: &str) -> usize {
         .count()
 }
 
+/// With one chosen object and no second target, `resolve::life::recipients`
+/// resolves the destination to the original source on the battlefield.
+fn redirect_next_to_self_read(definition: &CardDef) -> usize {
+    definition
+        .abilities
+        .iter()
+        .filter_map(|ability| match *ability {
+            AbilityDef::Activated {
+                targets: Some(target),
+                second_targets: None,
+                third_targets: None,
+                effects,
+                ..
+            } if matches!(target.spec, TargetSpec::Object(_))
+                && target == TargetReq::one(target.spec) =>
+            {
+                Some(effects)
+            }
+            _ => None,
+        })
+        .flatten()
+        .filter(|effect| {
+            matches!(
+                effect,
+                Effect::RedirectNextDamageTo {
+                    from: TargetSpec::Object(_),
+                    choose_source: None,
+                    to: TargetSpec::ThisObject,
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
 const THIS_OBJECT_READ: &[&str] = &[
     "ReturnToHand { target: ThisObject }",
     "ReturnToBattlefieldTapped { target: ThisObject }",
@@ -451,7 +486,8 @@ fn every_this_object_in_the_pool_is_one_the_resolver_reads() {
             + text.matches(&sunflare_self).count()
             + landwalk_targets_read(&text, "ThisObject")
             + must_block_attackers_read(&text, "ThisObject")
-            + redirect_combat_to_self_read(&text);
+            + redirect_combat_to_self_read(&text)
+            + redirect_next_to_self_read(def);
         seen += total;
         if read < total {
             unread.push(format!(
