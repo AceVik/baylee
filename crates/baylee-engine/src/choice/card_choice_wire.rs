@@ -10,6 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
 const EXTENDED: (u8, u8) = (1, 0);
+const INVERTED_BOUNDS: &str = "a card choice minimum exceeds its maximum";
 
 #[derive(Serialize)]
 struct NamedRef<'a> {
@@ -51,6 +52,9 @@ pub(super) fn serialize<S: Serializer>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     if serializer.is_human_readable() {
+        if min > max {
+            return Err(serde::ser::Error::custom(INVERTED_BOUNDS));
+        }
         return NamedRef {
             player: *player,
             options,
@@ -74,6 +78,9 @@ pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<
             prompt,
             total,
         } = Named::deserialize(deserializer)?;
+        if min > max {
+            return Err(Error::custom(INVERTED_BOUNDS));
+        }
         return Ok((player, options, min, max, prompt, total));
     }
     let (player, options, Bounds(min, max), prompt, total) =
@@ -86,9 +93,7 @@ struct Bounds(u32, u32);
 impl Serialize for Bounds {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if self.0 > self.1 {
-            return Err(serde::ser::Error::custom(
-                "a card choice minimum exceeds its maximum",
-            ));
+            return Err(serde::ser::Error::custom(INVERTED_BOUNDS));
         }
         if let (Ok(min), Ok(max)) = (u8::try_from(self.0), u8::try_from(self.1)) {
             return (min, max).serialize(serializer);
@@ -117,7 +122,7 @@ impl<'de> Deserialize<'de> for Bounds {
                     .ok_or_else(|| Error::invalid_length(1, &self))?;
                 if (min, max) != EXTENDED {
                     if min > max {
-                        return Err(Error::custom("a card choice minimum exceeds its maximum"));
+                        return Err(Error::custom(INVERTED_BOUNDS));
                     }
                     return Ok(Bounds(u32::from(min), u32::from(max)));
                 }
@@ -167,6 +172,40 @@ mod tests {
         for length in 0..extended.len() {
             assert!(wire::decode::<Bounds>(&extended[..length]).is_err());
         }
+    }
+
+    #[test]
+    fn named_card_choices_check_order_and_still_accept_legacy_missing_total() {
+        let valid = Pending::ChooseCards {
+            player: PlayerId::new(1),
+            options: vec![ObjectId::new(0, 0)],
+            min: 0,
+            max: 1,
+            prompt: ChoicePrompt::Discard,
+            total: None,
+        };
+        let mut legacy = serde_json::to_value(&valid).unwrap();
+        legacy["ChooseCards"]
+            .as_object_mut()
+            .unwrap()
+            .remove("total");
+        assert!(matches!(
+            serde_json::from_value::<Pending>(legacy.clone()).unwrap(),
+            Pending::ChooseCards {
+                min: 0,
+                max: 1,
+                total: None,
+                ..
+            }
+        ));
+        legacy["ChooseCards"]["min"] = 2.into();
+        assert!(serde_json::from_value::<Pending>(legacy).is_err());
+
+        let mut invalid = valid;
+        if let Pending::ChooseCards { min, .. } = &mut invalid {
+            *min = 2;
+        }
+        assert!(serde_json::to_value(&invalid).is_err());
     }
 
     #[test]
