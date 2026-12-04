@@ -6,9 +6,10 @@
 use super::*;
 use crate::choice::NumberPrompt;
 use baylee_cards_dsl::{
-    Amount, AmountCmp, Condition, CounterKind, DelayedDuration, DelayedStep, DelayedTriggerWhen,
-    Filter, PlayerRel, ReflexiveEvent, ReflexiveWhen, ReplacementRule, TargetSpec, ThisWay,
-    Trigger, TriggerRemember, chapter, chapters,
+    Amount, AmountCmp, ChooseMove, ChooseZone, Condition, CounterKind, DefinedObjects,
+    DelayedDuration, DelayedStep, DelayedTriggerWhen, Filter, PlayerRel, ReflexiveEvent,
+    ReflexiveWhen, ReplacementRule, TargetSpec, ThisWay, Trigger, TriggerRemember, chapter,
+    chapters,
 };
 use baylee_core::generated::subtypes::enchantment::SAGA;
 
@@ -546,6 +547,109 @@ fn reflexive_event_limit_without_an_event_count_does_not_stack() {
 }
 
 #[test]
+fn reflexive_counted_targets_preserve_illegality_and_allow_zero_targets() {
+    static ABILITIES: &[AbilityDef] = &[free(
+        &[
+            Effect::Mill {
+                amount: Amount::Fixed(2),
+                target: PlayerRel::You,
+            },
+            Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::ThisWay(ThisWay::Milled(&Filter::Any)),
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::up_to_event_amount(TargetSpec::Object(
+                    &Filter::CREATURE,
+                ))),
+                remember: TriggerRemember::None,
+                effects: &[Effect::gain_life(1)],
+            },
+        ],
+        None,
+    )];
+    let cards = vec![
+        card(
+            PROBE,
+            face("Count Probe", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        ),
+        card(
+            FODDER_5_2,
+            creature_face("Target", "{0}", 2, 2),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut empty = bench(
+        99_874,
+        cards.clone(),
+        [Seat::with(&[PROBE]), Seat::default()],
+    );
+    to_main(&mut empty, me());
+    let probe = the(&empty, ZoneLocation::Battlefield, PROBE);
+    activate(&mut empty, me(), probe, 0);
+    empty.apply(me(), PlayerAction::PassPriority).unwrap();
+    empty.apply(them(), PlayerAction::PassPriority).unwrap();
+    assert!(!matches!(empty.pending(), Pending::ChooseTargets { .. }));
+    assert_eq!(empty.state().zones.list(ZoneLocation::Stack).len(), 1);
+    settle(&mut empty, me());
+    assert_eq!(life(&empty, me()), 21);
+
+    for changed in [1_usize, 2] {
+        let mut engine = bench(
+            99_875,
+            cards.clone(),
+            [
+                Seat::with(&[PROBE, FODDER_5_2, FODDER_5_2]),
+                Seat::default(),
+            ],
+        );
+        to_main(&mut engine, me());
+        let probe = the(&engine, ZoneLocation::Battlefield, PROBE);
+        activate(&mut engine, me(), probe, 0);
+        engine.apply(me(), PlayerAction::PassPriority).unwrap();
+        engine.apply(them(), PlayerAction::PassPriority).unwrap();
+        let Pending::ChooseTargets { options, max, .. } = engine.pending().clone() else {
+            panic!("expected reflexive targets, got {:?}", engine.pending());
+        };
+        assert_eq!(max, 2);
+        let targets = options[..2].to_vec();
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseTargets {
+                    objects: targets.clone(),
+                    players: vec![],
+                },
+            )
+            .unwrap();
+        for id in targets.into_iter().take(changed) {
+            engine
+                .state
+                .move_object(
+                    id,
+                    ZoneLocation::Exile(me()),
+                    crate::zone::ZonePosition::Top,
+                    crate::event::Cause::Effect,
+                )
+                .unwrap();
+            engine
+                .state
+                .move_object(
+                    id,
+                    ZoneLocation::Battlefield,
+                    crate::zone::ZonePosition::Top,
+                    crate::event::Cause::Effect,
+                )
+                .unwrap();
+        }
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), if changed == 1 { 21 } else { 20 });
+    }
+}
+
+#[test]
 fn reflexive_discard_count_is_scoped_to_the_action_and_player() {
     static ABILITIES: &[AbilityDef] = &[free(
         &[
@@ -659,11 +763,146 @@ fn reflexive_discard_count_is_scoped_to_the_action_and_player() {
 }
 
 #[test]
-fn reflexive_discard_target_limit_exceeds_255() {
+fn reflexive_filtered_discard_counts_after_destination_choice() {
+    static LENG: &[AbilityDef] = &[AbilityDef::Replacement(
+        ReplacementRule::MayDiscardToLibraryTop,
+    )];
     static ABILITIES: &[AbilityDef] = &[free(
         &[Effect::CaptureAffected {
-            first: &[Effect::DiscardAnyNumberForPlayers {
-                who: PlayerRel::You,
+            first: &[Effect::ChooseCardEx {
+                chooser: PlayerRel::You,
+                zone: ChooseZone::Hand(PlayerRel::You),
+                filter: &Filter::CREATURE,
+                min: 0,
+                max: Amount::HandSize(PlayerRel::You),
+                reveal_chosen: false,
+                movement: ChooseMove::None,
+                not_chosen_movement: ChooseMove::None,
+                then: &[Effect::DiscardDefined {
+                    cards: DefinedObjects::Found,
+                }],
+                for_unchosen: &[],
+            }],
+            then: &[Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::ControllerDiscardedInCapture,
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::up_to_event_amount(TargetSpec::Object(
+                    &Filter::CREATURE,
+                ))),
+                remember: TriggerRemember::None,
+                effects: &[Effect::gain_life(1)],
+            }],
+        }],
+        None,
+    )];
+    let cards = vec![
+        card(
+            PROBE,
+            face("Discard Probe", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        ),
+        card(
+            ARTIFACT_RELIC,
+            face("Destination Probe", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            LENG,
+        ),
+        card(
+            FODDER_5_2,
+            creature_face("Target", "{0}", 2, 2),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut engine = bench(
+        99_876,
+        cards,
+        [
+            Seat::with(&[PROBE, ARTIFACT_RELIC, FODDER_5_2, FODDER_5_2, FODDER_5_2])
+                .holding(&[FODDER_5_2, FODDER_5_2]),
+            Seat::default(),
+        ],
+    );
+    to_main(&mut engine, me());
+    let probe = the(&engine, ZoneLocation::Battlefield, PROBE);
+    activate(&mut engine, me(), probe, 0);
+    engine.apply(me(), PlayerAction::PassPriority).unwrap();
+    engine.apply(them(), PlayerAction::PassPriority).unwrap();
+    let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
+        panic!("expected a discard selection, got {:?}", engine.pending());
+    };
+    let chosen = options[..2].to_vec();
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseObjects {
+                objects: chosen.clone(),
+            },
+        )
+        .unwrap();
+    let Pending::Arrange {
+        player,
+        cards,
+        prompt,
+        ..
+    } = engine.pending().clone()
+    else {
+        panic!(
+            "expected a discard destination choice, got {:?}",
+            engine.pending()
+        );
+    };
+    assert_eq!(player, me());
+    assert_eq!(prompt, crate::choice::ArrangePrompt::DiscardToLibrary);
+    assert_eq!(cards.len(), 2);
+    engine
+        .apply(
+            me(),
+            PlayerAction::Arrange {
+                piles: vec![vec![cards[0]], vec![cards[1]]],
+            },
+        )
+        .unwrap();
+    assert!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Graveyard(me()))
+            .contains(&cards[0])
+    );
+    assert_eq!(
+        engine
+            .state()
+            .zones
+            .list(ZoneLocation::Library(me()))
+            .last(),
+        Some(&cards[1])
+    );
+    let Pending::ChooseTargets { min, max, .. } = engine.pending() else {
+        panic!("expected reflexive targets, got {:?}", engine.pending());
+    };
+    assert_eq!((*min, *max), (0, 2));
+}
+
+#[test]
+fn reflexive_filtered_discard_target_limit_exceeds_255() {
+    static ABILITIES: &[AbilityDef] = &[free(
+        &[Effect::CaptureAffected {
+            first: &[Effect::ChooseCardEx {
+                chooser: PlayerRel::You,
+                zone: ChooseZone::Hand(PlayerRel::You),
+                filter: &Filter::CREATURE,
+                min: 0,
+                max: Amount::HandSize(PlayerRel::You),
+                reveal_chosen: false,
+                movement: ChooseMove::None,
+                not_chosen_movement: ChooseMove::None,
+                then: &[Effect::DiscardDefined {
+                    cards: DefinedObjects::Found,
+                }],
+                for_unchosen: &[],
             }],
             then: &[Effect::ReflexiveTrigger {
                 when: ReflexiveWhen::ControllerDiscardedInCapture,
@@ -700,7 +939,8 @@ fn reflexive_discard_target_limit_exceeds_255() {
     ];
     let mut battlefield = vec![FODDER_5_2; 257];
     battlefield.push(PROBE);
-    let hand = vec![ARTIFACT_RELIC; 256];
+    let mut hand = vec![FODDER_5_2; 256];
+    hand.push(ARTIFACT_RELIC);
     let mut engine = bench(
         99_873,
         cards,
@@ -715,7 +955,7 @@ fn reflexive_discard_target_limit_exceeds_255() {
         panic!("expected a discard selection, got {:?}", engine.pending());
     };
     assert!(max >= 256);
-    assert!(options.len() >= 256);
+    assert_eq!(options.len(), 256);
     engine
         .apply(
             me(),
