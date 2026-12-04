@@ -11,6 +11,9 @@
 09b7ea91-2620-4c45-af3c-60bbeab89966	Eiganjo Dynastorian // Replenish	engine-gap: the Aura attachment choice includes permanents entering in the same Replenish event (CR 303.4f-g)
 6cb8b8c4-0674-4f14-9d89-010969fbb80e	Grave Researcher // Reanimate	engine-gap: when entry is prevented, CaptureAffected remembers no target and Reanimate loses no life instead of the graveyard card's mana value
 
+# Search and battlefield entry
+79b978b8-44c8-4ca8-bdd5-10490145398d	Mimeofacture	engine-gap: SearchLibraryOf shuffles the searched library before the found card enters the battlefield. Mimeofacture requires the move first. This can change a publicly visible top card before Aura host selection and miss shuffle triggers from the entering permanent.
+
 # Reader gaps
 79591c18-0065-49bb-a77a-734d4af87a3c	Bloodhall Ooze	reader-gap: optional "may" semantics dropped
 6fa90258-3c9f-4723-880f-31871c0772e0	Disembowel	reader-gap: target preview for X (ceiling 6)

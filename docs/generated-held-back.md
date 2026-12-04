@@ -91,6 +91,7 @@ never a reason to edit a card by hand.
 
 - **Eiganjo Dynastorian // Replenish** can offer another enchantment returning in the same event as an Aura’s host. For example, when Holy Strength and Courser of Kruphix return to an empty battlefield, Holy Strength must remain in the graveyard (CR 303.4f–g).
 - **Grave Researcher // Reanimate**: when a legal target is prevented from entering the battlefield, `CaptureAffected` records no moved object, so the spell loses no life instead of life equal to that graveyard card's mana value.
+- **Mimeofacture** shuffles the searched library after the found card enters. The search resolver shuffles first. This can change a publicly visible top card before Aura host selection and miss shuffle triggers from the entering permanent.
 - Clash of the Eikons, Maelstrom Djinn: lore/time counters; the AI guard wants a regression first (#166).
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
 
