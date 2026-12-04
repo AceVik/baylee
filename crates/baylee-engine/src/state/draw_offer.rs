@@ -1676,6 +1676,20 @@ impl GameState {
         }
     }
 
+    fn answer_draw_denial(&mut self, payer: PlayerId, life: u8, yes: bool) {
+        if yes && self.can_pay_life(payer, i32::from(life)) {
+            if let Some((card, _, _)) = self.draw_front.denial.take() {
+                self.change_life(payer, -i32::from(life), crate::event::Cause::Cost);
+                self.deny_revealed_draw(card);
+                self.take_front_draw();
+            }
+        } else if let Some((_, _, remaining)) = &mut self.draw_front.denial
+            && let Some(index) = remaining.iter().position(|seat| *seat == payer)
+        {
+            remaining.remove(index);
+        }
+    }
+
     /// The yes-or-no answer about the front draw, asked of its player on
     /// behalf of an Island Sanctuary. Yes skips that one card's draw and
     /// makes the restriction. No leaves the draw to whatever else may
@@ -1696,17 +1710,7 @@ impl GameState {
             return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
         if let DrawReplacement::Deny { payer, life } = replacement {
-            if skip && self.can_pay_life(payer, i32::from(life)) {
-                if let Some((card, _, _)) = self.draw_front.denial.take() {
-                    self.change_life(payer, -i32::from(life), crate::event::Cause::Cost);
-                    self.deny_revealed_draw(card);
-                    self.take_front_draw();
-                }
-            } else if let Some((_, _, remaining)) = &mut self.draw_front.denial
-                && let Some(index) = remaining.iter().position(|seat| *seat == payer)
-            {
-                remaining.remove(index);
-            }
+            self.answer_draw_denial(payer, life, skip);
             return self.next_draw_offer_with_deferred_miracle(defer_miracle);
         }
         let DrawReplacement::Skip(source) = replacement else {
