@@ -13,26 +13,26 @@ fn scathe_zombies() -> CardIndex {
 
 /// Walks to the next cumulative-upkeep question and returns its price.
 #[track_caller]
-fn walk_to_price(engine: &mut Engine<RegistryLookup>) -> baylee_core::mana::ManaCost {
+fn walk_to_price(engine: &mut Engine<RegistryLookup>) -> u16 {
     pass_until(engine, |e| {
         matches!(
             e.pending(),
             Pending::YesNo {
-                prompt: YesNoPrompt::PayMana { .. },
+                prompt: YesNoPrompt::PayTax { .. },
                 ..
             }
         )
     });
     let Pending::YesNo {
         player,
-        prompt: YesNoPrompt::PayMana { cost },
+        prompt: YesNoPrompt::PayTax { mana },
         ..
     } = engine.pending().clone()
     else {
         unreachable!("pass_until stopped on the question")
     };
     assert_eq!(player, PlayerId::new(0), "\"your upkeep\"");
-    cost
+    mana
 }
 
 /// "Black creatures can't attack you": the black Zombies is not offered as an
@@ -83,14 +83,14 @@ fn elephant_grass_is_sacrificed_when_its_growing_upkeep_goes_unpaid() {
     pass_until(&mut engine, stack_is_empty);
     reach_their_main_phase(&mut engine, p1);
 
-    assert_eq!(walk_to_price(&mut engine), baylee_core::mana!("{1}"));
+    assert_eq!(walk_to_price(&mut engine), 1);
     engine.apply(p0, PlayerAction::YesNo(true)).unwrap();
     tap_all_mana(&mut engine, p0);
     engine.apply(p0, PlayerAction::PassPriority).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert!(on_battlefield(&engine, p0, elephant_grass()).is_some());
 
-    assert_eq!(walk_to_price(&mut engine), baylee_core::mana!("{2}"));
+    assert_eq!(walk_to_price(&mut engine), 2);
     engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
     pass_until(&mut engine, stack_is_empty);
     assert!(on_battlefield(&engine, p0, elephant_grass()).is_none());

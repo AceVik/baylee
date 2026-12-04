@@ -27,11 +27,13 @@ fn ebony_charm_reads_the_graveyard_seat_after_a_control_change_and_allows_zero_t
     let bears = lk::obj(&engine, lk::P1, grizzly_bears());
     let third_player_land = hand_to_graveyard(&mut engine, third_player, forest());
 
-    tap_all_mana(&mut engine, lk::P0);
+    let mountains = all_on_battlefield(&engine, lk::P0, mountain());
+    tap_mana_where(&mut engine, lk::P0, |source| mountains.contains(&source));
     lk::cast_at(&mut engine, lk::P0, ACT_OF_TREASON, &[bears], &[]);
     assert_eq!(engine.state().object(bears).unwrap().controller, lk::P0);
     lk::cast_at(&mut engine, lk::P0, lightning_bolt(), &[bears], &[]);
     assert_eq!(in_graveyard(&engine, lk::P1, grizzly_bears()), Some(bears));
+    tap_all_mana(&mut engine, lk::P0);
 
     for (graveyard, expected, chosen) in [
         (lk::P1, bears, &[bears][..]),
