@@ -2838,7 +2838,10 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
 /// overwritten, and never inside a mana ability, which asks nothing it does
 /// not print: the machine asks those (`Engine::offer_queued_draw`).
 fn ask_offered_draw(state: &mut GameState, res: &mut Resolution) -> Option<Pending> {
-    if res.awaiting.is_some() || res.mana_ability || state.draws_to_offer.is_empty() {
+    if res.awaiting.is_some()
+        || res.mana_ability
+        || (state.draws_to_offer.is_empty() && state.pending_miracle.is_empty())
+    {
         return None;
     }
     let (player, source) = state.next_draw_offer()?;

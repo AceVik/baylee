@@ -16,6 +16,34 @@ pub(super) fn exec_immediate(
 ) -> Option<Pending> {
     let you = res.controller;
     match op {
+        Effect::MiracleTrigger => {
+            let card = res.event_object?;
+            let version = source_version(state, res)?;
+            if !state.object(card).is_some_and(|object| {
+                object.zone == crate::zone::Zone::Hand && object.version == version
+            }) || !state
+                .miracle_reveals
+                .iter()
+                .any(|reveal| reveal.card.object == card && reveal.card.version == version)
+            {
+                return None;
+            }
+            let source = state
+                .object(card)
+                .and_then(|object| object.card)
+                .map(|card| {
+                    baylee_core::ids::AbilityRef::new(
+                        card.index,
+                        baylee_core::ids::AbilityRef::MIRACLE,
+                    )
+                });
+            res.awaiting = Some(AwaitingOp::Miracle { card, version });
+            Some(Pending::YesNo {
+                player: you,
+                prompt: YesNoPrompt::Miracle { card },
+                source,
+            })
+        }
         Effect::Madness => {
             let card = res.event_object?;
             let version = source_version(state, res)?;

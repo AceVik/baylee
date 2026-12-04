@@ -29,6 +29,14 @@ fn vanishment_miracles_for_one_blue_and_tucks_nonland_on_top_of_library() {
         match engine.pending().clone() {
             Pending::YesNo {
                 player,
+                prompt: YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                assert_eq!(player, p0);
+                engine.apply(player, PlayerAction::YesNo(true)).unwrap();
+            }
+            Pending::YesNo {
+                player,
                 prompt: YesNoPrompt::Miracle { .. },
                 ..
             } => {

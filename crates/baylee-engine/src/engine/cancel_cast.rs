@@ -122,6 +122,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             },
         };
         let card = wizard.card;
+        let miracle_version = (wizard.option == Some(crate::choice::CastModeKind::Miracle))
+            .then(|| self.state.object(card).map(|object| object.version))
+            .flatten();
         if !self.rewind_cast(&wizard) {
             if wizard.revealed_exile {
                 self.state.conceal_exiled_card(card);
@@ -129,6 +132,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if let Some(object) = self.state.object_mut(card) {
                 object.x_value = 0;
             }
+        }
+        if let Some(version) = miracle_version {
+            self.state.end_miracle_cast(card, version);
         }
         self.state.journal.record(GameEvent::CastCancelled {
             player,

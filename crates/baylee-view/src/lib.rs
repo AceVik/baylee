@@ -351,7 +351,9 @@ pub use turn::{DayNight, Phase, Step};
 /// (such as firebending, CR 702.189a) is distinguished from turn-scoped mana.
 /// Version 115 adds [`PublicObject::does_not_untap`] (CR 502.3), which the
 /// frozen version-113 layout leaves out and reads as `false`.
-pub const VIEW_VERSION: u32 = 115;
+/// Version 116 adds the private `YesNoPrompt::RevealForMiracle` before the
+/// later cast choice (CR 702.94a). Protocol 70 still carries the payload.
+pub const VIEW_VERSION: u32 = 116;
 
 // ------------------------------------------------------------------- targets
 

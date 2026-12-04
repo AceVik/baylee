@@ -795,7 +795,7 @@ fn hand_zone_grant_miracle_applies_to_first_draw_only() {
         )
         .unwrap();
 
-    // Advance to our next draw step and wait for the Miracle YesNo offer.
+    // Reveal the first draw, then accept the cast when its trigger resolves.
     let start_turn = engine.state().turn.number;
     walk_auto(&mut engine, |e| {
         e.state().turn.number > start_turn
@@ -806,6 +806,20 @@ fn hand_zone_grant_miracle_applies_to_first_draw_only() {
     engine.state.players[usize::from(me().get())]
         .mana_pool
         .add(ManaColor::White, 1);
+    engine
+        .apply(me(), PlayerAction::YesNo(true))
+        .expect("reveal the granted miracle");
+    // The trigger carries the ability it gained at draw time even if the
+    // granting permanent leaves before that trigger resolves.
+    let grantor = the(&engine, ZoneLocation::Battlefield, aminatou);
+    move_to_gy(&mut engine, grantor);
+    walk_auto(&mut engine, |e| {
+        matches!(e.pending(), Pending::YesNo {
+            player,
+            prompt: crate::choice::YesNoPrompt::Miracle { .. },
+            ..
+        } if *player == me())
+    });
     engine
         .apply(me(), PlayerAction::YesNo(true))
         .expect("accept granted miracle cast");

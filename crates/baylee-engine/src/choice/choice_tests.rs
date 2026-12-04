@@ -11,6 +11,36 @@ fn object() -> ObjectId {
     ObjectId::new(1, 0)
 }
 
+#[test]
+fn the_new_miracle_question_preserves_the_old_cast_prompt_bytes() {
+    use baylee_core::wire::{decode, encode};
+
+    let player = PlayerId::new(0);
+    let card = ObjectId::new(7, 0);
+    let ask = |prompt| Pending::YesNo {
+        player,
+        prompt,
+        source: None,
+    };
+    let cast = ask(YesNoPrompt::Miracle { card });
+    let reveal = ask(YesNoPrompt::RevealForMiracle { card });
+    let v115 = [17, 0, 18, 7, 0];
+    let v116 = [17, 0, 52, 7, 0];
+
+    assert_eq!(encode(&cast), v115);
+    assert_eq!(encode(&reveal), v116);
+    assert!(matches!(
+        decode::<Pending>(&v115).unwrap(),
+        Pending::YesNo { player: actor, prompt: YesNoPrompt::Miracle { card: subject }, source: None }
+            if actor == player && subject == card
+    ));
+    assert!(matches!(
+        decode::<Pending>(&v116).unwrap(),
+        Pending::YesNo { player: actor, prompt: YesNoPrompt::RevealForMiracle { card: subject }, source: None }
+            if actor == player && subject == card
+    ));
+}
+
 // ---- what the clock answers (#258) -----------------------------------
 
 /// One question of every kind, each with the answer a seat that ran out
@@ -192,6 +222,10 @@ fn a_timed_out_seat_does_nothing_wherever_the_question_allows_it() {
             no.clone(),
         ),
         (yes_no(YesNoPrompt::Miracle { card: object() }), no.clone()),
+        (
+            yes_no(YesNoPrompt::RevealForMiracle { card: object() }),
+            no.clone(),
+        ),
         (yes_no(YesNoPrompt::Madness { card: object() }), None),
         (
             yes_no(YesNoPrompt::CastWithoutPaying { card: object() }),
@@ -503,7 +537,7 @@ fn a_timed_out_seat_does_nothing_wherever_the_question_allows_it() {
 }
 
 /// How many kinds [`kind_of`] tells apart.
-const KINDS: usize = 76;
+const KINDS: usize = 77;
 
 /// Which kind of question this is, numbered without gaps. No wildcard
 /// arm: a new `Pending` variant or yes/no prompt does not compile here
@@ -587,6 +621,7 @@ fn kind_of(pending: &Pending) -> usize {
                 YesNoPrompt::Tribute { .. } => 19,
                 YesNoPrompt::AdditionalVote => 20,
                 YesNoPrompt::SearchLibrary => 21,
+                YesNoPrompt::RevealForMiracle { .. } => 52,
             }
         }
         Pending::ChoosePile { .. } => 23,
@@ -828,6 +863,7 @@ fn expected_automatable(prompt: YesNoPrompt) -> bool {
         | YesNoPrompt::PayLife { .. }
         | YesNoPrompt::PayPact { .. }
         | YesNoPrompt::Miracle { .. }
+        | YesNoPrompt::RevealForMiracle { .. }
         | YesNoPrompt::Madness { .. }
         | YesNoPrompt::CastWithoutPaying { .. }
         | YesNoPrompt::CastPaying { .. }
@@ -930,6 +966,7 @@ fn only_the_questions_whose_answer_cannot_go_stale_are_automatable() {
             permanent: None,
         },
         YesNoPrompt::Miracle { card: object() },
+        YesNoPrompt::RevealForMiracle { card: object() },
         YesNoPrompt::Madness { card: object() },
         YesNoPrompt::CastWithoutPaying { card: object() },
         YesNoPrompt::CastPaying { card: object() },

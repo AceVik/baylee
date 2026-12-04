@@ -133,6 +133,18 @@ fn a_refused_house_proposal_leaves_a_record_that_replays() {
             break;
         };
         session.tell_time(1_000 + step);
+        if seat == mastery_seat
+            && matches!(
+                session.engine.pending_for(seat),
+                Some(Pending::YesNo {
+                    prompt: baylee_engine::choice::YesNoPrompt::RevealForMiracle { .. },
+                    ..
+                })
+            )
+        {
+            session.act(seat, PlayerAction::YesNo(true)).unwrap();
+            continue;
+        }
         let miracle = matches!(
             session.engine.pending_for(seat),
             Some(Pending::YesNo {

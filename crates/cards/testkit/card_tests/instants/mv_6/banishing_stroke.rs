@@ -3,28 +3,18 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
-/// Banishing Stroke: its miracle is offered only over something to target.
-///
-/// "Put target artifact, creature, or enchantment on the bottom of its
-/// owner's library." Choosing that target is a step of casting it (CR
-/// 601.2c), and a spell that cannot take the step cannot be cast (CR 601.2):
-/// drawn onto a board with no artifact, creature or enchantment, the miracle
-/// could only be declined, so it is not asked. It was, and the house said
-/// yes to it in r001's games 1581, 3288 and 3554; the engine refused the
-/// "yes" after spending the offer, and none of the three could be replayed.
-///
-/// Every card in both libraries is a Banishing Stroke, so every first draw of
-/// a turn is one. With a creature on the table each of those draws offers
-/// the miracle, which is what keeps the empty board's silence from being a
-/// test that sees nothing.
+/// The first draw can reveal Banishing Stroke on either board (CR 702.94a).
+/// Only the board with a legal target offers the optional cast (CR 601.2c).
+/// Every card in both libraries is a Banishing Stroke.
 #[test]
-fn banishing_stroke_offers_its_miracle_only_over_a_target() {
+fn banishing_stroke_can_reveal_with_or_without_a_legal_target() {
     for (board, targets) in [(vec![], false), (vec![ondu_cleric()], true)] {
         let mut engine = Duel::new(31, banishing_stroke())
             .battlefield(1, &board)
             .start();
         keep_mulligans(&mut engine);
-        let mut offers = 0;
+        let mut reveals = 0;
+        let mut casts = 0;
         for _ in 0..200 {
             if engine.state().turn.number > 4 {
                 break;
@@ -32,10 +22,18 @@ fn banishing_stroke_offers_its_miracle_only_over_a_target() {
             match engine.pending().clone() {
                 Pending::YesNo {
                     player,
+                    prompt: YesNoPrompt::RevealForMiracle { .. },
+                    ..
+                } => {
+                    reveals += 1;
+                    engine.apply(player, PlayerAction::YesNo(true)).unwrap();
+                }
+                Pending::YesNo {
+                    player,
                     prompt: YesNoPrompt::Miracle { .. },
                     ..
                 } => {
-                    offers += 1;
+                    casts += 1;
                     engine.apply(player, PlayerAction::YesNo(false)).unwrap();
                 }
                 Pending::Priority { player, .. } => {
@@ -55,13 +53,14 @@ fn banishing_stroke_offers_its_miracle_only_over_a_target() {
             }
         }
         assert!(engine.state().turn.number > 4, "the game stalled");
+        assert!(
+            reveals >= 3,
+            "the first draw must offer a reveal on either board"
+        );
         if targets {
-            assert!(
-                offers >= 3,
-                "a draw over a creature was not offered: {offers}"
-            );
+            assert!(casts >= 3, "a creature on the board makes the cast legal");
         } else {
-            assert_eq!(offers, 0, "a miracle with nothing to target was offered");
+            assert_eq!(casts, 0, "the cast requires a legal target");
         }
     }
 }

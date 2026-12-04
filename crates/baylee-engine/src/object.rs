@@ -1419,6 +1419,8 @@ pub enum Rider {
     /// Permanent has the solved designation until it leaves the battlefield
     /// (`CR 720.3b`; noncopiable).
     Solved,
+    /// A synthetic miracle trigger or its copy (CR 702.94b).
+    MiracleTrigger,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1531,6 +1533,7 @@ impl Rider {
             | Self::BattleProtector(_)
             | Self::SpellCopy
             | Self::AbilityCopy
+            | Self::MiracleTrigger
             // How the spell was cast, written before it moves to the stack:
             // a dashed spell cast out of exile (an impulse's permission)
             // carries its dash to the stack and the battlefield, and

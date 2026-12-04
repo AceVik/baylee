@@ -571,6 +571,7 @@ impl HeuristicAgent {
             | YesNoPrompt::SacrificeToEnter { .. }
             | YesNoPrompt::AdditionalVote
             | YesNoPrompt::SearchLibrary
+            | YesNoPrompt::RevealForMiracle { .. }
             | YesNoPrompt::Generic => false,
             YesNoPrompt::Endure(_) => !self.endures_counters(theirs, context.source),
             YesNoPrompt::Tribute {

@@ -302,6 +302,7 @@ impl<'a> Deal<'a> {
         state.offboard_static_candidates.retain(|id| !gone(id));
         state.per_turn.drawn.retain(|(id, _)| !gone(id));
         state.per_turn.instruction_drawn.retain(|(id, _)| !gone(id));
+        state.first_draws.retain(|(_, id)| !gone(id));
         state
             .per_turn
             .wand_of_ith_targets
@@ -677,6 +678,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::PlayableFromExileFor(_)
         | Rider::SpellCopy
         | Rider::AbilityCopy
+        | Rider::MiracleTrigger
         | Rider::Dashed
         | Rider::EventPlayer(_)
         | Rider::EventAmount(_)

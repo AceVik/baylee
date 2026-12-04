@@ -87,6 +87,13 @@ fn metamorphosis_fanatics_miracle_can_tap_its_sources_to_pay() {
         match engine.pending().clone() {
             Pending::YesNo {
                 player,
+                prompt: YesNoPrompt::RevealForMiracle { .. },
+                ..
+            } => {
+                engine.apply(player, PlayerAction::YesNo(true)).unwrap();
+            }
+            Pending::YesNo {
+                player,
                 prompt: YesNoPrompt::Miracle { card },
                 ..
             } => {

@@ -30,6 +30,7 @@ fn temporal_mastery_is_cast_for_miracle_with_no_floating_mana() {
     let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
     let agent = HeuristicAgent::new(AIProfile::EXPERT);
     let me = PlayerId::new(0);
+    let mut revealed = None;
     let mut miracle = None;
     let mut taps = 0;
     for seq in 0..400 {
@@ -62,11 +63,21 @@ fn temporal_mastery_is_cast_for_miracle_with_no_floating_mana() {
             _ => agent.act_with_context(&view, pending, &engine.decision_context()),
         };
         if let Pending::YesNo {
+            prompt: YesNoPrompt::RevealForMiracle { card },
+            ..
+        } = pending
+            && seat == me
+        {
+            assert_eq!(action, PlayerAction::YesNo(true));
+            revealed = Some(*card);
+        }
+        if let Pending::YesNo {
             prompt: YesNoPrompt::Miracle { card },
             ..
         } = pending
             && seat == me
         {
+            assert_eq!(revealed, Some(*card));
             assert_eq!(engine.state().players[0].mana_pool.total(), 0);
             assert_eq!(action, PlayerAction::YesNo(true));
             miracle = Some(*card);

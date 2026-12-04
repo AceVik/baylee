@@ -13,6 +13,8 @@ use super::*;
 use baylee_core::ids::{CardIndex, ObjectId};
 use baylee_core::mana::ManaColor;
 
+mod draw;
+
 fn forest() -> CardIndex {
     card_index("b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6")
 }

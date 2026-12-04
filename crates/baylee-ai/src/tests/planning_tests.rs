@@ -378,22 +378,30 @@ fn miracle_counts_untapped_sources_and_requires_the_right_color() {
             .insert(baylee_core::generated::subtypes::land::ISLAND);
     }
     v.hand = vec![hand_card(1, "Temporal Mastery")];
-    let pending = Pending::YesNo {
-        player: v.seat,
-        prompt: YesNoPrompt::Miracle { card: obj(1) },
-        source: None,
-    };
     let agent = HeuristicAgent::new(AIProfile::EXPERT);
-    assert_eq!(agent.act(&v, &pending), PlayerAction::YesNo(true));
+    let assert_answer = |v: &PlayerView, yes| {
+        for prompt in [
+            YesNoPrompt::RevealForMiracle { card: obj(1) },
+            YesNoPrompt::Miracle { card: obj(1) },
+        ] {
+            let pending = Pending::YesNo {
+                player: v.seat,
+                prompt,
+                source: None,
+            };
+            assert_eq!(agent.act(v, &pending), PlayerAction::YesNo(yes));
+        }
+    };
+    assert_answer(&v, true);
     for land in &mut v.battlefield {
         land.status = ObjectStatus::TAPPED;
     }
-    assert_eq!(agent.act(&v, &pending), PlayerAction::YesNo(false));
+    assert_answer(&v, false);
     v.seats[0].mana_pool.black = 2;
-    assert_eq!(agent.act(&v, &pending), PlayerAction::YesNo(false));
+    assert_answer(&v, false);
     v.seats[0].mana_pool.black = 0;
     v.seats[0].mana_pool.blue = 2;
-    assert_eq!(agent.act(&v, &pending), PlayerAction::YesNo(true));
+    assert_answer(&v, true);
 }
 
 #[test]

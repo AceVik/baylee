@@ -134,8 +134,9 @@ pub(super) fn mana_pool(state: &GameState, player: PlayerId) -> baylee_view::Man
 /// not: [`Pending::ChooseAttackers`] and [`Pending::ChooseBlockers`] name
 /// creatures, and every creature in a declaration is on the battlefield, which
 /// the view already carries in full. Neither is [`Pending::YesNo`]'s miracle
-/// card — a miracle is revealed from the hand it was drawn into, and that is
-/// the asking seat's own hand. A pile choice ([`Pending::ChoosePile`]) names
+/// card, which is already in the asking seat's hand. A commander replacement
+/// can name the commander while it is still in the owner's library. A pile
+/// choice ([`Pending::ChoosePile`]) names
 /// every card of every pile: all of them were revealed, and the pile taken
 /// is chosen by what is in it.
 fn offered(pending: &Pending) -> Vec<ObjectId> {
@@ -146,7 +147,9 @@ fn offered(pending: &Pending) -> Vec<ObjectId> {
         Pending::Arrange { cards, .. } => cards.clone(),
         Pending::ChoosePile { piles, .. } => piles.concat(),
         Pending::YesNo {
-            prompt: baylee_engine::choice::YesNoPrompt::ClashBottom { card },
+            prompt:
+                baylee_engine::choice::YesNoPrompt::ClashBottom { card }
+                | baylee_engine::choice::YesNoPrompt::CommanderReplace { card, .. },
             ..
         } => vec![*card],
         _ => Vec::new(),

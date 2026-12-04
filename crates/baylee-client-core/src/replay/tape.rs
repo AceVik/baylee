@@ -155,12 +155,18 @@ struct Builder {
     tape: Tape,
 }
 
+// View 116 appends a live choice tag. View 115 tapes have the same statics
+// and snapshot layout.
+const fn reads_view(view: u32) -> bool {
+    view == baylee_view::VIEW_VERSION || matches!((baylee_view::VIEW_VERSION, view), (116, 115))
+}
+
 impl Builder {
     fn new(header: Header) -> Result<Self, TapeRefusal> {
         if header.tape != wire::TAPE_VERSION {
             return Err(TapeRefusal::OtherTape(header.tape));
         }
-        if header.view != baylee_view::VIEW_VERSION {
+        if !reads_view(header.view) {
             return Err(TapeRefusal::OtherView {
                 tape: header.view,
                 ours: baylee_view::VIEW_VERSION,
@@ -275,12 +281,10 @@ impl Tape {
         let Some(header) = wire::parse_header(first) else {
             return Err(match wire::header_version(first) {
                 Some((tape, _)) if tape != wire::TAPE_VERSION => TapeRefusal::OtherTape(tape),
-                Some((_, Some(view))) if view != baylee_view::VIEW_VERSION => {
-                    TapeRefusal::OtherView {
-                        tape: view,
-                        ours: baylee_view::VIEW_VERSION,
-                    }
-                }
+                Some((_, Some(view))) if !reads_view(view) => TapeRefusal::OtherView {
+                    tape: view,
+                    ours: baylee_view::VIEW_VERSION,
+                },
                 _ => TapeRefusal::NotATape,
             });
         };
@@ -497,7 +501,7 @@ fn lines_of(moment: &TapeMoment) -> Result<Vec<Line>, TapeRefusal> {
         let Some(msg) = &envelope.msg else { continue };
         match msg {
             v1::envelope::Msg::GameStatic(msg) => {
-                if msg.view_version != baylee_view::VIEW_VERSION {
+                if !reads_view(msg.view_version) {
                     return Err(TapeRefusal::OtherView {
                         tape: msg.view_version,
                         ours: baylee_view::VIEW_VERSION,

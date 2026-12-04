@@ -1918,6 +1918,13 @@ pub enum AwaitingOp {
         /// Immediate follow-up rider executed when prevented > 0.
         then: baylee_cards_dsl::DamageRider,
     },
+    /// Cast decision made while a miracle trigger resolves.
+    Miracle {
+        /// The revealed card offered for casting.
+        card: ObjectId,
+        /// The card's version when the player chose to reveal it.
+        version: u32,
+    },
 }
 
 /// Work to resume after an optional life payment.

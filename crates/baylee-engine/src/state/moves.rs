@@ -459,8 +459,81 @@ impl GameState {
                     .contains(&crate::object::Rider::RevealedInHandCantPlayUntilTurn)
                     || o.riders
                         .contains(&crate::object::Rider::RevealedFromOpeningHand)
+                    || self.miracle_reveals.iter().any(|reveal| {
+                        (reveal.revealed || reveal.casting)
+                            && reveal.card.object == card
+                            && reveal.card.version == o.version
+                    })
                     || o.zone_owner.is_some_and(|owner| self.hand_revealed(owner)))
         })
+    }
+
+    pub(crate) fn bind_miracle_trigger(
+        &mut self,
+        card: baylee_core::ids::DamageSourceRef,
+        ability: ObjectId,
+    ) {
+        // The trigger still exists if the card left the hand before it stacked.
+        if let Some(object) = self.object_mut(ability) {
+            object.riders.push(crate::object::Rider::MiracleTrigger);
+        }
+        if let Some(reveal) = self
+            .miracle_reveals
+            .iter_mut()
+            .find(|reveal| reveal.card == card && reveal.original_trigger.is_none())
+        {
+            reveal.original_trigger = Some(ability);
+        }
+    }
+
+    /// End the original reveal when its trigger leaves; a copied trigger can
+    /// still use the captured cost but must not keep the card revealed.
+    pub(crate) fn miracle_trigger_leaves(&mut self, ability: ObjectId) {
+        for reveal in &mut self.miracle_reveals {
+            if reveal.original_trigger == Some(ability) {
+                reveal.revealed = false;
+            }
+        }
+        self.prune_miracle_reveals(Some(ability));
+    }
+
+    pub(crate) fn end_miracle_cast(&mut self, card: ObjectId, version: u32) {
+        for reveal in &mut self.miracle_reveals {
+            if reveal.card.object == card && reveal.card.version == version {
+                reveal.casting = false;
+            }
+        }
+        self.prune_miracle_reveals(None);
+    }
+
+    fn prune_miracle_reveals(&mut self, leaving: Option<ObjectId>) {
+        let remaining: Vec<_> = self
+            .zones
+            .list(ZoneLocation::Stack)
+            .iter()
+            .copied()
+            .filter(|id| Some(*id) != leaving)
+            .filter_map(|id| {
+                let object = self.object(id)?;
+                if !object
+                    .riders
+                    .contains(&crate::object::Rider::MiracleTrigger)
+                {
+                    return None;
+                }
+                let source = object.ability?.source;
+                let version = object.riders.iter().find_map(|rider| match rider {
+                    crate::object::Rider::AbilitySourceVersion(version) => Some(*version),
+                    _ => None,
+                })?;
+                Some(baylee_core::ids::DamageSourceRef {
+                    object: source,
+                    version,
+                })
+            })
+            .collect();
+        self.miracle_reveals
+            .retain(|reveal| reveal.revealed || reveal.casting || remaining.contains(&reveal.card));
     }
 
     /// Whether a continuous rule makes every player's hand public.
@@ -1665,6 +1738,10 @@ impl GameState {
         if let Some(previous) = previous_source {
             self.source_moved(previous);
         }
+        if from_zone == Zone::Hand {
+            self.miracle_reveals
+                .retain(|reveal| reveal.card.object != id);
+        }
         Ok(id)
     }
 
@@ -1691,6 +1768,24 @@ impl GameState {
             .find(|(_, list)| list.iter().any(|c| c.object == id))
             .and_then(|(seat, _)| u8::try_from(seat).ok())
             .map(PlayerId::new)
+    }
+
+    /// Ask an owner where their commander will go, before the move occurs.
+    pub(crate) fn commander_replace_question(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+        to_library: bool,
+    ) -> crate::choice::Pending {
+        use baylee_core::ids::AbilityRef;
+        crate::choice::Pending::YesNo {
+            player,
+            prompt: crate::choice::YesNoPrompt::CommanderReplace { card, to_library },
+            source: self
+                .object(card)
+                .and_then(|o| o.card)
+                .map(|c| AbilityRef::new(c.index, AbilityRef::COMMANDER_REPLACE)),
+        }
     }
 
     /// Consumes the answer recorded for `id` and says where it really goes.
@@ -1749,17 +1844,56 @@ impl GameState {
         });
     }
 
-    /// `player` draws `n` cards: the one door every draw goes through.
-    ///
-    /// A draw a replacement could modify (`GameState::draw_may_be_replaced`:
-    /// Island Sanctuary, dredge, Chains of Mephistopheles, a Ring of Ma'rûf's
-    /// or an Aladdin's Lamp's effect) is not made here: it waits in
-    /// [`GameState::draws_to_offer`] to be asked about, one card at a time,
-    /// and so does every draw behind one already waiting, so that the order
-    /// the instructions gave holds (CR 121.2c). Nothing is returned for a
-    /// draw that waits.
+    /// Whether the next actual draw can require a private miracle decision.
+    pub(super) fn next_draw_may_reveal_miracle(&self, player: PlayerId) -> bool {
+        if !self.players.iter().any(|p| p.turns_started > 0)
+            || self.per_turn.draws.get(usize::from(player.get())).copied() != Some(0)
+        {
+            return false;
+        }
+        let Some(card) = self
+            .zones
+            .list(ZoneLocation::Library(player))
+            .last()
+            .and_then(|id| self.object(*id))
+        else {
+            return false;
+        };
+        let printed = card
+            .card
+            .and_then(|card| self.bases.card(card.index))
+            .and_then(|def| def.faces.get(usize::from(card.face_index)))
+            .is_some_and(|face| face.miracle.is_some());
+        printed
+            || self.effects.iter().any(|effect| {
+                matches!(effect.modifier, baylee_cards_dsl::Modifier::GrantMiracle(_))
+            })
+    }
+
+    pub(super) fn miracle_cost_in_hand(
+        &self,
+        player: PlayerId,
+        card: ObjectId,
+    ) -> Option<baylee_core::mana::ManaCost> {
+        let object = self
+            .object(card)
+            .filter(|object| object.zone == Zone::Hand && object.zone_owner == Some(player))?;
+        let def = self.bases.card(object.card?.index)?;
+        let face = def.faces.get(usize::from(object.face_index))?;
+        crate::casting::effective_miracle_cost(self, object, face)
+    }
+
+    /// Draws `n` cards for `player`. Draws that may need an answer wait in
+    /// [`GameState::draws_to_offer`], including behind an earlier waiting draw.
+    /// The queue preserves instruction order and offers one draw at a time
+    /// (CR 121.2c). Returns the cards drawn immediately.
     pub fn draw_cards(&mut self, player: PlayerId, n: usize) -> Vec<ObjectId> {
-        if n > 0 && (!self.draws_to_offer.is_empty() || self.draw_may_be_replaced(player)) {
+        if n > 0
+            && (!self.draws_to_offer.is_empty()
+                || self.draw_may_be_replaced(player)
+                || self.commander_in_draw_prefix(player, n)
+                || self.next_draw_may_reveal_miracle(player))
+        {
             self.draws_to_offer
                 .push_back((player, u32::try_from(n).unwrap_or(u32::MAX)));
             return Vec::new();
@@ -1800,26 +1934,29 @@ impl GameState {
                 }
                 break;
             };
+            let destination = ZoneLocation::Hand(player);
             if self
-                .move_object(
-                    top,
-                    ZoneLocation::Hand(player),
-                    ZonePosition::Top,
-                    Cause::Effect,
-                )
+                .move_object(top, destination, ZonePosition::Top, Cause::Effect)
                 .is_ok()
+                && let Some(object) = self.object(top)
+                && object.zone == Zone::Hand
+                && object.zone_owner == Some(player)
             {
+                let version = object.version;
                 drawn.push(top);
-                if let Some(version) = self.object(top).map(|o| o.version) {
-                    self.per_turn.drawn.push((top, version));
-                    self.per_turn.instruction_drawn.push((top, version));
-                }
+                self.per_turn.drawn.push((top, version));
+                self.per_turn.instruction_drawn.push((top, version));
             }
         }
-        // Miracle (CR 702.94): the first card drawn this turn may be
-        // revealed and cast for its miracle cost — the engine offers it.
         if first_of_turn && let Some(&card) = drawn.first() {
-            self.pending_miracle.push_back((player, card));
+            self.first_draws.push_back((player, card));
+            // Only a card with miracle asks its player to reveal it (CR 702.94).
+            if let Some(cost) = self.miracle_cost_in_hand(player, card)
+                && let Some(reference) = self.source_identity(card)
+            {
+                self.pending_miracle
+                    .push_back((player, reference, cost, false));
+            }
         }
         if !drawn.is_empty() {
             let drawn_this_turn_after = already.saturating_add(drawn.len() as u32);

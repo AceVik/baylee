@@ -355,11 +355,32 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// so does anything queued outside a resolution. Returns `true` when a
     /// question was asked.
     pub(crate) fn offer_queued_draw(&mut self) -> bool {
-        let Some((player, source)) = self.state.next_draw_offer() else {
+        let defer_miracle = self.defer_miracle_reveal();
+        let Some((player, source)) = self
+            .state
+            .next_draw_offer_with_deferred_miracle(defer_miracle)
+        else {
             return false;
         };
         self.ask_draw_skip(player, source);
         true
+    }
+
+    /// CR 121.8 keeps an as-drawn reveal pending until the surrounding cast
+    /// or activation has completed or been reversed. Other draw choices run.
+    pub(crate) fn defer_miracle_reveal(&self) -> bool {
+        self.cast_wizard.is_some()
+            || self.activation_payment.is_some()
+            || self.mana_window.as_ref().is_some_and(|window| {
+                matches!(
+                    window.suspended,
+                    super::super::PaymentContinuation::Activation(_)
+                        | super::super::PaymentContinuation::Miracle { .. }
+                        | super::super::PaymentContinuation::AssistMana(_)
+                        | super::super::PaymentContinuation::GrantedAction { .. }
+                        | super::super::PaymentContinuation::LandMana(_)
+                )
+            })
     }
 
     /// Puts the question about the front waiting draw on the table.

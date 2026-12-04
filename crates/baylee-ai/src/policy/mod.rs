@@ -408,6 +408,16 @@ fn mix(mut n: u64) -> u64 {
 }
 
 impl HeuristicAgent {
+    /// Reveal when the printed miracle cost is payable on the visible board.
+    /// An offered card with no printed miracle can use a granted cost.
+    #[must_use]
+    pub fn reveal_for_miracle(view: &PlayerView, id: ObjectId) -> bool {
+        identity(view, id).and_then(face).is_some_and(|face| {
+            face.miracle
+                .is_none_or(|cost| can_pay(view, &cost.with_x(0)))
+        })
+    }
+
     pub(crate) fn miracle(view: &PlayerView, id: ObjectId) -> bool {
         let Some(cost) = identity(view, id).and_then(face).and_then(|f| f.miracle) else {
             return false;

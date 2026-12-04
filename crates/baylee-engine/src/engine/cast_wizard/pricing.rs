@@ -390,12 +390,16 @@ fn raw_option_cost(
         ),
         Some(CastModeKind::Prototype) => face.prototype.expect("prototype").cost,
         Some(CastModeKind::Disguise) => const { ManaCost::parse("{3}") },
-        Some(CastModeKind::Miracle) => casting::effective_miracle_cost(
-            state,
-            state.object(wizard.card).expect("miracle card"),
-            face,
-        )
-        .expect("miracle"),
+        Some(CastModeKind::Miracle) => wizard
+            .override_mana_cost
+            .or_else(|| {
+                casting::effective_miracle_cost(
+                    state,
+                    state.object(wizard.card).expect("miracle card"),
+                    face,
+                )
+            })
+            .expect("miracle"),
         Some(CastModeKind::Madness) => {
             casting::effective_madness_cost(state.object(wizard.card).expect("madness card"), face)
                 .expect("madness")

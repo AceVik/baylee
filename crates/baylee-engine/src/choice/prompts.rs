@@ -870,7 +870,7 @@ pub enum YesNoPrompt {
         #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
         permanent: Option<ObjectId>,
     },
-    /// "Reveal and cast for its miracle cost?" (CR 702.94).
+    /// Cast the already revealed card for its miracle cost (CR 702.94a)?
     Miracle {
         /// The drawn card.
         card: baylee_core::ids::ObjectId,
@@ -1088,6 +1088,11 @@ pub enum YesNoPrompt {
     AdditionalVote,
     /// Include the library in the search and shuffle, or search only the graveyard?
     SearchLibrary,
+    /// Reveal the first card drawn this turn for miracle (CR 702.94a)?
+    RevealForMiracle {
+        /// The exact card drawn into the deciding player's hand.
+        card: ObjectId,
+    },
 }
 
 impl YesNoPrompt {
@@ -1157,6 +1162,7 @@ impl YesNoPrompt {
             | Self::PayManaAndLife { .. }
             | Self::PayLife { .. }
             | Self::Miracle { .. }
+            | Self::RevealForMiracle { .. }
             | Self::CastWithoutPaying { .. }
             | Self::CastPaying { .. }
             | Self::DrawOffer { .. }

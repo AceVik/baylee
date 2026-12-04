@@ -995,7 +995,15 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
             });
         }),
         ("pending_miracle", |s, id| {
-            s.pending_miracle.push_back((PlayerId::new(0), id));
+            s.pending_miracle.push_back((
+                PlayerId::new(0),
+                baylee_core::ids::DamageSourceRef {
+                    object: id,
+                    version: 0,
+                },
+                baylee_core::mana::ManaCost::ZERO,
+                false,
+            ));
         }),
         ("extra_turns", |s, _| {
             s.extra_turns.push_back(PlayerId::new(1));

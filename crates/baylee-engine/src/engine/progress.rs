@@ -737,48 +737,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
-    /// Offers the next pending miracle cast (first-of-turn draws with
-    /// miracle still in hand). Returns `true` when a choice was produced.
-    pub(crate) fn offer_miracle(&mut self) -> bool {
-        while let Some((player, card)) = self.state.pending_miracle.pop_front() {
-            let Some(obj) = self.state.object(card) else {
-                continue;
-            };
-            if obj.zone != crate::zone::Zone::Hand || obj.zone_owner != Some(player) {
-                continue;
-            }
-            let Some(def) = obj.card.and_then(|c| self.lookup.card(c.index)) else {
-                continue;
-            };
-            if crate::casting::effective_miracle_cost(
-                &self.state,
-                obj,
-                &def.faces[obj.face_index as usize],
-            )
-            .is_none()
-            {
-                continue;
-            }
-            // A miracle whose spell could not choose its targets could only
-            // be declined, so it is not offered (CR 601.2c, 601.2).
-            if !self.miracle_targets_available(player, card) {
-                continue;
-            }
-            let source = obj
-                .card
-                .map(|c| AbilityRef::new(c.index, AbilityRef::MIRACLE));
-            self.pending_plan = Some(PlanKind::Miracle { card });
-            self.pending = Pending::YesNo {
-                player,
-                prompt: crate::choice::YesNoPrompt::Miracle { card },
-                source,
-            };
-            self.awaiting_answer = true;
-            return true;
-        }
-        false
-    }
-
     /// One step-machine transition. Returns `true` when a pending choice
     /// was produced (loop must stop).
     pub(crate) fn progress_step(&mut self) -> bool {
@@ -1075,16 +1033,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.passes = 0;
             self.priority_holder = None;
             if self.state.zones.stack_is_empty() {
-                // A miracle is offered here and not at the draw itself
-                // (CR 702.94a). The ability triggered by revealing the card
-                // allows its cast when it resolves, after a priority window.
-                // The cast can now open its own mana-only payment window;
-                // floating mana before this offer is no longer required.
-                // Answered either way, the round that follows is the one the
-                // rules give the step anyway.
-                if self.offer_miracle() {
-                    return true;
-                }
+                self.state.first_draws.clear();
                 // A division of combat damage banding hands to a player is
                 // asked before the damage step deals it (CR 702.22j–k);
                 // its last answer ends this step (`answer_share`).
