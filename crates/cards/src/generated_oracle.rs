@@ -43730,7 +43730,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Kill Shot
     &["Destroy target attacking creature."],
-    &[],
+    // Kin-Tree Invocation
+    &[
+        "Create an X/X black and green Spirit Warrior creature token, where X is the greatest toughness among creatures you control.",
+    ],
     // Kin-Tree Warden
     &[
         "{2}: Regenerate this creature.\nMorph {G} (You may cast this card face down as a 2/2 creature for {3}. Turn it face up any time for its morph cost.)",
@@ -45134,7 +45137,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Enchant creature\nWhen this Aura enters, tap target creature an opponent controls.\nEnchanted creature gets +1/+3.",
     ],
-    &[],
+    // Gleam of Authority
+    &[
+        "Enchant creature\nEnchanted creature gets +1/+1 for each +1/+1 counter on other creatures you control.\nEnchanted creature has vigilance and \"{W}, {T}: Bolster 1.\" (To bolster 1, choose a creature with the least toughness among creatures you control and put a +1/+1 counter on it.)",
+    ],
     // Glint
     &[
         "Target creature you control gets +0/+3 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)",
@@ -57520,7 +57526,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Vigilance\nWhen this creature enters, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
     ],
-    &[],
+    // Huatli, the Sun's Heart
+    &[
+        "Each creature you control assigns combat damage equal to its toughness rather than its power.\n−3: You gain life equal to the greatest toughness among creatures you control.",
+    ],
     // Ignite the Beacon
     &[
         "Search your library for up to two planeswalker cards, reveal them, put them into your hand, then shuffle.",
@@ -69243,7 +69252,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "{W}, Exile three cards from your graveyard: This creature gains first strike until end of turn.\nDiscard a card: Exile this creature. Return it to the battlefield under its owner's control at the beginning of the next end step.",
     ],
-    &[],
+    // Flourishing Hunter
+    &[
+        "When this creature enters, you gain life equal to the greatest toughness among other creatures you control.",
+    ],
     // Foreboding Statue
     &[
         "{T}: Add one mana of any color. Put an omen counter on this creature.\nAt the beginning of your end step, if there are three or more omen counters on this creature, untap it, then transform it.",
@@ -71055,7 +71067,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nAs long as there are five or more mana values among cards in your graveyard, this creature gets +2/+2 and has deathtouch.\nWhen this creature dies, mill two cards, then draw a card.",
     ],
-    &[],
+    // Backstreet Bruiser
+    &[
+        "Defender\nAs long as there are two or more counters among creatures you control, this creature can attack as though it didn't have defender.",
+    ],
     // Backup Agent
     &["When this creature enters, put a +1/+1 counter on target creature."],
     // Ballroom Brawlers
@@ -71379,7 +71394,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever you sacrifice one or more other creatures, this creature deals 2 damage to each opponent. This ability triggers only once each turn.",
     ],
-    &[],
+    // Freelance Muscle
+    &[
+        "Whenever this creature attacks or blocks, it gets +X/+X until end of turn, where X is the greatest power and/or toughness among other creatures you control.",
+    ],
     // Gala Greeters
     &[
         "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn —\n• Put a +1/+1 counter on this creature.\n• Create a tapped Treasure token.\n• You gain 2 life.",
@@ -82765,7 +82783,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nWhen this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice an artifact, put a +1/+1 counter on this creature.",
     ],
-    &[],
+    // Glint Weaver
+    &[
+        "Reach\nWhen this creature enters, distribute three +1/+1 counters among one, two, or three target creatures, then you gain life equal to the greatest toughness among creatures you control.",
+    ],
     // Goblin Maskmaker
     &["Whenever this creature attacks, face-down spells you cast this turn cost {1} less to cast."],
     &[],
@@ -83530,7 +83551,10 @@ pub static ORACLE: &[&[&str]] = &[
         "As this enchantment enters, choose NCR or Legion.\n• NCR — At the beginning of your end step, return target creature card with mana value 3 or less from your graveyard to the battlefield with a finality counter on it.\n• Legion — Whenever a creature you control dies, put two +1/+1 counters on target creature you control.",
     ],
     &[],
-    &[],
+    // Bighorner Rancher
+    &[
+        "Vigilance\n{T}: Add an amount of {G} equal to the greatest power among creatures you control.\nSacrifice this creature: You gain life equal to the greatest toughness among other creatures you control.",
+    ],
     // Bloatfly Swarm
     &[
         "Flying\nThis creature enters with five +1/+1 counters on it.\nIf damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage, remove that many +1/+1 counters from it, then give each player a rad counter for each +1/+1 counter removed this way.",
@@ -91738,7 +91762,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2 for each artifact you control and is an Artificer in addition to its other types.\nMachina — Equip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)",
     ],
-    &[],
+    // Maester Seymour
+    &[
+        "At the beginning of combat on your turn, put a number of +1/+1 counters equal to Maester Seymour's power on another target creature you control.\n{3}{G}{G}: Monstrosity X, where X is the number of counters among creatures you control. (If this creature isn't monstrous, put X +1/+1 counters on it and it becomes monstrous.)",
+    ],
     // Magic Damper
     &["Target creature you control gets +1/+1 and gains hexproof until end of turn. Untap it."],
     // Magic Pot
@@ -94304,7 +94331,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this enchantment enters, return up to one target instant or sorcery card from your graveyard to your hand.\nWhenever you cast an instant or sorcery spell, draw a card. Then discard a card unless there are three or more Lesson cards in your graveyard.",
     ],
-    &[],
+    // Chong and Lily, Nomads
+    &[
+        "Whenever one or more Bards you control attack, choose one —\n• Put a lore counter on each of any number of target Sagas you control.\n• Creatures you control get +1/+0 until end of turn for each lore counter among Sagas you control.",
+    ],
     &[],
     // Combustion Technique
     &[
@@ -95785,7 +95815,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Changeling (This card is every creature type.)\nDuring your turn, this creature has first strike.",
     ],
-    &[],
+    // Ferrafor, Young Yew
+    &[
+        "When Ferrafor enters, create a number of 1/1 green Saproling creature tokens equal to the number of counters among creatures target player controls.\n{T}: Double the number of each kind of counter on target creature.",
+    ],
     &[],
     // Firdoch Core
     &[
@@ -101281,7 +101314,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Return target creature card with mana value 3 or less from your graveyard to the battlefield with an additional +1/+1 counter on it.\nFlashback {4}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
     ],
-    &[],
+    // Ghalta the Immovable
+    &[
+        "This spell costs {X} less to cast, where X is the greatest toughness among creatures you control.\nCreatures you control can attack as though they didn't have defender.\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.",
+    ],
     // Ghalta the Unstoppable
     &[
         "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\nTrample\nOther creatures you control have trample.",

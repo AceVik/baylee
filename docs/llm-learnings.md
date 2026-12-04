@@ -6,6 +6,14 @@ the two lanes in use now are remote and cheap, which changes the constraint
 from "one at a time" to "what is each one actually good at". Maintained by
 the orchestrator; entries dated, newest first.
 
+## 2026-12-04 — Aggregate amount drain
+
+- Read the whole generated body before admitting a newly readable card.
+  Attack-cost exert and counter placement by a specific player still
+  need their own rules paths. In this batch, a printed any-number hand
+  choice exceeded the resolver's limit even though the count of targets
+  already supports an unbounded range.
+
 ## 2026-11-26 — Wave 18 public-view combat/owner filters (`OwnedBy`, `AttackingYouOrYourPlaneswalker`)
 
 - **Combat defender & owner filters are public-view readable**: `PublicObject.owner`

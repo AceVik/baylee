@@ -555,6 +555,8 @@ pub mod lyse_hext;
 pub mod machinist_s_arsenal;
 #[path = "ptdm/maelstrom_of_the_spirit_dragon.rs"]
 pub mod maelstrom_of_the_spirit_dragon;
+#[path = "fic/maester_seymour.rs"]
+pub mod maester_seymour;
 #[path = "fin/magic_damper.rs"]
 pub mod magic_damper;
 #[path = "fin/magic_pot.rs"]

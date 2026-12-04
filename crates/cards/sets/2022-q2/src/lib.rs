@@ -81,6 +81,8 @@ pub mod audacious_swap;
 pub mod aven_heartstabber;
 #[path = "clb/avenging_hunter.rs"]
 pub mod avenging_hunter;
+#[path = "snc/backstreet_bruiser.rs"]
+pub mod backstreet_bruiser;
 #[path = "snc/backup_agent.rs"]
 pub mod backup_agent;
 #[path = "clb/baldur_s_gate.rs"]
@@ -387,6 +389,8 @@ pub mod font_of_magic;
 pub mod for_the_family;
 #[path = "snc/forge_boss.rs"]
 pub mod forge_boss;
+#[path = "snc/freelance_muscle.rs"]
+pub mod freelance_muscle;
 #[path = "psnc/gala_greeters.rs"]
 pub mod gala_greeters;
 #[path = "clb/gale_waterdeep_prodigy.rs"]
