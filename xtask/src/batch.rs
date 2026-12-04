@@ -258,6 +258,12 @@ pub(crate) fn batch(
             "codegen --tables (after rebuilding the pool)",
             &["codegen", "--tables"],
         )?;
+        // Deck status resolves names through the compiled table just written.
+        batch_step(
+            root,
+            "decks-status (after rebuilding the name table)",
+            &["decks-status"],
+        )?;
         let drift = cards_changed_unasked(root, &selection)?;
         anyhow::ensure!(
             drift.is_empty(),
