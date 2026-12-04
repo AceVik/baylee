@@ -388,6 +388,184 @@ ExportSaveFailed = Could not save the file: { $error }
 # The import dialog's keys.
 ImportKeys = Ctrl/Cmd+V pastes · Enter imports · Esc closes
 
+# The import dialog's keys while its search has the caret.
+ImportSearchKeys = Enter takes the first card · Esc back to the list
+
+# The rows of an import were added to the deck in the builder. `$count` rows,
+# `$copies` cards, `$deck` that deck's name.
+# Arguments: count, copies, deck
+ImportAdded = Added to “{ $deck }”. Rows: { $count } · Cards: { $copies }
+
+# Names the player chose to leave out of an imported deck. `$count` how many.
+# Arguments: count
+ImportLeftOut = Left out, not in this gateway's card pool: { $count }
+
+# Heading of the import dialog once the deck is in the builder.
+ImportDone = Deck imported
+
+# Starts the import dialog over, for another deck.
+ImportAnother = Import another
+
+# Shows or hides the text as it was pasted.
+ImportRawText = Pasted text
+
+# Tooltip of that button.
+ImportRawTextTip = Show the text exactly as it was pasted
+
+# Label of the deck-name box in the import dialog.
+ImportDeckNameLabel = DECK NAME
+
+# The import's row filter: every row. `$count` how many.
+# Arguments: count
+ImportShowAll = All { $count }
+
+# The import's row filter: names the pool does not know. `$count` how many.
+# Arguments: count
+ImportShowUnknown = Unknown { $count }
+
+# The import's row filter: cards the engine does not play yet. `$count` how many.
+# Arguments: count
+ImportShowStubs = Placeholders { $count }
+
+# Tooltip of the placeholder filter.
+ImportShowStubsTip = Cards Baylee cannot play as printed yet
+
+# Placeholder of the import's card search.
+ImportSearchHint = Add a card: name, type, text…
+
+# Placeholder of the import's card search while a name is replaced.
+ImportReplaceHint = Search for the card that was meant…
+
+# Above the search results while a name is replaced. `$name` the name as written.
+# Arguments: name
+ImportReplacing = Replacing “{ $name }”: pick the card that was meant.
+
+# Above the search results while a card is added.
+ImportAdding = Pick a card to add it to the list.
+
+# Leaves the import's search and shows the list again.
+ImportBackToList = Back to the list
+
+# The import's lists, as headings. `$count` cards in the list.
+# Arguments: count
+ImportZoneCommander = COMMANDER · { $count }
+
+# Arguments: count
+ImportZoneMain = MAIN DECK · { $count }
+
+# Arguments: count
+ImportZoneSide = SIDEBOARD · { $count }
+
+# Arguments: count
+ImportZoneMaybe = MAYBEBOARD · { $count } · not imported
+
+# Under an import row whose name the pool does not know.
+ImportUnknownCard = Not in the card pool
+
+# Offers the near spelling of an unknown name. `$name` the card.
+# Arguments: name
+ImportDidYouMean = Did you mean { $name }?
+
+# Tooltip: answers an unknown name with the offered card.
+ImportTakeGuess = Use this card
+
+# Opens the search to replace an unknown name.
+ImportReplace = Replace with another card
+
+# Tooltips of an import row's buttons.
+ImportRowRemove = Remove from the import
+
+ImportRowToSide = Move to the sideboard
+
+ImportRowToMain = Move to the main deck
+
+ImportRowLead = Make commander
+
+ImportRowUnlead = No longer commander
+
+# Tooltips of a search result's buttons in the import dialog.
+ImportAddMain = Add to the main deck
+
+ImportAddSide = Add to the sideboard
+
+# Copies of a found card the import list already holds. `$count` how many.
+# Arguments: count
+ImportInList = { $count } in the list
+
+# The import's search found nothing.
+ImportNoResults = No card matches.
+
+# No pool card is spelled like the unknown name.
+ImportNoNear = No similar name found. Type to search.
+
+# The import's filter shows no row.
+ImportNoneUnknown = Every name is in the card pool.
+
+ImportNoneStubs = Every card here is playable.
+
+# Every row of the import was removed.
+ImportListEmpty = The list is empty. Add a card with the search, or paste a deck.
+
+# The import button. `$count` cards it takes.
+# Arguments: count
+ImportTakeCount =
+    { $count ->
+        [one] Import { $count } card
+       *[other] Import { $count } cards
+    }
+
+# Undoes every change to the import list.
+ImportReset = Reset
+
+# Tooltip of that button.
+ImportResetTip = Undo every change to this list
+
+# The import's two ways to take a deck.
+ImportAsNew = As a new deck
+
+ImportIntoDeck = Add to this deck
+
+# Tooltip of the second.
+ImportIntoDeckTip = The cards are added to the deck in the builder. Its name, format and commander stay.
+
+# What the import dialog reads, in its empty state.
+ImportFormats = Text list · Baylee · JSON · YAML · Moxfield
+
+# A deck file can be dropped onto the import dialog.
+ImportDropHint = Or drop a deck file onto the window.
+
+# A file dropped onto the import dialog that is no text (a picture, an archive).
+ImportNotText = That file is not text. Baylee reads a deck from a text list or a JSON or YAML export.
+
+# The question before an import that loses something.
+ImportAskTitle = Import this deck?
+
+# Arguments: count
+ImportAskUnknown =
+    { $count ->
+        [one] { $count } name is not in the card pool and is left out of the deck.
+       *[other] { $count } names are not in the card pool and are left out of the deck.
+    }
+
+ImportAskUnsaved = The deck in the builder has unsaved changes. They are lost when the new deck replaces it.
+
+# Why the import's Reset is off.
+ImportResetNothing = Nothing has been changed yet.
+
+# Why the import button is off: no row of the list would be taken.
+ImportNothingToTake = No card of this list can be imported.
+
+# Stands in the deck-name box's place while the rows are added to the deck in
+# the builder. `$deck` that deck's name.
+# Arguments: deck
+ImportAddingTo = Adding to “{ $deck }”
+
+# Tooltip of the import's Paste button while a list is open: it is replaced.
+ImportPasteOver = Read the clipboard again; it replaces this list.
+
+# Tooltip of the import's Clear button.
+ImportClearTip = Empty the dialog and start over.
+
 # The export dialog's keys.
 ExportKeys = ← → format · Ctrl/Cmd+C copies · Ctrl/Cmd+S saves · Esc closes
 
@@ -1428,17 +1606,8 @@ RoomLlmPlays = Language model: { $model }, effort { $effort }
 # The effort a model picks itself.
 RoomLlmEffortOwn = the model's own
 
-# Over the profile chips of a language-model chair.
-RoomLlmProfile = Profile (settings file)
-
 # Under a model that takes no named effort.
 RoomLlmNoEfforts = This model takes no effort this build can name.
-
-# Over the deck chips of a language-model chair.
-RoomLlmDeck = Deck it brings
-
-# Keeps a chair's model and effort as its profile's.
-RoomLlmSave = Keep as the profile's
 
 # Takes the language model out of the chair.
 RoomLlmRemove = Remove the model
@@ -2505,9 +2674,6 @@ RoomPlayers = Players & seats
 
 # Global starting life.
 RoomLife = Starting life
-
-# Free mulligan count.
-RoomMulligans = Free mulligans
 
 # Permanent input label.
 RoomBoard = Find starting permanents
@@ -8001,9 +8167,6 @@ SheetTemplate = Template
 # The sheet's rules drawer.
 SheetAdjust = Adjust
 
-# The sheet's password field.
-SheetPassword = Password · optional
-
 # The sheet's empty password box.
 SheetNoPassword = No password
 
@@ -8108,18 +8271,129 @@ RoomForTesting = For testing and puzzles
 # The chair sheet's primary.
 RoomSeat = Seat
 
-# The chair sheet without a model to seat.
-RoomNoModel = No language model is set up on this computer yet. Under Settings › Language models, add a profile: the provider and model a chair plays, and its key, which stays in this computer's keychain.
-
 # The room's Language model button, off: the install lacks its bridge.
 RoomNoBridge = This install lacks the seat bridge (baylee-seat) beside the game; install the latest release again.
-
-# The chair sheet's way to set one up.
-RoomSetUpModel = Set up a model…
 
 # The chair sheet's title. `$seat` the chair.
 # Arguments: seat
 RoomChairTitle = Chair { $seat } · language model
+
+# Under the chair sheet's title, for a chair no model plays yet.
+ChairAbout = Choose in peace: nothing starts until you press Seat.
+
+# Under the chair sheet's title, for a chair a model already plays.
+ChairAboutSeated = A change takes effect once you press Apply.
+
+# The chair sheet with no adapter in the settings file yet.
+ChairEmpty = No language model is set up on this computer yet. Add an adapter here: programs found on this computer are offered first, then the APIs.
+
+# The chair sheet when the settings file cannot be used. `$reason` why.
+# Arguments: reason
+ChairFileRefused = The settings file for language models cannot be used: { $reason }
+
+# The chair sheet's first row: what the model is played through.
+ChairAdapter = Adapter
+
+# The adapter select with no adapter to choose.
+ChairAdapterNone = No adapter yet
+
+# Why a select of the chair sheet is off while there is no adapter.
+ChairAdapterFirst = Add an adapter first.
+
+# Opens the list of ready-made adapters to add.
+ChairAdd = Add
+
+# Why Add is off: nothing is left to add.
+ChairAddAll = Every adapter this build knows is already set up.
+
+# An adapter to add whose program was found. `$name` the program, `$version` its version.
+# Arguments: name, version
+ChairAddFound = { $name } · found, version { $version }
+
+# An adapter to add whose program was found without a version. `$name` the program.
+# Arguments: name
+ChairAddFoundPlain = { $name } · found on this computer
+
+# An adapter to add that plays through an API. `$name` the provider.
+# Arguments: name
+ChairAddApi = { $name } · API, needs a key
+
+# The chair sheet's second row: how the adapter gets in.
+ChairAccess = Access
+
+# An adapter's program was found. `$name` the program and its version.
+# Arguments: name
+ChairCliReady = { $name } found. It plays on its own sign-in, no key needed.
+
+# An adapter's program was not found. `$name` the program.
+# Arguments: name
+ChairCliMissing = { $name } was not found on this computer.
+
+# Under a program that was not found.
+ChairCliInstall = Install it and sign in there, then check again.
+
+# An adapter whose program the settings file names itself. `$name` the program.
+# Arguments: name
+ChairCliCommand = { $name }, by the program the settings file names:
+
+# While this computer is searched for programs.
+ChairLooking = Looking for installed programs…
+
+# An adapter that plays through a server on this computer.
+ChairLocalReady = A server on this computer, no key needed.
+
+# What a local server lists. `$url` its address, `$count` how many models.
+# Arguments: url, count
+ChairServerListed =
+    { $count ->
+        [one] { $url } lists { $count } model.
+       *[other] { $url } lists { $count } models.
+    }
+
+# A local server that does not answer. `$url` its address.
+# Arguments: url
+ChairServerSilent = Nothing answers at { $url }. Start the server, then check again.
+
+# A local server asked and not answered yet. `$url` its address.
+# Arguments: url
+ChairServerAsking = Asking { $url } for its models…
+
+# Under a key found in the environment. `$host` where the adapter plays.
+# Arguments: host
+ChairApiAt = Plays through { $host }.
+
+# A key is kept for the adapter. `$host` the host it goes to.
+# Arguments: host
+ChairKeyKept = A key for { $host } is kept in this computer's credential store.
+
+# No key is kept for the adapter. `$host` the host.
+# Arguments: host
+ChairKeyMissing = No key for { $host } yet. One pasted here goes to this computer's credential store, never into a file.
+
+# Keeps the chosen model and effort as the adapter's own, in the settings file.
+ChairKeep = Keep as this adapter's default
+
+# Why that is off: nothing differs.
+ChairKeepNothing = Model and effort are this adapter's default already.
+
+# The chair sheet's deck row.
+ChairDeck = Deck
+
+# A deck every install brings. `$name` its name.
+# Arguments: name
+ChairDeckBuiltIn = { $name } · built in
+
+# Over what was found on this computer.
+ChairOnThisComputer = On this computer
+
+# Looks for installed programs again.
+ChairRecheck = Check again
+
+# Why Seat is off: no adapter.
+ChairSeatNoAdapter = Add an adapter first: a program found on this computer, or an API with its key.
+
+# Why Apply is off: nothing was changed.
+ChairNothingChanged = Nothing changed.
 
 # The host's Leave, asked (DESIGN-v5 §5). `$name` the table's name.
 # Arguments: name
@@ -10333,33 +10607,35 @@ GatewayNoneSaved = No community gateways saved yet
 # Under the empty gateway list.
 GatewayNoneSavedHint = Add a gateway address below to connect and play online.
 
-# The create-table sheet: the 40-life commander template.
-CreateTemplateCommander = 40 life · Legendary commander
+# The create-table sheet: what the commander template is, under the
+# numbers it starts with.
+CreateTemplateCommander = Legendary commander
 
-# The create-table sheet: the 20-life duel template.
-CreateTemplateDuel = 20 life · Classic 1v1 duel
+# The create-table sheet: what the duel template is.
+CreateTemplateDuel = Classic 1v1 duel
 
-# The create-table sheet: the five-lands template.
-CreateTemplateFiveLand = 20 life · 5 basic lands in play
+# The create-table sheet: what the five-lands template is.
+CreateTemplateFiveLand = 5 basic lands in play
 
-# The create-table sheet: the mixed-formats template.
-CreateTemplateMixed = 20 life · Any deck format welcome
+# The create-table sheet: what the mixed-formats template is.
+CreateTemplateMixed = Any deck format welcome
 
-# The create-table sheet's seats badge.
-# Arguments: count
-CreateSeats = { $count } seats
+# The create-table sheet's row of what the template brings (starting life,
+# free mulligans), with Adjust at its end.
+CreateRules = Starting rules
 
-# The create-table sheet's access badge with a password.
-CreatePasswordProtected = Password-protected
+# The create-table sheet's row of the password and of who may watch.
+CreateAccess = Access
 
-# The create-table sheet's access badge without a password.
-CreatePublic = Public
+# The starting life, inside the create-table sheet's Adjust box.
+CreateLife = Life
 
-# The create-table sheet's first section.
-CreateSectionTable = Table & Seats
+# The free mulligans, inside the create-table sheet's Adjust box.
+CreateMulligans = Mulligans
 
-# The create-table sheet's first section, explained.
-CreateSectionTableAbout = Table name in the lobby and number of seats at the table
+# The loop rule, inside the create-table sheet's Adjust box: the caption of
+# its three choices.
+CreateLoops = Loops
 
 # The seat count hint for two seats.
 CreateSeatHintTwo = 1v1 Duel
@@ -10373,37 +10649,13 @@ CreateSeatHintFour = Classic 4-player Pod
 # The seat count hint for more seats.
 CreateSeatHintMany = Large Multiplayer Table
 
-# The create-table sheet's second section.
-CreateSectionMode = Game Mode & Starting Rules
-
-# The create-table sheet's second section, explained.
-CreateSectionModeAbout = Choose a format preset and fine-tune starting life or mulligans
-
-# The create-table sheet's third section offline.
-CreateSectionAccessOffline = Spectators & Table Access
-
-# The create-table sheet's third section online.
-CreateSectionAccess = Time Control & Access
-
-# The create-table sheet's third section offline, explained.
-CreateSectionAccessOfflineAbout = Spectator permissions for your match (password & decision clock apply to online tables)
-
-# The create-table sheet's third section online, explained.
-CreateSectionAccessAbout = Spectator permissions, password protection, and decision clock
-
-# The create-table sheet's spectators badge when they may watch.
-CreateSpectatorsAllowed = Spectators allowed
 # Automatic repetition handling in the create-table rules.
-TableLoopDetection = Loop detection
 TableLoopsOff = Off
 TableLoopsBreak = Break the loop
 TableLoopsDraw = Draw
 TableLoopsOffHint = No automatic loop detection. You can still agree to a draw.
 TableLoopsBreakHint = House rule: a detected endless loop runs once, then is interrupted.
 TableLoopsDrawHint = A detected mandatory endless loop ends the game in a draw.
-
-# The create-table sheet's spectators badge when they may not.
-CreateNoSpectators = No spectators
 
 # The replay list's sort: newest first.
 ReplaysSortNewest = Newest
@@ -10861,7 +11113,18 @@ ChallengePendingResult = Your last result is being checked. Refresh to see the c
 ChallengeSectionProgress = Your progress
 ChallengeArchiveTitle = Archive
 ChallengeStatPlayer = Player
-ChallengePrivacy = Public ranking
+# A task's facts as three tiles: the turn its Tactician goal asks for, the
+# play time to plan, and what is left of its time.
+ChallengeFactGoal = Tactician goal
+# Arguments: turn
+ChallengeFactTurn = Turn { $turn }
+ChallengeFactTime = Active play time
+ChallengeFactLeft = Until it closes
+# Under a task's own numbers, where a completed task says when it was won.
+ChallengeNotCompleted = Not completed yet
+# The places a ranking's page shows, between its two page buttons.
+# Arguments: first, last
+ChallengePlaces = Places { $first }–{ $last }
 
 # Tower Echoes: authority-owned expeditions played at gateways.
 EchoesTitle = Tower Echoes

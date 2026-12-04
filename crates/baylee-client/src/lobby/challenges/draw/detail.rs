@@ -1,16 +1,30 @@
 //! One task: what it asks, where the player stands, the way in, and the rankings.
 //!
-//! The task's own card reads top to bottom as a player decides: the task,
-//! their progress, the one primary action with its two lesser ones, then
-//! consent and the long explanations. The rankings stand beside it as a table.
+//! The task's own card reads top to bottom as a player decides: the task and
+//! its three facts, their progress, the one primary action with its two
+//! lesser ones, then consent and the long explanations. The rankings stand
+//! beside it as a table of their own height.
+//!
+//! Nothing on the page moves while an answer of Central's is out. What the
+//! calendar already told stands at once, the own numbers hold their places
+//! until they are known, and a ranking keeps its rows, drawn as old, until
+//! the board or page asked for replaces them.
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use crate::hud::tf_bold;
+use crate::hud::{glyph, tf_bold};
 use baylee_client_core::challenges::presentation as formatting;
 
 /// The height of the task's landscape, at the default text step.
 const BANNER: f32 = 104.0;
 
+/// The least height of the ranking's own list beside the task's card: seven
+/// rows, so a short card still shows a ranking and not a slit.
+const RANKING_ROWS: f32 = 7.0;
+
+/// How far a ranking's rows fade while the board or page asked for is out.
+const STALE: f32 = 0.42;
+
+#[allow(clippy::too_many_arguments)] // the page's one entry: its model, task and memory
 pub(super) fn draw(
     commands: &mut Commands,
     root: Entity,
@@ -18,11 +32,12 @@ pub(super) fn draw(
     lang: Lang,
     model: &State,
     task: &api::Challenge,
+    scrolled: &Scrolled,
 ) {
     let stacked = !layout::wide(kit);
     let columns = layout::split(commands, root, kit, stacked);
     let card = layout::section(commands, columns, kit);
-    layout::share(commands, card, stacked, 1.2);
+    layout::share(commands, card, stacked, 1.0);
     let board = layout::section(commands, columns, kit);
     layout::share(commands, board, stacked, 1.0);
     for section in [card, board] {
@@ -35,12 +50,13 @@ pub(super) fn draw(
             });
     }
     brief(commands, card, kit, lang, model, task);
+    facts(commands, card, kit, lang, task);
     progress(commands, card, kit, lang, model);
     launch(commands, card, kit, lang, model, task);
     answers(commands, card, kit, lang, model);
     privacy(commands, card, kit, lang, model);
     more(commands, card, kit, lang, model, task);
-    rankings(commands, board, kit, lang, model);
+    rankings(commands, board, kit, lang, model, scrolled, stacked);
 }
 
 /// The task itself: its landscape, kind and state, its name, what to do.
@@ -88,80 +104,103 @@ fn brief(
         words(&task.description.instructions, lang),
         tokens::INK,
     );
-    let goal = layout::inset(commands, card, kit);
-    let target = crate::lobby::parts::glyph_line(
-        commands,
-        kit,
-        crate::hud::glyph::BULLSEYE,
-        &Phrase::ChallengeTarget.fill(
-            lang,
-            &[
-                &task.description.target_turn.to_string(),
-                &task.description.expected_minutes.to_string(),
-            ],
-        ),
-        tokens::ACCENT,
-    );
-    commands.entity(goal).add_child(target);
-    presentation::calendar(commands, goal, kit, lang, period);
-    if !task.withdrawn {
-        presentation::countdown(commands, goal, kit, lang, period.ends_at);
-    }
 }
 
+/// What a player weighs before starting, as three equal tiles: the turn the
+/// Tactician goal asks for, the play time to plan, and what is left of the
+/// task's time. Its two dates stand under them once, in full.
+fn facts(commands: &mut Commands, card: Entity, kit: Kit, lang: Lang, task: &api::Challenge) {
+    let period = task.description.period;
+    let band = layout::split(commands, card, kit, layout::tight(kit));
+    layout::fact(
+        commands,
+        band,
+        kit,
+        glyph::BULLSEYE,
+        &Phrase::ChallengeFactTurn.fill(lang, &[&task.description.target_turn.to_string()]),
+        Phrase::ChallengeFactGoal.text(lang),
+    );
+    layout::fact(
+        commands,
+        band,
+        kit,
+        glyph::HOURGLASS,
+        &Phrase::ChallengeMinutes.fill(lang, &[&task.description.expected_minutes.to_string()]),
+        Phrase::ChallengeFactTime.text(lang),
+    );
+    if !task.withdrawn {
+        presentation::countdown_fact(commands, band, kit, lang, period.ends_at);
+    }
+    presentation::calendar(commands, card, kit, lang, period);
+}
+
+/// The player's own numbers on this task, and whether it is won. While they
+/// are on their way the three cells and the line under them hold their
+/// places, so the answer fills them in and moves nothing.
 fn progress(commands: &mut Commands, card: Entity, kit: Kit, lang: Lang, model: &State) {
-    let Some(progress) = &model.personal else {
+    let known = model.personal.as_ref();
+    if known.is_none() && !model.awaiting_personal() {
         return;
-    };
+    }
     layout::caption(
         commands,
         card,
         kit,
         Phrase::ChallengeSectionProgress.text(lang),
     );
-    let best = progress
-        .best_turn
-        .map_or_else(|| "—".into(), |turn| turn.to_string());
+    let number = |value: Option<u32>| value.map_or_else(|| "—".into(), |n| n.to_string());
     let band = layout::split(commands, card, kit, false);
     for (icon, caption, value) in [
         (
-            crate::hud::glyph::PLAY,
+            glyph::PLAY,
             Phrase::ChallengeStatStarts,
-            progress.starts.to_string(),
+            number(known.map(|p| p.starts)),
         ),
         (
-            crate::hud::glyph::CLOSE,
+            glyph::CLOSE,
             Phrase::ChallengeStatFailures,
-            progress.failures.to_string(),
+            number(known.map(|p| p.failures)),
         ),
-        (crate::hud::glyph::FINISH, Phrase::ChallengeStatBest, best),
+        (
+            glyph::FINISH,
+            Phrase::ChallengeStatBest,
+            number(known.and_then(|p| p.best_turn)),
+        ),
     ] {
         crate::lobby::parts::stat(commands, band, kit, icon, &value, caption.text(lang));
     }
-    if let Some(at) = progress.completed_at {
-        let message = format!(
-            "{} · {} UTC",
-            Phrase::ChallengeCompleted.text(lang),
-            formatting::date(at, lang)
-        );
-        let completed = crate::lobby::parts::glyph_line(
-            commands,
-            kit,
-            crate::hud::glyph::CHECK,
-            &message,
-            tokens::ACCENT,
-        );
-        commands.entity(card).add_child(completed);
-    }
-    if progress.hint_level > 0 {
+    let state = row(commands, card, kit);
+    let (icon, message, ink) = match known {
+        Some(progress) => match progress.completed_at {
+            Some(at) => (
+                glyph::CHECK,
+                format!(
+                    "{} · {} UTC",
+                    Phrase::ChallengeCompleted.text(lang),
+                    formatting::date(at, lang)
+                ),
+                tokens::ACCENT,
+            ),
+            None => (
+                glyph::CLOCK,
+                Phrase::ChallengeNotCompleted.text(lang).to_string(),
+                tokens::MUTED,
+            ),
+        },
+        // The line's height, held for the words that are still out.
+        None => (' ', String::from(" "), tokens::MUTED),
+    };
+    let line = crate::lobby::parts::glyph_line(commands, kit, icon, &message, ink);
+    commands.entity(state).add_child(line);
+    if known.is_some_and(|progress| progress.hint_level > 0) {
         let assisted = crate::lobby::parts::glyph_line(
             commands,
             kit,
-            crate::hud::glyph::INFO,
+            glyph::INFO,
             Phrase::ChallengeAssisted.text(lang),
             tokens::MUTED,
         );
-        commands.entity(card).add_child(assisted);
+        commands.entity(state).add_child(assisted);
     }
 }
 
@@ -174,7 +213,7 @@ fn launch(
     model: &State,
     task: &api::Challenge,
 ) {
-    if task.withdrawn || model.personal.is_none() {
+    if task.withdrawn || (model.personal.is_none() && !model.awaiting_personal()) {
         return;
     }
     let actions = row(commands, card, kit);
@@ -262,64 +301,61 @@ fn answers(commands: &mut Commands, card: Entity, kit: Kit, lang: Lang, model: &
     }
 }
 
-/// Consent stays beside its control: what listing means, and the switch.
+/// Consent as a setting's row: what the switch stands at in words, the
+/// switch at the row's end, and under them what listing means. The switch
+/// slides (`controls::toggle`) and answers the press at once; the model puts
+/// it back if Central never heard of it.
 fn privacy(commands: &mut Commands, card: Entity, kit: Kit, lang: Lang, model: &State) {
-    if model.personal.is_none() {
+    if model.personal.is_none() && !model.awaiting_personal() {
         return;
     }
     layout::rule(commands, card);
-    layout::caption(commands, card, kit, Phrase::ChallengePrivacy.text(lang));
-    let stacked = layout::tight(kit);
-    let line = layout::split(commands, card, kit, stacked);
+    let line = row(commands, card, kit);
     commands.entity(line).entry::<Node>().and_modify(|mut n| {
-        n.align_items = AlignItems::Center;
+        n.flex_wrap = FlexWrap::NoWrap;
     });
-    let consent = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                flex_basis: px_fixed(0.0),
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(line).add_child(consent);
-    if stacked {
-        commands
-            .entity(consent)
-            .entry::<Node>()
-            .and_modify(|mut n| {
-                n.width = percent(100);
-                n.flex_basis = Val::Auto;
-            });
-    }
-    layout::prose(
+    let state = crate::lobby::parts::marked_line(
         commands,
-        consent,
         kit,
-        Phrase::ChallengeConsent.text(lang),
-        tokens::MUTED,
-    );
-    button(
-        commands,
-        line,
-        kit,
+        glyph::EYE,
         if model.listed {
             Phrase::ChallengeListed
         } else {
             Phrase::ChallengePrivate
         }
         .text(lang),
-        Action::Visibility,
-        model,
-        Weight::Secondary,
+        kit.m.text,
+        if model.listed {
+            tokens::ACCENT
+        } else {
+            tokens::INK
+        },
     );
+    let spacer = crate::lobby::parts::grow(commands);
+    let action = Action::Visibility;
+    let switch = controls::toggle(
+        commands,
+        kit,
+        model.listed,
+        (
+            Press::Challenges(action),
+            super::super::keys::stop(action, model),
+        ),
+    );
+    Held::of(model, action, lang).apply(commands, kit, switch, false);
+    commands.entity(line).add_children(&[state, spacer, switch]);
+    layout::prose(
+        commands,
+        card,
+        kit,
+        Phrase::ChallengeConsent.text(lang),
+        tokens::MUTED,
+    );
+    layout::rule(commands, card);
 }
 
-/// The long reads, folded: the supplied deck and how a task is scored.
+/// The long reads, folded: the supplied deck and how a task is scored, as
+/// two equal doors.
 fn more(
     commands: &mut Commands,
     card: Entity,
@@ -328,26 +364,23 @@ fn more(
     model: &State,
     task: &api::Challenge,
 ) {
-    layout::rule(commands, card);
-    let folds = row(commands, card, kit);
-    button(
-        commands,
-        folds,
-        kit,
-        Phrase::ChallengeDeck.text(lang),
-        Action::Deck,
-        model,
-        Weight::Ghost,
-    );
-    button(
-        commands,
-        folds,
-        kit,
-        Phrase::ChallengeRulesToggle.text(lang),
-        Action::Rules,
-        model,
-        Weight::Ghost,
-    );
+    let stacked = layout::tight(kit);
+    let folds = layout::split(commands, card, kit, stacked);
+    for (phrase, action) in [
+        (Phrase::ChallengeDeck, Action::Deck),
+        (Phrase::ChallengeRulesToggle, Action::Rules),
+    ] {
+        let door = button(
+            commands,
+            folds,
+            kit,
+            phrase.text(lang),
+            action,
+            model,
+            Weight::Ghost,
+        );
+        layout::share(commands, door, stacked, 1.0);
+    }
     if model.show_deck {
         let list = layout::inset(commands, card, kit);
         layout::caption(commands, list, kit, Phrase::ChallengeDeck.text(lang));
@@ -368,56 +401,53 @@ fn more(
     }
 }
 
-fn rankings(commands: &mut Commands, scores: Entity, kit: Kit, lang: Lang, model: &State) {
-    presentation::title(
+/// The rankings: their head, the three boards as one segmented control, the
+/// column names, the scores in a list of their own, and the pages at the foot.
+///
+/// Beside the task's card the list takes the card's height and scrolls in
+/// itself, so thirty scores, nine or none leave the page as tall as it was
+/// and the pager where it stood. Under the card, in a narrow window, it runs
+/// with the page.
+fn rankings(
+    commands: &mut Commands,
+    scores: Entity,
+    kit: Kit,
+    lang: Lang,
+    model: &State,
+    scrolled: &Scrolled,
+    stacked: bool,
+) {
+    let (head, _) = crate::lobby::parts::title_lockup(
         commands,
-        scores,
         kit,
-        crate::hud::glyph::TROPHY,
+        glyph::TROPHY,
         Phrase::ChallengeBoards.text(lang),
     );
+    commands.entity(scores).add_child(head);
     board_tabs(commands, scores, kit, lang, model);
-    standings(commands, scores, kit, lang, model);
-    if !model.standings.is_empty() {
-        let space = crate::lobby::parts::grow(commands);
-        commands.entity(scores).add_child(space);
-    }
-    pager(commands, scores, kit, lang, model);
-}
-
-/// The three rankings as equal tabs; the one shown is the primary.
-fn board_tabs(commands: &mut Commands, scores: Entity, kit: Kit, lang: Lang, model: &State) {
-    let tabs = layout::split(commands, scores, kit, false);
-    let mut tab_kit = kit;
-    tab_kit.m.text = kit.m.small;
-    for (board, phrase) in [
-        (api::Board::FirstWin, Phrase::ChallengeFirst),
-        (api::Board::BestTurns, Phrase::ChallengeTurns),
-        (api::Board::Sprint, Phrase::ChallengeTime),
-    ] {
-        let tab = button(
-            commands,
-            tabs,
-            tab_kit,
-            phrase.text(lang),
-            Action::Board(board),
-            model,
-            if model.board == board {
-                Weight::Primary
-            } else {
-                Weight::Secondary
-            },
-        );
-        layout::share(commands, tab, false, 1.0);
-    }
-}
-
-/// The ranking as one table: the column names once, then a line per score.
-fn standings(commands: &mut Commands, scores: Entity, kit: Kit, lang: Lang, model: &State) {
     let table = Columns::of(kit);
+    // The column names keep to the rows' width: beside the card the rows
+    // leave the list's bar its gutter, and so do their names.
+    let names = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_shrink: 0.0,
+                padding: UiRect::right(px_fixed(if stacked {
+                    0.0
+                } else {
+                    crate::lobby::scrollbars::slim_gutter(false)
+                })),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(scores).add_child(names);
     table.line(
         commands,
-        scores,
+        names,
         kit,
         [
             Phrase::ChallengeStatRank.text(lang),
@@ -429,22 +459,118 @@ fn standings(commands: &mut Commands, scores: Entity, kit: Kit, lang: Lang, mode
         Tone::Head,
         None,
     );
-    if model.standings.is_empty() && !model.blocking() {
-        // No score yet: the ranking says so in its middle, under a cup,
-        // as every empty list of the lobby does.
-        let empty = crate::shellkit::states::empty(
-            commands,
-            kit,
-            crate::hud::glyph::TROPHY,
-            Phrase::ChallengeNoScores.text(lang),
-            None,
-        );
-        commands.entity(empty).entry::<Node>().and_modify(|mut n| {
+    let floor = kit.m.control * RANKING_ROWS;
+    let list = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::default(),
+        ))
+        .id();
+    standings(commands, list, kit, lang, model, table);
+    if stacked {
+        commands
+            .entity(list)
+            .entry::<Node>()
+            .and_modify(move |mut n| n.min_height = px_fixed(floor));
+        commands.entity(scores).add_child(list);
+    } else {
+        commands
+            .entity(list)
+            .insert((
+                Scrollable(List::Standings),
+                ScrollPosition(Vec2::new(0.0, scrolled.get(List::Standings))),
+                crate::lobby::scrollbars::BarWasUp(scrolled.bar(List::Standings)),
+            ))
+            .entry::<Node>()
+            .and_modify(|mut n| {
+                n.flex_shrink = 1.0;
+                n.overflow = Overflow::scroll_y();
+            });
+        let band = crate::lobby::scrollbars::band_slim_stable(commands, list, false);
+        commands
+            .entity(band)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                // A height of its own, so the card asks for seven rows and
+                // not for every score it holds (an item that may grow is
+                // measured by its content otherwise); it grows from there to
+                // the height the task's card gives the line.
+                n.height = px_fixed(floor);
+                n.min_height = px_fixed(floor);
+                n.flex_grow = 1.0;
+                n.flex_shrink = 0.0;
+            });
+        commands.entity(scores).add_child(band);
+    }
+    pager(commands, scores, kit, lang, model);
+}
+
+const BOARDS: [(api::Board, Phrase); 3] = [
+    (api::Board::FirstWin, Phrase::ChallengeFirst),
+    (api::Board::BestTurns, Phrase::ChallengeTurns),
+    (api::Board::Sprint, Phrase::ChallengeTime),
+];
+
+/// The three rankings as one segmented control across the card.
+fn board_tabs(commands: &mut Commands, scores: Entity, kit: Kit, lang: Lang, model: &State) {
+    let names = BOARDS.map(|(_, phrase)| phrase.text(lang));
+    let shown = BOARDS
+        .iter()
+        .position(|(board, _)| *board == model.board)
+        .unwrap_or(0);
+    let tabs = controls::segmented(commands, kit, &names, shown, |index| {
+        let action = Action::Board(BOARDS[index].0);
+        (
+            Press::Challenges(action),
+            super::super::keys::stop(action, model),
+            crate::shellkit::focus::Current(index == shown),
+        )
+    });
+    commands.entity(tabs).entry::<Node>().and_modify(|mut n| {
+        n.width = percent(100);
+        n.flex_shrink = 0.0;
+    });
+    Held::of(model, Action::Board(model.board), lang).apply(commands, kit, tabs, true);
+    commands.entity(scores).add_child(tabs);
+}
+
+/// The scores of the page shown, a line each; a cup and one sentence where
+/// there are none; rows of bars while the first are on their way.
+fn standings(
+    commands: &mut Commands,
+    list: Entity,
+    kit: Kit,
+    lang: Lang,
+    model: &State,
+    table: Columns,
+) {
+    if model.standings.is_empty() {
+        let place = if model.blocking() {
+            crate::shellkit::states::skeleton(commands, kit, 6)
+        } else {
+            // No score yet: the ranking says so in its middle, under a cup,
+            // as every empty list of the lobby does.
+            crate::shellkit::states::empty(
+                commands,
+                kit,
+                glyph::TROPHY,
+                Phrase::ChallengeNoScores.text(lang),
+                None,
+            )
+        };
+        commands.entity(place).entry::<Node>().and_modify(|mut n| {
             n.width = percent(100);
             n.flex_grow = 1.0;
             n.justify_content = JustifyContent::Center;
         });
-        commands.entity(scores).add_child(empty);
+        commands.entity(list).add_child(place);
+        return;
     }
     for score in &model.standings {
         let name = score.tag.map_or_else(
@@ -458,7 +584,7 @@ fn standings(commands: &mut Commands, scores: Entity, kit: Kit, lang: Lang, mode
         };
         table.line(
             commands,
-            scores,
+            list,
             kit,
             [
                 &score.rank.to_string(),
@@ -467,42 +593,80 @@ fn standings(commands: &mut Commands, scores: Entity, kit: Kit, lang: Lang, mode
                 &score.failures.to_string(),
                 &formatting::elapsed(score.milliseconds),
             ],
-            if score.own { Tone::Own } else { Tone::Other },
+            match (model.stale, score.own) {
+                (true, _) => Tone::Old,
+                (false, true) => Tone::Own,
+                (false, false) => Tone::Other,
+            },
             usize::try_from(score.rank).ok(),
         );
     }
 }
 
-/// The ranking's pages: back on the left, on on the right.
+/// The ranking's pages at the card's foot: back on the left, the places
+/// shown in the middle, on on the right. The foot keeps its height on a
+/// ranking of one page, so the list above ends where it always does.
 fn pager(commands: &mut Commands, scores: Entity, kit: Kit, lang: Lang, model: &State) {
     let previous = model.offset > 0;
     let next = model.standings.len() == api::PAGE_SIZE && model.offset < 3000;
-    if previous || next {
-        let pager = row(commands, scores, kit);
-        if previous {
-            button(
-                commands,
-                pager,
-                kit,
-                Phrase::ChallengePrevious.text(lang),
-                Action::Page(false),
-                model,
-                Weight::Secondary,
-            );
-        }
-        let spacer = crate::lobby::parts::grow(commands);
-        commands.entity(pager).add_child(spacer);
-        if next {
-            button(
-                commands,
-                pager,
-                kit,
-                Phrase::ChallengeNext.text(lang),
-                Action::Page(true),
-                model,
-                Weight::Secondary,
-            );
-        }
+    let foot = row(commands, scores, kit);
+    commands
+        .entity(foot)
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.flex_wrap = FlexWrap::NoWrap;
+            n.min_height = px_fixed(kit.m.control.max(kit.m.hit));
+        });
+    let side = |commands: &mut Commands, end: JustifyContent| {
+        let side = commands
+            .spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: px_fixed(0.0),
+                    min_width: px_fixed(0.0),
+                    justify_content: end,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(foot).add_child(side);
+        side
+    };
+    let left = side(commands, JustifyContent::FlexStart);
+    if !model.standings.is_empty() {
+        let first = model.offset + 1;
+        let last = model.offset + u32::try_from(model.standings.len()).unwrap_or(0);
+        label(
+            commands,
+            foot,
+            kit,
+            &Phrase::ChallengePlaces.fill(lang, &[&first.to_string(), &last.to_string()]),
+            tokens::MUTED,
+        );
+    }
+    let right = side(commands, JustifyContent::FlexEnd);
+    if previous {
+        button(
+            commands,
+            left,
+            kit,
+            Phrase::ChallengePrevious.text(lang),
+            Action::Page(false),
+            model,
+            Weight::Secondary,
+        );
+    }
+    if next {
+        button(
+            commands,
+            right,
+            kit,
+            Phrase::ChallengeNext.text(lang),
+            Action::Page(true),
+            model,
+            Weight::Secondary,
+        );
     }
 }
 
@@ -515,6 +679,8 @@ enum Tone {
     Other,
     /// The player's own score.
     Own,
+    /// A score of the board or page just left, standing until the answer.
+    Old,
 }
 
 /// The ranking table's columns: rank, player, turns, failures, time. The
@@ -525,9 +691,9 @@ struct Columns([f32; 5]);
 impl Columns {
     fn of(kit: Kit) -> Self {
         Self(if layout::tight(kit) {
-            [44.0, 0.0, 48.0, 88.0, 84.0]
+            [44.0, 0.0, 44.0, 88.0, 80.0]
         } else {
-            [60.0, 0.0, 64.0, 124.0, 116.0]
+            [56.0, 0.0, 52.0, 112.0, 96.0]
         })
     }
 
@@ -583,7 +749,11 @@ impl Columns {
                     place,
                     kit.m.px(width),
                     kit.m.text,
-                    tokens::INK,
+                    if tone == Tone::Old {
+                        tokens::INK.with_alpha(STALE)
+                    } else {
+                        tokens::INK
+                    },
                 );
                 commands.entity(line).add_child(cell);
                 continue;
@@ -592,40 +762,48 @@ impl Columns {
             let font = match tone {
                 Tone::Head => tf_bold(kit.fonts, kit.m.small),
                 Tone::Own if name => tf_bold(kit.fonts, kit.m.text),
-                Tone::Other | Tone::Own => tf(kit.fonts, kit.m.text),
+                Tone::Other | Tone::Own | Tone::Old => tf(kit.fonts, kit.m.text),
             };
             let ink = match tone {
                 Tone::Head => tokens::MUTED,
                 Tone::Own if name => tokens::ACCENT,
                 Tone::Other | Tone::Own => tokens::INK,
+                Tone::Old => tokens::INK.with_alpha(STALE),
             };
             let text = if tone == Tone::Head {
                 text.to_uppercase()
             } else {
                 text.to_string()
             };
-            let cell = commands
-                .spawn((
-                    Text::new(text),
-                    font,
-                    TextColor(ink),
-                    TextLayout::no_wrap().with_justify(if index < 2 {
-                        Justify::Left
-                    } else {
-                        Justify::Right
-                    }),
-                    Node {
-                        width: if name { Val::Auto } else { kit.m.px(width) },
-                        flex_grow: if name { 1.0 } else { 0.0 },
-                        flex_shrink: if name { 1.0 } else { 0.0 },
-                        flex_basis: if name { px_fixed(0.0) } else { Val::Auto },
-                        min_width: px_fixed(0.0),
-                        overflow: Overflow::clip(),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
+            let cell = if name {
+                layout::clipped(commands, font, &text, ink)
+            } else {
+                // A number stands at its column's right edge, under the
+                // right end of its name: the cell places it, since a line
+                // that does not wrap has no width to be justified in.
+                commands
+                    .spawn((
+                        Node {
+                            width: kit.m.px(width),
+                            flex_shrink: 0.0,
+                            justify_content: if index == 0 {
+                                JustifyContent::FlexStart
+                            } else {
+                                JustifyContent::FlexEnd
+                            },
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_child((
+                        Text::new(text),
+                        font,
+                        TextColor(ink),
+                        TextLayout::no_wrap(),
+                        Pickable::IGNORE,
+                    ))
+                    .id()
+            };
             commands.entity(line).add_child(cell);
         }
         commands.entity(root).add_child(line);

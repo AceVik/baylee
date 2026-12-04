@@ -30,13 +30,63 @@ pub(super) const SEED: &str = "424242";
 const IDLE_EXIT_SECS: &str = "12";
 /// How long a closing client may take.
 const CLOSING: Duration = Duration::from_secs(60);
-/// A whole game takes two to five minutes; an instrumented client is slower.
-pub(super) const LONGEST_GAME: Duration = Duration::from_secs(600);
-/// A game that shows nothing new for this long has a question the scene cannot
-/// answer.
-const STUCK: Duration = Duration::from_secs(45);
 
-type Scene = fn(&Client, &Path) -> Result<()>;
+/// How many pixels the scenes draw and the time they give a game, by the
+/// renderer this machine draws with ([`Pace::of`]).
+///
+/// A software rasteriser draws a few frames a second where a GPU draws sixty
+/// (lavapipe in a Linux VM; WARP on Windows on Arm took about ten seconds a
+/// harness step at 1440 × 900, 04.12.2026), and every click, scroll and
+/// reading of the harness waits for a frame. The scenes take the same steps
+/// there and lay out the same 1440 × 900 window, in logical pixels; it is
+/// drawn at scale 0.5, a quarter of the pixels (`BAYLEE_DEV_SCALE`, which the
+/// layout never reads), and a game gets more time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Pace {
+    /// The window's scale factor (`BAYLEE_DEV_SCALE`): physical pixels per
+    /// logical one.
+    pub scale: &'static str,
+    /// A game that shows nothing new for this long has a question the scene
+    /// cannot answer.
+    pub stuck: Duration,
+    /// The longest a whole game may take before the scene gives up on it.
+    pub game: Duration,
+}
+
+impl Pace {
+    /// On a GPU: a whole game takes two to five minutes, an instrumented
+    /// client is slower.
+    pub const GPU: Self = Self {
+        scale: "1",
+        stuck: Duration::from_secs(45),
+        game: Duration::from_secs(600),
+    };
+    /// On a CPU adapter.
+    pub const SOFTWARE: Self = Self {
+        scale: "0.5",
+        stuck: Duration::from_mins(3),
+        game: Duration::from_mins(60),
+    };
+
+    /// The pace for the adapter a client's `/health` names: [`Self::SOFTWARE`]
+    /// where it says the adapter rasterises on the CPU, else [`Self::GPU`].
+    pub fn of(health: &Value) -> Self {
+        if health["adapter"]["software"] == Value::Bool(true) {
+            Self::SOFTWARE
+        } else {
+            Self::GPU
+        }
+    }
+
+    /// The pace of the running `client`'s adapter.
+    pub fn asked(client: &Client) -> Result<Self> {
+        Ok(Self::of(
+            &client.devctl().get("health", Duration::from_secs(10))?,
+        ))
+    }
+}
+
+type Scene = fn(&Client, &Path, Pace) -> Result<()>;
 
 const SCENES: [(&str, Scene); 5] = [
     ("the lobby and the settings", lobby_and_settings),
@@ -55,7 +105,7 @@ pub fn scenes(
     work: &Path,
     only: Option<usize>,
 ) -> Result<()> {
-    warm_up(client, work)?;
+    let pace = warm_up(client, work)?;
     for (at, (name, scene)) in SCENES.iter().enumerate() {
         if only.is_some_and(|only| only != at) {
             continue;
@@ -71,6 +121,7 @@ pub fn scenes(
             )?;
         }
         let mut launch = Launch::new()
+            .env("BAYLEE_DEV_SCALE", pace.scale)
             .env(
                 "LLVM_PROFILE_FILE",
                 &raw.join("%m_%p.profraw").to_string_lossy(),
@@ -81,7 +132,7 @@ pub fn scenes(
             launch = launch.env("BAYLEE_DEV_SEAT_BOARD", &board(root)?);
         }
         let running = Client::start(client, &launch, &dir)?;
-        scene(&running, root).with_context(|| format!("{name}: {}", last_state(&running)))?;
+        scene(&running, root, pace).with_context(|| format!("{name}: {}", last_state(&running)))?;
         running.finish(CLOSING)?;
     }
     Ok(())
@@ -98,7 +149,12 @@ const WARMING: Duration = Duration::from_secs(300);
 /// harness waits for an answer, so the first scene stopped before it began
 /// (27.11.2026); the scenes then find the shaders cached. Its counts are not
 /// kept: it is stopped, not closed, and writes them nowhere the merge reads.
-fn warm_up(client: &Path, work: &Path) -> Result<()> {
+///
+/// It lays out the scenes' window and draws it at [`Pace::SOFTWARE`]'s
+/// scale: the number of pixels compiles no other shader, and on a software
+/// rasteriser more of them only draw the frames slower. What it answers is
+/// the scenes' [`Pace`], from the adapter its `/health` names.
+fn warm_up(client: &Path, work: &Path) -> Result<Pace> {
     let dir = work.join("warm-up");
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir)?;
@@ -114,6 +170,8 @@ fn warm_up(client: &Path, work: &Path) -> Result<()> {
         .env("BAYLEE_DEV_PASSIVE", "1")
         .env("BAYLEE_DEV_SOUND", "")
         .env("BAYLEE_DEV_IDLE_EXIT", "60")
+        .env("BAYLEE_DEV_SCALE", Pace::SOFTWARE.scale)
+        .env("BAYLEE_DEV_WINDOW", Launch::new().opens_at().spelled())
         .env("BAYLEE_GATEWAY", "http://127.0.0.1:9")
         .env("BAYLEE_UPDATE_API", "http://127.0.0.1:9/updates-disabled")
         .stdin(std::process::Stdio::null())
@@ -124,12 +182,10 @@ fn warm_up(client: &Path, work: &Path) -> Result<()> {
     let harness = baylee_client_e2e::Devctl::new(port);
     let started = Instant::now();
     let warm = loop {
-        let frame = harness
-            .get("health", Duration::from_secs(2))
-            .ok()
-            .and_then(|health| health["frame"].as_u64());
-        if frame.is_some_and(|frame| frame >= WARM_FRAMES) {
-            break Ok(());
+        let health = harness.get("health", Duration::from_secs(2)).ok();
+        let frame = health.as_ref().and_then(|health| health["frame"].as_u64());
+        if let Some(health) = health.filter(|_| frame.is_some_and(|frame| frame >= WARM_FRAMES)) {
+            break Ok(health);
         }
         if let Ok(Some(status)) = child.try_wait() {
             break Err(anyhow::anyhow!(
@@ -145,8 +201,20 @@ fn warm_up(client: &Path, work: &Path) -> Result<()> {
     };
     let _ = child.kill();
     let _ = child.wait();
-    println!("warmed up in {:.0} s", started.elapsed().as_secs_f32());
-    warm
+    let health = warm?;
+    let pace = Pace::of(&health);
+    println!(
+        "warmed up in {:.0} s on {}: scenes drawn at scale {}, a game may stand {:?} \
+         and last {:?}",
+        started.elapsed().as_secs_f32(),
+        health["adapter"]["name"]
+            .as_str()
+            .unwrap_or("an unnamed adapter"),
+        pace.scale,
+        pace.stuck,
+        pace.game,
+    );
+    Ok(pace)
 }
 
 /// What the client stood at, for a scene's failure.
@@ -184,7 +252,7 @@ fn stir(client: &Client) -> Result<()> {
     Ok(())
 }
 
-fn lobby_and_settings(client: &Client, _root: &Path) -> Result<()> {
+fn lobby_and_settings(client: &Client, _root: &Path, _pace: Pace) -> Result<()> {
     stir(client)?;
     client.play_offline()?;
     stir(client)?;
@@ -265,7 +333,7 @@ fn big_list(root: &Path) -> Result<String> {
     Ok(deck.to_string())
 }
 
-fn deck_builder(client: &Client, _root: &Path) -> Result<()> {
+fn deck_builder(client: &Client, _root: &Path, _pace: Pace) -> Result<()> {
     client.play_offline()?;
     client.click(press("Header(Nav(1))"))?;
     client.wait_until("the decks", |s| s.control("Decks(NewDeck)").is_some())?;
@@ -375,7 +443,7 @@ fn two_rows_drawn(screen: &Screen) -> Result<(u32, u32)> {
     }
 }
 
-fn long_lists(client: &Client, _root: &Path) -> Result<()> {
+fn long_lists(client: &Client, _root: &Path, _pace: Pace) -> Result<()> {
     client.play_offline()?;
     // Offline, the seed stands up the harness's own social session first.
     seed(client, &json!({"friends": 500, "lines": 450}))?;
@@ -435,22 +503,30 @@ fn question(screen: &Screen) -> String {
 /// Plays until the game is over: lands and spells where it can, every attacker
 /// and a block, and an answer to whatever is asked. The moves need not be good;
 /// they have to go through the code a player's moves go through.
+///
+/// What `along` does between two answers is the scene's own (a seeded stack,
+/// the chat read tab by tab) and holds the game still on purpose, so its time
+/// counts neither towards [`Pace::stuck`] nor towards [`Pace::game`]. It used
+/// to: on lavapipe reading the chat at turn 6 took longer than the 45 s by
+/// itself, and the game "stood still at turn 6" every run; on WARP it took
+/// the rest of the 600 s, and the game ended there without an end screen
+/// (04.12.2026).
 pub(super) fn play(
     client: &Client,
-    limit: Duration,
+    pace: Pace,
     mut along: impl FnMut(&Screen) -> Result<()>,
 ) -> Result<()> {
-    let started = Instant::now();
+    let mut started = Instant::now();
     let mut tried: Vec<u64> = Vec::new();
     let mut spells = 0;
     let mut turn = 0;
     let mut asked = BTreeMap::new();
     let mut moved = (Value::Null, Instant::now());
-    while started.elapsed() < limit {
+    while started.elapsed() < pace.game {
         let screen = client.screen()?;
         if screen.at("/view/seq") != &moved.0 {
             moved = (screen.at("/view/seq").clone(), Instant::now());
-        } else if moved.1.elapsed() > STUCK {
+        } else if moved.1.elapsed() > pace.stuck {
             bail!(
                 "the game stands still at turn {turn}: {asked:?}, {}, browser {}, armed {}, \
                  mana run {}, outbox {}, error {}, arrangement {}, buttons {}",
@@ -474,7 +550,11 @@ pub(super) fn play(
             spells += tried.len();
             tried.clear();
         }
+        let own = Instant::now();
         along(&screen)?;
+        let own = own.elapsed();
+        moved.1 += own;
+        started += own;
         let tries = asked.get(&question(&screen)).copied().unwrap_or(0);
         if moved.1.elapsed() > Duration::from_secs(8) {
             client.press("Escape")?;
@@ -648,7 +728,7 @@ fn own_side(screen: &Screen) -> impl Iterator<Item = &Card> {
         .filter(move |card| card.rect.y > middle)
 }
 
-fn whole_game(client: &Client, _root: &Path) -> Result<()> {
+fn whole_game(client: &Client, _root: &Path, pace: Pace) -> Result<()> {
     client.play_offline()?;
     seed(client, &json!({"lines": 450}))?;
     client.click(press("Play(PlayHouse)"))?;
@@ -656,7 +736,7 @@ fn whole_game(client: &Client, _root: &Path) -> Result<()> {
         s.in_duel() && s.at_rest() && s.cards_in("hand").next().is_some()
     })?;
     let mut stood = false;
-    play(client, LONGEST_GAME, |screen| {
+    play(client, pace, |screen| {
         if stood || screen.at("/view/turn").as_u64().unwrap_or(0) < 6 {
             return Ok(());
         }
@@ -673,6 +753,13 @@ fn whole_game(client: &Client, _root: &Path) -> Result<()> {
         read_the_chat(client)
     })?;
     println!("  ended on {}", last_state(client));
+    if client.screen()?.at("/phase") == "Playing" {
+        bail!(
+            "the game did not end within {:?}, the scene's own steps not counted, so there \
+             is no end screen to replay from",
+            pace.game
+        );
+    }
     // The end screen shows the whole log (the log's own panel is not opened
     // during the game: open, it held the game still). Its replay button is
     // listed twice at one place, so it is pressed where it stands.
@@ -745,7 +832,7 @@ pub(super) fn board(root: &Path) -> Result<String> {
     Ok(seated.join(";"))
 }
 
-fn full_board(client: &Client, _root: &Path) -> Result<()> {
+fn full_board(client: &Client, _root: &Path, pace: Pace) -> Result<()> {
     client.play_offline()?;
     client.click(press("Play(PlayHouse)"))?;
     client.wait_for("the table", Duration::from_secs(90), |s| {
@@ -759,5 +846,51 @@ fn full_board(client: &Client, _root: &Path) -> Result<()> {
         client.hover(at(x, y))?;
         linger(0.7);
     }
-    play(client, LONGEST_GAME, |_| Ok(()))
+    play(client, pace, |_| Ok(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pace_follows_the_adapter_the_client_names() {
+        let health = |adapter: Value| json!({"ok": true, "frame": 240, "adapter": adapter});
+        let lavapipe = json!({
+            "name": "llvmpipe (LLVM 20.1.2, 128 bits)",
+            "backend": "Vulkan",
+            "device_type": "Cpu",
+            "software": true,
+        });
+        let gpu = json!({
+            "name": "Apple M1 Max",
+            "backend": "Metal",
+            "device_type": "IntegratedGpu",
+            "software": false,
+        });
+        assert_eq!(Pace::of(&health(lavapipe)), Pace::SOFTWARE);
+        assert_eq!(Pace::of(&health(gpu)), Pace::GPU);
+        // A client from before `/health` named its adapter, or one whose
+        // renderer is not up yet: the pace the scenes always had.
+        assert_eq!(Pace::of(&health(Value::Null)), Pace::GPU);
+        assert_eq!(Pace::of(&json!({"ok": true, "frame": 240})), Pace::GPU);
+    }
+
+    #[test]
+    fn a_software_rasteriser_draws_fewer_pixels_and_gets_more_time() {
+        let (gpu, software) = (Pace::GPU, Pace::SOFTWARE);
+        let scale = |pace: Pace| pace.scale.parse::<f32>().expect("a number");
+        // The client's own range for `BAYLEE_DEV_SCALE` (`devctl::window_scale`),
+        // or it would ignore the override and draw every pixel.
+        for pace in [gpu, software] {
+            assert!((0.5..=4.0).contains(&scale(pace)), "{pace:?}");
+        }
+        assert!(scale(software) < scale(gpu));
+        // The layout is the logical window, the same in both: the profile
+        // trains the layout a desktop player sees.
+        assert_eq!(Launch::new().opens_at(), Viewport::LAPTOP);
+        assert!(software.stuck > gpu.stuck);
+        assert!(software.game > gpu.game);
+        assert!(software.stuck < software.game && gpu.stuck < gpu.game);
+    }
 }

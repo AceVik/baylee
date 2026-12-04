@@ -273,7 +273,7 @@ pub(crate) fn install(app: &mut App) {
         PostUpdate,
         (resize::cursor, place::cursor)
             .chain()
-            .after(crate::shellkit::pointer::follow_the_pointer),
+            .after(crate::cursor::follow_the_pointer),
     );
     app.init_resource::<Windows>()
         .init_resource::<LobbyChatSizing>()
@@ -496,6 +496,11 @@ fn doors(
         ui.open = false;
         ui.typing = false;
         host.act(Intent::Panel(None));
+    }
+    // Asked before it is taken: `take` borrows the duel mutably, which marks
+    // it changed on every frame and reruns every `duel.is_changed()` guard.
+    if duel.chat_door.is_none() {
+        return;
     }
     let Some(door) = duel.chat_door.take() else {
         return;
@@ -1498,6 +1503,7 @@ fn skeleton(commands: &mut Commands, fonts: &UiFonts, frame: Frame, lang: Lang) 
         .spawn((
             Part::List,
             LogList,
+            logpanel::Borrowed,
             LogFollow::default(),
             crate::hud::Scrolls,
             ScrollPosition::default(),

@@ -3,7 +3,107 @@
 use super::{Chain, Params, Tx, chains::LineFlags, counter_kind};
 use std::fmt::Write as _;
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct CounterTotalScope {
+    controller: Option<&'static str>,
+    exclude_source: bool,
+}
+
 impl Tx<'_> {
+    pub(super) fn counter_total_amount(&mut self, def: &str, static_only: bool) -> Option<String> {
+        let (filter, kind, scope) = self.counter_total_parts(def, !static_only, false)?;
+        let controller = scope
+            .controller
+            .map_or_else(|| "None".to_string(), |who| format!("Some({who})"));
+        Some(format!(
+            "Amount::TotalCountersAmong {{ filter: {filter}, controller: {controller}, kind: {kind}, exclude_source: {} }}",
+            scope.exclude_source
+        ))
+    }
+
+    pub(super) fn counter_total_pt(&mut self, def: &str) -> Option<String> {
+        let (filter, kind, _) = self.counter_total_parts(def, false, true)?;
+        Some(format!(
+            "PtCount::TotalCountersAmong {{ filter: {filter}, kind: {kind} }}"
+        ))
+    }
+
+    /// Count counters only over battlefield predicates independent of P/T.
+    /// The alternatives are one union and must carry the same relative scope.
+    fn counter_total_parts(
+        &mut self,
+        def: &str,
+        allow_target: bool,
+        layered: bool,
+    ) -> Option<(String, String, CounterTotalScope)> {
+        let (valid, kind) = def
+            .strip_prefix("Count$Valid ")?
+            .split_once("$CardCounters.")?;
+        let kind = if kind == "ALL" {
+            "None".to_string()
+        } else {
+            format!("Some({})", counter_kind(kind)?)
+        };
+        let mut common = None;
+        let mut alternatives = Vec::new();
+        for alt in valid.split(',') {
+            let mut atoms = alt.split(['.', '+']).map(str::trim);
+            let base = atoms.next()?;
+            if !matches!(
+                base,
+                "Permanent"
+                    | "Creature"
+                    | "Artifact"
+                    | "Enchantment"
+                    | "Land"
+                    | "Planeswalker"
+                    | "Battle"
+                    | "Saga"
+            ) {
+                return None;
+            }
+            let mut clean = vec![base];
+            let mut scope = CounterTotalScope::default();
+            for atom in atoms {
+                let controller = match atom {
+                    "YouCtrl" => "PlayerRel::You",
+                    "OppCtrl" => "PlayerRel::EachOpponent",
+                    "ControlledBy TargetedPlayer" | "TargetedPlayerCtrl" if allow_target => {
+                        if self.current_single_player_rel != Some("PlayerRel::Chosen") {
+                            return None;
+                        }
+                        "PlayerRel::Chosen"
+                    }
+                    "Other" | "StrictlyOther" if !layered => {
+                        scope.exclude_source = true;
+                        continue;
+                    }
+                    "!EnchantedBy" if layered => {
+                        clean.push(atom);
+                        continue;
+                    }
+                    _ => return None,
+                };
+                if scope.controller.replace(controller).is_some() {
+                    return None;
+                }
+                if layered {
+                    clean.push(atom);
+                }
+            }
+            if common
+                .replace(scope)
+                .is_some_and(|earlier| earlier != scope)
+            {
+                return None;
+            }
+            alternatives.push(clean.join("."));
+        }
+        let filter = self.filter_expr(&alternatives.join(","))?;
+        let name = self.body.filter_static("COUNT", &filter);
+        Some((format!("&{name}"), kind, common?))
+    }
+
     fn targets_current_recipient(targets_here: bool, defined: Option<&str>) -> bool {
         (targets_here && defined.is_none())
             || (!targets_here && matches!(defined, Some("Targeted" | "ParentTarget")))

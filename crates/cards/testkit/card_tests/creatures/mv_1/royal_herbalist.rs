@@ -8,16 +8,12 @@ fn royal_herbalist() -> CardIndex {
     card_index("b3baf498-3be7-4a22-8fed-806d8d8ac748")
 }
 
-/// Royal Herbalist ({W} 1/1 Creature — Human Cleric, Partial):
-/// "{2}, Exile the top card of your library: You gain 1 life." The cost has
-/// no `CostPart`, and the ability without it would be a free life gain, so the
-/// card offers none. A pinned limitation: this test moves when the cost is
-/// said.
+/// Royal Herbalist requires two mana in addition to the top card of the library.
 #[test]
 fn royal_herbalist_offers_no_life_gain_without_its_cost() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, plains())
-        .battlefield(0, &[royal_herbalist(), plains(), plains()])
+        .battlefield(0, &[royal_herbalist(), plains()])
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -35,7 +31,7 @@ fn royal_herbalist_offers_no_life_gain_without_its_cost() {
             .abilities
             .iter()
             .any(|(source, _)| *source == herbalist),
-        "nothing is offered on the Herbalist"
+        "one Plains cannot pay the mana cost"
     );
     assert!(
         engine

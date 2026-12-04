@@ -54,7 +54,7 @@ pub(in crate::lobby) fn draw(
             ScrollPosition(Vec2::new(0.0, scrolled.get(List::Table))),
         ));
     }
-    attach_body(commands, root, body, metrics.frame);
+    attach_body(commands, root, body, metrics.frame, scrolled);
     masthead(commands, body, kit, lang, model);
     if !state.can_enter_challenges() {
         layout::notice(
@@ -72,7 +72,7 @@ pub(in crate::lobby) fn draw(
         tower::draw(commands, body, kit, lang, model);
     } else if model.selected.is_some() {
         if let Some(task) = &model.detail {
-            detail::draw(commands, body, kit, lang, model, task);
+            detail::draw(commands, body, kit, lang, model, task, scrolled);
         }
     } else {
         catalogue(commands, body, kit, lang, model, true);
@@ -206,22 +206,40 @@ fn notices(commands: &mut Commands, body: Entity, kit: Kit, lang: Lang, state: &
     }
 }
 
+/// Stands the page in its scroll band.
+///
+/// The bar's gutter is held whether the bar shows or not, and the same room
+/// is left on the other side, so the page stands in the window's middle and
+/// does not move when a rebuild or a longer list brings the bar: taken out of
+/// the layout while hidden, it came back a frame after every rebuild, and
+/// everything stood a gutter wider for that frame (owner, 04.12.2026). The
+/// page starts at the top of its band: centred in it, a page whose answer
+/// was still out stood in the window's middle and jumped up when it came.
 pub(in crate::lobby) fn attach_body(
     commands: &mut Commands,
     root: Entity,
     body: Entity,
     frame: Frame,
+    scrolled: &Scrolled,
 ) {
     if frame == Frame::Compact {
         commands.entity(root).add_child(body);
     } else {
-        let band = crate::lobby::scrollbars::band_when_needed(commands, body, false);
+        commands
+            .entity(body)
+            .insert(crate::lobby::scrollbars::BarWasUp(
+                scrolled.bar(List::Table),
+            ))
+            .entry::<Node>()
+            .and_modify(|mut node| node.align_self = AlignSelf::Stretch);
+        let band = crate::lobby::scrollbars::band_stable(commands, body, false);
         commands
             .entity(band)
             .entry::<Node>()
             .and_modify(|mut node| {
                 node.width = percent(100);
                 node.flex_grow = 1.0;
+                node.padding.left = px_fixed(crate::lobby::scrollbars::band_gutter(false));
             });
         commands.entity(root).add_child(band);
     }
@@ -312,35 +330,10 @@ fn button(
     model: &State,
     weight: Weight,
 ) -> Entity {
-    let lang = kit.lang();
-    let live = if model.blocking() {
-        Live::No(Phrase::ChallengeLoading.text(lang))
-    } else if model.tower.uncertain()
-        && matches!(
-            action,
-            Action::Tower(
-                baylee_client_core::tower::Action::Upgrade(_)
-                    | baylee_client_core::tower::Action::Cancel
-                    | baylee_client_core::tower::Action::Abandon
-            )
-        )
-    {
-        Live::No(Phrase::ChallengeFailed.text(lang))
-    } else if (model.confirmation.is_some() || model.tower.abandoning)
-        && !matches!(
-            action,
-            Action::Confirm
-                | Action::Cancel
-                | Action::Back
-                | Action::Tower(
-                    baylee_client_core::tower::Action::Confirm
-                        | baylee_client_core::tower::Action::Cancel
-                )
-        )
-    {
-        Live::No(Phrase::ChallengeConfirm.text(lang))
-    } else {
-        Live::Yes
+    let held = Held::of(model, action, kit.lang());
+    let live = match held {
+        Held::Because(reason) => Live::No(reason),
+        Held::Quietly | Held::No => Live::Yes,
     };
     let button = controls::button_with_icon(
         commands,
@@ -362,8 +355,85 @@ fn button(
                 || matches!(action, Action::Tower(baylee_client_core::tower::Action::Badge(kind)) if model.tower.badge == Some(kind)),
         ),
     ));
+    if held == Held::Quietly {
+        commands.entity(button).insert(controls::Disabled);
+    }
     commands.entity(root).add_child(button);
     button
+}
+
+/// Whether a control answers a press just now, and what it shows if not.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// It answers.
+    No,
+    /// An answer of Central's is on its way: the press is refused, and the
+    /// control keeps its look. Greyed for the blink an answer takes, every
+    /// button of the page went out and came back at every press (owner,
+    /// 04.12.2026).
+    Quietly,
+    /// It is drawn off and says why: the wait has grown long
+    /// (`State::slow`), or another question stands first.
+    Because(&'static str),
+}
+
+impl Held {
+    fn of(model: &State, action: Action, lang: Lang) -> Self {
+        use baylee_client_core::tower::Action as Tower;
+        if model.blocking() {
+            if model.slow {
+                Self::Because(Phrase::ChallengeLoading.text(lang))
+            } else {
+                Self::Quietly
+            }
+        } else if model.tower.uncertain()
+            && matches!(
+                action,
+                Action::Tower(Tower::Upgrade(_) | Tower::Cancel | Tower::Abandon)
+            )
+        {
+            Self::Because(Phrase::ChallengeFailed.text(lang))
+        } else if (model.confirmation.is_some() || model.tower.abandoning)
+            && !matches!(
+                action,
+                Action::Confirm
+                    | Action::Cancel
+                    | Action::Back
+                    | Action::Tower(Tower::Confirm | Tower::Cancel)
+            )
+        {
+            Self::Because(Phrase::ChallengeConfirm.text(lang))
+        } else {
+            Self::No
+        }
+    }
+
+    /// Applies the hold to a kit control built live: a toggle, or each
+    /// segment of a segmented control (`parts`).
+    fn apply(self, commands: &mut Commands, kit: Kit, control: Entity, parts: bool) {
+        if self == Self::No {
+            return;
+        }
+        if let Self::Because(reason) = self
+            && !parts
+        {
+            controls::attach_tooltip(commands, control, kit, reason);
+        }
+        commands.queue(move |world: &mut World| {
+            let held = if parts {
+                world
+                    .get::<Children>(control)
+                    .map_or_default(|children| children.to_vec())
+            } else {
+                vec![control]
+            };
+            for entity in held {
+                if let Ok(mut entity) = world.get_entity_mut(entity) {
+                    entity.insert(controls::Disabled);
+                }
+            }
+        });
+    }
 }
 
 /// An expedition's card on the calendar, shaped as a current task's: the

@@ -4,7 +4,7 @@
 use super::*;
 
 fn collection_hover(deck: &DeckBuilder, card: &PoolCard, lang: Lang) -> crate::lobby::HoverCard {
-    crate::towerprints::hover(deck, card, None, lang)
+    crate::buildui::print_hover(deck, card, None, lang)
 }
 
 /// Returns `(is_deck_fav, is_global_fav)` for `english_name`.

@@ -2971,6 +2971,36 @@ fn wave7_prepare_and_copy_face_from_transcode() {
 }
 
 #[test]
+fn report_resolves_prepare_from_the_scanned_file_and_refuses_broken_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = "Name:Margin Note\nManaCost:U\nTypes:Instant\nA:SP$ Draw | NumCards$ 1";
+    std::fs::write(dir.path().join("note.txt"), source).unwrap();
+    let lookup = ScriptLookup::new(
+        dir.path().to_owned(),
+        BTreeMap::from([("Margin Note".into(), "note.txt".into())]),
+    );
+    let front = "Name:Archivist\nTypes:Creature Wizard\nPT:1/1\nK:Flying\nAlternateMode:Prepare\nALTERNATE\n";
+    let linked = format!("{front}CopyFaceFrom:Margin Note");
+    let body = transcode(&lookup.parse(&linked), &cats(), None).unwrap();
+    assert!(body.back_is_prepare);
+    assert!(body.back.unwrap().abilities[0].contains("Effect::draw(1)"));
+
+    for face in [
+        "CopyFaceFrom:Missing",
+        "CopyFaceFrom:Margin Note\nK:Haste",
+        "CopyFaceFrom:Margin Note\nCopyFaceFrom:Missing",
+        "Name:Different\nCopyFaceFrom:Margin Note",
+    ] {
+        let script = lookup.parse(&format!("{front}{face}"));
+        assert!(transcode(&script, &cats(), None).is_none());
+        assert_eq!(
+            refusal_reason(&script, &cats(), None).as_deref(),
+            Some("unresolved `CopyFaceFrom` face")
+        );
+    }
+}
+
+#[test]
 fn wave7_etb_counter_extensions() {
     let spent_body = read(
         "Name:ManaHydra\nManaCost:X G\nTypes:Creature\nPT:0/0\n\

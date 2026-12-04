@@ -5633,7 +5633,7 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
         rad.abilities[0]
     );
 
-    // ExchangeControlOfEventAndTarget vs refused 2-in-1-slot ExchangeControl.
+    // ExchangeControlOfEventAndTarget and source exchange.
     let exch = read(
         "Name:SwapAura\nManaCost:3 R\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Artifact | TriggerZones$ Battlefield | Execute$ E\n\
@@ -5655,11 +5655,6 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
         "{}",
         source_exchange.abilities[0]
     );
-    assert!(refused(
-        "Name:BadTwoTargetSwap\nManaCost:3 U\nTypes:Sorcery\n\
-         A:SP$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature"
-    ));
-
     // Optional MoveCounterToEvent + LoseGame + SkipNextCombatPhase + dynamic Scry + optional Draw + RemoveAllCountersSelf.
     let opt_move = read(
         "Name:GraftMove\nManaCost:2 G\nTypes:Creature\nPT:0/0\n\
@@ -5700,6 +5695,114 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
             && dyn_scry.abilities[0].contains("Effect::MayDo { effects: &[Effect::draw(1)] }"),
         "{}",
         dyn_scry.abilities[0]
+    );
+}
+
+#[test]
+fn exchange_control_two_distinct_targets() {
+    let creature = "Name:Pair Exchange\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature";
+    let result = read(creature);
+    let ability = &result.abilities[0];
+    assert!(ability.contains("Effect::ExchangeControl"), "{ability}");
+    assert!(
+        ability.contains("targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))"),
+        "{ability}"
+    );
+    assert!(
+        ability.contains("second_targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)).with_constraint(TargetConstraint::DistinctFromPriorTargetGroups))"),
+        "{ability}"
+    );
+
+    let land = read(&creature.replace("Creature", "Land"));
+    assert!(land.abilities[0].contains("TargetSpec::Object(&Filter::LAND)"));
+    assert!(land.abilities[0].contains("TargetConstraint::DistinctFromPriorTargetGroups"));
+    let unique = read(&format!("{creature} | TargetUnique$ True"));
+    assert!(unique.abilities[0].contains("TargetConstraint::DistinctFromPriorTargetGroups"));
+    let controlled = read(&creature.replace("Creature", "Creature.YouCtrl"));
+    assert!(controlled.abilities[0].contains("Filter::YOUR_CREATURE"));
+
+    for modifier in [
+        " | Defined$ Self",
+        " | TargetUnique$ False",
+        " | TargetsWithSameCardType$ True",
+        " | TargetsWithDifferentControllers$ True",
+        " | TargetingPlayer$ Opponent",
+        " | TargetsWithDefinedController$ Opponent",
+        " | Optional$ True",
+        " | SubAbility$ Follow",
+        " | RememberExchanged$ True",
+    ] {
+        assert!(refused(&format!("{creature}{modifier}")), "{modifier}");
+    }
+    assert!(refused(&creature.replace("TargetMin$ 2", "TargetMin$ 1")));
+    assert!(refused(&creature.replace("TargetMax$ 2", "TargetMax$ 3")));
+    assert!(refused(
+        &creature.replace("ValidTgts$ Creature", "ValidTgts$ Player")
+    ));
+    assert!(refused(&creature.replace(
+        "Types:Sorcery",
+        "Types:Instant Arcane\nK:Splice:Arcane:3 U"
+    )));
+}
+
+#[test]
+fn exchange_control_modal_target_groups_stay_scoped_to_one_mode() {
+    let pairs = "Name:Modal Pair Exchange\nManaCost:3 U\nTypes:Sorcery\n\
+         A:SP$ Charm | CharmNum$ 2 | Choices$ M1,M2\n\
+         SVar:M1:DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature\n\
+         SVar:M2:DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Artifact";
+    assert!(refused(pairs));
+
+    let single = read(&pairs.replace("CharmNum$ 2", "CharmNum$ 1"));
+    assert_eq!(
+        single.abilities[0]
+            .matches("Effect::ExchangeControl")
+            .count(),
+        2
+    );
+    assert!(single.abilities[0].contains("ModeCount::ONE"));
+
+    let prior_creature = pairs.replace(
+        "DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature",
+        "DB$ Destroy | ValidTgts$ Creature",
+    );
+    assert!(refused(&prior_creature));
+
+    let prior_player = pairs.replace(
+        "DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature",
+        "DB$ DealDamage | ValidTgts$ Player | NumDmg$ 1",
+    );
+    assert!(read(&prior_player).abilities[0].contains("Effect::ExchangeControl"));
+
+    let later_creature = pairs.replace(
+        "DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Artifact",
+        "DB$ Destroy | ValidTgts$ Creature",
+    );
+    assert!(read(&later_creature).abilities[0].contains("Effect::ExchangeControl"));
+
+    let repeat = later_creature.replace("CharmNum$ 2", "CharmNum$ 2 | CanRepeatModes$ True");
+    assert!(refused(&repeat));
+
+    let conditional = pairs.replace(
+        "ValidTgts$ Artifact",
+        "ValidTgts$ Artifact | Condition$ Metalcraft",
+    );
+    assert!(refused(&conditional));
+    assert!(
+        read(&conditional.replace("CharmNum$ 2", "CharmNum$ 1")).abilities[0]
+            .contains("Effect::IfCondition")
+    );
+
+    let later_distinct = "Name:Modal Exchange and Bounce\nManaCost:4 U\nTypes:Sorcery\n\
+         A:SP$ Charm | CharmNum$ 2 | Choices$ Swap,Bounce\n\
+         SVar:Swap:DB$ ExchangeControl | TargetMin$ 2 | TargetMax$ 2 | ValidTgts$ Creature\n\
+         SVar:Bounce:DB$ ChangeZone | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Hand | SubAbility$ BounceOther\n\
+         SVar:BounceOther:DB$ ChangeZone | ValidTgts$ Creature | TargetUnique$ True | Origin$ Battlefield | Destination$ Hand";
+    assert!(refused(later_distinct));
+    assert!(
+        read(&later_distinct.replace("CharmNum$ 2", "CharmNum$ 1")).abilities[0]
+            .contains("Effect::ExchangeControl")
     );
 }
 

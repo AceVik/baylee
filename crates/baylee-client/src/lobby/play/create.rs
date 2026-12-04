@@ -1,7 +1,14 @@
-//! The Create-table sheet (§5).
+//! The Create-table sheet (§5): one form, read top to bottom (`lobby::form`),
+//! every row of it in view at once on a laptop's screen.
+//!
+//! Name, players, template and what the template brings; the access and the
+//! clock of an online table. *Adjust* opens the template's numbers and the
+//! loop rule in a box inside its own row. The same sheet edits the rules of
+//! an open room (**Apply**), without the assistant and the clock.
 
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;
+use crate::lobby::form::{self, Tone};
 use baylee_client_core::assistant::Filled;
 use baylee_core::preset::LoopPolicy;
 
@@ -9,7 +16,7 @@ use baylee_core::preset::LoopPolicy;
 fn template_visuals(template: Template, lang: Lang) -> (char, Color, &'static str) {
     match template {
         Template::Commander => (
-            '\u{f521}',
+            crate::hud::glyph::CROWN,
             tokens::GOLD,
             Phrase::CreateTemplateCommander.text(lang),
         ),
@@ -19,7 +26,7 @@ fn template_visuals(template: Template, lang: Lang) -> (char, Color, &'static st
             Phrase::CreateTemplateDuel.text(lang),
         ),
         Template::FiveLand => (
-            '\u{f0e7}',
+            crate::hud::glyph::ENERGY,
             Color::srgb(0.38, 0.84, 0.56),
             Phrase::CreateTemplateFiveLand.text(lang),
         ),
@@ -31,112 +38,331 @@ fn template_visuals(template: Template, lang: Lang) -> (char, Color, &'static st
     }
 }
 
-/// Spawns a numbered, hierarchically structured section card inside the Create-Table modal.
-fn spawn_create_section(
+/// Whether the form stands its captions over their controls: the frames
+/// `lobby::form` stacks.
+fn stacked(kit: Kit) -> bool {
+    matches!(kit.m.frame, ShellFrame::Phone | ShellFrame::Compact)
+}
+
+/// Holds a control to its own width in a line it shares with words: the
+/// words give way, the control never wraps or shrinks.
+fn hold(commands: &mut Commands, control: Entity) {
+    commands
+        .entity(control)
+        .entry::<Node>()
+        .and_modify(|mut node| node.flex_shrink = 0.0);
+}
+
+/// What stands on a template's tile: its mark on a disc of its colour over
+/// its `name`, and a check in the corner of the chosen one.
+fn tile_inside(
     commands: &mut Commands,
     kit: Kit,
-    step: &'static str,
-    icon: char,
-    title: &str,
-    subtitle: &str,
-    accent: Color,
-) -> Entity {
-    let card = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(10.0),
-                padding: UiRect::all(kit.m.px(14.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.32)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.78)),
-            surfaces::elevation_subcard(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(10.0),
-                padding: UiRect::bottom(kit.m.px(6.0)),
-                border: UiRect::bottom(px_fixed(1.0)),
-                ..default()
-            },
-            BorderColor::all(tokens::BORDER.with_alpha(0.45)),
-            Pickable::IGNORE,
-        ))
-        .id();
+    face: Entity,
+    (glyph, colour): (char, Color),
+    name: &str,
+    on: bool,
+) {
     let disc = commands
         .spawn((
             Node {
-                width: kit.m.px(32.0),
-                height: kit.m.px(32.0),
+                width: kit.m.px(24.0),
+                height: kit.m.px(24.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                border: UiRect::all(px_fixed(1.0)),
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(accent.with_alpha(0.16)),
-            BorderColor::all(accent.with_alpha(0.45)),
+            BackgroundColor(colour.with_alpha(if on { 0.24 } else { 0.12 })),
             Pickable::IGNORE,
         ))
         .id();
-    let glyph = commands
+    let mark = commands
         .spawn((
-            Text::new(icon.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.text * 0.94),
-            TextColor(accent),
+            Text::new(glyph.to_string()),
+            crate::hud::icon_tf(kit.fonts, kit.m.small),
+            TextColor(colour),
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(disc).add_child(glyph);
+    commands.entity(disc).add_child(mark);
+    let words = controls::label(
+        commands,
+        kit,
+        name,
+        kit.m.text,
+        if on { tokens::INK } else { tokens::MUTED },
+    );
+    commands.entity(face).add_children(&[disc, words]);
+    if on {
+        // The check in the tile's corner, out of the flow: the name keeps
+        // the tile's whole width.
+        let tick = commands
+            .spawn((
+                Text::new(crate::hud::glyph::CHECK.to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.85),
+                TextColor(tokens::ACCENT),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: kit.m.px(6.0),
+                    right: kit.m.px(8.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(face).add_child(tick);
+    }
+}
 
-    let titles = commands
+/// One template's tile: its mark over its name, lit when it is the chosen
+/// one, and saying what it brings on hover.
+fn template_tile(
+    commands: &mut Commands,
+    kit: Kit,
+    lang: Lang,
+    template: Template,
+    on: bool,
+) -> Entity {
+    let (glyph, colour, about) = template_visuals(template, lang);
+    // The chosen tile's border is a pixel wider; its padding gives the pixel
+    // back, so nothing in it or beside it moves.
+    let extra = if on { 1.0 } else { 0.0 };
+    let face = commands
+        .spawn((
+            Role::Segment,
+            Node {
+                width: percent(100),
+                min_height: px_fixed(kit.m.control * 1.4),
+                flex_grow: 1.0,
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(2.0),
+                padding: UiRect::axes(
+                    px_fixed((kit.m.scaled(8.0) - extra).max(0.0)),
+                    px_fixed((kit.m.scaled(5.0) - extra).max(0.0)),
+                ),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.0 + extra)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(if on {
+                tokens::SELECTED
+            } else {
+                tokens::CONTROL
+            }),
+            controls::button_surface_gradient(
+                if on {
+                    Weight::Primary
+                } else {
+                    Weight::Secondary
+                },
+                false,
+            ),
+            BorderColor::all(if on { tokens::ACCENT } else { tokens::BORDER }),
+            surfaces::elevation_control(),
+            crate::ambience::Feel {
+                lift: 0.0,
+                ..crate::ambience::Feel::new(if on {
+                    tokens::SELECTED
+                } else {
+                    tokens::CONTROL
+                })
+            },
+            crate::ambience::FeelBorder {
+                rest: if on { tokens::ACCENT } else { tokens::BORDER },
+                hot: tokens::ACCENT.with_alpha(0.88),
+                press: tokens::PRIMARY_EDGE,
+            },
+            crate::ambience::FeelShadow,
+            crate::ambience::ClickPulse::secondary(),
+        ))
+        .id();
+    tile_inside(
+        commands,
+        kit,
+        face,
+        (glyph, colour),
+        template.phrase().text(lang),
+        on,
+    );
+    let hit = controls::hit(
+        commands,
+        kit,
+        face,
+        Press::Play(PlayPress::Template(template)),
+    );
+    commands
+        .entity(hit)
+        .insert(super::super::hint::HoverHint(about.to_string()))
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.width = percent(100);
+            node.flex_grow = 1.0;
+        });
+    orders::item(
+        commands,
+        hit,
+        &orders::CREATE,
+        "templates",
+        template as usize,
+    );
+    hit
+}
+
+/// A setting inside the Adjust box: its words (and the assistant's mark)
+/// at one end, its control at the other.
+fn setting(commands: &mut Commands, kit: Kit, words: &[Entity], control: Entity) -> Entity {
+    let line = commands
         .spawn((
             Node {
-                flex_direction: FlexDirection::Column,
                 flex_grow: 1.0,
-                flex_shrink: 1.0,
+                flex_basis: px(0),
                 min_width: px(0),
-                row_gap: kit.m.px(1.5),
+                min_height: px_fixed(kit.m.hit),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: kit.m.px(8.0),
+                row_gap: kit.m.px(4.0),
+                // Only a window too narrow for both lets the control go
+                // under its words.
+                flex_wrap: if stacked(kit) {
+                    FlexWrap::Wrap
+                } else {
+                    FlexWrap::NoWrap
+                },
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    let t_node = commands
+    let lead = commands
         .spawn((
-            Text::new(format!("{step}. {title}")),
-            crate::hud::tf_bold(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(6.0),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();
-    let s_node = commands
-        .spawn((
-            Text::new(subtitle),
-            crate::hud::tf(kit.fonts, kit.m.small * 0.88),
-            TextColor(tokens::MUTED),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(titles).add_children(&[t_node, s_node]);
-    commands.entity(head).add_children(&[disc, titles]);
-    commands.entity(card).add_child(head);
-    card
+    commands.entity(lead).add_children(words);
+    commands.entity(line).add_children(&[lead, control]);
+    line
 }
 
-/// The Create-table sheet (§5): hierarchically organized into
-/// 1. Tisch & Sitzplätze, 2. Spielmodus & Startregeln, and 3. Bedenkzeit & Zugang.
+/// What *Adjust* opens: the starting life and the free mulligans side by
+/// side, the loop rule under them, and what the chosen rule means in a
+/// line that keeps its height whichever it is.
+fn adjust_box(commands: &mut Commands, state: &LobbyState, kit: Kit, draft: &TableDraft) -> Entity {
+    let lang = state.lobby.lang();
+    let ink = |commands: &mut Commands, text: &str| {
+        controls::label(commands, kit, text, kit.m.text, tokens::INK)
+    };
+    let mark = |commands: &mut Commands, field: Filled| {
+        create_assist::marked(state, field).then(|| create_assist::mark(commands, kit, lang))
+    };
+
+    let mut life_words = vec![ink(commands, Phrase::CreateLife.text(lang))];
+    life_words.extend(mark(commands, Filled::Life));
+    let life_step = controls::stepper_room(
+        commands,
+        kit,
+        &draft.life.to_string(),
+        "100",
+        Press::Play(PlayPress::Life(-1)),
+        Press::Play(PlayPress::Life(1)),
+    );
+    orders::items_of(commands, life_step, &orders::CREATE, "life");
+    let life = setting(commands, kit, &life_words, life_step);
+
+    let mut mull_words = vec![ink(commands, Phrase::CreateMulligans.text(lang))];
+    mull_words.extend(mark(commands, Filled::Mulligans));
+    let mull_step = controls::stepper(
+        commands,
+        kit,
+        &draft.mulligans.to_string(),
+        Press::Play(PlayPress::Mulligans(false)),
+        Press::Play(PlayPress::Mulligans(true)),
+    );
+    orders::items_of(commands, mull_step, &orders::CREATE, "mulligans");
+    let mulligans = setting(commands, kit, &mull_words, mull_step);
+
+    let numbers = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_direction: if stacked(kit) {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
+                column_gap: kit.m.px(24.0),
+                row_gap: kit.m.px(8.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(numbers).add_children(&[life, mulligans]);
+
+    let policies = [
+        LoopPolicy::Off,
+        LoopPolicy::RunOnceThenBreak,
+        LoopPolicy::CompRulesDraw,
+    ];
+    let selected = policies
+        .iter()
+        .position(|policy| *policy == draft.loop_policy)
+        .unwrap_or(0);
+    let loops = controls::segmented(
+        commands,
+        kit,
+        &[
+            Phrase::TableLoopsOff.text(lang),
+            Phrase::TableLoopsBreak.text(lang),
+            Phrase::TableLoopsDraw.text(lang),
+        ],
+        selected,
+        |at| Press::Play(PlayPress::LoopPolicy(policies[at])),
+    );
+    orders::items_of(commands, loops, &orders::CREATE, "loops");
+    let loop_words = ink(commands, Phrase::CreateLoops.text(lang));
+    let loop_line = setting(commands, kit, &[loop_words], loops);
+    commands
+        .entity(loop_line)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_grow = 0.0;
+            node.flex_basis = Val::Auto;
+            node.width = percent(100);
+        });
+    let hint = match draft.loop_policy {
+        LoopPolicy::Off => Phrase::TableLoopsOffHint,
+        LoopPolicy::RunOnceThenBreak => Phrase::TableLoopsBreakHint,
+        LoopPolicy::CompRulesDraw => Phrase::TableLoopsDrawHint,
+    };
+    // Two lines high whatever it says: the longest of the three wraps, and
+    // choosing a rule must not move the rows under the box.
+    let hint = form::status(commands, kit, Tone::Plain, hint.text(lang));
+    commands
+        .entity(hint)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            node.min_height = px_fixed(kit.m.small * 1.35 * 2.0);
+        });
+
+    let inset = form::inset(commands, kit);
+    commands
+        .entity(inset)
+        .add_children(&[numbers, loop_line, hint]);
+    inset
+}
+
+/// The Create-table sheet (§5), and the same sheet over an open room
+/// (`editing`): the room's rules, applied.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one sheet, top to bottom
 pub(super) fn create_sheet(
     commands: &mut Commands,
@@ -151,9 +377,10 @@ pub(super) fn create_sheet(
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let phone = kit.m.frame == ShellFrame::Phone;
+    let stacked = stacked(kit);
     let mut body = Vec::new();
-    let label = |commands: &mut Commands, text: &str| parts::caption(commands, kit, text);
-    // A field's caption, with the assistant's mark when its last answer set it.
+    // A row's caption, with the assistant's mark when its last answer set
+    // the row's field.
     let marked = |commands: &mut Commands, text: &str, field: Filled| {
         create_assist::caption(
             commands,
@@ -169,87 +396,7 @@ pub(super) fn create_sheet(
         body.push(create_assist::block(commands, state, metrics, kit));
     }
 
-    // ---- Live Overview Banner at top of sheet
-    let overview = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: kit.m.px(8.0),
-                row_gap: kit.m.px(6.0),
-                padding: UiRect::axes(kit.m.px(12.0), kit.m.px(8.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(tokens::ACCENT.with_alpha(0.10)),
-            BorderColor::all(tokens::ACCENT.with_alpha(0.35)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let ov_badges = parts::row(commands, kit, true);
-    let (tmpl_icon, tmpl_color, _) = template_visuals(draft.template, lang);
-    let b_mode = parts::badge_with(
-        commands,
-        kit,
-        tmpl_icon,
-        draft.template.phrase().text(lang),
-        tmpl_color,
-    );
-    let b_seats = parts::badge_with(
-        commands,
-        kit,
-        if draft.players <= 2 {
-            '\u{f6de}'
-        } else {
-            '\u{f0c0}'
-        },
-        &Phrase::CreateSeats.fill(lang, &[&draft.players.to_string()]),
-        tokens::ACCENT,
-    );
-    let b_life = parts::badge_with(commands, kit, '\u{f004}', &draft.summary(lang), tokens::INK);
-    commands
-        .entity(ov_badges)
-        .add_children(&[b_mode, b_seats, b_life]);
-    if state.can_play_online() {
-        let has_pw = !lobby.field(Field::RoomPassword).is_empty();
-        let b_access = parts::badge_with(
-            commands,
-            kit,
-            if has_pw { '\u{f023}' } else { '\u{f09c}' },
-            if has_pw {
-                Phrase::CreatePasswordProtected.text(lang)
-            } else {
-                Phrase::CreatePublic.text(lang)
-            },
-            if has_pw {
-                tokens::GOLD
-            } else {
-                Color::srgb(0.36, 0.84, 0.56)
-            },
-        );
-        commands.entity(ov_badges).add_child(b_access);
-    }
-    commands.entity(overview).add_child(ov_badges);
-    body.push(overview);
-
-    // =========================================================================
-    // SECTION 1: Tisch & Sitzplätze (Table Identity & Seats)
-    // =========================================================================
-    let sec1 = spawn_create_section(
-        commands,
-        kit,
-        "1",
-        '\u{f0c0}',
-        Phrase::CreateSectionTable.text(lang),
-        Phrase::CreateSectionTableAbout.text(lang),
-        tokens::ACCENT,
-    );
-
-    let name_lbl = marked(commands, Phrase::SheetName.text(lang), Filled::Name);
+    // ---- Name
     let name_field = text_field(
         commands,
         kit.fonts,
@@ -266,47 +413,11 @@ pub(super) fn create_sheet(
         },
     );
     orders::field(commands, name_field, &orders::CREATE, "name");
-    commands.entity(sec1).add_children(&[name_lbl, name_field]);
+    let caption = marked(commands, Phrase::SheetName.text(lang), Filled::Name);
+    body.push(form::row_with(commands, kit, &caption, &[name_field]));
 
-    let players_head = parts::row(commands, kit, true);
-    commands
-        .entity(players_head)
-        .entry::<Node>()
-        .and_modify(|mut n| {
-            n.width = percent(100);
-            n.justify_content = JustifyContent::SpaceBetween;
-        });
-    let players_lbl = marked(commands, Phrase::SheetPlayers.text(lang), Filled::Players);
-    let seat_hint_text = match draft.players {
-        2 => Phrase::CreateSeatHintTwo,
-        3 => Phrase::CreateSeatHintThree,
-        4 => Phrase::CreateSeatHintFour,
-        _ => Phrase::CreateSeatHintMany,
-    }
-    .text(lang);
-    let seat_hint = parts::badge_with(
-        commands,
-        kit,
-        if draft.players == 4 {
-            '\u{f521}'
-        } else if draft.players == 2 {
-            '\u{f6de}'
-        } else {
-            '\u{f500}'
-        },
-        seat_hint_text,
-        if draft.players == 4 {
-            tokens::GOLD
-        } else {
-            tokens::ACCENT
-        },
-    );
-    commands
-        .entity(players_head)
-        .add_children(&[players_lbl, seat_hint]);
-    commands.entity(sec1).add_child(players_head);
-
-    let players_ctrl = if phone {
+    // ---- Players, and what a table of that many is
+    let players = if phone {
         controls::stepper(
             commands,
             kit,
@@ -325,36 +436,33 @@ pub(super) fn create_sheet(
             |i| Press::Play(PlayPress::Players(i + 2)),
         )
     };
-    orders::items_of(commands, players_ctrl, &orders::CREATE, "players");
-    commands.entity(sec1).add_child(players_ctrl);
-    body.push(sec1);
+    orders::items_of(commands, players, &orders::CREATE, "players");
+    let seat_hint = match draft.players {
+        2 => Phrase::CreateSeatHintTwo,
+        3 => Phrase::CreateSeatHintThree,
+        4 => Phrase::CreateSeatHintFour,
+        _ => Phrase::CreateSeatHintMany,
+    };
+    let seat_hint = form::status(commands, kit, Tone::Plain, seat_hint.text(lang));
+    let caption = marked(commands, Phrase::SheetPlayers.text(lang), Filled::Players);
+    let content = if stacked {
+        vec![players, seat_hint]
+    } else {
+        hold(commands, players);
+        vec![form::beside(commands, kit, &[players, seat_hint])]
+    };
+    body.push(form::row_with(commands, kit, &caption, &content));
 
-    // =========================================================================
-    // SECTION 2: Spielmodus & Startregeln (Format Template & Starting Rules)
-    // =========================================================================
-    let sec2 = spawn_create_section(
-        commands,
-        kit,
-        "2",
-        '\u{f521}',
-        Phrase::CreateSectionMode.text(lang),
-        Phrase::CreateSectionModeAbout.text(lang),
-        tokens::GOLD,
-    );
-    let tmpl_lbl = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
-    commands.entity(sec2).add_child(tmpl_lbl);
-
-    let cards = commands
+    // ---- Template: four tiles; what the chosen one is stands in the next row
+    let tiles = commands
         .spawn((
             Node {
-                display: if phone { Display::Flex } else { Display::Grid },
+                display: Display::Grid,
                 width: percent(100),
-                flex_direction: FlexDirection::Column,
-                grid_template_columns: if phone {
-                    Vec::new()
-                } else {
-                    vec![RepeatedGridTrack::flex(2, 1.0)]
-                },
+                grid_template_columns: vec![RepeatedGridTrack::flex(
+                    if stacked { 2 } else { 4 },
+                    1.0,
+                )],
                 column_gap: kit.m.px(8.0),
                 row_gap: kit.m.px(8.0),
                 ..default()
@@ -363,170 +471,38 @@ pub(super) fn create_sheet(
         ))
         .id();
     for template in Template::ALL {
-        let on = draft.template == template;
-        let (t_icon, t_color, t_sub) = template_visuals(template, lang);
-        let extra = if on { 1.0 } else { 0.0 };
-        let face = commands
-            .spawn((
-                Role::Segment,
-                Node {
-                    width: percent(100),
-                    min_height: px_fixed(kit.m.control * 1.45),
-                    flex_grow: 1.0,
-                    flex_direction: FlexDirection::Row,
-                    column_gap: kit.m.px(10.0),
-                    padding: UiRect::axes(
-                        px_fixed((kit.m.scaled(12.0) - extra).max(0.0)),
-                        px_fixed((kit.m.scaled(9.0) - extra).max(0.0)),
-                    ),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::SpaceBetween,
-                    border: UiRect::all(px_fixed(if on { 2.0 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                    ..default()
-                },
-                BackgroundColor(if on {
-                    tokens::SELECTED
-                } else {
-                    tokens::CONTROL
-                }),
-                controls::button_surface_gradient(
-                    if on {
-                        Weight::Primary
-                    } else {
-                        Weight::Secondary
-                    },
-                    false,
-                ),
-                BorderColor::all(if on { tokens::ACCENT } else { tokens::BORDER }),
-                surfaces::elevation_control(),
-                crate::ambience::Feel {
-                    lift: 0.0,
-                    ..crate::ambience::Feel::new(if on {
-                        tokens::SELECTED
-                    } else {
-                        tokens::CONTROL
-                    })
-                },
-                crate::ambience::FeelBorder {
-                    rest: if on { tokens::ACCENT } else { tokens::BORDER },
-                    hot: tokens::ACCENT.with_alpha(0.88),
-                    press: tokens::PRIMARY_EDGE,
-                },
-                crate::ambience::FeelShadow,
-                crate::ambience::ClickPulse::secondary(),
-            ))
-            .id();
-        let icon_badge = commands
-            .spawn((
-                Node {
-                    width: kit.m.px(32.0),
-                    height: kit.m.px(32.0),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                BackgroundColor(t_color.with_alpha(if on { 0.24 } else { 0.12 })),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let icon_glyph = commands
-            .spawn((
-                Text::new(t_icon.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.text * 0.92),
-                TextColor(t_color),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(icon_badge).add_child(icon_glyph);
-
-        let text_col = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
-                    min_width: px(0),
-                    row_gap: kit.m.px(2.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let words = controls::label(
-            commands,
-            kit,
-            template.phrase().text(lang),
-            kit.m.text,
-            tokens::INK,
-        );
-        let sub_words = commands
-            .spawn((
-                Text::new(t_sub),
-                crate::hud::tf(kit.fonts, kit.m.small * 0.86),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(text_col).add_children(&[words, sub_words]);
-
-        let tick = commands
-            .spawn((
-                Text::new(crate::hud::glyph::CHECK.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small),
-                TextColor(if on { tokens::ACCENT } else { Color::NONE }),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands
-            .entity(face)
-            .add_children(&[icon_badge, text_col, tick]);
-        let hit = controls::hit(
-            commands,
-            kit,
-            face,
-            Press::Play(PlayPress::Template(template)),
-        );
-        commands.entity(hit).entry::<Node>().and_modify(|mut n| {
-            n.width = percent(100);
-            n.flex_grow = 1.0;
-        });
-        orders::item(
-            commands,
-            hit,
-            &orders::CREATE,
-            "templates",
-            template as usize,
-        );
-        commands.entity(cards).add_child(hit);
+        let tile = template_tile(commands, kit, lang, template, draft.template == template);
+        commands.entity(tiles).add_child(tile);
     }
-    commands.entity(sec2).add_child(cards);
+    let caption = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
+    body.push(form::row_with(commands, kit, &caption, &[tiles]));
 
-    let derived = parts::row(commands, kit, false);
-    commands
-        .entity(derived)
-        .entry::<Node>()
-        .and_modify(|mut n| {
-            n.width = percent(100);
-        });
-    let sum_icon = commands
-        .spawn((
-            Text::new('\u{f004}'.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.90),
-            TextColor(tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let summary = parts::line(
+    // ---- Starting rules: the numbers the table starts with over what the
+    // template is, two lines in a control's height, and Adjust at their end
+    let summary = controls::label(commands, kit, &draft.summary(lang), kit.m.text, tokens::INK);
+    let about = controls::label(
         commands,
         kit,
-        &draft.summary(lang),
+        template_visuals(draft.template, lang).2,
         kit.m.small,
         tokens::MUTED,
     );
-    let gap = parts::grow(commands);
+    let words = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                min_width: px(0),
+                min_height: px_fixed(kit.m.hit),
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(words).add_children(&[summary, about]);
     let adjust = parts::menu_button_open(
         commands,
         kit,
@@ -536,222 +512,21 @@ pub(super) fn create_sheet(
         Press::Play(PlayPress::Adjust),
     );
     orders::stop(commands, adjust, &orders::CREATE, "adjust");
-    commands
-        .entity(derived)
-        .add_children(&[sum_icon, summary, gap, adjust]);
-    commands.entity(sec2).add_child(derived);
-
+    let mut rules = vec![form::beside(commands, kit, &[words, adjust])];
     if draft.adjust {
-        let adjust_box = commands
-            .spawn((
-                Node {
-                    width: percent(100),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: kit.m.px(8.0),
-                    padding: UiRect::all(kit.m.px(10.0)),
-                    border: UiRect::all(px_fixed(1.0)),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                    ..default()
-                },
-                BackgroundColor(tokens::PANEL.with_alpha(0.65)),
-                BorderColor::all(tokens::BORDER.with_alpha(0.75)),
-                surfaces::elevation_subcard(),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let life = parts::row(commands, kit, true);
-        commands.entity(life).entry::<Node>().and_modify(|mut n| {
-            n.width = percent(100);
-            n.justify_content = JustifyContent::SpaceBetween;
-        });
-        let life_lead = parts::row(commands, kit, false);
-        let life_icon = commands
-            .spawn((
-                Text::new('\u{f004}'.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small),
-                TextColor(tokens::DANGER),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let caption = parts::line(
-            commands,
-            kit,
-            Phrase::RoomLife.text(lang),
-            kit.m.text,
-            tokens::INK,
-        );
-        commands
-            .entity(life_lead)
-            .add_children(&[life_icon, caption]);
-        create_assist::mark_after(
-            commands,
-            kit,
-            lang,
-            life_lead,
-            create_assist::marked(state, Filled::Life),
-        );
-        let step = controls::stepper(
-            commands,
-            kit,
-            &draft.life.to_string(),
-            Press::Play(PlayPress::Life(-1)),
-            Press::Play(PlayPress::Life(1)),
-        );
-        orders::items_of(commands, step, &orders::CREATE, "life");
-        commands.entity(life).add_children(&[life_lead, step]);
-
-        let mull = parts::row(commands, kit, true);
-        commands.entity(mull).entry::<Node>().and_modify(|mut n| {
-            n.width = percent(100);
-            n.justify_content = JustifyContent::SpaceBetween;
-        });
-        let mull_lead = parts::row(commands, kit, false);
-        let mull_icon = commands
-            .spawn((
-                Text::new('\u{f021}'.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small),
-                TextColor(tokens::ACCENT),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let caption = parts::line(
-            commands,
-            kit,
-            Phrase::RoomMulligans.text(lang),
-            kit.m.text,
-            tokens::INK,
-        );
-        commands
-            .entity(mull_lead)
-            .add_children(&[mull_icon, caption]);
-        create_assist::mark_after(
-            commands,
-            kit,
-            lang,
-            mull_lead,
-            create_assist::marked(state, Filled::Mulligans),
-        );
-        let step = controls::stepper(
-            commands,
-            kit,
-            &draft.mulligans.to_string(),
-            Press::Play(PlayPress::Mulligans(false)),
-            Press::Play(PlayPress::Mulligans(true)),
-        );
-        orders::items_of(commands, step, &orders::CREATE, "mulligans");
-        commands.entity(mull).add_children(&[mull_lead, step]);
-
-        let loop_title = parts::line(
-            commands,
-            kit,
-            Phrase::TableLoopDetection.text(lang),
-            kit.m.text,
-            tokens::INK,
-        );
-        let policies = [
-            LoopPolicy::Off,
-            LoopPolicy::RunOnceThenBreak,
-            LoopPolicy::CompRulesDraw,
-        ];
-        let selected = policies
-            .iter()
-            .position(|p| *p == draft.loop_policy)
-            .unwrap_or(0);
-        let loops = controls::segmented(
-            commands,
-            kit,
-            &[
-                Phrase::TableLoopsOff.text(lang),
-                Phrase::TableLoopsBreak.text(lang),
-                Phrase::TableLoopsDraw.text(lang),
-            ],
-            selected,
-            |at| Press::Play(PlayPress::LoopPolicy(policies[at])),
-        );
-        orders::items_of(commands, loops, &orders::CREATE, "loops");
-        let hint = match draft.loop_policy {
-            LoopPolicy::Off => Phrase::TableLoopsOffHint,
-            LoopPolicy::RunOnceThenBreak => Phrase::TableLoopsBreakHint,
-            LoopPolicy::CompRulesDraw => Phrase::TableLoopsDrawHint,
-        };
-        let hint = parts::line(commands, kit, hint.text(lang), kit.m.small, tokens::MUTED);
-        commands
-            .entity(adjust_box)
-            .add_children(&[life, mull, loop_title, loops, hint]);
-        commands.entity(sec2).add_child(adjust_box);
+        rules.push(adjust_box(commands, state, kit, draft));
     }
-    body.push(sec2);
+    body.push(form::row(
+        commands,
+        kit,
+        Phrase::CreateRules.text(lang),
+        &rules,
+    ));
 
-    // =========================================================================
-    // SECTION 3: Bedenkzeit, Zugang & Zuschauer (Clock, Privacy & Spectators)
-    // =========================================================================
-    // Spectators, room passwords, and gateway clocks apply only to online tables.
+    // Spectators, room passwords and gateway clocks apply only to online tables.
     if state.can_play_online() {
-        let sec3 = spawn_create_section(
-            commands,
-            kit,
-            "3",
-            '\u{f017}',
-            Phrase::CreateSectionAccess.text(lang),
-            Phrase::CreateSectionAccessAbout.text(lang),
-            Color::srgb(0.38, 0.84, 0.56),
-        );
-
-        let spec_row = parts::row(commands, kit, true);
-        commands
-            .entity(spec_row)
-            .entry::<Node>()
-            .and_modify(|mut n| {
-                n.width = percent(100);
-                n.justify_content = JustifyContent::SpaceBetween;
-            });
-        let spectators = controls::button_with_icon(
-            commands,
-            kit,
-            if draft.spectators {
-                '\u{f14a}'
-            } else {
-                '\u{f0c8}'
-            },
-            Phrase::AllowSpectators.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            Press::Play(PlayPress::Spectators),
-        );
-        let spec_badge = parts::badge_with(
-            commands,
-            kit,
-            if draft.spectators {
-                '\u{f06e}'
-            } else {
-                '\u{f070}'
-            },
-            if draft.spectators {
-                Phrase::CreateSpectatorsAllowed.text(lang)
-            } else {
-                Phrase::CreateNoSpectators.text(lang)
-            },
-            if draft.spectators {
-                Color::srgb(0.36, 0.84, 0.56)
-            } else {
-                tokens::MUTED
-            },
-        );
-        commands
-            .entity(spec_row)
-            .add_children(&[spectators, spec_badge]);
-        create_assist::mark_after(
-            commands,
-            kit,
-            lang,
-            spec_row,
-            create_assist::marked(state, Filled::Spectators),
-        );
-        commands.entity(sec3).add_child(spec_row);
-
-        let pw_lbl = label(commands, Phrase::SheetPassword.text(lang));
-        let pw_field = text_field(
+        // ---- Access: the password, and who may watch
+        let password = text_field(
             commands,
             kit.fonts,
             metrics,
@@ -764,18 +539,70 @@ pub(super) fn create_sheet(
                     shown: lobby.showing(Field::RoomPassword),
                 }),
                 press: Press::Shared(SharedPress::Focus(Field::RoomPassword)),
-                lead: Some('\u{f023}'),
+                lead: Some(crate::hud::glyph::LOCK),
                 hint: Some(Phrase::SheetNoPassword.text(lang)),
                 tail: None,
             },
         );
-        orders::field(commands, pw_field, &orders::CREATE, "password");
-        commands.entity(sec3).add_children(&[pw_lbl, pw_field]);
+        orders::field(commands, password, &orders::CREATE, "password");
+        let watch = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(8.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let watch_words = controls::label(
+            commands,
+            kit,
+            Phrase::AllowSpectators.text(lang),
+            kit.m.text,
+            tokens::INK,
+        );
+        commands.entity(watch).add_child(watch_words);
+        create_assist::mark_after(
+            commands,
+            kit,
+            lang,
+            watch,
+            create_assist::marked(state, Filled::Spectators),
+        );
+        let toggle = controls::toggle(
+            commands,
+            kit,
+            draft.spectators,
+            Press::Play(PlayPress::Spectators),
+        );
+        orders::stop(commands, toggle, &orders::CREATE, "spectators");
+        commands.entity(watch).add_child(toggle);
+        let content = if stacked {
+            vec![password, watch]
+        } else {
+            commands
+                .entity(password)
+                .entry::<Node>()
+                .and_modify(|mut node| {
+                    node.width = Val::Auto;
+                    node.flex_grow = 1.0;
+                    node.flex_basis = px(0);
+                    node.min_width = px(0);
+                });
+            vec![form::beside(commands, kit, &[password, watch])]
+        };
+        body.push(form::row(
+            commands,
+            kit,
+            Phrase::CreateAccess.text(lang),
+            &content,
+        ));
 
-        // The clock: the gateway's list, the first the default (M-4). A room's
-        // clock is set when it opens, so Apply shows it and offers no change.
+        // ---- The clock: the gateway's list, the first the default (M-4). A
+        // room's clock is set when it opens, so Apply offers no change.
         if !editing {
-            let clock_lbl = marked(commands, Phrase::SheetClock.text(lang), Filled::Clock);
             let clocks = lobby.clocks();
             let labels: Vec<String> = clocks.iter().map(|c| model::clock_label(lang, c)).collect();
             let at_clock = draft.clock.min(clocks.len().saturating_sub(1));
@@ -793,19 +620,19 @@ pub(super) fn create_sheet(
                 Press::Play(PlayPress::StepClock(true)),
             );
             orders::items_of(commands, clock_step, &orders::CREATE, "clock");
-            commands.entity(sec3).add_children(&[clock_lbl, clock_step]);
-            if let Some(clock) = clocks.get(draft.clock) {
-                let help_line = parts::line(
-                    commands,
-                    kit,
-                    &model::clock_help(lang, clock),
-                    kit.m.small,
-                    tokens::MUTED,
-                );
-                commands.entity(sec3).add_child(help_line);
-            }
+            let help = clocks
+                .get(draft.clock)
+                .map_or_default(|clock| model::clock_help(lang, clock));
+            let help = form::status(commands, kit, Tone::Plain, &help);
+            let caption = marked(commands, Phrase::SheetClock.text(lang), Filled::Clock);
+            let content = if stacked {
+                vec![clock_step, help]
+            } else {
+                hold(commands, clock_step);
+                vec![form::beside(commands, kit, &[clock_step, help])]
+            };
+            body.push(form::row_with(commands, kit, &caption, &content));
         }
-        body.push(sec3);
     }
 
     let cancel = controls::button(
@@ -842,16 +669,23 @@ pub(super) fn create_sheet(
     );
     orders::stop(commands, cancel, &orders::CREATE, "cancel");
     orders::stop(commands, open, &orders::CREATE, "open");
-    let surface = surfaces::sheet_box_listed(
+    let title = if editing {
+        Phrase::SheetEditRules
+    } else {
+        Phrase::CreateTable
+    }
+    .text(lang);
+    let surface = surfaces::sheet_box_headed(
         commands,
         kit,
         SheetWidth::Medium,
-        if editing {
-            Phrase::SheetEditRules
-        } else {
-            Phrase::CreateTable
-        }
-        .text(lang),
+        surfaces::SheetHeader::new(title)
+            .icon(if editing {
+                crate::hud::glyph::GEAR
+            } else {
+                crate::hud::glyph::CHAIR
+            })
+            .close(Press::Play(PlayPress::CloseSheet)),
         &body,
         &[cancel, open],
         (
@@ -859,26 +693,6 @@ pub(super) fn create_sheet(
             ScrollPosition(Vec2::new(0.0, scrolled.get(List::TableRules))),
         ),
     );
-    let close_x = parts::icon_button(
-        commands,
-        kit,
-        crate::hud::glyph::CLOSE,
-        Press::Play(PlayPress::CloseSheet),
-    );
-    crate::lobby::widgets::elevate_hit_button(commands, close_x);
-    let close_inset = px_fixed(kit.m.pad * 0.55);
-    commands
-        .entity(close_x)
-        .insert(super::super::hint::HoverHint(
-            Phrase::ShellClose.text(lang).to_string(),
-        ))
-        .entry::<Node>()
-        .and_modify(move |mut n| {
-            n.position_type = PositionType::Absolute;
-            n.top = close_inset;
-            n.right = close_inset;
-        });
-    commands.entity(surface).add_child(close_x);
     let scrim = surfaces::sheet(commands, surface);
     commands
         .entity(scrim)

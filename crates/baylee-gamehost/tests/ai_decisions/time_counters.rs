@@ -766,6 +766,136 @@ fn p1p1_on(view: &PlayerView, id: ObjectId) -> u16 {
     )
 }
 
+/// A real modal attack trigger offers any number of own Sagas. The AI should
+/// advance both non-final Sagas, omit an own final-chapter target it cannot
+/// price, and never be offered an opponent's Saga or a non-Saga.
+#[test]
+#[allow(clippy::too_many_lines)]
+fn chong_and_lily_choose_multiple_nonfinal_sagas() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let mut preset = position(
+        &[],
+        &[
+            "Chong and Lily, Nomads",
+            "The First Iroan Games",
+            "The First Iroan Games",
+            "History of Benalia",
+            "Forest",
+        ],
+    );
+    preset.seats[1].starting_battlefield = vec![entry("The First Iroan Games")];
+    let mut engine = Engine::new(&preset, RegistryLookup).unwrap();
+    let agent = HeuristicAgent::new(AIProfile::EXPERT);
+    let mut at_attackers = false;
+    for seq in 0..250 {
+        let pending = engine.pending().clone();
+        let seat = pending_player(&pending).expect("game stays live");
+        if matches!(pending, Pending::ChooseAttackers { .. }) && seat == me {
+            at_attackers = true;
+            break;
+        }
+        let view = asked_view(engine.state(), seat, seq, &pending);
+        let action = match pending {
+            Pending::Mulligan { .. } => PlayerAction::MulliganKeep,
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            _ => agent.act_with_context(&view, &pending, &engine.decision_context()),
+        };
+        engine.apply(seat, action).unwrap();
+    }
+    assert!(at_attackers);
+    let view = asked_view(engine.state(), me, 0, engine.pending());
+    let chong = find_named_on_side(&view, me, "Chong and Lily, Nomads");
+    let mut advancing: Vec<_> = view
+        .battlefield_of(me)
+        .filter(|object| object.name == "The First Iroan Games")
+        .map(|object| object.id)
+        .collect();
+    advancing.sort_unstable();
+    assert_eq!(advancing.len(), 2);
+    let final_saga = find_named_on_side(&view, me, "History of Benalia");
+    let enemy_saga = find_named_on_side(&view, them, "The First Iroan Games");
+    let forest = find_named_on_side(&view, me, "Forest");
+    for &saga in advancing.iter().chain([&final_saga]) {
+        assert_eq!(
+            time_counters_on(&view, saga, baylee_view::CounterKind::Lore),
+            2
+        );
+    }
+    engine
+        .apply(
+            me,
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(chong, baylee_core::ids::Defender::Player(them))],
+            },
+        )
+        .unwrap();
+
+    let mut chose_mode = false;
+    let mut chosen = None;
+    for seq in 0..100 {
+        let pending = engine.pending().clone();
+        let seat = pending_player(&pending).expect("game stays live");
+        let view = asked_view(engine.state(), seat, seq, &pending);
+        if chosen.is_some() && matches!(pending, Pending::Priority { .. }) && view.stack.is_empty()
+        {
+            break;
+        }
+        let action = match &pending {
+            Pending::ChooseCastMode { object, .. } if *object == chong => {
+                let answer = agent.act_with_context(&view, &pending, &engine.decision_context());
+                assert_eq!(answer, PlayerAction::ChooseMode(0));
+                chose_mode = true;
+                answer
+            }
+            Pending::ChooseTargets {
+                options, min, max, ..
+            } if chose_mode && chosen.is_none() => {
+                assert_eq!(*min, 0);
+                assert!(*max >= 2);
+                assert!(advancing.iter().all(|id| options.contains(id)));
+                assert!(options.contains(&final_saga));
+                assert!(!options.contains(&enemy_saga) && !options.contains(&forest));
+                let context = engine.decision_context();
+                assert_eq!(context.source, Some(chong));
+                assert_eq!(context.mode, Some(0));
+                let answer = agent.act_with_context(&view, &pending, &context);
+                let PlayerAction::ChooseTargets {
+                    ref objects,
+                    ref players,
+                } = answer
+                else {
+                    panic!("expected target answer: {answer:?}");
+                };
+                assert!(players.is_empty());
+                let mut selected = objects.clone();
+                selected.sort_unstable();
+                chosen = Some(selected);
+                answer
+            }
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            _ => agent.act_with_context(&view, &pending, &engine.decision_context()),
+        };
+        engine.apply(seat, action).unwrap();
+    }
+    assert!(chose_mode);
+    assert_eq!(chosen, Some(advancing.clone()));
+    let after = asked_view(engine.state(), me, 0, engine.pending());
+    for saga in advancing {
+        assert_eq!(
+            time_counters_on(&after, saga, baylee_view::CounterKind::Lore),
+            3
+        );
+    }
+    assert_eq!(
+        time_counters_on(&after, final_saga, baylee_view::CounterKind::Lore),
+        2
+    );
+    assert_eq!(
+        time_counters_on(&after, enemy_saga, baylee_view::CounterKind::Lore),
+        1
+    );
+}
+
 /// #166's first targeted lore-counter arrival (`Keldon Warcaller`) plus the
 /// two self-only clock arrivals (`Mind Unbound`, `Hourglass of the Lost`):
 /// - When `Keldon Warcaller` attacks with a friendly non-final Saga

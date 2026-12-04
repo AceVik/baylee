@@ -1318,12 +1318,12 @@ impl Tx<'_> {
     /// `CantActivate` shapes not covered by `statics.rs::cant_be_activated`.
     pub(super) fn cant_be_activated_extra(&mut self, mut p: Params) -> ExtraOutcome {
         let valid_sa = p.peek("ValidSA");
-        // Leave plain `ValidSA$ Activated` with no `AffectedZone$` / `Activator$` /
-        // `Secondary$` on `statics.rs::cant_be_activated`.
+        // Leave plain object-scoped locks to the base reader.
         if valid_sa == Some("Activated")
             && !p.has("AffectedZone")
             && !p.has("Activator")
             && !p.has("Secondary")
+            && !matches!(p.peek("ValidCard"), Some("Card" | "Card.All"))
         {
             return ExtraOutcome::Pass;
         }
@@ -1383,6 +1383,19 @@ impl Tx<'_> {
         }
         if !matches!(activator.as_deref(), None | Some("Player")) {
             return self.deny("static ability `S: Mode$ CantBeActivated`".into());
+        }
+        if affected_zone.is_none()
+            && valid_card.trim() == "Card"
+            && valid_sa.as_deref() == Some("Activated.!ManaAbility")
+        {
+            // A player restriction reaches hand and graveyard abilities as
+            // well as those of permanents, while sparing mana abilities.
+            self.push_static_with_cond(
+                "Filter::Any",
+                "Modifier::PlayerCantActivateNonMana { who: PlayerRel::EachPlayer }",
+                &cond,
+            );
+            return Some(());
         }
         // `CantActivate` / `CantActivateNonMana` evaluate via `effects::applies_to`,
         // which reaches only battlefield permanents unless `Filter::InZone` is

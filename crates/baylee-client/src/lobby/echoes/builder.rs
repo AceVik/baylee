@@ -126,9 +126,9 @@ pub(super) fn open(state: &mut LobbyState) -> bool {
             .card_by_index(entry.card.get())
             .cloned()
             .unwrap_or_else(|| {
-                crate::lobby::offline::pool_row(&baylee_cards::pool::row_without_partners(
-                    definition,
-                ))
+                baylee_client_core::deckbuilder::PoolCard::from_registry(
+                    &baylee_cards::pool::row_without_partners(definition),
+                )
             });
         let print = entry.run.and_then(|facts| facts.presentation).map_or_else(
             PrintChoice::default,
@@ -350,6 +350,7 @@ pub(in crate::lobby) fn press(state: &mut LobbyState, action: BuildPress) -> boo
         BuildPress::OpenImport
         | BuildPress::ImportPaste
         | BuildPress::ImportTake
+        | BuildPress::ImportGo
         | BuildPress::Rename
         | BuildPress::FinishRename
         | BuildPress::DeleteBuildDeck

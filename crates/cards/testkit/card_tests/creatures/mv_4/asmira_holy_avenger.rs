@@ -8,13 +8,9 @@ fn asmira_holy_avenger() -> CardIndex {
     card_index("a0397f06-d557-4c9f-af89-238ab38ada3e")
 }
 
-/// Asmira, Holy Avenger (Partial): "At the beginning of each end step, put a
-/// +1/+1 counter on Asmira for each creature put into your graveyard from the
-/// battlefield this turn." The count of dead creatures takes every graveyard,
-/// so the ability is not played: Asmira is a 2/3 flyer. A pinned limitation:
-/// this test moves when "your graveyard" can be said.
+/// Asmira flies and grows at the end step after your creature dies.
 #[test]
-fn asmira_holy_avenger_is_a_flyer_and_grows_on_no_end_step_yet() {
+fn asmira_holy_avenger_is_a_flyer_and_grows_at_the_end_step() {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(SEED, plains())
         .hand(0, &[LIGHTNING_BOLT])
@@ -39,8 +35,8 @@ fn asmira_holy_avenger_is_a_flyer_and_grows_on_no_end_step_yet() {
             .unwrap()
             .counters
             .get(CounterKind::P1P1),
-        0,
-        "no end-step counters are played"
+        1,
+        "one creature went to Asmira's controller's graveyard"
     );
-    assert_eq!(pt(&engine, asmira), (2, 3));
+    assert_eq!(pt(&engine, asmira), (3, 4));
 }

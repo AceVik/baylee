@@ -56,6 +56,7 @@ baylee-protocol = { path = "crates/baylee-protocol" }
 baylee-view = { path = "crates/baylee-view" }
 baylee-client-core = { path = "crates/baylee-client-core" }
 baylee-client = { path = "crates/baylee-client" }
+baylee-client-kit = { path = "crates/baylee-client-kit" }
 baylee-engine = { path = "crates/baylee-engine" }
 baylee-cards-dsl = { path = "crates/baylee-cards-dsl" }
 baylee-cards = { path = "crates/cards" }
@@ -264,6 +265,10 @@ web-time = "1.1"
 webbrowser = { version = "1.2", features = ["hardened"] }
 # The source address as a QR code (#299): Nayuki's encoder, no dependencies.
 qrcodegen = "1.8"
+# The adapter the renderer will be given, asked once before bevy asks
+# (`baylee-client` `gpu::render_settings`). bevy's own wgpu, at its version:
+# without default features, so it turns on no backend bevy does not.
+wgpu = { version = "30", default-features = false }
 # The card shader is validated at build time. Without this it would compile
 # only when a real GPU pipeline is built — which in the browser means the one
 # environment that cannot be debugged by looking at a filesystem.

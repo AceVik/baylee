@@ -417,7 +417,7 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, depth: u8) 
         A::Times { base, factor } => {
             eval_amount_at(view, base, depth + 1)?.checked_mul(i32::try_from(*factor).ok()?)
         }
-        A::GreatestPowerAmong(filter) => {
+        A::GreatestPowerAmong(filter) | A::GreatestToughnessAmong(filter) => {
             if filter_reaches_other_zones(filter) {
                 return None;
             }
@@ -430,10 +430,15 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, depth: u8) 
                     continue;
                 }
                 if matches_at(view, object, filter, depth + 1)? {
-                    let Some(power) = object.power else {
+                    let stat = if matches!(amt, A::GreatestToughnessAmong(_)) {
+                        object.toughness
+                    } else {
+                        object.power
+                    };
+                    let Some(value) = stat else {
                         continue;
                     };
-                    let clamped = i32::from(power.max(0));
+                    let clamped = i32::from(value.max(0));
                     greatest = Some(greatest.map_or(clamped, |cur| cur.max(clamped)));
                 }
             }

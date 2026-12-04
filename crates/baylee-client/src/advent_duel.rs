@@ -20,6 +20,9 @@ use std::{
     time::Duration,
 };
 
+/// The puzzle's pill and its Victory/Defeat overlay over the table.
+mod hud;
+
 /// Timeout for the gateway puzzle-verification POST.
 const COMPLETE_TIMEOUT: Duration = Duration::from_secs(12);
 
@@ -282,18 +285,35 @@ impl AdventDuel {
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<AdventDuel>()
         .add_message::<AdventCommand>()
+        .add_message::<crate::Sent>()
         .add_systems(
             Update,
             (
                 handle_commands,
                 drive_restart.run_if(in_state(DuelPhase::Closed)),
+                // After the duel sent and heard this frame's actions, and
+                // before the outcome sends the trace: a winning last action
+                // is in the trace that goes.
+                keep_the_trace.after(crate::DuelSet::Sync),
                 sync_outcome.run_if(not(in_state(DuelPhase::Closed))),
                 poll_completion,
             )
                 .chain(),
         )
         .add_systems(OnEnter(DuelPhase::Closed), on_close_table);
-    crate::hud::advent::install(app);
+    hud::install(app);
+}
+
+/// Keeps the active puzzle's trace from what became of the actions the duel
+/// sent (`crate::Sent`), in the order it sent and heard them.
+fn keep_the_trace(mut sent: MessageReader<crate::Sent>, mut advent_duel: ResMut<AdventDuel>) {
+    for fate in sent.read() {
+        match fate {
+            crate::Sent::Submitted(action) => advent_duel.record_submitted(action),
+            crate::Sent::Accepted => advent_duel.on_accepted(),
+            crate::Sent::Refused => advent_duel.on_refused(),
+        }
+    }
 }
 
 fn spawn_puzzle_host(
@@ -683,6 +703,33 @@ fn poll_completion(mut advent_duel: ResMut<AdventDuel>, mut book: Option<ResMut<
 mod tests {
     use super::*;
     use baylee_engine::choice::PriorityHold;
+
+    /// The trace is kept from what the duel says became of its actions, in
+    /// the order it says it: a refused last action leaves, an accepted one
+    /// stays.
+    #[test]
+    fn the_trace_follows_what_became_of_the_sent_actions() {
+        let mut app = App::new();
+        app.init_resource::<AdventDuel>()
+            .add_message::<crate::Sent>()
+            .add_systems(Update, keep_the_trace);
+        let meta = puzzle_meta(1).expect("door 1 meta");
+        app.world_mut().resource_mut::<AdventDuel>().active =
+            Some(ActivePuzzle::new(2026, 1, false, meta));
+        for fate in [
+            crate::Sent::Submitted(PlayerAction::PassPriority),
+            crate::Sent::Accepted,
+            crate::Sent::Submitted(PlayerAction::Concede),
+            crate::Sent::Refused,
+        ] {
+            app.world_mut().write_message(fate);
+        }
+        app.update();
+        assert_eq!(
+            app.world().resource::<AdventDuel>().recorded_actions(),
+            &[PlayerAction::PassPriority]
+        );
+    }
 
     #[test]
     fn action_recorder_captures_rules_actions_and_holds_and_pops_refused() {

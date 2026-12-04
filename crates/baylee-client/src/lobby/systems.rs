@@ -617,9 +617,12 @@ pub(super) fn softkeys(
     // shared counter would open the keyboard on the way between the screens.
     if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
         let builder = state.lobby.builder();
-        // The import and export dialogs have no field; the phone keyboard
-        // stays down while one stands over the builder.
-        if builder.picker().is_some_and(|p| !p.set_open()) || builder.transfer().is_some() {
+        // The export dialog has no field, and the import dialog only its
+        // review's two: the phone keyboard stays down while one stands over
+        // the builder, unless the caret is in one of those.
+        if builder.picker().is_some_and(|p| !p.set_open())
+            || (builder.transfer().is_some() && !builder.import_typing())
+        {
             keys.close();
             drop(keys.drain());
             *build_epoch = builder.focus_epoch();
@@ -645,6 +648,8 @@ pub(super) fn softkeys(
                         .edit_buffer(field, |buf| buf.set(&value, cursor, anchor));
                     if changed && field == BuildField::Search {
                         scrolled.set(List::Pool, 0.0);
+                    } else if changed && field == BuildField::ImportSearch {
+                        scrolled.set(List::ImportFound, 0.0);
                     }
                 }
                 SoftKey::Caret { cursor, anchor } => {

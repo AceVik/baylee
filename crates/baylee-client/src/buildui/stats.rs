@@ -830,7 +830,7 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
             let copy_index = *seen;
             *seen += 1;
             let print = main_print_for_copy(deck, slot, copy_index);
-            let hover = crate::towerprints::hover(deck, card, print, lang);
+            let hover = crate::buildui::print_hover(deck, card, print, lang);
             let thumb = crate::lobby::thumbnails::spawn(commands, &hover);
             let height = m.scaled(82.0);
             commands.entity(thumb).insert((

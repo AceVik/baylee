@@ -197,8 +197,15 @@ fn client(root: &Path, target: &Path, triple: &str, publish: bool) -> Result<()>
     if publish {
         let commit = clean_commit(root)?;
         let profile = plan.train(train)?;
-        let (functions, own_functions) = plan.profile_counts(&profile)?;
-        println!("trained {functions} functions, including {own_functions} in the client crate");
+        let (functions, crates) = plan.profile_counts(&profile)?;
+        let crates: Vec<_> = crates
+            .iter()
+            .map(|counts| format!("{} in {}", counts.functions, counts.name))
+            .collect();
+        println!(
+            "trained {functions} functions, including {}",
+            crates.join(", ")
+        );
         ensure!(
             clean_commit(root)? == commit,
             "the checkout changed during training"
@@ -341,9 +348,15 @@ fn upload(plan: &ClientPlan, profile: &Path, commit: &str) -> Result<()> {
 
 fn report(built: &ClientBuild) {
     println!(
-        "{} functions, {} without counts; the client's own crate {} and {}",
-        built.functions, built.unmatched, built.own_functions, built.own_unmatched
+        "{} functions, {} without counts",
+        built.functions, built.unmatched
     );
+    for counts in &built.crates {
+        println!(
+            "  {}: {} functions, {} without counts",
+            counts.name, counts.functions, counts.unmatched
+        );
+    }
     println!("{}", built.binaries.display());
 }
 

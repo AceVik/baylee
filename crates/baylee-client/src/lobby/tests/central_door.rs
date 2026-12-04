@@ -1227,7 +1227,8 @@ fn descends_from(world: &World, mut cur: Entity, ancestor: Entity) -> bool {
 #[test]
 fn gateway_hub_shows_donate_corner_below_nav_and_not_in_community_row() {
     use super::super::front::donate::NavSupport;
-    use super::super::front::door::{CommunityRow, Corner, CornerTile};
+    use super::super::front::door::CommunityRow;
+    use crate::quality::CornerTile;
     use crate::shellkit::role::Role;
     use baylee_client_core::lobby::gateway_info::GatewayInfo;
 
@@ -1256,18 +1257,16 @@ fn gateway_hub_shows_donate_corner_below_nav_and_not_in_community_row() {
     assert!(app.world().resource::<LobbyState>().showing_gateway_hub());
 
     // Exact same Login corner card stands top-left directly below the nav bar.
-    let tiles: Vec<(Entity, CornerTile, Node)> = app
+    let tiles: Vec<(Entity, Node)> = app
         .world_mut()
-        .query::<(Entity, &CornerTile, &Node)>()
+        .query_filtered::<(Entity, &Node), With<CornerTile>>()
         .iter(app.world())
-        .map(|(e, t, n)| (e, *t, n.clone()))
+        .map(|(e, n)| (e, n.clone()))
         .collect();
     assert_eq!(tiles.len(), 1);
-    assert_eq!(tiles[0].1.corner, Corner::Left);
-    assert_eq!(tiles[0].1.press, FrontPress::Donate);
-    assert_eq!(tiles[0].2.position_type, PositionType::Absolute);
-    assert_eq!(tiles[0].2.top, Val::Px(14.0));
-    assert_eq!(tiles[0].2.left, Val::Px(16.0));
+    assert_eq!(tiles[0].1.position_type, PositionType::Absolute);
+    assert_eq!(tiles[0].1.top, Val::Px(14.0));
+    assert_eq!(tiles[0].1.left, Val::Px(16.0));
 
     // Corner card sits inside the overlay host right below Role::Header (never overlapping it).
     let corner_parent = app

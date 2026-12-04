@@ -60,6 +60,16 @@ exists.
   gives the window-space band. `TextFont::default()` is `FontSize::Rem(1.)`.
   `EditableText` needs a sibling `TextInput` to be a working field (this
   client draws its own fields).
+- **A shrinkable text reports a height nobody draws.** `ComputedNode::content_size`
+  is taffy's scrollable overflow, and a text leaf adds what its measure
+  returned in the final pass. With `min_width: 0` and no width,
+  `measurement::resolve_axis` takes the minimum as the effective width, so
+  the text is measured one word per line: a one-line label 20 high reports
+  about 160. That reaches every ancestor up to the next node that is not
+  `Overflow::Visible` on that axis, and a scroller whose content ends at its
+  viewport then scrolls by it. Clip the axis on a column that must not
+  report it (`surfaces::sheet_box_filled`'s content column), or give the
+  text a width.
 - **Extraction** names its target world: `#[extract_app(RenderApp)]` on an
   `ExtractResource`/`ExtractComponent` derive.
 - **glam 0.33:** `Mat4::perspective_rh` is deprecated; use

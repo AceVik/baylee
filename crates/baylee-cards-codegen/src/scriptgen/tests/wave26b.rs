@@ -327,7 +327,7 @@ fn wave26b_spells_cast_cards_drawn_and_total_power_amounts() {
         "Count$ThisTurnCast_Creature.YouCtrl",
         "Count$ThisTurnCast_Card.nonCreature+YouCtrl",
         "Count$Party/Times.0",
-        "Count$Valid Creature.YouCtrl$GreatestCardToughness",
+        "Count$Valid Creature.YouCtrl+powerGE2$GreatestCardToughness",
     ] {
         let svars = svars_of(&[("X", bad_def)]);
         assert_eq!(amount("X", &svars, false), None, "must refuse `{bad_def}`");

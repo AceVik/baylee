@@ -32,7 +32,9 @@ pub mod native;
 mod settings;
 mod words;
 
-pub(crate) use card::{UpdateToast, menu_line};
+pub(crate) use card::UpdateToast;
+#[cfg(test)]
+pub(crate) use card::menu_line;
 pub(crate) use settings::controls;
 
 use baylee_client_core::i18n::{Lang, Phrase};
@@ -703,6 +705,13 @@ impl Plugin for UpdatePlugin {
                     settings::show_place,
                 )
                     .chain(),
+            )
+            // The game menu's updater row, the frame the menu draws it.
+            .add_systems(
+                Update,
+                card::keep_the_menu_line
+                    .after(crate::hud::sync_menu)
+                    .before(card::follow_the_menu_line),
             )
             .add_systems(
                 PostUpdate,

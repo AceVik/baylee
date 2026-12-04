@@ -1,15 +1,13 @@
 //! A private Play fixture for the passive rendering harness. Menus, layout,
 //! controls and notifications are real. Only the account's data and the two
 //! queue replies below are supplied locally, without credentials or a host.
+//! The Daily and the Weekly are answered by `challenges::visual_fixture`.
 use super::{Action, Format, League, LobbyState, api, queue};
 use crate::lobby::{Hub, central};
 use api::ai::AiOpponents;
 use api::{QueueState, Rank};
 use baylee_client_core::aiplayers::Opponents;
-use baylee_client_core::{
-    challenges::api as tasks,
-    lobby::{DeckSummary, GameListing, GameSeat, GameSummary, LobbyEvent},
-};
+use baylee_client_core::lobby::{DeckSummary, GameListing, GameSeat, GameSummary, LobbyEvent};
 use bevy::prelude::*;
 use uuid::Uuid;
 
@@ -19,7 +17,7 @@ fn enabled() -> bool {
         && std::env::var_os("BAYLEE_DEV_CONTROL").is_some()
         && std::env::var("BAYLEE_GATEWAY").as_deref() == Ok("http://127.0.0.1:9")
 }
-fn fixture_session(state: &LobbyState) -> bool {
+pub(crate) fn fixture_session(state: &LobbyState) -> bool {
     // A real Central account has a UUIDv7 and a real gateway bearer.
     state.lobby.token() == Some("")
         && state
@@ -29,7 +27,7 @@ fn fixture_session(state: &LobbyState) -> bool {
 
 pub(super) fn install(app: &mut App) {
     if enabled() {
-        app.add_systems(PostUpdate, challenges).add_systems(
+        app.add_systems(
             Update,
             (
                 seat_an_ai,
@@ -214,48 +212,49 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
     true
 }
 
-// The first account tick invalidates any previous account's challenge data.
-// Seed this fixture's catalogue after that tick, as an actual reply arrives.
-fn challenges(mut state: ResMut<LobbyState>, mut stage: Local<u8>) {
-    if *stage >= 2 || !fixture_session(&state) {
-        return;
+/// Seats the fixture's account as the host of a waiting room with one guest
+/// and two open chairs: the room page and its chair sheets, with no gateway
+/// behind them. Only after [`populate`].
+pub(crate) fn host_room(state: &mut LobbyState) -> bool {
+    if !enabled() || !fixture_session(state) {
+        return false;
     }
-    *stage += 1;
-    if *stage == 1 {
-        return;
-    }
-    let model = &mut state.challenges.model;
-    model.busy = false;
-    model.loaded = true;
-    model.now = time::OffsetDateTime::now_utc().unix_timestamp();
-    model.catalogue = [
-        (tasks::Kind::Daily, "Weggabelung", "Crossroads"),
-        (tasks::Kind::Weekly, "Auf der Passhöhe", "Over the pass"),
-    ]
-    .into_iter()
-    .filter_map(|(kind, de, en)| {
-        Some(tasks::Challenge {
-            id: *Uuid::now_v7().as_bytes(),
-            digest: [0; 32],
-            withdrawn: false,
-            description: tasks::Description {
-                period: tasks::Period::containing(kind, model.now).ok()?,
-                title: tasks::Words {
-                    de: de.into(),
-                    en: en.into(),
-                },
-                instructions: tasks::Words {
-                    de: String::new(),
-                    en: String::new(),
-                },
-                deck: String::new(),
-                executor: String::new(),
-                target_turn: 1,
-                expected_minutes: 10,
-            },
-        })
-    })
-    .collect();
+    let seat = |n: u32, who: Option<&str>, you: bool| GameSeat {
+        seat: n,
+        host: you,
+        taken: who.is_some(),
+        player: who.map(str::to_string),
+        you,
+        ready: who.is_some() && !you,
+        ..default()
+    };
+    let id = Uuid::now_v7().to_string();
+    let room = GameSummary {
+        id: id.clone(),
+        name: "Abendrunde".into(),
+        host: Some("Laurel#0001".into()),
+        yours: true,
+        state: "waiting".into(),
+        seats: vec![
+            seat(0, Some("Laurel#0001"), true),
+            seat(1, Some("Mistral#0042"), false),
+            seat(2, None, false),
+            seat(3, None, false),
+        ],
+        ..default()
+    };
+    state
+        .lobby
+        .apply(LobbyEvent::Games(GameListing::of(vec![room])));
+    state.lobby.apply(LobbyEvent::Seated(
+        baylee_client_core::lobby::SeatHandover {
+            game_id: id,
+            seat: 0,
+            seat_token: String::new(),
+            local: false,
+        },
+    ));
+    true
 }
 
 pub(super) fn reply(state: &mut LobbyState, action: Action) -> bool {

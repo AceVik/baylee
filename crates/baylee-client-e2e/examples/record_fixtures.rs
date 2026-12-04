@@ -25,6 +25,14 @@ fn main() {
         record("front-laptop", &client.settled()?)?;
         record("front-phone", &client.resize(Viewport::PHONE)?)?;
         client.resize(Viewport::LAPTOP)?;
-        record("duel-mulligan", &client.play_the_house()?)
+        client.play_offline()?;
+        client.click(press("Play(CreateTable)"))?;
+        client.wait_until("the Create-table sheet", |s| {
+            s.control("Play(Open)").is_some()
+        })?;
+        record("create-table-laptop", &client.settled()?)?;
+        client.press(Key::named("Escape"))?;
+        client.wait_until("the sheet put away", |s| s.control("Play(Open)").is_none())?;
+        record("duel-mulligan", &client.sit_down_with_the_house()?)
     });
 }

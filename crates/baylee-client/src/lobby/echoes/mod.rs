@@ -207,7 +207,12 @@ impl Ui {
 }
 
 pub(super) fn install(app: &mut App) {
-    crate::towerprints::install(app);
+    app.add_systems(
+        Update,
+        bind_tower_prints
+            .after(crate::DuelSet::Sync)
+            .before(crate::DuelSet::Present),
+    );
     crate::itemart::install(app);
     crate::towerui::install(app);
     gestures::install(app);
@@ -479,5 +484,35 @@ impl Ui {
             });
         }
         None
+    }
+}
+
+/// Draws the Tower run's game in the interface's language
+/// (`crate::towerprints::Policy`), and only that game: the card cache and its
+/// materials start over when the run's game or the language changes.
+fn bind_tower_prints(
+    lobby: Option<Res<crate::lobby::LobbyState>>,
+    textures: Option<ResMut<crate::textures::CardTextures>>,
+    preload: Option<ResMut<crate::textures::Preload>>,
+    materials: Option<ResMut<crate::cardmat::UiCardMaterials>>,
+) {
+    let wanted = lobby.as_ref().and_then(|state| {
+        state
+            .echoes
+            .game()
+            .map(|game| crate::towerprints::Policy::new(game, state.lobby.lang()))
+    });
+    let Some(mut textures) = textures else {
+        return;
+    };
+    if textures.tower_prints() == wanted {
+        return;
+    }
+    textures.localize_tower(wanted);
+    if let Some(mut preload) = preload {
+        *preload = crate::textures::Preload::default();
+    }
+    if let Some(mut materials) = materials {
+        materials.clear_game();
     }
 }

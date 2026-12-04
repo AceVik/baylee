@@ -93,7 +93,6 @@ fn lobby_world(
             shown: false,
             ..FrontScene::default()
         })
-        .init_resource::<Gaze>()
         .init_resource::<VistaClock>()
         .add_systems(Update, paint);
     let mut prefs = crate::prefs::Prefs::default();
@@ -172,7 +171,6 @@ fn settled_vista_leaves_its_material_untouched_and_resumes_without_burst() {
             shown: false,
             ..FrontScene::default()
         })
-        .init_resource::<Gaze>()
         .init_resource::<VistaClock>()
         .insert_resource(crate::quality::Resting(false))
         .add_systems(Update, paint);
@@ -253,13 +251,13 @@ fn baylees_home_anchor_is_the_same_across_scenes() {
     assert_ne!(scenes[1].panel.x, scenes[2].panel.x);
 }
 
-/// The front door's backdrop does not follow the pointer; the tavern's does.
-/// `paint` runs twice per surface kind with the pointer's lean at two places
-/// and writes what the shader reads (`view.xy`).
+/// Backdrops never follow the pointer: `paint` writes zero lean (`view.xy`)
+/// for the front door, the tavern interior, and the wait veil while keeping
+/// ambient energy (`view.w`) active.
 #[test]
 #[allow(clippy::float_cmp)] // a zeroed lean is exact
-fn the_pointer_does_not_move_the_front_doors_backdrop() {
-    let lean_written = |kind: Vista, at: Vec2| -> Vec2 {
+fn backdrops_never_lean_with_the_pointer() {
+    let lean_written = |kind: Vista| -> Vec2 {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
@@ -268,10 +266,9 @@ fn the_pointer_does_not_move_the_front_doors_backdrop() {
             .insert_resource(Assets::<VistaMaterial>::default())
             .insert_resource(FrontScene {
                 // The door is drawn while shown, the tavern while it is not.
-                shown: kind == Vista::Front,
+                shown: kind != Vista::Interior,
                 ..FrontScene::default()
             })
-            .insert_resource(Gaze(at))
             .init_resource::<VistaClock>()
             .add_systems(Update, paint);
         let handle = app
@@ -300,16 +297,9 @@ fn the_pointer_does_not_move_the_front_doors_backdrop() {
         assert!(params.view.w > 0.0, "the surface is drawn, not skipped");
         params.view.truncate().truncate()
     };
-    let left = Vec2::new(-1.0, -1.0);
-    let right = Vec2::new(1.0, 1.0);
-    assert_eq!(lean_written(Vista::Front, left), Vec2::ZERO);
-    assert_eq!(lean_written(Vista::Front, right), Vec2::ZERO);
-    assert_eq!(
-        lean_written(Vista::Interior, left),
-        left,
-        "the tavern leans"
-    );
-    assert_eq!(lean_written(Vista::Interior, right), right);
+    assert_eq!(lean_written(Vista::Front), Vec2::ZERO);
+    assert_eq!(lean_written(Vista::Interior), Vec2::ZERO);
+    assert_eq!(lean_written(Vista::Wait), Vec2::ZERO);
 }
 
 /// Leaving the login front door directly for the offline lobby (`shown: false`,
@@ -328,7 +318,6 @@ fn leaving_front_without_portal_cuts_to_interior_on_first_frame() {
             entering: false,
             ..FrontScene::default()
         })
-        .insert_resource(Gaze::default())
         .init_resource::<VistaClock>()
         .add_systems(Update, paint);
 

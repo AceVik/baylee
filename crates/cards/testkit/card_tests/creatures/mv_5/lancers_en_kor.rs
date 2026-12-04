@@ -11,7 +11,7 @@ fn lancers_en_kor() -> CardIndex {
     card_index("ef49dc78-9fd9-4cf8-af10-5a6b8ef7fc57")
 }
 
-/// Lancers en-Kor (`ef49dc78-9fd9-4cf8-af10-5a6b8ef7fc57`) — {3}{W}{W} 3/3 Creature — Kor Rebel Soldier (Partial):
+/// Lancers en-Kor (`ef49dc78-9fd9-4cf8-af10-5a6b8ef7fc57`) — {3}{W}{W} 3/3 Creature — Kor Rebel Soldier:
 /// "Trample."
 #[test]
 fn lancers_en_kor_enters_with_trample() {

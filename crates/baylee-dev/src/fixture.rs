@@ -95,6 +95,20 @@ impl Postgres {
         }
     }
 
+    /// What the fixture's own server says about its resources after a
+    /// failed run: a full filesystem, memory, a crash. Empty when it says
+    /// nothing of the kind, and always for a native cluster, which neither
+    /// bounds.
+    ///
+    /// A test that loses its database reports the symptom (`account service
+    /// unavailable`, `PoolTimedOut`); this names the cause next to it.
+    pub fn trouble(&self) -> Vec<String> {
+        match self {
+            Self::Container(c) => c.trouble(),
+            Self::Native(_) => Vec::new(),
+        }
+    }
+
     /// Removes the fixture and proves its listener closed.
     pub fn finish(self) -> Result<()> {
         match self {
@@ -188,6 +202,7 @@ impl Container {
             ])
             .args(["--publish", "127.0.0.1::5432", "--env", "POSTGRES_PASSWORD"])
             .args(["--env", "PGDATA=/var/lib/postgresql/test", POSTGRES_IMAGE])
+            .args(wal_bounds(data_bytes))
             .env("POSTGRES_PASSWORD", &self.admin)
             .output()?;
         if !created.status.success() {
@@ -311,6 +326,36 @@ impl Container {
         Ok(())
     }
 
+    /// See [`Postgres::trouble`]: the container's state, then the server
+    /// log's lines that name a resource failure.
+    fn trouble(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        if let Ok(state) = Command::new("docker")
+            .args([
+                "inspect",
+                "--format",
+                "{{.State.Running}} {{.State.OOMKilled}}",
+                self.id(),
+            ])
+            .output()
+            && state.status.success()
+        {
+            let state = String::from_utf8_lossy(&state.stdout);
+            let mut words = state.split_whitespace();
+            if words.next() == Some("false") {
+                found.push("the container had stopped".to_owned());
+            }
+            if words.next() == Some("true") {
+                found.push("the container ran out of memory".to_owned());
+            }
+        }
+        if let Ok(log) = Command::new("docker").args(["logs", self.id()]).output() {
+            found.extend(resource_failures(&String::from_utf8_lossy(&log.stderr)));
+            found.extend(resource_failures(&String::from_utf8_lossy(&log.stdout)));
+        }
+        found
+    }
+
     fn id(&self) -> &str {
         self.id.as_deref().unwrap_or_default()
     }
@@ -402,6 +447,55 @@ impl Drop for Container {
             let _ = self.remove();
         }
     }
+}
+
+/// The server settings that keep the WAL inside a data filesystem of
+/// `data_bytes`: at most a quarter of it, never under PostgreSQL's floor of
+/// two 16 MB segments.
+///
+/// PostgreSQL's defaults let the WAL grow to 1 GB between checkpoints
+/// (`max_wal_size`) and keep 80 MB of it recycled (`min_wal_size`), which on
+/// a tmpfs of a few hundred MiB is no bound at all. `cargo dev central
+/// integration` on 256 MiB, measured 04.12.2026: by the fifth scenario the
+/// WAL held 144 MB beside 110 MB of data, PostgreSQL panicked with `No
+/// space left on device`, and the carousel game failed as `account service
+/// unavailable` or a `PoolTimedOut` (CI, 01.–04.12.2026). With these bounds
+/// the WAL stayed at 64 MB through the same run.
+fn wal_bounds(data_bytes: u64) -> [String; 4] {
+    const FLOOR_MB: u64 = 32;
+    let max_mb = (data_bytes / 4 / (1 << 20)).max(FLOOR_MB);
+    [
+        "-c".into(),
+        format!("max_wal_size={max_mb}MB"),
+        "-c".into(),
+        format!("min_wal_size={FLOOR_MB}MB"),
+    ]
+}
+
+/// The first lines of a PostgreSQL server log that name a resource failure,
+/// and how many more there were.
+///
+/// Only PostgreSQL's own messages match: a failed statement's text is its
+/// own `STATEMENT:` line, which none of these markers selects, so generated
+/// role passwords in the bootstrap never reach the output.
+fn resource_failures(log: &str) -> Vec<String> {
+    const MARKERS: &[&str] = &[
+        "No space left on device",
+        "out of memory",
+        "PANIC:",
+        "terminated by signal",
+    ];
+    const SHOWN: usize = 3;
+    let mut lines = log
+        .lines()
+        .filter(|line| MARKERS.iter().any(|marker| line.contains(marker)))
+        .map(str::trim);
+    let mut found: Vec<String> = lines.by_ref().take(SHOWN).map(str::to_owned).collect();
+    let more = lines.count();
+    if more > 0 {
+        found.push(format!("{more} more such lines in the server log"));
+    }
+    found
 }
 
 /// Proves a loopback port refuses connections; a timeout proves nothing.
@@ -583,5 +677,64 @@ mod tests {
             refused.contains(BACKEND_VAR) && refused.contains("podman"),
             "{refused}"
         );
+    }
+
+    #[test]
+    fn the_wal_keeps_to_a_quarter_of_its_filesystem() {
+        let bounds = |bytes| wal_bounds(bytes).join(" ");
+        // `cargo dev central db` without gateway targets.
+        assert_eq!(
+            bounds(268_435_456),
+            "-c max_wal_size=64MB -c min_wal_size=32MB"
+        );
+        // `cargo dev central integration`.
+        assert_eq!(
+            bounds(536_870_912),
+            "-c max_wal_size=128MB -c min_wal_size=32MB"
+        );
+        // `db` with gateway targets.
+        assert_eq!(
+            bounds(1_073_741_824),
+            "-c max_wal_size=256MB -c min_wal_size=32MB"
+        );
+        // The challenge gate.
+        assert_eq!(
+            bounds(2_147_483_648),
+            "-c max_wal_size=512MB -c min_wal_size=32MB"
+        );
+        // Never under PostgreSQL's floor of two segments.
+        assert_eq!(
+            bounds(64 << 20),
+            "-c max_wal_size=32MB -c min_wal_size=32MB"
+        );
+    }
+
+    #[test]
+    fn a_server_log_names_its_resource_failures_and_nothing_else() {
+        let log = "\
+2026-12-02 15:49:01.000 UTC [415] ERROR:  duplicate key value violates unique constraint \"x\"
+2026-12-02 15:49:01.000 UTC [415] STATEMENT:  CREATE ROLE central_runtime LOGIN PASSWORD 'secret'
+2026-12-02 15:49:02.000 UTC [415] PANIC:  could not write to file \"pg_wal/xlogtemp.415\": No space left on device
+2026-12-02 15:49:02.000 UTC [1] LOG:  server process (PID 415) was terminated by signal 6: Aborted
+2026-12-02 15:49:02.000 UTC [1] DETAIL:  Failed process was running: SELECT 1
+";
+        assert_eq!(
+            resource_failures(log),
+            [
+                "2026-12-02 15:49:02.000 UTC [415] PANIC:  could not write to file \"pg_wal/xlogtemp.415\": No space left on device",
+                "2026-12-02 15:49:02.000 UTC [1] LOG:  server process (PID 415) was terminated by signal 6: Aborted",
+            ]
+        );
+        let many = "FATAL:  out of memory\n".repeat(5);
+        assert_eq!(
+            resource_failures(&many),
+            [
+                "FATAL:  out of memory",
+                "FATAL:  out of memory",
+                "FATAL:  out of memory",
+                "2 more such lines in the server log",
+            ]
+        );
+        assert!(resource_failures("LOG:  database system is ready\n").is_empty());
     }
 }

@@ -1,0 +1,30 @@
+[package]
+name = "baylee-client-kit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The client's interface kit: palette, glyphs, shell sizes and tokens, the button, retained subtrees"
+
+[lints]
+workspace = true
+
+# Below the renderer (`baylee-client`), so its code generates beside the
+# renderer's own crate instead of inside it. No `dev-control` feature: the
+# client's profile is trained on a harness build and shipped on a plain one,
+# and only a crate whose features are the same in both keeps its names
+# (`docs/perf-client.md` §"The client crate's codegen units").
+[dependencies]
+# The client's headless half; the palette takes the dial's inks from it.
+baylee-client-core.workspace = true
+bevy.workspace = true
+serde.workspace = true
+# A stored text step may be an old name or a number (`size::TextSize`).
+serde_json.workspace = true
+# The front door's source link as a QR code (`qr.rs`, #299).
+qrcodegen.workspace = true
+# Whether the shipped Mana font has a glyph for a symbol (`manaui`).
+swash.workspace = true
+
+[dev-dependencies]
+baylee-core.workspace = true

@@ -381,6 +381,18 @@ pub(super) fn keyboard(
     // The Decks and Play screens' menus and sheets (WP2, WP3): Esc closes
     // the innermost one and nothing behind it hears the key (`KEYBOARD.md`
     // §2.5); a room is never left by Esc.
+    // The chair sheet's key box (a language model's adapter, in a room)
+    // types as the settings panel's does: masked, `Enter` hands the key
+    // over, `Esc` and `Tab` take the caret out, before `Esc` is the sheet's.
+    if matches!(state.lobby.screen(), Screen::Table)
+        && state.chair_sheet.is_some()
+        && state.menu.is_none()
+        && state.seat.typing()
+    {
+        crate::seatpanel::keys(&mut keys, &codes, &mut state, clipboard.as_deref_mut());
+        keys.clear();
+        return;
+    }
     if matches!(state.lobby.screen(), Screen::Table)
         && state.lobby.builder().picker().is_none()
         && shell_layer_keys(&codes, &mut state)
@@ -509,7 +521,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
     }
     if state.chair_sheet.is_some() {
         if escape {
-            state.chair_sheet = None;
+            state.close_chair();
         }
         return true;
     }

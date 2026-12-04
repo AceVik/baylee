@@ -5,8 +5,14 @@
 //! the node tree over the builder, as the printing picker is, and the
 //! effects a model cannot have: reading and writing the clipboard (through
 //! `bevy_clipboard`, which is the system clipboard natively and the browser's
-//! in a page) and saving a file (the player's downloads folder natively, a
-//! browser download in a page).
+//! in a page), reading a deck file dropped on the window, and saving a file
+//! (the player's downloads folder natively, a browser download in a page).
+//!
+//! The export dialog is drawn here; the import dialog, with its review of
+//! the read deck, in [`import`].
+
+mod import;
+pub(super) use import::import_dialog;
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
@@ -17,7 +23,7 @@ use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use crate::shellkit::{InputClass, Platform, ShellMetrics, TextSize, Viewport, px_fixed, tokens};
 use baylee_client_core::assistant::{Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::transfer::{
-    FormatId, Importing, Line, Said, Stage, Tone, Transfer, format_label,
+    Exporting, FormatId, Line, Said, Tone, Transfer, format_label,
 };
 use std::fmt::Write as _;
 
@@ -64,112 +70,95 @@ fn kit_of(fonts: &UiFonts, metrics: crate::lobby::Metrics, lang: Lang) -> Kit<'_
     }
 }
 
-/// The import or export dialog, over the whole builder: the deck, the
-/// dialog it has open, and the assistant where it may read the paste.
-#[allow(clippy::too_many_lines)] // one dialog, two faces, unified onto shellkit::surfaces
-pub(crate) fn transfer_dialog(
+/// The export dialog, over the whole builder or a deck's history: the deck
+/// and the format being shown.
+#[allow(clippy::too_many_arguments)] // where it is drawn, and what it shows
+pub(crate) fn export_dialog(
     commands: &mut Commands,
     fonts: &UiFonts,
     metrics: crate::lobby::Metrics,
     lang: Lang,
-    (deck, transfer, assist): (&DeckBuilder, &Transfer, Option<&Assist>),
+    deck: &DeckBuilder,
+    exporting: &Exporting,
     scrolled: &Scrolled,
 ) -> Entity {
     let kit = kit_of(fonts, metrics, lang);
-    let (title, icon) = match transfer {
-        Transfer::Import(_) => (Phrase::ImportTitle.text(lang), '\u{f56f}'),
-        Transfer::Export(_) => (Phrase::ExportTitle.text(lang), '\u{f56e}'),
-    };
     let mut body = Vec::new();
     let mut footer = Vec::new();
 
-    match transfer {
-        Transfer::Import(importing) => {
-            import_face(
-                commands,
-                kit,
-                lang,
-                (deck, importing, assist),
-                &mut body,
-                &mut footer,
-            );
-        }
-        Transfer::Export(exporting) => {
-            let written = deck.export(exporting.format);
-            let chips = commands
-                .spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        flex_wrap: FlexWrap::Wrap,
-                        column_gap: kit.m.px(6.0),
-                        row_gap: kit.m.px(6.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id();
-            for format in FormatId::ALL {
-                let chip = controls::chip(
-                    commands,
-                    kit,
-                    format_label(format, lang),
-                    format == exporting.format,
-                    None,
-                    false,
-                    Press::Build(BuildPress::ExportFormat(format)),
-                );
-                commands.entity(chips).add_child(chip);
-            }
-            body.push(chips);
-            body.push(text_box(commands, kit, &written.text, None));
-            said(commands, kit, &mut body, &deck.export_lines(&written, lang));
-            body.push(surfaces::prose(
-                commands,
-                kit,
-                Phrase::ExportKeys.text(lang),
-                true,
-            ));
-
-            footer.push(controls::button(
-                commands,
-                kit,
-                Phrase::TransferClose.text(lang),
-                Weight::Secondary,
-                Live::Yes,
-                Some("Esc"),
-                Press::Build(BuildPress::TransferClose),
-            ));
-            if can_save_files() {
-                footer.push(controls::button_with_icon(
-                    commands,
-                    kit,
-                    '\u{f019}',
-                    Phrase::SaveToFile.text(lang),
-                    Weight::Secondary,
-                    Live::Yes,
-                    None,
-                    Press::Build(BuildPress::ExportSave),
-                ));
-            }
-            footer.push(controls::button_with_icon(
-                commands,
-                kit,
-                '\u{f0c5}',
-                Phrase::CopyToClipboard.text(lang),
-                Weight::Primary,
-                Live::Yes,
-                None,
-                Press::Build(BuildPress::ExportCopy),
-            ));
-        }
+    let written = deck.export(exporting.format);
+    let chips = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(6.0),
+                row_gap: kit.m.px(6.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for format in FormatId::ALL {
+        let chip = controls::chip(
+            commands,
+            kit,
+            format_label(format, lang),
+            format == exporting.format,
+            None,
+            false,
+            Press::Build(BuildPress::ExportFormat(format)),
+        );
+        commands.entity(chips).add_child(chip);
     }
+    body.push(chips);
+    body.push(text_box(commands, kit, &written.text, None));
+    said(commands, kit, &mut body, &deck.export_lines(&written, lang));
+    body.push(surfaces::prose(
+        commands,
+        kit,
+        Phrase::ExportKeys.text(lang),
+        true,
+    ));
+
+    footer.push(controls::button(
+        commands,
+        kit,
+        Phrase::TransferClose.text(lang),
+        Weight::Secondary,
+        Live::Yes,
+        Some("Esc"),
+        Press::Build(BuildPress::TransferClose),
+    ));
+    if can_save_files() {
+        footer.push(controls::button_with_icon(
+            commands,
+            kit,
+            '\u{f019}',
+            Phrase::SaveToFile.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            None,
+            Press::Build(BuildPress::ExportSave),
+        ));
+    }
+    footer.push(controls::button_with_icon(
+        commands,
+        kit,
+        '\u{f0c5}',
+        Phrase::CopyToClipboard.text(lang),
+        Weight::Primary,
+        Live::Yes,
+        None,
+        Press::Build(BuildPress::ExportCopy),
+    ));
 
     let surface = surfaces::sheet_box_headed_listed(
         commands,
         kit,
         SheetWidth::Medium,
-        SheetHeader::new(title)
-            .icon(icon)
+        SheetHeader::new(Phrase::ExportTitle.text(lang))
+            .icon('\u{f56e}')
             .close(Press::Build(BuildPress::TransferClose)),
         &body,
         &footer,
@@ -188,137 +177,19 @@ pub(crate) fn transfer_dialog(
     shade
 }
 
-fn import_toolbar(commands: &mut Commands, kit: Kit, lang: Lang, has_pasted: bool) -> Entity {
-    let tools = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(8.0),
-                row_gap: kit.m.px(6.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let paste = controls::button_with_icon(
-        commands,
-        kit,
-        '\u{f0ea}',
-        Phrase::PasteFromClipboard.text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        None,
-        Press::Build(BuildPress::ImportPaste),
-    );
-    let clear = if has_pasted {
-        controls::button(
-            commands,
-            kit,
-            Phrase::ImportClear.text(lang),
-            Weight::Ghost,
-            Live::Yes,
-            None,
-            Press::Build(BuildPress::ImportClear),
-        )
-    } else {
-        controls::button(
-            commands,
-            kit,
-            Phrase::ImportClear.text(lang),
-            Weight::Ghost,
-            Live::No(Phrase::ImportBoxEmpty.text(lang)),
-            None,
-            (),
-        )
-    };
-    commands.entity(tools).add_children(&[paste, clear]);
-    tools
-}
-
-/// The import dialog's body and sticky footer actions.
-fn import_face(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    (deck, importing, assist): (&DeckBuilder, &Importing, Option<&Assist>),
-    body: &mut Vec<Entity>,
-    footer: &mut Vec<Entity>,
-) {
-    let done = matches!(importing.stage(), Stage::Done(_));
-    if !done {
-        body.push(import_toolbar(
-            commands,
-            kit,
-            lang,
-            !importing.pasted().is_empty(),
-        ));
-        body.push(text_box(
-            commands,
-            kit,
-            importing.pasted(),
-            Some(Phrase::ImportBoxEmpty.text(lang)),
-        ));
+/// At most `most` lines of a text, and after them the count of the rest.
+fn cut_to_lines(text: &str, most: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut shown = lines
+        .iter()
+        .take(most)
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n");
+    if lines.len() > most {
+        let _ = write!(shown, "\n… +{}", lines.len() - most);
     }
-    said(commands, kit, body, &deck.import_lines(lang));
-    if !done && let Some(assist) = assist {
-        body.push(assist_block(commands, kit, lang, assist));
-    }
-    if !done {
-        body.push(surfaces::prose(
-            commands,
-            kit,
-            Phrase::ImportKeys.text(lang),
-            true,
-        ));
-    }
-
-    if done {
-        footer.push(controls::button(
-            commands,
-            kit,
-            Phrase::TransferClose.text(lang),
-            Weight::Primary,
-            Live::Yes,
-            Some("Esc"),
-            Press::Build(BuildPress::TransferClose),
-        ));
-    } else {
-        footer.push(controls::button(
-            commands,
-            kit,
-            Phrase::TransferClose.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            Some("Esc"),
-            Press::Build(BuildPress::TransferClose),
-        ));
-        let take = if importing.ready() {
-            controls::button_with_icon(
-                commands,
-                kit,
-                mark::CHECK,
-                Phrase::ImportTake.text(lang),
-                Weight::Primary,
-                Live::Yes,
-                None,
-                Press::Build(BuildPress::ImportTake),
-            )
-        } else {
-            controls::button_with_icon(
-                commands,
-                kit,
-                mark::CHECK,
-                Phrase::ImportTake.text(lang),
-                Weight::Primary,
-                Live::No(Phrase::ImportBoxEmpty.text(lang)),
-                None,
-                (),
-            )
-        };
-        footer.push(take);
-    }
+    shown
 }
 
 /// A framed block of text: the paste, or the export. At most
@@ -365,17 +236,7 @@ fn text_box(commands: &mut Commands, kit: Kit, text: &str, empty: Option<&str>) 
     let (shown, ink) = if text.trim().is_empty() {
         (empty.unwrap_or_default().to_string(), tokens::MUTED)
     } else {
-        let lines: Vec<&str> = text.lines().collect();
-        let mut shown = lines
-            .iter()
-            .take(PREVIEW_LINES)
-            .copied()
-            .collect::<Vec<_>>()
-            .join("\n");
-        if lines.len() > PREVIEW_LINES {
-            let _ = write!(shown, "\n… +{}", lines.len() - PREVIEW_LINES);
-        }
-        (shown, tokens::INK)
+        (cut_to_lines(text, PREVIEW_LINES), tokens::INK)
     };
     let body = commands
         .spawn((
@@ -439,7 +300,9 @@ pub(crate) struct Pending(Option<bevy::clipboard::ClipboardRead>);
 /// frame marks the lobby changed and rebuilds the screen.
 pub(crate) fn act(
     mut state: ResMut<LobbyState>,
+    mut scrolled: ResMut<Scrolled>,
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
+    mut drops: MessageReader<bevy::window::FileDragAndDrop>,
     mut pending: Local<Pending>,
 ) {
     if let Some(answer) = pending
@@ -449,7 +312,19 @@ pub(crate) fn act(
     {
         pending.0 = None;
         if let Ok(text) = answer {
-            state.lobby.builder_mut().import_paste(&text);
+            paste(&mut state, &mut scrolled, &text);
+        }
+    }
+    // A file dropped on the open import dialog is read as a paste is.
+    for drop in drops.read() {
+        if let bevy::window::FileDragAndDrop::DroppedFile { path_buf, .. } = drop
+            && matches!(state.lobby.builder().transfer(), Some(Transfer::Import(_)))
+            && let Ok(read) = baylee_client_core::deckbuilder::transfer::read_deck_file(path_buf)
+        {
+            state.lobby.builder_mut().import_file(read.as_deref());
+            for list in [List::Transfer, List::ImportRows, List::ImportFound] {
+                scrolled.set(list, 0.0);
+            }
         }
     }
     if state.transfer_asks.is_empty() {
@@ -464,7 +339,7 @@ pub(crate) fn act(
                 };
                 let mut read = clipboard.fetch_text();
                 match read.poll_result() {
-                    Some(Ok(text)) => state.lobby.builder_mut().import_paste(&text),
+                    Some(Ok(text)) => paste(&mut state, &mut scrolled, &text),
                     Some(Err(_)) => {}
                     None => pending.0 = Some(read),
                 }
@@ -494,6 +369,15 @@ pub(crate) fn act(
                 state.lobby.builder_mut().export_said(said);
             }
         }
+    }
+}
+
+/// Reads a text into the import dialog, its lists at their tops: what was
+/// scrolled to belonged to the deck this one replaces.
+fn paste(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled, text: &str) {
+    state.lobby.builder_mut().import_paste(text);
+    for list in [List::Transfer, List::ImportRows, List::ImportFound] {
+        scrolled.set(list, 0.0);
     }
 }
 

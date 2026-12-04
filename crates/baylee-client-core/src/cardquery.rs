@@ -46,6 +46,7 @@
 //!
 //! [`PoolCard`]: crate::deckbuilder::PoolCard
 
+use crate::i18n::Phrase;
 use crate::prose::sort_key;
 
 mod eval;
@@ -59,6 +60,30 @@ pub use eval::{
     pool_facts_document,
 };
 pub use lists::{ListShelf, ShelfList};
+
+/// What the search box's syntax help offers (`docs/client.md` §"What the
+/// search box understands"): an example a press inserts, and what it means.
+/// The deck builder's pool and the tray's search show it; the tray keeps
+/// only the examples its [`Surface`] can answer.
+pub const SYNTAX: [(&str, Phrase); 17] = [
+    ("t:creature", Phrase::BuildSyntaxType),
+    ("o:draw", Phrase::BuildSyntaxText),
+    ("c:rg", Phrase::BuildSyntaxColour),
+    ("id<=wu", Phrase::BuildSyntaxIdentity),
+    ("mv<=3", Phrase::BuildSyntaxMana),
+    ("pow>=4", Phrase::BuildSyntaxPower),
+    ("m:{G}{G}", Phrase::BuildSyntaxCost),
+    ("is:commander", Phrase::BuildSyntaxCommander),
+    ("is:partial", Phrase::BuildSyntaxPartial),
+    ("-t:land", Phrase::BuildSyntaxNot),
+    ("!\"Llanowar Elves\"", Phrase::BuildSyntaxExact),
+    ("t:elf or t:goblin", Phrase::BuildSyntaxOr),
+    ("r:rare", Phrase::BuildSyntaxRarity),
+    ("s:m21", Phrase::BuildSyntaxSet),
+    ("f:modern", Phrase::BuildSyntaxFormat),
+    ("banned:commander", Phrase::BuildSyntaxBanned),
+    ("list:\"My Commander\"", Phrase::BuildSyntaxList),
+];
 
 /// What a term asks about.
 ///

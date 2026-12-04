@@ -1,7 +1,7 @@
 // Baylee's World (front door) & an enchanted tavern (lobby interior).
 // Each scene is a 16:9 still (`sanctuary`, 3840 × 2160) with a moving picture
-// of our own over it: an AVIF loop at a third of the still's width, handed in
-// as its three 8-bit planes (`vista::loops`).
+// of our own over it: an AVIF loop at 3840 × 2160, handed in as its three
+// 8-bit planes (`vista::loops`).
 // All textures are original; live effects never sample card art.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
@@ -68,15 +68,12 @@ fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let aspect = max(params.view.z, 0.01);
-    let energy = params.view.w;
     let interior = params.gate_b.w;
     let flight = params.portal.x * params.portal.y;
     let image_aspect = 16.0 / 9.0;
     let cover = vec2<f32>(min(aspect / image_aspect, 1.0), min(image_aspect / aspect, 1.0));
-    let zoom = 1.015 + params.gate_a.w * 0.018 + smoothstep(0.0, 1.0, flight) * 0.06;
-    let uv = vec2<f32>(0.5)
-        + (in.uv - 0.5) * cover / zoom
-        + params.view.xy * vec2<f32>(0.0014, 0.0009) * energy;
+    let zoom = 1.0 + params.gate_a.w * 0.018 + smoothstep(0.0, 1.0, flight) * 0.06;
+    let uv = vec2<f32>(0.5) + (in.uv - 0.5) * cover / zoom;
     let sample_uv = clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999));
     var rgb = moving(textureSample(sanctuary, sanctuary_sampler, sample_uv).rgb, sample_uv);
 

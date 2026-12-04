@@ -1,5 +1,5 @@
 use super::{Paint, Worn};
-use crate::{cardmat, lobby::advent::Book};
+use crate::cardmat;
 use baylee_account::advent::{AssetMeta, AssetScope, Finish, Id, Kind};
 use baylee_client_core::images::FinishTreatment;
 use bevy::prelude::*;
@@ -42,6 +42,36 @@ impl MatchLooks {
     }
 }
 
+/// The equipped cosmetics' pictures the account's Advent book has fetched,
+/// lent to the table by the book (`lobby::advent`, above it). A table with no
+/// book behind it (a client seated straight into its game) wears nothing.
+#[derive(Resource, Default, PartialEq)]
+pub(crate) struct Art {
+    book: bool,
+    ready: Vec<(AssetScope, AssetMeta, Handle<Image>)>,
+}
+
+impl Art {
+    /// What a book lends: that it stands behind the table, and its pictures.
+    pub(crate) fn lent<'a>(
+        ready: impl Iterator<Item = (&'a AssetScope, &'a AssetMeta, &'a Handle<Image>)>,
+    ) -> Self {
+        Self {
+            book: true,
+            ready: ready
+                .map(|(scope, meta, image)| (*scope, *meta, image.clone()))
+                .collect(),
+        }
+    }
+
+    fn image(&self, scope: &AssetScope, meta: &AssetMeta) -> Option<&Handle<Image>> {
+        self.ready
+            .iter()
+            .find(|(s, m, _)| s == scope && m == meta)
+            .map(|(_, _, image)| image)
+    }
+}
+
 pub(super) const fn tier(finish: Finish) -> u8 {
     match finish {
         Finish::Standard => 0,
@@ -52,7 +82,7 @@ pub(super) const fn tier(finish: Finish) -> u8 {
 
 pub(super) fn refresh(
     looks: Res<MatchLooks>,
-    book: Option<Res<Book>>,
+    art: Option<Res<Art>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     duel: Option<Res<crate::Duel>>,
     mut previous: Local<(bool, super::framing::Roster)>,
@@ -64,7 +94,7 @@ pub(super) fn refresh(
     };
     let motion_changed = prefs.as_ref().is_some_and(Res::is_changed);
     let visible = looks.table.is_some()
-        && book.is_some()
+        && art.as_ref().is_some_and(|a| a.book)
         && duel
             .as_ref()
             .is_some_and(|d| !d.watching && d.replay.is_none());
@@ -79,7 +109,7 @@ pub(super) fn refresh(
     if visible == previous.0
         && previous.1 == roster
         && !looks.is_changed()
-        && !book.as_ref().is_some_and(Res::is_changed)
+        && !art.as_ref().is_some_and(Res::is_changed)
         && !motion_changed
     {
         return;
@@ -97,7 +127,7 @@ pub(super) fn refresh(
                 seat,
                 kind,
             };
-            let image = book.as_ref()?.scoped_image(&scope, meta)?.clone();
+            let image = art.as_ref()?.image(&scope, meta)?.clone();
             Some(Paint {
                 image,
                 tier: tier(meta.tier),

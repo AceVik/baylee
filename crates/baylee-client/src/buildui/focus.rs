@@ -416,99 +416,7 @@ pub(crate) fn place_set_popup(
     }
 }
 
-/// Shortens `full` (whose full measured pixel width is `full_width`) with a
-/// trailing `…` so it fits within `clip_width`.
-#[must_use]
-#[allow(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
-pub(crate) fn elide_to_fit(full: &str, full_width: f32, clip_width: f32) -> String {
-    if full_width <= clip_width + 0.5 {
-        return full.to_string();
-    }
-    let chars: Vec<char> = full.chars().collect();
-    if chars.is_empty() {
-        return String::new();
-    }
-    let avg = (full_width / chars.len() as f32).max(1.0);
-    let ellipsis_w = avg * 1.15;
-    let target = (clip_width - ellipsis_w).max(0.0);
-    let keep = ((target / full_width) * chars.len() as f32)
-        .floor()
-        .max(0.0) as usize;
-    let keep = keep.min(chars.len().saturating_sub(1));
-    let prefix: String = chars[..keep].iter().collect();
-    let cleaned = prefix.trim_end_matches([' ', ',', ';', ':', '\u{b7}', '-', '\u{2014}']);
-    format!("{cleaned}\u{2026}")
-}
-
-/// Replaces the clipped tail of any [`super::ElideText`] whose laid-out width
-/// exceeds its `Overflow::clip_x()` parent box with a trailing `…`, without
-/// mutating anything on quiet frames at rest.
-#[allow(
-    clippy::type_complexity,
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
-pub(crate) fn elide_cells(
-    mut texts: Query<(
-        &mut Text,
-        &mut super::ElideText,
-        &bevy::text::TextLayoutInfo,
-        &ChildOf,
-    )>,
-    clips: Query<&ComputedNode>,
-) {
-    for (mut text, mut elide, layout, parent) in &mut texts {
-        let laid_w = layout.size.x;
-        if laid_w <= 0.0 {
-            continue;
-        }
-        let Ok(clip) = clips.get(parent.parent()) else {
-            continue;
-        };
-        let clip_w = clip.size().x;
-        if clip_w <= 0.0 {
-            continue;
-        }
-        if elide.full_width <= 0.0 && text.0 == elide.full {
-            elide.full_width = laid_w;
-        }
-        if elide.full_width <= 0.0 {
-            continue;
-        }
-        if laid_w <= clip_w + 0.5 && (text.0 == elide.full || clip_w <= elide.last_clip + 4.0) {
-            continue;
-        }
-        if text.0 == "\u{2026}" && laid_w > clip_w + 0.5 {
-            continue;
-        }
-        let want = if elide.full_width <= clip_w + 0.5 {
-            elide.full.clone()
-        } else if laid_w > clip_w + 0.5 && text.0 != elide.full {
-            let trimmed = text.0.trim_end_matches('\u{2026}');
-            let cur_chars: Vec<char> = trimmed.chars().collect();
-            let avg = (laid_w / (cur_chars.len() + 1).max(1) as f32).max(1.0);
-            let ratio = ((clip_w - avg * 0.6) / laid_w).clamp(0.0, 0.99);
-            let next_keep = ((cur_chars.len() as f32 * ratio).floor().max(0.0) as usize)
-                .min(cur_chars.len().saturating_sub(1));
-            let prefix: String = cur_chars[..next_keep].iter().collect();
-            let cleaned = prefix.trim_end_matches([' ', ',', ';', ':', '\u{b7}', '-', '\u{2014}']);
-            format!("{cleaned}\u{2026}")
-        } else {
-            elide_to_fit(&elide.full, elide.full_width, clip_w)
-        };
-        if (elide.last_clip - clip_w).abs() > 0.5 {
-            elide.last_clip = clip_w;
-        }
-        if text.0 != want {
-            text.0 = want;
-        }
-    }
-}
+pub(crate) use baylee_client_kit::elide::elide_cells;
 
 #[cfg(test)]
 mod tests {
@@ -532,25 +440,6 @@ mod tests {
             nav_of("title", Nav::Idle, false),
             Nav::Idle,
             "Tab onto the title does not start renaming"
-        );
-    }
-
-    #[test]
-    fn elide_to_fit_keeps_fitting_text_and_ends_overflow_with_ellipsis() {
-        assert_eq!(
-            elide_to_fit("Lightning Bolt", 100.0, 120.0),
-            "Lightning Bolt"
-        );
-        assert_eq!(
-            elide_to_fit("Lightning Bolt", 100.0, 100.0),
-            "Lightning Bolt"
-        );
-        let cut = elide_to_fit("70,000 Light-Years from Home", 220.0, 110.0);
-        assert!(cut.ends_with('\u{2026}'), "expected ellipsis: {cut}");
-        assert!(cut.chars().count() < "70,000 Light-Years from Home".chars().count());
-        assert!(
-            !cut.ends_with(" \u{2026}"),
-            "no trailing space before ellipsis: {cut}"
         );
     }
 }

@@ -582,6 +582,23 @@ impl Preset {
         }
     }
 
+    /// The agent CLI its profile plays through; `None` for an API adapter.
+    #[must_use]
+    pub const fn tool(self) -> Option<CliTool> {
+        match self {
+            Self::ClaudeCode => Some(CliTool::Claude),
+            Self::Agy => Some(CliTool::Agy),
+            Self::Codex => Some(CliTool::Codex),
+            Self::Opencode => Some(CliTool::Opencode),
+            Self::Junie => Some(CliTool::Junie),
+            Self::Anthropic
+            | Self::OpenAi
+            | Self::DeepSeek
+            | Self::DeepSeekAnthropic
+            | Self::LmStudio => None,
+        }
+    }
+
     /// The name its profile is given, or the first free one after it.
     #[must_use]
     pub const fn name(self) -> &'static str {

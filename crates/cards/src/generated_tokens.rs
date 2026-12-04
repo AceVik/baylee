@@ -8465,6 +8465,15 @@ pub static ELEMENTAL_4_4_WHITE_FLYING: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// */* black green Spirit Warrior.
+pub static SPIRIT_WARRIOR_X_X_BLACK_GREEN: TokenDef = TokenDef {
+    name: "Spirit Warrior",
+    colors: ColorSet::from_slice(&[Color::Black, Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIRIT, creature::WARRIOR],
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9897,6 +9906,7 @@ pub static ALL: &[&TokenDef] = &[
     &REPLICATED_RING_SNOW_ARTIFACT_A20C146E5,
     &KRAKEN_8_8_BLUE,
     &ELEMENTAL_4_4_WHITE_FLYING,
+    &SPIRIT_WARRIOR_X_X_BLACK_GREEN,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -10540,6 +10550,7 @@ pub static GENERATED: &[&TokenDef] = &[
     &REPLICATED_RING_SNOW_ARTIFACT_A20C146E5,
     &KRAKEN_8_8_BLUE,
     &ELEMENTAL_4_4_WHITE_FLYING,
+    &SPIRIT_WARRIOR_X_X_BLACK_GREEN,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

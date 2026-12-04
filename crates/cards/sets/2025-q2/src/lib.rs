@@ -69,6 +69,8 @@ pub mod ambrosia_whiteheart;
 pub mod anafenza_unyielding_lineage;
 #[path = "tdm/arashin_sunshield.rs"]
 pub mod arashin_sunshield;
+#[path = "tdc/arbor_adherent.rs"]
+pub mod arbor_adherent;
 #[path = "fic/ardbert_warrior_of_darkness.rs"]
 pub mod ardbert_warrior_of_darkness;
 #[path = "fin/ardyn_the_usurper.rs"]
@@ -553,6 +555,8 @@ pub mod lyse_hext;
 pub mod machinist_s_arsenal;
 #[path = "ptdm/maelstrom_of_the_spirit_dragon.rs"]
 pub mod maelstrom_of_the_spirit_dragon;
+#[path = "fic/maester_seymour.rs"]
+pub mod maester_seymour;
 #[path = "fin/magic_damper.rs"]
 pub mod magic_damper;
 #[path = "fin/magic_pot.rs"]

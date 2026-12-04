@@ -267,23 +267,8 @@ fn archive(commands: &mut Commands, body: Entity, kit: Kit, lang: Lang, model: &
     }
 }
 
-/// A row's name: body size, one line, taking the room the row has left.
+/// A row's name: body size, one line, taking the room the row has left
+/// and cut at its edge.
 fn name_cell(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
-    commands
-        .spawn((
-            Text::new(text),
-            tf(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
-            TextLayout::no_wrap(),
-            Node {
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                flex_basis: px_fixed(0.0),
-                min_width: px_fixed(0.0),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id()
+    layout::clipped(commands, tf(kit.fonts, kit.m.text), text, tokens::INK)
 }

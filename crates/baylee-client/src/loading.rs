@@ -113,7 +113,6 @@ impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
         ambience::install(app);
         crate::vista::install(app);
-        crate::arrival::install(app);
         app.init_resource::<Loading>()
             .add_systems(Update, (raise, pulse));
     }
@@ -156,7 +155,7 @@ fn raise(
     assets: Option<Res<AssetServer>>,
     mut shown: Local<Option<String>>,
     mut asked: Local<f32>,
-    journey: Option<Res<crate::arrival::Journey>>,
+    journey: Option<Res<crate::journey::Journey>>,
 ) {
     // The grace is counted on *whether* something is being waited for and not
     // on what it is called, so a wait that changes its words while it runs —

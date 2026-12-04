@@ -157,6 +157,34 @@ pub(in crate::lobby) fn countdown(
     commands.entity(line).add_children(&[mark, text]);
 }
 
+/// The same count as one of a task's fact tiles ([`layout::fact`]); nothing
+/// where the task has closed.
+pub(super) fn countdown_fact(
+    commands: &mut Commands,
+    band: Entity,
+    kit: Kit,
+    lang: Lang,
+    ends_at: i64,
+) {
+    let now = i64::try_from(crate::lobby::parts::now_secs()).unwrap_or(0);
+    let Some(words) = formatting::left(now, ends_at, lang) else {
+        return;
+    };
+    let value = layout::fact(
+        commands,
+        band,
+        kit,
+        glyph::STOPWATCH,
+        &words,
+        Phrase::ChallengeFactLeft.text(lang),
+    );
+    commands.entity(value).insert(Countdown {
+        ends_at,
+        lang,
+        shown: formatting::minutes_left(now, ends_at).unwrap_or(0),
+    });
+}
+
 /// Keeps every [`Countdown`] on the minute: a write only when the minute it
 /// names has passed, so an idle page rebuilds nothing and lays out nothing.
 pub(in crate::lobby) fn count_down(mut lines: Query<(&mut Countdown, &mut Text)>) {
