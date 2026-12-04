@@ -19,7 +19,7 @@
 
 use std::{
     collections::BTreeSet,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -132,9 +132,29 @@ struct Model {
     metadata_sha256: String,
 }
 
+/// The files of `names` that `dir` lacks, each by its path, or `None`.
+fn missing<'a>(dir: &Path, names: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let missing: Vec<String> = names
+        .into_iter()
+        .map(|name| dir.join(name))
+        .filter(|path| !path.is_file())
+        .map(|path| path.display().to_string())
+        .collect();
+    (!missing.is_empty()).then(|| missing.join(", "))
+}
+
+/// Reads the export and refuses one `eval4` could not open: `eval4` opens
+/// `model.onnx.json`, `model.onnx` and every depth graph the metadata lists.
 fn model(dir: &Path) -> Result<Model> {
     let dir = fs::canonicalize(dir).with_context(|| format!("the model {}", dir.display()))?;
     let path = dir.join("model.onnx.json");
+    if !path.is_file() {
+        let missing = missing(&dir, ["model.onnx.json", "model.onnx"]).unwrap_or_default();
+        bail!(
+            "eval4 opens the model's metadata, its graph and every depth graph the metadata \
+             lists, and these are missing: {missing}"
+        );
+    }
     let bytes = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
     let meta: Value =
         serde_json::from_slice(&bytes).with_context(|| format!("reading {}", path.display()))?;
@@ -156,12 +176,36 @@ fn model(dir: &Path) -> Result<Model> {
          no source_checkpoint_sha256",
         path.display()
     );
-    let k2 = dir.join("model.k2.onnx");
+    let graphs = meta["graphs"]
+        .as_object()
+        .filter(|graphs| !graphs.is_empty())
+        .with_context(|| format!("{} lists no depth graphs (\"graphs\")", path.display()))?;
     ensure!(
-        k2.is_file(),
-        "the collections think two steps, and {} is missing",
-        k2.display()
+        graphs.contains_key("0") && graphs.contains_key("2"),
+        "the collections observe on depth 0 and think two steps, and {} lists depths {:?}",
+        path.display(),
+        graphs.keys().collect::<Vec<_>>()
     );
+    let mut needed = vec!["model.onnx"];
+    for (depth, name) in graphs {
+        let name = name
+            .as_str()
+            .filter(|name| Path::new(name).file_name() == Some(OsStr::new(name)))
+            .with_context(|| {
+                format!(
+                    "{} names the depth {depth} graph {name}, which is not a file beside it",
+                    path.display()
+                )
+            })?;
+        needed.push(name);
+    }
+    if let Some(missing) = missing(&dir, needed) {
+        bail!(
+            "eval4 opens model.onnx and every depth graph {} lists, and these are missing: \
+             {missing}",
+            path.display()
+        );
+    }
     Ok(Model {
         dir,
         encoder_version,
@@ -799,11 +843,28 @@ mod tests {
         assert!(args.iter().any(|arg| arg == "--include-passive-obs"));
     }
 
-    fn export(dir: &Path, meta: &Value, k2: bool) {
+    /// The graphs an export of `export_onnx4.py` writes beside `model.onnx`.
+    const GRAPHS: [&str; 5] = [
+        "model.k0.onnx",
+        "model.k1.onnx",
+        "model.k2.onnx",
+        "model.k4.onnx",
+        "model.k8.onnx",
+    ];
+
+    fn graphs() -> Value {
+        json!({"0": "model.k0.onnx", "1": "model.k1.onnx", "2": "model.k2.onnx",
+            "4": "model.k4.onnx", "8": "model.k8.onnx"})
+    }
+
+    /// An export of `files` beside its metadata, `meta` when there is one.
+    fn export(dir: &Path, meta: Option<&Value>, files: &[&str]) {
         fs::create_dir_all(dir).unwrap();
-        fs::write(dir.join("model.onnx.json"), meta.to_string()).unwrap();
-        if k2 {
-            fs::write(dir.join("model.k2.onnx"), b"graph").unwrap();
+        if let Some(meta) = meta {
+            fs::write(dir.join("model.onnx.json"), meta.to_string()).unwrap();
+        }
+        for name in files {
+            fs::write(dir.join(name), b"graph").unwrap();
         }
     }
 
@@ -812,25 +873,101 @@ mod tests {
     #[test]
     fn a_model_is_read_before_anything_is_built() {
         let dir = tempfile::tempdir().unwrap();
-        let good = json!({"encoder_version": 10, "source_checkpoint_sha256": "a".repeat(64)});
-        export(&dir.path().join("good"), &good, true);
+        let every: Vec<&str> = std::iter::once("model.onnx").chain(GRAPHS).collect();
+        let good = json!({"encoder_version": 10, "source_checkpoint_sha256": "a".repeat(64),
+            "graphs": graphs()});
+        export(&dir.path().join("good"), Some(&good), &every);
         let read = model(&dir.path().join("good")).unwrap();
         assert_eq!(read.encoder_version, 10);
         assert_eq!(read.metadata_sha256.len(), 64);
 
-        let refused = |name: &str, meta: &Value, k2: bool| {
+        let refused = |name: &str, meta: Option<&Value>, files: &[&str]| {
             let at = dir.path().join(name);
-            export(&at, meta, k2);
+            export(&at, meta, files);
             model(&at).unwrap_err().to_string()
         };
-        let old = json!({"encoder_version": 6, "source_checkpoint_sha256": "a".repeat(64)});
-        assert!(refused("old", &old, true).contains("Encoders 7 to 10"));
-        let orphan = json!({"encoder_version": 7});
-        assert!(refused("orphan", &orphan, true).contains("source_checkpoint_sha256"));
-        let upper = json!({"encoder_version": 7, "source_checkpoint_sha256": "A".repeat(64)});
-        assert!(refused("upper", &upper, true).contains("source_checkpoint_sha256"));
-        assert!(refused("shallow", &good, false).contains("model.k2.onnx"));
+        let old = json!({"encoder_version": 6, "source_checkpoint_sha256": "a".repeat(64),
+            "graphs": graphs()});
+        assert!(refused("old", Some(&old), &every).contains("Encoders 7 to 10"));
+        let orphan = json!({"encoder_version": 7, "graphs": graphs()});
+        assert!(refused("orphan", Some(&orphan), &every).contains("source_checkpoint_sha256"));
+        let upper = json!({"encoder_version": 7, "source_checkpoint_sha256": "A".repeat(64),
+            "graphs": graphs()});
+        assert!(refused("upper", Some(&upper), &every).contains("source_checkpoint_sha256"));
         assert!(model(&dir.path().join("absent")).is_err());
+    }
+
+    /// `eval4` opens the metadata, `model.onnx` and every depth graph the
+    /// metadata lists; the refusal names each file that is missing.
+    #[test]
+    fn a_model_without_every_file_eval4_opens_is_refused_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = json!({"encoder_version": 10, "source_checkpoint_sha256": "a".repeat(64),
+            "graphs": graphs()});
+        let refused = |name: &str, meta: Option<&Value>, files: &[&str]| {
+            let at = dir.path().join(name);
+            export(&at, meta, files);
+            model(&at).unwrap_err().to_string()
+        };
+        // The paths a refusal names as missing: exactly those of `files`.
+        let lacking = |name: &str, meta: Option<&Value>, files: &[&str], absent: &[&str]| {
+            let why = refused(name, meta, files);
+            let at = fs::canonicalize(dir.path().join(name)).unwrap();
+            let named: BTreeSet<&str> = why
+                .split_once("these are missing: ")
+                .unwrap_or_else(|| panic!("{why}"))
+                .1
+                .split(", ")
+                .collect();
+            let absent: Vec<String> = absent
+                .iter()
+                .map(|file| at.join(file).display().to_string())
+                .collect();
+            assert_eq!(
+                named,
+                absent.iter().map(String::as_str).collect::<BTreeSet<_>>(),
+                "{why}"
+            );
+        };
+
+        // The Colab run: the K2 graph alone.
+        lacking(
+            "k2-only",
+            Some(&meta),
+            &["model.k2.onnx"],
+            &[
+                "model.onnx",
+                "model.k0.onnx",
+                "model.k1.onnx",
+                "model.k4.onnx",
+                "model.k8.onnx",
+            ],
+        );
+        // Every depth graph but no model.onnx.
+        lacking("no-default", Some(&meta), &GRAPHS, &["model.onnx"]);
+        // No metadata: it, and model.onnx if that is missing too. The graphs
+        // it would list are unknown.
+        lacking("no-metadata", None, &[], &["model.onnx.json", "model.onnx"]);
+        lacking(
+            "metadata-only-missing",
+            None,
+            &["model.onnx"],
+            &["model.onnx.json"],
+        );
+
+        // A manifest that lists no graphs, or not those the workload plays.
+        let every: Vec<&str> = std::iter::once("model.onnx").chain(GRAPHS).collect();
+        let unlisted = json!({"encoder_version": 10, "source_checkpoint_sha256": "a".repeat(64)});
+        let why = refused("unlisted", Some(&unlisted), &every);
+        assert!(why.contains("lists no depth graphs"), "{why}");
+        let mut shallow = meta.clone();
+        shallow["graphs"] = json!({"0": "model.k0.onnx", "1": "model.k1.onnx"});
+        let why = refused("shallow", Some(&shallow), &every);
+        assert!(why.contains("think two steps"), "{why}");
+        let mut outside = meta.clone();
+        outside["graphs"]["4"] = json!("../model.k4.onnx");
+        let why = refused("outside", Some(&outside), &every);
+        assert!(why.contains("depth 4 graph"), "{why}");
     }
 
     fn tree(root: &Path, files: &[(&str, &[u8])]) {
