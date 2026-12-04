@@ -9,8 +9,8 @@ current coverage manifest and does not change any card's coverage.
 
 | Audit status | Cards | Meaning |
 | --- | ---: | --- |
-| `plausible` | 76 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
-| `blocked` | 23 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
+| `plausible` | 69 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
+| `blocked` | 30 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
 | `review` | 26 | The candidate or a dependent seat, interaction, or rule boundary needs further investigation. |
 
 The four audits covered ICE–VIS, WTH–STH, EXO–UDS and MMQ–PCY. The ICE–VIS
@@ -50,6 +50,17 @@ untargeted creature-and-player instruction. If the Guildmage targets its own
 controller, a shield against the next damage from that source must prevent
 both points. [Double Masters 2022 release notes, Firesong and Sunspeaker](https://magic.wizards.com/en/news/feature/double-masters-2022-release-notes-2022-06-24)
 
+The independent cross-check on 4 December moved seven cards from `plausible`
+to `blocked` after tracing their tested bodies through shared engine code.
+Rootwater Thief shuffles before exiling. Dream Cache and Sacred Guide skip a
+Commander owner's replacement choice when leaving the hand or library in
+the affected path. Tidal Bore, Ensnare and Thwart skip the same choice when
+an Island returned to pay their alternative cost is a Commander. Warping
+Wurm's phase-in trigger can put its counter on a new incarnation after a
+blink. The positive test results for the earlier scenarios are retained.
+The remaining candidate set contains 69 cards. [Comprehensive Rules,
+CR 118.11, 400.7, 608.2c and 903.9b](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+
 The 125 rows reconcile one-to-one with the baseline by name and Oracle ID;
 the EXO–UDS source identified its 27 rows by name, resolved here against the
 baseline IDs. There are no duplicate IDs, missing rows, or discrepancies in
@@ -68,5 +79,26 @@ the 125-card audit and require their own rule and test review:
 
 The reader result and every audit status are snapshots. Later changes can
 invalidate them or supply a missing rule; repeat the relevant checks against
-the revision being promoted. This documentation pass ran no Cargo builds or
-card tests.
+the revision being promoted.
+
+## The 69-card integration preflight
+
+The proposed integration contains 69 cards. The seven cards identified in the
+4 December cross-check remain blocked and are excluded from this integration.
+The selected bodies and tests preserve the author and independent review
+history. The earlier Linux logs record 83 passing new tests and 95 passing
+legacy tests for these 69 cards. The selected test source files match the
+files used for those results.
+
+The Linux preflight on the reviewed #532 draft `8adb5b365` verified all 69
+bodies byte for byte with `codegen --complete-partial --check`. After
+regenerating the compiled tables, `codegen --tables --check` passed and
+`validate` compared the complete set of 27,954 cached printings. The generated
+delta updates 48 ability-line entries, makes 15 more preconstructed decks
+available to players, and qualifies 12 of those decks for training. A focused
+AI census probe measured five additional readable activations out of eighteen
+additional nonmana activations. It checked the per-card sum against the
+compiled pool and the existing census pins.
+
+These are preflight results for the reviewed draft. The integration gates run
+against the actual Collector revision.
