@@ -1435,3 +1435,106 @@ fn a_wide_reveal_keeps_typed_exact_legacy_exact_and_fixed_255_distinct() {
         assert_eq!(revealed, vec![max as usize]);
     }
 }
+
+#[test]
+fn a_whole_hand_discard_choice_moves_256_cards_and_counts_the_discard_events() {
+    static UNFILTERED: &[Effect] = &[Effect::DiscardAnyNumberForPlayers {
+        who: PlayerRel::You,
+    }];
+    static FILTERED: &[Effect] = &[Effect::ChooseCardEx {
+        chooser: PlayerRel::You,
+        zone: ChooseZone::Hand(PlayerRel::You),
+        filter: &Filter::CREATURE,
+        min: 0,
+        max: Amount::HandSize(PlayerRel::You),
+        reveal_chosen: false,
+        movement: ChooseMove::None,
+        not_chosen_movement: ChooseMove::None,
+        then: &[Effect::DiscardDefined {
+            cards: baylee_cards_dsl::DefinedObjects::Found,
+        }],
+        for_unchosen: &[],
+    }];
+    static RESULT: &[Effect] = &[Effect::GainLife {
+        amount: Amount::ThisWay(baylee_cards_dsl::ThisWay::Discarded),
+    }];
+    static UNFILTERED_SPELL: &[AbilityDef] = &[spell!(&[Effect::CaptureAffected {
+        first: UNFILTERED,
+        then: RESULT,
+    }])];
+    static FILTERED_SPELL: &[AbilityDef] = &[spell!(&[Effect::CaptureAffected {
+        first: FILTERED,
+        then: RESULT,
+    }])];
+
+    for (abilities, filtered) in [(UNFILTERED_SPELL, false), (FILTERED_SPELL, true)] {
+        let cards = vec![
+            card(
+                REVEAL_HAND_SPELL,
+                face("Discard Hand Probe", "{0}", TypeSet::INSTANT),
+                KeywordSet::EMPTY,
+                abilities,
+            ),
+            card(
+                FOUR_MV_BEAST,
+                creature_face("Four MV Beast", "{2}{G}{G}", 4, 4),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+            card(
+                SPELL_MISS_1,
+                face("Discard Control", "{1}", TypeSet::ARTIFACT),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+        ];
+        let mut hand = vec![FOUR_MV_BEAST; 257];
+        hand.extend([REVEAL_HAND_SPELL, SPELL_MISS_1]);
+        let mut engine = bench(
+            9_310,
+            cards,
+            [Seat::default().holding(&hand).at(20), Seat::default()],
+        );
+        to_main(&mut engine, me());
+        cast_from_hand(&mut engine, me(), REVEAL_HAND_SPELL);
+        for _ in 0..10 {
+            let Pending::Priority { player, .. } = engine.pending().clone() else {
+                break;
+            };
+            engine.apply(player, PlayerAction::PassPriority).unwrap();
+        }
+        let Pending::ChooseCards {
+            options,
+            min: 0,
+            max,
+            ..
+        } = engine.pending().clone()
+        else {
+            panic!("discard effect must offer a single wide choice");
+        };
+        let beasts = objects(&engine, ZoneLocation::Hand(me()), FOUR_MV_BEAST);
+        assert_eq!(beasts.len(), 257);
+        assert_eq!(max as usize, options.len());
+        assert_eq!(options.len() == beasts.len(), filtered);
+        let chosen: Vec<_> = options
+            .into_iter()
+            .filter(|id| beasts.contains(id))
+            .take(256)
+            .collect();
+        assert_eq!(chosen.len(), 256);
+        assert!(objects(&engine, ZoneLocation::Graveyard(me()), FOUR_MV_BEAST).is_empty());
+        engine
+            .apply(me(), PlayerAction::ChooseObjects { objects: chosen })
+            .unwrap();
+        assert!(!matches!(engine.pending(), Pending::ChooseCards { .. }));
+        assert_eq!(
+            objects(&engine, ZoneLocation::Hand(me()), FOUR_MV_BEAST).len(),
+            1
+        );
+        assert_eq!(
+            objects(&engine, ZoneLocation::Graveyard(me()), FOUR_MV_BEAST).len(),
+            256
+        );
+        assert_eq!(life(&engine, me()), 276);
+    }
+}
