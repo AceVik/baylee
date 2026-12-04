@@ -4,7 +4,8 @@ use super::px_fixed;
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
 
-pub(super) fn show_detail(
+/// Shows or hides a detail tooltip, written only when that changes.
+pub fn show_detail(
     mut shown: Mut<'_, Visibility>,
     mut node: Mut<'_, Node>,
     computed: Option<&ComputedNode>,
@@ -42,7 +43,7 @@ pub(super) fn show_detail(
 /// exact measured anchor so Frame 0 neither delays by a frame nor jumps from a
 /// guessed size on Frame 1.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub(super) fn place_detail_tooltips(
+pub fn place_detail_tooltips(
     owners: Query<
         (
             Entity,
@@ -70,7 +71,7 @@ pub(super) fn place_detail_tooltips(
         .as_deref()
         .and_then(bevy::input_focus::InputFocus::get);
     let canvas = windows.single().map_or(Vec2::new(1280.0, 800.0), |w| {
-        crate::hud::scale::space(w, ui.as_deref())
+        crate::scale::space(w, ui.as_deref())
     });
     for (owner, tip, interaction, is_disabled, owner_c, owner_t) in &owners {
         let Ok((mut shown, mut node, tip_c)) = tips.get_mut(tip.0) else {
@@ -122,7 +123,8 @@ pub(super) fn place_detail_tooltips(
     }
 }
 
-pub(super) fn detail_anchor(owner: Rect, detail: Vec2, canvas: Vec2) -> Vec2 {
+/// Where a detail tooltip stands beside its owner, kept on the canvas.
+pub fn detail_anchor(owner: Rect, detail: Vec2, canvas: Vec2) -> Vec2 {
     let gap = 8.0;
     let inset = 10.0;
     let below = canvas.y - owner.max.y - gap - inset;
@@ -168,7 +170,7 @@ mod tests {
     fn first_focus_frame_places_detail_at_exact_measured_anchor_without_fallback_jump() {
         use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 
-        let (mut app, _fonts) = crate::shellkit::header::tests::layout_app();
+        let (mut app, _fonts) = crate::testing::layout_app();
         app.init_resource::<InputFocus>()
             .insert_resource(InputFocusVisible(true));
         super::super::controls::install(&mut app);

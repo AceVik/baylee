@@ -23,3 +23,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The front door's source link as a QR code (`qr.rs`, #299).
 qrcodegen.workspace = true
+# Whether the shipped Mana font has a glyph for a symbol (`manaui`).
+swash.workspace = true
+
+[dev-dependencies]
+baylee-core.workspace = true

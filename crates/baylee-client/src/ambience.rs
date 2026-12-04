@@ -112,7 +112,7 @@ impl Plugin for AmbiencePlugin {
             .init_resource::<Held>()
             .init_resource::<ReduceMotion>()
             .add_systems(First, (mirror_motion, mirror_pause))
-            .add_systems(Update, (feel, click_pulse).chain())
+            .add_systems(Update, (feel, click_pulse.in_set(PulseSystems)).chain())
             .add_systems(PostUpdate, breathe.after(bevy::ui::UiSystems::Layout));
         // The surface is not: embedding a shader needs an asset server, and a
         // UI material needs a render world. A test app has neither, and
@@ -712,7 +712,7 @@ struct Globals { time: f32 };
 
         let mut app = App::new();
         app.init_resource::<Time>()
-            .add_systems(Update, (feel, click_pulse).chain());
+            .add_systems(Update, (feel, click_pulse.in_set(PulseSystems)).chain());
         let base = Color::srgb(0.14, 0.28, 0.44);
         let button = app
             .world_mut()
@@ -811,7 +811,7 @@ struct Globals { time: f32 };
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<ClickPulseMemory>()
-            .add_systems(Update, (feel, click_pulse).chain());
+            .add_systems(Update, (feel, click_pulse.in_set(PulseSystems)).chain());
 
         let stop = crate::shellkit::focus::Stop::new("front", "submit");
         let base = Color::srgb(0.10, 0.25, 0.36);

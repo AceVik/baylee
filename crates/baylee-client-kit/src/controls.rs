@@ -12,8 +12,8 @@
 use super::metrics::{ShellMetrics, px_fixed};
 use super::role::Role;
 use super::tokens::{self, RADIUS_CONTROL, RADIUS_PILL};
-use crate::hud::{UiFonts, icon_tf, tf, tf_bold};
-use crate::lobby::HoverHint;
+use crate::fonts::{UiFonts, icon_tf, tf, tf_bold};
+use crate::hint::HoverHint;
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
 use bevy::ui::{BackgroundGradient, ColorStop, InterpolationColorSpace, LinearGradient};
@@ -118,7 +118,7 @@ pub struct Tooltip(pub Entity);
 
 /// Rich previews are also available from keyboard focus while the action is enabled.
 #[derive(Component)]
-pub(crate) struct FocusTooltip;
+pub struct FocusTooltip;
 
 fn cleanup_tooltip(
     mut world: bevy::ecs::world::DeferredWorld,
@@ -131,7 +131,7 @@ fn cleanup_tooltip(
 
 /// Marker on the root-level floating tooltip box spawned by [`attach_tooltip`].
 #[derive(Component)]
-pub(crate) struct FloatingTooltip;
+pub struct FloatingTooltip;
 
 /// Wraps `visual` in a hit area at least [`ShellMetrics::hit`] square, and
 /// puts the action on the wrapper.
@@ -314,7 +314,7 @@ fn shaped(
         let icon_node = commands
             .spawn((
                 Text::new(glyph.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.98),
+                crate::fonts::icon_tf(kit.fonts, kit.m.small * 0.98),
                 TextColor(ink),
                 TextLayout::no_wrap(),
                 Pickable::IGNORE,
@@ -375,7 +375,7 @@ fn shaped(
 
 /// Subtle top-to-bottom depth and specular sheen overlaid on button surfaces.
 #[must_use]
-pub(crate) fn button_surface_gradient(weight: Weight, dead: bool) -> BackgroundGradient {
+pub fn button_surface_gradient(weight: Weight, dead: bool) -> BackgroundGradient {
     let stops = if dead {
         vec![
             ColorStop::percent(Color::srgba(0.55, 0.65, 0.72, 0.04), 0.0),
@@ -415,25 +415,22 @@ pub(crate) fn button_surface_gradient(weight: Weight, dead: bool) -> BackgroundG
     )
 }
 
-pub(crate) fn attach_live_feel(
-    commands: &mut Commands,
-    face: Entity,
-    ground: Color,
-    weight: Weight,
-) {
+/// Gives a control's face the pointer feel of its weight, answering through
+/// its hit area.
+pub fn attach_live_feel(commands: &mut Commands, face: Entity, ground: Color, weight: Weight) {
     // Button feedback stays within the fixed hit rectangle. Use light and
     // shadow rather than moving the control under the pointer.
     let feel = if ground.alpha() < 0.01 {
-        crate::ambience::Feel::tinting_to(ground, Color::srgba(0.14, 0.28, 0.38, 0.56))
+        crate::feel::Feel::tinting_to(ground, Color::srgba(0.14, 0.28, 0.38, 0.56))
     } else if weight == Weight::Secondary {
-        crate::ambience::Feel {
+        crate::feel::Feel {
             lift: 0.0,
-            ..crate::ambience::Feel::rising_to(ground, Color::srgba(0.13, 0.23, 0.32, 0.95))
+            ..crate::feel::Feel::rising_to(ground, Color::srgba(0.13, 0.23, 0.32, 0.95))
         }
     } else {
-        crate::ambience::Feel {
+        crate::feel::Feel {
             lift: 0.0,
-            ..crate::ambience::Feel::new(ground)
+            ..crate::feel::Feel::new(ground)
         }
     };
     let rim = weight.rim();
@@ -449,24 +446,24 @@ pub(crate) fn attach_live_feel(
         Weight::Primary => (Color::srgba(0.70, 0.92, 1.0, 1.0), tokens::PRIMARY_EDGE),
         Weight::Gold => (
             Color::srgb(1.0, 0.94, 0.72),
-            crate::ambience::lighter(tokens::GOLD, -0.15),
+            crate::feel::lighter(tokens::GOLD, -0.15),
         ),
         Weight::Danger => (
             Color::srgb(1.0, 0.76, 0.78),
-            crate::ambience::lighter(tokens::DANGER, -0.15),
+            crate::feel::lighter(tokens::DANGER, -0.15),
         ),
     };
-    let fb = crate::ambience::FeelBorder {
+    let fb = crate::feel::FeelBorder {
         rest: rim,
         hot,
         press,
     };
     let pulse = match weight {
-        Weight::Primary => crate::ambience::ClickPulse::primary(),
-        Weight::Gold => crate::ambience::ClickPulse::gold(),
-        Weight::Danger => crate::ambience::ClickPulse::danger(),
-        Weight::Secondary => crate::ambience::ClickPulse::secondary(),
-        Weight::Ghost => crate::ambience::ClickPulse::ghost(),
+        Weight::Primary => crate::feel::ClickPulse::primary(),
+        Weight::Gold => crate::feel::ClickPulse::gold(),
+        Weight::Danger => crate::feel::ClickPulse::danger(),
+        Weight::Secondary => crate::feel::ClickPulse::secondary(),
+        Weight::Ghost => crate::feel::ClickPulse::ghost(),
     };
     commands
         .entity(face)
@@ -474,14 +471,15 @@ pub(crate) fn attach_live_feel(
     if weight == Weight::Ghost {
         commands.entity(face).insert(BoxShadow::default());
     } else {
-        commands.entity(face).insert(crate::ambience::FeelShadow);
+        commands.entity(face).insert(crate::feel::FeelShadow);
     }
     if matches!(weight, Weight::Primary | Weight::Gold | Weight::Danger) {
         commands.entity(face).insert(super::sheen::Sheen);
     }
 }
 
-pub(crate) fn tooltip_owner_visible(
+/// Whether the control a tooltip belongs to is still shown, up its parents.
+pub fn tooltip_owner_visible(
     mut current: Entity,
     parents: &Query<&ChildOf>,
     visibilities: &Query<&Visibility, Without<FloatingTooltip>>,
@@ -501,7 +499,8 @@ pub(crate) fn tooltip_owner_visible(
     }
 }
 
-pub(super) fn hovered_has_ancestor(
+/// Whether the pointer is on `target` or something inside it.
+pub fn hovered_has_ancestor(
     target: Entity,
     hovers: Option<&bevy::picking::hover::HoverMap>,
     parents: &Query<&ChildOf>,
@@ -542,7 +541,7 @@ fn effective_global_z(
 /// (including [`Disabled`] controls via [`HoverMap`]) or while keyboard
 /// [`InputFocus`] rests on a [`Disabled`] owner.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub(crate) fn show_tooltips(
+pub fn show_tooltips(
     owners: Query<(
         Entity,
         &Tooltip,
@@ -571,7 +570,7 @@ pub(crate) fn show_tooltips(
         .as_deref()
         .and_then(bevy::input_focus::InputFocus::get);
     let canvas = windows.single().map_or(Vec2::new(1280.0, 800.0), |w| {
-        crate::hud::scale::space(w, ui.as_deref())
+        crate::scale::space(w, ui.as_deref())
     });
     let modal_floor = modal_scrims
         .iter()
@@ -692,14 +691,14 @@ pub fn pill(
             BorderColor::all(rim),
             super::surfaces::elevation_control(),
             UiTransform::default(),
-            crate::ambience::Feel::rising_to(tokens::CONTROL, Color::srgba(0.13, 0.23, 0.32, 0.95)),
-            crate::ambience::FeelBorder {
+            crate::feel::Feel::rising_to(tokens::CONTROL, Color::srgba(0.13, 0.23, 0.32, 0.95)),
+            crate::feel::FeelBorder {
                 rest: rim,
                 hot: tokens::ACCENT.with_alpha(0.78),
                 press: tokens::PRIMARY_EDGE.with_alpha(0.85),
             },
-            crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::feel::FeelShadow,
+            crate::feel::ClickPulse::secondary(),
         ))
         .id();
     if let Some(colour) = dot {
@@ -736,9 +735,9 @@ pub fn pill(
 /// Prefix glyph for a top-level header navigation item.
 fn nav_glyph(text: &str) -> Option<char> {
     match text {
-        "Lobby" | "Play" | "Spielen" => Some(crate::hud::glyph::VIEW_GRID),
-        "Decks" => Some(crate::hud::glyph::LIBRARY),
-        "Replays" => Some(crate::hud::glyph::CLOCK),
+        "Lobby" | "Play" | "Spielen" => Some(crate::glyph::VIEW_GRID),
+        "Decks" => Some(crate::glyph::LIBRARY),
+        "Replays" => Some(crate::glyph::CLOCK),
         _ => None,
     }
 }
@@ -803,12 +802,12 @@ pub fn nav_indexed(
             }),
             UiTransform::default(),
             if active {
-                crate::ambience::Feel {
+                crate::feel::Feel {
                     lift: 0.0,
-                    ..crate::ambience::Feel::new(tokens::SELECTED)
+                    ..crate::feel::Feel::new(tokens::SELECTED)
                 }
             } else {
-                crate::ambience::Feel::tinting_to(Color::NONE, tokens::HOVER)
+                crate::feel::Feel::tinting_to(Color::NONE, tokens::HOVER)
             },
         ))
         .id();
@@ -919,20 +918,17 @@ fn chip_face(
             BorderColor::all(rest_rim),
             super::surfaces::elevation_control(),
             if on {
-                crate::ambience::Feel::new(tokens::SELECTED)
+                crate::feel::Feel::new(tokens::SELECTED)
             } else {
-                crate::ambience::Feel::rising_to(
-                    tokens::CONTROL,
-                    Color::srgba(0.13, 0.23, 0.32, 0.95),
-                )
+                crate::feel::Feel::rising_to(tokens::CONTROL, Color::srgba(0.13, 0.23, 0.32, 0.95))
             },
-            crate::ambience::FeelBorder {
+            crate::feel::FeelBorder {
                 rest: rest_rim,
                 hot: tokens::ACCENT.with_alpha(0.88),
                 press: tokens::PRIMARY_EDGE,
             },
-            crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(),
+            crate::feel::FeelShadow,
+            crate::feel::ClickPulse::secondary(),
         ))
         .id();
     let words = if let Some(rest) = text.strip_prefix("\u{2605} ") {
@@ -1003,7 +999,7 @@ pub fn tabs<B: Bundle>(
                 },
                 BorderColor::all(if on { tokens::ACCENT } else { Color::NONE }),
                 BackgroundColor(Color::NONE),
-                crate::ambience::Feel::tinting_to(Color::NONE, tokens::HOVER),
+                crate::feel::Feel::tinting_to(Color::NONE, tokens::HOVER),
             ))
             .id();
         let words = label(
@@ -1030,25 +1026,18 @@ pub fn tabs<B: Bundle>(
 const SEGMENT_LIFT: f32 = 0.03;
 
 /// Visual ground, border, and pointer feel for a segment in its active or idle state.
-pub(crate) fn segment_style(
-    on: bool,
-) -> (
-    Color,
-    Color,
-    crate::ambience::Feel,
-    crate::ambience::FeelBorder,
-) {
+pub fn segment_style(on: bool) -> (Color, Color, crate::feel::Feel, crate::feel::FeelBorder) {
     if on {
         let rim = tokens::ACCENT.with_alpha(0.45);
         (
             tokens::SELECTED,
             rim,
-            crate::ambience::Feel::lifting(
+            crate::feel::Feel::lifting(
                 tokens::SELECTED,
-                crate::ambience::lighter(tokens::SELECTED, 0.12),
+                crate::feel::lighter(tokens::SELECTED, 0.12),
                 SEGMENT_LIFT,
             ),
-            crate::ambience::FeelBorder {
+            crate::feel::FeelBorder {
                 rest: rim,
                 hot: tokens::ACCENT.with_alpha(0.75),
                 press: tokens::ACCENT.with_alpha(0.35),
@@ -1058,8 +1047,8 @@ pub(crate) fn segment_style(
         (
             Color::NONE,
             Color::NONE,
-            crate::ambience::Feel::lifting(Color::NONE, tokens::HOVER, SEGMENT_LIFT),
-            crate::ambience::FeelBorder {
+            crate::feel::Feel::lifting(Color::NONE, tokens::HOVER, SEGMENT_LIFT),
+            crate::feel::FeelBorder {
                 rest: Color::NONE,
                 hot: tokens::BORDER.with_alpha(0.65),
                 press: tokens::BORDER.with_alpha(0.45),
@@ -1068,7 +1057,8 @@ pub(crate) fn segment_style(
     }
 }
 
-pub(super) fn segment_face(
+/// The face of one segment of a segmented control.
+pub fn segment_face(
     commands: &mut Commands,
     min_height: f32,
     pad_x: Val,
@@ -1213,7 +1203,7 @@ pub fn segmented_icons<B: Bundle>(
         let icon_node = commands
             .spawn((
                 Text::new(glyph.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small),
+                crate::fonts::icon_tf(kit.fonts, kit.m.small),
                 TextColor(if on { tokens::INK } else { tokens::MUTED }),
                 Pickable::IGNORE,
             ))
@@ -1249,7 +1239,7 @@ const KNOB_AIR: f32 = 3.0;
 /// How fast a toggle's knob crosses and its track changes colour: about
 /// 180 ms to settle, eased out (owner, 09.10.2026: "a nice on/off switching
 /// animation").
-pub(crate) const TOGGLE_RATE: f32 = 22.0;
+pub const TOGGLE_RATE: f32 = 22.0;
 
 /// A toggle on its way between off and on.
 ///
@@ -1280,11 +1270,11 @@ fn knob_left(shown: f32) -> f32 {
 
 /// The track's ground at `shown`, warmed by the pointer.
 fn track_ground(shown: f32, warmth: f32) -> Color {
-    let ground = crate::ambience::blend(tokens::TRACK_OFF, tokens::ACCENT, shown);
+    let ground = crate::feel::blend(tokens::TRACK_OFF, tokens::ACCENT, shown);
     if warmth >= 0.0 {
-        crate::ambience::lighter(ground, 0.14 * warmth)
+        crate::feel::lighter(ground, 0.14 * warmth)
     } else {
-        crate::ambience::lighter(ground, 0.08 * warmth)
+        crate::feel::lighter(ground, 0.08 * warmth)
     }
 }
 
@@ -1348,16 +1338,16 @@ pub fn toggle(commands: &mut Commands, kit: Kit, on: bool, action: impl Bundle) 
 /// screen is rebuilt before this system (the lobby's is), the new toggle
 /// also starts its slide on the frame it appears, and not from its end.
 #[allow(clippy::type_complexity)] // one toggle, its hit area's stop and interaction
-pub(crate) fn animate_toggles(
+pub fn animate_toggles(
     time: Res<Time>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    reduce: Option<Res<crate::motion::ReduceMotion>>,
     mut kept: ResMut<ToggleShown>,
     mut toggles: Query<(&mut ToggleMotion, &mut BackgroundColor, Option<&ChildOf>)>,
     wrappers: Query<(Option<&super::focus::Stop>, Option<&PickingInteraction>)>,
     mut nodes: Query<&mut Node>,
     mut held: Local<Option<(super::focus::Stop, f32, f32)>>,
 ) {
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let still = crate::motion::ReduceMotion::on(reduce.as_deref());
     let step = if still {
         1.0
     } else {
@@ -1451,7 +1441,7 @@ pub fn stepper(
 fn value_room(kit: Kit, chars: usize) -> f32 {
     #[allow(clippy::cast_precision_loss)] // a value is a few characters
     let chars = chars as f32;
-    (chars * kit.m.text * crate::hud::UI_SCALE * 0.52).max(kit.m.scaled(32.0))
+    (chars * kit.m.text * crate::fonts::UI_SCALE * 0.52).max(kit.m.scaled(32.0))
 }
 
 /// A [`stepper`] that keeps room for its widest value, `widest`, whatever
@@ -1812,12 +1802,12 @@ pub fn field(
 }
 
 /// The controls' own systems.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.is_plugin_added::<bevy::ui_widgets::ScrollbarPlugin>() {
         app.add_plugins(bevy::ui_widgets::ScrollbarPlugin);
     }
     // The wheel, and the bars that stand while a list runs over.
-    baylee_client_kit::scroll::install(app);
+    crate::scroll::install(app);
     app.init_resource::<ToggleShown>()
         .add_systems(Update, (show_tooltips, draw_sliders, animate_toggles))
         .add_systems(
@@ -1919,15 +1909,12 @@ mod tests {
                 std::time::Duration::from_micros(16_667),
             ))
             .init_resource::<ToggleShown>()
-            .init_resource::<crate::ambience::Held>()
-            .add_systems(Update, (crate::ambience::feel, animate_toggles));
+            .init_resource::<crate::feel::Held>()
+            .add_systems(Update, (crate::feel::feel, animate_toggles));
         if still {
-            let mut prefs = crate::prefs::Prefs::default();
-            prefs.edit().reduce_motion = true;
-            app.insert_resource(prefs);
             // What `ambience::mirror_motion` keeps equal to the setting, and
-            // what the kit's `feel` reads.
-            app.insert_resource(baylee_client_kit::motion::ReduceMotion(true));
+            // what `feel` reads.
+            app.insert_resource(crate::motion::ReduceMotion(true));
         }
         app
     }
@@ -2205,7 +2192,7 @@ mod tests {
         let aside = make(&mut app, |c, k| tab(c, k, other));
         let (face, aside) = (face_of(&app, new), face_of(&app, aside));
         app.world_mut()
-            .run_system_once(crate::ambience::warm_the_new)
+            .run_system_once(crate::feel::warm_the_new)
             .unwrap();
         assert_eq!(ground(&app, face), lit, "warm on the frame it appears");
         assert_eq!(ground(&app, aside), rest, "its neighbour is not");
@@ -2243,7 +2230,7 @@ mod tests {
         let late = make(&mut app, |c, k| tab(c, k, stop));
         let face = face_of(&app, late);
         app.world_mut()
-            .run_system_once(crate::ambience::warm_the_new)
+            .run_system_once(crate::feel::warm_the_new)
             .unwrap();
         app.update();
         assert_eq!(ground(&app, face), rest);
@@ -2351,7 +2338,7 @@ mod tests {
     fn segmented_and_segmented_icons_match_button_height_to_the_pixel() {
         use super::super::size::{InputClass, Platform, TextSize, Viewport};
 
-        let (mut app, fonts) = super::super::header::tests::layout_app();
+        let (mut app, fonts) = crate::testing::layout_app();
         let views = [
             Viewport::desktop(1440.0, 900.0),
             Viewport {
@@ -2430,7 +2417,7 @@ mod tests {
     fn segmented_fills_stretched_column_track_and_hugs_in_row() {
         use super::super::size::{TextSize, Viewport};
 
-        let (mut app, fonts) = super::super::header::tests::layout_app();
+        let (mut app, fonts) = crate::testing::layout_app();
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
@@ -2534,7 +2521,7 @@ mod tests {
         use bevy::picking::hover::HoverMap;
         use bevy::picking::pointer::PointerId;
 
-        let (mut app, fonts) = super::super::header::tests::layout_app();
+        let (mut app, fonts) = crate::testing::layout_app();
         app.init_resource::<InputFocus>();
         install(&mut app);
 
@@ -2713,7 +2700,7 @@ mod tests {
         };
         use bevy::ui_widgets::Scrollbar;
 
-        let (mut app, fonts) = super::super::header::tests::layout_app();
+        let (mut app, fonts) = crate::testing::layout_app();
         install(&mut app);
 
         let kit = Kit {
@@ -2789,8 +2776,7 @@ mod tests {
         );
         {
             let world = app.world_mut();
-            let mut bars =
-                world.query_filtered::<&Node, With<crate::lobby::scrollbars::OnlyWhenNeeded>>();
+            let mut bars = world.query_filtered::<&Node, With<crate::scrollbars::OnlyWhenNeeded>>();
             for bar_node in bars.iter(world) {
                 assert_eq!(
                     bar_node.display,
@@ -2881,7 +2867,8 @@ mod tests {
         };
         {
             let world = app.world_mut();
-            let mut bars = world.query_filtered::<(&Scrollbar, &Node), With<crate::lobby::scrollbars::OnlyWhenNeeded>>();
+            let mut bars = world
+                .query_filtered::<(&Scrollbar, &Node), With<crate::scrollbars::OnlyWhenNeeded>>();
             let (_, bar_node) = bars
                 .iter(world)
                 .find(|(bar, _)| bar.target == scroller)
@@ -2928,14 +2915,14 @@ mod tests {
     #[allow(clippy::too_many_lines)] // End-to-end scrim suppression check across background and modal tooltips.
     fn modal_scrim_blocks_background_tooltips_and_allows_modal_tooltips() {
         use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
-        let (mut app, fonts) = crate::shellkit::header::tests::layout_app();
+        let (mut app, fonts) = crate::testing::layout_app();
         app.init_resource::<InputFocus>()
             .insert_resource(InputFocusVisible(true));
         let kit = Kit {
             fonts: &fonts,
-            m: crate::shellkit::ShellMetrics::of(
-                crate::shellkit::Viewport::desktop(1280.0, 800.0),
-                crate::shellkit::TextSize::default(),
+            m: crate::ShellMetrics::of(
+                crate::Viewport::desktop(1280.0, 800.0),
+                crate::TextSize::default(),
             ),
             german: false,
         };
@@ -3036,7 +3023,7 @@ mod tests {
     #[test]
     fn modal_sheets_and_scrims_share_header_clearing_insets_on_desktop_and_fill_phone() {
         use super::super::size::{InputClass, Platform, TextSize, Viewport};
-        let (mut app, fonts) = crate::shellkit::header::tests::layout_app();
+        let (mut app, fonts) = crate::testing::layout_app();
         let desktop = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
@@ -3123,8 +3110,8 @@ mod tests {
         use super::super::surfaces::{self, SheetScroller, SheetWidth};
         use bevy::ui_widgets::Scrollbar;
 
-        let (mut app, fonts) = crate::face::tests::layout_app();
-        app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
+        let (mut app, fonts) = crate::testing::layout_app();
+        app.add_systems(Update, crate::scrollbars::show_when_needed);
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1728.0, 1052.0), TextSize::M),
@@ -3163,7 +3150,7 @@ mod tests {
                     })
                     .with_child((
                         Text::new(format!("Card {i}")),
-                        crate::hud::tf(kit.fonts, kit.m.small),
+                        crate::fonts::tf(kit.fonts, kit.m.small),
                     ))
                     .id();
                 commands.entity(grid).add_child(row);
@@ -3205,7 +3192,7 @@ mod tests {
             computed.size.y
         );
         let bar_display = world
-            .query_filtered::<(&Scrollbar, &Node), With<crate::lobby::scrollbars::OnlyWhenNeeded>>()
+            .query_filtered::<(&Scrollbar, &Node), With<crate::scrollbars::OnlyWhenNeeded>>()
             .iter(world)
             .find(|(bar, _)| bar.target == scroller)
             .map(|(_, node)| node.display)
@@ -3236,7 +3223,7 @@ mod tests {
                 let w = button_with_icon(
                     &mut commands,
                     kit,
-                    crate::hud::glyph::PLUS,
+                    crate::glyph::PLUS,
                     "Table",
                     weight,
                     Live::Yes,
@@ -3256,14 +3243,14 @@ mod tests {
                 "{weight:?} button has subtle surface gradient"
             );
             assert!(
-                world.get::<crate::ambience::FeelBorder>(face).is_some(),
+                world.get::<crate::feel::FeelBorder>(face).is_some(),
                 "{weight:?} button has FeelBorder"
             );
             assert!(
-                world.get::<crate::ambience::ClickPulse>(face).is_some(),
+                world.get::<crate::feel::ClickPulse>(face).is_some(),
                 "{weight:?} button has ClickPulse"
             );
-            let feel = world.get::<crate::ambience::Feel>(face).unwrap();
+            let feel = world.get::<crate::feel::Feel>(face).unwrap();
             assert!((feel.lift - 0.0).abs() < 1e-6, "{weight:?} keeps lift=0");
             let icon_child = world.get::<Children>(face).unwrap()[0];
             let layout = world.get::<TextLayout>(icon_child).unwrap();

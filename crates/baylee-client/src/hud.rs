@@ -41,8 +41,8 @@ use bevy::prelude::*;
 
 // The faces and text fonts live in the kit, below the lobby and the table.
 pub(crate) use baylee_client_kit::fonts::{
-    INK_WEIGHT, SERIF_SCALE, UI_SCALE, bleed, icon_tf, lining, table_icon_tf, tf, tf_bold,
-    tf_italic, tf_serif, tf_serif_italic,
+    INK_WEIGHT, SERIF_SCALE, UI_SCALE, bleed, icon_tf, table_icon_tf, tf, tf_bold, tf_italic,
+    tf_serif, tf_serif_italic,
 };
 pub use baylee_client_kit::fonts::{UiFonts, setup_fonts};
 

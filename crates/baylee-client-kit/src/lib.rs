@@ -19,12 +19,16 @@
 #![allow(clippy::needless_pass_by_value)]
 
 pub mod children;
+pub mod controls;
 pub mod elevation;
 pub mod feel;
 pub mod focus;
 pub mod fonts;
+pub mod glass;
 /// The interface's marks from the shipped icon font, one `char` each.
 pub mod glyph;
+pub mod hint;
+pub mod manaui;
 pub mod metrics;
 pub mod motion;
 /// The table interface's colours and shadows, which the shell borrows.
@@ -35,8 +39,15 @@ pub mod role;
 pub mod scale;
 pub mod scroll;
 pub mod scrollbars;
+pub mod sheen;
 pub mod size;
+pub mod states;
+pub mod surfaces;
 pub mod tokens;
+pub mod tooltip;
+
+#[cfg(test)]
+mod testing;
 
 pub use metrics::{ShellMetrics, px_fixed};
 pub use role::Role;

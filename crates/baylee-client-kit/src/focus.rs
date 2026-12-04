@@ -30,3 +30,29 @@ impl Stop {
         Self { table, id, item }
     }
 }
+
+/// A one-line text field the kit edits itself (the gallery's, the `?`
+/// overlay's search). The lobby's fields keep their own editor until their
+/// screens move onto the kit.
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
+pub struct ShellField {
+    /// What is typed.
+    pub value: String,
+    /// Shown while nothing is.
+    pub hint: String,
+}
+
+impl ShellField {
+    /// A field holding `value`, showing `hint` while empty.
+    #[must_use]
+    pub fn new(value: &str, hint: &str) -> Self {
+        Self {
+            value: value.to_string(),
+            hint: hint.to_string(),
+        }
+    }
+}
+
+/// The label inside a field that shows its text (or its hint).
+#[derive(Component)]
+pub struct FieldWords;

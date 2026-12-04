@@ -128,7 +128,7 @@ fn compact(
         if weight != Weight::Ghost {
             commands
                 .entity(face)
-                .insert(crate::shellkit::surfaces::elevation_control());
+                .insert(crate::surfaces::elevation_control());
         }
         super::attach_live_feel(commands, face, ground, weight);
         return hit(commands, kit, face, action);
@@ -136,7 +136,7 @@ fn compact(
     if weight != Weight::Ghost {
         commands
             .entity(face)
-            .insert(crate::shellkit::surfaces::elevation_control_disabled());
+            .insert(crate::surfaces::elevation_control_disabled());
     }
     let wrapper = hit(commands, kit, face, (action, Disabled));
     if let Live::No(reason) = live {
@@ -171,7 +171,7 @@ pub fn segmented_compact<B: Bundle>(
             },
             BackgroundColor(tokens::CONTROL),
             BorderColor::all(tokens::BORDER),
-            crate::shellkit::surfaces::elevation_control(),
+            crate::surfaces::elevation_control(),
             Pickable::IGNORE,
         ))
         .id();
@@ -232,7 +232,7 @@ pub fn segmented_icons_compact<B: Bundle>(
             },
             BackgroundColor(tokens::CONTROL),
             BorderColor::all(tokens::BORDER),
-            crate::shellkit::surfaces::elevation_control(),
+            crate::surfaces::elevation_control(),
             Pickable::IGNORE,
         ))
         .id();
@@ -296,7 +296,7 @@ pub fn attach_tooltip(commands: &mut Commands, owner: Entity, kit: Kit, reason: 
 /// A floating root-level tooltip box, hidden until its owner is hovered or
 /// keyboard-focused while disabled. Spawning at the root keeps tooltips above
 /// every dialog and free of parent `Overflow::clip()` surfaces.
-pub(crate) fn tooltip(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
+pub fn tooltip(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
     let words = commands
         .spawn((
             Text::new(text),
@@ -323,7 +323,7 @@ pub(crate) fn tooltip(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
             },
             BackgroundColor(tokens::OPAQUE),
             BorderColor::all(tokens::PRIMARY_EDGE.with_alpha(0.65)),
-            crate::shellkit::surfaces::popover_shadow(),
+            crate::surfaces::popover_shadow(),
             GlobalZIndex(tokens::z::TOOLTIP),
             Visibility::Hidden,
             Pickable::IGNORE,
@@ -345,7 +345,7 @@ mod tests {
             fonts,
             m: ShellMetrics::of(
                 super::super::super::Viewport::desktop(1280.0, 800.0),
-                crate::shellkit::TextSize::default(),
+                crate::TextSize::default(),
             ),
             german: false,
         }
@@ -405,15 +405,15 @@ mod tests {
         for (weight, expect_sheen, wrapper) in spawned {
             let face = world.get::<Children>(wrapper).unwrap()[0];
             assert!(
-                world.get::<crate::ambience::Feel>(face).is_some(),
+                world.get::<crate::feel::Feel>(face).is_some(),
                 "{weight:?} compact button has Feel"
             );
             assert!(
-                world.get::<crate::ambience::FeelBorder>(face).is_some(),
+                world.get::<crate::feel::FeelBorder>(face).is_some(),
                 "{weight:?} compact button has FeelBorder"
             );
             assert_eq!(
-                world.get::<crate::shellkit::sheen::Sheen>(face).is_some(),
+                world.get::<crate::sheen::Sheen>(face).is_some(),
                 expect_sheen,
                 "{weight:?} compact Sheen mismatch"
             );

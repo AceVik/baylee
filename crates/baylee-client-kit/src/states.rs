@@ -7,7 +7,7 @@ use super::metrics::px_fixed;
 use super::role::Role;
 use super::surfaces::prose;
 use super::tokens::{self, RADIUS_CONTROL};
-use crate::hud::icon_tf;
+use crate::fonts::icon_tf;
 use bevy::prelude::*;
 
 /// An empty state: a glyph, one sentence, one action.

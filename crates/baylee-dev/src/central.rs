@@ -123,6 +123,19 @@ fn with_postgres(
     } else {
         body(&postgres)
     };
+    // A suite that lost its database fails on a symptom; the server's own
+    // words name the cause, and only a failed run asks for them.
+    let result = result.map_err(|e| {
+        let trouble = postgres.trouble();
+        if trouble.is_empty() {
+            e
+        } else {
+            e.context(format!(
+                "the PostgreSQL fixture said: {}",
+                trouble.join(" | ")
+            ))
+        }
+    });
     let cleanup = postgres.finish();
     match (result, cleanup) {
         (Ok(()), Ok(())) => {
@@ -334,7 +347,12 @@ pub fn integration(
         crate::secret::hex(32)?,
         crate::secret::hex(32)?,
     );
-    with_postgres("baylee-central-e2e", "512m", 268_435_456, failure, |pg| {
+    // Five scenarios, three with whole ranked games, in one cluster: 114 MB of
+    // data at the end, and the WAL beside it bounded to a quarter of the
+    // filesystem (`fixture::wal_bounds`). The tmpfs counts against the
+    // container's memory, which peaked at 425 of 512 MiB on 256 MiB
+    // (04.12.2026), so both have room to spare now.
+    with_postgres("baylee-central-e2e", "1g", 536_870_912, failure, |pg| {
         // The secrets are generated hex, never caller-provided SQL.
         pg.sql(&bootstrap(&migrator, &runtime, &legacy))?;
         println!(

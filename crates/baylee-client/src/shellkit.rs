@@ -29,11 +29,11 @@
 //!   the screen WP0b-1 is accepted on.
 
 pub mod avatar;
-pub mod controls;
+pub use baylee_client_kit::controls;
 pub mod focus;
 #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
 pub mod gallery;
-pub mod glass;
+pub use baylee_client_kit::glass;
 pub mod header;
 #[cfg(test)]
 mod keyboard_tests;
@@ -45,12 +45,11 @@ pub mod pointer;
 pub use baylee_client_kit::qr;
 pub use baylee_client_kit::retain;
 pub use baylee_client_kit::role;
-pub mod sheen;
+pub use baylee_client_kit::sheen;
 pub use baylee_client_kit::size;
-pub mod states;
-pub mod surfaces;
+pub use baylee_client_kit::states;
+pub use baylee_client_kit::surfaces;
 pub use baylee_client_kit::tokens;
-mod tooltip;
 
 pub use metrics::{ShellMetrics, px_fixed};
 pub use role::Role;
@@ -534,5 +533,51 @@ mod tests {
         assert_eq!(TextSize::Xl.larger(), TextSize::Xl);
         assert_eq!(TextSize::Xs.smaller(), TextSize::Xs);
         assert_eq!(TextSize::M.larger(), TextSize::L);
+    }
+
+    // The glass is the kit's; the inks the lobby writes on it are the
+    // lobby's, so the test that holds the two together stands here.
+    /// The reading glass lets the room through, so what comes through must
+    /// not take the lines: over the tavern fire's orange, blended in linear
+    /// light as the UI is, the quietest inks the lobby writes on it keep
+    /// WCAG's 4.5 : 1 at every stop. The flat 0.66 the chat once had gave
+    /// 2.5 : 1, which the last assertion holds on to.
+    #[test]
+    fn the_reading_glass_keeps_quiet_ink_over_the_fire() {
+        let fire = Color::srgb(0.90, 0.50, 0.15).to_linear();
+        let luminance = |c: LinearRgba| 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue;
+        let contrast = |ink: Color, glass: Color| {
+            let over = glass.to_linear();
+            let share = over.alpha;
+            let under = LinearRgba::rgb(
+                over.red * share + fire.red * (1.0 - share),
+                over.green * share + fire.green * (1.0 - share),
+                over.blue * share + fire.blue * (1.0 - share),
+            );
+            (luminance(ink.to_linear()) + 0.05) / (luminance(under) + 0.05)
+        };
+        let quiet = [
+            crate::shellkit::tokens::MUTED,
+            crate::social::rows::LOBBY_INKS.soft,
+        ];
+        for density in [
+            crate::shellkit::glass::Density::Reading,
+            crate::shellkit::glass::Density::Solid,
+        ] {
+            for glass in crate::shellkit::glass::tints(density) {
+                for ink in quiet {
+                    let ratio = contrast(ink, glass);
+                    assert!(ratio >= 4.5, "{density:?} {glass:?} {ink:?}: {ratio}");
+                }
+            }
+        }
+        // Glass, not a slab: the room still comes through the reading glass.
+        assert!(
+            crate::shellkit::glass::tints(crate::shellkit::glass::Density::Reading)
+                .iter()
+                .all(|glass| glass.alpha() < crate::shellkit::tokens::PANEL.alpha())
+        );
+        let flat = Color::srgba(0.035, 0.075, 0.105, 0.66);
+        assert!(contrast(crate::social::rows::LOBBY_INKS.soft, flat) < 3.0);
     }
 }
