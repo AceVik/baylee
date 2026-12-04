@@ -4,6 +4,8 @@ use crate::search_advantage::{
 };
 
 pub mod cache;
+#[cfg(target_os = "linux")]
+pub mod collate;
 pub mod contracts;
 pub mod packing;
 mod reader;
