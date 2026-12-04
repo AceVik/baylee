@@ -25,6 +25,20 @@ fn total_counters_reader_preserves_kind_union_and_controller() {
 }
 
 #[test]
+fn total_counters_reader_needs_a_single_player_target_for_targeted_player() {
+    let spell = |target| {
+        format!(
+            "Name:Foreign Counter Census\nManaCost:1 G\nTypes:Instant\n\
+             A:SP$ GainLife | LifeAmount$ N{target}\n\
+             SVar:N:Count$Valid Creature.ControlledBy TargetedPlayer$CardCounters.ALL"
+        )
+    };
+    let card = read(&spell(" | ValidTgts$ Player"));
+    assert!(card.abilities[0].contains("controller: Some(PlayerRel::Chosen), kind: None"));
+    assert!(refused(&spell("")));
+}
+
+#[test]
 fn total_counters_characteristic_reader_requires_a_layer_safe_filter() {
     let characteristic = |operand| {
         format!(
