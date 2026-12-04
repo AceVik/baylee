@@ -473,15 +473,16 @@ impl GameState {
         card: baylee_core::ids::DamageSourceRef,
         ability: ObjectId,
     ) {
+        // The trigger still exists if the card left the hand before it stacked.
+        if let Some(object) = self.object_mut(ability) {
+            object.riders.push(crate::object::Rider::MiracleTrigger);
+        }
         if let Some(reveal) = self
             .miracle_reveals
             .iter_mut()
             .find(|reveal| reveal.card == card && reveal.original_trigger.is_none())
         {
             reveal.original_trigger = Some(ability);
-            if let Some(object) = self.object_mut(ability) {
-                object.riders.push(crate::object::Rider::MiracleTrigger);
-            }
         }
     }
 
