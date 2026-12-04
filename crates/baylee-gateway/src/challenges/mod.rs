@@ -100,12 +100,53 @@ async fn start(
         crate::routes::participation::account(&lobby, &account, Some(&game_id))?;
     }
     let (executor, already) = executor(&state, &bridge, attempt, &game_id).await?;
+    let (claimed, publication) = claim(
+        &state,
+        &bridge,
+        attempt,
+        signed.central,
+        proposed,
+        &executor,
+    )
+    .await?;
+    require_owner(&state)?;
+    if already {
+        return crate::routes::take_seat(State(state.clone()), headers, Path(game_id)).await;
+    }
+    launch(
+        &state,
+        &account,
+        live.key(),
+        &claimed,
+        proposed,
+        &publication,
+        &executor,
+    )
+    .await
+}
+
+/// Central's claim of a reserved attempt for this game, and its frozen
+/// publication. A claim Central refuses outright gives up the local binding.
+async fn claim(
+    state: &Shared,
+    bridge: &crate::central::Bridge,
+    attempt: Uuid,
+    account: [u8; 16],
+    proposed: Uuid,
+    executor: &str,
+) -> Result<
+    (
+        central_api::challenges::Attempt,
+        Box<central_api::challenges::Publication>,
+    ),
+    (StatusCode, Json<ErrorBody>),
+> {
     let claimed = bridge
         .challenge(HostRequest::Claim {
             attempt: *attempt.as_bytes(),
-            account: signed.central,
+            account,
             game: *proposed.as_bytes(),
-            executor: executor.clone(),
+            executor: executor.to_owned(),
         })
         .await;
     let claimed = match claimed {
@@ -139,20 +180,7 @@ async fn start(
     {
         return Err(err(StatusCode::CONFLICT, "challenge claim does not match"));
     }
-    require_owner(&state)?;
-    if already {
-        return crate::routes::take_seat(State(state.clone()), headers, Path(game_id)).await;
-    }
-    launch(
-        &state,
-        &account,
-        live.key(),
-        &claimed,
-        proposed,
-        &publication,
-        &executor,
-    )
-    .await
+    Ok((claimed, publication))
 }
 
 async fn executor(
