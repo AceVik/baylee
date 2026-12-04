@@ -514,6 +514,13 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             kind,
             amount,
         } => {
+            // A self-named instruction refers to the ability's incarnation,
+            // even if a different permanent now uses the same arena id.
+            if matches!(filter, baylee_cards_dsl::Filter::This)
+                && subjects::source_to_affect(state, res).is_none()
+            {
+                return None;
+            }
             let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
             let objects: Vec<ObjectId> = state
                 .battlefield_seen()
