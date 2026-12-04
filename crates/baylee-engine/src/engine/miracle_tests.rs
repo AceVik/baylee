@@ -623,8 +623,15 @@ fn draw_miracle(board: Vec<CardIndex>) -> (Engine<RegistryLookup>, ObjectId) {
 
 /// Stop with the revealed card in hand and its actual triggered ability on
 /// the stack, before either player has passed priority on that ability.
-fn revealed_miracle_trigger() -> (Engine<RegistryLookup>, ObjectId, ObjectId) {
-    let mut engine = Engine::new(&preset(11, vec![], vec![]), RegistryLookup).unwrap();
+fn revealed_miracle_trigger(counter: bool) -> (Engine<RegistryLookup>, ObjectId, ObjectId) {
+    let mut setup = preset(11, vec![], vec![]);
+    if counter {
+        setup.seats[1].starting_hand = Some(vec![entry(card_index(
+            "b3b00911-ece7-4484-bc36-f211ce72b6cc",
+        ))]);
+        setup.seats[1].starting_battlefield = vec![entry(island())];
+    }
+    let mut engine = Engine::new(&setup, RegistryLookup).unwrap();
     keep_mulligans(&mut engine);
     let player = PlayerId::new(0);
     let mut revealed = None;
@@ -685,7 +692,7 @@ fn revealed_miracle_trigger() -> (Engine<RegistryLookup>, ObjectId, ObjectId) {
 
 #[test]
 fn revealed_miracle_remains_public_until_its_trigger_finishes() {
-    let (mut engine, card, _) = revealed_miracle_trigger();
+    let (mut engine, card, _) = revealed_miracle_trigger(false);
     for _ in 0..20 {
         assert!(engine.state().hand_card_revealed(card));
         match engine.pending().clone() {
@@ -711,7 +718,7 @@ fn revealed_miracle_remains_public_until_its_trigger_finishes() {
 
 #[test]
 fn miracle_trigger_cannot_cast_a_new_hand_incarnation() {
-    let (mut engine, card, _) = revealed_miracle_trigger();
+    let (mut engine, card, _) = revealed_miracle_trigger(false);
     let player = PlayerId::new(0);
     let version = engine.state().object(card).unwrap().version;
     let state = engine.dev_state_mut(player).unwrap();
@@ -745,6 +752,78 @@ fn miracle_trigger_cannot_cast_a_new_hand_incarnation() {
         }
     }
     panic!("the old miracle trigger did not finish");
+}
+
+#[test]
+fn stifle_counters_the_miracle_trigger_and_ends_the_reveal() {
+    let (mut engine, card, trigger) = revealed_miracle_trigger(true);
+    let opponent = PlayerId::new(1);
+    for _ in 0..10 {
+        if matches!(engine.pending(), Pending::Priority { player, .. } if *player == opponent) {
+            break;
+        }
+        let Pending::Priority { player, .. } = engine.pending().clone() else {
+            panic!("expected priority over the miracle trigger");
+        };
+        engine.apply(player, PlayerAction::PassPriority).unwrap();
+    }
+    let stifle_index = card_index("b3b00911-ece7-4484-bc36-f211ce72b6cc");
+    let stifle = engine
+        .state()
+        .zones
+        .list(ZoneLocation::Hand(opponent))
+        .iter()
+        .copied()
+        .find(|id| {
+            engine
+                .state()
+                .object(*id)
+                .and_then(|object| object.card)
+                .is_some_and(|printed| printed.index == stifle_index)
+        })
+        .expect("Stifle is in the opponent's hand");
+    engine
+        .apply(opponent, PlayerAction::CastSpell { card: stifle })
+        .unwrap();
+    let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
+        panic!("Stifle must ask for an ability target");
+    };
+    assert!(options.contains(&trigger));
+    engine
+        .apply(
+            opponent,
+            PlayerAction::ChooseTargets {
+                objects: vec![trigger],
+                players: vec![],
+            },
+        )
+        .unwrap();
+    let Pending::Priority { legal, .. } = engine.pending().clone() else {
+        panic!("Stifle must offer its mana payment");
+    };
+    engine
+        .apply(
+            opponent,
+            PlayerAction::ActivateManaAbility {
+                source: legal.mana_abilities[0],
+            },
+        )
+        .unwrap();
+    engine.apply(opponent, PlayerAction::PassPriority).unwrap();
+    for _ in 0..20 {
+        if engine.state().zones.stack_is_empty() {
+            assert!(!engine.state().hand_card_revealed(card));
+            assert_eq!(engine.state().object(card).unwrap().zone, Zone::Hand);
+            return;
+        }
+        match engine.pending().clone() {
+            Pending::Priority { player, .. } => {
+                engine.apply(player, PlayerAction::PassPriority).unwrap();
+            }
+            other => panic!("countered miracle must not offer a cast: {other:?}"),
+        }
+    }
+    panic!("Stifle did not finish");
 }
 
 #[test]
