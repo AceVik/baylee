@@ -474,7 +474,7 @@ pub(crate) fn reach_measure(
     let cache = root.join(cache);
     let cats = scryfall::fetch_subtype_catalogs(&agent, &cache)?;
     let paper = scryfall::paper_oracle_ids(&agent, &cache)?;
-    let script_index = resolve_script_index(root, &dir)?;
+    let lookup = scriptgen::ScriptLookup::new(dir.clone(), resolve_script_index(root, &dir)?);
     let have: BTreeSet<&str> = baylee_cards::all().map(|def| def.oracle_id).collect();
     // Never built, so never proposed (data/unplayable.tsv, A-* Alchemy, data/held-back.tsv).
     let unplayable = unplayable_ids(root)?;
@@ -507,17 +507,17 @@ pub(crate) fn reach_measure(
             held_back += 1;
             continue;
         }
-        let Some(rel) = script_for(&script_index, row.name) else {
+        let Some(rel) = script_for(lookup.index(), row.name) else {
             continue;
         };
         let text = fs::read_to_string(dir.join(rel))?;
-        let script = scriptgen::parse(&text);
+        let script = lookup.parse(&text);
         if is_non_deck_card_type(&script.type_line) {
             non_deck += 1;
             continue;
         }
         scripted += 1;
-        if !script_index.contains_key(row.name) {
+        if !lookup.index().contains_key(row.name) {
             front += 1;
         }
         if scriptgen::transcode(&script, &cats, tokens.as_ref()).is_some()
@@ -698,6 +698,7 @@ pub(crate) fn coverage_set(
     let mut files = Vec::new();
     collect_scripts(&dir, &mut files)?;
     files.sort();
+    let lookup = scriptgen::ScriptLookup::new(dir.clone(), scripts::build_index(&dir)?);
 
     let mut refused: Vec<Card> = Vec::new();
     // An atom in a script the transcoder reads in full is, by definition,
@@ -706,7 +707,7 @@ pub(crate) fn coverage_set(
     let mut demand: BTreeMap<String, usize> = BTreeMap::new();
     for path in &files {
         let text = fs::read_to_string(path)?;
-        let script = scriptgen::parse(&text);
+        let script = lookup.parse(&text);
         let atoms = scriptgen::atoms(&script);
         if scriptgen::transcode(&script, &cats, tokens.as_ref()).is_some() {
             known.extend(atoms);

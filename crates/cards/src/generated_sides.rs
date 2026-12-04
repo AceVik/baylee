@@ -758,7 +758,7 @@ pub static DOUBLE_FACED: [CardIndex; 367] = [
 ];
 
 /// Cards whose reference printing is uncommon.
-pub static UNCOMMON: [CardIndex; 8748] = [
+pub static UNCOMMON: [CardIndex; 8749] = [
     CardIndex::new(0),
     CardIndex::new(2),
     CardIndex::new(3),
@@ -4467,6 +4467,7 @@ pub static UNCOMMON: [CardIndex; 8748] = [
     CardIndex::new(12690),
     CardIndex::new(12691),
     CardIndex::new(12692),
+    CardIndex::new(12705),
     CardIndex::new(12706),
     CardIndex::new(12714),
     CardIndex::new(12726),
@@ -99956,6 +99957,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(12704),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(12705),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,
@@ -203474,6 +203482,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         CardIndex::new(32192),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(32193),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None, None],
             is_un: false,
         },
     ),

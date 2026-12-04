@@ -73,6 +73,7 @@ pub(crate) fn transcode_report(
     // directory" as a gap in the DSL and send somebody to write a rule that
     // is already there.
     let tokens = tokengen::TokenLookup::beside(&dir)?;
+    let lookup = scriptgen::ScriptLookup::new(dir.clone(), crate::scripts::build_index(&dir)?);
     let cache = root.join("data/scryfall-cache");
     let agent = ureq::Agent::new_with_defaults();
     let cats = scryfall::fetch_subtype_catalogs(&agent, &cache)?;
@@ -103,7 +104,7 @@ pub(crate) fn transcode_report(
             }
             hit.insert(script_name.to_string());
         }
-        let script = scriptgen::parse(&text);
+        let script = lookup.parse(&text);
         if scriptgen::transcode(&script, &cats, tokens.as_ref()).is_some()
             || scriptgen::is_vanilla(&script)
         {

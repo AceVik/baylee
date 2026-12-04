@@ -38643,7 +38643,8 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flying\nExalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\nOther creatures you control have exalted. (If a creature has multiple instances of exalted, each triggers separately.)",
     ],
-    &[],
+    // Switcheroo
+    &["Exchange control of two target creatures."],
     // Talrand's Invocation
     &["Create two 2/2 blue Drake creature tokens with flying."],
     // Talrand, Sky Summoner
@@ -97348,7 +97349,11 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Target creature you control gets +0/+3 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)",
     ],
-    &[],
+    // Cheerful Osteomancer
+    &[
+        "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+        "Return target creature card from your graveyard to your hand.",
+    ],
     // Chelonian Tackle
     &[
         "Target creature you control gets +0/+10 until end of turn. Then it fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)",
