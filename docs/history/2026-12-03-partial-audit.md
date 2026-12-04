@@ -9,8 +9,8 @@ current coverage manifest and does not change any card's coverage.
 
 | Audit status | Cards | Meaning |
 | --- | ---: | --- |
-| `plausible` | 69 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
-| `blocked` | 30 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
+| `plausible` | 62 | The examined candidate appeared to address the old reason. The listed behavior tests and review are still required before any promotion. |
+| `blocked` | 37 | A specific missing or incorrect behavior remains; fix and test it before reconsidering the card. |
 | `review` | 26 | The candidate or a dependent seat, interaction, or rule boundary needs further investigation. |
 
 The four audits covered ICE–VIS, WTH–STH, EXO–UDS and MMQ–PCY. The ICE–VIS
@@ -81,10 +81,10 @@ The reader result and every audit status are snapshots. Later changes can
 invalidate them or supply a missing rule; repeat the relevant checks against
 the revision being promoted.
 
-## The 69-card integration preflight
+## The archived 69-card integration preflight
 
-The proposed integration contains 69 cards. The seven cards identified in the
-4 December cross-check remain blocked and are excluded from this integration.
+The original integration proposal contained 69 cards. The seven cards identified
+in the shared-engine cross-check stayed blocked and outside that proposal.
 The selected bodies and tests preserve the author and independent review
 history. The earlier Linux logs record 83 passing new tests and 95 passing
 legacy tests for these 69 cards. The selected test source files match the
@@ -102,3 +102,29 @@ compiled pool and the existing census pins.
 
 These are preflight results for the reviewed draft. The integration gates run
 against the actual Collector revision.
+
+## The reduced 62-card integration
+
+The later Commander-draw review found seven additional shared-path cases in
+Abeyance, Bone Harvest, Fugitive Druid, Prophecy, Rapid Decay, Repopulate,
+and Soldevi Sage. Explicit draws and cycling can put an owner's commander
+into their hand from their library. The owner must have the replacement
+choice under CR 903.9b. These seven cards keep their Collector definitions
+and tests while the shared engine fix is verified. The reviewed 69-card
+proposal and its authorship are preserved at `5699c168` on
+`codex/paper-audited-partials-69-preserved`.
+
+The reduced selection retains the other 62 card definitions and their
+corresponding 74 new and 86 legacy test cases. The ten individual paper
+exclusions remain in their separate hygiene change.
+
+Against Collector revision `6e7bdf533`, an isolated Linux apply regenerated
+all 62 card definitions byte for byte. The follow-up partial and table checks
+passed, and `validate` checked 27,954 cached printings. The generated tables
+update 45 ability-line entries and make nine more preconstructed decks
+available, for 358 in total. Seven of the nine qualify for training, for 119
+in total. The selected cards were already in the pool and introduced no new
+reachable reads.
+
+The 74 new and 86 legacy cases match the source blobs and passing individual
+results from the earlier games. The reduced integration runs its own gates.
