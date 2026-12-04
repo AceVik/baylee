@@ -9,7 +9,7 @@
 use baylee_core::preset::GamePreset;
 use baylee_protocol::v1::Envelope;
 use bytes::Bytes;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tokio::sync::{broadcast, mpsc, watch};
 
 /// Lobby state of a game.
@@ -971,6 +971,28 @@ impl Lobby {
                     seat.account_id
                         .clone()
                         .or_else(|| seat.delegate.as_ref().map(|d| d.by.clone()))
+                })
+            })
+            .collect()
+    }
+
+    /// The chairs of running ranked duels, by the pseudonym each sits under
+    /// (`ranked/<alias>`, one per match), and whether Baylee Central gave
+    /// the chair to an AI account (`ranked::Binding::ai_seats`). An AI in
+    /// four duels holds four of them, and a person holds one beside their
+    /// own account's sockets, so the activity reported to Central counts
+    /// none of them as a player of its own (`central::activity_snapshot`).
+    #[must_use]
+    pub fn ranked_chairs(&self) -> BTreeMap<String, bool> {
+        self.running()
+            .filter_map(|game| Some((game, game.ranked?.ai_seats)))
+            .flat_map(|(game, ai)| {
+                game.seats.iter().filter_map(move |seat| {
+                    let bit = u32::try_from(seat.seat)
+                        .ok()
+                        .and_then(|seat| 1_u8.checked_shl(seat))
+                        .unwrap_or(0);
+                    Some((seat.account_id.clone()?, ai & bit != 0))
                 })
             })
             .collect()
