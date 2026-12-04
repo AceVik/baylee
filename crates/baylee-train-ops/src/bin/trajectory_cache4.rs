@@ -107,7 +107,26 @@ enum Task {
         #[arg(long)]
         index: PathBuf,
     },
+    /// Collate training batches as `dataset4.collate_trajectories` does: a
+    /// configuration line, then a request line per batch on stdin; each batch
+    /// is written to a file in `--out-dir` and named by a descriptor line.
+    #[cfg(unix)]
+    Collate {
+        /// The dataset directory (its card DSL tables and card list).
+        #[arg(long)]
+        data_dir: PathBuf,
+        /// The verified frame file, usually inherited as `/dev/fd/N`.
+        #[arg(long)]
+        frames: PathBuf,
+        /// Where the batch files are written; the caller removes them.
+        #[arg(long)]
+        out_dir: PathBuf,
+        /// Threads that decode and write a batch.
+        #[arg(long)]
+        threads: usize,
+    },
 }
+#[allow(clippy::too_many_lines)] // One arm per subcommand.
 fn main() -> Result<()> {
     match Args::parse().command {
         task @ (Task::ResearchBuild { .. }
@@ -203,6 +222,20 @@ fn main() -> Result<()> {
             "{}",
             json!({"records":cache::build_part(&shard,&data,&index)?})
         ),
+        #[cfg(unix)]
+        Task::Collate {
+            data_dir,
+            frames,
+            out_dir,
+            threads,
+        } => baylee_train_ops::trajectory::collate::serve(
+            &data_dir,
+            baylee_train_ops::trajectory::collate::open_frames(&frames)?,
+            &out_dir,
+            threads,
+            std::io::stdin().lock(),
+            std::io::stdout().lock(),
+        )?,
     }
     Ok(())
 }

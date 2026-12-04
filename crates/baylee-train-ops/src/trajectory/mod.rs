@@ -4,6 +4,8 @@ use crate::search_advantage::{
 };
 
 pub mod cache;
+#[cfg(unix)]
+pub mod collate;
 pub mod contracts;
 pub mod packing;
 mod reader;
