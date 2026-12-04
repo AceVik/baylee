@@ -8,8 +8,8 @@ use std::time::Duration;
 
 type HandCards = BTreeSet<(u64, u32)>;
 
-/// Independently replay the producer's hand-sharing setting and record what
-/// each seat could actually see before every engine input.
+/// Independently replay the producer's hand-sharing setting and record the
+/// views that produce passive frames, in each seat's exact observation order.
 fn shared_hand_views(record: &[u8], team_hands: TeamHands) -> Vec<Vec<(u16, HandCards)>> {
     let mut lines = record
         .split(|&byte| byte == b'\n')
@@ -24,16 +24,28 @@ fn shared_hand_views(record: &[u8], team_hands: TeamHands) -> Vec<Vec<(u16, Hand
     }
     team_hands.apply(&mut session, &preset).unwrap();
     let mut observations = vec![Vec::new(); preset.seats.len()];
+    let mut knowledge: Vec<_> = (0..preset.seats.len())
+        .map(|seat| {
+            SeatKnowledge4::from_preset(&preset, PlayerId::new(u8::try_from(seat).unwrap()))
+        })
+        .collect();
     for line in lines {
         let Line::Input { seat, action, .. } = line else {
             continue;
         };
         if !action.is_automation_setting() {
             for (index, history) in observations.iter_mut().enumerate() {
-                let view =
-                    session.observe_view_with_context(PlayerId::new(u8::try_from(index).unwrap()));
+                let player = PlayerId::new(u8::try_from(index).unwrap());
+                let view = if index == usize::from(seat) {
+                    session.view_for_with_context(player).unwrap().1
+                } else {
+                    session.observe_view_with_context(player)
+                };
                 if team_hands == TeamHands::Private {
                     assert!(view.shared_hands.iter().all(|hand| hand.public));
+                }
+                if !knowledge[index].observe(&view) {
+                    continue;
                 }
                 let cards = view
                     .shared_hands
@@ -192,6 +204,70 @@ fn streamed_frames_match_collecting_conversion_with_bounded_memory() {
     }
 }
 
+fn shown_hand_frames(record: &[u8], team_hands: TeamHands) -> Result<usize, String> {
+    // SharedHand includes public reveals as well as voluntary team sharing.
+    // Match each passive frame to its exact observed view; a decision uses
+    // the most recent passive view of that seat. This includes public reveals
+    // without treating them as teammate disclosures.
+    if team_hands == TeamHands::Unknown {
+        return stream_game4_with_encoder_and_producer(
+            record,
+            1,
+            true,
+            None,
+            None,
+            None,
+            false,
+            7,
+            None,
+            team_hands,
+            |_| Ok(()),
+        )
+        .map(|_| 0);
+    }
+    let observations = shared_hand_views(record, team_hands);
+    let mut positions = vec![0; observations.len()];
+    let mut shown = 0;
+    stream_game4_with_encoder_and_producer(
+        record,
+        1,
+        true,
+        None,
+        None,
+        None,
+        false,
+        7,
+        None,
+        team_hands,
+        |frame| {
+            let cards = encoded_shared_hand(&frame);
+            let seat = usize::from(frame.seat);
+            if !frame.is_decision {
+                positions[seat] += 1;
+            }
+            let position = positions[seat]
+                .checked_sub(1)
+                .expect("decision before observation");
+            let (turn, observed) = &observations[seat][position];
+            assert_eq!(
+                (*turn, observed),
+                (frame.turn, &cards),
+                "seat {seat}, observation {position}"
+            );
+            shown += usize::from(!cards.is_empty());
+            Ok(())
+        },
+    )?;
+    for (seat, history) in observations.iter().enumerate() {
+        assert_eq!(
+            positions[seat],
+            history.len(),
+            "seat {seat} observation count"
+        );
+    }
+    Ok(shown)
+}
+
 /// A seat's features show a teammate's hand only when the record's producer
 /// showed it: seat settings are not in the record, so a replay that shared
 /// by default would give a team game of people or language models hands
@@ -212,60 +288,11 @@ fn a_replay_shows_teammates_hands_only_when_the_producer_did() {
         true,
     );
     assert!(played.outcome.finished());
-    // SharedHand includes public reveals as well as voluntary team sharing.
-    // Check each emitted frame against the corresponding seat's chronological
-    // views, rather than treating every visible card as a teammate disclosure.
-    let shown = |team_hands| -> Result<usize, String> {
-        if team_hands == TeamHands::Unknown {
-            return stream_game4_with_encoder_and_producer(
-                &played.record,
-                1,
-                true,
-                None,
-                None,
-                None,
-                false,
-                7,
-                None,
-                team_hands,
-                |_| Ok(()),
-            )
-            .map(|_| 0);
-        }
-        let observations = shared_hand_views(&played.record, team_hands);
-        let mut positions = vec![0; observations.len()];
-        let mut shown = 0;
-        stream_game4_with_encoder_and_producer(
-            &played.record,
-            1,
-            true,
-            None,
-            None,
-            None,
-            false,
-            7,
-            None,
-            team_hands,
-            |frame| {
-                let cards = encoded_shared_hand(&frame);
-                let seat = usize::from(frame.seat);
-                let position = positions[seat];
-                let offset = observations[seat][position..]
-                    .iter()
-                    .position(|(turn, observed)| *turn == frame.turn && *observed == cards)
-                    .expect("encoded hand was not visible in the seat's replayed view");
-                positions[seat] += offset;
-                shown += usize::from(!cards.is_empty());
-                Ok(())
-            },
-        )?;
-        Ok(shown)
-    };
-    let public = shown(TeamHands::Private).unwrap();
-    let shared = shown(TeamHands::Shared).unwrap();
+    let public = shown_hand_frames(&played.record, TeamHands::Private).unwrap();
+    let shared = shown_hand_frames(&played.record, TeamHands::Shared).unwrap();
     assert!(public > 0, "the replay must exercise a public hand reveal");
     assert!(shared > public, "producer sharing must add teammate views");
-    let refused = shown(TeamHands::Unknown).unwrap_err();
+    let refused = shown_hand_frames(&played.record, TeamHands::Unknown).unwrap_err();
     assert!(refused.contains(TeamHands::RUN_KEY), "{refused}");
     // The entry points that know no producer refuse a team game too.
     assert!(stream_game4(&played.record, 1, true, None, |_| Ok(())).is_err());
