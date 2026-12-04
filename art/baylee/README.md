@@ -51,7 +51,16 @@ stills are RGB24 conversions of frame zero from the final AVIF tracks.
 
 Reworked from owner-approved 4K keyframes generated via Higgsfield and native
 3840 × 2160 @ 24 fps Kling 4.0 animations (`login_kling4_4k.mp4`,
-`lobby_kling4_4k.mp4`, plus Kling 4.0 return bridge for the portal wrap). Both
+`lobby_kling4_4k.mp4`, plus Kling 4.0 return bridge for the portal wrap). The
+keyframes are image-model edits on Higgsfield (shown as "GPT Image 2.6" and
+"Seedream 5.5") that keep the composition of the earlier stills, which came
+from the owner's two paintings; see `docs/legal.md` §"Vista loops from
+Higgsfield". The untouched Kling 4.0 downloads are not committed (like the
+30 November sources): `login_kling4_4k.mp4` (Higgsfield job
+`2ea20f74-2a94-4af4-8576-f0818ef1359e`, SHA-256
+`318d7866149c6f83c931dfbe6e0cf84f8130a63a8a9cb850e399ac18432929bd`) and
+`lobby_kling4_4k.mp4` (job `57dc4fbb-ad53-41d8-9210-355601cddf29`, SHA-256
+`d531092827abceca70f51a02598232c955f2f0e84c393692d3f1201843bd24da`). Both
 24 fps cyclic masters (`192` frames, portal wrap bridged via three Topaz
 `apo-8` optical-flow frames) are interpolated to exact `480` frames @ `60/1` fps
 (`8.00 s`) with 8-frame cyclic wrap padding via Topaz Video AI

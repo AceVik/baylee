@@ -1036,8 +1036,7 @@ mod tests {
     /// `(pass, sample_index)` at every shared instant.
     #[test]
     fn playback_tempo_is_identical_across_thirty_sixty_and_one_twenty_fps() {
-        for (name, bytes, elapsed_frames) in
-            [("world", WORLD, 900u64), ("tavern", TAVERN, 900u64)]
+        for (name, bytes, elapsed_frames) in [("world", WORLD, 900u64), ("tavern", TAVERN, 900u64)]
         {
             let seq = Sequence::read(bytes, &Bounds::SHIPPED_LOOP).expect(name);
             let track = &seq.colour;

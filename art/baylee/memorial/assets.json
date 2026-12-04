@@ -7,7 +7,7 @@
   {
     "asset": "scenes/baylees-world.png",
     "sha256": "fb75a35b94204d1209c2c73b3a75133158cdca25a55130fe6c836c6d055d311f",
-    "source": "Frame 0 RGB24 extract of 2026-12-04 vista_final/world.avif"
+    "source": "frame 0 (RGB24) of crates/baylee-client/src/vista/loops/world.avif, 2026-12-04"
   },
   {
     "asset": "brand/baylee-logo.png",
