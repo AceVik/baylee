@@ -586,6 +586,7 @@ fn the_menu_s_settings_row_asks_the_lobby_and_is_dead_without_one() {
     app.insert_resource(crate::outside::Behind {
         lobby: true,
         tower_run: false,
+        ..Default::default()
     });
     open_the_menu(&mut app);
     let lines = said(&mut app);
@@ -693,6 +694,7 @@ fn tower_game_menu_says_leaving_pauses_the_duel_in_both_languages() {
     app.insert_resource(crate::outside::Behind {
         lobby: true,
         tower_run: true,
+        ..Default::default()
     });
 
     open_the_menu(&mut app);

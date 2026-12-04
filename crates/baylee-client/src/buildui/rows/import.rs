@@ -286,7 +286,7 @@ fn known(
     };
     let chosen = row.card.row().print;
     let hover =
-        crate::towerprints::hover(deck, card, (!chosen.is_empty()).then_some(&chosen), lang);
+        crate::buildui::print_hover(deck, card, (!chosen.is_empty()).then_some(&chosen), lang);
     let mut node = frame(kit, top, height);
     node.column_gap = m.px(6.0);
     let entity = commands
@@ -553,7 +553,7 @@ pub(crate) fn import_found(
     let card = deck.card(slot_of_card)?;
     let m = kit.m;
     let height = pitch - m.scaled(4.0);
-    let hover = crate::towerprints::hover(deck, card, None, lang);
+    let hover = crate::buildui::print_hover(deck, card, None, lang);
     let entity = commands
         .spawn((
             Role::Row,

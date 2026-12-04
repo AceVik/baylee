@@ -48,6 +48,7 @@ pub(crate) fn tell_the_table(
     social: Option<Res<crate::social::SocialHost>>,
     desk: Option<Res<crate::report::ReportDesk>>,
     lobby: Option<Res<super::LobbyState>>,
+    entrance: Option<Res<super::entrance::Entrance>>,
     #[cfg(not(target_arch = "wasm32"))] pages: AccountPages,
     mut keys: ResMut<OuterKeys>,
     mut news: ResMut<ChatNews>,
@@ -85,13 +86,78 @@ pub(crate) fn tell_the_table(
     behind.set_if_neq(Behind {
         lobby: lobby.is_some(),
         tower_run: lobby.as_deref().is_some_and(super::echoes::current),
+        entrance: entrance.is_some_and(|e| e.active()),
     });
+}
+
+/// Drives the table's theme (`feltmat::ActiveTableTheme`) to
+/// `TableTheme::Ranked` exclusively while a Ranked match is open, leaving
+/// `Advent` and `Standard` games untouched: the highest confirmed league
+/// among the seated players in the match's format, Unranked gold (11) during
+/// placements.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn ranked_table_theme(
+    theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
+    socket: Option<Res<super::ranked::native::RankedSocket>>,
+    book: Option<Res<super::ranked_profile::Book>>,
+    duel: Option<Res<crate::Duel>>,
+    phase: Option<Res<State<crate::DuelPhase>>>,
+) {
+    use crate::feltmat::{TableTheme, ranked_tier_index};
+    // A lobby without a duel behind it (its own tests) has no table to dress.
+    let (Some(mut theme), Some(duel)) = (theme, duel) else {
+        return;
+    };
+    if phase
+        .as_deref()
+        .is_some_and(|p| *p.get() == crate::DuelPhase::Closed)
+    {
+        return;
+    }
+    let Some(socket) = socket else {
+        return;
+    };
+    let mut best_tier: Option<u8> = None;
+    if let Some(book) = book.as_deref() {
+        if let Some(own) = book.own_player(socket.format)
+            && own.rank.league != baylee_account::ranked::League::Unranked
+        {
+            let idx = ranked_tier_index(own.rank.league);
+            best_tier = Some(best_tier.map_or(idx, |prev| prev.max(idx)));
+        }
+        if let Some(statics) = duel.display_statics() {
+            for identity in &statics.seats {
+                if let Some(standing) =
+                    book.arrival_player(&identity.display_name, Some(socket.format))
+                    && standing.rank.league != baylee_account::ranked::League::Unranked
+                {
+                    let idx = ranked_tier_index(standing.rank.league);
+                    best_tier = Some(best_tier.map_or(idx, |prev| prev.max(idx)));
+                }
+            }
+        }
+    }
+    let want = TableTheme::Ranked {
+        tier: best_tier.unwrap_or(11),
+    };
+    if theme.0 != want {
+        theme.0 = want;
+    }
 }
 
 /// Installs the mirror in [`TellTheTable`].
 pub(crate) fn install(app: &mut App) {
     crate::outside::install(app);
     app.add_systems(Update, tell_the_table.in_set(TellTheTable));
+    // Before the table draws its theme, as the duel's own systems are.
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_systems(
+        Update,
+        ranked_table_theme
+            .before(crate::table::sync_table)
+            .in_set(crate::DuelSet::Present)
+            .run_if(not(in_state(crate::DuelPhase::Closed))),
+    );
 }
 
 #[cfg(test)]
@@ -177,7 +243,8 @@ mod tests {
             behind(Some(plain)),
             Behind {
                 lobby: true,
-                tower_run: false
+                tower_run: false,
+                entrance: false,
             }
         );
         let run_id = uuid::Uuid::now_v7();
@@ -197,8 +264,49 @@ mod tests {
             behind(Some(lobby)),
             Behind {
                 lobby: true,
-                tower_run: true
+                tower_run: true,
+                entrance: false,
             }
+        );
+    }
+
+    /// The Ranked theme comes up only with a live Ranked socket, and an
+    /// Advent table keeps its own until then.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn ranked_table_theme_activates_only_when_ranked_socket_is_present() {
+        use crate::feltmat::{ActiveTableTheme, TableTheme};
+        let mut app = App::new();
+        app.init_resource::<ActiveTableTheme>()
+            .init_resource::<crate::Duel>()
+            .add_systems(Update, ranked_table_theme);
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActiveTableTheme>().0,
+            TableTheme::Standard
+        );
+        app.world_mut().resource_mut::<ActiveTableTheme>().0 = TableTheme::Advent { door: 3 };
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActiveTableTheme>().0,
+            TableTheme::Advent { door: 3 }
+        );
+        app.world_mut()
+            .insert_resource(super::super::ranked::native::RankedSocket {
+                generation: 1,
+                look: None,
+                match_id: [1; 16],
+                game_id: [2; 16],
+                protected: true,
+                seat: 0,
+                opponent_ai: None,
+                format: baylee_account::ranked::Format::Standard,
+                arrival_deck: None,
+            });
+        app.update();
+        assert_eq!(
+            app.world().resource::<ActiveTableTheme>().0,
+            TableTheme::Ranked { tier: 11 }
         );
     }
 

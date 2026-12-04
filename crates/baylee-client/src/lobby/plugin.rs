@@ -34,6 +34,11 @@ impl Plugin for LobbyPlugin {
         // What the lobby, the chat and the report form tell the table.
         outside::install(app);
         crate::loading::install(app);
+        // The cover between the lobby and a table.
+        crate::arrival::install(app);
+        // The kit's gallery (dev-control) reads the painting, not the lobby.
+        #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+        app.add_systems(Update, hide_for_the_gallery);
         crate::shellkit::install(app);
         // The Tab orders of every screen this plugin draws.
         orders::register(app);
@@ -462,6 +467,30 @@ impl Plugin for LobbyPlugin {
 /// control, its keyboard place and the kit's focus as one, its draft, its
 /// save state — after the kit's focus and the lobby's keys, before the tree
 /// is drawn.
+/// The lobby's own tree stands aside while the kit's gallery is up: the
+/// gallery's panels are translucent, and the contrast check is to read the
+/// painting under them, as a shell screen's would, not a lobby button behind
+/// them.
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+fn hide_for_the_gallery(
+    gallery: Res<crate::shellkit::gallery::Gallery>,
+    mut roots: Query<(&mut Visibility, Ref<LobbyRoot>)>,
+) {
+    for (mut shown, root) in &mut roots {
+        if !gallery.is_changed() && !root.is_added() {
+            continue;
+        }
+        let want = if gallery.open {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        if *shown != want {
+            *shown = want;
+        }
+    }
+}
+
 fn install_builder(app: &mut App) {
     app.init_resource::<crate::buildui::virtual_rows::ListProbe>()
         .add_systems(

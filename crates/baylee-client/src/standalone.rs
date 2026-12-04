@@ -171,6 +171,11 @@ pub fn run() {
     app.add_plugins(plugins).add_plugins(DuelPlugin {
         config: DuelConfig::default(),
     });
+    // The music and the arrival's cover, at a table seated straight into
+    // its game as behind the lobby: they follow the lobby's screens too, so
+    // they stand above the duel and are not its to install.
+    crate::music::install(&mut app);
+    crate::arrival::install(&mut app);
     // How often a frame is drawn, and the device's other graphics and sound
     // knobs (`crate::quality`). After the plugins: it writes `WinitSettings`,
     // which `WinitPlugin` installs.
