@@ -394,16 +394,32 @@ fn deck_builder(client: &Client, _root: &Path, _pace: Pace) -> Result<()> {
 }
 
 fn add_and_take_away(client: &Client) -> Result<()> {
-    let adds: Vec<String> = client
-        .screen()?
-        .controls()
-        .iter()
-        .filter(|control| control.press.starts_with("Build(AddFromPool("))
-        .take(4)
-        .map(|control| control.press.clone())
-        .collect();
-    for add in adds {
-        client.click(press(add))?;
+    // Each add is chosen from the screen as it stands after the one before:
+    // an add can raise a toast over the pool and move its rows, and a list
+    // read once beforehand then named a row no longer drawn (0.3.3-beta.o1's
+    // training stopped at "Build(AddFromPool(…)) is not on screen").
+    let mut pressed: Vec<String> = Vec::new();
+    for _ in 0..4 {
+        let screen = client.screen()?;
+        if let Some(toast) = screen
+            .controls()
+            .iter()
+            .find(|control| control.press.starts_with("Header(DismissToast("))
+        {
+            client.click(press(toast.press.clone()))?;
+            linger(0.3);
+            continue;
+        }
+        let Some(add) = screen
+            .controls()
+            .iter()
+            .map(|control| control.press.clone())
+            .find(|press| press.starts_with("Build(AddFromPool(") && !pressed.contains(press))
+        else {
+            break;
+        };
+        client.click(press(add.clone()))?;
+        pressed.push(add);
         linger(0.5);
     }
     // The rows drawn now, not fixed ones: the list scrolls, and since the
