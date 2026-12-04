@@ -188,7 +188,7 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
         Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
             Stuff::BOARD
         }
-        Trigger::CardPutIntoGraveyard(_) => Stuff::GRAVEYARD,
+        Trigger::CardPutIntoGraveyard(_) | Trigger::SelfPutIntoGraveyard => Stuff::GRAVEYARD,
         Trigger::Draws(PlayerRel::You) => Stuff::HAND,
         Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
         Trigger::CountersPlaced { .. } => Stuff::COUNTERS,

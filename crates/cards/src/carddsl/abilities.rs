@@ -467,6 +467,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Exploited { .. }
         | Trigger::ChangesZoneAll { .. }
         | Trigger::CardPutIntoGraveyard(_)
+        | Trigger::SelfPutIntoGraveyard
         | Trigger::LeavesGraveyard(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::Plotted { .. }

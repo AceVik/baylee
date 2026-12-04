@@ -26,6 +26,11 @@ enum EmblemKind {
     Activated,
 }
 
+fn is_graveyard_arrival(trigger: &str) -> bool {
+    trigger.starts_with("Trigger::CardPutIntoGraveyard(")
+        || trigger == "Trigger::SelfPutIntoGraveyard"
+}
+
 impl Tx<'_> {
     /// `T:Mode$ SpellCast` — "whenever a player casts a spell".
     ///
@@ -1726,12 +1731,11 @@ impl Tx<'_> {
             {
                 return self.deny(format!("trigger on a move from `{origin}` to `{dest}`"));
             }
-            let filter = if valid == "Card.Self" {
-                "Filter::This".to_string()
-            } else {
-                let expr = self.filter_expr_in_zone(&valid, true)?;
-                self.body.filter_static("TRIGGER", &expr)
-            };
+            if valid == "Card.Self" {
+                return Some("Trigger::SelfPutIntoGraveyard".to_string());
+            }
+            let expr = self.filter_expr_in_zone(&valid, true)?;
+            let filter = self.body.filter_static("TRIGGER", &expr);
             return Some(format!("Trigger::CardPutIntoGraveyard(&{filter})"));
         }
         if origin == "Battlefield" && dest == "Graveyard" && valid == "Creature.DamagedBy" {
@@ -3046,7 +3050,7 @@ impl Tx<'_> {
             }
             final_clauses.extend(tagged_clauses.into_iter().map(|(_, c)| c));
         }
-        if trigger.starts_with("Trigger::CardPutIntoGraveyard(")
+        if is_graveyard_arrival(&trigger)
             && final_clauses
                 .iter()
                 .any(|clause| clause.starts_with("Condition::CountersOnSelf("))
@@ -3253,8 +3257,7 @@ impl Tx<'_> {
             self.trigger_self_etb_kicked = trigger_self_etb_kicked;
             self.trigger_changes_zone_to_graveyard =
                 trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
-            self.trigger_card_put_into_graveyard =
-                trigger.starts_with("Trigger::CardPutIntoGraveyard(");
+            self.trigger_card_put_into_graveyard = is_graveyard_arrival(&trigger);
             self.trigger_changes_zone_to_graveyard_or_exile =
                 trigger.starts_with("Trigger::DiesOrExiled(");
             let parsed = self.read_charm_modes(&choices);
@@ -3284,8 +3287,7 @@ impl Tx<'_> {
         self.trigger_self_etb_kicked = trigger_self_etb_kicked;
         self.trigger_changes_zone_to_graveyard =
             trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
-        self.trigger_card_put_into_graveyard =
-            trigger.starts_with("Trigger::CardPutIntoGraveyard(");
+        self.trigger_card_put_into_graveyard = is_graveyard_arrival(&trigger);
         self.trigger_changes_zone_to_graveyard_or_exile =
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
@@ -3494,7 +3496,7 @@ impl Tx<'_> {
         self.in_discard_hand_may = false;
         self.in_resolution_chosen_x = false;
         chain_ok?;
-        if trigger.starts_with("Trigger::CardPutIntoGraveyard(")
+        if is_graveyard_arrival(&trigger)
             && chain
                 .effects
                 .iter()

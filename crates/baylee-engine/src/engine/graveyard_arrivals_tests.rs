@@ -11,6 +11,7 @@ const CREATURE: u32 = 4_000_143;
 const SEED: u32 = 4_000_144;
 const SWEEPER: u32 = 4_000_145;
 const REPLACER: u32 = 4_000_146;
+const COPIER: u32 = 4_000_147;
 
 const BLACK: ColorSet = ColorSet::of(Color::Black);
 static BLACK_OPPONENT_CARD: Filter = Filter::And(&[
@@ -55,7 +56,7 @@ static CLERK_ABILITIES: &[AbilityDef] = &[triggered!(
     &[Effect::gain_life(1)]
 )];
 static SEED_ABILITIES: &[AbilityDef] = &[triggered!(
-    Trigger::CardPutIntoGraveyard(&Filter::This),
+    Trigger::SelfPutIntoGraveyard,
     &[
         Effect::GraveyardToTop {
             target: TargetSpec::EventObject
@@ -90,6 +91,35 @@ static REPLACEMENT: &[AbilityDef] = &[AbilityDef::Replacement(
         counter: None,
     },
 )];
+const COPY_TARGET: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+static COPY_ABILITIES: &[AbilityDef] = &[
+    activated!(
+        cost!(""),
+        &[Effect::CreateTokenCopy {
+            target: COPY_TARGET,
+            controller: PlayerRel::You,
+            amount: Amount::Fixed(1),
+            mods: &[],
+            tapped: false,
+            attacking: false,
+            haste_until_eot: false,
+            cleanup: CopyCleanup::None,
+        }],
+        target = Some(COPY_TARGET)
+    ),
+    activated!(
+        cost!(""),
+        &[Effect::BecomeCopy {
+            subject: TargetSlot::This,
+            subject_filter: None,
+            original: COPY_TARGET,
+            original_is_second_target: false,
+            until_eot: true,
+            mods: &[],
+        }],
+        target = Some(COPY_TARGET)
+    ),
+];
 
 fn game(mine: &[u32], theirs: &[u32]) -> Engine<SyntheticLookup> {
     let black = Box::leak(Box::new(CardDef {
@@ -104,6 +134,10 @@ fn game(mine: &[u32], theirs: &[u32]) -> Engine<SyntheticLookup> {
         ..*synthetic::creature(SEAL, "Ossuary Seal", 2, 2, &[])
     }));
     let seed = Box::leak(Box::new(CardDef {
+        faces: Box::leak(Box::new([FaceDef {
+            supertypes: SupertypeSet::LEGENDARY,
+            ..synthetic::creature_face("Roaming Seed", 2, 2, &[])
+        }])),
         abilities: SEED_ABILITIES,
         ..*synthetic::creature(SEED, "Roaming Seed", 2, 2, &[])
     }));
@@ -114,6 +148,7 @@ fn game(mine: &[u32], theirs: &[u32]) -> Engine<SyntheticLookup> {
         synthetic::land(CLERK, "Ossuary Clerk", CLERK_ABILITIES),
         synthetic::land(SWEEPER, "Floodgate", SWEEPS),
         synthetic::land(REPLACER, "Final Rest", REPLACEMENT),
+        synthetic::land(COPIER, "Mirror Post", COPY_ABILITIES),
     ]);
     let mut engine = Engine::new(&synthetic::preset_both(141, mine, theirs), lookup).unwrap();
     synthetic::keep_mulligans(&mut engine);
@@ -146,6 +181,92 @@ fn move_card(engine: &mut Engine<SyntheticLookup>, object: ObjectId, to: ZoneLoc
         .state
         .move_object(object, to, ZonePosition::Top, Cause::Effect)
         .unwrap();
+}
+
+#[test]
+fn graveyard_arrivals_self_trigger_sees_a_token_copy_after_the_legend_choice() {
+    for (ability, token_copy) in [(0, true), (1, false)] {
+        let mut engine = game(&[SEED, COPIER, SEAL], &[]);
+        let keeper = synthetic::permanents(&engine, SEED)[0];
+        let copier = synthetic::permanents(&engine, COPIER)[0];
+        let observer = synthetic::permanents(&engine, SEAL)[0];
+        engine
+            .apply(
+                ME,
+                PlayerAction::ActivateAbility {
+                    source: copier,
+                    ability_index: ability,
+                },
+            )
+            .unwrap();
+        engine
+            .apply(
+                ME,
+                PlayerAction::ChooseTargets {
+                    objects: vec![keeper],
+                    players: vec![],
+                },
+            )
+            .unwrap();
+        drive(&mut engine, |engine| {
+            matches!(engine.pending(), Pending::LegendChoice { .. })
+        });
+        let Pending::LegendChoice { options, .. } = engine.pending() else {
+            unreachable!("both legendary permanents are present");
+        };
+        let returned = *options.iter().find(|&&id| id != keeper).unwrap();
+        assert_eq!(
+            !engine.state.object(returned).unwrap().is_card(),
+            token_copy
+        );
+        let since = engine.state.journal.entries().len();
+
+        engine
+            .apply(
+                ME,
+                PlayerAction::ChooseObjects {
+                    objects: vec![keeper],
+                },
+            )
+            .unwrap();
+
+        if token_copy {
+            assert!(
+                engine.state.object(returned).is_none(),
+                "the token has ceased to exist"
+            );
+        }
+        let triggered = |wanted| {
+            engine.state.journal.entries()[since..].iter().any(|entry| {
+            matches!(entry.event, GameEvent::AbilityTriggered { source, .. } if source == wanted)
+        })
+        };
+        assert_eq!(
+            triggered(returned),
+            token_copy,
+            "only the token keeps the copied ability"
+        );
+        assert_eq!(
+            triggered(observer),
+            !token_copy,
+            "the outside observer watches cards"
+        );
+        resolve_stack(&mut engine);
+
+        assert_eq!(
+            engine.state.journal.entries()[since..]
+                .iter()
+                .filter(|entry| { matches!(entry.event, GameEvent::Shuffled { player: ME, .. }) })
+                .count(),
+            usize::from(token_copy)
+        );
+        assert!(
+            engine
+                .state
+                .zones
+                .contains(keeper, ZoneLocation::Battlefield)
+        );
+    }
 }
 
 #[test]

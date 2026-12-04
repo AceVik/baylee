@@ -25,11 +25,17 @@ pub(super) fn collect(
 }
 
 pub(crate) fn watches_graveyard_arrivals(ability: &'static AbilityDef) -> bool {
-    triggered_parts(ability)
-        .is_some_and(|firing| matches!(firing.trigger, Trigger::CardPutIntoGraveyard(_)))
+    triggered_parts(ability).is_some_and(|firing| reads_arrival(firing.trigger))
 }
 
-fn arriving_card(event: &GameEvent) -> Option<baylee_core::ids::ObjectId> {
+const fn reads_arrival(trigger: &Trigger) -> bool {
+    matches!(
+        trigger,
+        Trigger::CardPutIntoGraveyard(_) | Trigger::SelfPutIntoGraveyard
+    )
+}
+
+fn arriving_object(event: &GameEvent) -> Option<baylee_core::ids::ObjectId> {
     match *event {
         GameEvent::ZoneChanged {
             object,
@@ -50,7 +56,7 @@ pub(crate) fn capture(state: &mut GameState, since: u64) {
     let start = state.journal.unclosed_zone_changes_since(since);
     if !state.journal.entries()[start..]
         .iter()
-        .any(|entry| arriving_card(&entry.event).is_some())
+        .any(|entry| arriving_object(&entry.event).is_some())
     {
         return;
     }
@@ -84,11 +90,11 @@ fn collect_at(
             if entry.zone_change_end.is_some() {
                 return None;
             }
-            let object = arriving_card(&entry.event)?;
+            let object = arriving_object(&entry.event)?;
             let current = state.object_or_departed(object)?;
             let moves = events::object_moves(journal, true, object);
-            let card = events::exact_object_at_event(state, current, &moves, entry.seq)?;
-            (card.zone == Zone::Graveyard && card.is_card()).then_some((entry, card))
+            let object = events::exact_object_at_event(state, current, &moves, entry.seq)?;
+            (object.zone == Zone::Graveyard).then_some((entry, object))
         })
         .collect();
     if arrivals.is_empty() {
@@ -96,7 +102,7 @@ fn collect_at(
     }
 
     let changes = events::control_changes(journal);
-    for source in observers(state, lookup, journal) {
+    for source in observers(state, lookup, journal, &arrivals) {
         let Some(current) = state.object_or_departed(source.id) else {
             continue;
         };
@@ -106,10 +112,8 @@ fn collect_at(
             let Some(firing) = triggered_parts(ability) else {
                 continue;
             };
-            let Trigger::CardPutIntoGraveyard(filter) = firing.trigger else {
-                continue;
-            };
-            if !functions_in(firing.zone, source.zone)
+            if !reads_arrival(firing.trigger)
+                || !functions_in(firing.zone, source.zone)
                 || crate::layers::ability_is_lost(state, source, index as u32)
             {
                 continue;
@@ -141,7 +145,17 @@ fn collect_at(
                 } else {
                     source.owner
                 };
-                if !eval::matches_with_context(filter, state, card, controller, context)
+                let matched = match firing.trigger {
+                    Trigger::CardPutIntoGraveyard(filter) => {
+                        card.is_card()
+                            && eval::matches_with_context(filter, state, card, controller, context)
+                    }
+                    Trigger::SelfPutIntoGraveyard => {
+                        source.id == card.id && source.version == card.version
+                    }
+                    _ => unreachable!("an arrival trigger"),
+                };
+                if !matched
                     || firing.condition.is_some_and(|condition| {
                         !eval::condition_with_event(
                             state,
@@ -213,8 +227,16 @@ fn observers<'a>(
     state: &'a GameState,
     lookup: &impl CardLookup,
     journal: &[JournalEntry],
+    arrivals: &[(&JournalEntry, &'a GameObject)],
 ) -> SmallVec<[&'a GameObject; 4]> {
     let mut observers = graveyard_observers(state, lookup, journal, true);
+    // Tokens can lose their arena slot before the next trigger scan. Their
+    // exact graveyard incarnation is still available for the self trigger.
+    observers.extend(
+        arrivals
+            .iter()
+            .filter_map(|(_, object)| (!object.is_card()).then_some(*object)),
+    );
     observers.extend(
         state
             .zones
@@ -241,8 +263,7 @@ fn observers<'a>(
     observers.retain(|source| {
         source.abilities(lookup).iter().any(|ability| {
             triggered_parts(ability).is_some_and(|firing| {
-                matches!(firing.trigger, Trigger::CardPutIntoGraveyard(_))
-                    && functions_in(firing.zone, source.zone)
+                reads_arrival(firing.trigger) && functions_in(firing.zone, source.zone)
             })
         })
     });
