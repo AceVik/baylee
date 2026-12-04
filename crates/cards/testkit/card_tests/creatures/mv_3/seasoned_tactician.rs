@@ -7,14 +7,9 @@ fn seasoned_tactician() -> CardIndex {
     card_index("d7c2f27c-8c82-4283-a17d-f979ee636542")
 }
 
-/// Seasoned Tactician ({2}{W} 1/3 Creature — Human Advisor, Partial):
-/// "{3}, Exile the top four cards of your library: The next time a source of
-/// your choice would deal damage to you this turn, prevent that damage."
-/// No cost exiles the top cards of a library, and the shield for {3} alone
-/// would be cheaper than printed, so the card offers no ability. A pinned
-/// limitation: this test moves when that cost can be said.
+/// Seasoned Tactician needs four cards in the library even with enough mana.
 #[test]
-fn seasoned_tactician_offers_no_ability_instead_of_a_shield_without_its_exile_cost() {
+fn seasoned_tactician_cannot_pay_with_only_three_library_cards() {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, plains())
         .battlefield(0, &[seasoned_tactician(), plains(), plains(), plains()])
@@ -22,7 +17,8 @@ fn seasoned_tactician_offers_no_ability_instead_of_a_shield_without_its_exile_co
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
     let tactician = on_battlefield(&engine, p0, seasoned_tactician()).unwrap();
-    let library_before = engine.state().zones.list(ZoneLocation::Library(p0)).len();
+    let library_before = library_size(&engine, p0);
+    seed_graveyard(&mut engine, p0, library_before - 3);
 
     tap_all_mana(&mut engine, p0);
     let Pending::Priority { legal, .. } = engine.pending().clone() else {
@@ -48,7 +44,7 @@ fn seasoned_tactician_offers_no_ability_instead_of_a_shield_without_its_exile_co
     );
     assert_eq!(
         engine.state().zones.list(ZoneLocation::Library(p0)).len(),
-        library_before,
+        3,
         "nothing is exiled from the library"
     );
 }
