@@ -99,8 +99,6 @@ pub mod bladetusk_boar;
 pub mod blazing_torch;
 #[path = "m10/blinding_mage.rs"]
 pub mod blinding_mage;
-#[path = "arb/blitz_hellion.rs"]
-pub mod blitz_hellion;
 #[path = "zen/blood_seeker.rs"]
 pub mod blood_seeker;
 #[path = "zen/blood_tribute.rs"]

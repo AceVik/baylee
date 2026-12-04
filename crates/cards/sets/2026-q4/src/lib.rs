@@ -1245,8 +1245,6 @@ pub mod yoshimaru_beloved_companion;
 pub mod yoshimaru_scrappy_stray;
 #[path = "fra/your_fate_ends_here.rs"]
 pub mod your_fate_ends_here;
-#[path = "fra/yuriko_blade_of_the_mighty.rs"]
-pub mod yuriko_blade_of_the_mighty;
 #[path = "fra/yuriko_hope_from_the_shadows.rs"]
 pub mod yuriko_hope_from_the_shadows;
 #[path = "trk/zefram_cochrane_warp_pioneer.rs"]

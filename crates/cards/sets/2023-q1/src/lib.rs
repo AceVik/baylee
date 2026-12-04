@@ -359,8 +359,6 @@ pub mod the_autonomous_furnace;
 pub mod the_dross_pits;
 #[path = "one/the_fair_basilica.rs"]
 pub mod the_fair_basilica;
-#[path = "one/the_filigree_sylex.rs"]
-pub mod the_filigree_sylex;
 #[path = "one/the_hunter_maze.rs"]
 pub mod the_hunter_maze;
 #[path = "one/the_monumental_facade.rs"]

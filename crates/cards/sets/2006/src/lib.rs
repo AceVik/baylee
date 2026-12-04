@@ -95,8 +95,6 @@ pub mod biomantic_mastery;
 pub mod bioplasm;
 #[path = "tsp/blazing_blade_askari.rs"]
 pub mod blazing_blade_askari;
-#[path = "dis/blessing_of_the_nephilim.rs"]
-pub mod blessing_of_the_nephilim;
 #[path = "dis/blood_crypt.rs"]
 pub mod blood_crypt;
 #[path = "gpt/bloodscale_prowler.rs"]

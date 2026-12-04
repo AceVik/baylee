@@ -651,8 +651,6 @@ pub mod nezumi_graverobber;
 pub mod nezumi_ronin;
 #[path = "chk/nezumi_shortfang.rs"]
 pub mod nezumi_shortfang;
-#[path = "chk/night_dealings.rs"]
-pub mod night_dealings;
 #[path = "chk/night_of_souls_betrayal.rs"]
 pub mod night_of_souls_betrayal;
 #[path = "5dn/night_s_whisper.rs"]

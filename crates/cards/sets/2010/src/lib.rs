@@ -523,8 +523,6 @@ pub mod harmless_assault;
 pub mod haze_frog;
 #[path = "som/heavy_arbalest.rs"]
 pub mod heavy_arbalest;
-#[path = "roe/hedron_matrix.rs"]
-pub mod hedron_matrix;
 #[path = "wwk/hedron_rover.rs"]
 pub mod hedron_rover;
 #[path = "roe/hellcarver_demon.rs"]
@@ -895,8 +893,6 @@ pub mod rage_nimbus;
 pub mod raging_ravine;
 #[path = "roe/rapacious_one.rs"]
 pub mod rapacious_one;
-#[path = "som/ratchet_bomb.rs"]
-pub mod ratchet_bomb;
 #[path = "som/razor_hippogriff.rs"]
 pub mod razor_hippogriff;
 #[path = "som/razorfield_thresher.rs"]
