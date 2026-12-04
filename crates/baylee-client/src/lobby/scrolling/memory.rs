@@ -46,6 +46,8 @@ pub(crate) enum List {
     DeckPicker,
     /// The Create table / Edit rules sheet, independent of the deck check.
     TableRules,
+    /// A Daily or Weekly task's ranking, beside the page it stands on.
+    Standings,
 }
 
 /// Where each list was left, across rebuilds of the node tree.
@@ -81,9 +83,28 @@ pub(crate) struct Scrolled {
     ranked_desk: f32,
     deck_picker: f32,
     table_rules: f32,
+    standings: f32,
+    /// The lists whose bar stood when they were last laid out, a bit each
+    /// ([`Self::bar`]).
+    bars: u64,
 }
 
 impl Scrolled {
+    /// Whether `list`'s scrollbar stood when its screen was last laid out:
+    /// what the bar of the list a rebuild puts in its place starts as
+    /// (`scrollbars::BarWasUp`).
+    pub(crate) fn bar(&self, list: List) -> bool {
+        self.bars & (1 << list as u64) != 0
+    }
+
+    pub(crate) fn set_bar(&mut self, list: List, up: bool) {
+        if up {
+            self.bars |= 1 << list as u64;
+        } else {
+            self.bars &= !(1 << list as u64);
+        }
+    }
+
     pub(crate) fn get(&self, list: List) -> f32 {
         match list {
             List::Pool => self.pool,
@@ -111,6 +132,7 @@ impl Scrolled {
             List::RankedDesk => self.ranked_desk,
             List::DeckPicker => self.deck_picker,
             List::TableRules => self.table_rules,
+            List::Standings => self.standings,
         }
     }
 
@@ -141,6 +163,7 @@ impl Scrolled {
             List::RankedDesk => self.ranked_desk = at,
             List::DeckPicker => self.deck_picker = at,
             List::TableRules => self.table_rules = at,
+            List::Standings => self.standings = at,
         }
     }
 }

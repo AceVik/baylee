@@ -10861,7 +10861,18 @@ ChallengePendingResult = Your last result is being checked. Refresh to see the c
 ChallengeSectionProgress = Your progress
 ChallengeArchiveTitle = Archive
 ChallengeStatPlayer = Player
-ChallengePrivacy = Public ranking
+# A task's facts as three tiles: the turn its Tactician goal asks for, the
+# play time to plan, and what is left of its time.
+ChallengeFactGoal = Tactician goal
+# Arguments: turn
+ChallengeFactTurn = Turn { $turn }
+ChallengeFactTime = Active play time
+ChallengeFactLeft = Until it closes
+# Under a task's own numbers, where a completed task says when it was won.
+ChallengeNotCompleted = Not completed yet
+# The places a ranking's page shows, between its two page buttons.
+# Arguments: first, last
+ChallengePlaces = Places { $first }–{ $last }
 
 # Tower Echoes: authority-owned expeditions played at gateways.
 EchoesTitle = Tower Echoes

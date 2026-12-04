@@ -16,6 +16,32 @@ pub(super) struct Finished {
     )>,
 }
 
+#[cfg(any(test, feature = "dev-control"))]
+impl Finished {
+    /// What the rendering fixture answers a job with: Central's replies and
+    /// no seat, since it has no host to seat anyone at.
+    pub(super) fn answered(work: Work, responses: Vec<api::Response>) -> Self {
+        Self {
+            work,
+            responses,
+            failed: false,
+            refusal: None,
+            ordinary: false,
+            seat: None,
+        }
+    }
+}
+
+/// Answers a job as the account's worker would, for a test that has none.
+#[cfg(test)]
+pub(in crate::lobby) fn answer_for_test(
+    state: &LobbyState,
+    work: Work,
+    responses: Vec<api::Response>,
+) {
+    *state.challenges.inbox.lock().expect("the inbox") = Some(Finished::answered(work, responses));
+}
+
 fn session(state: &mut LobbyState) -> Option<central::Handle> {
     let handle = state.central_handle();
     let unchanged = match (&handle, &state.challenges.session) {
@@ -69,6 +95,10 @@ pub(in crate::lobby) fn ask(state: &mut LobbyState, action: Action) {
     };
     let retry = work.clone();
     let inbox = Arc::clone(&state.challenges.inbox);
+    #[cfg(feature = "dev-control")]
+    if super::visual_fixture::answer(state, &work, &inbox) {
+        return;
+    }
     if !handle.submit(move |account| {
         let mut finished = Finished {
             work,
@@ -128,10 +158,29 @@ pub(in crate::lobby) fn ask(state: &mut LobbyState, action: Action) {
     }
 }
 
+/// How long a blocking request may be out before its controls say so
+/// (`State::slow`). An answer that comes sooner never greys a button for the
+/// blink in between: the press is refused meanwhile, and nothing shows it.
+const SLOW_SECS: f64 = 0.6;
+
+/// Whether a task's page stands on screen with everything it shows read:
+/// the one place a re-read passes unseen, since nothing of the Tower or of
+/// the calendar is drawn there.
+fn standing(state: &LobbyState) -> bool {
+    let model = &state.challenges.model;
+    state.hub == Hub::Challenges
+        && !state.echoes.opened
+        && !model.tower.opened
+        && model.selected.is_some()
+        && model.loaded
+        && !model.failed
+}
+
 pub(in crate::lobby) fn tick(
     time: Res<Time>,
     mut state: ResMut<LobbyState>,
     mut clock: Local<(f64, bool)>,
+    mut waited: Local<Option<f64>>,
 ) {
     // Avoid marking the entire lobby changed on idle frames.
     let changed_session = match (state.central_handle(), &state.challenges.session) {
@@ -142,12 +191,37 @@ pub(in crate::lobby) fn tick(
     if changed_session {
         session(&mut state);
     }
-    let reply = state
+    let mut reply = state
         .challenges
         .inbox
         .lock()
         .ok()
         .and_then(|mut slot| slot.take());
+    // The minute's re-read of a page that stands is taken in unseen, and the
+    // page is drawn again only if what it shows has changed. Twice a minute
+    // (every ten seconds beside an open attempt) the whole tree was torn
+    // down and built again to show the same scores.
+    let quiet = reply.as_ref().is_some_and(|reply| {
+        reply.refusal.is_none() && !reply.failed && !reply.work.restoring && reply.seat.is_none()
+    }) && state.challenges.model.rereading()
+        && standing(&state);
+    if let Some(reply) = reply.take_if(|_| quiet) {
+        let before = state.challenges.model.sight();
+        let unseen = state.bypass_change_detection();
+        unseen
+            .challenges
+            .model
+            .receive(&reply.work, reply.responses, false);
+        let settled = unseen.challenges.pending_result && !pending_result(unseen);
+        if settled {
+            unseen.challenges.pending_result = false;
+        }
+        let changed = settled || unseen.challenges.model.sight() != before;
+        clock.0 = time.elapsed_secs_f64();
+        if changed {
+            state.set_changed();
+        }
+    }
     if let Some(reply) = reply {
         if let Some(error) = reply.refusal {
             if error == baylee_account::Error::TermsRequired {
@@ -171,7 +245,7 @@ pub(in crate::lobby) fn tick(
             }
             return;
         }
-        if !pending_result(&state) {
+        if state.challenges.pending_result && !pending_result(&state) {
             state.challenges.pending_result = false;
         }
         if let Some((attempt, admission, seat)) = reply.seat {
@@ -209,7 +283,24 @@ pub(in crate::lobby) fn tick(
                 })
     {
         clock.0 = time.elapsed_secs_f64();
-        ask(&mut state, Action::Refresh);
+        if standing(&state) && state.challenges.returning.is_none() {
+            // Asking changes nothing a standing page shows.
+            ask(state.bypass_change_detection(), Action::Refresh);
+            if !state.challenges.model.rereading() {
+                state.set_changed();
+            }
+        } else {
+            ask(&mut state, Action::Refresh);
+        }
+    }
+    // A wait that has grown long says so on the controls it holds.
+    if state.challenges.model.blocking() {
+        let since = *waited.get_or_insert(time.elapsed_secs_f64());
+        if !state.challenges.model.slow && time.elapsed_secs_f64() - since >= SLOW_SECS {
+            state.challenges.model.slow = true;
+        }
+    } else if waited.is_some() {
+        *waited = None;
     }
 }
 

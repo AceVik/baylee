@@ -67,6 +67,8 @@ pub struct Work {
     /// Only an explicit Play opens a game.
     pub play: bool,
     append: bool,
+    /// The listing this job left, to return to when Central never heard of it.
+    listing: Option<bool>,
 }
 
 /// Account-bound challenge state, discarded when its Central session changes.
@@ -93,6 +95,10 @@ pub struct State {
     pub offset: u32,
     /// Current page of standings.
     pub standings: Vec<api::Standing>,
+    /// The standings still shown are the board's or page's just left: they
+    /// stand, drawn as old, until the answer replaces them, so a ranking
+    /// never empties and fills again under its reader.
+    pub stale: bool,
     /// Own durable task progress.
     pub personal: Option<TaskProgress>,
     /// Permanent badge tracks.
@@ -109,6 +115,10 @@ pub struct State {
     pub listed: bool,
     /// Worker request in flight.
     pub busy: bool,
+    /// The blocking request has been out long enough for its controls to say
+    /// so. The edge owns the clock and sets it; every new job and every
+    /// answer clears it.
+    pub slow: bool,
     /// In-flight request is a background refresh of an already-loaded catalogue.
     background: bool,
     /// Retry is offered without pretending the operation succeeded.
@@ -137,6 +147,7 @@ impl Default for State {
             board: Board::FirstWin,
             offset: 0,
             standings: Vec::new(),
+            stale: false,
             personal: None,
             badges: Vec::new(),
             active: Vec::new(),
@@ -145,6 +156,7 @@ impl Default for State {
             confirmation: None,
             listed: false,
             busy: false,
+            slow: false,
             background: false,
             failed: false,
             loaded: false,
@@ -175,6 +187,50 @@ impl State {
         self.busy && !self.background
     }
 
+    /// Whether the request in flight is a re-read of a page that stands.
+    #[must_use]
+    pub fn rereading(&self) -> bool {
+        self.busy && self.background
+    }
+
+    /// Whether the selected task's own progress is still on its way: the
+    /// page holds its place rather than leave it out.
+    #[must_use]
+    pub fn awaiting_personal(&self) -> bool {
+        self.personal.is_none() && self.blocking()
+    }
+
+    /// What the calendar and a task's page draw of Central's answers.
+    ///
+    /// A re-read that leaves it equal changed nothing a player can see, so
+    /// the edge need not draw the page again.
+    #[must_use]
+    pub fn sight(&self) -> Sight {
+        Sight {
+            live: self
+                .catalogue
+                .iter()
+                .map(|task| task.description.period.live_at(self.now))
+                .collect(),
+            open: self
+                .detail
+                .as_ref()
+                .is_some_and(|task| self.now < task.description.period.ends_at),
+            catalogue: self.catalogue.clone(),
+            before: self.before,
+            detail: self.detail.clone(),
+            standings: self.standings.clone(),
+            personal: self.personal.clone(),
+            badges: self.badges.clone(),
+            active: self.active.clone(),
+            hint: self.hint.clone(),
+            listed: self.listed,
+            stale: self.stale,
+            failed: self.failed,
+            loaded: self.loaded,
+        }
+    }
+
     /// Prepare one action. The edge supplies a fresh `UUIDv7` only when Play needs one.
     pub fn act(&mut self, action: Action, request_id: [u8; 16]) -> Option<Work> {
         if self.blocking() || (self.busy && action == Action::Refresh) {
@@ -189,6 +245,7 @@ impl State {
         let mut resume = None;
         let mut play = false;
         let mut append = false;
+        let mut listing = None;
         let background = action == Action::Refresh && self.loaded;
         match action {
             Action::Restore(game) => return Some(self.restore(game)),
@@ -237,17 +294,28 @@ impl State {
                 play = true;
                 (resume, requests) = self.reservation(request_id)?;
             }
-            Action::Visibility => requests.push(Request::Visibility {
-                challenge: self.selected?,
-                listed: !self.listed,
-            }),
+            Action::Visibility => {
+                requests.push(Request::Visibility {
+                    challenge: self.selected?,
+                    listed: !self.listed,
+                });
+                // The switch answers the press at once; an answer that
+                // never comes puts it back (`receive`).
+                listing = Some(self.listed);
+                self.listed = !self.listed;
+            }
             Action::Select(id) => self.select(Some(id)),
             Action::Board(board) => {
+                let moved = self.board != board || self.offset != 0;
                 self.board = board;
                 self.offset = 0;
-                self.standings.clear();
+                self.stale = moved && !self.standings.is_empty();
             }
-            Action::Page(forward) => self.page(forward),
+            Action::Page(forward) => {
+                let from = self.offset;
+                self.page(forward);
+                self.stale = self.offset != from && !self.standings.is_empty();
+            }
             Action::Older => {
                 let before = self.before?;
                 append = true;
@@ -273,7 +341,8 @@ impl State {
                 requests.push(Request::Personal { challenge });
             }
         }
-        let work = self.job(requests, resume, play, append);
+        let mut work = self.job(requests, resume, play, append);
+        work.listing = listing;
         self.background = background;
         Some(work)
     }
@@ -317,6 +386,7 @@ impl State {
         self.serial = self.serial.wrapping_add(1);
         self.failed = false;
         self.busy = true;
+        self.slow = false;
         self.background = false;
         Work {
             restoring: false,
@@ -325,6 +395,7 @@ impl State {
             resume,
             play,
             append,
+            listing: None,
         }
     }
 
@@ -341,7 +412,9 @@ impl State {
         self.tower.abandoning = false;
         self.tower.upgrade = None;
         self.selected = id;
-        self.detail = None;
+        // The calendar already holds what the task asks: its page stands at
+        // once, and the answer only adds the rankings and the own progress.
+        self.detail = id.and_then(|id| self.catalogue.iter().find(|task| task.id == id).cloned());
         self.personal = None;
         self.hint = None;
         self.last = None;
@@ -353,6 +426,7 @@ impl State {
         self.show_rules = false;
         self.selected_badge = None;
         self.standings.clear();
+        self.stale = false;
     }
 
     fn reservation(&mut self, request_id: [u8; 16]) -> Option<(Option<Attempt>, Vec<Request>)> {
@@ -385,6 +459,7 @@ impl State {
         if work.serial != self.serial || !self.busy {
             return;
         }
+        let mut heard = false;
         for response in responses {
             match response {
                 Response::Tower { response } => {
@@ -425,6 +500,7 @@ impl State {
                     self.now = now;
                     self.detail = Some(challenge);
                     self.standings = standings;
+                    self.stale = false;
                 }
                 Response::Progress { badges, active } => {
                     self.badges = badges;
@@ -445,13 +521,45 @@ impl State {
                 Response::Hint { text } => {
                     self.hint = Some(text);
                 }
+                Response::Updated => heard = true,
                 _ => {}
             }
         }
+        if let Some(was) = work.listing
+            && !heard
+        {
+            self.listed = was;
+        }
+        if self.stale {
+            // The board or page asked for never came: its place is empty
+            // rather than filled with another's scores.
+            self.standings.clear();
+            self.stale = false;
+        }
         self.busy = false;
+        self.slow = false;
         self.background = false;
         self.failed = failed;
     }
+}
+
+/// What a page draws of Central's answers ([`State::sight`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sight {
+    catalogue: Vec<Challenge>,
+    live: Vec<bool>,
+    before: Option<i64>,
+    detail: Option<Challenge>,
+    open: bool,
+    standings: Vec<api::Standing>,
+    personal: Option<TaskProgress>,
+    badges: Vec<Badge>,
+    active: Vec<Attempt>,
+    hint: Option<Words>,
+    listed: bool,
+    stale: bool,
+    failed: bool,
+    loaded: bool,
 }
 
 #[cfg(test)]

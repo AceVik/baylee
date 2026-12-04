@@ -417,6 +417,7 @@ impl Plugin for AmbiencePlugin {
         // anywhere, including in the headless tests that build the lobby's
         // node tree without a renderer.
         app.init_resource::<ClickPulseMemory>()
+            .init_resource::<Held>()
             .add_systems(Update, (feel, click_pulse).chain())
             .add_systems(PostUpdate, breathe.after(bevy::ui::UiSystems::Layout));
         // The surface is not: embedding a shader needs an asset server, and a
@@ -492,6 +493,52 @@ fn breathe(
     }
 }
 
+/// What the pointer made of the controls it was on, by focus stop: this
+/// run's of [`feel`] and the last one's, for the control a rebuild draws in
+/// the place of one of them. Written only while the pointer is on a control.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct Held {
+    last: Vec<(crate::shellkit::focus::Stop, f32, f32)>,
+    now: Vec<(crate::shellkit::focus::Stop, f32, f32)>,
+}
+
+impl Held {
+    fn idle(&self) -> bool {
+        self.last.is_empty() && self.now.is_empty()
+    }
+
+    /// A new run: what this one kept is what the next one carries on from.
+    fn turn(&mut self) {
+        std::mem::swap(&mut self.last, &mut self.now);
+        self.now.clear();
+    }
+
+    fn of(
+        kept: &[(crate::shellkit::focus::Stop, f32, f32)],
+        stop: crate::shellkit::focus::Stop,
+    ) -> Option<(f32, f32)> {
+        kept.iter()
+            .find(|(held, ..)| *held == stop)
+            .map(|&(_, warmth, target)| (warmth, target))
+    }
+
+    /// The warmth and the pointer's pull the control under `stop` had at
+    /// the last run, if the pointer was on it.
+    fn carried(&self, stop: crate::shellkit::focus::Stop) -> Option<(f32, f32)> {
+        Self::of(&self.last, stop)
+    }
+
+    /// The same as it stands now: at this run, else at the last one.
+    fn standing(&self, stop: crate::shellkit::focus::Stop) -> Option<(f32, f32)> {
+        Self::of(&self.now, stop).or_else(|| self.carried(stop))
+    }
+
+    /// Notes a control the pointer is on.
+    fn keep(&mut self, stop: crate::shellkit::focus::Stop, warmth: f32, target: f32) {
+        self.now.push((stop, warmth, target));
+    }
+}
+
 /// Leans a hovered button towards the pointer and lets a pressed one give
 /// way.
 ///
@@ -505,6 +552,17 @@ fn breathe(
 /// answers its parent's interaction: the hit area is what the pointer is
 /// over, and the face is what moves. Before this the kit's buttons, chips
 /// and segments carried a `Feel` that never felt anything (owner, 09.10.).
+///
+/// A screen is rebuilt from its state, so a press and every answer draw a
+/// new control where the old one stood: a fresh `Feel` at rest, with nothing
+/// known about the pointer until picking has seen the new entity a frame
+/// later. The button just pressed went dark and warmed up again, at every
+/// press and every answer (owner, 04.12.2026: the Daily page flickers). A
+/// control that stands up under the focus stop the pointer was on at the
+/// last run therefore carries on from there ([`Held`]); what picking says a
+/// frame later decides from then on, so one that stood up elsewhere cools.
+/// Where the rebuild runs after this system, [`warm_the_new`] paints the new
+/// control on the frame it appears.
 #[allow(clippy::type_complexity)] // one row per button, and the parent's state
 pub(crate) fn feel(
     time: Res<Time>,
@@ -516,13 +574,25 @@ pub(crate) fn feel(
         Has<Pressed>,
         Option<&Pickable>,
         Option<&ChildOf>,
+        Option<&crate::shellkit::focus::Stop>,
         &mut BackgroundColor,
         &mut UiTransform,
         Option<(&FeelBorder, &mut BorderColor)>,
         Option<(&FeelShadow, &mut BoxShadow)>,
     )>,
-    held: Query<(Option<&PickingInteraction>, Option<&Hovered>, Has<Pressed>)>,
+    held: Query<(
+        Option<&PickingInteraction>,
+        Option<&Hovered>,
+        Has<Pressed>,
+        Option<&crate::shellkit::focus::Stop>,
+    )>,
+    mut carried: Option<ResMut<Held>>,
 ) {
+    if let Some(carried) = carried.as_mut()
+        && !carried.idle()
+    {
+        carried.turn();
+    }
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let raw_dt = time.delta_secs();
     let dt = if raw_dt.is_finite() {
@@ -542,6 +612,7 @@ pub(crate) fn feel(
         own_pressed,
         pickable,
         parent,
+        own_stop,
         mut colour,
         mut transform,
         border_opt,
@@ -549,27 +620,45 @@ pub(crate) fn feel(
     ) in &mut buttons
     {
         let ignored = pickable.is_some_and(|p| !p.is_hoverable && !p.should_block_lower);
-        let (interaction, hovered, pressed) = if ignored {
+        let (interaction, hovered, pressed, stop) = if ignored {
             parent
                 .and_then(|p| held.get(p.parent()).ok())
-                .map_or((None, false, false), |(p, h, pr)| {
-                    (p, h.is_some_and(Hovered::get), pr)
+                .map_or((None, false, false, None), |(p, h, pr, stop)| {
+                    (p, h.is_some_and(Hovered::get), pr, stop)
                 })
         } else {
-            (own, own_hovered.is_some_and(Hovered::get), own_pressed)
+            (
+                own,
+                own_hovered.is_some_and(Hovered::get),
+                own_pressed,
+                own_stop,
+            )
         };
-        let target = if pressed || matches!(interaction, Some(PickingInteraction::Pressed)) {
+        let mut target = if pressed || matches!(interaction, Some(PickingInteraction::Pressed)) {
             -1.0
         } else if hovered || matches!(interaction, Some(PickingInteraction::Hovered)) {
             1.0
         } else {
             0.0
         };
+        // A control just stood up where the pointer was: picking has not
+        // seen it yet, and it goes on as the one it replaces stood.
+        if feel.is_added()
+            && let Some((warmth, towards)) = stop
+                .zip(carried.as_deref())
+                .and_then(|(stop, carried)| carried.carried(*stop))
+        {
+            feel.warmth = warmth;
+            if target == 0.0 {
+                target = towards;
+            }
+        }
         // `is_changed` and not `is_added`: a control whose resting tone was
         // changed in place (the report's boxes, `report::form::retick`) has
         // to be painted again although the pointer never moved.
         let settled = (feel.warmth - target).abs() < f32::EPSILON;
         if settled && !feel.is_changed() {
+            keep(&mut carried, stop, feel.warmth, target);
             continue;
         }
         if !settled {
@@ -580,35 +669,104 @@ pub(crate) fn feel(
             if next_warmth.to_bits() != feel.warmth.to_bits() {
                 feel.warmth = next_warmth;
             } else if !feel.is_changed() {
+                keep(&mut carried, stop, feel.warmth, target);
                 continue;
             }
         }
+        keep(&mut carried, stop, feel.warmth, target);
+        paint(&feel, &mut colour, &mut transform, border_opt, shadow_opt);
+    }
+}
 
-        let hot = feel.warmth.max(0.0);
-        let cold = (-feel.warmth).max(0.0);
-        // Hover never grows a control's scale (preventing edge-hover flicker);
-        // only a press sinks the face slightly inward.
-        let scale = Vec2::splat(1.0 - feel.lift * cold);
-        if transform.scale != scale {
-            transform.scale = scale;
-        }
-        // The press is a shade either way; only the hover has two readings,
-        // and a stated hot end is interpolated in all four channels so an
-        // alpha of zero can rise out of nothing.
-        let resting = match feel.hot {
-            Some(target) => blend(feel.base, target, hot),
-            None => shade(feel.base, HOVER_LIFT * hot),
+/// Notes a control the pointer is on, for the one a rebuild puts there.
+fn keep(
+    carried: &mut Option<ResMut<Held>>,
+    stop: Option<&crate::shellkit::focus::Stop>,
+    warmth: f32,
+    target: f32,
+) {
+    if target != 0.0
+        && let Some(stop) = stop
+        && let Some(carried) = carried.as_mut()
+    {
+        carried.keep(*stop, warmth, target);
+    }
+}
+
+/// Draws a control as warm as its [`Feel`] says; writes what differs.
+fn paint(
+    feel: &Feel,
+    colour: &mut Mut<BackgroundColor>,
+    transform: &mut Mut<UiTransform>,
+    border_opt: Option<(&FeelBorder, Mut<BorderColor>)>,
+    shadow_opt: Option<(&FeelShadow, Mut<BoxShadow>)>,
+) {
+    let hot = feel.warmth.max(0.0);
+    let cold = (-feel.warmth).max(0.0);
+    // Hover never grows a control's scale (preventing edge-hover flicker);
+    // only a press sinks the face slightly inward.
+    let scale = Vec2::splat(1.0 - feel.lift * cold);
+    if transform.scale != scale {
+        transform.scale = scale;
+    }
+    // The press is a shade either way; only the hover has two readings,
+    // and a stated hot end is interpolated in all four channels so an
+    // alpha of zero can rise out of nothing.
+    let resting = match feel.hot {
+        Some(target) => blend(feel.base, target, hot),
+        None => shade(feel.base, HOVER_LIFT * hot),
+    };
+    let next = shade(resting, -PRESS_SINK * cold);
+    colour.set_if_neq(BackgroundColor(next));
+    if let Some((fb, mut border)) = border_opt {
+        let b_hover = blend(fb.rest, fb.hot, hot);
+        let b_next = blend(b_hover, fb.press, cold);
+        border.set_if_neq(BorderColor::all(b_next));
+    }
+    if let Some((_, mut shadow)) = shadow_opt {
+        shadow.set_if_neq(crate::shellkit::surfaces::elevation_control_at(feel.warmth));
+    }
+}
+
+/// Paints the controls a rebuild has just stood up as the pointer left the
+/// ones they replace, on the frame they appear: [`feel`] has run by then (the
+/// lobby draws its tree after it) and would find them a frame late, one
+/// frame in which the control under the pointer stood at rest.
+#[allow(clippy::type_complexity)] // one row per new button, and its hit area's stop
+pub(crate) fn warm_the_new(
+    carried: Option<Res<Held>>,
+    mut fresh: Query<
+        (
+            &mut Feel,
+            Option<&Pickable>,
+            Option<&ChildOf>,
+            Option<&crate::shellkit::focus::Stop>,
+            &mut BackgroundColor,
+            &mut UiTransform,
+            Option<(&FeelBorder, &mut BorderColor)>,
+            Option<(&FeelShadow, &mut BoxShadow)>,
+        ),
+        Added<Feel>,
+    >,
+    stops: Query<&crate::shellkit::focus::Stop>,
+) {
+    let Some(carried) = carried.filter(|carried| !carried.idle()) else {
+        return;
+    };
+    for (mut feel, pickable, parent, own_stop, mut colour, mut transform, border_opt, shadow_opt) in
+        &mut fresh
+    {
+        let ignored = pickable.is_some_and(|p| !p.is_hoverable && !p.should_block_lower);
+        let stop = if ignored {
+            parent.and_then(|p| stops.get(p.parent()).ok())
+        } else {
+            own_stop
         };
-        let next = shade(resting, -PRESS_SINK * cold);
-        colour.set_if_neq(BackgroundColor(next));
-        if let Some((fb, mut border)) = border_opt {
-            let b_hover = blend(fb.rest, fb.hot, hot);
-            let b_next = blend(b_hover, fb.press, cold);
-            border.set_if_neq(BorderColor::all(b_next));
-        }
-        if let Some((_, mut shadow)) = shadow_opt {
-            shadow.set_if_neq(crate::shellkit::surfaces::elevation_control_at(feel.warmth));
-        }
+        let Some((warmth, _)) = stop.and_then(|stop| carried.standing(*stop)) else {
+            continue;
+        };
+        feel.warmth = warmth;
+        paint(&feel, &mut colour, &mut transform, border_opt, shadow_opt);
     }
 }
 

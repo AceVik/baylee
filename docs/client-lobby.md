@@ -283,17 +283,26 @@ each pair. State lines (first read, failure, pending result, no task) stand on
 mist plates, never bare on the painting, and a minute's re-read shows none.
 
 A task's page leads with Back. Its card reads as a player decides: landscape,
-kind and state, name, instructions, the goal with the opening and closing times
-and a countdown (rewritten once a minute, never by a rebuild), "Your progress"
-as three stat cells, each behind its glyph, then Play (or gold Resume) with
-Hint beside it and Abandon at the row's far end, the confirmation or a seen
-hint directly under them, consent beside its switch, and the supplied deck and
-the scoring rules folded at the foot. The rankings stand beside it (under it
-below the Wide frame) as one table: rank (the first three behind gold, silver
-and bronze medals, as on the ranked ladder), player, turns, failures, active
-time, the player's own row tinted; with no score yet the shell kit's empty
-state stands in its middle. The Tab order follows that reading order. Choosing
-a badge shows its five tiers, exact requirements and earned status. Five
+kind and state, name, instructions, what it asks as three equal tiles (the
+tactician's turn, the active minutes, and what is left of its time, rewritten
+once a minute and never by a rebuild) over the opening and closing times,
+"Your progress" as three stat cells, each behind its glyph, with the
+completion under them, then Play (or gold Resume) with Hint beside it and
+Abandon at the row's far end, the confirmation or a seen hint directly under
+them, the listing as one line with its switch and the consent under it, and
+the supplied deck and the scoring rules as two equal folds at the foot. The
+rankings stand beside it, each half the width (under it below the Wide frame),
+as one table: the three boards as one segmented control, then rank (the first
+three behind gold, silver and bronze medals, as on the ranked ladder), player,
+turns, failures, active time, the numbers right-aligned under their column's
+name, a long name cut at its cell, the player's own row tinted. Beside the
+card the table scrolls in a room of its own (`List::Standings`: seven rows at
+the least, as tall as the card beside it) with a slim bar, and its foot always
+holds the pager: Previous on the left, "Places 1–30" in the middle, Next on
+the right. Thirty rows, nine or none therefore leave the page as tall. With no
+score yet the shell kit's empty state stands in its middle. The Tab order
+follows that reading order. Choosing a badge shows its five tiers, exact
+requirements and earned status. Five
 original procedural motifs gain bezels, laurels, gems and crowns through Bronze
 → Obsidian. Together with three retained Tower motifs and three current Echoes
 motifs, sixty-six shared material slots bound the cache. Motion reads the GPU
@@ -302,6 +311,38 @@ rebuild the UI or upload uniforms on idle frames. Motion reduction remains
 adjustable before gateway admission, stored locally by the existing preferences
 store. Opaque reading surfaces and scrolling over both controls and empty space
 support the minimum desktop and enlarged text.
+
+The pages hold still (owner, 04.12.2026: no flicker, no jump), and each of
+these is a rule for a change to them:
+
+- **The page keeps its width and its place.** The scrolling body holds the
+  bar's room on both sides (`band_stable`, the same gutter as padding on the
+  left), so the page is centred and as wide whether it runs over or not, and
+  it starts at the top instead of in the window's middle. `Scrolled::bar`
+  remembers per list whether the bar stood (`scrollbars::remember_bars`), and
+  the bar of the tree a rebuild draws starts that way (`BarWasUp`): started
+  hidden, it went out at every press and came back a frame later.
+- **A task's page stands at once.** `State::select` takes the task from the
+  calendar's copy, so its page is drawn whole on the press; while the answer
+  is out the three progress cells hold a dash (`State::awaiting_personal`),
+  the status line holds its height and the rankings show a skeleton. The
+  answer fills in and moves nothing. Only a task the calendar never listed (a
+  link) waits for Central behind the loading line.
+- **Another board or page keeps the rows that stand** (`State::stale`), dimmed
+  under the tab already chosen, until its own arrive; an answer that never
+  comes leaves the table empty instead of under another board's scores.
+- **A wait refuses the press and leaves the look.** While a blocking request
+  is out every control of the page carries `controls::Disabled` and is drawn
+  as it was (`draw::Held::Quietly`); only after `native::SLOW_SECS` (0.6 s,
+  `State::slow`) are they drawn off with the reason as their tooltip. Greyed
+  at once, every button went out and came back at every press.
+- **The listing switch answers its press at once** and returns when Central
+  never confirmed it (`Work::listing`). It slides for a press only: another
+  task's page and the answer that first says how a task is listed stand at
+  their place (`challenges::stand_the_switch`).
+- **The minute's re-read of a standing task page is taken in unseen**
+  (`native::tick` through `bypass_change_detection`), and the page is drawn
+  again only if what it shows has changed (`State::sight`).
 
 The compact Connection control opens connection selection or its diagnostic
 popover; connection details do not occupy the home. Multiplayer leads to the
@@ -325,6 +366,15 @@ sign-out or another account discards private state and the old response mailbox.
 Idle frames retain the UI tree. A `baylee://challenge/<32 lowercase UUIDv7 hex>`
 link opens details only; it never begins a game or reveals a hint.
 Links wait while a challenge request or confirmation is outstanding.
+
+For a look at the pages without a Central, the passive rendering harness's
+fixture session (`BAYLEE_E2E_RANKED_FIXTURE=1`, `POST /shell
+{"ranked_lobby":true}`) also answers these pages' own requests
+(`challenges/visual_fixture.rs`: a calendar with an archive, rankings of
+forty-two, nine and no rows, the account's progress, its badges, a hint and
+the listing switch) after `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (150 ms unless
+set): what a page does between a press and its answer is what it is for. It
+seats nobody.
 
 The isolated native check is `cargo dev central client --monitor 1 --challenges`.
 Build the dev-control client and the `challenge` publisher first. It runs the real

@@ -1341,6 +1341,12 @@ pub fn toggle(commands: &mut Commands, kit: Kit, on: bool, action: impl Bundle) 
 /// Slides each toggle's knob towards its setting and eases its track's
 /// colour, from where the toggle under the same stop last stood; warms the
 /// track under the pointer. Writes nothing once a toggle is at rest.
+///
+/// A toggle a rebuild has just drawn under the pointer is as warm as the
+/// one it replaces was at the last run (`held`): picking sees the new entity
+/// a frame later, and until then its track would stand cold. Where the
+/// screen is rebuilt before this system (the lobby's is), the new toggle
+/// also starts its slide on the frame it appears, and not from its end.
 #[allow(clippy::type_complexity)] // one toggle, its hit area's stop and interaction
 pub(crate) fn animate_toggles(
     time: Res<Time>,
@@ -1349,6 +1355,7 @@ pub(crate) fn animate_toggles(
     mut toggles: Query<(&mut ToggleMotion, &mut BackgroundColor, Option<&ChildOf>)>,
     wrappers: Query<(Option<&super::focus::Stop>, Option<&PickingInteraction>)>,
     mut nodes: Query<&mut Node>,
+    mut held: Local<Option<(super::focus::Stop, f32, f32)>>,
 ) {
     let still = prefs.is_some_and(|p| p.all().reduce_motion);
     let step = if still {
@@ -1356,16 +1363,26 @@ pub(crate) fn animate_toggles(
     } else {
         1.0 - (-TOGGLE_RATE * time.delta_secs()).exp()
     };
+    let was_held = held.take();
     for (mut motion, mut ground, parent) in &mut toggles {
         let (stop, interaction) = parent
             .and_then(|p| wrappers.get(p.parent()).ok())
             .unwrap_or((None, None));
         let target = f32::from(u8::from(motion.on));
-        let warm_to = match interaction {
+        let mut warm_to = match interaction {
             Some(PickingInteraction::Pressed) => -1.0,
             Some(PickingInteraction::Hovered) => 1.0,
             _ => 0.0,
         };
+        if motion.shown.is_none()
+            && let Some((_, warmth, towards)) =
+                was_held.filter(|(was, ..)| stop.is_some_and(|stop| stop == was))
+        {
+            motion.warmth = warmth;
+            if warm_to == 0.0 {
+                warm_to = towards;
+            }
+        }
         let from = motion
             .shown
             .unwrap_or_else(|| stop.and_then(|s| kept.0.get(s).copied()).unwrap_or(target));
@@ -1373,6 +1390,11 @@ pub(crate) fn animate_toggles(
             && (from - target).abs() < f32::EPSILON
             && (motion.warmth - warm_to).abs() < f32::EPSILON
         {
+            if warm_to != 0.0
+                && let Some(stop) = stop
+            {
+                *held = Some((*stop, warm_to, warm_to));
+            }
             continue;
         }
         let mut shown = from + (target - from) * step;
@@ -1385,6 +1407,11 @@ pub(crate) fn animate_toggles(
         }
         motion.shown = Some(shown);
         motion.warmth = warmth;
+        if warm_to != 0.0
+            && let Some(stop) = stop
+        {
+            *held = Some((*stop, warmth, warm_to));
+        }
         if let Some(stop) = stop
             && kept
                 .0
@@ -1810,6 +1837,7 @@ pub(crate) fn install(app: &mut App) {
             PostUpdate,
             crate::lobby::scrollbars::show_when_needed
                 .after(bevy::ui::UiSystems::Layout)
+                .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
                 .run_if(not(resource_exists::<crate::lobby::Scrolled>)),
         );
 }
@@ -1905,6 +1933,7 @@ mod tests {
                 std::time::Duration::from_micros(16_667),
             ))
             .init_resource::<ToggleShown>()
+            .init_resource::<crate::ambience::Held>()
             .add_systems(Update, (crate::ambience::feel, animate_toggles));
         if still {
             let mut prefs = crate::prefs::Prefs::default();
@@ -2144,6 +2173,132 @@ mod tests {
             .get_ref::<BackgroundColor>()
             .map(|r| r.last_changed());
         assert_eq!(tick, again, "a toggle at rest writes nothing");
+    }
+
+    /// A press and every answer draw a new control where the old one stood.
+    /// The one under the pointer goes on as warm as that was, on the frame
+    /// it appears; before, it stood at rest and warmed up again, so the
+    /// button just pressed went dark at every press and at every answer
+    /// (owner, 04.12.2026: the Daily page flickers). What picking says a
+    /// frame later decides from then on.
+    #[test]
+    fn a_control_rebuilt_under_the_pointer_stays_warm() {
+        use bevy::ecs::system::RunSystemOnce;
+        let stop = super::super::focus::Stop::item("challenges", "boards", 1);
+        let other = super::super::focus::Stop::item("challenges", "boards", 2);
+        let tab = |c: &mut Commands, k: Kit, stop: super::super::focus::Stop| {
+            button(
+                c,
+                k,
+                "Fewest turns",
+                Weight::Secondary,
+                Live::Yes,
+                None,
+                stop,
+            )
+        };
+        let mut app = moving(false);
+        let old = make(&mut app, |c, k| tab(c, k, stop));
+        let face = face_of(&app, old);
+        app.update();
+        let rest = ground(&app, face);
+        point(&mut app, old, PickingInteraction::Hovered);
+        for _ in 0..60 {
+            app.update();
+        }
+        let lit = ground(&app, face);
+        assert_ne!(lit, rest);
+
+        // The rebuild, after this frame's `feel` as the lobby's is: the new
+        // control is painted before the frame is drawn.
+        app.world_mut().entity_mut(old).despawn();
+        let new = make(&mut app, |c, k| tab(c, k, stop));
+        let aside = make(&mut app, |c, k| tab(c, k, other));
+        let (face, aside) = (face_of(&app, new), face_of(&app, aside));
+        app.world_mut()
+            .run_system_once(crate::ambience::warm_the_new)
+            .unwrap();
+        assert_eq!(ground(&app, face), lit, "warm on the frame it appears");
+        assert_eq!(ground(&app, aside), rest, "its neighbour is not");
+
+        // Picking has not seen the new entity on the next frame either.
+        app.update();
+        assert_eq!(ground(&app, face), lit, "and on the frame after");
+        assert_eq!(ground(&app, aside), rest);
+
+        // The pointer is in fact on it: nothing moves.
+        point(&mut app, new, PickingInteraction::Hovered);
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(ground(&app, face), lit);
+
+        // A rebuild that stands the control up elsewhere: picking never
+        // finds the pointer on it, and it cools like one the pointer left.
+        app.world_mut().entity_mut(new).despawn();
+        let moved = make(&mut app, |c, k| tab(c, k, stop));
+        let face = face_of(&app, moved);
+        app.update();
+        assert_eq!(ground(&app, face), lit);
+        for _ in 0..80 {
+            app.update();
+        }
+        assert_eq!(
+            ground(&app, face),
+            rest,
+            "it cools where the pointer is not"
+        );
+
+        // And a control that stands up long after the pointer left is cold.
+        app.world_mut().entity_mut(moved).despawn();
+        let late = make(&mut app, |c, k| tab(c, k, stop));
+        let face = face_of(&app, late);
+        app.world_mut()
+            .run_system_once(crate::ambience::warm_the_new)
+            .unwrap();
+        app.update();
+        assert_eq!(ground(&app, face), rest);
+    }
+
+    /// A toggle drawn again under the pointer keeps its track as warm as
+    /// the one it replaces was, and cools if the pointer is not on it.
+    #[test]
+    fn a_toggle_rebuilt_under_the_pointer_keeps_its_warmth() {
+        let stop = super::super::focus::Stop::new("settings", "text-face");
+        let warmth = |app: &App, track: Entity| {
+            app.world()
+                .get::<ToggleMotion>(track)
+                .expect("a toggle")
+                .warmth
+        };
+        let mut app = moving(false);
+        let off = make(&mut app, |c, k| toggle(c, k, false, stop));
+        point(&mut app, off, PickingInteraction::Hovered);
+        for _ in 0..60 {
+            app.update();
+        }
+        assert!((warmth(&app, face_of(&app, off)) - 1.0).abs() < 1e-3);
+        // The press: the screen rebuilds with the toggle on.
+        app.world_mut().entity_mut(off).despawn();
+        let on = make(&mut app, |c, k| toggle(c, k, true, stop));
+        let track = face_of(&app, on);
+        app.update();
+        assert!(
+            (warmth(&app, track) - 1.0).abs() < 1e-3,
+            "as warm as the one it replaces: {}",
+            warmth(&app, track)
+        );
+        assert!(
+            knob_left_of(&app, track) < knob_left(1.0) - 1.0,
+            "and sliding from where that one stood"
+        );
+        for _ in 0..80 {
+            app.update();
+        }
+        assert!(
+            warmth(&app, track).abs() < 1e-3,
+            "picking never found the pointer on it"
+        );
     }
 
     /// Under `reduce_motion` a pressed toggle stands at its end at once.
