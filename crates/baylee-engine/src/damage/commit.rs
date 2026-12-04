@@ -3,6 +3,7 @@
 use super::life_result::LifeLossBudgets;
 use super::{CounterKind, DamageTarget, DamageWork, GameState, KeywordSet, Part};
 use crate::event::Cause;
+use crate::replacement::counter_order;
 use baylee_core::ids::ObjectId;
 use baylee_core::types::TypeSet;
 use rustc_hash::FxHashMap;
@@ -92,6 +93,12 @@ impl DamageWork {
             }
         }
         self.combine_damage_to_same_recipient();
+        // All damage results are simultaneous (CR 120.4d).
+        let plans = self.result_plans.take().expect("damage results planned");
+        let recipients: SmallVec<[_; 4]> = plans
+            .iter()
+            .map(|plan| counter_order::counter_recipient(state, plan.recipient.object))
+            .collect();
         let mut healed = SmallVec::<[ObjectId; 4]>::new();
         for part in &self.parts {
             if part.view.amount > 0
@@ -122,8 +129,8 @@ impl DamageWork {
                 part.commit_to_recipient(state, excess, &mut life_loss);
             }
         }
-        for plan in self.result_plans.take().expect("damage results planned") {
-            crate::replacement::counter_order::commit_plan(state, plan);
+        for (plan, recipient) in plans.into_iter().zip(recipients) {
+            counter_order::commit_plan(state, plan, recipient);
         }
         self.commit_lifelink(state);
         self.commit_additional(state);

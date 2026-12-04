@@ -415,7 +415,12 @@ fn prevention_counter_rider_leaves_the_replacement_order_to_the_affected_player(
 #[test]
 fn infect_result_orders_wait_for_every_recipient_before_any_damage_result() {
     use crate::choice::PlayerAction;
-    use baylee_cards_dsl::CounterKind;
+    use baylee_cards_dsl::{Condition, CounterKind, CounterPlacementSubject};
+    let placed = Condition::CountersPlacedThisTurn {
+        kind: Some(CounterKind::M1M1),
+        by_you: true,
+        on: CounterPlacementSubject::Creature,
+    };
     for additive_first in [true, false] {
         let mut state = state();
         state.players[0].life = 2;
@@ -463,8 +468,11 @@ fn infect_result_orders_wait_for_every_recipient_before_any_damage_result() {
         );
         assert_eq!(state.per_turn.damage_dealt_to[0], 0);
         assert_eq!(state.per_turn.life_lost_amount[0], 0);
+        assert!(!crate::eval::condition_holds(&state, B, infected, placed));
         assert_eq!(pending.answer_fault(&answer), None);
         assert!(work.answer(&mut state, &answer).is_none());
+        assert!(crate::eval::condition_holds(&state, B, infected, placed));
+        assert!(!crate::eval::condition_holds(&state, A, target_a, placed));
         let counters = if additive_first { 6 } else { 5 };
         for target in [target_a, target_b] {
             assert_eq!(
