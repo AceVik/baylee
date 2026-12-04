@@ -127,7 +127,9 @@ fn touched(ability: &StaticAbility) -> &'static [Field] {
         Modifier::BecomeCopyOf(_) => EVERYTHING,
         Modifier::AddType(_) | Modifier::RemoveType(_) => &[Field::Types],
         Modifier::AddSupertype(_) | Modifier::RemoveSupertype(_) => &[Field::Supertypes],
-        Modifier::BecomeType { .. } => &[Field::Types, Field::Subtypes],
+        Modifier::BecomeType { .. } | Modifier::BecomeTypes { .. } => {
+            &[Field::Types, Field::Subtypes]
+        }
         Modifier::AddSubtype(_)
         | Modifier::AllCreatureTypes
         | Modifier::ReplaceCreatureTypes(_)

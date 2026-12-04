@@ -1058,6 +1058,63 @@ On its own this shortens a Mac row by less than a minute, because the client
 chain ends 45 s before the seat's did. The next block is the client crate's
 15 min of code generation on one thread and its LTO behind it, on every row.
 
+### The client crate's codegen units (3 December 2026)
+
+The same row, the client crate and its binary rebuilt alone at
+`ff2cb048e` with `--config 'profile.dist.package."baylee-client".codegen-units=N'`,
+M1 Max, load 5–7, `nice -n 10`, one run each. Minutes; the binary in MB.
+
+| Units | Front end | Code generation | Thin LTO and link | `dsymutil` | All | Binary |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1:05 | 11:39 | 6:07 | 6:04 | 24:55 | 433.0 |
+| 3 | 1:05 | 2:37 | 3:28 | 11:23 | 18:34 | 446.6 |
+| 8 | 1:05 | 1:50 | 2:50 | 11:37 | 17:23 | 450.7 |
+| 16 | 1:03 | 1:10 | 2:55 | 11:02 | 16:13 | 453.6 |
+
+Without line tables, so without `dsymutil` (the `dev-control` builds below,
+which Linux and Windows resemble): 17:52 at one unit (the local engine built
+beside it), 6:18 at three, 5:24 at eight, 4:43 at sixteen. From more than one
+unit on, `dsymutil` takes about 11 min instead of 6, so a Mac row gains about
+6 min where Linux and Windows gain about 11.
+The largest process of the rebuild without line tables (`/usr/bin/time -l`,
+load 14–22) held 7.96 GB at one unit and 7.23 GB at three, so the rows that
+build near their memory (Linux on GitHub, Windows from a profile) gain room.
+
+What it costs at run time, `cargo tools pgo compare` (three rounds; screens
+uncapped in the main schedule, three whole games per binary), both binaries
+`dist` with `dev-control` and without line tables, no profile:
+
+| Main schedule p50, ms | 1 unit | 3 units | 1 unit | 8 units |
+| --- | ---: | ---: | ---: | ---: |
+| Lobby | 0.98 [0.95–0.98] | 0.98 [0.98–0.99] | 0.91 [0.90–0.98] | 1.06 [1.05–1.06] |
+| Duel | 1.45 [1.43–1.46] | 1.46 [1.45–1.48] | 1.34 [1.31–1.51] | 1.51 [1.50–1.58] |
+| Full board | 1.94 [1.90–2.08] | 2.13 [2.12–2.14] | 1.92 [1.77–1.98] | 2.17 [1.98–2.52] |
+| A whole game, CPU s | 93.69 [93.43–93.84] | 94.92 [93.82–96.57] | 84.41 [63.51–84.75] | 78.87 [77.07–83.21] |
+
+The first pair ran at load 9–13; the second at 20 and above (85 at its
+start), so its game CPU is noise and only its frames say something. Frames
+held at the 120 Hz limit in every case. Sixteen units were not compared: the
+session ended in that run.
+
+Three units, the most the owner allows (30.10.2026), were in `Cargo.toml` for
+`dist` from `2c81e03a6`: 0 to 1 % of the main schedule on the lobby and a duel,
+10 % on a full board, for about 11 min less code generation and link on every
+client row (6 on the Mac, where `dsymutil` grows). Eight saved another minute
+and cost 13 to 16 % everywhere; sixteen saves one more and was not compared.
+
+They were taken out again for 0.3.2 (4 December 2026), because a client
+profile no longer reached the build it was trained for. Trained and shipped at
+the release commit, the profile left 19 058 of 358 792 functions without counts
+on Linux (5.3 %) and 58 274 of 347 511 on Windows (16.8 %), where one unit had
+left 1.7 % and 1.8 %; the limit is 5 % (`docs/releasing.md` §"The client's
+profile"). A function the crate keeps to itself is named after the unit it is
+in (`baylee_client.<hash>-cgu.2;…`), and the harness build (`dev-control`)
+cuts the crate into its three units differently from the build that ships, so
+the same function carries another name in each. With one unit both builds put
+everything in `cgu.0`. Bringing more units back needs a profile whose names
+both builds share, proved by a run of `train` and `ship` on a profiled target.
+
+
 ## A client built from a profile (6 November 2026)
 
 M1 Max, commit 86638cb18, `--release` with `dev-control` in both binaries, plain and

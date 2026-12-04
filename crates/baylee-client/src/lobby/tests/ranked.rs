@@ -662,6 +662,12 @@ fn ranked_scroll_edges_fade_cleanly_for_top_middle_bottom_and_fitting_lists() {
     assert_eq!(bottom.0, Visibility::Hidden);
 
     // Case 2: Overflowing list at scroll.y = 0 -> smooth ease reveals bottom while top stays hidden.
+    // The ease advances by the frame's time, so the frame is given one: a
+    // real clock's frame can be a fraction of a millisecond on a fast
+    // machine, which left the bottom under 0.05 (CI, 04.12.2026).
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(50),
+    ));
     app.world_mut().entity_mut(list_entity).insert((
         ComputedNode {
             size: Vec2::new(720.0, 400.0),
@@ -676,8 +682,9 @@ fn ranked_scroll_edges_fade_cleanly_for_top_middle_bottom_and_fitting_lists() {
     assert_eq!(top.0, Visibility::Hidden);
     assert_eq!(bottom.0, Visibility::Inherited);
     assert!(
-        bottom.1 > 0.05,
-        "bottom indicator fades in when rows extend below"
+        bottom.1 > 0.05 && bottom.1 < 0.9,
+        "bottom indicator fades in, eased, when rows extend below: {}",
+        bottom.1
     );
 
     // Enable reduce_motion so subsequent positions settle deterministically in one tick.

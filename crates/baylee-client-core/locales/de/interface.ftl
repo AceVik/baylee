@@ -2535,6 +2535,7 @@ ShellOfflinePill = Offline · lokale Decks
 ShellThisClient = Dieser Client
 ShellStatsLine = { $online } online · { $waiting } offen · { $playing } laufend
 ShellUpdateRequired = Update nötig – dieses Gateway läuft mit einer neueren Version
+ShellGatewayBehind = Dein Client ist neuer als dieses Gateway – seine Partien öffnen sich hier, sobald das Gateway aktualisiert ist
 RefusalUpdateRequired = Update nötig – dieser Client ist zu alt. Er aktualisiert sich selbst und braucht dafür keine Anmeldung.
 RefusalUpdateRequiredTo = Update nötig – dieser Client ist zu alt, Version { $version } oder neuer wird gebraucht. Er aktualisiert sich selbst und braucht dafür keine Anmeldung.
 RefusalMaintenance = Dieser Server ist wegen Wartung geschlossen. Versuche es später noch einmal.

@@ -338,7 +338,27 @@ impl Warning {
     /// to open.
     #[must_use]
     pub fn refuses_games(self) -> bool {
-        matches!(self, Self::Protocol { .. } | Self::View { .. })
+        self.behind().is_some()
+    }
+
+    /// Which side's update opens the gateway's games here, for a warning
+    /// that refuses them; `None` for one that does not.
+    ///
+    /// A mismatch never has equal numbers, so the smaller one is the side
+    /// behind. The protocol is compared before the view ([`Probe::warning`]),
+    /// and its direction is the one that counts.
+    #[must_use]
+    pub fn behind(self) -> Option<Behind> {
+        match self {
+            Self::Protocol { theirs, ours } | Self::View { theirs, ours } => {
+                Some(if theirs < ours {
+                    Behind::Gateway
+                } else {
+                    Behind::Client
+                })
+            }
+            Self::Older | Self::Silent => None,
+        }
     }
 
     /// The sentence the warning mark explains itself with.
@@ -352,6 +372,29 @@ impl Warning {
             }
             Self::Older => Phrase::GatewayOlder.text(lang).to_string(),
             Self::Silent => Phrase::GatewaySilent.text(lang).to_string(),
+        }
+    }
+}
+
+/// Which side of a version mismatch has to be updated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Behind {
+    /// This client: the gateway was upgraded under it, and updating it is
+    /// what the player can do.
+    Client,
+    /// The gateway: this client is the newer one, and only the operator's
+    /// update opens its games here. Never "update required" (04.12.2026).
+    Gateway,
+}
+
+impl Behind {
+    /// The strip under the header while the chosen gateway refuses this
+    /// client's games.
+    #[must_use]
+    pub fn strip(self) -> Phrase {
+        match self {
+            Self::Client => Phrase::ShellUpdateRequired,
+            Self::Gateway => Phrase::ShellGatewayBehind,
         }
     }
 }
@@ -645,6 +688,41 @@ mod tests {
         assert!(refusing.iter().all(|w| w.refuses_games()));
         assert!(!Warning::Older.refuses_games());
         assert!(!Warning::Silent.refuses_games());
+    }
+
+    /// 04.12.2026: client 0.3.2 (view 115) at a gateway still on 0.3.1
+    /// (view 114) was told to update itself. The newer side is never told
+    /// to update.
+    #[test]
+    fn only_the_side_behind_is_told_to_update() {
+        let newer_client = known(70, 114).warning(70, 115).expect("a mismatch");
+        assert_eq!(newer_client.behind(), Some(Behind::Gateway));
+        assert_eq!(
+            Behind::Gateway.strip(),
+            Phrase::ShellGatewayBehind,
+            "a newer client is not asked to update"
+        );
+        let newer_gateway = known(70, 116).warning(70, 115).expect("a mismatch");
+        assert_eq!(newer_gateway.behind(), Some(Behind::Client));
+        assert_eq!(Behind::Client.strip(), Phrase::ShellUpdateRequired);
+
+        assert_eq!(
+            known(69, 116).warning(70, 115).and_then(Warning::behind),
+            Some(Behind::Gateway),
+            "the protocol's direction counts before the view's"
+        );
+        assert_eq!(
+            known(71, 114).warning(70, 115).and_then(Warning::behind),
+            Some(Behind::Client)
+        );
+        assert_eq!(Warning::Older.behind(), None);
+        assert_eq!(Warning::Silent.behind(), None);
+        for lang in Lang::ALL {
+            assert_ne!(
+                Behind::Gateway.strip().text(lang),
+                Behind::Client.strip().text(lang)
+            );
+        }
     }
 
     #[test]
