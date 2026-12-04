@@ -117,11 +117,13 @@ pub(super) fn pt_count(
         baylee_cards_dsl::PtCount::InAllGraveyards(filter) => {
             cards_in_all_graveyards(state, obj, c, you, filter, context)
         }
-        baylee_cards_dsl::PtCount::ChosenPlayerControls(filter) => {
-            obj.chosen_opponent_for_rules().map_or(0, |chosen| {
+        baylee_cards_dsl::PtCount::ChosenPlayerControls(filter) => state
+            .source_identity(obj.id)
+            .and_then(|reference| state.entries.evaluating_player(reference))
+            .or_else(|| obj.chosen_opponent_for_rules())
+            .map_or(0, |chosen| {
                 count_controlled(state, obj, c, Some(chosen), you, filter, context)
-            })
-        }
+            }),
         baylee_cards_dsl::PtCount::CardTypesInAllGraveyards => {
             card_types_in_graveyards(state, |_| true)
         }

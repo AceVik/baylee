@@ -52,6 +52,9 @@ pub struct Entries {
     event_objects: BTreeSet<ObjectId>,
     question: Option<Question>,
     committing: Option<ObjectId>,
+    /// A choice being evaluated synchronously for one prospective entry.
+    /// Cleared before publishing any question or committing an arrival.
+    evaluating_player: Option<(baylee_core::ids::DamageSourceRef, PlayerId)>,
 
     putter: Option<PlayerId>,
     after: VecDeque<AfterEntry>,
@@ -461,6 +464,8 @@ impl Hash for Entries {
         self.counter_transaction.hash(h);
         self.question.hash(h);
         self.committing.hash(h);
+        // `evaluating_player` is scoped to synchronous entry evaluation and
+        // cleared before a question or a committed state can be observed.
         self.after.hash(h);
         self.chosen_entry.hash(h);
         // Event participants affect replacement choices only while an arrival is pending.
@@ -471,6 +476,14 @@ impl Hash for Entries {
 }
 
 impl Entries {
+    pub(crate) fn evaluating_player(
+        &self,
+        source: baylee_core::ids::DamageSourceRef,
+    ) -> Option<PlayerId> {
+        self.evaluating_player
+            .and_then(|(reference, player)| (reference == source).then_some(player))
+    }
+
     #[doc(hidden)]
     pub fn begin_event(&mut self, _seq: u64, putter: Option<PlayerId>) {
         if self.pending.is_empty() && self.ready.is_empty() && self.question.is_none() {
@@ -604,6 +617,8 @@ fn needs_before_entry(modifier: &EnterModifier) -> bool {
         || matches!(
             modifier,
             EnterModifier::ChooseNumber { .. }
+                | EnterModifier::ChooseOpponent
+                | EnterModifier::ChooseAnyPlayer
                 | EnterModifier::ChooseNumberAtRandom { .. }
                 | EnterModifier::SecretlyChooseNumber { .. }
                 | EnterModifier::SecretlyChooseOpponent

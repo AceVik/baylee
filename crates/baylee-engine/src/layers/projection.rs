@@ -16,6 +16,35 @@ use baylee_core::{
 };
 use smallvec::SmallVec;
 
+/// A pre-entry projection is on the battlefield only in the hypothetical
+/// object. Its own CDA is not yet in the battlefield's static-effect table.
+fn prospective_entry_pt_cda(state: &GameState, obj: &GameObject) -> Option<Modifier> {
+    if obj.zone != crate::zone::Zone::Battlefield
+        || !state.entries.contains(obj.id)
+        || state
+            .object(obj.id)
+            .is_none_or(|live| live.zone == crate::zone::Zone::Battlefield)
+    {
+        return None;
+    }
+    obj.printed_abilities(state.bases.as_ref())
+        .iter()
+        .find_map(|ability| match ability {
+            baylee_cards_dsl::AbilityDef::Static(sa)
+                if sa.filter == baylee_cards_dsl::Filter::This
+                    && sa.condition.is_none()
+                    && matches!(
+                        sa.modifier,
+                        Modifier::CharacteristicPT { .. }
+                            | Modifier::CharacteristicPTSeparate { .. }
+                    ) =>
+            {
+                Some(sa.modifier)
+            }
+            _ => None,
+        })
+}
+
 pub(crate) fn recompute_cow<'a>(
     state: &GameState,
     obj: &'a GameObject,
@@ -250,7 +279,11 @@ pub(super) fn recompute_observing<'a>(
         // the battlefield it is a registered static and applied above; off
         // it, nothing is registered, so the card applies its own here.
         if layer == Layer::PtCda
-            && let Some(modifier) = state.off_battlefield_pt_cda(obj)
+            && let Some(modifier) = state.off_battlefield_pt_cda(obj).or_else(|| {
+                (!c.rules_text_lost && c.abilities_lost.is_none())
+                    .then(|| prospective_entry_pt_cda(state, obj))
+                    .flatten()
+            })
         {
             let context = eval::live_context(state, obj.id);
             match modifier {

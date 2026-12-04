@@ -8,6 +8,7 @@ pub(super) fn ask(
     question: Question,
     pending: Pending,
 ) -> Pending {
+    state.entries.evaluating_player = None;
     state.entries.pending.push_front(entry);
     state.entries.question = Some(question);
     pending
@@ -53,6 +54,7 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
         state.refresh_characteristics();
     }
     'entries: loop {
+        state.entries.evaluating_player = None;
         if let Some(pending) = crate::replacement::counter_order::pending(state) {
             return Some(pending);
         }
@@ -66,6 +68,15 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
         if discard_stale(state, &entry) {
             continue;
         }
+        state.entries.evaluating_player = entry.chosen_player.map(|player| {
+            (
+                baylee_core::ids::DamageSourceRef {
+                    object: entry.object,
+                    version: entry.version,
+                },
+                player,
+            )
+        });
         if let Some((question, pending)) = initial_question(state, &mut entry) {
             return Some(ask(state, entry, question, pending));
         }
@@ -416,9 +427,7 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
                             },
                         ));
                     }
-                    EnterModifier::ChooseOpponent | EnterModifier::ChooseAnyPlayer
-                        if super::has_pre_counter_choice(entry.modifiers) =>
-                    {
+                    EnterModifier::ChooseOpponent | EnterModifier::ChooseAnyPlayer => {
                         let rel = if matches!(modifier, EnterModifier::ChooseOpponent) {
                             baylee_cards_dsl::PlayerRel::Opponent
                         } else {
@@ -428,6 +437,9 @@ pub fn advance(state: &mut GameState) -> Option<Pending> {
                         if options.is_empty() {
                             continue;
                         }
+                        // Keep the entry staged while simultaneous entries'
+                        // choices are gathered, before any of them commits.
+                        state.entries.counter_transaction = true;
                         return Some(ask(
                             state,
                             entry,
@@ -607,6 +619,7 @@ fn finish_or_suspend(state: &mut GameState, mut entry: Attempt) -> Option<Pendin
     if let Some(pending) = super::counters::question(state, &mut entry) {
         return Some(ask(state, entry, Question::Counters, pending));
     }
+    state.entries.evaluating_player = None;
     state.entries.chosen_entry = None;
     if state.entries.counter_transaction {
         state.entries.ready.push_back(entry);
@@ -856,9 +869,6 @@ pub fn answer(state: &mut GameState, action: &PlayerAction) {
         }
         (Question::EntryPlayer, PlayerAction::ChoosePlayer(chosen)) => {
             entry.chosen_player = Some(*chosen);
-            if let Some(obj) = state.object_mut(entry.object) {
-                obj.set_chosen_opponent(Some(*chosen));
-            }
         }
         (Question::EntryControllerOpponent, PlayerAction::ChoosePlayer(opp)) => {
             entry.controller_override = Some(*opp);

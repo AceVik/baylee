@@ -215,7 +215,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             //
             // Asked after the scan like every other question, and it still
             // stands in for this permanent's own modifiers, as it always has.
-            if from_zone != Zone::Stack
+            if !orientation_applied
+                && from_zone != Zone::Stack
                 && self
                     .copy_on_enter_question(id)
                     .is_some_and(|(options, _)| options.iter().any(|&o| o != id))
@@ -272,6 +273,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             EnterModifier::WithCounters { .. }
                                 | EnterModifier::WithCountersIf { .. }
                                 | EnterModifier::Bloodthirst(_)
+                                | EnterModifier::ChooseOpponent
+                                | EnterModifier::ChooseAnyPlayer
                         )
                         || (crate::entry::has_pre_counter_choice(face.enter_modifiers)
                             && matches!(
@@ -279,8 +282,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 EnterModifier::ChooseSubtype
                                     | EnterModifier::ChooseSubtypeFrom(_)
                                     | EnterModifier::ChooseBasicLandType
-                                    | EnterModifier::ChooseOpponent
-                                    | EnterModifier::ChooseAnyPlayer
                             )))
                 {
                     continue;

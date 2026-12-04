@@ -1,7 +1,7 @@
 //! Entry choices invalidate characteristics before the next offered action.
 
 use super::*;
-use baylee_cards_dsl::{EnterModifier, Filter, Modifier, PtCount};
+use baylee_cards_dsl::{EnterModifier, Filter, Modifier, PtCount, ReplacementRule, TargetSpec};
 
 static COUNT: &[AbilityDef] = &[baylee_cards_dsl::static_ability!(
     Filter::This,
@@ -42,13 +42,246 @@ fn choosing_an_opponent_at_entry_refreshes_the_characteristic_count_immediately(
     walk_until(&mut engine, |e| {
         matches!(e.pending(), Pending::ChoosePlayer { .. })
     });
+    assert_eq!(engine.state().object(subject).unwrap().zone, Zone::Stack);
+    assert!(!engine.journal().entries().iter().any(|entry| matches!(
+        entry.event,
+        crate::event::GameEvent::ZoneChanged {
+            object, from: Zone::Stack, to: Zone::Battlefield, ..
+        } if object == subject
+    )));
     engine
         .apply(me(), PlayerAction::ChoosePlayer(them()))
         .unwrap();
     settle(&mut engine, me());
+    assert_eq!(
+        engine
+            .journal()
+            .entries()
+            .iter()
+            .filter(|entry| matches!(
+                entry.event,
+                crate::event::GameEvent::ZoneChanged {
+                    object, from: Zone::Stack, to: Zone::Battlefield, ..
+                } if object == subject
+            ))
+            .count(),
+        1
+    );
     let characteristics = engine.state().object(subject).unwrap().characteristics();
     assert_eq!(
         (characteristics.power, characteristics.toughness),
         (Some(2), Some(3))
     );
+}
+
+#[test]
+fn entry_replacement_sees_the_chosen_players_prospective_power() {
+    static LARGE_CREATURE: Filter = Filter::And(&[Filter::CREATURE, Filter::PowerAtLeast(2)]);
+    static TAP_LARGE: &[AbilityDef] = &[AbilityDef::Replacement(ReplacementRule::EnterTapped(
+        &LARGE_CREATURE,
+    ))];
+    for (count, tapped) in [(1, false), (2, true)] {
+        let mut engine = bench(
+            7957,
+            vec![
+                card(
+                    7955,
+                    FaceDef {
+                        enter_modifiers: &[EnterModifier::ChooseOpponent],
+                        ..creature_face("Chosen count", "{0}", 0, 1)
+                    },
+                    KeywordSet::EMPTY,
+                    COUNT,
+                ),
+                card(
+                    7956,
+                    creature_face("Counted creature", "{0}", 1, 2),
+                    KeywordSet::EMPTY,
+                    &[],
+                ),
+                card(
+                    7957,
+                    face("Tap large arrivals", "{0}", TypeSet::ENCHANTMENT),
+                    KeywordSet::EMPTY,
+                    TAP_LARGE,
+                ),
+            ],
+            [
+                Seat::with(&[7957]).holding(&[7955]),
+                Seat::with(&vec![7956; count]),
+            ],
+        );
+        to_main(&mut engine, me());
+        let subject = the(&engine, ZoneLocation::Hand(me()), 7955);
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: subject })
+            .unwrap();
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChoosePlayer { .. })
+        });
+        engine
+            .apply(me(), PlayerAction::ChoosePlayer(them()))
+            .unwrap();
+        settle(&mut engine, me());
+        let subject = engine.state().object(subject).unwrap();
+        assert_eq!(
+            subject.characteristics().power,
+            Some(i16::try_from(count).unwrap())
+        );
+        assert_eq!(
+            subject.status.contains(crate::object::Status::TAPPED),
+            tapped
+        );
+    }
+}
+
+#[test]
+fn simultaneous_player_choices_finish_before_either_permanent_enters() {
+    let mut engine = bench(
+        7958,
+        vec![card(
+            7955,
+            FaceDef {
+                enter_modifiers: &[EnterModifier::ChooseOpponent],
+                ..creature_face("Chosen count", "{0}", 0, 1)
+            },
+            KeywordSet::EMPTY,
+            COUNT,
+        )],
+        [Seat::default().holding(&[7955, 7955]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let cards = engine.state().zones.list(ZoneLocation::Hand(me())).clone();
+    assert_eq!(cards.len(), 2);
+    let seq = engine.state.journal.last_seq();
+    engine.state.entries.begin_event(seq, Some(me()));
+    for &card in &cards {
+        engine
+            .state
+            .move_object(
+                card,
+                ZoneLocation::Battlefield,
+                ZonePosition::Top,
+                Cause::Effect,
+            )
+            .unwrap();
+    }
+    engine.apply(me(), PlayerAction::PassPriority).unwrap();
+    if let Pending::ChooseCards {
+        player, options, ..
+    } = engine.pending().clone()
+    {
+        assert_eq!(player, me());
+        assert!(options.contains(&cards[0]));
+        engine
+            .apply(
+                player,
+                PlayerAction::ChooseObjects {
+                    objects: vec![cards[0]],
+                },
+            )
+            .unwrap();
+    }
+    for _ in 0..2 {
+        assert!(
+            matches!(engine.pending(), Pending::ChoosePlayer { player, .. } if *player == me())
+        );
+        assert!(
+            cards
+                .iter()
+                .all(|id| engine.state().object(*id).unwrap().zone == Zone::Hand)
+        );
+        assert!(cards.iter().all(|id| {
+            engine
+                .state()
+                .object(*id)
+                .unwrap()
+                .chosen_opponent()
+                .is_none()
+        }));
+        engine
+            .apply(me(), PlayerAction::ChoosePlayer(them()))
+            .unwrap();
+    }
+    assert!(
+        cards
+            .iter()
+            .all(|id| engine.state().object(*id).unwrap().zone == Zone::Battlefield)
+    );
+}
+
+#[test]
+fn a_copy_asks_only_for_the_chosen_copiable_entry_text() {
+    static COPY: &[AbilityDef] = &[AbilityDef::CopyOnEnter {
+        target: TargetSpec::Object(&Filter::CREATURE),
+        mods: &[],
+    }];
+    for copies in [false, true] {
+        let mut engine = bench(
+            7959,
+            vec![
+                card(
+                    7955,
+                    FaceDef {
+                        enter_modifiers: &[EnterModifier::ChooseOpponent],
+                        ..creature_face("Chosen count", "{0}", 0, 1)
+                    },
+                    KeywordSet::EMPTY,
+                    COUNT,
+                ),
+                card(
+                    7956,
+                    creature_face("Counted creature", "{0}", 1, 2),
+                    KeywordSet::EMPTY,
+                    &[],
+                ),
+                card(
+                    7959,
+                    creature_face("Copy entrant", "{0}", 1, 1),
+                    KeywordSet::EMPTY,
+                    COPY,
+                ),
+            ],
+            [
+                Seat::with(&[7955]).holding(&[7959]),
+                Seat::with(&[7956, 7956]),
+            ],
+        );
+        to_main(&mut engine, me());
+        let target = the(&engine, ZoneLocation::Battlefield, 7955);
+        let copier = the(&engine, ZoneLocation::Hand(me()), 7959);
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: copier })
+            .unwrap();
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseTargets { .. })
+        });
+        let objects = if copies { vec![target] } else { vec![] };
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseTargets {
+                    objects,
+                    players: vec![],
+                },
+            )
+            .unwrap();
+        if copies {
+            assert!(
+                matches!(engine.pending(), Pending::ChoosePlayer { player, .. } if *player == me())
+            );
+            assert_eq!(engine.state().object(copier).unwrap().zone, Zone::Stack);
+            engine
+                .apply(me(), PlayerAction::ChoosePlayer(them()))
+                .unwrap();
+        }
+        settle(&mut engine, me());
+        let object = engine.state().object(copier).unwrap();
+        assert_eq!(object.zone, Zone::Battlefield);
+        assert_eq!(object.chosen_opponent(), copies.then_some(them()));
+        assert_eq!(
+            object.characteristics().power,
+            Some(if copies { 2 } else { 1 })
+        );
+    }
 }
