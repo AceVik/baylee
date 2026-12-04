@@ -425,6 +425,86 @@ fn reflexive_trigger_this_way_once_vs_per_occurrence_and_intervening_if() {
 }
 
 #[test]
+fn reflexive_target_limit_is_the_captured_event_count() {
+    static ABILITIES: &[AbilityDef] = &[free(
+        &[
+            Effect::Mill {
+                amount: Amount::Fixed(2),
+                target: PlayerRel::You,
+            },
+            Effect::ReflexiveTrigger {
+                when: ReflexiveWhen::ThisWay(ThisWay::Milled(&Filter::Any)),
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::up_to_event_amount(TargetSpec::Object(
+                    &Filter::CREATURE,
+                ))),
+                remember: TriggerRemember::None,
+                effects: &[Effect::gain_life(1)],
+            },
+        ],
+        None,
+    )];
+    let cards = vec![
+        card(
+            PROBE,
+            face("Count Probe", "{0}", TypeSet::ARTIFACT),
+            KeywordSet::EMPTY,
+            ABILITIES,
+        ),
+        card(
+            FODDER_5_2,
+            creature_face("Target", "{0}", 2, 2),
+            KeywordSet::EMPTY,
+            &[],
+        ),
+    ];
+    let mut engine = bench(
+        99_870,
+        cards,
+        [
+            Seat::with(&[PROBE, FODDER_5_2, FODDER_5_2, FODDER_5_2]),
+            Seat::default(),
+        ],
+    );
+    to_main(&mut engine, me());
+    let probe = the(&engine, ZoneLocation::Battlefield, PROBE);
+    activate(&mut engine, me(), probe, 0);
+    engine.apply(me(), PlayerAction::PassPriority).unwrap();
+    engine.apply(them(), PlayerAction::PassPriority).unwrap();
+    let Pending::ChooseTargets {
+        options, min, max, ..
+    } = engine.pending().clone()
+    else {
+        panic!("expected reflexive targets, got {:?}", engine.pending());
+    };
+    assert_eq!((min, max), (0, 2));
+    assert!(options.len() >= 3);
+    assert!(
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseTargets {
+                    objects: options[..3].to_vec(),
+                    players: vec![],
+                },
+            )
+            .is_err()
+    );
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: options[..2].to_vec(),
+                players: vec![],
+            },
+        )
+        .unwrap();
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), 21);
+}
+
+#[test]
 fn reflexive_trigger_this_way_amount_condition_checked_on_arm_and_resolution() {
     static MILL_FIVE_REFLEXIVE: &[AbilityDef] = &[
         // Ability 0: "Mill five cards. When you do [if you milled at least 5], gain 4 life."

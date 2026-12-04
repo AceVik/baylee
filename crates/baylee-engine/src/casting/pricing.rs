@@ -2084,7 +2084,11 @@ fn clause_preview_targets(
             };
             (min_c, max_c)
         }
-        None | Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups) => {
+        None
+        | Some(
+            baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
+            | baylee_cards_dsl::TargetConstraint::UpToEventAmount,
+        ) => {
             let avail = u32::try_from(objs.len() + pls.len()).unwrap_or(u32::MAX);
             let min_c = if req.count_is_x {
                 0

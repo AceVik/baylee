@@ -364,6 +364,10 @@ pub enum TargetConstraint {
     /// target clauses; e.g. *Arm the Cathars*, *Cone of Flame*, CR 115.3,
     /// CR 115.7, CR 601.2c). Appended to preserve replay identities.
     DistinctFromPriorTargetGroups,
+    /// A reflexive ability may target up to the number captured from the
+    /// event that created it. The count is fixed before targets are chosen
+    /// (CR 603.12, CR 603.3d); it is not the ability's announced X.
+    UpToEventAmount,
 }
 
 /// Who chooses targets without changing the spell or ability's controller.
@@ -536,6 +540,11 @@ impl TargetReq {
             distinct_mana_values: false,
             chooser: crate::TargetChooser::Controller,
         }
+    }
+
+    /// Up to the number of events captured by a reflexive trigger.
+    pub const fn up_to_event_amount(spec: TargetSpec) -> Self {
+        Self::up_to(spec, u8::MAX).with_constraint(TargetConstraint::UpToEventAmount)
     }
 
     /// Exactly X targets.

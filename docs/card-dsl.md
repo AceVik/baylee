@@ -5685,6 +5685,10 @@ resolves:
   queuing and when resolving (`CR 603.4`).
 - `targets`: full `Option<TargetReq>` chosen when the reflexive ability is
   placed onto the stack (`CR 603.12`, `CR 603.3d`).
+  `TargetReq::up_to_event_amount(spec)` binds its maximum to the count captured
+  by the creating event, before this target choice. This is separate from an
+  announced X, and currently belongs only on a reflexive trigger with a
+  captured event amount.
 - `remember`: `TriggerRemember` (`None`, `Source`, `FirstTarget`, `EachTarget`,
   `EventObject`, `EventSubject`, `EachCreatedToken`, `SacrificedObject`,
   `EachExiledThisWay`), binding `TargetSpec::EventObject` and LKI power /
