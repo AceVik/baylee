@@ -1304,7 +1304,7 @@ fn advance_hand_reveal(
             options,
             min: min_c,
             max: max_c,
-            prompt: ChoicePrompt::Generic,
+            prompt: ChoicePrompt::RevealHandCards,
             total: None,
         });
     }

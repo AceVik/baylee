@@ -411,7 +411,9 @@ fn choice_noun(reason: ChoicePrompt) -> Phrase {
         ChoicePrompt::Amass => Phrase::NounArmiesToAmass,
         ChoicePrompt::Proliferate => Phrase::NounProliferatePermanents,
         ChoicePrompt::RevealDiscard => Phrase::NounDiscardsToReveal,
-        ChoicePrompt::RevealOrEnterTapped => Phrase::NounCardsToReveal,
+        ChoicePrompt::RevealOrEnterTapped | ChoicePrompt::RevealHandCards => {
+            Phrase::NounCardsToReveal
+        }
         ChoicePrompt::Amplify => Phrase::NounCardsToAmplify,
         ChoicePrompt::Devour { .. } => Phrase::NounCreaturesToDevour,
         ChoicePrompt::ManifestDread => Phrase::NounCardsToManifest,

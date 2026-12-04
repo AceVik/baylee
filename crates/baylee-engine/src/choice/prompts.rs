@@ -520,6 +520,8 @@ pub enum ChoicePrompt {
     /// Waterbend (`CR 701.67a`): tap any number of untapped artifacts and/or
     /// creatures you control, each paying for `{1}` of the waterbend cost.
     Waterbend,
+    /// Choose which of the offered hand cards to reveal publicly.
+    RevealHandCards,
 }
 
 /// What a [`Pending::ChooseNumber`] counts (UI hint).

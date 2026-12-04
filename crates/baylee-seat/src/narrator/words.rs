@@ -477,6 +477,7 @@ pub fn choice_prompt(prompt: ChoicePrompt) -> String {
         ChoicePrompt::Waterbend => {
             "Choose untapped artifacts and/or creatures to tap for waterbend".into()
         }
+        ChoicePrompt::RevealHandCards => "Choose cards from your hand to reveal publicly".into(),
         ChoicePrompt::Generic => "Choose cards".into(),
     }
 }

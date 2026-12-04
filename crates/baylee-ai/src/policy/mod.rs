@@ -932,6 +932,9 @@ impl HeuristicAgent {
         context: &DecisionContext<'_>,
     ) -> Option<Vec<ObjectId>> {
         use baylee_engine::choice::ChoicePrompt;
+        if prompt == ChoicePrompt::RevealHandCards && view.owed.is_some() {
+            return Some(options.iter().copied().take(max as usize).collect());
+        }
         if prompt == ChoicePrompt::Generic
             && min == 1
             && max == 1

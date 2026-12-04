@@ -1519,3 +1519,23 @@ fn a_mandatory_wide_card_choice_needs_no_house_fallback() {
     assert_eq!(pending.answer_fault(&action), None);
     assert_eq!(house.fallbacks(), 0);
 }
+
+#[test]
+fn a_wide_reveal_during_payment_can_make_mana_instead_of_declining() {
+    let mut v = view(0, &[20, 20], vec![]);
+    v.owed = Some(baylee_core::mana::ManaPayment::Fixed(baylee_core::mana!(
+        "{2}"
+    )));
+    let house = HeuristicAgent::new(AIProfile::EXPERT);
+    let pending = Pending::ChooseCards {
+        player: v.seat,
+        options: (1..=256).map(obj).collect(),
+        min: 0,
+        max: 256,
+        prompt: ChoicePrompt::RevealHandCards,
+        total: None,
+    };
+    let action = house.act(&v, &pending);
+    assert!(matches!(action, PlayerAction::ChooseObjects { objects } if objects.len() == 256));
+    assert_eq!(house.fallbacks(), 0);
+}
