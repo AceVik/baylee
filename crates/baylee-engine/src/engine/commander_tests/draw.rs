@@ -230,6 +230,17 @@ fn commander_draw_stops_at_the_second_or_third_card_and_accepts_either_answer() 
             );
             assert!(engine.pending_for(THEM).is_none());
             assert!(engine.apply(THEM, PlayerAction::YesNo(redirect)).is_err());
+            assert!(
+                engine
+                    .apply(
+                        ME,
+                        PlayerAction::ChooseObjects {
+                            objects: vec![card]
+                        }
+                    )
+                    .is_err()
+            );
+            assert!(ask(&engine, card));
 
             engine.apply(ME, PlayerAction::YesNo(redirect)).unwrap();
             assert!(stack_is_empty(&engine));

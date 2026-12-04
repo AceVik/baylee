@@ -1694,7 +1694,9 @@ impl GameState {
             return self.next_draw_offer();
         }
         match replacement {
-            DrawReplacement::Skip(_) | DrawReplacement::Deny { .. } => {}
+            DrawReplacement::Skip(_)
+            | DrawReplacement::Deny { .. }
+            | DrawReplacement::Commander(_) => {}
             DrawReplacement::Wish(effect) => {
                 self.draw_wish_answered(player, effect, chosen.first().copied());
             }
