@@ -64,10 +64,14 @@ fn graveyard_arrivals_accept_command_emblems_and_refuse_delayed_watches() {
     let once = "Name:Last Mark\nManaCost:B\nTypes:Instant\n\
          A:SP$ DelayedTrigger | Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Card.OppOwn | ThisTurn$ True | Execute$ Mark\n\
          SVar:Mark:DB$ GainLife | LifeAmount$ 1";
-    for delayed in [recurring, once] {
+    for (name, delayed) in [
+        ("recurring Effect", recurring),
+        ("one-shot DelayedTrigger", once),
+    ] {
         assert_eq!(
             refusal_reason(&parse(delayed), &cats(), None).as_deref(),
             Some("a delayed trigger on a graveyard arrival"),
+            "{name}",
         );
     }
 }

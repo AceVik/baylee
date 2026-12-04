@@ -3169,6 +3169,17 @@ impl Tx<'_> {
                 effects
             }
         };
+        // Effect handlers may fall back to another lowering. Check the
+        // selected registration as well as the direct delayed-trigger reader.
+        if effects.iter().any(|effect| {
+            effect.contains(
+                "DelayedTriggerWhen::OnTrigger { trigger: &Trigger::CardPutIntoGraveyard(",
+            ) || effect.contains(
+                "DelayedTriggerWhen::OnTrigger { trigger: &Trigger::SelfPutIntoGraveyard,",
+            )
+        }) {
+            return self.deny("a delayed trigger on a graveyard arrival".to_string());
+        }
         // A remembered-object condition gates the payment question as well as
         // the zone change: do not ask any player to pay when no captured object
         // matches. Other lines retain their established condition/payment order.
