@@ -102,6 +102,13 @@ impl super::Agents {
 
     /// Least busy compatible agent, deterministic tie break, and its exact artifact.
     /// Retained certified v1 challenges freeze a build; ordinary games use this release.
+    ///
+    /// A challenge's build is the whole of its contract beside the variant
+    /// its preset needs and this gateway's protocol: that build's rules, AI
+    /// generation and features are what certified the task, and they are
+    /// that build's own, not this release's. Asking a retained engine for
+    /// this release's AI generation refused every task the moment the house
+    /// AI moved on (0.3.1, generation 33), and no Daily or Weekly started.
     pub(crate) fn pick_variant(
         &self,
         variant: Variant,
@@ -117,9 +124,6 @@ impl super::Agents {
                         identity.valid()
                             && identity.build == build
                             && identity.variant == expected.variant
-                            && identity.features == expected.features
-                            && identity.rules == expected.rules
-                            && identity.ai == expected.ai
                     } else {
                         **identity == expected
                     }
@@ -133,6 +137,24 @@ impl super::Agents {
                     .then_with(|| id_a.cmp(id_b))
             })
             .map(|(id, _, engine)| (id.clone(), engine.clone()))
+    }
+}
+
+impl super::Agents {
+    /// The builds of every connected competitive (`standard-loops`) engine,
+    /// with each one's AI, for the log line of a challenge no agent can run.
+    /// Builds and generations only: no path, name or address.
+    pub(crate) fn standard_loops_builds(&self) -> Vec<String> {
+        let mut builds: Vec<String> = self
+            .connected
+            .values()
+            .flat_map(|agent| &agent.engines)
+            .filter(|identity| identity.variant == Variant::StandardLoops)
+            .map(|identity| format!("{} [{}]", identity.build, identity.ai))
+            .collect();
+        builds.sort();
+        builds.dedup();
+        builds
     }
 }
 

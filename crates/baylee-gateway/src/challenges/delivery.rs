@@ -11,25 +11,55 @@ impl Drop for Worker {
     }
 }
 
+/// Why this gateway does not own the challenges, as last logged.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unowned {
+    /// Another connection holds the advisory lock.
+    Held,
+    /// The database did not answer in time, or refused.
+    Unreachable,
+}
+
 pub(crate) fn start(state: Shared) -> Worker {
     let retained = state.clone();
     Worker(
         tokio::spawn(async move {
             let mut every = tokio::time::interval(Duration::from_secs(10));
             every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            // Said once per change, not every ten seconds: without ownership
+            // every Daily and Weekly start is refused as "not ready".
+            let mut said = None;
             loop {
                 every.tick().await;
                 if !state.central.get().is_some_and(|bridge| bridge.official()) {
                     continue;
                 }
-                let Ok(Ok(Some(mut owner))) = tokio::time::timeout(
+                let acquired = tokio::time::timeout(
                     Duration::from_secs(5),
                     baylee_db::challenges::Owner::acquire(&state.db),
                 )
-                .await
-                else {
-                    continue;
+                .await;
+                let mut owner = match acquired {
+                    Ok(Ok(Some(owner))) => owner,
+                    Ok(Ok(None)) => {
+                        if said.replace(Unowned::Held) != Some(Unowned::Held) {
+                            tracing::warn!(
+                                "another database connection owns the challenges; Daily and Weekly starts are refused until it lets go"
+                            );
+                        }
+                        continue;
+                    }
+                    Ok(Err(_)) | Err(_) => {
+                        if said.replace(Unowned::Unreachable) != Some(Unowned::Unreachable) {
+                            tracing::warn!(
+                                "challenge ownership could not be asked of the database; Daily and Weekly starts are refused"
+                            );
+                        }
+                        continue;
+                    }
                 };
+                said = None;
+                tracing::info!("this gateway owns the challenges");
                 state.challenge_owner.store(true, Ordering::Release);
                 owned(&state, &mut owner).await;
                 state.challenge_owner.store(false, Ordering::Release);
