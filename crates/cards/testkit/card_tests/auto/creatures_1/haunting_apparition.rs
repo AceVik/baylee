@@ -25,15 +25,7 @@ fn haunting_apparition_counts_green_creature_cards_only_in_the_chosen_graveyard(
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, owner);
-    lk::float(
-        &mut engine,
-        owner,
-        &[
-            (ManaColor::Red, 2),
-            (ManaColor::Blue, 1),
-            (ManaColor::Black, 4),
-        ],
-    );
+    lk::float(&mut engine, owner, &[(ManaColor::Red, 2)]);
     cast_with_floating(&mut engine, owner, PYROCLASM);
     pass_until(
         &mut engine,
@@ -45,6 +37,15 @@ fn haunting_apparition_counts_green_creature_cards_only_in_the_chosen_graveyard(
     assert_eq!(
         pt(&engine, in_hand(&engine, owner, apparition).unwrap()),
         (1, 2)
+    );
+    lk::float(
+        &mut engine,
+        owner,
+        &[
+            (ManaColor::Blue, 1),
+            (ManaColor::Black, 1),
+            (ManaColor::Colorless, 1),
+        ],
     );
     cast_with_floating(&mut engine, owner, apparition);
     assert_eq!(pt(&engine, on_stack(&engine, apparition).unwrap()), (1, 2));
@@ -64,6 +65,7 @@ fn haunting_apparition_counts_green_creature_cards_only_in_the_chosen_graveyard(
     let creature = on_battlefield(&engine, owner, apparition).unwrap();
     assert_eq!(pt(&engine, creature), (2, 2));
     let wurm = on_battlefield(&engine, chosen, CRAW_WURM).unwrap();
+    lk::float(&mut engine, owner, &[(ManaColor::Black, 2)]);
     cast_with_floating(&mut engine, owner, TERROR);
     aim_at(&mut engine, owner, wurm);
     pass_until(&mut engine, |e| at_rest(e, owner));
