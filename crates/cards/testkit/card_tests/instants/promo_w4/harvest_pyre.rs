@@ -42,7 +42,7 @@ fn harvest_pyre_exiles_x_from_graveyard_and_deals_x_to_target_creature() {
             }
             Pending::ChooseTargets { .. } => lk::aim(&mut engine, &[golem], &[]),
             Pending::ChooseCards { max, .. } => {
-                let take = usize::from(max).min(remaining.len());
+                let take = (max as usize).min(remaining.len());
                 let pick: Vec<ObjectId> = remaining.drain(..take).collect();
                 engine
                     .apply(P0, PlayerAction::ChooseObjects { objects: pick })

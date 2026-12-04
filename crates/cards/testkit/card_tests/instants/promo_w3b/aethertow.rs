@@ -101,7 +101,7 @@ fn aethertow_puts_attackers_on_top_and_conspire_copies_to_tuck_two() {
                 }
             }
             Pending::ChooseCards { options, min, .. } => {
-                let pick = options.iter().copied().take(usize::from(*min)).collect();
+                let pick = options.iter().copied().take(*min as usize).collect();
                 Some(PlayerAction::ChooseObjects { objects: pick })
             }
             _ => None,

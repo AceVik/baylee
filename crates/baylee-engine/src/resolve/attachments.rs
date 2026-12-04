@@ -423,7 +423,7 @@ pub(super) fn move_all_attachments(
     Some(super::Pending::ChooseCards {
         player: you,
         options,
-        min: u8::from(!optional),
+        min: u32::from(!optional),
         max: 1,
         prompt: crate::choice::ChoicePrompt::Generic,
         total: None,
@@ -723,7 +723,7 @@ pub(super) fn relocate_attachment(
     Some(super::Pending::ChooseCards {
         player: chooser_player,
         options,
-        min: u8::from(!optional),
+        min: u32::from(!optional),
         max: 1,
         prompt,
         total: None,

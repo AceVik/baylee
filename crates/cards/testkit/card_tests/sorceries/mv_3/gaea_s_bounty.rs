@@ -47,7 +47,7 @@ fn gaea_s_bounty_searches_library_for_up_to_two_forests_to_hand() {
                 .subtypes
                 .contains(baylee_core::generated::subtypes::land::FOREST)
         }));
-        let picks = options.into_iter().take(usize::from(max)).collect();
+        let picks = options.into_iter().take(max as usize).collect();
         engine
             .apply(p0, PlayerAction::ChooseObjects { objects: picks })
             .unwrap();

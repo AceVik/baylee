@@ -258,7 +258,7 @@ fn fallback(view: &PlayerView, pending: &Pending) -> Option<PlayerAction> {
             .or(options.first())
             .map(|p| PlayerAction::ChoosePlayer(*p)),
         Pending::ChooseCards { options, min, .. } => Some(PlayerAction::ChooseObjects {
-            objects: options.iter().copied().take(usize::from(*min)).collect(),
+            objects: options.iter().copied().take(*min as usize).collect(),
         }),
         Pending::ChooseTargets {
             options,
@@ -487,7 +487,7 @@ fn a_disturb_card_is_priced_at_its_disturb_cost() {
                 Some(PlayerAction::ChooseObjects {
                     objects: std::iter::once(hermit)
                         .chain(options.iter().copied().filter(|id| *id != hermit))
-                        .take(usize::from(*min))
+                        .take(*min as usize)
                         .collect(),
                 })
             }
@@ -526,7 +526,7 @@ fn a_graveyard_activation_is_reached_for() {
             Some(PlayerAction::ChooseObjects {
                 objects: std::iter::once(temple)
                     .chain(options.iter().copied().filter(|id| *id != temple))
-                    .take(usize::from(*min))
+                    .take(*min as usize)
                     .collect(),
             })
         }

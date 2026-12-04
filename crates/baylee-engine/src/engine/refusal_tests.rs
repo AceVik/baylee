@@ -316,7 +316,7 @@ pub(super) fn offered(
             total,
             ..
         } => {
-            let (min, max) = (usize::from(*min), usize::from(*max).min(options.len()));
+            let (min, max) = (*min as usize, (*max as usize).min(options.len()));
             for _ in 0..4 {
                 let count = if max >= min {
                     min + dice.below(max - min + 1)
@@ -704,7 +704,7 @@ fn malformed(pending: &Pending) -> Option<String> {
     match pending {
         Pending::ChooseCards {
             options, min, max, ..
-        } if usize::from(*min) > options.len() || min > max => Some(format!(
+        } if *min as usize > options.len() || min > max => Some(format!(
             "ChooseCards min {min} max {max} over {} options",
             options.len()
         )),

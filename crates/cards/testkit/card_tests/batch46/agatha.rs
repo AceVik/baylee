@@ -590,7 +590,7 @@ fn batch46_palace_copies_a_granted_ability_even_after_tidebinder_counters_the_or
             else {
                 break;
             };
-            let count = usize::from(min);
+            let count = min as usize;
             e.apply(
                 player,
                 PlayerAction::ChooseObjects {

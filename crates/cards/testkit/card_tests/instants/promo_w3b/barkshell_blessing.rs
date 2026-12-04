@@ -70,7 +70,7 @@ fn barkshell_blessing_pumps_two_creatures_via_conspire_until_eot() {
                 }
             }
             Pending::ChooseCards { options, min, .. } => {
-                let pick = options.iter().copied().take(usize::from(*min)).collect();
+                let pick = options.iter().copied().take(*min as usize).collect();
                 Some(PlayerAction::ChooseObjects { objects: pick })
             }
             _ => None,

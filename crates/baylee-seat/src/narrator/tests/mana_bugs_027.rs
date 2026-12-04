@@ -78,7 +78,7 @@ fn pass_until(session: &mut Session, mut stop: impl FnMut(&Session) -> bool) {
             Pending::ChooseCards {
                 min, ref options, ..
             } => PlayerAction::ChooseObjects {
-                objects: options.iter().take(usize::from(min)).copied().collect(),
+                objects: options.iter().take(min as usize).copied().collect(),
             },
             Pending::YesNo { .. } => PlayerAction::YesNo(false),
             _ => panic!("unexpected prompt in pass_until"),

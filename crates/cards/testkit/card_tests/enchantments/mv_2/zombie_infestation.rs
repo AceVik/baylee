@@ -31,7 +31,7 @@ fn zombie_infestation_discards_two_cards_to_create_zombie_token() {
         e.apply(
             p0,
             PlayerAction::ChooseObjects {
-                objects: options[..usize::from(min)].to_vec(),
+                objects: options[..min as usize].to_vec(),
             },
         )
         .unwrap();

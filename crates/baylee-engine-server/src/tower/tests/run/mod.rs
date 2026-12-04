@@ -99,7 +99,7 @@ fn advance(game: &mut Game) {
     } = pending
     {
         PlayerAction::ChooseObjects {
-            objects: options.iter().copied().take(usize::from(*min)).collect(),
+            objects: options.iter().copied().take(*min as usize).collect(),
         }
     } else if let Pending::DiscardChoice { count, .. } = pending {
         PlayerAction::ChooseObjects {

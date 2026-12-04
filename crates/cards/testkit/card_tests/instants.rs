@@ -889,11 +889,7 @@ pub fn realms_search(
     assert_eq!(prompt, ChoicePrompt::SearchLibrary);
     // "Up to four", and a counted choice is fitted to what it offers
     // (CR 609.3): four of five names, two of two.
-    assert_eq!(
-        (min, usize::from(max)),
-        (0, options.len().min(4)),
-        "up to four"
-    );
+    assert_eq!((min, max as usize), (0, options.len().min(4)), "up to four");
     let mut names: Vec<_> = options
         .iter()
         .map(|id| engine.state().object(*id).unwrap().characteristics().name)

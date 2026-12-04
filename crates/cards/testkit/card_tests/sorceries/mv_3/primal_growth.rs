@@ -94,7 +94,7 @@ fn primal_growth_sacrifices_creature_for_kicker_to_fetch_two_untapped_basics() {
                 kicked.apply(player, PlayerAction::PassPriority).unwrap();
             }
             Pending::ChooseCards { options, max, .. } => {
-                let take = usize::from(max).min(2 - fetched.len());
+                let take = (max as usize).min(2 - fetched.len());
                 let picks: Vec<ObjectId> = options.into_iter().take(take).collect();
                 fetched.extend_from_slice(&picks);
                 kicked

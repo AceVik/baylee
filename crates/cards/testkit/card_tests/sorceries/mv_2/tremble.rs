@@ -30,7 +30,7 @@ fn tremble_makes_each_player_sacrifice_a_land() {
         e.apply(
             player,
             PlayerAction::ChooseObjects {
-                objects: options[..usize::from(min)].to_vec(),
+                objects: options[..min as usize].to_vec(),
             },
         )
         .unwrap();

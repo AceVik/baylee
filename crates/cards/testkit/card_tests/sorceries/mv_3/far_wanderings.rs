@@ -70,7 +70,7 @@ fn far_wanderings_fetches_one_tapped_basic_or_up_to_three_with_threshold() {
                 thresh.apply(player, PlayerAction::PassPriority).unwrap();
             }
             Pending::ChooseCards { options, max, .. } => {
-                let take = usize::from(max).min(3 - fetched.len());
+                let take = (max as usize).min(3 - fetched.len());
                 let picks: Vec<ObjectId> = options.into_iter().take(take).collect();
                 fetched.extend_from_slice(&picks);
                 thresh

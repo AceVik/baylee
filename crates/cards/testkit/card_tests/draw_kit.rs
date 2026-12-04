@@ -193,9 +193,9 @@ pub struct Question {
     /// What may be named.
     pub options: Vec<ObjectId>,
     /// How few.
-    pub min: u8,
+    pub min: u32,
     /// How many.
-    pub max: u8,
+    pub max: u32,
     /// What it is about.
     pub prompt: ChoicePrompt,
 }

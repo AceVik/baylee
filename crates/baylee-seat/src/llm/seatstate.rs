@@ -837,7 +837,7 @@ impl Seat {
                 prompt,
                 ..
             } if same && pays_a_cost(prompt) => {
-                if options.len() <= usize::from(*min) {
+                if options.len() <= *min as usize {
                     return Some(PlayerAction::ChooseObjects {
                         objects: options.clone(),
                     });

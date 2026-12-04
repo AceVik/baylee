@@ -78,7 +78,7 @@ fn cabal_inquisitor_threshold_and_sorcery_timing_gates_and_discard() {
                 "must only exile from your own graveyard"
             );
         }
-        let take = usize::from(min);
+        let take = min as usize;
         engine
             .apply(
                 P0,

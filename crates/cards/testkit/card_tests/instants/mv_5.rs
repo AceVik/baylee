@@ -164,7 +164,7 @@ fn settle_asked(engine: &mut Engine<RegistryLookup>) -> Vec<Pending> {
                 min,
                 ..
             } => {
-                let objects = options.iter().copied().take(usize::from(min)).collect();
+                let objects = options.iter().copied().take(min as usize).collect();
                 engine
                     .apply(player, PlayerAction::ChooseObjects { objects })
                     .unwrap();

@@ -124,7 +124,7 @@ fn three_steps_ahead_copied_draws_and_discards_twice() {
         {
             assert_eq!(player, p0);
             discards += 1;
-            let objects = options.into_iter().take(usize::from(min)).collect();
+            let objects = options.into_iter().take(min as usize).collect();
             engine
                 .apply(p0, PlayerAction::ChooseObjects { objects })
                 .unwrap();

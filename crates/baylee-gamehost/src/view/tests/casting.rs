@@ -292,7 +292,7 @@ fn a_printed_flashback_is_priced_at_its_printed_cost() {
                     .apply(
                         player,
                         PlayerAction::ChooseObjects {
-                            objects: options[..usize::from(min)].to_vec(),
+                            objects: options[..min as usize].to_vec(),
                         },
                     )
                     .expect("two of the four looked at");

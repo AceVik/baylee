@@ -51,7 +51,7 @@ fn top_card_land_choices_are_private_optional_and_leave_unchosen_cards_untouched
                         unreachable!()
                     };
                     assert_eq!(options.contains(&card), matches);
-                    assert_eq!(*max, u8::from(matches));
+                    assert_eq!(*max, u32::from(matches));
                     let accepted = matches && take;
                     let since = e.state().journal.last_seq();
                     e.apply(

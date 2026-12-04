@@ -50,7 +50,7 @@ fn barter_in_blood_makes_each_player_sacrifice_two_creatures() {
                 let objects = if player == p0 {
                     vec![p0_giant]
                 } else {
-                    options.into_iter().take(usize::from(min)).collect()
+                    options.into_iter().take(min as usize).collect()
                 };
                 engine
                     .apply(player, PlayerAction::ChooseObjects { objects })

@@ -45,7 +45,7 @@ fn cast_and_amplify(
     {
         assert_eq!(player, P0);
         assert_eq!(min, 0);
-        assert_eq!(usize::from(max), options.len());
+        assert_eq!(max as usize, options.len());
         for &bad in excluded {
             if let Some(bad_id) = in_hand(engine, P0, bad) {
                 assert!(

@@ -256,7 +256,7 @@ fn ojer_kaslem_cannot_put_two_creature_cards_or_two_land_cards_onto_the_battlefi
                     .iter()
                     .copied()
                     .filter(|id| creatures.contains(id) || lands.contains(id))
-                    .take(usize::from(max))
+                    .take(max as usize)
                     .collect();
                 let accepted = engine
                     .apply(player, PlayerAction::ChooseObjects { objects: greedy })
@@ -265,7 +265,7 @@ fn ojer_kaslem_cannot_put_two_creature_cards_or_two_land_cards_onto_the_battlefi
                     let mut fitting: Vec<ObjectId> = Vec::new();
                     fitting.extend(options.iter().copied().find(|id| creatures.contains(id)));
                     fitting.extend(options.iter().copied().find(|id| lands.contains(id)));
-                    fitting.truncate(usize::from(max));
+                    fitting.truncate(max as usize);
                     engine
                         .apply(player, PlayerAction::ChooseObjects { objects: fitting })
                         .expect("one creature card and one land card is what the card allows");

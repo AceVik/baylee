@@ -37,7 +37,7 @@ fn cast_mind_rot_with_confessor_answers(
                 min,
                 ..
             } => {
-                let pick: Vec<ObjectId> = options.into_iter().take(usize::from(min)).collect();
+                let pick: Vec<ObjectId> = options.into_iter().take(min as usize).collect();
                 e.apply(player, PlayerAction::ChooseObjects { objects: pick })
                     .unwrap();
             }

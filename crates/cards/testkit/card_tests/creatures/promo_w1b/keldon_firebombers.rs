@@ -28,7 +28,7 @@ fn resolve_firebombers(e: &mut Engine<RegistryLookup>) {
                 ..
             } => {
                 assert_eq!(min, max, "player keeps exact clamped count of lands");
-                let keep: Vec<ObjectId> = options.into_iter().take(usize::from(min)).collect();
+                let keep: Vec<ObjectId> = options.into_iter().take(min as usize).collect();
                 e.apply(player, PlayerAction::ChooseObjects { objects: keep })
                     .unwrap();
             }

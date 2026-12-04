@@ -74,7 +74,7 @@ fn drive(
                     chosen = options
                         .iter()
                         .copied()
-                        .take(usize::from(min).max(1))
+                        .take((min as usize).max(1))
                         .collect();
                 }
                 (player, PlayerAction::ChooseObjects { objects: chosen })

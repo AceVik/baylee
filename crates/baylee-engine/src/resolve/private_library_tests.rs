@@ -336,7 +336,7 @@ fn mandatory_unfiltered_search_exiles_exactly_available_cards_for_library_owner(
                 player, min, max, ..
             }) => {
                 assert_eq!(player, PlayerId::new(1));
-                assert_eq!((min, max), (size.min(3) as u8, size.min(3) as u8));
+                assert_eq!((min, max), (size.min(3) as u32, size.min(3) as u32));
                 assert!(matches!(
                     resume(&mut state, &mut res, &cards[..size.min(3)]),
                     Flow::Complete

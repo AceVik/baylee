@@ -122,7 +122,7 @@ fn wildfire_sacrifices_all_lands_when_a_player_controls_fewer_than_four() {
                 min,
                 ..
             } => {
-                let chosen = options.into_iter().take(usize::from(min)).collect();
+                let chosen = options.into_iter().take(min as usize).collect();
                 engine
                     .apply(player, PlayerAction::ChooseObjects { objects: chosen })
                     .unwrap();

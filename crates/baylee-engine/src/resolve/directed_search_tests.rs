@@ -49,7 +49,7 @@ fn controller_searches_other_library_and_owner_receives_exact_required_cards() {
                 ..
             }) => {
                 assert_eq!(player, PlayerId::new(0));
-                assert_eq!((min, max), (size.min(3) as u8, size.min(3) as u8));
+                assert_eq!((min, max), (size.min(3) as u32, size.min(3) as u32));
                 assert_eq!(options.len(), size);
                 assert!(matches!(
                     resume(&mut state, &mut res, &cards[..size.min(3)]),

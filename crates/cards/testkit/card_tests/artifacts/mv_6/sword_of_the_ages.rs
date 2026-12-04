@@ -110,7 +110,7 @@ fn fire_the_sword(
                     .iter()
                     .copied()
                     .filter(|o| sacrifice.contains(o))
-                    .take(usize::from(max))
+                    .take(max as usize)
                     .collect();
                 assert_eq!(
                     picks.len(),
@@ -118,7 +118,7 @@ fn fire_the_sword(
                     "every creature the test sacrifices is on the menu {options:?}"
                 );
                 assert!(
-                    picks.len() >= usize::from(min),
+                    picks.len() >= min as usize,
                     "the answer is at least the {min} the question needs"
                 );
                 menu.sacrifice = Some(options);

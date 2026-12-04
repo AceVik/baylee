@@ -50,7 +50,7 @@ fn entry_payment_lands_stay_out_until_the_whole_sacrifice_is_paid() {
             if accept {
                 assert!(
                     matches!(e.pending(), Pending::ChooseCards { options, min, max, .. }
-                    if options.len() == count && usize::from(*min) == count && usize::from(*max) == count)
+                    if options.len() == count && *min as usize == count && *max as usize == count)
                 );
                 choose(&mut e, victims.clone());
             }

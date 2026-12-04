@@ -54,7 +54,7 @@ fn discard(engine: &mut Engine<RegistryLookup>, seat: PlayerId, hand: &[ObjectId
     assert_eq!(player, seat, "this seat is asked");
     assert_eq!(options.len(), hand.len(), "every card in hand is offered");
     assert_eq!(min, 0, "up to: none is allowed");
-    assert_eq!(usize::from(max), hand.len().min(3), "up to three");
+    assert_eq!(max as usize, hand.len().min(3), "up to three");
     engine
         .apply(
             seat,

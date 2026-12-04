@@ -63,7 +63,7 @@ fn hecatomb_etb_sacrifices_four_creatures_and_taps_swamp_to_deal_one_damage() {
                 let chosen: Vec<_> = [c1, c2, c3, c4]
                     .into_iter()
                     .filter(|id| options.contains(id))
-                    .take(usize::from(max))
+                    .take(max as usize)
                     .collect();
                 engine
                     .apply(player, PlayerAction::ChooseObjects { objects: chosen })

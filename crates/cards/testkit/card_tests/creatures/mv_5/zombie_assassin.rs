@@ -64,7 +64,7 @@ fn zombie_assassin_exiles_two_graveyard_cards_and_itself_to_destroy_nonblack_cre
         e.apply(
             p0,
             PlayerAction::ChooseObjects {
-                objects: options[..usize::from(min)].to_vec(),
+                objects: options[..min as usize].to_vec(),
             },
         )
         .unwrap();

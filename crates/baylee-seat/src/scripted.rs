@@ -214,7 +214,7 @@ pub fn least_answer(
             objects: first(1, options),
         },
         Pending::ChooseCards { options, min, .. } => PlayerAction::ChooseObjects {
-            objects: first(usize::from(*min), options),
+            objects: first(*min as usize, options),
         },
         Pending::ChooseTargets {
             options,

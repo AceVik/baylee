@@ -111,7 +111,7 @@ fn choose_the_first(engine: &mut Engine<RegistryLookup>, player: PlayerId) {
         .apply(
             player,
             PlayerAction::ChooseObjects {
-                objects: options[..usize::from(min)].to_vec(),
+                objects: options[..min as usize].to_vec(),
             },
         )
         .unwrap();

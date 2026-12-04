@@ -1581,7 +1581,7 @@ fn wave17c_one_or_more_cards_discarded_and_double_pt() {
                     .apply(
                         player,
                         PlayerAction::ChooseObjects {
-                            objects: options[..usize::from(min)].to_vec(),
+                            objects: options[..min as usize].to_vec(),
                         },
                     )
                     .unwrap();

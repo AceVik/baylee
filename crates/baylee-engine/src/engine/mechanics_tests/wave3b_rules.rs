@@ -298,7 +298,7 @@ fn the_sacrificed_creatures_total_power_is_dealt_then_they_are_exiled() {
                     .iter()
                     .copied()
                     .filter(|o| [brute, sprite].contains(o))
-                    .take(usize::from(min))
+                    .take(min as usize)
                     .collect();
                 engine
                     .apply(me(), PlayerAction::ChooseObjects { objects: picks })

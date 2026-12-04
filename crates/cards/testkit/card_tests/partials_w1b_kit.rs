@@ -200,7 +200,7 @@ pub fn choose_cards(pending: &Pending, wanted: &[ObjectId]) -> Option<PlayerActi
         .iter()
         .copied()
         .filter(|id| wanted.contains(id))
-        .take(usize::from(*max))
+        .take(*max as usize)
         .collect();
     Some(PlayerAction::ChooseObjects { objects })
 }

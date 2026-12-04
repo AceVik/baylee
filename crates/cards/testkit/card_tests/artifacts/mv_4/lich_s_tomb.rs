@@ -40,7 +40,7 @@ fn bolt_p0_and_sacrifice(engine: &mut Engine<RegistryLookup>, mtn: ObjectId, tom
         assert_eq!(player, p0);
         assert_eq!(min, max, "must choose exact count to keep");
         // Simultaneous selection asks which permanents to KEEP (total - life_lost).
-        let keep = usize::from(min);
+        let keep = min as usize;
         let mut chosen = Vec::with_capacity(keep);
         if keep > 0 && options.contains(&tomb) {
             chosen.push(tomb);

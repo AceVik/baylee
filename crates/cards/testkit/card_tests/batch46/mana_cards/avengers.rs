@@ -138,7 +138,7 @@ fn batch46_avengers_tower_handles_short_library_no_hero_and_declined_hero() {
             unreachable!()
         };
         assert_eq!(options.contains(&goblin), nexus);
-        assert_eq!(*max, u8::from(nexus));
+        assert_eq!(*max, u32::from(nexus));
         choose(&mut e, if take { vec![goblin] } else { vec![] });
         pass_until(&mut e, stack_is_empty);
         assert_eq!(

@@ -88,7 +88,7 @@ fn run(
                         .filter(|(seat, _)| *seat == player)
                         .flat_map(|(_, v)| v.iter().copied())
                         .filter(|o| options.contains(o))
-                        .take(usize::from(max))
+                        .take(max as usize)
                         .collect()
                 } else if tap {
                     options.clone()

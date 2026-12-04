@@ -180,7 +180,7 @@ fn palace_mana(e: &mut Engine<RegistryLookup>) {
         else {
             break;
         };
-        let n = usize::from(min);
+        let n = min as usize;
         assert!(n > 0);
         e.apply(
             player,

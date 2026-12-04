@@ -292,7 +292,7 @@ fn looting_vault_counts_zero_and_more_than_255_deaths_without_partial_discards()
             );
             let mut chosen = options;
             chosen.sort_by_key(|id| (*id != bear, *id));
-            chosen.truncate(usize::from(min));
+            chosen.truncate(min as usize);
             total += chosen.len();
             e.apply(P0, PlayerAction::ChooseObjects { objects: chosen })
                 .unwrap();

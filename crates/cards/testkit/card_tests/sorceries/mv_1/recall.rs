@@ -66,10 +66,10 @@ fn play_out(
             .iter()
             .copied()
             .filter(|o| options.contains(o))
-            .take(usize::from(max))
+            .take(max as usize)
             .collect();
         assert!(
-            picks.len() >= usize::from(min),
+            picks.len() >= min as usize,
             "the answer this test has ({picks:?}) is short of what the menu \
              requires: min {min}, options {options:?}"
         );

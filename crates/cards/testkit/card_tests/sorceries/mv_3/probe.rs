@@ -28,7 +28,7 @@ fn settle_discards(engine: &mut Engine<RegistryLookup>) -> Vec<(PlayerId, u8)> {
             } => {
                 assert_eq!(min, max);
                 asked.push((player, min));
-                let chosen = options.into_iter().take(usize::from(min)).collect();
+                let chosen = options.into_iter().take(min as usize).collect();
                 engine
                     .apply(player, PlayerAction::ChooseObjects { objects: chosen })
                     .unwrap();
