@@ -177,12 +177,12 @@ fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
         },
         draw: None,
     };
-    assert!(validate_strict_raw(&choice, &answer, &[]).is_ok());
+    assert!(validate_strict_raw(&choice, &answer, None, &[]).is_ok());
     answer.provenance.source = SourceKind4::House;
-    assert!(validate_strict_raw(&choice, &answer, &[]).is_err());
+    assert!(validate_strict_raw(&choice, &answer, None, &[]).is_err());
     answer.provenance.source = SourceKind4::Forced;
-    assert!(validate_strict_raw(&choice, &answer, &[]).is_err());
-    assert!(validate_strict_raw(&unique, &answer, &[]).is_ok());
+    assert!(validate_strict_raw(&choice, &answer, None, &[]).is_err());
+    assert!(validate_strict_raw(&unique, &answer, None, &[]).is_ok());
     let mut combat = Pending::ChooseAttackers {
         player: ME,
         attackers: vec![],
@@ -193,11 +193,11 @@ fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
         limits: vec![],
     };
     answer.action = PlayerAction::DeclareAttackers { attackers: vec![] };
-    assert!(validate_strict_raw(&combat, &answer, &[]).is_ok());
+    assert!(validate_strict_raw(&combat, &answer, None, &[]).is_ok());
     if let Pending::ChooseAttackers { attackers, .. } = &mut combat {
         attackers.push(baylee_core::ids::ObjectId::new(1, 0));
     }
-    assert!(validate_strict_raw(&combat, &answer, &[]).is_err());
+    assert!(validate_strict_raw(&combat, &answer, None, &[]).is_err());
     let target = baylee_core::ids::ObjectId::new(2, 0);
     let mut targeting = Pending::ChooseTargets {
         player: ME,
@@ -210,11 +210,11 @@ fn strict_raw_accepts_only_policy_or_proven_unique_actions() {
     answer.action = PlayerAction::ChooseObjects {
         objects: vec![target],
     };
-    assert!(validate_strict_raw(&targeting, &answer, &[]).is_ok());
+    assert!(validate_strict_raw(&targeting, &answer, None, &[]).is_ok());
     if let Pending::ChooseTargets { min, .. } = &mut targeting {
         *min = 0;
     }
-    assert!(validate_strict_raw(&targeting, &answer, &[]).is_err());
+    assert!(validate_strict_raw(&targeting, &answer, None, &[]).is_err());
 }
 
 #[test]

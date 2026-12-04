@@ -188,11 +188,19 @@ pub struct LiveSeat4<B = NetPlayer4> {
 fn validate_strict_raw(
     pending: &Pending,
     answer: &LiveAnswer4,
+    casting: Option<baylee_core::ids::ObjectId>,
     triggers: &[baylee_view::OrderedTrigger],
 ) -> anyhow::Result<()> {
-    ensure!(answer.draw.is_none(), "strict raw rejects the live draw heuristic");
+    ensure!(
+        answer.draw.is_none(),
+        "strict raw rejects the live draw heuristic"
+    );
     crate::netplay4::strict::validate_strict_answer(
-        pending, &answer.action, answer.provenance.source, triggers,
+        pending,
+        &answer.action,
+        answer.provenance.source,
+        casting,
+        triggers,
     )
 }
 
@@ -555,12 +563,24 @@ impl<B: Brain4> LiveSeat4<B> {
                 self.brain
                     .answer(view.as_ref(), &question.pending, &self.teams)?
             };
+            // The view the brain answered: a take-back is offered only where
+            // it names the cast (`answer_fault_in_view`).
             ensure!(
-                question.pending.answer_fault(&answer.action).is_none(),
+                crate::netplay4::strict::answer_fault_in_view(
+                    &question.pending,
+                    view.casting,
+                    &answer.action,
+                )
+                .is_none(),
                 "brain returned an invalid offered answer"
             );
             if self.strict_raw {
-                validate_strict_raw(&question.pending, &answer, &view.trigger_order)?;
+                validate_strict_raw(
+                    &question.pending,
+                    &answer,
+                    view.casting,
+                    &view.trigger_order,
+                )?;
             }
             ensure!(
                 answer.provenance.source != SourceKind4::External,

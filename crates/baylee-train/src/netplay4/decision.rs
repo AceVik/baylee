@@ -208,10 +208,7 @@ impl NetPlayer4 {
                 scalar_norm: 0.0,
             };
             let (action, source) = decode_action4(&cands, view, pending, &forced_target)
-                .filter(|a| {
-                    (matches!(a, PlayerAction::CancelCast) && view.casting.is_some())
-                        || pending.answer_fault(a).is_none()
-                })
+                .filter(|a| super::strict::answer_fault_in_view(pending, view.casting, a).is_none())
                 .map_or_else(
                     || {
                         (
