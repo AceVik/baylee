@@ -386,7 +386,9 @@ def main() -> None:
         stopped=bool(progress['terminal'])
         if args.episode_batch and not stopped:
             from .episodes import episode_steps
-            episode_steps(net,optimizer,dataset,prefixes,device,args,progress,source_rows,save)
+            # A step's update cosine measures the trunk from the --init weights, a resume included.
+            episode_steps(net,optimizer,dataset,prefixes,device,args,progress,source_rows,save,
+                          initial=source['state_dict'])
             stopped=True
         for epoch in range(progress['epoch'],args.epochs):
             if stopped:break

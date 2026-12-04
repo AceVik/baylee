@@ -28,8 +28,12 @@ import model4 as M
 from checkpoint4 import rng_state, restore_rng
 from policy_math4 import action_logprob_and_kl
 from policy_training4.drift import Drift
+from training4.partial import HEAD_PREFIXES, OTHER_HEADS, VALUE_HEADS
 from .forward import advance
 from .optimization import behavior_divergence, collection_divergence
+
+#: The policy, other and value heads; the trunk is every parameter outside them (`probe.py`).
+HEADS = HEAD_PREFIXES + OTHER_HEADS + VALUE_HEADS
 
 
 def episode_groups(dataset, games, seed, epoch):
@@ -144,6 +148,42 @@ def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
                      + .5 * totals['value'] / frames)
 
 
+class TrunkUpdate:
+    """`update_cosine_trunk`: the cosine between one step's trunk update and the trunk's
+    displacement from the initial weights before that step. Near 1 the steps keep one direction,
+    near 0 they wander, below 0 a step undoes the earlier ones. None while that displacement is
+    zero, as at a run's first step. The trunk is every parameter outside `HEADS`.
+
+    `initial` is the state dict the run started from (on a resume the `--init` weights, not the
+    resumed ones), else the net's weights now. Its trunk stays on the net's device in FP32, flat;
+    a step costs one flat copy of the trunk before it and one after, and three dot products."""
+
+    def __init__(self, net, initial=None):
+        named = [(name, parameter) for name, parameter in net.named_parameters() if not name.startswith(HEADS)]
+        self.parameters = [parameter for _, parameter in named]
+        self.before = None
+        self.initial = self.flat() if initial is None else torch.cat(
+            [initial[name].detach().reshape(-1) for name, _ in named]).to(
+                device=self.parameters[0].device, dtype=torch.float32)
+
+    @torch.no_grad()
+    def flat(self):
+        return torch.cat([parameter.detach().reshape(-1).float() for parameter in self.parameters])
+
+    def begin(self):
+        """The trunk before a step."""
+        self.before = self.flat()
+
+    @torch.no_grad()
+    def cosine(self):
+        """The cosine of the update since `begin`, whose copy it releases."""
+        before, self.before = self.before, None
+        update = self.flat().sub_(before)
+        displacement = before.sub_(self.initial)
+        norms = float(update.norm()) * float(displacement.norm())
+        return float(update @ displacement) / norms if norms > 0 else None
+
+
 @contextmanager
 def step_matmul(tf32):
     """TF32 matmuls for one optimizer step when asked; the previous settings come back after it,
@@ -165,8 +205,11 @@ def _snapshot(net, optimizer, progress):
                 progress=copy.deepcopy(progress))
 
 
-def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, source, save):
+def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, source, save, initial=None):
     """The epochs of whole-episode steps, gated every `args.audit_every` steps.
+
+    Each step's line carries `update_cosine_trunk` (`TrunkUpdate`), measured from `initial`, the
+    state dict the run started from (else the weights at this call).
 
     A gate is the whole-collection behavior divergence of the certified decisions, with the
     uncertified heads' drift against the frozen source (`policy_training4.drift`), exactly as
@@ -175,6 +218,7 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
     last gated weights, optimizer and RNG, records the rejected steps and stops."""
     audited = _snapshot(net, optimizer, progress)
     pending = []
+    trunk = TrunkUpdate(net, initial)
 
     def gate():
         drift = Drift(source)
@@ -201,12 +245,15 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
             if progress['attempts'] >= args.max_steps:
                 break
             failure = None
+            trunk.begin()
             try:
                 with step_matmul(getattr(args, 'tf32_steps', False)):
                     record = episode_step(net, optimizer, dataset, groups[group_index], prefixes, device,
                                           args.batch_size, args.clip_eps, args.beta_kl)
             except FloatingPointError as error:
                 failure, record = str(error), {}
+            else:
+                record['update_cosine_trunk'] = trunk.cosine()
             progress['attempts'] += 1
             progress['epoch'], progress['next_batch'] = epoch, group_index + 1
             pending.append(dict(epoch=epoch, group=group_index, **record))

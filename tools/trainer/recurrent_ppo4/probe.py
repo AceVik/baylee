@@ -12,10 +12,7 @@ import math
 
 import torch
 
-from training4.partial import HEAD_PREFIXES, OTHER_HEADS, VALUE_HEADS
-from .episodes import group_counts, group_terms
-
-HEADS = HEAD_PREFIXES + OTHER_HEADS + VALUE_HEADS
+from .episodes import HEADS, group_counts, group_terms
 
 
 def accumulate(sums, parameters, loss, retain):

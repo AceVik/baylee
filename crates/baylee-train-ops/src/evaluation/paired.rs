@@ -8,6 +8,100 @@ use std::{
     path::Path,
 };
 
+/// The switches of `eval4`: every `bool` of its `Args`
+/// (`baylee-train/src/bin/eval4/options.rs`). A recorded command line reads
+/// these as `true`; every other option is followed by its value.
+pub(super) const EVAL4_SWITCHES: [&str; 34] = [
+    "--legacy-v3",
+    "--catalog-superset",
+    "--catalog-drift",
+    "--leave-out-identity",
+    "--ablated-rule-table",
+    "--tactics-shadow",
+    "--one-deal-per-game",
+    "--dev-free-temperature",
+    "--menu-payable",
+    "--grouped-decode",
+    "--decision-trace",
+    "--mirror-tactics",
+    "--opponent-legacy-v3",
+    "--numbers-only",
+    "--raw-policy",
+    "--strict-raw-policy",
+    "--random-policy",
+    "--held-out-cards",
+    "--fair-scouting",
+    "--seer-peeks",
+    "--house-foresight",
+    "--foresight-questions-all",
+    "--no-baseline",
+    "--house-as-seat",
+    "--offline-deadline-seat",
+    "--search-neural-opponent",
+    "--search-combat-only",
+    "--search-fair",
+    "--search-until-game-over",
+    "--search-payable-pair",
+    "--search-macros",
+    "--search-house-free",
+    "--search-stall-guard",
+    "--search-lockstep",
+];
+
+/// The options that only write files beside the evaluation: the records and
+/// the decision trace in them. They change no outcome, so a traced run pairs
+/// with an untraced one; the report names them.
+const OUTCOME_NEUTRAL_OPTIONS: [&str; 2] = ["--decision-trace", "--record-out"];
+
+/// A recorded eval4 command: where eval4 stands in it when a wrapper starts
+/// it, and its options, a switch as `true`.
+fn command_options(run: &Value) -> Result<(Option<usize>, BTreeMap<&str, Value>)> {
+    let args = run["command"].as_array().context("missing command")?;
+    // A supervised job may start eval4 through nice, taskset, env or a loader;
+    // its options follow eval4 itself.
+    let wrapped = args
+        .iter()
+        .position(|a| {
+            a.as_str()
+                .is_some_and(|s| Path::new(s).file_name().is_some_and(|f| f == "eval4"))
+        })
+        .filter(|&at| at > 0);
+    let mut options = BTreeMap::new();
+    let mut i = wrapped.map_or(1, |at| at + 1);
+    while i < args.len() {
+        let key = args[i].as_str().context("invalid command argument")?;
+        i += 1;
+        let v = if EVAL4_SWITCHES.contains(&key) {
+            json!(true)
+        } else {
+            let v = args
+                .get(i)
+                .with_context(|| format!("missing command option value: {key}"))?
+                .clone();
+            i += 1;
+            v
+        };
+        options.insert(key, v);
+    }
+    Ok((wrapped, options))
+}
+
+/// The outcome-neutral options a job's command recorded (`--decision-trace`,
+/// `--record-out`): empty for a run that wrote neither.
+///
+/// # Errors
+/// An unreadable job or command.
+pub fn outcome_neutral_options(job: &Path) -> Result<Value> {
+    let run = read_json(job)?;
+    let (_, options) = command_options(&run)?;
+    Ok(Value::Object(
+        OUTCOME_NEUTRAL_OPTIONS
+            .iter()
+            .filter_map(|key| options.get(key).map(|v| ((*key).to_owned(), v.clone())))
+            .collect(),
+    ))
+}
+
 /// Bind a completed evaluation to its recorded executable and frozen inputs.
 ///
 /// # Errors
@@ -20,49 +114,15 @@ pub fn read_verified(evaluation: &Path, job: &Path) -> Result<(Value, Value, Str
         run["status"] == "complete",
         "Only completed evaluation jobs can be compared"
     );
-    let args = run["command"].as_array().context("missing command")?;
-    // A supervised job may start eval4 through nice, taskset, env or a loader;
-    // its options follow eval4 itself, and its digest is that input's.
-    let wrapped = args
-        .iter()
-        .position(|a| {
-            a.as_str()
-                .is_some_and(|s| Path::new(s).file_name().is_some_and(|f| f == "eval4"))
-        })
-        .filter(|&at| at > 0);
+    let (wrapped, options) = command_options(&run)?;
+    // A wrapped eval4's digest is that input's.
     let engine = match wrapped {
-        Some(at) => run["inputs"][args[at].as_str().context("invalid command argument")?].clone(),
+        Some(at) => run["inputs"][run["command"][at]
+            .as_str()
+            .context("invalid command argument")?]
+        .clone(),
         None => run["executable_sha256"].clone(),
     };
-    let mut options = BTreeMap::new();
-    let mut i = wrapped.map_or(1, |at| at + 1);
-    while i < args.len() {
-        let key = args[i].as_str().context("invalid command argument")?;
-        i += 1;
-        let v = if [
-            "--strict-raw-policy",
-            "--legacy-v3",
-            "--fair-scouting",
-            "--no-baseline",
-            "--held-out-cards",
-            "--raw-policy",
-            "--catalog-superset",
-            "--catalog-drift",
-            "--dev-free-temperature",
-            "--menu-payable",
-            "--opponent-legacy-v3",
-            "--numbers-only",
-        ]
-        .contains(&key)
-        {
-            json!(true)
-        } else {
-            let v = args.get(i).context("missing command option value")?.clone();
-            i += 1;
-            v
-        };
-        options.insert(key, v);
-    }
     let out = options
         .get("--out")
         .and_then(Value::as_str)

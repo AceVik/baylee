@@ -13,7 +13,7 @@ pub mod value_report;
 use crate::files::hex;
 pub use crate::files::{atomic_json, read_json};
 use anyhow::{Context, Result};
-pub use paired::{compare, read_verified};
+pub use paired::{compare, outcome_neutral_options, read_verified};
 use serde_json::Value;
 pub use summary::{sample, summarize};
 
