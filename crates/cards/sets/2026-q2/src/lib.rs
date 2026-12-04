@@ -169,6 +169,8 @@ pub mod black_widow_double_agent;
 pub mod black_widow_intel_expert;
 #[path = "msc/black_widow_natasha_romanoff.rs"]
 pub mod black_widow_natasha_romanoff;
+#[path = "sos/blazing_firesinger.rs"]
+pub mod blazing_firesinger;
 #[path = "psos/blech_loafing_pest.rs"]
 pub mod blech_loafing_pest;
 #[path = "msc/blue_marvel_adam_brashear.rs"]
@@ -327,6 +329,8 @@ pub mod dig_site_inventory;
 pub mod dina_essence_brewer;
 #[path = "msc/director_nick_fury.rs"]
 pub mod director_nick_fury;
+#[path = "soc/dirgur_focusmage.rs"]
+pub mod dirgur_focusmage;
 #[path = "msc/dismissive_denial.rs"]
 pub mod dismissive_denial;
 #[path = "sos/dissection_practice.rs"]
@@ -379,12 +383,20 @@ pub mod elemental_mascot;
 pub mod elite_interceptor;
 #[path = "sos/embrace_the_paradox.rs"]
 pub mod embrace_the_paradox;
+#[path = "psos/emeritus_of_abundance.rs"]
+pub mod emeritus_of_abundance;
+#[path = "psos/emeritus_of_conflict.rs"]
+pub mod emeritus_of_conflict;
 #[path = "psos/emeritus_of_ideation.rs"]
 pub mod emeritus_of_ideation;
+#[path = "psos/emeritus_of_truce.rs"]
+pub mod emeritus_of_truce;
 #[path = "psos/emeritus_of_woe.rs"]
 pub mod emeritus_of_woe;
 #[path = "sos/emil_vastlands_roamer.rs"]
 pub mod emil_vastlands_roamer;
+#[path = "sos/encouraging_aviator.rs"]
+pub mod encouraging_aviator;
 #[path = "sos/end_of_the_hunt.rs"]
 pub mod end_of_the_hunt;
 #[path = "msc/endless_ranks_of_hydra.rs"]
@@ -535,6 +547,8 @@ pub mod hammerhead_maggia_boss;
 pub mod happy_hogan_dauntless_driver;
 #[path = "psos/hardened_academic.rs"]
 pub mod hardened_academic;
+#[path = "psos/harmonized_trio.rs"]
+pub mod harmonized_trio;
 #[path = "sos/harsh_annotation.rs"]
 pub mod harsh_annotation;
 #[path = "msc/hatut_zeraze_strike_force.rs"]
@@ -631,6 +645,8 @@ pub mod impractical_joke;
 pub mod infernal_rebirth;
 #[path = "msc/infinity_formula.rs"]
 pub mod infinity_formula;
+#[path = "sos/infirmary_healer.rs"]
+pub mod infirmary_healer;
 #[path = "psos/informed_inkwright.rs"]
 pub mod informed_inkwright;
 #[path = "sos/inkling_mascot.rs"]
@@ -685,6 +701,8 @@ pub mod jarvis_earth_s_mightiest_butler;
 pub mod jessica_jones_private_eye;
 #[path = "msc/jocasta_automaton_avenger.rs"]
 pub mod jocasta_automaton_avenger;
+#[path = "psos/joined_researchers.rs"]
+pub mod joined_researchers;
 #[path = "msh/k_un_lun_warrior.rs"]
 pub mod k_un_lun_warrior;
 #[path = "msh/ka_zar_of_the_savage_land.rs"]
@@ -863,6 +881,8 @@ pub mod mysterio_s_mirage;
 pub mod n_yami_class_mother_ship;
 #[path = "msc/nakia_wakandan_operative.rs"]
 pub mod nakia_wakandan_operative;
+#[path = "soc/naktamun_lorespinner.rs"]
+pub mod naktamun_lorespinner;
 #[path = "msc/namor_scourge_of_the_seas.rs"]
 pub mod namor_scourge_of_the_seas;
 #[path = "msc/namora_the_sea_queen.rs"]
@@ -1075,6 +1095,8 @@ pub mod savage_land_dinosaur;
 pub mod scarlet_witch_wanda_maximoff;
 #[path = "sos/scathing_shadelock.rs"]
 pub mod scathing_shadelock;
+#[path = "psos/scheming_silvertongue.rs"]
+pub mod scheming_silvertongue;
 #[path = "sos/scolding_administrator.rs"]
 pub mod scolding_administrator;
 #[path = "soc/scorched_geyser.rs"]
@@ -1149,6 +1171,8 @@ pub mod spectacle_summit;
 pub mod spectacular_skywhale;
 #[path = "msh/speed_young_avenger.rs"]
 pub mod speed_young_avenger;
+#[path = "sos/spellbook_seeker.rs"]
+pub mod spellbook_seeker;
 #[path = "msc/spider_man_hometown_hero.rs"]
 pub mod spider_man_hometown_hero;
 #[path = "msc/spider_man_new_champion.rs"]
@@ -1205,6 +1229,8 @@ pub mod striding_shotcaller;
 pub mod strife_scholar;
 #[path = "sos/strixhaven_skycoach.rs"]
 pub mod strixhaven_skycoach;
+#[path = "sos/studious_first_year.rs"]
+pub mod studious_first_year;
 #[path = "msc/stunning_shot.rs"]
 pub mod stunning_shot;
 #[path = "msh/subterranean_cavern.rs"]
@@ -1497,6 +1523,8 @@ pub mod wolverine_fierce_fighter;
 pub mod wondrous_revival;
 #[path = "msc/x_23_deadly_weapon.rs"]
 pub mod x_23_deadly_weapon;
+#[path = "soc/yavimaya_bloomsage.rs"]
+pub mod yavimaya_bloomsage;
 #[path = "msh/yellowjacket_heartless_marauder.rs"]
 pub mod yellowjacket_heartless_marauder;
 #[path = "psos/zaffai_and_the_tempests.rs"]
