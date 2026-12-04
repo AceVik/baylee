@@ -245,7 +245,7 @@ pub(super) fn run(root: &Path, d: &Devctl, out: &Path) -> Result<()> {
         root.join("crates/baylee-client/src/shellkit/gallery.rs"),
     )?)?;
     let expected_steps = text_size_steps(&fs::read_to_string(
-        root.join("crates/baylee-client/src/shellkit/size.rs"),
+        root.join("crates/baylee-client-kit/src/size.rs"),
     )?)?;
     let result = (|| {
         let mut report = Report::default();
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn text_steps_follow_the_client_type_including_larger_and_reset() {
-        let source = include_str!("../../../baylee-client/src/shellkit/size.rs");
+        let source = include_str!("../../../baylee-client-kit/src/size.rs");
         assert_eq!(text_size_steps(source).unwrap(), [3, 4, 3]);
 
         // Change the real source in memory: the helper must derive all three

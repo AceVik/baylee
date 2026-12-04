@@ -939,6 +939,8 @@ pub mod honor_the_god_pharaoh;
 pub mod howling_giant;
 #[path = "war/huatli_s_raptor.rs"]
 pub mod huatli_s_raptor;
+#[path = "pwar/huatli_the_sun_s_heart.rs"]
+pub mod huatli_the_sun_s_heart;
 #[path = "rna/humongulus.rs"]
 pub mod humongulus;
 #[path = "eld/hypnotic_sprite.rs"]

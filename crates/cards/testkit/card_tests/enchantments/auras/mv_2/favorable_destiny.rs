@@ -80,19 +80,11 @@ fn favorable_destiny_gives_the_bonus_only_to_a_white_creature() {
     assert!(has_shroud(&engine, bears));
 }
 
-/// The Aura on an opponent's creature gives that creature no shroud: the
-/// card as written counts only the Aura controller's other creatures, which
-/// is not "its controller" for a creature the Aura's controller does not
-/// control (the card is Partial for exactly this case).
+/// The enchanted creature can gain shroud when its controller is an opponent.
 #[test]
-fn favorable_destiny_on_an_opponents_creature_gives_it_no_shroud() {
-    let (engine, bears) = enchant(
-        &[SERRA_ANGEL, GRIZZLY_BEARS],
-        &[GRIZZLY_BEARS, GRIZZLY_BEARS],
-        GRIZZLY_BEARS,
-        P1,
-    );
+fn favorable_destiny_gives_an_opponents_creature_shroud() {
+    let (engine, bears) = enchant(&[], &[GRIZZLY_BEARS, GRIZZLY_BEARS], GRIZZLY_BEARS, P1);
 
-    assert!(!has_shroud(&engine, bears));
+    assert!(has_shroud(&engine, bears));
     assert_eq!(pt(&engine, bears), (2, 2));
 }

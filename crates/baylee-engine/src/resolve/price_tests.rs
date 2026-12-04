@@ -32,6 +32,66 @@ fn me() -> PlayerId {
     PlayerId::new(0)
 }
 
+#[test]
+fn total_counters_read_the_chosen_seat_and_the_original_source_incarnation() {
+    use baylee_cards_dsl::{CounterKind, Filter};
+    use baylee_core::types::TypeSet;
+
+    let (mut state, mut res) = resolving(&[], ManaColor::Colorless);
+    let them = PlayerId::new(1);
+    let name = state.names.intern("Countered objects");
+    let artifact = state.create_bare(them, ObjectKind::Permanent, name, ZoneLocation::Battlefield);
+    let phased = state.create_bare(them, ObjectKind::Permanent, name, ZoneLocation::Battlefield);
+    for (id, p1p1, charge) in [(res.source, 1, 0), (artifact, 2, 3), (phased, 9, 0)] {
+        let object = state.object_mut(id).unwrap();
+        object.base_mut().types = TypeSet::ARTIFACT.union(TypeSet::CREATURE);
+        object.counters.set(CounterKind::P1P1, p1p1);
+        object.counters.set(CounterKind::Charge, charge);
+    }
+    state
+        .object_mut(phased)
+        .unwrap()
+        .status
+        .insert(crate::object::Status::PHASED_OUT);
+    let all = Amount::TotalCountersAmong {
+        filter: &Filter::ARTIFACT_OR_CREATURE,
+        controller: Some(PlayerRel::Chosen),
+        kind: None,
+        exclude_source: true,
+    };
+    assert_eq!(amount2(&all, &state, me(), &res), 0);
+    res.chosen_player = Some(them);
+    assert_eq!(amount2(&all, &state, me(), &res), 5);
+
+    let only_plus_one = Amount::TotalCountersAmong {
+        filter: &Filter::ARTIFACT_OR_CREATURE,
+        controller: Some(PlayerRel::You),
+        kind: Some(CounterKind::P1P1),
+        exclude_source: true,
+    };
+    assert_eq!(amount2(&only_plus_one, &state, me(), &res), 0);
+    let source = res.source;
+    res.subject = res
+        .subject
+        .with_source_version(state.object(source).map(|object| object.version));
+    for destination in [ZoneLocation::Exile(me()), ZoneLocation::Battlefield] {
+        state
+            .move_object(
+                source,
+                destination,
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::Effect,
+            )
+            .unwrap();
+    }
+    state
+        .object_mut(source)
+        .unwrap()
+        .counters
+        .set(CounterKind::P1P1, 7);
+    assert_eq!(amount2(&only_plus_one, &state, me(), &res), 7);
+}
+
 /// A game with one mana floating in `me`'s pool and a resolution of
 /// `effects` from a bare permanent of theirs.
 fn asked(effects: &'static [Effect]) -> (GameState, Resolution) {

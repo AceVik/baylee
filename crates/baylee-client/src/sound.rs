@@ -1600,6 +1600,26 @@ pub fn tell_the_cues_the_time(time: Res<Time>, mut duel: ResMut<Duel>) {
         .tell_time(time.elapsed_secs());
 }
 
+/// Priority cues the music ducks under: [`play_the_cues`] counts each one it
+/// plays, and the music (`crate::music`, above the table) listens.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct Duck {
+    cues: u32,
+}
+
+impl Duck {
+    /// A priority cue was played.
+    pub fn cue(&mut self) {
+        self.cues = self.cues.wrapping_add(1);
+    }
+
+    /// How many priority cues were played, wrapping.
+    #[must_use]
+    pub fn cues(&self) -> u32 {
+        self.cues
+    }
+}
+
 /// Hands this frame's cues to the sink and remembers the last of them.
 ///
 /// In `DuelSet::Present` and not in `Sync`, which is what makes
@@ -1623,7 +1643,7 @@ pub fn play_the_cues(
     prefs: Option<Res<Prefs>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    mut duck: Option<ResMut<crate::music::Duck>>,
+    mut duck: Option<ResMut<Duck>>,
 ) {
     if duel.cues.pending().is_empty() {
         return;

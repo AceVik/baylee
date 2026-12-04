@@ -82,7 +82,6 @@ pub(super) fn add_present_systems(app: &mut App) {
             table::sync_scene,
             (table::sync_zones, table::sync_pile_counts).chain(),
             (
-                feltmat::sync_ranked_table_theme,
                 table::sync_table,
                 table::sync_table_deco,
                 table::animate_table_deco,
@@ -280,7 +279,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // `HudRoot` rather than off the shelf, so it needs
                     // nothing the shelf worked out; what it must not do is
                     // stand over a shelf that is not there yet.
-                    hud::sync_menu.after(hud::sync_ledge),
+                    hud::sync_menu
+                        .after(hud::sync_ledge)
+                        .after(crate::outside::TellTheTable),
                     hud::grow_the_menu.after(hud::sync_menu),
                     // The game log's panel, in the same nest for the same
                     // reason, and after the shelf because it stands on the
@@ -407,7 +408,10 @@ pub(super) fn add_input_systems(app: &mut App) {
             // `look_around` instead is a display toggle or an engine
             // answer fired out of somebody's search term.
             input::browser_takes_the_keyboard.before(input::keyboard),
-            input::keyboard,
+            // After what the interface around the table says holds the keys
+            // (`crate::outside`): the key that opened the chat's composer is
+            // the chat's on the frame it is pressed.
+            input::keyboard.after(crate::outside::TellTheTable),
             // Before the click, and it has to be: a press and the
             // click it turns into arrive on the same frame, so a
             // finger put down *after* its own tap had been answered
@@ -435,7 +439,7 @@ pub(super) fn add_input_systems(app: &mut App) {
             hud::follow_the_hover
                 .after(input::pointer_hover)
                 .before(hud::scrolls),
-            input::preview_resize,
+            input::preview_resize.after(crate::outside::TellTheTable),
             input::tray_drag,
             // After the drag, for the reason `glide_the_sheet`'s own
             // doc gives: both write the sheet's `Node` outside the
@@ -465,6 +469,7 @@ impl Plugin for DuelPlugin {
     #[allow(clippy::too_many_lines)] // the client plugins are registered together
     fn build(&self, app: &mut App) {
         crate::ui_button::install(app);
+        crate::outside::install(app);
         face::world_text::install(app);
         add_present_systems(app);
         app.init_resource::<UiScale>()
@@ -474,7 +479,6 @@ impl Plugin for DuelPlugin {
         // Shared with the lobby, which is a separate plugin and may already
         // have installed it.
         prefs::install(app);
-        music::install(app);
         ambience::install(app);
         loading::install(app);
         flip::install(app);
@@ -572,6 +576,7 @@ impl Plugin for DuelPlugin {
             .init_resource::<softkeys::SoftKeyboard>()
             .add_message::<DuelCommand>()
             .add_message::<DuelReport>()
+            .add_message::<crate::Sent>()
             .init_resource::<crate::manaui::ManaCoverage>()
             // The one door between a symbol's glyph and its fallback letters,
             // before UI and text layout so nothing flashes the other form.
@@ -634,7 +639,7 @@ impl Plugin for DuelPlugin {
             .add_systems(
                 Update,
                 (
-                    hud::replay_bar::replay_keys,
+                    hud::replay_bar::replay_keys.after(crate::outside::TellTheTable),
                     hud::replay_bar::drive,
                     hud::replay_bar::sync_replay_bar,
                     hud::replay_bar::place_playhead,

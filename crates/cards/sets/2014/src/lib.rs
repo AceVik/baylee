@@ -669,6 +669,8 @@ pub mod kheru_dreadmaw;
 pub mod kheru_spellsnatcher;
 #[path = "ktk/kill_shot.rs"]
 pub mod kill_shot;
+#[path = "ktk/kin_tree_invocation.rs"]
+pub mod kin_tree_invocation;
 #[path = "ktk/kin_tree_warden.rs"]
 pub mod kin_tree_warden;
 #[path = "jou/king_macar_the_gold_cursed.rs"]

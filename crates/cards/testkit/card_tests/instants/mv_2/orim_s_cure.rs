@@ -8,7 +8,7 @@ fn orim_s_cure() -> CardIndex {
     card_index("61eacaab-625b-499c-8602-f37ad5dda138")
 }
 
-/// `Orim's Cure` (`Coverage::Partial`):
+/// `Orim's Cure`:
 /// "Prevent the next 4 damage that would be dealt to any target this turn."
 ///
 /// Verifies that `Orim's Cure` prevents the next 4 damage dealt to the targeted

@@ -60,12 +60,15 @@ pub mod cardmat;
 pub mod cardtext;
 pub mod castmodes;
 mod challenge_art;
+pub(crate) mod chatglass;
 pub(crate) mod chatter;
 pub mod choices;
 mod combatfx;
 pub mod combatlines;
 /// The console a Windows release build opens only on `--console`.
 pub mod console;
+pub(crate) mod cursor;
+pub(crate) mod deck_frame;
 pub mod depart;
 /// The dev-control harness. Native dev builds only; see the module docs for
 /// why it is a compile-time feature rather than a runtime switch.
@@ -81,11 +84,15 @@ pub mod floormat;
 pub mod frontal;
 pub mod gpu;
 pub mod hand_order;
+/// What the harness's environment says below it.
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+pub(crate) mod harness;
 pub mod host;
 pub mod hud;
 pub mod input;
 mod insignia;
 mod itemart;
+pub(crate) mod journey;
 /// The keyboard stays with the active window, or Windows beeps at every key.
 #[cfg(windows)]
 mod keyboard_focus;
@@ -96,12 +103,13 @@ pub mod links;
 pub mod loading;
 pub mod lobby;
 pub mod manasources;
-pub mod manaui;
+pub use baylee_client_kit::manaui;
 pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;
 pub mod music;
 pub mod net;
+pub mod outside;
 pub mod platemat;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.
 mod participant_names;
@@ -219,6 +227,19 @@ pub enum DuelReport {
     /// is concerned, which is why it is its own variant rather than another
     /// [`DuelReport::Failed`] string for a reader to pattern-match prose on.
     Unreachable,
+}
+
+/// What became of the actions this client sent, in order, for whoever keeps a
+/// trace of them: an Advent puzzle's winning trace is what the gateway
+/// replays (`advent_duel`, above the table, reads these).
+#[derive(Message, Clone, Debug, PartialEq)]
+pub(crate) enum Sent {
+    /// An action left for the host.
+    Submitted(PlayerAction),
+    /// The host answered with a view or a question: the last action stood.
+    Accepted,
+    /// The host refused the last action.
+    Refused,
 }
 
 /// The installed source of duel state.
@@ -1113,7 +1134,7 @@ fn close_without_result(duel: &mut Duel, reason: host::Closure) -> bool {
     true
 }
 
-fn interrupt_local(duel: &mut Duel, journey: Option<&mut arrival::Journey>) -> bool {
+fn interrupt_local(duel: &mut Duel, journey: Option<&mut crate::journey::Journey>) -> bool {
     if let Some(journey) = journey.filter(|journey| journey.active()) {
         journey.fail_local(baylee_client_core::i18n::Phrase::LocalGameInterrupted);
     }
@@ -1180,10 +1201,10 @@ fn poll_host(
     phase: Res<State<DuelPhase>>,
     mut next: ResMut<NextState<DuelPhase>>,
     mut reports: MessageWriter<DuelReport>,
-    mut journey: Option<ResMut<arrival::Journey>>,
+    mut journey: Option<ResMut<crate::journey::Journey>>,
     time: Option<Res<Time<Real>>>,
     mut placing: Option<ResMut<table::Placing>>,
-    #[cfg(not(target_arch = "wasm32"))] mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
+    mut sent: MessageWriter<Sent>,
 ) {
     let Some(mut host) = host else {
         return;
@@ -1224,10 +1245,7 @@ fn poll_host(
                 if let Some(journey) = journey.as_mut() {
                     journey.changed_scene();
                 }
-                #[cfg(not(target_arch = "wasm32"))]
-                if let Some(advent) = advent.as_deref_mut() {
-                    advent.on_accepted();
-                }
+                sent.write(Sent::Accepted);
                 duel.receive_view(*view);
                 rebuild_board(&mut duel);
                 if journey.is_none() && *phase.get() == DuelPhase::Opening {
@@ -1279,10 +1297,7 @@ fn poll_host(
                 }
             }
             HostMessage::Choice(pending) => {
-                #[cfg(not(target_arch = "wasm32"))]
-                if let Some(advent) = advent.as_deref_mut() {
-                    advent.on_accepted();
-                }
+                sent.write(Sent::Accepted);
                 if matches!(*pending, Pending::GameOver(_)) {
                     next.set(DuelPhase::Finished);
                     reports.write(DuelReport::Finished);
@@ -1290,10 +1305,7 @@ fn poll_host(
                 duel.receive_choice(*pending);
             }
             HostMessage::Failed(reason) => {
-                #[cfg(not(target_arch = "wasm32"))]
-                if let Some(advent) = advent.as_deref_mut() {
-                    advent.on_refused();
-                }
+                sent.write(Sent::Refused);
                 // Gated the way the prompt bar's refusal line is: a game that
                 // has ended keeps none of the things that answer a question,
                 // and a refusal chiming over the end screen would be the
@@ -1674,7 +1686,7 @@ fn link_note(schedule: &Retry, table: Window, here: Option<bool>) -> LinkNote {
 fn flush_outbox(
     host: Option<ResMut<InstalledHost>>,
     mut duel: ResMut<Duel>,
-    #[cfg(not(target_arch = "wasm32"))] mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
+    mut sent: MessageWriter<Sent>,
 ) {
     let Some(mut host) = host else {
         return;
@@ -1697,10 +1709,7 @@ fn flush_outbox(
         return;
     }
     for action in std::mem::take(&mut duel.outbox) {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(advent) = advent.as_deref_mut() {
-            advent.record_submitted(&action);
-        }
+        sent.write(Sent::Submitted(action.clone()));
         host.0.submit(action);
     }
     // The answer has been sent; the next choice replaces this one.

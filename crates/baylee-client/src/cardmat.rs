@@ -1113,9 +1113,7 @@ impl Plugin for CardMaterialPlugin {
         bevy::shader::load_shader_library!(app, "shaders/card_common.wesl");
         app.add_plugins(MaterialPlugin::<CardMaterial>::default())
             .add_plugins(UiMaterialPlugin::<CardUiMaterial>::default())
-            .add_plugins(UiMaterialPlugin::<
-                crate::lobby::deck_frame::DeckFrameUiMaterial,
-            >::default())
+            .add_plugins(UiMaterialPlugin::<crate::deck_frame::DeckFrameUiMaterial>::default())
             .init_resource::<UiCardMaterials>()
             .add_systems(
                 Update,

@@ -658,6 +658,7 @@ pub(super) fn status_text(notice: &UpdateNotice, lang: Lang) -> Option<String> {
 
 /// The notice as one line of the table's menu, if there is one to show.
 /// Pressing it opens the release page.
+#[cfg(test)]
 pub(crate) fn menu_line(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -665,27 +666,80 @@ pub(crate) fn menu_line(
     notice: Option<&UpdateNotice>,
     size: f32,
 ) -> Option<Entity> {
-    let notice = notice?;
-    let shown = notice.shown.as_ref()?;
-    let line = commands
-        .spawn((
-            UiButton,
-            MenuLine,
-            Node {
-                width: percent(100),
-                ..default()
-            },
-            Text::new(menu_text(notice, lang)),
-            tf(fonts, size),
-            TextColor(palette::DIALOG_INK),
-        ))
-        .id();
-    if let Some(page) = shown.page() {
+    notice?.shown.as_ref()?;
+    let line = commands.spawn_empty().id();
+    line_on(commands, line, fonts, lang, notice?, size);
+    Some(line)
+}
+
+/// The line, built on `line` from a notice that says something.
+fn line_on(
+    commands: &mut Commands,
+    line: Entity,
+    fonts: &UiFonts,
+    lang: Lang,
+    notice: &UpdateNotice,
+    size: f32,
+) {
+    commands.entity(line).insert((
+        UiButton,
+        MenuLine,
+        Node {
+            width: percent(100),
+            ..default()
+        },
+        Text::new(menu_text(notice, lang)),
+        tf(fonts, size),
+        TextColor(palette::DIALOG_INK),
+    ));
+    if let Some(page) = notice.shown.as_ref().and_then(Shown::page) {
         commands
             .entity(line)
             .insert(UpdateButton::Open(page.to_owned()));
     }
-    Some(line)
+}
+
+/// What the game menu's updater row ([`crate::hud::UpdateSlot`]) was
+/// filled from, so a change in what the notice says fills it again.
+#[derive(Component)]
+pub(super) struct FilledFrom(Option<Shown>);
+
+/// Fills the game menu's updater row when the menu draws it, and again when
+/// what the notice says changes; with nothing to say the row stays hidden.
+/// Its words follow a download from there ([`follow_the_menu_line`]).
+pub(super) fn keep_the_menu_line(
+    mut commands: Commands,
+    notice: Option<Res<UpdateNotice>>,
+    fonts: Option<Res<UiFonts>>,
+    settings: Option<Res<ClientSettings>>,
+    slots: Query<(Entity, Option<&FilledFrom>), With<crate::hud::UpdateSlot>>,
+) {
+    let shown = notice.as_ref().and_then(|n| n.shown.clone());
+    let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
+    for (slot, filled) in &slots {
+        if filled.is_some_and(|f| f.0 == shown) {
+            continue;
+        }
+        commands
+            .entity(slot)
+            .remove::<(UiButton, MenuLine, Text, UpdateButton)>()
+            .insert(Node {
+                display: Display::None,
+                ..default()
+            });
+        if let (Some(notice), Some(_), Some(fonts)) = (notice.as_deref(), &shown, fonts.as_deref())
+        {
+            line_on(
+                &mut commands,
+                slot,
+                fonts,
+                lang,
+                notice,
+                crate::hud::menu_sizes().1,
+            );
+        }
+        commands.entity(slot).insert(FilledFrom(shown.clone()));
+    }
 }
 
 /// Keeps the menu's line in step with a download, while the menu stands.

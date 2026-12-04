@@ -69,30 +69,8 @@ pub(crate) fn entry(print: &PrintEntry, lang: Lang) -> Cow<'_, PrintEntry> {
     })
 }
 
-pub(crate) fn hover(
-    deck: &baylee_client_core::deckbuilder::DeckBuilder,
-    card: &baylee_client_core::deckbuilder::PoolCard,
-    print: Option<&PrintChoice>,
-    lang: Lang,
-) -> crate::lobby::HoverCard {
-    let print = print.or_else(|| {
-        deck.limited()?
-            .stock
-            .get(&card.index)
-            .map(|holding| &holding.print)
-    });
-    print.map_or_else(
-        || crate::lobby::hover_of_card(card),
-        |print| {
-            if deck.limited().is_some() {
-                crate::lobby::hover_of_entry(card, &choice(print, lang))
-            } else {
-                crate::lobby::hover_of_entry(card, print)
-            }
-        },
-    )
-}
-
+/// Which game's prints are drawn in which language: the Tower run's game, in
+/// the interface's language (the lobby binds it: `lobby::echoes`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Policy {
     game: Uuid,
@@ -100,6 +78,11 @@ pub(crate) struct Policy {
 }
 
 impl Policy {
+    /// The prints of `game`, drawn in `language`.
+    pub(crate) const fn new(game: Uuid, language: Lang) -> Self {
+        Self { game, language }
+    }
+
     pub(crate) fn request(self, statics: &GameStatic, key: ImageKey) -> Option<ImageRequest> {
         if Uuid::parse_str(&statics.game_id).ok()? != self.game {
             return None;
@@ -113,41 +96,6 @@ impl Policy {
             url: image_url(&shown, key.face, key.size)?,
             treatment: print.finish.into(),
         })
-    }
-}
-
-pub(crate) fn install(app: &mut App) {
-    app.add_systems(
-        Update,
-        bind.after(crate::DuelSet::Sync)
-            .before(crate::DuelSet::Present),
-    );
-}
-
-fn bind(
-    lobby: Option<Res<crate::lobby::LobbyState>>,
-    textures: Option<ResMut<crate::textures::CardTextures>>,
-    preload: Option<ResMut<crate::textures::Preload>>,
-    materials: Option<ResMut<crate::cardmat::UiCardMaterials>>,
-) {
-    let wanted = lobby.as_ref().and_then(|state| {
-        state.echoes.game().map(|game| Policy {
-            game,
-            language: state.lobby.lang(),
-        })
-    });
-    let Some(mut textures) = textures else {
-        return;
-    };
-    if textures.tower_prints() == wanted {
-        return;
-    }
-    textures.localize_tower(wanted);
-    if let Some(mut preload) = preload {
-        *preload = crate::textures::Preload::default();
-    }
-    if let Some(mut materials) = materials {
-        materials.clear_game();
     }
 }
 

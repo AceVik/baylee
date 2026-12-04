@@ -132,8 +132,8 @@ fn offline_play_and_create_table_sheet_hide_online_only_controls() {
     let words = labels(&mut app);
     let lang = app.world().resource::<LobbyState>().lobby.lang();
     assert!(
-        !words.iter().any(|w| w == Phrase::CreatePublic.text(lang)),
-        "offline CreateTable must not wear a Public badge: {words:?}"
+        !words.iter().any(|w| w == Phrase::CreateAccess.text(lang)),
+        "offline CreateTable must not draw the Access row: {words:?}"
     );
 }
 

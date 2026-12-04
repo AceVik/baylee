@@ -343,41 +343,27 @@ fn a_frame_without_a_key_changes_nothing() {
 }
 
 /// The primary key at the real `keyboard` system with a land to play under
-/// the cursor, and `chat` inserted as the chat window's state when given.
-/// The land is what a key that got through would play, so an empty outbox
-/// with the chat inserted is the chat's claim and nothing else.
-fn pressing_with_the_chat(
-    chat: Option<crate::social::ChatUi>,
+/// the cursor, and what the interface around the table says holds the keys
+/// (`crate::outside`) inserted when given. The land is what a key that got
+/// through would play, so an empty outbox with a claim inserted is that
+/// claim's and nothing else. Which of the chat's states claim the keys is
+/// the lobby's to say (`lobby::outside`).
+fn pressing_with(
+    outside: Option<crate::outside::OuterKeys>,
     key: bevy::prelude::KeyCode,
 ) -> Vec<PlayerAction> {
     pressing_beside(
         |app| {
-            if let Some(chat) = chat {
-                app.insert_resource(chat);
+            if let Some(outside) = outside {
+                app.insert_resource(outside);
             }
         },
         key,
     )
 }
 
-/// The same press with the lobby's state beside the table: the settings
-/// standing over it when `over`, else the screen put away again.
-fn pressing_with_the_settings(over: bool, key: bevy::prelude::KeyCode) -> Vec<PlayerAction> {
-    pressing_beside(
-        |app| {
-            let mut lobby = crate::LobbyState::new();
-            crate::lobby::table_settings::stand_over_table(&mut lobby);
-            if !over {
-                crate::lobby::table_settings::close(&mut lobby);
-            }
-            app.insert_resource(lobby);
-        },
-        key,
-    )
-}
-
-/// The press of [`pressing_with_the_chat`], with whatever else may claim
-/// the keys put beside the table by `claim`.
+/// The press of [`pressing_with`], with whatever else may claim the keys put
+/// beside the table by `claim`.
 fn pressing_beside(
     claim: impl FnOnce(&mut bevy::app::App),
     key: bevy::prelude::KeyCode,
@@ -434,70 +420,60 @@ fn pressing_beside(
     app.world().resource::<crate::Duel>().outbox().to_vec()
 }
 
-/// Without a chat window the table's keys are the table's (the control for
-/// the three tests below: the same press plays the land).
+/// With nothing outside the table holding the keys they are the table's (the
+/// control for the test below: the same press plays the land).
 #[test]
-fn a_table_key_plays_the_land_when_no_chat_is_up() {
+fn a_table_key_plays_the_land_when_nothing_else_holds_the_keys() {
     assert_eq!(
-        pressing_with_the_chat(None, bevy::prelude::KeyCode::Enter),
+        pressing_with(None, bevy::prelude::KeyCode::Enter),
+        [PlayerAction::PlayLand { card: obj(3) }]
+    );
+    assert_eq!(
+        pressing_with(
+            Some(crate::outside::OuterKeys::default()),
+            bevy::prelude::KeyCode::Enter
+        ),
         [PlayerAction::PlayLand { card: obj(3) }]
     );
 }
 
-/// A chat window that is open but whose boxes have no caret does not take
-/// the keys: the player plays on with the log beside them.
+/// While the chat's composer has the caret, the report form is up, the
+/// profile page holds the keys or the settings stand over the table, every
+/// key is theirs: Enter does not also play the land under the cursor. An
+/// account page holds the shell's walker, not the table.
 #[test]
-fn an_idle_chat_leaves_the_tables_keys_alone() {
-    let chat = crate::social::ChatUi {
-        open: true,
-        ..Default::default()
-    };
+fn what_holds_the_keys_outside_keeps_the_tables_keys_from_firing() {
+    use crate::outside::OuterKeys;
+    let none = OuterKeys::default();
+    for held in [
+        OuterKeys { chat: true, ..none },
+        OuterKeys {
+            report: true,
+            ..none
+        },
+        OuterKeys {
+            profile: true,
+            ..none
+        },
+        OuterKeys {
+            settings_over_table: true,
+            ..none
+        },
+    ] {
+        assert_eq!(
+            pressing_with(Some(held), bevy::prelude::KeyCode::Enter),
+            [],
+            "{held:?}"
+        );
+    }
     assert_eq!(
-        pressing_with_the_chat(Some(chat), bevy::prelude::KeyCode::Enter),
+        pressing_with(
+            Some(OuterKeys {
+                account: true,
+                ..none
+            }),
+            bevy::prelude::KeyCode::Enter
+        ),
         [PlayerAction::PlayLand { card: obj(3) }]
-    );
-}
-
-/// While the composer has the caret every key is the chat's: Enter sends
-/// the line, it does not also play the land under the cursor.
-#[test]
-fn typing_in_the_chat_keeps_the_tables_keys_from_firing() {
-    let chat = crate::social::ChatUi {
-        typing: true,
-        ..Default::default()
-    };
-    assert!(chat.holds_keyboard());
-    assert_eq!(
-        pressing_with_the_chat(Some(chat), bevy::prelude::KeyCode::Enter),
-        []
-    );
-}
-
-/// The settings standing over the table hold every key: Enter is theirs,
-/// and the land under the cursor stays where it is. Put away, the same
-/// press plays it again.
-#[test]
-fn the_settings_over_the_table_keep_its_keys_from_firing() {
-    assert_eq!(
-        pressing_with_the_settings(true, bevy::prelude::KeyCode::Enter),
-        []
-    );
-    assert_eq!(
-        pressing_with_the_settings(false, bevy::prelude::KeyCode::Enter),
-        [PlayerAction::PlayLand { card: obj(3) }]
-    );
-}
-
-/// The frame the composer let go of the keys is swallowed too: the Enter
-/// that sent the line is not an Enter for the table.
-#[test]
-fn the_frame_the_chat_let_go_of_the_keys_is_swallowed() {
-    let chat = crate::social::ChatUi {
-        swallow: true,
-        ..Default::default()
-    };
-    assert_eq!(
-        pressing_with_the_chat(Some(chat), bevy::prelude::KeyCode::Enter),
-        []
     );
 }

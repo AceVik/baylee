@@ -642,7 +642,7 @@ fn compiled_row(index: u32) -> Option<baylee_client_core::deckbuilder::PoolCard>
     baylee_cards::pool::rows()
         .iter()
         .find(|row| row.index == index)
-        .map(super::offline::pool_row)
+        .map(client_core::deckbuilder::PoolCard::from_registry)
 }
 
 /// What a card linked by its registry index previews (a chat link): the

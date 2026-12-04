@@ -291,6 +291,7 @@ pub(super) fn exercise(
     assert_eq!(table.present(&new_owner, &replacement), 204);
     table.verify_guest(&new_guest, &meta);
     let mat = framing::earn(rt, operator, &restored, sleeve.year);
+    super::attested::framed_mat(host.port, &signed_in.token, sleeve.year, &mat);
     framing::verify(
         &table,
         &restored,

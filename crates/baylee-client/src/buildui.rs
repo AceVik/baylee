@@ -60,6 +60,7 @@ pub(crate) mod sample_hand;
 mod sheets;
 mod stats;
 
+pub(crate) use baylee_client_kit::elide::ElideText;
 pub(crate) use deck::order as deck_order;
 pub(crate) use retained::Retained;
 
@@ -626,30 +627,34 @@ fn overlay_holder(commands: &mut Commands, parent: Entity) -> Entity {
     )
 }
 
+/// What hovering `card` in the builder shows: its `print` (in a limited deck,
+/// the one it holds), in the edition's language where the Tower drew it so
+/// (`crate::towerprints`), or the card itself.
+pub(crate) fn print_hover(
+    deck: &baylee_client_core::deckbuilder::DeckBuilder,
+    card: &baylee_client_core::deckbuilder::PoolCard,
+    print: Option<&baylee_core::deckrow::PrintChoice>,
+    lang: Lang,
+) -> crate::lobby::HoverCard {
+    let print = print.or_else(|| {
+        deck.limited()?
+            .stock
+            .get(&card.index)
+            .map(|holding| &holding.print)
+    });
+    print.map_or_else(
+        || crate::lobby::hover_of_card(card),
+        |print| {
+            if deck.limited().is_some() {
+                crate::lobby::hover_of_entry(card, &crate::towerprints::choice(print, lang))
+            } else {
+                crate::lobby::hover_of_entry(card, print)
+            }
+        },
+    )
+}
+
 // ------------------------------------------------------------ the makers
-
-/// One line of text that never wraps: the words in a box that may shrink
-/// Marks a single-line [`Text`] inside an `Overflow::clip_x()` container so
-/// [`focus::elide_cells`] replaces the clipped tail with a trailing `…`
-/// whenever the laid-out string overflows its clip box.
-#[derive(Component, Clone, Debug)]
-pub(crate) struct ElideText {
-    pub(crate) full: String,
-    pub(crate) full_width: f32,
-    pub(crate) last_clip: f32,
-}
-
-impl ElideText {
-    /// Tracks `text` for post-layout ellipsis truncation when clipped.
-    #[must_use]
-    pub(crate) fn new(text: impl Into<String>) -> Self {
-        Self {
-            full: text.into(),
-            full_width: 0.0,
-            last_clip: -1.0,
-        }
-    }
-}
 
 /// One line of a list or panel: holds `words` on a single line, clips them
 /// (`Overflow` clips children, not a node's own glyphs), and ends overflow with

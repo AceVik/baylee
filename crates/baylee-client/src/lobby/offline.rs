@@ -318,7 +318,7 @@ impl Offline {
             )
             }
             LobbyRequest::LoadPool => LobbyEvent::Pool {
-                cards: baylee_cards::pool::rows().iter().map(pool_row).collect(),
+                cards: baylee_cards::pool::rows().iter().map(client_core::deckbuilder::PoolCard::from_registry).collect(),
                 // No catalog, so no rules text and no translated names. The
                 // builder draws every card as textless and says so once,
                 // which is the same thing it does against a gateway that has
@@ -913,46 +913,6 @@ fn rows_of(cards: &[baylee_cards::decks::DeckCard]) -> Vec<String> {
             Some(format!("{count} {}", def.name()))
         })
         .collect()
-}
-
-/// One registry row in the shape the builder reads.
-///
-/// Two `PoolCard`s exist — the registry's, which is what `GET /pool`
-/// serializes, and the builder's, which is what it deserializes — and offline
-/// there is no JSON in between to make them the same type. This is that
-/// crossing, written once and checked by the compiler, which is the reason
-/// not to reach for a serialize-then-parse round trip.
-pub(crate) fn pool_row(card: &baylee_cards::pool::PoolCard) -> client_core::deckbuilder::PoolCard {
-    use client_core::deckbuilder::Coverage;
-    client_core::deckbuilder::PoolCard {
-        index: card.index,
-        name: card.name.clone(),
-        english_name: card.english_name.clone(),
-        mana_cost: card.mana_cost.clone(),
-        cmc: card.cmc,
-        colors: card.colors.clone(),
-        identity: card.identity.clone(),
-        type_line: card.type_line.clone(),
-        kinds: card.kinds.iter().map(|k| (*k).to_string()).collect(),
-        stats: card.stats.clone(),
-        oracle_text: String::new(),
-        coverage: match card.coverage {
-            "implemented" => Coverage::Implemented,
-            "generated" => Coverage::Generated,
-            "partial" => Coverage::Partial,
-            _ => Coverage::Unimplemented,
-        },
-        note: card.note.map(str::to_string),
-        commander: card.commander,
-        partners: card.partners.clone(),
-        basic_land: card.basic_land,
-        has_back_image: card.has_back_image,
-        double_faced: card.double_faced,
-        scryfall_id: card.scryfall_id.to_string(),
-        oracle_id: card.oracle_id.to_string(),
-        alt_names: card.alt_names.clone(),
-        foreign_names: card.foreign_names.clone(),
-    }
 }
 
 /// The one printing offline can name: the one codegen referenced.

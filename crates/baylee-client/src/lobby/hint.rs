@@ -8,9 +8,7 @@
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
-/// The sentence a mark explains itself with.
-#[derive(Component, Clone, PartialEq, Eq)]
-pub(crate) struct HoverHint(pub(crate) String);
+pub(crate) use baylee_client_kit::hint::HoverHint;
 
 /// Marks a header-control cluster outside `Role::Header` (such as the front
 /// door's top-right tools) so its marks stay quiet while a popover is open.

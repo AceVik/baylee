@@ -105,8 +105,8 @@ pub(super) fn draw(
         ))
         .id();
     let rim = commands
-        .spawn(crate::social::glass::layer(
-            crate::social::glass::Glass::Panel,
+        .spawn(crate::chatglass::layer(
+            crate::chatglass::Glass::Panel,
             radius,
         ))
         .id();
@@ -207,7 +207,7 @@ fn title(commands: &mut Commands, parent: Entity, kit: Kit, lang: Lang) {
                 ..default()
             },
             BackgroundColor(Color::NONE),
-            crate::social::rows::head_glass(),
+            crate::chatglass::head_glass(),
             BorderColor::all(tokens::GOLD.with_alpha(0.24)),
             ZIndex(1),
             ChildOf(parent),

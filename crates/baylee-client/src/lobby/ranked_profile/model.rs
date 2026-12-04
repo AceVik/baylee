@@ -5,6 +5,8 @@ use baylee_account::ranked::{
 };
 use baylee_client_core::i18n::Lang;
 
+pub(crate) use crate::shellkit::avatar::valid_handle;
+
 /// UUID keys and full handles occupy disjoint parts of the profile cache.
 pub(super) fn account_key(id: Id) -> String {
     format!("@{}", uuid::Uuid::from_bytes(id))
@@ -22,18 +24,6 @@ pub(super) fn target(key: &str) -> Option<ProfileTarget> {
     account_id(key)
         .map(ProfileTarget::Account)
         .or_else(|| valid_handle(key).then(|| ProfileTarget::Handle(key.to_owned())))
-}
-
-pub(crate) fn valid_handle(handle: &str) -> bool {
-    let Some((name, tag)) = handle.rsplit_once('#') else {
-        return false;
-    };
-    (4..=8).contains(&tag.len())
-        && baylee_account::profile::valid_display_name(name)
-        && tag.bytes().all(|b| b.is_ascii_hexdigit())
-        && u32::from_str_radix(tag, 16).is_ok_and(|n| {
-            baylee_account::profile::valid_tag(n) && (tag.len() == 4 || !tag.starts_with('0'))
-        })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

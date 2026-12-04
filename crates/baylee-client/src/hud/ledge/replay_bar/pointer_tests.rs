@@ -137,11 +137,10 @@ fn the_settings_over_a_replay_keep_its_keys() {
             }),
             ..crate::Duel::default()
         };
-        let mut lobby = crate::LobbyState::new();
-        crate::lobby::table_settings::stand_over_table(&mut lobby);
-        if !over {
-            crate::lobby::table_settings::close(&mut lobby);
-        }
+        let outside = crate::outside::OuterKeys {
+            settings_over_table: over,
+            ..Default::default()
+        };
         let mut app = App::new();
         app.add_plugins(bevy::state::app::StatesPlugin)
             .insert_state(crate::DuelPhase::Playing)
@@ -150,7 +149,7 @@ fn the_settings_over_a_replay_keep_its_keys() {
             .init_resource::<BarUi>()
             .init_resource::<ReplayAsks>()
             .insert_resource(duel)
-            .insert_resource(lobby)
+            .insert_resource(outside)
             .add_systems(Update, replay_keys);
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
