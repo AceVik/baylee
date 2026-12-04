@@ -638,3 +638,45 @@ fn the_table_seed_is_shared_and_follows_the_game_seed() {
     let other = Session::new(&preset).expect("a session");
     assert_ne!(other.game_static(PlayerId::new(0)).table_seed, seed);
 }
+
+#[test]
+fn a_view_patch_and_its_wide_choice_keep_their_own_wire_payloads() {
+    use baylee_core::{ids::ObjectId, wire};
+    use baylee_engine::choice::ChoicePrompt;
+    use baylee_view::{ViewFrame, ViewReader, ViewSender};
+
+    let (session, human) = started_session();
+    let mut view = session.seat_view(human);
+    let mut sender = ViewSender::default();
+    let mut reader = ViewReader::default();
+    let options = (1..=512).map(|i| ObjectId::new(i, 0)).collect::<Vec<_>>();
+    for (frame_kind, max) in [("snapshot", 255), ("patch", 512)] {
+        let bytes = sender.next(&view);
+        assert_eq!(
+            matches!(ViewFrame::decode(&bytes), Ok(ViewFrame::Snapshot(_))),
+            frame_kind == "snapshot"
+        );
+        assert_eq!(reader.read(&bytes).unwrap(), Some(&view));
+        let choice = choice_envelope(
+            view.seq,
+            &Pending::ChooseCards {
+                player: human,
+                options: options[..max as usize].to_vec(),
+                min: 0,
+                max,
+                prompt: ChoicePrompt::Discard,
+                total: None,
+            },
+        );
+        let Some(v1::envelope::Msg::ChoiceRequest(request)) = choice.msg else {
+            panic!("the private choice travels in its own frame");
+        };
+        assert_eq!(request.seq, view.seq);
+        let decoded: Pending = wire::decode(&request.pending).unwrap();
+        assert!(
+            matches!(decoded, Pending::ChooseCards { player, min: 0, max: n, ref options, .. }
+            if player == human && n == max && options.len() == max as usize)
+        );
+        view.seq += 1;
+    }
+}
