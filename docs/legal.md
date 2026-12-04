@@ -1901,8 +1901,9 @@ the owner's machine; nothing comes from a stock catalogue.
   bar with a cost mark top right, an art box, a type line with a round mark
   and a text box. They are painted by the model, carry no legible text, and
   show no real card, no Wizards logo and no recognisable mana symbol. This
-  departs from the 18 November record ("no Wizards card frame"), so the
-  owner was asked before the merge (4 December 2026).
+  departs from the 18 November record ("no Wizards card frame"). Decided
+  (owner, 4 December 2026, asked with the old and new cards side by side):
+  they stay as they are, because they are not real cards.
 
 What was read, and what was not: [Higgsfield's Terms of Use](https://higgsfield.ai/terms)
 (last updated 23 October 2026, read 4 December 2026). §4.4: the company
