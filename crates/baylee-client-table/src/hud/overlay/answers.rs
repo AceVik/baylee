@@ -158,12 +158,7 @@ pub(in crate::hud) fn answer_node() -> Node {
 /// `PlayerAction` on it, and the end screen's exits carry the lobby's `Press`
 /// — a way *out* of a duel is not a move in one. A widget that knew which of
 /// those it was would be a widget only one of them could use.
-pub(crate) fn answer_button(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    label: &str,
-    lead: bool,
-) -> Entity {
+pub fn answer_button(commands: &mut Commands, fonts: &UiFonts, label: &str, lead: bool) -> Entity {
     let rest = if lead {
         palette::BRASS
     } else {

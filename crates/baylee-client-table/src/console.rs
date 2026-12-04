@@ -105,7 +105,7 @@ mod tests {
     /// fails if it is dropped or loses its debug half.
     #[test]
     fn a_release_build_opens_no_console_on_windows() {
-        let main = include_str!("main.rs");
+        let main = include_str!("../../baylee-client/src/main.rs");
         assert!(
             main.contains(
                 r#"#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]"#

@@ -335,7 +335,7 @@ retyping helps:
 **The honesty rule and what it means here.** Scryfall drops an unknown term
 and writes a warning into a JSON nobody reads. We drop it from the evaluation
 too — but **by name**: the chip is grey, carries the prohibition sign
-`glyph::EXILE` (`crates/baylee-client/src/hud.rs:293`, U+F05E, already in the
+`glyph::EXILE` (`crates/baylee-client-table/src/hud.rs:293`, U+F05E, already in the
 font), its editor offers nothing but Remove, and the foot counts it
 (`{0} condition is not evaluated` / `{0} conditions are not evaluated`,
 through `Phrase::counted`,
@@ -694,11 +694,11 @@ and the list behind it filters live.
 1. The deckbuilder's pool search — `crates/baylee-client/src/buildui.rs:265`,
    `text_field(..., &FieldLook { buffer, focused, mask: None, press: Press::FocusBuild(BuildField::Search) })`
    (`buildui.rs:265-276`). Step 6 in §9.
-2. The zone browser's filter — `crates/baylee-client/src/hud/tray.rs:1074`.
+2. The zone browser's filter — `crates/baylee-client-table/src/hud/tray.rs:1074`.
    That is **not** a `text_field`: it is `TrayFilter + Button` with runs of
    its own, and the click routing is
    `find_in_lineage(entity, &tray.filter, …)` in
-   `crates/baylee-client/src/input.rs:2385` — there is no `Press` there at
+   `crates/baylee-client-table/src/input.rs:2385` — there is no `Press` there at
    all. So a second implementation, not the same one. Step 10 in §9.
 
 **No, with a reason:**
@@ -710,7 +710,7 @@ and the list behind it filters live.
   it goes as a `GameQuery` to `GET /lobby/games`, never against a card.
 - Deck name (`buildui.rs:1183-1190`) — it names the deck.
 - The drawer's creature-type filter
-  (`crates/baylee-client/src/hud/ledge/drawer.rs:655`) — it filters about 350
+  (`crates/baylee-client-table/src/hud/ledge/drawer.rs:655`) — it filters about 350
   subtype **names**, not cards.
 
 ### How it hangs in `text_field`
@@ -740,7 +740,7 @@ such box. An arm in `clicks` (`systems.rs:454`) beside `Press::PickerClose`
 (`systems.rs:747`): `state.lobby.builder_mut().open_query()`.
 
 **The glyph is missing.** `hud::glyph`
-(`crates/baylee-client/src/hud.rs:283-345`) has sixteen constants and no
+(`crates/baylee-client-table/src/hud.rs:283-345`) has sixteen constants and no
 slider or filter sign. `SLIDERS` (U+F1DE) is read out of the shipped font's
 cmap, the way `CHECK` was (`hud.rs:321-324`: "Read out of the shipped font's
 own cmap rather than looked up: a codepoint a search agrees about is not the
@@ -761,7 +761,7 @@ Escape**. Two arms are added:
   `builder.focus() == BuildField::Search`. The build branch today reads
   `key.logical_key` and no modifiers at all; the precedent for a modifier
   comparison in the same file is `text_field_keys` (`systems.rs:376`), the
-  tool is `modifiers_match` (`crates/baylee-client/src/keys.rs:127`), which
+  tool is `modifiers_match` (`crates/baylee-client-table/src/keys.rs:127`), which
   compares **exactly** — Shift+X is never also X. Proposed: `Ctrl`/`Cmd` +
   `K`. **Step 0 before the commit: check the keymap against this chord**
   (`Fired::of`, `keys.rs:191`), because a collision here is exactly the fault
@@ -770,7 +770,7 @@ Escape**. Two arms are added:
 **wasm.** `keyboard` bails out **completely** (`systems.rs:306-308`), not only
 on field focus. So there is no chord — the gear is a tap there and nothing
 else. The keyboard arrives solely through the one `<input>` and its `keydown`
-listener (`crates/baylee-client/src/softkeys.rs:251`), which knows two keys.
+listener (`crates/baylee-client-table/src/softkeys.rs:251`), which knows two keys.
 So a new rule holds in the build branch of `softkeys` (`systems.rs:180-206`):
 today it says `SoftKey::Submit | SoftKey::Dismiss => keys.close()`
 (`systems.rs:204`), and `close()` **clears and blurs** the element
@@ -979,7 +979,7 @@ Every step is one commit, compiles on its own, and proves something.
 
 **0. The two assumptions become tests.** A case in `hud::tests` that looks
 U+F1DE up in the shipped font's cmap — that is exactly where the icon font is
-read (`crates/baylee-client/src/hud.rs:300`, "Used by `hud::tests`, which is
+read (`crates/baylee-client-table/src/hud.rs:300`, "Used by `hud::tests`, which is
 where the icon face is read"), and that is exactly how `CHECK` (`:324`) was
 evidenced. Plus a case beside `keys.rs` asserting that no chord of the shipped
 keymap binds to `Ctrl`/`Cmd`+`K` (`Fired::of`, `keys.rs:191`;

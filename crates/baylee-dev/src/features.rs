@@ -7,6 +7,7 @@
 //! | crate | features |
 //! | --- | --- |
 //! | `baylee-client` | `dev-control`, `dev-reload`, `dev-dylink` |
+//! | `baylee-client-table` | `dev-control`, `dev-reload`, `test-support` |
 //! | `baylee-gateway` | `dev-table` |
 //! | `baylee-client-core` | `test-support` |
 //! | `baylee-engine` | `fuzz`, `fork`, `test-support` |
@@ -42,6 +43,14 @@ const DEVCTL_TEST_FLOOR: usize = 15;
 /// makes. `dev-reload` forwards a bevy feature, so every distinct client
 /// feature set is its own bevy compile; the union covers both `cfg` sites.
 const CLIENT_FEATURES: &str = "dev-control,dev-reload";
+
+/// The client is two crates, the table (`baylee-client-table`) and the screens
+/// around it (`baylee-client`), and the client steps select both: the bare
+/// feature names are turned on in each selected package that declares them,
+/// so the table's own `cfg` sites compile with the harness as well as the
+/// shell that forwards it, and the tests of both run in one command, which is
+/// what keeps [`DEVCTL_TEST_FLOOR`] a floor on the total.
+const CLIENT_PACKAGES: [&str; 4] = ["-p", "baylee-client", "-p", "baylee-client-table"];
 
 /// The checks that only have to pass, in the order they run. Each one's
 /// shape is the check its feature earns:
@@ -80,6 +89,20 @@ const CHECKS: &[(&str, &[&str])] = &[
             "dev-dylink",
             "-e",
             "features",
+        ],
+    ),
+    (
+        "client-table-test-support",
+        &[
+            "clippy",
+            "-p",
+            "baylee-client-table",
+            "--features",
+            "test-support",
+            "--lib",
+            "--",
+            "-D",
+            "warnings",
         ],
     ),
     (
@@ -248,17 +271,10 @@ pub fn run() -> i32 {
     quiet_step(
         &mut steps,
         "client-features-clippy",
-        &mut cargo_with([
-            "clippy",
-            "-p",
-            "baylee-client",
-            "--features",
-            CLIENT_FEATURES,
-            "--all-targets",
-            "--",
-            "-D",
-            "warnings",
-        ]),
+        cargo_with(["clippy"])
+            .args(CLIENT_PACKAGES)
+            .args(["--features", CLIENT_FEATURES, "--all-targets"])
+            .args(["--", "-D", "warnings"]),
     );
     client_tests(&mut steps);
     if std::env::var_os("DATABASE_URL").is_some_and(|v| !v.is_empty()) {
@@ -310,10 +326,7 @@ fn quiet_step(steps: &mut Steps, label: &str, command: &mut Command) {
 /// The one step that counts rather than merely passing (see the floor).
 fn client_tests(steps: &mut Steps) {
     let started = Instant::now();
-    let output = run::captured(&mut cargo_with([
-        "test",
-        "-p",
-        "baylee-client",
+    let output = run::captured(cargo_with(["test"]).args(CLIENT_PACKAGES).args([
         "--features",
         CLIENT_FEATURES,
         "--all-targets",

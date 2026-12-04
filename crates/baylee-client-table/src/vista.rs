@@ -281,7 +281,7 @@ impl VistaMaterial {
 
 impl UiMaterial for VistaMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/vista.wesl".into()
+        "embedded://baylee_client_table/shaders/vista.wesl".into()
     }
 }
 
@@ -342,10 +342,10 @@ pub struct VistaPlugin;
 /// Keep the front door's art resident, including while a restored session
 /// skips its form. The arrival curtain waits for these handles before it lifts.
 #[derive(Resource)]
-pub(crate) struct VistaArt([Handle<Image>; 4]);
+pub struct VistaArt([Handle<Image>; 4]);
 
 impl VistaArt {
-    pub(crate) fn ready(&self, assets: &AssetServer) -> Result<bool, ()> {
+    pub fn ready(&self, assets: &AssetServer) -> Result<bool, ()> {
         let mut ready = true;
         for image in &self.0 {
             if matches!(
@@ -393,7 +393,7 @@ impl Plugin for VistaPlugin {
 
 /// Adds [`VistaPlugin`] unless another plugin already did: the lobby and the
 /// wait's veil both draw a scene, and either may be the only one present.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.is_plugin_added::<VistaPlugin>() {
         app.add_plugins(VistaPlugin);
     }
@@ -470,7 +470,7 @@ const MAX_CLOCK_STEP_NS: u64 = 250_000_000;
 /// steady frames never dirty `Assets<VistaMaterial>` or rebuild its 8-texture
 /// bind group.
 #[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct VistaClock {
+pub struct VistaClock {
     /// Elapsed real nanoseconds while active and moving.
     pub nanos: u64,
     /// Whether ambient motion is permitted this frame.
@@ -500,7 +500,7 @@ impl VistaClock {
 #[allow(clippy::type_complexity)]
 #[allow(clippy::too_many_arguments)] // Bevy system: the stage, the screen and the settings it reads
 #[allow(clippy::too_many_lines)] // one pass over the surfaces; its steps share the frame's numbers
-pub(crate) fn paint(
+pub fn paint(
     real_time: Option<Res<Time<Real>>>,
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
@@ -669,7 +669,7 @@ pub(crate) fn paint(
 /// drawing while its film runs (`graphics::Showing::picture`); written by
 /// `loops::step`, and `false` wherever there are no loops.
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Moving(pub bool);
+pub struct Moving(pub bool);
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod loops;

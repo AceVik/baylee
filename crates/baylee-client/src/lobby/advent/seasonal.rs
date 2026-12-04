@@ -1204,8 +1204,8 @@ mod tests {
     #[test]
     fn the_advent_door_shader_accepts_the_native_ui_vertex_input() {
         let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, @location(1) border_widths: vec4<f32>, @location(2) border_radius_x: vec4<f32>, @location(3) border_radius_y: vec4<f32>, @location(4) @interpolate(flat) size: vec2<f32>, @builtin(position) position: vec4<f32> };";
-        crate::cardmat::tests::check_wgsl(include_str!("light.wesl"), prelude);
-        crate::cardmat::tests::check_wgsl(include_str!("door.wesl"), prelude);
+        crate::cardmat::testing::check_wgsl(include_str!("light.wesl"), prelude);
+        crate::cardmat::testing::check_wgsl(include_str!("door.wesl"), prelude);
     }
 
     #[test]

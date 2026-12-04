@@ -10,6 +10,6 @@
 /// windows and comes above them only while it captures
 /// (`window::lift_while_capturing`), and it closes itself when nothing has
 /// been asked of it for a while (`devctl::idle_exit`).
-pub(crate) fn passive() -> bool {
+pub fn passive() -> bool {
     std::env::var("BAYLEE_DEV_PASSIVE").is_ok_and(|v| v == "1")
 }

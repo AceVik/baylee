@@ -338,4 +338,4 @@ pub fn sync_row_bars(
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+pub mod tests;

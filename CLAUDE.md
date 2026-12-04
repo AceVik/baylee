@@ -13,5 +13,7 @@
   inspects the client, and `bevy`, `wgsl-shaders`, `mtg-rules`, `rust-2024`,
   `game-ux`, `game-design`, `game-visual-design`, `game-animation`,
   `mmo-architecture` and `blender` carry the background for their fields.
-- `crates/baylee-client/CLAUDE.md` loads only under `crates/baylee-client/`;
-  for work in `crates/baylee-client-core/`, open it by hand.
+- `crates/baylee-client/CLAUDE.md` loads only under `crates/baylee-client/`
+  (and, by import, under `crates/baylee-client-table/`, whose own
+  `CLAUDE.md` adds one rule); for work in `crates/baylee-client-core/`, open it
+  by hand.

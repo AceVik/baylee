@@ -237,7 +237,7 @@ and the music measured where it is heard. What it added:
 - **A rest test per writer.** Each writer found has a test that runs its
   system twice and asserts the duel (or node, or material) unchanged on the
   second frame; all of them were run against the old code once and failed
-  there. `crates/baylee-client/src/rest_tests.rs` holds the crate root's.
+  there. `crates/baylee-client-table/src/rest_tests.rs` holds the crate root's.
 - **`/allocs` by source line.** A `dist` build names an inlined frame
   without its path, so the old key lumped the main thread under the
   allocator; a sample now keys on its innermost `crates/baylee-*` line.
@@ -1127,6 +1127,16 @@ the M1 Max (`cargo tools pgo client`, 4 December 2026, the kit's branch on
 277 758 functions without counts in all (3.8 %), `baylee_client` 621 of
 60 972 (1.0 %), `baylee_client_kit` 1 of 738 (0.1 %). A crate whose features
 are the same in both builds keeps its names without a pin.
+
+The second is the table half of the client, `baylee-client-table`: the duel
+table, HUD, input, host, shell kit, materials and most shaders, split off so
+that its code generation runs beside the shell's (`baylee-client`: `main.rs`,
+the lobby and the other screens) and not before it. Each crate keeps one codegen
+unit. Both have a `dev-control` feature, which the shell forwards to the table,
+so both are pinned (`BAYLEE_PGO_PIN_CRATE` holds the two names, each hashed by
+its own), and `ship` holds the table to the profile on its own as it does the
+shell and the kit. The shortened critical path and the share of functions
+without counts are measured after landing.
 
 
 ## A client built from a profile (6 November 2026)

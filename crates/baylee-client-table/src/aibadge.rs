@@ -21,7 +21,7 @@ use bevy::prelude::*;
 
 /// The glyph a kind's mark is drawn with.
 #[must_use]
-pub(crate) const fn glyph(kind: AiKind) -> char {
+pub const fn glyph(kind: AiKind) -> char {
     match Mark::of(kind) {
         Mark::House => marks::HOUSE,
         Mark::Model => marks::AI_MODEL,
@@ -34,7 +34,7 @@ pub(crate) const fn glyph(kind: AiKind) -> char {
 /// language model a quiet violet, Baylee AI the candle's gold, an unknown
 /// kind muted. Each passes on the shell's panel ground.
 #[must_use]
-pub(crate) fn ink(kind: AiKind) -> Color {
+pub fn ink(kind: AiKind) -> Color {
     match Mark::of(kind) {
         Mark::House => tokens::ACCENT,
         Mark::Model => MODEL_INK,
@@ -58,13 +58,7 @@ fn spoken(badge: &AiBadge, kit: Kit) -> bevy::a11y::AccessibilityNode {
 /// never in its place. `hinted` gives it the hover hint that says what it
 /// is; leave it out inside a control the pointer already answers to (a
 /// ladder row), where the row's own press must win.
-pub(crate) fn pill(
-    commands: &mut Commands,
-    kit: Kit,
-    badge: &AiBadge,
-    size: f32,
-    hinted: bool,
-) -> Entity {
+pub fn pill(commands: &mut Commands, kit: Kit, badge: &AiBadge, size: f32, hinted: bool) -> Entity {
     let lang = kit.lang();
     let tint = ink(badge.kind);
     // The chip gives way before the name beside it does: its label is
@@ -142,7 +136,7 @@ pub(crate) fn pill(
 /// badge beside it on the same line, the badge a step smaller. The name
 /// keeps its room and the badge gives way first, down to the kind's mark;
 /// returns the line.
-pub(crate) fn named(
+pub fn named(
     commands: &mut Commands,
     parent: Entity,
     kit: Kit,
@@ -192,7 +186,7 @@ pub(crate) fn named(
 
 /// The kind's mark alone, in a round slot of `diameter` logical pixels
 /// where a person's portrait would stand.
-pub(crate) fn disc(commands: &mut Commands, kit: Kit, badge: &AiBadge, diameter: f32) -> Entity {
+pub fn disc(commands: &mut Commands, kit: Kit, badge: &AiBadge, diameter: f32) -> Entity {
     let tint = ink(badge.kind);
     let disc = commands
         .spawn((
@@ -227,11 +221,11 @@ pub(crate) fn disc(commands: &mut Commands, kit: Kit, badge: &AiBadge, diameter:
 
 /// Marks a badge's pill, for the window tests and `/state`.
 #[derive(Component)]
-pub(crate) struct AiPill;
+pub struct AiPill;
 
 /// Marks a badge's disc.
 #[derive(Component)]
-pub(crate) struct AiDisc;
+pub struct AiDisc;
 
 #[cfg(test)]
 mod tests {

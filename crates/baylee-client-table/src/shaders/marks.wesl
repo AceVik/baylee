@@ -9,7 +9,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::globals;
-import baylee_client::shaders::card_common::{label_strip};
+import baylee_client_table::shaders::card_common::{label_strip};
 
 struct MarksParams {
     /// The marks, one bit each in `cardrail::MARK_ORDER`'s order.

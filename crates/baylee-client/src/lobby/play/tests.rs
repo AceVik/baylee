@@ -5,7 +5,7 @@ use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 #[test]
 fn a_narrow_desktop_hero_keeps_deck_words_and_actions_inside_its_lane() {
     for lang in [Lang::En, Lang::De] {
-        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (mut app, fonts) = crate::face::testing::layout_app();
         let mut state = LobbyState::default();
         state.lobby.set_lang(lang);
         state.lobby.apply(client_core::lobby::LobbyEvent::LoggedIn {
@@ -72,7 +72,7 @@ fn play_lane_stable_gutter_stands_inside_the_column_gap() {
     use bevy::ui_widgets::Scrollbar;
 
     for (width, height) in [(1280.0, 720.0), (1600.0, 938.0), (1920.0, 1080.0)] {
-        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (mut app, fonts) = crate::face::testing::layout_app();
         let mut state = LobbyState::default();
         state.lobby.apply(client_core::lobby::LobbyEvent::LoggedIn {
             token: "local-test".into(),
@@ -177,7 +177,7 @@ fn play_lane_fits_loading_and_loaded_tiles_without_overhang_or_scrollbar() {
     for lang in [Lang::En, Lang::De] {
         for loaded in [false, true] {
             for (width, height) in [(1280.0, 720.0), (1600.0, 938.0), (1920.0, 1080.0)] {
-                let (mut app, fonts) = crate::face::tests::layout_app();
+                let (mut app, fonts) = crate::face::testing::layout_app();
                 app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
                 let mut state = LobbyState::default();
                 #[cfg(not(target_arch = "wasm32"))]

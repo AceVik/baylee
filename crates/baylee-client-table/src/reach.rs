@@ -25,7 +25,7 @@ pub(super) fn activatable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
     lit
 }
 
-pub(crate) fn activatable_into(duel: &Duel, lit: &mut std::collections::HashSet<ObjectId>) {
+pub fn activatable_into(duel: &Duel, lit: &mut std::collections::HashSet<ObjectId>) {
     lit.clear();
     if let Some(legal) = duel
         .interaction

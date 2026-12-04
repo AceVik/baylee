@@ -16,7 +16,7 @@ fn test_kit(fonts: &crate::hud::UiFonts, german: bool) -> Kit<'_> {
 
 #[test]
 fn enabled_item_details_follow_keyboard_focus_remain_idle_and_leave_no_orphan() {
-    let (mut app, fonts) = crate::shellkit::header::tests::layout_app();
+    let (mut app, fonts) = crate::shellkit::header::testing::layout_app();
     app.init_resource::<InputFocus>()
         .insert_resource(bevy::input_focus::InputFocusVisible(true))
         .add_systems(Update, controls::show_tooltips);
@@ -251,7 +251,7 @@ fn every_level_of_every_item_shows_what_it_changes_and_drops_nothing() {
 /// 1280 × 720 window (the overlay's `max_width` is in viewport units).
 fn ladder_app() -> (App, crate::hud::UiFonts) {
     use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
-    let (mut app, fonts) = crate::shellkit::header::tests::layout_app();
+    let (mut app, fonts) = crate::shellkit::header::testing::layout_app();
     app.world_mut().spawn((
         Window {
             resolution: bevy::window::WindowResolution::new(1280, 720)

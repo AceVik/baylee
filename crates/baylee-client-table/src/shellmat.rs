@@ -392,11 +392,11 @@ impl Material for ShellMaterial {
     /// Its own vertex stage, because the mask needs the camera in the
     /// shell's own space, which Bevy's does not hand on.
     fn vertex_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/shell.wesl".into()
+        "embedded://baylee_client_table/shaders/shell.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/shell.wesl".into()
+        "embedded://baylee_client_table/shaders/shell.wesl".into()
     }
 
     /// Blended, so the mask's zero is nothing at all. Not `Add`: Bevy draws

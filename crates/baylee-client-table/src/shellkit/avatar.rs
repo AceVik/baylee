@@ -121,7 +121,7 @@ impl Portraits {
 #[derive(Component, Clone, PartialEq, Debug)]
 pub struct Avatar {
     /// The clipped picture and its ground, scaled together inside a ranked frame.
-    pub(crate) plate: Entity,
+    pub plate: Entity,
     /// The handle the disc was drawn for.
     pub handle: String,
     /// How wide the disc is, in logical pixels.
@@ -250,7 +250,7 @@ fn face(
 /// Central accepts and a tag of four to eight hex digits, unpadded past four.
 /// Only such a name has a portrait to wear and a profile to open.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn valid_handle(handle: &str) -> bool {
+pub fn valid_handle(handle: &str) -> bool {
     let Some((name, tag)) = handle.rsplit_once('#') else {
         return false;
     };

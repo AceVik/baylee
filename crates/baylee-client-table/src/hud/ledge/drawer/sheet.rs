@@ -93,7 +93,7 @@ pub struct SheetPill;
 /// there are attackers or blockers to assign), except the cast choosers (on
 /// the parchment beside the card).
 #[must_use]
-pub(crate) const fn is_sheet(prompt: &Prompt) -> bool {
+pub const fn is_sheet(prompt: &Prompt) -> bool {
     matches!(
         prompt,
         Prompt::ChooseTargets { .. }
@@ -121,7 +121,7 @@ pub(crate) const fn is_sheet(prompt: &Prompt) -> bool {
 
 /// Whether a sheet question is this seat's to answer right now, folded or
 /// not: asked of this seat, not held by the zone dialog, the game going.
-pub(crate) fn sheet_asked(duel: &Duel) -> bool {
+pub fn sheet_asked(duel: &Duel) -> bool {
     duel.ending().is_none()
         && duel.is_my_turn_to_act()
         && duel.cast_menu.is_none()
@@ -135,7 +135,7 @@ pub(crate) fn sheet_asked(duel: &Duel) -> bool {
 
 /// Whether the sheet stands open over the shelf, which is what takes the
 /// shelf's own sentence away (the head says it).
-pub(crate) fn sheet_up(duel: &Duel) -> bool {
+pub fn sheet_up(duel: &Duel) -> bool {
     sheet_asked(duel) && !duel.decision_fold.is_folded(duel.decision_seq())
 }
 

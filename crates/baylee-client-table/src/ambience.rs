@@ -53,7 +53,7 @@ pub struct AmbienceMaterial {
 
 impl UiMaterial for AmbienceMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/ambience.wesl".into()
+        "embedded://baylee_client_table/shaders/ambience.wesl".into()
     }
 }
 
@@ -75,7 +75,7 @@ impl Default for Ambient {
 /// letting every keyboard-indexed button preserve its click flare across rebuilds
 /// automatically.
 #[must_use]
-pub(crate) fn stop_pulse_key(stop: &crate::shellkit::focus::Stop) -> u64 {
+pub fn stop_pulse_key(stop: &crate::shellkit::focus::Stop) -> u64 {
     const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
     const PRIME: u64 = 0x0000_0100_0000_01b3;
     let mut h = OFFSET;
@@ -135,7 +135,7 @@ impl Plugin for AmbiencePlugin {
 /// Keeps the kit's [`ReduceMotion`] equal to the player's setting, in `First`
 /// so every control system in `Update` reads this frame's. Compared before it
 /// is written: a write marks the resource changed.
-pub(crate) fn mirror_motion(
+pub fn mirror_motion(
     prefs: Option<Res<crate::prefs::Prefs>>,
     reduce: Option<ResMut<ReduceMotion>>,
 ) {
@@ -149,7 +149,7 @@ pub(crate) fn mirror_motion(
 /// the screen moves under the pointer: an arrival at a table, or the lobby's
 /// entrance (told through [`crate::outside::Behind`]). Written only when
 /// that changes.
-pub(crate) fn mirror_pause(
+pub fn mirror_pause(
     journey: Option<Res<crate::journey::Journey>>,
     behind: Option<Res<crate::outside::Behind>>,
     paused: Option<ResMut<baylee_client_kit::scroll::ScrollPaused>>,
@@ -165,7 +165,7 @@ pub(crate) fn mirror_pause(
 /// The lobby and the duel are separate plugins and either may be the only one
 /// present; bevy panics on a duplicate, so "whoever gets there first" has to
 /// be said out loud — the same shape [`crate::prefs::install`] uses.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.is_plugin_added::<AmbiencePlugin>() {
         app.add_plugins(AmbiencePlugin);
     }
@@ -221,7 +221,7 @@ fn breathe(
     clippy::too_many_arguments,
     clippy::too_many_lines
 )]
-pub(crate) fn click_pulse(
+pub fn click_pulse(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     clicks: Option<Res<Messages<bevy::picking::events::PointerClick>>>,

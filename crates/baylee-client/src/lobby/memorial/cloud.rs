@@ -20,7 +20,7 @@ pub(crate) struct CloudMaterial {
 }
 impl UiMaterial for CloudMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/memorial.wesl".into()
+        "embedded://baylee_client_table/shaders/memorial.wesl".into()
     }
 }
 #[derive(Resource)]

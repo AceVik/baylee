@@ -1,4 +1,4 @@
-//! baylee-client — the Bevy duel client.
+//! baylee-client-table — the duel half of the Bevy client.
 //!
 //! # Shape
 //!
@@ -40,42 +40,33 @@
 use baylee_cards_pool as _;
 
 pub mod abilities;
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod advent_duel;
-mod aibadge;
+pub mod aibadge;
 pub mod ambience;
 #[cfg(target_os = "macos")]
-mod app_icon;
+pub mod app_icon;
 pub mod arrangement;
-mod arrival;
 pub mod arrowmat;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod artreader;
 pub mod badgemat;
-pub mod buildui;
 pub mod cachefill;
-mod card_loading;
+pub mod card_loading;
 pub mod cardart;
 pub mod cardmat;
 pub mod cardtext;
 pub mod castmodes;
-mod challenge_art;
-pub(crate) mod chatglass;
-pub(crate) mod chatter;
+pub mod challenge_art;
+pub mod chatglass;
+pub mod chatter;
 pub mod choices;
-mod combatfx;
+pub mod combatfx;
 pub mod combatlines;
 /// The console a Windows release build opens only on `--console`.
 pub mod console;
-pub(crate) mod cursor;
-pub(crate) mod deck_frame;
+pub mod deck_frame;
 pub mod depart;
-/// The dev-control harness. Native dev builds only; see the module docs for
-/// why it is a compile-time feature rather than a runtime switch.
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-pub mod devctl;
 pub mod dial;
-pub(crate) mod event_cosmetics;
+pub mod event_cosmetics;
 pub mod face;
 pub mod feltmat;
 pub mod filterui;
@@ -86,75 +77,58 @@ pub mod gpu;
 pub mod hand_order;
 /// What the harness's environment says below it.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-pub(crate) mod harness;
+pub mod harness;
 pub mod host;
 pub mod hud;
 pub mod input;
-mod insignia;
-mod itemart;
-pub(crate) mod journey;
+pub mod insignia;
+pub mod itemart;
+pub mod journey;
 /// The keyboard stays with the active window, or Windows beeps at every key.
 #[cfg(windows)]
-mod keyboard_focus;
+pub mod keyboard_focus;
 pub mod keys;
 pub mod lifeflash;
-/// `baylee:` links from the website: how they reach the client.
-pub mod links;
 pub mod loading;
-pub mod lobby;
 pub mod manasources;
 pub use baylee_client_kit::manaui;
 pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;
-pub mod music;
 pub mod net;
 pub mod outside;
+pub mod participant_names;
 pub mod platemat;
-// Profile pictures from Baylee Central, where `baylee-avif` builds.
-mod participant_names;
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-pub mod portraits;
 pub mod prefs;
 pub mod quality;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod rank_art;
-pub(crate) mod records;
+pub mod rank_art;
+pub mod records;
 pub mod replay;
-pub mod report;
 pub mod rowbar;
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod seatbin;
-pub mod seatpanel;
 pub mod settings;
-pub mod settingsui;
 pub mod sheen;
 pub mod shellkit;
 pub mod shellmat;
 pub mod shellui;
 pub mod sky;
-pub mod social;
 pub mod softkeys;
 pub mod sound;
-pub mod standalone;
 pub mod table;
-pub(crate) mod tablellm;
-pub(crate) mod tableseats;
 pub mod targeting;
-#[cfg(test)]
-pub(crate) mod test_pointer;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_pointer;
 pub mod textures;
 pub mod tokenart;
 pub mod touch;
-mod towerprints;
-mod towerui;
-pub(crate) mod transport;
-pub(crate) mod ui_button;
+pub mod towerprints;
+pub mod towerui;
+pub mod transport;
+pub mod ui_button;
 pub mod unlit;
-pub mod update;
 pub mod vista;
-mod window_icon;
-mod yes_batch;
+pub mod window_icon;
+pub mod yes_batch;
 
 use baylee_client_core::automation::{self, AutoPilot, Situation};
 use baylee_client_core::board::BoardModel;
@@ -177,7 +151,6 @@ use host::{DuelHost, HostMessage, LinkState};
     target_os = "ios"
 ))]
 pub use host::LocalHost;
-pub use lobby::{LobbyPlugin, LobbyState};
 pub use net::{NetworkHost, SeatTicket};
 
 /// Whether a duel is on screen.
@@ -233,7 +206,7 @@ pub enum DuelReport {
 /// trace of them: an Advent puzzle's winning trace is what the gateway
 /// replays (`advent_duel`, above the table, reads these).
 #[derive(Message, Clone, Debug, PartialEq)]
-pub(crate) enum Sent {
+pub enum Sent {
     /// An action left for the host.
     Submitted(PlayerAction),
     /// The host answered with a view or a question: the last action stood.
@@ -513,12 +486,12 @@ pub const FOLLOW_DWELL: f32 = 1.0;
 // comparisons.
 #[allow(clippy::struct_excessive_bools)]
 pub struct Duel {
-    participant_names: participant_names::Names,
+    pub participant_names: participant_names::Names,
     /// Finite identical may decisions explicitly approved together.
-    pub(crate) yes_batch: yes_batch::YesBatch,
-    pub(crate) combat_auto: Option<baylee_client_core::combat_auto::CombatAuto>,
+    pub yes_batch: yes_batch::YesBatch,
+    pub combat_auto: Option<baylee_client_core::combat_auto::CombatAuto>,
     /// "Keep all remaining" on a copy's new-target questions (report 10).
-    pub(crate) keep_targets: Option<baylee_client_core::keep_targets::KeepTargets>,
+    pub keep_targets: Option<baylee_client_core::keep_targets::KeepTargets>,
     /// Page of the current legal target list.
     pub target_page: usize,
     /// Whether the attack chooser's rows are folded away (report 25): with
@@ -540,7 +513,7 @@ pub struct Duel {
     /// Mana colours contributed by the visible battlefield, derived at the
     /// snapshot boundary in `receive_view`. The firewheel animates towards
     /// these values without rereading card abilities every rendered frame.
-    pub(crate) table_mana: [f32; 5],
+    pub table_mana: [f32; 5],
     /// The render model derived from it.
     pub board: Option<BoardModel>,
     /// The choice being answered, if any.
@@ -668,9 +641,9 @@ pub struct Duel {
     pub hovered_log: Option<hud::LogHover>,
     /// The order of this seat's triggers, while it is being asked
     /// ([`triggersheet`]).
-    pub(crate) trigger_sheet: Option<baylee_client_core::triggerorder::sheet::Sheet>,
+    pub trigger_sheet: Option<baylee_client_core::triggerorder::sheet::Sheet>,
     /// The order just sent, for [`triggersheet::keep_up`] to learn from.
-    pub(crate) trigger_answer: Option<Vec<baylee_core::ids::ObjectId>>,
+    pub trigger_answer: Option<Vec<baylee_core::ids::ObjectId>>,
     /// The aspect ratio of the part of the window the table is *seen*
     /// through, once anything has measured it.
     ///
@@ -976,7 +949,7 @@ pub struct Duel {
     /// read.
     pub game_menu: bool,
     /// Independent run items, public opponent equipment and private owned potions.
-    pub(crate) tower_inventory: bool,
+    pub tower_inventory: bool,
     /// Whether the game log's panel is open (#262).
     ///
     /// The player's, like [`Self::game_menu`]: no question opens or closes
@@ -1043,11 +1016,11 @@ pub struct Duel {
     pub pay_staged: baylee_client_core::paystage::Staging,
     /// The window [`Self::pay_staged`] belongs to, by what it owes: a new
     /// window starts with nothing staged.
-    pay_window: Option<baylee_core::mana::ManaCost>,
+    pub pay_window: Option<baylee_core::mana::ManaCost>,
     /// What this seat said yes to just before its window opened — a pact's
     /// debt, a tax — so "Don't pay" can say what declining costs. The window
     /// itself is a bare priority and carries none of it.
-    pay_reason: Option<baylee_engine::choice::YesNoPrompt>,
+    pub pay_reason: Option<baylee_engine::choice::YesNoPrompt>,
     /// What this seat could tap the last time it held priority, kept past
     /// it for a cast's X question: that question carries no mana abilities
     /// of its own (only priority does), and the mana it is paid with is made
@@ -1055,12 +1028,12 @@ pub struct Duel {
     ///
     /// Kept with the player that priority was answered for: this seat, or
     /// the player it controls (CR 724.5a), whose lands are not its own.
-    priority_legal: Option<(PlayerId, baylee_engine::choice::LegalActions)>,
+    pub priority_legal: Option<(PlayerId, baylee_engine::choice::LegalActions)>,
     /// Actions waiting to be sent.
-    outbox: Vec<PlayerAction>,
+    pub outbox: Vec<PlayerAction>,
     /// Seat-level settings (`ShareHand`, `ShareHandOnce`, `RequestHand`,
     /// `DeclineHand`) waiting to be sent over `SeatSettingMsg`.
-    seat_settings_outbox: Vec<baylee_view::SeatSetting>,
+    pub seat_settings_outbox: Vec<baylee_view::SeatSetting>,
     /// The last thing that went wrong, shown in the prompt bar.
     ///
     /// A [`Refusal`] and not a `String`, because two different authorities
@@ -1085,9 +1058,9 @@ pub struct Duel {
     pub replay: Option<replay::ReplayStatus>,
 }
 
-mod duel;
+pub mod duel;
 
-mod duel_plugin;
+pub mod duel_plugin;
 
 /// Which door to the log's panel was pressed ([`Duel::chat_door`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1505,8 +1478,8 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
     duel.yes_batch.answer(view, interaction.pending())
 }
 
-mod mana_run;
-mod triggersheet;
+pub mod mana_run;
+pub mod triggersheet;
 pub use mana_run::{
     ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,
     take_the_chosen_cast_mode,
@@ -1740,7 +1713,7 @@ pub fn proposals(
 }
 
 /// Writes [`proposals`] into `out`, reusing its allocation.
-pub(crate) fn proposals_into(
+pub fn proposals_into(
     duel: &Duel,
     out: &mut std::collections::HashMap<ObjectId, baylee_client_core::board::Proposal>,
 ) {
@@ -1954,14 +1927,14 @@ pub fn rebuild_board(duel: &mut Duel) {
 
 /// The hand the row is drawn from: the chair the table is shown from
 /// (`client-core::perspective`), its own or one this seat controls.
-pub(crate) fn shown_hand(
+pub fn shown_hand(
     view: &PlayerView,
     perspective: baylee_client_core::perspective::Perspective,
 ) -> &[baylee_view::HandObject] {
     baylee_client_core::decision::hand_of(view, perspective.shown(view))
 }
 
-mod reach;
+pub mod reach;
 #[allow(clippy::wildcard_imports)] // what `rebuild_board` and the reach tests read
 use reach::*;
 
@@ -1975,7 +1948,7 @@ mod rest_tests;
 mod commander_reach_tests;
 
 #[cfg(test)]
-pub(crate) mod flashback_reach_tests;
+pub mod flashback_reach_tests;
 
 #[cfg(test)]
 mod owed_tests;
@@ -2017,8 +1990,8 @@ mod teardown_tests;
 /// what the card *says* finds nothing at all. A test that needs only an
 /// identity keeps the numbered helper; this is for the ones that ask the
 /// registry a question.
-#[cfg(test)]
-pub(crate) fn registry_printed(slot: u32, controller: u8, name: &str) -> baylee_view::PublicObject {
+#[cfg(any(test, feature = "test-support"))]
+pub fn registry_printed(slot: u32, controller: u8, name: &str) -> baylee_view::PublicObject {
     let index = baylee_cards::decks::by_name(name).expect("a card of that name in the pool");
     let mut object = baylee_client_core::test_support::printed(slot, controller, name, 0);
     if let Some(card) = object.card.as_mut() {

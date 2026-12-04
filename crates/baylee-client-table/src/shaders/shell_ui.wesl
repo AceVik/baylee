@@ -17,8 +17,8 @@
 
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-import baylee_client::shaders::card_common::{perimeter, CARD_ASPECT};
-import baylee_client::shaders::shell_common::{SHELL_WAVE, WAVE_PERIOD, MOONLIGHT, CARD_HALF_W, CARD_HALF_H, MASK_FEATHER, KEY, card_sdf, wave_along, wave_glow, ward_border};
+import baylee_client_table::shaders::card_common::{perimeter, CARD_ASPECT};
+import baylee_client_table::shaders::shell_common::{SHELL_WAVE, WAVE_PERIOD, MOONLIGHT, CARD_HALF_W, CARD_HALF_H, MASK_FEATHER, KEY, card_sdf, wave_along, wave_glow, ward_border};
 
 struct ShellUiParams {
     /// The node, `[x0, y0, x1, y1]` in card widths from the card's top-left

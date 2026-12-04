@@ -230,7 +230,7 @@ pub fn animate_table_deco(
 /// all 4 corners remain visibly inside 16:9 / 16:10 widescreen duels while
 /// staying strictly on the rail and `>= 1.35` units outside every playmat).
 #[must_use]
-pub(crate) fn corner_rail_anchors(span: Vec2) -> [(Vec2, f32); 4] {
+pub fn corner_rail_anchors(span: Vec2) -> [(Vec2, f32); 4] {
     let half = span * 0.5;
     let corner = tabletop::table_corner(span);
     let r_mid = (corner - tabletop::RAIL_WIDTH * 0.5).max(0.25);
@@ -248,7 +248,7 @@ pub(crate) fn corner_rail_anchors(span: Vec2) -> [(Vec2, f32); 4] {
 
 /// Left and right midfield rail centerline anchors (`ty == 0.0`).
 #[must_use]
-pub(crate) fn midfield_rail_anchors(span: Vec2) -> [(Vec2, f32); 2] {
+pub fn midfield_rail_anchors(span: Vec2) -> [(Vec2, f32); 2] {
     let mx = (span.x * 0.5 - tabletop::RAIL_WIDTH * 0.5).max(1.0);
     [
         (Vec2::new(-mx, 0.0), FRAC_PI_2),
@@ -260,7 +260,7 @@ pub(crate) fn midfield_rail_anchors(span: Vec2) -> [(Vec2, f32); 2] {
 /// (strictly outside the table slab on the left & right flanks, visible in
 /// 1440×900 and 1280×720 without obstructing any card, pile, or HUD).
 #[must_use]
-pub(crate) fn advent_tree_anchors(span: Vec2) -> [(Vec2, f32, bool); 4] {
+pub fn advent_tree_anchors(span: Vec2) -> [(Vec2, f32, bool); 4] {
     let half = span * 0.5;
     let corner = tabletop::table_corner(span);
     let tall_x = half.x + 1.10;
@@ -803,7 +803,7 @@ const fn ranked_palette(tier: u8) -> RankedPalette {
 /// cleanly from humble `Paper (0)` to imperial `Champion (10)`.
 #[allow(clippy::too_many_lines)]
 #[must_use]
-pub(crate) fn build_ranked_corner_mesh(tier: u8) -> Mesh {
+pub fn build_ranked_corner_mesh(tier: u8) -> Mesh {
     let pal = ranked_palette(tier);
     let mut b = MeshBuilder::default();
     let metal_finish = if tier == 0 || tier == 1 {
@@ -1355,7 +1355,7 @@ pub(crate) fn build_ranked_corner_mesh(tier: u8) -> Mesh {
 
 /// Builds the procedural 3D midfield side-rail standard/clasp for Ranked tiers `1..=10`.
 #[must_use]
-pub(crate) fn build_ranked_midfield_mesh(tier: u8) -> Mesh {
+pub fn build_ranked_midfield_mesh(tier: u8) -> Mesh {
     let pal = ranked_palette(tier);
     let mut b = MeshBuilder::default();
     let finish = if tier <= 1 {
@@ -1788,10 +1788,7 @@ struct GiftSpec {
 /// and a glowing 3D golden 5-point star topper!
 #[allow(clippy::too_many_lines)]
 #[must_use]
-pub(crate) fn build_christmas_tree_mesh(
-    tall: bool,
-    finale: bool,
-) -> (Mesh, Vec<(Vec3, [f32; 3])>, f32) {
+pub fn build_christmas_tree_mesh(tall: bool, finale: bool) -> (Mesh, Vec<(Vec3, [f32; 3])>, f32) {
     let mut b = MeshBuilder::default();
     let s = if tall { 1.0 } else { 0.84 };
 

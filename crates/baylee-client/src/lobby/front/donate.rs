@@ -110,7 +110,7 @@ pub struct DonateAuraMaterial {
 
 impl UiMaterial for DonateAuraMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/donate_aura.wesl".into()
+        "embedded://baylee_client_table/shaders/donate_aura.wesl".into()
     }
 }
 
@@ -1948,13 +1948,13 @@ struct UiVertexOutput {
     @location(2) border_radius_x: vec4<f32>,
 }
 ";
-        let raw = include_str!("../../shaders/donate_aura.wesl");
+        let raw = include_str!("../../../../baylee-client-table/src/shaders/donate_aura.wesl");
         let stripped: String = raw
             .lines()
             .filter(|line| !line.trim_start().starts_with("import "))
             .collect::<Vec<_>>()
             .join("\n");
-        crate::cardmat::tests::check_wgsl(&stripped, prelude);
+        crate::cardmat::testing::check_wgsl(&stripped, prelude);
     }
 
     #[test]
@@ -2015,7 +2015,7 @@ struct UiVertexOutput {
 
     #[test]
     fn unified_corner_card_combines_button_and_progress_bar_into_one_clickable_card() {
-        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (mut app, fonts) = crate::face::testing::layout_app();
         let mut state = LobbyState::default();
         state.lobby.set_lang(Lang::De);
         state.giving.funding = Some(Funding {
@@ -2119,7 +2119,7 @@ struct UiVertexOutput {
     #[allow(clippy::too_many_lines)]
     fn donate_sheet_pins_head_and_scrolls_body_with_bar_only_when_overflowing() {
         for lang in [Lang::En, Lang::De] {
-            let (mut app, fonts) = crate::face::tests::layout_app();
+            let (mut app, fonts) = crate::face::testing::layout_app();
             app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
             let state = open_state(lang);
             let kit = Kit {
@@ -2250,7 +2250,7 @@ struct UiVertexOutput {
         }
 
         // At 1920x1080 in English the whole sheet fits, so the bar stays hidden.
-        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (mut app, fonts) = crate::face::testing::layout_app();
         app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
         let state = open_state(Lang::En);
         let kit = Kit {

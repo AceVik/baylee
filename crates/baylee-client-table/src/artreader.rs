@@ -134,7 +134,7 @@ pub fn art_cache() -> Option<PathBuf> {
 }
 
 /// Where every gateway's mirror keeps its pictures, below `cache`.
-pub(crate) fn mirror_shelves(cache: &Path) -> PathBuf {
+pub fn mirror_shelves(cache: &Path) -> PathBuf {
     cache.join("mirrors")
 }
 
@@ -403,7 +403,7 @@ fn cached(file: &Path) -> Option<Vec<u8>> {
 /// goes through [`download`], [`key`] and [`store`] as a draw's does.
 /// `give_way` is asked between two reads of the body: a wanted picture stops
 /// this one, and it is fetched again later.
-pub(crate) fn fill_one(url: &str, base: &str, cache: &Path, give_way: &dyn Fn() -> bool) -> Answer {
+pub fn fill_one(url: &str, base: &str, cache: &Path, give_way: &dyn Fn() -> bool) -> Answer {
     // A plan names nothing else, so this is a bug, and the fill stops on it.
     if allowed(url, base).is_err() {
         return Answer::Refused(0);
@@ -516,7 +516,7 @@ fn download(
 /// told from a URL than be turned into one, so they are not read: a picture
 /// is fetched again, and `.jpg` on the new names is what lets a listing clear
 /// the old ones away (`cachefill::worker::list`).
-pub(crate) fn key(url: &str, base: &str) -> String {
+pub fn key(url: &str, base: &str) -> String {
     use sha2::{Digest, Sha256};
     let mut name = String::with_capacity(68);
     for byte in Sha256::digest(images::art_path(url, base).as_bytes()) {

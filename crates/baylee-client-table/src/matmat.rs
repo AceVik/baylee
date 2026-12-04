@@ -86,19 +86,19 @@ pub struct MatMaterial {
     /// Authorized artwork for this chair, available only in an admitted match.
     #[texture(1)]
     #[sampler(2)]
-    pub(crate) artwork: Option<Handle<Image>>,
+    pub artwork: Option<Handle<Image>>,
     /// 0 selects resident felt, 1–3 select ordinary, special and finale ink.
     #[uniform(3)]
-    pub(crate) decoration: UVec4,
+    pub decoration: UVec4,
     /// The 1v1 composition projected into this seat's battlefield (UV origin/span).
     #[uniform(4)]
-    pub(crate) viewport: Vec4,
+    pub viewport: Vec4,
 }
 
 #[cfg(feature = "dev-control")]
 impl MatMaterial {
     /// The admitted print is bound on this mesh and its texture is resident.
-    pub(crate) fn has_loaded_print(&self, images: &Assets<Image>) -> bool {
+    pub fn has_loaded_print(&self, images: &Assets<Image>) -> bool {
         (1..=3).contains(&self.decoration.x)
             && self.viewport.is_finite()
             && self.viewport.z > 0.0
@@ -112,7 +112,7 @@ impl MatMaterial {
 
 impl Material for MatMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/mat.wesl".into()
+        "embedded://baylee_client_table/shaders/mat.wesl".into()
     }
 
     /// A mat lies *on* the felt and is mostly a veil over it — the lanes are

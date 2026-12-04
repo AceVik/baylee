@@ -3740,7 +3740,7 @@ mod tests {
     #[test]
     fn decks_toolbar_places_new_and_import_right_of_search_with_short_label() {
         for (lang, expected_hint) in [(Lang::En, "New deck"), (Lang::De, "Neues Deck")] {
-            let (mut app, fonts) = crate::face::tests::layout_app();
+            let (mut app, fonts) = crate::face::testing::layout_app();
             let mut state = LobbyState::default();
             state.lobby.set_lang(lang);
             state.lobby.apply(LobbyEvent::LoggedIn {

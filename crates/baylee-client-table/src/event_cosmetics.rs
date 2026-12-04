@@ -6,18 +6,18 @@ use bevy::prelude::*;
 #[cfg(not(target_arch = "wasm32"))]
 mod admission;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use admission::{Art, MatchLooks};
+pub use admission::{Art, MatchLooks};
 mod framing;
 mod preview;
 #[cfg(test)]
 mod tests;
-pub(crate) use preview::CosmeticPreview;
+pub use preview::CosmeticPreview;
 
 /// The baked image and the authored, UV-locked surface finish (0, 1, or 2).
 #[derive(Clone, PartialEq)]
-pub(crate) struct Paint {
-    pub(crate) image: Handle<Image>,
-    pub(crate) tier: u8,
+pub struct Paint {
+    pub image: Handle<Image>,
+    pub tier: u8,
 }
 
 #[derive(Default)]
@@ -38,7 +38,7 @@ struct MatPaint {
 pub struct Worn([Seat; 8]);
 
 impl Worn {
-    pub(crate) fn sleeve(&self, seat: PlayerId) -> Option<&Handle<crate::cardmat::CardMaterial>> {
+    pub fn sleeve(&self, seat: PlayerId) -> Option<&Handle<crate::cardmat::CardMaterial>> {
         self.0
             .get(usize::from(seat.get()))?
             .sleeve
@@ -48,7 +48,7 @@ impl Worn {
     fn mat(&self, seat: PlayerId) -> Option<&MatPaint> {
         self.0.get(usize::from(seat.get()))?.mat.as_ref()
     }
-    pub(crate) fn sleeve_paint(&self, seat: PlayerId) -> Option<&Paint> {
+    pub fn sleeve_paint(&self, seat: PlayerId) -> Option<&Paint> {
         self.0
             .get(usize::from(seat.get()))?
             .sleeve
@@ -59,14 +59,11 @@ impl Worn {
 
 /// Every slab in a library wears the same back, including its top.
 #[derive(Component)]
-pub(crate) struct LibrarySleeve(
-    pub(crate) PlayerId,
-    pub(crate) Handle<crate::cardmat::CardMaterial>,
-);
+pub struct LibrarySleeve(pub PlayerId, pub Handle<crate::cardmat::CardMaterial>);
 
 /// An existing UI card displaying its physical reverse, with a public owner.
 #[derive(Component)]
-pub(crate) struct HiddenPreview(pub(crate) PlayerId);
+pub struct HiddenPreview(pub PlayerId);
 
 #[derive(Component)]
 struct Attached {
@@ -140,14 +137,14 @@ fn apply_previews(
 
 /// A concealed object's already public owner. A missing printing on a
 /// visible object is never interpreted as a hidden card.
-pub(crate) fn concealed(object: &baylee_view::PublicObject) -> Option<PlayerId> {
+pub fn concealed(object: &baylee_view::PublicObject) -> Option<PlayerId> {
     (object.card.is_none() && (object.status.is_face_down() || object.name == "Face-down"))
         .then_some(object.owner)
 }
 
 /// The reverse of a card already visible in a public zone or an expressly
 /// shown hand. No hidden zone is indexed or reconstructed.
-pub(crate) fn visible_owner(
+pub fn visible_owner(
     view: &baylee_view::PlayerView,
     id: baylee_core::ids::ObjectId,
 ) -> Option<PlayerId> {
@@ -215,7 +212,7 @@ fn apply_surfaces(
     }
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     bevy::asset::embedded_asset!(app, "shaders/event_preview.wesl");
     app.init_resource::<Worn>().add_systems(
         Update,

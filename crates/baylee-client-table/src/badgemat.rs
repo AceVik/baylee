@@ -137,7 +137,7 @@ impl BadgeMaterial {
 
 impl Material for BadgeMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/badge.wesl".into()
+        "embedded://baylee_client_table/shaders/badge.wesl".into()
     }
 
     /// The badge's edge is antialiased and its shadow is soft, so it blends.
@@ -166,7 +166,7 @@ pub struct BadgeUiMaterial {
 
 impl UiMaterial for BadgeUiMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/badge_ui.wesl".into()
+        "embedded://baylee_client_table/shaders/badge_ui.wesl".into()
     }
 }
 

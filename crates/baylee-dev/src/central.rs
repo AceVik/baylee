@@ -475,7 +475,7 @@ mod tests {
     fn the_scenario_names_what_the_client_and_the_fixture_name() {
         // Nothing in the gate runs the scenario: a wrong name here only shows
         // when somebody does, as `settings.json` did not for two weeks.
-        let settings = include_str!("../../baylee-client/src/settings.rs");
+        let settings = include_str!("../../baylee-client-table/src/settings.rs");
         assert!(settings.contains(&format!("const SETTINGS: &str = \"{CLIENT_SETTINGS}\";")));
         let fixture = include_str!("../../baylee-gateway/tests/e2e_central.rs");
         assert!(fixture.contains(&format!("const PASSWORD: &str = \"{FIXTURE_PASSWORD}\";")));

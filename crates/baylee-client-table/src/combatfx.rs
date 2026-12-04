@@ -15,7 +15,7 @@ pub struct Recoil {
     earlier: Option<f32>,
 }
 impl Recoil {
-    pub(crate) fn offset(&self, now: f32) -> Vec3 {
+    pub fn offset(&self, now: f32) -> Vec3 {
         let pulse_at = |start: f32, duration: f32| {
             let t = ((now - start) / duration).clamp(0.0, 1.0);
             (std::f32::consts::PI * t).sin().powi(2)
@@ -26,7 +26,7 @@ impl Recoil {
     }
 }
 #[derive(Component)]
-pub(crate) struct Impact {
+pub struct Impact {
     started: f32,
     duration: f32,
     first: bool,
@@ -35,7 +35,7 @@ pub(crate) struct Impact {
 }
 
 /// Advance and retire effects; sound is emitted when the gesture begins.
-pub(crate) fn age(
+pub fn age(
     mut commands: Commands,
     time: Res<Time>,
     prefs: Res<crate::prefs::Prefs>,
@@ -93,7 +93,7 @@ pub(crate) fn age(
 /// At most 24 simultaneous combatants; excess strikes still contribute to
 /// the game's numbers. Shared meshes and transient materials keep costs bounded.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn animate(
+pub fn animate(
     mut commands: Commands,
     time: Res<Time>,
     prefs: Res<crate::prefs::Prefs>,

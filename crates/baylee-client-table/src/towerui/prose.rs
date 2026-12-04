@@ -14,7 +14,7 @@ use bevy::text::TextSpan;
 
 /// Semantic tone for a span of item rules text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Tone {
+pub enum Tone {
     Body,
     Number,
     Life,
@@ -39,7 +39,7 @@ impl Tone {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct StyledSpan<'a> {
+pub struct StyledSpan<'a> {
     pub text: &'a str,
     pub tone: Tone,
     pub bold: bool,
@@ -105,7 +105,7 @@ fn find_limit_tail(text: &str) -> Option<usize> {
 
 /// Splits `text` into styled spans whose concatenation is byte-for-byte identical
 /// to `text`, preserving every space, umlaut, and punctuation mark.
-pub(crate) fn stylize(text: &str) -> Vec<StyledSpan<'_>> {
+pub fn stylize(text: &str) -> Vec<StyledSpan<'_>> {
     if text.is_empty() {
         return Vec::new();
     }
@@ -316,7 +316,7 @@ fn push_range<'a>(
 /// `accent` (the level ladder's changed numbers), and the share of its ink
 /// the rest of the line keeps (a quiet line, a level below the item's own).
 #[derive(Clone, Copy)]
-pub(crate) struct Marking<'a> {
+pub struct Marking<'a> {
     pub marks: &'a [std::ops::Range<usize>],
     pub accent: Color,
     pub ink: f32,
@@ -324,7 +324,7 @@ pub(crate) struct Marking<'a> {
 
 impl Marking<'_> {
     /// An ordinary line: nothing marked, every tone at full ink.
-    pub(crate) const PLAIN: Marking<'static> = Marking {
+    pub const PLAIN: Marking<'static> = Marking {
         marks: &[],
         accent: tokens::ACCENT,
         ink: 1.0,
@@ -427,18 +427,13 @@ fn spawn_styled_text(
 /// Spawns one rich item-effect line with semantic color-coding AND real `{mana}`
 /// pip discs (using a single wrapped `Text` node when the line has no mana pips
 /// so word-boundary wrapping stays exact).
-pub(crate) fn spawn_line(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    line: &str,
-    size: f32,
-) -> Entity {
+pub fn spawn_line(commands: &mut Commands, fonts: &UiFonts, line: &str, size: f32) -> Entity {
     spawn_marked_line(commands, fonts, line, size, Marking::PLAIN)
 }
 
 /// [`spawn_line`] with `marking`'s ranges drawn bold in its accent; a marked
 /// pip is underlined in it, since a disc carries no bold.
-pub(crate) fn spawn_marked_line(
+pub fn spawn_marked_line(
     commands: &mut Commands,
     fonts: &UiFonts,
     line: &str,

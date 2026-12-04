@@ -809,7 +809,7 @@ mod tests {
     #[test]
     fn single_line_field_never_wraps_and_scrolls_to_keep_caret_visible() {
         let measure = |sample: &str, move_to_start: bool| {
-            let (mut app, fonts) = crate::face::tests::layout_app();
+            let (mut app, fonts) = crate::face::testing::layout_app();
             app.add_systems(
                 PostUpdate,
                 keep_caret_in_view

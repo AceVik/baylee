@@ -8,7 +8,7 @@ struct SnapshotHost {
     messages: Vec<HostMessage>,
 }
 
-pub(crate) fn from_env() -> Result<Option<Box<dyn DuelHost>>, String> {
+pub fn from_env() -> Result<Option<Box<dyn DuelHost>>, String> {
     let Some(path) = std::env::var_os("BAYLEE_DEV_SNAPSHOT") else {
         return Ok(None);
     };

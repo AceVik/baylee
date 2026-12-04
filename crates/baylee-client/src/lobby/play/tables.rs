@@ -822,7 +822,7 @@ mod tests {
             (Lang::De, "Tisch", "Tisch erstellen"),
         ] {
             for (width, height, phone) in [(1440.0, 900.0, false), (844.0, 390.0, true)] {
-                let (mut app, fonts) = crate::face::tests::layout_app();
+                let (mut app, fonts) = crate::face::testing::layout_app();
                 let mut state = LobbyState::default();
                 state.lobby.set_lang(lang);
                 state.lobby.apply(LobbyEvent::LoggedIn {

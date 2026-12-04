@@ -27,22 +27,22 @@ use bevy::shader::ShaderRef;
 /// The composer has the caret: the field's rim lights. The chat writes it
 /// (`social::cue_glass`), before [`GlassSystems`].
 #[derive(Resource, Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) struct Caret(pub(crate) bool);
+pub struct Caret(pub bool);
 
 /// A chat line arrived: the window's band climbs. A game-log line in the
 /// table's window sends none; at a busy table that would be a band every
 /// few frames.
 #[derive(Message, Clone, Copy, Default, Debug)]
-pub(crate) struct LineArrived;
+pub struct LineArrived;
 
 /// Rose: whispers, and the pill of a whisper or a mention (the chat's, and
 /// the table tray's badge when something waits there).
-pub(crate) const WHISPER_INK: Color = Color::srgb(0.890, 0.631, 0.812);
+pub const WHISPER_INK: Color = Color::srgb(0.890, 0.631, 0.812);
 
 /// Top-lit frosted sheen for the head of the chat's own sheets and of the
 /// tower's panel. The chat window and the drawer have a sheet's head: no
 /// ground of its own, one rule under it.
-pub(crate) fn head_glass() -> BackgroundGradient {
+pub fn head_glass() -> BackgroundGradient {
     BackgroundGradient::from(LinearGradient::new(
         std::f32::consts::PI,
         vec![
@@ -54,11 +54,11 @@ pub(crate) fn head_glass() -> BackgroundGradient {
 
 /// The light's systems, which whoever cues them runs before.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub(crate) struct GlassSystems;
+pub struct GlassSystems;
 
 /// Which look a [`Glass`] node wears.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Glass {
+pub enum Glass {
     /// Over the whole chat window, above its parts; carries chat arrivals.
     Window,
     /// Over a static glass surface (game log, drawer, sheet, pill): wears the
@@ -94,7 +94,7 @@ pub struct GlassMaterial {
 
 impl UiMaterial for GlassMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/chat_glass.wesl".into()
+        "embedded://baylee_client_table/shaders/chat_glass.wesl".into()
     }
 }
 
@@ -103,7 +103,7 @@ pub const NEVER: f32 = -1.0e6;
 
 /// The materials shared across glass surfaces, made once on first use.
 #[derive(Resource, Default)]
-pub(crate) struct Lights {
+pub struct Lights {
     window: Option<Handle<GlassMaterial>>,
     panel: Option<Handle<GlassMaterial>>,
     field: Option<Handle<GlassMaterial>>,
@@ -147,7 +147,7 @@ pub fn params(glass: Glass, focus: bool, arrived: f32, still: bool) -> GlassPara
 }
 
 /// A node of light filling its parent, for `glass`.
-pub(crate) fn layer(glass: Glass, radius: Val) -> impl Bundle {
+pub fn layer(glass: Glass, radius: Val) -> impl Bundle {
     (
         glass,
         Node {
@@ -167,7 +167,7 @@ pub(crate) fn layer(glass: Glass, radius: Val) -> impl Bundle {
 
 /// Registers the material and its systems (which do nothing without a
 /// renderer, the shape of `shellkit::sheen`).
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     app.init_resource::<Lights>()
         .init_resource::<Caret>()
         .add_message::<LineArrived>()

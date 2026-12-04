@@ -175,7 +175,7 @@ not a broader legal approval.
    open-licensed `mana` font — never WotC assets", and that sentence was
    wrong twice over. It was wrong about the code, because the client stopped
    drawing its own pips: `baylee_client_core::manapip` picks a glyph out of
-   the Mana font and `crates/baylee-client/src/face.rs` only paints the disc
+   the Mana font and `crates/baylee-client-table/src/face.rs` only paints the disc
    under it. And it was wrong about the law, because an open licence on a
    typeface answers a different question than the one asked. Andrew Gioia
    licenses the Mana font under the SIL OFL 1.1 — confirmed in the upstream
@@ -614,7 +614,7 @@ not a broader legal approval.
    copy buttons (which put the right text on the clipboard) and to the
    contact form.
 5. **Audio:** interface/gameplay cues remain original computed PCM in
-   `crates/baylee-client/src/sound.rs`. The revised five-suite score
+   `crates/baylee-client-table/src/sound.rs`. The revised five-suite score
    (10.10.2026) is newly composed for Baylee (AGPL-3.0-only), with five
    original two-bar themes. No melody or recording from the user's two Risen
    references is reproduced or distributed. Those private files were used
@@ -1613,7 +1613,7 @@ video or music is used.
 ### The vista loops as AVIF, and their decoder · 12 November 2026
 
 The two loops now ship as AVIF image sequences inside the client's binary
-(`crates/baylee-client/src/vista/loops/world.avif`, `tavern.avif`:
+(`crates/baylee-client-table/src/vista/loops/world.avif`, `tavern.avif`:
 1280 × 720, 30 frames a second, about a megabyte each). They are the
 owner's same two loops and nothing else: each was made from its 3840 × 2160
 master with one `ffmpeg` call (SVT-AV1; `art/baylee/README.md` has the
@@ -1691,7 +1691,7 @@ stripped of audio (`-an`), saved as seamless endless masters
 (`art/baylee/loops/world-loop.mp4`, `tavern-loop.mp4`), exported as
 colour-matched 3840 × 2160 frame-0 stills (`assets/scenes/baylees-world.png`,
 `tavern-lobby.png`), and encoded with SVT-AV1 into compact 3840 × 2160 60 fps
-AVIF sequences (`crates/baylee-client/src/vista/loops/world.avif` 30.95 MiB,
+AVIF sequences (`crates/baylee-client-table/src/vista/loops/world.avif` 30.95 MiB,
 `tavern.avif` 31.11 MiB; `art/baylee/README.md` records the exact commands).
 They show no Wizards artwork and no third-party game art.
 

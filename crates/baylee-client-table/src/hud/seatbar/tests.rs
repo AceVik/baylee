@@ -5,7 +5,7 @@ use baylee_view::SeatIdentity;
 #[test]
 fn large_life_totals_fit_beside_the_heart_without_losing_digits() {
     let font = swash::FontRef::from_index(
-        include_bytes!("../../../assets/fonts/AlegreyaSans-Bold.ttf"),
+        include_bytes!("../../../../baylee-client/assets/fonts/AlegreyaSans-Bold.ttf"),
         0,
     )
     .unwrap();

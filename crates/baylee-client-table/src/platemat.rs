@@ -153,7 +153,7 @@ impl PlateMaterial {
 
 impl Material for PlateMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/plate.wesl".into()
+        "embedded://baylee_client_table/shaders/plate.wesl".into()
     }
 
     /// The plate's edge is antialiased and its shadow is soft, so it blends.
@@ -182,7 +182,7 @@ pub struct PlateUiMaterial {
 
 impl UiMaterial for PlateUiMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/plate_ui.wesl".into()
+        "embedded://baylee_client_table/shaders/plate_ui.wesl".into()
     }
 }
 

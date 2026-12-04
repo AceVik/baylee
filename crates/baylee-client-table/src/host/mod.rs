@@ -30,11 +30,11 @@ mod variants;
 pub mod process;
 
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-pub(crate) mod snapshot;
+pub mod snapshot;
 
 #[cfg(test)]
 use baylee_local_link::envelopes::push_host_message;
-pub(crate) use baylee_local_link::envelopes::{SeatViews, host_message, try_merge_log_chunk};
+pub use baylee_local_link::envelopes::{SeatViews, host_message, try_merge_log_chunk};
 pub use baylee_local_link::{HostMessage, ResumePoint};
 mod types;
 pub use types::{Closure, DuelHost, LinkState, RankedClocks};
@@ -74,9 +74,9 @@ fn wall_ms() -> u64 {
 ///
 /// Takes the text rather than a path so test fixtures parse the real data file
 /// without depending on a working directory.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[must_use]
-pub(crate) fn demo_duel(deck_file: &str, seed: u64) -> Option<GamePreset> {
+pub fn demo_duel(deck_file: &str, seed: u64) -> Option<GamePreset> {
     let player = baylee_cards::decks::load_acceptance(deck_file, "Allytifact").ok()?;
     let house = baylee_cards::decks::load_acceptance(deck_file, "Victory").ok()?;
     let mut preset = baylee_cards::decks::preset_for(seed, &player, &house);
@@ -225,12 +225,12 @@ pub fn fresh_seed() -> u64 {
 /// Used by local-host and bug-report unit tests that need an installed
 /// [`LocalHost`] without driving the offline lobby (`lobby::offline` builds the
 /// game a player launches).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[must_use]
-pub(crate) fn house_duel() -> Option<LocalHost> {
+pub fn house_duel() -> Option<LocalHost> {
     let preset = demo_duel(&acceptance_text(), fresh_seed())?;
     LocalHost::new(&preset, PlayerId::new(0), &["You", "House AI"])
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+pub mod tests;

@@ -1237,7 +1237,7 @@ fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
     };
     use crate::shellkit::controls::Kit;
     use crate::shellkit::header::HeaderSurface;
-    use crate::shellkit::header::tests::{HANDLE, bounds, layout_app};
+    use crate::shellkit::header::testing::{HANDLE, bounds, layout_app};
     use crate::shellkit::{ShellMetrics, TextSize, Viewport, px_fixed};
 
     let (mut app, fonts) = layout_app();

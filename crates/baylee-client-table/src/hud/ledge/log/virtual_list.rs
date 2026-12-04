@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// One display row: a phase caption or the log line immediately after it.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Entry {
+pub enum Entry {
     Phase(Phase),
     Line {
         order: usize,
@@ -69,7 +69,7 @@ impl Entry {
 /// What `book` shows under `folds`: each turn's heading, and its lines only
 /// where the turn is open. The newest turn is open unless the player folded
 /// it; lines before the first heading (the opening hands) always show.
-pub(crate) fn fold(book: &[Entry], folds: &LogFolds) -> Vec<Entry> {
+pub fn fold(book: &[Entry], folds: &LogFolds) -> Vec<Entry> {
     let newest = book.iter().rev().find_map(|entry| match entry {
         Entry::Line { line, .. } | Entry::Turn { line, .. } if line.header => Some(line.turn),
         _ => None,
@@ -127,11 +127,7 @@ fn row_key(entries: &[Entry], index: usize) -> (usize, bool) {
 
 /// Turns new book lines into display entries, advancing the phase state used
 /// by the next append. `first_order` is the line's index in the whole book.
-pub(crate) fn append_entries(
-    lines: &[LogLine],
-    first_order: usize,
-    run: &mut PhaseRun,
-) -> Vec<Entry> {
+pub fn append_entries(lines: &[LogLine], first_order: usize, run: &mut PhaseRun) -> Vec<Entry> {
     let mut out = Vec::with_capacity(lines.len() * 2);
     for (offset, line) in lines.iter().enumerate() {
         if let Some(phase) = run.heading(line) {
@@ -146,14 +142,14 @@ pub(crate) fn append_entries(
 }
 
 /// Turns a whole book into display entries and returns its final phase state.
-pub(crate) fn entries(lines: &[LogLine]) -> (Vec<Entry>, PhaseRun) {
+pub fn entries(lines: &[LogLine]) -> (Vec<Entry>, PhaseRun) {
     let mut run = PhaseRun::default();
     let entries = append_entries(lines, 0, &mut run);
     (entries, run)
 }
 
 /// The greatest number of mounted rows, before and after the visible band.
-pub(crate) const MAX_MOUNTED: usize = 64;
+pub const MAX_MOUNTED: usize = 64;
 const OVERSCAN: usize = 6;
 const ESTIMATED_HEIGHT: f32 = 24.0;
 const FALLBACK_VIEWPORT: f32 = 400.0;
@@ -164,7 +160,7 @@ pub struct LogSpacer;
 
 /// A bounded, scrollable log window.
 #[derive(Default, Debug)]
-pub(crate) struct VirtualLog {
+pub struct VirtualLog {
     /// Every entry of the book; `entries` is what of it is shown.
     book: Vec<Entry>,
     /// The [`LogFolds`] generation last folded with, once the list folds.
@@ -192,7 +188,7 @@ pub(crate) struct VirtualLog {
 impl VirtualLog {
     /// Forgets a list whose root the caller is about to remove. The caller
     /// owns that removal; this does not despawn anything twice.
-    pub(crate) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.book.clear();
         self.folding = None;
         self.refold = false;
@@ -210,7 +206,7 @@ impl VirtualLog {
 
     /// Replaces every entry after a language, text or book rewrite. Existing
     /// mounted rows are despawned by the next sync; the two spacers survive.
-    pub(crate) fn replace(&mut self, entries: Vec<Entry>) {
+    pub fn replace(&mut self, entries: Vec<Entry>) {
         self.book.clone_from(&entries);
         self.refold = self.folding.is_some();
         self.entries = entries;
@@ -222,7 +218,7 @@ impl VirtualLog {
     }
 
     /// Adds display entries without rewriting any row already mounted.
-    pub(crate) fn append(&mut self, entries: Vec<Entry>) {
+    pub fn append(&mut self, entries: Vec<Entry>) {
         if entries.is_empty() {
             return;
         }
@@ -263,7 +259,7 @@ impl VirtualLog {
     /// book changed what folding shows; `scroll` is where the list stands,
     /// so the row the player is reading stays where it is (or, folded away,
     /// its turn's heading takes its place).
-    pub(crate) fn fold_with(&mut self, folds: &LogFolds, scroll: f32) {
+    pub fn fold_with(&mut self, folds: &LogFolds, scroll: f32) {
         let generation = folds.generation();
         if self.folding == Some(generation) && !self.refold {
             return;
@@ -547,7 +543,7 @@ impl VirtualLog {
     /// position. Only missing rows are spawned; rows shared by the old and
     /// new ranges keep their entities, links and copied-line order.
     #[allow(clippy::too_many_arguments)] // a Bevy drawing context and its two queries
-    pub(crate) fn sync<F>(
+    pub fn sync<F>(
         &mut self,
         commands: &mut Commands,
         list: Entity,

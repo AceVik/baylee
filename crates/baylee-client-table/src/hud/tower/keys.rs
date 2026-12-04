@@ -3,7 +3,7 @@ use super::{Duel, MenuButton, click};
 use crate::shellkit::focus::{Activated, TabOrder};
 use bevy::prelude::*;
 
-pub(crate) const ORDER: TabOrder = TabOrder {
+pub const ORDER: TabOrder = TabOrder {
     name: "tower-table",
     stops: &["own", "enemy", "potions", "close"],
     modal: true,

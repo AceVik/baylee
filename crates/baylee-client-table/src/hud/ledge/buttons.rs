@@ -176,7 +176,7 @@ pub(super) fn sentence(
 /// and says exactly the same thing on a button — a place where something
 /// would be.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Weight {
+pub enum Weight {
     /// The answer the engine is asking for — pass, attack, keep, yes, OK.
     ///
     /// Exactly one per question, and it is the **marking of the default
@@ -238,7 +238,7 @@ impl Weight {
     /// [`Dead`](Self::Dead) is the one weight with no answer: a button that
     /// warms under the pointer and does nothing when pressed is worse than a
     /// button that is plainly not there.
-    pub(crate) fn feel(self) -> Option<Feel> {
+    pub fn feel(self) -> Option<Feel> {
         Some(match self {
             Self::Candle => Feel::new(palette::CANDLE),
             Self::Secondary => Feel::new(palette::DOCK_GROUND),
@@ -300,7 +300,7 @@ pub(in crate::hud) fn answer(
 }
 
 /// The game menu's button treatment at a screen-appropriate touch size.
-pub(crate) fn answer_sized(
+pub fn answer_sized(
     commands: &mut Commands,
     fonts: &UiFonts,
     label: &str,

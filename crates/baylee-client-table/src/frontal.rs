@@ -97,7 +97,7 @@ pub struct FrontalMaterial {
 
 impl UiMaterial for FrontalMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/frontal.wesl".into()
+        "embedded://baylee_client_table/shaders/frontal.wesl".into()
     }
 }
 
@@ -270,7 +270,7 @@ fn dye(weave: f32) -> Vec4 {
 ///
 /// 10 against `hud::LEDGE_H`'s 40 is a quarter of the bar's height: "klein" at
 /// the scale a 3200-pixel bar is read at, and still unmistakably there.
-pub(crate) const CORNER: f32 = 10.0;
+pub const CORNER: f32 = 10.0;
 
 /// How dense the skirt is where it leaves the rail, and at the window's
 /// bottom edge.
@@ -295,7 +295,7 @@ pub(crate) const CORNER: f32 = 10.0;
 /// The arithmetic is **linear**, where an alpha buys far less darkening than
 /// sRGB predicts; every figure above was composited that way and then read
 /// back off the screen.
-pub(crate) const SKIRT: f32 = 0.88;
+pub const SKIRT: f32 = 0.88;
 const FOOT: f32 = 0.92;
 
 /// Both ends of that, as §3.2 states every pair, and at compile time because
@@ -318,7 +318,7 @@ const _: () = assert!(FOOT >= SKIRT);
 /// `crate::hud::palette::LEDGE_SOFT` is the other half of that trade, and
 /// `the_rail_stays_readable_at_every_pose_the_cloth_can_take` is what holds
 /// the pair of them.
-pub(crate) const RAIL: f32 = 0.86;
+pub const RAIL: f32 = 0.86;
 const RAIL_BREATH: f32 = 0.02;
 
 /// How far the folds move the density, and the dye, on each surface.

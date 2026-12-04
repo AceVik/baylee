@@ -70,21 +70,27 @@ pub const PROVEN_ON: [&str; 3] = ["house", "frames", "decide"];
 /// two builds leaves 14 156, 95 %, across every crate.
 pub const MOST_UNMATCHED_PERCENT: usize = 25;
 
-/// The crate whose hash the client's two builds share ([`ClientPlan`]).
-const PINNED_CRATE: &str = "baylee_client";
+/// The crates whose hash the client's two builds share ([`ClientPlan`]): the
+/// ones with a `dev-control` feature, which the shell (`baylee_client`) forwards
+/// to the table (`baylee_client_table`). Each gets a hash of its own name, so
+/// the two never collide.
+const PINNED_CRATES: [&str; 2] = ["baylee_client", "baylee_client_table"];
 
 /// The renderer's own crates, and how a function of each reads in a mangled
 /// name. Each is held to the profile on its own: a crate whose hash or whose
 /// codegen units differ between the harness build and the shipped one loses
 /// its counts alone, which the whole's share hides while the crate is small.
 /// `baylee_client_kit` has no `dev-control` feature and is not pinned.
-const RENDERER_CRATES: [(&str, &str); 2] = [
+/// `19baylee_client_table` is no part of `13baylee_client`, and the other way
+/// round, so a table function never counts for the shell.
+const RENDERER_CRATES: [(&str, &str); 3] = [
     ("baylee_client", "13baylee_client"),
+    ("baylee_client_table", "19baylee_client_table"),
     ("baylee_client_kit", "17baylee_client_kit"),
 ];
 
-/// Tells [`wrap_rustc`] to pin that crate and to leave what is not built for the
-/// target alone.
+/// Tells [`wrap_rustc`] which crates to pin, as names parted by commas (one name
+/// is a list of one), and to leave what is not built for the target alone.
 const PIN: &str = "BAYLEE_PGO_PIN_CRATE";
 
 /// The fewest functions a client's training may reach. A run through the lobby
@@ -227,10 +233,12 @@ pub fn wrap_rustc() -> Option<i32> {
     let rustc = args.remove(0);
     let pin = env::var(PIN).ok();
     let mut read = in_full(&args);
-    if let Some(name) = &pin {
-        pin_metadata(&mut args, name);
-        pin_argfiles(&args, &read, name);
-        pin_metadata(&mut read, name);
+    if let Some(names) = &pin {
+        for name in pinned_names(names) {
+            pin_metadata(&mut args, name);
+            pin_argfiles(&args, &read, name);
+            pin_metadata(&mut read, name);
+        }
     }
     let mut compile = Command::new(rustc);
     compile.args(&args);
@@ -242,6 +250,14 @@ pub fn wrap_rustc() -> Option<i32> {
             .status()
             .map_or(1, |status| status.code().unwrap_or(1)),
     )
+}
+
+/// The crate names of a [`PIN`] value: one name, or several parted by commas.
+fn pinned_names(value: &str) -> impl Iterator<Item = &str> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
 }
 
 /// The arguments with their argument files opened. Cargo moves a command line too
@@ -569,6 +585,52 @@ mod pin_tests {
         let text = fs::read_to_string(&file).unwrap();
         assert!(text.contains("metadata=baylee-pgo-baylee_client"), "{text}");
         assert!(!text.contains("metadata=aaa"), "{text}");
+    }
+
+    /// The pin is a list, and a single name is still read as one.
+    #[test]
+    fn the_pin_is_a_list_and_one_name_is_a_list_of_one() {
+        assert_eq!(
+            pinned_names("baylee_client").collect::<Vec<_>>(),
+            ["baylee_client"]
+        );
+        let both = PINNED_CRATES.join(",");
+        assert_eq!(pinned_names(&both).collect::<Vec<_>>(), PINNED_CRATES);
+        assert_eq!(pinned_names(" a, ,b,").collect::<Vec<_>>(), ["a", "b"]);
+    }
+
+    /// Both crates of the client get one hash in both builds, and each its own:
+    /// a shared one would make the two libraries one `metadata`.
+    #[test]
+    fn the_table_is_pinned_beside_the_shell_with_a_hash_of_its_own() {
+        let mut hashes = Vec::new();
+        for harness in ["aaa", "bbb"] {
+            let mut table = args(&[
+                "--crate-name",
+                "baylee_client_table",
+                "-C",
+                &format!("metadata={harness}"),
+            ]);
+            for name in PINNED_CRATES {
+                pin_metadata(&mut table, name);
+            }
+            hashes.push(table);
+        }
+        assert_eq!(hashes[0], hashes[1]);
+        assert!(
+            hashes[0]
+                .iter()
+                .any(|arg| arg == "metadata=baylee-pgo-baylee_client_table")
+        );
+        let mut shell = args(&["--crate-name", "baylee_client", "-C", "metadata=aaa"]);
+        for name in PINNED_CRATES {
+            pin_metadata(&mut shell, name);
+        }
+        assert!(
+            shell
+                .iter()
+                .any(|arg| arg == "metadata=baylee-pgo-baylee_client")
+        );
     }
 
     #[test]

@@ -42,7 +42,7 @@ const LEGACY_RARITY: [(&str, Rarity); 4] = [
 ];
 
 /// The rarity a legacy name's English tail names, if it is one.
-pub(crate) fn legacy_rarity(tail: &str) -> Option<Rarity> {
+pub fn legacy_rarity(tail: &str) -> Option<Rarity> {
     LEGACY_RARITY
         .iter()
         .find_map(|&(name, rarity)| (name == tail).then_some(rarity))
@@ -50,7 +50,7 @@ pub(crate) fn legacy_rarity(tail: &str) -> Option<Rarity> {
 
 /// strips any legacy `" · Common"` .. `" · Mythic Rare"` suffix if a caller
 /// passed a combined string, returning only the clean primary item title.
-pub(crate) fn clean_title(raw: &str) -> &str {
+pub fn clean_title(raw: &str) -> &str {
     // The legacy suffix was always English; a localized one is stripped too.
     let legacy = LEGACY_RARITY.map(|(name, _)| name);
     let localized = [Lang::En, Lang::De]
@@ -64,7 +64,7 @@ pub(crate) fn clean_title(raw: &str) -> &str {
     raw
 }
 
-pub(crate) fn description(goods: Goods, lang: Lang) -> String {
+pub fn description(goods: Goods, lang: Lang) -> String {
     match goods {
         Goods::Relic(definition) => run_effect(definition, lang),
         Goods::Potion(Potion::Healing) => Phrase::EchoesHealingEffect.text(lang).into(),
@@ -74,7 +74,7 @@ pub(crate) fn description(goods: Goods, lang: Lang) -> String {
     }
 }
 
-pub(crate) fn card(id: baylee_core::ids::CardIndex, lang: Lang) -> String {
+pub fn card(id: baylee_core::ids::CardIndex, lang: Lang) -> String {
     baylee_cards::by_index(id).map_or_else(
         || Phrase::EchoesUnknownCard.text(lang).to_string(),
         |card| card.name().to_string(),
@@ -83,12 +83,12 @@ pub(crate) fn card(id: baylee_core::ids::CardIndex, lang: Lang) -> String {
 
 /// Primary item display name (never mashes `" · Rarity"` onto the title; render
 /// rarity as a secondary subline via [`rarity`] or [`rarity_subline`]).
-pub(crate) fn goods(goods: Goods, lang: Lang) -> String {
+pub fn goods(goods: Goods, lang: Lang) -> String {
     name(goods, lang)
 }
 
 /// A rarity's name in the interface's language (the deck builder's words).
-pub(crate) fn rarity(rarity: Rarity, lang: Lang) -> &'static str {
+pub fn rarity(rarity: Rarity, lang: Lang) -> &'static str {
     match rarity {
         Rarity::Common => Phrase::RarityCommon,
         Rarity::Uncommon => Phrase::RarityUncommon,
@@ -101,7 +101,7 @@ pub(crate) fn rarity(rarity: Rarity, lang: Lang) -> &'static str {
 /// Secondary rarity subline for an item's detail header (`None` for ordinary
 /// single-use potions and card offers that carry no relic tier).
 #[must_use]
-pub(crate) fn rarity_subline(goods: Goods, lang: Lang) -> Option<&'static str> {
+pub fn rarity_subline(goods: Goods, lang: Lang) -> Option<&'static str> {
     match goods {
         Goods::Relic(definition) => Some(rarity(definition.rarity, lang)),
         Goods::Mythic => Some(rarity(Rarity::MythicRare, lang)),
@@ -112,7 +112,7 @@ pub(crate) fn rarity_subline(goods: Goods, lang: Lang) -> Option<&'static str> {
 /// Authoritative per-turn activation cap read straight from the compiled
 /// `TokenDef` (`None` when unlimited, such as Potions or unlimited Mythics).
 #[must_use]
-pub(crate) fn activation_limit(goods: Goods) -> Option<u8> {
+pub fn activation_limit(goods: Goods) -> Option<u8> {
     let Goods::Relic(definition) = goods else {
         return None;
     };
@@ -136,7 +136,7 @@ pub(crate) fn activation_limit(goods: Goods) -> Option<u8> {
 /// Compact localized pill badge (`"1× pro Zug"` / `"Once per turn"`) shown ONLY
 /// on items with an actual per-turn activation cap.
 #[must_use]
-pub(crate) fn activation_limit_tag(goods: Goods, lang: Lang) -> Option<String> {
+pub fn activation_limit_tag(goods: Goods, lang: Lang) -> Option<String> {
     let count = activation_limit(goods)?;
     Some(match (lang, count) {
         (Lang::De, 1) => "1× pro Zug".to_owned(),
@@ -151,7 +151,7 @@ pub(crate) fn activation_limit_tag(goods: Goods, lang: Lang) -> Option<String> {
 /// when a structured token ID is absent.
 #[allow(dead_code)] // Fallback door for text-only HUD/log item lookups.
 #[must_use]
-pub(crate) fn lookup_by_name(text: &str) -> Option<Goods> {
+pub fn lookup_by_name(text: &str) -> Option<Goods> {
     static BY_NAME: LazyLock<HashMap<String, Goods>> = LazyLock::new(|| {
         let mut map = HashMap::new();
         for lang in [Lang::En, Lang::De] {
@@ -175,7 +175,7 @@ pub(crate) fn lookup_by_name(text: &str) -> Option<Goods> {
         .copied()
 }
 
-pub(crate) fn name(goods: Goods, lang: Lang) -> String {
+pub fn name(goods: Goods, lang: Lang) -> String {
     match goods {
         Goods::Card(id) => card(id, lang),
         Goods::Relic(Definition { family, .. }) => match family {
@@ -208,7 +208,7 @@ pub(crate) fn name(goods: Goods, lang: Lang) -> String {
 }
 
 /// Every run ability uses the same localized copy on the shelf and at the table.
-pub(crate) fn run_effect(definition: Definition, lang: Lang) -> String {
+pub fn run_effect(definition: Definition, lang: Lang) -> String {
     let Some(token) = baylee_cards::tokens::tower::run::definition(definition.id()) else {
         return String::new();
     };
@@ -245,7 +245,7 @@ pub(crate) fn run_effect(definition: Definition, lang: Lang) -> String {
     lines.join("\n")
 }
 
-pub(crate) fn token_ability(token: u16, index: u32, lang: Lang) -> Option<String> {
+pub fn token_ability(token: u16, index: u32, lang: Lang) -> Option<String> {
     match crate::itemart::identity::run_token(token)? {
         Goods::Relic(item) => super::rules::ability(item, usize::try_from(index).ok()?, lang),
         Goods::Potion(potion) if index == 0 => Some(strip_command_zone(

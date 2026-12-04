@@ -2975,7 +2975,7 @@ mod layout_tests {
 
     #[test]
     fn friends_search_places_add_handle_button_right_of_find_field() {
-        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (mut app, fonts) = crate::face::testing::layout_app();
         let (machine, _) = Social::start(
             Me {
                 tag: "AB12".into(),

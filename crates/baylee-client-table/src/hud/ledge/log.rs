@@ -70,19 +70,19 @@ use bevy::ui::ScrollPosition;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use std::collections::BTreeMap;
 
-pub(crate) mod items;
-pub(crate) mod virtual_list;
+pub mod items;
+pub mod virtual_list;
 
 /// How wide the panel is at least, where the window has the room.
 ///
 /// A column of sentences, and wide enough that a line naming two cards
 /// mostly fits on one row. A narrow window gets less: see [`log_size`].
-pub(crate) const LOG_W: f32 = 360.0;
+pub const LOG_W: f32 = 360.0;
 
 /// How wide the panel grows at most (the owner, 12.10.2026: "etwas
 /// breiter"): a line naming a spell, its mode and two targets reads on two
 /// rows rather than five.
-pub(crate) const LOG_W_MAX: f32 = 540.0;
+pub const LOG_W_MAX: f32 = 540.0;
 
 /// The share of the window's width the panel takes between the two.
 ///
@@ -103,10 +103,10 @@ const LOG_H_MAX: f32 = 640.0;
 const LOG_H_SHARE: f32 = 0.72;
 
 /// The air inside the panel's border, and round the list.
-pub(crate) const LOG_PAD: f32 = 10.0;
+pub const LOG_PAD: f32 = 10.0;
 
 /// The head's height: the zone dialog's title bar.
-pub(crate) const LOG_HEAD_H: f32 = 24.0;
+pub const LOG_HEAD_H: f32 = 24.0;
 
 /// The cross in the head, square and a pixel inside the head each way.
 const LOG_CLOSE: f32 = LOG_HEAD_H - 2.0;
@@ -116,14 +116,14 @@ const LOG_CLOSE_PT: f32 = 10.0;
 
 /// A line's size: the shelf's label size, which is what the rest of this
 /// strip of the screen is read at.
-pub(crate) const LOG_LINE_PT: f32 = LABEL_PT;
+pub const LOG_LINE_PT: f32 = LABEL_PT;
 
 /// A turn's heading, which is quieter than a line and not smaller than the
 /// shelf's captions.
-pub(crate) const LOG_TURN_PT: f32 = CAP_PT;
+pub const LOG_TURN_PT: f32 = CAP_PT;
 
 /// Between two lines.
-pub(crate) const LOG_ROW_GAP: f32 = 3.0;
+pub const LOG_ROW_GAP: f32 = 3.0;
 
 /// Above a turn's heading, so a turn reads as a paragraph.
 const LOG_TURN_GAP: f32 = 8.0;
@@ -133,16 +133,16 @@ const LOG_TURN_GAP: f32 = 8.0;
 /// Drawn empty today: it is filled from the seat a line is about once the
 /// book says which seat that is (`LogLine::subject`, from the log's owner).
 /// It already takes its width, so the lines do not move when it is filled.
-pub(crate) const SWATCH_W: f32 = 3.0;
+pub const SWATCH_W: f32 = 3.0;
 
 /// Between the swatch and the sentence.
-pub(crate) const SWATCH_GAP: f32 = 6.0;
+pub const SWATCH_GAP: f32 = 6.0;
 
 /// The scrollbar's track.
-pub(crate) const TRACK_W: f32 = 6.0;
+pub const TRACK_W: f32 = 6.0;
 
 /// The shortest the thumb gets, so a long log's thumb can still be caught.
-pub(crate) const THUMB_MIN: f32 = 20.0;
+pub const THUMB_MIN: f32 = 20.0;
 
 /// How near its end the list has to be to count as following.
 ///
@@ -171,12 +171,12 @@ pub struct LogNewBelow;
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub struct LogFollow {
     /// At the end, and kept there as lines arrive.
-    pub(crate) stuck: bool,
+    pub stuck: bool,
     /// Where this left the list last. A position that is not this one was
     /// moved by the player, with the wheel or the bar.
-    pub(crate) set: f32,
+    pub set: f32,
     /// Lines arrived while the list was not following.
-    pub(crate) unseen: bool,
+    pub unseen: bool,
 }
 
 impl Default for LogFollow {
@@ -257,7 +257,7 @@ pub struct OnDemandScrollbar(pub Entity);
 
 /// Updates [`OnDemandScrollbar`] visibility only when the overflow state
 /// flips, writing nothing at rest.
-pub(crate) fn sync_on_demand_scrollbars<F: bevy::ecs::query::QueryFilter>(
+pub fn sync_on_demand_scrollbars<F: bevy::ecs::query::QueryFilter>(
     bars: &mut Query<(&OnDemandScrollbar, &mut Visibility), F>,
     lists: &Query<&ComputedNode>,
 ) {
@@ -275,7 +275,7 @@ pub(crate) fn sync_on_demand_scrollbars<F: bevy::ecs::query::QueryFilter>(
 }
 
 /// Frosted smoked-glass vertical gradient for floating table log panels.
-pub(crate) fn log_glass_ground() -> bevy::ui::BackgroundGradient {
+pub fn log_glass_ground() -> bevy::ui::BackgroundGradient {
     use bevy::ui::{ColorStop, LinearGradient};
     LinearGradient::new(
         std::f32::consts::PI,
@@ -288,7 +288,7 @@ pub(crate) fn log_glass_ground() -> bevy::ui::BackgroundGradient {
 }
 
 /// Translucent frosted-glass sheen for a log panel's header bar.
-pub(crate) fn log_head_ground() -> bevy::ui::BackgroundGradient {
+pub fn log_head_ground() -> bevy::ui::BackgroundGradient {
     use bevy::ui::{ColorStop, LinearGradient};
     LinearGradient::new(
         std::f32::consts::PI,
@@ -301,7 +301,7 @@ pub(crate) fn log_head_ground() -> bevy::ui::BackgroundGradient {
 }
 
 /// Three-layer depth shadow lifting a smoked-glass log panel off the felt.
-pub(crate) fn log_glass_shadow() -> BoxShadow {
+pub fn log_glass_shadow() -> BoxShadow {
     BoxShadow(vec![
         ShadowStyle {
             color: Color::srgba(0.0, 0.0, 0.0, 0.42),
@@ -331,7 +331,7 @@ pub(crate) fn log_glass_shadow() -> BoxShadow {
 ///
 /// On the strip's top edge rather than the strip's bottom: see the module
 /// doc. Its own function so a test can read it without an app.
-pub(crate) fn root_node() -> Node {
+pub fn root_node() -> Node {
     Node {
         position_type: PositionType::Absolute,
         bottom: px(hand::HAND_ZONE_H - STRIP_LIP + STRIP_H),
@@ -354,7 +354,7 @@ pub(crate) fn root_node() -> Node {
 /// least height, and a short window (a phone on its side) would grow the
 /// panel past the top of the window and under the button, which is over
 /// everything.
-pub(crate) fn log_band(window: Vec2) -> (f32, f32) {
+pub fn log_band(window: Vec2) -> (f32, f32) {
     (window.x, window.y - TOP_CLEAR - hand::HAND_ZONE_H)
 }
 
@@ -364,7 +364,7 @@ pub(crate) fn log_band(window: Vec2) -> (f32, f32) {
 /// [`LOG_W`] by [`LOG_H`] and [`LOG_W_MAX`] by [`LOG_H_MAX`], and never more
 /// than the room there is: the window less its margins across, and the band
 /// above the strip up.
-pub(crate) fn log_size(band: (f32, f32)) -> (f32, f32) {
+pub fn log_size(band: (f32, f32)) -> (f32, f32) {
     let width = (band.0 * LOG_W_SHARE)
         .clamp(LOG_W, LOG_W_MAX)
         .min(band.0 - 2.0 * EDGE)
@@ -380,7 +380,7 @@ pub(crate) fn log_size(band: (f32, f32)) -> (f32, f32) {
 ///
 /// Pickable, for the menu's reason: it floats over the table, and a press on
 /// its padding must not reach a card under it.
-pub(crate) fn spawn_log_panel(commands: &mut Commands) -> Entity {
+pub fn spawn_log_panel(commands: &mut Commands) -> Entity {
     commands
         .spawn((
             LogPanel,
@@ -650,7 +650,7 @@ fn draw_all(
 /// The catalog's text as the log reads it: card names, and the words of a
 /// modal card's modes, through the cast chooser's own door
 /// ([`crate::choices::mode_words`]).
-pub(crate) struct LogTexts<'a>(pub Option<&'a crate::cardtext::CardTexts>);
+pub struct LogTexts<'a>(pub Option<&'a crate::cardtext::CardTexts>);
 
 impl CardTextLookup for LogTexts<'_> {
     fn text(&self, card: CardIndex, face: u8) -> Option<CardText> {
@@ -668,7 +668,7 @@ impl CardTextLookup for LogTexts<'_> {
 /// gets none of its own; every later phase gets one before its first line,
 /// and a phase in which nothing happened gets none at all.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) struct PhaseRun {
+pub struct PhaseRun {
     /// The turn and phase of the last line read.
     last: Option<(u32, Phase)>,
 }
@@ -676,7 +676,7 @@ pub(crate) struct PhaseRun {
 impl PhaseRun {
     /// The phase whose heading stands before `line`, if one does, and the
     /// run moved on past it.
-    pub(crate) fn heading(&mut self, line: &LogLine) -> Option<Phase> {
+    pub fn heading(&mut self, line: &LogLine) -> Option<Phase> {
         if line.header {
             self.last = Some((line.turn, Phase::Beginning));
             return None;
@@ -705,19 +705,19 @@ pub struct LogFolds {
 
 impl LogFolds {
     /// Whether `turn` is shown open; `newest` is whether it is the newest.
-    pub(crate) fn open(&self, turn: u32, newest: bool) -> bool {
+    pub fn open(&self, turn: u32, newest: bool) -> bool {
         self.chosen.get(&turn).copied().unwrap_or(newest)
     }
 
     /// Opens or folds `turn`.
-    pub(crate) fn set(&mut self, turn: u32, open: bool) {
+    pub fn set(&mut self, turn: u32, open: bool) {
         if self.chosen.insert(turn, open) != Some(open) {
             self.generation += 1;
         }
     }
 
     /// How many changes have been made.
-    pub(crate) const fn generation(&self) -> u64 {
+    pub const fn generation(&self) -> u64 {
         self.generation
     }
 
@@ -751,7 +751,7 @@ pub fn keep_the_folds(duel: Option<Res<Duel>>, folds: Option<ResMut<LogFolds>>) 
 /// words and, folded, how many lines the turn holds. A press opens or folds
 /// it ([`LogFolds::set`]).
 #[allow(clippy::too_many_arguments)] // a row of the log, and its fold
-pub(crate) fn spawn_turn(
+pub fn spawn_turn(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
@@ -860,7 +860,7 @@ pub struct LogFoldToggle {
 }
 
 /// What a phase's heading says.
-pub(crate) const fn phase_words(phase: Phase) -> Phrase {
+pub const fn phase_words(phase: Phase) -> Phrase {
     match phase {
         Phase::Beginning => Phrase::LogPhaseBeginning,
         Phase::FirstMain => Phrase::LogPhaseFirstMain,
@@ -872,7 +872,7 @@ pub(crate) const fn phase_words(phase: Phase) -> Phrase {
 
 /// A phase's heading: a small caption in the quieter ink, set in from the
 /// lines under it.
-pub(crate) fn spawn_phase(
+pub fn spawn_phase(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
@@ -927,11 +927,7 @@ const PHASE_GAP: f32 = 5.5;
 const PHASE_INDENT: f32 = CLOCK_W + CLOCK_AIR + SWATCH_GAP;
 
 /// Who the lines are written for.
-pub(crate) fn wording<'a>(
-    duel: &'a Duel,
-    lang: Lang,
-    texts: &'a dyn CardTextLookup,
-) -> Wording<'a> {
+pub fn wording<'a>(duel: &'a Duel, lang: Lang, texts: &'a dyn CardTextLookup) -> Wording<'a> {
     Wording {
         lang,
         seat: duel.reader(),
@@ -945,7 +941,7 @@ const FIRST_SEAT: PlayerId = PlayerId::new(0);
 
 /// The swatch of a line about `subject`: the seat's own colour, the one its
 /// bar wears ([`seat_colour`]), and none for a line about the table.
-pub(crate) fn subject_ink(wording: &Wording, subject: Option<PlayerId>) -> Color {
+pub fn subject_ink(wording: &Wording, subject: Option<PlayerId>) -> Color {
     subject.map_or(Color::NONE, |player| {
         seat_colour(wording.seat.unwrap_or(FIRST_SEAT), wording.statics, player)
     })
@@ -1004,7 +1000,7 @@ fn head(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
 
 /// The list's scrollbar: Bevy's own, so the thumb can be dragged. The
 /// track and the thumb are `track` and `thumb`, put on by `paint`.
-pub(crate) fn scrollbar(
+pub fn scrollbar(
     commands: &mut Commands,
     list: Entity,
     colours: (Color, Color),
@@ -1016,7 +1012,7 @@ pub(crate) fn scrollbar(
 /// [`scrollbar`], answering with the track and its thumb, for a caller that
 /// puts more on the thumb (a stack entry's text box fades both in with its
 /// row).
-pub(crate) fn scrollbar_parts(
+pub fn scrollbar_parts(
     commands: &mut Commands,
     list: Entity,
     (track, thumb): (Color, Color),
@@ -1043,7 +1039,7 @@ pub(crate) fn scrollbar_parts(
 
 /// The pill at the list's bottom, hidden until lines arrive under a list the
 /// player has scrolled up. Pressing it takes the list back to its end.
-pub(crate) fn new_lines_pill(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
+pub fn new_lines_pill(commands: &mut Commands, fonts: &UiFonts, lang: Lang) -> Entity {
     commands
         .spawn((
             LogNewBelow,
@@ -1110,7 +1106,7 @@ pub(crate) fn new_lines_pill(commands: &mut Commands, fonts: &UiFonts, lang: Lan
 /// the veil rises, so its colours go on clear and are remembered
 /// (`finish::Settling`). Everything else about a line, its pieces, its
 /// weights and its count, is the same line in both.
-pub(crate) struct LineInks {
+pub struct LineInks {
     /// A line.
     pub line_pt: f32,
     /// A turn's heading.
@@ -1129,7 +1125,7 @@ pub(crate) struct LineInks {
 
 /// One colour a line puts on one node.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Paint {
+pub enum Paint {
     /// A text's or a span's.
     Ink(Color),
     /// A rule's.
@@ -1139,7 +1135,7 @@ pub(crate) enum Paint {
 }
 
 /// The panel's inks.
-pub(crate) const PANEL_INKS: LineInks = LineInks {
+pub const PANEL_INKS: LineInks = LineInks {
     line_pt: LOG_LINE_PT,
     turn_pt: LOG_TURN_PT,
     ink: palette::DIALOG_INK,
@@ -1150,7 +1146,7 @@ pub(crate) const PANEL_INKS: LineInks = LineInks {
 };
 
 /// A colour as it stands from the first frame.
-pub(crate) fn at_rest(node: &mut EntityCommands, paint: Paint) {
+pub fn at_rest(node: &mut EntityCommands, paint: Paint) {
     match paint {
         Paint::Ink(colour) => node.insert(TextColor(colour)),
         Paint::Rule(colour) => node.insert(BorderColor::all(colour)),
@@ -1174,7 +1170,7 @@ pub(crate) fn at_rest(node: &mut EntityCommands, paint: Paint) {
 /// wrapped or not (`the_list_ends_at_its_last_line`). The sentence grows into
 /// its row from nothing (`min_width: 0`); the heading is set at its own
 /// width.
-pub(crate) const TEXT_OWN_HEIGHT: Overflow = Overflow::clip_y();
+pub const TEXT_OWN_HEIGHT: Overflow = Overflow::clip_y();
 
 /// One line of the log, as a row.
 ///
@@ -1184,7 +1180,7 @@ pub(crate) const TEXT_OWN_HEIGHT: Overflow = Overflow::clip_y();
 /// bold, a card the seat was shown as a link, a card it was not shown a
 /// weight up, and "(×N)" after a line that happened more than once.
 #[allow(clippy::too_many_lines)]
-pub(crate) fn spawn_line(
+pub fn spawn_line(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
@@ -1400,30 +1396,30 @@ const FOLLOWS_MARK: &str = "\u{2192} ";
 
 /// How wide a line's time is: "00:00" at [`CLOCK_SCALE`] of the line's
 /// size, in figures of one width, with a little to spare.
-pub(crate) const CLOCK_W: f32 = 30.0;
+pub const CLOCK_W: f32 = 30.0;
 
 /// A line's time against its sentence: a step smaller, so it reads as the
 /// margin's and not the sentence's (feedback of 24.10.2026: "the time should
 /// stand apart, but look quieter").
-pub(crate) const CLOCK_SCALE: f32 = 0.84;
+pub const CLOCK_SCALE: f32 = 0.84;
 
 /// The air between a line's time and the rest of it, on top of the row's
 /// own gap (the same feedback: "some room between the time and the line").
-pub(crate) const CLOCK_AIR: f32 = 6.0;
+pub const CLOCK_AIR: f32 = 6.0;
 
 /// How much of the quieter ink a line's time takes.
-pub(crate) const CLOCK_FADE: f32 = 0.80;
+pub const CLOCK_FADE: f32 = 0.80;
 
 /// How far the smaller time stands down, so its figures sit on the
 /// sentence's first line rather than above it: the difference of the two
 /// sizes' ascents, near enough, at the default text step.
-pub(crate) fn clock_drop_at(line_pt: f32) -> f32 {
+pub fn clock_drop_at(line_pt: f32) -> f32 {
     (1.0 - CLOCK_SCALE) * line_pt * crate::hud::UI_SCALE * 0.78
 }
 
 /// A line's time: [`CLOCK_SCALE`] of `line_pt`, its figures lining and of
 /// one width so the column's times stand flush.
-pub(crate) fn clock_font(fonts: &UiFonts, line_pt: f32) -> TextFont {
+pub fn clock_font(fonts: &UiFonts, line_pt: f32) -> TextFont {
     TextFont {
         font_features: bevy::text::FontFeatures::builder()
             .enable(bevy::text::FontFeatureTag::LINING_FIGURES)
@@ -1435,12 +1431,7 @@ pub(crate) fn clock_font(fonts: &UiFonts, line_pt: f32) -> TextFont {
 
 /// A line's time: the column's node, its words and its ink, as both the log
 /// and the chat window draw it.
-pub(crate) fn clock_bundle(
-    fonts: &UiFonts,
-    line_pt: f32,
-    soft: Color,
-    clock: String,
-) -> impl Bundle {
+pub fn clock_bundle(fonts: &UiFonts, line_pt: f32, soft: Color, clock: String) -> impl Bundle {
     (
         Text::new(clock),
         clock_font(fonts, line_pt),
@@ -1466,7 +1457,7 @@ pub(crate) fn clock_bundle(
 /// not for now, so a line from before the clocks changed keeps its hour.
 /// Where the platform will not say, the time is UTC, which is what the host
 /// stamped.
-pub(crate) fn local_clock(line: &LogLine) -> Option<String> {
+pub fn local_clock(line: &LogLine) -> Option<String> {
     let offset = i64::try_from(line.at / 1000)
         .ok()
         .and_then(|secs| time::OffsetDateTime::from_unix_timestamp(secs).ok())
@@ -1499,7 +1490,7 @@ impl LogLink {
     }
 
     /// The picture its preview shows, at `size`.
-    pub(crate) fn art(self, size: ArtSize) -> Option<ImageKey> {
+    pub fn art(self, size: ArtSize) -> Option<ImageKey> {
         match (self.card, self.token) {
             (Some(card), _) => Some(ImageKey::of(card, size)),
             (None, Some(token)) => Some(ImageKey::token(token, size)),
@@ -1510,7 +1501,7 @@ impl LogLink {
 
 /// What a piece of a line's sentence is, which is how it is set.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Piece {
+pub enum Piece {
     /// The sentence's own words.
     Words,
     /// A player, "you" included, in bold: a line is found by who it is about.
@@ -1529,7 +1520,7 @@ pub(crate) enum Piece {
 /// A range the sentence cannot be cut at, or two that overlap, is read as no
 /// mark at all rather than as a panic: the sentence is still true, only set
 /// in one weight.
-pub(crate) fn pieces(line: &LogLine) -> Vec<(String, Piece)> {
+pub fn pieces(line: &LogLine) -> Vec<(String, Piece)> {
     let whole = || vec![(line.text.clone(), Piece::Words)];
     let mut marks: Vec<(std::ops::Range<usize>, Piece)> = line
         .names
@@ -1661,7 +1652,7 @@ pub fn hover_log_links(
 ///
 /// Not [`LogLine::plain`], which returns one string: the names are drawn as
 /// their own spans, so the count has to be one too.
-pub(crate) fn times(line: &LogLine, lang: Lang) -> Option<String> {
+pub fn times(line: &LogLine, lang: Lang) -> Option<String> {
     if line.times <= 1 {
         return None;
     }

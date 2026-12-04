@@ -67,7 +67,7 @@ impl FloorMaterial {
 
 impl Material for FloorMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/floor.wesl".into()
+        "embedded://baylee_client_table/shaders/floor.wesl".into()
     }
 
     /// Light, so it adds to the felt rather than covering it.

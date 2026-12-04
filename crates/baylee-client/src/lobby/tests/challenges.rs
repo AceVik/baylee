@@ -730,7 +730,7 @@ fn folded_daily_and_weekly_briefings_fit_without_scrollbar_at_default_desktop() 
         ),
     ] {
         for lang in [Lang::En, Lang::De] {
-            let (mut app, fonts) = crate::face::tests::layout_app();
+            let (mut app, fonts) = crate::face::testing::layout_app();
             app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
             let mut state = LobbyState::default();
             central::restored_for_test(&mut state, Vec::new());

@@ -96,7 +96,7 @@ fn dress_header_surfaces(
 }
 
 /// Loads the cuts and keeps the marks sharp.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if let Some(assets) = app.world().get_resource::<AssetServer>() {
         let art = BrandArt(LOGO_CUTS.map(|(_, path)| assets.load(path)));
         app.insert_resource(art);

@@ -22,19 +22,19 @@
 //! changes one path and nothing else.
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use native::{
+pub use native::{
     WsReceiver, WsSender, fetch, fetch_blocking, fetch_limited, tls, ws_connect,
     ws_connect_with_bearer,
 };
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) use ehttp::fetch;
+pub use ehttp::fetch;
 #[cfg(target_arch = "wasm32")]
-pub(crate) use ewebsock::{WsReceiver, WsSender, connect as ws_connect};
+pub use ewebsock::{WsReceiver, WsSender, connect as ws_connect};
 
 /// One bounded snapshot, so a continuously sending peer cannot keep a UI
 /// drain loop alive indefinitely. The browser supplies its own frame buffers.
-pub(crate) fn drain_socket(receiver: &WsReceiver) -> Vec<ewebsock::WsEvent> {
+pub fn drain_socket(receiver: &WsReceiver) -> Vec<ewebsock::WsEvent> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         receiver.drain()
@@ -59,8 +59,8 @@ mod native {
     mod limits;
     mod receiver;
     mod sender;
-    pub(crate) use receiver::WsReceiver;
-    pub(crate) use sender::WsSender;
+    pub use receiver::WsReceiver;
+    pub use sender::WsSender;
 
     fn check_address(uri: &ureq::http::Uri, clear: &str, secure: &str) -> Result<(), String> {
         let host = uri.host().ok_or("the URL names no host")?;
@@ -101,7 +101,7 @@ mod native {
     /// `platform` asks for the system's own trust store, which
     /// is what card art uses (#250); everything else trusts the bundled
     /// public roots, which do not depend on how a phone was set up.
-    pub(crate) fn tls(platform: bool) -> ureq::tls::TlsConfig {
+    pub fn tls(platform: bool) -> ureq::tls::TlsConfig {
         use ureq::tls::{RootCerts, TlsConfig};
         let roots = if platform {
             RootCerts::PlatformVerifier
@@ -126,7 +126,7 @@ mod native {
     /// `ehttp::fetch`, natively, under this module's certificate policy: the
     /// request runs on a thread of its own and the answer comes back through
     /// `on_done`, exactly as `ehttp` hands it.
-    pub(crate) fn fetch(
+    pub fn fetch(
         request: ehttp::Request,
         on_done: impl 'static + Send + FnOnce(ehttp::Result<ehttp::Response>),
     ) {
@@ -135,7 +135,7 @@ mod native {
 
     /// Receive at most `limit` body bytes, including any HTTP-level inflation.
     /// The streaming reader stops at limit + 1 even without Content-Length.
-    pub(crate) fn fetch_limited(
+    pub fn fetch_limited(
         request: ehttp::Request,
         limit: usize,
         on_done: impl 'static + Send + FnOnce(ehttp::Result<ehttp::Response>),
@@ -151,7 +151,7 @@ mod native {
     /// The same request, answered on the calling thread: for the one
     /// request that must go out before the process ends (a deletion whose
     /// Undo the player let run out by quitting, S-10).
-    pub(crate) fn fetch_blocking(request: &ehttp::Request) -> ehttp::Result<ehttp::Response> {
+    pub fn fetch_blocking(request: &ehttp::Request) -> ehttp::Result<ehttp::Response> {
         fetch_blocking_limited(request, MAX_RESPONSE_BYTES)
     }
 
@@ -212,7 +212,7 @@ mod native {
     /// `ewebsock::connect`, natively, under this module's certificate
     /// policy. Events arrive on the returned receiver as `ewebsock` delivers
     /// them: `Opened`, messages, then `Closed` or `Error`.
-    pub(crate) fn ws_connect(
+    pub fn ws_connect(
         url: impl Into<String>,
         options: ewebsock::Options,
     ) -> Result<(WsSender, WsReceiver), String> {
@@ -221,7 +221,7 @@ mod native {
 
     /// Opens a WebSocket with an `Authorization: Bearer ...` header so the
     /// session token never travels in a URL.
-    pub(crate) fn ws_connect_with_bearer(
+    pub fn ws_connect_with_bearer(
         url: impl Into<String>,
         bearer: zeroize::Zeroizing<String>,
         options: ewebsock::Options,

@@ -265,7 +265,7 @@ not by the order they were told, and nothing here is fixed yet.
     cardboard and `name` is the projection, so the two disagree on exactly
     the permanents that are copying something — that disagreement is the
     test, `ImageSource::Card` is the key it produces, and
-    `baylee-client/src/cardart.rs` is the registry lookup that turns a
+    `baylee-client-table/src/cardart.rs` is the registry lookup that turns a
     projected name back into a card. A Clone wearing Llanowar Elves is a
     Llanowar Elves on the table, and a copy token that had no picture at all
     has one. The *exact printing* copied is the one thing that would need a
@@ -1618,7 +1618,7 @@ about the table itself rather than the rules, and both are fixed.
     of cards" pointed at the wrong half of the client, and why reading the
     glide and the hover for a second session would not have found it either.
 
-    `crates/baylee-client/src/sheen.rs` is the fix and it is also what the
+    `crates/baylee-client-table/src/sheen.rs` is the fix and it is also what the
     owner asked for on its own merits: the sweep is one-shot, bottom-right to
     top-left, on a card that is *new* — drawn, played, or opened in the
     preview — and quicker for each card in a burst, retiring itself when the
@@ -3926,7 +3926,7 @@ outside a main phase. No disturb card in the pool has one, and the engine's
 `payable` has already asked the right face, so it under-offers and never
 over-offers.
 
-**Fixed:** `pile_card_reachable` (`crates/baylee-client/src/reach.rs`) checks
+**Fixed:** `pile_card_reachable` (`crates/baylee-client-table/src/reach.rs`) checks
 each `LegalActions::cast_ways` offer on a graveyard or exiled card against that
 way's own face timing, target check (`provably_targetless_from` excluding the
 card itself per CR 601.2a / CR 115.5), and mana plan (CR 601.3e), falling back

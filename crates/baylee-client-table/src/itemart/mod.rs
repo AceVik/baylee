@@ -1,7 +1,7 @@
 //! Original raster item portraits in rarity settings. Shared images, GPU-clock animation.
 mod bounds;
-pub(crate) mod faces;
-pub(crate) mod identity;
+pub mod faces;
+pub mod identity;
 mod world;
 
 use baylee_client_core::echoes::domain::v2::{
@@ -17,11 +17,11 @@ use bevy::{
 use std::collections::BTreeMap;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Portrait(pub Goods);
+pub struct Portrait(pub Goods);
 
 /// Cached shelf emphasis; animation stays in the shared GPU clock.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Emphasis {
+pub enum Emphasis {
     #[default]
     None,
     Owned,
@@ -38,7 +38,7 @@ impl Emphasis {
     /// affinity emphasis otherwise.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Consumed by desktop runshop shelf offers.
     #[must_use]
-    pub(crate) const fn frozen_if(self, frozen: bool) -> Self {
+    pub const fn frozen_if(self, frozen: bool) -> Self {
         if frozen { Self::Frozen } else { self }
     }
 
@@ -152,7 +152,7 @@ const PICTURES: [&str; 21] = [
 
 impl UiMaterial for Material {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/itemart/ui.wesl".into()
+        "embedded://baylee_client_table/itemart/ui.wesl".into()
     }
 }
 
@@ -293,7 +293,7 @@ fn dress(
     }
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>()
         || app.get_sub_app(bevy::render::RenderApp).is_none()
         || app.world().contains_resource::<Cache>()

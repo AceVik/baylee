@@ -581,7 +581,7 @@ mod tests {
     #[test]
     #[allow(clippy::too_many_lines)]
     fn hint_waits_for_layout_clears_over_table_and_skips_hud_hints_in_duels() {
-        let (mut app, fonts) = crate::shellkit::header::tests::layout_app();
+        let (mut app, fonts) = crate::shellkit::header::testing::layout_app();
         app.add_plugins(StatesPlugin)
             .init_state::<DuelPhase>()
             .init_resource::<Hinted>()

@@ -1340,7 +1340,7 @@ fn source(bytes: Vec<u8>) -> AudioSource {
 /// mention, a friend request or invite, a group line. Synthesised here like
 /// every interface cue, so no sample is shipped (`docs/legal.md` §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum ChatSound {
+pub enum ChatSound {
     /// Two soft rising notes.
     Whisper,
     /// A brighter ping.
@@ -1353,7 +1353,7 @@ pub(crate) enum ChatSound {
 
 /// One of [`ChatSound`]'s voices: struck tones with a soft octave partial,
 /// decaying, stereo PCM.
-pub(crate) fn chat_voice(kind: ChatSound) -> AudioSource {
+pub fn chat_voice(kind: ChatSound) -> AudioSource {
     // (onset s, Hz, level, decay per s)
     let notes: &[(f32, f32, f32, f32)] = match kind {
         ChatSound::Whisper => &[(0.0, 587.33, 0.16, 9.0), (0.12, 739.99, 0.16, 8.0)],
@@ -1390,7 +1390,7 @@ pub(crate) fn chat_voice(kind: ChatSound) -> AudioSource {
 /// A quiet gear train with a low resonant catch, synthesised once per client:
 /// [`Cue::TurnPassed`]'s voice, the dial's turn hand setting off. Stereo PCM,
 /// owning no shipped asset.
-pub(crate) fn compass_voice() -> AudioSource {
+pub fn compass_voice() -> AudioSource {
     source(wav(&compass_samples()))
 }
 
@@ -1788,9 +1788,9 @@ fn sound(commands: &mut Commands, voices: &mut Voices, beat: Beat, level: Loudne
 
 /// A playing cue with its own fixed level, separate from the music mixer.
 #[derive(Component)]
-pub(crate) struct EffectPlayback;
+pub struct EffectPlayback;
 
-pub(crate) fn silence_effects(
+pub fn silence_effects(
     settings: Option<Res<crate::settings::ClientSettings>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut playing: Query<&mut AudioSink, With<EffectPlayback>>,
@@ -1807,4 +1807,4 @@ pub(crate) fn silence_effects(
 }
 #[cfg(test)]
 mod tests;
-pub(crate) mod tower;
+pub mod tower;

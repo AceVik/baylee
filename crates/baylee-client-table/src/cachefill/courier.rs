@@ -59,7 +59,7 @@ impl Courier {
 
     /// Moves the clock on: a test need not sit out the settling.
     #[cfg(test)]
-    pub(crate) fn skip(&self, span: Duration) {
+    pub fn skip(&self, span: Duration) {
         let millis = u64::try_from(span.as_millis()).expect("a short span");
         self.skipped.fetch_add(millis, Ordering::SeqCst);
         self.turned.notify_all();
@@ -88,17 +88,17 @@ impl Courier {
     }
 
     /// What a worker does next.
-    pub(crate) fn next(&self) -> Next {
+    pub fn next(&self) -> Next {
         self.lock().next(self.now())
     }
 
     /// Hands back one fill request.
-    pub(crate) fn finished(&self, job: &Job, answer: Answer) {
+    pub fn finished(&self, job: &Job, answer: Answer) {
         self.with(|fill, now| fill.finished(job, answer, now));
     }
 
     /// Sleeps for `span`, or until something changes.
-    pub(crate) fn sleep(&self, span: Duration) {
+    pub fn sleep(&self, span: Duration) {
         let span = span.min(IDLE);
         let fill = self.lock();
         drop(

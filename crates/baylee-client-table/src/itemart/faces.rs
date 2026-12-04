@@ -10,7 +10,7 @@ fn square([x0, y0, x1, y1]: [f32; 4]) -> Rect {
     )
 }
 
-pub(crate) fn ui(
+pub fn ui(
     commands: &mut Commands,
     card: Entity,
     key: Option<ImageKey>,
@@ -36,7 +36,7 @@ pub(crate) fn ui(
     ));
 }
 
-pub(crate) fn world(
+pub fn world(
     commands: &mut Commands,
     card: Entity,
     key: Option<ImageKey>,

@@ -26,7 +26,7 @@ pub struct AiLogPanel;
 
 /// The scrolling list inside [`AiLogPanel`].
 #[derive(Component)]
-pub(crate) struct AiLogList;
+pub struct AiLogList;
 
 /// The panel's header title, kept in step with the active language.
 #[derive(Component)]

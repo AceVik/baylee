@@ -21,7 +21,7 @@ fn sort_hand(duel: &mut Duel, order: crate::hand_order::HandOrder) {
 /// tells the gateway this player left on purpose ([`Duel::departing`]), so
 /// the house takes the chair now and not when the reconnect window runs
 /// out. Nothing is conceded: the seat plays on.
-pub(crate) fn leave_click(duel: &mut Duel, was_leaving: bool) {
+pub fn leave_click(duel: &mut Duel, was_leaving: bool) {
     if was_leaving || duel.my_seat_eliminated() {
         duel.departing = true;
         duel.leave_asked = true;
@@ -33,14 +33,14 @@ pub(crate) fn leave_click(duel: &mut Duel, was_leaving: bool) {
 
 /// A button on the shelf, or a row in the game menu it opens.
 ///
-/// `pub(crate)` so that a test outside this module can answer the way a click
+/// `pub` so that a test outside this module can answer the way a click
 /// answers rather than by writing the flag a click would have written — the
 /// same rule as a test that builds its own `PlayerAction`, one level down.
 ///
 /// `was_armed` is the concession's state *before* this click, taken once at
 /// the top of the loop: every click disarms, so the second press only counts
 /// when nothing happened in between.
-pub(crate) fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
+pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
     match action {
         MenuAction::ToggleTowerItems | MenuAction::UseTowerItem(_) => {
             crate::hud::tower::click(duel, action);

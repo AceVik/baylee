@@ -532,7 +532,7 @@ fn face_modes(
 }
 
 /// The cost of an offered suspend action that can be funded now.
-pub(crate) fn suspend_cost(
+pub fn suspend_cost(
     duel: &crate::Duel,
     view: &PlayerView,
     legal: &LegalActions,
@@ -559,7 +559,7 @@ pub(crate) fn suspend_cost(
 }
 
 /// The engine's paid or reachable foretell special action (CR 702.143a).
-pub(crate) fn foretell_mode(
+pub fn foretell_mode(
     view: &PlayerView,
     legal: &LegalActions,
     card: ObjectId,

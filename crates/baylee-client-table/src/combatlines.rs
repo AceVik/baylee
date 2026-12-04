@@ -152,7 +152,7 @@ fn tint(kind: LineKind, standing: bool) -> Color {
 
 /// Aim at the displayed life value, sharing the identity's projection.
 /// The ledge fallback is used only before a camera/window exists.
-pub(crate) fn player_end(
+pub fn player_end(
     duel: &Duel,
     slot: &SeatSlot,
     lens: Option<&crate::table::Lens>,

@@ -36,7 +36,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{globals, view};
-import baylee_client::shaders::noise::{hash_cell};
+import baylee_client_table::shaders::noise::{hash_cell};
 
 struct FeltParams {
     /// The phase lamp: `rgb` its colour, `a` how much of it there is.

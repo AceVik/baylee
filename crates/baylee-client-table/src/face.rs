@@ -39,7 +39,7 @@ use bevy::prelude::*;
 
 use crate::hud::UiFonts;
 
-pub(crate) mod world_text;
+pub mod world_text;
 
 /// How much of a card to draw.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -734,14 +734,14 @@ pub struct UiFace {
 impl UiFace {
     /// Original item portraits may occupy an empty band, never its keywords
     /// or subtypes. The normal layout still owns all text and its full rules.
-    pub(crate) fn vacant_band(&self) -> Option<[f32; 4]> {
+    pub fn vacant_band(&self) -> Option<[f32; 4]> {
         (self.subtypes.is_empty() && self.chips.is_empty()).then_some(self.regions.band)
     }
 
     /// Give an original illustration the larger table-style band only when
     /// every rule still fits at the same readable size. Long rules keep the
     /// ordinary preview layout and its smaller portrait.
-    pub(crate) fn illustrated(mut self, face: &CardFace, lang: Lang, widths: &Widths<'_>) -> Self {
+    pub fn illustrated(mut self, face: &CardFace, lang: Lang, widths: &Widths<'_>) -> Self {
         let Some(body) = self.body else {
             return self;
         };
@@ -1647,7 +1647,7 @@ fn text_font(fonts: &UiFonts, size: f32) -> TextFont {
 pub struct WorldFace;
 
 /// Text stands above the slab's printed surface, not above its bottom plane.
-pub(crate) const WORLD_FACE_Z: f32 = crate::table::CARD_THICKNESS + 0.002;
+pub const WORLD_FACE_Z: f32 = crate::table::CARD_THICKNESS + 0.002;
 
 /// `Text2d` is laid out in pixels and scaled into the card's units: a
 /// hundred to a card width, so an em in card widths is a hundredth of its
@@ -2139,5 +2139,8 @@ fn world_stats(stats: Option<Stats>, plate: u32) -> Option<Stats> {
     }
 }
 
+/// The headless layout app shared with the screens crate's tests.
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
-pub(crate) mod tests;
+pub mod tests;

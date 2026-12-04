@@ -863,7 +863,7 @@ impl NoticeLayout {
     #[allow(clippy::too_many_lines)] // complete real Bevy layout fixture, including the footer
     fn new(size: UVec2, footer_height: Option<f32>, lang: Lang, scale: f32) -> Self {
         use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
-        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (mut app, fonts) = crate::face::testing::layout_app();
         app.add_plugins(bevy::state::app::StatesPlugin)
             .init_state::<DuelPhase>()
             .add_message::<PointerClick>()

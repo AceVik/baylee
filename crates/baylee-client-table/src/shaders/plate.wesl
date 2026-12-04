@@ -10,7 +10,7 @@
 // only thing that differs between two of them is the words.
 
 import bevy_pbr::render::forward_io::VertexOutput;
-import baylee_client::shaders::card_common::{plate_object};
+import baylee_client_table::shaders::card_common::{plate_object};
 
 struct PlateParams {
     /// The quad's size in card widths.

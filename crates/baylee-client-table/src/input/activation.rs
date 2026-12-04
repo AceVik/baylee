@@ -459,7 +459,7 @@ pub(super) fn arm(duel: &mut Duel, object: ObjectId, deed: Deed) {
 
 /// Re-read the chosen spell mode after any manual mana taps. A land face in
 /// the same card must never stand in for the spell the player selected.
-pub(crate) fn chosen_cast_plan(
+pub fn chosen_cast_plan(
     duel: &Duel,
     object: ObjectId,
 ) -> Option<baylee_client_core::manaplan::Plan> {

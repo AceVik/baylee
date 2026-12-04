@@ -58,7 +58,7 @@ pub struct ArrowMaterial {
 
 impl Material for ArrowMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/arrow.wesl".into()
+        "embedded://baylee_client_table/shaders/arrow.wesl".into()
     }
 
     /// An arrow lies over the felt and is a stroke on a quad that is mostly

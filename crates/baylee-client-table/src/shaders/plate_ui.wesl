@@ -6,7 +6,7 @@
 // laid over the card at `cardplate::plate_quad`, so its UV is the quad's.
 
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-import baylee_client::shaders::card_common::{plate_object};
+import baylee_client_table::shaders::card_common::{plate_object};
 
 struct PlateParams {
     quad: vec2<f32>,

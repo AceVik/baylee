@@ -8,7 +8,7 @@ use std::{
 
 use super::{
     FEWEST_CLIENT_FUNCTIONS, FLAG_SEPARATOR, FLAGS, Failure, MOST_UNMATCHED_CLIENT_PERCENT, PIN,
-    PINNED_CRATE, RENDERER_CRATES, REPORT_UNMATCHED, UNMATCHED, clear_directory, output_of,
+    PINNED_CRATES, RENDERER_CRATES, REPORT_UNMATCHED, UNMATCHED, clear_directory, output_of,
     require_counts_written, run,
 };
 
@@ -23,8 +23,10 @@ use super::{
 /// The harness that drives the training is the `dev-control` feature, and what
 /// ships never has it. A feature changes its crate's hash and with it every name
 /// in that crate, so the two builds would share nothing of `baylee-client`, where
-/// a good part of the frame's code is instantiated. [`crate::wrap_rustc`] pins that one
-/// hash in both builds ([`PIN`]): the feature forwards to no dependency, so the
+/// a good part of the frame's code is instantiated. The client is two crates, the
+/// shell and the table (`baylee-client-table`), and the feature reaches the table
+/// through the shell's forward. [`crate::wrap_rustc`] pins both hashes in both
+/// builds ([`PIN`]): the feature forwards to no other dependency, so the
 /// other crates are the same crates anyway. What differs between the two builds
 /// then is only the harness's own code and the functions it is compiled into.
 /// [`ClientPlan::build`] requires that from the compiler's report, for the
@@ -249,7 +251,7 @@ impl ClientPlan {
             .env("CARGO_TARGET_DIR", target)
             .env("RUSTC_WRAPPER", &self.wrapper)
             .env(FLAGS, flags.join(&FLAG_SEPARATOR.to_string()))
-            .env(PIN, PINNED_CRATE);
+            .env(PIN, PINNED_CRATES.join(","));
         output_of(&mut build, &what)
     }
 
@@ -317,6 +319,15 @@ mod tests {
     use super::*;
 
     fn build(unmatched: usize, own_unmatched: usize, kit_unmatched: usize) -> ClientBuild {
+        build_with_table(unmatched, own_unmatched, kit_unmatched, 0)
+    }
+
+    fn build_with_table(
+        unmatched: usize,
+        own_unmatched: usize,
+        kit_unmatched: usize,
+        table_unmatched: usize,
+    ) -> ClientBuild {
         ClientBuild {
             binaries: PathBuf::new(),
             profile: PathBuf::new(),
@@ -327,6 +338,11 @@ mod tests {
                     name: "baylee_client",
                     functions: 100,
                     unmatched: own_unmatched,
+                },
+                CrateCounts {
+                    name: "baylee_client_table",
+                    functions: 100,
+                    unmatched: table_unmatched,
                 },
                 CrateCounts {
                     name: "baylee_client_kit",
@@ -346,6 +362,10 @@ mod tests {
         assert!(failure.0.contains("baylee_client:"), "{failure}");
         let failure = build(20, 2, 18).require_counts_used().unwrap_err();
         assert!(failure.0.contains("baylee_client_kit"), "{failure}");
+        let failure = build_with_table(20, 2, 0, 90)
+            .require_counts_used()
+            .unwrap_err();
+        assert!(failure.0.contains("baylee_client_table"), "{failure}");
         assert!(build(900, 2, 0).require_counts_used().is_err());
     }
 
@@ -355,11 +375,15 @@ mod tests {
     fn a_kit_function_is_not_counted_for_the_client() {
         let kit = "_ZN17baylee_client_kit7metrics2at17h0123456789abcdefE:";
         let client = "_ZN13baylee_client3hud5glide17h0123456789abcdefE:";
-        let [(_, own), (_, kit_mangled)] = RENDERER_CRATES;
+        let table = "_ZN19baylee_client_table4felt5paint17h0123456789abcdefE:";
+        let [(_, own), (_, table_mangled), (_, kit_mangled)] = RENDERER_CRATES;
         assert!(!kit.contains(own));
         assert!(kit.contains(kit_mangled));
         assert!(client.contains(own));
         assert!(!client.contains(kit_mangled));
+        assert!(!table.contains(own) && !table.contains(kit_mangled));
+        assert!(table.contains(table_mangled));
+        assert!(!client.contains(table_mangled) && !kit.contains(table_mangled));
     }
 
     #[test]

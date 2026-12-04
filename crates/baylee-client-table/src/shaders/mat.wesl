@@ -29,7 +29,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::globals;
-import baylee_client::shaders::card_common::varnish;
+import baylee_client_table::shaders::card_common::varnish;
 
 struct MatParams {
     /// The seat's colour, and `w` how brightly the mat is drawn at all — the

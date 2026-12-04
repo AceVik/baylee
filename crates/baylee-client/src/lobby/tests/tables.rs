@@ -104,7 +104,7 @@ fn the_table_screen_builds_once_there_is_a_deck() {
 
 /// A running table with this player's chair, laid out with the shipped fonts.
 fn returning_game(width: f32, height: f32, lang: &str) -> App {
-    let (mut app, fonts) = crate::face::tests::layout_app();
+    let (mut app, fonts) = crate::face::testing::layout_app();
     app.init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>()
         .init_asset::<bevy::shader::Shader>()

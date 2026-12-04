@@ -36,9 +36,9 @@ mod preview;
 mod surfaces;
 mod sync;
 
-pub(crate) use answers::*;
+pub use answers::*;
 pub use pop::*;
-pub(crate) use preview::*;
+pub use preview::*;
 pub use surfaces::*;
 pub use sync::*;
 

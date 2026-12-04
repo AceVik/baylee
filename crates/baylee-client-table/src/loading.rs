@@ -119,7 +119,7 @@ impl Plugin for LoadingPlugin {
 }
 
 /// Adds [`LoadingPlugin`] unless another plugin already did.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.is_plugin_added::<LoadingPlugin>() {
         app.add_plugins(LoadingPlugin);
     }

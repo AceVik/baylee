@@ -180,7 +180,7 @@ pub(super) fn reading(
 
 /// Legacy index retained so callers in `input::picking` route to the unified
 /// decision sheet fold.
-pub(crate) const FOLD: usize = usize::MAX - 64;
+pub const FOLD: usize = usize::MAX - 64;
 
 #[cfg(test)]
 mod tests {

@@ -18,13 +18,13 @@ use bevy::prelude::*;
 const AGE_COUNTER: baylee_view::CounterKind = baylee_view::CounterKind::Custom(10);
 
 #[derive(Component)]
-pub(crate) struct ChosenTypeLabel {
+pub struct ChosenTypeLabel {
     object: ObjectId,
     measured: [(String, Option<char>, Vec2); 2],
 }
 
 #[derive(Component)]
-pub(crate) struct ChargeIcon;
+pub struct ChargeIcon;
 
 fn counter_icon(object: &baylee_view::PublicObject) -> Option<char> {
     for counter in &object.counters {
@@ -219,7 +219,7 @@ type Geometry<'w, 's> = (
 /// Follow the actual card pose without taking its pointer events. Only cards
 /// carrying a choice, a level, charge/age counters or no abilities get a label.
 #[allow(clippy::too_many_lines)]
-pub(crate) fn sync(
+pub fn sync(
     mut commands: Commands,
     duel: Res<Duel>,
     (settings, fonts, mode): (

@@ -21,11 +21,11 @@ use bevy::ui_widgets::{Activate, ButtonPlugin};
 
 /// The unfiltered widget events, kept separate from domain actions.
 #[derive(Resource, Default)]
-pub(crate) struct Activations(pub Vec<Entity>);
+pub struct Activations(pub Vec<Entity>);
 
 /// The production input/focus/button plugins, without window or render
 /// backends. In particular pointer focus and keyboard dispatch both run.
-pub(crate) fn input_plugins(app: &mut App) {
+pub fn input_plugins(app: &mut App) {
     // ScrollbarPlugin observes every pointer press, even away from a bar.
     // Production gets this resource from UiPlugin; the headless app does not.
     app.init_resource::<UiScale>();
@@ -51,7 +51,7 @@ pub(crate) fn input_plugins(app: &mut App) {
 
 /// Only the renderer's hit testing is replaced. `pointer_events` produces
 /// both observer triggers and Messages, as it does in `DefaultPickingPlugins`.
-pub(crate) fn app() -> App {
+pub fn app() -> App {
     let mut app = App::new();
     install(&mut app);
     app
@@ -60,7 +60,7 @@ pub(crate) fn app() -> App {
 /// Adds native dispatch to an existing production-handler test app. Its
 /// systems and window remain installed; only backend hits are supplied by
 /// `frame`, just as in the minimal fixture above.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     input_plugins(app);
     app.init_resource::<HoverMap>()
         .init_resource::<PreviousHoverMap>()
@@ -105,12 +105,7 @@ fn location() -> Location {
 
 /// One frame of backend hits and raw pointer input. Releases use the previous
 /// hover map in Bevy, including touch disappearing in its release frame.
-pub(crate) fn frame(
-    app: &mut App,
-    id: PointerId,
-    target: Option<Entity>,
-    actions: &[PointerAction],
-) {
+pub fn frame(app: &mut App, id: PointerId, target: Option<Entity>, actions: &[PointerAction]) {
     let previous = app.world().resource::<HoverMap>().0.clone();
     app.insert_resource(PreviousHoverMap(previous));
     let hits = target
@@ -144,7 +139,7 @@ pub(crate) fn frame(
 }
 
 /// A primary click, with down and up dispatched in different frames.
-pub(crate) fn click(app: &mut App, target: Entity) {
+pub fn click(app: &mut App, target: Entity) {
     use bevy::picking::pointer::PointerButton;
     frame(
         app,

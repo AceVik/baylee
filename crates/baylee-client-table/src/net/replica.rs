@@ -18,7 +18,7 @@ use std::{
 mod tests;
 
 #[derive(Clone, Default)]
-pub(crate) struct Table(Arc<Mutex<Journal>>);
+pub struct Table(Arc<Mutex<Journal>>);
 
 #[derive(Default)]
 struct Journal {
@@ -46,7 +46,7 @@ impl Table {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn observe(&self, status: SeatStatus) -> bool {
+    pub fn observe(&self, status: SeatStatus) -> bool {
         let mut j = self.lock();
         if j.status.as_ref().is_some_and(|old| {
             old.fence.match_id != status.fence.match_id
@@ -75,14 +75,14 @@ impl Table {
         changed
     }
 
-    pub(crate) fn unavailable(&self) {
+    pub fn unavailable(&self) {
         let mut j = self.lock();
         j.reachable = false;
         j.installed = None;
         j.connected = false;
     }
 
-    pub(crate) fn expected(&self, assignment: &Assignment) -> Option<SeatStatus> {
+    pub fn expected(&self, assignment: &Assignment) -> Option<SeatStatus> {
         let j = self.lock();
         let status = j.status.as_ref()?;
         (j.reachable
@@ -97,7 +97,7 @@ impl Table {
         .then(|| status.clone())
     }
 
-    pub(crate) fn needs_ticket(&self) -> bool {
+    pub fn needs_ticket(&self) -> bool {
         let j = self.lock();
         j.reachable
             && j.installed.is_none()
@@ -110,7 +110,7 @@ impl Table {
             })
     }
 
-    pub(crate) fn attach(&self, status: &SeatStatus) -> Option<Binding> {
+    pub fn attach(&self, status: &SeatStatus) -> Option<Binding> {
         let mut j = self.lock();
         if !j.reachable
             || j.status
@@ -133,25 +133,25 @@ impl Table {
         })
     }
 
-    pub(crate) fn presence_due(&self, now: Instant) -> bool {
+    pub fn presence_due(&self, now: Instant) -> bool {
         self.lock().presence(now).is_some()
     }
 
-    pub(crate) fn take_presence(&self, now: Instant) -> Option<(Fence, bool)> {
+    pub fn take_presence(&self, now: Instant) -> Option<(Fence, bool)> {
         let mut j = self.lock();
         let (fence, connected) = j.presence(now)?;
         j.last_presence = Some((fence, connected, now));
         Some((fence, connected))
     }
 
-    pub(crate) fn waiting_consent(&self) -> bool {
+    pub fn waiting_consent(&self) -> bool {
         self.lock()
             .status
             .as_ref()
             .is_some_and(|s| s.consent == ConsentState::Waiting)
     }
 
-    pub(crate) fn has_submission(&self, now: Instant) -> bool {
+    pub fn has_submission(&self, now: Instant) -> bool {
         let j = self.lock();
         j.reachable
             && j.status.as_ref().is_some_and(|s| {
@@ -160,7 +160,7 @@ impl Table {
             && j.pending.as_ref().is_some_and(|p| now >= p.retry)
     }
 
-    pub(crate) fn submission(&self, now: Instant) -> Option<SeatRequest> {
+    pub fn submission(&self, now: Instant) -> Option<SeatRequest> {
         let j = self.lock();
         let status = j.status.as_ref()?;
         let proposal = j.pending.as_ref()?;
@@ -177,7 +177,7 @@ impl Table {
             })
     }
 
-    pub(crate) fn answered(&self, id: Id, result: Result<u64, Error>, now: Instant) {
+    pub fn answered(&self, id: Id, result: Result<u64, Error>, now: Instant) {
         let mut j = self.lock();
         let Some(proposal) = j.pending.as_mut().filter(|p| p.id == id) else {
             return;
@@ -228,7 +228,7 @@ impl Drop for Binding {
     }
 }
 
-pub(crate) struct Binding {
+pub struct Binding {
     pub(super) mirrored: bool,
     table: Table,
     fence: Fence,

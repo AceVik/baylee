@@ -27,7 +27,7 @@ use crate::host::{DuelHost, HostMessage};
 mod job;
 
 /// Internal seam for deterministic presentation tests and trusted embedders.
-pub(crate) type Projector = fn(
+pub type Projector = fn(
     &[u8],
     Vec<String>,
     baylee_client_core::replay::Header,
@@ -213,7 +213,7 @@ impl ReplayHost {
         )
     }
 
-    pub(crate) fn with_projector(
+    pub fn with_projector(
         source: ReplaySource,
         perspective: Perspective,
         verify: Verify,

@@ -18,7 +18,7 @@
 
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 import bevy_render::globals::Globals;
-import baylee_client::shaders::noise::fbm1;
+import baylee_client_table::shaders::noise::fbm1;
 
 struct FrontalParams {
     /// The one dye, in **linear** light; `w` is how far the folds move it.

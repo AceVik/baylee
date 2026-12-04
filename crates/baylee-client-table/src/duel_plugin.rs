@@ -671,7 +671,7 @@ impl Plugin for DuelPlugin {
 ///
 /// Its own function so that `teardown_tests` runs the very schedule a real
 /// client runs on leaving a table, rather than a copy of it that could drift.
-pub(crate) fn tear_the_table_down(app: &mut App) {
+pub fn tear_the_table_down(app: &mut App) {
     app.add_systems(
         OnEnter(DuelPhase::Closed),
         (

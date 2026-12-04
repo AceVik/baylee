@@ -111,7 +111,7 @@ pub struct ShellUiMaterial {
 
 impl UiMaterial for ShellUiMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/shell_ui.wesl".into()
+        "embedded://baylee_client_table/shaders/shell_ui.wesl".into()
     }
 }
 

@@ -676,7 +676,7 @@ fn target_context_wraps_and_keeps_mana_symbols_in_the_mana_font() {
     let mut app = App::new();
     let mut assets = Assets::<Font>::default();
     let mana = assets.add(Font::from_bytes(
-        include_bytes!("../../../assets/fonts/mana.ttf").to_vec(),
+        include_bytes!("../../../../baylee-client/assets/fonts/mana.ttf").to_vec(),
     ));
     let fonts = UiFonts {
         text: Handle::default(),
@@ -912,9 +912,11 @@ fn spawn_test_tray(app: &mut App, view: &PlayerView, syntax_open: bool) -> Entit
 #[test]
 fn question_circle_glyph_and_tray_split_buttons_match_height() {
     assert_eq!(glyph::QUESTION_CIRCLE, '\u{f059}');
-    let awesome =
-        swash::FontRef::from_index(include_bytes!("../../../assets/fonts/fa-solid-900.ttf"), 0)
-            .expect("shipped Font Awesome face");
+    let awesome = swash::FontRef::from_index(
+        include_bytes!("../../../../baylee-client/assets/fonts/fa-solid-900.ttf"),
+        0,
+    )
+    .expect("shipped Font Awesome face");
     assert_ne!(
         awesome.charmap().map(glyph::QUESTION_CIRCLE),
         0,

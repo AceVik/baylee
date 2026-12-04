@@ -13,16 +13,13 @@ struct Slots {
 /// Snapshot supplied only by the authenticated active-seat transport. An
 /// empty resource selects resident artwork for spectators, replays and bots.
 #[derive(Default, Resource, PartialEq, Eq)]
-pub(crate) struct MatchLooks {
+pub struct MatchLooks {
     table: Option<Id>,
     slots: [Slots; 8],
 }
 
 impl MatchLooks {
-    pub(crate) fn participant(
-        table: Id,
-        slots: impl IntoIterator<Item = (u8, Kind, AssetMeta)>,
-    ) -> Self {
+    pub fn participant(table: Id, slots: impl IntoIterator<Item = (u8, Kind, AssetMeta)>) -> Self {
         let mut result = Self {
             table: Some(table),
             ..default()
@@ -37,7 +34,7 @@ impl MatchLooks {
         }
         result
     }
-    pub(crate) const fn table(&self) -> Option<Id> {
+    pub const fn table(&self) -> Option<Id> {
         self.table
     }
 }
@@ -46,14 +43,14 @@ impl MatchLooks {
 /// lent to the table by the book (`lobby::advent`, above it). A table with no
 /// book behind it (a client seated straight into its game) wears nothing.
 #[derive(Resource, Default, PartialEq)]
-pub(crate) struct Art {
+pub struct Art {
     book: bool,
     ready: Vec<(AssetScope, AssetMeta, Handle<Image>)>,
 }
 
 impl Art {
     /// What a book lends: that it stands behind the table, and its pictures.
-    pub(crate) fn lent<'a>(
+    pub fn lent<'a>(
         ready: impl Iterator<Item = (&'a AssetScope, &'a AssetMeta, &'a Handle<Image>)>,
     ) -> Self {
         Self {

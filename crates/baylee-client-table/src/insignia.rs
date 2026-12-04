@@ -10,13 +10,13 @@ use bevy::{
 
 /// Stable motif and earned tier; progress and labels remain ordinary accessible UI.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Insignia {
+pub struct Insignia {
     pub kind: Motif,
     pub tier: Option<Tier>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Motif {
+pub enum Motif {
     Challenge(BadgeKind),
     Tower(baylee_client_core::tower::api::BadgeKind),
     Echoes(baylee_client_core::echoes::awards_api::BadgeKind),
@@ -67,7 +67,7 @@ struct Medal {
 
 impl UiMaterial for Medal {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/insignia.wesl".into()
+        "embedded://baylee_client_table/shaders/insignia.wesl".into()
     }
 }
 
@@ -148,7 +148,7 @@ fn dress(
     }
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>()
         || app.get_sub_app(bevy::render::RenderApp).is_none()
     {

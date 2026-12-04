@@ -40,14 +40,14 @@ use baylee_view::{GameStatic, PlayerView};
 use bevy::prelude::*;
 
 // The faces and text fonts live in the kit, below the lobby and the table.
-pub(crate) use baylee_client_kit::fonts::{
+pub use baylee_client_kit::fonts::{
     INK_WEIGHT, SERIF_SCALE, UI_SCALE, bleed, icon_tf, table_icon_tf, tf, tf_bold, tf_italic,
     tf_serif, tf_serif_italic,
 };
 pub use baylee_client_kit::fonts::{UiFonts, setup_fonts};
 
 // Font Awesome glyph codepoints used across the overlay (fa-solid-900).
-pub(crate) use baylee_client_kit::glyph;
+pub use baylee_client_kit::glyph;
 
 /// Root of the overlay.
 #[derive(Component)]
@@ -986,7 +986,7 @@ pub struct HudRevision {
 }
 
 /// Palette, kept in one place so the overlay reads as one design.
-pub(crate) use baylee_client_kit::palette;
+pub use baylee_client_kit::palette;
 
 /// The generated surfaces the overlay is drawn on.
 #[derive(Resource, Clone)]
@@ -1011,7 +1011,7 @@ pub fn setup_sheets(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
 ///
 /// Stretched, so a slip and a dialog are each *one* sheet rather than a wall
 /// of tiles — see [`tabletop::parchment`](baylee_client_core::tabletop::parchment).
-pub(crate) fn sheet(sheets: &UiSheets) -> ImageNode {
+pub fn sheet(sheets: &UiSheets) -> ImageNode {
     ImageNode {
         // `Auto` is the default and it sizes the *node* to the image, which
         // on a 512-pixel sheet drops a bright square into the middle of every
@@ -1028,11 +1028,11 @@ pub(crate) fn sheet(sheets: &UiSheets) -> ImageNode {
 /// drawn inside a sheet has to be cut *concentrically* with it, which is this
 /// number less the border it sits inside, and a child that guessed would show
 /// as a square corner in a round one.
-pub(crate) const SHEET_R: f32 = 14.0;
+pub const SHEET_R: f32 = 14.0;
 
 /// The corner a sheet is cut with. Rounder than a button, because it is a
 /// larger object and a sheet with a button's radius reads as a big button.
-pub(crate) fn sheet_radius() -> BorderRadius {
+pub fn sheet_radius() -> BorderRadius {
     BorderRadius::all(px(SHEET_R))
 }
 
@@ -1056,7 +1056,7 @@ pub(crate) fn sheet_radius() -> BorderRadius {
 ///
 /// [`Pickable::IGNORE`] because it is a surface, not a control: without it
 /// the sheet is the topmost hit under every pointer on the panel.
-pub(crate) fn sheet_surface(sheets: &UiSheets) -> impl Bundle {
+pub fn sheet_surface(sheets: &UiSheets) -> impl Bundle {
     (
         Node {
             position_type: PositionType::Absolute,
@@ -1073,7 +1073,7 @@ pub(crate) fn sheet_surface(sheets: &UiSheets) -> impl Bundle {
 }
 
 /// The soft radius + shadow every button and panel shares.
-pub(crate) fn soft_shadow() -> BoxShadow {
+pub fn soft_shadow() -> BoxShadow {
     BoxShadow::new(
         palette::SHADOW,
         Val::Px(0.0),
@@ -1099,10 +1099,10 @@ fn upward_shadow() -> BoxShadow {
 /// Spelled out as well as wrapped, because one thing on this screen wants it
 /// on two corners and not on the other two: the drawer grows out of the shelf,
 /// so it is rounded at the top and square where it meets the lip.
-pub(crate) const BTN_R: f32 = 6.0;
+pub const BTN_R: f32 = 6.0;
 
 /// The soft corner radius for buttons and tabs.
-pub(crate) fn btn_radius() -> BorderRadius {
+pub fn btn_radius() -> BorderRadius {
     BorderRadius::all(px(BTN_R))
 }
 
@@ -1122,7 +1122,7 @@ pub(crate) fn btn_radius() -> BorderRadius {
 /// far enough apart that a few percent either way picks the same one. Nothing
 /// is ever *placed* from this.
 #[must_use]
-pub(crate) fn text_width(text: &str, size: f32, bold: bool) -> f32 {
+pub fn text_width(text: &str, size: f32, bold: bool) -> f32 {
     #[allow(clippy::cast_precision_loss)]
     let chars = text.chars().count() as f32;
     chars * size * stack::CHAR_WIDTH * if bold { 1.035 } else { 1.0 }
@@ -1139,7 +1139,7 @@ pub(crate) fn text_width(text: &str, size: f32, bold: bool) -> f32 {
 /// was 21 px flat, which is 1.9 times the ability sheet's 11-pt rows and was
 /// right there and wrong everywhere else: that sheet's smaller footer legend
 /// sat in the same 21-px box, so the quietest key on it had the largest cap.
-pub(crate) const KEYCAP_SIDE: f32 = 1.9;
+pub const KEYCAP_SIDE: f32 = 1.9;
 
 /// The keycap's corner radius, and the ability sheet's row radius.
 ///
@@ -1147,7 +1147,7 @@ pub(crate) const KEYCAP_SIDE: f32 = 1.9;
 /// than as a second, differently-cornered object on it. A key is a square
 /// with its corners taken off, which is what a small radius on a 21-pixel
 /// square is; half the side is the circle it used to be.
-pub(crate) const KEYCAP_R: f32 = 4.0;
+pub const KEYCAP_R: f32 = 4.0;
 
 /// One key, drawn as the key it is.
 ///
@@ -1173,7 +1173,7 @@ pub(crate) const KEYCAP_R: f32 = 4.0;
 /// draws caps on a dialog, where that rule gives the wrong answer, so the
 /// edge is the caller's to name and `sheet::cap` is where the old one lives
 /// on.
-pub(crate) fn keycap(
+pub fn keycap(
     commands: &mut Commands,
     fonts: &UiFonts,
     legend: &str,
@@ -1236,21 +1236,21 @@ pub(crate) fn keycap(
 // below it goes dark, what is above it stays lit.
 
 /// The stack of spells waiting to resolve.
-pub(crate) const Z_STACK: i32 = 1;
+pub const Z_STACK: i32 = 1;
 /// The hand zone: the cards and the ground they lie on.
-pub(crate) const Z_HAND: i32 = 2;
+pub const Z_HAND: i32 = 2;
 /// The veil over the table, behind a dialog holding the whole answer.
-pub(crate) const Z_VEIL: i32 = 3;
+pub const Z_VEIL: i32 = 3;
 /// The ledge: the edge the hand zone ends at, carrying the question, its
 /// answers, the mana pool and the two ways out — and so the one surface a
 /// veil must never dim.
 ///
 /// It was `Z_SLIP`, for the prompt slip that used to float here and said the
 /// same thing about itself. The name changed; the reason did not.
-pub(crate) const Z_LEDGE: i32 = 4;
+pub const Z_LEDGE: i32 = 4;
 /// The zone browser's dialog — and the end screen's sheet, which is over a
 /// veil of its own under a different root and wants the same answer.
-pub(crate) const Z_SHEET: i32 = 5;
+pub const Z_SHEET: i32 = 5;
 /// The tray, which stands over the sheet it puts away.
 ///
 /// The one rung that is a *requirement* rather than a reading of the scene.
@@ -1265,7 +1265,7 @@ pub(crate) const Z_SHEET: i32 = 5;
 ///
 /// It is still under [`Z_PREVIEW`], because a preview describes what is
 /// under the pointer and the button is something a pointer can be over.
-pub(crate) const Z_TRAY: i32 = 6;
+pub const Z_TRAY: i32 = 6;
 /// The game menu, which stands over the strip its own button is on.
 ///
 /// The one thing on this screen allowed to cover the zones button, and it is
@@ -1281,7 +1281,7 @@ pub(crate) const Z_TRAY: i32 = 6;
 /// Worth the rung rather than a comment, because the quote beside `Z_TRAY`
 /// had already been read once as "must always be in the viewport" and cost a
 /// design decision before anybody asked what it had been about.
-pub(crate) const Z_MENU: i32 = 7;
+pub const Z_MENU: i32 = 7;
 /// And the rung is the *claim*, so it is checked where it is made rather
 /// than in a test: a comparison of two constants is constant, and a test
 /// asserting one is a test that cannot fail for the reason it was written.
@@ -1295,14 +1295,14 @@ const _: () = assert!(
 /// things it could meet it is the one that is only *showing*. A zone dialog
 /// that is answering a question stands over it, and so does the menu, which
 /// the player opened last.
-pub(crate) const Z_LOG: i32 = Z_LEDGE;
+pub const Z_LOG: i32 = Z_LEDGE;
 const _: () = assert!(
     Z_LOG < Z_SHEET,
     "the log only shows the game; a dialog answering a question stands over it"
 );
 /// The hover preview, which describes whatever is under the pointer and so has
 /// to stand over all of it — including a row of the dialog.
-pub(crate) const Z_PREVIEW: i32 = 10;
+pub const Z_PREVIEW: i32 = 10;
 
 /// How far anything fixed to the edge of the window stands off it.
 ///
@@ -1320,12 +1320,12 @@ pub(crate) const Z_PREVIEW: i32 = 10;
 /// The hand zone keeps its own ten: its edge is never seen (it is full-width
 /// and its cards are centred), and the number is load-bearing arithmetic in
 /// [`hand`]'s spread rather than an inset.
-pub(crate) const EDGE: f32 = 12.0;
+pub const EDGE: f32 = 12.0;
 
 /// The report button's side: a square the height of every button on the
 /// shelf, standing [`EDGE`] into the window's top-right corner (#309,
 /// `crate::report`).
-pub(crate) const CORNER_BUTTON: f32 = ledge::BUTTON_H;
+pub const CORNER_BUTTON: f32 = ledge::BUTTON_H;
 
 /// The line every panel pinned to the window's top keeps below: the report
 /// button's foot and a gap. The stack, the zone dialog's band, the log, the
@@ -1338,13 +1338,13 @@ pub(crate) const CORNER_BUTTON: f32 = ledge::BUTTON_H;
 /// window the client supports (`camera_tests::
 /// the_report_corner_lies_on_no_seat_s_place`), so the table itself gives
 /// nothing up.
-pub(crate) const TOP_CLEAR: f32 = EDGE + CORNER_BUTTON + 8.0;
+pub const TOP_CLEAR: f32 = EDGE + CORNER_BUTTON + 8.0;
 
 /// Where the report button stands in a window `window` logical pixels big,
 /// for the tests that hold every panel clear of it, and for the ring's home
 /// shot, which keeps below it (`camera::reaches_the_top`).
 #[must_use]
-pub(crate) fn report_corner(window: Vec2) -> Rect {
+pub fn report_corner(window: Vec2) -> Rect {
     Rect::new(
         window.x - EDGE - CORNER_BUTTON,
         EDGE,
@@ -1358,11 +1358,11 @@ pub(crate) fn report_corner(window: Vec2) -> Rect {
 /// (`crate::tablellm`). Above [`TOP_CLEAR`], so no panel pinned to the top
 /// reaches it, and on no seat's place (`camera_tests::
 /// the_corner_beside_the_report_button_lies_on_no_seat_s_place`).
-pub(crate) const BESIDE_CORNER: f32 = EDGE + CORNER_BUTTON + 6.0;
+pub const BESIDE_CORNER: f32 = EDGE + CORNER_BUTTON + 6.0;
 
 /// The square beside the report button in a window `window` big.
 #[must_use]
-pub(crate) fn beside_corner(window: Vec2) -> Rect {
+pub fn beside_corner(window: Vec2) -> Rect {
     Rect::new(
         window.x - BESIDE_CORNER - CORNER_BUTTON,
         EDGE,
@@ -1377,7 +1377,7 @@ pub(crate) fn beside_corner(window: Vec2) -> Rect {
 /// [`TOP_CLEAR`]. Ink pinned to the table that would reach either is drawn
 /// somewhere else (`seatbar::attached::plate_on`).
 #[must_use]
-pub(crate) fn hud_corners(window: Vec2) -> [Rect; 2] {
+pub fn hud_corners(window: Vec2) -> [Rect; 2] {
     let pill = crate::arrangement::widest_pill();
     [
         Rect::new(0.0, 0.0, EDGE + pill + 4.0, TOP_CLEAR),
@@ -1392,12 +1392,12 @@ pub(crate) fn hud_corners(window: Vec2) -> [Rect; 2] {
 
 /// The replay bar's root rung: below the ordinary HUD and the end screen.
 /// Its controls must not cover a preview or answer through the end veil.
-pub(crate) const G_REPLAY_BAR: i32 = -2;
+pub const G_REPLAY_BAR: i32 = -2;
 /// Replay sheets and the seat picker: above the bar, still below the HUD.
-pub(crate) const G_REPLAY_SHEET: i32 = -1;
+pub const G_REPLAY_SHEET: i32 = -1;
 /// The end screen's root rung: over every other root of the table
 /// (`GlobalZIndex(0)`, the seat bars at -1). See [`finish`].
-pub(crate) const G_FINISH: i32 = 1;
+pub const G_FINISH: i32 = 1;
 /// The hover preview's root rung while the end screen stands.
 ///
 /// The end screen writes the game's whole log, and a card its lines name is
@@ -1407,7 +1407,7 @@ pub(crate) const G_FINISH: i32 = 1;
 /// player hovering the link saw it only through the veil, behind the sheet.
 /// A preview describes whatever is under the pointer and stands over all of
 /// it ([`Z_PREVIEW`]); once the end screen is up, that includes the sheet.
-pub(crate) const G_PREVIEW_OVER_FINISH: i32 = 2;
+pub const G_PREVIEW_OVER_FINISH: i32 = 2;
 const _: () = assert!(
     G_PREVIEW_OVER_FINISH > G_FINISH,
     "a preview opened from the end screen stands over it"
@@ -1451,11 +1451,7 @@ pub fn team_color(team: Option<u8>) -> Color {
 /// The seat bar's swatch and the game log's both draw it, so a line in the
 /// log and the bar of the player it is about wear one colour.
 #[must_use]
-pub(crate) fn seat_colour(
-    reader: PlayerId,
-    statics: Option<&GameStatic>,
-    player: PlayerId,
-) -> Color {
+pub fn seat_colour(reader: PlayerId, statics: Option<&GameStatic>, player: PlayerId) -> Color {
     if player == reader {
         return palette::ACTIVE;
     }
@@ -1463,7 +1459,7 @@ pub(crate) fn seat_colour(
 }
 
 /// The abilities the chooser should draw for `object`.
-pub(crate) fn ability_options(
+pub fn ability_options(
     duel: &Duel,
     lang: Lang,
     object: ObjectId,
@@ -1493,13 +1489,13 @@ pub(crate) fn ability_options(
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct CardMotion<'w> {
     /// When each card last caught the light.
-    pub(crate) sheen: Res<'w, crate::sheen::Sheen>,
+    pub sheen: Res<'w, crate::sheen::Sheen>,
     /// Which card is under the finger, and where that has put it.
-    pub(crate) touch: Res<'w, crate::touch::Touched>,
+    pub touch: Res<'w, crate::touch::Touched>,
     /// The hover preview's opening ([`overlay::PreviewPop`]). Optional for
     /// the reason the render resources are: a headless harness that does not
     /// animate has none, and its preview simply stands and goes.
-    pub(crate) preview: Option<ResMut<'w, overlay::PreviewPop>>,
+    pub preview: Option<ResMut<'w, overlay::PreviewPop>>,
 }
 
 /// The overlay's retained tree, as the two things a rebuild has to tell
@@ -1510,7 +1506,7 @@ pub struct CardMotion<'w> {
 /// every `.before()` that names it rather than where it is written.
 ///
 /// Retained replay bar and sheet nodes when mounted inside [`HudRoot`].
-pub(crate) type ReplayParts = Or<(
+pub type ReplayParts = Or<(
     With<ledge::replay_bar::ReplayBar>,
     With<ledge::replay_bar::ReplaySheet>,
 )>;
@@ -1522,7 +1518,7 @@ pub(crate) type ReplayParts = Or<(
 /// are despawned, and the shelf is passed over.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct OverlayTree<'w, 's> {
-    pub(crate) stack_scroll: Query<
+    pub stack_scroll: Query<
         'w,
         's,
         (
@@ -1534,21 +1530,21 @@ pub struct OverlayTree<'w, 's> {
 
     /// The players' strip, which a phone's stack panel ends beside
     /// ([`stack::panel_room`]).
-    pub(crate) players_strip: stack::StripQuery<'w, 's>,
+    pub players_strip: stack::StripQuery<'w, 's>,
 
     /// The root, and whatever hangs off it.
-    pub(crate) root: Query<'w, 's, (Entity, Option<&'static Children>), With<HudRoot>>,
+    pub root: Query<'w, 's, (Entity, Option<&'static Children>), With<HudRoot>>,
     /// The shelf, so a child can be recognised as the one to keep.
-    pub(crate) shelf: Query<'w, 's, Entity, With<ledge::LedgeShelf>>,
+    pub shelf: Query<'w, 's, Entity, With<ledge::LedgeShelf>>,
     /// The drawer's node, which is kept for the same reason and is a second
     /// query rather than an `Or` with the shelf: two things survive the sweep
     /// and they survive it for two arguments, so a reader of this struct
     /// should have to see both.
-    pub(crate) drawer: Query<'w, 's, Entity, With<ledge::drawer::DrawerRoot>>,
+    pub drawer: Query<'w, 's, Entity, With<ledge::drawer::DrawerRoot>>,
     /// The zone dialog's veil, kept for a third argument: the dialog is
     /// rebuilt on a gate of its own ([`tray::TrayRevision`]), because it draws
     /// from no hover at all and this system's gate counts one.
-    pub(crate) veil: Query<'w, 's, Entity, With<TableVeil>>,
+    pub veil: Query<'w, 's, Entity, With<TableVeil>>,
     /// And the dialog's panel. A fourth query rather than an `Or` with the
     /// veil, and here the pair is *forced* rather than merely clearer: a
     /// `ZIndex` orders a node among its own parent's children, and the veil
@@ -1556,24 +1552,24 @@ pub struct OverlayTree<'w, 's> {
     /// between them. Wrapping the two in one node would put the shelf behind
     /// the veil — and the shelf is where the question the dialog is answering
     /// is written.
-    pub(crate) panel: Query<'w, 's, Entity, With<TrayBand>>,
+    pub panel: Query<'w, 's, Entity, With<TrayBand>>,
     /// The tray, kept for the drawer's argument exactly: it is spawned once
     /// beside the shelf and its whole job is to be there whether or not
     /// anything else is. A fifth query and not an `Or`, for this struct's
     /// standing reason — six things survive the sweep for six arguments, and
     /// a reader should have to see each one.
-    pub(crate) tray: Query<'w, 's, Entity, With<ledge::tray::TrayStrip>>,
+    pub tray: Query<'w, 's, Entity, With<ledge::tray::TrayStrip>>,
     /// The mana pool's strip, which is the tray's mirror on the left. A sixth
     /// query for an argument that is *older* than the tray's and was simply
     /// made one level down before: it held a place among the shelf's own
     /// children, and moving it out here to be symmetric moved which sweep it
     /// has to survive. A mana that arrives is drawn arriving, which takes an
     /// entity that outlives the question it arrived during.
-    pub(crate) pool: Query<'w, 's, Entity, With<ledge::pool::PoolStrip>>,
+    pub pool: Query<'w, 's, Entity, With<ledge::pool::PoolStrip>>,
     /// The players' strip (#264), on the pool's argument: its buttons hold
     /// the pointer's warmth and three movements each, and a sweep on every
     /// pointer move would start all of them again.
-    pub(crate) players: Query<'w, 's, Entity, With<ledge::players::PlayersStrip>>,
+    pub players: Query<'w, 's, Entity, With<ledge::players::PlayersStrip>>,
     /// The game menu's panel, on an argument that is neither the tray's nor
     /// the pool's. Those two are always there; this one is there only while a
     /// player holds it open — and what it has to survive is the *rebuild the
@@ -1582,24 +1578,24 @@ pub struct OverlayTree<'w, 's> {
     /// panel that lived among them would be despawned in the half second
     /// between the two presses of the one decision in this client that has no
     /// undo.
-    pub(crate) menu: Query<'w, 's, Entity, With<ledge::menu::MenuPanel>>,
+    pub menu: Query<'w, 's, Entity, With<ledge::menu::MenuPanel>>,
     /// The game log's panel (#262), on the menu's argument: it is up while
     /// the player holds it open, and its lines are appended rather than
     /// rebuilt, which a sweep on every pointer move would undo.
-    pub(crate) log: Query<'w, 's, Entity, With<ledge::log::LogPanel>>,
-    pub(crate) ai_log: Query<'w, 's, Entity, With<ledge::ai_log::AiLogPanel>>,
+    pub log: Query<'w, 's, Entity, With<ledge::log::LogPanel>>,
+    pub ai_log: Query<'w, 's, Entity, With<ledge::ai_log::AiLogPanel>>,
     /// The replay transport bar and its sheets/picker when mounted on `HudRoot`,
     /// governed by [`ledge::replay_bar::ReplayBarRevision`] instead of hover rebuilds.
-    pub(crate) replay: Query<'w, 's, Entity, ReplayParts>,
+    pub replay: Query<'w, 's, Entity, ReplayParts>,
     /// The standing hover preview's nodes, which a rebuild does not sweep
     /// blindly: it replaces them with the new preview's, or hands them over
     /// to their leaving ([`overlay::leave`]) when the pointer has left.
-    pub(crate) rising: Query<'w, 's, (Entity, &'static overlay::PreviewRise)>,
+    pub rising: Query<'w, 's, (Entity, &'static overlay::PreviewRise)>,
     /// A preview already leaving, kept through the sweep until it has sunk
     /// ([`overlay::pop_the_preview`] despawns it).
-    pub(crate) leaving: Query<'w, 's, Entity, With<overlay::PreviewLeave>>,
+    pub leaving: Query<'w, 's, Entity, With<overlay::PreviewLeave>>,
     /// The preview's resize handle, which a leaving preview gives up.
-    pub(crate) resize: Query<'w, 's, Entity, With<PreviewResize>>,
+    pub resize: Query<'w, 's, Entity, With<PreviewResize>>,
     /// The sheet holding up another seat's reveal ([`revealed`]), on the
     /// log's argument and with a louder symptom: it is drawn on a gate of its
     /// own (`revealed::RevealRevision`), and a sweep took it on every rebuild
@@ -1608,12 +1604,12 @@ pub struct OverlayTree<'w, 's> {
     /// again, the card under the pointer was a new entity, the preview closed
     /// and opened, and so on while the pointer rested: the reveal flickered
     /// and the preview with it (owner, 12.10.2026).
-    pub(crate) reveal: Query<'w, 's, Entity, With<revealed::RevealSheet>>,
+    pub reveal: Query<'w, 's, Entity, With<revealed::RevealSheet>>,
     /// The retained hand zone, rebuilt only when hand cards, playability,
     /// selection, grouping, width, or perspective actually change — never on
     /// pointer hover moves or unrelated phase ticks.
-    pub(crate) hand: Query<'w, 's, Entity, With<HandScroll>>,
-    pub(crate) hand_key: Local<'s, Option<hand::HandZoneKey>>,
+    pub hand: Query<'w, 's, Entity, With<HandScroll>>,
+    pub hand_key: Local<'s, Option<hand::HandZoneKey>>,
     /// The drawer's **panel**, as a box rather than as an entity — and the one
     /// field here that is not about surviving the sweep.
     ///
@@ -1634,7 +1630,7 @@ pub struct OverlayTree<'w, 's> {
     /// It lives in this struct for the ceiling the doc above names:
     /// [`sync_overlay`] stands at bevy's sixteen parameters and this is a
     /// seventeenth wherever else it is written. A `SystemParam` costs one.
-    pub(crate) drawer_box: Query<
+    pub drawer_box: Query<
         'w,
         's,
         (&'static ComputedNode, &'static UiGlobalTransform),
@@ -1642,15 +1638,14 @@ pub struct OverlayTree<'w, 's> {
     >,
     /// The ability sheet (or mana bubble) standing beside a permanent, so the
     /// hover preview keeps clear of its buttons too.
-    pub(crate) ability_sheet:
-        Query<'w, 's, (&'static sheet::AbilitySheet, &'static sheet::SheetZoom)>,
+    pub ability_sheet: Query<'w, 's, (&'static sheet::AbilitySheet, &'static sheet::SheetZoom)>,
 }
 
 impl OverlayTree<'_, '_> {
     /// The sheet or drawer that a hover preview must not cover: the ability
     /// sheet (or mana bubble) standing beside a card, else the drawer growing
     /// out of the shelf.
-    pub(crate) fn keep_out(&self) -> Option<Rect> {
+    pub fn keep_out(&self) -> Option<Rect> {
         self.ability_sheet
             .iter()
             .find(|(_, zoom)| !zoom.is_closing())
@@ -1674,15 +1669,15 @@ impl OverlayTree<'_, '_> {
 /// that out rather than be told.
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct TrayTree<'w, 's> {
-    pub(crate) scroll: Query<'w, 's, &'static ScrollPosition, With<tray::TrayScroll>>,
+    pub scroll: Query<'w, 's, &'static ScrollPosition, With<tray::TrayScroll>>,
     /// The overlay's root, which both nodes are children of.
-    pub(crate) root: Query<'w, 's, Entity, With<HudRoot>>,
+    pub root: Query<'w, 's, Entity, With<HudRoot>>,
     /// The veil, at [`Z_VEIL`] — **this dialog's**, and not the end screen's.
     /// [`TrayVeil`] carries the whole of why that distinction has to be in
     /// the query rather than in a comment.
-    pub(crate) veil: Query<'w, 's, Entity, With<TrayVeil>>,
+    pub veil: Query<'w, 's, Entity, With<TrayVeil>>,
     /// The panel, at [`Z_SHEET`].
-    pub(crate) panel: Query<'w, 's, Entity, With<TrayBand>>,
+    pub panel: Query<'w, 's, Entity, With<TrayBand>>,
 }
 
 mod card;
@@ -1690,34 +1685,34 @@ mod card;
 #[derive(Component)]
 pub struct DetachedHud;
 
-pub(crate) mod chosen_type;
-pub(crate) mod controlbanner;
+pub mod chosen_type;
+pub mod controlbanner;
 mod finish;
 mod hand;
-pub(crate) mod hint;
+pub mod hint;
 mod ledge;
-pub(crate) mod lostbanner;
-pub(crate) mod tower;
-pub(crate) use ledge::ai_log::update_ai_log;
-pub(crate) mod hand_drawer;
-pub(crate) use baylee_client_kit::motion;
+pub mod lostbanner;
+pub mod tower;
+pub use ledge::ai_log::update_ai_log;
+pub mod hand_drawer;
+pub use baylee_client_kit::motion;
 mod overlay;
-pub(crate) mod peeks;
+pub mod peeks;
 mod preview_keys;
-pub(crate) use preview_keys::shift_keycap;
-pub(crate) mod rail;
-pub(crate) mod revealed;
-pub(crate) mod scale;
+pub use preview_keys::shift_keycap;
+pub mod rail;
+pub mod revealed;
+pub mod scale;
 mod scroll;
-pub(crate) mod seatbar;
+pub mod seatbar;
 mod sheet;
-pub(crate) use sheet::granted::{
+pub use sheet::granted::{
     focus_granted_sheet, granted_click, granted_keys, granted_offers, sync_granted_sheet,
 };
 mod slip;
-pub(crate) mod spectators;
-pub(crate) mod stack;
-pub(crate) mod tray;
+pub mod spectators;
+pub mod stack;
+pub mod tray;
 
 #[cfg(test)]
 mod tests;
@@ -1730,26 +1725,24 @@ use hand::{
 use overlay::BUTTON_GAP;
 use stack::spawn_stack_panel;
 
-pub(crate) use finish::{
-    FinishExits, despawn_finish, settle_the_sheet, spawn_finish, sync_finish_log,
-};
+pub use finish::{FinishExits, despawn_finish, settle_the_sheet, spawn_finish, sync_finish_log};
 pub use hand::apply_hand_scroll;
 pub use hand::{ControlHandFrame, ControlHandLabel, HandArrival, arrive_the_hand};
 /// Gentle lift while inspecting a hand card.
-pub(crate) const HOVER_RAISE: f32 = 12.0;
+pub const HOVER_RAISE: f32 = 12.0;
 pub use controlbanner::{show_control_banner, spawn_control_banner};
 pub use hand::{ARMED_RAISE, HAND_ZONE_H, LEDGE_H, OVERLAY_CARD_H, OVERLAY_CARD_W};
 pub use hint::{Hint, show_hint};
 /// The one line the actions row carries, which `frontal` paints because the
 /// row is drawn by a `MaterialNode` and a border on one is a question.
-pub(crate) use ledge::LIP as LEDGE_LIP;
-pub(crate) use ledge::drawer::{ATTACK_LIST_FOLD, sheet_asked};
+pub use ledge::LIP as LEDGE_LIP;
+pub use ledge::drawer::{ATTACK_LIST_FOLD, sheet_asked};
 pub use ledge::drawer::{
     DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer, zoom_the_drawer,
 };
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).
-pub(crate) use ledge::log as logpanel;
+pub use ledge::log as logpanel;
 pub use ledge::log::{
     CardLens, LogFoldToggle, LogFolds, LogHover, LogLink, LogPanel, LogRevision, follow_the_log,
     grow_the_log, hover_log_links, keep_the_folds, sync_log,
@@ -1758,29 +1751,29 @@ pub use ledge::menu::{
     MenuPanel, MenuRevision, MusicSlot, UpdateSlot, grow_the_menu, menu_sizes,
     show_priority_switch, sync_menu,
 };
-pub(crate) use ledge::players::PlayersStrip;
-pub(crate) use ledge::players::STRIPS_H;
+pub use ledge::players::PlayersStrip;
+pub use ledge::players::STRIPS_H;
 pub use ledge::players::{
     ChipCrown, ChipInitiative, ChipTag, ControlBadge, GuestBadge, HintSeat, PlayersRevision,
     TagKind, control_badge, glow_the_players, show_the_control_badges, show_the_tags, sync_players,
 };
 pub use ledge::pool::{PoolRevision, grow_the_pool, sync_pool};
-pub(crate) use ledge::replay_bar;
+pub use ledge::replay_bar;
 pub use ledge::tray::{StripRevision, TrayZones, sync_tray_strip};
 pub use ledge::{
     DecisionClockLabel, LedgeLayout, LedgeRevision, LedgeShelf, count_down_the_decision, sync_ledge,
 };
-pub(crate) use ledge::{Weight as ButtonWeight, answer_sized};
+pub use ledge::{Weight as ButtonWeight, answer_sized};
 pub use lostbanner::{spawn_lost_banner, tick_lost_banner};
-pub(crate) use overlay::answer_button;
+pub use overlay::answer_button;
 pub use overlay::{PreviewPop, despawn_overlay, pop_the_preview, sync_overlay};
 pub use rail::same_team;
 pub use rail::{DesignationFlash, flash_the_designation, glow_the_steps, pace_the_steps};
-pub(crate) use scroll::scrolled;
+pub use scroll::scrolled;
 pub use scroll::{
     HandScroll, PreviewScroll, Scrolls, follow_the_hover, keep_the_preview_scrolled, scrolls,
 };
-pub(crate) use seatbar::attached::clip_only_level;
+pub use seatbar::attached::clip_only_level;
 pub use seatbar::attached::{PlateBeside, PlateMark, PlateMarkKind, PlateTab, plate_beside};
 pub use seatbar::plateclock::{PlateClock, PlateClockRoot, sync_plate_clocks, tick_plate_clocks};
 pub use seatbar::{
@@ -1792,19 +1785,19 @@ pub use sheet::{
     place_ability_sheet, sync_ability_sheet, zoom_the_sheet,
 };
 pub use slip::{SlipWash, wash_the_slip_in};
-pub(crate) use stack::StackPanel;
+pub use stack::StackPanel;
 pub use stack::{
     StackButton, StackFold, StackMotion, StackTextBar, StackTextBox, StackTextRow, StackTextScroll,
     TextNudge, ease_the_stack_in, fold_the_stack, stack_text, stack_text_keys,
 };
-pub(crate) use tray::band_of;
-pub(crate) use tray::dim_the_table;
+pub use tray::band_of;
+pub use tray::dim_the_table;
 pub use tray::{TrayCarry, TrayReveal, TrayRevision, carry_the_rows, reveal_tray, sync_tray};
 
-pub(crate) use seatbar::attached::describe_phase;
-pub(crate) use seatbar::attached::highlight_player;
+pub use seatbar::attached::describe_phase;
+pub use seatbar::attached::highlight_player;
 
-pub(crate) use baylee_client_kit::children::{
+pub use baylee_client_kit::children::{
     add_child_if_alive, add_children_if_alive, despawn_children_if_alive, replace_children_if_alive,
 };
 

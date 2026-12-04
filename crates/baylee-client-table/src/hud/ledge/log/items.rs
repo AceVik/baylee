@@ -7,7 +7,7 @@ use bevy::prelude::*;
 /// Marks a `[Item Name]` [`TextSpan`] in a game-log sentence so hovering the
 /// item's name displays the rich Tower Item Detail Overlay anchored to `row`.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LogItemSpan {
+pub struct LogItemSpan {
     /// Authoritative public item identity recorded on the log entry.
     pub goods: Goods,
     /// The laid-out log row [`Node`] that anchors the detail overlay.
@@ -60,13 +60,13 @@ pub(super) fn portraits(
 
 /// Marks the log row currently wearing a span-hovered Item Detail Overlay.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LogHoveredItem(pub Goods);
+pub struct LogHoveredItem(pub Goods);
 
 /// Attaches the rich Tower Item Detail Overlay to a log row while the pointer
 /// rests on a [`LogItemSpan`] inside that row, and removes it cleanly when the
 /// pointer leaves or the log hides. Writes nothing at rest.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn hover_log_items(
+pub fn hover_log_items(
     mut commands: Commands,
     hovers: Option<Res<bevy::picking::hover::HoverMap>>,
     spans: Query<&LogItemSpan>,

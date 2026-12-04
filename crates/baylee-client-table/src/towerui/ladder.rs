@@ -52,7 +52,7 @@ const BELOW: f32 = 0.62;
 /// On an overlay whose item has levels: what to build the ladder from, and
 /// whether it stands.
 #[derive(Component)]
-pub(crate) struct Levels {
+pub struct Levels {
     definition: Definition,
     metrics: ShellMetrics,
     german: bool,
@@ -66,11 +66,11 @@ pub(crate) struct Levels {
 
 /// The ladder's slot: `Display::None` until Shift is held.
 #[derive(Component)]
-pub(crate) struct Ladder;
+pub struct Ladder;
 
 /// The hint at the overlay's foot.
 #[derive(Component)]
-pub(crate) struct LevelsHint;
+pub struct LevelsHint;
 
 /// The ladder's empty slot, under the description of a relic's overlay.
 pub(super) fn slot(commands: &mut Commands, kit: Kit, tip: Entity) -> Entity {
@@ -413,7 +413,7 @@ type Parts<'w, 's, Part, Other> =
 /// Opens the ladder on every shown overlay while Shift is held and closes it
 /// on release. A frame where neither Shift nor an overlay changed writes
 /// nothing.
-pub(crate) fn compare_levels(
+pub fn compare_levels(
     mut commands: Commands,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     fonts: Option<Res<UiFonts>>,

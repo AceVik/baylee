@@ -284,7 +284,7 @@ fn menu_app(duel: crate::Duel) -> (bevy::app::App, bevy::prelude::Entity, bevy::
 
 /// An app that runs the pointer's one system over `duel`, with everything
 /// it reads: what a test of a press needs and nothing else.
-pub(crate) fn pointer_app(duel: crate::Duel) -> bevy::app::App {
+pub fn pointer_app(duel: crate::Duel) -> bevy::app::App {
     use bevy::prelude::*;
     let mut app = App::new();
     app.init_resource::<crate::prefs::Prefs>()
@@ -299,7 +299,7 @@ pub(crate) fn pointer_app(duel: crate::Duel) -> bevy::app::App {
 }
 
 /// One click on one entity, as the picking backend would report it.
-pub(crate) fn click(app: &mut bevy::app::App, entity: bevy::prelude::Entity) {
+pub fn click(app: &mut bevy::app::App, entity: bevy::prelude::Entity) {
     use bevy::camera::NormalizedRenderTarget;
 
     use bevy::picking::pointer::{Location, PointerId};

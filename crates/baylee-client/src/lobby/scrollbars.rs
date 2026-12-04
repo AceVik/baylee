@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn a_rebuilt_list_that_ran_over_keeps_its_bar_from_the_first_frame() {
         fn first_and_settled(was_up: bool) -> (f32, f32) {
-            let (mut app, _) = crate::face::tests::layout_app();
+            let (mut app, _) = crate::face::testing::layout_app();
             app.add_systems(
                 PostUpdate,
                 show_when_needed.after(bevy::ui::UiSystems::Layout),
@@ -327,7 +327,7 @@ mod tests {
         }
         let shown = |app: &App, bar: Entity| *app.world().get::<Visibility>(bar).unwrap();
 
-        let (mut app, _) = crate::face::tests::layout_app();
+        let (mut app, _) = crate::face::testing::layout_app();
         app.init_resource::<Scrolled>().add_systems(
             PostUpdate,
             (show_when_needed, remember_bars)

@@ -70,6 +70,7 @@ fn scryfall_hosts_in_source() -> (BTreeSet<String>, usize) {
     let mut visited = BTreeSet::new();
     let mut stack = vec![
         repo().join("crates/baylee-client/src"),
+        repo().join("crates/baylee-client-table/src"),
         repo().join("crates/baylee-client-core/src"),
     ];
     while let Some(dir) = stack.pop() {

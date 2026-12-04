@@ -197,7 +197,7 @@ impl BarLook {
 
 /// What a tape that stops before the game's end says at its last step, and
 /// whether "Play on anyway" is offered (a divergence under `Verify::Stop`).
-pub(crate) fn stop_words(status: &ReplayStatus, lang: Lang) -> (Option<String>, bool) {
+pub fn stop_words(status: &ReplayStatus, lang: Lang) -> (Option<String>, bool) {
     let Some(stop) = status.stop else {
         return (None, false);
     };
@@ -237,7 +237,7 @@ pub(crate) fn stop_words(status: &ReplayStatus, lang: Lang) -> (Option<String>, 
 }
 
 /// Where the step stands, in words: "Turn 7 · Bob · Blockers".
-pub(crate) fn where_words(duel: &Duel, status: &ReplayStatus, lang: Lang) -> String {
+pub fn where_words(duel: &Duel, status: &ReplayStatus, lang: Lang) -> String {
     let Some(mark) = status.timeline.as_ref().and_then(|t| t.0.step(status.step)) else {
         return String::new();
     };

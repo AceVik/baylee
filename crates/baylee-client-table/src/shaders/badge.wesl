@@ -8,7 +8,7 @@
 // that differ between two of them are the count and where it stands.
 
 import bevy_pbr::render::forward_io::VertexOutput;
-import baylee_client::shaders::card_common::{count_badge};
+import baylee_client_table::shaders::card_common::{count_badge};
 
 struct BadgeParams {
     /// The quad, `[x0, y0, x1, y1]` in card widths from the card's top-left

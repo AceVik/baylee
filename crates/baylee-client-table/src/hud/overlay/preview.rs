@@ -10,7 +10,7 @@ pub(in crate::hud) struct PreviewAttached;
 
 /// The full preview bubble, kept clear by persistent card annotations.
 #[derive(Component)]
-pub(crate) struct PreviewBounds;
+pub struct PreviewBounds;
 
 /// The preview bubble's padding, in logical pixels: the gap its shadow needs
 /// to read as a shadow rather than as a rim.

@@ -28,7 +28,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{globals, view};
-import baylee_client::shaders::noise::{hash2, hash_cell};
+import baylee_client_table::shaders::noise::{hash2, hash_cell};
 
 struct SkyParams {
     /// 0 is full night, 1 is full day. `baylee_client_core::sky::phase`.

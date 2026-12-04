@@ -10,7 +10,7 @@ const MAX_MESSAGES: usize = 256;
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const OVERFLOW: &str = "WebSocket send queue exceeded its budget";
 
-pub(crate) struct WsSender {
+pub struct WsSender {
     tx: Option<mpsc::SyncSender<Queued>>,
     bytes: Arc<AtomicUsize>,
     aborted: Arc<AtomicBool>,
@@ -75,7 +75,7 @@ fn with_limits(
 
 impl WsSender {
     /// Admission never waits for the network. Overflow fails the whole link.
-    pub(crate) fn send(&mut self, message: WsMessage) {
+    pub fn send(&mut self, message: WsMessage) {
         let Some(tx) = &self.tx else { return };
         let bytes = match &message {
             WsMessage::Unknown(_) => return,

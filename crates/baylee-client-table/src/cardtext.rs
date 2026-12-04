@@ -77,7 +77,7 @@ pub fn token_sentence_in(
 /// without inserting a space before trailing punctuation (e.g.
 /// `"You get {E}{E}{E} (three energy counters)."` -> `"You get {E}{E}{E}."`).
 #[must_use]
-pub(crate) fn join_rules(blocks: &[TextBlock]) -> String {
+pub fn join_rules(blocks: &[TextBlock]) -> String {
     let mut out = String::new();
     for block in blocks {
         let TextBlock::Rules(text) = block else {
@@ -279,7 +279,7 @@ struct Door {
 
 impl CardTexts {
     /// Language used by separate UI annotations; Oracle content is unchanged.
-    pub(crate) fn display_language(&self) -> baylee_client_core::Lang {
+    pub fn display_language(&self) -> baylee_client_core::Lang {
         baylee_client_core::Lang::of(&self.lang)
     }
 
@@ -319,7 +319,7 @@ impl CardTexts {
     /// in the crate that is about what is *drawn* rather than how it is
     /// fetched. The entry names its card by `oracle_id`, as the wire does.
     #[cfg(test)]
-    pub(crate) fn filed(entry: CardTextEntry) -> Self {
+    pub fn filed(entry: CardTextEntry) -> Self {
         let mut texts = Self::default();
         texts.absorb(vec![entry]);
         texts
@@ -794,13 +794,13 @@ pub fn poll_scryfall(mut texts: ResMut<CardTexts>) {
 /// the answer with [`entry`], which is the gateway's own rule
 /// ([`baylee_cardtext::card_entry`]) over Scryfall's rows, so the lobby, the
 /// game and the gateway pick a printing by one rule.
-pub(crate) mod scryfall {
+pub mod scryfall {
     use baylee_cardtext::{TextFace, TextPrinting};
     use baylee_client_core::card_face::CardTextEntry;
 
     /// Who is asking, which Scryfall asks every client to say. The art
     /// reader says it too (`crate::artreader`).
-    pub(crate) const AGENT: &str = concat!("baylee-client/", env!("CARGO_PKG_VERSION"));
+    pub const AGENT: &str = concat!("baylee-client/", env!("CARGO_PKG_VERSION"));
 
     /// The search for every printing of one card in one language.
     ///
@@ -981,7 +981,7 @@ pub(crate) mod scryfall {
 /// game's text is far below that; a player who has played in nineteen
 /// languages is the case that would reach it, and the write is best-effort
 /// either way.
-pub(crate) mod cache {
+pub mod cache {
     use baylee_client_core::card_face::CardTextEntry;
 
     /// The document one language's text lives in.
@@ -1030,7 +1030,7 @@ pub(crate) mod cache {
 /// the card's compiled Oracle, so a fixture filing invented words under an
 /// invented index would test a path no game takes.
 #[cfg(test)]
-pub(crate) mod fixture {
+pub mod fixture {
     use baylee_client_core::card_face::{CardTextEntry, FaceText};
     use baylee_core::ids::CardIndex;
     use baylee_view::{PublicObject, RulesFace};

@@ -45,7 +45,7 @@ pub(super) fn the_click(fired: Fired, duel: &mut Duel, prefs: &mut crate::prefs:
 /// deliberately does not live next to [`Interaction::can_confirm`] — which is
 /// right as it stands, because declaring nothing **is** legal.
 #[must_use]
-pub(crate) fn empty_combat_declaration(interaction: &Interaction) -> bool {
+pub fn empty_combat_declaration(interaction: &Interaction) -> bool {
     use baylee_engine::choice::Pending;
     if interaction.declared() > 0 {
         return false;

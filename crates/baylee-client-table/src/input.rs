@@ -50,7 +50,7 @@ mod sheet_keys;
 mod sheets;
 
 pub use activation::*;
-pub(crate) use answering::*;
+pub use answering::*;
 pub use browser_input::*;
 pub use clicks::*;
 pub use keyboard_input::*;
@@ -60,7 +60,7 @@ pub use sheet_keys::*;
 pub use sheets::*;
 
 #[cfg(test)]
-pub(crate) mod tests;
+pub mod tests;
 
 #[cfg(test)]
 mod refusal_tests;

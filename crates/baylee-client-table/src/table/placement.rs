@@ -19,7 +19,7 @@ pub(super) fn dress_in_the_back(material: &mut CardMaterial, back: Handle<Image>
 ///
 /// Table space has `+y` running away from the local seat; the world has the
 /// camera on `+z`, so the two are mirrored on that axis.
-pub(crate) fn to_world(table: Vec2, height: f32) -> Vec3 {
+pub fn to_world(table: Vec2, height: f32) -> Vec3 {
     Vec3::new(table.x, height, -table.y)
 }
 
@@ -57,7 +57,7 @@ pub(super) fn card_transform(
 /// place. Anything placed on the card in the shaders' units goes down it by
 /// this, so the strip's bottom edge lands on the seam the card shader draws
 /// and not a ten-thousandth beside it.
-pub(crate) const DOWN_THE_CARD: f32 = CARD_HEIGHT * cardrail::CARD_ASPECT;
+pub const DOWN_THE_CARD: f32 = CARD_HEIGHT * cardrail::CARD_ASPECT;
 
 /// How one card of a pile's hover fan is turned.
 ///
@@ -648,7 +648,7 @@ fn resting(
 /// Cleansing's land, while its life payment is asked, the one card left
 /// bright among the dimmed. The light is all it gets; a press on it answers
 /// nothing, since nothing on the table is selectable in a yes-or-no question.
-pub(crate) fn choosable(duel: &Duel, members: &[ObjectId]) -> bool {
+pub fn choosable(duel: &Duel, members: &[ObjectId]) -> bool {
     duel.interaction.as_ref().is_some_and(|i| {
         (i.bounds().is_some()
             && !i.selectable().is_empty()
@@ -667,7 +667,7 @@ pub(crate) fn choosable(duel: &Duel, members: &[ObjectId]) -> bool {
 /// ([`Interaction::leaves_out`](baylee_client_core::interaction::Interaction::leaves_out)).
 /// A phased-out card is no choice and already says so; dimming it as well
 /// would only darken it further.
-pub(crate) fn veil_of(duel: &Duel, group: &baylee_client_core::board::CardGroup) -> u32 {
+pub fn veil_of(duel: &Duel, group: &baylee_client_core::board::CardGroup) -> u32 {
     use crate::cardmat::veil;
     if group.status.is_phased_out() {
         return veil::PHASED;

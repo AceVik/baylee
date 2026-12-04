@@ -56,7 +56,7 @@ pub struct SheenMaterial {
 
 impl UiMaterial for SheenMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/kit_sheen.wesl".into()
+        "embedded://baylee_client_table/shaders/kit_sheen.wesl".into()
     }
 }
 

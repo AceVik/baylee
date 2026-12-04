@@ -220,7 +220,7 @@ fn input_key(root: &Path, target: &str) -> Result<String> {
 /// The renderer's crates. No engine links them
 /// (`renderer_crates_are_outside_the_engine`), so their sources and assets
 /// never decide whether an engine is reused; their manifests still do.
-const RENDERER_CRATES: [&str; 2] = ["baylee-client", "baylee-client-kit"];
+const RENDERER_CRATES: [&str; 3] = ["baylee-client", "baylee-client-table", "baylee-client-kit"];
 
 fn engine_input(path: &[u8]) -> bool {
     // Keep manifests, shared crates and out-of-crate engine assets. Exclude

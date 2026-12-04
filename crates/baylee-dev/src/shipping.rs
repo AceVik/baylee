@@ -71,6 +71,11 @@ fn central_server_license_unshipped(steps: &mut Steps) {
 /// itself (`baylee-engine/fork`, through `baylee-gamehost/foresight`) is not:
 /// the hosting builds search with it, within each level's bound and the
 /// host's ([`foresight_mentions`]).
+///
+/// The table half of the client has two more: its `dev-control` harness and
+/// its `test-support`. `baylee-client` forwards `dev-control` to it, so a
+/// shipped graph that names either on `baylee-client-table` has a client with
+/// a remote-control socket or a test hook in it.
 fn hook_mentions(graph: &[u8]) -> usize {
     String::from_utf8_lossy(graph)
         .lines()
@@ -79,6 +84,8 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("feature \"fuzz\"")
                 || l.contains("baylee-engine feature \"test-support\"")
                 || l.contains("baylee-gamehost feature \"simulation\"")
+                || l.contains("baylee-client-table feature \"dev-control\"")
+                || l.contains("baylee-client-table feature \"test-support\"")
         })
         .count()
 }
@@ -208,7 +215,7 @@ pub fn verification_hooks_unshipped(steps: &mut Steps) {
                 steps.record(true);
             } else {
                 println!(
-                    "STEP verification-hooks-shipped FAILED - {leaks} mentions of mutate/fuzz/gamehost simulation/test-support in the graph"
+                    "STEP verification-hooks-shipped FAILED - {leaks} mentions of mutate/fuzz/gamehost simulation/test-support/client-table hooks in the graph"
                 );
                 println!(
                     "  without dev edges (must be 0), {fork} of the engine's fork there (must be >0), {control} of mutate in baylee-engine's dev graph (must be >0)"
@@ -249,9 +256,12 @@ baylee-engine feature \"test-support\"
 baylee-client-core feature \"test-support\"
 baylee-gamehost feature \"simulation\"
 baylee-gamehost feature \"foresight\"
+baylee-client-table feature \"dev-control\"
+baylee-client-table feature \"test-support\"
+baylee-client-table feature \"embedded-host\"
 baylee-engine feature \"default\"
 ";
-        assert_eq!(hook_mentions(graph), 4);
+        assert_eq!(hook_mentions(graph), 6);
         assert_eq!(foresight_mentions(graph), 1);
         assert_eq!(hook_mentions(b"baylee-engine feature \"default\"\n"), 0);
         assert_eq!(

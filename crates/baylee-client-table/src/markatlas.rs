@@ -600,7 +600,7 @@ mod tests {
     /// A shipped font, read the way the client reads it.
     fn font(name: &str) -> Vec<u8> {
         std::fs::read(format!(
-            "{}/assets/fonts/{name}",
+            "{}/../baylee-client/assets/fonts/{name}",
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap_or_else(|_| panic!("the bundled {name}"))

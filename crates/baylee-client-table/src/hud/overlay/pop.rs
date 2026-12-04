@@ -46,9 +46,9 @@ const HALO: Color = Color::srgb(0.56, 0.68, 1.0);
 /// named. A change of it is a new preview; a rebuild that leaves it alone is
 /// the same one drawn again.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct PreviewSubject {
-    pub(crate) object: Option<ObjectId>,
-    pub(crate) art: Option<ImageKey>,
+pub struct PreviewSubject {
+    pub object: Option<ObjectId>,
+    pub art: Option<ImageKey>,
 }
 
 /// The standing preview's opening: what it is of and how far it has come.
@@ -64,7 +64,7 @@ impl PreviewPop {
     /// one stood before it, which is a panel changing its card and not a
     /// panel opening; `still` is a player who turned motion off. Returns how
     /// far open it is to be drawn.
-    pub(crate) fn stand(&mut self, subject: PreviewSubject, handed_on: bool, still: bool) -> f32 {
+    pub fn stand(&mut self, subject: PreviewSubject, handed_on: bool, still: bool) -> f32 {
         if self.subject != Some(subject) {
             self.subject = Some(subject);
             self.t = if handed_on || still { 1.0 } else { 0.0 };
@@ -73,7 +73,7 @@ impl PreviewPop {
     }
 
     /// No preview stands.
-    pub(crate) fn fall(&mut self) {
+    pub fn fall(&mut self) {
         if self.subject.is_some() {
             self.subject = None;
             self.t = 0.0;
@@ -92,17 +92,17 @@ impl PreviewPop {
 pub struct PreviewRise {
     /// The unit vector from the preview towards what it describes, or zero
     /// for a preview that stands nowhere in particular.
-    pub(crate) toward: Vec2,
+    pub toward: Vec2,
     /// This node's centre from the bubble's, so that the bubble and what
     /// stands beside it grow as one thing about one point.
-    pub(crate) lean: Vec2,
+    pub lean: Vec2,
 }
 
 impl PreviewRise {
     /// The same rise for a panel `size` at `at` that stands beside the
     /// bubble (`panel` at `place`): leaning from the bubble's centre, so the
     /// two open as one thing.
-    pub(crate) fn beside(self, at: Vec2, size: Vec2, place: Vec2, panel: Vec2) -> Self {
+    pub fn beside(self, at: Vec2, size: Vec2, place: Vec2, panel: Vec2) -> Self {
         Self {
             lean: (at + size / 2.0) - (place + panel / 2.0),
             ..self
@@ -127,7 +127,7 @@ pub struct PreviewShade;
 /// Which way a preview placed at `place`, `panel` in size, looks to find what
 /// it describes: down at the hand, at a card's middle, at the pointer; nowhere
 /// for one the keyboard opened.
-pub(crate) fn toward(at: crate::hud::hand::PreviewAt, place: Vec2, panel: Vec2) -> Vec2 {
+pub fn toward(at: crate::hud::hand::PreviewAt, place: Vec2, panel: Vec2) -> Vec2 {
     use crate::hud::hand::PreviewAt;
     let centre = place + panel / 2.0;
     match at {
@@ -154,7 +154,7 @@ fn adrift(t: f32) -> f32 {
 
 /// The transform a node of the standing preview is spawned with and held at
 /// while the preview is `t` of the way open.
-pub(crate) fn rising(t: f32, rise: PreviewRise) -> UiTransform {
+pub fn rising(t: f32, rise: PreviewRise) -> UiTransform {
     let (scale, translation) = pose(motion::opening(t), adrift(t), rise.toward, rise.lean);
     UiTransform {
         scale,
@@ -168,7 +168,7 @@ pub(crate) fn rising(t: f32, rise: PreviewRise) -> UiTransform {
 /// height, and a breath of moonlight round the edge. Cast upward like every
 /// raised thing on this HUD ([`crate::hud::upward_shadow`]), so it lies on
 /// the felt and not on the hand under it.
-pub(crate) fn shade(height: f32) -> BoxShadow {
+pub fn shade(height: f32) -> BoxShadow {
     let h = height.clamp(0.0, 1.0);
     BoxShadow(vec![
         ShadowStyle {
@@ -196,7 +196,7 @@ pub(crate) fn shade(height: f32) -> BoxShadow {
 }
 
 /// The height a preview `t` of the way open has reached, for [`shade`].
-pub(crate) fn height(t: f32) -> f32 {
+pub fn height(t: f32) -> f32 {
     let left = 1.0 - t.clamp(0.0, 1.0);
     1.0 - left * left
 }
@@ -206,7 +206,7 @@ pub(crate) fn height(t: f32) -> f32 {
 /// ([`super::PreviewBounds`], the resize handle) and no longer take the
 /// pointer. With motion off, or with no clock to leave by, they are gone at
 /// once.
-pub(crate) fn leave(
+pub fn leave(
     commands: &mut Commands,
     nodes: Vec<(Entity, PreviewRise)>,
     handles: &Query<Entity, With<PreviewResize>>,

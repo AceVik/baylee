@@ -23,7 +23,7 @@ const SHIPPED: [&str; 8] = [
 
 fn path(file: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("assets/fonts")
+        .join("../baylee-client/assets/fonts")
         .join(file)
 }
 
@@ -97,7 +97,8 @@ fn the_bold_cut_is_the_one_that_is_bold() {
 /// through `manaui`, so it is listed here as shipped-and-known.
 #[test]
 fn no_face_is_shipped_that_nothing_names() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../baylee-client/assets/fonts");
     let mut found: Vec<String> = std::fs::read_dir(&dir)
         .expect("the font directory")
         .filter_map(|entry| {

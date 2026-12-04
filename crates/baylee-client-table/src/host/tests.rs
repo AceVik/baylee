@@ -12,10 +12,10 @@ fn island() -> CardIndex {
 
 /// Two seats of sixty Islands, one open and one AI.
 ///
-/// `pub(crate)` so other modules' tests can start a real game rather than
+/// `pub` so other modules' tests can start a real game rather than
 /// hand-building a `PlayerView`: a view assembled by a test is a view
 /// that agrees with whatever the test expected of it.
-pub(crate) fn duel_preset() -> GamePreset {
+pub fn duel_preset() -> GamePreset {
     let deck: Vec<DeckEntry> = (0..60)
         .map(|_| DeckEntry {
             rule_print: None,

@@ -30,11 +30,11 @@
 const FOLDER: &str = "records";
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod file;
+pub mod file;
 
 /// The record of the game being played, on disk as it is played.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) struct LiveRecord {
+pub struct LiveRecord {
     /// Its file; `None` in a process that has not opened the settings store
     /// (a test), which writes nothing, as everything the store writes.
     path: Option<std::path::PathBuf>,
@@ -51,12 +51,12 @@ pub(crate) struct LiveRecord {
 impl LiveRecord {
     /// The kept record `name` (`bugreport::record_file_name`), in the
     /// settings store's records folder.
-    pub(crate) fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         Self::in_folder(crate::settings::store::folder(FOLDER), name)
     }
 
     /// The kept record `name` in `folder`; nothing is written without one.
-    pub(crate) fn in_folder(folder: Option<std::path::PathBuf>, name: &str) -> Self {
+    pub fn in_folder(folder: Option<std::path::PathBuf>, name: &str) -> Self {
         let path = folder
             .filter(|_| baylee_client_core::bugreport::is_record_file_name(name))
             .map(|folder| folder.join(name));
@@ -71,16 +71,12 @@ impl LiveRecord {
     /// The kept record `name`, of which the first `written` bytes are on
     /// disk already: a game picked up again after a restart
     /// (`host::LocalHost::resume`) goes on in the file it was kept in.
-    pub(crate) fn continuing(name: &str, written: usize) -> Self {
+    pub fn continuing(name: &str, written: usize) -> Self {
         Self::continuing_in(crate::settings::store::folder(FOLDER), name, written)
     }
 
     /// [`LiveRecord::continuing`] in `folder`.
-    pub(crate) fn continuing_in(
-        folder: Option<std::path::PathBuf>,
-        name: &str,
-        written: usize,
-    ) -> Self {
+    pub fn continuing_in(folder: Option<std::path::PathBuf>, name: &str, written: usize) -> Self {
         Self {
             written,
             ..Self::in_folder(folder, name)
@@ -100,7 +96,7 @@ impl LiveRecord {
         target_os = "android",
         target_os = "ios"
     ))]
-    pub(crate) fn write(&mut self, record: &[u8]) {
+    pub fn write(&mut self, record: &[u8]) {
         if self.finished || self.written >= record.len() || !past_header(record) {
             return;
         }
@@ -108,7 +104,7 @@ impl LiveRecord {
     }
 
     /// Appends one verified piece received from the desktop worker.
-    pub(crate) fn append(&mut self, bytes: &[u8]) -> bool {
+    pub fn append(&mut self, bytes: &[u8]) -> bool {
         use std::io::Write as _;
         if self.finished || bytes.is_empty() {
             return false;
@@ -130,7 +126,7 @@ impl LiveRecord {
     }
 
     /// Compacts a successfully appended game on the supervisor thread.
-    pub(crate) fn compact_kept(&mut self) {
+    pub fn compact_kept(&mut self) {
         if self.file.take().is_none() {
             return;
         }
@@ -150,7 +146,7 @@ impl LiveRecord {
     /// Writes the whole record as one member over the steps appended so far
     /// (atomically: a temporary renamed over it), and keeps nothing more.
     /// Called at the game's end and when the table is left.
-    pub(crate) fn finish(&mut self, record: &[u8]) {
+    pub fn finish(&mut self, record: &[u8]) {
         if self.finished || !past_header(record) {
             return;
         }
@@ -227,13 +223,13 @@ fn records_in(folder: &std::path::Path) -> Vec<(String, u64)> {
 /// The kept record `name` as the record it holds, every whole line of it;
 /// `None` for a name that is not a record's, or a file that is not there.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn read_kept(name: &str) -> Option<Vec<u8>> {
+pub fn read_kept(name: &str) -> Option<Vec<u8>> {
     read_kept_in(crate::settings::store::folder(FOLDER)?.as_path(), name)
 }
 
 /// [`read_kept`] in `folder`.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn read_kept_in(folder: &std::path::Path, name: &str) -> Option<Vec<u8>> {
+pub fn read_kept_in(folder: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     if !baylee_client_core::bugreport::is_record_file_name(name) {
         return None;
     }
@@ -243,7 +239,7 @@ pub(crate) fn read_kept_in(folder: &std::path::Path, name: &str) -> Option<Vec<u
 
 /// Repairs what a crash left of the kept records, once, at start.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn recover() {
+pub fn recover() {
     if let Some(folder) = crate::settings::store::folder(FOLDER) {
         recover_in(&folder);
     }
@@ -253,7 +249,7 @@ pub(crate) fn recover() {
 /// lines, and one with nothing past its header removed. A whole file, and
 /// one another client holds the lock on, is left as it is.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn recover_in(folder: &std::path::Path) {
+pub fn recover_in(folder: &std::path::Path) {
     use baylee_client_core::bugreport::{ReadBack, gzip, is_record_file_name, read_back};
     for (name, _) in records_in(folder) {
         if !is_record_file_name(&name) {
@@ -282,23 +278,23 @@ pub(crate) fn recover_in(folder: &std::path::Path) {
 
 /// A browser keeps no records.
 #[cfg(target_arch = "wasm32")]
-pub(crate) struct LiveRecord;
+pub struct LiveRecord;
 
 #[cfg(target_arch = "wasm32")]
 // Matches the native `LiveRecord` method signatures.
 #[allow(clippy::unused_self)]
 impl LiveRecord {
-    pub(crate) fn new(_name: &str) -> Self {
+    pub fn new(_name: &str) -> Self {
         Self
     }
 
-    pub(crate) fn continuing(_name: &str, _written: usize) -> Self {
+    pub fn continuing(_name: &str, _written: usize) -> Self {
         Self
     }
 
-    pub(crate) fn write(&mut self, _record: &[u8]) {}
+    pub fn write(&mut self, _record: &[u8]) {}
 
-    pub(crate) fn finish(&mut self, _record: &[u8]) {}
+    pub fn finish(&mut self, _record: &[u8]) {}
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

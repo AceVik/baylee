@@ -670,7 +670,7 @@ fn a_move_that_fails_after_central_terms_ends_the_central_sign_in() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn terms_layout_app() -> (App, UiFonts) {
-    let (mut app, mut fonts) = crate::shellkit::header::tests::layout_app();
+    let (mut app, mut fonts) = crate::shellkit::header::testing::layout_app();
     let mut store = app.world_mut().resource_mut::<Assets<Font>>();
     let mut load = |file: &str| {
         let path = format!("{}/assets/fonts/{file}", env!("CARGO_MANIFEST_DIR"));

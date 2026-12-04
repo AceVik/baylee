@@ -442,7 +442,7 @@ pub(super) struct RankedAuraMaterial {
 
 impl UiMaterial for RankedAuraMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/ranked_aura.wesl".into()
+        "embedded://baylee_client_table/shaders/ranked_aura.wesl".into()
     }
 }
 
@@ -672,7 +672,8 @@ pub(super) fn install(app: &mut App) {
 mod tests {
     use super::*;
 
-    const SHADER: &str = include_str!("../../shaders/ranked_aura.wesl");
+    const SHADER: &str =
+        include_str!("../../../../baylee-client-table/src/shaders/ranked_aura.wesl");
 
     /// The body of `fn name(…) … { … }` in the shader, signature included.
     fn shader_fn(name: &str) -> &'static str {
@@ -718,9 +719,9 @@ struct UiVertexOutput {{
     @builtin(position) position: vec4<f32>,
 }}
 {}",
-            include_str!("../../shaders/noise.wesl")
+            include_str!("../../../../baylee-client-table/src/shaders/noise.wesl")
         );
-        crate::cardmat::tests::check_wgsl(SHADER, &prelude);
+        crate::cardmat::testing::check_wgsl(SHADER, &prelude);
     }
 
     /// The flicker under the pointer (owner, 04.12.2026): the sheen's pace
@@ -764,7 +765,7 @@ struct UiVertexOutput {{
             "LAP_PERIOD",
             "WINK_PERIOD",
         ] {
-            let seconds = crate::cardmat::tests::wgsl_const(SHADER, period);
+            let seconds = crate::cardmat::testing::wgsl_const(SHADER, period);
             assert!(
                 seconds > 0.0 && whole(HOUR / seconds),
                 "{period} = {seconds} s does not divide the hour"
@@ -773,7 +774,7 @@ struct UiVertexOutput {{
         // A mote's pace is a number of climbs an hour, and every column's
         // is whole: the base and the step between columns both are.
         for climbs in ["MOTE_CLIMBS", "MOTE_CLIMB_STEP"] {
-            let an_hour = crate::cardmat::tests::wgsl_const(SHADER, climbs);
+            let an_hour = crate::cardmat::testing::wgsl_const(SHADER, climbs);
             assert!(an_hour > 0.0 && whole(an_hour), "{climbs} = {an_hour}");
         }
         assert!(
@@ -788,9 +789,9 @@ struct UiVertexOutput {{
     #[test]
     fn the_plaque_s_light_lies_on_the_button_s_ornaments() {
         use super::super::queue;
-        let channel = crate::cardmat::tests::wgsl_const(SHADER, "CHANNEL");
+        let channel = crate::cardmat::testing::wgsl_const(SHADER, "CHANNEL");
         assert!((channel - queue::CTA_HAIRLINE_INSET).abs() < 1e-4);
-        let stud = crate::cardmat::tests::wgsl_const(SHADER, "STUD");
+        let stud = crate::cardmat::testing::wgsl_const(SHADER, "STUD");
         assert!((stud - queue::cta_stud_centre()).abs() < 1e-4);
     }
 

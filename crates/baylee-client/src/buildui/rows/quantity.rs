@@ -57,7 +57,7 @@ pub(crate) fn stepper(
 ))]
 mod tests {
     use super::*;
-    use crate::shellkit::header::tests::{bounds, layout_app};
+    use crate::shellkit::header::testing::{bounds, layout_app};
     use crate::shellkit::{InputClass, ShellMetrics, TextSize, Viewport};
 
     #[test]

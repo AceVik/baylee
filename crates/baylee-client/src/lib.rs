@@ -1,0 +1,61 @@
+//! baylee-client — the Bevy duel client: the screens around the table.
+//!
+//! # Shape
+//!
+//! The client is two crates, so the compiler builds both halves at once. The
+//! duel itself — the table, the HUD, input, the host, the shell kit and every
+//! material — is `baylee-client-table`, and this crate re-exports all of it,
+//! so `baylee_client::hud` and `crate::hud` still name it. What stands
+//! around the table lives here: the lobby, the social window, the deck
+//! builder, the settings screens, the report form, the updater, the arrival
+//! curtain, music, the Advent duel and the dev-control harness.
+//!
+//! The edge runs one way. This crate reads and writes the table's state; the
+//! table never names a module of this one, and what it needs to know of the
+//! screens around it is told to it (`outside`, `journey`, the menu slots,
+//! the Tab-order registry). `crates/baylee-client/CLAUDE.md` says how.
+
+#![warn(missing_docs)]
+// The client converts small counts (seats, cards in a lane, list indices) to
+// floats for layout. All are bounded by what fits on a table.
+#![allow(clippy::cast_precision_loss)]
+// Bevy's system-param contract takes `Res`, `Query` and friends by value —
+// they *are* the parameter, and a reference to one is not a system param at
+// all. The lint cannot see that, and firing it on every system would bury the
+// cases where it is right.
+#![allow(clippy::needless_pass_by_value)]
+
+// The tests look cards up, so their binary holds the pool.
+#[cfg(test)]
+use baylee_cards_pool as _;
+
+pub use baylee_client_table::*;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod advent_duel;
+mod arrival;
+pub mod buildui;
+pub(crate) mod cursor;
+/// The dev-control harness. Native dev builds only; see the module docs for
+/// why it is a compile-time feature rather than a runtime switch.
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+pub mod devctl;
+/// `baylee:` links from the website: how they reach the client.
+pub mod links;
+pub mod lobby;
+pub mod music;
+// Profile pictures from Baylee Central, where `baylee-avif` builds.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub mod portraits;
+pub mod report;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod seatbin;
+pub mod seatpanel;
+pub mod settingsui;
+pub mod social;
+pub mod standalone;
+pub(crate) mod tablellm;
+pub(crate) mod tableseats;
+pub mod update;
+
+pub use lobby::{LobbyPlugin, LobbyState};

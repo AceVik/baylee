@@ -51,7 +51,7 @@ pub fn setup(
 }
 
 /// Print references belong to one game; never reuse their art in the next one.
-pub(crate) fn reset_game(
+pub fn reset_game(
     textures: Option<ResMut<CardTextures>>,
     preload: Option<ResMut<Preload>>,
     materials: Option<ResMut<crate::cardmat::UiCardMaterials>>,
@@ -165,11 +165,11 @@ pub struct CardTextures {
 }
 
 impl CardTextures {
-    pub(crate) const fn tower_prints(&self) -> Option<crate::towerprints::Policy> {
+    pub const fn tower_prints(&self) -> Option<crate::towerprints::Policy> {
         self.tower_prints
     }
 
-    pub(crate) fn localize_tower(&mut self, policy: Option<crate::towerprints::Policy>) {
+    pub fn localize_tower(&mut self, policy: Option<crate::towerprints::Policy>) {
         self.tower_prints = policy;
         self.reset_prints();
     }
@@ -191,7 +191,7 @@ impl CardTextures {
 
     /// Only art the opening table can actually show. A failed request has a
     /// fully constructed face; speculative deck preloads never hold entry.
-    pub(crate) fn table_ready(&self, view: &baylee_view::PlayerView) -> bool {
+    pub fn table_ready(&self, view: &baylee_view::PlayerView) -> bool {
         let settled = |key| self.has_arrived(key) || self.has_failed(key);
         settled(BACK_KEY)
             && view

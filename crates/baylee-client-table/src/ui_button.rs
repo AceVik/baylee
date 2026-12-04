@@ -18,10 +18,10 @@ use bevy::ui_widgets::Button;
 /// never a required component.
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[require(Button, Node, FocusPolicy::Block, Hovered)]
-pub(crate) struct UiButton;
+pub struct UiButton;
 
 /// Completes native pointer ownership for cancellation, disabling and touch.
-pub(crate) struct UiButtonPlugin;
+pub struct UiButtonPlugin;
 
 impl Plugin for UiButtonPlugin {
     fn build(&self, app: &mut App) {
@@ -164,7 +164,7 @@ fn settle_holds(
     }
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.is_plugin_added::<UiButtonPlugin>() {
         app.add_plugins(UiButtonPlugin);
     }
@@ -174,7 +174,7 @@ pub(crate) fn install(app: &mut App) {
 /// Closing a panel here leaves it standing for the entire picking dispatch,
 /// so its release cannot also hit a control underneath it.
 #[derive(SystemParam)]
-pub(crate) struct Clicks<'w, 's, T: Component> {
+pub struct Clicks<'w, 's, T: Component> {
     events: MessageReader<'w, 's, ButtonClick>,
     actions: Query<'w, 's, &'static T, (With<UiButton>, Without<InteractionDisabled>)>,
 }
@@ -183,7 +183,7 @@ impl<T: Component + Clone> Clicks<'_, '_, T> {
     /// Returns each action once per click. Bevy stops pointer propagation at
     /// the innermost button even when it has a different action type. Touch
     /// uses the same primary-click path without requiring mouse hover.
-    pub(crate) fn read(&mut self) -> Vec<T> {
+    pub fn read(&mut self) -> Vec<T> {
         self.events
             .read()
             .filter_map(|event| self.actions.get(event.0).ok().cloned())
@@ -191,7 +191,7 @@ impl<T: Component + Clone> Clicks<'_, '_, T> {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod testing;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;

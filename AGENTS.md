@@ -126,7 +126,7 @@ unofficial, non-commercial fan project.
 | Baylee Central: sign-in, chat sync, credentials | `docs/central-login.md`, `docs/central-chat-sync.md`, `docs/native-credential-store.md`, `docs/native-transport-security.md`, `docs/password-vault.md` |
 | What is kept about people, and for how long | `docs/privacy.md` |
 | Licences, assets, the Fan Content Policy, Scryfall | `docs/legal.md`, `NOTICE`, `docs/gateway-legal/` |
-| The client (normative) and its standing rules | `docs/client.md`, `crates/baylee-client/CLAUDE.md` |
+| The client (normative) and its standing rules | `docs/client.md`, `crates/baylee-client/CLAUDE.md`, `crates/baylee-client-table/CLAUDE.md` |
 | The client's end-to-end tests (`cargo dev e2e`) | `docs/dev/e2e.md` |
 | The interface's words, translations (Fluent files) | `crates/baylee-client-core/locales/`, `docs/client.md` §"The interface's own words" |
 | The client's lobby, keys, mobile | `docs/client-lobby.md`, `docs/keyboard-map.md`, `docs/mobile.md` |

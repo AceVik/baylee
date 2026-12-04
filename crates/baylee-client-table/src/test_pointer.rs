@@ -22,7 +22,7 @@ use bevy::picking::pointer::{Location, PointerButton, PointerId};
 use bevy::prelude::Entity;
 
 /// A kind of pointer event, without its entity and pointer.
-pub(crate) trait Aim {
+pub trait Aim {
     /// The event this kind becomes.
     type Event;
     /// The event, aimed at `entity` from `pointer`.
@@ -31,25 +31,25 @@ pub(crate) trait Aim {
 
 /// The event of kind `what`, from pointer `id` standing at `location`, on
 /// `entity`.
-pub(crate) fn aim<A: Aim>(id: PointerId, location: Location, what: A, entity: Entity) -> A::Event {
+pub fn aim<A: Aim>(id: PointerId, location: Location, what: A, entity: Entity) -> A::Event {
     what.at(entity, Pointer::new(id, location))
 }
 
 /// The pointer came onto an entity (bubbling).
 #[derive(Clone, Debug)]
-pub(crate) struct Over {
+pub struct Over {
     pub hit: HitData,
 }
 
 /// The pointer left an entity (bubbling).
 #[derive(Clone, Debug)]
-pub(crate) struct Out {
+pub struct Out {
     pub hit: HitData,
 }
 
 /// A button went down.
 #[derive(Clone, Debug)]
-pub(crate) struct Press {
+pub struct Press {
     pub button: PointerButton,
     pub hit: HitData,
     pub count: u8,
@@ -57,14 +57,14 @@ pub(crate) struct Press {
 
 /// A button came up.
 #[derive(Clone, Debug)]
-pub(crate) struct Release {
+pub struct Release {
     pub button: PointerButton,
     pub hit: HitData,
 }
 
 /// A press and a release on the same entity.
 #[derive(Clone, Debug)]
-pub(crate) struct Click {
+pub struct Click {
     pub button: PointerButton,
     pub hit: HitData,
     pub duration: Duration,
@@ -73,7 +73,7 @@ pub(crate) struct Click {
 
 /// A wheel or trackpad scroll.
 #[derive(Clone, Debug)]
-pub(crate) struct Scroll {
+pub struct Scroll {
     pub unit: MouseScrollUnit,
     pub x: f32,
     pub y: f32,
@@ -83,7 +83,7 @@ pub(crate) struct Scroll {
 
 /// A drag moved.
 #[derive(Clone, Debug)]
-pub(crate) struct Drag {
+pub struct Drag {
     pub button: PointerButton,
     pub distance: Vec2,
     pub delta: Vec2,
@@ -91,7 +91,7 @@ pub(crate) struct Drag {
 
 /// A drag ended.
 #[derive(Clone, Debug)]
-pub(crate) struct DragEnd {
+pub struct DragEnd {
     pub button: PointerButton,
     pub distance: Vec2,
 }

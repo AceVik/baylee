@@ -7,7 +7,7 @@
 
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-import baylee_client::shaders::card_common::{label_strip};
+import baylee_client_table::shaders::card_common::{label_strip};
 
 struct MarksParams {
     bits: u32,

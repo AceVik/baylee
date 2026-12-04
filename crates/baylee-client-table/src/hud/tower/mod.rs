@@ -16,7 +16,7 @@ use baylee_core::ids::ObjectId;
 use bevy::prelude::*;
 
 mod draw;
-pub(crate) mod keys;
+pub mod keys;
 #[cfg(test)]
 mod tests;
 
@@ -51,7 +51,7 @@ struct Drawn {
     text: Option<shellkit::TextSize>,
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     crate::itemart::install(app);
     crate::towerui::install(app);
     shellkit::install(app);
@@ -203,7 +203,7 @@ fn visible(
 }
 
 /// Revalidate against the current view. Opening the standard chooser spends nothing.
-pub(crate) fn use_item(duel: &mut Duel, object: ObjectId) {
+pub fn use_item(duel: &mut Duel, object: ObjectId) {
     if can_use(duel, object) {
         duel.tower_inventory = false;
         duel.ability_menu = Some(object);
@@ -213,7 +213,7 @@ pub(crate) fn use_item(duel: &mut Duel, object: ObjectId) {
     }
 }
 
-pub(crate) fn click(duel: &mut Duel, action: MenuAction) {
+pub fn click(duel: &mut Duel, action: MenuAction) {
     match action {
         MenuAction::ToggleTowerItems => {
             if !available(duel) {
@@ -227,7 +227,7 @@ pub(crate) fn click(duel: &mut Duel, action: MenuAction) {
     }
 }
 
-pub(crate) fn available(duel: &Duel) -> bool {
+pub fn available(duel: &Duel) -> bool {
     duel.ending().is_none()
         && duel.view.as_ref().is_some_and(|view| {
             view.command
@@ -237,7 +237,7 @@ pub(crate) fn available(duel: &Duel) -> bool {
         })
 }
 
-pub(crate) fn can_use(duel: &Duel, object: ObjectId) -> bool {
+pub fn can_use(duel: &Duel, object: ObjectId) -> bool {
     !duel.watching
         && duel.ending().is_none()
         && duel.view.as_ref().is_some_and(|view| {

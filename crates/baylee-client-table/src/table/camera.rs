@@ -1236,7 +1236,7 @@ pub struct CameraPose {
 pub(super) const CAMERA_LEAN: f32 = 0.36;
 
 /// About 32° off vertical for a wide duel; rings retain [`CAMERA_LEAN`].
-pub(crate) const DUEL_LEAN: f32 = 0.62;
+pub const DUEL_LEAN: f32 = 0.62;
 
 /// The camera's vertical field of view, in radians.
 ///
@@ -1544,7 +1544,7 @@ impl Lens {
     }
 
     /// Intersects a screen point with a horizontal plane in the table scene.
-    pub(crate) fn on_plane(&self, screen: Vec2, height: f32) -> Option<Vec3> {
+    pub fn on_plane(&self, screen: Vec2, height: f32) -> Option<Vec3> {
         let ndc = Vec2::new(
             screen.x / self.window.x * 2.0 - 1.0,
             1.0 - screen.y / self.window.y * 2.0,

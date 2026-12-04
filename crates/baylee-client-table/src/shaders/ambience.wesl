@@ -16,7 +16,7 @@
 
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-import baylee_client::shaders::noise::{noise2, hash2};
+import baylee_client_table::shaders::noise::{noise2, hash2};
 
 struct AmbienceParams {
     /// The ground, and what the bands are drawn in.

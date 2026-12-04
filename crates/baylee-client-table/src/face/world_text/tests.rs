@@ -34,7 +34,7 @@ fn real_fonts_shape_and_draw_without_any_2d_camera_then_rest() {
         );
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("assets/fonts/AlegreyaSans-Regular.ttf"),
+            .join("../baylee-client/assets/fonts/AlegreyaSans-Regular.ttf"),
     )
     .expect("shipped font");
     let font = app

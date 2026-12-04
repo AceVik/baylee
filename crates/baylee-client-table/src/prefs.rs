@@ -48,7 +48,7 @@ type CentralSave = Arc<Mutex<Option<Result<(), baylee_account::Error>>>>;
 /// lobby's Central worker (`lobby::central::Handle`), which stands above the
 /// table and lends itself to [`Prefs`] through this.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) trait CentralPrefs: Send + Sync {
+pub trait CentralPrefs: Send + Sync {
     /// Sends `preferences` to Central; `done` hears the answer. False when
     /// the worker takes no work.
     fn save_preferences(
@@ -66,7 +66,7 @@ pub struct Prefs {
     #[cfg(not(target_arch = "wasm32"))]
     central_saving: Option<CentralSave>,
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) central_save_failed: bool,
+    pub central_save_failed: bool,
     /// The preferences themselves.
     value: Preferences,
     /// Gateway base URL and account bearer token, once signed in.
@@ -81,14 +81,14 @@ pub struct Prefs {
 
 impl Prefs {
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn detach_central(&mut self) {
+    pub fn detach_central(&mut self) {
         self.central = None;
         self.central_saving = None;
         self.central_save_failed = false;
         self.detach();
     }
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn attach_central(
+    pub fn attach_central(
         &mut self,
         handle: impl CentralPrefs + 'static,
         preferences: Preferences,
@@ -351,7 +351,7 @@ impl Plugin for PrefsPlugin {
 }
 
 /// Adds [`PrefsPlugin`] unless another plugin already did.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.is_plugin_added::<PrefsPlugin>() {
         app.add_plugins(PrefsPlugin);
     }

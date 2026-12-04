@@ -1461,7 +1461,10 @@ mod tests {
     #[test]
     fn search_syntax_tail_always_uses_circle_question_glyph() {
         assert_eq!(mark::HELP, '\u{f059}');
-        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        // The screens' own `src` and the table's, where `filterui` and the
+        // shell kit's overlay live now.
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let roots = [manifest.join("src"), manifest.join("../baylee-client-table/src")];
         for rel in [
             "buildui/pool.rs",
             "buildui/lists.rs",
@@ -1470,7 +1473,12 @@ mod tests {
             "../../baylee-client-kit/src/controls.rs",
             "shellkit/overlay.rs",
         ] {
-            let content = std::fs::read_to_string(src.join(rel)).expect(rel);
+            let path = roots
+                .iter()
+                .map(|root| root.join(rel))
+                .find(|path| path.is_file())
+                .unwrap_or_else(|| panic!("{rel} is in neither crate"));
+            let content = std::fs::read_to_string(path).expect(rel);
             let prod = content.split("#[cfg(test)]").next().unwrap_or("");
             assert!(
                 !prod.contains("\\u{f1de}"),

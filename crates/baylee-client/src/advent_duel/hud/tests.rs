@@ -17,7 +17,7 @@ use bevy::window::{PrimaryWindow, WindowResolution};
 fn hud_app(w: f32, h: f32, lang: Lang, phase: DuelPhase, advent: AdventDuel) -> App {
     use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
 
-    let (mut app, fonts) = crate::face::tests::layout_app();
+    let (mut app, fonts) = crate::face::testing::layout_app();
     let settings = ClientSettings {
         lang: match lang {
             Lang::De => "de".into(),

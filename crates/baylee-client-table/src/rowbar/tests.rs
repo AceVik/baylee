@@ -44,7 +44,7 @@ fn group(slot: u32, merged: bool) -> CardGroup {
 /// A table of `seats` whose land rows hold `row` merged cards each, the
 /// other rows empty: eighty of them scroll on any lane, a duel's widest
 /// too.
-pub(crate) fn long_rows(seats: u8, row: usize) -> Duel {
+pub fn long_rows(seats: u8, row: usize) -> Duel {
     let players: Vec<PlayerId> = (0..seats).map(PlayerId::new).collect();
     let mut next = 1u32;
     let pods = players

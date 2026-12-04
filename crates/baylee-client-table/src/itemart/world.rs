@@ -22,7 +22,7 @@ struct Material {
 
 impl bevy::pbr::Material for Material {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/itemart/world.wesl".into()
+        "embedded://baylee_client_table/itemart/world.wesl".into()
     }
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Blend

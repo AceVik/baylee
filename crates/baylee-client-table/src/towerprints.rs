@@ -26,9 +26,10 @@ struct Pair {
 fn palette() -> &'static [(Uuid, Uuid)] {
     static PALETTE: OnceLock<Box<[(Uuid, Uuid)]>> = OnceLock::new();
     PALETTE.get_or_init(|| {
-        let raw: Palette =
-            serde_json::from_str(include_str!("../assets/tower/print-languages.json"))
-                .expect("reviewed bundled print palette");
+        let raw: Palette = serde_json::from_str(include_str!(
+            "../../baylee-client/assets/tower/print-languages.json"
+        ))
+        .expect("reviewed bundled print palette");
         assert_eq!(raw.schema, 1, "bundled print palette schema");
         raw.pairs
             .into_iter()
@@ -48,7 +49,7 @@ fn german(id: &str, lang: Lang) -> Option<Uuid> {
 }
 
 /// Presentation-only copy; callers opt in for Tower and keep their frozen model.
-pub(crate) fn choice(print: &PrintChoice, lang: Lang) -> Cow<'_, PrintChoice> {
+pub fn choice(print: &PrintChoice, lang: Lang) -> Cow<'_, PrintChoice> {
     let Some(id) = print.scryfall_id.as_deref().and_then(|id| german(id, lang)) else {
         return Cow::Borrowed(print);
     };
@@ -58,7 +59,7 @@ pub(crate) fn choice(print: &PrintChoice, lang: Lang) -> Cow<'_, PrintChoice> {
     Cow::Owned(shown)
 }
 
-pub(crate) fn entry(print: &PrintEntry, lang: Lang) -> Cow<'_, PrintEntry> {
+pub fn entry(print: &PrintEntry, lang: Lang) -> Cow<'_, PrintEntry> {
     let Some(id) = german(&print.scryfall_id, lang) else {
         return Cow::Borrowed(print);
     };
@@ -72,18 +73,18 @@ pub(crate) fn entry(print: &PrintEntry, lang: Lang) -> Cow<'_, PrintEntry> {
 /// Which game's prints are drawn in which language: the Tower run's game, in
 /// the interface's language (the lobby binds it: `lobby::echoes`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Policy {
+pub struct Policy {
     game: Uuid,
     language: Lang,
 }
 
 impl Policy {
     /// The prints of `game`, drawn in `language`.
-    pub(crate) const fn new(game: Uuid, language: Lang) -> Self {
+    pub const fn new(game: Uuid, language: Lang) -> Self {
         Self { game, language }
     }
 
-    pub(crate) fn request(self, statics: &GameStatic, key: ImageKey) -> Option<ImageRequest> {
+    pub fn request(self, statics: &GameStatic, key: ImageKey) -> Option<ImageRequest> {
         if Uuid::parse_str(&statics.game_id).ok()? != self.game {
             return None;
         }

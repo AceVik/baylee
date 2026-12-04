@@ -368,7 +368,7 @@ fn payment_questions_draw_symbols_in_the_mana_font_and_keep_asides_quiet() {
     let mut app = App::new();
     let mut assets = Assets::<Font>::default();
     let mana = assets.add(Font::from_bytes(
-        include_bytes!("../../../../assets/fonts/mana.ttf").to_vec(),
+        include_bytes!("../../../../../baylee-client/assets/fonts/mana.ttf").to_vec(),
     ));
     let fonts = UiFonts {
         text: Handle::default(),

@@ -21,7 +21,7 @@ impl Duel {
     // `Default::default()` is what forgetting a field means here, whatever
     // its type; naming each type would say nothing more.
     #[allow(clippy::default_trait_access)]
-    pub(crate) fn rewind(&mut self) {
+    pub fn rewind(&mut self) {
         let old = take(self);
         *self = Duel {
             // ---- forgotten: the question and every answer being built.

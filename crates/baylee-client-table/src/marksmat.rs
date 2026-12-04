@@ -128,7 +128,7 @@ impl MarksMaterial {
 
 impl Material for MarksMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/marks.wesl".into()
+        "embedded://baylee_client_table/shaders/marks.wesl".into()
     }
 
     /// The strip's edge is antialiased and its shadow is soft, so it blends.
@@ -157,7 +157,7 @@ pub struct MarksUiMaterial {
 
 impl UiMaterial for MarksUiMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/marks_ui.wesl".into()
+        "embedded://baylee_client_table/shaders/marks_ui.wesl".into()
     }
 }
 

@@ -5,10 +5,10 @@ use bevy::ui::px;
 
 /// A small spinner, also used by the printing catalog refresh action.
 #[derive(Component)]
-pub(crate) struct Spinner;
+pub struct Spinner;
 
 #[derive(Component)]
-pub(crate) struct AwaitingImage {
+pub struct AwaitingImage {
     image: bevy::asset::AssetId<Image>,
     overlay: Entity,
     indicator: Entity,
@@ -16,7 +16,7 @@ pub(crate) struct AwaitingImage {
 }
 
 /// Eight dots avoid depending on a font being ready before an image can load.
-pub(crate) fn spinner(commands: &mut Commands, size: f32) -> Entity {
+pub fn spinner(commands: &mut Commands, size: f32) -> Entity {
     let root = commands
         .spawn((
             Spinner,
@@ -49,7 +49,7 @@ pub(crate) fn spinner(commands: &mut Commands, size: f32) -> Entity {
     root
 }
 
-pub(crate) fn spin(
+pub fn spin(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut nodes: Query<&mut UiTransform, With<Spinner>>,
@@ -110,7 +110,7 @@ fn mark_failed_overlay(
 }
 
 #[allow(clippy::type_complexity)]
-pub(crate) fn images(
+pub fn images(
     mut commands: Commands,
     images: Res<Assets<Image>>,
     materials: Res<Assets<CardUiMaterial>>,

@@ -778,7 +778,7 @@ fn host_colors(
 /// ability's: the host named which printed ability it resolved, and a
 /// permanent with a second mana ability beside it must not read the first
 /// one's colours onto the second's row.
-pub(crate) fn produced_colors(
+pub fn produced_colors(
     view: &PlayerView,
     object: baylee_core::ids::ObjectId,
     index: u32,
@@ -922,7 +922,7 @@ pub fn offers(
 /// Everything but a printed ability answers yes. The CR 305.6 shortcut is one
 /// mana of the land's own colour and there is no text to doubt; a grant has
 /// already been reduced to colours and a count by the host.
-pub(crate) fn countable(view: &PlayerView, object: baylee_core::ids::ObjectId, tap: Tap) -> bool {
+pub fn countable(view: &PlayerView, object: baylee_core::ids::ObjectId, tap: Tap) -> bool {
     let Tap::Ability(index) = tap else {
         return true;
     };
@@ -1030,7 +1030,7 @@ const BASIC_MANA: [(baylee_core::ids::SubtypeId, baylee_core::mana::ManaColor); 
 std::thread_local! {
     /// Per-test-thread count of full mana reads, including the registry walk.
     /// The table tests exercise real frame systems without timing assertions.
-    pub(crate) static TABLE_MANA_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub static TABLE_MANA_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// How much of each colour of mana stands on the whole table.

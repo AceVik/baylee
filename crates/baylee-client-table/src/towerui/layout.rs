@@ -6,7 +6,7 @@ use bevy::{
 };
 
 /// A real pointer-following object, outside layout and ignored by hit testing.
-pub(crate) fn drag_ghost(
+pub fn drag_ghost(
     commands: &mut Commands,
     goods: super::Goods,
     position: Vec2,
@@ -36,7 +36,7 @@ pub(crate) fn drag_ghost(
 
 /// Ornate wooden frame (`tower/shop-frame.png`) backed by rich translucent dark
 /// obsidian glass, warm inner highlight bevel, and card elevation shadow.
-pub(crate) fn frame(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
+pub fn frame(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
     let box_node = commands
         .spawn((
             Node {
@@ -83,7 +83,7 @@ pub(crate) fn frame(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity
 /// Attaches a full-bleed GPU-clocked crystalline rime-frost overlay inside a
 /// frozen market shelf or frame (`Pickable::IGNORE`, zero CPU churn at rest).
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))] // Consumed by desktop runshop frozen-shelf overlay.
-pub(crate) fn shelf_frost(commands: &mut Commands, parent: Entity) -> Entity {
+pub fn shelf_frost(commands: &mut Commands, parent: Entity) -> Entity {
     commands
         .spawn((
             FrostSurface,
@@ -105,13 +105,7 @@ pub(crate) fn shelf_frost(commands: &mut Commands, parent: Entity) -> Entity {
         .id()
 }
 
-pub(crate) fn empty(
-    commands: &mut Commands,
-    parent: Entity,
-    kit: Kit,
-    size: f32,
-    icon: char,
-) -> Entity {
+pub fn empty(commands: &mut Commands, parent: Entity, kit: Kit, size: f32, icon: char) -> Entity {
     let slot = commands
         .spawn((
             Node {
@@ -142,7 +136,7 @@ pub(crate) fn empty(
 }
 
 /// Counts remain inside a slot, including multi-digit charges and potion stacks.
-pub(crate) fn badge(commands: &mut Commands, slot: Entity, kit: Kit, text: &str, rim: Color) {
+pub fn badge(commands: &mut Commands, slot: Entity, kit: Kit, text: &str, rim: Color) {
     let badge = commands
         .spawn((
             Node {
@@ -169,7 +163,7 @@ pub(crate) fn badge(commands: &mut Commands, slot: Entity, kit: Kit, text: &str,
     commands.entity(badge).add_child(label);
 }
 
-pub(crate) fn coin(commands: &mut Commands, parent: Entity, kit: Kit, amount: u32) -> Entity {
+pub fn coin(commands: &mut Commands, parent: Entity, kit: Kit, amount: u32) -> Entity {
     let band = commands
         .spawn((
             Node {

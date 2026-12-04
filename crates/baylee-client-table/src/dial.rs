@@ -213,7 +213,7 @@ fn hand_uniforms(hands: &Dial, at_me: bool) -> (Vec4, Vec4, Vec4, Vec4) {
 /// Reads the table, moves the hands, and writes the felt's dial uniforms when
 /// they changed.
 #[allow(clippy::too_many_arguments)] // one system, the dial's inputs
-pub(crate) fn turn_the_dial(
+pub fn turn_the_dial(
     duel: Res<crate::Duel>,
     time: Res<Time>,
     prefs: Res<crate::prefs::Prefs>,

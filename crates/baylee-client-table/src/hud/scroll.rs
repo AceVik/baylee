@@ -47,7 +47,7 @@ use bevy::ui::ScrollPosition;
 use baylee_client_kit::scroll::WHEEL_LINE;
 // Where a list ends up after a gesture: one clamp for the lobby's lists and
 // the table's, in the kit.
-pub(crate) use baylee_client_kit::scroll::scrolled;
+pub use baylee_client_kit::scroll::scrolled;
 
 /// What one line of wheel travel moves the hand, in logical pixels.
 ///

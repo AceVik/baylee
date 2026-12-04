@@ -74,7 +74,9 @@ fn every_approved_painting_has_one_portable_asset_and_cache_key() {
         // exact bytes. A packaged client resolves this name without a filesystem.
         let mut finish = source
             .reader()
-            .read(std::path::Path::new("baylee_client/rank_art/finish.wesl"))
+            .read(std::path::Path::new(
+                "baylee_client_table/rank_art/finish.wesl",
+            ))
             .await
             .unwrap();
         bytes.clear();

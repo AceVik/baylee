@@ -3,9 +3,9 @@
 use std::io::{self, Read};
 
 /// Encoded file limit, independent of gzip's decoded budget. Allows raw JSONL too.
-pub(crate) const MAX_FILE_BYTES: usize = baylee_client_core::bugreport::MAX_INFLATED_BYTES;
+pub const MAX_FILE_BYTES: usize = baylee_client_core::bugreport::MAX_INFLATED_BYTES;
 
-pub(crate) fn read(path: &std::path::Path) -> io::Result<Vec<u8>> {
+pub fn read(path: &std::path::Path) -> io::Result<Vec<u8>> {
     read_open(&mut std::fs::File::open(path)?)
 }
 

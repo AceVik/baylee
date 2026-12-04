@@ -828,7 +828,7 @@ Four properties are load-bearing:
   are guests), and asks for it before it reads the path: without one the
   answer is 401 and nothing leaves for the origin. The client sends the
   session **to this route only**, never to `cards.scryfall.io` or
-  `backs.scryfall.io` (`crates/baylee-client/src/artreader.rs`, pinned by a
+  `backs.scryfall.io` (`crates/baylee-client-table/src/artreader.rs`, pinned by a
   test there), and never in a query string, where it would land in logs.
   **A browser does not use the mirror at all:** bevy's web asset reader
   cannot send a header, so a wasm build's art base is Scryfall's CDN at
@@ -2160,7 +2160,7 @@ effort, level }`, player → engine inside the `SeatFrame` like `SeatReady`.
 It is for the game's record (§"The game record (#315)"), so a replay or
 training reader knows which model made which action (the owner, 06.10.).
 
-- **Kinds.** `human` (the client, `crates/baylee-client/src/net.rs`),
+- **Kinds.** `human` (the client, `crates/baylee-client-table/src/net.rs`),
   `house` with its `level`, `scripted`, `llm_api` (`provider` `anthropic`
   or `openai`, the exact `model` id, `effort`) and `llm_cli` (`provider`
   the tool, `claude`, `codex`, …; `model` the one it names, empty for the
@@ -5728,7 +5728,7 @@ The gateway's lag resync does re-send the payload around it, because the update
 that granted a printing travelled the very broadcast that socket just dropped
 messages from.
 
-`NetworkHost` (`crates/baylee-client/src/net.rs`) is the second
+`NetworkHost` (`crates/baylee-client-table/src/net.rs`) is the second
 `DuelHost`. It is handed a `SeatTicket{gateway, game_id, seat, seat_token}`
 buys a socket ticket with the seat token (`POST /ws-ticket`, the token in
 `Authorization`), then connects to `/games/{id}/ws?ticket=…`; `poll` picks up

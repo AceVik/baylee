@@ -11,7 +11,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::globals;
-import baylee_client::shaders::card_common::{floor_light, FLOOR_REACH, CARD_ASPECT};
+import baylee_client_table::shaders::card_common::{floor_light, FLOOR_REACH, CARD_ASPECT};
 
 struct FloorParams {
     /// The offers, `cardmat::glow::OFFERS` of the card's glow word.

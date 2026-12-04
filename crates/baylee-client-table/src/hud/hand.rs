@@ -8,19 +8,19 @@ use super::*;
 /// [`spawn_hand_zone`] and [`apply_hand_scroll`] so a freshly built hand never
 /// renders a 1-frame 0-width thumb, phantom page arrow, or unclamped strip.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) struct HandScrollMetrics {
-    pub(crate) scroll: f32,
-    pub(crate) max_scroll: f32,
-    pub(crate) strip_left: f32,
-    pub(crate) thumb_width: f32,
-    pub(crate) thumb_left: f32,
-    pub(crate) show_prev: bool,
-    pub(crate) show_next: bool,
+pub struct HandScrollMetrics {
+    pub scroll: f32,
+    pub max_scroll: f32,
+    pub strip_left: f32,
+    pub thumb_width: f32,
+    pub thumb_left: f32,
+    pub show_prev: bool,
+    pub show_next: bool,
 }
 
 impl HandScrollMetrics {
     #[must_use]
-    pub(crate) fn compute(layout: HandLayout, available: f32, scroll: f32) -> Self {
+    pub fn compute(layout: HandLayout, available: f32, scroll: f32) -> Self {
         let max_scroll = (layout.content_width - available).max(0.0);
         let scroll = scroll.clamp(0.0, max_scroll);
         let thumb_width = (available * available / layout.content_width.max(1.0))
@@ -43,32 +43,32 @@ impl HandScrollMetrics {
 /// or its scrollbar.
 #[derive(Component, Clone)]
 pub struct HandCardRest {
-    pub(crate) base_shadow: BoxShadow,
-    pub(crate) base_z: i32,
-    pub(crate) is_selected: bool,
+    pub base_shadow: BoxShadow,
+    pub base_z: i32,
+    pub is_selected: bool,
 }
 
 /// Exact structural inputs to [`spawn_hand_zone`], deliberately excluding
 /// pointer `hovered` and unrelated game `seq` ticks so hovering cards or
 /// stepping through phases without hand changes never tears down the hand bar.
 #[derive(Clone, PartialEq)]
-pub(crate) struct HandZoneKey {
-    pub(crate) cards: Vec<(ObjectId, ImageKey, bool, bool, Option<crate::sheen::Sweep>)>,
-    pub(crate) selected: Vec<ObjectId>,
-    pub(crate) selectable: Vec<ObjectId>,
-    pub(crate) armed: Option<ObjectId>,
-    pub(crate) order: crate::hand_order::HandOrder,
-    pub(crate) groups: Vec<(usize, u16)>,
-    pub(crate) available_bits: u32,
-    pub(crate) perspective_other: Option<PlayerId>,
-    pub(crate) perspective_epoch: u32,
-    pub(crate) lang: Lang,
-    pub(crate) face_step: baylee_client_core::textface::Step,
-    pub(crate) faces_always: bool,
-    pub(crate) texts_gen: u64,
-    pub(crate) textures_epoch: u64,
-    pub(crate) has_cloth: bool,
-    pub(crate) face_snapshot: Vec<(ObjectId, String, bool)>,
+pub struct HandZoneKey {
+    pub cards: Vec<(ObjectId, ImageKey, bool, bool, Option<crate::sheen::Sweep>)>,
+    pub selected: Vec<ObjectId>,
+    pub selectable: Vec<ObjectId>,
+    pub armed: Option<ObjectId>,
+    pub order: crate::hand_order::HandOrder,
+    pub groups: Vec<(usize, u16)>,
+    pub available_bits: u32,
+    pub perspective_other: Option<PlayerId>,
+    pub perspective_epoch: u32,
+    pub lang: Lang,
+    pub face_step: baylee_client_core::textface::Step,
+    pub faces_always: bool,
+    pub texts_gen: u64,
+    pub textures_epoch: u64,
+    pub has_cloth: bool,
+    pub face_snapshot: Vec<(ObjectId, String, bool)>,
 }
 
 /// The hand zone: a clipping container with the scrolling strip inside and
@@ -1340,10 +1340,10 @@ pub struct ControlHandFrame;
 pub struct ControlHandLabel;
 
 /// How far a hand arriving from another chair starts below its place.
-pub(crate) const ARRIVE_DROP: f32 = 22.0;
+pub const ARRIVE_DROP: f32 = 22.0;
 
 /// How long it takes to rise into place, in seconds.
-pub(crate) const ARRIVE_SECS: f32 = 0.24;
+pub const ARRIVE_SECS: f32 = 0.24;
 
 /// A hand arriving from another chair (`Duel::perspective_epoch` moved):
 /// how far through its rise it is, kept outside the retained tree so a
@@ -1394,7 +1394,7 @@ pub fn arrive_the_hand(
 
 /// How far below its place the hand stands at `t` of its rise: an ease-out
 /// cubic, arriving fast and settling.
-pub(crate) fn arrival_drop(t: f32) -> f32 {
+pub fn arrival_drop(t: f32) -> f32 {
     let left = 1.0 - t.clamp(0.0, 1.0);
     ARRIVE_DROP * left * left * left
 }

@@ -36,6 +36,9 @@ baylee-build.workspace = true
 # by where its sentence's cost colon is (`split_cost`).
 baylee-cardtext.workspace = true
 baylee-client-core.workspace = true
+# The duel half of the client: the table, HUD, input, host, shell kit and every
+# material; `lib.rs` re-exports it and this crate adds the screens around it.
+baylee-client-table.workspace = true
 # The interface kit below the renderer: palette, glyphs, shell sizes, the button.
 baylee-client-kit.workspace = true
 baylee-core.workspace = true
@@ -81,6 +84,9 @@ baylee-engine-local.workspace = true
 [dev-dependencies]
 baylee-gamehost.workspace = true
 baylee-client = { path = ".", features = ["embedded-host"] }
+# The table's test helpers (`test_pointer`, `shellkit::header::testing`, `ui_button::testing`)
+# that this crate's own tests build on.
+baylee-client-table = { workspace = true, features = ["test-support", "embedded-host"] }
 baylee-engine-local.workspace = true
 baylee-tower-content.workspace = true
 # Assert wire compatibility against the exact browser SDK crypto build.
@@ -102,7 +108,7 @@ flate2.workspace = true
 
 [features]
 # Expose the in-process adapter to callers of the renderer library and its tests.
-embedded-host = ["dep:baylee-engine-local"]
+embedded-host = ["dep:baylee-engine-local", "baylee-client-table/embedded-host"]
 # The dev-control harness: a loopback HTTP server that presses keys, moves
 # the pointer, dumps the client's own state and takes screenshots, so the
 # client can be driven and read while its window is not in the foreground.
@@ -111,7 +117,7 @@ embedded-host = ["dep:baylee-engine-local"]
 # control socket inside a game binary is a cheat vector, and the only
 # guarantee worth having is that the code is not in the shipped build at
 # all; the loopback bind is the second lock, not the first.
-dev-control = []
+dev-control = ["baylee-client-table/dev-control"]
 
 # Two development features that trade a slower first build for a faster loop,
 # both off by default and neither ever in a shipped build.

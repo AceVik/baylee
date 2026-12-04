@@ -1973,7 +1973,7 @@ line. The stack cuts only a walker's badge
 cut with.
 
 **The text is asked for by card, and the English Oracle is under all of it**
-(#212). `crates/baylee-client/src/cardtext.rs` asks `GET
+(#212). `crates/baylee-client-table/src/cardtext.rs` asks `GET
 /catalog/text?lang=…&oracle_ids=…` of the gateway the lobby is signed in
 to, with that session and to no other host (`cardtext::TextGateway`, set by
 `lobby::systems::text_follows_the_session`; the route answers a session
@@ -6416,7 +6416,7 @@ changing it:
 
 Knowing that ability 2 of a Command Tower makes mana takes the compiled card
 registry, which `baylee-client-core` deliberately does not link, so that half
-lives in `baylee-client/src/manasources.rs`. It refuses an ability that costs
+lives in `baylee-client-table/src/manasources.rs`. It refuses an ability that costs
 mana to activate, because the plan would have to recurse.
 
 The list an ability index points into is read where the engine reads it
@@ -6478,7 +6478,7 @@ hand. So every rule the engine will apply to that cast has to be applied here
 first, and the two that were missing cost a turn each. The timing rule is
 `baylee-client-core/src/timing.rs` — a sorcery was lit on an opponent's turn
 and over an unresolved stack — and the target rule is
-`baylee-client/src/targeting.rs`, because a spell with no legal target cannot
+`baylee-client-table/src/targeting.rs`, because a spell with no legal target cannot
 be cast at all (CR 601.2c) and Swords to Plowshares lit up with every creature
 already exiled.
 
@@ -6630,7 +6630,7 @@ So the question moved in front of the floating. `Duel::cast_menu` is the same
 chooser the engine's own `Pending::ChooseCastMode` opens — it *is* a
 `Prompt::CastMode`, drawn by `choices::options` like any other, with the same
 rows, the same costs and the same `ChoiceButton` — built one step earlier, out
-of `baylee-client/src/castmodes.rs`. A row **arms** rather than sends, the way
+of `baylee-client-table/src/castmodes.rs`. A row **arms** rather than sends, the way
 the ability sheet's rows do, because there is no undo and a spell on the stack
 is the least undoable thing in the game. The answer is then remembered in
 `Duel::cast_answer` and spent when the engine finally asks, which is several
@@ -6798,7 +6798,7 @@ refused.
 Manual activation is the other half, and the half that did not exist at all:
 `Interaction::activate` was written and nothing called it, so a Forest, a mana
 dork and a planeswalker were equally inert under the pointer.
-`baylee-client/src/abilities.rs` is the list — built only from `LegalActions`,
+`baylee-client-table/src/abilities.rs` is the list — built only from `LegalActions`,
 in a stable order, each entry labelled from the registry, because "Ability 2"
 is a label a player has to guess at and "Tap for {G}", "+1" and
 "{T}, Sacrifice this, Pay 1 life" are not — a printed ability with neither a
@@ -6822,7 +6822,7 @@ then what they press. Both ends hold a fixed width, which leaves the sentence
 one straight left edge down the whole sheet.
 `docs/keyboard-map.md` §"The ability sheet" is normative on the keys;
 `baylee_client_core::abilitysheet` is the arithmetic and
-`baylee-client/src/hud/sheet.rs` draws it.
+`baylee-client-table/src/hud/sheet.rs` draws it.
 
 #### One renderer, two models
 
@@ -7095,7 +7095,7 @@ Sea therefore printed **Choose a colour** and the game stopped there. For
 good — in any deck with a dual land, the first time one was tapped for its
 mana.
 
-`crates/baylee-client/src/choices.rs` is the list, and it is a sibling of
+`crates/baylee-client-table/src/choices.rs` is the list, and it is a sibling of
 `abilities.rs` for the same reason: the *label* needs mana symbols and seat
 names, which `baylee-client-core` does not carry. It reads `Prompt`, never
 `Pending` — the prompt already carries every option the engine offered, in the
@@ -8703,7 +8703,7 @@ games that have a stack — retired with them.
 Every moment worth hearing is named, decided on the edge it happens on,
 deduplicated against what the eye is already being shown, and handed to a
 sink. `baylee-client-core/src/cue.rs` is the deciding half and
-`crates/baylee-client/src/sound.rs` is the sink; between them there is a queue
+`crates/baylee-client-table/src/sound.rs` is the sink; between them there is a queue
 and no audio API anywhere, which is what lets the whole model be tested
 without a device and proved by a **read** of `/state` rather than by somebody
 listening at the right moment.

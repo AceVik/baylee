@@ -111,7 +111,7 @@ pub fn provably_targetless_from(
     ordinary_targetless_from(view, card, source)
 }
 
-pub(crate) fn requirement_possible(view: &PlayerView, req: baylee_cards_dsl::TargetReq) -> bool {
+pub fn requirement_possible(view: &PlayerView, req: baylee_cards_dsl::TargetReq) -> bool {
     requirement_possible_from(view, req, None)
 }
 
@@ -123,7 +123,7 @@ fn requirement_possible_from(
     legal_targets_from(view, &req.spec, source).is_none_or(|count| count >= usize::from(req.min))
 }
 
-pub(crate) fn ordinary_targetless(view: &PlayerView, card: CardIdentity) -> bool {
+pub fn ordinary_targetless(view: &PlayerView, card: CardIdentity) -> bool {
     ordinary_targetless_from(view, card, None)
 }
 
@@ -495,7 +495,7 @@ fn is_unblocked(view: &PlayerView, object: baylee_core::ids::ObjectId) -> bool {
 /// names them, so a new [`Filter`] variant has to be looked at here too
 /// rather than falling into a wildcard and being quietly declared absent.
 #[allow(clippy::too_many_lines)] // One arm per `Filter` variant, exhaustive on purpose.
-pub(crate) fn matches(view: &PlayerView, object: &PublicObject, filter: &Filter) -> Option<bool> {
+pub fn matches(view: &PlayerView, object: &PublicObject, filter: &Filter) -> Option<bool> {
     matches_at(view, object, filter, 0)
 }
 
@@ -1018,7 +1018,7 @@ fn attacking_you_or_planeswalker(
 /// Whether `card` is a "choose one" spell whose modes at the printed price
 /// all lack a legal target here while a mode with a price of its own (an
 /// overload) remains — the engine then offers only that mode (CR 702.96a).
-pub(crate) fn only_a_dearer_mode_is_left(
+pub fn only_a_dearer_mode_is_left(
     view: &baylee_view::PlayerView,
     card: baylee_view::CardIdentity,
 ) -> bool {

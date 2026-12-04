@@ -40,7 +40,10 @@ pub struct E2e {
 /// is also its own dev-dependency (for `embedded-host`), and cargo takes the
 /// slash as that dependency's feature, so the client built without the
 /// harness and every test waited on a port nobody opened (30.11.–03.12.2026).
-/// `baylee-pgo` builds its training client the same way.
+/// `baylee-pgo` builds its training client the same way. The table half
+/// (`baylee-client-table`) is not named: `baylee-client`'s `dev-control`
+/// forwards to it, and the table has the same self-dev-dependency, so its
+/// `dev-control` arrives only through that forward, never through a `-p`.
 pub(crate) const BUILD: [&str; 8] = [
     "build",
     "-p",

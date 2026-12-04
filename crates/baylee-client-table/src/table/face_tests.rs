@@ -27,7 +27,7 @@ fn a_face_fitted_by_the_average_is_fitted_again_when_the_font_arrives() {
 /// The shipped Regular cut, read the way the client reads it.
 fn regular() -> Font {
     let path = format!(
-        "{}/assets/fonts/AlegreyaSans-Regular.ttf",
+        "{}/../baylee-client/assets/fonts/AlegreyaSans-Regular.ttf",
         env!("CARGO_MANIFEST_DIR")
     );
     Font::from_bytes(std::fs::read(path).expect("the bundled Regular"))

@@ -40,7 +40,7 @@ use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold};
 /// One component for every button on the panel, in both registers. The two
 /// owners differ in *which panel* they hand it to and in nothing else.
 #[derive(Component, Clone, Copy)]
-pub(crate) struct FilterAct(pub(crate) Act);
+pub struct FilterAct(pub Act);
 
 /// The button at the foot that shuts the builder.
 ///
@@ -49,7 +49,7 @@ pub(crate) struct FilterAct(pub(crate) Act);
 /// panel is on screen at all is the question its container answers. A model
 /// that could close itself would be a model that knew it was drawn.
 #[derive(Component, Clone, Copy)]
-pub(crate) struct FilterDone;
+pub struct FilterDone;
 
 /// The six colours a register is.
 ///
@@ -58,24 +58,24 @@ pub(crate) struct FilterDone;
 /// ground, a line, two inks and one colour that means *on*. Anything a
 /// seventh field would buy is a second drawing wearing one name.
 #[derive(Clone, Copy)]
-pub(crate) struct Register {
+pub struct Register {
     /// The panel's own fill.
-    pub(crate) ground: Color,
+    pub ground: Color,
     /// A control's fill at rest.
-    pub(crate) control: Color,
+    pub control: Color,
     /// A border.
-    pub(crate) line: Color,
+    pub line: Color,
     /// Text.
-    pub(crate) ink: Color,
+    pub ink: Color,
     /// Text that is an aside.
-    pub(crate) soft: Color,
+    pub soft: Color,
     /// What *on* looks like: a lit border, a caret, a chosen pip.
-    pub(crate) lit: Color,
+    pub lit: Color,
 }
 
 impl Register {
     /// The zone browser's: candle on dark oak.
-    pub(crate) const TRAY: Self = Self {
+    pub const TRAY: Self = Self {
         ground: palette::DIALOG,
         control: palette::DIALOG_LIT,
         line: palette::DIALOG_LINE,
@@ -85,7 +85,7 @@ impl Register {
     };
 
     /// The lobby's and the deck builder's: teal on slate.
-    pub(crate) const LOBBY: Self = Self {
+    pub const LOBBY: Self = Self {
         ground: palette::PANEL,
         control: palette::PANEL_LIT,
         line: palette::DEAD,
@@ -96,7 +96,7 @@ impl Register {
 
     /// Single-layer smoked dark-glass gradient (`BackgroundColor(Color::NONE)`
     /// underneath so alpha never double-composites).
-    pub(crate) fn glass_gradient(self) -> BackgroundGradient {
+    pub fn glass_gradient(self) -> BackgroundGradient {
         let (top, bottom) = if self.lit == palette::CANDLE {
             (
                 Color::srgba(0.068, 0.055, 0.044, 0.94),
@@ -112,7 +112,7 @@ impl Register {
     }
 
     /// Gold-accented border rim for floating filter popovers.
-    pub(crate) const fn popover_border(self) -> Color {
+    pub const fn popover_border(self) -> Color {
         if matches!(self.lit, Color::Srgba(c) if c.red > 0.7 && c.green > 0.5) {
             Color::srgba(0.84, 0.68, 0.36, 0.58)
         } else {
@@ -123,13 +123,13 @@ impl Register {
 
 /// Number of structured or opaque query conditions currently held in `panel`.
 #[must_use]
-pub(crate) fn active_count(panel: &FilterPanel) -> u32 {
+pub fn active_count(panel: &FilterPanel) -> u32 {
     u32::try_from(panel.parts().len()).unwrap_or(u32::MAX)
 }
 
 /// Number of query conditions parsed from raw search `text` (`0` when blank).
 #[must_use]
-pub(crate) fn query_active_count(text: &str) -> u32 {
+pub fn query_active_count(text: &str) -> u32 {
     if text.trim().is_empty() {
         return 0;
     }
@@ -143,7 +143,7 @@ pub(crate) fn query_active_count(text: &str) -> u32 {
 
 /// Optional top-right count badge (`Pickable::IGNORE`) for a search gear button
 /// when `count > 0`, anchored in CSS layout so it never flashes at `(0, 0)`.
-pub(crate) fn gear_badge(
+pub fn gear_badge(
     commands: &mut Commands,
     fonts: &UiFonts,
     count: u32,
@@ -191,7 +191,7 @@ pub(crate) fn gear_badge(
 /// and the reaches past a single character are ⌥/Ctrl for a word and
 /// ⌘/Home-End for the line.
 #[derive(Clone, Copy)]
-pub(crate) struct Chords {
+pub struct Chords {
     shift: bool,
     reach: Step,
     command: bool,
@@ -199,7 +199,7 @@ pub(crate) struct Chords {
 
 impl Chords {
     /// What is held down now.
-    pub(crate) fn read(codes: &ButtonInput<KeyCode>) -> Self {
+    pub fn read(codes: &ButtonInput<KeyCode>) -> Self {
         let word = codes.any_pressed([
             KeyCode::AltLeft,
             KeyCode::AltRight,
@@ -224,7 +224,7 @@ impl Chords {
 /// What one pressed key means to a search field, on every surface that has
 /// one: the deck builder, the zone dialog and the name chooser. `None` for a
 /// key that means nothing to it.
-pub(crate) fn gesture(event: &KeyboardInput, chords: Chords) -> Option<Gesture> {
+pub fn gesture(event: &KeyboardInput, chords: Chords) -> Option<Gesture> {
     let Chords {
         shift,
         reach,
@@ -273,7 +273,7 @@ const GAP: f32 = 5.0;
 /// is a parameter rather than something this file works out. It is handed a
 /// finished sentence because naming a colour or a card type is
 /// `buildui`'s table's business, not this file's.
-pub(crate) fn build(
+pub fn build(
     commands: &mut Commands,
     fonts: &UiFonts,
     panel: &FilterPanel,
@@ -313,7 +313,7 @@ pub(crate) fn build(
 /// causing zero layout shift of the card pool below and zero Frame-0 `(0, 0)`
 /// jump.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn floating_popover(
+pub fn floating_popover(
     commands: &mut Commands,
     fonts: &UiFonts,
     panel: &FilterPanel,
@@ -347,7 +347,7 @@ pub(crate) fn floating_popover(
 /// Draws the condition rows, unanswerable/chip warnings, and `+ Add condition`
 /// controls without an outer popover frame or footer, for embedding inside the
 /// deckbuilder's unified Search Filter Gear Overlay.
-pub(crate) fn build_rows(
+pub fn build_rows(
     commands: &mut Commands,
     fonts: &UiFonts,
     panel: &FilterPanel,

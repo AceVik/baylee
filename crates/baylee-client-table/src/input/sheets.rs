@@ -130,7 +130,7 @@ pub struct SheetWidgets<'w, 's> {
 /// [`HandCardVisual`] speaks for every card the *HUD* draws, the stack
 /// panel's slots included, so a system that is about the hand **row** has to
 /// say so — and the query is where saying it also narrows the walk.
-pub(crate) fn find_in_lineage<'a, T: Component, F: bevy::ecs::query::QueryFilter>(
+pub fn find_in_lineage<'a, T: Component, F: bevy::ecs::query::QueryFilter>(
     entity: Entity,
     query: &'a Query<'_, '_, &T, F>,
     parents: &Query<&ChildOf>,

@@ -10,14 +10,14 @@ use bevy::prelude::*;
 
 /// The outer row holding the top-of-table pill.
 #[derive(Component)]
-pub(crate) struct SpectatorBanner;
+pub struct SpectatorBanner;
 
 /// The line at the top of the table.
 #[derive(Component)]
-pub(crate) struct SpectatorLine;
+pub struct SpectatorLine;
 
 /// What the line says, or `None` when there is nothing to say.
-pub(crate) fn spectator_words(lang: Lang, watching: bool, count: u32) -> Option<String> {
+pub fn spectator_words(lang: Lang, watching: bool, count: u32) -> Option<String> {
     let counted = (count > 0).then(|| Phrase::SpectatorCount.fill(lang, &[&count.to_string()]));
     match (watching, counted) {
         (true, Some(counted)) => Some(format!(
@@ -31,7 +31,7 @@ pub(crate) fn spectator_words(lang: Lang, watching: bool, count: u32) -> Option<
 
 /// Keeps the line in step with the duel: spawned when there is something
 /// to say, rewritten when it changes, gone when there is not.
-pub(crate) fn sync_spectator_line(
+pub fn sync_spectator_line(
     mut commands: Commands,
     duel: Res<Duel>,
     fonts: Res<UiFonts>,
@@ -107,7 +107,7 @@ pub(crate) fn sync_spectator_line(
 /// spectator has nothing to say to the game. A player's *Leave the table*
 /// closes it the same way (report 33); the lobby tells the gateway on the way
 /// back ([`Duel::departing`]).
-pub(crate) fn leave_watching(mut duel: ResMut<Duel>, mut closes: MessageWriter<DuelCommand>) {
+pub fn leave_watching(mut duel: ResMut<Duel>, mut closes: MessageWriter<DuelCommand>) {
     if duel.leave_asked {
         duel.leave_asked = false;
         closes.write(DuelCommand::Close);

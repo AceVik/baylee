@@ -7,7 +7,7 @@ use bevy::{
 };
 
 #[derive(Message, Clone)]
-pub(crate) struct Promotion {
+pub struct Promotion {
     pub before: RankArt,
     pub after: RankArt,
     /// Localized format and earned rank from the result receipt.
@@ -71,7 +71,7 @@ struct Halo {
 
 impl UiMaterial for Halo {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/rank_art/corona.wesl".into()
+        "embedded://baylee_client_table/rank_art/corona.wesl".into()
     }
 }
 

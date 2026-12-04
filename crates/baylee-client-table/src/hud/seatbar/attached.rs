@@ -47,7 +47,7 @@ const PLATE_SPINE: f32 = 3.0;
 
 /// The plate's size at scale 1: two lines, or three while mana floats.
 #[must_use]
-pub(crate) const fn plate_size(lines: u8) -> Vec2 {
+pub const fn plate_size(lines: u8) -> Vec2 {
     let two = 2.0 * PLATE_PAD_Y + LINE_1 + LINE_GAP + LINE_2;
     Vec2::new(
         PLATE_W,
@@ -96,7 +96,7 @@ pub enum Panel {
 }
 
 impl Panel {
-    pub(crate) fn size(self) -> Vec2 {
+    pub fn size(self) -> Vec2 {
         match self {
             Self::Identity => Vec2::new(HEADER_W, HEADER_H),
             Self::Turn => Vec2::new(TURN_CELL * 3.0, TURN_EM * 1.2),
@@ -127,7 +127,7 @@ pub struct EmblemBadge;
 /// turned any other way it lets its contents run, which the plate's own
 /// size keeps them inside but for a very long name ([`clip_only_level`]).
 #[derive(Component, Clone, Copy, Debug)]
-pub(crate) struct TurnedClip(pub(crate) Overflow);
+pub struct TurnedClip(pub Overflow);
 
 /// Whether a turn this far leaves a node's clip rectangle where its drawing
 /// is: level, or a half turn.
@@ -138,7 +138,7 @@ fn clips_true(tilt: f32) -> bool {
 /// [`TurnedClip`]: every plate or emblem-strip node clips as it was built
 /// while its strip reads level, and not at all while it is turned.
 #[allow(clippy::type_complexity)] // plate and emblem strip share the exact same turned-clip rule
-pub(crate) fn clip_only_level(
+pub fn clip_only_level(
     plates: Query<(Entity, &UiTransform), Or<(With<PlateTab>, With<EmblemStrip>)>>,
     children: Query<&Children>,
     mut nodes: Query<(&mut Node, &TurnedClip)>,
@@ -231,7 +231,7 @@ fn plate_lines(duel: &Duel, player: PlayerId) -> u8 {
 /// scale — or `None` where it is not drawn (a tear running, no shelf on
 /// screen, or under the hand zone). `step` is the text step's factor, which
 /// the plate is drawn at.
-pub(crate) fn pose(
+pub fn pose(
     duel: &Duel,
     lens: Option<&crate::table::Lens>,
     player: PlayerId,
@@ -303,7 +303,7 @@ fn pose_facing(
 /// and at the same height and scale as [`Panel::Identity`]. When a narrow
 /// window brings the nameplate (plus active clock) or phase bar near centre,
 /// the strip clamps into the free gap between them so nothing overlaps.
-pub(crate) fn emblems_on(
+pub fn emblems_on(
     duel: &Duel,
     layout: &baylee_client_core::layout::TableLayout,
     lens: &crate::table::Lens,
@@ -385,7 +385,7 @@ pub(crate) fn emblems_on(
 /// Where the hand zone's top edge stands in the lens's window: the zone's
 /// whole height on a laptop, and on a phone what of it the hand drawer has
 /// open (`hand_drawer::drop_at`) — shut, only the actions bar is left there.
-pub(crate) fn hand_top(duel: &Duel, lens: &crate::table::Lens) -> f32 {
+pub fn hand_top(duel: &Duel, lens: &crate::table::Lens) -> f32 {
     let window = lens.window();
     let phone = baylee_client_core::tableview::TableFrame::of(window.x, window.y)
         == baylee_client_core::tableview::TableFrame::Phone;
@@ -411,7 +411,7 @@ pub(crate) fn hand_top(duel: &Duel, lens: &crate::table::Lens) -> f32 {
 /// those clear: not drawn (a visit that put the seat under the hand). A
 /// plate grown to three lines grows away from the mat, so its first line
 /// stays where it was.
-pub(crate) fn plate_on(
+pub fn plate_on(
     layout: &baylee_client_core::layout::TableLayout,
     lens: &crate::table::Lens,
     player: PlayerId,
@@ -510,19 +510,19 @@ fn plate_at(
 /// 08.10.2026: *"the plate's bottom line and the phases bar's bottom line at
 /// the same distance from the battlefield"*): a hairline, so they read as
 /// touching and the mat's rim is not painted over.
-pub(crate) const BAND_AIR: f32 = 1.0;
+pub const BAND_AIR: f32 = 1.0;
 
 /// The battlefield's edge on the hearth side, as [`mat_edge`] finds it.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct MatEdge {
+pub struct MatEdge {
     /// The drawn corner on the seat's own left.
-    pub(crate) left: Vec2,
+    pub left: Vec2,
     /// The drawn corner on the seat's own right.
-    pub(crate) right: Vec2,
+    pub right: Vec2,
     /// Along the edge, towards the seat's right.
-    pub(crate) along: Vec2,
+    pub along: Vec2,
     /// Square to the edge, away from the battlefield (towards the hearth).
-    pub(crate) away: Vec2,
+    pub away: Vec2,
 }
 
 /// The battlefield's edge on the hearth side, as drawn: its two corners,
@@ -539,7 +539,7 @@ pub(crate) struct MatEdge {
 /// edge runs the drawn mat's whole width (`MAT_MARGIN` past the playing
 /// extent at each end), projected through `lens`; `None` if any of it is
 /// behind the eye.
-pub(crate) fn mat_edge(
+pub fn mat_edge(
     slot: &baylee_client_core::layout::SeatSlot,
     lens: &crate::table::Lens,
 ) -> Option<MatEdge> {
@@ -586,7 +586,7 @@ pub(crate) fn mat_edge(
 /// band's scale, turned with the edge and folded upright; and whether the
 /// battlefield lies above the panel as drawn, which turns its names to the
 /// other side ([`place`]).
-pub(crate) fn steps_on(
+pub fn steps_on(
     slot: &baylee_client_core::layout::SeatSlot,
     lens: &crate::table::Lens,
     corners: [Vec2; 4],
@@ -606,7 +606,7 @@ pub(crate) fn steps_on(
 /// The four corners a box posed like this is drawn at: `corner` is the
 /// top-left of the un-rotated box and `size` its size before `scale`; the
 /// turn and the scale are about the box's own middle.
-pub(crate) fn drawn_quad(corner: Vec2, size: Vec2, tilt: f32, scale: f32) -> [Vec2; 4] {
+pub fn drawn_quad(corner: Vec2, size: Vec2, tilt: f32, scale: f32) -> [Vec2; 4] {
     let middle = corner + size * 0.5;
     let half = size * scale * 0.5;
     let spin = Rot2::radians(tilt);
@@ -624,7 +624,7 @@ pub(crate) fn drawn_quad(corner: Vec2, size: Vec2, tilt: f32, scale: f32) -> [Ve
 /// along the bottom (the hand zone's top is `hand_top`). Bars are drawn
 /// under the HUD (`GlobalZIndex(-1)`), so a plate there would be read
 /// half-covered.
-pub(crate) fn clear_of_the_hud(quad: &[Vec2; 4], window: Vec2, hand_top: f32) -> bool {
+pub fn clear_of_the_hud(quad: &[Vec2; 4], window: Vec2, hand_top: f32) -> bool {
     const MARGIN: f32 = crate::hud::EDGE;
     let inside = quad.iter().all(|p| {
         p.x >= MARGIN
@@ -650,7 +650,7 @@ fn rect_quad(rect: Rect) -> [Vec2; 4] {
 
 /// Whether two convex quads overlap: a separating-axis test on their edges'
 /// normals.
-pub(crate) fn overlaps(a: &[Vec2; 4], b: &[Vec2; 4]) -> bool {
+pub fn overlaps(a: &[Vec2; 4], b: &[Vec2; 4]) -> bool {
     let span = |points: &[Vec2; 4], axis: Vec2| {
         points
             .iter()
@@ -715,7 +715,7 @@ fn on_another_seat(
 /// the band's left end (the plate's last resort, [`plate_on`]) and the steps
 /// at its right end (the owner, 08.10.2026: *"further to the right
 /// corner"*), which leaves the middle to the dial.
-pub(crate) fn pose_on(corners: [Vec2; 4], panel: Panel) -> (Vec2, f32, f32) {
+pub fn pose_on(corners: [Vec2; 4], panel: Panel) -> (Vec2, f32, f32) {
     let [near_a, near_b, far_b, far_a] = corners;
     // Preserve the owner's left/right order, even for the opposing seat.
     // Only the text rotation is folded upright below.
@@ -771,13 +771,7 @@ fn upright(angle: f32) -> f32 {
 /// writing, and the seat's name and life are on the players' strip above the
 /// bar anyway. A box any part of which would be covered is not drawn at all,
 /// since half a name is worse than none.
-pub(crate) fn under_the_hand(
-    corner: Vec2,
-    size: Vec2,
-    tilt: f32,
-    scale: f32,
-    hand_top: f32,
-) -> bool {
+pub fn under_the_hand(corner: Vec2, size: Vec2, tilt: f32, scale: f32, hand_top: f32) -> bool {
     let (sin, cos) = tilt.sin_cos();
     let half = size * scale * 0.5;
     let reach = sin.abs().mul_add(half.x, cos.abs() * half.y);
@@ -826,7 +820,7 @@ pub fn plate_beside(
 
 /// Screen-space centre of the life value on `player`'s plate, wherever the
 /// plate stands: what an attack's arrow points at.
-pub(crate) fn life_anchor(
+pub fn life_anchor(
     duel: &Duel,
     player: PlayerId,
     lens: &crate::table::Lens,
@@ -1543,7 +1537,7 @@ fn plate_icon(
 
 /// The glyph a detail is drawn with: the audited zone set for the four
 /// zones (`client_core::tableicons`), and the counters' own.
-pub(crate) const fn detail_glyph(detail: Detail) -> char {
+pub const fn detail_glyph(detail: Detail) -> char {
     use baylee_client_core::tableicons::{ENERGY, POISON, ZONES};
     match detail {
         Detail::Hand { .. } => ZONES[0],
@@ -1826,7 +1820,7 @@ fn spawn_seat_pool(
 }
 
 #[derive(Component)]
-pub(crate) struct PhaseHint {
+pub struct PhaseHint {
     player: PlayerId,
     row: RailRow,
 }
@@ -1834,16 +1828,16 @@ pub(crate) struct PhaseHint {
 /// Step caption drawn beside a seat's phase tiles and updated in place as steps advance.
 #[derive(Component)]
 pub struct PhaseCaption {
-    pub(crate) player: PlayerId,
-    pub(crate) current: RailRow,
-    pub(crate) lang: Lang,
+    pub player: PlayerId,
+    pub current: RailRow,
+    pub lang: Lang,
 }
 
 /// Seat name text eased toward `palette::CANDLE` while that seat is active.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct SeatNameInk {
-    pub(crate) player: PlayerId,
-    pub(crate) rest: Color,
+    pub player: PlayerId,
+    pub rest: Color,
 }
 
 /// Seat life total numeral updated in place when life changes without
@@ -2060,7 +2054,7 @@ pub(super) fn update_in_place(
 }
 
 /// Hover explains a glyph in the track's existing caption, without a popup.
-pub(crate) fn describe_phase(
+pub fn describe_phase(
     tiles: Query<(&PhaseHint, &bevy::picking::hover::PickingInteraction)>,
     mut captions: Query<(&PhaseCaption, &mut Text)>,
 ) {
@@ -2083,7 +2077,7 @@ pub(crate) fn describe_phase(
 /// How a plate is lit: offered to a target question, aimed at by the
 /// keyboard, under the pointer, chosen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum PlateLight {
+pub enum PlateLight {
     /// Nothing asks about this seat.
     Rest,
     /// A question can target it.
@@ -2096,7 +2090,7 @@ pub(crate) enum PlateLight {
 
 impl PlateLight {
     /// The light `player`'s plate wears in `duel`, `hovered` or not.
-    pub(crate) fn of(duel: &Duel, player: PlayerId, hovered: bool) -> Self {
+    pub fn of(duel: &Duel, player: PlayerId, hovered: bool) -> Self {
         let Some(i) = duel.interaction.as_ref().filter(|i| i.is_mine()) else {
             return Self::Rest;
         };
@@ -2140,7 +2134,7 @@ fn mix(a: Color, b: Color, t: f32) -> Color {
 
 /// Lights each plate for the target question in hand; a write only where
 /// the light changed.
-pub(crate) fn highlight_player(
+pub fn highlight_player(
     duel: Res<Duel>,
     mut plates: Query<(
         &PlateTab,

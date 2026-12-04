@@ -34,7 +34,7 @@ const RESOURCE: u16 = 1;
 
 /// The window icon an X11 client sets on itself (128 px, `make-art.py`).
 #[cfg(any(target_os = "linux", all(test, not(target_arch = "wasm32"))))]
-const PNG: &[u8] = include_bytes!("../assets/brand/baylee-window.png");
+const PNG: &[u8] = include_bytes!("../../baylee-client/assets/brand/baylee-window.png");
 
 /// The X11 icon as straight RGBA, with its width and height.
 #[cfg(any(target_os = "linux", all(test, not(target_arch = "wasm32"))))]
@@ -49,13 +49,13 @@ fn rgba() -> Option<(Vec<u8>, u32, u32)> {
 /// Set once the window wears its icon; [`install`] runs only until then.
 #[cfg(any(windows, target_os = "linux"))]
 #[derive(bevy::prelude::Resource)]
-pub(crate) struct IconSet;
+pub struct IconSet;
 
 /// Sets the primary window's icon once winit has made the window. A
 /// main-thread system, so it stops being scheduled at all once done
 /// (`run_if(not(resource_exists::<IconSet>))` in `standalone.rs`).
 #[cfg(any(windows, target_os = "linux"))]
-pub(crate) fn install(
+pub fn install(
     mut commands: bevy::prelude::Commands,
     primary: bevy::prelude::Query<
         bevy::prelude::Entity,
@@ -116,7 +116,7 @@ fn apply(window: &winit::window::Window) {
 /// Gives this process the shortcuts' `AppUserModelID` (see the module doc).
 /// Called before the first window exists, as Windows asks.
 #[cfg(windows)]
-pub(crate) fn claim_taskbar_identity() {
+pub fn claim_taskbar_identity() {
     let id = wide(WINDOWS_APP_USER_MODEL_ID);
     // SAFETY: `id` is a NUL-terminated UTF-16 string (`wide`, tested below)
     // that outlives the call; the function copies it and keeps no pointer.

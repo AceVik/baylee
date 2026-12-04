@@ -19,8 +19,8 @@
 import bevy_pbr::render::mesh_functions::{get_world_from_local, get_local_from_world, mesh_position_local_to_world};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
 import bevy_pbr::render::mesh_view_bindings::{view, globals};
-import baylee_client::shaders::card_common::perimeter;
-import baylee_client::shaders::shell_common::{SHELL_RING, SHELL_WAVE, MASK_FEATHER, RIM_RISE, RIM_DROP, KEY, WAVE_LIFT, WAVE_CREST, WAVE_PERIOD, MOONLIGHT, card_sdf, crest_at, crest_lean, wave_along, wave_glow, ward_border};
+import baylee_client_table::shaders::card_common::perimeter;
+import baylee_client_table::shaders::shell_common::{SHELL_RING, SHELL_WAVE, MASK_FEATHER, RIM_RISE, RIM_DROP, KEY, WAVE_LIFT, WAVE_CREST, WAVE_PERIOD, MOONLIGHT, card_sdf, crest_at, crest_lean, wave_along, wave_glow, ward_border};
 
 struct ShellParams {
     /// `shellmat::ShellKind`.

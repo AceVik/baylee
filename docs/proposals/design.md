@@ -5,7 +5,7 @@
 > (the issues, `docs/legal.md`), as does `docs/client.md`, which stays normative.
 > Whatever of this file still binds is what `docs/client.md` or a test repeats.
 > The one look the owner has named is the blue-hour ambient field of the lobby
-> (`crates/baylee-client/src/ambience.rs`).
+> (`crates/baylee-client-table/src/ambience.rs`).
 
 This is the design programme for the duel client: what it should look like,
 how it should be operated, and what is still missing before it is a complete
@@ -454,7 +454,7 @@ that jitter their neighbours are a legibility bug, not a nicety.
 > family on it is that "one face, separated by size" gave a card's printed
 > text and the button beside it the same voice, and a card's text is the one
 > thing on the screen that is a *quotation*. `hud::SERIF_SCALE` and
-> `hud::UI_SCALE` are where that lives; `crates/baylee-client/src/hud.rs` is
+> `hud::UI_SCALE` are where that lives; `crates/baylee-client-table/src/hud.rs` is
 > normative on the sizes, and `docs/client.md` §"Two families" on the roles.
 
 > **A seventh file, 2026-09-13.** `AlegreyaSans-Bold.ttf` joins them, and it

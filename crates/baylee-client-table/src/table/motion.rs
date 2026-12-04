@@ -347,7 +347,7 @@ impl Placing {
 
     /// Whether a replay jump is currently snapping poses into place.
     #[must_use]
-    pub(crate) const fn active(self) -> bool {
+    pub const fn active(self) -> bool {
         self.frames > 0
     }
 

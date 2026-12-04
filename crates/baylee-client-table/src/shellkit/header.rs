@@ -665,8 +665,14 @@ pub fn strip(commands: &mut Commands, kit: Kit, sentence: &str, actions: &[Entit
 #[derive(Component)]
 pub struct SeatStrip;
 
+/// What this module's tests share with the screens crate's.
+#[cfg(all(
+    any(test, feature = "test-support"),
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+))]
+pub mod testing;
 #[cfg(all(
     test,
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
-pub(crate) mod tests;
+mod tests;

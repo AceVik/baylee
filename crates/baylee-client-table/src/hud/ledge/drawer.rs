@@ -59,11 +59,11 @@ fn combat_reading(
     attack::reading(duel, lang, texts, lines, rows);
     block::reading(duel, lang, texts, lines, rows);
 }
-pub(crate) use attack::FOLD as ATTACK_LIST_FOLD;
+pub use attack::FOLD as ATTACK_LIST_FOLD;
 pub(in crate::hud) mod sheet;
 
 pub use sheet::{SheetPill, SheetSource, SheetTitle};
-pub(crate) use sheet::{sheet_asked, sheet_up};
+pub use sheet::{sheet_asked, sheet_up};
 
 /// The widest, which is the slip's old ceiling: past this a line of prose
 /// stops being one line and starts being a paragraph.
@@ -2340,7 +2340,7 @@ fn width_of(window_w: i32) -> f32 {
 #[cfg(test)]
 #[test]
 fn a_chooser_that_wraps_stays_inside_its_panel() {
-    use crate::shellkit::header::tests::{bounds, layout_app};
+    use crate::shellkit::header::testing::{bounds, layout_app};
     let (mut app, fonts) = layout_app();
     let mut commands = app.world_mut().commands();
     let window = commands

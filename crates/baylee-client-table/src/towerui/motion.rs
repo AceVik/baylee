@@ -13,17 +13,11 @@ struct Motion {
     pulse: bool,
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     app.add_systems(Update, animate);
 }
 
-pub(crate) fn item(
-    commands: &mut Commands,
-    goods: Goods,
-    from: Vec2,
-    to: Vec2,
-    fusion: bool,
-) -> Entity {
+pub fn item(commands: &mut Commands, goods: Goods, from: Vec2, to: Vec2, fusion: bool) -> Entity {
     let side = if fusion { 60.0 } else { 52.0 };
     let entity = super::drag_ghost(commands, goods, from, side);
     commands.entity(entity).insert(Motion {
@@ -38,7 +32,7 @@ pub(crate) fn item(
     entity
 }
 
-pub(crate) fn coin(
+pub fn coin(
     commands: &mut Commands,
     fonts: &crate::hud::UiFonts,
     from: Vec2,
@@ -80,7 +74,7 @@ pub(crate) fn coin(
         .id()
 }
 
-pub(crate) fn fusion(commands: &mut Commands, goods: Goods, position: Vec2) -> Entity {
+pub fn fusion(commands: &mut Commands, goods: Goods, position: Vec2) -> Entity {
     let side = 76.0;
     let entity = super::drag_ghost(commands, goods, position, side);
     commands.entity(entity).insert((

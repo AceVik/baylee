@@ -2,8 +2,8 @@
 // Bevy samples sRGB textures in linear light; the gallery's colour masks use sRGB.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 import bevy_render::globals::Globals;
-import baylee_client::rank_art::finish::{Finish, finished_linear, srgb};
-import baylee_client::rank_art::portrait::{neutral_frame, engraving, unranked};
+import baylee_client_table::rank_art::finish::{Finish, finished_linear, srgb};
+import baylee_client_table::rank_art::portrait::{neutral_frame, engraving, unranked};
 struct Params {
     kind: vec4<u32>,
     timing: vec4<f32>,

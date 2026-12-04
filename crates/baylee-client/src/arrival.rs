@@ -1086,7 +1086,7 @@ mod tests {
 
     #[test]
     fn loading_shader_is_valid() {
-        crate::cardmat::tests::check_wgsl(
+        crate::cardmat::testing::check_wgsl(
             include_str!("shaders/loading.wesl"),
             "
 struct UiVertexOutput {

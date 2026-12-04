@@ -51,13 +51,13 @@ use bevy::prelude::*;
 /// between the two with room on both sides, and it is long enough that at
 /// 60 frames a second a bounce read one frame after its release (at most
 /// two frames, 33 ms) is still caught.
-pub(crate) const CHATTER: Duration = Duration::from_millis(35);
+pub const CHATTER: Duration = Duration::from_millis(35);
 /// How far, in logical pixels, the pointer may have moved for a press to be
 /// at the place the release was.
-pub(crate) const SAME_PLACE: f32 = 4.0;
+pub const SAME_PLACE: f32 = 4.0;
 /// How far a swallowed press may travel with the button held before it is
 /// given back as the start of a drag.
-pub(crate) const DRAG: f32 = 6.0;
+pub const DRAG: f32 = 6.0;
 
 /// When and where a button came up.
 #[derive(Clone, Copy, Debug)]
@@ -72,7 +72,7 @@ struct Release {
 
 /// The mouse's last release and swallowed press, per button.
 #[derive(Resource, Default, Debug)]
-pub(crate) struct Debounce {
+pub struct Debounce {
     /// When and where each button last came up.
     released: [Option<Release>; 3],
     /// A press swallowed as chatter, kept until its release.
@@ -83,7 +83,7 @@ pub(crate) struct Debounce {
 
 /// What becomes of one input.
 #[derive(Debug)]
-pub(crate) enum Admit {
+pub enum Admit {
     /// It goes on as it came.
     Keep,
     /// It is chatter, or the release of chatter.
@@ -95,7 +95,7 @@ pub(crate) enum Admit {
 
 /// The picking button a mouse button is, for the three picking knows.
 #[cfg(feature = "dev-control")]
-pub(crate) const fn pointer_button(button: MouseButton) -> Option<PointerButton> {
+pub const fn pointer_button(button: MouseButton) -> Option<PointerButton> {
     match button {
         MouseButton::Left => Some(PointerButton::Primary),
         MouseButton::Right => Some(PointerButton::Secondary),
@@ -116,13 +116,13 @@ impl Debounce {
     /// Lets the next press of `button` through whatever it follows: the
     /// client is pressing it itself, frames apart, and no switch bounced.
     #[cfg_attr(not(any(test, feature = "dev-control")), allow(dead_code))]
-    pub(crate) fn trust(&mut self, button: PointerButton) {
+    pub fn trust(&mut self, button: PointerButton) {
         self.trusted[slot(button)] = true;
     }
 
     /// Decides one input read in a frame whose clock (`Time<Real>`) says
     /// `now` and which lasted `frame`.
-    pub(crate) fn admit(&mut self, input: &PointerInput, now: Duration, frame: Duration) -> Admit {
+    pub fn admit(&mut self, input: &PointerInput, now: Duration, frame: Duration) -> Admit {
         if input.pointer_id != PointerId::Mouse {
             return Admit::Keep;
         }
@@ -193,7 +193,7 @@ impl Debounce {
 }
 
 /// Installs the guard; once per app.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if app.world().contains_resource::<Debounce>() {
         return;
     }
@@ -213,7 +213,7 @@ pub(crate) fn install(app: &mut App) {
 /// `PreUpdate` and `Update` has already read, and writing it again would
 /// hand it to them twice. `clear` keeps the message count, so the survivors
 /// get ids past every reader's cursor, and this cursor steps past them.
-pub(crate) fn drop_chatter(
+pub fn drop_chatter(
     mut inputs: ResMut<Messages<PointerInput>>,
     mut cursor: Local<MessageCursor<PointerInput>>,
     time: Res<Time<Real>>,

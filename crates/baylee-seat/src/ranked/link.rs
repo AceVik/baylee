@@ -460,7 +460,7 @@ impl Table for RankedLink {
 
 /// The relay's socket at Central's `origin`: `wss://` for `https://`, and
 /// `ws://` only for a loopback development Central, as the client allows
-/// (`crates/baylee-client/src/net/replica.rs` `socket_url`).
+/// (`crates/baylee-client-table/src/net/replica.rs` `socket_url`).
 ///
 /// # Errors
 /// Any other origin, or one with credentials, a path, a query or a fragment.

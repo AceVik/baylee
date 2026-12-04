@@ -33,7 +33,7 @@ use windows_sys::Win32::{
 /// brings the window to the front changes neither the active window nor the
 /// focus. On the main thread, because the active window and the focus are
 /// the calling thread's, and only that thread owns the window.
-pub(crate) fn keep_the_keyboard(_main_thread: NonSendMarker) {
+pub fn keep_the_keyboard(_main_thread: NonSendMarker) {
     // SAFETY: neither takes an argument or touches memory of ours.
     let (active, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
     give_the_keyboard(active, foreground);

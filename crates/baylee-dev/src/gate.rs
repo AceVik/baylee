@@ -180,6 +180,7 @@ pub fn wasm() -> i32 {
         "baylee-seal",
         "baylee-view",
         "baylee-client-core",
+        "baylee-client-table",
         "baylee-client",
     ] {
         command.args(["-p", krate]);

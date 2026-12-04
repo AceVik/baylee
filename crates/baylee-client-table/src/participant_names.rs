@@ -12,21 +12,21 @@ use baylee_view::GameStatic;
 
 type Handles = [Option<String>; 2];
 /// Central's AI badges for the two seats, in seat order.
-pub(crate) type Badges = [Option<AiBadge>; 2];
+pub type Badges = [Option<AiBadge>; 2];
 
 /// What Central says of one ranked game's two seats.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Roster {
+pub struct Roster {
     /// The game it is about.
-    pub(crate) game: String,
+    pub game: String,
     /// Each seat's published handle.
-    pub(crate) handles: Handles,
+    pub handles: Handles,
     /// Each seat's AI badge, where it is an AI.
-    pub(crate) ai: Badges,
+    pub ai: Badges,
 }
 
 #[derive(Default)]
-pub(super) struct Names {
+pub struct Names {
     source: Option<Roster>,
     display: Option<GameStatic>,
     revision: u64,
@@ -69,7 +69,7 @@ impl Names {
 impl Duel {
     /// Game state used solely for local presentation. An unbound or watching
     /// session sees the original host roster, including on replay.
-    pub(crate) fn display_statics(&self) -> Option<&GameStatic> {
+    pub fn display_statics(&self) -> Option<&GameStatic> {
         let raw = self.statics.as_ref()?;
         if !self.watching
             && self.replay.is_none()
@@ -86,7 +86,7 @@ impl Duel {
 
     /// The AI badge Central gave `player`'s seat in this ranked game, for
     /// the reader's own table; none for a person, a watcher or a replay.
-    pub(crate) fn ai_badge(&self, player: PlayerId) -> Option<&AiBadge> {
+    pub fn ai_badge(&self, player: PlayerId) -> Option<&AiBadge> {
         let raw = self.statics.as_ref()?;
         if self.watching || self.replay.is_some() {
             return None;
@@ -100,12 +100,12 @@ impl Duel {
         roster.ai.get(usize::from(player.get()))?.as_ref()
     }
 
-    pub(crate) fn roster_revision(&self) -> u64 {
+    pub fn roster_revision(&self) -> u64 {
         self.participant_names.revision
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn central_ranked_handles(&self) -> impl Iterator<Item = &str> {
+    pub fn central_ranked_handles(&self) -> impl Iterator<Item = &str> {
         self.participant_names
             .source
             .as_ref()
@@ -122,7 +122,7 @@ impl Duel {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn participant_labels(&mut self, source: Option<Roster>) {
+    pub fn participant_labels(&mut self, source: Option<Roster>) {
         let names = &mut self.participant_names;
         if names.source == source {
             return;

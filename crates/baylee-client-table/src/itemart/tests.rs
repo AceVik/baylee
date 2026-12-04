@@ -183,7 +183,7 @@ fn reduced_motion_updates_cached_portraits_once_and_covers_new_ones() {
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn shipped_item_images_have_transparency_and_bounded_dimensions() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../baylee-client/assets");
     for path in PICTURES.into_iter().chain(ATLASES) {
         let image = image::open(root.join(path)).expect("shipped original portrait");
         assert!(
@@ -211,7 +211,7 @@ fn shipped_item_images_have_transparency_and_bounded_dimensions() {
 #[test]
 #[allow(clippy::many_single_char_names)] // Image coordinates (u, v, w, h, a).
 fn every_item_portrait_is_optically_centered_with_balanced_margins_and_disjoint_cells() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../baylee-client/assets");
 
     let check_centered = |rgba: &image::RgbaImage, kind: usize, label: &str| {
         let p = params(kind, 0, 0.0);

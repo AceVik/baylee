@@ -68,7 +68,7 @@ pub(super) const STYLES: [Style; 12] = [
     ),
 ];
 
-pub(crate) fn embed(embedded: &EmbeddedAssetRegistry) {
+pub fn embed(embedded: &EmbeddedAssetRegistry) {
     macro_rules! painting {
         ($track:literal, $stem:literal) => {
             embedded.insert_asset(
@@ -76,7 +76,13 @@ pub(crate) fn embed(embedded: &EmbeddedAssetRegistry) {
                     file!(),
                     concat!("../../../../art/baylee/ranks/", $track, "/", $stem, ".png"),
                 ),
-                Path::new(concat!("baylee_client/ranks/", $track, "/", $stem, ".png")),
+                Path::new(concat!(
+                    "baylee_client_table/ranks/",
+                    $track,
+                    "/",
+                    $stem,
+                    ".png"
+                )),
                 include_bytes!(concat!(
                     "../../../../art/baylee/ranks/",
                     $track,
@@ -144,7 +150,7 @@ pub(crate) fn embed(embedded: &EmbeddedAssetRegistry) {
             file!(),
             "../../../../art/baylee/ranks/finish.wgsl",
         ),
-        Path::new("baylee_client/rank_art/finish.wesl"),
+        Path::new("baylee_client_table/rank_art/finish.wesl"),
         include_bytes!("../../../../art/baylee/ranks/finish.wgsl"),
     );
 }

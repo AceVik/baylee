@@ -13,7 +13,7 @@ pub(crate) struct PreviewMaterial {
 }
 impl UiMaterial for PreviewMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/memorial_preview.wesl".into()
+        "embedded://baylee_client_table/shaders/memorial_preview.wesl".into()
     }
 }
 #[derive(Resource, Default)]

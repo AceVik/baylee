@@ -779,7 +779,7 @@ mod tests {
     fn status_readout_stays_single_line_for_off_and_aus() {
         use crate::shellkit::{TextSize, Viewport};
 
-        let (mut app, fonts) = crate::shellkit::header::tests::layout_app();
+        let (mut app, fonts) = crate::shellkit::header::testing::layout_app();
         app.insert_resource(LobbyState::new())
             .init_resource::<FillBoard>()
             .add_systems(Update, show);

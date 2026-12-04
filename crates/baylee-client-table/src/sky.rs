@@ -109,7 +109,7 @@ pub struct SkyMaterial {
 
 impl Material for SkyMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/sky.wesl".into()
+        "embedded://baylee_client_table/shaders/sky.wesl".into()
     }
 
     /// Opaque, and the furthest opaque thing there is. Everything else in the
@@ -443,7 +443,7 @@ struct View { viewport: vec4<f32> };
             assert!(
                 source
                     .lines()
-                    .any(|line| line.starts_with("import baylee_client::shaders::noise::")),
+                    .any(|line| line.starts_with("import baylee_client_table::shaders::noise::")),
                 "{name} does not import noise.wesl's hash"
             );
         }

@@ -232,13 +232,18 @@ mod tests {
     fn markdown_inside_a_crate_is_docs_and_the_output_format_is_ci_ymls() {
         // `*.md` anywhere was a `case` arm after the ignore list, so a crate's
         // README is docs, not code: the debug suite still runs on docs.
-        assert_eq!(
-            of(&["crates/baylee-client/CLAUDE.md"]),
-            Classes {
-                docs: true,
-                ..Classes::default()
-            }
-        );
+        for doc in [
+            "crates/baylee-client/CLAUDE.md",
+            "crates/baylee-client-table/CLAUDE.md",
+        ] {
+            assert_eq!(
+                of(&[doc]),
+                Classes {
+                    docs: true,
+                    ..Classes::default()
+                }
+            );
+        }
         let all = of(&["crates/a.rs", "docs/b.md", "web/feedback/c", ".github/d"]);
         assert_eq!(all.to_string(), "code=true\ndocs=true\nweb=true\nci=true\n");
     }

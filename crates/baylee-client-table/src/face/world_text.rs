@@ -197,7 +197,7 @@ fn draw(
     }
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if app.get_sub_app(bevy::render::RenderApp).is_none() {
         return;
     }

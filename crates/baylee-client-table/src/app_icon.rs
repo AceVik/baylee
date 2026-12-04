@@ -5,10 +5,10 @@ use objc2_app_kit::{NSApplication, NSImage};
 use objc2_foundation::NSData;
 
 /// The same original icon that the release bundle installs in Resources.
-const ICON: &[u8] = include_bytes!("../assets/brand/baylee.icns");
+const ICON: &[u8] = include_bytes!("../../baylee-client/assets/brand/baylee.icns");
 
 /// Bevy runs this on the main thread after Winit creates the application.
-pub(super) fn install(_main_thread: NonSendMarker) {
+pub fn install(_main_thread: NonSendMarker) {
     let Some(main_thread) = MainThreadMarker::new() else {
         warn!("Baylee app icon requires the main thread");
         return;

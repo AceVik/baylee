@@ -1841,7 +1841,7 @@ mod tests {
 
         let ui_scale = 0.5625;
         let (width, height) = (720.0 / ui_scale, 900.0 / ui_scale);
-        let (mut app, fonts) = crate::face::tests::layout_app();
+        let (mut app, fonts) = crate::face::testing::layout_app();
         app.insert_resource(UiScale(ui_scale))
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
                 16,
@@ -1962,7 +1962,7 @@ mod tests {
         use bevy::ui_widgets::Scrollbar;
 
         for lang in [Lang::En, Lang::De] {
-            let (mut app, fonts) = crate::face::tests::layout_app();
+            let (mut app, fonts) = crate::face::testing::layout_app();
             app.add_systems(Update, crate::lobby::scrollbars::show_when_needed);
             let state = front_door_state(lang);
             let cast = FrontCast::default();

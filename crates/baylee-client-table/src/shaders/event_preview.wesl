@@ -1,6 +1,6 @@
 import bevy_render::globals::Globals;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-import baylee_client::shaders::card_common::varnish;
+import baylee_client_table::shaders::card_common::varnish;
 
 @group(0) @binding(1) var<uniform> globals: Globals;
 @group(1) @binding(0) var<uniform> settings: vec4<f32>;

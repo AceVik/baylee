@@ -507,7 +507,7 @@ pub(super) fn strip_right<'a>(
 }
 
 /// The players' strip, as [`strip_right`] reads it.
-pub(crate) type StripQuery<'w, 's> = Query<
+pub type StripQuery<'w, 's> = Query<
     'w,
     's,
     (

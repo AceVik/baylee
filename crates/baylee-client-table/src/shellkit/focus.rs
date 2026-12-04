@@ -172,7 +172,7 @@ pub struct FocusSystems;
 
 /// Ring/report pass after a rebuilt modal has rebound its semantic focus.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub(crate) struct FocusVisuals;
+pub struct FocusVisuals;
 
 /// Every stop gets its ring hidden, so focusing it later changes a colour
 /// and inserts nothing. `try_insert` guards stops despawned in the same

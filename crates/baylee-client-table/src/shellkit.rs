@@ -117,7 +117,7 @@ impl Plugin for ShellKitPlugin {
 }
 
 /// Adds [`ShellKitPlugin`] unless another plugin already did.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.is_plugin_added::<ShellKitPlugin>() {
         app.add_plugins(ShellKitPlugin);
     }
@@ -203,7 +203,7 @@ const fn pinned_by_the_environment() -> bool {
 /// superset for a rotated one. A fully clipped node gets an empty rectangle,
 /// and a clip with no rectangle at all is no clip: `None`, as 0.19 had no
 /// `CalculatedClip` there.
-pub(crate) fn clip_bounds(clip: &bevy::ui::CalculatedClip) -> Option<Rect> {
+pub fn clip_bounds(clip: &bevy::ui::CalculatedClip) -> Option<Rect> {
     let Some(rects) = clip.rects() else {
         return Some(Rect::default());
     };

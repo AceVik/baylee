@@ -82,7 +82,7 @@ pub struct TellTheTable;
 
 /// Makes the resources, so the table reads "nothing outside" until the
 /// interface around it says otherwise.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     app.init_resource::<OuterKeys>()
         .init_resource::<ChatNews>()
         .init_resource::<Behind>();

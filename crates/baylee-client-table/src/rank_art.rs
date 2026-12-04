@@ -10,15 +10,15 @@ use std::collections::HashMap;
 
 mod catalog;
 mod promotion;
-pub(crate) use catalog::embed as embed_art;
-pub(crate) use promotion::Promotion;
+pub use catalog::embed as embed_art;
+pub use promotion::Promotion;
 
 /// `PostUpdate` set that attaches `MaterialNode` to newly spawned `RankArt`
 /// entities. Systems that spawn `RankArt` in `PostUpdate` (such as
 /// `arrival::lineup::sync`) order `.before(Dress)` so badges render on frame 1
 /// without a single-frame blank pop-in.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct Dress;
+pub struct Dress;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Surface {
@@ -29,7 +29,7 @@ enum Surface {
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct RankArt {
+pub struct RankArt {
     tier: u8,
     division: u8,
     podium: u8,
@@ -37,7 +37,7 @@ pub(crate) struct RankArt {
 }
 
 impl RankArt {
-    pub(crate) fn badge(
+    pub fn badge(
         league: &str,
         division: Option<u8>,
         deck: bool,
@@ -64,24 +64,20 @@ impl RankArt {
         })
     }
 
-    pub(crate) fn frame(league: &str, division: Option<u8>, place: Option<u32>) -> Option<Self> {
+    pub fn frame(league: &str, division: Option<u8>, place: Option<u32>) -> Option<Self> {
         let mut art = Self::badge(league, division, false, place)?;
         art.surface = Surface::Frame;
         Some(art)
     }
 
-    pub(crate) fn deck_frame(
-        league: &str,
-        division: Option<u8>,
-        place: Option<u32>,
-    ) -> Option<Self> {
+    pub fn deck_frame(league: &str, division: Option<u8>, place: Option<u32>) -> Option<Self> {
         let mut art = Self::frame(league, division, place)?;
         art.surface = Surface::DeckFrame;
         Some(art)
     }
 
     /// Diameter of the mounted portrait as a fraction of the engraved master.
-    pub(crate) fn portrait_scale(self) -> f32 {
+    pub fn portrait_scale(self) -> f32 {
         match self.tier {
             0..=1 => 0.81,
             2..=4 => 0.77,
@@ -109,7 +105,7 @@ impl RankArt {
             ""
         };
         format!(
-            "embedded://baylee_client/ranks/{folder}{track}/{}{suffix}.png",
+            "embedded://baylee_client_table/ranks/{folder}{track}/{}{suffix}.png",
             style.slug
         )
     }
@@ -124,7 +120,7 @@ impl RankArt {
 
     /// Official sRGB metallic accent for tier `0..=11` (`catalog::STYLES`).
     #[must_use]
-    pub(crate) fn tier_metal(tier: u8) -> Color {
+    pub fn tier_metal(tier: u8) -> Color {
         let style = catalog::STYLES
             .get(usize::from(tier))
             .unwrap_or(&catalog::STYLES[usize::from(catalog::UNRANKED)]);
@@ -133,7 +129,7 @@ impl RankArt {
 
     /// Official sRGB jewel accent for tier `0..=11` (`catalog::STYLES`).
     #[must_use]
-    pub(crate) fn tier_gem(tier: u8) -> Color {
+    pub fn tier_gem(tier: u8) -> Color {
         let style = catalog::STYLES
             .get(usize::from(tier))
             .unwrap_or(&catalog::STYLES[usize::from(catalog::UNRANKED)]);
@@ -142,7 +138,7 @@ impl RankArt {
 
     /// Preloads the embedded PNG backing this rank emblem/frame into Bevy's
     /// asset server ahead of reveal so it renders on frame 1 with zero pop-in.
-    pub(crate) fn warm(self, server: &AssetServer) -> Option<Handle<Image>> {
+    pub fn warm(self, server: &AssetServer) -> Option<Handle<Image>> {
         (self.tier != catalog::UNRANKED).then(|| server.load(self.path()))
     }
 }
@@ -168,19 +164,19 @@ struct Material {
 
 impl UiMaterial for Material {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/rank_art/surface.wesl".into()
+        "embedded://baylee_client_table/rank_art/surface.wesl".into()
     }
 }
 
 /// Relative bleed margin around a borderless rank emblem for its animated
 /// shadow-glow quad (fraction of emblem width/height on each side).
-pub(crate) const GLOW_PAD_RATIO: f32 = 0.28;
+pub const GLOW_PAD_RATIO: f32 = 0.28;
 
 /// Borderless animated shadow-glow underlay for a seasonal [`RankArt`] emblem.
 /// Dressed in the same [`Dress`] set as [`RankArt`] so frame 1 renders complete
 /// with zero pop-in and zero uniform uploads at rest.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct RankGlow(pub(crate) RankArt);
+pub struct RankGlow(pub RankArt);
 
 #[derive(Clone, Copy, ShaderType)]
 struct GlowParams {
@@ -203,7 +199,7 @@ struct GlowMaterial {
 
 impl UiMaterial for GlowMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/rank_glow.wesl".into()
+        "embedded://baylee_client_table/shaders/rank_glow.wesl".into()
     }
 }
 
@@ -345,7 +341,7 @@ fn dress(
     }
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     app.add_message::<Promotion>();
     if !app.world().contains_resource::<AssetServer>()
         || app.get_sub_app(bevy::render::RenderApp).is_none()
@@ -356,7 +352,7 @@ pub(crate) fn install(app: &mut App) {
     let library = app
         .world()
         .resource::<AssetServer>()
-        .load("embedded://baylee_client/rank_art/finish.wesl");
+        .load("embedded://baylee_client_table/rank_art/finish.wesl");
     embedded_asset!(app, "rank_art/surface.wesl");
     embedded_asset!(app, "shaders/rank_glow.wesl");
     bevy::shader::load_shader_library!(app, "rank_art/portrait.wesl");

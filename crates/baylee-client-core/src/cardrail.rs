@@ -1,7 +1,7 @@
 //! Where a permanent's keyword marks sit on its card: the strip.
 //!
 //! The marks are the Mana font's own ability glyphs, baked to distance fields
-//! by `baylee-client/src/markatlas.rs` — twelve procedural pictograms in
+//! by `baylee-client-table/src/markatlas.rs` — twelve procedural pictograms in
 //! `card_common.wesl` until September 2026, replaced by the icon a player has
 //! already learned somewhere else. *Where* they sit is arithmetic, and
 //! arithmetic belongs somewhere it can be tested without a GPU: these

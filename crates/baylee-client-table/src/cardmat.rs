@@ -614,7 +614,7 @@ pub struct CardMaterial {
 
 impl Material for CardMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/card.wesl".into()
+        "embedded://baylee_client_table/shaders/card.wesl".into()
     }
 
     /// Cards are opaque rectangles. The mesh's rounded corners are cut out of
@@ -647,7 +647,7 @@ pub struct CardUiMaterial {
 
 impl UiMaterial for CardUiMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/card_ui.wesl".into()
+        "embedded://baylee_client_table/shaders/card_ui.wesl".into()
     }
 }
 
@@ -682,7 +682,7 @@ pub struct UiCardMaterials {
 
 impl UiCardMaterials {
     /// Drop materials keyed by game-local print references.
-    pub(crate) fn clear_game(&mut self) {
+    pub fn clear_game(&mut self) {
         self.made.clear();
     }
 
@@ -1106,7 +1106,7 @@ impl Plugin for CardMaterialPlugin {
         // The file both of them import, and the keyword strip's two shaders
         // (`marksmat`) besides. It is not a shader in its own right: nothing
         // sets it on a pipeline. Since bevy 0.20 an import names a module
-        // (`baylee_client::shaders::card_common`), and a module resolves only
+        // (`baylee_client_table::shaders::card_common`), and a module resolves only
         // once its file is a loaded `Shader` — embedding it is not enough
         // ("module not found … no shader registered"), so it is loaded as a
         // library, the way bevy loads its own.
@@ -1177,5 +1177,8 @@ fn dress_the_card_backs(
     }
 }
 
+/// Shader-check helpers shared with the screens crate.
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 #[cfg(test)]
-pub(crate) mod tests;
+pub mod tests;

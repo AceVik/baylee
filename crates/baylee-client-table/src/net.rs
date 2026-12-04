@@ -28,7 +28,7 @@
 
 mod clock;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod replica;
+pub mod replica;
 
 use crate::host::{DuelHost, HostMessage, LinkState, SeatViews, host_message};
 use baylee_client_core::wsticket::{Socket as TicketSocket, Step, TicketAnswer, TicketDial};
@@ -87,7 +87,7 @@ impl std::fmt::Debug for SeatTicket {
 /// Every socket this client opens against the gateway goes through here, so a
 /// lobby feed and a seat cannot disagree about what `https` means.
 #[must_use]
-pub(crate) fn ws_base(gateway: &str) -> String {
+pub fn ws_base(gateway: &str) -> String {
     let base = gateway.trim_end_matches('/');
     match base.split_once("://") {
         Some(("https", rest)) => format!("wss://{rest}"),
@@ -175,7 +175,7 @@ impl SeatTicket {
 /// Only a browser has a query string to read; the test below is what keeps it
 /// honest on the platform where it cannot be exercised by hand.
 #[cfg(any(target_arch = "wasm32", test))]
-pub(crate) fn query_value(query: &str, key: &str) -> Option<String> {
+pub fn query_value(query: &str, key: &str) -> Option<String> {
     query
         .trim_start_matches('?')
         .split('&')
@@ -192,20 +192,20 @@ pub(crate) fn query_value(query: &str, key: &str) -> Option<String> {
 /// than corrupting anything, and on wasm there is no other thread to touch it
 /// from. Natively the sender is already a channel, so nothing is wrapped.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) type SocketSender = crate::transport::WsSender;
+pub type SocketSender = crate::transport::WsSender;
 /// See the native definition above.
 #[cfg(target_arch = "wasm32")]
-pub(crate) type SocketSender = send_wrapper::SendWrapper<ewebsock::WsSender>;
+pub type SocketSender = send_wrapper::SendWrapper<ewebsock::WsSender>;
 
 /// Wraps a fresh sender for this platform.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn wrap_sender(sender: crate::transport::WsSender) -> SocketSender {
+pub fn wrap_sender(sender: crate::transport::WsSender) -> SocketSender {
     sender
 }
 
 /// See the native definition above.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn wrap_sender(sender: crate::transport::WsSender) -> SocketSender {
+pub fn wrap_sender(sender: crate::transport::WsSender) -> SocketSender {
     send_wrapper::SendWrapper::new(sender)
 }
 
@@ -213,11 +213,11 @@ pub(crate) fn wrap_sender(sender: crate::transport::WsSender) -> SocketSender {
 /// whatever thread (or browser callback) the request finished on, and the
 /// frame loop picks it up with [`PendingTicket::take`]. Dropping it forgets
 /// the request; a late answer then lands nowhere.
-pub(crate) struct PendingTicket(Arc<Mutex<Option<TicketAnswer>>>);
+pub struct PendingTicket(Arc<Mutex<Option<TicketAnswer>>>);
 
 impl PendingTicket {
     /// The answer, once it has come.
-    pub(crate) fn take(&self) -> Option<TicketAnswer> {
+    pub fn take(&self) -> Option<TicketAnswer> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 }
@@ -226,7 +226,7 @@ impl PendingTicket {
 /// `bearer` in `Authorization` — the session for the lobby feed, the seat
 /// token for a seat. A header, never the address: this is the one request
 /// that still carries the long-lived secret, and it is an ordinary one.
-pub(crate) fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> PendingTicket {
+pub fn request_ticket(gateway: &str, bearer: &str, socket: TicketSocket) -> PendingTicket {
     let slot = Arc::new(Mutex::new(None));
     let url = format!(
         "{}{}",
@@ -414,10 +414,7 @@ impl NetworkHost {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn ranked(
-        mut ticket: SeatTicket,
-        binding: replica::Binding,
-    ) -> Result<Self, String> {
+    pub fn ranked(mut ticket: SeatTicket, binding: replica::Binding) -> Result<Self, String> {
         let endpoint = replica::socket_url(&ticket.gateway)?;
         let secret = zeroize::Zeroizing::new(std::mem::take(&mut ticket.seat_token));
         if secret.len() != 64

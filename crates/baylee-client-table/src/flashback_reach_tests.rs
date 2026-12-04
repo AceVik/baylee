@@ -14,7 +14,7 @@ use baylee_engine::choice::{GRANTED_ABILITY, LegalActions};
 use baylee_view::PublicObject;
 
 /// Where the graveyard card lies in every fixture below.
-pub(crate) const BURIED: ObjectId = ObjectId::new(60, 0);
+pub const BURIED: ObjectId = ObjectId::new(60, 0);
 
 /// `n` lands that each make one mana of any colour.
 ///
@@ -50,7 +50,7 @@ fn lands(n: usize) -> Vec<PublicObject> {
 /// The types come off the printed face because `reachable` asks the timing
 /// question of the *projected* types, and `printed` leaves every object a
 /// 2/2 creature.
-pub(crate) fn buried(seat: u8, name: &str, flashback: Option<&str>) -> PublicObject {
+pub fn buried(seat: u8, name: &str, flashback: Option<&str>) -> PublicObject {
     let mut card = crate::registry_printed(BURIED.slot(), seat, name);
     let def = card
         .card
@@ -70,7 +70,7 @@ pub(crate) fn buried(seat: u8, name: &str, flashback: Option<&str>) -> PublicObj
 /// Filled through `receive_view` and `receive_choice`, as a frame is, and then
 /// `rebuild_board`, which is what writes `Duel::reachable` — the set the
 /// click path reads.
-pub(crate) fn table_with(
+pub fn table_with(
     lands_up: usize,
     mine: Vec<PublicObject>,
     theirs: Vec<PublicObject>,
@@ -109,7 +109,7 @@ pub(crate) fn table_with(
 }
 
 /// [`table_with`] with nothing in seat 1's graveyard and nothing castable.
-pub(crate) fn table(lands_up: usize, mine: Vec<PublicObject>) -> Duel {
+pub fn table(lands_up: usize, mine: Vec<PublicObject>) -> Duel {
     table_with(lands_up, mine, Vec::new(), Vec::new())
 }
 

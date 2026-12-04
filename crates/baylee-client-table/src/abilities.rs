@@ -1251,7 +1251,7 @@ fn mana_choice(lang: Lang, colors: &[ManaColor], amount: u8) -> String {
 }
 
 /// Label an exact mandatory mana offer through the existing ability formatter.
-pub(crate) fn required_mana_label(
+pub fn required_mana_label(
     lang: Lang,
     view: &PlayerView,
     option: baylee_engine::choice::ManaAbilityChoice,

@@ -11,7 +11,7 @@ consent dialog identifies the operator receiving match data. Central makes
 the connection to that operator. Host promotion repeats admission under a new
 generation while the existing lobby session continues.
 
-The gateway HTTP/WebSocket transport in `baylee-client/src/transport.rs` verifies
+The gateway HTTP/WebSocket transport in `baylee-client-table/src/transport.rs` verifies
 TLS certificates in **every** build profile. Debug builds no longer accept
 arbitrary self-signed certificates. HTTPS and WSS use the same public root set;
 the separate artwork HTTP policy can use the operating system's trust store,

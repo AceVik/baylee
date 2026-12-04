@@ -78,7 +78,7 @@ impl ManaRun {
     /// The action a completed plan is paying for.
     #[cfg(test)]
     #[must_use]
-    pub(crate) const fn then(&self) -> RunEnd {
+    pub const fn then(&self) -> RunEnd {
         self.then
     }
 
@@ -100,7 +100,7 @@ impl ManaRun {
     /// that moment.
     #[cfg(test)]
     #[must_use]
-    pub(crate) const fn sent(mut self) -> Self {
+    pub const fn sent(mut self) -> Self {
         self.cast_first = Some(CastFirst::Sent);
         self
     }

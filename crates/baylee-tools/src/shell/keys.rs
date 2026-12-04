@@ -242,7 +242,7 @@ fn overlay(
 pub(super) fn run(root: &Path, d: &Devctl, out: &Path) -> Result<()> {
     common::prepare(out)?;
     let order = order(&fs::read_to_string(
-        root.join("crates/baylee-client/src/shellkit/gallery.rs"),
+        root.join("crates/baylee-client-table/src/shellkit/gallery.rs"),
     )?)?;
     let expected_steps = text_size_steps(&fs::read_to_string(
         root.join("crates/baylee-client-kit/src/size.rs"),

@@ -883,7 +883,7 @@ hashes, which stay in the file only.
 
 ## The client
 
-- **Native** (`crates/baylee-client/src/settings.rs`): under the config
+- **Native** (`crates/baylee-client-table/src/settings.rs`): under the config
   directory (`$XDG_CONFIG_HOME/baylee` when set; else `%APPDATA%\Baylee` on
   Windows and `~/.config/baylee` elsewhere, `client-core::userdirs`), the
   client keeps:

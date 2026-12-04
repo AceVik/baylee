@@ -178,15 +178,15 @@ const SHEET_LIFT: f32 = 12.0;
 
 /// The end screen's root. One per finished game, taken down on the way out.
 #[derive(Component)]
-pub(crate) struct FinishRoot;
+pub struct FinishRoot;
 
 /// The sheet itself, which is the one node that moves.
 #[derive(Component)]
-pub(crate) struct FinishSheet;
+pub struct FinishSheet;
 
 /// The full-window input shield: nothing below the end screen answers a click.
 #[derive(Component)]
-pub(crate) struct FinishInputVeil;
+pub struct FinishInputVeil;
 
 /// The row an embedding shell puts its exits in.
 ///
@@ -195,11 +195,11 @@ pub(crate) struct FinishInputVeil;
 /// composition, and whoever owns the screen after this duel says what the ways
 /// out are.
 #[derive(Component)]
-pub(crate) struct FinishExits;
+pub struct FinishExits;
 
 /// The game log's scrolling list on the sheet.
 #[derive(Component, Default, Debug)]
-pub(crate) struct FinishLog {
+pub struct FinishLog {
     rows: virtual_list::VirtualLog,
     lang: Lang,
 }
@@ -212,7 +212,7 @@ pub(crate) struct FinishLog {
 /// A node may carry two of these at once — the sheet has a fill and a border
 /// — so all four channels are one component.
 #[derive(Component, Clone, Copy)]
-pub(crate) struct Settling {
+pub struct Settling {
     /// [`BackgroundColor`] at rest.
     fill: Option<Color>,
     /// [`BorderColor`] at rest.
@@ -298,7 +298,7 @@ fn settle(node: &mut EntityCommands, paint: Paint) {
 /// and a screen that panicked rather than drawing nothing would make every
 /// such test a test about the GPU.
 #[allow(clippy::too_many_arguments)] // a Bevy system
-pub(crate) fn spawn_finish(
+pub fn spawn_finish(
     mut commands: Commands,
     duel: Res<crate::Duel>,
     settings: Res<crate::settings::ClientSettings>,
@@ -709,7 +709,7 @@ fn write_the_log(
 /// Mounts only the end log's visible window and keeps it in step with the
 /// wheel. Unlike the live panel it starts at the top and never follows new
 /// lines: the finished book does not grow.
-pub(crate) fn sync_finish_log(
+pub fn sync_finish_log(
     mut commands: Commands,
     fonts: Option<Res<UiFonts>>,
     mut lists: Query<(Entity, &mut FinishLog, &mut LogFollow, &mut ScrollPosition)>,
@@ -755,7 +755,7 @@ pub(crate) fn sync_finish_log(
 
 /// One line of [`table_losses`] on the sheet.
 #[derive(Component)]
-pub(crate) struct FinishLoss;
+pub struct FinishLoss;
 
 /// Every colour channel a settling node might carry.
 ///
@@ -788,7 +788,7 @@ type Painted = (
 /// first frame; two systems writing that component would be two answers to
 /// what colour a button is. Inside the fade or arriving after it, they simply
 /// appear.
-pub(crate) fn settle_the_sheet(
+pub fn settle_the_sheet(
     veil: Res<Veil>,
     mut nodes: Query<Painted>,
     mut sheets: Query<&mut UiTransform, With<FinishSheet>>,
@@ -821,7 +821,7 @@ pub(crate) fn settle_the_sheet(
 
 /// Takes it down again — on the way back to the lobby, and on the way to
 /// anything else.
-pub(crate) fn despawn_finish(mut commands: Commands, roots: Query<Entity, With<FinishRoot>>) {
+pub fn despawn_finish(mut commands: Commands, roots: Query<Entity, With<FinishRoot>>) {
     for root in &roots {
         commands.entity(root).try_despawn();
     }

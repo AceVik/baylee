@@ -81,7 +81,7 @@ claims, and each has one look:
 at two energies". This document takes that decision as settled and applies it
 everywhere it was not yet applied. Two drifts show why it matters: the hand's
 offered glow is documented as gold and drawn teal
-(`crates/baylee-client/src/hud/hand.rs:88-97` vs `hud.rs:426`), the tray does
+(`crates/baylee-client-table/src/hud/hand.rs:88-97` vs `hud.rs:426`), the tray does
 the same (`hud/tray.rs:220-225`), and `docs/keyboard-map.md` §Arming says an
 armed hand card lifts to the height a chosen card sits at while the code
 raises it a flat 8 px (`hand.rs:167`, `ARMED_RAISE`) and a selected hand
@@ -903,13 +903,13 @@ one entry; this is what that entry unfolds into.
    Tests: a stack of four yields two distinct members, `Full` past `max`, a
    seat reachable by cycling, a pick taken back one at a time, a ground
    creature not selectable while the focus is on a flier.
-2. **The offer on the table.** `crates/baylee-client/src/cardmat.rs` and
+2. **The offer on the table.** `crates/baylee-client-table/src/cardmat.rs` and
    `table.rs`: `Offer::on` reads `is_selectable` over `members` while a
    question stands and lights `ACTIVATABLE`; a picked card drops it and lifts;
    `stack_badge` reads `StackPicked`. Tests: placement of an offered stack, a
    picked card, and `every_offered_object_is_drawn_as_offered`.
 3. **The lines.** `crates/baylee-client-core/src/combat.rs` and
-   `crates/baylee-client/src/combatlines.rs`: `Line.from: LineEnd`,
+   `crates/baylee-client-table/src/combatlines.rs`: `Line.from: LineEnd`,
    `LineKind::Target`, proposed lines from a source permanent or seat anchor,
    the still candle ring at an offered seat, the focus ring at a seat anchor.
    The pairs come from a reader over `Interaction::picks()` and the deed the
@@ -917,17 +917,17 @@ one entry; this is what that entry unfolds into.
    grow: the source of a target line is the deed just sent, and `Interaction`
    has never seen it. Tests in `running`: a target line exists while proposed
    and is gone once sent; a ring at a named seat point.
-4. **Input.** `crates/baylee-client/src/input.rs`: aim keys walk the offer and
+4. **Input.** `crates/baylee-client-table/src/input.rs`: aim keys walk the offer and
    move the cursor; `HoverSource::Seat` and the click on it; an unoffered click
    is inert and says why; `Esc` takes back one. Test in
    `crates/baylee-client/tests/duel_flow.rs`: a spell's target chosen through
    the aim keys and `Space`, never a hand-built `PlayerAction`.
 5. **The words.** `crates/baylee-client-core/src/i18n.rs` and
-   `crates/baylee-client/src/hud/overlay.rs`: the seven arms; the tally, the
+   `crates/baylee-client-table/src/hud/overlay.rs`: the seven arms; the tally, the
    stateful button, the `NotOffered` and `AtMost` lines; the seat tab's offer
    treatment. Overlay tests per button state; `docs/keyboard-map.md` gains the
    aim keys' second job.
-6. **The stack panel.** `crates/baylee-client/src/hud/stack.rs`: entries
+6. **The stack panel.** `crates/baylee-client-table/src/hud/stack.rs`: entries
    become pickable, on top of §11 step 4, so a counterspell's target can
    be clicked. Test: a `ChooseTargets` whose only option is on the stack is
    answerable by click.

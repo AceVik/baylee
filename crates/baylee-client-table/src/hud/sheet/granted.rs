@@ -7,7 +7,7 @@ use baylee_client_core::granted;
 use baylee_engine::choice::{GrantedActionKind, GrantedActionOffer};
 
 /// What the granted-actions sheet was last built from.
-pub(crate) struct GrantedRevision {
+pub struct GrantedRevision {
     menu: granted::Draft,
     offers: Vec<GrantedActionOffer>,
     lang: Lang,
@@ -16,7 +16,7 @@ pub(crate) struct GrantedRevision {
 }
 
 /// Current offers belong only to this seat's priority, including mana payment.
-pub(crate) fn granted_offers(duel: &Duel) -> &[GrantedActionOffer] {
+pub fn granted_offers(duel: &Duel) -> &[GrantedActionOffer] {
     duel.interaction
         .as_ref()
         .and_then(|i| i.legal_actions())
@@ -24,7 +24,7 @@ pub(crate) fn granted_offers(duel: &Duel) -> &[GrantedActionOffer] {
 }
 
 /// Pointer, touch and keyboard share the same draft and revalidation.
-pub(crate) fn granted_click(duel: &mut Duel, action: MenuAction) {
+pub fn granted_click(duel: &mut Duel, action: MenuAction) {
     let offers = granted_offers(duel).to_vec();
     match action {
         MenuAction::ToggleGrantedActions => {
@@ -64,7 +64,7 @@ pub(crate) fn granted_click(duel: &mut Duel, action: MenuAction) {
 }
 
 /// Existing navigation and confirmation keys operate the open sheet.
-pub(crate) fn granted_keys(fired: crate::keys::Fired, duel: &mut Duel) -> bool {
+pub fn granted_keys(fired: crate::keys::Fired, duel: &mut Duel) -> bool {
     use baylee_client_core::prefs::Action;
     if fired.has(Action::GrantedActions)
         && !duel.browser.is_typing()
@@ -135,16 +135,16 @@ fn recipient(
 }
 
 #[derive(Component)]
-pub(crate) struct GrantedSheet;
+pub struct GrantedSheet;
 
 #[derive(Component)]
-pub(crate) struct GrantedScroll;
+pub struct GrantedScroll;
 
 #[derive(Component)]
-pub(crate) struct FocusedOffer;
+pub struct FocusedOffer;
 
 /// Reuses ability rows, full Oracle blocks, fonts and sheet controls.
-pub(crate) fn sync_granted_sheet(
+pub fn sync_granted_sheet(
     mut commands: Commands,
     mut duel: ResMut<Duel>,
     fonts: Res<UiFonts>,
@@ -363,7 +363,7 @@ fn spawn_granted_footer(
 }
 
 /// Keeps keyboard focus readable after the shared rows have acquired layout.
-pub(crate) fn focus_granted_sheet(
+pub fn focus_granted_sheet(
     mut commands: Commands,
     mut panels: Query<
         (&mut ScrollPosition, &ComputedNode, &UiGlobalTransform),

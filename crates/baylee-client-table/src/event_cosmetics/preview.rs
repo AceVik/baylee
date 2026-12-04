@@ -8,11 +8,11 @@ use bevy::{
 
 /// A server-authorized image displayed in a slot of the inventory or on a card.
 #[derive(Component, Clone)]
-pub(crate) struct CosmeticPreview(pub(super) Paint);
+pub struct CosmeticPreview(pub(super) Paint);
 
 impl CosmeticPreview {
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn new(
+    pub fn new(
         image: Handle<Image>,
         _kind: baylee_account::advent::Kind,
         finish: baylee_account::advent::Finish,
@@ -35,7 +35,7 @@ pub(super) struct Lacquer {
 
 impl UiMaterial for Lacquer {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/event_preview.wesl".into()
+        "embedded://baylee_client_table/shaders/event_preview.wesl".into()
     }
 }
 

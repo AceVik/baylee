@@ -6,7 +6,7 @@ use baylee_client_core::images::{Face, ImageKey, ImageSource};
 
 use super::{Definition, Family, Goods, Potion, Rarity};
 
-pub(crate) fn of(key: Option<ImageKey>) -> Option<Goods> {
+pub fn of(key: Option<ImageKey>) -> Option<Goods> {
     let key = key?;
     if key.face != Face::Front {
         return None;
@@ -29,19 +29,19 @@ struct Identity {
 
 /// Only compiled run sources belong in the drawer. A matching name is never enough.
 /// Callers inspect command-zone objects; retained artifact items stay on the table.
-pub(crate) fn run_source(object: &baylee_view::PublicObject) -> Option<Goods> {
+pub fn run_source(object: &baylee_view::PublicObject) -> Option<Goods> {
     if object.card.is_some() {
         return None;
     }
     run_token(object.token?)
 }
 
-pub(crate) fn run_token(token: u16) -> Option<Goods> {
+pub fn run_token(token: u16) -> Option<Goods> {
     let identity = IDENTITIES.get(usize::from(token)).copied().flatten()?;
     identity.run.then_some(identity.goods)
 }
 
-pub(crate) fn run_art(key: Option<ImageKey>) -> Option<Goods> {
+pub fn run_art(key: Option<ImageKey>) -> Option<Goods> {
     let key = key?;
     if key.face != Face::Front {
         return None;
@@ -52,11 +52,11 @@ pub(crate) fn run_art(key: Option<ImageKey>) -> Option<Goods> {
     }
 }
 
-pub(crate) fn auxiliary(object: &baylee_view::PublicObject) -> bool {
+pub fn auxiliary(object: &baylee_view::PublicObject) -> bool {
     run_source(object).is_some()
 }
 
-pub(crate) fn run_ability(object: &baylee_view::PublicObject) -> bool {
+pub fn run_ability(object: &baylee_view::PublicObject) -> bool {
     run_source(object).is_some()
         || object.ability_sources.iter().any(|source| {
             source

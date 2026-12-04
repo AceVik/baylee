@@ -1,0 +1,260 @@
+[package]
+name = "baylee-client-table"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The duel half of the Bevy client: table renderer, HUD, input, host, shell kit and materials."
+
+[lints]
+workspace = true
+
+[dependencies]
+# Its programs look cards up, so they hold the pool (`baylee-cards-pool`).
+baylee-cards-pool.workspace = true
+uuid.workspace = true
+url.workspace = true
+# `local-offset`: the game log's clock column says the device's own time
+# (#300), asked of the platform per line (`localtime_r`, Windows' zone
+# information, or the browser's `Date` through `wasm-bindgen` below).
+time = { workspace = true, features = ["local-offset"] }
+baylee-ai.workspace = true
+baylee-cards.workspace = true
+# `manasources.rs` reads a card's printed mana ability out of the registry:
+# which of its abilities makes mana, and what colours it can make.
+baylee-cards-dsl.workspace = true
+baylee-build.workspace = true
+# Card text is filed by placing a served printing's sentences against the
+# compiled Oracle (`align`, `localized`), and the sheet sweep classifies a row
+# by where its sentence's cost colon is (`split_cost`).
+baylee-cardtext.workspace = true
+baylee-client-core.workspace = true
+# The interface kit below the renderer: palette, glyphs, shell sizes, the button.
+baylee-client-kit.workspace = true
+baylee-core.workspace = true
+baylee-engine.workspace = true
+# Reads list metadata without hosting or reconstructing the game.
+baylee-record.workspace = true
+baylee-local-link.workspace = true
+baylee-protocol.workspace = true
+baylee-view.workspace = true
+# The header logo's accessible name (`shellkit::header::brand_mark`); bevy_a11y
+# no longer re-exports it, so the same version bevy links.
+# AccessibilityNode exposes Bevy 0.20.1's accesskit types directly.
+accesskit = "=0.24.1"
+bevy = { workspace = true, features = ["bevy_clipboard"] }
+# bevy's own wgpu, named for the one question bevy does not let the client
+# ask: which kind of adapter the renderer will get (`gpu::render_settings`).
+wgpu.workspace = true
+getrandom.workspace = true
+zeroize.workspace = true
+baylee-seal.workspace = true
+# Only for `cardmat::testing::check_wgsl`, which the screens crate's tests share.
+naga = { workspace = true, optional = true }
+# The keyword rail's marks, baked from the Mana font at startup; see
+# `markatlas.rs`.
+swash.workspace = true
+# The felt's baked slow fields are half floats; see `feltmat::warp_image`.
+half.workspace = true
+prost.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Card text over HTTP. Works unchanged on native and wasm, which bevy's
+# asset server does not do for anything that is not an asset.
+ehttp.workspace = true
+# The duel socket; see `net.rs`.
+ewebsock.workspace = true
+# The clock behind `sky.rs`, which has to work in a browser.
+web-time.workspace = true
+# The front door's source link and its QR code (#299): `lobby::source`.
+webbrowser.workspace = true
+qrcodegen.workspace = true
+
+[target.'cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))'.dependencies]
+baylee-engine-local.workspace = true
+
+[dev-dependencies]
+baylee-gamehost.workspace = true
+baylee-client-table = { path = ".", features = ["embedded-host"] }
+baylee-engine-local.workspace = true
+baylee-tower-content.workspace = true
+# Assert wire compatibility against the exact browser SDK crypto build.
+central-crypto.workspace = true
+# The same crate as above, with its view builders switched on. A test target
+# only; `cargo build` of the client never sees the feature.
+baylee-client-core = { workspace = true, features = ["test-support"] }
+naga.workspace = true
+# The networked host is tested against a real websocket server built from a
+# real `Session` — the transport is the part that cannot be unit-tested.
+tokio = { workspace = true }
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+# A command that fails is reported through `log` and nowhere else, so a test
+# that must see "Entity despawned" installs a logger (`teardown_tests`, #321).
+log.workspace = true
+# Reading back a kept record as one gzip stream of its members (`records`).
+flate2.workspace = true
+
+[features]
+# Expose the in-process adapter to callers of the renderer library and its tests.
+embedded-host = ["dep:baylee-engine-local"]
+# Helpers the screens crate's tests share (`test_pointer`, `registry_printed`,
+# the header and face layout apps, `check_wgsl`): compiled for dependants' tests,
+# never by a shipped build.
+test-support = ["dep:naga", "baylee-client-core/test-support", "embedded-host"]
+# The dev-control harness: a loopback HTTP server that presses keys, moves
+# the pointer, dumps the client's own state and takes screenshots, so the
+# client can be driven and read while its window is not in the foreground.
+#
+# A compile-time feature and not a runtime switch on purpose. A remote
+# control socket inside a game binary is a cheat vector, and the only
+# guarantee worth having is that the code is not in the shipped build at
+# all; the loopback bind is the second lock, not the first.
+dev-control = []
+
+# `BEVY_ASSET_ROOT` is the load-bearing half of `dev-reload`, and getting it
+# wrong fails *silently*. `embedded_asset!` remembers a shader by `file!()`,
+# which cargo writes relative to the workspace root
+# (`crates/baylee-client/src/shaders/felt.wesl`), while bevy's watcher strips
+# its own base path off each changed file before looking it up — and that base
+# is `CARGO_MANIFEST_DIR` unless `BEVY_ASSET_ROOT` says otherwise, which is
+# this package, two directories too deep. Every lookup would miss and nothing
+# would reload, with no error anywhere. So the binary refuses to start when
+# the variable is not the workspace root (`main.rs`) rather than pretending to
+# watch. It touches nothing else: `AssetPlugin`'s `file_path` here is
+# absolute, and an absolute join replaces the base rather than extending it.
+# `watch_for_changes_override` can stay `None` — bevy defaults it to
+# `cfg!(feature = "watch")`, which `embedded_watcher` implies. The cost of
+# that root is that the watcher then sees the whole worktree, `target/`
+# included.
+
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+baylee-account = { workspace = true, features = ["client"] }
+# The Advent doors (`advent_duel.rs`): their catalogue and the preset the
+# sibling engine plays. Data only; the game host stays out of the renderer,
+# which links it for its tests alone.
+baylee-advent.workspace = true
+# The report form's screenshot (`src/report/shot.rs`, #309) and the
+# `dev-control` harness's, and the size a card picture says it has
+# (`src/artreader.rs`), which is why it reads JPEG too.
+image = { workspace = true, features = ["jpeg", "webp"] }
+# Card art over HTTP(S) with a disk cache (`src/artreader.rs`, #250).
+# `platform-verifier` so a gateway's mirror is trusted the way the system
+# trusts it, as bevy's reader did.
+ureq = { workspace = true, features = ["platform-verifier"] }
+# Natively the gateway's HTTP and sockets go through `src/transport.rs`,
+# which verifies certificates in every build profile and refuses HTTP redirects.
+# Native sockets use tungstenite directly; `ewebsock` 0.8 keeps its own 0.24.
+# Both use the same rustls, ring only.
+tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+blocking.workspace = true
+sha2.workspace = true
+
+# The updater (#326): a desktop build checks GitHub for a newer release and
+# replaces itself on exit. Not in a browser, whose page is the update, nor on
+# a phone, whose store is (`docs/client.md` §"Updating").
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
+baylee-engine-local = { workspace = true, optional = true }
+baylee-local-host.workspace = true
+baylee-update.workspace = true
+baylee-worker.workspace = true
+tokio.workspace = true
+# The front door's two loops (`src/vista/loops.rs`): AVIF sequences the
+# client ships and decodes itself. Desktop only; elsewhere the stills stand.
+baylee-avif.workspace = true
+# The cache fill stops before the disk is full (`src/cachefill.rs`): how much
+# room the cache's disk has left, on every desktop.
+sysinfo = { workspace = true, features = ["disk"] }
+
+# Android never calls `main`: it loads a shared object and calls
+# `android_main`, and `android-activity` — winit's door to that — refuses to
+# compile at all until one of its two activity kinds has been chosen (six
+# `cannot find type …Impl` errors and a 15-line `compile_error!` saying so).
+# cargo-apk packages a NativeActivity, so that is the one. Target-scoped
+# because the feature means nothing anywhere else, and because a desktop build
+# should not carry it to find that out.
+[target.'cfg(target_os = "android")'.dependencies]
+bevy = { workspace = true, features = ["android-native-activity"] }
+
+# The system clipboard, for `Ctrl`/`Cmd`+`V` into the report form and the
+# lobby's fields. Without it `bevy_clipboard` keeps an in-process buffer, and
+# a paste reads back only what this client itself copied. Only where
+# `arboard` has a back end: it has none for Android or iOS (both `unix`, and
+# its Linux module would be chosen for iOS), and the browser reads the page's
+# clipboard through `web-sys` whatever the feature says.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+bevy = { workspace = true, features = ["system_clipboard"] }
+
+# The window icon a Windows or X11 client sets on itself (`window_icon.rs`).
+# Not macOS, whose Dock icon is the application's (`app_icon.rs`), nor a
+# phone or a browser, which have no window icon.
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+winit.workspace = true
+
+# Win32 calls: the process's AppUserModelID (`window_icon.rs`), the console a
+# release build opens on `--console` (`console.rs`) and the keyboard focus
+# (`keyboard_focus.rs`). This release line already occurs in the workspace's
+# platform dependencies.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Dock identity for direct/cargo launches as well as packaged .app launches.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSImage"] }
+# `NSProcessInfo`/`NSString`: a passive dev-control window's process
+# activity against App Nap (`devctl::keep_a_passive_window_awake`).
+# `NSAppleEvent*`/`NSNotification`: a `baylee:` link's Apple Event
+# (`links/macos.rs`).
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSData", "NSNotification", "NSProcessInfo", "NSString", "NSObject"] }
+
+# Browser builds: entropy comes from Web Crypto and settings persist in
+# localStorage (see src/settings.rs). `getrandom` refuses to guess a backend
+# on wasm32-unknown-unknown — a wrong guess would be a silently weak RNG
+# rather than a build error — and since 0.4 this feature is the whole of the
+# answer. It used to be half of one: `.cargo/config.toml` also passed
+# `--cfg getrandom_backend="wasm_js"`, which 0.4 no longer declares as a
+# value, so the flag went from load-bearing to an unexpected cfg nobody reads.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The browser fetches card art through bevy's own reader, and the browser
+# caches it. Both schemes, and `http` is not the careless half of the pair:
+# the gateway's art mirror is what a client is *told* to use, and a
+# development gateway is `http://127.0.0.1:28766`. Bevy registers the two
+# asset sources behind separate features, so with `https` alone every
+# mirrored picture failed with "Asset Source 'AssetSourceId::Name(http)'
+# does not exist" and the table drew constructed faces on grey slabs.
+bevy = { workspace = true, features = ["http", "https"] }
+getrandom = { workspace = true, features = ["wasm_js"] }
+# The log's clock column in a browser: without it `time` has no zone there
+# and the column would say UTC.
+time = { workspace = true, features = ["wasm-bindgen"] }
+web-sys = { workspace = true, features = [
+    "CssStyleDeclaration",
+    "Document",
+    "Element",
+    "EventTarget",
+    # A deck export is saved as a download: an anchor with a `download`
+    # name and a `data:` URL, clicked once.
+    "HtmlAnchorElement",
+    "HtmlElement",
+    "HtmlInputElement",
+    "KeyboardEvent",
+    "Location",
+    "Navigator",
+    "Storage",
+    "Window",
+] }
+wasm-bindgen.workspace = true
+send_wrapper.workspace = true
+# `dev-reload` and `dev-dylink` are bevy features named by `baylee-client`
+# alone; cargo unifies them into the bevy this crate links, so they are not
+# repeated here.

@@ -22,21 +22,21 @@ const STALE_PART: Duration = Duration::from_secs(3_600);
 /// What a worker needs, every door that could differ from the app's handed
 /// in, so a test runs one against a server on loopback and a pool of its own.
 #[derive(Clone)]
-pub(crate) struct Worker {
+pub struct Worker {
     /// Where it learns what to do.
-    pub(crate) courier: Arc<Courier>,
+    pub courier: Arc<Courier>,
     /// The cache directory.
-    pub(crate) cache: PathBuf,
+    pub cache: PathBuf,
     /// Where the pictures come from: Scryfall's CDN, signed in or not.
-    pub(crate) base: Arc<str>,
+    pub base: Arc<str>,
     /// The cards to fill.
-    pub(crate) pool: fn() -> Vec<Source<'static>>,
+    pub pool: fn() -> Vec<Source<'static>>,
     /// How much room the disk under a directory has.
-    pub(crate) room: fn(&Path) -> Option<u64>,
+    pub room: fn(&Path) -> Option<u64>,
 }
 
 /// Starts the workers, or says there is nowhere to put a picture.
-pub(crate) fn start(courier: Arc<Courier>, cache: Option<PathBuf>) {
+pub fn start(courier: Arc<Courier>, cache: Option<PathBuf>) {
     let Some(cache) = cache else {
         courier.with(|fill, _| fill.no_cache());
         return;
@@ -66,7 +66,7 @@ pub(crate) fn start(courier: Arc<Courier>, cache: Option<PathBuf>) {
 
 impl Worker {
     /// One thing the fill wants done.
-    pub(crate) fn step(&self) {
+    pub fn step(&self) {
         match self.courier.next() {
             Next::Check { epoch, reach } => self.check(epoch, reach),
             Next::Measure => {
@@ -117,7 +117,7 @@ impl Worker {
 /// up), at the printing a row that picks nothing shows. The ones it plays and
 /// has tested (`Coverage::Implemented`) are marked, so each round fills them
 /// first.
-pub(crate) fn pool() -> Vec<Source<'static>> {
+pub fn pool() -> Vec<Source<'static>> {
     baylee_cards::all()
         .map(|card| Source {
             name: card.name(),
@@ -133,12 +133,12 @@ pub(crate) fn pool() -> Vec<Source<'static>> {
 
 /// What a cache directory holds.
 #[derive(Debug, Default)]
-pub(crate) struct Listing {
+pub struct Listing {
     /// The file names with a picture in them. An empty file is none: the
     /// reader treats it as missing too.
-    pub(crate) names: HashSet<String>,
+    pub names: HashSet<String>,
     /// How many bytes it holds.
-    pub(crate) bytes: u64,
+    pub bytes: u64,
 }
 
 /// Lists the cache, and clears away what a crash left behind and what the old
@@ -146,7 +146,7 @@ pub(crate) struct Listing {
 /// (`artreader::key`). A directory that is not there yet is an empty one; one
 /// that cannot be read comes out the same, and costs the fill nothing but a
 /// look at each picture.
-pub(crate) fn list(dir: &Path) -> Listing {
+pub fn list(dir: &Path) -> Listing {
     let mut listing = Listing::default();
     let Ok(entries) = std::fs::read_dir(dir) else {
         return listing;
@@ -205,7 +205,7 @@ fn mirror_bytes(shelves: &Path) -> u64 {
 /// Clears what the one shelf for every gateway held, beside `cache`: nothing
 /// says which of those pictures a gateway answered, so nothing reads them any
 /// more. A picture wanted again is fetched again.
-pub(crate) fn retire_the_shared_shelf(cache: &Path) {
+pub fn retire_the_shared_shelf(cache: &Path) {
     let Some(entries) = cache.parent().and_then(|dir| std::fs::read_dir(dir).ok()) else {
         return;
     };

@@ -103,7 +103,7 @@ const PLAYERS_STRIP_H: f32 = CHIP_H + 6.0;
 /// How tall the strips standing on the shelf reach, at the largest text
 /// step: what ink pinned to the table keeps clear of
 /// (`seatbar::attached::clear_of_the_hud`).
-pub(crate) const STRIPS_H: f32 = PLAYERS_STRIP_H * 1.125;
+pub const STRIPS_H: f32 = PLAYERS_STRIP_H * 1.125;
 
 /// Between two chips of one team.
 const GAP_IN_TEAM: f32 = 4.0;

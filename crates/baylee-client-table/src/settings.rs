@@ -413,7 +413,7 @@ pub fn page_origin() -> Option<String> {
 /// comments. Quotes are stripped because writing `KEY="value"` is the first
 /// thing everyone tries.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn dotenv_value(key: &str) -> Option<String> {
+pub fn dotenv_value(key: &str) -> Option<String> {
     let text = std::fs::read_to_string(".env").ok()?;
     for line in text.lines() {
         let line = line.trim();
@@ -486,7 +486,7 @@ impl ClientSettings {
 
 /// The native back end: JSON files in the platform config dir.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod store {
+pub mod store {
     /// The file the client's own settings live in.
     const SETTINGS: &str = "client-settings.json";
 
@@ -528,15 +528,12 @@ pub(crate) mod store {
     /// decks are nobody else's either. The temporary is made so, and made so
     /// again when one was left behind, since opening an existing file keeps
     /// its mode; the rename carries it over whatever mode the old file had.
-    pub(crate) fn write_at(path: &std::path::Path, text: impl AsRef<[u8]>) {
+    pub fn write_at(path: &std::path::Path, text: impl AsRef<[u8]>) {
         let _ = write_at_checked(path, text);
     }
 
     /// Persist before a network operation that depends on recovering this record.
-    pub(crate) fn write_at_checked(
-        path: &std::path::Path,
-        text: impl AsRef<[u8]>,
-    ) -> std::io::Result<()> {
+    pub fn write_at_checked(path: &std::path::Path, text: impl AsRef<[u8]>) -> std::io::Result<()> {
         use std::io::Write as _;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -596,7 +593,7 @@ pub(crate) mod store {
     /// A config-dir file location, and `None` in a process that has not
     /// opened the store ([`super::store_is_open`]): every function here goes
     /// through this one.
-    pub(crate) fn path(name: &str) -> Option<std::path::PathBuf> {
+    pub fn path(name: &str) -> Option<std::path::PathBuf> {
         if !super::store_is_open() {
             return None;
         }
@@ -673,7 +670,7 @@ pub(crate) mod store {
 /// The browser back end: `localStorage`, which survives a reload and is scoped
 /// to the origin the client is served from.
 #[cfg(target_arch = "wasm32")]
-pub(crate) mod store {
+pub mod store {
     /// The `localStorage` key holding the settings JSON. Namespaced because a
     /// browser origin is shared with whatever else is served from it.
     const KEY: &str = "baylee:client-settings";

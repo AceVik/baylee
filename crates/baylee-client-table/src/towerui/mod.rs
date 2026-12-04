@@ -17,27 +17,27 @@ use bevy::{
     ui::{BackgroundGradient, ColorStop, Gradient, LinearGradient},
 };
 
-pub(crate) mod ladder;
+pub mod ladder;
 mod layout;
-pub(crate) mod motion;
-pub(crate) mod prose;
+pub mod motion;
+pub mod prose;
 mod rules;
 mod runic;
 mod scenery;
-pub(crate) use layout::{badge, coin, drag_ghost, empty, frame, shelf_frost};
-pub(crate) mod words;
-pub(crate) use scenery::Decor;
+pub use layout::{badge, coin, drag_ghost, empty, frame, shelf_frost};
+pub mod words;
+pub use scenery::Decor;
 
 /// The Tower interface's systems: its scenery, and the level ladder held
 /// Shift opens on an item's overlay.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     scenery::install(app);
     ladder::install(app);
 }
 #[cfg(test)]
 mod tests;
 
-pub(crate) struct Item<'a> {
+pub struct Item<'a> {
     pub goods: Goods,
     pub name: &'a str,
     pub description: &'a str,
@@ -48,7 +48,7 @@ pub(crate) struct Item<'a> {
     pub selected: bool,
 }
 
-pub(crate) fn color(goods: Goods) -> Color {
+pub fn color(goods: Goods) -> Color {
     let rarity = match goods {
         Goods::Relic(item) => item.rarity,
         Goods::Mythic => Rarity::MythicRare,
@@ -65,7 +65,7 @@ pub(crate) fn color(goods: Goods) -> Color {
 /// Builds a HUD-compatible [`Kit`] when a table caller only holds `fonts` and
 /// `lang` (`UiScale` already scales table pixels).
 #[must_use]
-pub(crate) fn kit_for_hud(fonts: &crate::hud::UiFonts, lang: Lang) -> Kit<'_> {
+pub fn kit_for_hud(fonts: &crate::hud::UiFonts, lang: Lang) -> Kit<'_> {
     Kit {
         fonts,
         m: crate::shellkit::ShellMetrics::of(
@@ -79,7 +79,7 @@ pub(crate) fn kit_for_hud(fonts: &crate::hud::UiFonts, lang: Lang) -> Kit<'_> {
 /// The icon is the object: optically centered square `Portrait` inside `face`,
 /// with any count badge anchored absolutely at bottom-right so it never shifts
 /// the centered portrait.
-pub(crate) fn button(
+pub fn button(
     commands: &mut Commands,
     kit: Kit,
     item: Item<'_>,
@@ -151,7 +151,7 @@ pub(crate) fn button(
 /// Spawns a standalone floating rich Item Detail Overlay (`FloatingTooltip`,
 /// `Visibility::Hidden`, `Display::None`) for `goods`, ready to pair with
 /// `(controls::Tooltip(tip), controls::FocusTooltip)` on any hoverable UI node.
-pub(crate) fn item_tooltip(commands: &mut Commands, kit: Kit, goods: Goods, lang: Lang) -> Entity {
+pub fn item_tooltip(commands: &mut Commands, kit: Kit, goods: Goods, lang: Lang) -> Entity {
     let name = words::name(goods, lang);
     let description = words::description(goods, lang);
     detail(
@@ -173,7 +173,7 @@ pub(crate) fn item_tooltip(commands: &mut Commands, kit: Kit, goods: Goods, lang
 
 /// Spawns [`item_tooltip`] and attaches `(Tooltip(tip), FocusTooltip)` to
 /// `owner` (safely despawning `tip` if `owner` was despawned before flush).
-pub(crate) fn attach_item_tooltip(
+pub fn attach_item_tooltip(
     commands: &mut Commands,
     owner: Entity,
     kit: Kit,
@@ -197,7 +197,7 @@ pub(crate) fn attach_item_tooltip(
 
 /// A read-only table icon with the exact same elevated Item Detail Overlay.
 /// Table callers already apply their HUD scale; `size` is in that coordinate space.
-pub(crate) fn inspectable(
+pub fn inspectable(
     commands: &mut Commands,
     goods: Goods,
     fonts: &crate::hud::UiFonts,

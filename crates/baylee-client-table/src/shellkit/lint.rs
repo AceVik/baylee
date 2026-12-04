@@ -85,14 +85,19 @@ mod tests {
         }
     }
 
+    /// The two crates' `src` trees: the table's own and the screens' around it.
+    const SOURCE_ROOTS: [&str; 2] = ["src", "../baylee-client/src"];
+
     fn module_files(module: &str) -> Vec<PathBuf> {
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut out = Vec::new();
-        let file = src.join(format!("{module}.rs"));
-        if file.exists() {
-            out.push(file);
+        for root in SOURCE_ROOTS {
+            let src = Path::new(env!("CARGO_MANIFEST_DIR")).join(root);
+            let file = src.join(format!("{module}.rs"));
+            if file.exists() {
+                out.push(file);
+            }
+            sources(&src.join(module), &mut out);
         }
-        sources(&src.join(module), &mut out);
         out
     }
 

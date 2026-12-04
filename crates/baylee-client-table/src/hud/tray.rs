@@ -543,7 +543,7 @@ const TRAY_CHROME_H: f32 =
 const TRAY_ROWS: f32 = 8.5;
 
 #[derive(Component)]
-pub(crate) struct TrayScroll;
+pub struct TrayScroll;
 
 /// What the dialog was last drawn from.
 ///
@@ -1023,12 +1023,12 @@ fn reach_in(lit: &[(ObjectId, crate::Reach)], object: ObjectId) -> Option<crate:
 /// sheet in it, the drag clamps against it, and a resized window re-fits to
 /// it. A window that has not been created yet answers with the size the rest
 /// of the overlay falls back to.
-pub(crate) fn band_of(windows: &Query<&Window>, ui: Option<&UiScale>) -> (f32, f32) {
+pub fn band_of(windows: &Query<&Window>, ui: Option<&UiScale>) -> (f32, f32) {
     band_in(super::scale::window_space(windows, ui).unwrap_or(Vec2::new(1280.0, 720.0)))
 }
 
 /// [`band_of`] for a window of this size.
-pub(crate) fn band_in(window: Vec2) -> (f32, f32) {
+pub fn band_in(window: Vec2) -> (f32, f32) {
     (
         window.x,
         (window.y - TOP_CLEAR - HAND_ZONE_H).max(Placement::MIN_H),
@@ -1129,7 +1129,7 @@ fn veil_at(lit: f32) -> Color {
 ///
 /// `reduce_motion` takes the whole step at once, the way [`Feel`] does — the
 /// veil is still drawn, it simply arrives.
-pub(crate) fn dim_the_table(
+pub fn dim_the_table(
     time: Res<Time>,
     duel: Res<crate::Duel>,
     prefs: Option<Res<crate::prefs::Prefs>>,
@@ -1435,4 +1435,4 @@ mod rows;
 mod spawn;
 #[cfg(test)]
 mod tests;
-pub(crate) mod triggers;
+pub mod triggers;

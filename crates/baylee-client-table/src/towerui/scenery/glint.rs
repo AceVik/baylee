@@ -10,7 +10,7 @@ mod tests;
 /// Marks a frozen-shelf frost overlay node so `dress` attaches the shared
 /// crystalline rime-frost `UiMaterial` before layout/extraction on Frame 0.
 #[derive(Component, Clone, Copy)]
-pub(crate) struct FrostSurface;
+pub struct FrostSurface;
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 struct Finish {
@@ -20,7 +20,7 @@ struct Finish {
 
 impl UiMaterial for Finish {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/towerui/scenery/glint.wesl".into()
+        "embedded://baylee_client_table/towerui/scenery/glint.wesl".into()
     }
 }
 

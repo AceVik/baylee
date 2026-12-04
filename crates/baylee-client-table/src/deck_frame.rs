@@ -43,19 +43,19 @@ pub struct DeckFrameUiMaterial {
 
 impl UiMaterial for DeckFrameUiMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/deck_frame.wesl".into()
+        "embedded://baylee_client_table/shaders/deck_frame.wesl".into()
     }
 }
 
 /// Links a frame overlay node to the interactive tile wrapper entity so its
 /// shader hover intensity tracks pointer hover/press smoothly.
 #[derive(Component, Clone, Copy, Debug)]
-pub(crate) struct DeckFrameOverlay {
-    pub(crate) target: Entity,
-    pub(crate) tier: u8,
-    pub(crate) favourite: bool,
-    pub(crate) hover: f32,
-    pub(crate) room: f32,
+pub struct DeckFrameOverlay {
+    pub target: Entity,
+    pub tier: u8,
+    pub favourite: bool,
+    pub hover: f32,
+    pub room: f32,
 }
 
 /// How far a tier's halo reaches past the tile, in logical pixels: less than
@@ -72,7 +72,7 @@ const fn halo_of(tier: u8) -> f32 {
 /// Attaches a shader-animated frame overlay to `tile_face`, tracking pointer
 /// hover on `hit_target`. Safe in headless tests where `Assets<DeckFrameUiMaterial>`
 /// is absent.
-pub(crate) fn attach(
+pub fn attach(
     commands: &mut Commands,
     tile_face: Entity,
     hit_target: Entity,
@@ -132,7 +132,7 @@ pub(crate) fn attach(
 }
 
 /// Smoothly updates `hover` and `motion` on active deck frame materials.
-pub(crate) fn animate_deck_frames(
+pub fn animate_deck_frames(
     time: Res<Time>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     store: Option<ResMut<Assets<DeckFrameUiMaterial>>>,
@@ -191,7 +191,7 @@ pub(crate) fn animate_deck_frames(
 
 /// Accent ink for a deck's earned achievement rank tier (`0..=11`): the colour
 /// its title names, which the frame wears too (`deck_frame.wesl`).
-pub(crate) fn rank_tier_ink(tier: u8) -> Color {
+pub fn rank_tier_ink(tier: u8) -> Color {
     match tier {
         0 => crate::shellkit::tokens::MUTED,
         1 => Color::srgb(0.88, 0.53, 0.37),  // Copper

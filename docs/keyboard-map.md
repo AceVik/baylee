@@ -6,7 +6,7 @@ Every binding below is a **default**. The keymap is
 `baylee_client_core::prefs::Keymap`, it lives in the account's
 [`Preferences`](protocol.md), and the gateway stores it under
 `GET`/`PUT /settings` — so a player who rebinds *confirm* at home finds it
-rebound at a friend's table. `crates/baylee-client/src/keys.rs` is the only
+rebound at a friend's table. `crates/baylee-client-table/src/keys.rs` is the only
 place that knows a stored key name (`"KeyW"`, `"ArrowUp"`) is a Bevy
 `KeyCode`; the keymap itself has no renderer type in it and is tested without
 a window.

@@ -14,7 +14,7 @@ use super::{Recipe, Strike, Where, blow, mallet, note, render, source, wav};
 // Browser Echoes is coming soon; desktop `lobby::echoes::native` emits the lobby cues.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum TowerSound {
+pub enum TowerSound {
     /// Opening Echoes of the Tower.
     Open,
     /// Switching between Overview, Collection, Ranking, or Bag filters/pages.
@@ -55,7 +55,7 @@ pub(crate) enum TowerSound {
 
 impl TowerSound {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 17] = [
+    pub const ALL: [Self; 17] = [
         Self::Open,
         Self::Tab,
         Self::Select,
@@ -213,14 +213,14 @@ const fn recipe(kind: TowerSound) -> Recipe {
 }
 
 /// Synthesises one [`TowerSound`] stereo buffer on demand and caches its handle.
-pub(crate) fn tower_voice(kind: TowerSound) -> AudioSource {
+pub fn tower_voice(kind: TowerSound) -> AudioSource {
     source(wav(&render(&recipe(kind))))
 }
 
 #[derive(Resource, Default)]
 struct CachedTowerVoices(Vec<(TowerSound, Handle<AudioSource>)>);
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if app.world().contains_resource::<CachedTowerVoices>() {
         return;
     }

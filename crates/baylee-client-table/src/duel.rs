@@ -153,7 +153,7 @@ impl Duel {
     /// Whether the stack entry currently at the top of the stack (resolving
     /// next) is the one the player marked with [`Duel::stack_selected`].
     #[must_use]
-    pub(crate) fn at_marked_stack_top(&self) -> bool {
+    pub fn at_marked_stack_top(&self) -> bool {
         self.stack_selected
             .zip(self.view.as_ref().and_then(|v| v.stack.last()))
             .is_some_and(|(marked, top)| marked == top.id)
@@ -168,7 +168,7 @@ impl Duel {
     /// ([`Duel::at_marked_stack_top`]), and stopping before it is where the
     /// seat already stands.
     #[must_use]
-    pub(crate) fn stack_mark_ahead(&self) -> Option<ObjectId> {
+    pub fn stack_mark_ahead(&self) -> Option<ObjectId> {
         let view = self.view.as_ref()?;
         mark_ahead(self.stack_selected, view)
     }
@@ -246,7 +246,7 @@ impl Duel {
         self.outbox.push(action);
     }
 
-    pub(crate) fn ranked_hold(&self) -> bool {
+    pub fn ranked_hold(&self) -> bool {
         self.link_note.is_some_and(|note| {
             matches!(
                 note.phrase,
@@ -260,7 +260,7 @@ impl Duel {
     }
 
     /// Both per-seat clocks read the same Central pause.
-    pub(crate) fn clock_paused(&self) -> bool {
+    pub fn clock_paused(&self) -> bool {
         self.ranked_clock_running == Some(false)
             || self.link_note.is_some_and(|note| {
                 matches!(
@@ -273,7 +273,7 @@ impl Duel {
             })
     }
 
-    pub(crate) fn sync_ranked_clocks(&mut self, me: PlayerId, clocks: &host::RankedClocks) {
+    pub fn sync_ranked_clocks(&mut self, me: PlayerId, clocks: &host::RankedClocks) {
         self.ranked_clock_running = Some(clocks.running);
         let ms = |seconds: u16| u32::from(seconds) * 1000;
         self.clock.sync(
@@ -330,7 +330,7 @@ impl Duel {
     /// total that moved exists only as the difference between this view and
     /// the last one, so it has to be read on the edge too: a frame later the
     /// previous total is gone.
-    pub(crate) fn receive_view(&mut self, view: PlayerView) {
+    pub fn receive_view(&mut self, view: PlayerView) {
         // A refusal goes with the next answer, and a seat with no question
         // has none to give: the table moving on takes it away instead. Only
         // on a new step, since the view that follows an engine's refusal
@@ -631,7 +631,7 @@ impl Duel {
     /// A second arithmetic would be a second thing to keep in step with the
     /// pool, which is the reason the view carries the total in the first
     /// place.
-    pub(crate) fn refresh_owed_plan(&mut self) {
+    pub fn refresh_owed_plan(&mut self) {
         self.keep_staging();
         self.owed_plan = self.compute_owed_plan();
     }
@@ -1033,14 +1033,14 @@ impl Duel {
     /// answers, or could be about to: a name being chosen, the zone dialog's
     /// builder open, or a line in its box that names such a key. A player may
     /// reach a table without ever opening the deck builder.
-    pub(crate) fn wants_pool_facts(&self) -> bool {
+    pub fn wants_pool_facts(&self) -> bool {
         self.naming_a_card()
             || self.browser.builder().is_some()
             || baylee_client_core::cardquery::parse(self.browser.filter())
                 .mentions(baylee_client_core::cardquery::Key::asks_the_gateway)
     }
 
-    pub(crate) fn receive_choice(&mut self, pending: Pending) {
+    pub fn receive_choice(&mut self, pending: Pending) {
         self.clear_hover_for_source_choice(&pending);
         self.target_page = 0;
         self.target_filter = None;
@@ -1580,7 +1580,7 @@ impl Duel {
 ///
 /// A free function because the stack panel labels its button from the view
 /// and the mark it was built with, not from a `Duel`.
-pub(crate) fn mark_ahead(marked: Option<ObjectId>, view: &PlayerView) -> Option<ObjectId> {
+pub fn mark_ahead(marked: Option<ObjectId>, view: &PlayerView) -> Option<ObjectId> {
     let top = view.stack.last()?.id;
     marked.filter(|id| *id != top && view.stack.iter().any(|item| item.id == *id))
 }

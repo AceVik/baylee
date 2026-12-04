@@ -170,7 +170,7 @@ pub struct ActiveTableTheme(pub TableTheme);
 /// palette index shared with `rank_art::catalog::STYLES`.
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]
-pub(crate) fn ranked_tier_index(league: baylee_account::ranked::League) -> u8 {
+pub fn ranked_tier_index(league: baylee_account::ranked::League) -> u8 {
     use baylee_account::ranked::League;
     match league {
         League::Paper => 0,
@@ -190,7 +190,7 @@ pub(crate) fn ranked_tier_index(league: baylee_account::ranked::League) -> u8 {
 
 /// Clears any game-mode table theme when returning to the lobby so Ranked or
 /// Advent decorations never leak into subsequent casual or Tower games.
-pub(crate) fn reset_table_theme(theme: Option<ResMut<ActiveTableTheme>>) {
+pub fn reset_table_theme(theme: Option<ResMut<ActiveTableTheme>>) {
     let Some(mut theme) = theme else {
         return;
     };
@@ -413,7 +413,7 @@ pub fn vein_points(span: Vec2, pattern: Vec4) -> (Image, Vec4) {
 
 impl Material for FeltMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/felt.wesl".into()
+        "embedded://baylee_client_table/shaders/felt.wesl".into()
     }
 
     /// The slab is the floor of the scene: opaque, and the only thing under

@@ -10,7 +10,7 @@ pub(crate) struct PaperMaterial {
 }
 impl UiMaterial for PaperMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://baylee_client/shaders/memorial_paper.wesl".into()
+        "embedded://baylee_client_table/shaders/memorial_paper.wesl".into()
     }
 }
 #[derive(Resource)]

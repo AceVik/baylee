@@ -94,7 +94,7 @@ const CHUNK_FAILED: u8 = 2;
 
 /// A loop's planes on the GPU: the running frame's Y, U and V, then the
 /// first frame's.
-pub(crate) type Planes = [Handle<Image>; 6];
+pub type Planes = [Handle<Image>; 6];
 
 /// One lazily-sized slot in [`FrameRing`].
 struct RingSlot {
@@ -215,7 +215,7 @@ impl FrameRing {
 }
 
 /// One loop: its textures, exact rational timing, atomic playhead and SPSC ring.
-pub(crate) struct Loop {
+pub struct Loop {
     /// Whether this is the tavern's (else the world's).
     tavern: bool,
     planes: Planes,
@@ -272,7 +272,7 @@ impl Loop {
     }
 
     /// Whether the loop is on the GPU and may be drawn.
-    pub(crate) fn showing(&self) -> bool {
+    pub fn showing(&self) -> bool {
         self.showing.load(Ordering::Acquire)
     }
 
@@ -524,7 +524,7 @@ fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
 
 /// The loops, in the main world and the render world alike.
 #[derive(Resource, Clone)]
-pub(crate) struct Loops(Arc<[Arc<Loop>]>);
+pub struct Loops(Arc<[Arc<Loop>]>);
 
 impl Loops {
     /// The loop a surface of this kind draws.

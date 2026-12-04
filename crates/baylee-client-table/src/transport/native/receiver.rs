@@ -18,7 +18,7 @@ struct Queue {
 }
 
 /// Incoming events, bounded independently of the WebSocket frame parser.
-pub(crate) struct WsReceiver {
+pub struct WsReceiver {
     queue: Arc<Mutex<Queue>>,
     closed: Arc<AtomicBool>,
 }
@@ -79,7 +79,7 @@ impl WsReceiver {
 
     /// Detach exactly the current bounded batch. A producer cannot refill a
     /// drain loop indefinitely or grow the consumer's temporary vector.
-    pub(crate) fn drain(&self) -> Vec<WsEvent> {
+    pub fn drain(&self) -> Vec<WsEvent> {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         queue.bytes = 0;
         queue.events.drain(..).collect()

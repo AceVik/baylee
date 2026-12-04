@@ -31,7 +31,7 @@
 
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
-pub(crate) mod granted;
+pub mod granted;
 mod spawn;
 use baylee_client_core::Prompt;
 use baylee_client_core::abilitysheet;
@@ -372,7 +372,7 @@ impl AbilitySheet {
     /// The rectangle the placed sheet occupies in logical pixels, once
     /// [`place_ability_sheet`] has laid it out.
     #[must_use]
-    pub(crate) fn placed_rect(&self) -> Option<Rect> {
+    pub fn placed_rect(&self) -> Option<Rect> {
         self.placed
             .map(|at| Rect::from_corners(at.corner, at.corner + at.size))
     }
@@ -522,7 +522,7 @@ pub struct SheetZoom {
 impl SheetZoom {
     /// Whether this sheet is on its way off the screen.
     #[must_use]
-    pub(crate) const fn is_closing(&self) -> bool {
+    pub const fn is_closing(&self) -> bool {
         self.closing
     }
 }

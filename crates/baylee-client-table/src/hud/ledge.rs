@@ -20,12 +20,12 @@ use super::*;
 
 pub(super) mod ai_log;
 pub(super) mod drawer;
-pub(crate) mod log;
+pub mod log;
 pub(super) mod menu;
 pub(super) mod players;
 pub(super) mod pool;
 // The transport bar a replay stands in the shelf's middle.
-pub(crate) mod replay_bar;
+pub mod replay_bar;
 // Not `hud::tray`, which is the zone dialog. These are the two doors in the
 // bar the dialog is put away into; the collision and why it stands are in
 // the module's own doc.
@@ -368,7 +368,7 @@ mod shelf;
 mod sync;
 
 pub(super) use answers::*;
-pub(crate) use buttons::*;
+pub use buttons::*;
 pub use clock::*;
 pub use shelf::*;
 pub use sync::*;

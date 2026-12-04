@@ -2,7 +2,7 @@
 use bevy::prelude::*;
 
 #[derive(Component, Clone, Copy)]
-pub(crate) enum Scene {
+pub enum Scene {
     Day,
     Night,
     Tower,
@@ -54,7 +54,7 @@ fn dress(
     }
 }
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>()
         || app.get_sub_app(bevy::render::RenderApp).is_none()
     {

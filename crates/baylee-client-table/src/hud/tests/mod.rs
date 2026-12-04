@@ -125,11 +125,16 @@ fn issue_175_each_file_must_contribute_spans() {
 #[test]
 fn table_icons_exist_in_the_bundled_faces() {
     use baylee_client_core::tableicons;
-    let mana = swash::FontRef::from_index(include_bytes!("../../../assets/fonts/mana.ttf"), 0)
-        .expect("Mana face");
-    let awesome =
-        swash::FontRef::from_index(include_bytes!("../../../assets/fonts/fa-solid-900.ttf"), 0)
-            .expect("fallback face");
+    let mana = swash::FontRef::from_index(
+        include_bytes!("../../../../baylee-client/assets/fonts/mana.ttf"),
+        0,
+    )
+    .expect("Mana face");
+    let awesome = swash::FontRef::from_index(
+        include_bytes!("../../../../baylee-client/assets/fonts/fa-solid-900.ttf"),
+        0,
+    )
+    .expect("fallback face");
     for glyph in tableicons::PHASES
         .into_iter()
         .chain(tableicons::ZONES)
@@ -146,9 +151,11 @@ fn table_icons_exist_in_the_bundled_faces() {
 
 #[test]
 fn the_assistant_s_wand_exists_in_the_icon_face() {
-    let awesome =
-        swash::FontRef::from_index(include_bytes!("../../../assets/fonts/fa-solid-900.ttf"), 0)
-            .expect("icon face");
+    let awesome = swash::FontRef::from_index(
+        include_bytes!("../../../../baylee-client/assets/fonts/fa-solid-900.ttf"),
+        0,
+    )
+    .expect("icon face");
     assert_ne!(
         awesome.charmap().map(crate::hud::glyph::ASSIST),
         0,

@@ -120,7 +120,7 @@ pub(super) fn spawn(
 
 /// The Shift key as this keyboard prints it, in muted ink: the arrow mark on
 /// an Apple keyboard, else a cap with the word, its legend `size` high.
-pub(crate) fn shift_keycap(commands: &mut Commands, fonts: &UiFonts, size: f32) -> Entity {
+pub fn shift_keycap(commands: &mut Commands, fonts: &UiFonts, size: f32) -> Entity {
     if apple_keyboard() {
         shift_key(commands)
     } else {

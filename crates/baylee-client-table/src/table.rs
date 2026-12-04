@@ -57,11 +57,11 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 /// Height of the table surface; cards float a hair above it so they never
 /// z-fight with the felt.
-pub(crate) const TABLE_Y: f32 = 0.0;
+pub const TABLE_Y: f32 = 0.0;
 /// Vertical gap between the felt and a card.
-pub(crate) const CARD_LIFT: f32 = 0.028;
+pub const CARD_LIFT: f32 = 0.028;
 /// Where a seat's mat sits: above the felt, below everything played on it.
-pub(crate) const ZONE_LIFT: f32 = 0.002;
+pub const ZONE_LIFT: f32 = 0.002;
 /// Where the glow under a mat sits — below the mat, above the felt.
 const GLOW_LIFT: f32 = 0.001;
 /// Turns a lift into the order the transparent pass draws it in.
@@ -95,7 +95,7 @@ const GLOW_LIFT: f32 = 0.001;
 /// It touches nothing but the sort. Depth *writing* is off for every blended
 /// surface here, so none of them ever occludes another; what this fixes is
 /// purely which one is painted last.
-pub(crate) fn sort_bias(lift: f32) -> f32 {
+pub fn sort_bias(lift: f32) -> f32 {
     lift * SORT_GAIN
 }
 
@@ -227,12 +227,12 @@ const _: () = assert!(STRIP_STEP_SHARE > 0.0 && STRIP_STEP_SHARE < 1.0);
 
 /// Where the keyword strip sits in the transparent pass: the height it lies
 /// at, on a card's face. See [`sort_bias`].
-pub(crate) const STRIP_RUNG: f32 = CARD_LIFT + CARD_THICKNESS;
+pub const STRIP_RUNG: f32 = CARD_LIFT + CARD_THICKNESS;
 /// Where the offer's light on the felt lies (#298): over the contact
 /// shadows, which are at half of [`CARD_LIFT`], and under every card, which
 /// is at least all of it — so the card it is for covers its middle and the
 /// next card of a fanned lane covers its edge. See [`sort_bias`].
-pub(crate) const FLOOR_RUNG: f32 = CARD_LIFT * 0.75;
+pub const FLOOR_RUNG: f32 = CARD_LIFT * 0.75;
 /// The back of a card: what a card whose art never arrives falls back to,
 /// and what fills a slab's window under a pile, where nothing sees it.
 const BACK_COLOR: Color = Color::srgb(0.12, 0.14, 0.18);
@@ -426,7 +426,7 @@ pub use motion::*;
 pub use pieces::*;
 pub use pile_counts::*;
 pub use piles::*;
-pub(crate) use placement::*;
+pub use placement::*;
 pub use scene::*;
 pub use shells::*;
 pub use stage::*;

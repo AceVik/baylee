@@ -144,7 +144,7 @@ fn dense_puzzle() -> Puzzle {
 fn advent_layout_app(w: f32, h: f32, lang: Lang, book: Book) -> App {
     use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
 
-    let (mut app, fonts) = crate::face::tests::layout_app();
+    let (mut app, fonts) = crate::face::testing::layout_app();
     let mut lobby = LobbyState::default();
     lobby.lobby.set_lang(lang);
     app.insert_resource(fonts)
@@ -180,7 +180,7 @@ fn advent_layout_app(w: f32, h: f32, lang: Lang, book: Book) -> App {
 
 fn advent_interactive_app(book: Book, reduce_motion: bool) -> App {
     let mut app = testing::app();
-    let (_, fonts) = crate::face::tests::layout_app();
+    let (_, fonts) = crate::face::testing::layout_app();
     let mut lobby = LobbyState::default();
     lobby.lobby.set_lang(Lang::De);
     let mut prefs = Prefs::default();

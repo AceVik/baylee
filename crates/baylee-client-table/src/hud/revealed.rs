@@ -56,7 +56,7 @@ use bevy::prelude::*;
 
 /// The widest a revealed card is drawn, in logical pixels: big enough that
 /// its rules text reads, which is the point of showing it.
-pub(crate) const WIDEST: f32 = 240.0;
+pub const WIDEST: f32 = 240.0;
 
 /// The most of the window's width the sheet takes.
 const MOST_ACROSS: f32 = 0.8;
@@ -523,7 +523,7 @@ fn spawn_foot(commands: &mut Commands, paper: &Paper<'_>, fonts: &UiFonts) -> En
 /// [`MOST_ACROSS`] of it inside the margins, less their own rail and the
 /// paper; down, from under the report button's corner to the hand zone, less
 /// only the paper. Head and foot stand beside the cards, not above and below.
-pub(crate) fn room(window: Vec2) -> (f32, f32) {
+pub fn room(window: Vec2) -> (f32, f32) {
     let across = (window.x * MOST_ACROSS).min(window.x - 2.0 * EDGE) - 2.0 * PAD - RAIL_W - GAP;
     let down = window.y - TOP_CLEAR - super::HAND_ZONE_H - EDGE - 2.0 * PAD;
     (across.max(0.0), down.max(0.0))

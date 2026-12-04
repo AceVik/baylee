@@ -7,7 +7,7 @@
 // quad's.
 
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-import baylee_client::shaders::card_common::{count_badge};
+import baylee_client_table::shaders::card_common::{count_badge};
 
 struct BadgeParams {
     quad: vec4<f32>,

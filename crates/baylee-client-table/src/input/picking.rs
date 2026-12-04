@@ -350,7 +350,7 @@ fn pick_block_choice(duel: &mut Duel, index: usize) -> bool {
 /// The list is rebuilt from the current `LegalActions` before the row is
 /// read, exactly as every other chooser in this file does — a bar drawn a
 /// frame ago must not be able to pick a way the board no longer offers.
-pub(crate) fn take_cast_row(duel: &mut Duel, at: usize) {
+pub fn take_cast_row(duel: &mut Duel, at: usize) {
     let Some(menu) = duel.cast_menu.take() else {
         return;
     };

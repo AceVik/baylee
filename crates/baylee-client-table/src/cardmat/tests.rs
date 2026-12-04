@@ -1,3 +1,4 @@
+pub use super::testing::{check_wgsl, wgsl_const};
 use super::*;
 use baylee_client_core::cardrail;
 
@@ -28,7 +29,7 @@ fn game_materials_do_not_reuse_previous_games_print_references() {
 /// A permanent of a given type, with nothing else on it.
 ///
 /// Spelled out here rather than borrowed from `client-core`'s builders,
-/// which are `pub(crate)` there: what these tests need is three fields,
+/// which are `pub` there: what these tests need is three fields,
 /// and a view is not what they are about.
 fn permanent(types: baylee_core::types::TypeSet) -> baylee_view::PublicObject {
     use baylee_core::color::ColorSet;
@@ -252,13 +253,7 @@ fn no_fragment_takes_a_derivative_after_an_early_return() {
         "textureSampleBias(",
         "textureSampleCompare(",
     ];
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/shaders");
-    let mut entries: Vec<_> = std::fs::read_dir(&dir)
-        .expect("the shaders directory")
-        .map(|e| e.expect("an entry").path())
-        .filter(|p| p.extension().is_some_and(|x| x == "wesl"))
-        .collect();
-    entries.sort();
+    let entries = shader_files("wesl");
     let mut scanned = 0;
     let mut faults = Vec::new();
     for path in entries {
@@ -314,80 +309,6 @@ fn no_fragment_takes_a_derivative_after_an_early_return() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// Parses and validates a shader the way `wgpu` will.
-///
-/// The shaders are WESL (bevy 0.20 composes them with the `wesl` crate),
-/// and what they add to WGSL here is two things naga cannot see, both
-/// stripped first: `import …;` lines, which bevy resolves against its own
-/// modules and ours, and `constants::MATERIAL_BIND_GROUP`, which the
-/// pipeline substitutes. What the imports bring in is stubbed by the
-/// caller with the same shapes bevy declares, so a use that would not
-/// type-check against the real ones does not type-check here either.
-pub(crate) fn check_wgsl(source: &str, prelude: &str) {
-    // An import statement runs to its `;`, which may be lines later.
-    let mut in_import = false;
-    let body: String = source
-        .lines()
-        .filter(|line| {
-            in_import |= line.trim_start().starts_with("import ");
-            let keep = !in_import;
-            in_import &= !line.contains(';');
-            keep
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        .replace("constants::MATERIAL_BIND_GROUP", "3");
-    let full = format!("{prelude}{body}");
-
-    let module = naga::front::wgsl::parse_str(&full)
-        .unwrap_or_else(|e| panic!("does not parse:\n{}", e.emit_to_string(&full)));
-    naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::empty(),
-    )
-    .validate(&module)
-    .unwrap_or_else(|e| panic!("does not validate: {e:?}"));
-}
-
-/// The value of a `const` declared in a WGSL file.
-///
-/// Reading the shader's own text is the only way these constants can be
-/// checked at all: one side is a Rust `const` the compiler knows about,
-/// the other is a number in a `.wesl` file that nothing but the GPU ever
-/// parses. A mismatch is silent, and looks like a rail drawn in the wrong
-/// place on a machine nobody is testing on.
-pub(crate) fn wgsl_const(source: &str, name: &str) -> f32 {
-    let head = format!("const {name}:");
-    let line = source
-        .lines()
-        .map(str::trim_start)
-        .find(|line| line.starts_with(&head))
-        .unwrap_or_else(|| panic!("no `{name}` in the shader"));
-    let value = line
-        .rsplit_once('=')
-        .and_then(|(_, rhs)| rhs.trim().strip_suffix(';'))
-        .unwrap_or_else(|| panic!("cannot read `{line}`"));
-    // A ratio stays written as one — `63.0 / 88.0` says what it is and
-    // `0.7159091` does not — so the one operator that appears in these
-    // constants is evaluated here rather than banned from the shader.
-    let number = |text: &str| -> f32 {
-        let text = text.trim().trim_end_matches('u');
-        // A mask is written as a mask — `0x7ff` says eleven bits and
-        // `2047` says nothing — so the one other literal form these
-        // constants use is read here too.
-        if let Some(digits) = text.strip_prefix("0x") {
-            return u32::from_str_radix(digits, 16)
-                .unwrap_or_else(|_| panic!("`{text}` is not a number")) as f32;
-        }
-        text.parse()
-            .unwrap_or_else(|_| panic!("`{text}` is not a number"))
-    };
-    match value.split_once('/') {
-        Some((num, den)) => number(num) / number(den),
-        None => number(value),
-    }
-}
-
 /// The same reading for a colour, which [`wgsl_const`] cannot do: its
 /// answer is one `f32` and every constant here is three.
 ///
@@ -398,7 +319,7 @@ pub(crate) fn wgsl_const(source: &str, name: &str) -> f32 {
 /// other. It accepts only the fully-spelled form
 /// `vec3<f32>(a, b, c)`; a shorthand `vec3(…)` or a splat panics here
 /// instead of reading two of the three channels as zero.
-pub(crate) fn wgsl_vec3(source: &str, name: &str) -> [f32; 3] {
+pub fn wgsl_vec3(source: &str, name: &str) -> [f32; 3] {
     let head = format!("const {name}:");
     let line = source
         .lines()
@@ -745,7 +666,7 @@ fn a_card_shader_imports_every_shared_helper_it_calls() {
     ] {
         let line = src
             .lines()
-            .find(|line| line.starts_with("import baylee_client::shaders::card_common::"))
+            .find(|line| line.starts_with("import baylee_client_table::shaders::card_common::"))
             .unwrap_or_else(|| panic!("{which} no longer imports the shared file"));
         let asked = line
             .split_once('{')
@@ -1971,18 +1892,37 @@ fn a_back_made_before_the_picture_arrived_is_dressed_where_it_hangs() {
     );
 }
 
-/// The directory the client's shaders live in.
+/// The two crates that embed shaders, by the name `embedded_asset!` files
+/// them under, with their `src` trees: this crate's own, and the screens'
+/// crate around it (`loading.wesl`, the Advent door and light).
+fn crate_sources() -> [(&'static str, std::path::PathBuf); 2] {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    [
+        ("baylee_client_table", manifest.join("src")),
+        ("baylee_client", manifest.join("../baylee-client/src")),
+    ]
+}
+
+/// The directory the table's shaders live in; the one `import
+/// baylee_client_table::shaders::…` names.
 fn shader_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/shaders")
 }
 
-/// The files in the shader directory with the given extension, sorted.
+/// The files in both crates' shader directories with the given extension,
+/// sorted.
 fn shader_files(extension: &str) -> Vec<std::path::PathBuf> {
-    let mut files: Vec<_> = std::fs::read_dir(shader_dir())
-        .expect("the shaders directory")
-        .map(|e| e.expect("an entry").path())
-        .filter(|p| p.extension().is_some_and(|x| x == extension))
-        .collect();
+    let mut files = Vec::new();
+    for (_, src) in crate_sources() {
+        let Ok(entries) = std::fs::read_dir(src.join("shaders")) else {
+            continue;
+        };
+        files.extend(
+            entries
+                .map(|e| e.expect("an entry").path())
+                .filter(|p| p.extension().is_some_and(|x| x == extension)),
+        );
+    }
     files.sort();
     files
 }
@@ -2002,7 +1942,7 @@ fn rust_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
 /// The shaders are WESL, and a `.wgsl` file is not.
 ///
 /// Bevy 0.20 hands a `.wgsl` file to wgpu verbatim, with no composition
-/// at all, so a `naga_oil` directive or a `baylee_client::shaders::…`
+/// at all, so a `naga_oil` directive or a `baylee_client_table::shaders::…`
 /// import left in one fails only when the pipeline is built, on a GPU,
 /// long after every test has passed. Nothing here is meant to be plain
 /// WGSL; a file with that extension is a shader that was not moved over.
@@ -2126,7 +2066,7 @@ fn every_shader_import_names_a_module_that_exists() {
     let imports = shader_imports();
     let mut faults = Vec::new();
     for (name, module) in &imports {
-        if module.starts_with("baylee_client::shaders::") {
+        if module.starts_with("baylee_client_table::shaders::") {
             let target = module.split("::").nth(2).unwrap_or("");
             if !shader_dir().join(format!("{target}.wesl")).is_file() {
                 faults.push(format!(
@@ -2163,7 +2103,7 @@ fn every_module_a_shader_imports_is_registered_as_a_shader_library() {
         .into_iter()
         .filter_map(|(_, module)| {
             module
-                .strip_prefix("baylee_client::shaders::")
+                .strip_prefix("baylee_client_table::shaders::")
                 .map(|name| name.split("::").next().unwrap_or("").to_string())
         })
         .collect();
@@ -2174,10 +2114,9 @@ fn every_module_a_shader_imports_is_registered_as_a_shader_library() {
         "only {libraries:?} imported (noise, card_common and shell_common are)"
     );
     let mut sources = Vec::new();
-    rust_files(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut sources,
-    );
+    for (_, src) in crate_sources() {
+        rust_files(&src, &mut sources);
+    }
     let registrations: String = sources
         .iter()
         .map(|path| std::fs::read_to_string(path).expect("a source file"))
@@ -2207,24 +2146,25 @@ fn every_module_a_shader_imports_is_registered_as_a_shader_library() {
 fn every_shader_the_code_names_is_a_wesl_file_that_exists() {
     let embed = ["embedded_asset", "!("].concat();
     let library = ["load_shader_library", "!("].concat();
-    let url = ["\"embedded", "://baylee_client/"].concat();
+    let urls: Vec<(String, std::path::PathBuf)> = crate_sources()
+        .into_iter()
+        .map(|(name, src)| (["\"embedded", "://", name, "/"].concat(), src))
+        .collect();
     let shader_path = |name: &str| {
         name.split('/').any(|part| part == "shaders")
             || std::path::Path::new(name).extension().is_some_and(|ext| {
                 ext.eq_ignore_ascii_case("wesl") || ext.eq_ignore_ascii_case("wgsl")
             })
     };
-    let source_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, AssetPlugin::default()));
     crate::rank_art::embed_art(app.world().resource());
     let server = app.world().resource::<AssetServer>();
     let virtual_assets = server.get_source("embedded").unwrap();
     let mut sources = Vec::new();
-    rust_files(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut sources,
-    );
+    for (_, src) in crate_sources() {
+        rust_files(&src, &mut sources);
+    }
     let (mut embedded, mut asked) = (0, 0);
     let mut faults = Vec::new();
     for path in sources {
@@ -2264,22 +2204,146 @@ fn every_shader_the_code_names_is_a_wesl_file_that_exists() {
                 );
             }
         }
-        for (at, _) in source.match_indices(&url) {
-            let name = source[at + url.len()..].split('"').next().unwrap_or("");
-            if !shader_path(name) {
-                continue;
+        for (url, root) in &urls {
+            // `"embedded://<crate>/`: the crate the literal names must hold the file.
+            let crate_name = url
+                .trim_start_matches("\"embedded://")
+                .trim_end_matches('/');
+            for (at, _) in source.match_indices(url.as_str()) {
+                let name = source[at + url.len()..].split('"').next().unwrap_or("");
+                if !shader_path(name) {
+                    continue;
+                }
+                asked += 1;
+                let exists = root.join(name).is_file() || {
+                    let asset = std::path::Path::new(crate_name).join(name);
+                    bevy::tasks::block_on(virtual_assets.reader().read(&asset)).is_ok()
+                };
+                check(name, exists, "an embedded:// path");
             }
-            asked += 1;
-            let exists = source_root.join(name).is_file() || {
-                let asset = std::path::Path::new("baylee_client").join(name);
-                bevy::tasks::block_on(virtual_assets.reader().read(&asset)).is_ok()
-            };
-            check(name, exists, "an embedded:// path");
         }
     }
     assert!(
         embedded >= 10 && asked >= 10,
         "{embedded} embedded and {asked} asked-for shaders found"
+    );
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Every `.wesl` file under a directory, however deep.
+fn wesl_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).expect("a source directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            wesl_files(&path, found);
+        } else if path.extension().is_some_and(|x| x == "wesl") {
+            found.push(path);
+        }
+    }
+}
+
+/// A shader the Rust side builds in memory instead of embedding from `src/`
+/// (`rank_art::embed_art`), so it has no file under that name: the gallery's
+/// `finish.wgsl` and the rank pictures. The test above reads these back from
+/// the asset registry.
+fn is_built_in_memory(path: &str) -> bool {
+    path == "rank_art/finish.wesl" || path.starts_with("ranks/")
+}
+
+/// An `import <crate>::…` in a shader and an `embedded://<crate>/…` literal in
+/// either crate's source, or in the kit's below them (`baylee-client-kit` draws
+/// its sheen with a shader the table embeds), name a file that the *named*
+/// crate holds.
+///
+/// Two crates embed shaders now, and `embedded_asset!` files each under its
+/// own crate's name, so a path that says `baylee_client` for a file the table
+/// embeds is no compile error and no test failure at `cargo check`: the
+/// pipeline waits for a shader that never loads. A WESL import is resolved
+/// the same way, against the crate's `src/`.
+#[test]
+fn every_crate_named_shader_path_is_a_file_that_crate_holds() {
+    let crates = crate_sources();
+    let holds = |krate: &str, path: &str| {
+        is_built_in_memory(path)
+            || crates
+                .iter()
+                .find(|(name, _)| *name == krate)
+                .is_some_and(|(_, src)| src.join(path).is_file())
+    };
+    let url = ["embedded", "://"].concat();
+    let (mut urls, mut imports) = (0, 0);
+    let mut faults = Vec::new();
+    // The kit embeds nothing of its own; it only names what the table embeds.
+    let kit = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../baylee-client-kit/src");
+    for src in crates.iter().map(|(_, src)| src.clone()).chain([kit]) {
+        let src = &src;
+        let mut rust = Vec::new();
+        rust_files(src, &mut rust);
+        for path in rust {
+            let source = std::fs::read_to_string(&path).expect("a source file");
+            let file = path.file_name().unwrap_or_default().to_string_lossy();
+            for (at, _) in source.match_indices(&url) {
+                let rest = &source[at + url.len()..];
+                let literal: String = rest
+                    .chars()
+                    .take_while(|c| !matches!(c, '"' | '{' | '`' | ')' | ' ' | '\n'))
+                    .collect();
+                let Some((krate, name)) = literal.split_once('/') else {
+                    continue;
+                };
+                // A format string (`ranks/{folder}…`) names its file only at run
+                // time; a doc comment's `embedded://` alone names none.
+                if name.is_empty() || rest[literal.len()..].starts_with('{') {
+                    continue;
+                }
+                if !crates.iter().any(|(own, _)| *own == krate) {
+                    // Another crate's embedded asset (bevy's own, say).
+                    continue;
+                }
+                urls += 1;
+                if !holds(krate, name) {
+                    faults.push(format!(
+                        "{file}: `embedded://{krate}/{name}` is not in {krate}"
+                    ));
+                }
+            }
+        }
+        let mut wesl = Vec::new();
+        wesl_files(src, &mut wesl);
+        for path in wesl {
+            let source = std::fs::read_to_string(&path).expect("a shader");
+            let file = path.file_name().unwrap_or_default().to_string_lossy();
+            for line in code_of(&source).lines() {
+                let Some(import) = line.trim_start().strip_prefix("import ") else {
+                    continue;
+                };
+                let import = import.replace(' ', "");
+                let mut segments = import.split("::");
+                let krate = segments.next().unwrap_or("");
+                if !crates.iter().any(|(own, _)| *own == krate) {
+                    continue;
+                }
+                // `a::b::{x, y};` and `a::b::item;` both name the module `a/b`.
+                let module: Vec<&str> = segments
+                    .take_while(|segment| !segment.starts_with('{'))
+                    .map(|segment| segment.trim_end_matches(';'))
+                    .collect();
+                let module = &module[..module
+                    .len()
+                    .saturating_sub(usize::from(!import.contains("::{")))];
+                imports += 1;
+                let name = format!("{}.wesl", module.join("/"));
+                if !holds(krate, &name) {
+                    faults.push(format!(
+                        "{file}: `import {krate}::…` needs {name} in {krate}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        urls >= 20 && imports >= 20,
+        "{urls} embedded:// literals and {imports} imports found"
     );
     assert!(faults.is_empty(), "{faults:#?}");
 }

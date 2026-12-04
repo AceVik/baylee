@@ -341,7 +341,7 @@ const RAIL_FALLBACK: f32 = crate::frontal::RAIL;
 pub(in crate::hud) const LEDGE_PAD_Y: f32 = 6.0;
 
 /// The line along the top of the shelf, where the table stops.
-pub(crate) const LIP: f32 = 1.0;
+pub const LIP: f32 = 1.0;
 
 /// How tall anything a player presses on the shelf is.
 ///

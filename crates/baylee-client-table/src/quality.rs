@@ -257,7 +257,7 @@ pub struct FrameRateCounter;
 /// A tile standing in the window's top-left corner (the front door's
 /// *Support Baylee* tile): the frame-rate counter stands below it.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(crate) struct CornerTile;
+pub struct CornerTile;
 
 /// Shows the counter while the setting asks for it: the frame time and the
 /// rate, averaged over about half a second.

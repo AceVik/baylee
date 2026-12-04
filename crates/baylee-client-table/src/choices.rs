@@ -202,7 +202,7 @@ fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> S
 /// words for a choice made inside one sentence; `None` where neither is
 /// known. The cast chooser's rows and the game log's mode lines (#23) read
 /// it alike.
-pub(crate) fn mode_words(
+pub fn mode_words(
     texts: Option<&crate::cardtext::CardTexts>,
     card: CardIndex,
     i: usize,
@@ -255,7 +255,7 @@ pub struct ChoiceOption {
 
 impl ChoiceOption {
     /// A row that is only words.
-    pub(crate) fn text(index: usize, label: String) -> Self {
+    pub fn text(index: usize, label: String) -> Self {
         Self {
             index,
             label,
@@ -270,19 +270,19 @@ impl ChoiceOption {
 
     /// The row, chosen or not.
     #[must_use]
-    pub(crate) fn chosen(self, chosen: bool) -> Self {
+    pub fn chosen(self, chosen: bool) -> Self {
         Self { chosen, ..self }
     }
 
     /// The row, assigned in combat or not.
     #[must_use]
-    pub(crate) fn assigned(self, assigned: bool) -> Self {
+    pub fn assigned(self, assigned: bool) -> Self {
         Self { assigned, ..self }
     }
 
     /// The row, with the caption of the group it opens.
     #[must_use]
-    pub(crate) fn headed(self, heading: ChoiceHeading) -> Self {
+    pub fn headed(self, heading: ChoiceHeading) -> Self {
         Self {
             heading: Some(heading),
             ..self
@@ -295,7 +295,7 @@ impl ChoiceOption {
 /// chooser shares (targets, attack, block, damage), so an asked page past
 /// the end clamps to the last one everywhere alike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Page {
+pub struct Page {
     /// The first row on it.
     pub start: usize,
     /// One past the last row on it.
@@ -309,7 +309,7 @@ pub(crate) struct Page {
 impl Page {
     /// Page `asked` of a list of `len` rows, `size` to a page.
     #[must_use]
-    pub(crate) fn of(len: usize, asked: usize, size: usize) -> Self {
+    pub fn of(len: usize, asked: usize, size: usize) -> Self {
         let count = len.saturating_sub(1) / size + 1;
         let index = asked.min(count - 1);
         let start = index * size;
@@ -323,13 +323,13 @@ impl Page {
 
     /// Whether a page comes before it.
     #[must_use]
-    pub(crate) const fn earlier(self) -> bool {
+    pub const fn earlier(self) -> bool {
         self.index > 0
     }
 
     /// Whether a page comes after it.
     #[must_use]
-    pub(crate) const fn later(self) -> bool {
+    pub const fn later(self) -> bool {
         self.index + 1 < self.count
     }
 }
@@ -337,7 +337,7 @@ impl Page {
 /// The two page arrows under a paged list, each where there is a page to go
 /// to, worded alike in every chooser (they were "←", "→" in two and words in
 /// two others).
-pub(crate) fn page_arrows(rows: &mut Vec<ChoiceOption>, lang: Lang, earlier: bool, later: bool) {
+pub fn page_arrows(rows: &mut Vec<ChoiceOption>, lang: Lang, earlier: bool, later: bool) {
     if earlier {
         rows.push(ChoiceOption::text(
             baylee_client_core::targeting::PREVIOUS,
@@ -596,7 +596,7 @@ fn compact_source_label(
 }
 
 /// Names an exact public target without falling back to a newer object identity.
-pub(crate) fn target_label(
+pub fn target_label(
     lang: Lang,
     target: baylee_view::TargetRef,
     names: FaceNames<'_>,
@@ -1501,7 +1501,7 @@ fn append_cast_detail(label: &mut String, detail: &str) {
 }
 
 /// The same source and effect explanation on the table and in a zone chooser.
-pub(crate) fn target_question(
+pub fn target_question(
     interaction: &baylee_client_core::Interaction,
     view: &baylee_view::PlayerView,
     lang: Lang,
@@ -1605,7 +1605,7 @@ fn base_target_question(
     target_explanation(view, lang, texts)
 }
 
-pub(crate) fn target_explanation(
+pub fn target_explanation(
     view: &baylee_view::PlayerView,
     lang: Lang,
     texts: &crate::cardtext::CardTexts,
@@ -1637,10 +1637,7 @@ pub(crate) fn target_explanation(
 }
 
 /// Resolve only card-bearing choices; navigation and filters have no preview.
-pub(crate) fn preview_object(
-    duel: &crate::Duel,
-    index: usize,
-) -> Option<baylee_core::ids::ObjectId> {
+pub fn preview_object(duel: &crate::Duel, index: usize) -> Option<baylee_core::ids::ObjectId> {
     use baylee_client_core::{
         interaction::AttackOption,
         targeting::{self, Target},
@@ -1765,7 +1762,7 @@ fn damage_origin(
 }
 
 /// Structured provenance and mechanics for an offered damage effect.
-pub(crate) fn damage_effect_label(
+pub fn damage_effect_label(
     effect: &baylee_engine::choice::DamageEffectOption,
     damage: &[baylee_engine::choice::DamagePartView],
     lang: Lang,
@@ -1780,9 +1777,7 @@ pub(crate) fn damage_effect_label(
 
 /// Attack defenders and creatures share a page control; the longer group decides
 /// how many pages exist, and each group clamps independently to its last page.
-pub(crate) fn attack_page_count(
-    options: &[baylee_client_core::interaction::AttackOption],
-) -> usize {
+pub fn attack_page_count(options: &[baylee_client_core::interaction::AttackOption]) -> usize {
     use baylee_client_core::{interaction::AttackOption, targeting::PAGE_SIZE};
     let count = |wanted: fn(&AttackOption) -> bool| options.iter().filter(|o| wanted(o)).count();
     let defenders = count(|o| matches!(o, AttackOption::Aim(_)));
@@ -1791,10 +1786,10 @@ pub(crate) fn attack_page_count(
 }
 
 /// Damage rows remain bounded by page size, independent of damage amount.
-pub(crate) const DAMAGE_PAGE_SIZE: usize = 4;
+pub const DAMAGE_PAGE_SIZE: usize = 4;
 
 /// Limits a damage chooser and adds explicit page controls.
-pub(crate) fn damage_page(rows: &mut Vec<ChoiceOption>, page: usize, lang: Lang) {
+pub fn damage_page(rows: &mut Vec<ChoiceOption>, page: usize, lang: Lang) {
     let page = Page::of(rows.len(), page, DAMAGE_PAGE_SIZE);
     *rows = rows[page.start..page.end].to_vec();
     page_arrows(rows, lang, page.earlier(), page.later());

@@ -15,7 +15,7 @@ use bevy::prelude::*;
 ///
 /// Reads first and writes only on a change: a mutable borrow of the `Duel`
 /// that changes nothing still reruns every `duel.is_changed()` guard.
-pub(crate) fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<crate::prefs::Prefs>) {
+pub fn keep_up(mut duel: ResMut<Duel>, mut prefs: ResMut<crate::prefs::Prefs>) {
     if duel.trigger_answer.is_some() {
         let chosen = duel.trigger_answer.take();
         let sheet = duel.trigger_sheet.take();
@@ -76,7 +76,7 @@ fn runs(duel: &Duel) -> Option<Vec<Vec<ObjectId>>> {
 }
 
 /// Moves `card`'s row one row earlier or later.
-pub(crate) fn step(duel: &mut Duel, card: ObjectId, later: bool) -> bool {
+pub fn step(duel: &mut Duel, card: ObjectId, later: bool) -> bool {
     let order = runs(duel).and_then(|runs| sheet::stepped(&runs, card, later));
     match (order, duel.interaction.as_mut()) {
         (Some(order), Some(interaction)) => interaction.rearrange(&order),
@@ -85,7 +85,7 @@ pub(crate) fn step(duel: &mut Duel, card: ObjectId, later: bool) -> bool {
 }
 
 /// Stands `card`'s row where `onto`'s row stands.
-pub(crate) fn drop_on(duel: &mut Duel, card: ObjectId, onto: ObjectId) -> bool {
+pub fn drop_on(duel: &mut Duel, card: ObjectId, onto: ObjectId) -> bool {
     let order = runs(duel).and_then(|runs| sheet::dropped(&runs, card, onto));
     match (order, duel.interaction.as_mut()) {
         (Some(order), Some(interaction)) => {
@@ -97,7 +97,7 @@ pub(crate) fn drop_on(duel: &mut Duel, card: ObjectId, onto: ObjectId) -> bool {
 }
 
 /// Walks the keyboard one row along the sheet.
-pub(crate) fn walk(duel: &mut Duel, later: bool) -> bool {
+pub fn walk(duel: &mut Duel, later: bool) -> bool {
     let at = duel
         .interaction
         .as_ref()

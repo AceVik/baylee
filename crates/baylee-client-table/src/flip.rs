@@ -175,7 +175,7 @@ impl Plugin for FlipPlugin {
 }
 
 /// Adds [`FlipPlugin`] unless another plugin already did.
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     if !app.is_plugin_added::<FlipPlugin>() {
         app.add_plugins(FlipPlugin);
     }
@@ -217,7 +217,7 @@ pub fn rest_transform(reading: Reading) -> UiTransform {
 
 /// Advances every flip and writes the two sides.
 #[allow(clippy::float_cmp)] // exact: a write is skipped only when nothing would change
-pub(crate) fn turn(
+pub fn turn(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     prefs: Option<Res<crate::prefs::Prefs>>,

@@ -4,10 +4,10 @@ use bevy::{
     sprite::{BorderRect, TextureSlicer},
     ui::widget::NodeImageMode,
 };
-pub(crate) mod glint;
+pub mod glint;
 
 #[derive(Component, Clone, Copy)]
-pub(crate) enum Decor {
+pub enum Decor {
     Frame,
     Shelf,
 }
@@ -17,7 +17,7 @@ struct Art([Option<Handle<Image>>; 2]);
 
 const PATHS: [&str; 2] = ["tower/shop-frame.png", "tower/shop-shelf.png"];
 
-pub(crate) fn install(app: &mut App) {
+pub fn install(app: &mut App) {
     crate::sound::tower::install(app);
     if app.world().contains_resource::<AssetServer>() && !app.world().contains_resource::<Art>() {
         let preloaded = {

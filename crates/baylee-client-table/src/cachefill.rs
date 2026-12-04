@@ -19,7 +19,7 @@ use baylee_client_core::cachefill::{Progress, Steering};
 #[cfg(not(target_arch = "wasm32"))]
 pub mod courier;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-pub(crate) mod worker;
+pub mod worker;
 
 /// Starts the workers. Only a player's client calls this
 /// (`standalone::run`), so no test and no bench fetches anything; and never a
@@ -42,7 +42,7 @@ pub fn steer(steering: Steering) {
     // A driven client has no workers ([`start`]): left to say it is checking
     // for ever, it would stand the header's mark in every photograph. Nor do
     // the lobby's tests, whose apps would steer one process-wide fill at once.
-    if !cfg!(any(test, feature = "dev-control")) {
+    if !cfg!(any(test, feature = "test-support", feature = "dev-control")) {
         courier::shared().with(|fill, now| fill.steer(steering, now));
     }
 }
