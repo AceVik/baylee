@@ -52,6 +52,13 @@ pub(crate) enum List {
     TableRules,
     /// A Daily or Weekly task's ranking, beside the page it stands on.
     Standings,
+    /// The chair sheet of a room (a language model's adapter, model, effort
+    /// and deck).
+    ChairSheet,
+    /// The open select's menu (`menus::draw_select`): where its rows were
+    /// left while the page behind it is rebuilt, and from the top again for
+    /// the next menu opened.
+    Menu,
 }
 
 /// Where each list was left, across rebuilds of the node tree.
@@ -90,6 +97,8 @@ pub(crate) struct Scrolled {
     deck_picker: f32,
     table_rules: f32,
     standings: f32,
+    chair_sheet: f32,
+    menu: f32,
     /// The lists whose bar stood when they were last laid out, a bit each
     /// ([`Self::bar`]).
     bars: u64,
@@ -141,6 +150,8 @@ impl Scrolled {
             List::DeckPicker => self.deck_picker,
             List::TableRules => self.table_rules,
             List::Standings => self.standings,
+            List::ChairSheet => self.chair_sheet,
+            List::Menu => self.menu,
         }
     }
 
@@ -174,6 +185,8 @@ impl Scrolled {
             List::DeckPicker => self.deck_picker = at,
             List::TableRules => self.table_rules = at,
             List::Standings => self.standings = at,
+            List::ChairSheet => self.chair_sheet = at,
+            List::Menu => self.menu = at,
         }
     }
 }

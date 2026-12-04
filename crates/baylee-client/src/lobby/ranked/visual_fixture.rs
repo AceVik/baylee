@@ -212,6 +212,51 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
     true
 }
 
+/// Seats the fixture's account as the host of a waiting room with one guest
+/// and two open chairs: the room page and its chair sheets, with no gateway
+/// behind them. Only after [`populate`].
+pub(crate) fn host_room(state: &mut LobbyState) -> bool {
+    if !enabled() || !fixture_session(state) {
+        return false;
+    }
+    let seat = |n: u32, who: Option<&str>, you: bool| GameSeat {
+        seat: n,
+        host: you,
+        taken: who.is_some(),
+        player: who.map(str::to_string),
+        you,
+        ready: who.is_some() && !you,
+        ..default()
+    };
+    let id = Uuid::now_v7().to_string();
+    let room = GameSummary {
+        id: id.clone(),
+        name: "Abendrunde".into(),
+        host: Some("Laurel#0001".into()),
+        yours: true,
+        state: "waiting".into(),
+        seats: vec![
+            seat(0, Some("Laurel#0001"), true),
+            seat(1, Some("Mistral#0042"), false),
+            seat(2, None, false),
+            seat(3, None, false),
+        ],
+        ..default()
+    };
+    state
+        .lobby
+        .apply(LobbyEvent::Games(GameListing::of(vec![room])));
+    state.lobby.apply(LobbyEvent::Seated(
+        baylee_client_core::lobby::SeatHandover {
+            game_id: id,
+            seat: 0,
+            seat_token: String::new(),
+            local: false,
+        },
+    ));
+    true
+}
+
 pub(super) fn reply(state: &mut LobbyState, action: Action) -> bool {
     if !matches!(action, Action::Join | Action::Cancel) || !enabled() || !fixture_session(state) {
         return false;

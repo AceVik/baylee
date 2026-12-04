@@ -374,7 +374,10 @@ fixture session (`BAYLEE_E2E_RANKED_FIXTURE=1`, `POST /shell
 forty-two, nine and no rows, the account's progress, its badges, a hint and
 the listing switch) after `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (150 ms unless
 set): what a page does between a press and its answer is what it is for. It
-seats nobody.
+seats nobody. `POST /shell {"hosted_room":true}` after it does: the
+fixture's account then hosts a waiting room with one guest and two open
+chairs (`ranked/visual_fixture.rs`, `host_room`), which is the room page and
+a chair's sheet (`Room(OpenChair(0, 2))`) with no gateway behind them.
 
 The isolated native check is `cargo dev central client --monitor 1 --challenges`.
 Build the dev-control client and the `challenge` publisher first. It runs the real

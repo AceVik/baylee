@@ -512,6 +512,12 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         if !matches!(
             *press,
             Press::Settings(SettingsPress::Seat(_) | SettingsPress::SeatKey(_))
+                | Press::Room(RoomPress::Chair(
+                    _,
+                    crate::tableseats::ChairPress::KeyFocus
+                        | crate::tableseats::ChairPress::KeyKeep
+                        | crate::tableseats::ChairPress::KeyForget
+                ))
         ) && state.seat.typing()
         {
             state.seat.blur();

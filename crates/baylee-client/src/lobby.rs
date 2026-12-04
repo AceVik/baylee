@@ -428,6 +428,21 @@ impl LobbyState {
         self.settings.is_open()
     }
 
+    /// Puts the room's chair sheet away, whichever it is: what a language
+    /// model's sheet was choosing goes with it (nothing was started for
+    /// it), and so do its open select and the caret in its key box.
+    pub(crate) fn close_chair(&mut self) {
+        self.chair_sheet = None;
+        self.hosted_sheet = false;
+        self.llm.close_draft();
+        if self.menu.is_some_and(menus::ShellMenu::over_a_sheet) {
+            self.menu = None;
+        }
+        if self.seat.typing() {
+            self.seat.blur();
+        }
+    }
+
     /// Whether the settings screen is up over a table (`table_settings`).
     #[must_use]
     pub(crate) fn settings_over_table(&self) -> bool {
@@ -1300,6 +1315,7 @@ pub(crate) mod scrollbars;
 
 pub(crate) mod button_style;
 
+mod form;
 mod localization;
 pub(crate) mod memorial;
 mod menus;

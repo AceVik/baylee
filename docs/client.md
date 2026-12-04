@@ -4103,8 +4103,9 @@ A third host plays a replay: `ReplayHost` (`src/replay/host.rs`), see
 §"Replays".
 
 New ordinary and practice tables disable automatic loop detection. The Create
-table sheet's Adjust section offers Off, break once (house rule), or draw on a
-mandatory endless loop, with localized explanations and keyboard stops. The
+table sheet's Adjust box (under *Starting rules*) offers Off, break once
+(house rule), or draw on a mandatory endless loop under the caption *Loops*,
+with localized explanations and keyboard stops. The
 setting follows the same room configuration and readiness rules online and
 offline. The local engine selects the static policy once; restart and local
 replay select the policy in the record. A desktop restart is reconstructed in
@@ -5161,10 +5162,26 @@ has the wire.
 
 A host's room offers a language model in every chair not taken (`→ language
 model`), on a desktop at a gateway only: offline the house plays alone, and a
-browser or phone starts no process. The chair is opened and its card carries
-the editor (`lobby/room/llm.rs`): profile, model (label and exact id), the
-efforts that model takes, the deck it brings, and keeping the choice as the
-profile's. The client then starts a tethered seat bridge for the chair once
+browser or phone starts no process. The press opens the chair's sheet
+(`lobby/room/chair.rs`; owner, 04.12.2026), a form like the Create-table
+sheet's (`lobby::form`): the adapter with *Add* beside it, its access (the
+CLI found on this machine, the local server answering, or the key box of an
+API's address), the model, the effort, the deck, and what this computer has.
+Each choice is one dropdown (`controls::select`; its rows are a menu drawn
+over the sheet by `menus::draw_select`, as wide as the select, scrolling
+past ten rows, the chosen row lit and in view), where the chair's card used
+to carry a chip per profile, model and effort. The client looks for the
+agent CLIs itself (`client-core::llmseat::detect`, `seatbin::look_for_cli`,
+off the frame) and offers the ones it found to add; an adapter is added and
+its key kept in the sheet, without a visit to Settings. The sheet chooses on
+a draft (`client-core::llmseat::chair::ChairDraft`): nothing is planned and
+no process starts until *Seat*, and Cancel, the cross, the scrim or `Esc`
+forget it (`Esc` first leaves the key box, then closes an open menu, then
+the sheet). Nothing in the sheet moves the rows under it: what cannot be
+chosen yet is drawn off in its place with its reason, and a line under a
+control keeps its height whether it has words or not.
+
+The client then starts a tethered seat bridge for the chair once
 the gateway lists it open, and holds it by its stdin (`tableseats.rs`;
 `client-core::llmseat::seating` decides which bridges to start and stop, and
 is where the tests are). Closing the room, removing the model or quitting the
@@ -13200,6 +13217,40 @@ table, and *Mixed*/*Gemischt* where the list, the room's title and its rules
 rail name a table's format (`play::table_format`, `shelf::format_label`).
 Edit rules over a mixed room reads it back as Mixed, and Apply keeps or clears
 it with the template chosen.
+
+**The Create-table sheet is a form (owner, 04.12.2026).** It was four titled
+sections, each with a sentence of its own, and at 1440 × 900 its lower half
+scrolled out of sight. It is now one form (`play/create.rs` on `lobby::form`,
+which the chair's sheet shares, so the two read alike): the captions in one
+column down the sheet, what each sets beside it, in the order *Name*,
+*Players* (and what the seats come to), *Template* (four tiles, each its mark
+over its name, the chosen one lit and ticked; what a template brings is its
+hover hint and the second line of the next row), *Starting rules* (the
+template's rules in a line, *Adjust* beside it), and at a gateway *Access*
+(the password, and *Allow spectators* as a toggle) and *Clock*. Offline the
+last two are not drawn. *Adjust* opens a quiet box in place (`form::inset`):
+life and free mulligans as steppers side by side, the loop rule as a
+segmented control, and the chosen rule's sentence in a line that keeps two
+lines' height. The assistant's prompt, where Central offers it, stands above
+the form, and the wand marks a field it filled after that field's caption
+(`create_assist::caption`). At 1440 × 900 and the default text step
+everything is in view without scrolling, *Adjust* open included (the sheet
+then stands from 96 to 852 of the window's 900; the e2e `loop_rule_picker`
+reads the loop rule at the desktop floor and at a laptop's size). On a phone and a compact window the captions
+stand over their controls (`form::stacked`) and the tiles two to a row.
+Choosing in the form never moves a row under the choice: a row is at least a
+control high, a line under a control holds its height empty, and the chosen
+tile's wider border is taken from its padding.
+
+**A sheet's scrollbar never changes the sheet's width.** A sheet body that
+may scroll (`surfaces::sheet_box_headed`, `sheet_box_with`) used to stand its
+bar beside the content and take it out of the layout while nothing ran over
+(`scrollbars::band_when_needed`). A sheet is rebuilt at every press in it,
+and each rebuild began with the bar out, so for one frame the content was a
+bar wider: the sheet "flickered in width" at every click (owner,
+04.12.2026). The bar now lies over the content's own right padding
+(`scrollbars::band_overlaid`: absolute, `StableGutter`), shown and hidden by
+`Visibility` alone, so no frame lays the content out at another width.
 
 The sheet's clock (create only) is a stepper over the gateway's fourteen
 clocks (`GET /auth/config`, `docs/protocol.md` §"Which clock a table plays

@@ -399,6 +399,13 @@ fn shell_knobs(
             let populated = crate::lobby::ranked::visual_fixture::populate(lobby);
             said.push(format!("\"ranked_lobby\":{populated}"));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if field(body, "hosted_room") == Some("true")
+            && let Some(lobby) = lobby.as_mut()
+        {
+            let hosted = crate::lobby::ranked::visual_fixture::host_room(lobby);
+            said.push(format!("\"hosted_room\":{hosted}"));
+        }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
             use crate::lobby::front::progress::AuthDemo;
             mem.demo = match stage {
