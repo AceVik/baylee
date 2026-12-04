@@ -1001,6 +1001,7 @@ fn every_field_that_decides_the_future_moves_the_snapshot_hash() {
                     object: id,
                     version: 0,
                 },
+                baylee_core::mana::ManaCost::ZERO,
             ));
         }),
         ("extra_turns", |s, _| {

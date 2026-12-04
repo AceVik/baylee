@@ -1028,6 +1028,16 @@ does.
 
 ### Miracle can make its mana after the cast choices
 
+The first actual draw offers its player a private reveal choice immediately,
+including between draws in one instruction. A yes reveals that exact hand
+incarnation and queues a normal, counterable triggered ability; a no leaves
+the card hidden and creates no trigger. The card stays public until that
+ability finishes or the card leaves the hand. The trigger separately offers
+the optional cast on resolution, using the miracle cost captured at the
+draw. A draw during an unfinished spell or ability announcement postpones
+the reveal until that announcement completes or is reversed (CR 121.8),
+while other waiting draw choices can still proceed.
+
 Accepting Miracle no longer requires floating mana. After X and targets,
 `cast_or_make_miracle_mana` opens a mana-only payment window when the pool
 cannot pay and a mana source is available. `PaymentContinuation::Miracle`

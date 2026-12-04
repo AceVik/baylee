@@ -809,6 +809,10 @@ fn hand_zone_grant_miracle_applies_to_first_draw_only() {
     engine
         .apply(me(), PlayerAction::YesNo(true))
         .expect("reveal the granted miracle");
+    // The trigger carries the ability it gained at draw time even if the
+    // granting permanent leaves before that trigger resolves.
+    let grantor = the(&engine, ZoneLocation::Battlefield, aminatou);
+    move_to_gy(&mut engine, grantor);
     walk_auto(&mut engine, |e| {
         matches!(e.pending(), Pending::YesNo {
             player,

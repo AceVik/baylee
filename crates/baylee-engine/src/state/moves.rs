@@ -1955,10 +1955,10 @@ impl GameState {
         // revealed and cast for its miracle cost — the engine offers it.
         if first_of_turn
             && let Some(&card) = drawn.first()
-            && self.miracle_cost_in_hand(player, card).is_some()
+            && let Some(cost) = self.miracle_cost_in_hand(player, card)
             && let Some(reference) = self.source_identity(card)
         {
-            self.pending_miracle.push_back((player, reference));
+            self.pending_miracle.push_back((player, reference, cost));
         }
         if !drawn.is_empty() {
             let drawn_this_turn_after = already.saturating_add(drawn.len() as u32);
