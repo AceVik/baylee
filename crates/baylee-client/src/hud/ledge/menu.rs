@@ -107,19 +107,24 @@ const MENU_PAD_Y: f32 = 8.0;
 /// Between two rows.
 const MENU_ROW_GAP: f32 = 5.0;
 
-/// Metrics for the switches and music controls embedded inside the game menu,
-/// sized to the menu's own [`BUTTON_H`] and [`LABEL_PT`] rather than treating
-/// [`MENU_W`] as a 322-pixel phone window.
-pub(super) const fn menu_metrics() -> crate::lobby::Metrics {
-    crate::lobby::Metrics {
-        frame: crate::lobby::Frame::Compact,
-        text: LABEL_PT,
-        head: LABEL_PT,
-        small: VERSION_PT,
-        tap: BUTTON_H,
-        pad: BUTTON_PAD_X,
-        gap: MENU_ROW_GAP,
-    }
+/// The row the music's controls stand in. The music stands above the table
+/// (it follows the lobby's screens too), so the menu draws the row and the
+/// music fills it the moment it is drawn (`music::fill_the_menu`), at the
+/// menu's own sizes ([`menu_sizes`]).
+#[derive(Component, Debug, Default)]
+pub struct MusicSlot;
+
+/// The row the updater's line stands in (#326), hidden until the updater has
+/// something to say and fills it (`update::keep_the_menu_line`).
+#[derive(Component, Debug, Default)]
+pub struct UpdateSlot;
+
+/// The sizes of what stands embedded in the game menu, its own
+/// [`BUTTON_H`] and [`LABEL_PT`] rather than [`MENU_W`] read as a 322-pixel
+/// phone window: text, small text, the tap height, the padding and the gap.
+#[must_use]
+pub const fn menu_sizes() -> (f32, f32, f32, f32, f32) {
+    (LABEL_PT, VERSION_PT, BUTTON_H, BUTTON_PAD_X, MENU_ROW_GAP)
 }
 
 /// Between the last row and the rule, and between the rule and the version.
@@ -200,8 +205,6 @@ pub struct MenuRevision {
     can_offer_draw: bool,
     /// The interface language, which is every label in here.
     lang: Option<Lang>,
-    /// The updater's notice (#326), which is a line of its own.
-    update: Option<crate::update::Shown>,
     /// The arrangement in effect, from three seats: its row (DESIGN-v8
     /// §2.4).
     arrangement: Option<baylee_client_core::tableview::Arrangement>,
@@ -338,10 +341,9 @@ pub fn sync_menu(
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
     mut revision: ResMut<MenuRevision>,
-    update: Option<Res<crate::update::UpdateNotice>>,
     mut panel: Query<(Entity, Option<&Children>, &Visibility, &mut MenuZoom), With<MenuPanel>>,
     host: Option<Res<crate::InstalledHost>>,
-    lobby: Option<Res<crate::LobbyState>>,
+    behind: Option<Res<crate::outside::Behind>>,
 ) {
     let Ok((panel, standing, seen, mut fold)) = panel.single_mut() else {
         // No panel yet: the overlay has not built its root. The gate is left
@@ -362,14 +364,13 @@ pub fn sync_menu(
         armed: duel.concede_armed,
         can_offer_draw: duel.can_offer_draw(),
         lang: Some(lang),
-        update: update.as_ref().and_then(|u| u.shown.clone()),
         arrangement: (crate::arrangement::seat_count(&duel) >= 3).then_some(duel.arrangement),
         house: host
             .as_deref()
             .is_some_and(|h| h.0.link() == crate::host::LinkState::Local),
-        tower: lobby.as_deref().is_some_and(crate::lobby::echoes::current)
+        tower: behind.as_deref().is_some_and(|b| b.tower_run)
             || crate::hud::tower::available(&duel),
-        settings: lobby.is_some(),
+        settings: behind.as_deref().is_some_and(|b| b.lobby),
         watching: duel.watching,
         replay: duel.replay.is_some(),
         leaving: duel.leave_armed,
@@ -572,15 +573,20 @@ pub fn sync_menu(
     }
     crate::hud::add_child_if_alive(&mut commands, panel, settings_row);
 
-    let music = crate::music::controls(&mut commands, &fonts, menu_metrics(), lang);
+    let music = commands.spawn((MusicSlot, Node::default())).id();
     crate::hud::add_child_if_alive(&mut commands, panel, music);
     let priority = priority_switch(&mut commands, &fonts);
     crate::hud::add_child_if_alive(&mut commands, panel, priority);
-    if let Some(line) =
-        crate::update::menu_line(&mut commands, &fonts, lang, update.as_deref(), VERSION_PT)
-    {
-        crate::hud::add_child_if_alive(&mut commands, panel, line);
-    }
+    let line = commands
+        .spawn((
+            UpdateSlot,
+            Node {
+                display: Display::None,
+                ..default()
+            },
+        ))
+        .id();
+    crate::hud::add_child_if_alive(&mut commands, panel, line);
     for part in version_block(&mut commands, &fonts, lang) {
         crate::hud::add_child_if_alive(&mut commands, panel, part);
     }

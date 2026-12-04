@@ -38,6 +38,8 @@ use baylee_core::ids::PlayerId;
 use baylee_core::preset::Finish;
 use baylee_engine::win::GameResult;
 use bevy::input::keyboard::{Key, KeyboardInput};
+// The lobby's tests write wheels in lines and pixels.
+#[cfg(test)]
 use bevy::input::mouse::MouseScrollUnit;
 use bevy::prelude::*;
 
@@ -424,6 +426,21 @@ impl LobbyState {
     #[must_use]
     pub(crate) fn settings_open(&self) -> bool {
         self.settings.is_open()
+    }
+
+    /// Puts the room's chair sheet away, whichever it is: what a language
+    /// model's sheet was choosing goes with it (nothing was started for
+    /// it), and so do its open select and the caret in its key box.
+    pub(crate) fn close_chair(&mut self) {
+        self.chair_sheet = None;
+        self.hosted_sheet = false;
+        self.llm.close_draft();
+        if self.menu.is_some_and(menus::ShellMenu::over_a_sheet) {
+            self.menu = None;
+        }
+        if self.seat.typing() {
+            self.seat.blur();
+        }
     }
 
     /// Whether the settings screen is up over a table (`table_settings`).
@@ -1168,11 +1185,9 @@ mod focusing;
 pub(crate) use focusing::Primary;
 mod header;
 pub(crate) use header::Notice;
+pub(crate) mod front;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod ranked;
-#[cfg(test)]
-pub(crate) use feed::feed_url;
-pub(crate) mod front;
 /// The gateway in words (Settings › Network & Gateway).
 pub(crate) fn gateway_facts(state: &LobbyState, lang: Lang) -> String {
     state.gateway_facts(lang)
@@ -1193,6 +1208,7 @@ mod library_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
 pub(crate) mod offline;
+pub(crate) mod outside;
 mod poolfacts;
 mod press;
 pub(crate) mod preview;
@@ -1286,17 +1302,18 @@ pub(crate) use press::{Press, SharedPress};
 pub(crate) use preview::{HoverCard, hover_of_card, hover_of_entry, hover_of_index};
 pub(crate) use room::RoomPress;
 pub(crate) use scrolling::Scrollable;
-pub(crate) use scrolling::scrolls;
+pub(crate) use scrolling::remember_wheel;
 pub(crate) use scrolling::{List, Scrolled};
 pub(crate) use settings_press::SettingsPress;
 pub(crate) use shell::{Frame, Metrics};
 pub(crate) use widgets::{button, chip, heading, note, panel, print_mark, row, scroller, spacer};
 
-pub(crate) mod deck_frame;
+pub(crate) use crate::deck_frame;
 pub(crate) mod scrollbars;
 
 pub(crate) mod button_style;
 
+mod form;
 mod localization;
 pub(crate) mod memorial;
 mod menus;

@@ -245,6 +245,12 @@ impl Book {
         let meta = self.inventory.iter().find(|r| r.id == item)?.asset;
         self.scoped_image(&AssetScope::Owned { item }, &meta)
     }
+    /// Every picture the book has fetched, with what it is the picture of.
+    pub(crate) fn ready_images(
+        &self,
+    ) -> impl Iterator<Item = (&AssetScope, &AssetMeta, &Handle<Image>)> {
+        self.media.ready()
+    }
     pub(crate) fn scoped_image(
         &self,
         scope: &AssetScope,

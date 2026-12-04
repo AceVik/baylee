@@ -15,6 +15,9 @@ use anyhow::{Result, bail};
 use serde_json::Value;
 use std::fmt;
 
+/// How far inside a scrolling box's edge a control scrolled into view stands.
+const REACH_MARGIN: f32 = 8.0;
+
 /// A rectangle in logical window pixels, from its top-left corner.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -130,6 +133,23 @@ pub enum Clip {
     /// It clips or hides: what lies outside is never drawn (the
     /// window-sized root is one).
     Cut,
+}
+
+/// What a pointer has to do before it can press the middle of a target
+/// ([`Screen::reach`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reach {
+    /// Nothing: the middle is in view.
+    InView,
+    /// Turn the wheel over `over`, the part of a scrolling box that is in
+    /// view, as a player scrolls to a control below or above the fold.
+    Scroll {
+        /// Where the box is drawn, cut to the window.
+        over: Rect,
+        /// How far the box has to scroll, in logical pixels: positive on
+        /// towards its end (the content moves up), negative back.
+        by: f32,
+    },
 }
 
 /// Which harness list a control came from.
@@ -536,6 +556,82 @@ impl Screen {
                     .join("; ")
             ),
         }
+    }
+
+    /// Where a target is, and what a pointer has to do before it can press
+    /// its middle there. A control below the fold of a scrolling box is
+    /// drawn, and listed, under whatever covers that part of the window (a
+    /// sheet's footer): a click on its middle presses that instead, which is
+    /// a guess (04.12.2026: the Create-table sheet's Adjust lay under its
+    /// footer, a pixel above Open table). So its box is to be scrolled
+    /// first ([`Reach::Scroll`]). A middle that a box cuts off for good, or
+    /// that a box scrolls sideways, is refused: no wheel brings it back.
+    /// A card or a point is not in the lobby's tree and is always in view.
+    pub fn reach(&self, target: &Target) -> Result<(Rect, Reach)> {
+        let rect = self.locate(target)?;
+        let Some(index) = self.node_at(rect) else {
+            return Ok((rect, Reach::InView));
+        };
+        let (x, y) = rect.centre();
+        let mut at = self.nodes[index].parent;
+        while let Some(parent) = at {
+            let outer = &self.nodes[parent];
+            at = outer.parent;
+            let across = x < outer.rect.x || x > outer.rect.right();
+            if across && let Some(clip) = outer.clip_x {
+                bail!(
+                    "{target} at {rect} is out of reach: the box at {} {} its middle off sideways",
+                    outer.rect,
+                    if clip == Clip::Scroll {
+                        "scrolls"
+                    } else {
+                        "cuts"
+                    }
+                );
+            }
+            let down = y < outer.rect.y || y > outer.rect.bottom();
+            match (down, outer.clip_y) {
+                (true, Some(Clip::Scroll)) => {
+                    // The middle at most half the box from the edge it comes
+                    // in at, a whole control in view where the box holds one.
+                    let room = (rect.h / 2.0 + REACH_MARGIN).min(outer.rect.h / 2.0);
+                    let by = if y > outer.rect.bottom() {
+                        y - (outer.rect.bottom() - room)
+                    } else {
+                        y - (outer.rect.y + room)
+                    };
+                    let over = outer.rect.overlap(&self.window());
+                    return Ok((rect, Reach::Scroll { over, by }));
+                }
+                (true, Some(Clip::Cut)) => bail!(
+                    "{target} at {rect} is out of reach: the box at {} cuts its middle off",
+                    outer.rect
+                ),
+                _ => {}
+            }
+        }
+        Ok((rect, Reach::InView))
+    }
+
+    /// The shown node drawn exactly where a target was found: a control's
+    /// hit area first, else a label's or a text's node.
+    fn node_at(&self, rect: Rect) -> Option<usize> {
+        let same = |node: &Node| {
+            (node.rect.x - rect.x).abs() < 0.5
+                && (node.rect.y - rect.y).abs() < 0.5
+                && (node.rect.w - rect.w).abs() < 0.5
+                && (node.rect.h - rect.h).abs() < 0.5
+        };
+        let shown = || {
+            self.nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, node)| !node.hidden && same(node))
+        };
+        shown()
+            .find(|(_, node)| node.pressable)
+            .or_else(|| shown().next())
+            .map(|(index, _)| index)
     }
 
     /// What a test could have meant instead, for a target that matched nothing.

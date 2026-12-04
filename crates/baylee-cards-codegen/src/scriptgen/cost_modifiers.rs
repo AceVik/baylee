@@ -630,15 +630,22 @@ impl Tx<'_> {
                 perm_parts.push(alt);
             }
         }
-        if !saw_you || perm_parts.is_empty() {
+        if !saw_you {
             return self.deny("static ability `S: Mode$ RaiseCost`".into());
         }
-        let joined = perm_parts.join(",");
-        let perm_expr = self.filter_expr(&joined)?;
-        let perm_ref = if simple_const_filter(&perm_expr) {
-            format!("&{perm_expr}")
+        let perm_ref = if perm_parts.is_empty() {
+            "&Filter::Not(&Filter::Any)".to_string()
         } else {
-            format!("&{}", self.body.filter_static("TARGET_COST", &perm_expr))
+            if perm_parts.iter().any(|alt| {
+                !alt.split_once('.').is_some_and(|(_, qualifiers)| {
+                    qualifiers
+                        .split('+')
+                        .any(|atom| atom.trim() == "inZoneBattlefield")
+                })
+            }) {
+                return self.deny("static ability `S: Mode$ RaiseCost`".into());
+            }
+            self.parse_target_cost_filter(&perm_parts.join(","), false)?
         };
         self.body.abilities.push(Self::format_static_expr(
             "Filter::Any",

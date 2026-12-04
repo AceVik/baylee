@@ -179,7 +179,14 @@ fn send_at_once(stream: &mut tokio::net::TcpStream) {
 /// to `BAYLEE_PORT_FILE` when one is named.
 fn announce(address: SocketAddr) {
     let port = address.port();
-    tracing::info!(%address, port, "baylee-gateway listening");
+    // The build, so a log read days later says which code answered: which
+    // build failed the Daily and Weekly starts of 30.11.2026 was in no log.
+    tracing::info!(
+        %address,
+        port,
+        version = baylee_build::short(),
+        "baylee-gateway listening"
+    );
     if let Some(path) = std::env::var_os("BAYLEE_PORT_FILE") {
         write_port_file(std::path::Path::new(&path), port)
             .unwrap_or_else(|e| panic!("BAYLEE_PORT_FILE {}: {e}", path.display()));

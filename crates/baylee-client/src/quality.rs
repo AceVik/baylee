@@ -254,6 +254,11 @@ pub const DESKTOP_WINDOW: bool = !cfg!(any(
 #[derive(Component)]
 pub struct FrameRateCounter;
 
+/// A tile standing in the window's top-left corner (the front door's
+/// *Support Baylee* tile): the frame-rate counter stands below it.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) struct CornerTile;
+
 /// Shows the counter while the setting asks for it: the frame time and the
 /// rate, averaged over about half a second.
 #[allow(clippy::too_many_arguments)]
@@ -264,11 +269,7 @@ fn show_frame_rate(
     fonts: Option<Res<crate::hud::UiFonts>>,
     mut counters: Query<(Entity, &mut Text, &mut Node), With<FrameRateCounter>>,
     mut average: Local<(f32, f32)>,
-    tiles: Query<(
-        &crate::lobby::front::door::CornerTile,
-        &ComputedNode,
-        &UiGlobalTransform,
-    )>,
+    tiles: Query<(&ComputedNode, &UiGlobalTransform), With<CornerTile>>,
     bars: Query<(&ComputedNode, &UiGlobalTransform), With<crate::shellkit::header::HeaderSurface>>,
 ) {
     let want = in_use.0.show_frame_rate;
@@ -291,10 +292,8 @@ fn show_frame_rate(
     // never covers the Baylee logo or top-bar controls.
     let tile_top = tiles
         .iter()
-        .filter(|(tile, node, _)| {
-            tile.corner == crate::lobby::front::door::Corner::Left && node.size().y > 0.0
-        })
-        .map(|(_, node, at)| frame_rate_top(node, at, 4.0))
+        .filter(|(node, _)| node.size().y > 0.0)
+        .map(|(node, at)| frame_rate_top(node, at, 4.0))
         .fold(4.0_f32, f32::max);
     let top = bars
         .iter()
@@ -478,7 +477,7 @@ fn note_hidden(mut watch: ResMut<Watch>, mut occluded: MessageReader<WindowOcclu
 fn watched_from_behind() -> bool {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
     {
-        crate::devctl::passive()
+        crate::harness::passive()
     }
     #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
     {
@@ -1230,8 +1229,6 @@ mod tests {
 
     #[test]
     fn frame_rate_counter_sits_below_header_strip_and_front_corner_tile() {
-        use crate::lobby::front::FrontPress;
-        use crate::lobby::front::door::{Corner, CornerTile};
         use crate::shellkit::header::HeaderSurface;
 
         let mut app = App::new();
@@ -1294,10 +1291,7 @@ mod tests {
         let corner = app
             .world_mut()
             .spawn((
-                CornerTile {
-                    corner: Corner::Left,
-                    press: FrontPress::Donate,
-                },
+                CornerTile,
                 ComputedNode {
                     size: Vec2::new(160.0, 80.0),
                     inverse_scale_factor: 1.0,

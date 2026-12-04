@@ -22,7 +22,7 @@ pub(crate) fn deck_row(
     let (is_deck_fav, is_global_fav) = super::pool::fav_flags(state, prefs, &card.english_name);
     let m = kit.m;
     let height = pitch - m.scaled(4.0);
-    let hover = crate::towerprints::hover(deck, card, Some(&entry.print), state.lobby.lang());
+    let hover = crate::buildui::print_hover(deck, card, Some(&entry.print), state.lobby.lang());
     let mut row_node = frame(kit, top, height);
     row_node.column_gap = m.px(6.0);
     let row = commands

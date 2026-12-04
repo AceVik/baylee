@@ -985,11 +985,12 @@ fn the_raised_controls_stand_down_under_the_settings() {
     use crate::hud::peeks::{PeekColumn, PeeksRevision, sync_peeks};
 
     for over in [false, true] {
-        let mut lobby = crate::LobbyState::new();
-        crate::lobby::table_settings::stand_over_table(&mut lobby);
-        if !over {
-            crate::lobby::table_settings::close(&mut lobby);
-        }
+        // What the lobby tells the table (`lobby::outside`): the settings
+        // stand over it, or were put away.
+        let outside = crate::outside::OuterKeys {
+            settings_over_table: over,
+            ..Default::default()
+        };
         let mut app = App::new();
         app.add_plugins(bevy::state::app::StatesPlugin)
             .insert_state(DuelPhase::Playing)
@@ -999,7 +1000,7 @@ fn the_raised_controls_stand_down_under_the_settings() {
             .init_resource::<SwitcherRevision>()
             .init_resource::<PeeksRevision>()
             .init_resource::<HandTabRevision>()
-            .insert_resource(lobby)
+            .insert_resource(outside)
             .add_systems(Update, (sync_switcher, sync_peeks, sync_hand_tab));
         // A phone held sideways for the hand tab (`TableFrame::of`: under
         // 500 tall); the switcher reads the frame the arrangement measured

@@ -82,10 +82,6 @@ fn cmc_var_atoms_map_only_exact_dsl_predicates_and_refuse_others() {
         "Name:Bad4\nManaCost:4\nTypes:Creature\nPT:3/3\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ E\n\
          SVar:E:DB$ Destroy | ValidTgts$ Artifact.cmcLEX\nSVar:X:Count$ColorsSpent\n",
-        // Self-sacrifice with `Count$CardCounters.*`: `eval.rs` reads live counters (0).
-        "Name:Bad5\nManaCost:2\nTypes:Artifact\n\
-         A:AB$ DestroyAll | Cost$ T Sac<1/CARDNAME> | ValidCards$ Permanent.nonLand+cmcEQX\n\
-         SVar:X:Count$CardCounters.CHARGE\n",
         // `SpellCast` self-trigger does not populate `x_value` like `Trigger::ETB`.
         "Name:Bad6\nManaCost:X G G\nTypes:Creature\nPT:0/0\n\
          T:Mode$ SpellCast | ValidCard$ Card.Self | Execute$ E\n\
@@ -93,6 +89,29 @@ fn cmc_var_atoms_map_only_exact_dsl_predicates_and_refuse_others() {
     ] {
         assert!(refused(bad), "expected refusal:\n{bad}");
     }
+}
+
+#[test]
+fn filter_bindings_nonland_sweep_reads_counters_from_sacrificed_source() {
+    let prefix = "Name:Primed Relic\nManaCost:2\nTypes:Artifact\n\
+                  A:AB$ DestroyAll | Cost$ T Sac<1/CARDNAME> | ValidCards$ Permanent.nonLand+cmcEQX\n";
+    for (counter, emitted) in [("CHARGE", "CounterKind::Charge"), ("OIL", "counters::OIL")] {
+        let body = read(&format!("{prefix}SVar:X:Count$CardCounters.{counter}"));
+        let rendered = rendered(&body);
+        assert!(
+            rendered.contains(&format!(
+                "Effect::DestroyAllWithManaValue {{ filter: &Filter::NONLAND, value: Amount::CountersOnSource({emitted}) }}"
+            )),
+            "{rendered}"
+        );
+    }
+    assert!(refused(&format!(
+        "{prefix}SVar:X:Count$CardCounters.UNREGISTERED"
+    )));
+    assert!(refused(&format!(
+        "{} | NoRegen$ True\nSVar:X:Count$CardCounters.CHARGE",
+        prefix.trim_end()
+    )));
 }
 
 #[test]
@@ -554,10 +573,10 @@ fn choose_color_animate_or_colors_attached_and_subability() {
 #[test]
 fn strict_refusals_for_ambiguous_atoms_and_non_paper_scripts() {
     for bad in [
-        // `YouCtrl$GreatestCardToughness` has no max-toughness `Filter`/`Amount`.
+        // The greatest-toughness reader scans the battlefield.
         "Name:BadGreatest\nManaCost:2 G\nTypes:Sorcery\n\
          A:SP$ Draw | Defined$ You | NumCards$ X\n\
-         SVar:X:Count$Valid Creature.YouCtrl$GreatestCardToughness\n",
+         SVar:X:Count$ValidGraveyard Creature.YouOwn$GreatestCardToughness\n",
         // `AddKeyword$ Flash` on stack static stays refused (not a stack-live keyword).
         "Name:BadWasCastStatic\nManaCost:3 U\nTypes:Creature\nPT:2/2\n\
          S:Mode$ Continuous | Affected$ Instant.wasCast | AffectedZone$ Stack | AddKeyword$ Flash\n",

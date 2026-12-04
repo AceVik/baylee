@@ -47,121 +47,39 @@ pub struct TabOrder {
     pub modal: bool,
 }
 
-/// Every table the kit knows, so a stop's table name finds its order.
-pub const TABLES: &[&TabOrder] = &[
-    #[cfg(not(target_arch = "wasm32"))]
-    &crate::lobby::deck_appearance::ORDER,
-    #[cfg(not(target_arch = "wasm32"))]
-    &crate::lobby::advent::ORDER,
-    #[cfg(not(target_arch = "wasm32"))]
-    &crate::lobby::ranked_profile::ORDER,
-    #[cfg(not(target_arch = "wasm32"))]
-    &crate::lobby::invites::ORDER,
-    #[cfg(not(target_arch = "wasm32"))]
-    &crate::lobby::invites::CONFIRM,
-    &super::overlay::OVERLAY_ORDER,
-    &crate::lobby::front::keys::GATEWAY,
-    &crate::lobby::front::keys::SIGN_IN,
-    &crate::lobby::front::keys::CREATE,
-    &crate::lobby::front::keys::GUEST,
-    &crate::lobby::front::keys::NEW_PASSWORD,
-    &crate::lobby::front::keys::TERMS,
-    &crate::lobby::front::keys::ABOUT,
-    &crate::lobby::memorial::ALBUM_ORDER,
-    &crate::settingsui::keys::SETTINGS,
-    &crate::settingsui::keys::PROFILE_SHEET,
-    // The lobby's screens and sheets (WP2, WP3; `lobby::orders`).
-    &crate::lobby::orders::PLAY,
-    #[cfg(not(target_arch = "wasm32"))]
-    &crate::lobby::ranked::ORDER,
-    &crate::lobby::orders::DECKS,
-    &crate::lobby::orders::CHALLENGES,
-    &crate::lobby::orders::CHALLENGE_CONFIRM,
-    &crate::lobby::echoes::keys::ORDER,
-    &crate::lobby::echoes::keys::CONFIRM,
-    &crate::lobby::echoes::keys::INSPECT,
-    &crate::lobby::echoes::keys::REWARD,
-    &crate::hud::tower::keys::ORDER,
-    &crate::lobby::orders::ROOM,
-    &crate::lobby::orders::CREATE,
-    &crate::lobby::orders::HISTORY,
-    &crate::lobby::orders::PREVIEW,
-    &crate::lobby::orders::PICKER,
-    &crate::lobby::orders::CHAIR,
-    &crate::lobby::orders::MENU,
-    &crate::buildui::BUILDER_ORDER,
-    &crate::buildui::BUILDER_SHEET_ORDER,
-    // The report sheet, over the lobby or the table (window B).
-    &crate::report::REPORT,
-    &crate::report::REPORT_CONFIRM,
-    &crate::buildui::cardwindow::CARD_ORDER,
-    #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
-    &super::gallery::GALLERY_ORDER,
-];
+/// Every table the walker knows, so a stop's table name finds its order:
+/// the shell's own (the overlay, the gallery, the tower's inventory) and
+/// each screen's, which the screen's plugin adds ([`register`]; the lobby's
+/// are `lobby::orders::register`).
+#[derive(Resource, Default, Debug)]
+pub struct TabTables(Vec<&'static TabOrder>);
 
-/// The table named `name`.
-#[must_use]
-pub fn table(name: &str) -> Option<&'static TabOrder> {
-    TABLES.iter().copied().find(|t| t.name == name)
-}
-
-/// A focusable control: its table, its name in the table, and — for a
-/// composite — which of its items this is.
-#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct Stop {
-    /// The [`TabOrder`] it belongs to.
-    pub table: &'static str,
-    /// Its name in that table.
-    pub id: &'static str,
-    /// The item within a composite (0 for a plain control).
-    pub item: u8,
-}
-
-impl Stop {
-    /// A plain stop.
+impl TabTables {
+    /// The table named `name`.
     #[must_use]
-    pub const fn new(table: &'static str, id: &'static str) -> Self {
-        Self { table, id, item: 0 }
-    }
-
-    /// Item `item` of the composite `id`.
-    #[must_use]
-    pub const fn item(table: &'static str, id: &'static str, item: u8) -> Self {
-        Self { table, id, item }
+    pub fn table(&self, name: &str) -> Option<&'static TabOrder> {
+        self.0.iter().copied().find(|t| t.name == name)
     }
 }
+
+/// Adds `tables` to the ones the walker knows. A table already known is
+/// known once.
+pub fn register(app: &mut App, tables: &[&'static TabOrder]) {
+    let mut known = app.world_mut().get_resource_or_init::<TabTables>();
+    for table in tables {
+        if known.table(table.name).is_none() {
+            known.0.push(table);
+        }
+    }
+}
+
+pub use baylee_client_kit::focus::{FieldWords, ShellField, Stop};
 
 /// Whether a composite's item holds the composite's place: Tab enters the
 /// composite at the one that does (the selected tab, the chosen radio);
 /// without one, at the first item.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Current(pub bool);
-
-/// A one-line text field the kit edits itself (the gallery's, the `?`
-/// overlay's search). The lobby's fields keep their own editor until their
-/// screens move onto the kit.
-#[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
-pub struct ShellField {
-    /// What is typed.
-    pub value: String,
-    /// Shown while nothing is.
-    pub hint: String,
-}
-
-impl ShellField {
-    /// A field holding `value`, showing `hint` while empty.
-    #[must_use]
-    pub fn new(value: &str, hint: &str) -> Self {
-        Self {
-            value: value.to_string(),
-            hint: hint.to_string(),
-        }
-    }
-}
-
-/// The label inside a field that shows its text (or its hint).
-#[derive(Component)]
-pub struct FieldWords;
 
 /// A screen's own editor has the keys (the settings screen's seat panel,
 /// whose boxes walk with Tab themselves): the walker leaves Tab alone.
@@ -203,6 +121,16 @@ pub struct FocusReport {
 }
 
 pub(super) fn install(app: &mut App) {
+    // The shell's own tables; the screens add theirs.
+    register(
+        app,
+        &[
+            &super::overlay::OVERLAY_ORDER,
+            &crate::hud::tower::keys::ORDER,
+            #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+            &super::gallery::GALLERY_ORDER,
+        ],
+    );
     app.init_resource::<InputFocus>()
         .init_resource::<InputFocusVisible>()
         .init_resource::<FocusReport>()
@@ -216,12 +144,24 @@ pub(super) fn install(app: &mut App) {
             Update,
             (pointer_focus, edit_fields, walk, activate)
                 .chain()
-                .in_set(FocusSystems),
+                .in_set(FocusSystems)
+                .after(crate::outside::TellTheTable),
         )
         // After every system that moves focus this frame (the walker, the
         // overlay that takes it, a screen's initial focus), so the ring and
-        // the report say where it ended up, not where it was.
-        .add_systems(PostUpdate, (draw_ring, report).chain().in_set(FocusVisuals));
+        // the report say where it ended up, not where it was. And after the
+        // frame's visibility is passed down: the report counts the stops
+        // that are shown, and a tree rebuilt this frame is shown only once
+        // its screen's visibility has reached it. Unpinned, the report of a
+        // rebuild frame named the page under a sheet as the active table
+        // whenever it ran first, and the page took the sheet's focus.
+        .add_systems(
+            PostUpdate,
+            (draw_ring, report)
+                .chain()
+                .in_set(FocusVisuals)
+                .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
+        );
 }
 
 /// The kit's focus systems, which the shell's key resolver runs after: a
@@ -246,12 +186,15 @@ fn give_a_ring(added: On<Add<Stop>>, mut commands: Commands) {
 }
 
 /// Whether the shell's screens have the keyboard: no table stands, or the
-/// settings stand over it (`lobby::table_settings`), whose screen walks and
-/// answers as it does in the lobby. Otherwise only a modal kit sheet over
-/// the table does.
-fn table_open(phase: Option<&State<crate::DuelPhase>>, lobby: Option<&crate::LobbyState>) -> bool {
+/// settings stand over it (`lobby::table_settings`, told through
+/// `crate::outside`), whose screen walks and answers as it does in the lobby.
+/// Otherwise only a modal kit sheet over the table does.
+fn table_open(
+    phase: Option<&State<crate::DuelPhase>>,
+    outside: Option<&crate::outside::OuterKeys>,
+) -> bool {
     phase.is_none_or(|p| *p.get() == crate::DuelPhase::Closed)
-        || crate::lobby::table_settings::covers_the_table(lobby)
+        || outside.is_some_and(|o| o.settings_over_table)
 }
 
 /// Bare logical stops in headless tests have no visibility component.
@@ -282,11 +225,11 @@ fn visible_stop(stops: &StopQuery<'_, '_>, entity: Entity) -> Option<(Entity, St
 
 /// The active table among the drawn stops: a modal one if any of its stops
 /// is drawn, else the page's.
-fn active(stops: &[(Entity, Stop)]) -> Option<&'static TabOrder> {
+fn active(stops: &[(Entity, Stop)], tables: &TabTables) -> Option<&'static TabOrder> {
     let drawn = |modal: bool| {
         stops
             .iter()
-            .filter_map(|(_, s)| table(s.table))
+            .filter_map(|(_, s)| tables.table(s.table))
             .find(|t| t.modal == modal)
     };
     drawn(true).or_else(|| drawn(false))
@@ -377,7 +320,8 @@ fn walk(
     mut remembered: ResMut<Remembered>,
     mut last: Local<Option<Entity>>,
     yields: Res<WalkerYields>,
-    lobby: Option<Res<crate::LobbyState>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
+    tables: Res<TabTables>,
 ) {
     if yields.0 {
         keys.clear();
@@ -398,7 +342,7 @@ fn walk(
             last.is_some_and(|e| live_stop(e).is_none())
                 && remembered
                     .0
-                    .is_some_and(|r| active(&drawn).is_some_and(|t| t.name == r.table))
+                    .is_some_and(|r| active(&drawn, &tables).is_some_and(|t| t.name == r.table))
         }
     };
     if lost
@@ -415,8 +359,8 @@ fn walk(
     // as a chooser with a field — the table design's amendment to KEYBOARD
     // §6); the table's own Tab is next phase, and nothing else keeps focus.
     // The settings over a table are the shell's screen (`table_open`).
-    let at_table = !table_open(phase.as_deref(), lobby.as_deref());
-    let order = active(&drawn).filter(|t| t.modal || !at_table);
+    let at_table = !table_open(phase.as_deref(), outside.as_deref());
+    let order = active(&drawn, &tables).filter(|t| t.modal || !at_table);
     // A focused stop that went away (its screen redrew, its sheet closed)
     // leaves nothing focused rather than a dangling entity.
     if focus.get().is_some()
@@ -585,18 +529,18 @@ fn activate(
     off: Query<(), With<super::controls::Disabled>>,
     parents: Query<&ChildOf>,
     codes: Option<Res<ButtonInput<KeyCode>>>,
-    chat: Option<Res<crate::social::ChatUi>>,
     mut out: MessageWriter<Activated>,
-    lobby: Option<Res<crate::LobbyState>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
+    tables: Res<TabTables>,
 ) {
     // The chat's composer holds the keys when it has the caret.
-    if chat.is_some_and(|c| c.holds_keyboard()) {
+    if outside.as_deref().is_some_and(|o| o.chat) {
         keys.clear();
     }
     // At a table a stop answers only inside a modal kit sheet, or on the
     // settings standing over it.
-    let at_table = !table_open(phase.as_deref(), lobby.as_deref());
-    let answers = |stop: &Stop| !at_table || table(stop.table).is_some_and(|t| t.modal);
+    let at_table = !table_open(phase.as_deref(), outside.as_deref());
+    let answers = |stop: &Stop| !at_table || tables.table(stop.table).is_some_and(|t| t.modal);
     // A chord is the shell's, never the focused stop's: `Cmd/Ctrl+Enter` is
     // the room's Start, and taken as Enter it pressed whatever had focus.
     let chord = command_held(codes.as_deref());
@@ -709,11 +653,12 @@ fn report(
     visible: Res<InputFocusVisible>,
     stops: StopQuery<'_, '_>,
     fields: Query<(), With<ShellField>>,
+    tables: Res<TabTables>,
     mut out: ResMut<FocusReport>,
 ) {
     let drawn = visible_stops(&stops);
     let now = FocusReport {
-        table: active(&drawn).map(|t| t.name),
+        table: active(&drawn, &tables).map(|t| t.name),
         stop: focus
             .get()
             .and_then(|f| drawn.iter().find(|(e, _)| *e == f).map(|(_, s)| *s)),
@@ -750,13 +695,20 @@ mod tests {
 
     #[test]
     fn hidden_pages_cannot_take_tab_or_edit_a_field_behind_the_visible_page() {
+        // A page of a screen, as a screen registers its own.
+        const PAGE: TabOrder = TabOrder {
+            name: "page",
+            stops: &["create"],
+            modal: false,
+        };
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_message::<KeyboardInput>();
         install(&mut app);
+        register(&mut app, &[&PAGE]);
         let hidden = app
             .world_mut()
-            .spawn((Stop::new("play", "create"), InheritedVisibility::HIDDEN))
+            .spawn((Stop::new(PAGE.name, "create"), InheritedVisibility::HIDDEN))
             .id();
         let field = app
             .world_mut()
@@ -815,7 +767,7 @@ mod tests {
             .write_message(key(KeyCode::Tab, Key::Tab, None));
         app.update();
         assert_eq!(app.world().resource::<InputFocus>().get(), Some(hidden));
-        assert_eq!(app.world().resource::<FocusReport>().table, Some("play"));
+        assert_eq!(app.world().resource::<FocusReport>().table, Some(PAGE.name));
     }
 
     #[test]

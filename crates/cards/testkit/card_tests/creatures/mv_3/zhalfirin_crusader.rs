@@ -41,8 +41,8 @@ fn attack_and_block(engine: &mut Engine<RegistryLookup>, attacker: ObjectId, blo
         .unwrap();
 }
 
-/// `Zhalfirin Crusader` ({1}{W}{W}, 2/2 Creature — Human Knight,
-/// `Coverage::Partial`) has flanking, giving a non-flanking blocker -1/-1 until
+/// `Zhalfirin Crusader` ({1}{W}{W}, 2/2 Creature — Human Knight)
+/// has flanking, giving a non-flanking blocker -1/-1 until
 /// end of turn.
 #[test]
 fn zhalfirin_crusader_has_flanking_and_shrinks_non_flanking_blocker() {

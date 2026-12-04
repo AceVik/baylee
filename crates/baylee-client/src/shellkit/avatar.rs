@@ -246,6 +246,22 @@ fn face(
     }
 }
 
+/// Whether `handle` is a person's Central handle, `Name#TAG`: a display name
+/// Central accepts and a tag of four to eight hex digits, unpadded past four.
+/// Only such a name has a portrait to wear and a profile to open.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn valid_handle(handle: &str) -> bool {
+    let Some((name, tag)) = handle.rsplit_once('#') else {
+        return false;
+    };
+    (4..=8).contains(&tag.len())
+        && baylee_account::profile::valid_display_name(name)
+        && tag.bytes().all(|b| b.is_ascii_hexdigit())
+        && u32::from_str_radix(tag, 16).is_ok_and(|n| {
+            baylee_account::profile::valid_tag(n) && (tag.len() == 4 || !tag.starts_with('0'))
+        })
+}
+
 /// An avatar `size` logical pixels across for the person `handle` names:
 /// their monogram on their tint, until [`wear_portraits`] lays their picture
 /// in, which it does before the frame is drawn. It takes no pointer: what it

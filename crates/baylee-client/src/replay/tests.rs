@@ -550,6 +550,7 @@ impl Table {
             .init_resource::<Duel>()
             .init_state::<DuelPhase>()
             .add_message::<DuelReport>()
+            .add_message::<crate::Sent>()
             .insert_resource(InstalledHost(Box::new(host_of(source))))
             .add_systems(Update, (crate::poll_host, crate::flush_outbox).chain());
         // `poll_host` reads nothing in `Closed`, where a phase starts.

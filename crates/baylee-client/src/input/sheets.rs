@@ -393,7 +393,7 @@ pub fn preview_resize(
     mut motions: MessageReader<MouseMotion>,
     mut duel: ResMut<Duel>,
     mut settings: ResMut<ClientSettings>,
-    lobby: Option<Res<crate::LobbyState>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
 ) {
     for down in downs.read() {
         if find_in_lineage(down.entity, &resize, &parents).is_some() {
@@ -419,7 +419,7 @@ pub fn preview_resize(
 
     // Command/Alt + Shift + Up/Down resizes too, but not under the settings
     // standing over the table, which have every key (`lobby::table_settings`).
-    if crate::lobby::table_settings::covers_the_table(lobby.as_deref()) {
+    if outside.is_some_and(|o| o.settings_over_table) {
         return;
     }
     let meta = keys.pressed(KeyCode::SuperLeft)

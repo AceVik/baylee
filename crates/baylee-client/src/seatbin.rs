@@ -302,6 +302,67 @@ pub(crate) fn discover_cli_models(
     }
 }
 
+/// Looks for `tool` on this machine: on `PATH` as the bridge reads it, then
+/// where its installer puts it (`llmseat::detect`), and asks the program
+/// found for its version and its models. Always called on a background
+/// thread, never in a frame: it runs the tool (`--version`, bounded as
+/// [`discover_cli_models`] is), and finds nothing in a unit test, where
+/// [`crate::settings::store_is_open`] is false.
+pub(crate) fn look_for_cli(
+    tool: baylee_client_core::llmseat::CliTool,
+) -> crate::tableseats::CliSeen {
+    use crate::tableseats::CliSeen;
+    use baylee_client_core::llmseat::detect;
+    use baylee_client_core::userdirs::{Os, real_env};
+    let nothing = CliSeen {
+        tool,
+        found: None,
+        version: None,
+        models: Vec::new(),
+    };
+    if !crate::settings::store_is_open() {
+        return nothing;
+    }
+    let path: Vec<PathBuf> =
+        std::env::var_os("PATH").map_or_default(|path| std::env::split_paths(&path).collect());
+    let install = detect::install_dirs(Os::current(), &real_env);
+    let Some(found) = detect::locate(
+        tool,
+        std::env::consts::EXE_SUFFIX,
+        &path,
+        &install,
+        &runnable,
+    ) else {
+        return nothing;
+    };
+    let program = found.program.to_string_lossy().into_owned();
+    let version =
+        run_cli_stdout(&program, &["--version"]).and_then(|out| detect::parse_version(&out));
+    let models = discover_cli_models(tool, Some(&program));
+    CliSeen {
+        tool,
+        found: Some(found),
+        version,
+        models,
+    }
+}
+
+/// Whether `path` is a file this user may run, through any links: the
+/// bridge's own test of a program (`baylee-seat`'s `cli::launch::runnable`).
+fn runnable(path: &std::path::Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|meta| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            meta.is_file() && meta.permissions().mode() & 0o111 != 0
+        }
+        #[cfg(not(unix))]
+        {
+            meta.is_file()
+        }
+    })
+}
+
 fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
