@@ -460,7 +460,7 @@ impl GameState {
                     || o.riders
                         .contains(&crate::object::Rider::RevealedFromOpeningHand)
                     || self.miracle_reveals.iter().any(|reveal| {
-                        reveal.revealed
+                        (reveal.revealed || reveal.casting)
                             && reveal.card.object == card
                             && reveal.card.version == o.version
                     })
@@ -488,12 +488,30 @@ impl GameState {
     /// End the original reveal when its trigger leaves; a copied trigger can
     /// still use the captured cost but must not keep the card revealed.
     pub(crate) fn miracle_trigger_leaves(&mut self, ability: ObjectId) {
+        for reveal in &mut self.miracle_reveals {
+            if reveal.original_trigger == Some(ability) {
+                reveal.revealed = false;
+            }
+        }
+        self.prune_miracle_reveals(Some(ability));
+    }
+
+    pub(crate) fn end_miracle_cast(&mut self, card: ObjectId, version: u32) {
+        for reveal in &mut self.miracle_reveals {
+            if reveal.card.object == card && reveal.card.version == version {
+                reveal.casting = false;
+            }
+        }
+        self.prune_miracle_reveals(None);
+    }
+
+    fn prune_miracle_reveals(&mut self, leaving: Option<ObjectId>) {
         let remaining: Vec<_> = self
             .zones
             .list(ZoneLocation::Stack)
             .iter()
             .copied()
-            .filter(|id| *id != ability)
+            .filter(|id| Some(*id) != leaving)
             .filter_map(|id| {
                 let object = self.object(id)?;
                 if !object
@@ -513,13 +531,8 @@ impl GameState {
                 })
             })
             .collect();
-        for reveal in &mut self.miracle_reveals {
-            if reveal.original_trigger == Some(ability) {
-                reveal.revealed = false;
-            }
-        }
         self.miracle_reveals
-            .retain(|reveal| reveal.revealed || remaining.contains(&reveal.card));
+            .retain(|reveal| reveal.revealed || reveal.casting || remaining.contains(&reveal.card));
     }
 
     /// Whether a continuous rule makes every player's hand public.

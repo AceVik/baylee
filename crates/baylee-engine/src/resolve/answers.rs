@@ -597,6 +597,13 @@ pub(super) fn resume_cast_question(
                 .find(|reveal| reveal.card.object == card && reveal.card.version == version)
                 .map(|reveal| reveal.cost)
         {
+            if let Some(reveal) = state
+                .miracle_reveals
+                .iter_mut()
+                .find(|reveal| reveal.card.object == card && reveal.card.version == version)
+            {
+                reveal.casting = true;
+            }
             state.delayed.push(crate::state::DelayedTrigger {
                 controller: res.controller,
                 when: crate::state::DelayedWhen::AsResolutionEnds,

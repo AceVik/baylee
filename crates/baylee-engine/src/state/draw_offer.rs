@@ -1069,6 +1069,7 @@ impl GameState {
             cost,
             original_trigger: None,
             revealed: true,
+            casting: false,
         });
         self.journal.record(GameEvent::Revealed {
             player,

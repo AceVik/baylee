@@ -1663,6 +1663,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// the caster has *answered* something, and that is
     /// [`Self::continue_cast_wizard`]'s to settle.
     pub(crate) fn advance_cast_wizard(&mut self) -> Result<(), EngineError> {
+        let miracle = self.cast_wizard.as_ref().and_then(|wizard| {
+            (wizard.option == Some(CastModeKind::Miracle))
+                .then(|| {
+                    self.state
+                        .object(wizard.card)
+                        .map(|object| (wizard.card, object.version))
+                })
+                .flatten()
+        });
         let result = self.advance_cast_wizard_inner();
         if result.is_err()
             && let Some(wizard) = self.cast_wizard.take()
@@ -1671,6 +1680,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.state.conceal_exiled_card(wizard.card);
             }
             self.unwind_failed_wizard(&wizard);
+        }
+        if result.is_err()
+            && let Some((card, version)) = miracle
+        {
+            self.state.end_miracle_cast(card, version);
         }
         result
     }
@@ -2070,6 +2084,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             if wizard.alternative_cost == Some(CastModeKind::Madness) {
                 self.state.madness_to_graveyard(wizard.card, version);
+            }
+            if wizard.option == Some(CastModeKind::Miracle) {
+                self.state.end_miracle_cast(wizard.card, version);
             }
             return Ok(false);
         }

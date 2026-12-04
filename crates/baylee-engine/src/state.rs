@@ -455,6 +455,7 @@ pub(crate) struct MiracleReveal {
     pub cost: baylee_core::mana::ManaCost,
     pub original_trigger: Option<ObjectId>,
     pub revealed: bool,
+    pub casting: bool,
 }
 
 #[derive(Clone, Debug)]
