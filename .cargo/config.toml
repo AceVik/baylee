@@ -56,6 +56,20 @@ check-client = "check --locked --all-targets -p baylee-client -p baylee-client-k
 [target.'cfg(target_os = "macos")']
 rustflags = ["-Csplit-debuginfo=packed"]
 
+# Windows on Arm. `link.exe` looks for the code sequence of the Cortex-A53's
+# erratum 843419 and stops with LNK1322 ("cannot avoid potential ARM hazard")
+# where it cannot pad one away. The instrumented client of `cargo tools pgo
+# client` met one on the owner's Windows 11 on Arm VM (04.12.2026: link.exe
+# 14.44, `baylee_client.rustls-…-cgu.0.rcgu.o`), and `LINK=/arm64hazardfree`
+# let it link. Any commit can meet one: it hangs on where an ADRP lands
+# against a 4 KiB page. No Windows 10 or 11
+# runs on a Cortex-A53, so the check guards nothing a player has, and
+# `/arm64hazardfree` turns it off. rustc passed the flag itself in 1.88 and
+# took it out again (rust-lang/rust#140758, #141045) because Microsoft does not
+# document it. `link.exe` only: rust-lld reads it as a file name.
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-Clink-arg=/arm64hazardfree"]
+
 [env]
 # re_rav1d's ARM64 SIMD kernels use preprocessed GNU assembly (.S).
 # LLVM emits ARM64 COFF objects for MSVC's librarian and linker.

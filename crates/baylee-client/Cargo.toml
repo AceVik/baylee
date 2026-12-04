@@ -50,6 +50,9 @@ baylee-view.workspace = true
 # AccessibilityNode exposes Bevy 0.20.1's accesskit types directly.
 accesskit = "=0.24.1"
 bevy = { workspace = true, features = ["bevy_clipboard"] }
+# bevy's own wgpu, named for the one question bevy does not let the client
+# ask: which kind of adapter the renderer will get (`gpu::render_settings`).
+wgpu.workspace = true
 getrandom.workspace = true
 zeroize.workspace = true
 baylee-seal.workspace = true

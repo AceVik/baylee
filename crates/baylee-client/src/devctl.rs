@@ -34,7 +34,7 @@
 //! # Protocol
 //!
 //! ```text
-//! GET  /health                     → {"ok":true,"frame":1234,"width":…}
+//! GET  /health                     → {"ok":true,"frame":1234,"width":…,"adapter":{"device_type":"Cpu",…}}
 //! GET  /monitors                   → native monitor indices and physical rectangles
 //! GET  /state                      → the dump below
 //! POST /key      {"name":"Space","shift":false,"hold":false,"release":false}
@@ -1074,7 +1074,16 @@ fn waiting(control: &mut DevControl) -> Vec<Job> {
 /// wrong by a factor of two. The clock is there for the same kind of reason —
 /// a harness that had slowed or stopped the picture and then reconnected
 /// would otherwise have no way to ask what it had left running.
-fn health(frame: u64, window: Option<&Window>, clock: &Time<Virtual>) -> String {
+///
+/// The adapter comes with it for a harness whose limits depend on the
+/// renderer (`cargo tools pgo`'s scenes on a software rasteriser): its name,
+/// backend and device type, `null` before the renderer exists.
+fn health(
+    frame: u64,
+    window: Option<&Window>,
+    clock: &Time<Virtual>,
+    adapter: Option<&bevy::render::renderer::RenderAdapterInfo>,
+) -> String {
     let (w, h, scale) = window.map_or((0.0, 0.0, 0.0), |window| {
         (
             window.width(),
@@ -1090,9 +1099,17 @@ fn health(frame: u64, window: Option<&Window>, clock: &Time<Virtual>) -> String 
         Some(bevy::window::WindowPosition::At(at)) => format!("[{},{}]", at.x, at.y),
         _ => "null".to_owned(),
     };
+    let adapter = adapter.map_or(serde_json::Value::Null, |info| {
+        serde_json::json!({
+            "name": info.name,
+            "backend": format!("{:?}", info.backend),
+            "device_type": format!("{:?}", info.device_type),
+            "software": crate::gpu::is_software(info.device_type),
+        })
+    });
     format!(
         "{{\"ok\":true,\"frame\":{frame},\"width\":{w},\"height\":{h},\"scale\":{scale},\"position\":{position},\
-         \"speed\":{},\"paused\":{},\"on_top\":{on_top}}}",
+         \"speed\":{},\"paused\":{},\"on_top\":{on_top},\"adapter\":{adapter}}}",
         clock.relative_speed(),
         clock.is_paused(),
     )
@@ -1196,9 +1213,11 @@ fn clock_answer(clock: &Time<Virtual>) -> String {
     )
 }
 
-/// What `/perf`, `/hide` and `/msaa` read and switch (`perf`).
+/// What `/perf`, `/hide` and `/msaa` read and switch (`perf`), and the
+/// adapter `/health` names.
 #[derive(bevy::ecs::system::SystemParam)]
 struct Measured<'w, 's> {
+    adapter: Option<Res<'w, bevy::render::renderer::RenderAdapterInfo>>,
     probe: ResMut<'w, perf::Probe>,
     changed: ResMut<'w, changed::Tally>,
     hidden: ResMut<'w, perf::Hidden>,
@@ -1255,7 +1274,7 @@ fn queue_replay_ask(body: &str, commands: &mut Commands) -> String {
 }
 
 /// Drains the request queue once per frame and answers it.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one arm per route
 fn pump(
     mut commands: Commands,
     mut control: ResMut<DevControl>,
@@ -1299,7 +1318,12 @@ fn pump(
         let answer = match job.path.as_str() {
             "/monitors" => window::monitors_json(monitors.as_deref()),
             "/pointer/native" => window::native_pointer(&mut control, &buttons, &mut windows),
-            "/health" => health(control.frame, windows.single().ok().map(|(_, w)| w), &clock),
+            "/health" => health(
+                control.frame,
+                windows.single().ok().map(|(_, w)| w),
+                &clock,
+                measured.adapter.as_deref(),
+            ),
             "/music" => music::preview(&job.body, &mut commands),
             "/state" => {
                 let size = windows

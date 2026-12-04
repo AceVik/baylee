@@ -1930,6 +1930,7 @@ dependencies = [
  "web-time",
  "webbrowser",
  "webpki-roots 1.0.12",
+ "wgpu",
  "windows-sys 0.61.2",
  "winit",
  "winresource",
