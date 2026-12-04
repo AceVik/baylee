@@ -10,7 +10,7 @@ fn hand_to_hand() -> CardIndex {
     card_index("bf45f579-539c-4ffe-89df-4896a394158f")
 }
 
-/// Hand to Hand (`bf45f579-539c-4ffe-89df-4896a394158f`) — {2}{R} Enchantment (Partial):
+/// Hand to Hand (`bf45f579-539c-4ffe-89df-4896a394158f`) — {2}{R} Enchantment:
 /// "During combat, players can't cast instant spells or activate abilities that aren't mana abilities."
 #[test]
 fn hand_to_hand_prevents_players_from_casting_instants_during_combat() {
