@@ -115,6 +115,19 @@ every client, so `wire::decode` and `apply` hold both to the same rules:
 made-up patches, and `engine-server/src/tests/hostile.rs` sends the frames through
 the engine's own door.
 
+## The two Miracle choices (view 116)
+
+The player who draws a card with miracle may reveal it as their first actual
+draw that turn, before the next draw begins. Only that player's choice request
+carries `YesNoPrompt::RevealForMiracle`. Revealing the card creates a triggered
+ability. `YesNoPrompt::Miracle` is the separate choice to cast for the miracle
+cost when that ability resolves (CR 702.94a). Both questions use `PlayerAction::YesNo`.
+
+The new prompt's tag is appended in the opaque `ChoiceRequest.pending` payload.
+Live clients check view 116 and transport stays on protocol 70. View 115 replay
+tapes remain readable because their recorded snapshots have the same schema and
+the tape only records the final game-over prompt.
+
 ## Playing the library top for life (view 91)
 
 `Modifier::LookAtLibraryTop` is a private inspection permission, not a public

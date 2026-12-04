@@ -21,6 +21,32 @@ pub(crate) const ME: PlayerId = PlayerId::new(0);
 pub(crate) const THEM: PlayerId = PlayerId::new(1);
 
 #[test]
+fn the_miracle_menu_names_the_card_and_the_current_decision() {
+    use baylee_engine::choice::YesNoPrompt;
+
+    let (mut view, log) = board();
+    let hand_card = in_hand(93, "Temporal Mastery");
+    let card = hand_card.id;
+    view.hand.push(hand_card);
+    let wake = |prompt| {
+        let pending = Pending::YesNo {
+            player: ME,
+            prompt,
+            source: None,
+        };
+        let request = request(view.clone(), pending, log.clone());
+        Narrator::new(&request.context)
+            .wake(&request, &[], None)
+            .text
+    };
+
+    let revealing = wake(YesNoPrompt::RevealForMiracle { card });
+    assert!(revealing.contains("Reveal Temporal Mastery #93 for miracle?"));
+    let casting = wake(YesNoPrompt::Miracle { card });
+    assert!(casting.contains("Cast Temporal Mastery #93 for its miracle cost?"));
+}
+
+#[test]
 fn tower_potion_menu_names_its_charge_and_effect() {
     let (mut view, log) = board();
     let mut potion = token(93, 0, "Tower Healing Potion", 0, 0);
