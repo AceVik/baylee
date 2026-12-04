@@ -887,8 +887,11 @@ fn strips(
         let bar = kit_header::strip(commands, kit, &strip.sentence(lang), &actions);
         commands.entity(root).add_child(bar);
     }
-    if state.update_required() && matches!(state.lobby.screen(), Screen::Table) {
-        let bar = kit_header::strip(commands, kit, Phrase::ShellUpdateRequired.text(lang), &[]);
+    if let Some(behind) = state
+        .version_behind()
+        .filter(|_| matches!(state.lobby.screen(), Screen::Table))
+    {
+        let bar = kit_header::strip(commands, kit, behind.strip().text(lang), &[]);
         commands.entity(root).add_child(bar);
     }
 }
@@ -1612,15 +1615,15 @@ impl LobbyState {
         )
     }
 
-    /// Whether the chosen gateway now refuses this client's games: it was
-    /// upgraded under a running client (§2.5).
-    pub(super) fn update_required(&self) -> bool {
-        self.lobby.token().is_some()
-            && self.probes.get(&self.gateway).is_some_and(|probe| {
-                probe
-                    .warning(baylee_protocol::PROTOCOL_VERSION, baylee_view::VIEW_VERSION)
-                    .is_some_and(client_core::lobby::gateway_info::Warning::refuses_games)
-            })
+    /// Which side is behind while the chosen gateway refuses this client's
+    /// games: the gateway was upgraded under a running client (§2.5), or this
+    /// client was updated before the gateway was.
+    pub(super) fn version_behind(&self) -> Option<client_core::lobby::gateway_info::Behind> {
+        self.lobby.token()?;
+        self.probes
+            .get(&self.gateway)?
+            .warning(baylee_protocol::PROTOCOL_VERSION, baylee_view::VIEW_VERSION)?
+            .behind()
     }
 }
 
