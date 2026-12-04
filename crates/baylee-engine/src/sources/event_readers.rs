@@ -9,7 +9,10 @@ pub(super) fn refers_to_event(effects: &'static [Effect]) -> bool {
     refers
 }
 fn reads_player(value: PlayerRel) -> bool {
-    matches!(value, PlayerRel::ControllerOfEvent)
+    matches!(
+        value,
+        PlayerRel::ControllerOfEvent | PlayerRel::OwnerOfEvent
+    )
 }
 fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
     use baylee_cards_dsl::Filter as F;

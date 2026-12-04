@@ -2422,16 +2422,21 @@ pub(super) fn players_of(
         PlayerRel::RememberedPlayer => {
             remembered::remembered_players_live(state, res.subject.remembered_players())
         }
-        // A card has its owner wherever it is (CR 108.3).
+        // A token may have ceased to exist by resolution (CR 111.7), so
+        // read its exact incarnation from source memory. A physical card
+        // still has the same owner after a later zone change (CR 108.3).
         PlayerRel::OwnerOfEvent => res
             .subject
             .event_identity()
             .and_then(|(r, _)| res.subject.remembered_by_ref(r))
             .map(|rem| rem.lki.owner)
             .or_else(|| {
-                res.event_object
-                    .and_then(|id| state.object_or_departed(id))
-                    .map(|o| o.owner)
+                let id = res.event_object?;
+                let version = event_object_identity(state, res).map(|(version, _)| version);
+                state
+                    .damage_source(id, version)
+                    .or_else(|| state.object(id).filter(|object| object.is_card()))
+                    .map(|object| object.owner)
             })
             .filter(|p| !state.has_left(*p))
             .into_iter()

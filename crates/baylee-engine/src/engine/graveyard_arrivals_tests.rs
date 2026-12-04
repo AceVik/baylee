@@ -14,6 +14,7 @@ const SWEEPER: u32 = 4_000_145;
 const REPLACER: u32 = 4_000_146;
 const COPIER: u32 = 4_000_147;
 const EMBLEM_MAKER: u32 = 4_000_148;
+const ELDER: u32 = 4_000_149;
 
 const BLACK: ColorSet = ColorSet::of(Color::Black);
 static BLACK_OPPONENT_CARD: Filter = Filter::And(&[
@@ -67,6 +68,15 @@ static SEED_ABILITIES: &[AbilityDef] = &[triggered!(
             who: PlayerRel::OwnerOfSource
         },
     ],
+    zone = TriggerZone::Graveyard
+)];
+static ELDER_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::SelfPutIntoGraveyard,
+    &[Effect::ShuffleIntoLibrary {
+        who: PlayerRel::OwnerOfEvent,
+        hand: false,
+        graveyard: true,
+    }],
     zone = TriggerZone::Graveyard
 )];
 static SWEEPS: &[AbilityDef] = &[
@@ -162,18 +172,21 @@ fn game(mine: &[u32], theirs: &[u32]) -> Engine<SyntheticLookup> {
         abilities: SEAL_ABILITIES,
         ..*synthetic::creature(SEAL, "Ossuary Seal", 2, 2, &[])
     }));
-    let seed = Box::leak(Box::new(CardDef {
-        faces: Box::leak(Box::new([FaceDef {
-            supertypes: SupertypeSet::LEGENDARY,
-            ..synthetic::creature_face("Roaming Seed", 2, 2, &[])
-        }])),
-        abilities: SEED_ABILITIES,
-        ..*synthetic::creature(SEED, "Roaming Seed", 2, 2, &[])
-    }));
+    let legendary = |index, name, abilities| {
+        Box::leak(Box::new(CardDef {
+            faces: Box::leak(Box::new([FaceDef {
+                supertypes: SupertypeSet::LEGENDARY,
+                ..synthetic::creature_face(name, 2, 2, &[])
+            }])),
+            abilities,
+            ..*synthetic::creature(index, name, 2, 2, &[])
+        })) as &'static CardDef
+    };
     let lookup = SyntheticLookup::new(vec![
         black,
         seal,
-        seed,
+        legendary(SEED, "Roaming Seed", SEED_ABILITIES),
+        legendary(ELDER, "Returning Elder", ELDER_ABILITIES),
         synthetic::land(CLERK, "Ossuary Clerk", CLERK_ABILITIES),
         synthetic::land(SWEEPER, "Floodgate", SWEEPS),
         synthetic::land(REPLACER, "Final Rest", REPLACEMENT),
@@ -211,6 +224,39 @@ fn move_card(engine: &mut Engine<SyntheticLookup>, object: ObjectId, to: ZoneLoc
         .state
         .move_object(object, to, ZonePosition::Top, Cause::Effect)
         .unwrap();
+}
+
+fn copy_into_legend_choice(
+    engine: &mut Engine<SyntheticLookup>,
+    ability: u32,
+    keeper: ObjectId,
+) -> ObjectId {
+    let copier = synthetic::permanents(engine, COPIER)[0];
+    engine
+        .apply(
+            ME,
+            PlayerAction::ActivateAbility {
+                source: copier,
+                ability_index: ability,
+            },
+        )
+        .unwrap();
+    engine
+        .apply(
+            ME,
+            PlayerAction::ChooseTargets {
+                objects: vec![keeper],
+                players: vec![],
+            },
+        )
+        .unwrap();
+    drive(engine, |engine| {
+        matches!(engine.pending(), Pending::LegendChoice { .. })
+    });
+    let Pending::LegendChoice { options, .. } = engine.pending() else {
+        unreachable!("both legendary permanents are present");
+    };
+    *options.iter().find(|&&id| id != keeper).unwrap()
 }
 
 #[test]
@@ -331,33 +377,8 @@ fn graveyard_arrivals_self_trigger_sees_a_token_copy_after_the_legend_choice() {
     for (ability, token_copy) in [(0, true), (1, false)] {
         let mut engine = game(&[SEED, COPIER, SEAL], &[]);
         let keeper = synthetic::permanents(&engine, SEED)[0];
-        let copier = synthetic::permanents(&engine, COPIER)[0];
         let observer = synthetic::permanents(&engine, SEAL)[0];
-        engine
-            .apply(
-                ME,
-                PlayerAction::ActivateAbility {
-                    source: copier,
-                    ability_index: ability,
-                },
-            )
-            .unwrap();
-        engine
-            .apply(
-                ME,
-                PlayerAction::ChooseTargets {
-                    objects: vec![keeper],
-                    players: vec![],
-                },
-            )
-            .unwrap();
-        drive(&mut engine, |engine| {
-            matches!(engine.pending(), Pending::LegendChoice { .. })
-        });
-        let Pending::LegendChoice { options, .. } = engine.pending() else {
-            unreachable!("both legendary permanents are present");
-        };
-        let returned = *options.iter().find(|&&id| id != keeper).unwrap();
+        let returned = copy_into_legend_choice(&mut engine, ability, keeper);
         assert_eq!(
             !engine.state.object(returned).unwrap().is_card(),
             token_copy
@@ -410,6 +431,55 @@ fn graveyard_arrivals_self_trigger_sees_a_token_copy_after_the_legend_choice() {
                 .contains(keeper, ZoneLocation::Battlefield)
         );
     }
+}
+
+#[test]
+fn graveyard_arrivals_shuffle_the_ceased_token_owners_graveyard() {
+    let mut engine = game(&[COPIER, CREATURE], &[ELDER, CREATURE]);
+    let keeper = synthetic::permanents(&engine, ELDER)[0];
+    crate::resolve::gain_control(&mut engine.state, &[(keeper, ME)]);
+    assert_eq!(engine.state.object(keeper).unwrap().owner, THEM);
+
+    let markers = synthetic::permanents(&engine, CREATURE);
+    let [mine, theirs] = [ME, THEM].map(|owner| {
+        let card = *markers
+            .iter()
+            .find(|&&id| engine.state.object(id).unwrap().owner == owner)
+            .unwrap();
+        move_card(&mut engine, card, ZoneLocation::Graveyard(owner));
+        card
+    });
+    let token = copy_into_legend_choice(&mut engine, 0, keeper);
+    assert_eq!(engine.state.object(token).unwrap().owner, ME);
+    let since = engine.state.journal.entries().len();
+    engine
+        .apply(
+            ME,
+            PlayerAction::ChooseObjects {
+                objects: vec![keeper],
+            },
+        )
+        .unwrap();
+    assert!(engine.state.object_or_departed(token).is_none());
+    assert_eq!(engine.state.zones.list(ZoneLocation::Stack).len(), 1);
+
+    resolve_stack(&mut engine);
+
+    assert!(engine.state.zones.contains(mine, ZoneLocation::Library(ME)));
+    assert!(
+        engine
+            .state
+            .zones
+            .contains(theirs, ZoneLocation::Graveyard(THEM))
+    );
+    let shuffled: Vec<_> = engine.state.journal.entries()[since..]
+        .iter()
+        .filter_map(|entry| match entry.event {
+            GameEvent::Shuffled { player, .. } => Some(player),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shuffled, [ME]);
 }
 
 #[test]
