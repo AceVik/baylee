@@ -4005,7 +4005,18 @@ ChallengePendingResult = Dein letztes Ergebnis wird geprüft. Aktualisiere die A
 ChallengeSectionProgress = Dein Fortschritt
 ChallengeArchiveTitle = Archiv
 ChallengeStatPlayer = Spieler
-ChallengePrivacy = Öffentliche Rangliste
+# A task's facts as three tiles: the turn its Tactician goal asks for, the
+# play time to plan, and what is left of its time.
+ChallengeFactGoal = Taktiker-Ziel
+# Arguments: turn
+ChallengeFactTurn = Zug { $turn }
+ChallengeFactTime = Aktive Spielzeit
+ChallengeFactLeft = Bis zum Ende
+# Under a task's own numbers, where a completed task says when it was won.
+ChallengeNotCompleted = Noch nicht abgeschlossen
+# The places a ranking's page shows, between its two page buttons.
+# Arguments: first, last
+ChallengePlaces = Plätze { $first }–{ $last }
 
 EchoesTitle = Echos des Turms
 TowerRunTitle = Tower-Run

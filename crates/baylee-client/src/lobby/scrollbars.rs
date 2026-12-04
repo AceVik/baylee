@@ -26,6 +26,11 @@ pub(crate) const fn band_gutter(wide: bool) -> f32 {
     BAND_GAP + bar_width(wide) + BAND_GAP
 }
 
+/// Total width reserved beside a scroller by [`band_slim_stable`].
+pub(crate) const fn slim_gutter(wide: bool) -> f32 {
+    SLIM_GAP + slim_width(wide) + SLIM_GAP
+}
+
 /// Puts `list` and a scrollbar for it side by side in `parent`; returns the
 /// bar's track.
 pub(crate) fn attach(
@@ -328,6 +333,11 @@ pub(crate) fn band_slim_stable(commands: &mut Commands, scroller: Entity, wide: 
             node.min_width = px(0);
             node.max_height = percent(100);
         }
+        if world.get::<BarWasUp>(scroller).is_some_and(|was| was.0)
+            && let Some(mut shown) = world.get_mut::<Visibility>(track)
+        {
+            *shown = Visibility::Inherited;
+        }
     });
     host
 }
@@ -352,7 +362,10 @@ pub(crate) struct StableGutter;
 /// [`band_when_needed`] starts there too instead of a frame later, when
 /// [`show_when_needed`] has seen the new list run over. Without it the
 /// report sheet, rebuilt at every keystroke, stood its rows a gutter wider
-/// for that one frame and then jumped back (feedback 01a23646).
+/// for that one frame and then jumped back (feedback 01a23646). The bar of
+/// a [`band_stable`] holds its gutter either way and starts shown, so it
+/// does not go out and come back at every rebuild ([`remember_bars`] keeps
+/// the answer for a [`Scrollable`] list).
 #[derive(Component, Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct BarWasUp(pub bool);
 
@@ -407,9 +420,14 @@ fn band(commands: &mut Commands, scroller: Entity, wide: bool, stable: bool) -> 
         {
             host_node.max_height = transferred_max_height;
         }
-        if world.get::<BarWasUp>(scroller).is_some_and(|was| was.0)
-            && let Some(mut bar) = world.get_mut::<Node>(track)
-        {
+        if !world.get::<BarWasUp>(scroller).is_some_and(|was| was.0) {
+            return;
+        }
+        if stable {
+            if let Some(mut shown) = world.get_mut::<Visibility>(track) {
+                *shown = Visibility::Inherited;
+            }
+        } else if let Some(mut bar) = world.get_mut::<Node>(track) {
             bar.display = Display::Flex;
         }
     });
@@ -541,6 +559,32 @@ pub(crate) fn show_when_needed(
             if *visibility != next {
                 *visibility = next;
             }
+        }
+    }
+}
+
+/// Notes for each remembered list whether its bar stands, so the list a
+/// rebuild puts in its place can start its own the same way ([`BarWasUp`]).
+/// Written only when that changes.
+#[allow(clippy::type_complexity)] // one bar and the two things that hide it
+pub(super) fn remember_bars(
+    bars: Query<
+        (&Scrollbar, &Node, &Visibility),
+        (
+            With<OnlyWhenNeeded>,
+            Or<(Changed<Node>, Changed<Visibility>)>,
+        ),
+    >,
+    lists: Query<&Scrollable>,
+    mut memory: ResMut<Scrolled>,
+) {
+    for (bar, node, shown) in &bars {
+        let Ok(which) = lists.get(bar.target) else {
+            continue;
+        };
+        let up = node.display != Display::None && *shown != Visibility::Hidden;
+        if memory.bar(which.0) != up {
+            memory.set_bar(which.0, up);
         }
     }
 }
@@ -722,5 +766,105 @@ mod tests {
             first > settled + 1.0,
             "unmarked, the first frame is a gutter wider: {first} against {settled}"
         );
+    }
+
+    /// A page a screen rebuilds at every press keeps its bar through the
+    /// rebuild: the list's memory says whether the bar stood
+    /// (`remember_bars`), and the stable band of the new tree starts it
+    /// shown. Started hidden, the Daily page's bar went out at every press
+    /// and came back a frame later (owner, 04.12.2026: the page flickers).
+    #[test]
+    fn a_remembered_list_keeps_its_bar_shown_through_a_rebuild() {
+        fn page(app: &mut App, rows_tall: f32) -> (Entity, Entity) {
+            let was_up = app.world().resource::<Scrolled>().bar(List::Table);
+            let mut commands = app.world_mut().commands();
+            let root = commands
+                .spawn(Node {
+                    width: px(400),
+                    height: px(300),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .id();
+            let rows = commands
+                .spawn(Node {
+                    width: percent(100),
+                    height: px(rows_tall),
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .id();
+            let list = commands
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    },
+                    Scrollable(List::Table),
+                    BarWasUp(was_up),
+                ))
+                .add_child(rows)
+                .id();
+            let host = band_stable(&mut commands, list, false);
+            commands.entity(root).add_child(host);
+            app.world_mut().flush();
+            let bar = app
+                .world_mut()
+                .query_filtered::<(Entity, &Scrollbar), With<OnlyWhenNeeded>>()
+                .iter(app.world())
+                .find(|(_, bar)| bar.target == list)
+                .map(|(entity, _)| entity)
+                .expect("the band's bar");
+            (root, bar)
+        }
+        let shown = |app: &App, bar: Entity| *app.world().get::<Visibility>(bar).unwrap();
+
+        let (mut app, _) = crate::face::tests::layout_app();
+        app.init_resource::<Scrolled>().add_systems(
+            PostUpdate,
+            (show_when_needed, remember_bars)
+                .chain()
+                .after(bevy::ui::UiSystems::Layout),
+        );
+        let (root, bar) = page(&mut app, 1000.0);
+        assert_eq!(shown(&app, bar), Visibility::Hidden, "nothing is known yet");
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(shown(&app, bar), Visibility::Inherited);
+        assert!(app.world().resource::<Scrolled>().bar(List::Table));
+        assert!(
+            !app.world().resource::<Scrolled>().bar(List::Standings),
+            "each list has its own answer"
+        );
+
+        // The press: the same page, drawn again.
+        app.world_mut().entity_mut(root).despawn();
+        let (root, bar) = page(&mut app, 1000.0);
+        assert_eq!(
+            shown(&app, bar),
+            Visibility::Inherited,
+            "the new bar stands before layout has measured the new list"
+        );
+        app.update();
+        assert_eq!(shown(&app, bar), Visibility::Inherited);
+
+        // A page that fits puts the bar out, keeps its room, and says so
+        // to the next one.
+        app.world_mut().entity_mut(root).despawn();
+        let (_, bar) = page(&mut app, 100.0);
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(shown(&app, bar), Visibility::Hidden);
+        assert_eq!(
+            app.world().get::<Node>(bar).unwrap().display,
+            Display::Flex,
+            "the gutter stays"
+        );
+        assert!(!app.world().resource::<Scrolled>().bar(List::Table));
+        let (_, bar) = page(&mut app, 100.0);
+        assert_eq!(shown(&app, bar), Visibility::Hidden);
     }
 }

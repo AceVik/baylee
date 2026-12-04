@@ -150,7 +150,12 @@ impl Plugin for LobbyPlugin {
                         front::move_front,
                         front::progress::tick_auth_progress,
                         front::show_scene.before(crate::vista::paint),
-                        ui,
+                        // A switch the rebuild stands up starts its slide
+                        // on the frame it appears, and not from its end.
+                        ui.before(crate::shellkit::controls::animate_toggles),
+                        // The control a rebuild stands up under the pointer
+                        // is warm on the frame it appears.
+                        crate::ambience::warm_the_new,
                         shell::animate_screen_transition,
                         retrace_runs,
                         front::keys::lobby_to_kit,
@@ -169,7 +174,7 @@ impl Plugin for LobbyPlugin {
                         .run_if(in_state(DuelPhase::Closed)),
                     // The settings over a table, where the lobby's tree
                     // stands no more: drawn where `ui` draws the lobby's.
-                    table_settings::draw,
+                    table_settings::draw.before(crate::shellkit::controls::animate_toggles),
                     // After the rebuild, so a music switch it just stood up
                     // says the right thing on its first frame.
                     blink.run_if(table_settings::lobby_or_over_table),
@@ -227,11 +232,16 @@ impl Plugin for LobbyPlugin {
                     .after(bevy::ui::UiSystems::Layout)
                     .run_if(in_state(DuelPhase::Closed)),
             )
-            // After layout, which is what says whether a page runs over.
+            // After layout, which is what says whether a page runs over, and
+            // before the frame's visibility is passed down: a bar that stops
+            // being needed is gone from the picture that shows why.
             .add_systems(
                 PostUpdate,
                 (
-                    scrollbars::show_when_needed.after(bevy::ui::UiSystems::Layout),
+                    (scrollbars::show_when_needed, scrollbars::remember_bars)
+                        .chain()
+                        .after(bevy::ui::UiSystems::Layout)
+                        .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
                     field::keep_caret_in_view
                         .after(bevy::ui::UiSystems::Layout)
                         .before(bevy::ui::UiSystems::PostLayout),
