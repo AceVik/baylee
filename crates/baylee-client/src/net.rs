@@ -1066,18 +1066,13 @@ mod tests {
     fn no_socket_url_carries_a_token() {
         const SEAT_TOKEN: &str = "deadbeef";
         const SESSION: &str = "5e55105e55105e55";
-        let seat = ticket("https://play.example").socket_url("tkt");
-        let lobby = crate::lobby::feed_url(
-            "https://play.example",
-            "tkt",
-            &baylee_client_core::lobby::GameQuery::default(),
-        );
-        for url in [&seat, &lobby] {
-            assert!(url.contains("ticket=tkt"), "{url}");
-            assert!(!url.contains("token="), "{url}");
-            assert!(!url.contains(SEAT_TOKEN), "the seat token is in {url}");
-            assert!(!url.contains(SESSION), "the session is in {url}");
-        }
+        // The lobby's feed is held to the same in its own tests
+        // (`lobby::tests::feed_url_carries_no_token`).
+        let url = ticket("https://play.example").socket_url("tkt");
+        assert!(url.contains("ticket=tkt"), "{url}");
+        assert!(!url.contains("token="), "{url}");
+        assert!(!url.contains(SEAT_TOKEN), "the seat token is in {url}");
+        assert!(!url.contains(SESSION), "the session is in {url}");
     }
 
     #[test]

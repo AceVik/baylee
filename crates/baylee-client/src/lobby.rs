@@ -1185,11 +1185,9 @@ mod focusing;
 pub(crate) use focusing::Primary;
 mod header;
 pub(crate) use header::Notice;
+pub(crate) mod front;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod ranked;
-#[cfg(test)]
-pub(crate) use feed::feed_url;
-pub(crate) mod front;
 /// The gateway in words (Settings › Network & Gateway).
 pub(crate) fn gateway_facts(state: &LobbyState, lang: Lang) -> String {
     state.gateway_facts(lang)

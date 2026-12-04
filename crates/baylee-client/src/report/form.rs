@@ -1268,3 +1268,29 @@ fn crash_question(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
         &[never, send],
     )
 }
+
+#[cfg(test)]
+mod send_cap_tests {
+    /// The report's Send cap is in the face its label is set in, on macOS and
+    /// elsewhere: it was "⌘↵", neither of which Alegreya Sans has, and stood as
+    /// an empty cap beside the word (feedback of 28.10.2026).
+    #[test]
+    fn the_report_send_cap_can_be_drawn() {
+        for file in ["AlegreyaSans-Regular.ttf", "AlegreyaSans-Medium.ttf"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("assets/fonts")
+                .join(file);
+            let bytes = std::fs::read(&path).expect("a shipped cut");
+            let face = swash::FontRef::from_index(&bytes, 0).expect("a face");
+            for mac in [true, false] {
+                let shown = super::send_keys(mac);
+                for ch in shown.chars() {
+                    assert!(
+                        face.charmap().map(ch) > 0,
+                        "Send's cap is drawn as {shown:?}; {file} has no {ch:?}"
+                    );
+                }
+            }
+        }
+    }
+}
