@@ -79,6 +79,7 @@ fn an_idle_host_does_not_write_the_duel_or_the_host() {
         .insert_resource(InstalledHost(Box::new(IdleHost)))
         .insert_resource(card_textures)
         .add_message::<DuelReport>()
+        .add_message::<crate::Sent>()
         .add_systems(Update, poll_host);
     app.update();
     let tick = app.world().read_change_tick();
@@ -123,6 +124,7 @@ fn a_connected_table_does_not_write_reconnect() {
         .init_resource::<Reconnect>()
         .init_resource::<Time>()
         .add_message::<DuelReport>()
+        .add_message::<crate::Sent>()
         .add_systems(Update, keep_the_table_connected);
     app.update();
     let tick = app.world().read_change_tick();
@@ -229,7 +231,6 @@ fn vista_paint_does_not_write_settled_materials_at_rest() {
         ))
         .insert_resource(Assets::<vista::VistaMaterial>::default())
         .insert_resource(vista::FrontScene::default())
-        .init_resource::<vista::Gaze>()
         .init_resource::<vista::VistaClock>()
         .add_systems(Update, vista::paint);
     let handle = app

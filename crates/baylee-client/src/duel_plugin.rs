@@ -576,6 +576,7 @@ impl Plugin for DuelPlugin {
             .init_resource::<softkeys::SoftKeyboard>()
             .add_message::<DuelCommand>()
             .add_message::<DuelReport>()
+            .add_message::<crate::Sent>()
             .init_resource::<crate::manaui::ManaCoverage>()
             // The one door between a symbol's glyph and its fallback letters,
             // before UI and text layout so nothing flashes the other form.

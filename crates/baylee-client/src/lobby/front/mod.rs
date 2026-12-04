@@ -482,41 +482,68 @@ fn stage_height(from: f32, to: f32, t: f32) -> f32 {
     from + (to - from) * ease(t)
 }
 
+/// A node's height in logical pixels as layout resolved it, before rounding.
+///
+/// The rounded size steps by a physical pixel with where the node stands, so
+/// a height read from it moves when anything above it moves.
+fn unrounded_height(node: &ComputedNode) -> f32 {
+    node.unrounded_size().y * node.inverse_scale_factor()
+}
+
+/// How tall a panel's card stands when nothing holds it: its content column
+/// and the card's own border, as layout resolved them.
+///
+/// The border is the one layout drew, not the one the card asks for: `bevy_ui`
+/// snaps a border to whole physical pixels, so below a UI scale of one the
+/// card's 1-px border is wider than one logical pixel (at 720 × 900 the UI
+/// scale is 0.5625 and each border is 1.78 px). Measured as the content and
+/// two pixels, the panel was 1.56 px shorter than the stage that held it,
+/// and every glide ended where the next one began: the front door never
+/// came to rest, and the logo and everything under it stepped by a pixel.
 #[allow(clippy::type_complexity)]
 fn measure_panel_height(
     wanted: Panel,
     inners: &Query<(&FrontCardInner, &ComputedNode)>,
     cards: &Query<(&FrontCard, &mut Node, &ComputedNode), Without<FrontStage>>,
 ) -> Option<f32> {
-    let logical_h = |node: &ComputedNode| node.size().y * node.inverse_scale_factor();
+    let card = cards
+        .iter()
+        .find(|(card, _, _)| card.0 == wanted)
+        .map(|(_, _, node)| node);
     inners
         .iter()
         .find(|(inner, _)| inner.0 == wanted)
-        .map(|(_, node)| logical_h(node))
-        .filter(|h| *h > 0.0)
-        .map(|h| h + 2.0)
-        .or_else(|| {
-            cards
-                .iter()
-                .find(|(card, _, _)| card.0 == wanted)
-                .map(|(_, _, node)| logical_h(node))
-                .filter(|h| *h > 0.0)
+        .map(|(_, inner)| {
+            let border = card.map_or(0.0, |card| {
+                (card.border().min_inset.y + card.border().max_inset.y)
+                    * card.inverse_scale_factor()
+            });
+            unrounded_height(inner) + border
         })
+        .filter(|h| *h > 0.0)
+        .or_else(|| card.map(unrounded_height).filter(|h| *h > 0.0))
 }
 
+/// Lets the stage and the cards stand at their own height again, `shown`
+/// tall, with `target` as the height the panel last asked for.
+///
+/// The stage comes as a `Mut` and is written only where it differs: a
+/// `&mut Node` taken from it marks it changed, which relays out the whole
+/// interface, and this runs on every frame the front door stands still.
 #[allow(clippy::type_complexity)]
 fn settle_stage_and_cards(
     panel: Panel,
-    settled_h: f32,
+    shown: f32,
+    target: f32,
     rest: &mut ResMut<StageAtRest>,
-    stage: &mut Node,
+    stage: &mut Mut<Node>,
     cards: &mut Query<(&FrontCard, &mut Node, &ComputedNode), Without<FrontStage>>,
 ) {
     rest.set_if_neq(StageAtRest {
         panel,
-        height: settled_h,
-        glide_from: settled_h,
-        glide_to: settled_h,
+        height: shown,
+        glide_from: shown,
+        glide_to: target,
         glide_t: 1.0,
     });
     if stage.height != Val::Auto {
@@ -577,23 +604,31 @@ pub(super) fn glide_the_stage(
         } else {
             0.0
         };
-        let settled_h = if stage_computed.size().y > 0.0 && stage.height == Val::Auto {
-            stage_computed.size().y * stage_computed.inverse_scale_factor()
+        let settled_h = if stage_computed.unrounded_size().y > 0.0 && stage.height == Val::Auto {
+            unrounded_height(stage_computed)
         } else {
             target_h
         };
 
         if still || rest.panel != motion.to || rest.height <= 0.0 {
-            settle_stage_and_cards(motion.to, settled_h, &mut rest, &mut stage, &mut cards);
+            settle_stage_and_cards(
+                motion.to, settled_h, target_h, &mut rest, &mut stage, &mut cards,
+            );
             return;
         }
+        // A glide starts when the panel asks for another height, compared
+        // with what it asked for last, never with what the stage shows: the
+        // two are measured differently, and a difference between them would
+        // start a glide that ends where it began.
         if (rest.glide_to - target_h).abs() > 0.5 {
             rest.glide_from = rest.height;
             rest.glide_to = target_h;
             rest.glide_t = 0.0;
         }
         if rest.glide_t >= 1.0 || (rest.height - target_h).abs() <= 0.5 {
-            settle_stage_and_cards(motion.to, settled_h, &mut rest, &mut stage, &mut cards);
+            settle_stage_and_cards(
+                motion.to, settled_h, target_h, &mut rest, &mut stage, &mut cards,
+            );
             return;
         }
 
@@ -1789,6 +1824,113 @@ mod tests {
             assert!(last - height < 2.5, "a step of {} at {t}", last - height);
             last = height;
         }
+    }
+
+    /// At 720 × 900 the interface draws at a UI scale of 0.5625, where the
+    /// card's 1-px border is laid out a whole physical pixel wide (1.78 px).
+    /// Red while the panel was measured as its content and two pixels: each
+    /// glide ended 1.56 px from the stage's own height and started the next,
+    /// so the stage and the card were written all the time and the logo
+    /// above them stepped by a pixel (seen with `/changed` and
+    /// `/state.shell_nodes` in a dev-control client).
+    #[test]
+    fn the_stage_comes_to_rest_below_a_ui_scale_of_one() {
+        use crate::shellkit::{ShellMetrics, TextSize, Viewport};
+        use bevy::time::TimeUpdateStrategy;
+        use std::time::Duration;
+
+        let ui_scale = 0.5625;
+        let (width, height) = (720.0 / ui_scale, 900.0 / ui_scale);
+        let (mut app, fonts) = crate::face::tests::layout_app();
+        app.insert_resource(UiScale(ui_scale))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                16,
+            )))
+            .init_resource::<FrontMotion>()
+            .init_resource::<StageAtRest>()
+            .add_systems(Update, glide_the_stage);
+        let state = front_door_state(Lang::En);
+        let cast = FrontCast {
+            shown: FrontMotion::default().to,
+            going: None,
+        };
+        let scrolled = Scrolled::default();
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
+            german: false,
+        };
+        // Without a camera the interface lays out at a scale of one,
+        // whatever `UiScale` says.
+        let camera = app.world_mut().spawn(Camera::default()).id();
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn((
+                Node {
+                    width: px_fixed(width),
+                    height: px_fixed(height),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                },
+                UiTargetCamera(camera),
+            ))
+            .id();
+        front_door(
+            &mut commands,
+            root,
+            &state,
+            &cast,
+            kit,
+            &scrolled,
+            None,
+            None,
+            false,
+            height,
+            None,
+        );
+        app.world_mut().flush();
+        // Long enough for any glide the first measurements start to end.
+        for _ in 0..90 {
+            app.update();
+        }
+
+        let world = app.world_mut();
+        let border = world
+            .query_filtered::<&ComputedNode, With<FrontCard>>()
+            .single(world)
+            .expect("the shown card")
+            .border()
+            .min_inset
+            .y;
+        assert!(
+            (border - 1.0).abs() < 1e-3,
+            "the card's border is one physical pixel at this scale, not {border}"
+        );
+
+        let tick = app.world().read_change_tick();
+        for _ in 0..30 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let now = world.read_change_tick();
+        let mut written = Vec::new();
+        for (node, stage, card) in world
+            .query::<(Ref<Node>, Has<FrontStage>, Has<FrontCard>)>()
+            .iter(world)
+        {
+            if (stage || card) && node.last_changed().is_newer_than(tick, now) {
+                written.push(if stage { "the stage" } else { "the card" });
+            }
+            if stage || card {
+                assert_eq!(node.height, Val::Auto, "it stands at its own height");
+            }
+        }
+        assert!(written.is_empty(), "{written:?} written at rest");
+        let rest = *world.resource::<StageAtRest>();
+        assert!(
+            (rest.glide_t - 1.0).abs() < f32::EPSILON,
+            "no glide runs at rest: {rest:?}"
+        );
     }
 
     #[test]

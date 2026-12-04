@@ -497,6 +497,11 @@ fn doors(
         ui.typing = false;
         host.act(Intent::Panel(None));
     }
+    // Asked before it is taken: `take` borrows the duel mutably, which marks
+    // it changed on every frame and reruns every `duel.is_changed()` guard.
+    if duel.chat_door.is_none() {
+        return;
+    }
     let Some(door) = duel.chat_door.take() else {
         return;
     };

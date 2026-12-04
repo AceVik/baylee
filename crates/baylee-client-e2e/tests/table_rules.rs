@@ -52,7 +52,7 @@ fn picker(language: &str, title: &str, off: &str, draw: &str, interrupted: &str)
 fn english_loop_rule_picker_defaults_off_and_explains_every_option() {
     picker(
         "en",
-        "Loop detection",
+        "Loops",
         "No automatic loop detection. You can still agree to a draw.",
         "A detected mandatory endless loop ends the game in a draw.",
         "House rule: a detected endless loop runs once, then is interrupted.",
@@ -64,7 +64,7 @@ fn english_loop_rule_picker_defaults_off_and_explains_every_option() {
 fn german_loop_rule_picker_defaults_off_and_explains_every_option() {
     picker(
         "de",
-        "Schleifenerkennung",
+        "Schleifen",
         "Keine automatische Schleifenerkennung. Ihr könnt weiterhin ein Unentschieden vereinbaren.",
         "Eine erkannte zwingende Endlosschleife beendet die Partie unentschieden.",
         "Hausregel: Eine erkannte Endlosschleife wird einmal ausgeführt und dann unterbrochen.",

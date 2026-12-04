@@ -313,6 +313,18 @@ fn seed_the_scenario(
     }
 }
 
+/// The text step `/shell` names: `xs s m l xl`.
+fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
+    Some(match name {
+        "xs" => crate::shellkit::TextSize::Xs,
+        "s" => crate::shellkit::TextSize::S,
+        "m" => crate::shellkit::TextSize::M,
+        "l" => crate::shellkit::TextSize::L,
+        "xl" => crate::shellkit::TextSize::Xl,
+        _ => return None,
+    })
+}
+
 /// `/shell {"text_size":"xl","lang":"de","input":"touch","gallery":"true","update_ready":"9.9.9"}`:
 /// the shell's knobs, for its checks (every field optional).
 ///
@@ -339,19 +351,12 @@ fn shell_knobs(
         let body = job.body.as_str();
         // Empty or unavailable knobs still yield a valid JSON response.
         let mut said = vec![r#""ok":true"#.to_string()];
-        if let Some(step) = field(body, "text_size") {
-            let step = match step {
-                "xs" => Some(crate::shellkit::TextSize::Xs),
-                "s" => Some(crate::shellkit::TextSize::S),
-                "m" => Some(crate::shellkit::TextSize::M),
-                "l" => Some(crate::shellkit::TextSize::L),
-                "xl" => Some(crate::shellkit::TextSize::Xl),
-                _ => None,
-            };
-            if let (Some(step), Some(settings)) = (step, settings.as_mut()) {
-                settings.text_size = step;
-                said.push(format!("\"text_size\":{}", step.step()));
-            }
+        if let (Some(step), Some(settings)) = (
+            field(body, "text_size").and_then(text_step),
+            settings.as_mut(),
+        ) {
+            settings.text_size = step;
+            said.push(format!("\"text_size\":{}", step.step()));
         }
         if let Some(code) = field(body, "lang").filter(|c| matches!(*c, "en" | "de")) {
             if let Some(settings) = settings.as_mut() {
@@ -398,6 +403,13 @@ fn shell_knobs(
         {
             let populated = crate::lobby::ranked::visual_fixture::populate(lobby);
             said.push(format!("\"ranked_lobby\":{populated}"));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if field(body, "hosted_room") == Some("true")
+            && let Some(lobby) = lobby.as_mut()
+        {
+            let hosted = crate::lobby::ranked::visual_fixture::host_room(lobby);
+            said.push(format!("\"hosted_room\":{hosted}"));
         }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
             use crate::lobby::front::progress::AuthDemo;

@@ -1,7 +1,7 @@
 //! Compact festive HUD pill and Victory/Defeat celebration overlay for local
 //! Advent puzzle matches on the 3D table.
 
-use super::UiFonts;
+use crate::hud::UiFonts;
 use crate::{
     DuelPhase, DuelSet,
     advent_duel::{AdventCommand, AdventDuel, ReturnTarget},

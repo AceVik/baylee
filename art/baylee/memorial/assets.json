@@ -6,8 +6,8 @@
   },
   {
     "asset": "scenes/baylees-world.png",
-    "sha256": "1d43c67ee33b9f69d3e0cd8426849b4a727d77bc95847bcacc99b4252f3f3609",
-    "generation": "e4cbe302-ea7e-4d01-9750-f0e5ba7ab150"
+    "sha256": "fb75a35b94204d1209c2c73b3a75133158cdca25a55130fe6c836c6d055d311f",
+    "source": "frame 0 (RGB24) of crates/baylee-client/src/vista/loops/world.avif, 2026-12-04"
   },
   {
     "asset": "brand/baylee-logo.png",

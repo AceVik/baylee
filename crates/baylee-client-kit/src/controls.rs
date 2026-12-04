@@ -259,6 +259,159 @@ pub fn wide_button(
     shaped(commands, kit, None, text, weight, live, keys, action, true)
 }
 
+/// A select: the face a dropdown hangs from, as wide as its row. Its chosen
+/// value stands on the left (after `icon`, where one is given) and is cut
+/// where the row ends; a chevron stands on the right, turned up while its
+/// menu is `open`. Off, it says why ([`Live`]).
+///
+/// One control for "one of many", in place of a row of chips per choice: a
+/// model list of two dozen is one line here (owner, 04.12.2026).
+pub fn select(
+    commands: &mut Commands,
+    kit: Kit,
+    icon: Option<char>,
+    text: &str,
+    open: bool,
+    live: Live,
+    action: impl Bundle,
+) -> Entity {
+    let dead = matches!(live, Live::No(_));
+    let weight = Weight::Secondary;
+    let ink = if dead { tokens::DISABLED } else { weight.ink() };
+    let ground = if dead {
+        tokens::CONTROL.with_alpha(0.6)
+    } else {
+        weight.ground()
+    };
+    let face = commands
+        .spawn((
+            Role::Button,
+            Node {
+                min_height: px_fixed(kit.m.control),
+                flex_grow: 1.0,
+                min_width: px_fixed(0.0),
+                column_gap: kit.m.px(10.0),
+                padding: UiRect::axes(kit.m.px(12.0), px_fixed(0.0)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(if dead {
+                tokens::BORDER.with_alpha(0.36)
+            } else if open {
+                tokens::ACCENT
+            } else {
+                weight.rim()
+            }),
+        ))
+        .id();
+    let [value, chevron] = select_parts(commands, kit, icon, text, open, dead.then_some(ink));
+    commands.entity(face).add_children(&[value, chevron]);
+    let wrapper = if dead {
+        commands
+            .entity(face)
+            .insert(button_surface_gradient(weight, true))
+            .insert(super::surfaces::elevation_control_disabled());
+        hit(commands, kit, face, (action, Disabled))
+    } else {
+        commands
+            .entity(face)
+            .insert(super::surfaces::elevation_control());
+        attach_live_feel(commands, face, ground, weight);
+        hit(commands, kit, face, action)
+    };
+    commands
+        .entity(wrapper)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.width = Val::Percent(100.0);
+            node.min_width = px_fixed(0.0);
+            node.flex_shrink = 1.0;
+        });
+    if let Live::No(reason) = live {
+        attach_tooltip(commands, wrapper, kit, reason);
+    }
+    wrapper
+}
+
+/// What stands on a [`select`]'s face: its value (after `icon`), cut where
+/// the row ends, and the chevron, turned up while the menu is `open`. `off`
+/// is the ink of a select that cannot be opened.
+fn select_parts(
+    commands: &mut Commands,
+    kit: Kit,
+    icon: Option<char>,
+    text: &str,
+    open: bool,
+    off: Option<Color>,
+) -> [Entity; 2] {
+    let value = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: px_fixed(0.0),
+                column_gap: kit.m.px(8.0),
+                align_items: AlignItems::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    if let Some(glyph) = icon {
+        let mark = commands
+            .spawn((
+                Text::new(glyph.to_string()),
+                crate::fonts::icon_tf(kit.fonts, kit.m.small * 0.98),
+                TextColor(off.unwrap_or(tokens::MUTED)),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(value).add_child(mark);
+    }
+    let words = commands
+        .spawn((
+            Text::new(text),
+            tf_bold(kit.fonts, kit.m.text),
+            TextColor(off.unwrap_or_else(|| Weight::Secondary.ink())),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(value).add_child(words);
+    let chevron = commands
+        .spawn((
+            Text::new(
+                if open {
+                    crate::glyph::CHEVRON_UP
+                } else {
+                    crate::glyph::CHEVRON_DOWN
+                }
+                .to_string(),
+            ),
+            crate::fonts::icon_tf(kit.fonts, kit.m.small * 0.85),
+            TextColor(off.unwrap_or(tokens::MUTED)),
+            TextLayout::no_wrap(),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    [value, chevron]
+}
+
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)] // the two makers' one body
 fn shaped(
     commands: &mut Commands,
@@ -2775,13 +2928,23 @@ mod tests {
             "inner button face stretches across its hit wrapper"
         );
         {
+            // A sheet's bar lies over its body's padding and takes no room
+            // (`scrollbars::band_overlaid`): hidden means not seen, never
+            // out of the layout, or a rebuild would stand the body a gutter
+            // wider for a frame.
             let world = app.world_mut();
-            let mut bars = world.query_filtered::<&Node, With<crate::scrollbars::OnlyWhenNeeded>>();
-            for bar_node in bars.iter(world) {
+            let mut bars = world
+                .query_filtered::<(&Node, &Visibility), With<crate::scrollbars::OnlyWhenNeeded>>();
+            for (bar_node, shown) in bars.iter(world) {
                 assert_eq!(
-                    bar_node.display,
-                    Display::None,
+                    *shown,
+                    Visibility::Hidden,
                     "short dialog hides its OnlyWhenNeeded scrollbar"
+                );
+                assert_eq!(
+                    bar_node.position_type,
+                    PositionType::Absolute,
+                    "a sheet's scrollbar takes no room beside its body"
                 );
             }
         }
@@ -2867,16 +3030,33 @@ mod tests {
         };
         {
             let world = app.world_mut();
-            let mut bars = world
-                .query_filtered::<(&Scrollbar, &Node), With<crate::scrollbars::OnlyWhenNeeded>>();
-            let (_, bar_node) = bars
+            let mut bars = world.query_filtered::<(&Scrollbar, &Visibility), With<crate::scrollbars::OnlyWhenNeeded>>();
+            let (_, shown) = bars
                 .iter(world)
                 .find(|(bar, _)| bar.target == scroller)
                 .expect("sheet scrollbar");
             assert_eq!(
-                bar_node.display,
-                Display::Flex,
+                *shown,
+                Visibility::Inherited,
                 "overflowing dialog shows its OnlyWhenNeeded scrollbar"
+            );
+        }
+        // The body is as wide with its bar up as the short dialog's was
+        // without one: the whole sheet less nothing for a gutter.
+        {
+            let world = app.world_mut();
+            let mut scrollers =
+                world.query_filtered::<(&ComputedNode, &ChildOf), With<SheetScroller>>();
+            let (body, band) = scrollers.single(world).expect("sheet scroller");
+            let band_w = world
+                .get::<ComputedNode>(band.parent())
+                .expect("the body's band")
+                .size()
+                .x;
+            assert!(
+                (body.size().x - band_w).abs() <= 0.5,
+                "a body that runs over keeps its whole width ({} of {band_w})",
+                body.size().x
             );
         }
 
@@ -3191,15 +3371,15 @@ mod tests {
             computed.content_size.y,
             computed.size.y
         );
-        let bar_display = world
-            .query_filtered::<(&Scrollbar, &Node), With<crate::scrollbars::OnlyWhenNeeded>>()
+        let bar_shown = world
+            .query_filtered::<(&Scrollbar, &Visibility), With<crate::scrollbars::OnlyWhenNeeded>>()
             .iter(world)
             .find(|(bar, _)| bar.target == scroller)
-            .map(|(_, node)| node.display)
+            .map(|(_, shown)| *shown)
             .expect("sheet scrollbar");
         assert_eq!(
-            bar_display,
-            Display::None,
+            bar_shown,
+            Visibility::Hidden,
             "fitting sheet_box_listed must keep its OnlyWhenNeeded scrollbar hidden"
         );
     }
