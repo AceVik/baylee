@@ -80,6 +80,27 @@ fn keep_mulligans(engine: &mut Engine<RegistryLookup>) {
     }
 }
 
+fn brainstorm_setup_action(
+    engine: &Engine<RegistryLookup>,
+    legal: &crate::choice::LegalActions,
+) -> PlayerAction {
+    // Only make mana in the two steps where the fixture can spend it.
+    if let Some(&source) = legal
+        .mana_abilities
+        .first()
+        .filter(|_| matches!(engine.state().turn.step, Step::Draw | Step::Main))
+    {
+        return PlayerAction::ActivateManaAbility { source };
+    }
+    let card = legal
+        .castable
+        .iter()
+        .find(|id| engine.state().object(**id).unwrap().card.unwrap().index == brainstorm());
+    card.map_or(PlayerAction::PassPriority, |&card| {
+        PlayerAction::CastSpell { card }
+    })
+}
+
 #[test]
 #[allow(clippy::too_many_lines)] // scenario script — step-by-step readability
 fn first_draw_of_turn_offers_miracle_and_casts_at_miracle_cost() {
@@ -99,29 +120,8 @@ fn first_draw_of_turn_offers_miracle_and_casts_at_miracle_cost() {
         assert!(guard < 400, "no brainstorm window");
         match engine.pending().clone() {
             Pending::Priority { player, legal } if player == p0 => {
-                // Only in the two steps this test ever spends mana in. A pool
-                // empties as the step ends (CR 500.5), so islands tapped in
-                // the upkeep are islands wasted — and the miracle is paid for
-                // in the draw step, where the reveal happens.
-                if let Some(&source) = legal
-                    .mana_abilities
-                    .first()
-                    .filter(|_| matches!(engine.state().turn.step, Step::Draw | Step::Main))
-                {
-                    engine
-                        .apply(player, PlayerAction::ActivateManaAbility { source })
-                        .unwrap();
-                    continue;
-                }
-                if let Some(&card) = legal.castable.iter().find(|id| {
-                    engine.state().object(**id).unwrap().card.unwrap().index == brainstorm()
-                }) {
-                    engine
-                        .apply(player, PlayerAction::CastSpell { card })
-                        .unwrap();
-                    continue;
-                }
-                engine.apply(player, PlayerAction::PassPriority).unwrap();
+                let action = brainstorm_setup_action(&engine, &legal);
+                engine.apply(player, action).unwrap();
             }
             Pending::Priority { player, .. } => {
                 engine.apply(player, PlayerAction::PassPriority).unwrap();
@@ -252,29 +252,8 @@ fn declining_miracle_keeps_the_card_in_hand() {
         assert!(guard < 400, "no miracle offer");
         match engine.pending().clone() {
             Pending::Priority { player, legal } if player == p0 => {
-                // Only in the two steps this test ever spends mana in. A pool
-                // empties as the step ends (CR 500.5), so islands tapped in
-                // the upkeep are islands wasted — and the miracle is paid for
-                // in the draw step, where the reveal happens.
-                if let Some(&source) = legal
-                    .mana_abilities
-                    .first()
-                    .filter(|_| matches!(engine.state().turn.step, Step::Draw | Step::Main))
-                {
-                    engine
-                        .apply(player, PlayerAction::ActivateManaAbility { source })
-                        .unwrap();
-                    continue;
-                }
-                if let Some(&card) = legal.castable.iter().find(|id| {
-                    engine.state().object(**id).unwrap().card.unwrap().index == brainstorm()
-                }) {
-                    engine
-                        .apply(player, PlayerAction::CastSpell { card })
-                        .unwrap();
-                    continue;
-                }
-                engine.apply(player, PlayerAction::PassPriority).unwrap();
+                let action = brainstorm_setup_action(&engine, &legal);
+                engine.apply(player, action).unwrap();
             }
             Pending::Priority { player, .. } => {
                 engine.apply(player, PlayerAction::PassPriority).unwrap();
