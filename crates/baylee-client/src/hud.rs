@@ -291,7 +291,7 @@ pub(crate) fn table_icon_tf(fonts: &UiFonts, glyph: char, size: f32) -> TextFont
 }
 
 // Font Awesome glyph codepoints used across the overlay (fa-solid-900).
-pub(crate) mod glyph;
+pub(crate) use baylee_client_kit::glyph;
 
 /// Root of the overlay.
 #[derive(Component)]
@@ -1230,7 +1230,7 @@ pub struct HudRevision {
 }
 
 /// Palette, kept in one place so the overlay reads as one design.
-pub(crate) mod palette;
+pub(crate) use baylee_client_kit::palette;
 
 /// The generated surfaces the overlay is drawn on.
 #[derive(Resource, Clone)]
@@ -1264,19 +1264,6 @@ pub(crate) fn sheet(sheets: &UiSheets) -> ImageNode {
         image_mode: NodeImageMode::Stretch,
         ..ImageNode::new(sheets.parchment.clone())
     }
-}
-
-/// What a sheet lying above the table casts: further out and much softer than
-/// [`soft_shadow`], because it is a physical thing over the board rather than
-/// a panel in the same plane as one.
-pub(crate) fn sheet_shadow() -> BoxShadow {
-    BoxShadow::new(
-        palette::SHEET_SHADOW,
-        Val::Px(0.0),
-        Val::Px(10.0),
-        Val::Px(2.0),
-        Val::Px(26.0),
-    )
 }
 
 /// The corner a sheet is cut with, as a number.

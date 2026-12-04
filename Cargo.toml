@@ -56,6 +56,7 @@ baylee-protocol = { path = "crates/baylee-protocol" }
 baylee-view = { path = "crates/baylee-view" }
 baylee-client-core = { path = "crates/baylee-client-core" }
 baylee-client = { path = "crates/baylee-client" }
+baylee-client-kit = { path = "crates/baylee-client-kit" }
 baylee-engine = { path = "crates/baylee-engine" }
 baylee-cards-dsl = { path = "crates/baylee-cards-dsl" }
 baylee-cards = { path = "crates/cards" }

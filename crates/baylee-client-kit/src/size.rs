@@ -313,7 +313,7 @@ pub struct PinnedInput(pub InputClass);
 
 /// Follows the last kind of input: a touch makes it Touch, a mouse move
 /// Pointer. Written only when it changes, so screens can rebuild on it.
-pub(crate) fn follow_the_input(
+pub fn follow_the_input(
     mut touches: MessageReader<TouchInput>,
     mut motion: MessageReader<MouseMotion>,
     pinned: Option<Res<PinnedInput>>,

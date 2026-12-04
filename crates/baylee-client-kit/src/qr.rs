@@ -12,15 +12,16 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use super::metrics::px_fixed;
 
 /// The light round a code, in modules: the standard's quiet zone.
-pub(crate) const QUIET: i32 = 4;
+pub const QUIET: i32 = 4;
 
 /// The code's dark modules and its light ground: near-black on warm paper.
 ///
 /// The paper is darker than white (#295): a white square was the brightest
 /// thing on the front door, brighter than the scene's own light. The pair
 /// still differs by more than ten to one, far more than a reader needs.
-pub(crate) const DARK: [u8; 4] = [0x1a, 0x16, 0x12, 0xff];
-pub(crate) const LIGHT: [u8; 4] = [0xd2, 0xc6, 0xae, 0xff];
+pub const DARK: [u8; 4] = [0x1a, 0x16, 0x12, 0xff];
+/// The light ground of the code; see [`DARK`].
+pub const LIGHT: [u8; 4] = [0xd2, 0xc6, 0xae, 0xff];
 
 /// `url` as a QR code, one texel a module, with its quiet zone, and its
 /// side in modules.

@@ -38,3 +38,42 @@ fn a_signed_worker_can_be_reused_only_for_its_recorded_inputs() {
     assert!(extract(&component, &file, &sig, &bin, &keys).is_err());
     assert_eq!(fs::read(&bin).unwrap(), b"the original worker");
 }
+
+/// A renderer crate's sources stay out of the engine's key only because no
+/// engine links it: walk `baylee-engine-local`'s workspace dependencies (every
+/// normal table, target-specific ones included) and find none of them.
+#[test]
+fn renderer_crates_are_outside_the_engine() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut seen = std::collections::BTreeSet::new();
+    let mut queue = vec!["baylee-engine-local".to_owned()];
+    while let Some(name) = queue.pop() {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        let manifest = fs::read_to_string(root.join("crates").join(&name).join("Cargo.toml"))
+            .unwrap_or_default();
+        let mut normal = false;
+        for line in manifest.lines() {
+            if line.starts_with('[') {
+                normal = line.ends_with("dependencies]")
+                    && !line.contains("dev-dependencies")
+                    && !line.contains("build-dependencies");
+            } else if normal {
+                let key = line.split(['.', ' ', '=']).next().unwrap_or_default();
+                if key.starts_with("baylee-") {
+                    queue.push(key.to_owned());
+                }
+            }
+        }
+    }
+    assert!(seen.contains("baylee-engine"), "the walk found {seen:?}");
+    for name in RENDERER_CRATES {
+        assert!(!seen.contains(name), "the engine links {name}");
+        assert!(!engine_input(
+            format!("crates/{name}/src/lib.rs").as_bytes()
+        ));
+        assert!(engine_input(format!("crates/{name}/Cargo.toml").as_bytes()));
+    }
+    assert!(engine_input(b"crates/baylee-engine/src/lib.rs"));
+}

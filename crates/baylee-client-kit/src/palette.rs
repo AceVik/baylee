@@ -131,7 +131,7 @@ pub const SLIP_ASIDE: Color = Color::srgba(0.404, 0.376, 0.337, 0.86);
 ///
 /// Iron-gall ink does not cast a grey shadow; it wicks outwards and the
 /// front of it is warm amber-brown, because the iron oxidises before the
-/// gall darkens. That is the whole reason [`super::bleed`] is not
+/// gall darkens. That is the whole reason the HUD's `bleed` is not
 /// [`SLIP_SHADOW`] at a different alpha: the old shadow was the right
 /// idea in the wrong colour and the wrong direction.
 pub const BLEED: Color = Color::srgb(0.290, 0.200, 0.090);
@@ -245,7 +245,7 @@ pub const CANDLE_EDGE: Color = Color::srgba(0.878, 0.604, 0.227, 0.55);
 /// step deeper, and the argument for that was that the zone is itself a
 /// veil over the felt so a second hue would read as two materials. **The
 /// zone is no longer a veil.** The owner asked for a container on
-/// 14.09.2026 and `crate::frontal` is what draws it: one dye,
+/// 14.09.2026 and the client's `frontal` is what draws it: one dye,
 /// [`DIALOG`], at 0.88 falling to 0.92, with the table still showing
 /// through and nothing cool about it. So this alpha is now on its own —
 /// the veil is over the *table*, the container is the dialog's own
@@ -322,11 +322,25 @@ pub fn elevation_plate() -> BoxShadow {
     ])
 }
 
+/// What a sheet lying above the table casts: further out and much softer than
+/// the HUD's `soft_shadow`, because it is a physical thing over the board
+/// rather than a panel in the same plane as one.
+#[must_use]
+pub fn sheet_shadow() -> BoxShadow {
+    BoxShadow::new(
+        SHEET_SHADOW,
+        Val::Px(0.0),
+        Val::Px(10.0),
+        Val::Px(2.0),
+        Val::Px(26.0),
+    )
+}
+
 /// Deep three-layer elevation shadow for modal sheets, parchment prompts,
 /// mulligan/end-of-game panels, and zone browsers floating high above the felt.
 #[must_use]
 pub fn elevation_sheet() -> BoxShadow {
-    let mut base = crate::hud::sheet_shadow().0;
+    let mut base = sheet_shadow().0;
     let key_color = base
         .pop()
         .map_or(SHEET_SHADOW, |layer| layer.color)
