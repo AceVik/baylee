@@ -1832,7 +1832,7 @@ fn wave5_self_cast_conditions_and_activation_lock_refusals() {
     );
 
     // Refusals: Activator$ Opponent on Artifact, AffectedZone$ on NamedCard,
-    // all-zone Card without AffectedZone$ Battlefield, self-cast on Instant.
+    // all-zone lock including mana abilities, self-cast on Instant.
     assert!(refused(
         "Name:WrongKarn\nTypes:Artifact\n\
          S:Mode$ CantBeActivated | ValidCard$ Artifact | Activator$ Opponent"
@@ -1845,13 +1845,41 @@ fn wave5_self_cast_conditions_and_activation_lock_refusals() {
     assert!(refused(
         "Name:AllZoneLock\nTypes:Enchantment\n\
          S:Mode$ CantBeActivated | ValidCard$ Card | Phases$ BeginCombat->EndCombat | \
-         ValidSA$ Activated.!ManaAbility"
+         ValidSA$ Activated"
     ));
     assert!(refused(
         "Name:InstantFirstTurns\nTypes:Instant\n\
          S:Mode$ CantBeCast | ValidCard$ Card.Self | Caster$ Player.Active | \
          EffectZone$ All | CheckSVar$ Count$YourTurns | SVarCompare$ LE3\n\
          A:SP$ Draw | NumCards$ 1"
+    ));
+}
+
+#[test]
+fn combat_activation_lock_keeps_mana_abilities_and_reaches_all_zones() {
+    let locks = read(
+        "Name:Quiet Battlefield\nTypes:Artifact\n\
+         S:Mode$ CantBeCast | Phases$ BeginCombat->EndCombat | ValidCard$ Instant\n\
+         S:Mode$ CantBeActivated | ValidSA$ Activated.!ManaAbility | EffectZone$ Battlefield | \
+         Phases$ BeginCombat->EndCombat | ValidCard$ Card\n\
+         S:Mode$ CantBeActivated | ValidSA$ Activated.!ManaAbility | ValidCard$ Card | AffectedZone$ Battlefield",
+    );
+    assert!(
+        locks
+            .statics
+            .contains("static CANT_CAST1: Filter = Filter::HasType(TypeSet::INSTANT);")
+    );
+    assert_eq!(
+        locks.abilities,
+        [
+            "static_ability!(Filter::Any, Modifier::PlayersCantCast { who: PlayerRel::EachPlayer, filter: &CANT_CAST1 }, condition = Some(Condition::DuringCombat))",
+            "static_ability!(Filter::Any, Modifier::PlayerCantActivateNonMana { who: PlayerRel::EachPlayer }, condition = Some(Condition::DuringCombat))",
+            "static_ability!(Filter::Any, Modifier::CantActivateNonMana)",
+        ]
+    );
+    assert!(refused(
+        "Name:Graveyard Lock\nTypes:Artifact\n\
+         S:Mode$ CantBeActivated | ValidSA$ Activated | AffectedZone$ Graveyard | ValidCard$ Card"
     ));
 }
 

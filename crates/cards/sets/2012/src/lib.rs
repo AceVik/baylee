@@ -1131,6 +1131,8 @@ pub mod supreme_verdict;
 pub mod survey_the_wreckage;
 #[path = "rtr/swift_justice.rs"]
 pub mod swift_justice;
+#[path = "m13/switcheroo.rs"]
+pub mod switcheroo;
 #[path = "dka/talons_of_falkenrath.rs"]
 pub mod talons_of_falkenrath;
 #[path = "m13/talrand_s_invocation.rs"]

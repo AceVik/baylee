@@ -1542,6 +1542,12 @@ impl ScriptLookup {
         Self { root, index }
     }
 
+    /// Name-to-path entries in this checkout, including its alternate names.
+    #[must_use]
+    pub fn index(&self) -> &BTreeMap<String, String> {
+        &self.index
+    }
+
     fn raw_script(&self, name: &str) -> Option<CardScript> {
         let key = self
             .index
@@ -1565,17 +1571,41 @@ impl ScriptLookup {
     #[must_use]
     pub fn script(&self, name: &str) -> Option<CardScript> {
         let mut out = self.raw_script(name)?;
+        self.resolve_prepare(&mut out)?;
+        Some(out)
+    }
+
+    /// Parse the file currently being measured, using this checkout for linked
+    /// faces. A broken link stays on that face so the reader reports its refusal.
+    #[must_use]
+    pub fn parse(&self, text: &str) -> CardScript {
+        let mut out = parse(text);
+        let _ = self.resolve_prepare(&mut out);
+        out
+    }
+
+    fn resolve_prepare(&self, out: &mut CardScript) -> Option<()> {
         if out.alternate_mode.as_deref() == Some("Prepare")
             && let Some(alt) = out.alternate.as_mut()
-            && let Some(source_name) = alt.copy_face_from.clone()
+            && let Some(source_name) = alt.copy_face_from.as_deref()
         {
-            let mut copied = self.raw_script(&source_name)?;
-            let mut resolved = if copied.script_name.eq_ignore_ascii_case(&source_name) {
+            // Replacing a face that also declares its own rules would lose them.
+            if !is_vanilla_face(alt)
+                || !alt.svars.is_empty()
+                || alt.alternate_mode.is_some()
+                || alt.meld_pair.is_some()
+                || (!alt.script_name.is_empty()
+                    && !alt.script_name.eq_ignore_ascii_case(source_name))
+            {
+                return None;
+            }
+            let mut copied = self.raw_script(source_name)?;
+            let mut resolved = if copied.script_name.eq_ignore_ascii_case(source_name) {
                 copied.alternate = None;
                 copied.alternate_mode = None;
                 copied
             } else if let Some(alt_face) = copied.alternate.take()
-                && alt_face.script_name.eq_ignore_ascii_case(&source_name)
+                && alt_face.script_name.eq_ignore_ascii_case(source_name)
             {
                 *alt_face
             } else {
@@ -1589,6 +1619,6 @@ impl ScriptLookup {
             resolved.copy_face_from = None;
             **alt = resolved;
         }
-        Some(out)
+        Some(())
     }
 }

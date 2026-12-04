@@ -4,6 +4,7 @@
 //! `NextPlayerToYourRight` / `Annihilator` / attached-LTB stealing, `DestroyAll` target/X/attached
 //! variants, `BecomesBlocked`, and `Spell Crumple` bottom-library tucking.
 
+use super::chains::LineFlags;
 use super::{Chain, Params, Tx, card_type_const, generic_mana, keyword_const, mana_color_const};
 
 impl Tx<'_> {
@@ -622,10 +623,14 @@ impl Tx<'_> {
         &mut self,
         p: &mut Params,
         target: Option<&str>,
-        targets_here: bool,
-        targets_a_player: bool,
-        prior_target_used: bool,
+        flags: LineFlags,
     ) -> Option<Vec<String>> {
+        let LineFlags {
+            targets_here,
+            targets_a_player,
+            prior_target_used,
+            ..
+        } = flags;
         let valid = p.peek("ValidCards")?.to_string();
         let no_regen_raw = p.peek("NoRegen").map(str::to_string);
 
@@ -653,36 +658,14 @@ impl Tx<'_> {
         if !targets_a_player
             && target.is_some_and(|t| t.starts_with("TargetSpec::Object("))
             && no_regen_raw.is_none()
+            && let Some((attached, destroy_target)) = self.wave18c_attached_sweep(p, &valid, flags)
         {
-            if let Some(rest) = valid.strip_prefix("Targeted.Self,")
-                && let Some(att_base) = rest.strip_suffix("+Attached")
-                && !targets_here
-                && !prior_target_used
-                && !att_base.contains(',')
-            {
-                let expr = self.filter_expr(att_base)?;
-                let filter = self.body.filter_static("DESTROY_ATTACHED", &expr);
-                p.take("ValidCards");
-                return Some(vec![format!(
-                    "Effect::DestroyAllAttachedToTarget {{ filter: &{filter}, destroy_target: true }}"
-                )]);
-            }
-            let alts: Option<Vec<&str>> = valid
-                .split(',')
-                .map(|a| {
-                    let t = a.trim();
-                    t.strip_suffix(".AttachedTo Targeted")
-                        .or_else(|| t.strip_suffix("+AttachedTo Targeted"))
-                })
-                .collect();
-            if let Some(stripped) = alts {
-                let expr = self.filter_expr(&stripped.join(","))?;
-                let filter = self.body.filter_static("DESTROY_ATTACHED", &expr);
-                p.take("ValidCards");
-                return Some(vec![format!(
-                    "Effect::DestroyAllAttachedToTarget {{ filter: &{filter}, destroy_target: false }}"
-                )]);
-            }
+            let expr = self.filter_expr(&attached)?;
+            let filter = self.body.filter_static("DESTROY_ATTACHED", &expr);
+            p.take("ValidCards");
+            return Some(vec![format!(
+                "Effect::DestroyAllAttachedToTarget {{ filter: &{filter}, destroy_target: {destroy_target} }}"
+            )]);
         }
 
         if targets_a_player
@@ -723,5 +706,45 @@ impl Tx<'_> {
         }
 
         None
+    }
+
+    fn wave18c_attached_sweep(
+        &self,
+        p: &Params,
+        valid: &str,
+        flags: LineFlags,
+    ) -> Option<(String, bool)> {
+        if self.trigger_mode.is_some()
+            && !self.in_delayed
+            && flags.single_target
+            && !flags.targets_here
+            && flags.prior_target_used
+            && !p.has("Optional")
+            && let Some(base) = valid
+                .strip_prefix("Targeted.")
+                .and_then(|tail| tail.strip_suffix("+Attached"))
+            && !base.contains([',', '+', '.'])
+        {
+            // A trigger's event object can differ from its chosen target.
+            return Some((base.to_string(), false));
+        }
+        if let Some(rest) = valid.strip_prefix("Targeted.Self,")
+            && let Some(att_base) = rest.strip_suffix("+Attached")
+            && !flags.targets_here
+            && !flags.prior_target_used
+            && !att_base.contains(',')
+        {
+            return Some((att_base.to_string(), true));
+        }
+        let alternatives: Option<Vec<&str>> = valid
+            .split(',')
+            .map(|alternative| {
+                let alternative = alternative.trim();
+                alternative
+                    .strip_suffix(".AttachedTo Targeted")
+                    .or_else(|| alternative.strip_suffix("+AttachedTo Targeted"))
+            })
+            .collect();
+        Some((alternatives?.join(","), false))
     }
 }

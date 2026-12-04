@@ -8904,3 +8904,14 @@ unfiltered cards. The eight additional cards come from typecycling and dredge.
 - `Modifier::CantAttackUnlessYouTap` needs cross-creature constraint exposure
   in `Pending::ChooseAttackers` before the house AI can safely declare attacks
   alongside the last untapped creature (*Hollow Warrior* held back until then).
+
+## 2026-12-03 — Measuring linked prepare spells
+
+- Read a linked prepare spell from the same reference checkout when measuring
+  coverage and when generating the card. Resolving the links raised the full
+  corpus count from 27,524 to 27,543 of 34,482 scripts. Seventeen of those
+  cards were eligible new paper admissions on the December 3 pool.
+- For Cheerful Osteomancer, a creature card in the opponent's graveyard and a
+  noncreature card in yours leave Raise Dead without a legal target. Cancelling
+  the target choice preserves both the exiled copy and the mana for another
+  attempt. A completed cast consumes both.

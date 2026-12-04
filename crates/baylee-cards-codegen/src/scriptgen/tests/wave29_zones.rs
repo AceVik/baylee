@@ -15,7 +15,7 @@ fn read_tok(text: &str) -> CardBody {
 }
 
 #[test]
-fn spell_self_shuffle_from_stack_and_refusals() {
+fn spell_self_shuffle_checks_origin() {
     let body = read(
         "Name:Synthetic Beacon\nManaCost:3 R\nTypes:Sorcery\n\
          A:SP$ DealDamage | ValidTgts$ Any | NumDmg$ 4 | SubAbility$ SShuffle\n\
@@ -33,10 +33,10 @@ fn spell_self_shuffle_from_stack_and_refusals() {
         body.abilities[0]
     );
 
-    // Non-stack origin must NOT be rewritten to PutSourceOnTopOfLibrary.
+    // A spell on the stack cannot move itself from the battlefield.
     assert!(refused(
-        "Name:Synthetic SelfBounce\nManaCost:2 U\nTypes:Creature Wizard\nPT:2/2\n\
-         A:AB$ ChangeZone | Cost$ U | Origin$ Battlefield | Destination$ Library | Shuffle$ True | Defined$ Self",
+        "Name:Synthetic SelfBounce\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ ChangeZone | Origin$ Battlefield | Destination$ Library | Shuffle$ True | Defined$ Self",
     ));
 }
 
